@@ -195,6 +195,7 @@ func runServe(ctx context.Context, c serveConfig) error {
 	}
 	var launchSecret string
 	if c.appLaunch {
+		defer outliveShell()()
 		if !cmdenv.IsLoopback(c.listen) {
 			return fmt.Errorf("--app-launch: refusing to listen on %s; listen on 127.0.0.1", c.listen)
 		}

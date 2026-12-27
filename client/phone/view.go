@@ -1,7 +1,7 @@
 package phone
 
 // What the web app is told of the copies themselves, below /device/api/copies
-// (docs/api.md, "Kept spaces on a phone"). All else below /device/api is a route
+// (docs/api.md, "Kept spaces on a device"). All else below /device/api is a route
 // of a server, by the same address and with the same answer. A space has the id
 // it has on the server, so nothing is translated.
 
@@ -51,8 +51,8 @@ const (
 	ReasonUnsent = "unsent"
 )
 
-// view is a State as the web app gets it.
-func (s State) view() Copies {
+// View is a State as the web app gets it.
+func (s State) View() Copies {
 	out := Copies{Reason: s.Reason, Copies: make([]Copy, 0, len(s.Spaces))}
 	for _, c := range s.Spaces {
 		out.Copies = append(out.Copies, Copy{Space: c.Space, Name: c.Name, Personal: c.Personal, State: c.State, Reason: c.Reason, Files: c.Files, Of: c.Of,

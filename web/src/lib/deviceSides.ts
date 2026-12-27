@@ -1,6 +1,6 @@
 // Whom a space is asked of in an app that keeps spaces on the device: the server (`/api`), or the engine in the app
-// (`/device/api`, docs/api.md, "Kept spaces on a phone"). This is the state alone; lib/deviceCopies moves the spaces, and
-// api/client asks here for every request. Without the engine every answer is "server".
+// (`/device/api`, docs/api.md, "Kept spaces on a device"). This is the state of this window alone; lib/deviceCopies moves
+// the spaces, in all windows, and api/client asks here for every request. Without the engine every answer is "server".
 //
 //   - A page that is open stays on the side it was read from until its last save is through (`holdPage`), but for a space
 //     that has been handed back: then it is the server's with the others.
@@ -8,14 +8,18 @@
 //     server also while its space is with the device. Written on both, the person would meet their own text as a conflict.
 
 import type { Page } from '@/api/types'
-import { browserStorage, draftRef, loadDraft } from '@/editor/draftStore'
+import { browserStorage, draftRef, isFiled, loadDraft } from '@/editor/draftStore'
 
 export type Side = 'server' | 'device'
 
 // Whose the copies are; null: there is no engine, or nobody is signed in.
 let person: string | null = null
-// The spaces that are asked of the device now.
+// The spaces that are asked of the device now. This is noted in the storage too, until they are handed back: the engine may
+// be away as a window opens, and a page read from the server then would be without what was written here.
 const here = new Set<string>()
+const HERE = 'pb.device-side.'
+// The spaces this window has said may be handed back, until it is told what became of that (`turnSpace`).
+const turning = new Map<string, { done: Promise<void>; end: () => void }>()
 // The side of each open page. A page can be open twice for a moment: what is left still saves.
 const open = new Map<string, { side: Side }[]>()
 const listeners = new Set<() => void>()
@@ -33,6 +37,8 @@ export function copiesOf(who: string | null): void {
   if (person === who) return
   person = who
   here.clear()
+  if (who !== null) notedHere(who).forEach((space) => here.add(space))
+  for (const space of [...turning.keys()]) turned(space)
   open.clear()
   writes.clear()
   if (looked) {
@@ -56,14 +62,61 @@ export function noteSidesKnown(): void {
 
 export const isHere = (space: string): boolean => here.has(space)
 export const spacesHere = (): string[] => [...here]
+function notedHere(who: string): string[] {
+  const mine = `${HERE}${encodeURIComponent(who)}/`
+  try {
+    const storage = browserStorage()
+    const keys = Array.from({ length: storage?.length ?? 0 }, (_, i) => storage!.key(i) ?? '')
+    return keys.filter((k) => k.startsWith(mine)).map((k) => decodeURIComponent(k.slice(mine.length)))
+  } catch {
+    return []
+  }
+}
+function noteHere(space: string, there: boolean): void {
+  const key = `${HERE}${encodeURIComponent(person!)}/${encodeURIComponent(space)}`
+  try {
+    if (there) browserStorage()?.setItem(key, '1')
+    else browserStorage()?.removeItem(key)
+  } catch {
+    // The engine and the other windows say it as well.
+  }
+}
 export function moveSpace(space: string, to: Side): void {
   if (person === null || here.has(space) === (to === 'device')) return
+  noteHere(space, to === 'device')
   if (to === 'device') here.add(space)
   else {
     here.delete(space)
     for (const [key, holds] of open) if (key.startsWith(`${space}/`)) holds.forEach((h) => (h.side = 'server'))
   }
   listeners.forEach((fn) => fn())
+}
+
+// What is written in a space waits from here on, `ms` at most: it may be the server's by then, and what the device got
+// after it was asked for its changes would go to the server beside what is written there.
+export function turnSpace(space: string, ms: number): void {
+  turned(space)
+  let tell = () => {}
+  const done = new Promise<void>((r) => (tell = r))
+  const timer = setTimeout(() => turned(space), ms)
+  turning.set(space, {
+    done,
+    end: () => {
+      clearTimeout(timer)
+      tell()
+    },
+  })
+}
+export function turned(space: string): void {
+  const t = turning.get(space)
+  turning.delete(space)
+  t?.end()
+}
+/** What a write in this space has to wait for; nothing, nearly always. */
+export function whenTurned(path: string): Promise<void> | undefined {
+  if (turning.size === 0) return undefined
+  const part = /^\/spaces\/([^/]+)/.exec(path)?.[1]
+  return part === undefined ? undefined : turning.get(decodeURIComponent(part))?.done
 }
 
 // --- the pages that stay with the server --------------------------------------------------------
@@ -86,6 +139,8 @@ function staysWithServer(space: string, page: string): boolean {
   const ref = draftRef(person!, space, page)
   const text = loadDraft(ref)
   if (text && text.confirmed === undefined) return !text.device
+  // The server has the page in its file, and the device not yet (lib/ownTexts).
+  if (text && isFiled(text)) return true
   try {
     return browserStorage()?.getItem(DRAFTED + ref) != null
   } catch {
@@ -108,10 +163,15 @@ export const noteOfDevice = (answer: unknown): void => {
 }
 export const isOfDevice = (answer: object): boolean => fromDevice.has(answer)
 
-/** An editor opens `read`: its page keeps the side that was read from, until the returned function is called. */
-export function holdPage(space: string, page: string, read: Page): () => void {
+/**
+ * An editor opens `read`: its page keeps the side that was read from, until the returned function is called. `unread`: it
+ * could not be read, and opens on the text this device keeps, which goes where it was typed.
+ */
+export function holdPage(space: string, page: string, read: Page, unread = false): () => void {
   if (person === null) return () => undefined
-  const hold = { side: isOfDevice(read) && here.has(space) ? ('device' as const) : ('server' as const) }
+  const hold = {
+    side: unread ? sideOf(space, page) : isOfDevice(read) && here.has(space) ? 'device' : 'server',
+  } as const
   const key = pageKey(space, page)
   open.set(key, [...(open.get(key) ?? []), hold])
   return () => {
@@ -121,6 +181,29 @@ export function holdPage(space: string, page: string, read: Page): () => void {
   }
 }
 export const isOpen = (space: string, page: string): boolean => open.has(pageKey(space, page))
+
+// Told of what was saved to the server in a space, but for drafts: the files are what a copy has.
+let onServerWrite: {
+  keeps: (space: string) => boolean
+  wrote: (space: string) => void
+  synced?: (space: string) => number
+} | null = null
+export const followServerWrites = (by: typeof onServerWrite): void => void (onServerWrite = by)
+/** Whether the device keeps the space, and this window follows that. */
+export const isKept = (space: string): boolean => onServerWrite?.keeps(space) ?? false
+let onAnswers: ((who: string, tenant: string, space: string) => boolean) | null = null
+export const followAnswersKept = (by: typeof onAnswers): void => void (onAnswers = by)
+/** Whether the last answers of the space are kept here for a start without a connection (lib/lastAnswers). */
+export const keepsAnswersOf = (who: string, tenant: string, space: string): boolean =>
+  onAnswers?.(who, tenant, space) ?? false
+/** When the device was last with the server for the space, 0 where that is not known. */
+export const syncedAt = (space: string): number => onServerWrite?.synced?.(space) ?? 0
+export function noteServerWrite(path: string, who: string | null): void {
+  if (onServerWrite === null || who !== person || /\/(draft|assets)$/.test(path) || NOT_OF_COPY.test(path)) return
+  const part = HAS.exec(path)?.[1]
+  const space = part === undefined ? '' : decodeURIComponent(part)
+  if (space && onServerWrite.keeps(space)) onServerWrite.wrote(space)
+}
 
 // --- requests --------------------------------------------------------------------------------
 

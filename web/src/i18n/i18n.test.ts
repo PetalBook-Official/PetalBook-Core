@@ -152,24 +152,53 @@ describe('the language in effect at load', () => {
     expect(localStorage.getItem(LANG_KEY)).toBe('en-US')
     await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
   })
-  it("takes the account's language once, when the browser has no saved choice", async () => {
+  // One load of the page each: what is decided is decided from what the last one left.
+  async function load() {
+    vi.resetModules()
     const reload = vi.fn()
     vi.stubGlobal('location', { ...window.location, reload })
-    const m = await import('./index')
-    expect(m.adoptAccountLanguage('')).toBe(false)
-    expect(m.adoptAccountLanguage(undefined)).toBe(false)
-    expect(m.adoptAccountLanguage('klingon')).toBe(false)
+    return { m: await import('./index'), reload }
+  }
+  it("takes the account's language once, when the browser has no saved choice", async () => {
+    const { m, reload } = await load()
+    expect(m.adoptAccountLanguage('', 'ann')).toBe(false)
+    expect(m.adoptAccountLanguage(undefined, 'ann')).toBe(false)
+    expect(m.adoptAccountLanguage('klingon', 'ann')).toBe(false)
     // The page is Chinese: the account's own language is no change.
-    expect(m.adoptAccountLanguage('zh-CN')).toBe(false)
+    expect(m.adoptAccountLanguage('zh-CN', 'ann')).toBe(false)
     expect(reload).not.toHaveBeenCalled()
-    expect(m.adoptAccountLanguage('en')).toBe(true)
+    expect(m.adoptAccountLanguage('en', 'ann')).toBe(true)
     expect(localStorage.getItem(LANG_KEY)).toBe('en-US')
     expect(reload).toHaveBeenCalledTimes(1)
-    // Now there is a saved choice: the account's language no longer moves the page.
-    vi.resetModules()
-    const again = await import('./index')
-    expect(again.adoptAccountLanguage('zh-CN')).toBe(false)
+    const again = await load()
+    expect(again.m.lang).toBe('en-US')
+    expect(again.m.adoptAccountLanguage('en', 'ann')).toBe(false)
+    expect(again.reload).not.toHaveBeenCalled()
+  })
+  it("takes the next account's language after one that was only taken from an account", async () => {
+    expect((await load()).m.adoptAccountLanguage('en-US', 'ann')).toBe(true)
+    const { m, reload } = await load()
+    expect(m.adoptAccountLanguage('zh-CN', 'lin')).toBe(true)
+    expect(localStorage.getItem(LANG_KEY)).toBe('zh-CN')
     expect(reload).toHaveBeenCalledTimes(1)
+  })
+  it('a language a person chose wins over their account, and is not the next person’s', async () => {
+    expect((await load()).m.setLanguage('en-US', undefined, 'ann')).toBe(true)
+    let { m } = await load()
+    expect(m.adoptAccountLanguage('zh-CN', 'ann')).toBe(false)
+    expect(m.lang).toBe('en-US')
+    expect(m.adoptAccountLanguage('zh-CN', 'lin')).toBe(true)
+    m = (await load()).m
+    expect(m.lang).toBe('zh-CN')
+    // An account of no known language says nothing: the page stays as it is.
+    expect(m.adoptAccountLanguage('', 'max')).toBe(false)
+  })
+  it('a language chosen while nobody was signed in is that of who signs in next', async () => {
+    expect((await load()).m.setLanguage('en-US')).toBe(true)
+    const { m } = await load()
+    expect(m.adoptAccountLanguage('zh-CN', 'lin')).toBe(false)
+    expect(m.adoptAccountLanguage('zh-CN', 'lin')).toBe(false)
+    expect(m.adoptAccountLanguage('zh-CN', 'ann')).toBe(true)
   })
   it('names each language in its own language', () => {
     expect(languages.map((l) => l.name)).toEqual(['English', '简体中文'])

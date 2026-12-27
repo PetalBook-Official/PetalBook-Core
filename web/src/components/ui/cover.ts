@@ -93,6 +93,9 @@ export function raiseCover(screen: HTMLElement | null) {
   copy.style.height = '100%'
   const el = box(60)
   el.append(copy)
+  // The menu button of a window without a title bar stands beside the screen, not in it: it is not to go away meanwhile.
+  const menu = document.querySelector<HTMLElement>('[data-slot="title-strip"]')
+  if (menu) el.append(makeGhost(menu))
   Object.assign(el.style, {
     left: `${at.left}px`,
     top: `${at.top}px`,

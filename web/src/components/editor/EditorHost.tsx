@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -10,6 +11,7 @@ import {
   invalidateListings,
   pageReadAfter,
   pageReadMark,
+  seenPage,
   useActiveSpace,
   usePage,
   useSeenPage,
@@ -31,6 +33,7 @@ import { EditorSession } from '@/components/editor/EditorSession'
 import { knownPage, useKnownDocument, useKnownHead, type KnownDocument } from '@/components/editor/PageHead'
 import { KeptBar, KeptPage, putBack, useLate, type KeptNote } from '@/components/editor/KeptPage'
 import { StillBar } from '@/components/editor/StillBar'
+import { makeUnderBar, UnderBar, UnderBarContext } from '@/components/editor/UnderBar'
 import { useStillPage } from '@/components/editor/stillPage'
 import { StillTap } from '@/components/editor/stillTap'
 import { unreadPage, type UnreadPage } from '@/components/editor/unreadPage'
@@ -38,8 +41,12 @@ import { PAGE_FRAME, type EditorFrame } from '@/components/editor/editorFrame'
 import { PeekControls } from '@/components/peek/PeekControls'
 import { TopBar } from '@/components/layout/TopBar'
 import { failureText, isLost } from '@/lib/failure'
-import { onSides, sideOf } from '@/lib/deviceSides'
+import { copiedPage, copyOf } from '@/lib/deviceCopies'
+import { dropOlder } from '@/lib/ownTexts'
+import { isHere, onSides, sideOf } from '@/lib/deviceSides'
+import { pageOnDevice } from '@/lib/lastAnswers'
 import { inShell } from '@/lib/shell'
+import { tenantOfClient } from '@/lib/tenantClient'
 import { useDefaultWidth, widthOfPage } from '@/lib/pageWidth'
 import { loadMode } from '@/source/editMode'
 import { t } from '@/i18n'
@@ -56,15 +63,19 @@ const onReach = (fn: () => void) => {
 const isPassing = (e: Error) => isLost(e) || (e instanceof ApiError && (e.status >= 500 || e.status === 429))
 
 export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; id: string; frame?: EditorFrame }) {
-  // The line above a page that is shown as it was kept comes and goes over whatever the page is drawn as.
+  // The line of a page that is shown as it was kept comes and goes under whichever bar the page has by then.
   const [note, setNote] = useState<KeptNote | null>(null)
+  const [under] = useState(makeUnderBar)
   return (
-    <>
-      <Reveal edge open={!!note}>
-        {note && <KeptBar note={note} />}
-      </Reveal>
+    <UnderBarContext value={under}>
+      {createPortal(
+        <Reveal edge open={!!note}>
+          {note && <KeptBar note={note} />}
+        </Reveal>,
+        under,
+      )}
       <PageLoader space={space} id={id} frame={frame} onKept={setNote} />
-    </>
+    </UnderBarContext>
   )
 }
 
@@ -123,7 +134,9 @@ function PageLoader({
   // that the page would not show, unless it cannot be opened either.)
   const late = useLate(inShell() && !!seen, sessionKey)
   const kept =
-    inShell() && !!seen && (error ? isPassing(error) : (late || away) && !loadDraft(draftRefFor(userId, space, id)))
+    inShell() &&
+    !!seen &&
+    (error ? isPassing(error) : (late || away) && !hasText(space, draftRefFor(userId, space, id)))
   const asking = !error && !away
   useEffect(() => {
     onKept(kept ? { at, asking, write } : null)
@@ -222,6 +235,12 @@ function PageLoader({
   )
 }
 
+// Whether this device has text that the page as it was kept does not show. (What the server had of it is shown.)
+function hasText(space: string, ref: string): boolean {
+  const d = loadDraft(ref)
+  return d !== null && (d.confirmed === undefined || isHere(space))
+}
+
 // The page an editor session starts from: a read that began after the session was asked for, and so after the
 // saves the page had pending then (usePage waits for them). Never a copy another session started from: going from
 // the peek to the full page, or back, unmounts one editor in the same commit that mounts the other, and the cached
@@ -250,7 +269,8 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
     current = { ...current, page: fresh }
     setOpen(current)
   }
-  const kept = (error: ApiError) => unreadPage(qc, { space, id, userId, mayWrite }, error)
+  const kept = (error: ApiError, here?: Parameters<typeof unreadPage>[3]) =>
+    unreadPage(qc, { space, id, userId, mayWrite }, error, here)
   if (!current.page && !query.isFetching && isLost(query.error)) {
     const unread = kept(query.error)
     if (unread) {
@@ -264,9 +284,10 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
   const outOfReach = () => isAway() && sideOf(space, id) === 'server'
   const away = useSyncExternalStore(onReach, outOfReach)
   const waits = away && !current.page
-  const openKept = useEffectEvent(() => {
+  const { refetch } = query
+  const openKept = useEffectEvent((here?: Parameters<typeof unreadPage>[3]) => {
     const lost = Object.assign(new ApiError(0, 'network', tcn.reach.none.title), { lost: 'read' as const })
-    const unread = kept(lost)
+    const unread = kept(lost, here)
     if (unread) setOpen((o) => (o.key === sessionKey && !o.page ? { ...o, page: unread.page, unread } : o))
   })
   useEffect(() => {
@@ -274,15 +295,25 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
     let over = false
     void waitForSaves(space, id)
       .then(() => settled(pageOf(draftRef(userId, space, id))))
-      .then(() => {
-        if (!over && isAway() && sideOf(space, id) === 'server') openKept()
+      .then(async () => {
+        if (!isHere(space)) return undefined
+        const [kept, device] = await Promise.all([
+          pageOnDevice(tenantOfClient(qc) ?? '', space, id),
+          copiedPage(space, id),
+        ])
+        return { seen: seenPage(qc, space, id) ?? kept?.page ?? null, device, synced: copyOf(space)?.synced ?? 0 }
+      })
+      .then((here) => {
+        if (over || !isAway() || sideOf(space, id) !== 'server') return
+        // The device has a newer file than the text kept here, which the server had, or knows that the page was deleted.
+        if (here && dropOlder(userId, space, id, here.device, here.synced)) void refetch()
+        else openKept(here)
       })
     return () => void (over = true)
-  }, [waits, space, id, userId])
+  }, [waits, qc, space, id, userId, refetch])
   // What the cache holds was read before: read again. Its own effect, so it runs after the session it came from has
   // let go of the page (and started its last save).
   const stale = !current.page && !!data && !fresh
-  const { refetch } = query
   useEffect(() => {
     if (stale) void refetch()
   }, [stale, sessionKey, refetch])
@@ -320,12 +351,17 @@ function FrameBar({
     const folder = knownPage(qc, space, id)?.folder
     return folder ? urls.folder(folder) : urls.home()
   }
-  if (frame.kind === 'page')
-    return <StillBar space={space} id={id} known={known} up={up} onPress={onPress} fixed={fixed} />
   return (
-    <TopBar variant="panel">
-      <PeekControls frame={frame} id={id} />
-    </TopBar>
+    <>
+      {frame.kind === 'page' ? (
+        <StillBar space={space} id={id} known={known} up={up} onPress={onPress} fixed={fixed} />
+      ) : (
+        <TopBar variant="panel">
+          <PeekControls frame={frame} id={id} />
+        </TopBar>
+      )}
+      <UnderBar />
+    </>
   )
 }
 

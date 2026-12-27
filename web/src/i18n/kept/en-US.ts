@@ -1,8 +1,9 @@
-// The spaces a phone's app keeps on the device (docs/design/apps.md, §6.8; server-spaces-offline.md, §4.3).
+// The spaces an app keeps on the device (docs/design/apps.md, §6.8; server-spaces-offline.md, §4.3).
 export const keptEn = {
   // Of each space, in its menu.
   keep: 'Keep on this device',
   keepFailed: 'The setting could not be changed. Try again later.',
+  keepFull: 'There is not enough room on this device to keep the space. Free up space, then try again.',
   remove: {
     title: (space: string) => `Remove “${space}” from this device?`,
     text: 'Some changes in this space are only on this device. They will be deleted and cannot be recovered.',
@@ -15,6 +16,8 @@ export const keptEn = {
     body: 'Pages you have opened stay on this device. Your whole personal space can be kept here as well.',
     label: 'Keep your personal space on this device',
     help: 'View and edit it without a connection. The first copy waits for Wi‑Fi, and attachments are downloaded when opened.',
+    helpComputer:
+      'View and edit it without a connection. The first copy waits while the connection is metered, and attachments are downloaded when opened.',
     note: 'You can change this in the menu of the space at any time.',
     done: 'Continue',
   },
@@ -37,11 +40,12 @@ export const keptEn = {
         : `${n} pages were changed here and elsewhere. Both versions of each were kept.`,
     notKept: (space: string, reason: string) => `“${space}” could not be kept on this device: ${reason}`,
     notCurrent: (space: string, reason: string) => `“${space}” on this device is not up to date: ${reason}`,
-    // Texts that a server put back to an older state does not have, or for which the space had no place.
+    // Texts that a server put back to an older state does not have, or for which the space had no place; files that were not
+    // accepted and that nothing shows any more.
     aside: (n: number, space: string, days: number) =>
       n === 1
-        ? `One text from “${space}” is only on this device and no longer in the space. It is deleted ${days} days after you dismiss this message or save it as a file.`
-        : `${n} texts from “${space}” are only on this device and no longer in the space. They are deleted ${days} days after you dismiss this message or save them as files.`,
+        ? `One text or file from “${space}” is only on this device and no longer in the space. It is deleted ${days} days after you dismiss this message or save it as a file.`
+        : `${n} texts or files from “${space}” are only on this device and no longer in the space. They are deleted ${days} days after you dismiss this message or save them as files.`,
     saveFailed: 'The files could not be saved. Try again later.',
     view: 'View changes',
     dismiss: 'Dismiss',
@@ -96,6 +100,23 @@ export const keptEn = {
   save: {
     saved: (when: string) => `Saved on this device, ${when}. It will be sent to the server automatically.`,
     savedName: 'Saved on this device',
+    // Over the words of saving to a server (t.editor.save), where it is the app that does not take a text.
+    failing: {
+      sending: 'Saving. The latest changes are not saved yet.',
+      noNetwork: 'PetalBook is not responding. The latest changes are kept on this device and are saved automatically.',
+      noNetworkDrafted: 'PetalBook is not responding. The draft is on this device; the version is not saved yet.',
+      failedDrafted: 'Could not save the version. The draft is on this device.',
+      waiting: 'Cannot save right now. The latest changes are kept on this device and are saved again automatically.',
+      waitingDrafted: 'The version is not saved yet; it is tried again automatically. The draft is on this device.',
+      tryingDrafted: 'Trying to save the version again. The draft is on this device.',
+    },
+  },
+  // A file of a space, opened by its link.
+  file: {
+    opening: 'Opening the file…',
+    notHere: 'This file is not on this device. A connection is required to open it.',
+    gone: 'This file no longer exists.',
+    failed: 'The file could not be opened. Try again later.',
   },
   signOut: {
     title: (n: number) => `Sign out with ${n} ${n === 1 ? 'change' : 'changes'} not sent?`,
@@ -108,11 +129,13 @@ export const keptEn = {
       moved: (name: string) => `Moved: ${name}`,
       deleted: (name: string) => `Deleted: ${name}`,
     },
-    // A space kept here goes with the sign-out, so its changes cannot stay.
-    removes:
-      'Spaces kept on this device are removed when you sign out. Changes that were not sent cannot be recovered.',
-    // No changes: texts kept beside a space, and whatever else the app has that the page cannot name.
-    aside: (n: number, space: string) => `${n} ${n === 1 ? 'text' : 'texts'} no longer in “${space}”`,
+    // Why they cannot be kept here, as other texts can.
+    cannotStay: 'These changes cannot stay here, because spaces kept on this device are removed when you sign out.',
+    // When they are saved as files.
+    othersStay: 'If you save as files, your other texts stay on this device.',
+    gone: 'Deleted changes cannot be recovered.',
+    // No changes: texts and files kept beside a space, and whatever else the app has that the page cannot name.
+    aside: (n: number, space: string) => `${n} ${n === 1 ? 'text or file' : 'texts or files'} no longer in “${space}”`,
     others: 'Other texts on this device',
     // Of these alone.
     cannotSend: 'These texts cannot be sent.',

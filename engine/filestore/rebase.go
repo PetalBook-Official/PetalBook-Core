@@ -185,7 +185,7 @@ func (s *Store) rebaseOne(ctx context.Context, k key, tip string, taken bool, fr
 	}
 	b := &rebased{key: k}
 	content := func() error { // of what is here
-		if r.to == nil && !r.To.none() {
+		if r.to == nil && !r.To.none() && !(r.InFolder && is.none()) {
 			var err error
 			r.to, _, err = s.byID(ctx, s.db, r.To.Blob)
 			return err

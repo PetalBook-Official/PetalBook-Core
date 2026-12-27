@@ -8564,6 +8564,17 @@ function suite(target: Target) {
           plain.json.id,
         )
         expect((await call(admin, 'POST', '/api/todos', { title: '' })).status).toBe(400)
+        // With an id of the device's own it is made once, and answered as it is now.
+        const id = Date.now().toString(16).padStart(12, '0') + Math.random().toString(16).slice(2, 8).padEnd(6, '0')
+        const first = await call(admin, 'POST', '/api/todos', { id, title: `once ${run}` })
+        expect([first.status, first.json.id], JSON.stringify(first.json)).toEqual([201, id])
+        made.push(id)
+        expect((await call(admin, 'PATCH', `/api/todos/${id}`, { title: `changed ${run}` })).status).toBe(200)
+        const past = { remindAt: '2020-01-01T00:00:00Z', tz: 'UTC' }
+        const again = await call(admin, 'POST', '/api/todos', { id, title: `once ${run}`, ...past })
+        expect([again.status, again.json.title, again.json.rev]).toEqual([200, `changed ${run}`, 2])
+        const bad = await call(admin, 'POST', '/api/todos', { id: 'X', title: 'x' })
+        expect([bad.status, bad.json.error]).toEqual([400, 'invalid'])
       } finally {
         for (const id of made) await call(admin, 'DELETE', `/api/todos/${id}`)
         if (pageId) {

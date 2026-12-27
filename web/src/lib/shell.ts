@@ -245,22 +245,31 @@ export async function signOutByShell(keep: boolean, changes: LeaveChanges = 'sen
   await (Object.keys(said).length ? current()!.call('account.signOut', said) : current()!.call('account.signOut'))
 }
 
+// Ends the sending of a sign-out that is under way, which rejects with `canceled` when nobody was signed out.
+export const stopsSignOut = () => has('account.signOut.cancel')
+export const stopSignOut = () =>
+  void current()!
+    .call('account.signOut.cancel')
+    .catch(() => undefined)
+
 // --- spaces kept on the device (docs/design/milestones/server-spaces-offline.md, §7) ---
 //
-// A phone's app with an engine in it lists `copies.set` and `copies.changed`. What there is to know of the copies is asked
-// of the engine itself (api/device).
-export const keepsSpaces = () => phoneShell() && has('copies.set') && hasEvent('copies.changed')
+// An app with an engine for the account lists `copies.set` and `copies.changed`, on a phone and on a computer. What there
+// is to know of the copies is asked of the engine itself (api/engine).
+export const keepsSpaces = () => has('copies.set') && hasEvent('copies.changed')
 export const onCopiesChanged = (handler: () => void): (() => void) | null =>
   keepsSpaces() ? current()!.on('copies.changed', handler) : null
+export type Kept = 'done' | 'unsent' | 'full' | 'failed'
 // A space is kept from now on, or its copy is removed. `unsent`: the copy may be the last one of what is in it, and nothing
-// was removed; with `sure` the person was told.
-export async function setCopy(space: string, keep: boolean, sure = false): Promise<'done' | 'unsent' | 'failed'> {
+// was removed; with `sure` the person was told. `full`: this device has no room for it.
+export async function setCopy(space: string, keep: boolean, sure = false): Promise<Kept> {
   if (!keepsSpaces()) return 'failed'
   try {
     await current()!.call('copies.set', { space, keep, ...(sure ? { sure } : {}) })
     return 'done'
   } catch (e) {
-    return (e as { code?: unknown } | null)?.code === 'unsent' ? 'unsent' : 'failed'
+    const code = (e as { code?: unknown } | null)?.code
+    return code === 'unsent' ? 'unsent' : code === 'disk_full' ? 'full' : 'failed'
   }
 }
 // The app saves what a kept space has that the server does not, and the texts kept beside it, as files; the person says
@@ -274,6 +283,15 @@ export async function exportCopy(space: string): Promise<'done' | 'canceled' | '
     return (e as { code?: unknown } | null)?.code === 'canceled' ? 'canceled' : 'failed'
   }
 }
+// The app starts an engine that stays stopped. Whether it is there again.
+export const restartsEngine = () => has('engine.restart')
+export const restartEngine = (): Promise<boolean> =>
+  current()!
+    .call('engine.restart')
+    .then(
+      () => true,
+      () => false,
+    )
 // The engine is asked over the bridge, where the web view hands it no bodies.
 export interface EngineAnswer {
   status: number

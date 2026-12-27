@@ -18,7 +18,8 @@ export interface Asks {
   held: boolean
   // Texts can stay on this device.
   keeps: boolean
-  // They are changes in spaces the app keeps here, which go with the sign-out: it can save them as files first.
+  // There are changes in spaces the app keeps here, which go with the sign-out: it can save them as files first. The other
+  // texts stay on this device then.
   exports?: boolean
   // The app could not sign out: the only way on is to delete what is on this device. No texts are named.
   broken?: boolean
@@ -28,7 +29,8 @@ export type Phase =
   | { is: 'asking' }
   | { is: 'sending'; at: number; of: number; stop: () => void; stopping: boolean }
   // The answer is given, and the session is being ended.
-  | { is: 'leaving' }
+  // (`stop`: the app is still sending, and can be told to end that.)
+  | { is: 'leaving'; stop?: () => void; stopping?: boolean }
 export interface Shown {
   open: boolean
   asks: Asks

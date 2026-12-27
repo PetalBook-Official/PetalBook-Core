@@ -1,7 +1,8 @@
-// 手机应用保存在设备上的空间。
+// 应用保存在设备上的空间。
 export const keptZhCN = {
   keep: '保存在此设备上',
   keepFailed: '设置未能更改，请稍后重试。',
+  keepFull: '此设备的存储空间不足，无法保留此空间。请腾出空间后重试。',
   remove: {
     title: (space: string) => `从此设备上移除「${space}」？`,
     text: '此空间有部分更改仅保存在此设备上，移除后这些更改将被删除，且无法恢复。',
@@ -13,6 +14,7 @@ export const keptZhCN = {
     body: '打开过的页面会保留在此设备上，也可保存个人空间。',
     label: '在此设备上保存个人空间',
     help: '没有网络时也可以查看和编辑。首次保存会等待 Wi‑Fi，附件在打开时下载。',
+    helpComputer: '没有网络时也可以查看和编辑。使用按流量计费的网络时，首次保存会等待，附件在打开时下载。',
     note: '可以随时在空间的菜单中更改。',
     done: '继续',
   },
@@ -35,7 +37,7 @@ export const keptZhCN = {
     notKept: (space: string, reason: string) => `「${space}」未能保存在此设备上：${reason}`,
     notCurrent: (space: string, reason: string) => `此设备上的「${space}」不是最新内容：${reason}`,
     aside: (n: number, space: string, days: number) =>
-      `「${space}」有 ${n} 份文字仅保留在此设备上，已不在空间中。关闭此提示或保存为文件 ${days} 天后，这些文字将被删除。`,
+      `「${space}」有 ${n} 份文字或文件仅保留在此设备上，已不在空间中。关闭此提示或保存为文件 ${days} 天后，这些内容将被删除。`,
     saveFailed: '文件未能保存，请稍后重试。',
     view: '查看更改',
     dismiss: '关闭',
@@ -89,6 +91,21 @@ export const keptZhCN = {
   save: {
     saved: (when: string) => `已保存在此设备上，${when}。将自动发送到服务器。`,
     savedName: '已保存在此设备上',
+    failing: {
+      sending: '正在保存，最新的更改尚未保存。',
+      noNetwork: 'PetalBook 没有响应。最新的更改已保留在此设备上，会自动保存。',
+      noNetworkDrafted: 'PetalBook 没有响应。草稿已在此设备上，版本尚未保存。',
+      failedDrafted: '版本保存失败，草稿已在此设备上。',
+      waiting: '暂时无法保存。最新的更改已保留在此设备上，会自动重试。',
+      waitingDrafted: '版本暂时未能保存，会自动重试。草稿已在此设备上。',
+      tryingDrafted: '正在重试保存版本。草稿已在此设备上。',
+    },
+  },
+  file: {
+    opening: '正在打开文件…',
+    notHere: '此文件不在此设备上，连接网络后才能打开。',
+    gone: '此文件已不存在。',
+    failed: '无法打开此文件，请稍后重试。',
   },
   signOut: {
     title: (n: number) => `有 ${n} 项更改未发出，是否退出登录？`,
@@ -101,8 +118,10 @@ export const keptZhCN = {
       moved: (name: string) => `已移动：${name}`,
       deleted: (name: string) => `已删除：${name}`,
     },
-    removes: '退出登录会移除保存在此设备上的空间，未发出的更改无法恢复。',
-    aside: (n: number, space: string) => `「${space}」中已没有的 ${n} 份文字`,
+    cannotStay: '退出登录会移除保存在此设备上的空间，因此这些更改无法留在此设备。',
+    othersStay: '选择「保存为文件」时，其他文字留在此设备上。',
+    gone: '更改删除后无法恢复。',
+    aside: (n: number, space: string) => `「${space}」中已没有的 ${n} 份文字或文件`,
     others: '此设备上的其他文字',
     cannotSend: '这些文字无法发送。',
     export: '保存为文件',

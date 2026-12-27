@@ -9,17 +9,26 @@ import { momentText, shortDate } from '@/lib/time'
 import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
+import { lastingStorage } from '@/lib/lastingStorage'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
+import { filesFirst, filesGone, noteFileOfPage } from '@/lib/filesShown'
+import { forgetSince, inFolder, noteSince, placeOf, sinceOf } from '@/lib/sinceDevice'
+import { dropDeleted, noteFiled, withOwnTexts } from '@/lib/ownTexts'
 import { noteRestoring } from '@/lib/restoring'
 import {
   askedOfDevice,
+  syncedAt,
   isHere,
   noteSidesKnown,
   noteDeviceWrite,
   noteOfDevice,
+  isKept,
+  keepsAnswersOf,
   noteServerDraft,
+  noteServerWrite,
   isOfDevice,
   sidesKnown,
+  whenTurned,
   sideOf,
   spacesHere,
   whenSidesKnown,
@@ -49,6 +58,7 @@ import { tk } from '@/i18n/kept'
 
 import { holdWork, connection, exchange, Lost, REQUEST_NUMBER_HEADER, waitOf, type Answer } from './exchange'
 import { byItself, kindOf, limits, sentAgain, type Kind, type Method } from './limits'
+import { fileToDevice } from './deviceFiles'
 import { DEVICE_BASE, toDevice } from './engine'
 import { randomId, REQUEST_HEADER, writeIds, type WriteId } from './writeIds'
 
@@ -411,12 +421,12 @@ const PERSON_KEY = 'pb.signedIn'
 function writeMarker(id: string) {
   if (viewAsId() !== null) return
   try {
-    localStorage.setItem(PERSON_KEY, id)
+    lastingStorage()?.setItem(PERSON_KEY, id)
   } catch {
     // Without storage a tab reads the session each time it becomes visible (watchPerson). A full one still lets the
     // old name be taken out, which would else stand for good (removing needs no room).
     try {
-      localStorage.removeItem(PERSON_KEY)
+      lastingStorage()?.removeItem(PERSON_KEY)
     } catch {
       // No storage at all.
     }
@@ -463,7 +473,12 @@ function checkPerson(): Promise<void> {
       asked = false
       // Read for no organization: the next person may be none of the one this tab is in, which is a 404.
       const before = learned
-      const s = await api.session(undefined, { tenant: null })
+      const s = await api.session(undefined, { tenant: null }).catch((e: unknown) => {
+        // An app whose shell signs out does so without a connection too (docs/design/apps.md, section 7.2): another window
+        // did, and nobody is left to ask the server for.
+        if (signsOutByShell() && readMarker() === '') return { user: null }
+        throw e
+      })
       if (!s.user && learned === before) markSignedOut(undefined)
     } while (asked && !signedOut && (readMarker() === undefined || namesAnother()))
   })().finally(() => {
@@ -954,8 +969,12 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   // (An app that keeps spaces says at once which of them have changes here.)
   if (!write && !sidesKnown() && barePath.startsWith('/spaces/') && keepsSpaces() && viewAsId() === null)
     await Promise.race([whenSidesKnown(), new Promise((r) => setTimeout(r, SIDES_MS))]).then(noteSidesKnown)
+  // (Also as the window is hidden or closed: its storage has the text, and another window is there to send it.)
+  const turn = write ? whenTurned(barePath) : undefined
+  if (turn) await turn
   // Of a space that is with the engine in the app. (Not a write that the server may have made already.)
   const copy = opts.id?.before ? null : askedOfDevice(barePath, who)
+  if (copy === null && write) await afterItsFiles(barePath, method, opts)
   if (copy !== null || (barePath === '/search' && connection.state() === 'away' && spacesHere().length > 0))
     return askDevice<T>(path, method, kind, opts, copy)
   const body = opts.blob ?? (opts.body === undefined ? (write ? '{}' : undefined) : JSON.stringify(opts.body))
@@ -1027,6 +1046,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       try {
         const answer = await once()
         if (id) writeIds.made(place, id)
+        if (write) noteServerWrite(barePath, who)
         return answer
       } catch (thrown) {
         let e: unknown = thrown
@@ -1116,6 +1136,21 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   }
 }
 
+// A page of the server's, or a new one, in a space that is with the device: its text may name a file that only the device
+// has yet (lib/filesShown).
+const OF_PAGE = /^\/spaces\/([^/]+)\/pages(?:\/([^/]+)(?:\/(?:draft|props))?)?$/
+async function afterItsFiles(path: string, method: Method, opts: RequestOptions): Promise<void> {
+  const [, part, page] = OF_PAGE.exec(path) ?? []
+  if (part === undefined || method === 'DELETE' || opts.body === undefined) return
+  const space = decodeURIComponent(part)
+  if (!isHere(space)) return
+  const text = JSON.stringify(opts.body)
+  const why = await filesFirst(space, text, connection.state() === 'away')
+  if (why === 'held') throw new ApiError(422, 'unknown', tcn.fileHeld)
+  if (why) throw Object.assign(new ApiError(0, 'network', tcn.write.notSent), { lost: 'notSent' as const })
+  if (page && method === 'PUT') filesGone(space, decodeURIComponent(page), text)
+}
+
 // How long the engine is waited for as the app starts. (It answers from memory.)
 const SIDES_MS = 2_000
 // The same of the engine in the app (lib/deviceSides). It is on this device: the connection has no part in it, and what it
@@ -1127,16 +1162,18 @@ async function askDevice<T>(
   opts: RequestOptions,
   space: string | null,
 ): Promise<T> {
-  // A device sends no files.
-  if (opts.blob) throw new ApiError(409, 'online_only', apiErrorText('online_only', {}) ?? t.errors.unknown)
+  // A file is for a page. (An import is the server's.)
+  const file = opts.blob
+  if (file && !(space !== null && /^\/spaces\/[^/]+\/pages\/[^/]+\/assets(\?|$)/.test(path)))
+    throw new ApiError(409, 'online_only', apiErrorText('online_only', {}) ?? t.errors.unknown)
   const write = method !== 'GET'
   const headers = {
     Accept: 'application/json',
     'Accept-Language': lang,
     ...(write ? { 'Content-Type': 'application/json', [REQUEST_HEADER]: opts.id?.id ?? randomId() } : {}),
   }
-  const body = write ? JSON.stringify(opts.body ?? {}) : undefined
-  const ask = async (at: string, how: Method) => {
+  const written = write && !file ? JSON.stringify(opts.body ?? {}) : undefined
+  const ask = async (at: string, how: Method, body = written, patient = false) => {
     const {
       status,
       headers: said,
@@ -1148,6 +1185,7 @@ async function askDevice<T>(
       body: how === 'GET' ? undefined : body,
       signal: opts.signal,
       keepalive: opts.keepalive && byteLength(body ?? '') < KEEPALIVE_LIMIT,
+      patient,
     })
     if (status === 204) return undefined as T
     let json: unknown
@@ -1164,10 +1202,12 @@ async function askDevice<T>(
   const release = holdWork(path, { method, kind, background: opts.background })
   try {
     try {
+      if (file)
+        return (await fileToDevice((at, how, b, p) => ask(at, how, JSON.stringify(b), p), space!, path, file)) as T
       return await ask(path, method)
     } catch (e) {
       // Once more, a write with its id: the engine makes it once.
-      if (!(e instanceof Lost) || opts.signal?.aborted) throw e
+      if (!(e instanceof Lost) || file || opts.signal?.aborted) throw e
       return await ask(path, method)
     }
   } catch (e) {
@@ -1451,12 +1491,49 @@ function requestFor(who: string | null, tenant: string | undefined) {
 // What it sends is for the person whose page it was made on, and, with `tenant`, for that organization, also after
 // the page that made it has gone (an editor's last commit, the next file of an import).
 export function spaceApi(space: string, tenant?: string) {
-  const request = requestFor(personOfRequest() ?? actingPersonId(), tenant)
+  const who = personOfRequest() ?? actingPersonId()
+  const request = requestFor(who, tenant)
   const base = (rest = '') => `/spaces/${enc(space)}${rest}`
   const pageBase = (id: string, rest = '') => base(`/pages/${enc(id)}${rest}`)
+  // A page as the server's file has it now, which this device does not have for some seconds.
+  // (Who asked may have signed out while the answer was on its way: then nothing of theirs is kept.)
+  const theirs = () => (who !== null && who === actingPersonId() ? who : null)
+  const filed = (base?: string | null) => {
+    const made = tenant ?? tenantOfRequest() ?? ''
+    return (page: Page) => {
+      const by = theirs()
+      if (by === null || isOfDevice(page) || page.draft) return page
+      if (isKept(space)) noteFiled(by, space, page, base)
+      else if (keepsAnswersOf(by, made, space)) noteFiled(by, space, page, base, false)
+      return page
+    }
+  }
+  // Pages are deleted or moved by `write`, on the server or on the device. What is kept here of them follows.
+  async function follow<T>(path: string, change: Parameters<typeof noteSince>[2], write: () => Promise<T>): Promise<T> {
+    const made = tenant ?? tenantOfRequest() ?? ''
+    const onDevice = askedOfDevice(path, who) !== null
+    const answer = await write()
+    const by = theirs()
+    if (by === null) return answer
+    if (!isKept(space)) {
+      if ('gone' in change && keepsAnswersOf(by, made, space)) await dropDeleted(by, space, { ids: change.gone })
+      return answer
+    }
+    const ids = 'gone' in change ? change.gone : 'moved' in change ? change.moved : []
+    if (ids.length) forgetSince(by, space, ids)
+    if (!onDevice) noteSince(by, space, change, syncedAt(space))
+    if ('gone' in change) await dropDeleted(by, space, { ids })
+    else if ('goneUnder' in change) await dropDeleted(by, space, { under: change.goneUnder, tenant: made })
+    return answer
+  }
   return {
-    listPages: (params: ListParams = {}, signal?: AbortSignal) =>
-      request<PageList>(base(`/pages${listParamsToQuery(params)}`), { signal }),
+    listPages: async (params: ListParams = {}, signal?: AbortSignal) => {
+      const made = tenant ?? tenantOfRequest(signal)
+      const list = await request<PageList>(base(`/pages${listParamsToQuery(params)}`), { signal })
+      const by = theirs()
+      // (The server names a page by the person's draft itself.)
+      return isOfDevice(list) && by !== null ? withOwnTexts(list, { space, params, who: by, tenant: made }) : list
+    },
     // How many pages have each value of a property (the heads of a board's columns).
     groups: (params: GroupsParams, signal?: AbortSignal) =>
       request<GroupsResponse>(base(`/pages/groups${groupsParamsToQuery(params)}`), { signal }),
@@ -1467,22 +1544,37 @@ export function spaceApi(space: string, tenant?: string) {
       request<ViewList>(base('/views'), { method: 'PUT', body: { ...scope, ...input }, signal }),
     getPage: async (id: string, signal?: AbortSignal, quiet?: boolean) => {
       const page = await request<Page>(pageBase(id), { signal, quiet })
+      const by = theirs()
       if (!isOfDevice(page)) noteServerDraft(space, id, !!page.draft)
+      else if (by !== null) {
+        // The device has it still, or where it was.
+        const folder = placeOf(sinceOf(by, space, syncedAt(space)), id, page.folder)
+        if (folder === null) throw new ApiError(404, 'not_found', '')
+        if (folder !== page.folder) Object.assign(page, inFolder(page, folder))
+      }
       return page
     },
     // `id`: of the write, where it is remembered for longer than this window lives (lib/capture).
     createPage: (input: CreatePageInput = {}, opts: { quiet?: boolean; id?: WriteId } = {}) =>
-      request<Page>(base('/pages'), { method: 'POST', body: input, ...opts }),
+      request<Page>(base('/pages'), { method: 'POST', body: input, ...opts }).then(filed(null)),
     savePage: (id: string, input: SavePageInput, opts: { keepalive?: boolean } = {}) =>
-      request<Page>(pageBase(id), { method: 'PUT', body: input, keepalive: opts.keepalive }),
+      request<Page>(pageBase(id), { method: 'PUT', body: input, keepalive: opts.keepalive }).then(filed(input.baseRev)),
     // Changes properties of the header only; the body does not travel. 409 with the page on a stale rev.
     patchProps: (id: string, input: PatchPropsInput) =>
-      request<Page>(pageBase(id, '/props'), { method: 'PATCH', body: input }),
+      request<Page>(pageBase(id, '/props'), { method: 'PATCH', body: input }).then(filed(input.baseRev)),
     movePage: (id: string, folder: string) =>
-      request<Page>(pageBase(id, '/move'), { method: 'POST', body: { folder } }),
-    deletePage: (id: string) => request<void>(pageBase(id), { method: 'DELETE' }),
+      follow(pageBase(id, '/move'), { moved: [id], to: folder }, () =>
+        request<Page>(pageBase(id, '/move'), { method: 'POST', body: { folder } }),
+      ),
+    deletePage: (id: string) =>
+      follow(pageBase(id), { gone: [id] }, () => request<void>(pageBase(id), { method: 'DELETE' })),
     // Several pages as one change. Resolves to how many were moved or deleted, or asked about and changed.
-    batchPages: (input: BatchPagesInput) => request<BatchAnswer>(base('/pages/batch'), { method: 'POST', body: input }),
+    batchPages: (input: BatchPagesInput) => {
+      const write = () => request<BatchAnswer>(base('/pages/batch'), { method: 'POST', body: input })
+      if (input.op === 'delete') return follow(base('/pages/batch'), { gone: input.ids }, write)
+      if (input.op === 'move') return follow(base('/pages/batch'), { moved: input.ids, to: input.folder }, write)
+      return write()
+    },
 
     // Drafts: what autosave writes. The file changes only on commit.
     putDraft: (id: string, input: DraftInput, opts: { keepalive?: boolean; quiet?: boolean } = {}) => {
@@ -1515,8 +1607,34 @@ export function spaceApi(space: string, tenant?: string) {
     headings: (id: string, signal?: AbortSignal) => request<PageHeadingList>(pageBase(id, '/headings'), { signal }),
 
     // Stores a file for a page; the answer's `path` is what the page refers to.
-    uploadAsset: (id: string, file: Blob, name: string, signal?: AbortSignal) =>
-      request<UploadedAsset>(pageBase(id, `/assets?name=${enc(name)}`), { method: 'POST', blob: file, signal }),
+    // In an app a page of the server's stays with it when the connection goes, and its files go to the device then.
+    uploadAsset: async (id: string, file: Blob, name: string, signal?: AbortSignal): Promise<UploadedAsset> => {
+      const path = pageBase(id, `/assets?name=${enc(name)}`)
+      const opts: RequestOptions = { method: 'POST', blob: file, signal }
+      const besides = () => sideOf(space, id) === 'server' && isHere(space) && viewAsId() === null
+      const toItsDevice = async () => {
+        try {
+          const got = await askDevice<UploadedAsset>(path, 'POST', 'upload', opts, space)
+          noteFileOfPage(space, id, got.path)
+          return got
+        } catch (e) {
+          // The copy does not have the page yet.
+          if (!(e instanceof ApiError) || e.code !== 'not_found') throw e
+          throw new ApiError(409, 'online_only', apiErrorText('online_only', {}) ?? e.message)
+        }
+      }
+      if (besides()) return toItsDevice()
+      try {
+        return await request<UploadedAsset>(path, opts)
+      } catch (e) {
+        if (!(e instanceof ApiError) || !e.lost || signal?.aborted || !keepsSpaces()) throw e
+        // (A space goes to the device as soon as it is known that nothing answers. The server may have the file all the
+        // same: its name is made of what is in it, so it is one file.)
+        await connection.decided()
+        if (!besides()) throw e
+        return toItsDevice()
+      }
+    },
 
     // One Markdown file (`name` is required) or a .zip of them; the server tells
     // which from the bytes. Everything lands in `folder`, made if missing.
@@ -1532,10 +1650,14 @@ export function spaceApi(space: string, tenant?: string) {
     createFolder: (path: string) => request<{ path: string }>(base('/folders'), { method: 'POST', body: { path } }),
     // Moves a folder with its contents; renaming is a move to a sibling path.
     moveFolder: (from: string, to: string) =>
-      request<{ path: string }>(base('/folders/move'), { method: 'POST', body: { from, to } }),
+      follow(base('/folders/move'), { from, to }, () =>
+        request<{ path: string }>(base('/folders/move'), { method: 'POST', body: { from, to } }),
+      ),
     // Without `recursive` the folder must hold no pages.
     deleteFolder: (path: string, recursive = false) =>
-      request<void>(base(`/folders?path=${enc(path)}${recursive ? '&recursive=true' : ''}`), { method: 'DELETE' }),
+      follow(base('/folders'), { goneUnder: path }, () =>
+        request<void>(base(`/folders?path=${enc(path)}${recursive ? '&recursive=true' : ''}`), { method: 'DELETE' }),
+      ),
     // Folder pins: the pages a folder shows first. Pinning is idempotent; `before` puts the page ahead of one that is
     // pinned. A reorder is based on the `rev` of the pins and 409s (with `current`) when they changed.
     pinPage: (folder: string, id: string, before?: string) =>
@@ -1787,26 +1909,28 @@ export const api = {
   },
   todosDue: (before: string, signal?: AbortSignal) =>
     request<{ count: number }>(`/todos/due?before=${encodeURIComponent(before)}`, { signal }),
-  todoCreate: (input: TodoCreate, signal?: AbortSignal) =>
-    request<Todo>('/todos', { method: 'POST', body: input, signal }),
-  todoChange: (id: string, input: TodoChange, signal?: AbortSignal) =>
-    request<Todo>(`/todos/${encodeURIComponent(id)}`, { method: 'PATCH', body: input, signal }),
-  todoDelete: (id: string, signal?: AbortSignal) =>
-    request<void>(`/todos/${encodeURIComponent(id)}`, { method: 'DELETE', signal }),
+  todoCreate: (input: TodoCreate, signal?: AbortSignal, id?: WriteId) =>
+    request<Todo>('/todos', { method: 'POST', body: input, signal, id }),
+  todoChange: (id: string, input: TodoChange, signal?: AbortSignal, write?: WriteId) =>
+    request<Todo>(`/todos/${encodeURIComponent(id)}`, { method: 'PATCH', body: input, signal, id: write }),
+  todoDelete: (id: string, signal?: AbortSignal, write?: WriteId) =>
+    request<void>(`/todos/${encodeURIComponent(id)}`, { method: 'DELETE', signal, id: write }),
   todosEmail: (email: boolean, signal?: AbortSignal) =>
     request<{ changed: number }>('/todos/email', { method: 'POST', body: { email }, signal }),
   pageTodo: (space: string, page: string, signal?: AbortSignal) =>
     request<TodoPageAnswer>(`/spaces/${encodeURIComponent(space)}/pages/${encodeURIComponent(page)}/todo`, { signal }),
-  pageTodoPut: (space: string, page: string, input: TodoPut, signal?: AbortSignal) =>
+  pageTodoPut: (space: string, page: string, input: TodoPut, signal?: AbortSignal, id?: WriteId) =>
     request<Todo>(`/spaces/${encodeURIComponent(space)}/pages/${encodeURIComponent(page)}/todo`, {
       method: 'PUT',
       body: input,
       signal,
+      id,
     }),
-  pageTodoDelete: (space: string, page: string, signal?: AbortSignal) =>
+  pageTodoDelete: (space: string, page: string, signal?: AbortSignal, id?: WriteId) =>
     request<void>(`/spaces/${encodeURIComponent(space)}/pages/${encodeURIComponent(page)}/todo`, {
       method: 'DELETE',
       signal,
+      id,
     }),
 
   // The drop area (docs/api.md, "Drop area"). A file is sent as its bytes with its name; it is never part of a path.

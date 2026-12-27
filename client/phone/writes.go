@@ -11,8 +11,8 @@ import (
 )
 
 // written are the routes by which the web app writes in a space that is kept.
-// Everything else that changes something is the server's: a device can send pages
-// and folders, and no settings, uploads or history.
+// Everything else that changes something is the server's: a device can send pages,
+// folders and attachments (files.go), and no settings or history.
 var written = []string{
 	"PUT /api/spaces/{space}/pages/{id}",
 	"PUT /api/spaces/{space}/pages/{id}/draft",
@@ -26,6 +26,12 @@ var written = []string{
 	"POST /api/spaces/{space}/folders",
 	"POST /api/spaces/{space}/folders/move",
 	"DELETE /api/spaces/{space}/folders",
+}
+
+// added are the routes by which it adds an attachment (files.go).
+var added = []string{
+	"PUT /api/spaces/{space}/uploads/{upload}",
+	"POST /api/spaces/{space}/pages/{id}/assets",
 }
 
 // onlineReads are read at the server only.
@@ -45,15 +51,18 @@ func (e *Engine) routes() http.Handler {
 	for _, p := range written {
 		mux.HandleFunc(p, e.write)
 	}
+	mux.HandleFunc(added[0], e.takePart)
+	mux.HandleFunc(added[1], e.addFile)
 	for _, p := range onlineReads {
 		mux.HandleFunc(p, e.onlineOnly)
 	}
 	mux.HandleFunc("GET /api/copies", func(w http.ResponseWriter, _ *http.Request) {
-		localapi.WriteJSON(w, http.StatusOK, e.State().view())
+		localapi.WriteJSON(w, http.StatusOK, e.State().View())
 	})
 	mux.HandleFunc("GET /api/copies/{space}/unsent", e.unsent)
 	mux.HandleFunc("POST /api/copies/{space}/settle", e.settle)
 	mux.HandleFunc("POST /api/copies/{space}/aside", e.aside)
+	mux.HandleFunc("POST /api/copies/{space}/saved", e.saved)
 	for _, p := range []string{"/", "/api/spaces/{space}/{rest...}"} {
 		mux.HandleFunc(p, e.others)
 	}
@@ -124,6 +133,16 @@ func (e *Engine) aside(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// saved answers POST /api/copies/{space}/saved: the page saved something in the space
+// to the server, which is fetched now. It does not wait for that.
+func (e *Engine) saved(w http.ResponseWriter, r *http.Request) {
+	if err := e.copies.Saved(r.PathValue("space")); err != nil {
+		localapi.WriteError(w, http.StatusNotFound, "not_found", "No such space.")
+		return
+	}
+	localapi.WriteJSON(w, http.StatusOK, struct{}{})
+}
+
 // left is what is not sent of the space of a request, or answers it.
 func (e *Engine) left(w http.ResponseWriter, r *http.Request) (copies.Unsent, bool) {
 	u, err := e.copies.Unsent(r.Context(), r.PathValue("space"))
@@ -142,6 +161,13 @@ func (e *Engine) left(w http.ResponseWriter, r *http.Request) (copies.Unsent, bo
 // before decides it.
 func (e *Engine) settle(w http.ResponseWriter, r *http.Request) {
 	ctx, id := r.Context(), r.PathValue("space")
+	// Shown are the attachments that texts of the window show which are not here.
+	var in struct {
+		Shown []string `json:"shown"`
+	}
+	if !localapi.ReadJSON(w, r, &in, true, 1<<20) {
+		return
+	}
 	if _, ok := e.left(w, r); !ok {
 		return
 	}
@@ -151,7 +177,16 @@ func (e *Engine) settle(w http.ResponseWriter, r *http.Request) {
 		// found below.
 		e.commitDrafts(ctx, id)
 	}
+	// What the server refused, and nothing shows any more, would keep the space here
+	// for good: it goes before, not to be sent once more, and after, when it is refused now.
+	letGo := func() {
+		if err := e.copies.LetRefusedGo(ctx, id, in.Shown...); err != nil {
+			e.opt.Logger.Warn("the attachments the server refused could not be looked at", "space", id, "error", err)
+		}
+	}
+	letGo()
 	synced := e.copies.SyncNow(ctx, id)
+	letGo()
 	why, err := e.copies.WouldLose(ctx, id)
 	if errors.Is(err, copies.ErrNoCopy) {
 		// It went meanwhile, as nothing was unsent or its organization had it

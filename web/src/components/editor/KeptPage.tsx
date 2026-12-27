@@ -85,7 +85,7 @@ export interface KeptNote {
   asking: boolean
   write: boolean
 }
-/** The line above a page that is shown as it was kept. */
+/** The line under the bar of a page that is shown as it was kept. */
 export function KeptBar({ note }: { note: KeptNote }) {
   const { kept } = tcn
   const next = note.asking ? kept.asking : note.write ? kept.later : ''

@@ -12,6 +12,7 @@ import { tps } from '@/i18n/pageSharing'
 import { onButton } from '@/i18n/menuWords'
 import { resolveAddressIn } from './pageFiles'
 import { linkOpening } from '@/lib/fileAddress'
+import { pressedFile } from '@/lib/openFile'
 import { pageLinksOf } from './pageLinks'
 import { Reveal, Swap } from '@/components/ui/motion'
 import { popIn, popOut } from './pop'
@@ -259,7 +260,9 @@ export function LinkPopover({ editor }: { editor: Editor }) {
             variant="ghost"
             size="icon-sm"
             // The address is kept as written in the page; a file of the space is opened through the files endpoint.
-            render={<a href={url} {...linkOpening(url)} rel="noopener noreferrer" />}
+            render={
+              <a href={url} {...linkOpening(url)} rel="noopener noreferrer" onClick={(e) => pressedFile(e, url)} />
+            }
             title={t.link.open}
             aria-label={t.link.open}
             className="text-muted-foreground"

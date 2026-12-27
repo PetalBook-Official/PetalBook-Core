@@ -504,8 +504,25 @@ into the cache. For one in the repository the copy knows which content is at its
 path. After each taking in, a cached file that was changed or deleted on the server
 goes.
 
+**A link to a file of a space on the device** is not followed: the page reads the file
+from the engine and has the shell save it, as a file the page made, whatever its type.
+`503 not_cached` is said as "not on this device, a connection is required"; so is a file
+of a space that is not kept, at once, while the server cannot be reached
+(`web/src/lib/openFile.ts`).
+
 New attachments made offline are kept in the copy and sent with the next
-apply (§1.3), which stores them where the space keeps attachments.
+apply (§1.3), which stores them where the space keeps attachments. In a copy
+without Git such a file is in the folder of the space until the server has it, and
+one over 64 KiB is nowhere else: the record of what is not sent has its id and
+size. It is sent from there, in the same change as the page that shows it, after
+the changes that have only text. Then it moves into the cache. Its bytes are staged
+before that change is written down, so a file that does not get through has only its
+own page wait; it is tried again less and less often. A refused file that nothing shows
+any more is moved beside the space (`aside`) and does not keep the copy unsent. An open
+page that was read from the server gives its files to the device when the connection
+goes, and its text goes to the server only after them. The files that
+wait count within the limit of the cache, and a new one that would go over it is
+refused while the person still has it (api.md, "A picture or a file").
 
 ### 3.3 Limits and eviction
 
@@ -803,8 +820,13 @@ these differences:
     online (one heads call per credential);
   - 10 seconds after the last local commit in a copy (debounced);
   - when the network comes back (a hint from the shell, §7);
-  - 10 seconds after a save in the window, and before a space returns to the server
-    (§4.3);
+  - 6 seconds after the window's last save to the server in the space, 30 seconds after
+    the first one at most, and once more 6 seconds later when that brought nothing new.
+    The page says so with `POST /device/api/copies/{space}/saved`; storing a draft does
+    not count. The server commits 5 seconds after the last write and gives only what is
+    committed, so asking earlier would bring nothing. This is one heads call for that
+    copy, however often the page saves;
+  - before a space returns to the server (§4.3);
   - by hand ("Sync now").
 - **A closed copy is synced by heads, not opened.** Heads compares tips in
   memory. Only a copy whose tip moved, or that has unsent commits, is opened
@@ -844,11 +866,61 @@ apps.md §9.6.
   closed and opened again offline. Otherwise the server would commit the draft, the
   device would commit a longer one on the same base, and the person would get a
   conflict with their own text.
+- **What was just written here is there at once** (`web/src/lib/ownTexts.ts`), before the
+  device has fetched it. The window keeps the text of a page with a server draft, and
+  that of a page the server has just taken into its file, until the copy has that file.
+  Without a connection the lists of pages take title and first words from these texts,
+  and a page the copy lacks is added to them. The page opens on its text and can be
+  edited. When the copy has a newer file, one that the text was not written on and that did
+  not come before it, a text the server had in its file goes: the copy's file opens, to be
+  edited, and the text is in the page's history. What the server had of a page that is
+  deleted goes with it.
+  Pages and folders that were deleted or moved on the server from here are noted too
+  (`web/src/lib/sinceDevice.ts`) and applied to the device's lists and pages until the
+  copy has that: a deleted page is not there, a moved one is in its new place alone. A
+  text the server does not have stays on the device when its page is deleted, and is no
+  page of a list. Search, favorites, the folder tree and tables with properties read the
+  copy alone, so there a new page appears once it was fetched.
 - **A space returns to the server** only after
   `POST /device/api/copies/{space}/settle` has committed its drafts, synced and
   found nothing unsent by the check that guards a removal (`unsentIn`). The unsent
   count is not used, because it leaves out drafts.
 - **A page never changes sides while it is being typed in.**
+- **All windows of an app are on the same side** (`web/src/lib/deviceCopies.ts`). Any of
+  them that finds no connection moves the spaces to the copy and tells the others. One
+  window leads, and only that one hands a space back; when it closes, the next one leads.
+  - It asks the others first: nobody has typed for 3 seconds, and the device has their
+    drafts. After `settle` it asks again whether that is so yet, and what is written in
+    the space from the second answer on waits until it is told which side it is, also in
+    a window that is minimized or closed right then: its storage has the text.
+  - A window that does not answer counts as one in which somebody types, unless the lock
+    it holds while it is there shows that it is gone.
+  - A window that opens asks for the sides before it reads anything of a space. The
+    window's storage notes which spaces are with the device, from the move until the
+    hand-back. If the engine does not answer as a window opens, these are not read from
+    the server, which lacks what was written here: they are read once the engine answers.
+  - A window that is alone leads at once, as on a phone. So does each window of a web view
+    without `navigator.locks` or `BroadcastChannel`.
+- **A quick note does not wait for the connection to be decided.** Before a note is made in a
+  space that has a copy, the page asks whether the server is there. When no answer comes
+  within 3 seconds, the space goes to the copy and the note is made there, although the
+  connection does not count as away yet. Nothing was sent to the server by then, so the note is
+  made once. An answer that comes later has the space handed back as ever. No other limit is
+  shorter for this: a slow network has the time it had.
+- **An engine that was away is no loss of connection.** On a computer it is a process of its
+  own, which is started again. The text stays in the window's storage meanwhile, and once
+  the engine answers again it is saved without a key being pressed, also in a window that
+  is minimized. The app sends `copies.changed` when the engine is there again. One request
+  without an answer does not mean that it is away: the page then asks for the list of
+  copies, and only if that is not answered either does it count as away. A write that
+  fails again and again is therefore tried less and less often.
+- **An engine that stays stopped is said.** The app starts it again after 1, 2, 4 and 8
+  seconds without a word, and then gives up until a person asks for it. The page hears that
+  from `/device/api` (`503` with `stopped`) and says it in the row above the app, in the words
+  of this computer's own pages ("PetalBook is not responding"), with Restart
+  (`engine.restart`). It does so only where it matters: with a space on the device's side, or
+  without a connection. It comes before "Not connected". What was written stays in the
+  window's storage and is saved after the restart.
 - If the server refuses the changes, the space stays on its copy and says why.
 - The last answers for session, settings, preferences and the space list are kept on
   the device, so the app starts without a connection.
@@ -862,6 +934,7 @@ What a person can do without a connection, on the desktop, once this is complete
 | Search kept spaces | Search others |
 | See older versions on the device | Every older version |
 | Add pictures and files | Attachments not yet downloaded |
+| See, add, tick and remove to-dos of kept spaces and those with no page (docs/api.md, "To-dos") | To-dos of other spaces |
 | Use this computer's own pages | Share, invite, publish, import, export |
 | Save unsent text as files | Templates, types and views of a kept space (§2.4) |
 
@@ -1156,30 +1229,38 @@ From the server, or from a device:
 | Name | Kind | Payload | Result | Without it |
 |---|---|---|---|---|
 | `copies.list` | call | none | `[{space, state, unsent}]` | Hidden |
-| `copies.set` | call | `{space, keep: bool, sure?: bool}` | none; rejects with `code: 'unsent'`, and removes nothing, when the copy may be the last one of a change. With `sure` the person was told | Hidden |
-| `copies.changed` | event | `{space, state}` | | |
+| `copies.set` | call | `{space, keep: bool, sure?: bool}` | none; rejects with `code: 'unsent'`, and removes nothing, when the copy may be the last one of a change. With `sure` the person was told. Rejects with `code: 'disk_full'` when the engine says so (docs/api.md): the page then asks to free up space. Any other code reads as `failed` | Hidden |
+| `copies.changed` | event | `{space, state}`, to every window of the account; without members when it is about the engine itself: it is there again, or stays stopped | | |
 | `engine.request` | call | `{method, path, headers, body}`: a write below `/device/api` | `{status, headers, body}`, as the engine answered | The page sends it with `fetch` |
 | `account.signOut.export` | listed only | | The shell takes `changes: 'export'` of `account.signOut` | "Save as files" is not offered |
+| `account.signOut.cancel` | call | none | none, at once. The `account.signOut` that is under way ends with `code: 'canceled'` and the person stays signed in, or as it would have when something was deleted already | Stop cannot be pressed while the shell signs out |
+| `engine.restart` | call | none | none, once the engine that stayed stopped is there again; rejects when it is not | The row has no Restart |
 | `copies.export` | call | `{space}` | none, once the changes of that space that were not sent, and the texts kept beside it, are saved as files where the person chose; rejects with `code: 'canceled'` when they chose nothing, and with another when it failed | The page says nothing of texts kept beside a space |
 | `net.changed` | event | `{online}` | | `navigator.onLine` |
 
-- A phone's page uses the engine when the shell lists both `copies.set` and
-  `copies.changed`, and the engine answers `GET /device/api/copies` (docs/api.md,
-  "Kept spaces on a phone"). It asks the engine for the list, not `copies.list`.
+- A page uses the engine, on a phone and on a computer, when the shell lists both
+  `copies.set` and `copies.changed`, and the engine answers `GET /device/api/copies` (docs/api.md,
+  "Kept spaces on a device"). It asks the engine for the list, not `copies.list`.
 - `engine.request` is for a web view that hands the app no body of an intercepted
   request, as Android's. Reads always go with `fetch`.
 - `account.signOut` gets `changes` from a page that uses the engine. `send`: nothing is
   left, and the shell rejects with `code: 'unsent'` when something is. `export`: the shell
   saves the changes as files first, and rejects when that was not done. `discard`: the
   person chose to delete them. After `unsent` the page asks the person again, also when it
-  found nothing itself: the app may have texts of a space that is on no list.
+  found nothing itself: the app may have texts of a space that is on no list. With a network
+  on which nothing moves `send` can take minutes, so the person can end it
+  (`account.signOut.cancel`), as they can the sending before it.
+- Changes of a kept space cannot stay at a sign-out, as the space goes with it. The question says so and does
+  not show "Keep on this device" for them. "Save as files" is there also when other texts were not sent
+  (a draft in another space, a quick note, a to-do), if the shell lists `account.signOut.keep`: the page
+  then calls with `keep: true` and `changes: 'export'`, and those texts stay on the device.
 - Texts kept beside a space (`aside`, docs/api.md) are deleted 30 days after the person was
   told of them, so the page tells of them only where `copies.export` is listed. It reports
   them as told when the message is put away or `copies.export` has answered; an export alone
   does not count, since the person may not have got the files.
 
-They are added calls and events, so the bridge major stays 1. None exists yet;
-they are built with the desktop's account window. The window does not change place,
+They are added calls and events, so the bridge major stays 1. The desktop's account window
+lists them all but `engine.request` and `net.changed`. The window does not change place,
 so no call hands a page over.
 
 ## 8. Phones: what carries over
@@ -1251,7 +1332,7 @@ so no call hands a page over.
   nothing listens on the network. Only `GET` and `HEAD` are answered until writing is
   switched on (`Options.Writes`), and neither cookies nor credentials are passed on. The
   routes, what may be written, the state of the copies and `settle` are in docs/api.md,
-  "Kept spaces on a phone".
+  "Kept spaces on a device".
 - **The read is `GET …/changes`**, because a phone has no Git (decided 2026-12-23).
   The desktop goes on fetching with `upload-pack`.
   - The device says which commit it has and gets the files that differ, with the text

@@ -38,7 +38,7 @@ export const dropEn: DropMessages = {
     showLess: 'Show less',
     copy: 'Copy',
     copied: 'Copied',
-    copyFailed: 'Could not copy automatically. The text is selected; press Ctrl+C (⌘+C).',
+    copyFailed: (keys) => `Could not copy automatically. The text is selected; press ${keys}.`,
     download: 'Download',
     pin: 'Pin',
     unpin: 'Unpin',

@@ -34,7 +34,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
-import { captureKey, loadCapture, makeNote, noteBody, saveCapture, savingNote, useCaptureTaken } from '@/lib/capture'
+import { captureKey, loadCapture, noteBody, saveCapture, savingNote, useCaptureTaken } from '@/lib/capture'
 import { clipboardMeansFiles, imageMarkdown, isImageFile } from '@/lib/imageFiles'
 import { useMaxUpload } from '@/components/editor/useMaxUpload'
 import { formatBytes } from '@/lib/bytes'
@@ -42,6 +42,7 @@ import { failureText } from '@/lib/failure'
 import { browserCodec, prepareImage } from '@/lib/imageCompress'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { cn } from '@/lib/utils'
+import { shortcutText } from '@/components/editor/shortcuts'
 import { t } from '@/i18n'
 import { Reveal, Rows } from '@/components/ui/motion'
 import { useSpaceState, useToldByToast } from './useSpaceState'
@@ -264,11 +265,9 @@ function CaptureForm({
     try {
       // An untitled page: the text is all there is (docs/design/data-model.md, 3.2).
       page = await savingNote(key, async () => {
-        const input = { folder: inbox, body: body ?? '', tz: tzOffset() }
         // (Pictures alone are no text that is kept.)
-        const made = await (body === null
-          ? create.mutateAsync(input)
-          : makeNote(key, input, (write) => create.mutateAsync({ ...input, write })))
+        const note = body === null ? undefined : key
+        const made = await create.mutateAsync({ folder: inbox, body: body ?? '', tz: tzOffset(), note })
         // The note exists from here on: the kept text is not offered again.
         saveCapture(key, '')
         return made
@@ -473,7 +472,9 @@ function CaptureForm({
             >
               <ImagePlus />
             </Button>
-            <span className="hidden text-xs text-muted-foreground sm:inline">{t.capture.shortcutHint}</span>
+            <span className="hidden text-xs text-muted-foreground sm:inline">
+              {t.capture.shortcutHint(shortcutText('Mod-Enter'))}
+            </span>
           </div>
           <div className="ml-auto flex gap-2">
             <Button type="button" variant="outline" onClick={onClose}>

@@ -19,6 +19,9 @@ func TestRemoveAllLeavesTheTargetsOfLinksAlone(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chmod(outside, 0o644); err != nil { // whatever the umask is
+		t.Fatal(err)
+	}
 	tree := filepath.Join(base, "space")
 	locked := filepath.Join(tree, "locked")
 	if err := os.MkdirAll(locked, 0o755); err != nil {

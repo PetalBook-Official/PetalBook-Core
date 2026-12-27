@@ -51,6 +51,12 @@ const (
 	// fetch anything.
 	spareDisk = 1 << 30
 	lowDisk   = 64 << 20
+	// savedWait is how long after the window's last save to the space of a copy the
+	// server is asked about it (Saved): it commits what was saved 5 seconds after the
+	// last write, and gives only what is committed. Saves that go on are not waited
+	// for longer than savedMost.
+	savedWait = 6 * time.Second
+	savedMost = 30 * time.Second
 	// fetchesAtOnce is how many copies of an account sync at a time.
 	fetchesAtOnce = 2
 )
@@ -203,9 +209,13 @@ type copyState struct {
 	own, whole, waits bool
 	// quotaAt is the commit at which the server had no room for more; without Git
 	// it is the store's Mark then, and quotaDate and quotaRan say when that was.
-	quotaAt       string
-	quotaDate     time.Time
-	quotaRan      time.Duration
+	quotaAt   string
+	quotaDate time.Time
+	quotaRan  time.Duration
+	// filesDue is when the bytes of added files are sent again that did not get
+	// through, zero when there are none, and filesFails how often they did not.
+	filesDue      time.Time
+	filesFails    int
 	conflicts     int
 	conflictPages []Conflict // what these were, of a copy without Git
 	progress      Progress   // of what is being taken in, without Git
@@ -232,6 +242,11 @@ type copyState struct {
 	uncounted, counting bool
 	// exported is what the copy held when it was exported to be signed out.
 	exported string
+	// savedDue is when the server is asked about this copy because the window saved
+	// to its space, zero when it did not, and savedFirst the first save that this is
+	// for. savedAgain: it was asked, and had nothing new yet.
+	savedDue, savedFirst time.Time
+	savedAgain           bool
 }
 
 // Service keeps the copies. It is safe for concurrent use.
@@ -338,7 +353,7 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 		opt.Transport = http.DefaultTransport
 	}
 	if opt.FreeDisk == nil {
-		opt.FreeDisk = freeDisk
+		opt.FreeDisk = FreeDisk
 	}
 	if opt.Device == "" {
 		opt.Device, _ = os.Hostname()
@@ -1312,6 +1327,9 @@ func (s *Service) Hint(h Hint) {
 		for _, c := range s.copies {
 			if c.Account == a.ID {
 				c.again = c.syncing
+				if !c.filesDue.IsZero() && h == NetworkBack {
+					c.filesDue, c.filesFails = now, 0
+				}
 			}
 		}
 		if h != WindowSwitched && !a.offline {
@@ -1337,6 +1355,73 @@ func (s *Service) Hint(h Hint) {
 	s.poke()
 }
 
+// Saved is told that something in the space of a copy was just saved to the
+// server, from this device: it is fetched as soon as the server has committed it, and
+// not with the next minute, so that it is here when the network goes. However often
+// that is said, the server is asked once in savedWait at most.
+func (s *Service) Saved(id string) error {
+	s.mu.Lock()
+	c := s.copies[id]
+	if c == nil {
+		s.mu.Unlock()
+		return ErrNoCopy
+	}
+	now := s.now()
+	if c.savedDue.IsZero() || c.savedAgain || now.Before(c.savedFirst) {
+		c.savedFirst, c.savedAgain = now, false
+	}
+	c.savedDue = now.Add(savedWait)
+	if most := c.savedFirst.Add(savedMost); most.Before(c.savedDue) {
+		c.savedDue = most
+	}
+	s.mu.Unlock()
+	s.poke()
+	return nil
+}
+
+// savedLocked is the sign-in to ask with about a copy the window saved to, nil when
+// that is not to be done now; the minute's question brings it then.
+func (s *Service) savedLocked(a *account, c *copyState, now time.Time) *credential {
+	cr := s.credLocked(a, c.Credential)
+	if cr == nil || cr.Ended || cr.Pending || cr.notBefore.After(now) || c.State == stateMaking || c.Removing != "" || c.halfway {
+		return nil
+	}
+	return cr
+}
+
+// fetchSaved asks where one copy is, which is marked as being worked on, and does
+// what follows. What goes wrong with the question is left to the minute's, but for a
+// time the server names.
+func (s *Service) fetchSaved(ctx context.Context, a *account, cred *credential, id string) {
+	jobs, err := s.heads(ctx, a, cred, id, false)
+	if err == nil && len(jobs) > 0 {
+		s.finish(id, stopped(ctx, s.actIn(ctx, a, jobs[0])))
+		return
+	}
+	defer s.changed()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c := s.copies[id]; c != nil {
+		c.syncing, c.again = false, false
+		// Its commit takes longer: once more, and then it is the minute's.
+		if err == nil && c.savedDue.IsZero() && !c.savedAgain {
+			c.savedDue, c.savedAgain = s.now().Add(savedWait), true
+		}
+	}
+	if err == nil {
+		a.offline = false
+	}
+	var u *Unavailable
+	if errors.As(err, &u) && u.RetryAfter > 0 {
+		if at := s.now().Add(min(u.RetryAfter, farthest)); at.After(cred.notBefore) {
+			cred.notBefore = at
+			if cred.due.Before(at) {
+				cred.due = at
+			}
+		}
+	}
+}
+
 // poll starts what is due and says when it wants to be called next.
 func (s *Service) poll() time.Time {
 	now := s.now()
@@ -1345,7 +1430,12 @@ func (s *Service) poll() time.Time {
 		a *account
 		c *credential
 	}
+	type saved struct {
+		todo
+		id string
+	}
 	var heads []todo
+	var fetching []saved
 	var making, removing, repairing []string
 	s.mu.Lock()
 	if s.closed || s.paused {
@@ -1377,6 +1467,19 @@ func (s *Service) poll() time.Time {
 			// It needs no server, and nobody can write until it is done.
 			c.syncing = true
 			repairing = append(repairing, id)
+		case c.savedDue.IsZero():
+		case c.savedDue.After(now) && c.savedDue.Sub(now) <= savedMost:
+			if c.savedDue.Before(next) {
+				next = c.savedDue
+			}
+		default:
+			c.savedDue = time.Time{}
+			if a := s.accounts[c.Account]; a != nil {
+				if cr := s.savedLocked(a, c, now); cr != nil {
+					c.syncing = true
+					fetching = append(fetching, saved{todo{a, cr}, id})
+				}
+			}
 		}
 	}
 	clear := false
@@ -1411,7 +1514,7 @@ func (s *Service) poll() time.Time {
 			heads = append(heads, todo{a, c})
 		}
 	}
-	s.doing += len(removing) + len(making) + len(repairing) + len(heads)
+	s.doing += len(removing) + len(making) + len(repairing) + len(heads) + len(fetching)
 	if clear {
 		s.doing++
 	}
@@ -1430,6 +1533,9 @@ func (s *Service) poll() time.Time {
 	}
 	for _, h := range heads {
 		s.background(func() { s.round(run, h.a, h.c) })
+	}
+	for _, f := range fetching {
+		s.background(func() { s.fetchSaved(run, f.a, f.c, f.id) })
 	}
 	return next
 }
@@ -1503,7 +1609,7 @@ func (s *Service) finish(id string, err error) {
 	again := c.again
 	c.syncing, c.again = false, false
 	now := s.now()
-	if err == nil {
+	if err == nil || errors.As(err, new(*lateFiles)) {
 		c.fails, c.failed, c.why, c.due, c.notBefore, c.unanswered = 0, "", "", time.Time{}, time.Time{}, false
 		if a := s.accounts[c.Account]; a != nil {
 			a.offline = false
@@ -1786,7 +1892,7 @@ func (s *Service) heads(ctx context.Context, a *account, cred *credential, only 
 	of, after := cred.signedIn, cred.after
 	for _, c := range s.copies {
 		kept[c.ID], asked[c.ID] = c.kept, c.askedOthers
-		if c.Account == a.ID && c.Credential == cred.ID && c.State != stateMaking && c.Removing == "" && (only == c.ID || only == "" && (c.ID > after || c.dirty || c.sending)) {
+		if c.Account == a.ID && c.Credential == cred.ID && c.State != stateMaking && c.Removing == "" && (only == c.ID || only == "" && (c.ID > after || c.toSend(s.now()))) {
 			rows = append(rows, c.row)
 		}
 	}
@@ -1898,7 +2004,7 @@ func (s *Service) situation(r row, byHand bool) situation {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.copies[r.ID]
-	return situation{Space: r.Space, Shared: r.Shared, Unsent: c != nil && (c.dirty || c.sending), ByHand: byHand,
+	return situation{Space: r.Space, Shared: r.Shared, Unsent: c != nil && c.toSend(s.now()), ByHand: byHand,
 		Gone: r.Reason == ReasonGone, Waited: r.Gone.over()}
 }
 

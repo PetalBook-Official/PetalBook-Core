@@ -1,6 +1,8 @@
 // The source texts of a page that the editor cannot hold, as they are kept on this device (useSourceView). Apart from the
 // view, so that who only looks at what is here (editor/unsentOf) does not load an editor.
 
+import { lastingStorage } from '@/lib/lastingStorage'
+
 // Source text whose header cannot be read is not content the editor can hold
 // or the server can store, so it is kept here, per page, until it reads again:
 // a reload or a closed tab must not lose it.
@@ -39,8 +41,10 @@ export function readOldSource(ref: string): RawSource[] {
 // Reports whether the list is stored as given (storage may be blocked or full).
 function writeOld(ref: string, list: RawSource[]): boolean {
   try {
-    if (list.length === 0) window.localStorage.removeItem(OLD_PREFIX + ref)
-    else window.localStorage.setItem(OLD_PREFIX + ref, JSON.stringify(list))
+    const storage = lastingStorage()
+    if (!storage) return false
+    if (list.length === 0) storage.removeItem(OLD_PREFIX + ref)
+    else storage.setItem(OLD_PREFIX + ref, JSON.stringify(list))
     return true
   } catch {
     return false
@@ -79,8 +83,10 @@ export function dropOldSource(ref: string, raw?: RawSource): RawSource[] {
 }
 export function saveRawSource(ref: string, raw: RawSource | null) {
   try {
-    if (raw === null) window.localStorage.removeItem(RAW_PREFIX + ref)
-    else window.localStorage.setItem(RAW_PREFIX + ref, JSON.stringify(raw))
+    const storage = lastingStorage()
+    if (!storage) return
+    if (raw === null) storage.removeItem(RAW_PREFIX + ref)
+    else storage.setItem(RAW_PREFIX + ref, JSON.stringify(raw))
   } catch {
     // Storage blocked or full: the text lives in the open view only.
   }

@@ -10,7 +10,6 @@
 import { connection } from '@/api/exchange'
 import { isHere } from '@/lib/deviceSides'
 import {
-  browserStorage,
   DRAFT_KEYS,
   draftRef,
   onDraftChange,
@@ -141,7 +140,7 @@ function readAll() {
 
 // Another window wrote.
 function onStorage(e: StorageEvent) {
-  if (e.storageArea !== null && e.storageArea !== browserStorage()) return
+  if (e.storageArea !== null && e.storageArea !== window.localStorage) return
   if (e.key === null) return readAll()
   if (e.key.startsWith(SAVED_KEYS)) return e.newValue === null ? undefined : reached(e.key.slice(SAVED_KEYS.length))
   if (!e.key.startsWith(DRAFT_KEYS)) return

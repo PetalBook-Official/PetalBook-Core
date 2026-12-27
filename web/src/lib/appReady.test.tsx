@@ -5,9 +5,11 @@ import type { Root } from 'react-dom/client'
 import { markSignedIn } from '@/api/client'
 import { fixtureFetch } from '@/api/fixtures/fetch'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
+import type { FixtureData } from '@/api/fixtures/data/model'
 import { addPerson } from '@/api/fixtures/data/scenes'
 import { createFixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
+import { addTenant } from '@/testing/adminScene'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { installDomShims } from '@/testing/harness'
 
@@ -114,10 +116,16 @@ const reported = async () => {
   expect(reports()).toHaveLength(1)
 }
 const has = (selector: string) => document.querySelector(selector) !== null
+// Carol is in two organizations, so the session alone does not say whether she administers something.
 function server(mode: 'single' | 'accounts') {
-  globalThis.fetch = fixtureFetch(
-    createFixtureServer({ now: () => Date.now(), mode, data: (d) => void addPerson(d, 'carol') }),
-  )
+  const data = (d: FixtureData) => {
+    const { id: userId } = addPerson(d, 'carol')
+    for (const slug of ['acme', 'beta'])
+      d.admin.members[addTenant(d, slug, slug).id] = [
+        { userId, role: 'member', via: 'invite', state: 'active', emergency: false, joined: '2026-01-01T00:00:00Z' },
+      ]
+  }
+  globalThis.fetch = fixtureFetch(createFixtureServer({ now: () => Date.now(), mode, data }))
 }
 async function signIn(who: { username: string; password: string } = MOCK_ADMIN) {
   const login = await globalThis.fetch('/api/login', {

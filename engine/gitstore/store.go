@@ -181,8 +181,12 @@ type Noted struct {
 	// set, "" when there was none.
 	Old string
 	// Data gives the content. nil: the file moves with its folder unchanged, or
-	// holds it already.
+	// holds it already, or gets its name as the change is made (Size).
 	Data func() ([]byte, error)
+	// Size is set, with Data nil, for a new file whose content is in no journal: a
+	// file that is whole already gets the name Path once the change is noted. After
+	// a stop there is a file with this content at Path, or the change was not made.
+	Size int64
 }
 
 // Noting is a change that was noted.
