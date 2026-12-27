@@ -5,7 +5,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act } from 'react'
 import { rememberUser, markSignedIn } from '@/api/client'
 import { ts } from '@/i18n/signin'
-import { PLACES_WAIT_MS } from '@/components/auth/useDevicePlace'
 import { te } from '@/i18n/entry'
 import { click, installDomShims, settle, type } from '@/testing/harness'
 import { bootApp } from '@/testing/shellApp'
@@ -42,8 +41,8 @@ async function start(o: {
   path?: string
   browser?: boolean
   open?: () => unknown
-  // The shell's answer comes this much later (ms).
-  slow?: number
+  // The shell answers only after this.
+  after?: Promise<void>
 }) {
   const net = { down: !!o.down }
   if (o.signedIn) localStorage.setItem('pb.signedIn', 'somebody')
@@ -66,7 +65,7 @@ async function start(o: {
             answers: {
               'places.list': () => {
                 const list = places(o.local === undefined ? {} : o.local)
-                return o.slow ? new Promise((done) => setTimeout(done, o.slow, list)) : list
+                return o.after ? o.after.then(() => list) : list
               },
               'places.open': o.open ?? (() => undefined),
             },
@@ -101,9 +100,11 @@ describe('a first start without the server', () => {
 
   // A slow phone that starts: the page goes on without the answer, and the answer still counts.
   it('a late answer of the shell leads there too', async () => {
-    await start({ offline: true, down: true, slow: PLACES_WAIT_MS + 600 })
+    let answer = () => {}
+    await start({ offline: true, down: true, after: new Promise((done) => (answer = done)) })
     await settle(() => document.querySelector('[data-slot="error-state"]') !== null, 'the fault')
     expect(button(te.link)).toBeUndefined()
+    await act(async () => answer())
     await settle(() => button(te.link) !== undefined, 'the link')
     expect(window.location.pathname).toBe('/login')
     expect(document.querySelector('[data-slot="error-state"]')).toBeNull()

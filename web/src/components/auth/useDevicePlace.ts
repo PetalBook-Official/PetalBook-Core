@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 
 // The shell answers from the device, on a slow phone that starts after seconds. A page waits this long before it goes on
 // without the answer, which still counts when it comes.
-export const PLACES_WAIT_MS = 2000
+const PLACES_WAIT_MS = 2000
 
 export interface DevicePlace {
   // The place of this device, where the page is a phone app's account place and its shell names one.
