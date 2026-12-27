@@ -134,6 +134,15 @@ describe('making and changing', () => {
     expect(call(fx, 'GET', '/api/todos').body.items).toEqual([])
     expect(call(fx, 'DELETE', '/api/todos/01FTODO001').status).toBe(404)
   })
+  it('is the device’s own list in a phone’s local engine, with no e-mail and no organizations', () => {
+    const fx = createFixtureServer({ mode: 'single', local: true })
+    ;(fx.data.auth as { local?: object }).local = { multiSpace: true, todos: true }
+    expect(call(fx, 'POST', '/api/todos', { title: 'a', email: true }).body).toMatchObject({ emailAllowed: false })
+    const list = call(fx, 'GET', '/api/todos').body
+    expect([list.items.length, list.emailAllowed, 'emailOffBy' in list]).toEqual([1, false, false])
+    expect(call(fx, 'GET', '/api/todos?tenant=0000000000').status).toBe(400)
+    expect(call(fx, 'POST', '/api/todos/email', { email: false }).status).toBe(404)
+  })
   it('is not offered in single-user mode', () => {
     const fx = createFixtureServer({ mode: 'single', empty: true })
     expect(call(fx, 'GET', '/api/todos').status).toBe(404)

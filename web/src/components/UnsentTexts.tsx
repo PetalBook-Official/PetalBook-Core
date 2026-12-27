@@ -10,7 +10,8 @@ import { copyMoved, copyRenewed } from '@/api/hooks'
 import { deviceCopies, watchCopies } from '@/lib/deviceCopies'
 import { ttd } from '@/i18n/todos'
 import { onTodos, unsentTodos, watchTodos } from '@/lib/keptTodos'
-import { saysUnsent, setUnsent } from '@/lib/shell'
+import { watchReminders } from '@/lib/reminders'
+import { inDevicePlace, saysUnsent, setUnsent } from '@/lib/shell'
 import { appClients } from '@/lib/tenantClient'
 import { viewAsId } from '@/lib/viewAs'
 
@@ -23,6 +24,8 @@ export function UnsentTexts() {
   const user = session?.user?.id
   const owner = user ?? (session?.mode === 'single' ? 'local' : undefined)
   // A session that is held reaches nothing yet.
+  // A phone's local place: its person is the device's.
+  const device = session?.mode === 'single'
   const ready = !!owner && !session?.hold && !session?.restricted && session?.client !== 'signin'
   useEffect(() => {
     if (!ready || viewAsId() !== null) return
@@ -58,7 +61,8 @@ export function UnsentTexts() {
       onUnsent(begin),
       connection.onBack(begin),
       deviceCopies.subscribe(kept),
-      user
+      // (The device's own to-dos are asked of its engine directly: nothing waits in the window.)
+      user && !device
         ? watchTodos(user, {
             changed: () =>
               new Set([qc, ...appClients()]).forEach((c) => void c.invalidateQueries({ queryKey: todoKeys.all })),
@@ -83,6 +87,9 @@ export function UnsentTexts() {
       off.forEach((fn) => fn())
       stop?.()
     }
-  }, [ready, owner, user, qc])
+  }, [ready, owner, user, device, qc])
+  // The reminders of the device's to-dos go to the phone from here, in whatever screen is up.
+  const reminds = ready && inDevicePlace() && !!session?.local?.todos
+  useEffect(() => (reminds ? watchReminders() : undefined), [reminds])
   return null
 }

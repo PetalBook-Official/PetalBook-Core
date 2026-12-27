@@ -1,11 +1,12 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { Outlet, useLocation } from 'react-router'
+import { Outlet, useLocation, useNavigate } from 'react-router'
 import { SidebarInset, SidebarProvider, useSidebar } from '@/components/ui/sidebar'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { SearchDialogProvider } from '@/components/search/SearchDialog'
 import { isSettingsPath, useOpenSettingsFront } from '@/components/settings/useSettings'
 import { OnboardingHost } from '@/components/onboarding/OnboardingHost'
+import { CopyHost } from '@/components/places/CopyHost'
 import { BrowserNotifier } from '@/components/notifications/BrowserNotifier'
 import { AppSidebar } from './AppSidebar'
 import { BottomBar } from './BottomBar'
@@ -26,6 +27,7 @@ import { AdminAbsent } from './adminAbsent'
 import { usePagePath } from './usePagePath'
 import { useOfflineBarPlace } from '@/lib/offlineBar'
 import { onMenuCommand } from '@/lib/shell'
+import { followNavOpen } from '@/lib/navOpen'
 import { rememberSidebar, sidebarOpenAt } from '@/lib/sidebarMemory'
 
 // On a phone the sidebar is a drawer; it should close once a destination is picked.
@@ -42,6 +44,9 @@ function MenuCommands() {
   const { pathname } = useLocation()
   const shown = isSettingsPath(pathname)
   useEffect(() => onMenuCommand((id) => id === 'preferences' && !shown && open()) ?? undefined, [open, shown])
+  // A tapped reminder of a phone leads here (`nav.open`).
+  const navigate = useNavigate()
+  useEffect(() => followNavOpen((path) => void navigate(path)), [navigate])
   return null
 }
 
@@ -98,6 +103,7 @@ export function AppShell() {
                 <>
                   <BrowserNotifier />
                   <OnboardingHost />
+                  <CopyHost />
                 </>
               )}
               {(!isMobile || !inAdmin) && (

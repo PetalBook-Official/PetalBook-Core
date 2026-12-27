@@ -33,7 +33,7 @@ describe('which sections are shown', () => {
     expect(ids(single)).toEqual(['preferences', 'general', 'types', 'templates', 'import', 'about'])
   })
   it('the engine of several local spaces adds sync, which the engine of one space does not have', () => {
-    expect(ids({ ...single, localMulti: true })).toEqual([
+    expect(ids({ ...single, localSync: true })).toEqual([
       'preferences',
       'general',
       'types',
@@ -44,7 +44,7 @@ describe('which sections are shown', () => {
     ])
     expect(ids(single)).not.toContain('sync')
     // No space, nothing to sync.
-    expect(ids({ ...single, localMulti: true, hasSpace: false })).toEqual(['preferences', 'about'])
+    expect(ids({ ...single, localSync: true, hasSpace: false })).toEqual(['preferences', 'about'])
   })
   it('a member has the account and the space, with its members and sync', () => {
     expect(ids(member)).toEqual([

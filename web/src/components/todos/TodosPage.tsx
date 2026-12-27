@@ -23,6 +23,8 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { groupTodos, whenText } from '@/lib/todoTime'
 import { ReminderPicker, type ReminderChoice } from './ReminderPicker'
 import { TodoRow, type RowActions } from './TodoRow'
+import { RemindersNotice } from './RemindersNotice'
+import { remindsHere } from '@/lib/reminders'
 import { useTodosAvailable } from './useTodosAvailable'
 import { ROW_LIST, ROW_LIST_OUT, ROW_ONE } from '@/lib/listRow'
 import { Reveal, Rows } from '@/components/ui/motion'
@@ -71,6 +73,7 @@ export default function TodosPage() {
   const change = useTodoChange()
   const del = useTodoDelete()
   const now = useNow()
+  const reminds = remindsHere()
 
   const [draft, setDraft] = useState('')
   const [chosen, setChosen] = useState<ReminderChoice | null>(null)
@@ -96,11 +99,13 @@ export default function TodosPage() {
     busy: change.isPending || del.isPending,
     removing: del.isPending ? del.variables : '',
     toggle: (t) => change.mutate({ todo: t, change: { done: t.done === null } }, { onError: fail }),
-    edit: (t, el) => {
-      chip.current = el
-      setError('')
-      setEditing({ kind: 'row', todo: t })
-    },
+    edit: reminds
+      ? (t, el) => {
+          chip.current = el
+          setError('')
+          setEditing({ kind: 'row', todo: t })
+        }
+      : undefined,
     remove: (t) =>
       del.mutate(t.id, { onSuccess: () => toast.success(ttd.row.removed, { duration: 1500 }), onError: fail }),
   }
@@ -181,22 +186,25 @@ export default function TodosPage() {
             maxLength={MAX_TITLE + 50}
             className="min-w-0 flex-1 basis-44"
           />
-          <Button
-            ref={timeButton}
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label={chosen ? ttd.add.timeSet(whenText(Date.parse(chosen.remindAt), now)) : ttd.add.time}
-            title={ttd.add.time}
-            aria-pressed={chosen !== null}
-            onClick={() => setEditing({ kind: 'new' })}
-          >
-            <Bell aria-hidden="true" />
-          </Button>
+          {reminds && (
+            <Button
+              ref={timeButton}
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label={chosen ? ttd.add.timeSet(whenText(Date.parse(chosen.remindAt), now)) : ttd.add.time}
+              title={ttd.add.time}
+              aria-pressed={chosen !== null}
+              onClick={() => setEditing({ kind: 'new' })}
+            >
+              <Bell aria-hidden="true" />
+            </Button>
+          )}
           <Button type="submit" busy={create.isPending && ttd.add.button} disabled={draft.trim() === ''}>
             {ttd.add.button}
           </Button>
         </form>
+        <RemindersNotice className="mt-2 mb-3" />
         <Reveal open={chosen !== null}>
           {chosen && (
             <p className="mb-1 flex items-center gap-1 text-xs text-muted-foreground" data-slot="todo-chosen">
@@ -251,7 +259,11 @@ export default function TodosPage() {
           {open.isError && !open.data && (
             <ErrorState error={open.error} message={ttd.list.failed} onRetry={() => void open.refetch()} />
           )}
-          {empty && <p className="pb-fade py-6 text-center text-sm text-muted-foreground">{ttd.list.empty}</p>}
+          {empty && (
+            <p className="pb-fade py-6 text-center text-sm text-muted-foreground">
+              {reminds ? ttd.list.empty : ttd.phone.empty}
+            </p>
+          )}
           {/* A to-do that is ticked or given another time moves from group to group. */}
           <Rows as="div">
             {section('overdue', groups.overdue)}

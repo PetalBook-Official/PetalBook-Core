@@ -167,6 +167,17 @@ export const addFolder = (s: SpaceData, folder: string) => {
 }
 const under = (path: string, parent: string) => path === parent || path.startsWith(parent + '/')
 
+/** A page made in a folder, as the server makes one. */
+export function addPage(c: Ctx, s: SpaceData, folder: string, given: PageMeta, body: string): StoredPage {
+  const id = newId(c.data)
+  const meta: PageMeta = { id, ...given }
+  if (meta.created === undefined) meta.created = new Date(c.now()).toISOString().slice(0, 10)
+  const p: StoredPage = { id, folder, file: fileFor(s, folder, meta, id, c.now()), meta, body, updated: c.now() }
+  add(s.pages, p)
+  addFolder(s, folder)
+  return p
+}
+
 // The file name a page has in its folder: made from the title, numbered when another page has it.
 export function fileFor(s: SpaceData, folder: string, meta: PageMeta, id: string, now: number): string {
   const title = str(meta, 'title')
@@ -729,19 +740,8 @@ export const fileRoutes: Route[] = [
       const s = spaceOf(c)
       const { folder = '', template, meta: given = {}, body = '' } = c.body
       const from = typeof template === 'string' ? s.templates.find((t) => t.name === template) : undefined
-      const id = newId(c.data)
-      const meta: PageMeta = { id, ...(from?.meta ?? {}), ...given }
-      if (meta.created === undefined) meta.created = new Date(c.now()).toISOString().slice(0, 10)
-      const p: StoredPage = {
-        id,
-        folder,
-        file: fileFor(s, folder, meta, id, c.now()),
-        meta,
-        body: body === '' && from ? (from.body ?? '') : body,
-        updated: c.now(),
-      }
-      add(s.pages, p)
-      addFolder(s, folder)
+      const text = body === '' && from ? (from.body ?? '') : body
+      const p = addPage(c, s, folder, { ...(from?.meta ?? {}), ...given }, text)
       return reply(201, pageView(s, p))
     },
   ],

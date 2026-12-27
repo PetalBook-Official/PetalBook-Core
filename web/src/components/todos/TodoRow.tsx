@@ -12,7 +12,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 
 export interface RowActions {
   toggle: (todo: Todo) => void
-  edit: (todo: Todo, chip: HTMLElement) => void
+  // Absent where no time can be set.
+  edit?: (todo: Todo, chip: HTMLElement) => void
   remove: (todo: Todo) => void
   busy: boolean
   // The to-do being removed.
@@ -80,12 +81,12 @@ export const TodoRow = forwardRef<HTMLLIElement, { todo: Todo; now: number; acti
           >
             {because && name && <span className="truncate">{because}</span>}
             {at !== null &&
-              (todo.access === 'ok' && !done ? (
+              (todo.access === 'ok' && !done && actions.edit ? (
                 <button
                   type="button"
                   data-slot="todo-time"
                   title={ttd.row.change}
-                  onClick={(e) => actions.edit(todo, e.currentTarget)}
+                  onClick={(e) => actions.edit!(todo, e.currentTarget)}
                   className="-mx-1 inline-flex min-w-0 items-center gap-1 rounded-md px-1 text-left tabular-nums underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit"
                 >
                   <Clock className="size-3 shrink-0" aria-hidden="true" />

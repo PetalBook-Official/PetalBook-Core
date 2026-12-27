@@ -100,6 +100,7 @@ import { setEditableQuietly } from '@/components/editor/editable'
 import { Breadcrumbs } from '@/components/files/Breadcrumbs'
 import { PageReminder, ReminderBell } from '@/components/todos/PageReminder'
 import { useTodosAvailable } from '@/components/todos/useTodosAvailable'
+import { remindsHere } from '@/lib/reminders'
 import { BarGroup, BarStrip } from '@/components/layout/BarStrip'
 import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
 import { UnderBar } from '@/components/editor/UnderBar'
@@ -331,7 +332,7 @@ export function EditorSession({
   // The reminder picker of the page: opened by the bell of the bar, the page's menu and the reminder line.
   const [remindOpen, setRemindOpen] = useState(false)
   const remindBell = useRef<HTMLButtonElement>(null)
-  const remindAvailable = useTodosAvailable() && !peek
+  const remindAvailable = useTodosAvailable() && remindsHere() && !peek
   const [deleteOpen, setDeleteOpen] = useState(false)
   // The full page opens with its history when it was asked for from a peek ("History" there opens the full page).
   const [historyOpen, setHistoryOpen] = useState(

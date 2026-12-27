@@ -19,6 +19,8 @@ import {
 import { MOCK_ADMIN } from './fixtures/data/people'
 import { fixtureFetch } from './fixtures/fetch'
 import { createFixtureServer, type FixtureServer } from './fixtures/server'
+import { makeZip } from './fixtures/zip'
+import { serverOf } from './toAccount'
 
 const api = { ...accountApi, ...spaceApi('default') }
 const real = globalThis.fetch
@@ -402,18 +404,55 @@ describe('a write is made once', () => {
     expect(net.writes()).toHaveLength(2)
   })
 
-  it('an import, which the server does not remember, is never sent again by itself, and is a new one when pressed again', async () => {
-    net.fault(/\/import/, { kind: 'reset', deliver: true }, { method: 'POST', times: 1 })
-    const file = new Blob(['# One'])
-    const lost = watch(api.importMarkdown(file, { name: 'a.md' }))
+  it('an import is sent again with its id, and pressed again after that it is the same one', async () => {
+    net.fault(/\/import/, { kind: 'reset', deliver: true }, { method: 'POST', times: 2 })
+    const file = new Blob([makeZip({ 'One.md': 'text' })])
+    const lost = watch(api.importMarkdown(file, { name: 'a.zip' }))
     await pass(20_000)
-    expect(net.writes()).toHaveLength(1)
-    expect(lost.error).toMatchObject({ lost: 'unknown', message: '无法确认更改是否已生效。重试前请先查看结果。' })
-    watch(api.importMarkdown(file, { name: 'a.md' }))
+    expect(net.writes()).toHaveLength(2)
+    expect(lost.error).toMatchObject({ lost: 'unknown' })
+    const after = watch(api.importMarkdown(file, { name: 'a.zip' }))
     await pass(20_000)
-    const ids = net.writes().map((w) => w.id)
-    expect(ids).toHaveLength(2)
-    expect(ids[1]).not.toBe(ids[0])
+    expect(after.value).toMatchObject({ pages: 1 })
+    expect(new Set(net.writes().map((w) => w.id)).size).toBe(1)
+    expect((await api.listPages({ limit: 200 })).items.filter((p) => p.title === 'One')).toHaveLength(1)
+  })
+
+  it('a space copied from the device is one import for a run, and is not sent to a server that was started again', async () => {
+    const file = new Blob([makeZip({ 'One.md': 'text' })])
+    fx = createFixtureServer({ mode: 'accounts' })
+    net = badWire(fixtureFetch(fx))
+    globalThis.fetch = net.wire
+    await accountApi.login({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password })
+    const { user } = await accountApi.session()
+    const server = serverOf(user!.id, fx.data.spaces.find((x) => x.info.personal)!.info.id)
+    const { request, send } = server.importer()
+    net.asked.length = 0
+    net.fault(/\/import/, { kind: 'reset', deliver: true }, { method: 'POST', times: 2 })
+    const lost = watch(send(file, 'F', 'a.zip'))
+    await pass(20_000)
+    expect(lost.error).toMatchObject({ lost: 'unknown' })
+    const again = watch(send(file, 'F', 'a.zip'))
+    await pass(20_000)
+    expect(again.value).toMatchObject({ pages: 1 })
+    expect(new Set(net.writes().map((w) => w.id)).size).toBe(1)
+    const count = net.writes().length
+    vi.spyOn(connection, 'instance').mockReturnValue('another')
+    const late = watch(send(file, 'F', 'a.zip'))
+    await pass(20_000)
+    vi.restoreAllMocks()
+    expect(late.error).toMatchObject({ lost: 'unknown' })
+    expect(net.writes()).toHaveLength(count)
+    // Another run is another import.
+    await server.importer().send(file, 'G', 'a.zip')
+    expect(new Set(net.writes().map((w) => w.id)).size).toBe(2)
+    // Asked whether it has ended, with an id that is known and one that is not: refused, and nothing is made.
+    const before = fx.data.spaces.flatMap((s) => s.pages).length
+    for (const id of [request, 'unknown']) {
+      await expect(server.probe('F', 'a.zip', id)).rejects.toMatchObject({ status: 400 })
+      expect(net.writes().at(-1)).toMatchObject({ id, path: net.writes()[0]!.path })
+    }
+    expect(fx.data.spaces.flatMap((s) => s.pages)).toHaveLength(before)
   })
 })
 

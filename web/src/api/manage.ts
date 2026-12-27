@@ -3,7 +3,7 @@
 // Kept apart from admin.ts, which is the older half of the administration's calls.
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { ApiError, enc, request, spaceApi } from './client'
+import { API_BASE, ApiError, enc, request, spaceApi } from './client'
 import { invalidateListings, keys } from './hooks'
 import type {
   ConfirmRequest,
@@ -124,7 +124,7 @@ export const manageApi = {
 }
 
 // The address a ready export is downloaded from: a plain link, so the browser saves it.
-export const exportDownloadUrl = (id: string) => `/api/admin/exports/${enc(id)}/download`
+export const exportDownloadUrl = (id: string) => `${API_BASE}/admin/exports/${enc(id)}/download`
 
 export const MANAGE_PAGE_SIZE = 50
 export const PEOPLE_KEY = ['admin', 'storage', 'people'] as const

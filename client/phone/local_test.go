@@ -921,9 +921,10 @@ func TestTheRecordOfACopy(t *testing.T) {
 	if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
 		t.Error("asking made a file")
 	}
-	todos := obj{"state": "done", "at": "2026-12-27T08:31:00Z", "copied": 12.0}
-	sending := obj{"state": "sending", "folder": "From this device/A", "pages": 3.0, "at": "2026-12-27T08:30:00Z", "used": []any{"From this device/A"}}
+	todos := obj{"state": "done", "at": "2026-12-27T08:31:00Z", "copied": 12.0, "pages": obj{"0198f3a1b2c2a1b2c2": "0198f3a1b2c3000001"}}
+	sending := obj{"state": "sending", "folder": "From this device/A", "request": "8c1f", "pages": 3.0, "at": "2026-12-27T08:30:00Z", "used": []any{"From this device/A"}}
 	done := maps.Clone(sending)
+	delete(done, "request")
 	done["state"], done["copied"], done["skipped"] = "done", 3.0, 0.0
 	doc := obj{"asked": true, "spaces": obj{"6J9W429GQW": sending, "6J9W429GQX": done}, "todos": todos}
 	if got := o.ok(t, "PUT", at, doc); fmt.Sprint(got) != fmt.Sprint(doc) {
@@ -968,6 +969,36 @@ func TestTheRecordOfACopy(t *testing.T) {
 	// The account's engine has none of it.
 	w := newWriter(t)
 	w.refused(t, "GET", at, nil, 404, "not_found")
+}
+
+// A copy has no text that is still a draft: the record names those that Pause could not
+// write, for every account.
+func TestTheRecordNamesUnsavedTexts(t *testing.T) {
+	t.Parallel()
+	o := newOwn(t)
+	at := o.first(t)
+	id := o.make(t, at, "Marigold", "old\n")
+	was := o.ok(t, "GET", at+"/pages/"+id, nil)
+	unsaved := func() any { return o.ok(t, "GET", "/api/handover/ann", nil)["unsaved"] }
+	if got := unsaved(); got != nil {
+		t.Errorf("%v", got)
+	}
+	o.ok(t, "PUT", at+"/pages/"+id+"/draft", obj{"prev": "", "baseRev": was["rev"], "meta": was["meta"], "body": "typed\n"})
+	want := fmt.Sprint([]any{obj{"space": filepath.Base(at), "page": id, "title": "Marigold"}})
+	if got := unsaved(); fmt.Sprint(got) != want {
+		t.Errorf("%v, not %v", got, want)
+	}
+	// It is no part of the record.
+	o.ok(t, "PUT", "/api/handover/ann", obj{"asked": true, "spaces": obj{}, "unsaved": []any{}})
+	if got := unsaved(); fmt.Sprint(got) != want {
+		t.Errorf("%v, not %v", got, want)
+	}
+	if err := o.l.Pause(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := unsaved(); got != nil {
+		t.Errorf("after Pause: %v", got)
+	}
 }
 
 // The records of all accounts have a limit together: what is finished goes first, of

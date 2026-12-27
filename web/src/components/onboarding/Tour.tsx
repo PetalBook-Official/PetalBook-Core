@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import {
   ArrowLeft,
   CheckCircle2,
+  CopyPlus,
   FilePlus2,
   Monitor,
   PenLine,
@@ -29,11 +30,16 @@ import { to } from '@/i18n/onboard'
 import { tk } from '@/i18n/kept'
 import { answerKeep, letCopy } from '@/lib/keepAsked'
 import { KeepSwitch } from './KeepSwitch'
+import { copyWords } from '@/components/places/CopyDialog'
+import { copyAll, keepHere, type CopyAsked } from '@/lib/copyRun'
+import { useQueryClient } from '@tanstack/react-query'
+import { CopyChoice } from './CopyAsk'
 import { RepoSteps } from './RepoSteps'
 
 const ICONS: Record<TourStep, typeof Sparkles> = {
   welcome: Sparkles,
   device: Smartphone,
+  copy: CopyPlus,
   page: FilePlus2,
   editor: PenLine,
   favorites: Star,
@@ -50,23 +56,37 @@ export function Tour({
   admin,
   repo,
   personal = null,
+  copy = null,
   onClose,
 }: {
   admin: boolean
   repo: boolean
   // The personal space, where it is still to be asked whether this device keeps it.
   personal?: string | null
+  // The pages of this device, where it is still to be asked whether they are copied to the account.
+  copy?: CopyAsked | null
   onClose: (finished: boolean) => void
 }) {
   const [i, setI] = useState(0)
   // (Known a moment after the start; the steps do not change once somebody has gone on.)
   const [offered, setOffered] = useState(personal)
   if (i === 0 && offered !== personal) setOffered(personal)
+  const [asked, setAsked] = useState(copy)
+  if (i === 0 && asked !== copy) setAsked(copy)
   const [keep, setKeep] = useState(true)
-  const steps = tourSteps({ admin, repo, device: offered !== null })
+  const steps = tourSteps({ admin, repo, device: offered !== null, copy: asked !== null })
   // Going on from that step is the answer; the way back, and leaving the tour, are none (OnboardingHost).
   const [kept, setKept] = useState<boolean | null>(null)
+  const [copies, setCopies] = useState(false)
+  // Once it was begun it is not taken back here.
+  const [copied, setCopied] = useState(false)
+  const qc = useQueryClient()
   const goOn = () => {
+    if (asked !== null && id === 'copy' && !copied) {
+      if (copies) copyAll(qc, asked)
+      else void keepHere(asked.who)
+      setCopied(copies)
+    }
     if (offered !== null && id === 'device' && keep !== kept) {
       if (kept === null) answerKeep(offered, keep)
       else letCopy(offered, keep)
@@ -81,7 +101,7 @@ export function Tour({
   const id = steps[i]
   const Icon = id === 'device' && !inPhoneApp() ? Monitor : ICONS[id]
   const last = i === steps.length - 1
-  const text = id === 'device' ? tk.offer : to.tour.steps[id]
+  const text = id === 'device' ? tk.offer : id === 'copy' ? copyWords(asked!.offer) : to.tour.steps[id]
   // On a phone, and on a touch screen, the steps speak of what is there.
   const phone = useIsMobile()
   const touch = useCoarsePointer()
@@ -161,6 +181,7 @@ export function Tour({
                     : ''}
               </DialogDescription>
             )}
+            {id === 'copy' && <CopyChoice copy={copies} disabled={copied} onChange={setCopies} />}
             {id === 'device' && <KeepSwitch on={keep} onChange={setKeep} />}
             {action && (
               <div>

@@ -21,6 +21,7 @@ import (
 	"petalbook.app/core/client/todos"
 	"petalbook.app/core/engine/filestore"
 	"petalbook.app/core/engine/locale"
+	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 	"petalbook.app/core/internal/osfile"
 )
@@ -221,7 +222,7 @@ func (l *Local) open(ctx context.Context) (err error) {
 	if l.api, err = localapi.NewLocal(ctx, localapi.LocalOptions{Spaces: l.mgr, Manage: l.svc, State: l.state, Created: created, Todos: l.todos, FileRoom: l.fileRoom, Logger: log}); err != nil {
 		return err
 	}
-	l.record = &handover{file: filepath.Join(l.root, "handover.json"), log: log, fail: l.api.Fail}
+	l.record = &handover{file: filepath.Join(l.root, "handover.json"), log: log, fail: l.api.Fail, unsaved: l.unsaved}
 	// Not in "uploads", which the space clears as it opens.
 	l.files = &parts{api: l.api, log: log, may: l.mayAdd, file: func(space, upload string) string {
 		return filepath.Join(lay.StateDir(space), "parts", upload)
@@ -389,6 +390,32 @@ func (l *Local) drafted(ctx context.Context) (ids []string, err error) {
 		}
 	}
 	return ids, rows.Err()
+}
+
+// unsaved are the pages with a draft, the last one written first.
+func (l *Local) unsaved(ctx context.Context) (texts []UnsavedText, err error) {
+	rows, err := l.state.Q().Query(ctx, `SELECT space_id, page_id, meta FROM drafts ORDER BY updated DESC, page_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() && len(texts) < maxUnsaved {
+		var t UnsavedText
+		var header string
+		if err := rows.Scan(&t.Space, &t.Page, &header); err != nil {
+			return nil, err
+		}
+		if _, ok := l.mgr.Get(t.Space); !ok {
+			continue
+		}
+		// One that cannot be read has no title, and is named all the same.
+		var meta page.Meta
+		if meta.UnmarshalJSON([]byte(header)) == nil {
+			t.Title = meta.Title()
+		}
+		texts = append(texts, t)
+	}
+	return texts, rows.Err()
 }
 
 // Close ends all work and closes the files. Drafts that wait stay for the next

@@ -943,7 +943,7 @@ export const en: Messages = {
     disabledBack: 'Back to my spaces',
     // The engine that keeps several spaces on this computer (`serve --data`).
     removeFromApp: 'Remove from PetalBook…',
-    localNameHelp: '1 to 80 characters. With an existing folder, leave it empty to use the folder’s name.',
+    nameFromFolder: 'With an existing folder, leave it empty to use the folder’s name.',
     useFolder: 'Use an existing folder',
     useFolderHelp: 'Keep the space in a folder you already have. The folder stays where it is.',
     pathLabel: 'Folder on this computer',
@@ -964,6 +964,12 @@ export const en: Messages = {
     emptyTitle: 'Create your first space',
     emptyBody: 'A space is a folder of notes on this computer. Make a new one, or use a folder you already have.',
     emptyAction: 'Create a space',
+    // Where a space cannot be an existing folder (a phone's local place).
+    emptyBodyNew: 'A space is a folder of notes on this computer. Make a new one.',
+    removeDeletes: (name: string) => `All pages of “${name}” and their to-dos are deleted from this computer.`,
+    deleteSpace: 'Delete Space…',
+    deleteTitle: (name: string) => `Delete “${name}”?`,
+    delete: 'Delete',
     // Pinned and recent spaces: the switcher and the All spaces page.
     allSpaces: 'All spaces',
     allSpacesSummary: (n: number) => plural(n, 'space', 'spaces'),
@@ -2022,6 +2028,16 @@ export const en: Messages = {
     another: 'Import more',
   },
   notFound: 'Page not found',
+  // The two places of a phone's app: this device, and an account (docs/design/apps.md §6.8).
+  places: {
+    thisDevice: 'This device',
+    onlyHere: 'Only on this device',
+    signIn: 'Sign In',
+    yourAccount: 'Your Account',
+    pagesOnDevice: 'Pages on This Device',
+    openFailed: 'This could not be opened. Try again.',
+    deletedWithApp: 'Deleting the app deletes these pages.',
+  },
   local: {
     save: {
       upToDate: (when) => `Saved on this computer, ${when}.`,

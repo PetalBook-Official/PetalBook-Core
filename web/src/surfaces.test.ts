@@ -42,6 +42,7 @@ const IN_THE_MIDDLE: Record<string, number> = {
   'components/editor/ExportDialog': 1, // a list of things to press
   'components/files/ExportFolderDialog': 1, // a list of things to press
   'components/layout/TenantVerify': 1, // a check that the service draws
+  'components/onboarding/CopyAsk': 1, // a question
   'components/settings/AccountDataSection': 1, // a question
   'components/settings/DeviceConnect': 1, // a code to read
 }

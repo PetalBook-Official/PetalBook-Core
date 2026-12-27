@@ -5,6 +5,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import { downloadsShell } from './downloadsShell.ts'
+import { phoneShell } from './phoneShell.ts'
+import { createLocalPlace } from '../src/api/fixtures/localPlace.ts'
 import { announcement, seedCrowd, sentAnnouncement } from '../src/api/fixtures/data/announcements.ts'
 import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
@@ -319,7 +321,10 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                     existing folder (a path; "/missing/x" does not exist, the home folder "/home/demo" and
 //                     the engine's own folder are refused, a folder of an existing space is "exists"), rename and remove
 //                     (the files of an adopted folder are never deleted: external_path). MOCK_NO_SPACES=1: none yet
+//                     MOCK_PHONE=1: a phone's engine instead: no folders and no repositories, and to-dos of its own
 // In accounts mode some more can be switched on, each by an environment variable:
+//   MOCK_PHONE=1|many  a phone's app in its account place, whose own place has two spaces and a few to-dos that can be
+//                    copied to the account (api/fixtures/localPlace.ts); `many`: a hundred spaces
 //   MOCK_RELAY=1      the administrator's address is a relay address of Apple that Apple no longer forwards to
 //   MOCK_MANY_SPACES=1  the administrator has 24 more spaces of their own (some pinned, some visited, a few with accents in
 //                    the name): the switcher has a search box, the pinned and the recent ones, and "All spaces"; most have pages that say
@@ -475,7 +480,10 @@ function seedManyMoves(d: FixtureData, tenant: string) {
 export function optionsFromEnv(): FixtureOptions {
   const mode = process.env.MOCK_MODE ?? 'single'
   if (mode === 'single') return { data: (d) => (seedAttachments(d), seedSchedule(d)) }
-  if (mode === 'local') return { local: true, data: seedLocal }
+  if (mode === 'local') {
+    if (process.env.MOCK_PHONE !== '1') return { local: true, data: seedLocal }
+    return { local: true, data: (d) => (seedLocal(d), (d.auth.local = { multiSpace: true, todos: true })) }
+  }
   if (mode !== 'accounts' && mode !== 'setup')
     throw new Error(`MOCK_MODE must be single, accounts, setup or local, not ${mode}`)
   // MOCK_BRANDS=1: Google, Apple and GitHub beside a custom provider, and the links to registration and password reset.
@@ -1508,10 +1516,13 @@ export function mockApi(): Plugin {
   const options = optionsFromEnv()
   const fx = createFixtureServer(options)
   const delay = Number(process.env.MOCK_DELAY_MS ?? 0)
+  const phone = options.mode === 'accounts' ? process.env.MOCK_PHONE : undefined
+  const local = phone ? createLocalPlace(phone === 'many' ? 'many' : 'some') : null
   return {
     name: 'petalbook-mock-api',
     // MOCK_DOWNLOADS plays a desktop shell with downloads (downloadsShell.ts).
     transformIndexHtml() {
+      if (local) return [{ tag: 'script', children: phoneShell(), injectTo: 'head-prepend' }]
       const scene = process.env.MOCK_DOWNLOADS
       return scene ? [{ tag: 'script', children: downloadsShell(scene), injectTo: 'head-prepend' }] : []
     },
@@ -1538,6 +1549,16 @@ export function mockApi(): Plugin {
       // The drop area's live stream: every open stream hears each change that is made through the mock (one person here).
       const streams = new Set<ServerResponse>()
       vite.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next) => {
+        if (local && req.url?.startsWith('/device/local/api/')) {
+          const body = (await readBody(req)).toString('utf8')
+          if (delay > 0) await new Promise((r) => setTimeout(r, delay))
+          const out = local.handle(req.method ?? 'GET', req.url.slice('/device/local'.length), body)
+          res.writeHead(out.status, {
+            'Content-Type': out.bytes ? 'application/zip' : 'application/json; charset=utf-8',
+            'PetalBook-API': '1',
+          })
+          return res.end(out.bytes ? Buffer.from(out.bytes) : JSON.stringify(out.body))
+        }
         if (!req.url || !/^\/(api\/|mcp(\?|$)|\.well-known\/)/.test(req.url)) return next()
         if (req.method === 'GET' && req.url.split('?')[0] === '/api/drop/events') {
           res.writeHead(200, {

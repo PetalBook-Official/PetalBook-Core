@@ -5720,17 +5720,23 @@ export interface Handover {
   // By the id of the local space; one that was never sent has no entry.
   spaces: Record<string, HandoverSpace>
   // The open to-dos of the device; absent when none was ever sent. `copied`: how many the account has, once `done`.
-  todos?: { state: 'sending' | 'done'; at: string; copied?: number }
+  // `pages`: those on a page that were copied, by their id on the device: the id the account gave.
+  todos?: { state: 'sending' | 'done'; at: string; copied?: number; pages?: Record<string, string> }
+  // Only in an answer: pages of the device with text that is not in their files, which a copy lacks. `title` is ''
+  // where there is none.
+  unsaved?: { space: string; page: string; title: string }[]
 }
 export interface HandoverSpace {
   // `sending`: sent, and what became of it is not known. `partial`: the folder was read and holds fewer pages.
   state: 'sending' | 'done' | 'partial'
   // The folder of the last attempt, from the root of the personal space.
   folder: string
+  // The id of the import (`PetalBook-Request`), with `sending`.
+  request?: string
   // How many pages were sent, and, once known, how many are in the folder.
   pages: number
   copied?: number
-  // How many items the server left out.
+  // How many items were left out; absent while that is not known.
   skipped?: number
   // When this state was noted (RFC 3339, UTC).
   at: string

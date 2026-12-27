@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { BookOpen, LogOut, Mail, MessageSquareText, Settings, ShieldCheck } from 'lucide-react'
+import { BookOpen, CopyPlus, HardDrive, LogOut, Mail, MessageSquareText, Settings, ShieldCheck } from 'lucide-react'
 import { useSession } from '@/api/hooks'
 import {
   DropdownMenu,
@@ -23,6 +23,9 @@ import { contactHref } from '@/components/moderation/ContactLink'
 import { adminPreload, preloadAdmin, settingsPreload } from '@/lib/preload'
 import { useTenant } from './TenantProvider'
 import { useSignOut } from './useSignOut'
+import { useCopyEntry } from '@/components/places/CopyPagesRow'
+import { goToPlace, useOtherPlace } from '@/components/places/usePlaces'
+import { showCopy } from '@/lib/copyRun'
 
 // Accounts mode only: the person's name, and settings, users (administrators)
 // and sign out behind it. The language and theme live in Settings, Preferences.
@@ -33,6 +36,8 @@ export function UserMenu() {
   const user = session?.user
   const consolePath = useConsolePath()
   const signOut = useSignOut()
+  const devicePages = useOtherPlace()
+  const copyPages = useCopyEntry()
   const feedback = useFeedbackAvailable()
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const contact = contactHref(useContact())
@@ -76,6 +81,18 @@ export function UserMenu() {
             <DropdownMenuItem render={<a href={contact} target="_blank" rel="noreferrer" />}>
               <Mail />
               {tmo.contact.label}
+            </DropdownMenuItem>
+          )}
+          {copyPages && (
+            <DropdownMenuItem onClick={() => showCopy(true)}>
+              <CopyPlus />
+              {copyPages}
+            </DropdownMenuItem>
+          )}
+          {devicePages && (
+            <DropdownMenuItem onClick={() => void goToPlace(devicePages)}>
+              <HardDrive />
+              {t.places.pagesOnDevice}
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />

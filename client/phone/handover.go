@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,18 +38,33 @@ type HandoverTodos struct {
 	State  string `json:"state"`
 	At     string `json:"at"`
 	Copied *int   `json:"copied,omitempty"`
+	// Pages are the to-dos on pages that were copied: the id here, and the one the
+	// account gave.
+	Pages map[string]string `json:"pages,omitempty"`
 }
 
 // HandoverSpace is the last attempt to copy a space, and where all of them went.
 type HandoverSpace struct {
 	State   string   `json:"state"`
 	Folder  string   `json:"folder"`
+	Request string   `json:"request,omitempty"` // the id of the import, while it is "sending"
 	Pages   int      `json:"pages"`
 	Copied  *int     `json:"copied,omitempty"`
 	Skipped *int     `json:"skipped,omitempty"`
 	At      string   `json:"at"`
 	Used    []string `json:"used"`
 }
+
+// UnsavedText is a page with text that is still a draft: neither an export nor a copy to
+// an account has it.
+type UnsavedText struct {
+	Space string `json:"space"`
+	Page  string `json:"page"`
+	Title string `json:"title"` // of the draft; "" when it has none
+}
+
+// maxUnsaved is the most of them that are named.
+const maxUnsaved = 200
 
 var handoverStates = []string{"sending", "done", "partial"}
 
@@ -75,7 +91,9 @@ type handover struct {
 	file string
 	log  *slog.Logger
 	fail func(http.ResponseWriter, error)
-	mu   sync.Mutex
+	// unsaved are the texts that Pause could not write to their pages.
+	unsaved func(context.Context) ([]UnsavedText, error)
+	mu      sync.Mutex
 }
 
 var accountID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -109,7 +127,15 @@ func (h *handover) get(w http.ResponseWriter, r *http.Request) {
 	if doc.Spaces == nil {
 		doc.Spaces = map[string]HandoverSpace{}
 	}
-	localapi.WriteJSON(w, http.StatusOK, doc)
+	texts, err := h.unsaved(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	localapi.WriteJSON(w, http.StatusOK, struct {
+		Handover
+		Unsaved []UnsavedText `json:"unsaved,omitempty"`
+	}{doc, texts})
 }
 
 func (h *handover) put(w http.ResponseWriter, r *http.Request) {

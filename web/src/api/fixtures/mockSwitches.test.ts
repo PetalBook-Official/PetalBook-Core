@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createFixtureServer, type FixtureServer } from './server'
 import type { FixtureOptions } from './data/model'
+import { createLocalPlace } from './localPlace'
 import { isHighRisk, reverifyData } from './routes/reverify'
 
 // The dev mock's switches (dev/mock.ts) and the routes the fixtures ask to verify again on (routes/reverify.ts).
@@ -16,6 +17,7 @@ const env = process.env
 
 const KEYS = [
   'MOCK_NO_SPACES',
+  'MOCK_PHONE',
   'MOCK_MODE',
   'MOCK_ORGS',
   'MOCK_EMERGENCY',
@@ -200,6 +202,31 @@ describe('MOCK_MODE=local', () => {
       (get(mock({ MOCK_MODE: 'local', MOCK_NO_SPACES: '1' }), '/api/spaces').body as { spaces: [] }).spaces,
     ).toEqual([])
     delete env.MOCK_NO_SPACES
+  })
+
+  it('plays a phone’s engine with MOCK_PHONE: no folders, and to-dos of its own', () => {
+    const fx = mock({ MOCK_MODE: 'local', MOCK_PHONE: '1' })
+    expect((get(fx, '/api/session').body as { local?: object }).local).toEqual({ multiSpace: true, todos: true })
+    expect(get(fx, '/api/todos').status).toBe(200)
+    delete env.MOCK_PHONE
+  })
+
+  it('has a phone’s own place beside the account with MOCK_PHONE in accounts mode', () => {
+    const place = createLocalPlace()
+    const spaces = (place.handle('GET', '/api/spaces').body as { spaces: { id: string }[] }).spaces
+    expect(spaces).toHaveLength(2)
+    expect((place.handle('GET', '/api/todos?state=open').body as { items: [] }).items).toHaveLength(3)
+    expect(place.handle('GET', '/api/handover/ann').body).toEqual({ asked: false, spaces: {} })
+    place.handle('PUT', '/api/handover/ann', JSON.stringify({ asked: true, spaces: {} }))
+    expect(place.handle('GET', '/api/handover/ann').body).toMatchObject({ asked: true })
+    expect(place.handle('POST', '/api/todos', '{}').status).toBe(404)
+    // Its export can be imported.
+    const zip = place.handle('GET', `/api/spaces/${spaces[0]!.id}/export?folder=&format=md`).bytes!
+    const own = mock({ MOCK_PHONE: '1' })
+    const to = own.data.spaces.find((s) => s.info.personal)!.info.id
+    own.data.auth.signedIn = own.data.auth.users[0]!.id
+    const made = own.handle('POST', `/api/spaces/${to}/import?folder=A/B`, undefined, null, zip)
+    expect(made.body).toMatchObject({ pages: 3 })
   })
 
   it('answers the refusals of the engine: a folder that is a space, files of a folder that is not the engine’s', () => {

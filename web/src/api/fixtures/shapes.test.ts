@@ -10,6 +10,7 @@ import { misfits, routeOf, type Shape } from '../contractShapes'
 import { addNotification, addToken, approveApp, withAuthorizationServer } from './data/area'
 import { seedDrop } from './data/drop'
 import { seedTodos } from './data/todos'
+import { makeZip } from './zip'
 import { githubInstallations, githubProvider, githubProviderMore, leaveRepository } from './data/connections'
 import { addGroup, addPerson, foreignSpace, openedSpace } from './data/scenes'
 import { DEMO_MEMBER } from './data/people'
@@ -168,6 +169,7 @@ function probes(fx: FixtureServer): Call[] {
       },
     ],
     ['GET', '/api/spaces/default/export/plan?folder=%E5%B7%A5%E4%BD%9C&format=md'],
+    ['POST', '/api/spaces/default/import?folder=Probe'],
     ['GET', '/api/spaces/default/export/plan?folder=&format=site'],
     ['GET', `/api/spaces/default/export/plan?page=${page.id}&format=html`],
     // The person's exports made in the background: made, listed, read, downloaded once ready, and deleted.
@@ -929,7 +931,8 @@ describe('the fixtures against the recorded shapes', () => {
     const problems: string[] = []
     for (const [method, path, body] of calls) {
       const made = typeof body === 'function' ? (body as () => unknown)() : body
-      const r = fx.handle(method, path, made === undefined ? undefined : JSON.stringify(made))
+      const zip = path.includes('/import?') ? makeZip({ 'Probe.md': 'probe' }) : undefined
+      const r = fx.handle(method, path, made === undefined ? undefined : JSON.stringify(made), null, zip)
       if (r.status === 404 && `${method} ${path}` in NOT_FOUND) continue
       if (r.status >= 400) {
         problems.push(`${method} ${path}: refused with ${r.status}`)
