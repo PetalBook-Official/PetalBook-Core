@@ -940,7 +940,7 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
 | 名称 | 类型 | 参数 | 结果 | 没有时 |
 |---|---|---|---|---|
 | `copies.list` | 调用 | 无 | `[{space, state, unsent}]` | 隐藏 |
-| `copies.set` | 调用 | `{space, keep: bool, sure?: bool}` | 无；副本可能是某项更改的最后一份时，以 `code: 'unsent'` 拒绝，且不移除任何内容。带 `sure` 表示已告知用户 | 隐藏 |
+| `copies.set` | 调用 | `{space, keep: bool, sure?: bool}` | 无；副本可能是某项更改的最后一份时，以 `code: 'unsent'` 拒绝，且不移除任何内容。带 `sure` 表示已告知用户。引擎返回 `disk_full`（docs/api.md）时，以 `code: 'disk_full'` 拒绝，页面据此提示腾出空间。其他代码一律视为 `failed` | 隐藏 |
 | `copies.changed` | 事件 | `{space, state}`，发给该账户的每个窗口；不带成员时与引擎本身有关：引擎已恢复，或一直没有恢复 | | |
 | `engine.request` | 调用 | `{method, path, headers, body}`：`/device/api` 下的一次写入 | `{status, headers, body}`，即引擎的回答 | 页面用 `fetch` 发送 |
 | `account.signOut.export` | 仅列出 | | 外壳接受 `account.signOut` 的 `changes: 'export'` | 不提供"保存为文件" |

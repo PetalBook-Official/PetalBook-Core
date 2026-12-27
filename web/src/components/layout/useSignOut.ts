@@ -142,7 +142,8 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
           next = await settleTexts(qc, who, same, o, others)
         } else if (e.refused === 'failed' && keepsSpaces() && settled.changes !== 'discard') {
           // An app whose engine is broken would never let the person go. Only their answer deletes anything.
-          next = (await askToDiscard(o)) ? { remove: settled.remove, changes: 'discard' } : null
+          // Everything of theirs, whatever was said of it before: also what was to stay, and what this version cannot read.
+          next = (await askToDiscard(o)) ? { remove: textsNow(who, true), changes: 'discard' } : null
         } else throw e
         if (!next || !same()) return stay()
         settled = next
@@ -180,9 +181,9 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
 
 // The texts of the person that the server does not have, as the editors have them now. An app that cannot keep texts takes
 // those away as well that this version does not read, so there they count.
-function textsNow(who: string): UnsentText[] {
+function textsNow(who: string, unread = !keepsAtSignOut()): UnsentText[] {
   unsavedEditors().forEach(keepHere)
-  return unsentOf(who, !keepsAtSignOut())
+  return unsentOf(who, unread)
 }
 
 const beside = (space: string, name: string, raw: string): UnsentText => ({

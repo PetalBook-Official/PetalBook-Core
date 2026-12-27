@@ -254,15 +254,17 @@ export const stopSignOut = () =>
 export const keepsSpaces = () => has('copies.set') && hasEvent('copies.changed')
 export const onCopiesChanged = (handler: () => void): (() => void) | null =>
   keepsSpaces() ? current()!.on('copies.changed', handler) : null
+export type Kept = 'done' | 'unsent' | 'full' | 'failed'
 // A space is kept from now on, or its copy is removed. `unsent`: the copy may be the last one of what is in it, and nothing
-// was removed; with `sure` the person was told.
-export async function setCopy(space: string, keep: boolean, sure = false): Promise<'done' | 'unsent' | 'failed'> {
+// was removed; with `sure` the person was told. `full`: this device has no room for it.
+export async function setCopy(space: string, keep: boolean, sure = false): Promise<Kept> {
   if (!keepsSpaces()) return 'failed'
   try {
     await current()!.call('copies.set', { space, keep, ...(sure ? { sure } : {}) })
     return 'done'
   } catch (e) {
-    return (e as { code?: unknown } | null)?.code === 'unsent' ? 'unsent' : 'failed'
+    const code = (e as { code?: unknown } | null)?.code
+    return code === 'unsent' ? 'unsent' : code === 'disk_full' ? 'full' : 'failed'
   }
 }
 // The app saves what a kept space has that the server does not, and the texts kept beside it, as files; the person says
