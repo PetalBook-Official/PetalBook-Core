@@ -452,13 +452,17 @@ func (m *Meter) sort(ctx context.Context, ids []string) {
 	m.mu.Unlock()
 }
 
+// coarse: a file system dates a file by a clock that lags a few milliseconds behind, so
+// what is written just after a walk can bear a date from before it.
+const coarse = 100 * time.Millisecond
+
 // changedSince looks at the files directly in the folders of a space: every write
 // touches a database or a journal there.
 func (m *Meter) changedSince(id string, at int64) bool {
 	if at > time.Now().UnixMilli() {
 		return true // the date was wrong
 	}
-	since := time.UnixMilli(at)
+	since := time.UnixMilli(at).Add(-coarse)
 	p := m.opt.Parts(id)
 	for _, f := range slices.Concat(p.Bytes, p.Attachments, p.Versions, p.OnlyHere) {
 		if fi, err := os.Stat(f.Path); err == nil && !fi.ModTime().Before(since) {

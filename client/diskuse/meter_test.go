@@ -219,6 +219,23 @@ func TestAChangeNobodyToldOfIsFound(t *testing.T) {
 	}
 }
 
+// The date of a file comes from a clock that lags behind the one the walk is dated by.
+func TestAFileDatedJustBeforeTheWalkIsFound(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, "a")
+	r.open(never, never)
+	was := r.settled()
+	file, date := filepath.Join(r.dir, "a", "fetched"), time.UnixMilli(was.Spaces["a"].At).Add(-10*time.Millisecond)
+	put(t, file, 50_000)
+	if err := errors.Join(os.Chtimes(file, date, date), os.Chtimes(filepath.Dir(file), date, date)); err != nil {
+		t.Fatal(err)
+	}
+	r.m.Check()
+	if rep := r.settled(); rep.Spaces["a"].Bytes < was.Spaces["a"].Bytes+50_000 {
+		t.Errorf("not found: %+v", rep)
+	}
+}
+
 func TestItIsMeasuredByItself(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, "a")
