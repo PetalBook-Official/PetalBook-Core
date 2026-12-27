@@ -6,6 +6,7 @@
 import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
 import { clock } from '@/lib/clock'
 import { Connection, pace, type Pinged } from '@/lib/connection'
+import { inDevicePlace } from '@/lib/shell'
 import { firstByte, LARGE, limits, type Kind, type Method } from './limits'
 import { randomId } from './writeIds'
 
@@ -386,6 +387,8 @@ export async function exchange(url: string, o: Outgoing): Promise<Answer> {
 // Asks whether the server is there: no session, nothing read, a new value each time. An answer of its own with another
 // status (429) proves it as well.
 export async function ping(limitMs: number): Promise<Pinged> {
+  // A phone's local place has no server to ask.
+  if (inDevicePlace()) return { ok: true, instance: null, ms: 0 }
   const n = randomId()
   const started = now()
   const ctl = new AbortController()
@@ -428,7 +431,7 @@ export const connection = new Connection({
   slept: clock.slept,
   random: Math.random,
   visible: () => globalThis.document?.visibilityState !== 'hidden',
-  systemOffline: () => globalThis.navigator?.onLine === false,
+  systemOffline: () => !inDevicePlace() && globalThis.navigator?.onLine === false,
   waiting: () => holding.text(),
 })
 // Nothing can be reached: what has been silent for long is over, what still moves is left alone.

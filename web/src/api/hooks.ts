@@ -15,6 +15,7 @@ import {
   type QueryKey,
   skipToken,
 } from '@tanstack/react-query'
+import { remindersChanged } from '@/lib/reminders'
 import { makeNote } from '@/lib/capture'
 import { forgetKept } from '@/lib/kept'
 import { isLost } from '@/lib/failure'
@@ -1473,6 +1474,9 @@ export function useRemoveSpace() {
         spaces: (prev?.spaces ?? []).filter((s) => s.id !== id),
       }))
       void qc.invalidateQueries({ queryKey: keys.spaces })
+      // (Its to-dos went with it.)
+      void qc.invalidateQueries({ queryKey: ['todos'] })
+      remindersChanged()
     },
   })
 }

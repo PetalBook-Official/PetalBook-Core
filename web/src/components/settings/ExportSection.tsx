@@ -4,6 +4,7 @@ import { useCanExport } from '@/api/hooks'
 import ExportFolderDialog from '@/components/files/ExportFolderDialog'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
+import { inDevicePlace } from '@/lib/shell'
 import { SettingsSection } from './SettingsParts'
 
 // The whole space, as a zip of Markdown or an HTML site (shown to whoever may export from it). Behind one button and a
@@ -15,6 +16,7 @@ export function ExportSection() {
   return (
     <SettingsSection title={t.exporting.spaceTitle} id="space-export-title">
       <p className="text-sm text-muted-foreground">{t.exporting.spaceHelp}</p>
+      {inDevicePlace() && <p className="text-sm text-muted-foreground">{t.places.deletedWithApp}</p>}
       <div>
         <Button type="button" variant="outline" onClick={() => setOpen(true)} data-export-space>
           <Download aria-hidden="true" />

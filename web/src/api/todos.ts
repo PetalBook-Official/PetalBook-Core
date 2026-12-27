@@ -8,6 +8,7 @@ import { api } from './client'
 import { UNREAD_POLL_MS } from './hooks'
 import type { Todo, TodoChange, TodoCreate, TodoPut, TodoState } from './types'
 import { keepsTodos, keptTodos } from '@/lib/keptTodos'
+import { remindersChanged } from '@/lib/reminders'
 import { endOfDay, rfc3339 } from '@/lib/todoTime'
 
 export const todoKeys = {
@@ -59,26 +60,33 @@ function useThere() {
 function useChanged() {
   const qc = useQueryClient()
   // (In an app it says so itself: lib/keptTodos.)
-  return () => (keepsTodos() ? undefined : qc.invalidateQueries({ queryKey: todoKeys.all }))
+  // `timed`: the person has just set a time.
+  return (timed = false) => {
+    remindersChanged(timed)
+    return keepsTodos() ? undefined : qc.invalidateQueries({ queryKey: todoKeys.all })
+  }
 }
 
 export function useTodoCreate() {
   const changed = useChanged()
   const there = useThere()
-  return useMutation({ mutationFn: (input: TodoCreate) => keptTodos.create(input, there), onSuccess: changed })
+  return useMutation({
+    mutationFn: (input: TodoCreate) => keptTodos.create(input, there),
+    onSuccess: (_done, input) => changed(!!input.remindAt),
+  })
 }
 export function useTodoChange() {
   const changed = useChanged()
   const there = useThere()
   return useMutation({
     mutationFn: (v: { todo: Todo; change: TodoChange }) => keptTodos.change(v.todo.id, v.change, v.todo, there),
-    onSuccess: changed,
+    onSuccess: (_done, v) => changed(!!v.change.remindAt),
   })
 }
 export function useTodoDelete() {
   const changed = useChanged()
   const there = useThere()
-  return useMutation({ mutationFn: (id: string) => keptTodos.remove(id, there), onSuccess: changed })
+  return useMutation({ mutationFn: (id: string) => keptTodos.remove(id, there), onSuccess: () => changed() })
 }
 
 // The caller's to-do on a page, and whether email may leave for the page's organization.
@@ -96,13 +104,13 @@ export function usePageTodoPut(space: string, page: string, title: string) {
   const there = useThere()
   return useMutation({
     mutationFn: (input: TodoPut) => keptTodos.putPage(space, page, title, input, there),
-    onSuccess: changed,
+    onSuccess: (_done, input) => changed(!!input.remindAt),
   })
 }
 export function usePageTodoDelete(space: string, page: string) {
   const changed = useChanged()
   const there = useThere()
-  return useMutation({ mutationFn: () => keptTodos.removePage(space, page, there), onSuccess: changed })
+  return useMutation({ mutationFn: () => keptTodos.removePage(space, page, there), onSuccess: () => changed() })
 }
 
 // The words a to-do is shown by: its own, else its page's.

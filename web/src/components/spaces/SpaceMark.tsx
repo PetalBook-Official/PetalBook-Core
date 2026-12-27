@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { ownAddress } from '@/api/client'
 import type { SpaceIcon } from '@/api/types'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { cn } from 'cn'
@@ -24,7 +25,7 @@ export function SpaceMark({
     // The corners go with the size: a fixed radius makes a circle of a small one.
     return (
       <img
-        src={icon.url}
+        src={ownAddress(icon.url)}
         alt=""
         loading="lazy"
         decoding="async"

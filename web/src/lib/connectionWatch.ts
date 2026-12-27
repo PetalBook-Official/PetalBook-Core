@@ -6,7 +6,7 @@ import { ApiError } from '@/api/client'
 import { connection, holding } from '@/api/exchange'
 import { isBare } from './bareWait'
 import { createLabel } from './connectionLabel'
-import { onAppState } from './shell'
+import { inDevicePlace, onAppState } from './shell'
 
 export const connectionLabel = createLabel(connection)
 
@@ -142,6 +142,8 @@ export function watchConnection(unsent: () => boolean): void {
   if (installed || typeof window === 'undefined') return
   installed = true
   holding.text = unsent
+  // A phone's local place has no connection that could come and go.
+  if (inDevicePlace()) return
   const check = () => connection.check()
   window.addEventListener('online', check)
   // The browser's word is a reason to ask, not an answer.

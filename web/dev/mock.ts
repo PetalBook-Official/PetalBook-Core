@@ -319,6 +319,7 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                     existing folder (a path; "/missing/x" does not exist, the home folder "/home/demo" and
 //                     the engine's own folder are refused, a folder of an existing space is "exists"), rename and remove
 //                     (the files of an adopted folder are never deleted: external_path). MOCK_NO_SPACES=1: none yet
+//                     MOCK_PHONE=1: a phone's engine instead: no folders and no repositories, and to-dos of its own
 // In accounts mode some more can be switched on, each by an environment variable:
 //   MOCK_RELAY=1      the administrator's address is a relay address of Apple that Apple no longer forwards to
 //   MOCK_MANY_SPACES=1  the administrator has 24 more spaces of their own (some pinned, some visited, a few with accents in
@@ -475,7 +476,10 @@ function seedManyMoves(d: FixtureData, tenant: string) {
 export function optionsFromEnv(): FixtureOptions {
   const mode = process.env.MOCK_MODE ?? 'single'
   if (mode === 'single') return { data: (d) => (seedAttachments(d), seedSchedule(d)) }
-  if (mode === 'local') return { local: true, data: seedLocal }
+  if (mode === 'local') {
+    if (process.env.MOCK_PHONE !== '1') return { local: true, data: seedLocal }
+    return { local: true, data: (d) => (seedLocal(d), (d.auth.local = { multiSpace: true, todos: true })) }
+  }
   if (mode !== 'accounts' && mode !== 'setup')
     throw new Error(`MOCK_MODE must be single, accounts, setup or local, not ${mode}`)
   // MOCK_BRANDS=1: Google, Apple and GitHub beside a custom provider, and the links to registration and password reset.

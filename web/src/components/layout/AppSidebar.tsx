@@ -85,11 +85,13 @@ import { WindowButtons } from './WindowButtons'
 import { useTitleBar } from '@/lib/titleBar'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { isLocalMulti } from '@/lib/localSpaces'
+import { inDevicePlace } from '@/lib/shell'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { SpaceSwitcher } from './SpaceSwitcher'
 import { settingsPreload } from '@/lib/preload'
 import { ThemeToggle } from './ThemeToggle'
 import { UserMenu } from './UserMenu'
+import { AccountPlaceButton } from '@/components/places/AccountPlaceButton'
 import { UpdateCard } from '@/components/update/UpdateCard'
 import { viewAsId } from '@/lib/viewAs'
 import { exitViewAs } from '@/components/viewas/Banner'
@@ -1029,6 +1031,8 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
             <ExitViewButton user={session.user.id} />
           ) : accounts ? (
             <UserMenu />
+          ) : inDevicePlace() ? (
+            <AccountPlaceButton />
           ) : null}
           <div className="ml-auto flex items-center">
             {/* With accounts, Settings is in the account menu; a single-user server has no such menu. */}

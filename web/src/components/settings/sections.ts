@@ -2,6 +2,9 @@
 // the rules (which sections a person sees, how an old address maps to one) are
 // tested without rendering anything.
 
+import { inDevicePlace } from '@/lib/shell'
+import { t } from '@/i18n'
+
 export type SectionId =
   | 'profile'
   | 'preferences'
@@ -55,8 +58,8 @@ export interface Visibility {
   // `undefined` until the session has been read.
   mode: 'single' | 'accounts' | undefined
   signedIn: boolean
-  // The engine of several local spaces (`serve --data`): its spaces sync with a repository of the person's own.
-  localMulti?: boolean
+  // A local engine whose spaces can follow a repository of the person's own (`local.sync`).
+  localSync?: boolean
   // Whether the person administers a group (the account lists one with `admin`): its people are theirs to change.
   administersGroup?: boolean
   // Whether there is a space to show settings of.
@@ -89,6 +92,10 @@ export const MY_EXPORTS_HASH = '#my-exports-heading'
 export const MY_EXPORTS_PATH = `/settings/import${MY_EXPORTS_HASH}`
 export const ACCOUNT_DATA_PATH = '/settings/profile#account-data-heading'
 export const DELETE_ACCOUNT_PATH = '/settings/profile#delete-account-heading'
+
+// The heading of a group of sections. A phone's local place has no account: what stands under that one is the device's.
+export const groupTitle = (group: SectionDef['group']): string =>
+  group === 'account' && inDevicePlace() ? t.places.thisDevice : t.settingsUi.groups[group]
 
 // Single-user mode has no account, no remote repository and no members: only
 // what applies is listed. Accounts mode lists the space sections while there is
@@ -128,7 +135,7 @@ export function visibleSections(v: Visibility): SectionDef[] {
       case 'members':
         return v.mode === 'accounts' && v.hasSpace && (v.canRead || v.canMembers === true || v.disabled === true)
       case 'sync':
-        return (v.mode === 'accounts' || v.localMulti === true) && v.hasSpace
+        return (v.mode === 'accounts' || v.localSync === true) && v.hasSpace
       // Public pages are served by the server: those who read the space see how it is published.
       case 'publishing':
         return v.mode === 'accounts' && v.hasSpace && v.canRead

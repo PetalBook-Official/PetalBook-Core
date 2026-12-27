@@ -13,6 +13,8 @@ import {
   type Language,
 } from './languages.ts'
 import { lastingStorage, whenNoted } from '@/lib/lastingStorage'
+import { inDevicePlace } from '../lib/shell.ts'
+import { onDevice } from './onDevice.ts'
 
 export type { Content }
 
@@ -87,8 +89,11 @@ export const content: Content = contentOf(lang)
 export const isOtherLanguage = (): boolean =>
   decideLanguage(readStorage(LANG_KEY), browserLanguages(), readStorage(DEFAULT_LANG_KEY)) !== lang
 
+// (Outside a browser, the fixture server in Node, there is no shell to ask.)
+const local = typeof window !== 'undefined' && inDevicePlace()
+
 // Picks the one of the texts (or anything else that differs by language) that is the page's.
-export const pick = <T>(by: ByContent<T>): T => by[content]
+export const pick = <T>(by: ByContent<T>): T => (local ? onDevice(by[content]) : by[content])
 
 // Outside a browser (the fixture server in Node) there is no document or location.
 const dom = globalThis as { document?: { documentElement: { lang: string } }; location?: { reload(): void } }

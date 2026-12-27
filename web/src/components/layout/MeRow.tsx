@@ -3,7 +3,8 @@ import { Link } from 'react-router'
 import type { LucideIcon } from 'lucide-react'
 import { ROW, ROW_ONE, ROW_SECOND, ROW_TWO } from '@/lib/listRow'
 
-// A row of "Me": an icon (or a picture), its words, and what stands at its end. It leads to an address, or does something.
+// A row of "Me": an icon (or a picture), its words, and what stands at its end. It leads to an address, does something,
+// or only says something: then it is no control.
 const FACE = `${ROW} w-full py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50`
 
 export function MeRow({
@@ -56,6 +57,10 @@ export function MeRow({
       <a href={href} target="_blank" rel="noreferrer" className={face}>
         {inner}
       </a>
+    )
+  if (to === undefined && !onClick)
+    return (
+      <div className={`relative flex min-w-0 items-center gap-2.5 px-2 py-1 ${note ? ROW_TWO : ROW_ONE}`}>{inner}</div>
     )
   return to !== undefined ? (
     <Link to={to} onClick={onClick} aria-current={current ? 'true' : undefined} className={face} {...props}>

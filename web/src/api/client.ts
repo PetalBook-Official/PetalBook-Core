@@ -36,6 +36,7 @@ import {
 import {
   beginSignIn,
   beginsSignIn,
+  inDevicePlace,
   onAccountChanged,
   renewSession,
   renewsSession,
@@ -245,7 +246,12 @@ import type {
 import type { InvitedAnswer } from './peopleTypes'
 import { inPlace, notePlace } from '@/lib/place'
 
-export const API_BASE = '/api'
+// Where the client asks. A phone's local place has no server: everything it asks for, files and exports with it, is its
+// engine's (docs/api.md, "A phone without an account"). The place is fixed for the life of a page.
+export const API_BASE = inDevicePlace() ? DEVICE_BASE : '/api'
+/** An address as the local engine names one in an answer (a picture's), as this page asks for it. */
+export const ownAddress = (url: string): string =>
+  API_BASE === DEVICE_BASE && url.startsWith('/api/') ? `${DEVICE_BASE}${url.slice('/api'.length)}` : url
 // Single-user mode has exactly one space, with this id.
 export const DEFAULT_SPACE = 'default'
 
@@ -966,6 +972,11 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   const who = bound ?? (opts.anyone || SIGN_IN_PATHS.test(barePath) ? currentPersonId() : actingPersonId())
   const kind = kindOf(method, barePath, opts.blob !== undefined, opts.body)
   const write = method !== 'GET'
+  // Of a phone's local place everything is its engine's, and nothing of the server or of a sign-in has a part.
+  if (inDevicePlace()) {
+    const part = /^\/spaces\/([^/]+)/.exec(barePath)?.[1]
+    return askDevice<T>(path, method, kind, opts, part === undefined ? null : decodeURIComponent(part))
+  }
   // (An app that keeps spaces says at once which of them have changes here.)
   if (!write && !sidesKnown() && barePath.startsWith('/spaces/') && keepsSpaces() && viewAsId() === null)
     await Promise.race([whenSidesKnown(), new Promise((r) => setTimeout(r, SIDES_MS))]).then(noteSidesKnown)
@@ -1153,6 +1164,14 @@ async function afterItsFiles(path: string, method: Method, opts: RequestOptions)
 
 // How long the engine is waited for as the app starts. (It answers from memory.)
 const SIDES_MS = 2_000
+// What the engine takes as a file, in parts (api/deviceFiles). Of an account's copies that is a page's attachment alone;
+// an import and a space's picture are the server's. The local place has all three in its engine.
+const PAGE_FILE: [Method, RegExp] = ['POST', /^\/spaces\/[^/]+\/pages\/[^/]+\/assets(\?|$)/]
+const LOCAL_FILES: [Method, RegExp][] = [
+  PAGE_FILE,
+  ['POST', /^\/spaces\/[^/]+\/import(\?|$)/],
+  ['PUT', /^\/spaces\/[^/]+\/icon$/],
+]
 // The same of the engine in the app (lib/deviceSides). It is on this device: the connection has no part in it, and what it
 // refuses says nothing of the session or of the space on the server.
 async function askDevice<T>(
@@ -1162,9 +1181,10 @@ async function askDevice<T>(
   opts: RequestOptions,
   space: string | null,
 ): Promise<T> {
-  // A file is for a page. (An import is the server's.)
+  const local = inDevicePlace()
   const file = opts.blob
-  if (file && !(space !== null && /^\/spaces\/[^/]+\/pages\/[^/]+\/assets(\?|$)/.test(path)))
+  const taken = local ? LOCAL_FILES : [PAGE_FILE]
+  if (file && !(space !== null && taken.some(([how, at]) => how === method && at.test(path))))
     throw new ApiError(409, 'online_only', apiErrorText('online_only', {}) ?? t.errors.unknown)
   const write = method !== 'GET'
   const headers = {
@@ -1195,7 +1215,8 @@ async function askDevice<T>(
       throw new Lost('cut')
     }
     if (status < 200 || status >= 300) throw refusalOf(status, said, json)
-    noteOfDevice(json)
+    // (In the local place it is no copy of anything: the pages are as anywhere.)
+    if (!local) noteOfDevice(json)
     return json as T
   }
   const done = write && space !== null ? noteDeviceWrite(space) : undefined
@@ -1203,7 +1224,13 @@ async function askDevice<T>(
   try {
     try {
       if (file)
-        return (await fileToDevice((at, how, b, p) => ask(at, how, JSON.stringify(b), p), space!, path, file)) as T
+        return (await fileToDevice(
+          (at, how, b, p) => ask(at, how, JSON.stringify(b), p),
+          space!,
+          path,
+          file,
+          method,
+        )) as T
       return await ask(path, method)
     } catch (e) {
       // Once more, a write with its id: the engine makes it once.
@@ -1216,8 +1243,8 @@ async function askDevice<T>(
         lost: write ? ('unknown' as const) : ('read' as const),
       })
     if (e instanceof ApiError && e.code === 'already_done') {
-      const made = e.location?.replace(DEVICE_BASE, API_BASE)
-      if (made?.startsWith(`${API_BASE}/spaces/`)) return await ask(made.slice(API_BASE.length), 'GET')
+      const made = e.location?.replace(DEVICE_BASE, '/api')
+      if (made?.startsWith('/api/spaces/')) return await ask(made.slice('/api'.length), 'GET')
       if (method === 'DELETE') return undefined as T
     }
     throw e

@@ -5,7 +5,7 @@ import type { SpaceInfo } from '@/api/types'
 import { settingsPath } from '@/components/settings/sections'
 import { useOpenSettings, type SettingsState } from '@/components/settings/useSettings'
 import { can as canDo } from '@/lib/access'
-import { isLocalMulti } from '@/lib/localSpaces'
+import { hasFolders, isLocalMulti } from '@/lib/localSpaces'
 import { parseAddress } from '@/lib/orgAddress'
 import { can } from '@/lib/permissions'
 import { spaceUrls } from '@/lib/urls'
@@ -67,7 +67,14 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
       run: () => setDialog('rename'),
     },
     ...(local
-      ? [{ key: 'remove' as const, label: t.spaces.removeFromApp, disabled: !current, run: () => setDialog('remove') }]
+      ? [
+          {
+            key: 'remove' as const,
+            label: hasFolders(session) ? t.spaces.removeFromApp : t.spaces.deleteSpace,
+            disabled: !current,
+            run: () => setDialog('remove'),
+          },
+        ]
       : []),
     // Everyone sees the settings (the members, at least); what they may change there depends on the permissions.
     { key: 'settings', label: spaceSettingsItem(), disabled: !current, run: () => id && openSettings('general', id) },
