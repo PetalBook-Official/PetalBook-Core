@@ -982,8 +982,11 @@ so. Without a personal space that can be written, the question is about the to-d
 (none without to-dos), and the window says why the pages cannot be chosen. On a tablet, which
 has no Me, the entry is in the account's menu.
 
-One window has the whole of it: what to copy (a row for the to-dos and one for each space,
-those copied before not selected), how far it is, and what became of it. It can be closed
+The question says how much there is and that the originals stay. A yes leads to the window
+that chooses, or straight to copying where there is one space and no to-do, or only to-dos;
+in the introduction everything is copied without that window. The window says where the
+copies go and what they lack, and has a row for the to-dos and one for each space, those
+copied before not selected; then how far it is, and what became of it. It can be closed
 while the copy goes on; a message then says the end. Leaving the account place or signing
 out during a copy asks first. Everything that was not copied is named: a space, a file, a
 to-do, a page with text that is not saved.
@@ -1027,7 +1030,7 @@ below says "this computer" and none here replaces it, a phone reads "this device
 | Its title and button; the space's menu entry | Delete "{space}"? / Delete; Delete Space… | 删除「{space}」？ / 删除；删除空间… |
 | Settings, Import and export, local place | Deleting the app deletes these pages. | 删除应用会同时删除这些页面。 |
 | Copy question | Copy the pages on this device to your account? | 将此设备上的页面复制到你的账号？ |
-| Its text | {n} pages in {spaces}. Copies are placed in your personal space. The originals stay here unchanged. History and space settings are not copied. | {spaces} 中共有 {n} 个页面。副本将放入你的个人空间，原页面保留在此设备上且不作更改。历史版本和空间设置不会复制。 |
+| Its text | {n} pages in {spaces}. The originals stay on this device. | {spaces}中共有 {n} 个页面。原页面保留在此设备上。 |
 | Its buttons | Copy to Account / Keep on This Device Only | 复制到账号 / 仅保留在此设备上 |
 | Row on Me, button under Import; with "…" in the account's menu | Copy Pages to Your Account | 将页面复制到账号 |
 | Folder | From this device | 来自此设备 |
@@ -1041,9 +1044,13 @@ below says "this computer" and none here replaces it, a phone reads "this device
 | Failed | The pages could not be copied. The pages on this device are unchanged. | 未能复制页面。此设备上的页面未作更改。 |
 | Copied before | Last copied on {date} / Copy Again | 上次复制于 {date} / 再次复制 |
 | Copy question, pages and to-dos | Copy the pages and to-dos on this device to your account? | 将此设备上的页面和待办复制到你的账号？ |
-| Its text | {n} pages in {spaces}, and {m} to-dos. Copies of the pages are placed in your personal space. The originals stay here unchanged. History, space settings and finished to-dos are not copied. | {spaces} 中共有 {n} 个页面，另有 {m} 个待办。页面副本将放入你的个人空间，原内容保留在此设备上且不作更改。历史版本、空间设置和已完成的待办不会复制。 |
+| Its text | {n} pages in {spaces}, and {m} to-dos. The originals stay on this device. | {spaces}中共有 {n} 个页面，另有 {m} 个待办。原内容保留在此设备上。 |
 | Copy question, to-dos only | Copy the to-dos on this device to your account? | 将此设备上的待办复制到你的账号？ |
-| Its text | {m} to-dos. The originals stay here unchanged. Finished to-dos are not copied. | 共 {m} 个待办。原待办保留在此设备上且不作更改。已完成的待办不会复制。 |
+| Its text | {m} to-dos. The originals stay on this device. | 共 {m} 个待办。原待办保留在此设备上。 |
+| Window that chooses | Choose What to Copy | 选择要复制的内容 |
+| Its text | Copies are placed in your personal space, without history, space settings and finished to-dos. | 副本将放入你的个人空间，不含历史版本、空间设置和已完成的待办。 |
+| Its text, pages only | Copies are placed in your personal space, without history and space settings. | 副本将放入你的个人空间，不含历史版本和空间设置。 |
+| Its text, to-dos only | Finished to-dos are not copied. | 已完成的待办不会复制。 |
 | The same, to-dos only | Copy To-dos to Your Account | 将待办复制到账号 |
 | Result, to-dos | {n} to-dos were copied. | 已复制 {n} 个待办。 |
 | Not all to-dos copied | {m} to-dos were not copied. | {m} 个待办未复制。 |
@@ -1059,6 +1066,7 @@ below says "this computer" and none here replaces it, a phone reads "this device
 | Result, where | The copies are in the folder "{folder}" in your personal space. | 副本位于个人空间的文件夹「{folder}」中。 |
 | Heading of what was not copied | Not copied | 未复制的内容 |
 | Too many files | "{space}" has more than {n} files and was not copied. | 「{space}」的文件超过 {n} 个，未复制。 |
+| Under a space that has no room | The limit for storage or pages has been reached. | 存储空间或页面数量已达上限。 |
 | Refused or not sent | "{space}" was not copied. | 「{space}」未复制。 |
 | No answer | It is not known whether "{space}" was copied. Look for the folder "{folder}" in your personal space before you copy it again. | 无法确认「{space}」是否已复制。再次复制前，请先在个人空间中查找文件夹「{folder}」。 |
 | The first copy arrived after all | An earlier copy of "{space}" has also arrived, in the folder "{folder}". You can delete one of the two. | 「{space}」先前的副本也已到达，位于文件夹「{folder}」中。你可以删除其中一份。 |

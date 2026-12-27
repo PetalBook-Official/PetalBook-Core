@@ -11,7 +11,7 @@ import {
   writeOnboarding,
 } from '@/lib/onboarding'
 import { answerKeep, useKeepOffer } from '@/lib/keepAsked'
-import { keepHere, useCopyAsk } from '@/lib/copyRun'
+import { keepHere, useCopyAsk, useCopyShown } from '@/lib/copyRun'
 import { KeepOffer } from './KeepOffer'
 import { useRepoGuide } from './useRepoGuide'
 
@@ -41,6 +41,7 @@ export function OnboardingHost() {
   // Not over the administration or the settings, which are where a person goes on purpose.
   const personal = useKeepOffer()
   const copy = useCopyAsk()
+  const copyShown = useCopyShown()
   const calm = !pathname.startsWith('/admin') && !pathname.startsWith('/settings')
   useEffect(() => {
     if (!user || !spaces.isSuccess || !calm || !prefsKnown || started.current === user.id) return
@@ -57,7 +58,7 @@ export function OnboardingHost() {
       <>
         <KeepOffer space={alone ? personal : null} />
         {/* One question after the other. */}
-        {alone && copy && personal === null && <CopyAsk asked={copy} onUnread={() => undefined} />}
+        {alone && copy && !copyShown && personal === null && <CopyAsk asked={copy} onUnread={() => undefined} />}
       </>
     )
   const close = (finished: boolean) => {

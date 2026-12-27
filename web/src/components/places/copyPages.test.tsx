@@ -117,21 +117,52 @@ describe('the question', () => {
   it('is put once, and no is an answer: nothing is sent', async () => {
     const { place, me, imports } = await boot()
     await waitFor(() => expect(ask()).toBeTruthy())
-    expect(ask()!.textContent).toContain('「我的笔记」和「Travel」中共有 6 个页面，另有 3 个待办')
+    expect(ask()!.textContent).toContain(
+      '「我的笔记」和「Travel」中共有 6 个页面，另有 3 个待办。原内容保留在此设备上。',
+    )
     await click(button('仅保留在此设备上', ask()!)!)
     await waitFor(() => expect(place.records[me]).toEqual({ asked: true, spaces: {} }))
     await waitFor(() => expect(ask()).toBeNull())
     expect(imports()).toEqual([])
   })
 
-  it('copies all of it at a yes', async () => {
+  it('leads to the list at a yes, which says other things, and is answered by it', async () => {
     const { place, me, personal } = await boot()
     await waitFor(() => expect(ask()).toBeTruthy())
+    const question = ask()!.textContent!
     await click(button('复制到账号', ask()!)!)
-    await waitFor(() => expect(dialog()).toBeTruthy())
+    await waitFor(() => expect(boxes()).toHaveLength(3))
+    await waitFor(() => expect(ask()).toBeNull())
+    expect(place.records[me]).toEqual({ asked: true, spaces: {} })
+    const head = [...dialog()!.querySelectorAll('h2, [data-slot="dialog-description"]')].map((e) => e.textContent!)
+    expect(head).toEqual(['选择要复制的内容', '副本将放入你的个人空间，不含历史版本、空间设置和已完成的待办。'])
+    for (const text of head) expect(question).not.toContain(text)
+    await click(foot().at(-1)!)
     await finished()
     expect(place.records[me]).toMatchObject({ asked: true, todos: { state: 'done', copied: 3 } })
     expect(personal.pages.filter((p) => p.folder.startsWith('来自此设备/'))).toHaveLength(6)
+  })
+
+  it('goes straight to copying where there is one space and no to-do', async () => {
+    const { place, me, imports } = await boot({
+      prepare: (_, p) => {
+        const { handle } = p
+        p.handle = (method, path, body) => {
+          const r = handle(method, path, body)
+          if (path.startsWith('/api/todos')) return { ...r, body: { ...(r.body as object), items: [], next: null } }
+          if (path !== '/api/spaces') return r
+          return { ...r, body: { spaces: (r.body as { spaces: unknown[] }).spaces.slice(0, 1) } }
+        }
+      },
+    })
+    await waitFor(() => expect(ask()).toBeTruthy())
+    expect(ask()!.textContent).toContain('「我的笔记」中共有 3 个页面。原页面保留在此设备上。')
+    await click(button('复制到账号', ask()!)!)
+    await waitFor(() => expect(dialog()).toBeTruthy())
+    expect(boxes()).toHaveLength(0)
+    await finished()
+    expect(imports()).toHaveLength(1)
+    expect(place.records[me]).toMatchObject({ asked: true })
   })
 
   it('is not put where there is nothing, nor again to who answered', async () => {
@@ -144,6 +175,11 @@ describe('the question', () => {
     await boot({ record: ASKED })
     await waitFor(() => expect(button(ROW)).toBeTruthy())
     expect(ask()).toBeNull()
+  })
+
+  it('says how many spaces there are when they are many', async () => {
+    await boot({ what: 'many' })
+    await waitFor(() => expect(ask()?.textContent).toContain('100 个空间中共有 300 个页面'))
   })
 
   it('is put to another account, whatever the first one said', async () => {
@@ -292,6 +328,7 @@ describe('the window', () => {
     await finished()
     expect(dialog()!.textContent).toContain('「我的笔记」未复制。')
     expect(dialog()!.textContent).toContain('「Travel」未复制。')
+    expect(dialog()!.textContent).toContain('「我的笔记」未复制。存储空间或页面数量已达上限。')
     expect(place.records[me]!.spaces).toEqual({})
   })
 
@@ -326,7 +363,6 @@ describe('the window', () => {
     await open()
     expect(dialog()!.querySelector('input[type="search"]')).toBeTruthy()
     expect(boxes()).toHaveLength(51)
-    expect(dialog()!.textContent).toContain('100 个空间')
   })
 })
 

@@ -11,11 +11,10 @@ export const copyPagesEn = {
   title: 'Copy the pages on this device to your account?',
   titleBoth: 'Copy the pages and to-dos on this device to your account?',
   titleTodos: 'Copy the to-dos on this device to your account?',
-  body: (n: number, spaces: string) =>
-    `${pages(n)} in ${spaces}. Copies are placed in your personal space. The originals stay here unchanged. History and space settings are not copied.`,
+  body: (n: number, spaces: string) => `${pages(n)} in ${spaces}. The originals stay on this device.`,
   bodyBoth: (n: number, spaces: string, m: number) =>
-    `${pages(n)} in ${spaces}, and ${todos(m)}. Copies of the pages are placed in your personal space. The originals stay here unchanged. History, space settings and finished to-dos are not copied.`,
-  bodyTodos: (m: number) => `${todos(m)}. The originals stay here unchanged. Finished to-dos are not copied.`,
+    `${pages(n)} in ${spaces}, and ${todos(m)}. The originals stay on this device.`,
+  bodyTodos: (m: number) => `${todos(m)}. The originals stay on this device.`,
   spaces: (n: number) => `${n} spaces`,
   quoted: (name: string) => `“${name}”`,
   copy: 'Copy to Account',
@@ -23,7 +22,11 @@ export const copyPagesEn = {
   keep: 'Keep on This Device Only',
   cancel: 'Cancel',
   close: 'Close',
-  // The rows of what can be copied.
+  // The window that chooses.
+  chooseTitle: 'Choose What to Copy',
+  choosePages: 'Copies are placed in your personal space, without history and space settings.',
+  chooseBoth: 'Copies are placed in your personal space, without history, space settings and finished to-dos.',
+  chooseTodos: 'Finished to-dos are not copied.',
   choose: 'What to copy',
   findSpace: 'Search spaces',
   todos: 'To-dos',
@@ -61,6 +64,7 @@ export const copyPagesEn = {
   tooLarge: (space: string, size: string) => `“${space}” is larger than the ${size} limit and was not copied.`,
   tooMany: (space: string, n: string) => `“${space}” has more than ${n} files and was not copied.`,
   failed: 'The pages could not be copied. The pages on this device are unchanged.',
+  full: 'The limit for storage or pages has been reached.',
   notCopied: (space: string) => `“${space}” was not copied.`,
   unknown: (space: string, folder: string) =>
     `It is not known whether “${space}” was copied. Look for the folder “${folder}” in your personal space before you copy it again.`,

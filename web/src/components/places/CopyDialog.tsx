@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, TriangleAlert } from 'lucide-react'
+import { ApiError } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { errorMessage } from '@/api/hooks'
 import { Spinner } from '@/components/common'
@@ -56,7 +57,7 @@ const BOX = 'divide-y divide-border/60 rounded-md border text-sm'
 // How many rows a list starts with, and how many more a press adds.
 const ROWS = 50
 
-/** The question and what it says, for these spaces and to-dos. */
+/** The question and what it says, for these spaces and to-dos. The window that chooses says the rest. */
 export function copyWords(offer: Pick<CopyOffer, 'spaces' | 'todos'>): { title: string; body: string } {
   const { spaces, todos } = offer
   if (!spaces.length) return { title: tcp.titleTodos, body: tcp.bodyTodos(todos) }
@@ -123,7 +124,7 @@ function Choose({ who, onClose }: { who: string; onClose: () => void }) {
     return (
       <>
         <DialogHeader>
-          <DialogTitle>{tcp.title}</DialogTitle>
+          <DialogTitle>{tcp.chooseTitle}</DialogTitle>
           <DialogDescription>{tcp.unread}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -142,7 +143,7 @@ function Choose({ who, onClose }: { who: string; onClose: () => void }) {
       waiting={
         waiting && (
           <DialogHeader>
-            <DialogTitle>{tcp.title}</DialogTitle>
+            <DialogTitle>{tcp.chooseTitle}</DialogTitle>
             <div className="flex h-24 items-center justify-center">
               <Spinner />
             </div>
@@ -188,18 +189,14 @@ function Options({
   // With nothing chosen, as for all of it.
   const again =
     (none ? offer.spaces : chosen).every((s) => doneBefore(s.id)) && (todosDone || !(none ? offer.todos > 0 : todosOn))
-  const words = copyWords(
-    none ? (writable ? offer : { ...offer, spaces: [] }) : { spaces: chosen, todos: todosOn ? offer.todos : 0 },
-  )
-  // Of the whole offer, so that it does not change with a tick.
-  const title = copyWords(offer).title
+  const about = !offer.todos ? tcp.choosePages : writable && offer.spaces.length ? tcp.chooseBoth : tcp.chooseTodos
   const list = useLongList(offer.spaces, (s) => s.name, { first: ROWS })
   const pick = (id: string, on: boolean) => setPicked((p) => ({ ...p, [id]: on }))
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="pr-8 leading-snug">{title}</DialogTitle>
-        {(writable || offer.todos > 0) && <DialogDescription className="text-pretty">{words.body}</DialogDescription>}
+        <DialogTitle className="pr-8 leading-snug">{tcp.chooseTitle}</DialogTitle>
+        {(writable || offer.todos > 0) && <DialogDescription className="text-pretty">{about}</DialogDescription>}
       </DialogHeader>
       <DialogBody>
         <Reveal open={!writable && offer.spaces.length > 0}>
@@ -344,6 +341,8 @@ interface Left {
   note?: string
 }
 
+const isFull = (e: unknown) => e instanceof ApiError && e.code === 'quota_exceeded'
+
 /** What was not copied, or not for certain, each by its name. */
 export function leftOf(run: CopyRun): Left[] {
   const { result } = run
@@ -364,7 +363,7 @@ export function leftOf(run: CopyRun): Left[] {
       case 'failed':
         return void out.push({
           text: tcp.notCopied(s.name),
-          note: fileTooLargeText(s.error) ?? errorMessage(s.error, tcp.failed),
+          note: isFull(s.error) ? tcp.full : (fileTooLargeText(s.error) ?? errorMessage(s.error, tcp.failed)),
         })
       case 'unknown':
         return void out.push({ text: tcp.unknown(s.name, s.folder) })

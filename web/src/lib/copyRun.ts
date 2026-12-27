@@ -112,7 +112,13 @@ export function useCopyAsk(): CopyAsked | null {
   return spaces.length || offer.todos ? { who, personal, offer: { ...offer, spaces } } : null
 }
 
-/** The answer yes. */
+/** The answer yes: to the list, or without it where there is one thing to copy. */
+export function chooseCopy(qc: QueryClient, asked: CopyAsked): void {
+  if (asked.offer.spaces.length + (asked.offer.todos > 0 ? 1 : 0) > 1) void answered(asked.who)
+  else copyAll(qc, asked)
+  showCopy(true)
+}
+/** All of it, as the introduction does. */
 export const copyAll = (qc: QueryClient, { who, personal, offer }: CopyAsked): void =>
   startCopy(qc, who, personal, {
     spaces: offer.spaces.map(({ id, name }) => ({ id, name })),
@@ -133,8 +139,11 @@ async function learnNow(who: string, record: Handover): Promise<void> {
     qc.setQueryData<CopyOffer>(offerKey(who), (o) => o && { ...o, record: { ...record, unsaved: o.record.unsaved } })
 }
 
-/** The question was answered with no. It is not asked again on this device. */
-export async function keepHere(who: string): Promise<void> {
+/** The question was answered with no. */
+export const keepHere = (who: string): Promise<void> => answered(who)
+
+/** The question is not asked again on this device. */
+async function answered(who: string): Promise<void> {
   try {
     const record = { ...toNote(await deviceLocal.record(who)), asked: true }
     await deviceLocal.note(who, record)

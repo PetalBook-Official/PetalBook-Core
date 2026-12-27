@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { Radio } from '@/components/ui/radio'
 import { tcp } from '@/i18n/copyPages'
-import { copyAll, keepHere, showCopy, type CopyAsked } from '@/lib/copyRun'
+import { chooseCopy, keepHere, type CopyAsked } from '@/lib/copyRun'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
 // The step of the tour that asks whether the pages of this device are copied to the account, for who has done the tour
@@ -39,13 +39,7 @@ export function CopyAsk({ asked }: { asked: CopyAsked }) {
           <DialogDescription className="text-pretty [overflow-wrap:anywhere]">{words.body}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => {
-              copyAll(qc, asked)
-              showCopy(true)
-            }}
-          >
+          <Button variant="outline" onClick={() => chooseCopy(qc, asked)}>
             {tcp.copy}
           </Button>
           <Button ref={keep} onClick={() => void keepHere(asked.who)}>
