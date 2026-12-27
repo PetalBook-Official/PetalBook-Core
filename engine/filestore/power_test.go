@@ -207,6 +207,12 @@ func (d *disk) stop() stopped {
 // ofSQLite: a file whose flushes are not seen.
 func ofSQLite(rel string) bool { return strings.Contains(filepath.Base(rel), ".db") }
 
+// synced: a file whose content is flushed with File.Sync, which is not seen,
+// before it has its name (engine/space, stageBlob and the uploads).
+func synced(rel string) bool {
+	return strings.HasPrefix(rel, "pages/assets/") && !strings.HasSuffix(rel, "/")
+}
+
 // groups are the folders of a device that lose their names each for itself.
 var groups = []string{"pages", "unsent", "state"}
 
@@ -220,7 +226,7 @@ func (st stopped) left(lost []string, content string) map[string][]byte {
 		case strings.HasSuffix(rel, "/"):
 			out[rel] = nil
 		case strings.HasSuffix(rel, "-shm"):
-		case ofSQLite(rel) || content == "whole":
+		case ofSQLite(rel) || synced(rel) || content == "whole":
 			out[rel] = f.now
 		case content == "torn" && len(f.now) > len(f.safe):
 			out[rel] = append(slices.Clone(f.safe), make([]byte, len(f.now)-len(f.safe))...)
@@ -253,7 +259,7 @@ func (st stopped) unflushed() (out []string) {
 		}
 		if was, ok := st.safe[rel]; !ok {
 			out = append(out, rel+" (its name)")
-		} else if !strings.HasSuffix(rel, "/") && (was.safe == nil || string(was.safe) != string(f.now)) {
+		} else if !strings.HasSuffix(rel, "/") && !synced(rel) && (was.safe == nil || string(was.safe) != string(f.now)) {
 			out = append(out, rel)
 		}
 	}
@@ -280,7 +286,9 @@ type cut struct {
 	what  string
 	files map[string][]byte
 	noDB  bool // copy.db cannot be used, or is not there
-	of    stopped
+	// noVersions: versions.db cannot be used, or not all of it is there.
+	noVersions bool
+	of         stopped
 }
 
 // cuts are what the stop may leave: everything, as a killed process does, and
@@ -292,10 +300,20 @@ func (st stopped) cuts(alone bool) []cut {
 	add := func(what string, files map[string][]byte) {
 		if k := sum(files); !seen[k] {
 			seen[k] = true
-			out = append(out, cut{what, files, strings.Contains(what, "copy.db"), st})
+			out = append(out, cut{what: what, files: files, noDB: strings.Contains(what, "copy.db"), noVersions: strings.Contains(what, "versions.db"), of: st})
 		}
 	}
 	add("killed", st.left(nil, "whole"))
+	groups, dbs := groups, []string{"copy/copy.db"}
+	for rel := range st.names {
+		if strings.HasPrefix(rel, "kept/") && !strings.HasSuffix(rel, "/") {
+			if !ofSQLite(rel) && !slices.Contains(groups, "kept") {
+				groups = append(slices.Clone(groups), "kept")
+			} else if rel == "kept/versions.db" {
+				dbs = append(dbs, rel)
+			}
+		}
+	}
 	for _, content := range []string{"whole", "empty", "torn"} {
 		for some := range 1 << len(groups) {
 			var lost []string
@@ -312,20 +330,22 @@ func (st stopped) cuts(alone bool) []cut {
 		if lost != nil {
 			content = "empty"
 		}
-		for _, harm := range []string{"without its log", "with half its log", "gone"} {
-			files := st.left(lost, content)
-			for rel, data := range files {
-				if !strings.HasPrefix(rel, "copy/") {
-					continue
+		for _, db := range dbs {
+			for _, harm := range []string{"without its log", "with half its log", "gone"} {
+				files := st.left(lost, content)
+				for rel, data := range files {
+					if !strings.HasPrefix(rel, db) {
+						continue
+					}
+					switch log := strings.HasSuffix(rel, "-wal"); {
+					case harm == "gone" || harm == "without its log" && log:
+						delete(files, rel)
+					case log:
+						files[rel] = append(slices.Clone(data[:len(data)/2]), make([]byte, len(data)-len(data)/2)...)
+					}
 				}
-				switch log := strings.HasSuffix(rel, "-wal"); {
-				case harm == "gone" || harm == "without its log" && log:
-					delete(files, rel)
-				case log:
-					files[rel] = append(slices.Clone(data[:len(data)/2]), make([]byte, len(data)-len(data)/2)...)
-				}
+				add(fmt.Sprintf("names lost in %v, contents %s, %s %s", lost, content, filepath.Base(db), harm), files)
 			}
-			add(fmt.Sprintf("names lost in %v, contents %s, copy.db %s", lost, content, harm), files)
 		}
 		if alone {
 			files := st.left(lost, content)
@@ -371,7 +391,8 @@ func (c cut) put(t testing.TB, dir string) *device {
 			t.Fatal(err)
 		}
 	}
-	return &device{t: t, dir: dir}
+	_, own := c.files["kept/versions.db"]
+	return &device{t: t, dir: dir, own: own || c.noVersions}
 }
 
 // recorder keeps every stop there is while a device works: at each step of the
