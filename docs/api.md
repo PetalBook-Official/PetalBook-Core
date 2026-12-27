@@ -2014,7 +2014,9 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `passkey_clone` | a passkey's counter went backwards | `passkey` (id) |
 | `identity_linked`, `identity_unlinked` | an identity was attached or removed | `provider`, `by` (`user`, `email`, `admin`, `org` for a link removed when the person left its organization; `sso_domain` for a link the organization's single sign-on made by its domain rule, with `tenant`) |
 | `sessions_ended` | a site administrator ended a person's session or all of them, or a person ended their own | `by` (`admin`, `self`), `count` |
-| `ip_details_viewed` | the server asked the online provider about the address of a row, because a site administrator pressed the button (see "Places of addresses"); written whether or not the provider answered, not for an answer kept from before; shown to the site's administrators only. The row's `ip` is the administrator's own | `address` (the one asked for), `entry` (the id of the row it is in), `provider` (`ipinfo`), `ok` |
+| `ip_details_viewed` | the server asked the online source about the address of a row, because a site administrator pressed the button (see "Places of addresses"); written whether or not the source answered, not for an answer kept from before; shown to the site's administrators only. The row's `ip` is the administrator's own | `address` (the one asked for), `entry` (the id of the row it is in), `provider` (as in "The online sources", `custom` included), `ok` |
+| `ip_places_changed` | the settings of the places of addresses, or one of their secrets, changed; shown to the site's administrators only | `fields` (the names of what changed, such as `online.provider`), `source`, `provider`, `hosts` (`{"database", "online"}`, the hosts of the site's own addresses when they changed; never the addresses), `secrets` (by name, `set` or `cleared`; never a value) |
+| `ip_places_tested` | the online source was tried (`POST /api/admin/ip-places/test`); shown to the site's administrators only | `provider`, `host` (for `custom`), `ok` |
 | `sessions_viewed` | a site administrator looked at another person's sessions; at most once an hour for the two; the audit log shows it to the site's administrators only, and the person's own account data has it too, saying only that an administrator looked | |
 | `passkey_added`, `passkey_removed` | a passkey was registered or deleted | `passkey`, `by` (`user`, `admin`) |
 | `reverified` | a signed-in person verified themselves again before a high-risk action | `method` (`password`, `passkey`, `email`, `signin`: at a linked provider) |
@@ -16497,8 +16499,10 @@ each tenant, sealed with the server's key (`secret.key`) and bound to its scope
 and name: the GitHub App's private key, client secret and webhook secret
 (`github.appKey`, `github.clientSecret`, `github.webhookSecret`), the mail
 password (`mail.password`), the captcha provider's secret (`captcha.secret`),
-the license key and the token for the places of addresses (`maxmind.licenseKey`,
-`ipinfo.token`, the site's alone, see "Places of addresses"),
+the keys of the sources of places of addresses (`maxmind.licenseKey`,
+`ipinfo.token`, `ip2location.key`, `ipregistry.key`, `ipgeolocation.key`,
+`ipdata.key`, `ipPlaces.onlineSecret`, `ipPlaces.databaseSecret`, the site's
+alone, see "Places of addresses"),
 and what a tenant's own sender, sign-in and App will need. It is in the state
 database, so a backup or a move of it carries them. Settings hold policy only: no
 read of a setting can return a secret.
@@ -16530,7 +16534,8 @@ A tenant's secret also needs the key of the service it is for, to set or to clea
 
 Takes `{"value": "…"}` (not empty, at most 16 KiB) and answers the list as `GET`.
 The GitHub App's secrets answer `409 conflict`: they are changed with the
-connection (`/api/admin/providers/github`), which checks them with GitHub. The
+connection (`/api/admin/providers/github`), which checks them with GitHub. So do
+those of the places of addresses, changed with `PUT /api/admin/ip-places`. The
 mail password and the captcha secret are also written by their own forms
 (`PUT /api/admin/mail` `password`, `PUT /api/admin/security`
 `captcha.secret`).
@@ -19435,10 +19440,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `audit.signins`, `.reads`, `.downloads`, `.api` | boolean | S, T |
 | `audit.keepDays`, `.keepRows`, `.optionalKeepDays`, `audit.keepMode` | limits (`keepDays` 0 for no age limit), choice `or`, `and` | S! |
 | `audit.keepDays.<category>` (eight) | limit, 0 (forever) to 3,650, or none | S! |
-| `audit.places.source` | choice `dbip-city` (default), `dbip-country`, `maxmind-city`, `ipinfo-lite`, `own`, `off`; no order | S! (the database is one file of the server; see "Places of addresses") |
-| `audit.places.update` | boolean, default on | S! (as above) |
-| `audit.places.maxmindAccount` | text: digits, at most 20, or empty (default) | S! (as above) |
-| `audit.places.online` | boolean, default off | S! (only site administrators may ask, see "Places of addresses") |
+| `audit.places` | document, written by its own route `PUT /api/admin/ip-places` | S! (one database and one online source for the server; see "Places of addresses") |
 | `quota.people`, `.spaces`, `.bytes`, `.pages` | limit or none | S + rule (no tenant layer) |
 | `quota.spacesPerPerson`, `.bytesPerPerson`, `.pagesPerPerson` | limit | S, T, P |
 | `rate.apiPerMinute`, `.mcpPerMinute`, `.mailPerDay`, `.outboundPerMinute` | limit or none | S + rule |
@@ -21697,7 +21699,7 @@ own organization**.
 | `POST /api/admin/spaces/{space}/view`, `/api/admin/exports…` (3.5) | their tenant's organization spaces, with `features.adminView` | every space |
 | `GET /api/admin/audit/download` | their tenant's rows, with `features.tenantAudit` and `features.auditDownload` | every row |
 | `POST /api/admin/audit/purge` (`site.audit.purge`) | `403 forbidden` | yes |
-| `POST /api/admin/audit/{id}/ip-details`, `GET /api/admin/ip-places`, `POST /api/admin/ip-places/update` | `403 forbidden` | yes |
+| `POST /api/admin/audit/{id}/ip-details`, `GET` and `PUT /api/admin/ip-places`, `POST /api/admin/ip-places/update`, `POST /api/admin/ip-places/test` | `403 forbidden` | yes |
 | `POST /api/spaces/{space}/storage/move` | their tenant's spaces (and owners their own) | every space |
 | `POST /api/admin/spaces/{space}/move-tenant` | their tenant's spaces, to an organization they administer too | every space, to any organization or the personal home |
 | `POST /api/admin/tenants/{id}/merge-into` | `403 forbidden` | yes |
@@ -24168,9 +24170,12 @@ separate things:
 
 - **The place** of every address shown: country, region and city, from a
   database file on the server. Nothing leaves the server for it.
-- **The details** of one address, from the online provider ipinfo.io: only when
-  a site administrator asks for them with a button, one address at a time,
-  asked by the server. Off until a site administrator switches it on.
+- **The details** of one address, from an online source: only when a site
+  administrator asks for them with a button, one address at a time, asked by the
+  server. Off until a site administrator switches it on.
+
+Each has several sources to choose from, and one of the site's own. Only site
+administrators choose.
 
 A place is worked out when the log is read and never stored: `audit_log` and the
 data a person downloads hold none.
@@ -24186,7 +24191,7 @@ organization included:
            {"id": "01JD3N...", "kind": "login", "ip": "192.168.1.20",
             "place": {"private": true}}],
  "next": null,
- "places": {"source": "dbip-city", "details": true}}
+ "places": {"source": "dbip-city", "credit": "", "details": true}}
 ```
 
 (the other fields of a row left out here).
@@ -24203,8 +24208,10 @@ organization included:
 - `places.source` is the source of the database in use, which is what the
   attribution names; `null` when there is none. It can differ from the setting
   while a new source is being fetched.
+- `places.credit` is the line an administrator wrote for the database in use when
+  its source is `own` or `url`, else `""`.
 - `places.details` says whether this reader may ask for the details of an
-  address: `audit.places.online` is on and the reader sees the whole server's
+  address: `online.on` is true and the reader sees the whole server's
   log. Never true for an organization's administrator, nor for a site
   administrator in an organization's scope.
 
@@ -24215,25 +24222,24 @@ for: for `dbip-city` and `dbip-country` "IP Geolocation by DB-IP" as a link to
 `https://db-ip.com`; for `maxmind-city` "This product includes GeoLite Data
 created by MaxMind, available from https://www.maxmind.com" with that link; for
 `ipinfo-lite` "IP address data powered by IPinfo" as a link to
-`https://ipinfo.io`; for `own` none.
+`https://ipinfo.io`; for `own` and `url` `places.credit`, as plain text, when it
+is not empty. The lines for the details are under "The online sources".
 
 #### The database
 
-One file for the whole server, chosen with the site setting
-`audit.places.source`:
+One file for the whole server, chosen with `database.source`:
 
 | Source | What it holds | Needs |
 |---|---|---|
 | `dbip-city` (default) | DB-IP City Lite: cities. About 60 MB to fetch, 125 MB on the disk; monthly | nothing |
 | `dbip-country` | DB-IP Country Lite: countries only. About 4 MB, 8 MB on the disk; monthly | nothing |
-| `maxmind-city` | MaxMind GeoLite2 City: cities, with names in several languages | `audit.places.maxmindAccount` and the secret `maxmind.licenseKey` |
-| `ipinfo-lite` | IPinfo Lite: countries only | the secret `ipinfo.token` |
+| `maxmind-city` | MaxMind GeoLite2 City: cities, with names in several languages | `maxmindAccount` and the secret `maxmind` |
+| `ipinfo-lite` | IPinfo Lite: countries only | the secret `ipinfo` |
+| `url` | a MaxMind DB file the server fetches from `database.address` | the address, and the secret `database` when it names a place for one |
 | `own` | a MaxMind DB file (`.mmdb`) an administrator puts at `ip-places/own.mmdb` in the data directory | the file |
 | `off` | no database | |
 
-There is no setting for an address to fetch from.
-
-- While `audit.places.update` is on, the server fetches the database by itself
+- While `database.automatic` is on, the server fetches the database by itself
   in the background and renews it: DB-IP's when a new month is out (the month
   before stands in while the new one is not there yet), the others weekly, and
   the server's own copy of `own.mmdb` when that file changed (looked at daily).
@@ -24244,53 +24250,190 @@ There is no setting for an address to fetch from.
   a MaxMind DB that says the country of addresses (a database of networks or
   providers alone is `not_a_database`). After any failure the database in use
   stays in use.
-- Changing the source, its account or its secret starts a fetch when automatic
-  updates are on. The old source's database stays in use until the new one is
-  there; `off` deletes it.
+- Changing the source, its account, address, header or secret starts a fetch when
+  automatic updates are on. The old source's database stays in use until the new
+  one is there; `off` deletes it.
+- **`url`** may answer with an `.mmdb`, an `.mmdb.gz` or a `.tar.gz` that holds
+  one, told by what is in it and not by its name. It is held to the limits of
+  the others: 256 MiB as it arrives, 400 MiB unpacked, 30 minutes. At most
+  three redirects are followed, to `https` only; neither the secret nor the
+  address it was in goes to another host. A redirect to another host whose
+  address repeats the secret is not followed (`failed`): give the address it
+  leads to instead.
 - The files are in `ip-places/` of the data directory. All of it can be fetched
   again, so a backup leaves this directory out (keep your own `own.mmdb`
   elsewhere). No export contains it.
 
+#### The online sources
+
+One for the whole server, chosen with `online.provider`. Except for `custom`, the
+address is fixed in the server.
+
+| Provider | Asked | Secret | Line shown with an answer |
+|---|---|---|---|
+| `ipinfo` (default) | ipinfo.io, the best interface the token is good for | `ipinfo`, optional | "IP address data powered by IPinfo", linked to `https://ipinfo.io` |
+| `geolite` | MaxMind GeoLite City web service | `maxmind` and `maxmindAccount` | the line of `maxmind-city` above |
+| `geoip-city` | MaxMind GeoIP City Plus web service, paid by the question | the same | "MaxMind GeoIP", linked to `https://www.maxmind.com` |
+| `geoip-insights` | MaxMind GeoIP Insights web service, paid by the question | the same | the same |
+| `ip2location` | IP2Location.io | `ip2location`, optional | "{name of the site} uses IP2Location.io IP geolocation web service", linked to `https://www.ip2location.io` |
+| `ipregistry` | Ipregistry | `ipregistry` | "IP data by Ipregistry", linked to `https://ipregistry.co` |
+| `ipgeolocation` | ipgeolocation.io | `ipgeolocation` | "IP data by ipgeolocation.io", linked to `https://ipgeolocation.io` |
+| `ipdata` | ipdata | `ipdata` | "IP data by ipdata", linked to `https://ipdata.co` |
+| `custom` | `online.address` | `custom`, when the address or `online.header` names a place for one | `credit` of the answer, as plain text, when it is not empty |
+
+The lines are not translated. `maxmind` and `ipinfo` serve both the database and
+the details. Every secret is kept when another source is chosen, so switching back
+needs nothing typed.
+
+- **Sent:** the address and the source's own key, nothing else: no id, no
+  person, no header of the caller. The key goes in a header; ipgeolocation.io and
+  ipdata take it only in the address of the request, which is therefore never
+  logged, answered or part of an error.
+- **Limits:** 5 seconds, 64 KiB, no redirect, no proxy, public addresses only.
+- **Kept answers:** an answer is kept in memory for 24 hours, at most 1,000 of
+  them; asking again sends nothing. All are forgotten when anything of `online`,
+  `maxmindAccount` or the secret in use changes.
+
+#### Addresses of the site's own
+
+`database.address` and `online.address`, at most 2,000 characters:
+
+- `https` with a host name or a public address, any port, no user and no
+  fragment. A literal address that is not public, and `localhost`, are refused
+  when saved (`400 invalid`, reason `host_not_public`); a name is judged each time
+  it is dialed. A server started with `--remote-unsafe` also takes `http` and
+  private addresses, as for Git hosts. There is no list of internal hosts that
+  are let through.
+- `online.address` has `{ip}` exactly once, in the path or the query;
+  `database.address` has none.
+- `{key}`, at most once, in the path or the query, stands for the secret. Write
+  the secret there only when the source takes it nowhere else, and never write
+  the secret itself into the address: the address is shown to every site
+  administrator. `header` is the name of a request header whose whole value is the
+  secret (`Bearer …` included, when the source wants that). One of the two, not
+  both; with neither, no secret is sent and none may be set.
+- **A secret belongs to the address and header it was given for.** With another
+  address (any part of it) or another header, a `PUT` or a test has to give the
+  secret again or clear it, else `400 ip_places_secret_again` with `field`. The
+  server checks this again before each request, so a secret never goes anywhere it
+  was not given for.
+
+`online.fields` says where the values are in the JSON answer, as dot paths
+(`location.country.code`, `subdivisions.0.names.en`); at most 200 characters
+each. The names are `country`, `region`, `city`, `postalCode`, `latitude`,
+`longitude`, `timezone`, `asn`, `name`, `domain`, `type`, `hostname`, `service`
+and the marks `hosting`, `vpn`, `proxy`, `tor`, `relay`, `mobile`, `satellite`,
+`anycast`; another is `400 invalid`. A name that is left out is looked for at the
+places the sources above, and the services shaped like them, use; `""` says not to
+look. A path that is given and finds nothing gives nothing: it is not looked for
+elsewhere.
+
+What is found is brought to one form, whatever the source: `country` only as a
+code of two letters; `asn` as `AS64500`, also from a number; coordinates from
+numbers or texts, both or neither; a mark only from `true`, `1` or `"true"`; no
+control characters, at most 200 characters; `""` and `"-"` are nothing. A text
+that repeats the secret is left out.
+
 #### `GET /api/admin/ip-places`
 
-`site.settings.manage`. The state of both:
+`site.settings.manage`. The settings and the state of both:
 
 ```json
-{"source": "dbip-city",
+{"settings": {
+   "database": {"source": "dbip-city", "automatic": true, "address": "", "header": "", "credit": ""},
+   "online": {"on": false, "provider": "ipinfo", "address": "", "header": "", "credit": "", "fields": {}},
+   "maxmindAccount": ""},
+ "secrets": {"ipinfo": false, "maxmind": false, "ip2location": false, "ipregistry": false,
+             "ipgeolocation": false, "ipdata": false, "custom": false, "database": false},
  "database": {"source": "dbip-city", "granularity": "city", "built": "2026-12-01T06:40:00Z",
-              "fetched": "2026-12-02T03:10:00Z", "bytes": 125263009},
+              "fetched": "2026-12-02T03:10:00Z", "bytes": 125263009, "credit": ""},
  "automatic": "on",
  "running": false,
  "lastTry": {"at": "2026-12-02T03:10:00Z", "error": null},
- "nextTry": "2027-01-01T08:00:00Z",
- "online": {"on": false, "provider": "ipinfo", "token": false}}
+ "nextTry": "2027-01-01T08:00:00Z"}
 ```
 
-- `source` is the setting; `database` is the one in use, or `null`. `built` is
-  the date the file itself names, `granularity` is `city` or `country`.
-- `automatic`: `on`; `off` (`audit.places.update` is off, or the source is
+- `settings` is what was chosen; `secrets` says which are set, never a value.
+- `database` is the one in use, or `null`. `built` is the date the file itself
+  names, `granularity` is `city` or `country`. `credit` is the one it was fetched
+  under, or the setting's while its address is the one it came from.
+- `automatic`: `on`; `off` (`database.automatic` is off, or the source is
   `off`); `local` (it is on, but the server has no public URL or one on a
   loopback host, so it fetches only when asked).
 - `running`: a fetch is going on. `lastTry` is `null` before the first;
   `nextTry` is `null` while one is going on and whenever `automatic` is not
   `on`.
 - `lastTry.error` is `null` or one of: `unreachable`, `refused` (the source did
-  not accept the account, license key or token), `limited` (too many downloads
+  not accept the account, key or token), `limited` (too many downloads
   for the source), `not_found` (the source has no such file), `missing_key`
   (the account, key or token the source needs is not set), `missing_file`
   (there is no `own.mmdb`), `too_large`, `not_a_database`, `no_space` (less
   than 1 GiB would be left on the disk), `failed` (anything else; the server's
   log says what). Never the source's own words or an address.
-- `online.token` says whether `ipinfo.token` is set. The token serves both the
-  source `ipinfo-lite` and the online details.
 
-The settings are written with `PUT /api/admin/settings/{key}`, the secrets with
-`PUT` and `DELETE /api/admin/secrets/{name}`.
+#### `PUT /api/admin/ip-places`
+
+`site.settings.manage`. Changes the settings and the secrets together:
+
+```json
+{"settings": {
+   "database": {"source": "url", "automatic": true,
+                "address": "https://files.example.net/geo/city.mmdb.gz", "header": "X-Api-Key",
+                "credit": "Data by Example Networks"},
+   "online": {"on": true, "provider": "custom",
+              "address": "https://geo.example.net/v1/{ip}?key={key}", "header": "", "credit": "",
+              "fields": {"country": "geo.cc", "vpn": "risk.vpn"}},
+   "maxmindAccount": ""},
+ "secrets": {"custom": "…", "database": "…", "ipdata": null}}
+```
+
+- `settings` is the whole document, as `GET` gives it; absent, the settings stay
+  as they are. In `secrets` only what changes: a text sets a secret (one line, at
+  most 2,000 bytes), `null` clears it.
+- Everything is checked first, and stored in one transaction or not at all. `200`
+  with what `GET` gives. `400 invalid` names the `field` (`online.address`).
+  `400 ip_places_key_required`, with `field` (`secrets.ipregistry`,
+  `maxmindAccount`): `online.on` is true and the provider, or its address or
+  header, needs a secret that would not be there; also for a `database.source`
+  that needs one.
+- What belongs to a source that is not chosen is kept, and checked all the same,
+  except an address and header that are the ones stored: they stay, also when the
+  server would not take them any more (saved under `--remote-unsafe`, which is
+  now off). Choosing the source checks them, and so does each request. An address
+  may be empty while its source is not chosen; for the source that is chosen it
+  may not (`400 invalid`).
+- Audited as one `ip_places_changed`.
+
+#### `POST /api/admin/ip-places/test`
+
+`site.settings.manage`. Asks an online source once about an address that is
+nobody's (that of a public name server), and says what was read. Nothing is stored
+or kept. The body is that of `PUT`, of which `settings.online`,
+`settings.maxmindAccount` and `secrets` are used; a secret that is not given is
+the one stored, under the same rule for another address. `online.on` does not
+matter. `200` whenever a request went out:
+
+```json
+{"ok": true, "status": 200,
+ "details": {"ip": "203.0.113.7", "provider": "custom", "source": "geo.example.net", "credit": "",
+             "asked": "2026-12-26T09:00:00Z", "place": {"country": "JP"}, "marks": ["vpn"]},
+ "answer": [{"path": "geo.cc", "value": "JP"}, {"path": "risk.vpn", "value": "true"}]}
+```
+
+- `ok: false` has `error` instead of `details`: `ip_details_token`,
+  `ip_details_limit`, `ip_details_unreachable` or `ip_details_empty` (it answered,
+  and nothing of it could be read). `status` is the status it answered with,
+  `null` when it did not answer.
+- `answer`, for `custom` only: the values of the JSON it answered with and their
+  paths, at most 100, each value at most 80 characters. Present also with `ok:
+  false` when there was JSON. A value that repeats the secret is `"•••"`.
+- It counts in the limit of the details below. Audited as `ip_places_tested`.
+  `400` as for `PUT`.
 
 #### `POST /api/admin/ip-places/update`
 
 `site.settings.manage`. Fetches the database of the source now, whatever
-`audit.places.update` says, also when the one in use is the newest. No body.
+`database.automatic` says, also when the one in use is the newest. No body.
 `202` with the state as `GET` gives it, `running: true`: it goes on in the
 background, and the client reads the state until `running` is `false`.
 `409 busy` when a fetch is already going on; `409 ip_places_off` when the source
@@ -24298,13 +24441,14 @@ is `off`.
 
 #### `POST /api/admin/audit/{id}/ip-details`
 
-The details of the address of the row `{id}`, from the online provider. The
+The details of the address of the row `{id}`, from the online source. The
 address is never given by the caller, so only one the caller can already read
 can be asked for. Needs `tenant.audit.read` across the whole server (`403
 forbidden` otherwise, as in an organization's scope). No body. `200`:
 
 ```json
-{"ip": "203.0.113.7", "provider": "ipinfo", "asked": "2026-12-26T09:00:00Z",
+{"ip": "203.0.113.7", "provider": "ipinfo", "source": "ipinfo.io", "credit": "",
+ "asked": "2026-12-26T09:00:00Z",
  "place": {"country": "JP", "region": "Tokyo", "city": "Chiyoda", "postalCode": "100-0001",
            "latitude": 35.69, "longitude": 139.75, "timezone": "Asia/Tokyo"},
  "network": {"asn": "AS64500", "name": "Example Networks", "domain": "example.net", "type": "isp"},
@@ -24313,17 +24457,22 @@ forbidden` otherwise, as in an organization's scope). No body. `200`:
  "service": "Example VPN"}
 ```
 
-- `ip`, `provider` and `asked` (when the provider answered) are always there.
-  Everything else is there only when the provider said it, and how much that is
-  depends on the token: with none, or one of a free plan, there are no `marks`.
-  A client leaves out what is absent and does not call it unknown.
+- `ip`, `provider` (as in "The online sources"), `source` (the source's own name
+  to show, for `custom` the host of its address), `credit` (`online.credit` for
+  `custom`, else `""`) and `asked` (when it answered) are always there.
+  Everything else is there only when the source said it, and how much that is
+  depends on the source and the plan of its key. A client leaves out what is
+  absent and does not call it unknown; with nothing else there, the source knows
+  nothing of the address.
+- `network.type` is `isp`, `hosting`, `business`, `education` or `government`,
+  brought to these words from the source's own; another word is the source's.
+  `timezone` is a name such as `Asia/Tokyo`, or `UTC+09:00` where the source gives
+  only that.
 - `marks` are what is true of the address, in this order: `hosting`, `vpn`,
   `proxy`, `tor`, `relay`, `mobile`, `satellite`, `anycast`. Absent when none is
   known to be true. `service` is the name of the anonymizing service.
-- The server sends the provider the address and its own token, nothing else:
-  no id, no person, no header of the caller. An answer is kept in memory for
-  24 hours; asking again within them sends nothing.
-- Each request to the provider is one `ip_details_viewed` row.
+- What is sent, and how long an answer is kept, is under "The online sources".
+- Each request to the source is one `ip_details_viewed` row.
 
 One person can ask for 20 new addresses in a minute (`429 rate_limited`, with
 `Retry-After`).
@@ -24334,11 +24483,13 @@ One person can ask for 20 new addresses in a minute (`429 rate_limited`, with
 |---|---|---|
 | `ip_places_off` | 409 | a fetch while the source is `off` |
 | `busy` | 409 | a fetch while one is going on |
-| `ip_details_off` | 409 | details while `audit.places.online` is off |
+| `ip_places_key_required` | 400 | a source is chosen without the key, account or secret it needs; with `field` |
+| `ip_places_secret_again` | 400 | the address or the header is not the one the stored secret was given for; with `field` |
+| `ip_details_off` | 409 | details while `online.on` is false |
 | `ip_not_public` | 400 | the row has no address, or one that is not public: nothing is sent |
-| `ip_details_token` | 409 | the provider did not accept the token, or answers only with one |
-| `ip_details_limit` | 503 | the provider's limit for this server or token is reached |
-| `ip_details_unreachable` | 503 | the provider did not answer in time, or not in a way the server can read |
+| `ip_details_token` | 409 | the source did not accept the key, or answers only with one |
+| `ip_details_limit` | 503 | the source's limit for this server or key is reached, or its credit is used up |
+| `ip_details_unreachable` | 503 | the source did not answer in time, or not in a way the server can read |
 | `not_found` | 404 | no such row |
 
 ### The sign-in policy of a tenant
