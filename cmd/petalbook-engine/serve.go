@@ -434,6 +434,8 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 	// being made is given its name.
 	var remote *spaces.RemoteService
 	var held *copies.Service // the copies of servers' spaces
+	room := localapi.NewDeviceRoom(ctx, localapi.DeviceRoomOptions{Registry: reg, Layout: lay, Store: state, Logger: log,
+		Base: []string{"local.db", "local.db-wal", "local.db-shm"}})
 	open := func(named bool) spaces.Opener {
 		return func(ctx context.Context, e spaces.Entry) (*space.Space, error) {
 			if !named && c.openHook != nil {
@@ -458,6 +460,12 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 				remote.Attach(ctx, e, sp)
 			}
 			held.Attach(ctx, e, sp)
+			if !e.IsCopy() {
+				sp.OnCommitted(func([]string) { room.Mark(e.ID) })
+				if named {
+					room.Mark(e.ID)
+				}
+			}
 			return sp, nil
 		}
 	}
@@ -517,11 +525,12 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 	}
 	ok = true
 	held.Start()
+	room.Start()
 	if c.copiesHook != nil {
 		c.copiesHook(held)
 	}
 	return &backend{
-		opts: localapi.LocalOptions{Spaces: mgr, MayWrite: func(id string) bool { return held.MayWrite(id) == nil }, Manage: svc, Remote: remote, State: state, Inbox: c.inbox, Created: created,
+		opts: localapi.LocalOptions{Spaces: mgr, MayWrite: func(id string) bool { return held.MayWrite(id) == nil }, Manage: svc, Remote: remote, Storage: room, State: state, Inbox: c.inbox, Created: created,
 			// Publishing to GitHub Pages goes with the token the space syncs with.
 			Pages: &localapi.PagesOptions{Record: pagesRecords{dir: lay.StateDir}, Token: func(id string) (string, error) {
 				_, tok, ok, err := creds.Token(id)
@@ -534,6 +543,7 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 		shutdown: func(ctx context.Context) error {
 			var first error
 			stopTimer() // a sync of it ends, and lets go of its space
+			room.Close()
 			copiesDone := make(chan struct{})
 			go func() {
 				defer close(copiesDone)

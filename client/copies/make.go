@@ -300,6 +300,7 @@ func (s *Service) makeLocked(ctx context.Context, id string, c *copyState, a *ac
 	c.row, c.dirty, c.sending = r, dirty, sending
 	a.PersonalChosen = a.PersonalChosen || r.Personal
 	s.mu.Unlock()
+	tellOf(s.opt.Watch.Changed, id)
 	s.at("make:done")
 	s.log.Info("a copy of a server's space was made", "space", id)
 	return nil

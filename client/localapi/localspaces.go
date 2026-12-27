@@ -199,7 +199,10 @@ func (l *Local) deleteSpace(c *Call) {
 		WriteError(c.W, http.StatusBadRequest, "invalid", "files must be delete, or left out.")
 		return
 	}
-	if _, err := l.opt.Manage.Remove(c.R.Context(), c.R.PathValue("space"), deleteFiles); err != nil {
+	id := c.R.PathValue("space")
+	l.leaves(id)
+	if _, err := l.opt.Manage.Remove(c.R.Context(), id, deleteFiles); err != nil {
+		l.stays(id)
 		l.manageFailed(c.W, err)
 		return
 	}
