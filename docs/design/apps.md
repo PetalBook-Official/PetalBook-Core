@@ -667,7 +667,8 @@ table test. The shell only reports the facts.
 4. Every view has the integrated top row, works with the keyboard and follows
    light or dark.
 5. The small link stands only on the first step, and only where the app has an
-   engine. Phones show it once they have one.
+   engine. A phone's shows it when `places.list` names a local place ("A phone
+   without an account", below).
 6. On phones these views have no card frame; the page itself is the card. Frames are
    for wide windows (owner, 2026-12-22).
 
@@ -887,6 +888,140 @@ page.
 | Start (`startingLine`), after a second | Opening your notes | 正在打开你的笔记 |
 | Buttons | Quit / Copy Report / Restart | 退出 / 复制报告 / 重新启动 |
 
+**A phone without an account** (2026-12-27). A phone gets a second place beside the
+account, the pages of this device: one app, one interface, one engine library. The
+routes, the engine library, the record of copies and the steps of a copy are in
+[api.md](../api.md), "A phone without an account". This replaces what this section says
+of phones where the two differ.
+
+*The store.* No Git on phones. A local space is a folder of plain files; the store that
+keeps the copies on a phone (`engine/filestore`) also owns a space and keeps its older
+versions in a file of its own.
+
+```
+<Dir>/local.db          spaces, drafts, preferences, favorites
+<Dir>/handover.json     what was copied to which account
+<Dir>/spaces/<id>/      pages and attachments, plain files
+<Dir>/state/<id>/       journal, copy.db, index: can be made again
+<Dir>/kept/<id>/        versions.db, removed/: cannot be made again
+```
+
+- `<Dir>` is iOS's `Application Support/Pages` and Android's `filesDir/pages`, never
+  inside the accounts' folder. Signing in, out or as somebody else, "delete what is on
+  this device" and a removed account never touch it.
+- A damaged `copy.db` or index is made again from the files. A damaged `versions.db` is
+  put aside, and pages open with older versions beginning anew. A damaged `local.db` is
+  put aside and the spaces under `spaces/` are registered again.
+- An app update never makes `local.db`, `versions.db` or `handover.json` anew. From the
+  first test build on, a change of their form converts them: testers' pages are nowhere
+  else.
+- Deleting the app, or clearing its data in Android's settings, deletes the pages.
+
+*The places.* The place a page is in is `place` (§7.1), fixed for the life of the page.
+**Each place has its own web storage** (iOS: a `WKWebsiteDataStore` with a fixed
+identifier; Android: the WebView profile `local`), so no clearing of the account's needs
+an exception. On a WebView without profiles the local place gets an address of its own;
+without either, the shell lists no `places.*`, and there is no small link. The appearance
+is chosen for each place separately. The app starts in the place used last, and
+`places.open` opens the other where it was. At each start the account's sign-in and engine
+start as now if somebody is signed in, whichever place is shown, so unsent text does not
+wait.
+
+*What is shown in the local place.* It is the local mode the desktop has: no sign-in, the
+last space opens, or "make a space" when there is none. The bar keeps its five entries;
+Notifications says that it needs an account. The interface hides by `local.folders` and
+`local.sync` of the session, and never asks whether it is a phone:
+
+| Where | In the local place |
+|---|---|
+| Me, top | A group in place of the person: "This device", under it "Only on this device"; then "Sign In…", or a row with the account's name when somebody is signed in |
+| Settings | As in single mode; "Sync" only with `local.sync` |
+| New space | "Use an existing folder" only with `local.folders` |
+| Remove space | Without `local.folders`: no path and no choice about files; says that all pages of the space are deleted from this device, and asks for the name |
+| Sharing, organizations, members, sessions, administration, reports, feedback, announcements, to-dos | Hidden, as in single mode |
+
+"This computer" reads "this device", and 本机 and 这台电脑 read 此设备, at the one point
+where texts are made. No text that can be reached in the local place on a phone says
+"computer", "browser", 电脑, 本机 or 浏览器. In the account place, Me has "Pages on This
+Device" once the local place has been used (`used`); whoever never used it reaches it by
+signing out.
+
+*Entry.* The small link stands on the first step only (not on the password, code or single
+sign-on steps). Used before, it opens at once; never used, it leads to the page after it,
+one step deeper in the same frame and motion. Continue calls `places.open {id: "local"}`;
+nothing is made before that.
+
+*A first start without a network.* When nobody is signed in on this device, the session
+cannot be read and `places.list` names a local place, the sign-in page is shown in its
+ordinary frame with one line, "Try Again" and the small link, without the form. It tries
+again by itself when the network returns, and then shows the form in place. When somebody
+is signed in, all is as now, and the fault page has "Open Pages on This Device" once the
+local place has been used. In a browser nothing changes.
+
+*Copying to the account.* Copy, not move: older versions, types, views and settings do not
+come along. It is asked once for each account and device, on a page of its own in the
+introduction after sign-in, after the page about keeping the personal space, only when the
+local place has at least one page and the personal space can be written. "Keep on This
+Device Only" is selected. Afterwards "Copy Pages to Your Account…" stays on Me and under
+Settings, Import, in the account place. Without a network nothing starts, and one line says
+so. Without a personal space that can be written, nothing is asked and the row says why.
+The question names the spaces, so on a shared phone a person sees whose pages they are.
+
+*The phone's backup* (**recommended**, the owner has not answered). The local pages are
+part of it, unlike the account's copies and unsent text, which stay out: these pages exist
+nowhere else. iOS excludes only `state/`. Android: a move to a new device takes all but
+`state/`; the cloud only when the backup is encrypted, and without `versions.db` (it takes
+25 MB for each app and nothing at all above that). The app promises no backup and never
+says that pages are backed up. Export (Settings, Import and export) is the way that always
+works, so Android has to save files from the engine too.
+
+*Questions for the owner, with the recommended answers, which this document takes until
+answered:*
+
+1. Should pages that are only on the phone be in the phone's own backup? **Recommended: yes**
+   (above).
+2. After copying to the account, do the originals stay? **Recommended: yes**, until the
+   person removes the space. Pages then exist twice, which the question says.
+3. May the to-do page be missing without an account in the first version? **Recommended:
+   yes**, as on the desktop. Checkboxes in pages work.
+
+*Texts of phones.* "{n}", "{space}" and the like are filled in. Where a row of the tables
+below says "this computer" and none here replaces it, a phone reads "this device".
+
+| Where | English | 简体中文 |
+|---|---|---|
+| Small link, never used | Use on this device without an account | 不使用账号，仅在此设备使用 |
+| Small link, used before | Open Pages on This Device | 打开此设备上的页面 |
+| Page after it, heading | Pages stay on this device | 页面仅保存在此设备上 |
+| Its text | PetalBook does not back them up, and they are not available on other devices. Deleting the app deletes them. You can sign in at any time. | PetalBook 不会备份这些页面，也无法在其他设备上查看。删除应用会同时删除这些页面。你可以随时登录。 |
+| Buttons | Continue / Back | 继续 / 返回 |
+| No network | You are offline. Connect to the internet to sign in. | 当前没有网络连接。请连接网络后登录。 |
+| Server does not answer | PetalBook cannot be reached right now. Try again later. | 目前无法连接 PetalBook。请稍后重试。 |
+| Buttons | Try Again / Open Pages on This Device | 重试 / 打开此设备上的页面 |
+| Me, local place | This device / Only on this device / Sign In… | 此设备 / 仅保存在此设备上 / 登录… |
+| Me, the account's row without a name | Your Account | 你的账号 |
+| Me, account place | Pages on This Device | 此设备上的页面 |
+| `places.open` answered with a failure | This could not be opened. Try again. | 无法打开。请重试。 |
+| Remove a space | All pages of "{space}" are deleted from this device. | 「{space}」的全部页面将从此设备上删除。 |
+| Settings, Import and export, local place | Deleting the app deletes these pages. | 删除应用会同时删除这些页面。 |
+| Copy question | Copy the pages on this device to your account? | 将此设备上的页面复制到你的账号？ |
+| Its text | {n} pages in {spaces}. Copies are placed in your personal space. The originals stay here unchanged. History and space settings are not copied. | {spaces} 中共有 {n} 个页面。副本将放入你的个人空间，原页面保留在此设备上且不作更改。历史版本和空间设置不会复制。 |
+| Its buttons | Copy to Account / Keep on This Device Only | 复制到账号 / 仅保留在此设备上 |
+| Row on Me and under Import | Copy Pages to Your Account… | 将页面复制到账号… |
+| Folder | From this device | 来自此设备 |
+| While copying | Copying pages… | 正在复制页面…… |
+| No network | You are offline. Connect to the internet to copy the pages. | 当前没有网络连接。请连接网络后复制页面。 |
+| Personal space cannot be written | The pages cannot be copied because your personal space cannot be written to right now. | 个人空间当前无法写入，因此无法复制页面。 |
+| Result | {n} pages were copied. | 已复制 {n} 个页面。 |
+| Result with items left out | {n} pages were copied. {m} items were not copied. | 已复制 {n} 个页面，{m} 个项目未复制。 |
+| Too large | "{space}" is larger than the {size} limit and was not copied. | 「{space}」超过 {size} 的限制，未复制。 |
+| Incomplete | Only some pages of "{space}" were copied. You can copy them again to a new folder. | 「{space}」仅复制了部分页面。你可以重新复制到新文件夹。 |
+| Failed | The pages could not be copied. The pages on this device are unchanged. | 未能复制页面。此设备上的页面未作更改。 |
+| Copied before | Last copied on {date} / Copy Again | 上次复制于 {date} / 再次复制 |
+
+The desktop's text "These pages have unsaved text that was not copied" has no place on a
+phone: `Pause` writes the drafts to their pages before the copy reads them.
+
 ### 6.9 Carrying requests
 
 For the account, the interface runs at one address and the shell answers or
@@ -906,6 +1041,10 @@ forwards every request it makes:
    the account's engine (§6.3), and the carrier adds the launch secret; a frame,
    another initiator and a signed-out app are refused as for `/api`.
 3. Everything else is a file of the interface.
+
+A phone's local place has rules of its own, and its account place a second address for
+the local engine, `/device/local/api/…`: [api.md](../api.md), "A phone without an
+account", "Which engine a request reaches".
 
 **Safety, on every platform:**
 
@@ -952,7 +1091,7 @@ interface PetalbookShell {
   bridge: 1                          // the major version of this contract
   platform: 'desktop' | 'ios' | 'android'
   os: 'windows' | 'macos' | 'linux' | 'ios' | 'android'
-  place: 'local' | 'account'         // which content this window shows
+  place: 'local' | 'account'         // which content this window shows, fixed for the life of the page
   calls: string[]                    // the calls this shell implements
   events: string[]                   // the events it may send
   call(name: string, payload?: object): Promise<unknown>
@@ -991,7 +1130,7 @@ Calls (web to shell):
 | `downloads.show` | `{x, y, width, height}`: the icon's rectangle, CSS px of the page | none | No icon is shown (§7.7) |
 | `update.state`, `update.check`, `update.download` | none | The state of the app's updates (§7.9): `update.check` answers when the look is over, not the download; `update.download` at once | Nothing of updates is shown |
 | `update.restart` | none; `denied` when no version is ready or the window is not in front | none; the answer may not arrive | Nothing of updates is shown |
-| `places.list` | none | `[{id, kind: 'local' \| 'account', name}]` | One place, this one |
+| `places.list` | none | `[{id, kind: 'local' \| 'account', name, used}]` ("Places", below) | One place, this one |
 | `places.open` | `{id, path?}` | none | Nothing (the entry is hidden) |
 | `account.signIn` | `{again?}` | `{result: 'ok' \| 'ended' \| 'offline'}`, or `{result: 'refused', code}`: a sign-in is begun, or the one that is open goes on ("Signing in", below) | The page signs in by itself |
 | `account.renew` | none | `{result: 'ok' \| 'ended' \| 'offline'}` | The web's sign-in page |
@@ -1008,6 +1147,27 @@ Calls (web to shell):
 | `copies.list`, `copies.set`, `copies.export`, `account.signOut.export`, `account.signOut.cancel`, `engine.restart`, `engine.request` | server-spaces-offline.md §7 | | Hidden |
 
 Where a payload or a result is only described, slice A1 fixes its form.
+
+**Places** (§6.8). A shell lists `places.list` and `places.open` together, and only once
+it can do all that the other place needs: until then nothing of it is seen.
+
+- A phone's `places.list` has two entries, always both, whose `id` is their `kind`:
+  `local` and `account`. `used`: for `local`, that the local place was opened before; for
+  `account`, that somebody is signed in. `name` is that person's name, or `""`: always
+  `""` for `local`. A desktop whose shell is older may leave `used` out, which reads as
+  `false`.
+- `places.open` shows that place, at `path` where it is given and else where it was last
+  (`/` the first time). `path` is an address of the interface: it starts with `/` and not
+  with `//`; anything else, and an `id` that is none, is `denied`. A place that cannot be
+  opened is `failed`, and the page stays. The page has saved what it holds before it
+  calls, as before signing out. The answer may not arrive, as the page is closed. Opening
+  the place that is shown does nothing. "Sign In…" is
+  `places.open {id: 'account', path: '/login'}`.
+- **In a phone's local place** the shell lists no `account.*`, `signin.*`, `passkey.*` or
+  `copies.*` call, and sends neither `account.changed`, `copies.changed` nor
+  `unsent.changed` (nor takes the call). The web hides by `has()`. `engine.request` is
+  listed in both places and goes to the engine of the place; in the account place it also
+  takes `PUT /device/local/api/handover/{account}`.
 
 Events (shell to web):
 

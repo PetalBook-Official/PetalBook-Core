@@ -4,13 +4,16 @@ import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import {
   has,
   hasEvent,
+  inDevicePlace,
   inShell,
   keepsSpaces,
+  listPlaces,
   onAppFocus,
   onMenuCommand,
   onInsets,
   onNavBack,
   onNavSelect,
+  openPlace,
   popupMenu,
   printPage,
   printsHere,
@@ -228,5 +231,58 @@ describe('the way back from layers', () => {
     off()
     fake.emit('nav.back', {})
     expect(seen.mock.calls).toEqual([[1700000000000, 7], [undefined, 8], ...Array(3).fill([undefined, undefined])])
+  })
+})
+
+describe('places', () => {
+  const calls = ['places.list', 'places.open']
+
+  it('are none where the shell does not list both calls, or fails', async () => {
+    await expect(listPlaces()).resolves.toEqual([])
+    await expect(openPlace('local')).resolves.toBe(false)
+    fake = installFakeShell({ calls: ['places.list'], answers: { 'places.list': [{ id: 'local', kind: 'local' }] } })
+    await expect(listPlaces()).resolves.toEqual([])
+    fake.remove()
+    fake = installFakeShell({ calls, reject: true })
+    await expect(listPlaces()).resolves.toEqual([])
+    await expect(openPlace('local')).resolves.toBe(false)
+  })
+
+  it('are read as they are meant, and what is no place is passed over', async () => {
+    fake = installFakeShell({
+      calls,
+      answers: {
+        'places.list': [
+          { id: 'local', kind: 'local', name: '', used: true },
+          { id: 'account', kind: 'account' },
+          { id: 'x', kind: 'other' },
+          null,
+        ],
+      },
+    })
+    await expect(listPlaces()).resolves.toEqual([
+      { id: 'local', kind: 'local', name: '', used: true },
+      { id: 'account', kind: 'account', name: '', used: false },
+    ])
+  })
+
+  it('opens one, with a path only when there is one', async () => {
+    fake = installFakeShell({ calls })
+    await expect(openPlace('local')).resolves.toBe(true)
+    await expect(openPlace('account', '/login')).resolves.toBe(true)
+    expect(fake.calls).toEqual([
+      { name: 'places.open', payload: { id: 'local' } },
+      { name: 'places.open', payload: { id: 'account', path: '/login' } },
+    ])
+  })
+
+  it("is this device only in a phone's local place", () => {
+    expect(inDevicePlace()).toBe(false)
+    // The stand-in is in the local place: a desktop's is served by its own engine, below /api.
+    fake = installFakeShell()
+    expect(inDevicePlace()).toBe(false)
+    fake.remove()
+    fake = installFakeShell({ platform: 'ios' })
+    expect(inDevicePlace()).toBe(true)
   })
 })

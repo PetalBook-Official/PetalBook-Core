@@ -187,7 +187,8 @@ func TestDataFirstStartSeedsOneSpaceAndNeverAgain(t *testing.T) {
 		t.Fatalf("listing opened %d spaces", e.opens.Load())
 	}
 	sess := e.call("GET", "/api/session", "", 200)
-	if loc, _ := sess["local"].(map[string]any); loc["multiSpace"] != true || sess["mode"] != "single" {
+	// What this engine can do with a space is said, so that the interface does not ask what it runs on.
+	if loc, _ := sess["local"].(map[string]any); loc["multiSpace"] != true || loc["folders"] != true || loc["sync"] != true || sess["mode"] != "single" {
 		t.Fatalf("%v", sess)
 	}
 	// The language of the single-user session (docs/api.md, "Languages"): the default is en-US, and the built-in user

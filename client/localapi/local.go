@@ -717,13 +717,18 @@ type localInfo struct {
 	// MultiSpace: the engine serves several spaces from a data directory and
 	// answers the routes that make, rename and remove them.
 	MultiSpace bool `json:"multiSpace"`
+	// Folders: a space can be an existing folder, and has a path worth
+	// showing. Sync: a space can follow a repository. Each is left out where
+	// it is not so, and the interface shows nothing of it then.
+	Folders bool `json:"folders,omitempty"`
+	Sync    bool `json:"sync,omitempty"`
 }
 
 func (h localHost) Session(*Call) (any, error) {
 	out := localSession{Mode: "single", DefaultLanguage: locale.Default, User: localUser{ID: LocalUserID, Username: "local", Name: "Local user", Role: "admin",
 		Created: RFC3339(h.l.opt.Created), SiteAdmin: true, Permissions: localPermissions, Tenants: []struct{}{}, Current: localTenant}}
 	if h.l.opt.Manage != nil {
-		out.Local = &localInfo{MultiSpace: true}
+		out.Local = &localInfo{MultiSpace: true, Folders: true, Sync: h.l.opt.Remote != nil}
 	}
 	return out, nil
 }

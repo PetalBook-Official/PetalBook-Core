@@ -173,7 +173,7 @@ export interface ProviderRec {
 export interface AuthData {
   mode: 'single' | 'accounts'
   // The engine of several local spaces (`serve --data`): the session says so, and the spaces say where they are kept.
-  local?: { multiSpace: true }
+  local?: { multiSpace: true; folders: true; sync: true }
   // No account exists: the first-run page.
   setup: boolean
   setupToken: string
@@ -507,7 +507,7 @@ export function createData(options: FixtureOptions = {}): FixtureData {
   const data: FixtureData = {
     auth: {
       mode: options.mode ?? 'single',
-      ...(options.local ? { local: { multiSpace: true as const } } : {}),
+      ...(options.local ? { local: { multiSpace: true as const, folders: true as const, sync: true as const } } : {}),
       setup: options.setup ?? false,
       setupToken: SETUP_TOKEN,
       users: options.setup ? [] : [structuredClone(user)],

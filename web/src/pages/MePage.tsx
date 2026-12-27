@@ -33,6 +33,7 @@ import { useSpaceActions } from '@/components/layout/useSpaceActions'
 import { contactHref } from '@/components/moderation/ContactLink'
 import { useHelpItems } from '@/components/onboarding/useHelpItems'
 import { Avatar } from '@/components/people/Avatar'
+import { CopyPagesRow } from '@/components/places/CopyPagesRow'
 import { ProblemDot } from '@/components/settings/ProblemDot'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
@@ -135,6 +136,7 @@ function Me() {
         <Group>
           <MeRow Icon={Settings} label={t.userMenu.settings} onClick={() => openSettings()} {...settingsPreload} />
           {write && <MeRow Icon={Upload} label={onButton(t.nav.import)} to={urls.import()} />}
+          <CopyPagesRow />
           {user && consolePath && (
             <MeRow Icon={ShieldCheck} label={t.userMenu.admin} to={consolePath} {...adminPreload} />
           )}
