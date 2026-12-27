@@ -41,6 +41,7 @@ func invalid(format string, a ...any) error { return &InvalidError{Msg: fmt.Spri
 //	<dir>/local.db          the registry and the person's state
 //	<dir>/spaces/<id>/      spaces the engine made
 //	<dir>/state/<id>/       index and journal of a space, never inside its folder
+//	<dir>/kept/<id>/        what of a space cannot be made again (on a phone)
 type Layout struct{ Dir string }
 
 // SpacesDir is the folder of the spaces the engine made.
@@ -51,6 +52,10 @@ func (l Layout) StateRoot() string { return filepath.Join(l.Dir, "state") }
 
 // StateDir is where a space's index and journal are kept.
 func (l Layout) StateDir(id string) string { return filepath.Join(l.StateRoot(), id) }
+
+// KeptDir is where a space without Git has its older versions, and what was taken
+// out of it and may come back.
+func (l Layout) KeptDir(id string) string { return filepath.Join(l.Dir, "kept", id) }
 
 // Root is the folder of a space: its own place under the data directory, or
 // the folder that was adopted.
@@ -74,6 +79,14 @@ type ServiceOptions struct {
 	// repository, space.yml) with the name of the entry when that is not "".
 	// The service closes it again at once.
 	Make Opener
+	// Sealed says that nobody but the app can get at the folders, as on a phone, and
+	// that the pages are nowhere else (sealed.go): there are no adopted folders and no
+	// paths to show, removing a space always deletes its files, and Recover is called
+	// before the first request.
+	Sealed bool
+	// Forget, with Sealed, deletes what is kept of a removed space elsewhere (its
+	// to-dos). It is called again, by the next Recover, until it succeeds.
+	Forget func(ctx context.Context, id string) error
 	// Inbox is the inbox of a space made without one (userstate's default when "").
 	Inbox string
 	// RemoveWait is how long removing a space waits for its users (30 s when 0).
@@ -81,6 +94,8 @@ type ServiceOptions struct {
 	// Now is the clock (time.Now when nil).
 	Now    func() time.Time
 	Logger *slog.Logger
+	// Step, a test's, is told where a making, or a removal with Sealed, is.
+	Step func(name string)
 }
 
 // Service makes, renames and removes the spaces of a data directory. The
@@ -118,6 +133,9 @@ func NewService(opt ServiceOptions) *Service {
 
 // Layout is where the data directory keeps things.
 func (s *Service) Layout() Layout { return s.opt.Layout }
+
+// Sealed is ServiceOptions.Sealed.
+func (s *Service) Sealed() bool { return s.opt.Sealed }
 
 // Root is the folder of an entry.
 func (s *Service) Root(e Entry) string { return s.opt.Layout.Root(e) }
@@ -191,8 +209,17 @@ func (s *Service) create(ctx context.Context, name, inbox string, fill func(ctx 
 	undo := func() {
 		os.RemoveAll(s.opt.Layout.StateDir(id))
 		RemoveAll(root)
+		if s.opt.Sealed {
+			os.RemoveAll(s.opt.Layout.KeptDir(id))
+			os.Remove(s.makingFile(id))
+		}
 	}
-	if err := os.MkdirAll(root, 0o755); err != nil {
+	if s.opt.Sealed {
+		err = s.beginMaking(id, root)
+	} else {
+		err = os.MkdirAll(root, 0o755)
+	}
+	if err != nil {
 		undo()
 		return Entry{}, err
 	}
@@ -253,6 +280,13 @@ func (s *Service) makeAndRegister(ctx context.Context, e Entry, explicit, existi
 	if err := sp.Close(); err != nil {
 		return Entry{}, err
 	}
+	if s.opt.Sealed && exists(s.makingFile(e.ID)) {
+		// It is complete: a finished space never has the mark of a half one.
+		if err := s.endMaking(e.ID); err != nil {
+			return Entry{}, err
+		}
+	}
+	s.step("made")
 	return s.reg.Insert(ctx, e)
 }
 
@@ -445,7 +479,8 @@ func (s *Service) Update(ctx context.Context, id string, name, inbox *string) (E
 // set, which only a folder the engine made allows (ErrExternalPath). It waits
 // for the space's users, and gives ErrInUse when they do not leave in time.
 // The returned id is the space that became the personal one when this was it
-// ("" when none did).
+// ("" when none did). With Options.Sealed the files always go, and a removal that
+// has begun is finished, by the next Recover at the latest.
 func (s *Service) Remove(ctx context.Context, id string, deleteFiles bool) (promoted string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -463,6 +498,9 @@ func (s *Service) Remove(ctx context.Context, id string, deleteFiles bool) (prom
 	defer cancel()
 	if err := s.mgr.Retire(wait, id); err != nil {
 		return "", err
+	}
+	if s.opt.Sealed {
+		return s.removeSealed(ctx, e)
 	}
 	defer s.mgr.Restore(id)
 	if promoted, err = s.reg.Delete(ctx, id); err != nil {
@@ -495,6 +533,9 @@ func (s *Service) CleanOrphans() (int, error) {
 	for _, d := range list {
 		if _, ok := s.reg.Get(d.Name()); ok {
 			continue
+		}
+		if s.opt.Sealed && (!d.IsDir() || exists(filepath.Join(s.opt.Layout.SpacesDir(), d.Name()))) {
+			continue // no space's, or of one that could not be registered again yet
 		}
 		if err := os.RemoveAll(filepath.Join(s.opt.Layout.StateRoot(), d.Name())); err != nil {
 			s.log.Warn("removing the state of a space that is not registered", "folder", d.Name(), "error", err)

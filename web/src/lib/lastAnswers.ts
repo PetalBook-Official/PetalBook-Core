@@ -7,13 +7,19 @@
 //   - It is one person's. It is shown only where the device says that they are still signed in (`pb.signedIn`, which a
 //     sign-out empties at once), and it is all taken away when the session is over or somebody else's.
 //   - What the server refuses goes: a page, or a space with all that was read in it.
-//   - At most 50 MB, and nothing that was of no use for 30 days; what was used last stays. Texts that were not sent are
-//     kept elsewhere (editor/draftStore) and have no part in this.
+//   - An app starts with it however long ago the server was seen, as long as the person is signed in: the server alone
+//     ends a sign-in. What every start needs (`isOfAll`) is under no limit.
+//   - Of the rest at most 50 MB, and nothing that was of no use in the 30 days before the server was last seen: without a
+//     connection nothing grows old. What was used last stays. Texts that were not sent are
+//     kept elsewhere (editor/draftStore) and have no part in this. A page that has one stays with it, whatever the limits:
+//     without the page such a text may not open where there is no connection.
 
 import { hashKey, type Query, type QueryCacheNotifyEvent, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { api, ApiError, adoptSession, signedInMark } from '@/api/client'
+import { draftRef } from '@/editor/draftStore'
+import { unsentPages } from '@/editor/unsentPages'
 import type { ListParams, MySettings, Page, PageList, SessionInfo, SpaceInfo } from '@/api/types'
-import { restoreStorage } from './lastingStorage'
+import { restoreStorage, whenRestored } from './lastingStorage'
 import { keepLate } from './lateTexts'
 import { openShelf, type Row, type Shelf } from './answerShelf'
 import { followAnswersKept } from './deviceSides'
@@ -145,10 +151,34 @@ function parsed<T>(row: Row): T | null {
 
 // --- writing ---------------------------------------------------------------------------
 
+/**
+ * Lets go of what there is no room for, or what was of no use for long, but not of what every start needs, and of no page
+ * with a text that was not sent.
+ */
+export function roomForAnswers(table: Shelf, who: string, most = MOST_BYTES): Promise<void> {
+  // (Where the kept session was not read, it is not known when that was: nothing goes for its age.)
+  const seen = frames.get(sessionKey(who))?.used ?? 0
+  return table.trim(most, seen - MOST_AGE, () => {
+    const isUnsent = unsentPages(who)
+    return isUnsent && ((key) => isOfAll(key) || isPageWith(key, who, isUnsent))
+  })
+}
+// The session, the settings, the list of spaces, and what is of the person: of no space (`keyOf`).
+function isOfAll(key: string): boolean {
+  const [, kind, , space] = key.split('|', 4)
+  return kind !== 't' || space === ''
+}
+// (The question of a page is the last part of its key: `partOf`.)
+function isPageWith(key: string, who: string, isUnsent: (ref: string) => boolean): boolean {
+  const at = key.indexOf('|["space",')
+  if (at < 0) return false
+  const [, space, part, id] = JSON.parse(key.slice(at + 1)) as string[]
+  return part === 'seen' && isUnsent(draftRef(who, space, id))
+}
+
 function write(rows: Row[]) {
   const [who, table] = [owner, theShelf()]
   if (!who || !table || rows.length === 0) return
-  const room = () => table.trim(MOST_BYTES, Date.now() - MOST_AGE)
   written += rows.reduce((sum, r) => sum + r.bytes, 0)
   const trims = written >= TRIM_AFTER
   if (trims) written = 0
@@ -156,9 +186,9 @@ function write(rows: Row[]) {
     table
       .put(rows, () => owner === who)
       .then(
-        () => (trims ? room() : undefined),
+        () => (trims ? roomForAnswers(table, who) : undefined),
         // The device is full: half of it is let go, which others may need more.
-        () => table.trim(MOST_BYTES / 2, Date.now() - MOST_AGE),
+        () => roomForAnswers(table, who, MOST_BYTES / 2),
       ),
   )
 }
@@ -391,9 +421,15 @@ export async function startFromDevice(main: QueryClient): Promise<void> {
     new Promise<null>((done) => (late = setTimeout(() => done(null), pacing.open))),
   ])
   clearTimeout(late)
-  quietly(table.keepOnly(`${who}|`).then(() => table.trim(MOST_BYTES, Date.now() - MOST_AGE)))
+  // (A text the storage had lost may come back only after the first screen.)
+  quietly(
+    table
+      .keepOnly(`${who}|`)
+      .then(whenRestored)
+      .then(() => roomForAnswers(table, who)),
+  )
   const kept = rows?.find((r) => r.key === sessionKey(who))
-  const session = kept && Date.now() - kept.used <= MOST_AGE ? parsed<SessionInfo>(kept) : null
+  const session = kept ? parsed<SessionInfo>(kept) : null
   if (!kept || !session || !isWhole(session) || session.user!.id !== who) return
   owner = who
   for (const row of rows!) frames.set(row.key, row)

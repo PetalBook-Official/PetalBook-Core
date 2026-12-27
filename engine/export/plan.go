@@ -76,6 +76,9 @@ type Request struct {
 	// Name is the space's name: the title of a site and the name of a zip's
 	// top folder (a folder's own name is used for a folder).
 	Name string
+	// NoTop leaves the top folder of a folder's Markdown out: its pages and assets/
+	// are at the root of the zip, for an import into a folder that is chosen.
+	NoTop bool
 	// Now stamps the files that have no time of their own; the zero value is
 	// the time of the call.
 	Now time.Time
@@ -564,7 +567,11 @@ func (x *exporter) prepareTree(ctx context.Context) (*Export, error) {
 		ex.run = func(ctx context.Context, w io.Writer) error { return x.writeSite(ctx, w, es, x.topName(folder), u) }
 	} else {
 		ex.run = func(ctx context.Context, w io.Writer) error {
-			return x.writeTree(ctx, w, es, folder, x.topName(folder))
+			top := x.topName(folder)
+			if x.req.NoTop {
+				top = ""
+			}
+			return x.writeTree(ctx, w, es, folder, top)
 		}
 	}
 	return ex, nil

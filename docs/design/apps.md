@@ -901,6 +901,7 @@ versions in a file of its own.
 ```
 <Dir>/local.db          spaces, drafts, preferences, favorites
 <Dir>/handover.json     what was copied to which account
+<Dir>/todos.db          the to-dos of the device: cannot be made again
 <Dir>/spaces/<id>/      pages and attachments, plain files
 <Dir>/state/<id>/       journal, copy.db, index: can be made again
 <Dir>/kept/<id>/        versions.db, removed/: cannot be made again
@@ -912,10 +913,11 @@ versions in a file of its own.
 - A damaged `copy.db` or index is made again from the files. A damaged `versions.db` is
   put aside, and pages open with older versions beginning anew. A damaged `local.db` is
   put aside and the spaces under `spaces/` are registered again.
-- An app update never makes `local.db`, `versions.db` or `handover.json` anew. From the
+- An app update never makes `local.db`, `versions.db`, `todos.db` or `handover.json` anew. From the
   first test build on, a change of their form converts them: testers' pages are nowhere
   else.
-- Deleting the app, or clearing its data in Android's settings, deletes the pages.
+- Deleting the app, or clearing its data in Android's settings, deletes the pages and
+  to-dos.
 
 *The places.* The place a page is in is `place` (§7.1), fixed for the life of the page.
 **Each place has its own web storage** (iOS: a `WKWebsiteDataStore` with a fixed
@@ -937,8 +939,9 @@ Notifications says that it needs an account. The interface hides by `local.folde
 | Me, top | A group in place of the person: "This device", under it "Only on this device"; then "Sign In…", or a row with the account's name when somebody is signed in |
 | Settings | As in single mode; "Sync" only with `local.sync` |
 | New space | "Use an existing folder" only with `local.folders` |
-| Remove space | Without `local.folders`: no path and no choice about files; says that all pages of the space are deleted from this device, and asks for the name |
-| Sharing, organizations, members, sessions, administration, reports, feedback, announcements, to-dos | Hidden, as in single mode |
+| Remove space | Without `local.folders`: no path and no choice about files; says that all pages of the space and their to-dos are deleted from this device, and asks for the name |
+| Sharing, organizations, members, sessions, administration, reports, feedback, announcements | Hidden, as in single mode |
+| To-dos | With `local.todos`: Home, the sidebar, a page's "Remind me…" and `/todos` as with an account, with the count of overdue and due today; no e-mail part in the picker; no count in the bottom bar or on the app's icon. Without it: hidden |
 
 "This computer" reads "this device", and 本机 and 这台电脑 read 此设备, at the one point
 where texts are made. No text that can be reached in the local place on a phone says
@@ -958,10 +961,21 @@ again by itself when the network returns, and then shows the form in place. When
 is signed in, all is as now, and the fault page has "Open Pages on This Device" once the
 local place has been used. In a browser nothing changes.
 
+*To-dos and reminders* (decided 2026-12-27). Both are in the first version. The local
+engine answers the server's to-do routes ([api.md](../api.md), "To-dos on the device"),
+the page asks it directly (nothing is kept in the window to be sent later), and the phone
+shows the reminders ("Reminders", §7.2). A time and "Remind me…" are offered with an
+account, or in a shell that lists `reminders.set`; a shell that does not list it shows
+to-dos without times in the local place. Android reminds also without its permission for
+exact times, up to about an hour late, says so and offers the setting; it does not declare
+`USE_EXACT_ALARM`. After copying to the account the to-dos stay on the phone too: they are
+then two, and finishing one does not finish the other.
+
 *Copying to the account.* Copy, not move: older versions, types, views and settings do not
 come along. It is asked once for each account and device, on a page of its own in the
 introduction after sign-in, after the page about keeping the personal space, only when the
-local place has at least one page and the personal space can be written. "Keep on This
+local place has an open to-do, or at least one page and a personal space that can be
+written. "Keep on This
 Device Only" is selected. Afterwards "Copy Pages to Your Account…" stays on Me and under
 Settings, Import, in the account place. Without a network nothing starts, and one line says
 so. Without a personal space that can be written, nothing is asked and the row says why.
@@ -982,8 +996,6 @@ answered:*
    (above).
 2. After copying to the account, do the originals stay? **Recommended: yes**, until the
    person removes the space. Pages then exist twice, which the question says.
-3. May the to-do page be missing without an account in the first version? **Recommended:
-   yes**, as on the desktop. Checkboxes in pages work.
 
 *Texts of phones.* "{n}", "{space}" and the like are filled in. Where a row of the tables
 below says "this computer" and none here replaces it, a phone reads "this device".
@@ -1002,7 +1014,7 @@ below says "this computer" and none here replaces it, a phone reads "this device
 | Me, the account's row without a name | Your Account | 你的账号 |
 | Me, account place | Pages on This Device | 此设备上的页面 |
 | `places.open` answered with a failure | This could not be opened. Try again. | 无法打开。请重试。 |
-| Remove a space | All pages of "{space}" are deleted from this device. | 「{space}」的全部页面将从此设备上删除。 |
+| Remove a space | All pages of "{space}" and their to-dos are deleted from this device. | 「{space}」的全部页面及其待办将从此设备上删除。 |
 | Settings, Import and export, local place | Deleting the app deletes these pages. | 删除应用会同时删除这些页面。 |
 | Copy question | Copy the pages on this device to your account? | 将此设备上的页面复制到你的账号？ |
 | Its text | {n} pages in {spaces}. Copies are placed in your personal space. The originals stay here unchanged. History and space settings are not copied. | {spaces} 中共有 {n} 个页面。副本将放入你的个人空间，原页面保留在此设备上且不作更改。历史版本和空间设置不会复制。 |
@@ -1018,6 +1030,16 @@ below says "this computer" and none here replaces it, a phone reads "this device
 | Incomplete | Only some pages of "{space}" were copied. You can copy them again to a new folder. | 「{space}」仅复制了部分页面。你可以重新复制到新文件夹。 |
 | Failed | The pages could not be copied. The pages on this device are unchanged. | 未能复制页面。此设备上的页面未作更改。 |
 | Copied before | Last copied on {date} / Copy Again | 上次复制于 {date} / 再次复制 |
+| Copy question, pages and to-dos | Copy the pages and to-dos on this device to your account? | 将此设备上的页面和待办复制到你的账号？ |
+| Its text | {n} pages in {spaces}, and {m} to-dos. Copies of the pages are placed in your personal space. The originals stay here unchanged. History, space settings and finished to-dos are not copied. | {spaces} 中共有 {n} 个页面，另有 {m} 个待办。页面副本将放入你的个人空间，原内容保留在此设备上且不作更改。历史版本、空间设置和已完成的待办不会复制。 |
+| Copy question, to-dos only | Copy the to-dos on this device to your account? | 将此设备上的待办复制到你的账号？ |
+| Its text | {m} to-dos. The originals stay here unchanged. Finished to-dos are not copied. | 共 {m} 个待办。原待办保留在此设备上且不作更改。已完成的待办不会复制。 |
+| Row on Me and under Import, to-dos only | Copy To-dos to Your Account… | 将待办复制到账号… |
+| Result, to-dos | {n} to-dos were copied. | 已复制 {n} 个待办。 |
+| Not all to-dos copied | {m} to-dos were not copied. | {m} 个待办未复制。 |
+| Notifications off, under the time and on `/todos` | Notifications are turned off for PetalBook, so reminders do not appear. / Open Settings | PetalBook 的通知已关闭，因此不会显示提醒。/ 打开设置 |
+| Android, exact times not allowed, in the same two places | Reminders may arrive up to an hour late. / Allow Exact Times | 提醒可能延迟最多一小时。/ 允许准时提醒 |
+| The shell's own: Android's channel; a locked screen that hides contents | Reminders; Reminder | 提醒；提醒 |
 
 The desktop's text "These pages have unsaved text that was not copied" has no place on a
 phone: `Pause` writes the drafts to their pages before the copy reads them.
@@ -1132,6 +1154,8 @@ Calls (web to shell):
 | `update.restart` | none; `denied` when no version is ready or the window is not in front | none; the answer may not arrive | Nothing of updates is shown |
 | `places.list` | none | `[{id, kind: 'local' \| 'account', name, used}]` ("Places", below) | One place, this one |
 | `places.open` | `{id, path?}` | none | Nothing (the entry is hidden) |
+| `reminders.set` | `{items: [{id, at, title, body, path}], ask?: true}` ("Reminders", below) | `{notices: 'on' \| 'off' \| 'unasked', exact: bool}` | No reminders: in the local place to-dos have no times |
+| `reminders.settings` | `{of: 'notices' \| 'exact'}` | none: the system's page is opened | Nothing |
 | `account.signIn` | `{again?}` | `{result: 'ok' \| 'ended' \| 'offline'}`, or `{result: 'refused', code}`: a sign-in is begun, or the one that is open goes on ("Signing in", below) | The page signs in by itself |
 | `account.renew` | none | `{result: 'ok' \| 'ended' \| 'offline'}` | The web's sign-in page |
 | `account.reauthenticate` | `{provider, tenant?, native?}`: slugs, and `native` as below | As `signin.external` | The page goes to the provider, as today |
@@ -1168,6 +1192,50 @@ it can do all that the other place needs: until then nothing of it is seen.
   `unsent.changed` (nor takes the call). The web hides by `has()`. `engine.request` is
   listed in both places and goes to the engine of the place; in the account place it also
   takes `PUT /device/local/api/handover/{account}`.
+
+**Reminders** (§6.8). A phone shows the reminders that the page hands it; the engine fires
+nothing. A shell lists `reminders.set` and `reminders.settings` together, with the event
+`nav.open`, and in both places. In the first version only the local place's page calls
+them; the account place may use the same later.
+
+- **`items` is the whole list of the place** and replaces what the shell had of it; `[]`
+  clears it. There is no call that adds or removes one, so the two sides cannot drift
+  apart, and a call lost to an ended app is made good by the next. The page sends the open
+  to-dos that have a time and are not `lost`, from 24 hours ago on, soonest first, at most
+  100: after every change, at each start, after a space was removed, and on `app.state`
+  either way.
+- An item: `id` the to-do's (1 to 64 of `A`-`Z`, `a`-`z`, `0`-`9`, `_`, `-`, each once);
+  `at` an instant, RFC 3339 with an offset, so another time zone does not move a reminder;
+  `title` the to-do's name as the list shows it (1 to 200 characters); `body` the space's
+  name or `""` (at most 200); `path` its page, or `/todos`, an address as for
+  `places.open`, at most 500 characters. The page cuts longer names. A payload that is not
+  so is `denied`, and the list stays as it was.
+- `ask: true` only right after the person set a time: where the system's question about
+  notices was never answered, the shell asks it and answers afterwards. It never asks
+  otherwise. `notices` says how it stands; `exact`, whether reminders come at the minute
+  (always `true` on iOS, and on an Android that needs no permission for it). Calls are
+  taken in the order they come.
+- `reminders.settings` opens the system's page: `notices`, the app's notifications;
+  `exact`, Android's "Alarms & reminders". The page learns what was chosen from its next
+  `reminders.set`.
+- **The shell keeps the list of each place** in a file of its own, outside the backup and
+  outside the folder of the pages, and schedules from both, so the reminders of one place
+  come while the other is shown. The same title at the same minute in both is one notice.
+  It remembers the `id` and `at` of what it posted and posts none twice. A notice whose
+  to-do is no longer in the list is taken away. `account.signOut` clears the account's
+  list; nothing of an account clears the local one.
+- A notice is shown with the app in front too. On a locked screen iOS follows the person's
+  setting for previews; Android marks it private.
+- **iOS** schedules the 60 soonest that are still to come, by the calendar in UTC.
+- **Android** sets one alarm, for the next due; what is due then is all posted and the next
+  one set. Exact with the permission, else both a window of 10 minutes and an inexact
+  alarm that runs in Doze, whichever comes first cancelling the other. Set again after a
+  restart, an app update, a changed clock and a granted permission; one missed while the
+  phone was off is posted at the next start.
+- **A tap** opens the place of the to-do at its `path`. Where that place's page is up and
+  has sent `app.shown`, the shell sends it `nav.open {path}`; otherwise, also at a cold
+  start or from the other place, it loads the place at `path`. So a page listens to
+  `nav.open` before it says `app.shown`.
 
 Events (shell to web):
 
@@ -2260,7 +2328,9 @@ small database with what the server has; what is unsent is kept apart from both.
 
 Connected, the server answers; not connected, the copies do (§9.3). Beside them an
 app keeps **the last answers it showed** for pages and lists, in the account's
-storage: at most 50 MB and 30 days, least used first out.
+storage: at most 50 MB, least used first out, and nothing that was of no use in the 30
+days before the server was last seen. A page with a text that was not sent stays,
+whatever the limits.
 
 - A page or list seen before **is shown at once** while the server is asked.
 - **Telling it apart.** For the first second there is no mark, to avoid flicker.
@@ -2280,9 +2350,14 @@ storage: at most 50 MB and 30 days, least used first out.
 - **Without a connection** (owner, 2026-12-21) any page opened before can be read
   from this store on every platform, whatever its space, never edited, and says
   when it was last renewed. Pages never opened open only in kept spaces.
-- **It is cleared** on sign-out and removal. A space's part goes when access is
-  lost. Nothing is stored for organizations that forbid offline copies. Browsers
-  keep nothing.
+- **A start opens what is on the device, however long ago the server was seen**
+  (owner, 2026-12-24). Without a connection nothing here grows old, and the session,
+  the settings and the list of spaces are under no limit. How long a sign-in lasts
+  (`apps.idleDays`, `apps.maxDays`) is judged by the server when it is reached
+  again; the device ends none by itself.
+- **It is cleared** on sign-out, when the server ends the sign-in, and on removal.
+  A space's part goes when access is lost. Nothing is stored for organizations that
+  forbid offline copies. Browsers keep nothing.
 
 **Built** (`web/src/lib/lastAnswers.ts`, `answerShelf.ts`). An app also starts from
 this store: the session, the settings, the list of spaces and the lists are read

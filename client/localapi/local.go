@@ -13,6 +13,7 @@ import (
 
 	"petalbook.app/core/client/drafts"
 	"petalbook.app/core/client/spaces"
+	"petalbook.app/core/client/todos"
 	"petalbook.app/core/client/userstate"
 	"petalbook.app/core/engine/export"
 	"petalbook.app/core/engine/filestore"
@@ -105,6 +106,9 @@ type LocalOptions struct {
 	// GitHub Pages with the person's own connection: the publishing routes are
 	// answered. Nil: they are not.
 	Pages *PagesOptions
+	// Todos, with Manage, are the to-dos of the device: their routes are answered. The
+	// caller closes them after Close. Nil: there are none.
+	Todos *todos.Store
 	// MayWrite says whether the person may write in a space now: not in a copy
 	// of a server's space that is read-only. Nil: in every one.
 	MayWrite func(id string) bool
@@ -133,7 +137,11 @@ type LocalOptions struct {
 	// that may make requests: a development server on another port that
 	// proxies to this one.
 	AllowOrigins []string
-	Logger       *slog.Logger
+	// FileRoom says whether size bytes more of files (an attachment, what an import
+	// unpacks to) may be written to this device; its error refuses them before the
+	// first is written. Nil: they may, as long as the disk takes them.
+	FileRoom func(size int64) error
+	Logger   *slog.Logger
 	// Created is when the person came to be, as the session shows it (the
 	// time NewLocal is called when zero).
 	Created time.Time
@@ -343,7 +351,7 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 	if l.spaces == nil {
 		l.spaces = spaces.NewFixed(LocalSpaceID, opt.Space, opt.Inbox)
 	}
-	drf, err := drafts.New(ctx, opt.State, localSpaces{l}, drafts.Config{Idle: opt.DraftIdle, Max: opt.DraftMax, Tick: opt.DraftTick}, opt.Logger)
+	drf, err := drafts.New(ctx, opt.State, localSpaces{l}, drafts.Config{Idle: opt.DraftIdle, Max: opt.DraftMax, Tick: opt.DraftTick, OpensFull: opt.Manage != nil && opt.Manage.Sealed()}, opt.Logger)
 	if err != nil {
 		return nil, err
 	}
@@ -373,6 +381,14 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 			mux.HandleFunc(rt.method+" "+rt.pattern, l.handle(rt))
 			endpoints = append(endpoints, Endpoint{Method: rt.method, Pattern: rt.pattern})
 		}
+	}
+	if opt.Manage != nil && opt.Todos != nil {
+		for _, rt := range l.todoRoutes() {
+			mux.HandleFunc(rt.method+" "+rt.pattern, l.handle(rt))
+			endpoints = append(endpoints, Endpoint{Method: rt.method, Pattern: rt.pattern})
+		}
+		// Of the server's alone; without this it would be a to-do called email, and 405.
+		mux.HandleFunc("POST /api/todos/email", absent(localRoute{method: "POST", pattern: "/api/todos/email"}))
 	}
 	rt := searchRoute
 	rt.h = func(_ *Handlers, c *Call) { l.search(c) }
@@ -661,8 +677,13 @@ func (h localHost) Personal(ctx context.Context, _ string) (*space.Space, func(c
 // PermanentPrefsError: the engine has no policy that can refuse a write for good.
 func (h localHost) PermanentPrefsError(error) bool { return false }
 
-// Room is always there: the engine has no quotas.
-func (h localHost) Room(*Call, int64) error { return nil }
+// Room: the engine has no quotas, only the disk (LocalOptions.FileRoom).
+func (h localHost) Room(_ *Call, size int64) error {
+	if h.l.opt.FileRoom == nil {
+		return nil
+	}
+	return h.l.opt.FileRoom(size)
+}
 
 // Fail: the engine has one answer of its own, for a device with no room left.
 func (h localHost) Fail(w http.ResponseWriter, err error) bool {
@@ -718,17 +739,19 @@ type localInfo struct {
 	// answers the routes that make, rename and remove them.
 	MultiSpace bool `json:"multiSpace"`
 	// Folders: a space can be an existing folder, and has a path worth
-	// showing. Sync: a space can follow a repository. Each is left out where
-	// it is not so, and the interface shows nothing of it then.
+	// showing. Sync: a space can follow a repository. Todos: there are to-dos.
+	// Each is left out where it is not so, and the interface shows nothing of it
+	// then.
 	Folders bool `json:"folders,omitempty"`
 	Sync    bool `json:"sync,omitempty"`
+	Todos   bool `json:"todos,omitempty"`
 }
 
 func (h localHost) Session(*Call) (any, error) {
 	out := localSession{Mode: "single", DefaultLanguage: locale.Default, User: localUser{ID: LocalUserID, Username: "local", Name: "Local user", Role: "admin",
 		Created: RFC3339(h.l.opt.Created), SiteAdmin: true, Permissions: localPermissions, Tenants: []struct{}{}, Current: localTenant}}
 	if h.l.opt.Manage != nil {
-		out.Local = &localInfo{MultiSpace: true, Folders: true, Sync: h.l.opt.Remote != nil}
+		out.Local = &localInfo{MultiSpace: true, Folders: !h.l.opt.Manage.Sealed(), Sync: h.l.opt.Remote != nil, Todos: h.l.opt.Todos != nil}
 	}
 	return out, nil
 }

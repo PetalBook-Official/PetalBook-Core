@@ -69,7 +69,7 @@ var knownExceptions = map[string]string{}
 // testSupportPackages are packages only tests of the engine and client sets
 // may import. They move out with those sets, so a test using one still needs
 // nothing of the server.
-var testSupportPackages = []string{"testguard", "testguard/notemp", "client/userstate/userstatetest", "internal/testlink", "client/ghpages/ghtest", "client/copies/copiestest", "client/unreliable"}
+var testSupportPackages = []string{"testguard", "testguard/notemp", "client/userstate/userstatetest", "client/todos/todostest", "internal/testlink", "client/ghpages/ghtest", "client/copies/copiestest", "client/unreliable"}
 
 // testExternalOK are the standard-library paths the tests of the engine set
 // may import although the engine itself may not: the git storage's tests serve
@@ -220,7 +220,7 @@ func chain(parent map[string]string, to string) string {
 // The server imports them too; they import nothing of the server. Keep in step
 // with the design doc (docs/design/boundary.md, apps.md §5).
 var clientPackages = []string{
-	"cmd/petalbook-engine", "client/localapi", "client/userstate", "client/localstate", "client/spaces", "client/copies", "client/drafts", "internal/importer", "client/webui", "internal/webdist", "client/cmdenv", "client/datalock", "client/ghpages", "internal/thirdparty",
+	"cmd/petalbook-engine", "client/localapi", "client/userstate", "client/localstate", "client/todos", "client/spaces", "client/copies", "client/drafts", "internal/importer", "client/webui", "internal/webdist", "client/cmdenv", "client/datalock", "client/ghpages", "internal/thirdparty",
 	"client/phone", "client/phone/wire",
 }
 

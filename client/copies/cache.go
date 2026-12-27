@@ -41,9 +41,9 @@ type cache struct {
 	dir     string
 	limit   int64
 	now     func() time.Time
-	// held are the spaces whose files stay and are not counted in the limit:
-	// the server may have them no more.
-	held func() map[string]bool
+	// staying are those of these spaces whose files stay and are not counted in the
+	// limit. It looks at the disk, and is not called with mu.
+	staying func(ctx context.Context, of map[string]bool) map[string]bool
 	// waiting is how much of the limit files take that are not sent yet.
 	waiting func() int64
 	// remove deletes a file; one that is not there is no error.
@@ -62,7 +62,9 @@ const touchBatch = 200
 func assetKey(space, path string) string { return space + "\x00" + path }
 
 func (s *Service) openCache(ctx context.Context, account string) (*cache, error) {
-	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), limit: s.opt.CacheLimit, now: s.now, held: func() map[string]bool { return s.heldSpaces(account) }, waiting: func() int64 { return s.filesWaiting(account) }, entries: map[string]*cached{},
+	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), limit: s.opt.CacheLimit, now: s.now, staying: func(ctx context.Context, of map[string]bool) map[string]bool {
+		return s.stayingSpaces(ctx, account, of)
+	}, waiting: func() int64 { return s.filesWaiting(account) }, entries: map[string]*cached{},
 		remove: func(p string) error { return s.disk.remove(p) }}
 	rows, err := s.opt.DB.Q().Query(ctx, `SELECT space, path, blob, size, used FROM copy_assets WHERE account = ?`, account)
 	if err != nil {
@@ -239,19 +241,26 @@ ON CONFLICT (account, space, path) DO UPDATE SET blob = excluded.blob, size = ex
 var errTooLargeToKeep = errors.New("the file is larger than all that is kept")
 
 // evict lets the least recently used files go until the rest fits beside those
-// that wait to be sent, but never keep.
+// that wait to be sent, but never keep, nor those of a space that stay.
 func (c *cache) evict(ctx context.Context, keep string) error {
 	limit := max(0, c.limit-c.waiting())
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.total <= limit {
+		c.mu.Unlock()
 		return nil
 	}
-	held := c.held()
+	of := map[string]bool{}
+	for _, e := range c.entries {
+		of[e.space] = true
+	}
+	c.mu.Unlock()
+	staying := c.staying(ctx, of)
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	left := c.total
 	keys := make([]string, 0, len(c.entries))
 	for k, e := range c.entries {
-		if held[e.space] {
+		if staying[e.space] || !of[e.space] { // (one that came since was not looked at)
 			left -= e.size
 		} else if k != keep {
 			keys = append(keys, k)

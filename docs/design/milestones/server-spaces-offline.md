@@ -529,7 +529,8 @@ refused while the person still has it (api.md, "A picture or a file").
 - **Text is never evicted** while a copy is kept. A copy is removed only by the
   person, by sign-out, or by the rules of §3.4, §3.6 and §3.7.
 - **The attachment cache** is evicted least recently used first, never below
-  what unsent changes refer to.
+  what unsent changes refer to: while a copy has unsent changes, or that cannot be
+  found out, all its attachments stay and do not count towards the limit.
 - **Nothing with unsent changes is ever removed without asking**, except by
   `remove` (§3.6, §3.7): a lost device, an organization taking its copies back,
   or an account that was deleted. Whoever asks for that is told first that unsent

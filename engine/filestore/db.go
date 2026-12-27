@@ -70,6 +70,9 @@ CREATE TABLE state (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 // errLayout: the database is of another layout, or no database of this package.
 var errLayout = errors.New("the database is of another layout")
 
+// errNewerLayout is an errLayout: a later version of this package made it.
+var errNewerLayout = fmt.Errorf("%w, of a newer version of the app", errLayout)
+
 // errDamaged: what is in the database cannot be right, though SQLite reads it.
 var errDamaged = errors.New("the database is damaged")
 
@@ -81,8 +84,12 @@ func scanned(err error) error {
 	return err
 }
 
-// openDB opens copy.db, made when it is not there. made says that it is new.
-func openDB(ctx context.Context, path string) (db *sql.DB, made bool, err error) {
+// copyTables are the tables of copy.db.
+var copyTables = []string{"file", "text", "theirs", "move", "coming", "was", "ahead", "state"}
+
+// openFile opens a database of a layout with these tables, made when it is not
+// there. made says that it is new.
+func openFile(ctx context.Context, path string, layout int, schema string, names ...string) (db *sql.DB, made bool, err error) {
 	// One connection: SQLite has one writer anyway. FULL and, on Apple's systems,
 	// fullfsync: a note has to be on the disk before the first file is touched.
 	uri, err := sqlitefile.URI(path, "_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=fullfsync(1)&_pragma=checkpoint_fullfsync(1)"+
@@ -105,17 +112,19 @@ func openDB(ctx context.Context, path string) (db *sql.DB, made bool, err error)
 		if err := tx.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err != nil {
 			return err
 		}
-		if v == layoutVersion {
-			return checkLayout(ctx, tx)
+		if v == layout {
+			return checkLayout(ctx, tx, layout, names)
 		}
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master`).Scan(&tables); err != nil {
 			return err
 		}
-		if v != 0 || tables != 0 {
+		if v > layout {
+			return errNewerLayout
+		} else if v != 0 || tables != 0 {
 			return errLayout
 		}
 		made = true
-		_, err := tx.ExecContext(ctx, schema+fmt.Sprintf("PRAGMA user_version = %d;", layoutVersion))
+		_, err := tx.ExecContext(ctx, schema+fmt.Sprintf("PRAGMA user_version = %d;", layout))
 		return err
 	})
 	if err != nil {
@@ -141,7 +150,7 @@ func lookDB(ctx context.Context, path string) (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if err := checkLayout(ctx, db); err != nil {
+	if err := checkLayout(ctx, db, layoutVersion, copyTables); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -149,15 +158,15 @@ func lookDB(ctx context.Context, path string) (*sql.DB, error) {
 }
 
 // checkLayout says whether a database is of this layout, with all its tables.
-func checkLayout(ctx context.Context, q asker) error {
+func checkLayout(ctx context.Context, q asker, layout int, names []string) error {
 	var v, tables int
 	if err := q.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err != nil {
 		return err
 	}
-	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('file', 'text', 'theirs', 'move', 'coming', 'was', 'ahead', 'state')`).Scan(&tables); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('`+strings.Join(names, "', '")+`')`).Scan(&tables); err != nil {
 		return err
 	}
-	if v != layoutVersion || tables != 8 {
+	if v != layout || tables != len(names) {
 		return errLayout
 	}
 	return nil

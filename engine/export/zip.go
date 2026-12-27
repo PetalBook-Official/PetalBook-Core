@@ -29,7 +29,8 @@ func method(name string) uint16 {
 	return zip.Deflate
 }
 
-// zipOut writes a zip of safe names, one top folder, in the order files come.
+// zipOut writes a zip of safe names, in the order files come: in one top folder,
+// or at the root when top is "".
 type zipOut struct {
 	zw  *zip.Writer
 	top string
@@ -47,7 +48,10 @@ func (z *zipOut) header(name string, mod time.Time) (io.Writer, error) {
 	if mod.IsZero() {
 		mod = z.now
 	}
-	return z.zw.CreateHeader(&zip.FileHeader{Name: z.top + "/" + name, Method: method(name), Modified: mod.UTC()})
+	if z.top != "" {
+		name = z.top + "/" + name
+	}
+	return z.zw.CreateHeader(&zip.FileHeader{Name: name, Method: method(name), Modified: mod.UTC()})
 }
 
 // bytes adds a file whose content is in memory.

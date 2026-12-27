@@ -180,6 +180,52 @@ export async function openPlace(id: string, path?: string): Promise<boolean> {
 // is served by its own engine, below `/api`, and is not this.
 export const inDevicePlace = () => inPhoneApp() && current()?.place === 'local'
 
+// --- reminders (apps.md §7.2, "Reminders") ---
+//
+// A phone shows what the page hands it: the engine of the device fires nothing.
+export interface ReminderItem {
+  // The to-do's.
+  id: string
+  // The instant, RFC 3339 with an offset.
+  at: string
+  // The to-do's name (1 to 200 characters), and its space's or '' (at most 200).
+  title: string
+  body: string
+  // Where a tap leads: the to-do's page, or `/todos` (at most 500 characters).
+  path: string
+}
+export interface Reminding {
+  // Whether the app may show notices; `unasked`: the system's question was never answered.
+  notices: 'on' | 'off' | 'unasked'
+  // Reminders come at the minute. False: on Android without the permission, up to about an hour late.
+  exact: boolean
+}
+export const remindsByShell = () => has('reminders.set') && has('reminders.settings')
+// `items` is the whole list of this place, soonest first, at most 100; [] clears it. `ask`: the person has just set a
+// time, so the system's question may be asked. Null: there is no such shell, or it failed, and nothing is known.
+export async function setReminders(items: ReminderItem[], ask?: boolean): Promise<Reminding | null> {
+  if (!remindsByShell()) return null
+  try {
+    const a = (await current()!.call('reminders.set', ask ? { items, ask: true } : { items })) as
+      Partial<Reminding> | null | undefined
+    const notices = a?.notices
+    if (notices !== 'on' && notices !== 'off' && notices !== 'unasked') return null
+    return { notices, exact: a?.exact === true }
+  } catch {
+    return null
+  }
+}
+// The system's page for the app's notices, or Android's for exact times.
+export const openReminderSettings = (of: 'notices' | 'exact') => void call('reminders.settings', { of })
+// A tapped notice, or a link, leads to `path` in the page that is up.
+export function onNavOpen(handler: (path: string) => void): (() => void) | null {
+  if (!hasEvent('nav.open')) return null
+  return current()!.on('nav.open', (payload) => {
+    const path = (payload as { path?: unknown } | null)?.path
+    if (typeof path === 'string' && path.startsWith('/') && !path.startsWith('//')) handler(path)
+  })
+}
+
 // --- the account of an app (apps.md §7.2, "Signing in") ---
 //
 // The app holds the credential, and the page a session made from it. These say what became of what was asked, as the

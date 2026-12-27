@@ -2096,8 +2096,9 @@ export interface SessionInfo {
   viewAs?: ViewAsInfo
   // Only an engine that serves several spaces from a data folder says it (a desktop's `serve --data`, a phone's local
   // place): the person manages their own spaces here (docs/api.md, "Several spaces (--data)"). `folders`: a space can
-  // be an existing folder, and has a path worth showing. `sync`: a space can follow a repository. Absent is no.
-  local?: { multiSpace: boolean; folders?: boolean; sync?: boolean }
+  // be an existing folder, and has a path worth showing. `sync`: a space can follow a repository. `todos`: the engine
+  // has to-dos (a phone's). Absent is no.
+  local?: { multiSpace: boolean; folders?: boolean; sync?: boolean; todos?: boolean }
   // Present only when the page is served on an organization's own host (docs/api.md, "An organization's own address"):
   // the organization, and `app`, the host name[:port] of the app itself, where the personal home and the organizations
   // without a host of their own are.
@@ -5718,6 +5719,8 @@ export interface Handover {
   asked: boolean
   // By the id of the local space; one that was never sent has no entry.
   spaces: Record<string, HandoverSpace>
+  // The open to-dos of the device; absent when none was ever sent. `copied`: how many the account has, once `done`.
+  todos?: { state: 'sending' | 'done'; at: string; copied?: number }
 }
 export interface HandoverSpace {
   // `sending`: sent, and what became of it is not known. `partial`: the folder was read and holds fewer pages.

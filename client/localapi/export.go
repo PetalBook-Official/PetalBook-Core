@@ -124,6 +124,20 @@ func exportRequest(c *Call) (export.Request, bool) {
 	return req, true
 }
 
+// topOf reads top=0 of the query: a folder's Markdown without its top folder.
+func topOf(c *Call, req *export.Request) bool {
+	q := c.R.URL.Query()
+	if !q.Has("top") {
+		return true
+	}
+	if q.Get("top") != "0" || req.Page != "" || req.Format != export.Markdown {
+		WriteError(c.W, http.StatusBadRequest, "invalid", "top is 0, for a folder as Markdown, or left out.")
+		return false
+	}
+	req.NoTop = true
+	return true
+}
+
 // startExport reads the request and asks the host whether the caller may. It
 // answers the error itself and returns false.
 func (h *Handlers) startExport(c *Call) (export.Request, export.Limits, bool) {
@@ -198,7 +212,7 @@ func (h *Handlers) busy(c *Call) {
 // GetExport is GET /api/spaces/{space}/export: the export, streamed.
 func (h *Handlers) GetExport(c *Call) {
 	req, lim, ok := h.startExport(c)
-	if !ok {
+	if !ok || !topOf(c, &req) {
 		return
 	}
 	release, ok := h.host.ExportSlot(c, false)

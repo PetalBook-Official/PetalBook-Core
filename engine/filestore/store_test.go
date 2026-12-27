@@ -18,28 +18,36 @@ import (
 )
 
 // Under the race detector and on Windows the stop tests try a part of the cuts, another one in
-// each run: cutSeed says which, -1 for all.
+// each run: cutSeed says which, -1 for all. Of an owner's, whose rules are most of
+// them the same, they always do (ownSeed).
 const cutParts = 4
 
-var cutSeed = -1
+var cutSeed, ownSeed = -1, -1
 
 // leftOut says whether the n-th cut of a test is not tried in this run.
 func leftOut(n int) bool { return cutSeed >= 0 && n%cutParts != cutSeed }
+
+func (d *device) leftOut(n int) bool {
+	return leftOut(n) || d.own && ownSeed >= 0 && n%cutParts != ownSeed
+}
 
 // TestMain runs every test of the package with a git first in PATH that leaves a
 // mark: a space kept in files starts no program. SQLite has no folder for
 // temporary files, as in an app on Android.
 func TestMain(m *testing.M) {
 	notemp.Everywhere()
-	if raceDetector || runtime.GOOS == "windows" { // slow there, and no phone
-		cutSeed = rand.IntN(cutParts)
-		if v := os.Getenv("PB_TEST_CUTS"); v == "all" {
-			cutSeed = -1
-		} else if n, err := strconv.Atoi(v); err == nil {
-			cutSeed = n
-		}
-		fmt.Fprintf(os.Stderr, "of the cuts of a stop, part %d of %d is tried (PB_TEST_CUTS=%d; all for all of them)\n", cutSeed, cutParts, cutSeed)
+	ownSeed = rand.IntN(cutParts)
+	if v := os.Getenv("PB_TEST_CUTS"); v == "all" {
+		ownSeed = -1
+	} else if n, err := strconv.Atoi(v); err == nil {
+		ownSeed = n
 	}
+	of := "of the cuts of an owner's stop"
+	if raceDetector || runtime.GOOS == "windows" { // slow there, and no phone
+		cutSeed = ownSeed
+		of = "of the cuts of a stop"
+	}
+	fmt.Fprintf(os.Stderr, "%s, part %d of %d is tried (PB_TEST_CUTS=%d; all for all of them)\n", of, ownSeed, cutParts, ownSeed)
 	os.Exit(func() int {
 		if runtime.GOOS == "windows" || os.Getenv(joinedEnv) != "" {
 			return m.Run()

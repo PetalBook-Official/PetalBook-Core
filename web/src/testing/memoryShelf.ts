@@ -15,11 +15,13 @@ export function memoryShelf(): Shelf & { rows: Map<string, Row> } {
     drop: async (prefix) => drop((r) => r.key.startsWith(prefix)),
     keepOnly: async (prefix) => drop((r) => !r.key.startsWith(prefix)),
     clear: async () => rows.clear(),
-    trim: async (most, since) => {
+    trim: async (most, since, stays) => {
+      const kept = stays()
+      if (!kept) return
       let bytes = 0
       for (const r of [...rows.values()].sort((a, b) => b.used - a.used || b.bytes - a.bytes)) {
         bytes += r.bytes
-        if (bytes > most || r.used < since) rows.delete(r.key)
+        if ((bytes > most || r.used < since) && !kept(r.key)) rows.delete(r.key)
       }
     },
   }

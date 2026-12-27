@@ -61,6 +61,11 @@ func (w *writer) offline() {
 // decodes the answer into out.
 func (w *writer) do(t *testing.T, method, path string, body, out any, header ...string) int {
 	t.Helper()
+	return ask(t, w.e.Handle, method, path, body, out, header...)
+}
+
+func ask(t *testing.T, handle func(context.Context, Request) (*Response, error), method, path string, body, out any, header ...string) int {
+	t.Helper()
 	b, ok := body.(string)
 	if !ok && body != nil {
 		j, err := json.Marshal(body)
@@ -73,7 +78,7 @@ func (w *writer) do(t *testing.T, method, path string, body, out any, header ...
 	for i := 0; i < len(header); i += 2 {
 		h[header[i]] = header[i+1]
 	}
-	r, err := w.e.Handle(t.Context(), Request{Method: method, Path: "/device" + path, Header: h, Body: []byte(b)})
+	r, err := handle(t.Context(), Request{Method: method, Path: "/device" + path, Header: h, Body: []byte(b)})
 	if err != nil {
 		t.Fatalf("%s %s: %v", method, path, err)
 	}

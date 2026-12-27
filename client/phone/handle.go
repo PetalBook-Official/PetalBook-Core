@@ -47,17 +47,44 @@ type Response struct {
 	Body   io.ReadCloser
 }
 
+// desk is where an engine takes the requests of the web app: the account's
+// (Engine) and the one of the device's own pages (Local) alike.
+type desk struct {
+	api      *localapi.Local
+	web      http.Handler // what a request is answered by: api behind an engine's own routes
+	readOnly bool         // nothing but reading is answered
+
+	stop context.Context // ends the requests
+	end  context.CancelFunc
+
+	mu     sync.Mutex
+	closed bool
+	busy   sync.WaitGroup // requests, and what else has to be over before the files are closed
+}
+
 // Handle answers a request for /device/api/... from what is on the device. Only
 // reading is answered without Options.Writes, and with it what writes.go lists. A
 // write that is answered is on the disk. An error is no answer: the engine is
 // closed, or ctx has ended, and then a write may have been made or not. The body
 // ends with ctx too.
-func (e *Engine) Handle(ctx context.Context, r Request) (*Response, error) {
+func (e *Engine) Handle(ctx context.Context, r Request) (*Response, error) { return e.handle(ctx, r) }
+
+// enter counts somebody in until busy.Done, and says false once it is closed.
+func (d *desk) enter() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.closed {
+		d.busy.Add(1)
+	}
+	return !d.closed
+}
+
+func (d *desk) handle(ctx context.Context, r Request) (*Response, error) {
 	u, err := url.ParseRequestURI(r.Path)
 	if err != nil || u.Host != "" || !strings.HasPrefix(u.Path, prefix+"/api/") || path.Clean(u.Path) != strings.TrimSuffix(u.Path, "/") {
 		return refuse(http.StatusNotFound, "not_found", "No such endpoint."), nil
 	}
-	if !e.opt.Writes && r.Method != http.MethodGet && r.Method != http.MethodHead {
+	if d.readOnly && r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return refuse(http.StatusForbidden, "no_permission", "Spaces on this device can only be read."), nil
 	}
 	target := strings.TrimPrefix(u.EscapedPath(), prefix)
@@ -80,21 +107,17 @@ func (e *Engine) Handle(ctx context.Context, r Request) (*Response, error) {
 			}
 		}
 	}
-	e.mu.Lock()
-	if e.closed {
-		e.mu.Unlock()
+	if !d.enter() {
 		cancel()
 		return nil, ErrClosed
 	}
-	e.busy.Add(1)
-	e.mu.Unlock()
-	un := context.AfterFunc(e.stop, cancel)
+	un := context.AfterFunc(d.stop, cancel)
 	in, out := io.Pipe()
 	// A reader that is gone, or an end of ctx, lets the handler go.
 	context.AfterFunc(ctx, func() { out.CloseWithError(context.Cause(ctx)) })
 	a := &answer{header: http.Header{}, out: out, started: make(chan struct{}), noBody: r.Method == http.MethodHead}
 	go func() {
-		defer e.busy.Done()
+		defer d.busy.Done()
 		defer cancel()
 		defer un()
 		defer func() {
@@ -106,8 +129,8 @@ func (e *Engine) Handle(ctx context.Context, r Request) (*Response, error) {
 		}()
 		// Not every route is the api's own, and the web app takes no answer
 		// without this for the engine's.
-		e.api.Mark(a, req)
-		e.web.ServeHTTP(a, req)
+		d.api.Mark(a, req)
+		d.web.ServeHTTP(a, req)
 		a.WriteHeader(http.StatusOK)
 	}()
 	select {

@@ -51,8 +51,8 @@ func (e *Engine) routes() http.Handler {
 	for _, p := range written {
 		mux.HandleFunc(p, e.write)
 	}
-	mux.HandleFunc(added[0], e.takePart)
-	mux.HandleFunc(added[1], e.addFile)
+	mux.HandleFunc(added[0], e.files.take)
+	mux.HandleFunc(added[1], e.files.addAsset)
 	for _, p := range onlineReads {
 		mux.HandleFunc(p, e.onlineOnly)
 	}

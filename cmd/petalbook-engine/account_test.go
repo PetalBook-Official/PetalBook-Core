@@ -22,6 +22,7 @@ import (
 	"petalbook.app/core/client/copies/copiestest"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/osfile"
 )
 
 // The tests run the command as a shell does: the secret on a pipe, lines on the
@@ -331,7 +332,12 @@ func (s *shell) stop() {
 
 func (d *desk) onServer(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(d.sp.Root, "Hello.md"))
+	// On Windows the file cannot be read in the moment in which it is being written.
+	b, err := osfile.ReadFile(filepath.Join(d.sp.Root, "Hello.md"))
+	for end := time.Now().Add(5 * time.Second); osfile.InUse(err) && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond)
+		b, err = osfile.ReadFile(filepath.Join(d.sp.Root, "Hello.md"))
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

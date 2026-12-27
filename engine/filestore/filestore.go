@@ -13,7 +13,8 @@
 // and never somebody's edit: it is written again from there. Nobody else writes
 // in the folder. Nothing here starts a program.
 //
-// A Store is a gitstore.Keeper, for space.Options.Store.
+// A Store is a gitstore.Keeper, for space.Options.Store. An Own (own.go) is one
+// for a space that no server has: it keeps the older versions itself.
 package filestore
 
 import (
@@ -126,6 +127,8 @@ type Store struct {
 	halfway atomic.Bool
 	// righted: PutRight has been through the folder once.
 	righted bool
+	// own is set for a store that owns its space (own.go).
+	own *owned
 }
 
 // New is the store of a space. Nothing is opened yet: Begin does that, or the
@@ -162,6 +165,7 @@ var (
 	errClosed   = errors.New("the store of the space is closed")
 	errNotBegun = errors.New("the store of the space is not opened yet")
 	errLook     = errors.New("the store was opened to look at only")
+	errOwnLook  = errors.New("a space that is on this device only is not opened to look at")
 )
 
 // ready says whether the store can be asked; a look is opened by the first
@@ -176,6 +180,8 @@ func (s *Store) ready(ctx context.Context) error {
 		return nil
 	case !s.opt.Look:
 		return errNotBegun
+	case s.own != nil:
+		return errOwnLook
 	}
 	if err := s.lookAtRecords(); err != nil {
 		return err
@@ -220,7 +226,11 @@ func (s *Store) Begin(ctx context.Context, open []gitstore.Noted) error {
 		return err
 	}
 	s.open = open
-	if err := s.openOrRebuild(ctx); err != nil {
+	if s.own != nil {
+		if err := s.beginOwn(ctx); err != nil {
+			return err
+		}
+	} else if err := s.openOrRebuild(ctx); err != nil {
 		return err
 	}
 	s.begun = true
@@ -228,7 +238,9 @@ func (s *Store) Begin(ctx context.Context, open []gitstore.Noted) error {
 }
 
 // Unsound is gitstore.Keeper's.
-func (s *Store) Unsound() bool { return s.unsound.Load() || s.halfway.Load() }
+func (s *Store) Unsound() bool {
+	return s.unsound.Load() || s.halfway.Load() || s.own != nil && (s.own.damaged.Load() || s.own.behind.Load())
+}
 
 // makeDir makes a folder, with those above it, and has their names on the disk.
 func makeDir(dir string) error {
@@ -262,6 +274,7 @@ func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.closed = true
+	s.closeVersions()
 	if s.db == nil {
 		return nil
 	}
@@ -356,12 +369,27 @@ func (s *Store) text(ctx context.Context, r row) (data []byte, ok bool, err erro
 		}
 		return full.to, true, nil
 	}
-	return getText(ctx, s.db, r.side.Blob)
+	return s.content(ctx, s.db, r.side.Blob)
+}
+
+// content is a text that is kept in a database: in the one of the older versions
+// when the store owns the space. Hold mu.
+func (s *Store) content(ctx context.Context, q asker, id string) (data []byte, ok bool, err error) {
+	if s.own == nil {
+		return getText(ctx, q, id)
+	}
+	err = s.askVersions(func(q asker) (err error) { data, ok, err = s.versionText(ctx, q, id); return err })
+	if damagedVersions(err) {
+		return nil, false, nil // noted: the versions are put aside by PutRight
+	} else if err != nil {
+		return nil, false, &versionsError{err}
+	}
+	return data, ok, nil
 }
 
 // byID is a content by its id, from wherever this device has it. Hold mu.
 func (s *Store) byID(ctx context.Context, q asker, id string) (data []byte, ok bool, err error) {
-	if data, ok, err = getText(ctx, q, id); ok || err != nil {
+	if data, ok, err = s.content(ctx, q, id); ok || err != nil {
 		return data, ok, err
 	}
 	for k, r := range s.recs {
@@ -393,6 +421,13 @@ func (s *Store) byID(ctx context.Context, q asker, id string) (data []byte, ok b
 	for _, p := range where {
 		if data, err := osfile.ReadFile(s.abs(p)); err == nil && gitstore.BlobID(data) == id {
 			return data, true, nil
+		}
+	}
+	if s.own != nil {
+		if file := s.removedFile(id); file != "" {
+			if data, err := osfile.ReadFile(file); err == nil && gitstore.BlobID(data) == id {
+				return data, true, nil
+			}
 		}
 	}
 	return nil, false, nil

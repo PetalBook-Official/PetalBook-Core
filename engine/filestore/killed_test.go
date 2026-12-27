@@ -3,6 +3,7 @@ package filestore
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -21,6 +22,132 @@ import (
 
 // killedEnv is the folder a process of TestAKilledProcess works in.
 const killedEnv = "PB_TEST_KILLED"
+
+// A store that owns its space is killed as often. Of each change it had answered
+// there is one version.
+func TestAKilledOwner(t *testing.T) {
+	if dir := os.Getenv(killedEnv); dir != "" {
+		untilKilled(&device{t: t, dir: dir, own: true})
+		return
+	}
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("40 processes")
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := ownSeeded(t)
+	rounds := 40
+	if runtime.GOOS == "windows" {
+		rounds = 12
+	}
+	answered := map[string]bool{} // "<page> = <text>"
+	for round := range rounds {
+		cmd := exec.Command(self, "-test.run", "^TestAKilledOwner$")
+		cmd.Env = append(cmd.Environ(), killedEnv+"="+d.dir)
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		first, over := make(chan struct{}), make(chan struct{})
+		gone := map[string]bool{}
+		go func() {
+			defer close(over)
+			begun := sync.OnceFunc(func() { close(first) })
+			defer begun()
+			for sc := bufio.NewScanner(out); sc.Scan(); {
+				id, text, ok := strings.Cut(sc.Text(), " = ")
+				if text, whole := strings.CutSuffix(text, "."); ok && whole && text != "" {
+					begun()
+					answered[id+" = "+text] = true
+				} else if ok && whole {
+					gone[id] = true
+				}
+			}
+		}()
+		if round%4 != 0 {
+			select {
+			case <-first:
+			case <-time.After(30 * time.Second):
+			}
+		}
+		time.Sleep(time.Duration(50+rand.IntN(400)) * time.Millisecond)
+		cmd.Process.Kill()
+		<-over
+		cmd.Wait()
+
+		k := d.copyTo(filepath.Join(t.TempDir(), "d"))
+		if err := k.start(); err != nil {
+			t.Fatalf("round %d: %v", round, err)
+		}
+		files := k.files()
+		if err := errors.Join(same(files, k.listed()), same(files, k.lastVersions())); err != nil {
+			t.Errorf("round %d: %v", round, err)
+		}
+		for id := range gone {
+			if _, err := k.s.Get(id); err == nil {
+				t.Errorf("round %d: %s was deleted and is there", round, id)
+			}
+		}
+		times := k.versionTexts()
+		for v, n := range times {
+			if n > 1 {
+				t.Errorf("round %d: %d versions of %s", round, n, v)
+			}
+		}
+		for v := range answered {
+			if times[v] == 0 {
+				t.Errorf("round %d: answered, and no version: %s", round, v)
+			}
+		}
+		for p := range k.kept() {
+			if !strings.HasPrefix(p, "versions.db") || strings.Contains(p, "damaged") {
+				t.Errorf("round %d: moved aside: %s", round, p)
+			}
+		}
+		k.close()
+		if t.Failed() {
+			return
+		}
+	}
+	if len(answered) < rounds/2 {
+		t.Fatalf("only %d changes were answered", len(answered))
+	}
+	t.Logf("%d kills, %d changes answered (%s)", rounds, len(answered), runtime.GOOS)
+}
+
+// versionTexts counts the versions that gave a page a text: "<page> = <text>".
+func (d *device) versionTexts() map[string]int {
+	d.t.Helper()
+	rs, err := d.st.own.db.Query(`SELECT page, blob FROM version WHERE page <> '' AND blob <> old AND blob <> ''`)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	defer rs.Close()
+	var all [][2]string
+	for rs.Next() {
+		var v [2]string
+		if err := rs.Scan(&v[0], &v[1]); err != nil {
+			d.t.Fatal(err)
+		}
+		all = append(all, v)
+	}
+	rs.Close()
+	out := map[string]int{}
+	for _, v := range all {
+		data, ok, err := getText(context.Background(), d.st.own.db, v[1])
+		if err != nil || !ok {
+			d.t.Fatal(v, ok, err)
+		}
+		out[v[0]+" = "+strings.TrimSpace(page.Parse(data).Body)]++
+	}
+	return out
+}
 
 // A process that saves, moves, makes and deletes pages without a pause, and is
 // killed at any moment, 40 times over (12 on Windows, which is slow and no
@@ -227,12 +354,14 @@ func untilKilled(d *device) {
 		fmt.Println(err)
 		os.Exit(1)
 	}
-	go func() {
-		if err := keepTakingIn(d); err != nil {
-			fmt.Println("TAKING IN:", err)
-			os.Exit(1)
-		}
-	}()
+	if !d.own {
+		go func() {
+			if err := keepTakingIn(d); err != nil {
+				fmt.Println("TAKING IN:", err)
+				os.Exit(1)
+			}
+		}()
+	}
 	n := int(time.Now().UnixMicro() % 1e15)
 	var made []string
 	for {
