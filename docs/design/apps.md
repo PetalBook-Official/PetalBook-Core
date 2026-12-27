@@ -2439,12 +2439,22 @@ asked for again as it is shown.
   added to it. A page the server has the text of opens to be read, with that text. For this
   the text of a page that was left, or was sent by itself, stays here: in a space that is not
   kept, of the last 20 such pages. An answer that came later than the text stands as it is.
-- **What this device deleted or moved is right at once** (`web/src/lib/answerChanges.ts`),
-  in every space: the lists in memory and those kept here are corrected as soon as the
-  server, or the device, has taken the change, so that none shows the page where it was,
-  also after the app was killed. A refused change alters nothing, and the next answer
-  takes the place of a corrected one. A deleted page with a text that was not sent is
-  still kept to be opened. What others deleted shows until a list is read again.
+- **What this device deleted or moved is right at once**, in every space, also after the app
+  was killed. Each such change is noted in its order when the server, or the device, has
+  taken it (`web/src/lib/sinceDevice.ts`, the record that corrects the lists of a kept
+  space too), with what must survive the end of the app (below). The answers in memory are
+  corrected with it (`web/src/lib/answerChanges.ts`). The answers in the store are not
+  rewritten: each has the time it came, and what was changed after that is applied when it
+  is read. So a deletion waits for no database, and nothing that is saved meanwhile is
+  written over. A refused change alters nothing, and a later answer stands as it is.
+  - A text that was not sent is never altered by it. Its page is listed in its new folder
+    after a move, and after a deletion it can still be opened.
+  - The kept text of a page that was deleted by name is removed at once. That of a page in a
+    deleted folder is not shown any more, and goes when it is old.
+  - The last 500 changes of a space are noted, naming 5000 pages in all. An answer from
+    before what was forgotten is shown as it came.
+  - A folder that was renamed has no kept list under its new name until it is opened there.
+    What others changed shows until a list is read again.
 - **What must survive the end of the app is written twice** (`web/src/lib/lastingStorage.ts`).
   Chromium writes `localStorage` to the disk some seconds late, and later still after many
   writes, so an app that the system ends loses the last of it. In an app the texts

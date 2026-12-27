@@ -9,7 +9,7 @@
 
 import type { Page } from '@/api/types'
 import { browserStorage, draftRef, isFiled, loadDraft } from '@/editor/draftStore'
-import type { Change } from './sinceDevice'
+import type { Since } from './sinceDevice'
 
 export type Side = 'server' | 'device'
 
@@ -192,15 +192,18 @@ let onServerWrite: {
 export const followServerWrites = (by: typeof onServerWrite): void => void (onServerWrite = by)
 /** Whether the device keeps the space, and this window follows that. */
 export const isKept = (space: string): boolean => onServerWrite?.keeps(space) ?? false
-let onAnswers: ((who: string, tenant: string, space: string) => boolean) | null = null
+let onAnswers: ((who: string, tenant: string, space: string) => boolean | undefined) | null = null
 export const followAnswersKept = (by: typeof onAnswers): void => void (onAnswers = by)
 /** Whether the last answers of the space are kept here for a start without a connection (lib/lastAnswers). */
 export const keepsAnswersOf = (who: string, tenant: string, space: string): boolean =>
-  onAnswers?.(who, tenant, space) ?? false
-let onChanged: ((who: string, space: string, change: Change) => Promise<void>) | null = null
+  onAnswers?.(who, tenant, space) === true
+/** The same, or there may be some of an earlier start: this one does not know yet whether they may stay. */
+export const mayHaveAnswersOf = (who: string, tenant: string, space: string): boolean =>
+  onAnswers !== null && onAnswers(who, tenant, space) !== false
+let onChanged: ((who: string, space: string, change: Since) => Promise<void>) | null = null
 export const followPagesChanged = (by: typeof onChanged): void => void (onChanged = by)
-/** Pages were deleted or moved from this device: the saved answers say so from now on (lib/lastAnswers). */
-export const pagesChanged = (who: string, space: string, change: Change): Promise<void> =>
+/** Pages were deleted or moved from this device: the answers in memory say so from now on (lib/lastAnswers). */
+export const pagesChanged = (who: string, space: string, change: Since): Promise<void> =>
   onChanged?.(who, space, change) ?? Promise.resolve()
 /** When the device was last with the server for the space, 0 where that is not known. */
 export const syncedAt = (space: string): number => onServerWrite?.synced?.(space) ?? 0

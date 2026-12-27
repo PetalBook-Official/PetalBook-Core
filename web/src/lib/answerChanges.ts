@@ -1,20 +1,9 @@
-// What a saved answer says after pages were deleted or moved from this device (lib/lastAnswers applies it to the answers
-// in memory and to those kept for a start without a connection). It is a change of what was said once, not a mark that
-// stays: whatever the server or the device says next takes its place, also when the change was undone since.
+// What an answer says after pages were deleted or moved from this device, which it does not know of (lib/sinceDevice notes
+// that, and lib/lastAnswers applies it to the answers in memory, and to a kept one as it is read).
 
 import type { BacklinkList, FavoriteList, PageList, PageSummary, SearchAll, TreeResponse } from '@/api/types'
 import { isIn, isPlain } from './ownTexts'
-import { inFolder, into, isUnder, placeOf, type Change } from './sinceDevice'
-
-/** The pages that the saved answers name: where each was, and what the lists say of it. */
-export interface Known {
-  folders: Map<string, string>
-  summaries: Map<string, PageSummary>
-}
-export const nothingKnown = (): Known => ({ folders: new Map(), summaries: new Map() })
-
-export const folderNow = (change: Change, id: string, folder: string): string | null =>
-  placeOf([{ ...change, at: 0 }], id, folder)
+import { inFolder, into, isUnder, placeOf, type Since } from './sinceDevice'
 
 type Lists = PageList | { pages: PageList[]; pageParams: unknown[] }
 const listsOf = (data: unknown): PageList[] => {
@@ -23,21 +12,55 @@ const listsOf = (data: unknown): PageList[] => {
 }
 const isSummary = (x: PageSummary) => typeof x?.id === 'string' && typeof x.folder === 'string'
 
-export function learn(known: Known, data: unknown): void {
+/** What an answer that came at `at` said of a page. */
+export interface Said {
+  item: PageSummary
+  at: number
+}
+export function itemsIn(data: unknown): PageSummary[] {
   const groups = (data as { pages?: SearchAll[] })?.pages?.flatMap((p) => p?.groups ?? []) ?? []
-  for (const list of [...listsOf(data), ...(groups as unknown as PageList[])])
-    for (const item of [...(list?.items ?? []), ...(list?.pinned ?? [])]) {
-      if (!isSummary(item)) continue
-      known.folders.set(item.id, item.folder)
-      known.summaries.set(item.id, item)
+  return [...listsOf(data), ...(groups as unknown as PageList[])].flatMap((list) =>
+    [...(list?.items ?? []), ...(list?.pinned ?? [])].filter(isSummary),
+  )
+}
+
+/** What is known of the pages by all the answers here. */
+export interface Known {
+  // Where a page was before that change; undefined where no answer from before it says so.
+  before: (id: string, change: Since) => string | undefined
+  // What the newest answer says of it.
+  newest: (id: string) => Said | undefined
+}
+export function knownFrom(said: () => Said[], changes: Since[]): Known {
+  let by: Map<string, Said[]> | undefined
+  const of = (id: string) => {
+    if (!by) {
+      by = new Map()
+      for (const s of said()) {
+        const list = by.get(s.item.id)
+        if (list) list.push(s)
+        else by.set(s.item.id, [s])
+      }
     }
+    return by.get(id) ?? []
+  }
+  const last = (list: Said[]) => list.reduce<Said | undefined>((a, b) => (a && a.at >= b.at ? a : b), undefined)
+  return {
+    before: (id, change) => {
+      const s = last(of(id).filter((x) => x.at < change.at))
+      if (!s) return undefined
+      const between = changes.filter((c) => c.at > s.at && c.at < change.at)
+      return placeOf(between, id, s.item.folder) ?? undefined
+    },
+    newest: (id) => last(of(id)),
+  }
 }
 
 // The rows where they are now: not the deleted ones, and none that left the folder of the list.
-function placed(items: PageSummary[], change: Change, folder: string | undefined, recursive: boolean): PageSummary[] {
+function placed(items: PageSummary[], change: Since, folder: string | undefined, recursive: boolean): PageSummary[] {
   return items.flatMap((item) => {
     if (!isSummary(item)) return [item]
-    const now = folderNow(change, item.id, item.folder)
+    const now = placeOf([change], item.id, item.folder)
     if (now === null) return []
     if (now === item.folder) return [item]
     if (folder !== undefined && !isIn({ folder, recursive }, now)) return []
@@ -46,7 +69,7 @@ function placed(items: PageSummary[], change: Change, folder: string | undefined
 }
 
 // A list of pages under the question `key` (api/hooks `keys`).
-function pageLists(key: readonly unknown[], data: unknown, change: Change, known: Known): unknown {
+function pageLists(key: readonly unknown[], data: unknown, change: Since, known: Known): unknown {
   const [, , part, kind] = key
   if (kind === 'backlinks') {
     const gone = (x: { id: string }) => 'gone' in change && change.gone.includes(x.id)
@@ -75,7 +98,7 @@ function pageLists(key: readonly unknown[], data: unknown, change: Change, known
         const there = new Set([...next.items, ...(next.pinned ?? [])].map((x) => x.id))
         const oldest = next.next ? Date.parse(next.items.at(-1)?.updated ?? '') || 0 : 0
         const come = change.moved.flatMap((id) => {
-          const item = known.summaries.get(id)
+          const item = known.newest(id)?.item
           return item && !there.has(id) && Date.parse(item.updated) >= oldest ? [inFolder(item, change.to)] : []
         })
         if (come.length) {
@@ -90,7 +113,7 @@ function pageLists(key: readonly unknown[], data: unknown, change: Change, known
   return 'pages' in d ? { ...d, pages: d.pages.map((l, i) => one(l, i === 0)) } : one(d, true)
 }
 
-function favorites(data: FavoriteList, change: Change): FavoriteList {
+function favorites(data: FavoriteList, change: Since): FavoriteList {
   if (!data?.items) return data
   return {
     ...data,
@@ -98,7 +121,7 @@ function favorites(data: FavoriteList, change: Change): FavoriteList {
       if (f.kind === 'page') {
         const path = f.path ?? ''
         const folder = path.slice(0, Math.max(0, path.lastIndexOf('/')))
-        const now = folderNow(change, f.target, folder)
+        const now = placeOf([change], f.target, folder)
         if (now === null) return { ...f, missing: true }
         return f.path && now !== folder ? { ...f, path: inFolder({ path, folder }, now).path } : f
       }
@@ -114,7 +137,7 @@ function favorites(data: FavoriteList, change: Change): FavoriteList {
 }
 
 // (`pages` counts what is directly in a folder.)
-function tree(data: TreeResponse, change: Change, known: Known): TreeResponse {
+function tree(data: TreeResponse, change: Since, known: Known): TreeResponse {
   if (!data?.folders) return data
   if ('goneUnder' in change) return { ...data, folders: data.folders.filter((f) => !isUnder(f.path, change.goneUnder)) }
   if ('from' in change)
@@ -127,7 +150,7 @@ function tree(data: TreeResponse, change: Change, known: Known): TreeResponse {
   const by = new Map<string, number>()
   const add = (folder: string, n: number) => by.set(folder, (by.get(folder) ?? 0) + n)
   for (const id of 'gone' in change ? change.gone : change.moved) {
-    const was = known.folders.get(id)
+    const was = known.before(id, change)
     if (was === undefined || ('to' in change && was === change.to)) continue
     add(was, -1)
     if ('to' in change) add(change.to, 1)
@@ -135,14 +158,8 @@ function tree(data: TreeResponse, change: Change, known: Known): TreeResponse {
   return { ...data, folders: data.folders.map((f) => ({ ...f, pages: Math.max(0, f.pages + (by.get(f.path) ?? 0)) })) }
 }
 
-/** What the answer to the question `key` says after `change`; `data` itself where that is no other. */
-export function afterChange(
-  key: readonly unknown[],
-  data: unknown,
-  change: Change,
-  known: Known,
-  space: string,
-): unknown {
+// What the answer to the question `key` says after `change`; `data` itself where that is no other.
+function afterChange(key: readonly unknown[], data: unknown, change: Since, known: Known, space: string): unknown {
   let next = data
   if (key[0] === 'search') {
     const d = data as { pages?: SearchAll[] }
@@ -163,3 +180,12 @@ export function afterChange(
   else if (key[2] === 'tree') next = tree(data as TreeResponse, change, known)
   return next === data || JSON.stringify(next) === JSON.stringify(data) ? data : next
 }
+
+/** What the answer `data` to the question `key` says after all of `changes`, none of which it knows of. */
+export const afterChanges = (
+  key: readonly unknown[],
+  data: unknown,
+  changes: Since[],
+  known: Known,
+  space: string,
+): unknown => changes.reduce((now, change) => afterChange(key, now, change, known, space), data)

@@ -1,8 +1,24 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { describe, expect, it } from 'vitest'
-import type { Page } from '@/api/types'
-import { cut, end, link, main, mine, nap, seenBefore, setUpWrittenApp, start, until, w } from '@/testing/writtenApp'
+import type { Page, TreeResponse } from '@/api/types'
+import {
+  cut,
+  end,
+  kept as keptText,
+  link,
+  listedPage,
+  main,
+  mine,
+  nap,
+  onServer,
+  seenBefore,
+  setUpWrittenApp,
+  start,
+  until,
+  w,
+  written,
+} from '@/testing/writtenApp'
 import { storageOnDisk } from '@/testing/memoryChanges'
 
 // What this device deleted or moved is right at once in every list it shows from its own store, also after the app was
@@ -51,7 +67,25 @@ async function inMemory(): Promise<{ key: string; folder?: string; data: unknown
   )
 }
 const listsWith = async (id: string) => (await inMemory()).filter((l) => idsOf(l.data).includes(id))
-const rowsWith = (id: string) => [...w.shelf.rows.values()].filter((r) => r.json.includes(id)).map((r) => r.key)
+const pageRow = (id: string) => [...w.shelf.rows.values()].find((r) => r.kind === 'page' && r.key.includes(id))
+// What a start draws of a question from what is kept, before anything answers.
+async function drawn<T>(...question: unknown[]): Promise<T | undefined> {
+  const { appClients } = await import('@/lib/tenantClient')
+  for (const qc of appClients()) {
+    const data = qc.getQueryCache().build(qc, { queryKey: ['space', main(), ...question] }).state.data
+    if (data !== undefined) return data as T
+  }
+}
+const keptPageOf = async (id: string) => {
+  const { pageOnDevice } = await import('@/lib/lastAnswers')
+  const { appClients, tenantOfClient } = await import('@/lib/tenantClient')
+  for (const qc of appClients()) {
+    const got = await pageOnDevice(tenantOfClient(qc) ?? '', main(), id)
+    if (got) return got.page
+  }
+  return null
+}
+const never = () => new Promise<never>(() => undefined)
 
 // Whether the page was ever on the screen from the start on.
 function watched(id: string) {
@@ -97,7 +131,7 @@ describe('a space that is not kept', () => {
     await nap(100)
     watch.stop()
     expect(watch.seen.ever).toBe(false)
-    expect(rowsWith(made.id)).toEqual([])
+    expect(pageRow(made.id)).toBeUndefined()
   }, 60_000)
 
   it('deleted and moved pages leave the lists in memory at once, and a moved one is in its new folder', async () => {
@@ -155,9 +189,9 @@ describe('a space that is not kept', () => {
     expect(await listsWith(inside)).toEqual([])
     await killedAndStarted(home())
     await until(onHome(stays), 'the home page')
-    expect(rowsWith(inside)).toEqual([])
-    const tree = [...w.shelf.rows.values()].find((r) => r.key.endsWith('"tree"]'))!
-    expect((JSON.parse(tree.json) as { folders: { path: string }[] }).folders.map((f) => f.path)).not.toContain('A')
+    expect(link(inside)).toBeNull()
+    expect(await keptPageOf(inside)).toBeNull()
+    expect((await drawn<TreeResponse>('tree'))!.folders.map((f) => f.path)).not.toContain('A')
   }, 60_000)
 
   it('a text that was not sent stays, and the page it was typed on', async () => {
@@ -192,6 +226,156 @@ describe('a space that is not kept', () => {
     expect(holds.some((l) => l.folder === 'A')).toBe(true)
     expect(holds.filter((l) => l.folder === 'B')).toEqual([])
   }, 60_000)
+
+  it('nobody waits for a database that does not answer, and a kill then loses nothing of it', async () => {
+    const stays = make('stays')
+    const gone = make('gone')
+    const inside = make('inside', 'A')
+    await opened(gone)
+    await until(onHome(inside), 'the page in the folder')
+    await nap(60)
+    // A text of the server's is kept here, which has to go with its page.
+    const { rev, meta } = onServer(inside)
+    await act(async () => (await mine()).savePage(inside, { baseRev: rev, meta, body: 'more\n' }))
+    expect(keptText(inside)).toContain('more')
+    const { frames, get, pages, put, drop } = w.shelf
+    Object.assign(w.shelf, { frames: never, get: never, pages: never, put: never, drop: never })
+    let done = 0
+    await act(async () => {
+      const api = await mine()
+      void api.deletePage(gone).then(() => done++)
+      void api.deleteFolder('A', true).then(() => done++)
+    })
+    await until(() => done === 2, 'both deletions')
+    expect(await listsWith(gone)).toEqual([])
+    expect(await listsWith(inside)).toEqual([])
+    const watch = [watched(gone), watched(inside)]
+    await end(true)
+    Object.assign(w.shelf, { frames, get, pages, put, drop })
+    cut()
+    await start(home())
+    await until(onHome(stays), 'the home page')
+    await nap(100)
+    watch.forEach((x) => x.stop())
+    expect(watch.map((x) => x.seen.ever)).toEqual([false, false])
+  }, 60_000)
+
+  it('what is saved while a folder is renamed is not written over, and no kept page is read for it', async () => {
+    const id = make('one', 'A')
+    await opened(id)
+    await visit(pageAt(id), () => !!pageRow(id))
+    await nap(60)
+    const { appClients } = await import('@/lib/tenantClient')
+    const old = JSON.parse(pageRow(id)!.json) as Page
+    const { get, put } = w.shelf
+    let reads = 0
+    const saved: string[] = []
+    w.shelf.get = (key) => (reads++, get(key))
+    w.shelf.put = async (rows, still) => {
+      saved.push(...rows.filter((r) => r.key.includes(`"seen","${id}"`)).map((r) => r.json))
+      await new Promise((r) => setTimeout(r, 20))
+      return put(rows, still)
+    }
+    await act(async () => {
+      const moving = (await mine()).moveFolder('A', 'B')
+      const newer = { ...old, body: 'NEWER\n', rev: 'newer' }
+      appClients().forEach((qc) => qc.setQueryData(['space', main(), 'seen', id], newer))
+      await moving
+    })
+    expect(reads).toBe(0)
+    await until(() => pageRow(id)!.json.includes('NEWER'), 'the newer page')
+    await nap(100)
+    Object.assign(w.shelf, { get, put })
+    expect(saved.length).toBeGreaterThan(0)
+    expect(saved.every((json) => json.includes('NEWER'))).toBe(true)
+    await end(true)
+    cut()
+    await start(home())
+    await until(onHome(id), 'the home page')
+    expect(await keptPageOf(id)).toMatchObject({ folder: 'B', path: 'B/one.md', body: 'NEWER\n' })
+  }, 60_000)
+
+  it('a moved page has the title and the folder that the newest list says', async () => {
+    const id = make('NEW title', 'A')
+    make('there', 'B')
+    await opened(id)
+    await visit(folderAt('B'), inFolderPage())
+    await visit(folderAt('A'), inFolderPage(id))
+    await elsewhere()
+    await nap(60)
+    // Looked at days ago, when the page had another title and was in another folder.
+    const row = [...w.shelf.rows.values()].find((r) => r.kind === 'frame' && r.key.includes('"pages"'))!
+    const key = `${row.key.slice(0, row.key.indexOf('|["'))}|["space","${main()}","pages","table",{"folder":"Z"}]`
+    const item = {
+      id,
+      path: 'Z/o.md',
+      folder: 'Z',
+      title: 'OLD title',
+      label: 'OLD title',
+      source: [],
+      updated: '2027',
+    }
+    w.shelf.rows.set(key, { ...row, key, json: JSON.stringify({ items: [item] }), at: 1, used: Date.now() })
+    // (It is read by a start.)
+    await end()
+    await start(`/s/${main()}/check`)
+    await nap(100)
+    const count = async () => {
+      const { folders } = (await drawn<TreeResponse>('tree'))!
+      return ['A', 'B'].map((path) => folders.find((f) => f.path === path)?.pages ?? 0)
+    }
+    await act(async () => (await mine()).movePage(id, 'B'))
+    await killedAndStarted(folderAt('B'))
+    await until(() => link(id) !== null, 'folder B')
+    expect(link(id)!.textContent).toContain('NEW title')
+    expect(await count()).toEqual([0, 2])
+  }, 60_000)
+
+  it('a moved page with a text that was not sent is in its new folder, and the text is as it was', async () => {
+    const stays = make('stays', 'A')
+    make('there', 'B')
+    await opened(stays)
+    const made = await act(async () => (await mine()).createPage({ folder: 'A', meta: { title: 'mine' }, body: 'x' }))
+    await visit(folderAt('B'), inFolderPage())
+    await visit(folderAt('A'), inFolderPage(made.id))
+    await nap(60)
+    const { draftRef, loadDraft, saveDraft } = await import('@/editor/draftStore')
+    const ref = draftRef(w.fx.data.auth.signedIn!, main(), made.id)
+    const { confirmed: _confirmed, ...text } = loadDraft(ref)!
+    void _confirmed
+    saveDraft(ref, { ...text, bodyText: 'not sent', savedAt: Date.now() + 5, token: 't' })
+    const typed = keptText(made.id)
+    await elsewhere()
+    await act(async () => (await mine()).batchPages({ op: 'move', ids: [made.id], folder: 'B' }))
+    await killedAndStarted(folderAt('A'))
+    await until(() => link(stays) !== null, 'folder A')
+    await nap(100)
+    expect(link(made.id)).toBeNull()
+    expect(keptText(made.id)).toBe(typed)
+    await visit(folderAt('B'), inFolderPage(made.id))
+  }, 60_000)
+
+  it('a page that is back is shown, though the list says the same as before it was deleted', async () => {
+    const back = make('back')
+    await opened(back)
+    await nap(60)
+    const { appClients } = await import('@/lib/tenantClient')
+    const lists = appClients().flatMap((qc) =>
+      qc
+        .getQueryCache()
+        .findAll({ queryKey: ['space', main(), 'pages'] })
+        .filter((q) => q.state.data !== undefined)
+        .map((q) => ({ qc, queryKey: q.queryKey, data: q.state.data })),
+    )
+    await act(async () => (await mine()).deletePage(back))
+    expect(await listsWith(back)).toEqual([])
+    cut()
+    await nap(20)
+    await act(async () => lists.forEach(({ qc, queryKey, data }) => qc.setQueryData(queryKey, structuredClone(data))))
+    await nap(60)
+    await killedAndStarted(home())
+    await until(onHome(back), 'the page')
+  }, 60_000)
 })
 
 describe('a kept space', () => {
@@ -211,5 +395,16 @@ describe('a kept space', () => {
     await nap(100)
     watch.stop()
     expect(watch.seen.ever).toBe(false)
+  }, 60_000)
+
+  it('a folder renamed to the name of one deleted before keeps the page just written in it', async () => {
+    make('old', 'A')
+    w.engine.keep(main())
+    const id = await written({ title: 'mine', body: 'my text', known: false, here: true, folder: 'C', left: true })
+    await act(async () => (await mine()).deleteFolder('A', true))
+    await act(async () => (await mine()).moveFolder('C', 'A'))
+    await killedAndStarted(home())
+    await until(onHome(id), 'the home page')
+    expect((await listedPage(id)).map((x) => x.folder)).toEqual(['A'])
   }, 60_000)
 })

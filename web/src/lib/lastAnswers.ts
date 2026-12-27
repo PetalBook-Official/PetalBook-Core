@@ -22,10 +22,10 @@ import type { ListParams, MySettings, Page, PageList, SessionInfo, SpaceInfo } f
 import { restoreStorage, whenRestored } from './lastingStorage'
 import { keepLate } from './lateTexts'
 import { openShelf, type Row, type Shelf } from './answerShelf'
-import { afterChange, folderNow, learn, nothingKnown } from './answerChanges'
-import { followAnswersKept, followPagesChanged } from './deviceSides'
+import { afterChanges, itemsIn, knownFrom, type Known, type Said } from './answerChanges'
+import { followAnswersKept, followPagesChanged, isKept } from './deviceSides'
 import { withWritten } from './ownTexts'
-import { inFolder, type Change } from './sinceDevice'
+import { allChanges, changesAfter, forgetChanges, inFolder, placeOf, type Since } from './sinceDevice'
 import { inShell } from './shell'
 import { viewAsId } from './viewAs'
 
@@ -137,11 +137,28 @@ const firstPart = (data: unknown): unknown => {
     ? { pages: pages.slice(0, 1), pageParams: pageParams.slice(0, 1) }
     : data
 }
-// A kept list as it is shown: with what the person wrote here after it was given (lib/ownTexts).
-function shown(who: string, space: string, key: QueryKey, data: unknown, at: number): unknown {
+// The pages that the kept answers of a space name.
+const itemsOf = new WeakMap<Row, ReturnType<typeof itemsIn>>()
+function saidHere(who: string, space: string): Said[] {
+  const out: Said[] = []
+  for (const row of frames.values()) {
+    const [whose, kind, , of] = row.key.split('|', 4)
+    if (whose !== who || kind !== 't' || of !== space) continue
+    let items = itemsOf.get(row)
+    if (!items) itemsOf.set(row, (items = itemsIn(parsed(row))))
+    for (const item of items) out.push({ item, at: row.at })
+  }
+  return out
+}
+// A kept answer as it is shown: as what was deleted and moved here after it was given left it (lib/answerChanges), and a
+// list with what the person wrote here since (lib/ownTexts).
+function shown(who: string, space: string, key: QueryKey, was: unknown, at: number): unknown {
+  if (!space) return was
+  const known = knownFrom(() => saidHere(who, space), allChanges(who, space))
+  const data = afterChanges(key, was, changesAfter(who, space, at), known, space)
   if (key[2] !== 'pages') return data
   const params = (key.at(-1) ?? {}) as ListParams
-  const list = (l: PageList, limit?: number) => withWritten(l, { who, space, params, at, limit })
+  const list = (l: PageList, limit?: number) => withWritten(l, { who, space, params, at, limit, seen: known.newest })
   if (key[3] === 'top') return list(data as PageList, key[4] as number)
   const { pages } = data as { pages?: PageList[] }
   return pages?.[0]?.items ? { ...(data as object), pages: [list(pages[0]), ...pages.slice(1)] } : data
@@ -242,7 +259,10 @@ function write(rows: Row[]) {
 function rowOf(key: string, kind: Row['kind'], data: unknown, at: number): Row | null {
   const json = JSON.stringify(data)
   const had = frames.get(key)
-  if (had?.json === json && at - had.used < DAY) {
+  // (After a change made here it has to say that it is from after that, though it says the same.)
+  const isSame = had?.json === json && at - had.used < DAY
+  const [whose, , , space] = key.split('|', 4)
+  if (isSame && !(space && changesAfter(whose, space, had.at).length)) {
     had.at = at
     return null
   }
@@ -278,7 +298,7 @@ function flush() {
       continue
     }
     if (data === undefined || data === null || !allowed || !mayKeep(qc, part)) continue
-    const row = rowOf(key, part.kind, firstPart(data), dataUpdatedAt)
+    const row = rowOf(key, part.kind, firstPart(data), timeOf(query.state.data, dataUpdatedAt))
     if (row) rows.push(row)
   }
   write(rows)
@@ -374,115 +394,74 @@ const isRefusal = (e: unknown) => e instanceof ApiError && [403, 404, 410].inclu
 const keepers = new Map<string, { who: string; qc: QueryClient }>()
 followAnswersKept((who, tenant, space) => {
   const by = keepers.get(tenant)
-  return (
-    owner === who && by?.who === who && allowsCopies(by.qc, who) === true && mayKeep(by.qc, { kind: 'page', space })
-  )
+  return owner === who && by?.who === who && mayKeep(by.qc, { kind: 'page', space }) && allowsCopies(by.qc, who)
 })
 
 // --- deleted and moved on this device -------------------------------------------------------
 
-// The space and the question of a row.
-function askedBy(key: string): { space: string; query: unknown[] } | null {
-  const at = key.indexOf('|["')
-  if (at < 0) return null
-  return { space: key.split('|', 4)[3] ?? '', query: JSON.parse(key.slice(at + 1)) as unknown[] }
-}
+// An answer in memory that was corrected is as of the last change it has.
+const correctedAt = new WeakMap<object, number>()
+const timeOf = (data: unknown, at: number): number => Math.max(at, correctedAt.get(data as object) ?? 0)
 
 /**
- * Pages of a space were deleted or moved: every list in memory and on the device says so at once, so that none shows them
- * as they were, also after a start without a connection (lib/answerChanges). Texts are not touched, and a deleted page
- * with a text that was not sent stays to be opened.
+ * Pages of a space were deleted or moved by `change`: every answer in memory says so at once. Those kept here are left as
+ * they came, each with its time: what was changed since is noted (lib/sinceDevice), and applied when one is read. So nobody
+ * waits for the device's database, and nothing that is saved meanwhile is written over. Texts are not touched, and a
+ * deleted page with a text that was not sent stays to be opened.
  */
-async function followChange(who: string, space: string, change: Change): Promise<void> {
+async function followChange(who: string, space: string, change: Since): Promise<void> {
   if (owner !== who) return
-  const ofList = (key: QueryKey) =>
-    (key[0] === 'space' && key[1] === space) || (key[0] === 'search' && key[1] === 'all')
-  const caches = [...keepers.values()].filter((k) => k.who === who).map((k) => k.qc)
-  // An answer on its way may be from before the change.
-  const stopped = caches.map((qc) => {
-    const busy = (q: Query) =>
-      ofList(q.queryKey) && q.queryKey[2] !== 'page' && q.state.data !== undefined && q.state.fetchStatus !== 'idle'
-    const keys = qc
-      .getQueryCache()
-      .findAll({ predicate: busy })
-      .map((q) => q.queryKey)
-    for (const queryKey of keys) void qc.cancelQueries({ queryKey, exact: true })
-    return { qc, keys }
-  })
-  const table = keepsAnswers() ? theShelf()! : null
-  const mine = (key: string) => {
-    const [whose, kind, , of] = key.split('|', 4)
-    return whose === who && kind === 't' && of === space
-  }
-  const rows = table ? (await table.frames(`${who}|`).catch(() => [])).filter((r) => mine(r.key)) : []
-  if (owner !== who) return
-  const inMemory = caches.flatMap((qc) =>
-    qc
-      .getQueryCache()
-      .findAll({ predicate: (q) => ofList(q.queryKey) && q.state.data !== undefined })
-      .map((query) => ({ qc, query })),
+  const caches = [...keepers].filter(([, k]) => k.who === who).map(([tenant, { qc }]) => ({ tenant, qc }))
+  const answers = (qc: QueryClient) =>
+    qc.getQueryCache().findAll({
+      predicate: ({ queryKey: key, state }) =>
+        ((key[0] === 'space' && key[1] === space) || (key[0] === 'search' && key[1] === 'all')) &&
+        state.data !== undefined,
+    })
+  // An answer on its way may be from before the change. (One that is given up puts back what was there: first that.)
+  const stopped = caches.map(({ qc }) => ({
+    qc,
+    keys: answers(qc)
+      .filter((q) => q.queryKey[2] !== 'page' && q.state.fetchStatus !== 'idle')
+      .map((q) => q.queryKey),
+  }))
+  await Promise.all(
+    stopped.flatMap(({ qc, keys }) => keys.map((queryKey) => qc.cancelQueries({ queryKey, exact: true }))),
   )
-  const known = nothingKnown()
-  for (const { query } of inMemory) learn(known, query.state.data)
-  for (const row of rows) learn(known, parsed(row))
+  const noted = allChanges(who, space)
+  const changes = noted.some((c) => c.at === change.at) ? noted : [...noted, change]
+  const inMemory = caches.flatMap(({ tenant, qc }) => answers(qc).map((query) => ({ tenant, qc, query })))
+  const said = inMemory.flatMap(({ query: { state } }) =>
+    itemsIn(state.data).map((item) => ({ item, at: timeOf(state.data, state.dataUpdatedAt) })),
+  )
+  const known: Known = knownFrom(() => [...said, ...saidHere(who, space)], changes)
   const isUnsent = unsentPages(who)
   const staysFor = (id: string) => !isUnsent || isUnsent(draftRef(who, space, id))
-  for (const { qc, query } of inMemory) {
-    const { data } = query.state
+  for (const { tenant, qc, query } of inMemory) {
+    const { data, dataUpdatedAt } = query.state
+    const since = changes.filter((c) => c.at > timeOf(data, dataUpdatedAt))
+    let next = data
     if (query.queryKey[2] === 'seen') {
       const page = data as Page
-      const now = folderNow(change, page.id, page.folder)
-      if (now === null) {
-        if (!staysFor(page.id)) qc.removeQueries({ queryKey: query.queryKey, exact: true })
-      } else if (now !== page.folder) put(() => query.setState({ data: inFolder(page, now) }))
-      continue
-    }
-    const next = afterChange(query.queryKey, data, change, known, space)
+      const now = placeOf(since, page.id, page.folder)
+      if (now !== null) next = inFolder(page, now)
+      else if (!staysFor(page.id)) {
+        waiting.delete(keyOf(who, tenant, space, query.queryHash))
+        qc.removeQueries({ queryKey: query.queryKey, exact: true })
+        continue
+      }
+      // (It is kept as it was, to be opened.)
+      else continue
+    } else next = afterChanges(query.queryKey, data, since, known, space)
+    if (typeof next === 'object' && next !== null) correctedAt.set(next, change.at)
     if (next !== data) put(() => query.setState({ data: next }))
   }
   for (const { qc, keys } of stopped) for (const queryKey of keys) void qc.invalidateQueries({ queryKey, exact: true })
-  if (!table) return
-  const changed: Row[] = []
-  const rewrite = (row: Row, data: unknown) => {
-    const json = JSON.stringify(data)
-    const next = { ...row, json, bytes: bytesOf(json) }
-    if (next.kind === 'frame') frames.set(next.key, next)
-    changed.push(next)
-  }
-  for (const row of rows) {
-    const asked = askedBy(row.key)
-    const data = asked && parsed(row)
-    if (!data) continue
-    const next = afterChange(asked.query, data, change, known, space)
-    if (next !== data) rewrite(row, next)
-  }
-  await eachKeptPage(table, who, space, change, (row, page) => {
-    const now = folderNow(change, page.id, page.folder)
-    if (now === null) {
-      if (!staysFor(page.id)) return table.drop(row.key)
-    } else if (now !== page.folder) rewrite(row, inFolder(page, now))
-  })
-  await table.put(changed, () => owner === who).catch(() => undefined)
-}
-
-// The kept pages that a change may be about: the named ones, or all of the space where a folder changed.
-async function eachKeptPage(
-  table: Shelf,
-  who: string,
-  space: string,
-  change: Change,
-  each: (row: Row, page: Page) => unknown,
-) {
-  const ids = 'gone' in change ? change.gone : 'moved' in change ? change.moved : null
-  const all = await table.pages().catch(() => [])
-  for (const { key } of all) {
-    const [whose, , , of] = key.split('|', 4)
-    if (whose !== who || of !== space) continue
-    if (ids && !ids.some((id) => key.endsWith(`,"seen",${JSON.stringify(id)}]`))) continue
-    const row = await table.get(key).catch(() => null)
-    const page = row && parsed<Page>(row)
-    if (row && page) await each(row, page)
-  }
+  // The kept pages that were deleted by name go. (Any other that is gone is not shown, and goes when it is old.)
+  if ('gone' in change && keepsAnswers())
+    for (const id of change.gone)
+      if (!staysFor(id))
+        for (const { tenant } of caches) drop(keyOf(who, tenant, space, hashKey(['space', space, 'seen', id])))
 }
 followPagesChanged(followChange)
 
@@ -495,7 +474,11 @@ export function followAnswers(qc: QueryClient, who: string | null, tenant: strin
     const before = frames.get(keyOf(who, tenant, '', hashKey(['spaces'])))
     const had = (before && parsed<{ spaces: SpaceInfo[] }>(before)?.spaces) || []
     const left = new Set(now.filter(isReadable).map((s) => s.id))
-    for (const s of had) if (!left.has(s.id)) drop(ofSpace(who, tenant, s.id))
+    for (const s of had) {
+      if (left.has(s.id)) continue
+      drop(ofSpace(who, tenant, s.id))
+      if (!isKept(s.id)) forgetChanges(who, s.id)
+    }
   }
   const refused = (query: Query) => {
     const [what, space, part, id] = query.queryKey
@@ -533,7 +516,11 @@ export function followAnswers(qc: QueryClient, who: string | null, tenant: strin
     if (isSpaces(query.queryKey)) spacesCame((data as { spaces: SpaceInfo[] }).spaces)
     // Not open to the person any more.
     if (query.queryKey[0] === 'openedSpace' && data === null) return drop(ofSpace(who, tenant, part.space))
-    if (isFeatures(query.queryKey) && allowsCopies(qc, who) === false) return drop(ofTenant(who, tenant))
+    if (isFeatures(query.queryKey) && allowsCopies(qc, who) === false) {
+      const { spaces } = qc.getQueryData<{ spaces: SpaceInfo[] }>(['spaces']) ?? { spaces: [] }
+      for (const s of spaces) if (!isKept(s.id)) forgetChanges(who, s.id)
+      return drop(ofTenant(who, tenant))
+    }
     waiting.set(keyOf(who, tenant, part.space, query.queryHash), { qc, query, part })
     writeSoon()
   })
@@ -541,12 +528,12 @@ export function followAnswers(qc: QueryClient, who: string | null, tenant: strin
 
 // --- reading ---------------------------------------------------------------------------
 
-/** A page as it was last opened here, and when the server gave it. */
-export async function pageOnDevice(
+/** A page as it was last opened here, when the server gave it, and its folder by now; null: it was deleted here since. */
+export async function keptPage(
   tenant: string,
   space: string,
   id: string,
-): Promise<{ page: Page; at: number } | null> {
+): Promise<{ page: Page; at: number; folder: string | null } | null> {
   const who = owner
   if (!who || !keepsAnswers()) return null
   const row = await theShelf()!
@@ -555,7 +542,21 @@ export async function pageOnDevice(
   const page = row && owner === who ? parsed<Page>(row) : null
   if (!row || !page) return null
   if (Date.now() - row.used > DAY) write([{ ...row, used: Date.now() }])
-  return { page, at: row.at }
+  return { page, at: row.at, folder: placeOf(changesAfter(who, space, row.at), id, page.folder) }
+}
+/** The same to be shown: where it is by now, and not a deleted one, unless a text of it was not sent. */
+export async function pageOnDevice(
+  tenant: string,
+  space: string,
+  id: string,
+): Promise<{ page: Page; at: number } | null> {
+  const who = owner
+  const kept = await keptPage(tenant, space, id)
+  if (!kept || !who) return null
+  const { page, at, folder } = kept
+  if (folder !== null) return { page: inFolder(page, folder), at }
+  const isUnsent = unsentPages(who)
+  return !isUnsent || isUnsent(draftRef(who, space, id)) ? { page, at } : null
 }
 
 /** Before the first screen of an app is drawn: it begins as the person who was signed in last, with what they saw. */

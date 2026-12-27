@@ -1,7 +1,9 @@
-// What was deleted or moved on the server from this device, which the engine has not fetched yet
-// (docs/design/milestones/server-spaces-offline.md §4.3): without a connection the lists are the device's, and would have a
-// deleted page still and a moved one in its old place. It is noted here with the server's answer, and applied to what the
-// device says until it was with the server long enough after it.
+// What this person deleted or moved from this device, in its order, for each space (docs/design/apps.md §9.5,
+// docs/design/milestones/server-spaces-offline.md §4.3). An answer from before such a change does not know of it. It is
+// noted once, when the server or the device has taken it, and applied whenever an older answer is read; no answer is
+// written anew for it:
+//   - what the engine says of a kept space, until it was with the server long enough after the change (`sinceOf`);
+//   - the answers kept for a start without a connection, each by the time it came (`changesAfter`, lib/lastAnswers).
 
 import type { Page } from '@/api/types'
 import { draftRef } from '@/editor/draftStore'
@@ -12,7 +14,12 @@ export const COMMITTED = 30_000
 
 export type Change =
   { gone: string[] } | { goneUnder: string } | { moved: string[]; to: string } | { from: string; to: string }
-export type Since = Change & { at: number }
+// `here`: the device took it, and what it says since has it. `cut`: no change, but that those up to then are forgotten.
+export type Since = Change & { at: number; here?: true; cut?: true }
+
+// More is not remembered, in changes and in pages they name. An answer from before what was forgotten stays as it came.
+const MOST = 500
+const MOST_NAMED = 5000
 
 const keyOf = (who: string, space: string) => `pb.since.${draftRef(who, space, '')}`
 
@@ -33,21 +40,41 @@ function write(who: string, space: string, list: Since[]) {
   }
 }
 
-/** `synced`: when the device was last with the server, or 0. */
-export function noteSince(who: string, space: string, change: Change, synced: number): void {
-  write(who, space, [...sinceOf(who, space, synced), { ...change, at: Date.now() }])
+/** A change as it is taken now. An answer that came in this same millisecond is from before it. */
+export const takenNow = (change: Change, here: boolean): Since => ({
+  ...change,
+  at: Date.now() + 1,
+  ...(here ? { here } : {}),
+})
+const named = (c: Change) => ('gone' in c ? c.gone : 'moved' in c ? c.moved : [])
+export function noteSince(who: string, space: string, change: Since): void {
+  const list = [...read(who, space), change]
+  let count = list.reduce((n, c) => n + named(c).length, 0)
+  let from = 0
+  while (from < list.length - 1 && (list.length - from > MOST || count > MOST_NAMED))
+    count -= named(list[from++]).length
+  write(who, space, from ? [{ gone: [], at: list[from - 1].at, cut: true }, ...list.slice(from)] : list)
 }
-/** What the device does not have for sure, in its order. */
-export const sinceOf = (who: string, space: string, synced: number): Since[] =>
-  read(who, space).filter((c) => c.at + COMMITTED >= synced)
-/** The device has these pages by its own doing now, or the server has them again. */
-export function forgetSince(who: string, space: string, ids: string[]): void {
-  const was = read(who, space)
-  const without = (list: string[]) => list.filter((id) => !ids.includes(id))
-  const now = was
-    .map((c) => ('gone' in c ? { ...c, gone: without(c.gone) } : 'moved' in c ? { ...c, moved: without(c.moved) } : c))
-    .filter((c) => !('gone' in c && !c.gone.length) && !('moved' in c && !c.moved.length))
-  if (JSON.stringify(now) !== JSON.stringify(was)) write(who, space, now)
+/** The person may not read the space any more. */
+export const forgetChanges = (who: string, space: string): void => write(who, space, [])
+
+/**
+ * What the device does not have for sure, in its order. `synced`: when it was last with the server, or 0. Those it took
+ * itself are among them: they say which earlier ones are over.
+ */
+export function sinceOf(who: string, space: string, synced: number): Since[] {
+  const list = read(who, space).filter((c) => !c.cut && c.at + COMMITTED >= synced)
+  return list.some((c) => !c.here) ? list : []
+}
+/** Every change, whoever took it. */
+export const allChanges = (who: string, space: string): Since[] =>
+  read(who, space)
+    .filter((c) => !c.cut)
+    .map((c) => ({ ...c, here: undefined }))
+/** What an answer of the time `at` does not know of. */
+export function changesAfter(who: string, space: string, at: number): Since[] {
+  const isForgotten = read(who, space).some((c) => c.cut && c.at > at)
+  return isForgotten ? [] : allChanges(who, space).filter((c) => c.at > at)
 }
 
 /** Whether a folder is `of` or in it. */
@@ -55,18 +82,20 @@ export const isUnder = (folder: string, of: string): boolean =>
   of === '' || folder === of || folder.startsWith(`${of}/`)
 export const into = (folder: string, from: string, to: string): string => to + folder.slice(from.length)
 
-/** The folder of a page now that was in `folder`; null when it was deleted. `made`: when it was made, if on this device. */
+/**
+ * The folder of a page now that was in `folder`; null when it was deleted. `made`: when it was made, if on this device.
+ * The last change that names the page says where it was then, whatever came before: it may have been restored.
+ */
 export function placeOf(since: Since[], id: string, folder: string, made = 0): string | null {
-  let at = folder
-  for (const c of since) {
-    if ('gone' in c) {
-      if (c.gone.includes(id)) return null
-    } else if ('moved' in c) {
-      if (c.moved.includes(id)) at = c.to
-    } else if (made > c.at) continue
-    else if ('goneUnder' in c) {
+  const last = since.findLastIndex((c) => named(c).includes(id))
+  const by = last < 0 || since[last].here ? null : since[last]
+  if (by && 'gone' in by) return null
+  let at = by && 'moved' in by ? by.to : folder
+  for (const c of since.slice(last + 1)) {
+    if (c.here || made >= c.at) continue
+    if ('goneUnder' in c) {
       if (isUnder(at, c.goneUnder)) return null
-    } else if (isUnder(at, c.from)) at = into(at, c.from, c.to)
+    } else if ('from' in c && isUnder(at, c.from)) at = into(at, c.from, c.to)
   }
   return at
 }

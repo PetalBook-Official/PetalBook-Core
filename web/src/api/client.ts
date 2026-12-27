@@ -12,8 +12,8 @@ import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
 import { lastingStorage } from '@/lib/lastingStorage'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { filesFirst, filesGone, noteFileOfPage } from '@/lib/filesShown'
-import { forgetSince, inFolder, noteSince, placeOf, sinceOf } from '@/lib/sinceDevice'
-import { dropDeleted, moveMade, noteFiled, withOwnTexts } from '@/lib/ownTexts'
+import { inFolder, noteSince, placeOf, sinceOf, takenNow, type Change } from '@/lib/sinceDevice'
+import { dropDeleted, noteFiled, withOwnTexts } from '@/lib/ownTexts'
 import { noteRestoring } from '@/lib/restoring'
 import {
   askedOfDevice,
@@ -32,6 +32,7 @@ import {
   sideOf,
   spacesHere,
   whenSidesKnown,
+  mayHaveAnswersOf,
   pagesChanged,
 } from '@/lib/deviceSides'
 import {
@@ -1542,25 +1543,19 @@ export function spaceApi(space: string, tenant?: string) {
     }
   }
   // Pages are deleted or moved by `write`, on the server or on the device. What is kept here of them follows.
-  async function follow<T>(path: string, change: Parameters<typeof noteSince>[2], write: () => Promise<T>): Promise<T> {
+  async function follow<T>(path: string, change: Change, write: () => Promise<T>): Promise<T> {
     const made = tenant ?? tenantOfRequest() ?? ''
     const onDevice = askedOfDevice(path, who) !== null
     const answer = await write()
     const by = theirs()
     if (by === null) return answer
-    const kept = isKept(space)
-    if (kept) {
-      const ids = 'gone' in change ? change.gone : 'moved' in change ? change.moved : []
-      if (ids.length) forgetSince(by, space, ids)
-      if (!onDevice) noteSince(by, space, change, syncedAt(space))
+    const taken = takenNow(change, onDevice)
+    if (isKept(space) || mayHaveAnswersOf(by, made, space)) {
+      // (It looks for the pages where they were. What it needs of the device's database nobody waits for.)
+      void dropDeleted(by, space, change, made).catch(() => undefined)
+      noteSince(by, space, taken)
     }
-    if (kept || keepsAnswersOf(by, made, space)) {
-      if ('gone' in change) await dropDeleted(by, space, { ids: change.gone })
-      else if ('goneUnder' in change) await dropDeleted(by, space, { under: change.goneUnder, tenant: made })
-      moveMade(by, space, change)
-    }
-    // (After what is above, which looks for a page where it was.)
-    await pagesChanged(by, space, change)
+    await pagesChanged(by, space, taken)
     return answer
   }
   return {
