@@ -92,6 +92,8 @@ async function end(kill = false) {
   // What was written by now is all that is kept.
   const rows = [...changes.rows]
   await act(async () => root!.unmount())
+  // (What it would have asked for again later: its timers outlive it here.)
+  ;(await import('@/App')).queryClient.clear()
   ;(await import('@/lib/lastAnswers')).useShelf(null)
   ;(await import('@/lib/lastingStorage')).setChangeTable(null)
   const { connection } = await import('@/api/exchange')
