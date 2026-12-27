@@ -22,8 +22,19 @@ import { contentDigest } from '@/editor/reconcile'
 import { fieldsOf, othersOf } from '@/editor/saveController'
 import { wordsIn } from '@/editor/unsentOf'
 import type { DocJSON } from '@/markdown'
-import { noteServerDraft } from './deviceSides'
-import { COMMITTED, inFolder, into, isUnder, placeOf, sinceOf } from './sinceDevice'
+import { noteServerDraft, syncedAt } from './deviceSides'
+import type { Said } from './answerChanges'
+import {
+  allChanges,
+  changesAfter,
+  COMMITTED,
+  inFolder,
+  into,
+  isUnder,
+  placeOf,
+  sinceOf,
+  type Change,
+} from './sinceDevice'
 
 // At most so many pages are looked for that the list does not have.
 const MOST = 20
@@ -112,7 +123,7 @@ const labelOf = (page: Page): Partial<PageSummary> => {
   return { ...(title ? { title } : {}), label: title || words, untitled: !title, source: f.source, tags: f.tags }
 }
 
-const isPlain = (p: ListParams) =>
+export const isPlain = (p: ListParams) =>
   !p.q &&
   !p.tag?.length &&
   !p.filter?.length &&
@@ -124,7 +135,7 @@ const isPlain = (p: ListParams) =>
   !p.updatedTo &&
   !p.createdFrom &&
   !p.createdTo
-const isIn = (p: ListParams, folder: string) => {
+export const isIn = (p: ListParams, folder: string) => {
   const of = p.folder ?? ''
   return folder === of || (!!p.recursive && (of === '' || folder.startsWith(`${of}/`)))
 }
@@ -132,7 +143,7 @@ const isIn = (p: ListParams, folder: string) => {
 export async function withOwnTexts(list: PageList, of: Of): Promise<PageList> {
   const { space, params, tenant } = of
   const texts = textsOf(of)
-  const [{ copiedPage, copiedPages, copyOf }, { pageOnDevice }] = await Promise.all([
+  const [{ copiedPage, copiedPages, copyOf }, { keptPage }] = await Promise.all([
     import('./deviceCopies'),
     import('./lastAnswers'),
   ])
@@ -162,7 +173,7 @@ export async function withOwnTexts(list: PageList, of: Of): Promise<PageList> {
   if (isPlain(params)) {
     const there = new Set([...items, ...(list.pinned ?? [])].map((x) => x.id))
     const come: PageSummary[] = []
-    for (const c of params.folder ? since : []) {
+    for (const c of params.folder ? since.filter((x) => !x.here) : []) {
       if ('moved' in c && isIn(params, c.to))
         for (const id of c.moved.slice(0, MOST)) {
           const page = there.has(id) ? null : await copiedPage(space, id)
@@ -194,10 +205,14 @@ export async function withOwnTexts(list: PageList, of: Of): Promise<PageList> {
         continue
       }
       if (isGone(d, synced)) continue
-      const seen = (await pageOnDevice(tenant ?? '', space, id))?.page
-      const folder = placeOf(since, id, seen?.folder ?? d.made?.folder ?? '', d.made?.at)
+      const seen = await keptPage(tenant ?? '', space, id)
+      const folder = seen
+        ? seen.folder
+        : d.made
+          ? placeOf(changesAfter(of.who, space, d.made.at), id, d.made.folder)
+          : placeOf(since, id, '')
       if (folder !== null && isIn(params, folder))
-        items.push(named(inFolder(summaryOf(seen ?? unknown(id)), folder), d))
+        items.push(named(inFolder(summaryOf(seen?.page ?? unknown(id)), folder), d))
     }
   }
   if (byTime) items.sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated))
@@ -212,9 +227,19 @@ const unknown = (id: string): Page => ({ id, path: '', folder: '', rev: '', upda
 // Whether a text says more than an answer that came at `at`: the server has not had it, or had it later.
 const isNewer = (d: StoredDraft, at: number) => d.confirmed === undefined || d.savedAt > at
 
-/** The first part of a list as the server gave it at `at`, with what the person wrote on this device since. */
-export function withWritten(list: PageList, of: Omit<Of, 'tenant'> & { at: number; limit?: number }): PageList {
-  const { params, at, limit } = of
+/**
+ * The first part of a list as the server gave it at `at`, with what the person wrote on this device since. `seen`: what the
+ * newest list here that has a page says of it.
+ */
+export function withWritten(
+  list: PageList,
+  of: Omit<Of, 'tenant'> & {
+    at: number
+    limit?: number
+    seen: (id: string) => Said | undefined
+  },
+): PageList {
+  const { params, at, limit, who, space } = of
   const texts = textsOf(of)
   for (const [id, d] of texts) if (!isNewer(d, at)) texts.delete(id)
   if (texts.size === 0) return list
@@ -227,10 +252,25 @@ export function withWritten(list: PageList, of: Omit<Of, 'tenant'> & { at: numbe
   const pinned = list.pinned && rename(list.pinned)
   if (!params.sort || params.sort === '-updated') {
     if (isPlain(params)) {
+      const changes = allChanges(who, space)
       const there = new Set([...items, ...(pinned ?? [])].map((x) => x.id))
       // One made here that no list has yet, or that is further down. (Where another is, only a list of all does not ask.)
       for (const [id, d] of texts) {
-        const folder = d.made?.folder ?? (params.recursive && !params.folder ? '' : null)
+        const { made } = d
+        const known = of.seen(id)
+        const first = made ?? (params.recursive && !params.folder ? { folder: '', at: 0 } : null)
+        const from = first && known && known.at >= (made?.at ?? 0) ? { folder: known.item.folder, at: known.at } : first
+        const placeAt = (until: number) =>
+          from &&
+          placeOf(
+            changes.filter((c) => c.at > from.at && c.at <= until),
+            id,
+            from.folder,
+          )
+        let folder = placeAt(Infinity)
+        // Of a deleted page a text the server does not have is shown all the same. One it took after that says that the
+        // page is back.
+        if (from && folder === null && (d.confirmed === undefined || placeAt(d.savedAt) === null)) folder = from.folder
         if (!there.has(id) && d.savedAt > at && folder !== null && isIn(params, folder))
           items.push(named(inFolder(summaryOf(unknown(id)), folder), d))
       }
@@ -331,23 +371,38 @@ export function dropOlder(who: string, space: string, id: string, page: Page | n
   return true
 }
 
-/** Pages were deleted: `ids`, or all in the folder `under`. What is kept here of what the server had of them goes. */
-export async function dropDeleted(
-  who: string,
-  space: string,
-  gone: { ids: string[] } | { under: string; tenant: string },
-) {
-  for (const [id, d] of textsOf({ space, who })) {
-    if (d.confirmed === undefined) continue
-    if ('ids' in gone) {
-      if (!gone.ids.includes(id)) continue
-    } else {
-      const [{ pageOnDevice }, { copiedPage }] = await Promise.all([import('./lastAnswers'), import('./deviceCopies')])
-      const page = (await pageOnDevice(gone.tenant, space, id))?.page ?? (await copiedPage(space, id))
-      const folder = page?.folder ?? d.made?.folder
-      if (folder === undefined || !isUnder(folder, gone.under)) continue
-    }
+/**
+ * Pages are deleted by `change`, which is not noted yet: what is kept here of what the server had of them goes. The named
+ * ones go at once; for a folder the device is asked where the pages are.
+ */
+export async function dropDeleted(who: string, space: string, change: Change, tenant: string): Promise<void> {
+  if (!('gone' in change || 'goneUnder' in change)) return
+  const texts = [...textsOf({ space, who })].filter(([, d]) => d.confirmed !== undefined)
+  const drop = (id: string, d: StoredDraft) => {
     clearDraftIf(d.id, d.token)
     noteServerDraft(space, id, false)
+  }
+  if ('gone' in change) {
+    for (const [id, d] of texts) if (change.gone.includes(id)) drop(id, d)
+    return
+  }
+  if (texts.length === 0) return
+  const [before, since] = [allChanges(who, space), sinceOf(who, space, syncedAt(space))]
+  const [{ keptPage }, { copiedPage }] = await Promise.all([import('./lastAnswers'), import('./deviceCopies')])
+  for (const [id, d] of texts) {
+    const seen = await keptPage(tenant, space, id)
+    const copied = seen ? null : await copiedPage(space, id)
+    const folder = seen
+      ? placeOf(
+          before.filter((c) => c.at > seen.at),
+          id,
+          seen.page.folder,
+        )
+      : copied
+        ? placeOf(since, id, copied.folder)
+        : d.made
+          ? placeOf(before, id, d.made.folder, d.made.at)
+          : null
+    if (folder !== null && isUnder(folder, change.goneUnder)) drop(id, d)
   }
 }
