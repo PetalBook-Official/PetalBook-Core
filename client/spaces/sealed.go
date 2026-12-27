@@ -27,8 +27,8 @@ import (
 //	the folder with the other name goes, last, as it says that there is more to do
 //
 // Each step may be cut off, and Recover finishes what it finds begun. A space that is
-// being made has a file beside its folder until it is in the registry, so that a half
-// one, which nobody was told of, does not become a space.
+// being made has a file beside its folder until it is complete, right before it is in the
+// registry, so that a half one, which nobody was told of, does not become a space.
 
 const (
 	// removedPrefix begins the name of the folder of a space that is being deleted; the
@@ -63,7 +63,8 @@ func (s *Service) beginMaking(id, root string) error {
 }
 
 // dropHalf deletes what is there of a space whose making was cut short, unless it is
-// one: it is in the registry, or, when that was lost, has a page.
+// one: it is in the registry, or, when that was lost, has a page or something kept.
+// Older versions alone do not count: the store may have some from the making.
 func (s *Service) dropHalf(id string) error {
 	root := s.opt.Layout.Root(Entry{ID: id})
 	_, whole := s.reg.Get(id)
@@ -74,11 +75,26 @@ func (s *Service) dropHalf(id string) error {
 		}
 	}
 	if !whole {
+		list, err := os.ReadDir(s.opt.Layout.KeptDir(id))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		whole = slices.ContainsFunc(list, func(d fs.DirEntry) bool { return !strings.HasPrefix(d.Name(), "versions.db") })
+	}
+	if !whole {
 		if err := errors.Join(RemoveAll(s.opt.Layout.StateDir(id)), RemoveAll(s.opt.Layout.KeptDir(id)), RemoveAll(root)); err != nil {
 			return err
 		}
 	}
-	return os.Remove(s.makingFile(id))
+	return s.endMaking(id)
+}
+
+// endMaking takes the mark of a space that is whole, or gone, away.
+func (s *Service) endMaking(id string) error {
+	if err := os.Remove(s.makingFile(id)); err != nil {
+		return err
+	}
+	return osfile.SyncDir(s.opt.Layout.SpacesDir())
 }
 
 func exists(name string) bool {
@@ -144,8 +160,8 @@ func (s *Service) finishRemoval(ctx context.Context, id string) (promoted string
 }
 
 // Recover puts the registry in line with the folders, before any space is served:
-// removals that were cut short are finished, spaces that were half made are deleted, and a folder that is not in the registry
-// is registered, with the name and the inbox its files say. left is how many could not
+// removals that were cut short are finished, spaces that were half made are deleted,
+// and a folder that is not in the registry is registered, with the name and the inbox its files say. left is how many could not
 // be registered: their files stay as they are, and the next start tries again. err is
 // that the disk has no room, or that the folders cannot be listed.
 func (s *Service) Recover(ctx context.Context) (left int, err error) {
@@ -160,7 +176,7 @@ func (s *Service) Recover(ctx context.Context) (left int, err error) {
 	var lost []string
 	half := map[string]bool{}
 	for _, d := range list {
-		if id, ok := strings.CutPrefix(d.Name(), makingPrefix); ok {
+		if id, ok := strings.CutPrefix(d.Name(), makingPrefix); ok && page.ValidID(id) {
 			if err := s.dropHalf(id); err != nil {
 				s.log.Warn("a space that was half made could not be deleted; the next start tries again", "space", id, "error", err)
 				half[id] = true
@@ -168,7 +184,7 @@ func (s *Service) Recover(ctx context.Context) (left int, err error) {
 		}
 	}
 	for _, d := range list {
-		if id, ok := strings.CutPrefix(d.Name(), removedPrefix); ok {
+		if id, ok := strings.CutPrefix(d.Name(), removedPrefix); ok && page.ValidID(id) {
 			if err := s.mgr.Retire(ctx, id); err != nil {
 				return 0, err
 			}
@@ -242,7 +258,7 @@ func hasPages(root string) (bool, error) {
 
 var errPage = errors.New("there is a page")
 
-// step, a test's, is told where a removal is.
+// step, a test's, is told where a making or a removal is.
 func (s *Service) step(name string) {
 	if s.opt.Step != nil {
 		s.opt.Step(name)

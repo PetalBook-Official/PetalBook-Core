@@ -65,8 +65,8 @@ type Local struct {
 	spare  spare
 	// stores has the store of every space that was opened, by its id.
 	stores sync.Map
-	// paused: between Pause and Resume.
-	paused atomic.Bool
+	// paused is how many have paused and not resumed.
+	paused atomic.Int32
 
 	over chan struct{} // closed when Close is done
 	err  error         // of Close
@@ -75,7 +75,7 @@ type Local struct {
 // keepFree is how much is left free on the device when a file is added.
 const keepFree = 64 << 20
 
-// localStep, a test's, is told where the removal of a space is.
+// localStep, a test's, is told where the making or the removal of a space is.
 var localStep func(dir, step string)
 
 // localStore is what keeps a space of the device's own (a variable for a test).
@@ -276,7 +276,7 @@ func (l *Local) routes() http.Handler {
 			defer l.spare.take()
 		}
 		mux.ServeHTTP(w, r)
-		if l.paused.Load() {
+		if l.paused.Load() > 0 {
 			// The last words of a page that is left come after the app has said so.
 			if err := l.fold(context.WithoutCancel(r.Context())); err != nil {
 				l.opt.Logger.Warn("what was written while the app was left is not all in the files", "error", err)
@@ -313,19 +313,27 @@ func (l *Local) fileRoom(size int64) error {
 
 // Pause writes every waiting draft to its page and folds the databases' logs into
 // their files, so that a backup, an export or a copy to an account finds the latest
-// text. Until Resume, what is still written is brought there at once too. A draft that
-// cannot be written stays, and is in the error.
+// text. Until as many calls of Resume, what is still written is brought there at once
+// too. A draft that cannot be written stays, and is in the error; the call counts all
+// the same, unless it is ErrClosed.
 func (l *Local) Pause(ctx context.Context) error {
 	if !l.enter() {
 		return ErrClosed
 	}
 	defer l.busy.Done()
-	l.paused.Store(true)
+	l.paused.Add(1)
 	return l.fold(ctx)
 }
 
-// Resume ends a Pause.
-func (l *Local) Resume() { l.paused.Store(false) }
+// Resume ends one Pause. One too many does nothing.
+func (l *Local) Resume() {
+	for {
+		n := l.paused.Load()
+		if n == 0 || l.paused.CompareAndSwap(n, n-1) {
+			return
+		}
+	}
+}
 
 // folder is a store with a database that cannot be made again.
 type folder interface{ Fold(context.Context) error }
@@ -366,7 +374,7 @@ func (l *Local) drafted(ctx context.Context) (ids []string, err error) {
 }
 
 // Close ends all work and closes the files. Drafts that wait stay for the next
-// OpenLocal.
+// OpenLocal. When ctx ends first, the folder is ErrOpen until its last space is closed.
 func (l *Local) Close(ctx context.Context) error {
 	l.mu.Lock()
 	if l.closed {
@@ -383,8 +391,9 @@ func (l *Local) Close(ctx context.Context) error {
 	l.end()
 	l.busy.Wait()
 	l.api.Close()
-	l.err = errors.Join(l.mgr.CloseAll(ctx), l.state.Close())
-	release(l.root)
+	left := l.mgr.CloseAll(ctx)
+	l.err = errors.Join(left, l.state.Close())
+	whenClosed(l.mgr, left, func() { release(l.root) })
 	close(l.over)
 	return l.err
 }

@@ -15,6 +15,8 @@ import (
 const (
 	spareName = "spare"
 	spareSize = 4 << 20
+	// spareLeft is what stays free beside it, for what the person writes.
+	spareLeft = 2 << 20
 )
 
 type spare struct {
@@ -48,7 +50,8 @@ func (s *spare) give() {
 	}
 }
 
-// take takes the room again, once nobody needs it, or what there is of it.
+// take takes the room again, once nobody needs it, or what there is of it beyond
+// spareLeft.
 func (s *spare) take() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -58,17 +61,14 @@ func (s *spare) take() {
 	if fi, err := os.Stat(s.file); err == nil && fi.Size() == spareSize {
 		return
 	}
-	if os.MkdirAll(filepath.Dir(s.file), 0o755) != nil {
+	os.Remove(s.file)
+	free, err := s.free()
+	size := min(spareSize, free-spareLeft)
+	if err != nil || size <= 0 || os.MkdirAll(filepath.Dir(s.file), 0o755) != nil {
 		return
 	}
-	f, err := os.Create(s.file)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	// Written, and not only made long: a file system may give a hole no room. A write
-	// that fails leaves what went in, and that is kept.
-	for part, n := make([]byte, 64<<10), 0; n < spareSize && err == nil; n += len(part) {
-		_, err = f.Write(part)
+	// Written, and not only made long: a file system may give a hole no room.
+	if os.WriteFile(s.file, make([]byte, size), 0o600) != nil {
+		os.Remove(s.file)
 	}
 }

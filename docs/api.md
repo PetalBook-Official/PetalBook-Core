@@ -14701,7 +14701,8 @@ calls for a request, pause, resume and close accept as they do the account's.
   logs into their files. The app calls it when it leaves the front. It also calls
   `Pause` and then `Resume` before the account place reads the local pages (when the
   page changes from the local place to the account place, and after `OpenLocal` for
-  `/device/local/api`), so that an export has the latest text.
+  `/device/local/api`), so that an export has the latest text. The two are counted: a
+  pause ends with as many calls of `Resume`, and one too many does nothing.
 
 ### The session
 
@@ -14766,7 +14767,9 @@ that signing out forgets nothing; it is written to a new file and renamed.
   when the file is damaged (it is put aside), `{"asked": false, "spaces": {}}`.
 - `PUT` takes the whole document and replaces what is there; `200` with what is kept.
   `400 invalid` for a missing `asked` or `spaces`, an unknown `state`, or a key that is no
-  space id; `413 invalid` over 256 KiB; `507 device_full`.
+  space id; `413 invalid` over 256 KiB; `507 device_full`. The records of all accounts
+  have 1 MiB together: for more, the `done` entries of the other accounts go, of the one
+  that was noted longest ago first, and `413 invalid` when that is not enough.
 
 | Field | Meaning |
 |---|---|

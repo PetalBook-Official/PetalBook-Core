@@ -228,6 +228,7 @@ func TestAFullDisk(t *testing.T) {
 		fill(t, filepath.Join(disk, "film"))
 		if fresh {
 			o.start(t)
+			o.texts(t, at) // opened, the space leaves some room free
 			fill(t, filepath.Join(disk, "film2"))
 		}
 		o.refused(t, "POST", at+"/pages", big, 507, "device_full")
@@ -272,8 +273,13 @@ func TestAFullDisk(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// A deletion works, and makes room.
+	// A deletion works, and makes room, when there was some to keep for it.
+	os.Remove(filepath.Join(disk, "film2"))
 	o.start(t)
+	o.texts(t, at)
+	if fi, err := os.Stat(filepath.Join(o.dir, "state", spareName)); err != nil || fi.Size() == 0 || fi.Size() == spareSize {
+		t.Errorf("not a part of the room is kept: %v %v", fi, err)
+	}
 	fill(t, filepath.Join(disk, "film4"))
 	o.ok(t, "DELETE", at+"/pages/"+bye, nil)
 	os.Remove(filepath.Join(o.dir, "state", spareName))
@@ -286,6 +292,27 @@ func TestAFullDisk(t *testing.T) {
 	for _, name := range []string{"film", "film2", "film4", "film5"} {
 		os.Remove(filepath.Join(disk, name))
 	}
+	// With a little room and nothing kept for a deletion, as after a restore, the room
+	// is for what the person writes, and a deletion works as well.
+	os.Remove(filepath.Join(o.dir, "state", spareName))
+	room := filepath.Join(disk, "room")
+	if err := os.WriteFile(room, make([]byte, 3<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fill(t, filepath.Join(disk, "film"))
+	os.Remove(room)
+	o.start(t)
+	next := o.make(t, at, "Next", "next\n")
+	p := o.ok(t, "GET", at+"/pages/"+next, nil)
+	o.ok(t, "PUT", at+"/pages/"+next+"/draft", obj{"prev": "", "baseRev": p["rev"], "meta": p["meta"], "body": "a few words\n"})
+	if free, err := copies.FreeDisk(disk); err != nil || free < 1<<20 {
+		t.Errorf("%d bytes are free: %v", free, err)
+	}
+	fill(t, filepath.Join(disk, "film2"))
+	o.ok(t, "DELETE", at+"/pages/"+next, nil)
+	o.close(t)
+	os.Remove(filepath.Join(disk, "film"))
+	os.Remove(filepath.Join(disk, "film2"))
 	o.start(t)
 	if err := o.l.Pause(t.Context()); err != nil {
 		t.Error(err)

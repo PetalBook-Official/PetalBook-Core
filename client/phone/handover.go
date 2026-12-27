@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"sync"
+	"time"
 
 	"petalbook.app/core/client/localapi"
 	"petalbook.app/core/engine/page"
@@ -44,13 +46,21 @@ var handoverStates = []string{"sending", "done", "partial"}
 
 const (
 	maxHandover = 256 << 10
+	// maxHandovers is the most that the file has, of all accounts.
+	maxHandovers = 1 << 20
 	// handoverForm is the form of the file. A later one converts what is there.
 	handoverForm = 1
 )
 
 type handoverFile struct {
-	Form     int                 `json:"form"`
-	Accounts map[string]Handover `json:"accounts"`
+	Form     int                      `json:"form"`
+	Accounts map[string]*handoverKept `json:"accounts"`
+}
+
+// handoverKept is the record of an account in the file.
+type handoverKept struct {
+	Handover
+	Put time.Time `json:"put"` // when it was noted last
 }
 
 type handover struct {
@@ -84,7 +94,10 @@ func (h *handover) get(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	doc := all.Accounts[id]
+	var doc Handover
+	if kept := all.Accounts[id]; kept != nil {
+		doc = kept.Handover
+	}
 	if doc.Spaces == nil {
 		doc.Spaces = map[string]HandoverSpace{}
 	}
@@ -124,8 +137,12 @@ func (h *handover) put(w http.ResponseWriter, r *http.Request) {
 	defer h.mu.Unlock()
 	all, err := h.read()
 	if err == nil {
-		all.Accounts[id] = doc
-		err = h.write(all)
+		all.Accounts[id] = &handoverKept{doc, time.Now()}
+		err = h.write(all, id)
+	}
+	if errors.Is(err, errHandovers) {
+		localapi.WriteError(w, http.StatusRequestEntityTooLarge, "invalid", "There is no room for more records of what was copied.")
+		return
 	}
 	if err != nil {
 		h.fail(w, err)
@@ -136,7 +153,7 @@ func (h *handover) put(w http.ResponseWriter, r *http.Request) {
 
 // read reads the file. A damaged one is set aside, and is as none.
 func (h *handover) read() (all handoverFile, err error) {
-	none := handoverFile{Form: handoverForm, Accounts: map[string]Handover{}}
+	none := handoverFile{Form: handoverForm, Accounts: map[string]*handoverKept{}}
 	data, err := osfile.ReadFile(h.file)
 	if errors.Is(err, fs.ErrNotExist) {
 		return none, nil
@@ -147,7 +164,7 @@ func (h *handover) read() (all handoverFile, err error) {
 	switch {
 	case bad == nil && all.Form > handoverForm:
 		return none, fmt.Errorf("the record of what was copied has form %d, of a newer version", all.Form)
-	case bad == nil && all.Form == handoverForm && all.Accounts != nil:
+	case bad == nil && all.Form == handoverForm && all.Accounts != nil && !slices.Contains(slices.Collect(maps.Values(all.Accounts)), nil):
 		return all, nil
 	}
 	to := ""
@@ -163,8 +180,33 @@ func (h *handover) read() (all handoverFile, err error) {
 	return none, osfile.Rename(h.file, to)
 }
 
-func (h *handover) write(all handoverFile) error {
-	data, err := json.Marshal(all)
+var errHandovers = errors.New("the records of all accounts are too large together")
+
+// fit is the file with all. When that is too large, the finished entries of other
+// accounts than id go, of the one that was noted longest ago first. What is not
+// finished stays, or a copy could be sent twice: then it is errHandovers.
+func (h *handover) fit(all handoverFile, id string) ([]byte, error) {
+	others := slices.SortedFunc(maps.Keys(all.Accounts), func(a, b string) int {
+		return all.Accounts[a].Put.Compare(all.Accounts[b].Put)
+	})
+	for {
+		data, err := json.Marshal(all)
+		if err != nil || len(data) <= maxHandovers {
+			return data, err
+		}
+		if len(others) == 0 {
+			return nil, errHandovers
+		}
+		if others[0] != id {
+			maps.DeleteFunc(all.Accounts[others[0]].Spaces, func(_ string, s HandoverSpace) bool { return s.State == "done" })
+		}
+		others = others[1:]
+	}
+}
+
+// write writes the file, after a change to the record of account id.
+func (h *handover) write(all handoverFile, id string) error {
+	data, err := h.fit(all, id)
 	if err != nil {
 		return err
 	}

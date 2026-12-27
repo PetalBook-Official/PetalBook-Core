@@ -604,7 +604,21 @@ func (e *Engine) Closed() bool {
 	return e.closed
 }
 
-// Close ends all work and closes the files. The next Open goes on.
+// whenClosed calls free once every space is closed: now, or, when CloseAll left some
+// (its error is left), after the last of them.
+func whenClosed(mgr *spaces.Manager, left error, free func()) {
+	if left == nil {
+		free()
+		return
+	}
+	go func() {
+		mgr.CloseAll(context.Background())
+		free()
+	}()
+}
+
+// Close ends all work and closes the files. The next Open goes on. When ctx ends first,
+// the folder is ErrOpen until its last space is closed.
 func (e *Engine) Close(ctx context.Context) error {
 	e.mu.Lock()
 	if e.closed {
@@ -622,8 +636,9 @@ func (e *Engine) Close(ctx context.Context) error {
 	e.busy.Wait()
 	e.api.Close()
 	e.copies.Close(ctx)
-	e.err = errors.Join(e.mgr.CloseAll(ctx), e.state.Close())
-	e.letGo()
+	left := e.mgr.CloseAll(ctx)
+	e.err = errors.Join(left, e.state.Close())
+	whenClosed(e.mgr, left, e.letGo)
 	close(e.over)
 	return e.err
 }

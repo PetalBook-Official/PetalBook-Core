@@ -84,8 +84,9 @@ func release(root string) {
 // token until SignOut returns. But for copies.SendFirst it needs no network. Once
 // the deleting has begun an error only delays it, and is ErrLeft: the rest is
 // deleted by the next Open of any account, or by Forget. An end of ctx before that
-// ends the sign-out, and nothing is deleted. Until it returns the account cannot be opened
-// (ErrOpen), and a second SignOut is ErrClosed.
+// ends the sign-out, and nothing is deleted. Until it returns, and the last space
+// that was in use is closed, the account cannot be opened (ErrOpen), and a second
+// SignOut is ErrClosed.
 func (e *Engine) SignOut(ctx context.Context, how copies.Leaving, exportTo string) error {
 	e.mu.Lock()
 	if e.closed || e.leaving {

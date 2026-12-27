@@ -91,7 +91,7 @@ type ServiceOptions struct {
 	// Now is the clock (time.Now when nil).
 	Now    func() time.Time
 	Logger *slog.Logger
-	// Step, a test's, is told where a removal with Sealed is.
+	// Step, a test's, is told where a making, or a removal with Sealed, is.
 	Step func(name string)
 }
 
@@ -238,11 +238,6 @@ func (s *Service) create(ctx context.Context, name, inbox string, fill func(ctx 
 		undo()
 		return Entry{}, err
 	}
-	if s.opt.Sealed {
-		if err := os.Remove(s.makingFile(id)); err != nil {
-			s.log.Warn("the mark of a space that is being made stays until the next start", "space", id, "error", err)
-		}
-	}
 	return e, nil
 }
 
@@ -282,6 +277,13 @@ func (s *Service) makeAndRegister(ctx context.Context, e Entry, explicit, existi
 	if err := sp.Close(); err != nil {
 		return Entry{}, err
 	}
+	if s.opt.Sealed && exists(s.makingFile(e.ID)) {
+		// It is complete: a finished space never has the mark of a half one.
+		if err := s.endMaking(e.ID); err != nil {
+			return Entry{}, err
+		}
+	}
+	s.step("made")
 	return s.reg.Insert(ctx, e)
 }
 

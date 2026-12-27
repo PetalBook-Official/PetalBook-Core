@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/localapi"
@@ -443,6 +444,86 @@ func TestPauseWritesTheDrafts(t *testing.T) {
 	}
 }
 
+// The app that is left and the account place that reads the pages each pause them.
+func TestPausesAreCounted(t *testing.T) {
+	t.Parallel()
+	o := newOwn(t)
+	at := o.first(t)
+	id := o.make(t, at, "One", "old\n")
+	n := 0
+	atOnce := func() bool {
+		t.Helper()
+		n++
+		text := fmt.Sprintf("text %d\n", n)
+		p := o.ok(t, "GET", at+"/pages/"+id, nil)
+		o.ok(t, "PUT", at+"/pages/"+id+"/draft", obj{"prev": "", "baseRev": p["rev"], "meta": p["meta"], "body": text})
+		data, err := os.ReadFile(filepath.Join(o.dir, "spaces", filepath.Base(at), "One.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.HasSuffix(string(data), text)
+	}
+	o.l.Resume() // one too many counts for nothing
+	for range 2 {
+		if err := o.l.Pause(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !atOnce() {
+		t.Error("paused twice, a draft waits")
+	}
+	o.l.Resume()
+	if !atOnce() {
+		t.Error("one of two has ended its pause, and a draft waits")
+	}
+	o.l.Resume()
+	if atOnce() {
+		t.Error("nobody pauses, and a draft is written at once")
+	}
+}
+
+// A folder with a space that is still in use at the end of Close is not given free
+// before that has ended, for either engine.
+func TestAFolderIsKeptUntilItsSpacesAreClosed(t *testing.T) {
+	t.Parallel()
+	over, cancel := context.WithCancel(t.Context())
+	cancel()
+	check := func(mgr *spaces.Manager, id string, end func(context.Context) error, open func() error) {
+		t.Helper()
+		_, done, err := mgr.Acquire(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := end(over); !errors.Is(err, context.Canceled) {
+			t.Errorf("closed with a space in use: %v", err)
+		}
+		if err := open(); !errors.Is(err, ErrOpen) {
+			t.Errorf("opened beside a space in use: %v", err)
+		}
+		done()
+		for until := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+			if err := open(); err == nil {
+				return
+			} else if !errors.Is(err, ErrOpen) || time.Now().After(until) {
+				t.Fatal(err)
+			}
+		}
+	}
+	o := newOwn(t)
+	check(o.l.mgr, filepath.Base(o.first(t)), o.l.Close, o.open)
+	o.close(t)
+
+	w := newWriter(t)
+	var again *Engine
+	check(w.e.mgr, w.e.mgr.Registry().List()[0].ID, w.e.Close, func() (err error) {
+		again, err = Open(t.Context(), w.e.opt)
+		return err
+	})
+	if err := again.Close(t.Context()); err != nil {
+		t.Error(err)
+	}
+}
+
 // foldStore is a store with a database that Pause has to fold, and that receives nothing.
 type foldStore struct {
 	gitstore.Keeper
@@ -614,6 +695,90 @@ func TestTheListIsLost(t *testing.T) {
 	}
 }
 
+// A finished space whose mark is still there, and whose last page was removed, has what
+// is kept of it, and stays when the list is lost.
+func TestAMarkedSpaceWithoutPagesStays(t *testing.T) {
+	t.Parallel()
+	o := newOwn(t)
+	at := o.first(t)
+	id := filepath.Base(at)
+	o.close(t)
+	kept := filepath.Join(o.dir, "kept", id)
+	if err := errors.Join(os.MkdirAll(kept, 0o755), os.WriteFile(filepath.Join(kept, "older"), []byte("older"), 0o600),
+		os.WriteFile(filepath.Join(o.dir, "spaces", ".making-"+id), nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	for _, end := range []string{"", "-wal", "-shm"} {
+		os.Remove(filepath.Join(o.dir, "local.db"+end))
+	}
+	o.start(t)
+	if got := o.first(t); got != at {
+		t.Errorf("another space: %s", got)
+	}
+	if b, err := os.ReadFile(filepath.Join(kept, "older")); string(b) != "older" {
+		t.Errorf("what was kept: %q %v", b, err)
+	}
+}
+
+// A space that is complete has no mark before the list has it: killed there, with the
+// list lost or not, it is a space.
+func TestACompleteSpaceHasNoMark(t *testing.T) {
+	o := newOwn(t)
+	o.close(t)
+	at := ""
+	localStep = func(dir, step string) {
+		if step == "made" {
+			at = filepath.Join(t.TempDir(), "Pages")
+			if err := os.CopyFS(at, os.DirFS(dir)); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	defer func() { localStep = nil }()
+	o.start(t)
+	id := o.ok(t, "POST", "/api/spaces", obj{"name": "Two", "inbox": "In"})["id"].(string)
+	localStep = nil
+	o.close(t)
+	if at == "" {
+		t.Fatal("no step was told")
+	}
+	cut := &own{dir: at}
+	cut.start(t)
+	for _, s := range cut.list(t) {
+		if s["id"] == id && s["name"] == "Two" && s["inbox"] == "In" {
+			return
+		}
+	}
+	t.Errorf("%v", cut.list(t))
+}
+
+// A mark without the id of a space says nothing, and nothing is deleted for it.
+func TestAMarkOfNoSpace(t *testing.T) {
+	t.Parallel()
+	for _, mark := range []string{".removed-", ".making-", ".removed-x", ".making-x"} {
+		o := newOwn(t)
+		at := o.first(t)
+		o.close(t)
+		older := filepath.Join(o.dir, "kept", filepath.Base(at), "older")
+		if err := errors.Join(os.MkdirAll(filepath.Join(o.dir, "spaces", mark), 0o755), os.MkdirAll(filepath.Dir(older), 0o755), os.WriteFile(older, nil, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		if err := o.open(); err != nil {
+			t.Errorf("%q: %v", mark, err)
+			continue
+		}
+		if got := o.first(t); got != at {
+			t.Errorf("%q: another space", mark)
+		}
+		o.close(t)
+		for _, name := range []string{older, filepath.Join(o.dir, "spaces", filepath.Base(at)), filepath.Join(o.dir, "state", filepath.Base(at))} {
+			if _, err := os.Stat(name); err != nil {
+				t.Errorf("%q: %v", mark, err)
+			}
+		}
+	}
+}
+
 // A backup has the folder without state/: the spaces, their names and pages are there.
 func TestTheLocalPagesFromABackup(t *testing.T) {
 	t.Parallel()
@@ -776,4 +941,54 @@ func TestTheRecordOfACopy(t *testing.T) {
 	// The account's engine has none of it.
 	w := newWriter(t)
 	w.refused(t, "GET", at, nil, 404, "not_found")
+}
+
+// The records of all accounts have a limit together: what is finished goes first, of
+// the account that was noted longest ago, and what is not finished never.
+func TestTheRecordsOfCopiesHaveALimit(t *testing.T) {
+	t.Parallel()
+	o := newOwn(t)
+	const done, sending = "6J9W429GQW", "6J9W429GQX"
+	entry := func(state string, n int) obj {
+		return obj{"state": state, "folder": strings.Repeat("x", n), "pages": 1, "at": "2026-12-27T08:30:00Z", "used": []string{}}
+	}
+	put := func(spaces obj) obj { return obj{"asked": true, "spaces": spaces} }
+	has := func(account string) string {
+		t.Helper()
+		got := o.ok(t, "GET", "/api/handover/"+account, nil)
+		return fmt.Sprint(got["asked"], slices.Sorted(maps.Keys(got["spaces"].(obj))))
+	}
+	size := func() int64 {
+		t.Helper()
+		fi, err := os.Stat(filepath.Join(o.dir, "handover.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fi.Size()
+	}
+	const both, open = "true [" + done + " " + sending + "]", "true [" + sending + "]"
+	accounts := []string{"d", "c", "b", "a", "e", "f"} // not in the order of their names
+	for _, id := range accounts {
+		o.ok(t, "PUT", "/api/handover/"+id, put(obj{done: entry("done", 100_000), sending: entry("sending", 100_000)}))
+	}
+	if n := size(); n > maxHandovers {
+		t.Errorf("the file has %d bytes", n)
+	}
+	for i, id := range accounts {
+		want := both
+		if i < 2 {
+			want = open
+		}
+		if got := has(id); got != want {
+			t.Errorf("%s: %s, not %s", id, got, want)
+		}
+	}
+	// With nothing finished left to go, a record is refused, and all stays.
+	full := obj{sending: entry("sending", 240_000)}
+	o.ok(t, "PUT", "/api/handover/g", put(full))
+	was := size()
+	o.refused(t, "PUT", "/api/handover/i", put(full), 413, "invalid")
+	if size() != was || has("i") != "false []" || has("g") != open || has("a") != open || has("e") != both {
+		t.Error("a refused record changed something")
+	}
 }
