@@ -15,7 +15,7 @@ import { lang, t } from '@/i18n'
 import { languageName } from '@/i18n/languages'
 import { ProblemDot } from './ProblemDot'
 import { SectionIcon } from './SettingsParts'
-import { groupsOf, settingsPath, type SectionDef, type SectionId } from './sections'
+import { groupsOf, groupTitle, settingsPath, type SectionDef, type SectionId } from './sections'
 import type { SettingsState } from './useSettings'
 
 // What goes under the bar fades into its ground, as under the bar of a page.
@@ -133,10 +133,7 @@ export function SettingsList({
               </div>
             )}
             {groupsOf(rest).map(({ group, sections }) => (
-              <Group
-                key={group}
-                title={t.settingsUi.groups[group] + (group === 'space' && spaceName ? ` · ${spaceName}` : '')}
-              >
+              <Group key={group} title={groupTitle(group) + (group === 'space' && spaceName ? ` · ${spaceName}` : '')}>
                 {sections.map((s) => (
                   <li key={s.id} aria-hidden={pending.includes(s.id) || undefined}>
                     {pending.includes(s.id) ? (

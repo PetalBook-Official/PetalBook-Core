@@ -33,6 +33,7 @@ import { SettingsBar, SettingsList } from './SettingsList'
 import { PageName, SectionIcon, SettingsNote } from './SettingsParts'
 import {
   groupsOf,
+  groupTitle,
   hasSpaceParts,
   isSectionId,
   MY_EXPORTS_HASH,
@@ -135,7 +136,7 @@ export default function SettingsRoute() {
   const current = spaces.find((s) => s.id === space)
   const visibility: Visibility = {
     mode: session?.mode,
-    localMulti: isLocalMulti(session),
+    localSync: isLocalMulti(session) && session?.local?.sync === true,
     signedIn: !!session?.user,
     administersGroup: account?.groups.some((g) => g.admin) === true,
     hasSpace: !!current,
@@ -404,9 +405,9 @@ export default function SettingsRoute() {
                 className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               >
                 {groupsOf(listed).map(({ group, sections }) => (
-                  <div key={group} role="group" aria-label={t.settingsUi.groups[group]}>
+                  <div key={group} role="group" aria-label={groupTitle(group)}>
                     <div className="px-2 pb-1 text-xs font-medium text-muted-foreground">
-                      {t.settingsUi.groups[group]}
+                      {groupTitle(group)}
                       {group === 'space' && current && <span className="ml-1 font-normal">· {current.name}</span>}
                     </div>
                     <Rows className="flex flex-col gap-0.5">

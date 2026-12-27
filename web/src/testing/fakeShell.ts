@@ -26,6 +26,8 @@ export function installFakeShell(
     // What a call answers with, by its name (none: nothing). A function is asked at each call, with the payload.
     answers?: Record<string, unknown>
     platform?: 'desktop' | 'ios' | 'android'
+    // Where the pages are: a desktop window of this computer's, unless told otherwise; a phone's app is at an account.
+    place?: 'local' | 'account'
     // What the page keeps clear once it has asked for the whole window (`statusbar.share`), as a phone's app sends it.
     // Before that the page is inside the safe area, and only what is at its bottom is told.
     insets?: { top: number; right: number; bottom: number; left: number; [more: string]: unknown }
@@ -68,7 +70,7 @@ export function installFakeShell(
     bridge: options.bridge ?? 1,
     platform: options.platform ?? 'desktop',
     os: options.platform && options.platform !== 'desktop' ? options.platform : 'linux',
-    place: 'local',
+    place: options.place ?? (options.platform && options.platform !== 'desktop' ? 'account' : 'local'),
     calls: options.calls ?? ['titlebar.set', 'menu.popup', 'theme.set'],
     events: options.events ?? [],
     call: (name: string, payload?: unknown) => {

@@ -956,6 +956,9 @@ export const zhCN = {
     emptyTitle: '创建你的第一个空间',
     emptyBody: '空间是这台电脑上的一个笔记文件夹。可新建一个，也可使用已有的文件夹。',
     emptyAction: '创建空间',
+    newNameHelp: '1 到 80 个字符。',
+    emptyBodyNew: '空间是这台电脑上的一个笔记文件夹。请新建一个。',
+    removeDeletes: (name: string) => `「${name}」的全部页面将从这台电脑上删除。`,
     // 置顶和最近的空间：切换器和「全部空间」页。
     allSpaces: '全部空间',
     allSpacesSummary: (n: number) => `${n} 个空间`,
@@ -1959,6 +1962,16 @@ export const zhCN = {
     another: '继续导入',
   },
   notFound: '页面不存在',
+  // 手机应用的两个位置：此设备与账号（docs/design/apps.md §6.8）。
+  places: {
+    thisDevice: '此设备',
+    onlyHere: '仅保存在此设备上',
+    signIn: '登录…',
+    yourAccount: '你的账号',
+    pagesOnDevice: '此设备上的页面',
+    openFailed: '无法打开。请重试。',
+    deletedWithApp: '删除应用会同时删除这些页面。',
+  },
   // What is said in place of the words above when the app runs on the person's own computer, where there is no
   // server to speak of (lib/place.ts).
   local: {
