@@ -7,6 +7,7 @@
 // while it is at work, the folder has any number of the pages. A folder that was ever sent to is not sent to again.
 
 import { ApiError } from '@/api/client'
+import { pageLabel } from '@/api/pageLabel'
 import type {
   ExportPlan,
   Handover,
@@ -14,6 +15,8 @@ import type {
   ImportReport,
   Page,
   PageList,
+  PageMeta,
+  PageSummary,
   Todo,
   TodoCreate,
   TodoList,
@@ -174,6 +177,8 @@ export function toNote({ asked, spaces, todos }: Handover): Handover {
   return { asked, spaces, ...(todos ? { todos } : {}) }
 }
 
+const titleIn = ({ title }: PageMeta) =>
+  typeof title === 'string' || typeof title === 'number' ? String(title).trim() : ''
 const lostOf = (e: unknown) => (e instanceof ApiError ? e.lost : undefined)
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : undefined)
 /** After these the next request would end the same way. */
@@ -416,7 +421,7 @@ export async function copyToAccount(
         made[t.id] = id
         await quietly(noteTodos({ pages: made }))
       }
-      const listed = new Map<string, Promise<{ id: string; title: string }[]>>()
+      const listed = new Map<string, Promise<PageSummary[]>>()
       const pagesOf = (folder: string) => {
         let list = listed.get(folder)
         if (!list) {
@@ -428,20 +433,25 @@ export async function copyToAccount(
         }
         return list
       }
-      // The copy of the page: the one with its title in its folder. Where two have the title, an import may have
-      // numbered them the other way round, and none is certain.
+      // The copy of the page: the one with its title in its folder, or, without a title, with its first line. Where two
+      // have the same, an import may have numbered them the other way round, and none is certain.
       const copyOf = async (t: Todo): Promise<string | null> => {
         const entry = t.space ? record.spaces[t.space.id] : undefined
         if (t.access !== 'ok' || !t.space || !t.page || !entry || entry.state === 'sending') return null
-        let path: string
+        let of: Page
         try {
-          path = (await p.device.page(t.space.id, t.page)).path
+          of = await p.device.page(t.space.id, t.page)
         } catch (e) {
           if (codeOf(e) === 'not_found') return null
           throw e
         }
-        const sub = path.split('/').slice(0, -1)
-        const named = (await pagesOf([entry.folder, ...sub].join('/'))).filter((x) => x.title === (t.pageTitle ?? ''))
+        const sub = of.path.split('/').slice(0, -1)
+        const title = titleIn(of.meta)
+        // (What the to-do says of its page may be from before the space was opened.)
+        const lines = [t.pageTitle, pageLabel('', of.body)]
+        const named = (await pagesOf([entry.folder, ...sub].join('/'))).filter((x) =>
+          title ? x.title === title : x.untitled && lines.includes(x.label),
+        )
         return named.length === 1 ? named[0]!.id : null
       }
       for (const [n, t] of mine.entries()) {
@@ -509,13 +519,13 @@ export async function copyToAccount(
     } while (cursor)
     return items
   }
-  async function allPages(ask: (cursor?: string) => Promise<PageList>): Promise<{ id: string; title: string }[]> {
-    const items: { id: string; title: string }[] = []
+  async function allPages(ask: (cursor?: string) => Promise<PageList>): Promise<PageSummary[]> {
+    const items: PageSummary[] = []
     let cursor: string | undefined
     do {
       const at = cursor
       const list = await patiently(p, () => ask(at))
-      items.push(...list.items.map((s) => ({ id: s.id, title: s.title || s.label })))
+      items.push(...list.items)
       cursor = list.next || undefined
     } while (cursor)
     return items

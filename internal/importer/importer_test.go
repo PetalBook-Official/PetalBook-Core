@@ -265,3 +265,23 @@ func TestZipKeepsTheOldIDOfAPage(t *testing.T) {
 		}
 	}
 }
+
+// A page of PetalBook's own that has no title is one that nobody named: it stays so, with its text as it is.
+func TestOwnPageWithoutATitleStaysUntitled(t *testing.T) {
+	for _, header := range []string{"id: 01JD3K8Q7Z\n", "id: 01JD3K8Q7Z\ntitle: \"\"\ntags: [a]\n"} {
+		for _, body := range []string{"Buy milk.\n", "# A heading\n\nText.\n", ""} {
+			p, err := Zip(zipOf(t, "2026-12-27-erqd.md", "---\n"+header+"---\n"+body), Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pg := p.Pages[0]; pg.Meta.Title() != "" || pg.Meta.Index("title") >= 0 || pg.Body != body {
+				t.Errorf("%q %q: %+v", header, body, pg)
+			}
+		}
+	}
+	// An id that is not one of PetalBook's says nothing.
+	p, err := Zip(zipOf(t, "note.md", "---\nid: 7\n---\nx\n"), Options{})
+	if err != nil || p.Pages[0].Meta.Title() != "note" {
+		t.Fatalf("%+v %v", p, err)
+	}
+}

@@ -9818,7 +9818,9 @@ For each file:
   and refused (`400 invalid`) when sent alone.
 - The title is the header's `title`; else the first line of the body when it
   is a `# ` heading (which is then taken out of the body); else the file's
-  name without its extension.
+  name without its extension. A page that comes from PetalBook (its header has
+  an `id` as pages have it) and has no title stays untitled, with its body as
+  it is: its file name was made up.
 - An image or link whose address is a relative path to another file in the
   zip (not a page) makes that file an attachment of the page, and the
   address is rewritten to it (see "Files"). A file larger than `maxUpload`

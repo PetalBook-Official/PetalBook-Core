@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -377,7 +378,10 @@ func pageOf(base, folder string, data []byte) Page {
 			}
 		}
 	}
-	if meta.Title() == "" {
+	if meta.Title() == "" && page.ValidID(oldID) {
+		// A page of PetalBook's own without a title: nobody named it, and its file name is only made up.
+		meta = slices.DeleteFunc(meta, func(f page.Field) bool { return f.Key == "title" })
+	} else if meta.Title() == "" {
 		title, rest, ok := leadingHeading(body)
 		if ok {
 			body = rest

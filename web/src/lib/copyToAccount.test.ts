@@ -73,6 +73,8 @@ const onPage = (id: string, path: string, over: Partial<Todo> = {}) =>
     access: 'ok',
     ...over,
   })
+// The file name of pages without a title.
+const UNTITLED = 'untitled'
 const titleOf = (path: string) =>
   path
     .split('/')
@@ -125,7 +127,8 @@ function ports(account = 'ann'): CopyPorts {
       page: async (s, id) => {
         step('page')
         if (!(id in w.local[s]!)) throw refused(404, 'not_found')
-        return { path: id } as never
+        const untitled = titleOf(id) === UNTITLED
+        return { path: id, meta: untitled ? {} : { title: titleOf(id) }, body: w.local[s]![id] } as never
       },
       todos: async () => ({ items: w.localTodos, next: null, emailAllowed: false }),
       exportPlan: async (s) => {
@@ -191,7 +194,11 @@ function ports(account = 'ann'): CopyPorts {
         return {
           items: [...w.pages]
             .filter(([p]) => p.split('/').slice(0, -1).join('/') === folder)
-            .map(([id, title]) => ({ id, title, label: title })),
+            .map(([id, title]) =>
+              title === UNTITLED
+                ? { id, label: w.local.S1![id.split('/').slice(2).join('/')], untitled: true }
+                : { id, title, label: title, untitled: false },
+            ),
           next: '',
         } as never
       },
@@ -633,6 +640,20 @@ describe('to-dos', () => {
     w.local.S1!['A 2.md'] = 'other'
     await run({ todos: true })
     expect(w.todos).toMatchObject([{ page: 'From this device/Notes/sub/B.md' }, { page: null, title: 'A' }])
+  })
+
+  it('of a page without a title are on its copy, which is told from others by its first line', async () => {
+    w.local.S1 = { 'untitled.md': 'Buy milk', 'untitled 2.md': 'Call Ann', 'Call Ann.md': 'x' }
+    // (Its space was closed, so what is noted of the first one is what it said earlier.)
+    w.localTodos = [
+      onPage('1', 'untitled.md', { pageTitle: 'Buy' }),
+      onPage('2', 'untitled 2.md', { pageTitle: 'Call Ann' }),
+      onPage('3', 'Call Ann.md'),
+    ]
+    await run({ todos: true })
+    expect(w.todos.map((t) => t.page)).toEqual(
+      ['untitled.md', 'untitled 2.md', 'Call Ann.md'].map((f) => `From this device/Notes/${f}`),
+    )
   })
 
   it('that stood alone are not made again once their page is copied', async () => {
