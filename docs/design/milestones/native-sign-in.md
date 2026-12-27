@@ -941,18 +941,21 @@ Server work, in slice A8 (§15):
    - `email-disabled`: mark the address undeliverable.
    - `email-enabled`: clear the mark.
    - `consent-revoked` and `account-deleted` (Apple ID deleted), for a person
-     **with another way to sign in**: remove the Apple identity and its tokens,
+     **who can sign in some other way now**: remove the Apple identity and its tokens,
      end the sessions and device grants whose sign-in was that identity, audit
      `identity_unlinked` with `by: apple`, and notify the person.
      A link that an organization's domain rule made is no other way: it signs in
-     to that organization only.
-   - The same for a person **for whom Apple is the only way**: keep the link,
-     drop the tokens, end every session and device, audit
-     `identity_revoked` with `by: apple`, and schedule the deletion of the
-     account 30 days later (below). Apple gives the same subject when the
-     person authorizes again, so with the link kept they get back to their own
+     to that organization only. Nor is a mailed code: it may not be sent, or may
+     lead to another account.
+   - The same for a person **with no other way that works now**: keep the link,
+     drop the tokens, end the sessions and devices that signed in with Apple, and
+     audit `identity_revoked` with `by: apple`. Apple gives the same subject when
+     the person authorizes again, so with the link kept they get back to their own
      account; without it they would get a second, empty one and the first could
      never be opened again.
+   - When they also **have no other way at all**, not even one that is switched off
+     now or an address of their own: end every session and device, and schedule the
+     deletion of the account 30 days later (below). Not for a disabled account.
 
    Apple's own technote names the event strings inconsistently
    (`account-delete` and `account-deleted` both appear). The handler accepts
@@ -983,7 +986,9 @@ Server work, in slice A8 (§15):
 Apple knows one app. Revoking a person's token on the test server probably ends
 their consent for the whole app, and Apple tells only the one address that the
 app has. While both servers have Sign in with Apple, an unlinking or a deletion
-on one can then sign the same Apple Account out of the other. Until the owner
+on one can then sign the same Apple Account out of the other. It can also schedule
+the deletion there: unlinking Apple on the test server can have the account on the
+official one deleted 30 days later, when Apple is the only way in to it. Until the owner
 decides otherwise, tests use an Apple Account that is not used on the official
 server. An App ID and a Services ID of its own for the test build would end it.
 
@@ -1007,13 +1012,20 @@ deletion (api.md, "When Apple ends the only way in"):
   the notice, so nobody goes on using an account that is about to go.
 - A notice sent again, or one older than the latest sign-in with Apple, moves and
   schedules nothing. A deletion the person asked for stays as it is.
-- When the day comes the server looks again. With another way in by then, or a
-  sign-in with Apple since, the schedule is dropped and the account stays.
+- "Only" means that nothing else exists: a password, a passkey, another provider or
+  an address of the person's own counts even while a setting keeps it from working.
+- The days run only while the person can cancel. They start again when a disabled
+  account is enabled or a deleted one restored, and when Sign in with Apple works
+  again after it did not.
+- When the day comes the server looks again, and once more when it has disabled the
+  account and nothing is gone yet. With another way in by then, or a sign-in since,
+  the schedule is dropped and the account stays.
 - The blockers of an owner of shared spaces and of the last administrator hold: the
   deletion waits, is tried again each day, and stands in the audit log.
 
-After `account-deleted` nobody can sign in with Apple again, and a relay address
-gets no more mail, so hardly anyone can be warned. That is accepted.
+After `account-deleted` nobody can sign in with Apple again. A relay address gets no
+more mail, and who has another address is not deleted, so nobody is warned by mail.
+That is accepted.
 
 Two smaller points are still open. Whether a relay address that is
 not the primary one is removed from an account that has another way in (it came

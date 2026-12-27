@@ -1798,13 +1798,18 @@ pages differ. Handling an event again changes nothing.
 | Event | Effect |
 |---|---|
 | `email-disabled`, `email-enabled` | The person's relay address is marked `undeliverable`, or the mark is taken off, when the event is newer than the one before it |
-| `consent-revoked`, `account-deleted`, and the person has another way to sign in | The link and its tokens are removed; the sessions and the devices of **this person** that signed in with this provider end; audit `identity_unlinked` with `by: "apple"`; they are told by mail where one can be delivered |
-| The same, and Apple is their only way | The account is scheduled for deletion 30 days later (see "When Apple ends the only way in"). The link **stays** until then, so that signing in with Apple again leads to this account and not to a second one; the tokens are dropped; **every** session and device of the person ends; audit `identity_revoked` with `by: "apple"`, and `account_deletion_scheduled` |
+| `consent-revoked`, `account-deleted`, and the person can sign in some other way now | The link and its tokens are removed; the sessions and the devices of **this person** that signed in with this provider end; audit `identity_unlinked` with `by: "apple"`; they are told by mail where one can be delivered |
+| The same, and no other way works now | The link **stays**, so that signing in with Apple again leads to this account and not to a second one; the tokens are dropped; the sessions and the devices that signed in with this provider end; audit `identity_revoked` with `by: "apple"` |
+| The same, and the person has no other way at all | As in the row above, and the account is scheduled for deletion 30 days later (see "When Apple ends the only way in"); **every** session and device of the person ends; audit `account_deletion_scheduled` too. Not for a disabled account |
 
-"Another way" is a password, a passkey, another provider that is on, or, where
-mailed codes are on, a verified address that is not a relay address. A link that
-an organization's single sign-on made by its domain rule is none: it signs in to
-that organization only.
+A way that **works now** is a password, a passkey or another provider that the
+settings let the person sign in with at this moment. A mailed code is not counted:
+none may be sent to the address, or the code may lead to another account, so the
+link stays. A way the person **has** is any password, passkey or other provider,
+and any verified address that is not a relay address, whether or not it works now:
+what a setting switched off comes back with it. A link that an organization's
+single sign-on made by its domain rule is neither: it signs in to that
+organization only.
 
 Both audit rows have `event`, `consent-revoked` or `account-deleted`: a person
 whose Apple Account was deleted cannot allow it again, so with no other way in
@@ -18061,8 +18066,8 @@ query a page of people.
 #### When Apple ends the only way in
 
 When Apple says that a person ended Sign in with Apple here, or deleted their
-Apple Account (see "Apple's notices"), and they have no other way to sign in, the
-account is scheduled for deletion. It is carried out as above, by the same job,
+Apple Account (see "Apple's notices"), and they have no other way to sign in, not
+even one that is switched off now, the account is scheduled for deletion. It is carried out as above, by the same job,
 with these differences:
 
 - **Thirty days**, fixed, counted from when the notice was taken, so that one that
@@ -18073,17 +18078,24 @@ with these differences:
   then. The person is told in their notifications (`account_deletion_canceled`)
   and by mail. API tokens and OAuth grants are not revoked before the deletion
   itself, so a person who comes back finds them.
+- **The days run only while the person can cancel.** A disabled account is neither
+  scheduled nor deleted. All thirty days start again when it is enabled, when a
+  person is restored from the recycle bin, and when Sign in with Apple works again
+  after the provider was off, not allowed or without a readable key (the server
+  looks every hour); `deletionDue` moves with them.
 - **Looked at again when its day comes.** The account is deleted only while Apple
-  is still the only way in and has signed nobody in since the notice. Otherwise,
+  is still the only way in and nobody has signed in since the notice. Otherwise,
   such as when an administrator has set a password meanwhile, the schedule is
-  dropped and the account stays.
+  dropped and the account stays. The server asks once more after it has disabled the
+  account and before anything is handed on or removed; a sign-in that came between
+  keeps the account, which is enabled again.
 - **The blockers hold.** The deletion then waits and is tried again each day until
   the reason is gone; the site's administrators see it in the audit log
   (`account_deletion_blocked`) and on the person (`deletionDue`).
-- **The mails have their own words** and go to an address of the person's own,
-  never to a relay address, to which Apple forwards nothing after the consent
-  ended. The mail about a cancellation may go to one, as signing in with Apple
-  forwards again.
+- **No mail says that it is scheduled, blocked or done.** A person with an address of
+  their own has another way in, and to a relay address Apple forwards nothing after
+  the consent ended. The mail about a cancellation has words of its own and may go
+  to a relay address, as signing in with Apple forwards again.
 
 ### Confirmations and bulk actions
 

@@ -67,7 +67,7 @@ export const deleteAccountEn: DeleteAccountMessages = {
       'Security records, such as sign-ins, and backups may keep some of it after the deletion. How long is set by this site.',
     periods: 'The periods are stated in the privacy policy:',
     apple: (days) =>
-      `If you sign in with Apple, you can also stop using it for PetalBook in your Apple Account settings. If it is your only way to sign in, your account is deleted ${days} days later, unless you sign in with Apple again before then.`,
+      `If you sign in with Apple, you can also stop using it for PetalBook in your Apple Account settings. If your account has no password, passkey, other linked sign-in or email address of your own, it is then deleted after ${days} days, unless you sign in with Apple again before then.`,
     cannot: (contact) =>
       contact
         ? 'If you cannot sign in, ask for the deletion at the contact address below.'

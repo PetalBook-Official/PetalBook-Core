@@ -65,7 +65,7 @@ export const deleteAccountZhCN = {
     records: '删除后，安全记录（如登录记录）和备份可能仍保留其中部分内容，保留时间由本站设定。',
     periods: '具体期限见隐私政策：',
     apple: (days: number) =>
-      `如果你使用 Apple 登录，还可以在 Apple 账户设置中停止将其用于 PetalBook。如果这是你唯一的登录方式，账号将在 ${days} 天后删除；在此期间重新使用 Apple 登录即可取消。`,
+      `如果你使用 Apple 登录，还可以在 Apple 账户设置中停止将其用于 PetalBook。如果账号没有密码、通行密钥、其他关联的登录方式，也没有你自己的邮箱地址，账号将在 ${days} 天后删除；在此期间重新使用 Apple 登录即可取消。`,
     cannot: (contact: boolean) =>
       contact ? '如果无法登录，请通过下方的联系方式申请删除。' : '如果无法登录，请联系站点管理员删除账号。',
     signIn: '登录并删除账号',
