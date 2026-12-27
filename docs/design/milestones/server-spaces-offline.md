@@ -535,7 +535,8 @@ refused while the person still has it (api.md, "A picture or a file").
 - **The person chooses the limit** for the account on this device, or none, and after how
   many days without use an attachment goes (never by default). It is kept in the engine's
   database and goes with the account. Old ones are looked for soon after a start and once a
-  day, in the list of the cache, not on the disk. Above the app's own limit the cache also
+  day, in the list of the cache, not on the disk. Days are counted as for `gone` (§3.4), so
+  a wrong date makes nothing old. Above the app's own limit the cache also
   gives way while less than 1 GiB is free on the device.
 - **A person can remove all downloaded attachments at once** (Settings, Storage;
   api.md, "The room a device gives"). The same ones stay as for the limit: those of

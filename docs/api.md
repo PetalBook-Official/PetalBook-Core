@@ -15276,14 +15276,17 @@ been removed:
 - **The same ones stay** as for the `DELETE`, and do not count towards the limit, so `kept`
   may be above it. A file that somebody is reading is read to its end. One that cannot be
   deleted now is no error here: it is in `kept`, and is tried again.
-- **By age** goes by when the attachment was last opened, to a day or so. The engine looks
+- **By age** goes by when the attachment was last opened, to a day or so. Time in which
+  the app did not run counts a day at most for each start of the app, so a wrong date
+  makes nothing old, and a device that is seldom used keeps them longer. The engine looks
   soon after a start, or after the app comes back to the front, and then once a day.
   Nothing is looked for or removed while a phone's app is in the background.
 - **Room on the device comes first.** Above the app's own default, the least recently used
   also go while less than 1 GiB is free on the device, whatever the limit is.
 - One attachment that is larger than the limit can still be opened, and goes with the next
   that is fetched.
-- The room for files that wait to be sent (`507 device_files_full`) is not changed by it.
+- Files that wait to be sent count towards the limit, but leave the downloads four fifths
+  of it. How much room they may have themselves (`507 device_files_full`) is not changed.
 - `503 paused` as for the `DELETE`. The choice may have been taken: read it again. What is
   still over it goes once the app is back. `500 internal`: it could not be written down, and
   the old one holds, or the removal failed; read it again.

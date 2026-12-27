@@ -35,21 +35,23 @@ func (s *Service) Pause(ctx context.Context) error {
 		quiet = make(chan struct{})
 		s.quiet = quiet
 	}
+	all := slices.Collect(maps.Values(s.accounts))
 	s.mu.Unlock()
 	s.changed()
+	// The system may end the app without a word from now on, also when nobody waits here.
+	opened := func() {
+		for _, a := range all {
+			a.cache.flush(ctx)
+		}
+	}
+	opened()
 	if quiet != nil {
 		select {
 		case <-quiet:
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-	}
-	// The system may end the app without a word now.
-	s.mu.Lock()
-	all := slices.Collect(maps.Values(s.accounts))
-	s.mu.Unlock()
-	for _, a := range all {
-		a.cache.flush(ctx)
+		opened()
 	}
 	return nil
 }
