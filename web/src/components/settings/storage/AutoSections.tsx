@@ -45,7 +45,7 @@ function TimeRow({
   return (
     <div data-slot="keep-time" className="flex min-h-9 items-center gap-3 py-1 pointer-coarse:min-h-row">
       <span aria-hidden="true" className={`flex size-7 shrink-0 items-center justify-center rounded-md ${hue}`}>
-        <Icon className="size-4 text-storage-ink" />
+        <Icon className="size-4 text-storage-mark" />
       </span>
       <label htmlFor={id} className="min-w-0 flex-1 text-sm break-words">
         {label}
