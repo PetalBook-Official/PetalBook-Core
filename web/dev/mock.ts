@@ -1554,8 +1554,8 @@ export function mockApi(): Plugin {
       const streams = new Set<ServerResponse>()
       vite.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next) => {
         if (engine && req.url?.startsWith('/device/api/')) {
-          await readBody(req)
-          const out = engine(req.method ?? 'GET', req.url.slice('/device/api'.length).split('?')[0]!)
+          const sent = (await readBody(req)).toString('utf8')
+          const out = engine(req.method ?? 'GET', req.url.slice('/device/api'.length).split('?')[0]!, sent)
           res.writeHead(out ? 200 : 404, { 'Content-Type': 'application/json; charset=utf-8', 'PetalBook-API': '1' })
           return res.end(JSON.stringify(out ?? { error: 'not_found', message: 'No such endpoint.' }))
         }

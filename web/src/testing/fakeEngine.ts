@@ -125,6 +125,11 @@ export function fakeEngine(
       if (room.status) return json({ error: 'internal' }, room.status)
       if (method === 'GET') return json(sizes())
       const { bytes, removable } = sizes().attachments!
+      if (method === 'PUT') {
+        const a = { ...sizes().attachments!, ...(JSON.parse(body!) as object) }
+        room.storage = { ...sizes(), attachments: a }
+        return json({ limit: a.limit, keepDays: a.keepDays, freed: 0, kept: a.bytes })
+      }
       room.storage = { ...sizes(), attachments: { ...sizes().attachments!, bytes: bytes - removable, removable: 0 } }
       return json({ freed: removable, kept: bytes - removable })
     }

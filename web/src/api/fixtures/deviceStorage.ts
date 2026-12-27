@@ -16,8 +16,10 @@ export function deviceStorage(spaces: DeviceStorageSpace[], more: Partial<Device
       bytes: downloaded,
       removable: spaces.reduce((n, s) => n + (s.onlyHere ? 0 : (s.attachments ?? 0)), 0),
       limit: DOWNLOADED_LIMIT,
+      keepDays: 0,
     },
     spaces,
+    device: { total: 128 * 1024 * MB, free: 41 * 1024 * MB },
     ...more,
   }
 }
@@ -53,7 +55,12 @@ export function mockDeviceEngine(n = 6) {
     kind: 'changed',
     held: i ? undefined : 'name',
   }))
-  return (method: string, path: string): unknown => {
+  return (method: string, path: string, body?: string): unknown => {
+    if (path === '/storage/attachments' && method === 'PUT') {
+      const a = { ...storage.attachments!, ...(JSON.parse(body || '{}') as object) }
+      storage = { ...storage, attachments: a }
+      return { limit: a.limit, keepDays: a.keepDays, freed: 0, kept: a.bytes }
+    }
     if (path === '/storage' && method === 'GET') return storage
     if (path === '/storage/attachments' && method === 'DELETE') {
       const a = storage.attachments!

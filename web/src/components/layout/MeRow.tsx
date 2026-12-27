@@ -19,6 +19,7 @@ export function MeRow({
   href,
   onClick,
   two = !!note,
+  under,
   ...props
 }: {
   Icon?: LucideIcon
@@ -28,6 +29,8 @@ export function MeRow({
   note?: string
   // As tall as one with such a line: every row of a list where one has it (lib/listRow).
   two?: boolean
+  // Drawn under the words: a line that shows a size, not text.
+  under?: ReactNode
   end?: ReactNode
   strong?: boolean
   // The one of its group that is in use.
@@ -52,6 +55,7 @@ export function MeRow({
       <span className="min-w-0 flex-1">
         <span className={`block truncate text-[0.9375rem]/5 ${current || strong ? 'font-medium' : ''}`}>{label}</span>
         {note && <span className={`block ${ROW_SECOND}`}>{note}</span>}
+        {under}
       </span>
       {end}
     </>

@@ -5,18 +5,31 @@ import { ApiError, request } from '@/api/client'
 import { deviceLocal } from '@/api/deviceLocal'
 import { toDevice } from '@/api/engine'
 import { Lost } from '@/api/exchange'
-import type { DeviceStorage, DeviceStorageFreed, DeviceStorageSpace, ErrorCode } from '@/api/types'
+import type {
+  DeviceStorage,
+  DeviceStorageFreed,
+  DeviceStorageKeeping,
+  DeviceStorageKept,
+  DeviceStorageSpace,
+  ErrorCode,
+} from '@/api/types'
 import { inLocalPlace, inPhoneApp, keepsSpaces } from './shell'
 
 // A local place asks its own engine by the ordinary address; the account's engine is asked beside the server.
-async function toEngine<T>(method: 'GET' | 'DELETE', path: string, signal?: AbortSignal): Promise<T> {
+async function toEngine<T>(
+  method: 'GET' | 'PUT' | 'DELETE',
+  path: string,
+  signal?: AbortSignal,
+  body?: unknown,
+): Promise<T> {
   const { status, text } = await toDevice({
     method,
     path,
     signal,
-    headers: { Accept: 'application/json' },
-    // Removing takes as long as the files take.
-    patient: method === 'DELETE',
+    headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    // Removing takes as long as the files take, as does a smaller limit.
+    patient: method !== 'GET',
   })
   if (status !== 200) {
     let code = 'internal'
@@ -48,6 +61,25 @@ export async function storageLocal(signal?: AbortSignal): Promise<DeviceStorage 
 }
 
 export const removeAttachments = () => toEngine<DeviceStorageFreed>('DELETE', '/storage/attachments')
+/** How the downloaded attachments are kept; what is over it has been removed when it answers. */
+export const keepAttachments = (how: DeviceStorageKeeping) =>
+  toEngine<DeviceStorageKept>('PUT', '/storage/attachments', undefined, how)
+
+// The kinds that can be fetched again, and so can be cleared.
+export const CACHE_IDS = ['attachments', 'opened'] as const
+export type CacheId = (typeof CACHE_IDS)[number]
+export const isCache = (id: Kind['id']): id is CacheId => (CACHE_IDS as readonly string[]).includes(id)
+
+const MB = 1024 * 1024
+/** The stops of the maximum size of the cache; 0 is no limit. */
+export const limitStops = (desktop: boolean): number[] =>
+  [...(desktop ? [1024, 2048, 5120, 10240] : [500, 1024, 2048, 5120]), 0].map((n) => n * MB)
+// The stop that is nearest to a limit; no limit is the last one.
+export function stopOf(stops: readonly number[], limit: number): number {
+  if (limit === 0) return stops.length - 1
+  const far = (i: number) => Math.abs(Math.log(stops[i] / limit))
+  return stops.slice(0, -1).reduce((best, _, i) => (far(i) < far(best) ? i : best), 0)
+}
 
 /** A size: a number, or why there is none yet. */
 export type Size = number | 'waiting' | 'unavailable'

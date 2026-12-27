@@ -7,7 +7,6 @@ import type { SpaceIcon } from '@/api/types'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
 import { Rows, Swap } from '@/components/ui/motion'
-import { SkeletonInline } from '@/components/ui/skeleton-inline'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { tds } from '@/i18n/deviceStorage'
 import { formatBytes } from '@/lib/bytes'
@@ -20,14 +19,38 @@ export interface SpaceRow {
   icon?: SpaceIcon | null
   size: Size
   note?: string
+  // What the size is made of, each with the class of its color: the line under the name.
+  parts?: { id: string; color: string; bytes: number }[]
 }
 
 // How many are on the page; the others are in the dialog, this many more at each step.
 const FIRST = 5
 const STEP = 50
 
+// In the place of a number that is not there yet: still, so that nothing shimmers over numbers.
+export function Quiet() {
+  return <span aria-hidden="true" className="inline-block h-2 w-12 shrink-0 rounded-full bg-muted" />
+}
+
+// How large it is beside the largest, and of what.
+function Line({ row, most }: { row: SpaceRow; most: number }) {
+  const size = typeof row.size === 'number' ? row.size : 0
+  return (
+    <span aria-hidden="true" data-slot="space-line" className="mt-1.5 mb-0.5 flex h-1">
+      <span
+        className="flex min-w-1 gap-px overflow-hidden rounded-full transition-[width] duration-base ease-move motion-reduce:transition-none"
+        style={{ width: most > 0 ? `${(size / most) * 100}%` : 0 }}
+      >
+        {row.parts?.map((p) =>
+          p.bytes > 0 ? <span key={p.id} className={p.color} style={{ flexGrow: p.bytes, flexBasis: 0 }} /> : null,
+        )}
+      </span>
+    </span>
+  )
+}
+
 export function SizeText({ size }: { size: Size }) {
-  if (size === 'waiting') return <SkeletonInline className="inline-block w-14">&nbsp;</SkeletonInline>
+  if (size === 'waiting') return <Quiet />
   const text = size === 'unavailable' ? tds.unavailable : formatBytes(size)
   return (
     <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
@@ -51,8 +74,7 @@ function useOpenedOrder(rows: SpaceRow[]): SpaceRow[] {
   return bySize.sort((a, b) => (at.get(a.id) ?? order.length) - (at.get(b.id) ?? order.length))
 }
 
-function List({ rows, onPress }: { rows: SpaceRow[]; onPress: (id: string) => void }) {
-  const two = rows.some((r) => r.note)
+function List({ rows, most, onPress }: { rows: SpaceRow[]; most: number; onPress: (id: string) => void }) {
   return (
     <Rows as="ul" className={`${ROW_LIST} ${ROW_LIST_OUT} empty:hidden`}>
       {rows.map((r) => (
@@ -71,7 +93,8 @@ function List({ rows, onPress }: { rows: SpaceRow[]; onPress: (id: string) => vo
             }
             label={r.name}
             note={r.note}
-            two={two}
+            two
+            under={<Line row={r} most={most} />}
             aria-haspopup="dialog"
             onClick={() => onPress(r.id)}
             end={
@@ -103,6 +126,7 @@ export function SpaceList({
   dialog: (pressed: string | null, close: () => void) => ReactNode
 }) {
   const ordered = useOpenedOrder(rows)
+  const most = Math.max(0, ...rows.map((r) => (typeof r.size === 'number' ? r.size : 0)))
   const [all, setAll] = useState(false)
   const [pressed, setPressed] = useState<string | null>(null)
   const close = () => setPressed(null)
@@ -111,7 +135,7 @@ export function SpaceList({
   const head = useRef<HTMLDivElement>(null)
   return (
     <>
-      <List rows={ordered.slice(0, FIRST)} onPress={setPressed} />
+      <List rows={ordered.slice(0, FIRST)} most={most} onPress={setPressed} />
       {rows.length > FIRST && (
         <div className={ROW_LIST_OUT}>
           <MeRow
@@ -133,7 +157,7 @@ export function SpaceList({
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{help}</DialogDescription>
           </DialogHeader>
-          <All rows={rows} onPress={setPressed} />
+          <All rows={rows} most={most} onPress={setPressed} />
           {all && dialog(pressed, close)}
         </DialogContent>
       </Dialog>
@@ -142,14 +166,14 @@ export function SpaceList({
   )
 }
 
-function All({ rows, onPress }: { rows: SpaceRow[]; onPress: (id: string) => void }) {
+function All({ rows, most, onPress }: { rows: SpaceRow[]; most: number; onPress: (id: string) => void }) {
   const ordered = useOpenedOrder(rows)
   const list = useLongList(ordered, (r) => r.name, { first: STEP })
   return (
     <>
       {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={tds.search} />}
       <DialogBody className="grid-cols-[minmax(0,1fr)]">
-        <List rows={list.shown} onPress={onPress} />
+        <List rows={list.shown} most={most} onPress={onPress} />
         <ListEnd none={list.none} next={list.next} onMore={list.showMore} />
       </DialogBody>
     </>

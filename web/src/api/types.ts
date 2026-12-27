@@ -5755,9 +5755,19 @@ export interface DeviceStorage {
   // What belongs to no space.
   base: number
   // Of all spaces together. Not there in a local place.
-  attachments?: { bytes: number; removable: number; limit: number }
+  // `limit` 0: no limit. `keepDays`: how long one that is not used stays, 0 for ever; not there from an engine that
+  // cannot be set.
+  attachments?: { bytes: number; removable: number; limit: number; keepDays?: number }
   spaces: DeviceStorageSpace[]
+  // The disk the app's folder is on; not there when the system does not say.
+  device?: { total: number; free: number }
 }
+// What `PUT /device/api/storage/attachments` takes, each optional, and answers.
+export interface DeviceStorageKeeping {
+  limit?: number
+  keepDays?: number
+}
+export type DeviceStorageKept = Required<DeviceStorageKeeping> & DeviceStorageFreed
 export interface DeviceStorageSpace {
   space: string
   // Pages, index and what else can be made again; left out while it is not known.

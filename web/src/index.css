@@ -113,6 +113,12 @@ html[data-pointed]
     --color-sidebar-primary: var(--sidebar-primary);
     --color-sidebar-foreground: var(--sidebar-foreground);
     --color-sidebar: var(--sidebar);
+    --color-storage-1: var(--storage-1);
+    --color-storage-2: var(--storage-2);
+    --color-storage-3: var(--storage-3);
+    --color-storage-4: var(--storage-4);
+    --color-storage-5: var(--storage-5);
+    --color-storage-ink: var(--storage-ink);
     --color-chart-5: var(--chart-5);
     --color-chart-4: var(--chart-4);
     --color-chart-3: var(--chart-3);
@@ -187,6 +193,14 @@ html[data-pointed]
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
+    /* The kinds of what takes room on a device (Settings, Storage): attachments, opened pages, kept spaces, what is only
+       here, pages without an account. In this order they are told apart without color vision; the ink on them is one. */
+    --storage-1: #257de0;
+    --storage-2: #f47230;
+    --storage-3: #00b894;
+    --storage-4: #f2a600;
+    --storage-5: #ee7fac;
+    --storage-ink: #0b0b0b;
     --radius: 0.625rem;
     --brand: oklch(0.52 0.19 5);
     --success: oklch(0.55 0.15 150);
@@ -240,6 +254,11 @@ html[data-pointed]
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
+    --storage-1: #338ced;
+    --storage-2: #e76624;
+    --storage-3: #00a888;
+    --storage-4: #d28e05;
+    --storage-5: #e24d8b;
     --brand: oklch(0.74 0.13 5);
     --success: oklch(0.72 0.17 150);
     --success-foreground: oklch(0.2 0.05 150);
@@ -421,6 +440,22 @@ html[data-pointed]
     &::before {
         clip-path: circle(27%);
     }
+}
+/* A checkbox that is also the key of a part of a chart (`disc` of components/ui/checkbox): round, 20 px, its color around
+   it and, ticked, all over it, the tick in the dark ink that every one of those colors takes. */
+input.pb-check.pb-check-disc {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    border-radius: 50%;
+    border: 2px solid var(--disc);
+}
+input.pb-check.pb-check-disc:checked {
+    background: var(--disc);
+}
+input.pb-check.pb-check-disc::before {
+    inline-size: 0.625rem;
+    block-size: 0.625rem;
+    background: var(--storage-ink);
 }
 /* What the two share. (A radio button is `:indeterminate` too, while none of its group is chosen.) */
 @utility pb-choice {

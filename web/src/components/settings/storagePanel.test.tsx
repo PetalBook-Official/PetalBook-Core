@@ -3,6 +3,7 @@ import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deviceStorage, measuredSpace } from '@/api/fixtures/deviceStorage'
 import type { FixtureServer } from '@/api/fixtures/server'
+import type { DeviceStorage } from '@/api/types'
 import { tds } from '@/i18n/deviceStorage'
 import { tk } from '@/i18n/kept'
 import { t } from '@/i18n'
@@ -107,8 +108,8 @@ describe('the account place', () => {
   it('says the total and each kind that takes something, and the spaces by size', async () => {
     await start({ kept: 2 })
     await settle(() => rows().length === 2, 'the spaces')
-    expect(kinds()).toEqual(['spaces', 'attachments'])
-    expect($('[data-slot="storage-total"]')!.textContent).toMatch(/\d+ MB/)
+    expect(kinds()).toEqual(['attachments', 'spaces'])
+    expect($('[data-slot="storage-total"]')!.textContent).toMatch(/\d+MB/)
     expect(rows().map((r) => r.dataset.space)).toEqual(spaces)
     expect(text()).toContain(tds.notCounted)
   })
@@ -122,17 +123,18 @@ describe('the account place', () => {
         })
       },
     })
-    expect(kinds()).toEqual(['spaces', 'attachments', 'onlyHere', 'local'])
+    expect(kinds()).toEqual(['attachments', 'spaces', 'onlyHere', 'local'])
   })
 
-  it('says that it is calculating while the engine measures, and keeps the line otherwise', async () => {
+  it('says that it is calculating while the engine measures, with the ring turning', async () => {
     await start({
       before: (e) => {
         e.room.storage = deviceStorage([{ space: spaces[0], attachments: 0 }], { measured: 0, measuring: true })
       },
     })
-    expect($('[data-slot="storage-measuring"]')!.textContent).toBe(tds.measuring)
-    expect($('[data-slot="storage-total"] [data-slot="skeleton"]')).not.toBeNull()
+    expect($('[data-slot="storage-says"]')!.textContent).toBe(tds.measuring)
+    expect($('[data-slot="storage-ring"]')!.hasAttribute('data-turning')).toBe(true)
+    expect($('[data-slot="storage-total"]')).toBeNull()
     expect(text()).not.toContain('0 B')
   })
 
@@ -142,13 +144,13 @@ describe('the account place', () => {
         e.room.storage = deviceStorage([measuredSpace(spaces[0], 0)], { measured: Date.now() - 21 * 86_400_000 })
       },
     })
-    expect($('[data-slot="storage-measuring"]')!.textContent!.trim()).toBe('')
+    expect(text()).not.toContain(tds.measuring)
   })
 
   it('says what it cannot get, and that the total is at least what it knows', async () => {
     await start({ before: (e) => void (e.room.status = 500) })
     expect(text()).toContain(tds.unavailable)
-    expect($('[data-slot="storage-total"]')!.textContent).toContain(tds.atLeast('0 B'))
+    expect($('[data-slot="storage-total"]')!.textContent).toBe(`${tds.atLeastOnly}0B`)
   })
 
   it('removes a kept space without `sure`', async () => {
@@ -253,16 +255,108 @@ describe('the account place', () => {
     expect(sets()).toEqual([])
   })
 
-  it('removes the downloaded attachments after asking, and says what was freed', async () => {
+  const clear = () => $('[data-slot="clear-cache"]') as HTMLButtonElement
+  const tick = (kind: string) => $(`[data-kind="${kind}"] input[type="checkbox"]`) as HTMLInputElement
+  const piece = (kind: string) => Number($(`[data-piece="${kind}"]`)?.dataset.size ?? 0)
+  const asked = (method: string) => engine!.asked.filter((a) => a.method === method)
+  const sized = (e: FakeEngine, more: Partial<DeviceStorage> = {}) => {
+    e.room.storage = deviceStorage([measuredSpace(spaces[0], 0), measuredSpace(spaces[1], 1)], more)
+  }
+
+  it('takes an unticked kind out of the ring, the total and what the button clears', async () => {
+    await start({ before: (e) => sized(e) })
+    const total = () => $('[data-slot="storage-total"]')!.textContent
+    const before = total()
+    expect(tick('attachments').checked).toBe(true)
+    expect(piece('attachments')).toBeGreaterThan(0)
+    expect(clear().textContent).toBe(`${tds.clearCache}100 MB`)
+    await click(tick('attachments'))
+    expect(piece('attachments')).toBe(0)
+    expect(total()).not.toBe(before)
+    expect(clear().disabled).toBe(true)
+    expect(clear().textContent).toBe(tds.clearCache)
+    expect(asked('DELETE')).toEqual([])
+    await click(tick('attachments'))
+    expect(total()).toBe(before)
+  })
+
+  it('clears the cache after asking, and says so', async () => {
     await start()
-    await click(button(tds.remove, $('[data-slot="free-attachments"]')!)!)
+    await click(clear())
     await settle(() => $('[role="alertdialog"]') !== null, 'the question')
-    expect(engine!.asked.filter((a) => a.method === 'DELETE')).toEqual([])
-    await click(button(tds.remove, $('[role="alertdialog"]')!)!)
-    await settle(() => engine!.asked.some((a) => a.method === 'DELETE'), 'the removal')
-    expect(engine!.asked.find((a) => a.method === 'DELETE')!.path).toBe('/storage/attachments')
-    await settle(() => document.body.textContent!.includes(tds.freed('').trim()), 'what was freed', 300)
-    await settle(() => $('[data-slot="free-attachments"]') === null, 'nothing more to free', 300)
+    expect(asked('DELETE')).toEqual([])
+    await click(button(tds.clearCache, $('[role="alertdialog"]')!)!)
+    await settle(() => asked('DELETE').length === 1, 'the removal')
+    expect(asked('DELETE')[0].path).toBe('/storage/attachments')
+    await settle(() => document.body.textContent!.includes(tds.cleared), 'the word', 300)
+    await settle(() => $('[data-slot="cache"]') === null, 'nothing more to clear', 300)
+    expect(sets()).toEqual([])
+  })
+
+  it('keeps what only the unsent has: a space with something not sent is not dropped by clearing', async () => {
+    await start({ before: (e) => sized(e, { attachments: { bytes: 200, removable: 0, limit: 0, keepDays: 0 } }) })
+    expect(clear().disabled).toBe(true)
+    expect(sets()).toEqual([])
+    expect(asked('DELETE')).toEqual([])
+  })
+
+  it('says what part of the device the app takes, where the engine says the device', async () => {
+    await start({ before: (e) => sized(e, { base: 0, device: { total: 1e12, free: 5e11 } }) })
+    expect($('[data-slot="storage-says"]')!.textContent).toBe(tds.usesShare(tds.lessThan('0.1%')))
+    expect($('[data-slot="storage-device"]')).not.toBeNull()
+  })
+
+  it('has no line of the device where the engine says none', async () => {
+    await start({ before: (e) => sized(e, { device: undefined }) })
+    expect($('[data-slot="storage-says"]')!.textContent).toBe(tds.used)
+    expect($('[data-slot="storage-device"]')).toBeNull()
+  })
+
+  const range = () => $('[data-slot="cache-limit"] input') as HTMLInputElement
+  const puts = () => asked('PUT').map((a) => JSON.parse(a.body!) as unknown)
+
+  it('sends the maximum size once, when the slider is let go', async () => {
+    await start({ before: (e) => sized(e) })
+    expect(range().getAttribute('aria-valuetext')).toBe('1 GB')
+    const fire = (type: string) => act(async () => void range().dispatchEvent(new Event(type, { bubbles: true })))
+    const slide = (to: number) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(range(), String(to))
+        range().dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    await fire('pointerdown')
+    await slide(2.2)
+    await slide(3.1)
+    expect(puts()).toEqual([])
+    await fire('pointerup')
+    await fire('change')
+    await settle(() => puts().length === 1, 'the word')
+    expect(puts()).toEqual([{ limit: 5 * 1024 ** 3 }])
+    await settle(() => range().getAttribute('aria-valuetext') === '5 GB', 'the value')
+  })
+
+  it('sends how long an attachment is kept, and keeps how long a page is on the device itself', async () => {
+    await start({ before: (e) => sized(e) })
+    const [attachments, pages] = all('[data-slot="keep-time"] select') as HTMLSelectElement[]
+    expect([attachments.value, pages.value]).toEqual(['0', '30'])
+    const choose = (select: HTMLSelectElement, value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, value)
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+    await choose(attachments, '7')
+    await settle(() => puts().length === 1, 'the word')
+    expect(puts()).toEqual([{ keepDays: 7 }])
+    await choose(pages, '90')
+    await settle(() => pages.value === '90', 'the choice')
+    expect(localStorage.getItem('pb.storage.pageDays')).toBe('90')
+    expect(puts()).toHaveLength(1)
+  })
+
+  it('has nothing of what goes by itself with an engine that cannot be set', async () => {
+    await start({ before: (e) => sized(e, { attachments: { bytes: 10, removable: 10, limit: 1 } }) })
+    expect($('[data-slot="keep-time"]')).toBeNull()
+    expect($('[data-slot="cache-limit"]')).toBeNull()
   })
 
   it('lists 200 spaces with long names: five, and all of them in a dialog that is searched', async () => {
@@ -306,7 +400,7 @@ describe('a place on this computer', () => {
     )
     await settle(() => rows().length === 1, 'the space', 750)
     expect(kinds()).toEqual(['pages', 'localAttachments', 'versions'])
-    expect($('[data-slot="free-attachments"]')).toBeNull()
+    expect($('[data-slot="cache"]')).toBeNull()
     expect(text()).toContain(tds.otherPlace)
     expect(text()).toContain(tds.removedNotCounted)
   })

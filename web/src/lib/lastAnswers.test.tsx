@@ -512,6 +512,22 @@ describe('a page opened before', () => {
     expect(there(id)).toBe(true)
   }, 40_000)
 
+  it('lets a page go after the time chosen on this device, and never with “never”', async () => {
+    const id = await visited()
+    await start('/')
+    await home()
+    const { keepPagesFor, pageDays, sizeOfPages } = await answers()
+    expect(pageDays()).toBe(30)
+    // Opened long ago.
+    for (const row of shelf.rows.values()) if (row.kind !== 'frame') row.used -= 40 * 86_400_000
+    expect(await keepPagesFor(0)).toBe(0)
+    expect(there(id)).toBe(true)
+    const had = (await sizeOfPages()).bytes
+    expect(await keepPagesFor(7)).toBe(had)
+    expect(there(id)).toBe(false)
+    expect(pageDays()).toBe(7)
+  }, 40_000)
+
   it('cleared by hand, nothing goes while it is not known what was not sent', async () => {
     const id = await visited()
     await start('/')
