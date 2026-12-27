@@ -921,9 +921,10 @@ func TestTheRecordOfACopy(t *testing.T) {
 	if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
 		t.Error("asking made a file")
 	}
-	todos := obj{"state": "done", "at": "2026-12-27T08:31:00Z", "copied": 12.0}
-	sending := obj{"state": "sending", "folder": "From this device/A", "pages": 3.0, "at": "2026-12-27T08:30:00Z", "used": []any{"From this device/A"}}
+	todos := obj{"state": "done", "at": "2026-12-27T08:31:00Z", "copied": 12.0, "pages": obj{"0198f3a1b2c2a1b2c2": "0198f3a1b2c3000001"}}
+	sending := obj{"state": "sending", "folder": "From this device/A", "request": "8c1f", "pages": 3.0, "at": "2026-12-27T08:30:00Z", "used": []any{"From this device/A"}}
 	done := maps.Clone(sending)
+	delete(done, "request")
 	done["state"], done["copied"], done["skipped"] = "done", 3.0, 0.0
 	doc := obj{"asked": true, "spaces": obj{"6J9W429GQW": sending, "6J9W429GQX": done}, "todos": todos}
 	if got := o.ok(t, "PUT", at, doc); fmt.Sprint(got) != fmt.Sprint(doc) {

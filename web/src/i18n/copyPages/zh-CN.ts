@@ -61,6 +61,8 @@ export const copyPagesZhCN: CopyPagesMessages = {
   notCopied: (space) => `「${space}」未复制。`,
   unknown: (space, folder) => `无法确认「${space}」是否已复制。再次复制前，请先在个人空间中查找文件夹「${folder}」。`,
   twice: (space, folder) => `「${space}」先前的副本也已到达，位于文件夹「${folder}」中。你可以删除其中一份。`,
+  part: (space, folder) => `「${space}」先前未完成的副本位于文件夹「${folder}」中。你可以删除该副本。`,
+  unsure: (space) => `「${space}」的副本中可能缺少部分附件。请查看副本。`,
   doubled: (space, folder) =>
     `由于连接中断，「${space}」的页面在文件夹「${folder}」中保存了两份。你可以删除重复的页面。`,
   leftOut: (space) => `「${space}」中未复制的项目`,

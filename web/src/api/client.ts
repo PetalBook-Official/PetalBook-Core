@@ -1098,7 +1098,10 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
           if (!id) throw told(noAnswer('read'))
           const kept = sentAgain(kind, barePath) && writeIds.keep(place, body, id, instance)
           // Which server comes back is not known while none answers.
-          throw told(unknown(kept && connection.instance() === instance && connection.state() !== 'away'))
+          // An import may make hundreds of pages: pressed again later than the server remembers it, it makes them all
+          // twice, so the person looks first.
+          const safe = kept && !/\/import$/.test(barePath)
+          throw told(unknown(safe && connection.instance() === instance && connection.state() !== 'away'))
         }
         if (!(e instanceof ApiError)) throw e
         if (e.code === 'reverify_required' && !verified && reverifyHost) {

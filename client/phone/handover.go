@@ -38,12 +38,16 @@ type HandoverTodos struct {
 	State  string `json:"state"`
 	At     string `json:"at"`
 	Copied *int   `json:"copied,omitempty"`
+	// Pages are the to-dos on pages that were copied: the id here, and the one the
+	// account gave.
+	Pages map[string]string `json:"pages,omitempty"`
 }
 
 // HandoverSpace is the last attempt to copy a space, and where all of them went.
 type HandoverSpace struct {
 	State   string   `json:"state"`
 	Folder  string   `json:"folder"`
+	Request string   `json:"request,omitempty"` // the id of the import, while it is "sending"
 	Pages   int      `json:"pages"`
 	Copied  *int     `json:"copied,omitempty"`
 	Skipped *int     `json:"skipped,omitempty"`

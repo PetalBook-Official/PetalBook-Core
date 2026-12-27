@@ -426,7 +426,7 @@ describe('a write is made once', () => {
     await accountApi.login({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password })
     const { user } = await accountApi.session()
     const server = serverOf(user!.id, fx.data.spaces.find((x) => x.info.personal)!.info.id)
-    const send = server.importer()
+    const { request, send } = server.importer()
     net.asked.length = 0
     net.fault(/\/import/, { kind: 'reset', deliver: true }, { method: 'POST', times: 2 })
     const lost = watch(send(file, 'F', 'a.zip'))
@@ -444,8 +444,15 @@ describe('a write is made once', () => {
     expect(late.error).toMatchObject({ lost: 'unknown' })
     expect(net.writes()).toHaveLength(count)
     // Another run is another import.
-    await server.importer()(file, 'G', 'a.zip')
+    await server.importer().send(file, 'G', 'a.zip')
     expect(new Set(net.writes().map((w) => w.id)).size).toBe(2)
+    // Asked whether it has ended, with an id that is known and one that is not: refused, and nothing is made.
+    const before = fx.data.spaces.flatMap((s) => s.pages).length
+    for (const id of [request, 'unknown']) {
+      await expect(server.probe('F', 'a.zip', id)).rejects.toMatchObject({ status: 400 })
+      expect(net.writes().at(-1)).toMatchObject({ id, path: net.writes()[0]!.path })
+    }
+    expect(fx.data.spaces.flatMap((s) => s.pages)).toHaveLength(before)
   })
 })
 

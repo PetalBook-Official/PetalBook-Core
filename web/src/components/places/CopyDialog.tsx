@@ -233,7 +233,9 @@ function Options({
                       : // (Pages written there since do not make it twice as many.)
                         (entry?.copied ?? 0) >= 2 * (entry?.pages || Infinity)
                         ? tcp.doubled(s.name, entry!.folder)
-                        : undefined
+                        : entry && entry.skipped === undefined
+                          ? tcp.unsure(s.name)
+                          : undefined
                 }
                 on={isOn(s.id)}
                 disabled={!writable}
@@ -384,12 +386,17 @@ export function leftOf(run: CopyRun): Left[] {
   return out
 }
 
-/** What is in the account twice. All of it was copied, so it is not among what is left. */
-export const twiceOf = ({ result }: CopyRun): string[] =>
+/** What to look at in the account. All of it was copied, so it is not among what is left. */
+export const checksOf = ({ result }: CopyRun): string[] =>
   (result?.spaces ?? []).flatMap((s) =>
     s.kind !== 'copied'
       ? []
-      : [...(s.doubled ? [tcp.doubled(s.name, s.folder)] : []), ...(s.twice ? [tcp.twice(s.name, s.twice)] : [])],
+      : [
+          ...(s.doubled ? [tcp.doubled(s.name, s.folder)] : []),
+          ...(s.twice ? [tcp.twice(s.name, s.twice)] : []),
+          ...(s.part ? [tcp.part(s.name, s.part)] : []),
+          ...(s.unsure ? [tcp.unsure(s.name)] : []),
+        ],
   )
 
 function Result({ run, onClose }: { run: CopyRun; onClose: () => void }) {
@@ -397,7 +404,7 @@ function Result({ run, onClose }: { run: CopyRun; onClose: () => void }) {
   const result = run.result!
   const left = leftOf(run)
   const list = useLongList(left, (l) => l.text, { first: ROWS })
-  const twice = twiceOf(run)
+  const checks = checksOf(run)
   const good = complete(result) && left.length === 0
   const Icon = good ? CheckCircle2 : TriangleAlert
   const copied = result.spaces.flatMap((s) => (s.kind === 'copied' || s.kind === 'partial' ? (s.pages ? [s] : []) : []))
@@ -414,7 +421,7 @@ function Result({ run, onClose }: { run: CopyRun; onClose: () => void }) {
       </DialogHeader>
       <DialogBody>
         {folder && <p className="[overflow-wrap:anywhere]">{tcp.where(folder)}</p>}
-        {twice.map((text) => (
+        {checks.map((text) => (
           <p key={text} className="text-pretty text-warning [overflow-wrap:anywhere]">
             {text}
           </p>

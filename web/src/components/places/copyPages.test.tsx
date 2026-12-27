@@ -247,7 +247,9 @@ describe('the window', () => {
 
   const sending = (folder: string): Handover => ({
     asked: true,
-    spaces: { '6J9W429GQW': { state: 'sending', folder, pages: 3, at: '2026-12-20T08:00:00Z', used: [folder] } },
+    spaces: {
+      '6J9W429GQW': { state: 'sending', folder, request: 'r1', pages: 3, at: '2026-12-20T08:00:00Z', used: [folder] },
+    },
   })
   it('finds an interrupted copy that had arrived', async () => {
     const { place, me } = await boot({
@@ -283,7 +285,7 @@ describe('the window', () => {
   })
 
   it('does not call pages that arrived twice "not copied"', async () => {
-    const { leftOf, twiceOf } = await import('./CopyDialog')
+    const { leftOf, checksOf } = await import('./CopyDialog')
     const run = {
       who: 'a',
       running: false,
@@ -306,7 +308,7 @@ describe('the window', () => {
       },
     }
     expect(leftOf(run)).toEqual([])
-    expect(twiceOf(run)).toEqual(['由于连接中断，「N」的页面在文件夹「F」中保存了两份。你可以删除重复的页面。'])
+    expect(checksOf(run)).toEqual(['由于连接中断，「N」的页面在文件夹「F」中保存了两份。你可以删除重复的页面。'])
   })
 
   it('says that one was interrupted, and sends it to a new folder', async () => {
@@ -315,7 +317,44 @@ describe('the window', () => {
     expect(dialog()!.textContent).toContain('上次复制已中断')
     await click(foot().at(-1)!)
     await finished()
-    expect(imports()[0]).toContain('folder=来自此设备/我的笔记 (2)')
+    // (The first one asks whether the interrupted import has ended.)
+    expect(imports()[0]).toContain('folder=来自此设备/我的笔记&')
+    expect(imports().find((s) => s.includes('(2)'))).toContain('folder=来自此设备/我的笔记 (2)')
+  })
+
+  it('says so where attachments may be missing', async () => {
+    const { checksOf } = await import('./CopyDialog')
+    const { complete } = await import('@/lib/copyRun')
+    const space = { space: 's', name: 'N', kind: 'copied' as const, pages: 3, folder: 'F', skipped: [], more: 0 }
+    const result = { spaces: [{ ...space, unsure: true, part: 'E' }] }
+    const run = { who: 'a', running: false, step: null, personal: 'p', unsaved: [], result }
+    expect(complete(result)).toBe(false)
+    expect(checksOf(run)).toEqual([
+      '「N」先前未完成的副本位于文件夹「E」中。你可以删除该副本。',
+      '「N」的副本中可能缺少部分附件。请查看副本。',
+    ])
+  })
+
+  it('writes down what an earlier attempt came to without undoing what was noted meanwhile', async () => {
+    const { place, me, personal } = await boot({ record: sending('F') })
+    const { settleCopies, keepHere } = await import('@/lib/copyRun')
+    personal.folders.push('F')
+    personal.pages.push({ ...structuredClone(personal.pages[0]!), id: '01FCOPIED1', folder: 'F', file: '1.md' })
+    // While the server is asked, another space is done, and the question is answered.
+    const other = { state: 'done' as const, folder: 'T', pages: 1, copied: 1, at: '2026-12-20T08:00:00Z', used: ['T'] }
+    const serve = globalThis.fetch
+    globalThis.fetch = async (input, init) => {
+      if (String(input).includes('/import?')) {
+        const now = place.records[me]!
+        place.records[me] = { ...now, spaces: { ...now.spaces, '6J9W429GQX': other } }
+      }
+      return serve(input, init)
+    }
+    await act(() => Promise.all([settleCopies(me, personal.info.id), keepHere(me)]))
+    expect(place.records[me]).toMatchObject({
+      asked: true,
+      spaces: { '6J9W429GQW': { state: 'partial', copied: 1 }, '6J9W429GQX': other },
+    })
   })
 
   it('names what was refused and what was not sent', async () => {

@@ -730,11 +730,12 @@ asks is in [native-sign-in.md §12.6](milestones/native-sign-in.md#126-sign-out-
 - **Copying this computer's pages to the account** is asked once per account, on
   the first view after sign-in, and stays in the File menu. Per space:
   1. Export the saved pages; drafts and originals stay unchanged.
-  2. Record the attempt.
+  2. Record the attempt, with the id of its request.
   3. Send it with `POST /api/spaces/{personal}/import`, to "From this
      computer/*space name*", with a number added if that exists.
-  4. After an unknown result, read the folder before offering a retry. Never
-     import into the same folder twice.
+  4. After an unknown result, ask whether the import has ended, and only then
+     read the folder, before offering a retry. Never import into the same folder
+     twice.
   5. Name everything that was left out.
 
 **Builds.** Which server a build signs in to, and what a development build is:
@@ -1070,6 +1071,8 @@ below says "this computer" and none here replaces it, a phone reads "this device
 | Refused or not sent | "{space}" was not copied. | 「{space}」未复制。 |
 | No answer | It is not known whether "{space}" was copied. Look for the folder "{folder}" in your personal space before you copy it again. | 无法确认「{space}」是否已复制。再次复制前，请先在个人空间中查找文件夹「{folder}」。 |
 | The first copy arrived after all | An earlier copy of "{space}" has also arrived, in the folder "{folder}". You can delete one of the two. | 「{space}」先前的副本也已到达，位于文件夹「{folder}」中。你可以删除其中一份。 |
+| A part of an earlier copy is there too | An earlier, incomplete copy of "{space}" is in the folder "{folder}". You can delete it. | 「{space}」先前未完成的副本位于文件夹「{folder}」中。你可以删除该副本。 |
+| Copied, but without the server's report; also in the list | Some attachments in "{space}" may be missing from the copy. Check the copy. | 「{space}」的副本中可能缺少部分附件。请查看副本。 |
 | The request arrived twice | The connection was interrupted, and the pages of "{space}" were saved twice in the folder "{folder}". You can delete the duplicates. | 由于连接中断，「{space}」的页面在文件夹「{folder}」中保存了两份。你可以删除重复的页面。 |
 | Under a file left out | Not copied from "{space}" | 「{space}」中未复制的项目 |
 | Under a page with unsaved text | Text in this page of "{space}" is not saved yet and is not in the copy. Open the page on this device to save it. | 「{space}」中此页面的部分文字尚未保存，副本中不包含这些文字。请在此设备上打开该页面以保存。 |

@@ -1,6 +1,8 @@
 package localapi
 
 import (
+	"archive/zip"
+	"bytes"
 	"fmt"
 	"io"
 	"net"
@@ -199,5 +201,53 @@ func TestAnImportThatWaitsWhenTheServerStops(t *testing.T) {
 	within(t, "the answer", done)
 	if w.Code != 503 || code(w) != "unavailable" {
 		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
+
+// What a copy from a device asks after it was interrupted: the id with a body that is no
+// import. It is answered once the import with the id has ended, and makes nothing.
+func TestAskingWhetherAnImportHasEnded(t *testing.T) {
+	t.Parallel()
+	l := local(t, LocalOptions{})
+	const to = "/api/spaces/default/import?folder=From&name=copy.zip"
+	ask := func(id string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		l.ServeHTTP(w, writeReq("POST", to, id, fileType, "?"))
+		return w
+	}
+	folder := func() int {
+		w := send(t, l, "GET", "/api/spaces/default/pages?folder=From&limit=200", "", nil)
+		return strings.Count(w.Body.String(), `"id":`)
+	}
+	// Of an id that nobody knows.
+	if w := ask("a"); w.Code != 400 {
+		t.Errorf("an unknown id: %d %s", w.Code, w.Body)
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for i := range 150 {
+		fw, _ := zw.Create(fmt.Sprintf("p%d.md", i))
+		fmt.Fprintf(fw, "# Page %d\n", i)
+	}
+	zw.Close()
+	done := make(chan struct{})
+	first := httptest.NewRecorder()
+	go func() {
+		defer close(done)
+		l.ServeHTTP(first, writeReq("POST", to, "a", fileType, buf.String()))
+	}()
+	// While it is at work, with some of the pages there.
+	for n := 0; n == 0; n = folder() {
+		time.Sleep(time.Millisecond)
+	}
+	if w := ask("a"); w.Code != 400 {
+		t.Errorf("a running one: %d %s", w.Code, w.Body)
+	}
+	if n := folder(); n != 150 {
+		t.Errorf("answered with %d pages there", n)
+	}
+	within(t, "the import", done)
+	if w := ask("a"); w.Code != 400 || first.Code != 200 || folder() != 150 {
+		t.Errorf("after it: %d; the import %d; %d pages", w.Code, first.Code, folder())
 	}
 }

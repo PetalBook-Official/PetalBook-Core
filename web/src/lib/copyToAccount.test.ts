@@ -2,7 +2,15 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { ApiError } from '@/api/client'
 import { makeZip } from '@/api/fixtures/zip'
 import type { Handover, Todo, TodoCreate } from '@/api/types'
-import { copyToAccount, folderOf, newFolder, settled, type CopyChoice, type CopyPorts } from './copyToAccount'
+import {
+  copyToAccount,
+  folderOf,
+  newFolder,
+  outcome,
+  withOutcome,
+  type CopyChoice,
+  type CopyPorts,
+} from './copyToAccount'
 import { zipEntries, zipText } from './zipList'
 
 // A device and a server that can fail at every step. A run that "ends" is an app that was killed: nothing after it happens.
@@ -26,12 +34,14 @@ interface World {
   asked: Record<string, number>
   // An import whose answer is lost is made this many looks later.
   arrivesAfter: number
+  // And has this many pages until then.
+  shown: number
   waited: number[]
   maxImport: number
   zip?: (z: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer>
 }
 let w: World
-let pending: { looks: number; make: () => void } | undefined
+let pending: { looks: number; request: string; make: () => void } | undefined
 const NOW = Date.parse('2026-12-27T08:00:00Z')
 
 const todo = (id: string, over: Partial<Todo> = {}): Todo => ({
@@ -81,6 +91,7 @@ beforeEach(() => {
     imports: [],
     asked: {},
     arrivesAfter: 0,
+    shown: 0,
     waited: [],
     maxImport: 1000,
   }
@@ -128,10 +139,11 @@ function ports(account = 'ann'): CopyPorts {
         const z = makeZip(w.local[s]!)
         return new Blob([w.zip ? w.zip(z) : z])
       },
-      note: async (r) => {
+      note: async (change) => {
         step('note')
-        w.record = structuredClone(r)
+        w.record = structuredClone(change(structuredClone(w.record)))
         step('noted')
+        return structuredClone(w.record)
       },
     },
     server: {
@@ -146,18 +158,33 @@ function ports(account = 'ann'): CopyPorts {
       // One that lost its answer meets a server that was started again: it is not sent, and nobody knows.
       importer: () => {
         let sent = false
-        return async (file, folder) => {
+        const request = `r${w.asked.importer ?? 0}`
+        step('importer')
+        const send = async (file: Blob, folder: string) => {
           if (sent) throw lost('unknown')
           step('import')
           sent = true
           w.imports.push(folder)
           const names = (await zipEntries(file))!.map((f) => f.name).filter((n) => n.endsWith('.md'))
           const make = () => names.forEach((n) => w.pages.set(`${folder}/${n}`, titleOf(n)))
-          if (w.arrivesAfter) pending = { looks: w.arrivesAfter, make }
-          else make()
+          // The first of them are there while the rest is made.
+          if (w.arrivesAfter) {
+            names.slice(0, w.shown).forEach((n) => w.pages.set(`${folder}/${n}`, titleOf(n)))
+            pending = { looks: w.arrivesAfter, request, make }
+          } else make()
           step('imported')
           return { pages: names.length, files: 0, skipped: [] } as never
         }
+        return { request, send }
+      },
+      // Refused, once the import with the id has ended.
+      probe: async (_folder, _name, request) => {
+        step('probe')
+        if (pending?.request === request) {
+          pending.make()
+          pending = undefined
+        }
+        throw refused(400, 'invalid')
       },
       pages: async (folder) => {
         step('pages')
@@ -175,8 +202,10 @@ function ports(account = 'ann'): CopyPorts {
       pageTodo: async (page, input) => {
         step('pageTodo')
         if (w.todos.some((t) => t.page === page)) throw new Error('doubled')
-        w.todos.push(todo('page', { ...input, title: input.title ?? '', done: null, page }))
+        const made = todo(`page${w.todos.length}`, { ...input, title: input.title ?? '', done: null, page })
+        w.todos.push(made)
         step('pageTodoMade')
+        return made
       },
       todo: async (input: TodoCreate) => {
         step('todo')
@@ -286,16 +315,17 @@ describe('an answer that never came', () => {
     const importOf = p.server.importer
     const answers = new Map<string, number>()
     p.server.importer = () => {
-      const send = importOf()
+      const { request, send } = importOf()
       const key = `run ${answers.size}`
       answers.set(key, 0)
       let made: Awaited<ReturnType<typeof send>> | undefined
-      return async (...a) => {
+      const counted: typeof send = async (...a) => {
         answers.set(key, answers.get(key)! + 1)
         made ??= { ...(await send(...a)), skipped: [{ path: 'x.docx', reason: 'r' }] }
         if (lostTimes-- > 0) throw lost('unknown')
         return made
       }
+      return { request, send: counted }
     }
     const r = await copyToAccount(p, w.record, { spaces: [S1], todos: false })
     expect(r.spaces).toMatchObject([{ kind: 'copied', pages: 2, skipped: ['x.docx'], doubled: false }])
@@ -316,23 +346,61 @@ describe('an answer that never came', () => {
     expect(w.record.spaces.S1).toMatchObject({ state: 'done', pages: 2, copied: 4 })
   })
 
-  it('stays open when the folder does not come, and ends the run', async () => {
+  it('stays open while the server says nothing, and ends the run; nothing is sent again before it does', async () => {
     w.local.S2 = { 'C.md': 'c' }
     w.arrivesAfter = 99
+    w.shown = 1
     w.fail.imported = () => {
       throw lost('unknown')
     }
-    const r = await run({ spaces: [S1, { id: 'S2', name: 'Two' }] })
+    const p = ports()
+    p.server.probe = async () => {
+      throw lost('unknown')
+    }
+    const both = { spaces: [S1, { id: 'S2', name: 'Two' }], todos: false }
+    const r = await copyToAccount(p, w.record, both)
     expect(r.spaces).toMatchObject([{ kind: 'unknown', folder: 'From this device/Notes' }, { kind: 'notSent' }])
     expect(w.record.spaces.S1!.state).toBe('sending')
-    // The next run goes elsewhere, and says when the first one came after all.
-    w.arrivesAfter = 0
-    pending!.looks = 1
-    const again = await run()
-    expect(again.spaces).toMatchObject([
-      { kind: 'copied', folder: 'From this device/Notes (2)', twice: 'From this device/Notes' },
-    ])
-    expect(w.record.spaces.S1!.used).toHaveLength(2)
+    const still = await copyToAccount(p, w.record, both)
+    expect(still.spaces).toMatchObject([{ kind: 'failed' }, { kind: 'notSent' }])
+    expect(w.record.spaces.S1!.state).toBe('sending')
+    expect(w.imports).toHaveLength(1)
+    // Then it does, once all of it is there.
+    expect((await run()).spaces).toMatchObject([{ kind: 'copied', pages: 2, folder: 'From this device/Notes' }])
+    expect(w.imports).toHaveLength(1)
+    expect(w.pages.size).toBe(2)
+  })
+
+  it('is not judged by a part that is there while the server is at work', async () => {
+    w.arrivesAfter = 99
+    w.shown = 1
+    w.fail.imported = () => {
+      throw lost('unknown')
+    }
+    expect((await run()).spaces).toMatchObject([{ kind: 'copied', pages: 2 }])
+    expect(w.record.spaces.S1).toMatchObject({ state: 'done', copied: 2 })
+  })
+
+  it('and nothing in the folder once it has ended: it was not made', async () => {
+    w.arrivesAfter = 99
+    w.fail.imported = () => {
+      pending = undefined
+      throw lost('unknown')
+    }
+    expect((await run()).spaces).toMatchObject([{ kind: 'failed' }])
+    expect(w.record.spaces.S1).toBeUndefined()
+  })
+
+  it.each([
+    ['with attachments', { 'A.md': 'a', 'assets/1/x.png': 'x' }, true],
+    ['without any', { 'A.md': 'a' }, false],
+  ])('says that attachments may be missing, of a space %s', async (_, files, unsure) => {
+    w.local.S1 = files as Record<string, string>
+    w.fail.imported = () => {
+      throw lost('unknown')
+    }
+    expect((await run()).spaces).toMatchObject([{ kind: 'copied', pages: 1, unsure }])
+    expect(w.record.spaces.S1!.skipped).toBe(unsure ? undefined : 0)
   })
 
   it('that was not sent changes nothing', async () => {
@@ -371,29 +439,91 @@ describe.each(['plan', 'export', 'tree', 'note', 'noted', 'import', 'imported'])
     await Promise.race([first.catch(() => undefined), new Promise((r) => setTimeout(r, 20))])
     expect(dead).toBe(true)
 
-    const record = settled(w.record, await ports().server.tree(), NOW)
-    if (at === 'imported') expect(record.spaces.S1).toMatchObject({ state: 'done', copied: 2 })
-    else expect(record.spaces.S1?.state).not.toBe('done')
-    w.record = record
-    if (record.spaces.S1?.state !== 'done') await run()
+    const was = w.record.spaces.S1
+    const is = was && (await outcome(ports(), was))
+    if (at === 'imported') expect(is).toMatchObject({ state: 'done', copied: 2 })
+    else expect(is ?? null).toBeNull()
+    // Whether that could be noted or not.
+    await run()
     expect(w.pages.size).toBe(2)
     expect(w.record.spaces.S1!.state).toBe('done')
     expect(new Set(w.imports).size).toBe(w.imports.length)
   })
 })
 
-describe('the folder', () => {
-  it('that has fewer pages than were sent is a part', () => {
-    const entry = { state: 'sending' as const, folder: 'F/N', pages: 3, at: 'x', used: ['F/N'] }
-    const rec: Handover = { asked: true, spaces: { S1: entry } }
-    expect(settled(rec, treeOf(['F/N/a.md', 'F/N/s/b.md']), NOW).spaces.S1).toMatchObject({
-      state: 'partial',
-      copied: 2,
-    })
-    expect(settled(rec, treeOf(['F/N/a.md', 'F/N/s/b.md', 'f/n/c.md']), NOW).spaces.S1!.state).toBe('done')
-    expect(settled(rec, treeOf(['F/Nothing/a.md']), NOW)).toBe(rec)
+describe('an attempt that was interrupted', () => {
+  const sent = { state: 'sending' as const, folder: 'F/N', request: 'r', pages: 2, at: 'x', used: ['F/N'] }
+  const has = (...paths: string[]) => paths.forEach((p) => w.pages.set(`F/N/${p}`, 'x'))
+
+  it('is all, a part, or nothing, as its folder says once the import has ended', async () => {
+    expect(await outcome(ports(), sent)).toBeNull()
+    has('a.md')
+    expect(await outcome(ports(), sent)).toEqual({ ...sent, request: undefined, state: 'partial', copied: 1 })
+    has('s/b.md')
+    expect(await outcome(ports(), sent)).toMatchObject({ state: 'done', copied: 2 })
   })
 
+  it('is waited for while the server is at work, whatever the folder has', async () => {
+    has('a.md')
+    pending = { looks: 99, request: 'r', make: () => has('b.md') }
+    expect(await outcome(ports(), sent)).toMatchObject({ state: 'done' })
+    // All are there, and are taken back as it fails.
+    pending = { looks: 99, request: 'r', make: () => w.pages.clear() }
+    expect(await outcome(ports(), sent)).toBeNull()
+  })
+
+  it.each([
+    [403, 'read_only'],
+    [507, 'quota_exceeded'],
+    [500, 'internal'],
+  ])('is not judged where the server refuses to look (%s)', async (status, code) => {
+    has('a.md', 'b.md')
+    w.fail.probe = () => {
+      throw refused(status, code)
+    }
+    await expect(outcome(ports(), sent)).rejects.toMatchObject({ status })
+    w.fail.probe = () => {
+      throw refused(status, code)
+    }
+    w.record.spaces.S1 = sent
+    expect((await run()).spaces).toMatchObject([{ kind: 'failed' }])
+    expect(w.imports).toEqual([])
+    expect(w.record.spaces.S1).toEqual(sent)
+  })
+
+  it('that is whole by the time of the press is not copied again', async () => {
+    w.record.spaces.S1 = sent
+    has('a.md', 'b.md')
+    expect((await run()).spaces).toMatchObject([{ kind: 'copied', pages: 2, folder: 'F/N', unsure: true }])
+    expect(w.imports).toEqual([])
+    expect(w.record.spaces.S1).toMatchObject({ state: 'done', copied: 2 })
+  })
+
+  it('that came to a part is copied again, and the part is named', async () => {
+    w.record.spaces.S1 = sent
+    has('a.md')
+    expect((await run()).spaces).toMatchObject([{ kind: 'copied', folder: 'From this device/Notes', part: 'F/N' }])
+    expect(w.record.spaces.S1!.used).toEqual(['F/N', 'From this device/Notes'])
+  })
+
+  it('that arrives after all is named', async () => {
+    w.record.spaces.S1 = sent
+    w.fail.imported = () => has('a.md', 'b.md')
+    expect((await run()).spaces).toMatchObject([{ kind: 'copied', twice: 'F/N' }])
+  })
+
+  it('is noted only where there is no later one', () => {
+    const is = { ...sent, state: 'done' as const }
+    const now = (over: object): Handover => ({ asked: true, spaces: { S1: { ...sent, ...over } } })
+    expect(withOutcome(now({}), 'S1', sent, is).spaces.S1).toBe(is)
+    for (const over of [{ folder: 'F/N (2)' }, { state: 'done' }]) {
+      const later = now(over)
+      expect(withOutcome(later, 'S1', sent, is)).toBe(later)
+    }
+  })
+})
+
+describe('the folder', () => {
   it('is never one that is there or was sent to, whatever the case', () => {
     const tree = treeOf(['from this device/notes/a.md'])
     expect(newFolder('From this device/Notes', tree, ['From this device/NOTES (2)'])).toBe('From this device/Notes (3)')
@@ -455,6 +585,32 @@ describe('to-dos', () => {
     await run({ todos: true })
     await run(todos)
     expect(w.todos).toMatchObject([{ page: 'From this device/Notes/sub/B.md', title: '' }])
+  })
+
+  it('of a page are not made again when the page has another name, or its space was copied again', async () => {
+    w.localTodos = [onPage('1', 'sub/B.md')]
+    await run({ todos: true })
+    expect(Object.values(w.record.todos!.pages!)).toEqual([w.todos[0]!.id])
+    w.pages.set('From this device/Notes/sub/B.md', 'Renamed')
+    expect((await run(todos)).todos).toMatchObject({ copied: 1, left: [] })
+    expect((await run({ todos: true })).todos).toMatchObject({ copied: 1, left: [] })
+    expect(w.todos).toHaveLength(1)
+    // One that was deleted in the account comes back.
+    w.todos = []
+    await run(todos)
+    expect(w.todos).toHaveLength(1)
+  })
+
+  it('of a page whose answer was lost is known by its page, and noted then', async () => {
+    w.localTodos = [onPage('1', 'sub/B.md')]
+    w.fail.pageTodoMade = () => {
+      throw lost('unknown')
+    }
+    await run({ todos: true })
+    expect(w.record.todos!.pages).toBeUndefined()
+    await run(todos)
+    expect(Object.values(w.record.todos!.pages!)).toEqual([w.todos[0]!.id])
+    expect(w.todos).toHaveLength(1)
   })
 
   it('of a page that is not copied, or not certain, stand alone with its title', async () => {

@@ -14,8 +14,9 @@ import { useOtherPlace } from '@/components/places/usePlaces'
 import { tcp } from '@/i18n/copyPages'
 import {
   copyToAccount,
-  settled,
+  outcome,
   toNote,
+  withOutcome,
   type CopyChoice,
   type CopyPorts,
   type CopyResult,
@@ -128,11 +129,23 @@ export const copyAll = (qc: QueryClient, { who, personal, offer }: CopyAsked): v
 const forget = (who: string) => {
   for (const qc of appClients()) void qc.invalidateQueries({ queryKey: offerKey(who) })
 }
-// A reading of the device that is on its way has the record as it was, so it is ended first. One after the other: the
-// last record is the one that stays.
-let learning: Promise<void> = Promise.resolve()
-const learn = (who: string, record: Handover): Promise<void> => (learning = learning.then(() => learnNow(who, record)))
-async function learnNow(who: string, record: Handover): Promise<void> {
+// Every change of the record goes through here, one after the other: it is read again just before, so that none is undone
+// by what another has read earlier. Gives what is kept.
+let noting: Promise<unknown> = Promise.resolve()
+function note(who: string, change: (now: Handover) => Handover): Promise<Handover> {
+  const next = noting.then(async () => {
+    const now = toNote(await deviceLocal.record(who))
+    const then = change(now)
+    if (then === now) return now
+    await deviceLocal.note(who, then)
+    await learn(who, then)
+    return then
+  })
+  noting = next.catch(() => undefined)
+  return next
+}
+// A reading of the device that is on its way has the record as it was, so it is ended first.
+async function learn(who: string, record: Handover): Promise<void> {
   const clients = appClients()
   await Promise.all(clients.map((qc) => qc.cancelQueries({ queryKey: offerKey(who) })))
   for (const qc of clients)
@@ -145,9 +158,7 @@ export const keepHere = (who: string): Promise<void> => answered(who)
 /** The question is not asked again on this device. */
 async function answered(who: string): Promise<void> {
   try {
-    const record = { ...toNote(await deviceLocal.record(who)), asked: true }
-    await deviceLocal.note(who, record)
-    await learn(who, record)
+    await note(who, (now) => ({ ...now, asked: true }))
   } catch {
     // Asked again another time.
   }
@@ -155,13 +166,15 @@ async function answered(who: string): Promise<void> {
 
 /** Looks what became of a copy that was interrupted, and notes it. */
 export async function settleCopies(who: string, personal: string): Promise<void> {
-  const record = await deviceLocal.record(who)
-  if (!Object.values(record.spaces).some((s) => s.state === 'sending')) return
-  const next = settled(record, await serverOf(who, personal).tree(), Date.now())
-  if (next === record || state?.running) return
-  // (Not written, it is found again the next time.)
-  await deviceLocal.note(who, toNote(next)).catch(() => undefined)
-  await learn(who, next)
+  // (The run does it for itself.)
+  if (state?.running) return
+  const { spaces } = await deviceLocal.record(who)
+  const server = serverOf(who, personal)
+  for (const [id, was] of Object.entries(spaces)) {
+    if (was.state !== 'sending') continue
+    const is = await outcome({ server, wait: pause }, was)
+    if (is) await note(who, (now) => withOutcome(now, id, was, is))
+  }
 }
 
 // --- the run -----------------------------------------------------------------------------
@@ -205,7 +218,9 @@ export function closeCopy(): void {
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 
 export const complete = (r: CopyResult): boolean =>
-  r.spaces.every((s) => s.kind === 'copied' && s.skipped.length + s.more === 0 && !s.twice && !s.doubled) &&
+  r.spaces.every(
+    (s) => s.kind === 'copied' && s.skipped.length + s.more === 0 && !s.twice && !s.doubled && !s.part && !s.unsure,
+  ) &&
   !r.todos?.left.length &&
   !r.todos?.error
 
@@ -260,17 +275,11 @@ async function run(qc: QueryClient, who: string, personal: string | null, choice
         todos: deviceLocal.todos,
         exportPlan: deviceLocal.exportPlan,
         export: deviceLocal.export,
-        note: (r) => deviceLocal.note(who, r),
+        note: (change) => note(who, change),
       },
       server: serverOf(who, personal),
     }
-    result = await copyToAccount(
-      ports,
-      { ...record, asked: true },
-      choice,
-      (step) => set1({ step }),
-      (r) => void learn(who, r),
-    )
+    result = await copyToAccount(ports, record, choice, (step) => set1({ step }))
   } catch (error) {
     // Nothing was sent yet.
     result = {
@@ -279,7 +288,7 @@ async function run(qc: QueryClient, who: string, personal: string | null, choice
     }
   }
   set1({ running: false, step: null, result })
-  void learning.then(() => forget(who))
+  forget(who)
   for (const c of appClients()) {
     if (personal !== null && choice.spaces.length) void invalidateListings(c, personal)
     if (choice.todos) void c.invalidateQueries({ queryKey: todoKeys.all })

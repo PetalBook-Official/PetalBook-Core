@@ -70,6 +70,9 @@ export const copyPagesEn = {
     `It is not known whether “${space}” was copied. Look for the folder “${folder}” in your personal space before you copy it again.`,
   twice: (space: string, folder: string) =>
     `An earlier copy of “${space}” has also arrived, in the folder “${folder}”. You can delete one of the two.`,
+  part: (space: string, folder: string) =>
+    `An earlier, incomplete copy of “${space}” is in the folder “${folder}”. You can delete it.`,
+  unsure: (space: string) => `Some attachments in “${space}” may be missing from the copy. Check the copy.`,
   doubled: (space: string, folder: string) =>
     `The connection was interrupted, and the pages of “${space}” were saved twice in the folder “${folder}”. You can delete the duplicates.`,
   leftOut: (space: string) => `Not copied from “${space}”`,

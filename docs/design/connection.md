@@ -18,7 +18,7 @@ The limits are in `api/limits.ts`. A request ends when its first byte, its next 
 - When its answer is lost, the state is decided first (below). If the server answers, and is still the same one (`PetalBook-Instance`), the change is sent once more with the same id: the server then makes it once, or answers as it did.
 - An import is such a change too. Sign-in, sign-out, drafts and commits are never sent again.
 - Otherwise the person is told that the result is not known. The same action, pressed again within 10 minutes, takes the same id.
-- "Try again" is said only while the server that remembers the change answers. While none does, or when another one came back, the person is asked to look first. A press meanwhile is not sent if the server turns out to be another one, and says so once; the press after it is a new change.
+- "Try again" is said only while the server that remembers the change answers. While none does, or when another one came back, the person is asked to look first; after an import always, as pressed later than the server remembers it, it makes all its pages again. A press meanwhile is not sent if the server turns out to be another one, and says so once; the press after it is a new change.
 - A later change can have undone the lost one, and its id would then bring back an old answer and change nothing. So a change that was made, or may have been, ends the ids kept from before it. An id of something that is made anew each time (a page, a file, an invitation) ends only with a deletion; otherwise it would be made twice.
 
 ## States
