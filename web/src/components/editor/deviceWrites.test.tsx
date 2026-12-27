@@ -366,7 +366,8 @@ describe('a quick note while the server does not answer', () => {
     await click(button())
     await settle(() => pages().some(isNote), 'the note on the server', 750)
     expect(sent()).toHaveLength(1)
-    expect(onDevice()).toEqual([])
+    // (The device fetches it from the server; nothing is written there.)
+    expect(deviceWrites()).toEqual([])
   }, 30_000)
 
   it('of which the device gave no answer is the same note again', async () => {
