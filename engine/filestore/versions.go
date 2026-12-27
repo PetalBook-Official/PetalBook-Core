@@ -86,7 +86,8 @@ type version struct {
 	size                  int64
 	blob, old             string
 
-	data []byte // to be kept with it, nil when it is there or is a file's only
+	data   []byte // to be kept with it, nil when it is there or is a file's only
+	inFile bool   // the text is read from the file when it is added
 }
 
 const versionColumns = `change, n, kind, path, was, page, mode, size, blob, old`
@@ -263,14 +264,24 @@ func lastChange(ctx context.Context, q asker) (seq int64, id string, err error) 
 	return seq, id, scanned(err)
 }
 
-// addChange adds what changed at once. Nothing changed is no change.
-func (s *Store) addChange(ctx context.Context, tx *sql.Tx, vs []version) error {
-	if len(vs) == 0 {
-		return nil
+// keepVersionText puts a text among those of the versions, in the place of one that
+// is damaged.
+func (s *Store) keepVersionText(ctx context.Context, tx *sql.Tx, blob string, data []byte) error {
+	if _, ok, err := s.versionText(ctx, tx, blob); err != nil || ok {
+		return err
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM text WHERE blob = ?`, blob); err != nil {
+		return err
+	}
+	return putText(ctx, tx, blob, data)
+}
+
+// addChange adds what changed at once. Nothing changed is no change. odd are files
+// that do not hold what their version says (inFile): these are not added.
+func (s *Store) addChange(ctx context.Context, tx *sql.Tx, vs []version) (odd []string, err error) {
 	seq, before, err := lastChange(ctx, tx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	seq++
 	at := s.opt.Now().UnixMilli()
@@ -280,29 +291,32 @@ func (s *Store) addChange(ctx context.Context, tx *sql.Tx, vs []version) error {
 	})
 	h := sha1.New()
 	fmt.Fprintf(h, "change %q %d %d\n", before, seq, at)
-	for i := range vs {
-		v := &vs[i]
-		v.change, v.n = seq, i+1
+	n := 0
+	for _, v := range vs {
+		if v.inFile {
+			if v.data = s.textAt(v.path, v.blob); v.data == nil {
+				odd = append(odd, v.path)
+				continue
+			}
+		}
+		n++
+		v.change, v.n = seq, n
 		fmt.Fprintf(h, "%s %q %q %s %s %s\n", v.kind, v.path, v.was, v.page, v.blob, v.old)
 		if v.data != nil && v.blob != "" && keepsText(v.path) {
-			if _, ok, err := s.versionText(ctx, tx, v.blob); err != nil {
-				return err
-			} else if !ok {
-				if _, err := tx.ExecContext(ctx, `DELETE FROM text WHERE blob = ?`, v.blob); err != nil {
-					return err
-				}
-				if err := putText(ctx, tx, v.blob, v.data); err != nil {
-					return err
-				}
+			if err := s.keepVersionText(ctx, tx, v.blob, v.data); err != nil {
+				return nil, err
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO version (`+versionColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			v.change, v.n, v.kind, v.path, v.was, v.page, v.mode, v.size, v.blob, v.old); err != nil {
-			return err
+			return nil, err
 		}
 	}
+	if n == 0 {
+		return odd, nil
+	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO change (seq, id, at) VALUES (?, ?, ?)`, seq, hex.EncodeToString(h.Sum(nil)), at)
-	return err
+	return odd, err
 }
 
 func b2i(b bool) int {

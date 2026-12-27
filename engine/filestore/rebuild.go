@@ -21,7 +21,7 @@ import (
 // openOrRebuild opens copy.db. One that is damaged, or of another layout, is set
 // aside and built anew. Hold mu.
 func (s *Store) openOrRebuild(ctx context.Context) error {
-	db, _, err := openDB(ctx, s.dbPath())
+	db, err := s.openCopy(ctx)
 	if err == nil {
 		s.db = db
 		var filled string
@@ -52,7 +52,7 @@ func (s *Store) rebuild(ctx context.Context, open []gitstore.Noted) error {
 	if err := setAside(s.dbPath()); err != nil {
 		return err
 	}
-	db, _, err := openDB(ctx, s.dbPath())
+	db, err := s.openCopy(ctx)
 	if err != nil {
 		return err
 	}
@@ -155,7 +155,10 @@ func (s *Store) fillFromFolder(ctx context.Context, db *sql.DB, open []gitstore.
 					return err
 				}
 			}
-			return putRow(ctx, tx, row{key: k, side: sd, here: true})
+			if err := putRow(ctx, tx, row{key: k, side: sd, here: true}); err != nil || s.own == nil {
+				return err
+			}
+			return s.saw(ctx, tx, sd.Path)
 		}
 		had := map[string]bool{} // the server's paths of what has a record
 		for k, r := range s.recs {

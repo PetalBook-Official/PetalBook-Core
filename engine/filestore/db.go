@@ -84,16 +84,11 @@ func scanned(err error) error {
 	return err
 }
 
-// openDB opens copy.db, made when it is not there. made says that it is new.
-func openDB(ctx context.Context, path string) (db *sql.DB, made bool, err error) {
-	return openFile(ctx, path, layoutVersion, schema, copyTables...)
-}
-
 // copyTables are the tables of copy.db.
 var copyTables = []string{"file", "text", "theirs", "move", "coming", "was", "ahead", "state"}
 
 // openFile opens a database of a layout with these tables, made when it is not
-// there.
+// there. made says that it is new.
 func openFile(ctx context.Context, path string, layout int, schema string, names ...string) (db *sql.DB, made bool, err error) {
 	// One connection: SQLite has one writer anyway. FULL and, on Apple's systems,
 	// fullfsync: a note has to be on the disk before the first file is touched.

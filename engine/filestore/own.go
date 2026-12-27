@@ -9,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/internal/osfile"
@@ -120,7 +122,63 @@ func (s *Store) beginOwn(ctx context.Context) error {
 		s.own.distrust = false
 		err = s.sound(ctx, nil, func() error { return s.lookBehind(ctx) })
 	}
+	if err == nil && s.own.behind.Load() && !s.own.fresh {
+		// Which of the two is the older one is not known, and the folder is newer than
+		// either: copy.db says nothing against it.
+		err = s.rebuild(ctx, nil)
+	}
 	return err
+}
+
+// ownSchema is what copy.db has besides when the store owns the space:
+//
+//	seen  when each file was last changed, in Unix nanoseconds, as it was when it
+//	      was noted. One with another time is read at the next start: nobody else
+//	      writes in the folder, but a backup that is put back can have files that
+//	      are newer than the databases.
+const ownSchema = `
+CREATE TABLE seen (path TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID;
+`
+
+// openCopy opens copy.db.
+func (s *Store) openCopy(ctx context.Context) (*sql.DB, error) {
+	sql, tables := schema, copyTables
+	if s.own != nil {
+		sql, tables = schema+ownSchema, append(slices.Clone(tables), "seen")
+	}
+	db, _, err := openFile(ctx, s.dbPath(), layoutVersion, sql, tables...)
+	return db, err
+}
+
+// saw notes when the file at p was last changed.
+func (s *Store) saw(ctx context.Context, q asker, p string) error {
+	fi, err := os.Lstat(s.abs(p))
+	if gone(err) {
+		_, err = q.ExecContext(ctx, `DELETE FROM seen WHERE path = ?`, p)
+		return err
+	} else if err != nil {
+		return err
+	}
+	_, err = q.ExecContext(ctx, `INSERT OR REPLACE INTO seen (path, at) VALUES (?, ?)`, p, fi.ModTime().UnixNano())
+	return err
+}
+
+func (s *Store) seenTimes(ctx context.Context) (map[string]int64, error) {
+	rs, err := s.db.QueryContext(ctx, `SELECT path, at FROM seen`)
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	out := map[string]int64{}
+	for rs.Next() {
+		var p string
+		var at int64
+		if err := rs.Scan(&p, &at); err != nil {
+			return nil, scanned(err)
+		}
+		out[p] = at
+	}
+	return out, rs.Err()
 }
 
 // --- the end of a change ------------------------------------------------------
@@ -151,7 +209,8 @@ func (s *Store) finishRows(ctx context.Context, keys []key, next map[key]*record
 		if err != nil {
 			return err
 		}
-		return s.addChange(ctx, tx, vs)
+		_, err = s.addChange(ctx, tx, vs)
+		return err
 	})
 	if err != nil {
 		return err
@@ -171,6 +230,15 @@ func (s *Store) finishRows(ctx context.Context, keys []key, next map[key]*record
 			if r := s.recs[k]; !r.To.none() {
 				if err := putRow(ctx, tx, row{key: k, side: r.To, here: true}); err != nil {
 					return err
+				}
+			}
+		}
+		for _, k := range keys {
+			for _, p := range []string{s.recs[k].From.Path, s.recs[k].To.Path} {
+				if p != "" {
+					if err := s.saw(ctx, tx, p); err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -285,6 +353,40 @@ func (s *Store) versionsOf(ctx context.Context, q asker, keys []key, next map[ke
 	return out, nil
 }
 
+// keepReplaced has the older versions keep the texts that a change is about to
+// replace, move or take away. They have them, but for one that was damaged or a
+// versions.db that was lost: then the file is the last that has it. Hold mu.
+func (s *Store) keepReplaced(ctx context.Context, next map[key]*record) error {
+	var lost []*record
+	for _, r := range next {
+		if r.From.none() || !keepsText(r.From.Path) || r.From.same(r.To) {
+			continue
+		}
+		if _, ok, err := s.content(ctx, s.db, r.From.Blob); err != nil {
+			return err
+		} else if !ok {
+			lost = append(lost, r)
+		}
+	}
+	if len(lost) == 0 {
+		return nil
+	}
+	return s.inVersions(ctx, func(tx *sql.Tx) error {
+		for _, r := range lost {
+			data := s.textAt(r.From.Path, r.From.Blob)
+			if data == nil && r.To.Blob == r.From.Blob {
+				data = s.textAt(r.To.Path, r.From.Blob)
+			}
+			if data != nil {
+				if err := s.keepVersionText(ctx, tx, r.From.Blob, data); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
 // keepRemoved keeps the attachments that a change is about to take away. Hold mu.
 func (s *Store) keepRemoved(next map[key]*record) error {
 	day := filepath.Join(s.opt.Kept, removedDir, s.opt.Now().UTC().Format(dayForm))
@@ -358,15 +460,29 @@ func (s *Store) removedFile(id string) string {
 	return ""
 }
 
-// dropRemoved deletes the removed attachments whose time is over.
-func (s *Store) dropRemoved() {
+// daysAfter is on how many days something has to be changed after the time of a
+// removed attachment is over, before it is deleted.
+const daysAfter = 3
+
+// dropRemoved deletes the removed attachments whose time is over. The clock of one
+// start is not believed: it can be ahead. Changes on several days after that time
+// have to say it too, so that they stay longer where little is changed.
+func (s *Store) dropRemoved(ctx context.Context) {
 	days, _ := os.ReadDir(filepath.Join(s.opt.Kept, removedDir))
 	for _, d := range days {
 		day, err := time.Parse(dayForm, d.Name())
-		if err == nil && s.opt.Now().Sub(day) > removedFor {
-			if err := os.RemoveAll(filepath.Join(s.opt.Kept, removedDir, d.Name())); err != nil {
-				s.opt.Log("attachments that were removed long ago could not be deleted", "error", err)
-			}
+		if err != nil || s.opt.Now().Sub(day) <= removedFor {
+			continue
+		}
+		n := 0
+		err = s.askVersions(func(q asker) error {
+			return q.QueryRowContext(ctx, `SELECT COUNT(DISTINCT at / 86400000) FROM change WHERE at > ? AND at <= ?`, day.Add(removedFor).UnixMilli(), s.opt.Now().UnixMilli()).Scan(&n)
+		})
+		if err == nil && n >= daysAfter {
+			err = os.RemoveAll(filepath.Join(s.opt.Kept, removedDir, d.Name()))
+		}
+		if err != nil {
+			s.opt.Log("attachments that were removed long ago could not be deleted", "error", err)
 		}
 	}
 }
@@ -385,53 +501,78 @@ func (s *Store) putRightOwn(ctx context.Context) (moved []string, err error) {
 		return nil, err
 	}
 	want := make(map[string]row, len(all))
+	at := make(map[key]row, len(all))
 	for _, r := range all {
-		want[r.side.Path] = r
+		want[r.side.Path], at[r.key] = r, r
 	}
 	strays, err := s.strays(want)
 	if err != nil {
 		return nil, err
 	}
+	there, err := s.inFolder()
+	if err != nil {
+		return nil, err
+	}
+	seen, err := s.seenTimes(ctx)
+	if err != nil {
+		return nil, err
+	}
 	// What a change moves or deletes, and a stop left where it was, is not new.
-	olds := map[string]string{}
-	for _, r := range s.recs {
+	olds := map[string]key{}
+	for k, r := range s.recs {
 		if !r.From.none() && r.From.Path != r.To.Path {
-			olds[r.From.Path] = r.From.Blob
+			olds[r.From.Path] = k
 		}
 	}
-	var take, old []string
+	var take, left []string
+	second := map[string]row{} // other names of pages that are there: a stop, or a journal that was lost, left them
+	elsewhere := map[key]bool{}
 	for _, p := range strays {
-		if blob := olds[p]; blob != "" {
+		if k, ok := olds[p]; ok {
 			if is, err := gitstore.BlobIDOf(s.abs(p)); err != nil {
 				return nil, err
-			} else if is == blob {
-				old = append(old, p)
+			} else if is == s.recs[k].From.Blob {
+				left = append(left, p)
 				continue
 			}
 		}
-		// A second name of a page that is there: a stop left it, or a journal that
-		// was lost had it.
 		if isPage(p) {
 			k, sd, err := s.fileIn(p)
 			if err != nil {
 				return nil, err
 			}
-			if k.page() != "" && slices.ContainsFunc(all, func(r row) bool { return r.key == k && r.side.Blob == sd.Blob }) {
-				old = append(old, p)
-				continue
+			if r, ok := at[k]; ok && k.page() != "" {
+				if s.recs[k] == nil && !there.has(r.side.Path) {
+					elsewhere[k] = true // it is only here: it has moved
+				} else if r.side.Blob == sd.Blob {
+					second[p] = r
+					continue
+				}
 			}
 		}
 		take = append(take, p)
 	}
 	behind := s.own.behind.Load()
+	var again []string // files whose time is another one, and that are right
 	for _, r := range all {
 		if s.held[r.key.fileName()] != nil {
 			continue
 		}
-		rec := s.recs[r.key]
-		if ok, err := s.asNoted(r, rec != nil || behind && !s.own.fresh); err != nil {
+		if elsewhere[r.key] {
+			if err := s.noRow(ctx, r.key); err != nil {
+				return moved, err
+			}
+			continue
+		}
+		p := r.side.Path
+		other := !there.has(p) || seen[p] != there[p]
+		whole := s.recs[r.key] != nil || behind && !s.own.fresh || other || s.isOpen(p)
+		if ok, err := s.asNoted(r, whole); err != nil {
 			return moved, err
 		} else if ok {
+			if other {
+				again = append(again, p)
+			}
 			continue
 		}
 		what, err := s.right(ctx, r)
@@ -440,15 +581,55 @@ func (s *Store) putRightOwn(ctx context.Context) (moved []string, err error) {
 		}
 		switch what {
 		case asItIs:
-			take = append(take, r.side.Path)
+			take = append(take, p)
 		case written:
-			moved = append(moved, r.side.Path)
+			again = append(again, p)
+			moved = append(moved, p)
 			if err := s.step("file put right"); err != nil {
 				return moved, err
 			}
 		}
 	}
-	for _, p := range old { // now that it is whole at its new place
+	if len(again) > 0 {
+		err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+			for _, p := range again {
+				if err := s.saw(ctx, tx, p); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return moved, err
+		}
+	}
+	// No file goes for what a record or copy.db says alone: what it holds has to be
+	// somewhere else on the disk.
+	if len(left) > 0 {
+		if there, err = s.inFolder(); err != nil {
+			return moved, err
+		}
+	}
+	for _, p := range left {
+		ok, err := s.leave(ctx, p, s.recs[olds[p]], there)
+		if err != nil {
+			return moved, err
+		} else if !ok {
+			take = append(take, p)
+			continue
+		}
+		moved = append(moved, p)
+		if err := s.step("file gone"); err != nil {
+			return moved, err
+		}
+	}
+	for _, p := range slices.Sorted(maps.Keys(second)) {
+		if ok, err := s.asNoted(second[p], true); err != nil {
+			return moved, err
+		} else if !ok {
+			take = append(take, p)
+			continue
+		}
 		if err := os.Remove(s.abs(p)); err != nil && !gone(err) {
 			return moved, err
 		}
@@ -470,14 +651,14 @@ func (s *Store) putRightOwn(ctx context.Context) (moved []string, err error) {
 		moved = append(moved, take...)
 	}
 	// A record whose change nobody goes on with: the journal was lost.
-	var left []key
+	var alone []key
 	for k := range s.recs {
 		if !s.isNoting(k) {
-			left = append(left, k)
+			alone = append(alone, k)
 		}
 	}
-	if len(left) > 0 {
-		if err := s.finish(ctx, left, nil); err != nil {
+	if len(alone) > 0 {
+		if err := s.finish(ctx, alone, nil); err != nil {
 			return moved, err
 		}
 		if err := osfile.SyncDir(s.opt.Unsent); err != nil {
@@ -490,10 +671,103 @@ func (s *Store) putRightOwn(ctx context.Context) (moved []string, err error) {
 		}
 	}
 	if !s.righted {
-		s.dropRemoved()
+		s.dropRemoved(ctx)
 	}
 	s.own.fresh = false
 	return moved, nil
+}
+
+// listing are the files of the folder, spelled as they are there, with the time of
+// the last change of each. That a name can be opened says less: some disks take it
+// for another one.
+type listing map[string]int64
+
+func (l listing) has(p string) bool { _, ok := l[p]; return ok }
+
+func (s *Store) inFolder() (listing, error) {
+	out := listing{}
+	err := filepath.WalkDir(s.opt.Root, func(file string, e os.DirEntry, err error) error {
+		if gone(err) {
+			return nil
+		} else if err != nil || e.IsDir() {
+			return err
+		}
+		fi, err := e.Info()
+		if gone(err) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(s.opt.Root, file)
+		out[filepath.ToSlash(rel)] = fi.ModTime().UnixNano()
+		return err
+	})
+	return out, err
+}
+
+// leave takes away the file at p, that a change moved or deleted and a stop left
+// there. done is false for one that has to be taken as it is, as its change was
+// given up. Hold mu.
+func (s *Store) leave(ctx context.Context, p string, rec *record, there listing) (done bool, err error) {
+	if rec == nil {
+		return false, nil
+	}
+	file := s.abs(p)
+	if to := rec.To.Path; to != "" && !there.has(to) {
+		a, errA := os.Lstat(file)
+		b, errB := os.Lstat(s.abs(to))
+		if errA == nil && errB == nil && os.SameFile(a, b) {
+			// One file, whose name is only to be written otherwise.
+			return true, osfile.Rename(file, s.abs(to))
+		}
+		return false, nil
+	}
+	ok := !rec.To.none() && rec.To.Blob == rec.From.Blob // seen to be whole just now
+	if !ok && keepsText(p) {
+		if _, ok, err = s.content(ctx, s.db, rec.From.Blob); err != nil {
+			return false, err
+		}
+	} else if !ok {
+		if kept := s.removedFile(rec.From.Blob); kept != "" {
+			id, err := gitstore.BlobIDOf(kept)
+			if err != nil {
+				return false, err
+			}
+			ok = id == rec.From.Blob
+		}
+	}
+	if !ok {
+		s.opt.Log("a file that was replaced is kept nowhere else on this device, and was moved aside", "path", p)
+		err = s.keepAside(file, p)
+	} else if err = os.Remove(file); gone(err) {
+		err = nil
+	}
+	if err == nil {
+		s.dropEmpty(p)
+	}
+	return true, err
+}
+
+// newerText says whether the file at p, which is not as it is noted, holds a text
+// of that page that no version has: one that was saved after the databases were.
+func (s *Store) newerText(ctx context.Context, r row) (bool, error) {
+	p := r.side.Path
+	if !isPage(p) {
+		return false, nil
+	}
+	data, err := osfile.ReadFile(s.abs(p))
+	if err != nil || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+		return false, err
+	}
+	id := r.key.page()
+	if id == "" {
+		was, _, err := s.text(ctx, r)
+		if err != nil {
+			return false, err
+		}
+		id = pageIn(p, was)
+	}
+	return id != "" && pageIn(p, data) == id, nil
 }
 
 // What right did with a file that is not as it is noted.
@@ -536,6 +810,16 @@ func (s *Store) right(ctx context.Context, r row) (righted, error) {
 		if ok && last.blob == is {
 			return asItIs, nil
 		}
+		if known, err := s.known(ctx, is); err != nil {
+			return 0, err
+		} else if !known {
+			if newer, err := s.newerText(ctx, r); err != nil {
+				return 0, err
+			} else if newer {
+				s.opt.Log("a page is newer than what was noted of it, and is taken as it is", "path", p)
+				return asItIs, nil
+			}
+		}
 	}
 	data, have, err := s.text(ctx, r)
 	if err != nil {
@@ -552,13 +836,9 @@ func (s *Store) right(ctx context.Context, r row) (righted, error) {
 	switch {
 	case have || kept != "":
 		if there {
-			// What it holds is what the change replaces, or is kept nowhere else.
-			known := false
-			err := s.askVersions(func(q asker) (err error) { _, known, err = s.versionText(ctx, q, is); return err })
-			if err != nil {
-				return 0, &versionsError{err}
-			}
-			if !known && !(rec != nil && rec.From.Blob == is) {
+			if known, err := s.known(ctx, is); err != nil {
+				return 0, err
+			} else if !known {
 				if err := s.keepAside(file, p); err != nil {
 					return 0, err
 				}
@@ -608,6 +888,12 @@ func (s *Store) right(ctx context.Context, r row) (righted, error) {
 	return dropped, s.noRow(ctx, r.key)
 }
 
+// known says whether the older versions have a text. Hold mu.
+func (s *Store) known(ctx context.Context, blob string) (bool, error) {
+	_, ok, err := s.content(ctx, s.db, blob)
+	return ok, err
+}
+
 // noRow has copy.db know nothing of a file any more. Hold mu.
 func (s *Store) noRow(ctx context.Context, k key) error {
 	return s.unstep(ctx, func(tx *sql.Tx) error {
@@ -649,7 +935,7 @@ func (s *Store) takeFiles(ctx context.Context, ps []string) error {
 			} else if ok || s.recs[k] != nil {
 				k = fileKey(p) // another file has the page's id
 			}
-			if err := putRow(ctx, tx, row{key: k, side: sd, here: true}); err != nil {
+			if err := errors.Join(putRow(ctx, tx, row{key: k, side: sd, here: true}), s.saw(ctx, tx, p)); err != nil {
 				return err
 			}
 		}
@@ -677,9 +963,26 @@ func (s *Store) fileIn(p string) (key, side, error) {
 // changed just now: that is noted when it is done. Every other time they do, and
 // nothing is added. Hold mu.
 func (s *Store) compare(ctx context.Context) error {
+	for range 3 {
+		odd, err := s.compareOnce(ctx)
+		if err != nil || len(odd) == 0 {
+			return err
+		}
+		// Not as copy.db says, which knew it from something else than the file.
+		if err := s.takeFiles(ctx, odd); err != nil {
+			return err
+		}
+	}
+	// The next change looks again (behind). It keeps nobody from the pages.
+	s.opt.Log("files of the space change while they are looked at")
+	return nil
+}
+
+// compareOnce is one try of it. odd are files that are not what copy.db says.
+func (s *Store) compareOnce(ctx context.Context) (odd []string, err error) {
 	all, err := s.view(ctx, "")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	busy := map[string]bool{}
 	for k, r := range s.recs {
@@ -707,13 +1010,14 @@ func (s *Store) compare(ctx context.Context) error {
 			}
 			v := version{kind: kindAdded, path: r.side.Path, mode: r.side.Mode, size: r.side.Size, blob: r.side.Blob}
 			if keepsText(v.path) {
-				if v.data = s.textAt(v.path, v.blob); v.data == nil {
-					if s.held[r.key.fileName()] != nil {
-						continue // it is left as it is
-					}
-					return fmt.Errorf("%s was changed while it was looked at", v.path)
+				if s.held[r.key.fileName()] != nil && s.textAt(v.path, v.blob) == nil {
+					continue // it is left as it is
 				}
-				v.page = pageIn(v.path, v.data)
+				// The texts are not held here: they can be those of all pages.
+				v.inFile = true
+				if v.page = r.key.page(); v.page == "" {
+					v.page = pageIn(v.path, s.textAt(v.path, v.blob))
+				}
 			}
 			if ok && v.page == old.page {
 				v.kind, v.old = kindChanged, old.blob
@@ -746,23 +1050,24 @@ func (s *Store) compare(ctx context.Context) error {
 		if len(out) > 0 {
 			s.opt.Log("the folder of the space is not as its newest versions are; it is taken as it is", "files", len(out))
 		}
-		return s.addChange(ctx, tx, out)
-	})
-	if err != nil {
+		odd, err = s.addChange(ctx, tx, out)
 		return err
+	})
+	if err != nil || len(odd) > 0 {
+		return odd, err
 	}
 	if err := s.step("compared"); err != nil {
-		return err
+		return nil, err
 	}
 	var head string
 	if err := s.askVersions(func(q asker) (err error) { _, head, err = lastChange(ctx, q); return err }); err != nil {
-		return &versionsError{err}
+		return nil, &versionsError{err}
 	}
 	if err := setState(ctx, s.db, stateHead, head); err != nil {
-		return err
+		return nil, err
 	}
 	s.own.behind.Store(false)
-	return nil
+	return nil, nil
 }
 
 // lookBehind finds out whether copy.db and the versions say the same. Hold mu.
@@ -1006,9 +1311,30 @@ func (o *Own) LastEdits(ctx context.Context, _ string, _ func(string) bool, _ fu
 // Removals are the attachments that were removed. The marker is not asked for: only
 // the cleanup removes any, and that is known also when a stop came before its
 // message.
+//
+// One whose content is not on this device any more is left out: it cannot be put
+// back.
 func (o *Own) Removals(ctx context.Context, dir, _ string) (out []gitstore.Removal, err error) {
-	err = o.ask(ctx, func(q asker) (err error) { out, err = removals(ctx, q, dir); return err })
-	return out, err
+	if err = o.ask(ctx, func(q asker) (err error) { out, err = removals(ctx, q, dir); return err }); err != nil || len(out) == 0 {
+		return out, err
+	}
+	s := o.s
+	kept := map[string]bool{}
+	days, _ := os.ReadDir(filepath.Join(s.opt.Kept, removedDir))
+	for _, d := range days {
+		files, _ := os.ReadDir(filepath.Join(s.opt.Kept, removedDir, d.Name()))
+		for _, f := range files {
+			kept[f.Name()] = true
+		}
+	}
+	err = s.use(ctx, func() error {
+		all, err := s.view(ctx, dir) // the same picture can be there under another name
+		for _, r := range all {
+			kept[r.side.Blob] = true
+		}
+		return err
+	})
+	return slices.DeleteFunc(out, func(r gitstore.Removal) bool { return !kept[r.OldID] }), err
 }
 
 func (o *Own) AddedTimes(ctx context.Context, dir string) (out map[string]time.Time, err error) {

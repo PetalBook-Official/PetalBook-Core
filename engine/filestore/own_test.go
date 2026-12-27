@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -501,7 +502,8 @@ func TestALeftRecordOfAnOwnerIsFinished(t *testing.T) {
 	}
 }
 
-// A second name of a page, with the same text, is no second page.
+// A second name of a page, with the same text, is no second page. One whose file
+// is at another place only has moved.
 func TestASecondNameOfAnOwnersPageGoes(t *testing.T) {
 	t.Parallel()
 	d := ownSeeded(t).open()
@@ -509,8 +511,6 @@ func TestASecondNameOfAnOwnersPageGoes(t *testing.T) {
 	want, n := d.files(), len(d.recorded())
 	d.close()
 	d.put("Wood/Alder.md", want["Alder.md"])
-	mustAll(t, os.Remove(filepath.Join(d.root(), "Birch.md")))
-	d.put("Forest/Birch.md", want["Birch.md"])
 	d.open()
 	if err := errors.Join(same(want, d.files()), same(want, d.listed())); err != nil || len(d.recorded()) != n {
 		t.Fatal(err, d.recorded())
@@ -518,10 +518,248 @@ func TestASecondNameOfAnOwnersPageGoes(t *testing.T) {
 	// With another text it is one, and is kept.
 	d.close()
 	d.put("Wood/Alder.md", pageText(idA, "Alder", "another\n"))
+	mustAll(t, os.Remove(filepath.Join(d.root(), "Birch.md")))
+	d.put("Forest/Birch.md", want["Birch.md"])
 	want = d.files()
 	d.open()
 	if err := errors.Join(same(want, d.files()), same(want, d.listed()), same(want, d.lastVersions())); err != nil {
 		t.Fatal(err)
+	}
+	wantList(t, "history", d.history(idB), []string{"move Forest/Birch.md birch", "add Birch.md birch"})
+}
+
+// The only file with a page's text is never removed, whatever copy.db says and
+// whether the older versions have that text or not.
+func TestTheOnlyFileOfAPageStays(t *testing.T) {
+	t.Parallel()
+	for what, harm := range map[string]func(d *device) error{
+		"whole": func(*device) error { return nil },
+		"gone":  func(d *device) error { return os.Remove(d.versionsFile()) },
+		"noise": func(d *device) error {
+			return os.WriteFile(d.versionsFile(), []byte("no database, for long enough"), 0o644)
+		},
+	} {
+		d := ownSeeded(t).open()
+		d.close()
+		mustAll(t, harm(d), os.Rename(filepath.Join(d.root(), "Wood", "Cedar.md"), filepath.Join(d.root(), "Cedar.md")))
+		want := d.files()
+		d.open()
+		if err := errors.Join(same(want, d.files()), same(want, d.listed()), same(want, d.lastVersions())); err != nil {
+			t.Errorf("versions %s: %v", what, err)
+		}
+	}
+	// And with that one text damaged.
+	d := ownSeeded(t).open()
+	if _, err := d.st.own.db.Exec(`UPDATE text SET packed = 0, data = x'41'`); err != nil {
+		t.Fatal(err)
+	}
+	d.close()
+	mustAll(t, os.Rename(filepath.Join(d.root(), "Wood", "Cedar.md"), filepath.Join(d.root(), "Cedar.md")))
+	want := d.files()
+	d.open()
+	if err := errors.Join(same(want, d.files()), same(want, d.listed())); err != nil {
+		t.Errorf("a damaged text: %v", err)
+	}
+}
+
+// What a change replaces, moves or deletes is in the older versions before it is
+// taken from its file, also when these had lost it: no stop leaves it nowhere.
+func TestWhatAChangeReplacesIsKeptFirst(t *testing.T) {
+	t.Parallel()
+	for what, change := range map[string]func(d *device) error{
+		"edit":   func(d *device) error { return update(d, idA, body("by the river\n")) },
+		"delete": func(d *device) error { return d.s.Delete(space.Author{}, idA) },
+		"move":   func(d *device) error { _, err := d.s.Move(space.Author{}, idA, "Wood"); return err },
+	} {
+		d := ownSeeded(t).open()
+		text := d.files()["Alder.md"]
+		if _, err := d.st.own.db.Exec(`UPDATE text SET packed = 0, data = x'41'`); err != nil {
+			t.Fatal(err)
+		}
+		d.step = func(name string) {
+			if name != "records placed" {
+				return
+			}
+			if _, ok, err := getText(context.Background(), d.st.own.db, gitstore.BlobID([]byte(text))); !ok || err != nil {
+				t.Errorf("%s: %v %v", what, ok, err)
+			}
+			// Without the journal and the versions the text is a file still.
+			k := d.copyTo(filepath.Join(t.TempDir(), "d"))
+			mustAll(t, os.RemoveAll(filepath.Join(k.dir, "state")), os.Remove(k.versionsFile()))
+			os.Remove(k.versionsFile() + "-wal")
+			k.open()
+			if !slices.Contains(slices.Concat(slices.Collect(maps.Values(k.files())), slices.Collect(maps.Values(k.kept()))), text) {
+				t.Errorf("%s: the text is nowhere", what)
+			}
+		}
+		mustAll(t, change(d))
+		d.step = nil
+	}
+}
+
+// putBack takes the databases in these folders back to how the device k has them.
+func (d *device) putBack(k *device, dirs ...string) {
+	d.t.Helper()
+	for _, dir := range dirs {
+		if err := errors.Join(os.RemoveAll(filepath.Join(d.dir, dir)), os.CopyFS(filepath.Join(d.dir, dir), os.DirFS(filepath.Join(k.dir, dir)))); err != nil {
+			d.t.Fatal(err)
+		}
+	}
+}
+
+// A copy.db that is older than the files and the versions changes neither.
+func TestAnOldCopyChangesNothing(t *testing.T) {
+	t.Parallel()
+	d := ownSeeded(t).open()
+	d.close()
+	old := d.copyTo(filepath.Join(t.TempDir(), "d"))
+	d.open()
+	_, err := d.s.Move(space.Author{}, idA, "Wood")
+	mustAll(t, err, update(d, idC, body("by the river\n")))
+	_, err = d.s.Move(space.Author{}, idC, "Forest")
+	mustAll(t, err, d.s.Delete(space.Author{}, idB), update(d, idD, body("DOGWOOD\n")))
+	want, was := d.files(), d.recorded()
+	d.close()
+	d.putBack(old, "copy")
+	d.open()
+	if err := errors.Join(same(want, d.files()), same(want, d.listed()), same(want, d.lastVersions())); err != nil {
+		t.Fatal(err)
+	}
+	wantList(t, "versions", d.recorded(), was)
+}
+
+// Files that are newer than both databases are changes of their pages: what they
+// hold is not put where nobody looks, nor lost with the next save.
+func TestAnOwnersFilesAreNewerThanTheDatabases(t *testing.T) {
+	t.Parallel()
+	d := ownSeeded(t).open()
+	d.close()
+	old := d.copyTo(filepath.Join(t.TempDir(), "d"))
+	d.open()
+	mustAll(t, update(d, idA, body("by the river\n")), update(d, idD, body("DOGWOOD\n"))) // the second of the same size
+	_, err := d.s.Move(space.Author{}, idC, "Forest")
+	mustAll(t, err, update(d, idC, body("cedar, moved\n")))
+	want := d.files()
+	d.close()
+	d.putBack(old, "copy", "kept")
+	d.open()
+	if err := errors.Join(same(want, d.files()), same(want, d.listed()), same(want, d.lastVersions())); err != nil {
+		t.Fatal(err)
+	}
+	wantList(t, "longer", d.history(idA), []string{"edit Alder.md by the river", "add Alder.md alder"})
+	wantList(t, "of the same size", d.history(idD), []string{"edit Wood/Dogwood.md DOGWOOD", "add Wood/Dogwood.md dogwood"})
+	wantList(t, "moved", d.history(idC), []string{"edit Forest/Cedar.md cedar, moved", "add Wood/Cedar.md cedar"})
+	for p := range d.kept() {
+		if !strings.HasPrefix(p, "versions.db") {
+			t.Errorf("put aside: %s", p)
+		}
+	}
+	// What is no text of the page is no change of it, also with the same size.
+	d.close()
+	d.put("Alder.md", strings.Repeat("\x00", len(want["Alder.md"])))
+	d.put("Wood/Dogwood.md", want["Wood/Dogwood.md"][:60]+strings.Repeat("\x00", len(want["Wood/Dogwood.md"])-60))
+	d.open()
+	if err := errors.Join(same(want, d.files()), same(want, d.listed())); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A start after files got other times (a backup that was put back) reads them once.
+func TestOtherTimesOfFilesAreNoChange(t *testing.T) {
+	t.Parallel()
+	d := ownSeeded(t).open()
+	n := len(d.recorded())
+	d.close()
+	at := time.Now().Add(-time.Hour)
+	for p := range d.files() {
+		mustAll(t, os.Chtimes(filepath.Join(d.root(), filepath.FromSlash(p)), at, at))
+	}
+	want := d.files()
+	d.open()
+	if err := errors.Join(same(want, d.files()), same(want, d.listed())); err != nil || len(d.recorded()) != n {
+		t.Fatal(err, d.recorded())
+	}
+	seen, err := d.st.seenTimes(context.Background())
+	mustAll(t, err)
+	if seen["Alder.md"] != at.UnixNano() {
+		t.Error("it will be read again")
+	}
+}
+
+// Without copy.db, with a change whose content was lost and a file of the size
+// that is known: the space opens, with the file as it is.
+func TestALostChangeAndAFileOfTheSameSize(t *testing.T) {
+	t.Parallel()
+	for _, versions := range []bool{true, false} {
+		d := ownSeeded(t).open()
+		var k *device
+		d.step = func(name string) {
+			if name == "journaled" {
+				k = d.copyTo(filepath.Join(t.TempDir(), "d"))
+			}
+		}
+		mustAll(t, update(d, idA, body(strings.Repeat("a long text\n", 100_000))))
+		d.step = nil
+		staged := 0
+		for p := range filesIn(t, filepath.Join(k.dir, "state")) {
+			if strings.HasPrefix(p, "tx-") {
+				staged++
+				mustAll(t, os.Remove(filepath.Join(k.dir, "state", p)))
+			}
+		}
+		if staged == 0 {
+			t.Fatal("nothing was staged", slices.Collect(maps.Keys(filesIn(t, filepath.Join(k.dir, "state")))))
+		}
+		mustAll(t, os.RemoveAll(filepath.Join(k.dir, "copy")))
+		if !versions {
+			mustAll(t, os.RemoveAll(filepath.Join(k.dir, "kept")))
+		}
+		k.put("Alder.md", pageText(idA, "Alder", "ALDER\n"))
+		want := k.files()
+		k.open()
+		if err := errors.Join(same(want, k.files()), same(want, k.listed()), same(want, k.lastVersions())); err != nil {
+			t.Errorf("with versions %v: %v", versions, err)
+		}
+	}
+}
+
+// Without the versions a start does not hold the texts of all pages at a time.
+func TestVersionsBeginWithoutMuchMemory(t *testing.T) {
+	d := newDevice(t)
+	d.own = true
+	const pages, size = 300, 400_000
+	for i := range pages {
+		id := fmt.Sprintf("0A0A0A%04d", i)
+		d.put(fmt.Sprintf("Page %d.md", i), pageText(id, fmt.Sprint("Page ", i), strings.Repeat(fmt.Sprintf("%07d\n", i), size/8)))
+	}
+	st := NewOwn(d.options())
+	defer st.Close()
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	before, most := m.HeapAlloc, uint64(0)
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(5 * time.Millisecond):
+				runtime.ReadMemStats(&m)
+				most = max(most, m.HeapAlloc)
+			}
+		}
+	}()
+	err := st.Begin(context.Background(), nil)
+	if err == nil {
+		_, err = st.PutRight(context.Background())
+	}
+	close(stop)
+	<-done
+	mustAll(t, err)
+	if most > before+pages*size/3 {
+		t.Errorf("it took %d MB, the pages are %d", (most-before)>>20, pages*size>>20)
 	}
 }
 
@@ -638,7 +876,23 @@ func TestARemovedAttachmentComesBack(t *testing.T) {
 	if len(filesIn(t, removed)) != 1 {
 		t.Fatal("it is gone before its time")
 	}
-	*clock = clock.Add(5 * 24 * time.Hour)
+	// Not by a clock that is ahead at one start, nor by changes made with it.
+	right := *clock
+	*clock = clock.Add(400 * 24 * time.Hour)
+	for range 2 {
+		d.close()
+		d.open()
+		if len(filesIn(t, removed)) != 1 {
+			t.Fatal("a clock that is ahead took it")
+		}
+		mustAll(t, update(d, idA, body(fmt.Sprint(clock.Unix(), len(d.recorded()), "\n"))))
+	}
+	*clock = right.Add(5 * 24 * time.Hour)
+	for i := range 3 {
+		*clock = clock.Add(24 * time.Hour)
+		mustAll(t, update(d, idA, body(fmt.Sprint("day ", i, "\n"))))
+	}
+	want = d.files()
 	d.close()
 	d.open()
 	if got := filesIn(t, removed); len(got) != 0 {
@@ -646,6 +900,16 @@ func TestARemovedAttachmentComesBack(t *testing.T) {
 	}
 	if err := same(want, d.files()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// An attachment whose content is nowhere any more is not offered.
+func TestARemovedAttachmentThatIsGoneIsNotOffered(t *testing.T) {
+	t.Parallel()
+	d, _ := ownCleaned(t)
+	mustAll(t, cleanUp(d), os.RemoveAll(filepath.Join(d.dir, "kept", "removed")))
+	if rs, err := d.s.RemovedAttachments(context.Background()); err != nil || len(rs) != 0 {
+		t.Fatalf("%+v %v", rs, err)
 	}
 }
 
