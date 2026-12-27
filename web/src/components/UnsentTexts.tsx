@@ -62,7 +62,7 @@ export function UnsentTexts() {
         ? watchTodos(user, {
             changed: () =>
               new Set([qc, ...appClients()]).forEach((c) => void c.invalidateQueries({ queryKey: todoKeys.all })),
-            refused: (name, e) => toast.error(ttd.refused(name, e.message)),
+            refused: (name, why) => toast.error(ttd.refused(name, why)),
           })
         : () => undefined,
       user ? watchCopies(user, { moved: copyMoved, renewed: copyRenewed }) : () => undefined,

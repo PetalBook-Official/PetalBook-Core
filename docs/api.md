@@ -10865,7 +10865,7 @@ here answers `404` (as the drop area: the local engine has no to-dos yet).
 ### To-do
 
 ```json
-{"id": "01JF8Y2K3M", "title": "", "space": {"id": "6FAVM4ZE32", "name": "Home"},
+{"id": "019438a2c1f000002a", "title": "", "space": {"id": "6FAVM4ZE32", "name": "Home"},
  "page": "01FXPLAN04", "pageTitle": "交水电费", "access": "ok",
  "remindAt": "2026-12-22T01:00:00Z", "tz": "Asia/Shanghai",
  "email": true, "emailAllowed": true, "repeat": null,
@@ -10894,7 +10894,7 @@ was more than an hour late (so it went in-app only). `rev` counts changes.
 |---|---|---|
 | `GET /api/todos?state=open\|done&cursor=&limit=&tenant=` | | `{"items": [To-do], "next": "…" \| null, "emailAllowed": bool, "emailOffBy"?: "site"}`. `emailAllowed` is `todos.email` in effect for the site (`emailOffBy` is `"site"` when it is false), which judges a to-do with no page (the quick add's picker reads it). `open` (default): by time, then id (overdue and upcoming by time, those with no time last); `done`: newest done first. `limit` 1 to 100, default 50. `tenant` (an organization id) lists only to-dos of that organization's spaces (the filter of the web's list). Page titles are refreshed from the indexes of spaces that are open; a closed space is not opened. |
 | `GET /api/todos/due?before=<RFC 3339>` | | `{"count": n}`: open to-dos with a time before `before` (the client sends the end of its local today), counted up to 100. The web asks it with the bell's poll. |
-| `POST /api/todos` | `{"title", "remindAt"?, "tz"?, "email"?}` | `201 To-do`, with no page. `email` defaults to `true`. |
+| `POST /api/todos` | `{"title", "id"?, "remindAt"?, "tz"?, "email"?}` | `201 To-do`, with no page. `email` defaults to `true`. With an `id` it is made once: see below. |
 | `GET /api/spaces/{space}/pages/{id}/todo` | | `{"todo": To-do \| null, "emailAllowed": bool, "emailOffBy"?: "site" \| "organization"}`: the caller's to-do on the page, and `todos.email` in effect for the page's organization (also when there is no to-do yet, so the picker knows before the first one is made whether to offer email). |
 | `PUT /api/spaces/{space}/pages/{id}/todo` | `{"remindAt"?, "tz"?, "email"?, "title"?, "done"?, "rev"?}` | `200 To-do`, made or changed (setting a time on a done one reopens it). One to-do for each person and page. Needs read permission in the space; the page must exist. |
 | `DELETE /api/spaces/{space}/pages/{id}/todo` | | `204`. |
@@ -10905,6 +10905,16 @@ was more than an hour late (so it went in-app only). `rev` counts changes.
 - `remindAt` is RFC 3339 with an offset. It is truncated to the minute and must lie
   between one minute ago and five years ahead; `tz` (an IANA zone, checked on the
   server) is required with it.
+- **An id of the device's own.** `id` in `POST /api/todos` is of the form of the
+  server's: 18 hexadecimal digits in lower case, the time in milliseconds in the
+  first 12, the rest chosen at random. Where the person has a to-do with that id the
+  answer is `200` with it as it is now, whatever else the body says: nothing is
+  written, no limit counts (neither of open to-dos nor of writes a minute) and no
+  reminder is planned. So one whose answer was lost is sent again for as long as it
+  takes. An id that is another person's, or not of that form, is `400 invalid` with the
+  same words. The server remembers no ids of to-dos that are gone: one that was
+  deleted on another device, or was done and went with the oldest past 200, before the
+  first device had its answer, is made again when that device sends it again.
 - `rev`, when given, must equal the row's (`409 todo_changed`, with the current
   To-do as `todo`, otherwise); without it the last write wins. Native clients that
   edit offline send it.
@@ -10919,7 +10929,7 @@ Errors:
 
 | Code | Status | When |
 |---|---|---|
-| `invalid` | 400 | a bad title, time, zone or cursor, a `repeat` / `rrule`, a scope header |
+| `invalid` | 400 | a bad title, time, zone or cursor, an `id` that cannot be used, a `repeat` / `rrule`, a scope header |
 | `not_found` | 404 | not the caller's, gone, or a space or page the caller cannot read (the same answer for all) |
 | `todo_changed` | 409 | `rev` does not match; the body has the current To-do |
 | `todos_full` | 409 | the caller has 1,000 open to-dos; `{"limit": 1000}` |
@@ -10987,20 +10997,34 @@ The window keeps them (`web/src/lib/keptTodos.ts`), and no page is read for it.
   at; between those, every answer is put into the copy. Of other spaces only that
   there are some is noted, and the list says that they are missing.
 - **The changes.** Each is written to the device first (`localStorage`,
-  `pb.todo-out.<person>`) and sent from there, one after the other and by one
-  window. Several changes of one to-do that was not sent yet are one. A change
-  whose answer does not come within 3 seconds counts as made on the device.
-- **Once.** A change goes out with its `PetalBook-Request` id, which is noted
-  before; while the server remembers it the same id is sent again. After that a new
-  to-do is looked for in the list before it is sent again, by its title and
-  time and by not having been there before. A change carries `rev`: on `409
-  todo_changed` the to-do as it is now decides whether it was made already, and if
-  it was not sent before, it is made on that revision.
+  `pb.todo-out.<person>`) and sent from there by one window. Several changes of one
+  to-do that was not sent yet are one. A change whose answer does not come within 3
+  seconds counts as made on the device. Where the device has no room for it, it goes
+  straight to the server; without a connection the person is told.
+- **Once.** A new to-do has its `id` from the device, the same in every window, and is
+  sent with it until there is an answer. Changing, finishing and deleting name it from
+  the first moment. One that was never sent is deleted on the device alone; one that
+  may have arrived is deleted on the server. The to-do of a page is named by its page.
+- **Changed elsewhere meanwhile.** A change carries `rev`. On `409 todo_changed` it is
+  looked at field by field (title, time, email, done): what is as the person wanted
+  is made; the rest is sent on the new revision. Only a field that somebody else set after
+  a sending whose answer was lost stays as it is, as nobody can tell which came last,
+  and the person is told.
+- **Each to-do for itself.** What is about one to-do goes in order; one that the server
+  cannot take now (an organization that asks for its sign-in, a fault) does not
+  hold up the others, and goes after them the next time. After five in a row that
+  failed the rest waits for the next time, a minute later. All that is about a to-do by
+  its id is asked in the personal home, so that it does not depend on an organization
+  the person may have left.
 - **What passed meanwhile.** A time that has passed goes out as the present minute,
-  so the reminder comes late, and comes. A to-do of a page the server does not have
+  so the reminder comes late, and comes. A new to-do that was given another time or
+  finished since goes without the old time. A to-do of a page the server does not have
   yet waits for the page.
-- **Refused** (`todos_full` and the like): said once. A new to-do stays on the
-  device and in the list, and is tried again; any other change is dropped.
+- **Refused** (`todos_full` and the like): always said, where it was asked for if that is
+  still on the screen, otherwise in the next window somebody looks at. A new to-do
+  stays on the device and in the list, and is sent again when there may be room: after one
+  was finished or deleted, when the list has room, or when the person sends what is
+  left before signing out. Any other change is dropped.
 - Changes that were not sent are named before the person signs out, with the texts.
 
 ### Not in this step

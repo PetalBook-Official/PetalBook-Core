@@ -1,4 +1,4 @@
-import { forwardRef, useState } from 'react'
+import { forwardRef, useEffect, useRef, useState } from 'react'
 import { Bell } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
@@ -68,6 +68,10 @@ export function PageReminder({
   const remove = usePageTodoDelete(space, page)
   const dates = useDateFields(typeName, values)
   const [error, setError] = useState('')
+  const shown = useRef(open)
+  useEffect(() => {
+    shown.current = open
+  }, [open])
   if (!available) return null
   const todo = read.data?.todo ?? null
   const when = todo?.remindAt ? whenText(Date.parse(todo.remindAt)) : ''
@@ -86,7 +90,8 @@ export function PageReminder({
         onOpenChange(false)
         toast.success(ttd.picker.saved, { duration: 1500 })
       },
-      onError: (e) => setError(messageOf(e)),
+      // (The picker may have been closed meanwhile.)
+      onError: (e) => (shown.current ? setError(messageOf(e)) : toast.error(messageOf(e))),
     })
   }
   const clear = () =>

@@ -7,7 +7,7 @@
 
 import type { DocJSON } from '@/markdown'
 import { captureSpace, noteBody, takeCapture } from '@/lib/capture'
-import { editOps, peopleWithOps, readOps } from '@/lib/todoOutbox'
+import { editOps, peopleWithOps, textOfOp, unsentOps } from '@/lib/todoOutbox'
 import { dismissRescued, rescuedTexts } from '@/lib/rescuedText'
 import { TEMPLATE_KEYS } from '@/lib/templateDrafts'
 import { dropOldSource, loadRawSource, OLD_PREFIX, RAW_PREFIX, readOldSource } from '@/source/rawSources'
@@ -175,15 +175,15 @@ export function unsentOf(person: string | null, unread = false): UnsentText[] {
         })
   }
   for (const who of person === null ? peopleWithOps() : [person])
-    for (const { op, key, name, at } of readOps(who))
+    for (const o of unsentOps(who))
       found.push({
         kind: 'todo',
-        id: `${who}\n${key}`,
+        id: `${who}\n${o.key}`,
         ref: '',
         space: '',
-        raw: op,
-        savedAt: at,
-        name: cut(name),
+        raw: textOfOp(o),
+        savedAt: o.at,
+        name: cut(o.name),
         goes: 'send',
       })
   // One that was put aside and is the page's own as well is one text.
@@ -231,7 +231,8 @@ export function deleteTexts(list: UnsentText[]): void {
     else if (x.kind === 'note') takeCapture(x.id, x.raw!)
     else if (x.kind === 'todo') {
       const [who, key] = x.id.split('\n')
-      editOps(who, (ops) => ops.filter((o) => o.key !== key))
+      // (What was done since they were asked is not what they answered about.)
+      editOps(who, (ops) => ops.filter((o) => o.key !== key || textOfOp(o) !== x.raw))
     } else if (x.kind === 'template' || x.kind === 'unread')
       try {
         if (storage.getItem(x.id) === x.raw) storage.removeItem(x.id)

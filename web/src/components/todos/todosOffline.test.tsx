@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { toast } from 'sonner'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { sharedSpace } from '@/api/fixtures/data/model'
 import type { TodoRec } from '@/api/fixtures/data/todos'
 import { fixtureFetch } from '@/api/fixtures/fetch'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
-import type { Page } from '@/api/types'
+import type { Page, Todo } from '@/api/types'
 import { ttd } from '@/i18n/todos'
 import { t } from '@/i18n'
 import { onboardingKey } from '@/lib/onboarding'
@@ -15,6 +16,7 @@ import { badWire } from '@/testing/badWire'
 import { fakeEngine, type FakeEngine } from '@/testing/fakeEngine'
 import { click, installDomShims, settle, type } from '@/testing/harness'
 import { memoryChanges, storageOnDisk } from '@/testing/memoryChanges'
+import { ours } from '@/testing/ours'
 import { memoryShelf } from '@/testing/memoryShelf'
 import { answerSignOut, signOutQuestion } from '@/testing/question'
 
@@ -103,6 +105,7 @@ afterEach(async () => {
 })
 
 async function start(path = '/todos') {
+  toast.dismiss()
   vi.resetModules()
   window.history.pushState({}, '', path)
   const { pace } = await import('@/lib/connection')
@@ -148,9 +151,10 @@ async function cut() {
   await act(async () => void (await connection.sure()))
   await settle(() => connection.state() === 'away', 'no connection')
 }
-const returns = () =>
+// `engines`: the engine reaches the server as well.
+const returns = (engines = true) =>
   act(async () => {
-    online = true
+    online = engines
     net.clear()
     net.asked.length = 0
     window.dispatchEvent(new Event('online'))
@@ -160,7 +164,10 @@ async function add(title: string) {
   await type(document.querySelector<HTMLInputElement>(`input[aria-label="${ttd.add.label}"]`)!, title)
   await click(document.querySelector(`form[aria-label="${ttd.add.label}"] button[type="submit"]`))
 }
-const tick = (name: string) => click(row(name)!.querySelector('input, [role="checkbox"]'))
+async function tick(name: string) {
+  await settle(() => !!row(name), name, 750)
+  await click(row(name)!.querySelector('input, [role="checkbox"]'))
+}
 
 describe('the to-dos without a connection', () => {
   it('are there after a start: of kept spaces and of no page, and it says that others are not', async () => {
@@ -332,6 +339,422 @@ describe('the to-dos without a connection', () => {
     expect(signOutQuestion()!.textContent).toContain('还没发')
     await answerSignOut('delete')
     await settle(() => outbox().length === 0, 'deleted', 750)
+  }, 60_000)
+})
+
+describe('each change stands for itself', () => {
+  const mod = () => import('@/lib/keptTodos')
+  const ops = () => outbox().flatMap((k) => JSON.parse(localStorage.getItem(k)!) as Record<string, unknown>[])
+  const posts = () => writes().filter((a) => a.method === 'POST' && a.path === '/api/todos')
+  const gets = () => net.asked.filter((a) => a.method === 'GET' && /\/todos/.test(a.path))
+  const theOne = (id: string) => stored().find((r) => r.id === id)!
+  const shown = (id: string) => ({ id, title: '买牛奶', rev: 1, done: null, email: true, remindAt: null }) as Todo
+  // Until nothing has been asked for a while.
+  async function quiet() {
+    for (let was = -1; was !== net.asked.length; await nap(400)) was = net.asked.length
+    net.asked.length = 0
+  }
+  const at = '2030-01-02T09:00:00Z'
+  const field = () => document.querySelector<HTMLInputElement>(`input[aria-label="${ttd.add.label}"]`)!
+  const storageIs = (full: (key: string) => boolean) => {
+    const set = Storage.prototype.setItem
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+      if (full(k)) throw new DOMException('full', 'QuotaExceededError')
+      return set.call(this, k, v)
+    })
+  }
+  // A window of its own: another copy of the modules, with the same storage.
+  async function window2() {
+    vi.resetModules()
+    const answers = await import('@/lib/lastAnswers')
+    answers.useShelf(shelf)
+    const { queryClient } = await import('@/App')
+    await answers.startFromDevice(queryClient)
+    const m = await mod()
+    const off = m.watchTodos(me().id, { changed: () => undefined, refused: () => undefined })
+    return { ...m, off }
+  }
+  // The answer of the first sending is lost, or the sending itself.
+  function loses(deliver: boolean, path = /\/api\/todos$/, method = 'POST') {
+    net.fault(path, { kind: 'reset', deliver }, { method })
+    net.fault(/ping/, { kind: 'reset' })
+  }
+
+  it('says that a new one was refused, also after it counted as added', async () => {
+    await visited()
+    fx.fail('POST', '/api/todos', 409, { code: 'todos_full', limit: 1000 })
+    net.fault(/\/api\/todos$/, { kind: 'late', ms: 900 }, { method: 'POST' })
+    await add('写了很久的一句话')
+    await settle(() => field().value === '', 'the empty field', 1000)
+    await settle(() => said().includes('写了很久的一句话'), 'the message', 1500)
+    expect(row('写了很久的一句话')).toBeDefined()
+  }, 60_000)
+
+  it('leaves the text in the field when the refusal comes at once, and nothing beside it', async () => {
+    await visited()
+    fx.fail('POST', '/api/todos', 409, { code: 'todos_full', limit: 1000 })
+    await add('再试一次')
+    await settle(() => document.querySelector('main [role="alert"]') !== null, 'the message', 1000)
+    expect(field().value).toBe('再试一次')
+    expect(ops()).toEqual([])
+  }, 60_000)
+
+  it('says that a tick was refused, late or with the page gone', async () => {
+    await visited()
+    fx.fail('PATCH', '/api/todos/T1', 404, { code: 'not_found' })
+    net.fault(/\/api\/todos\/T1$/, { kind: 'late', ms: 900 }, { method: 'PATCH' })
+    await tick('买牛奶')
+    await settle(() => said().includes('买牛奶'), 'the message', 1500)
+    fx.fail('PATCH', '/api/todos/T2', 404, { code: 'not_found' })
+    const { keptTodos } = await mod()
+    await act(async () => keptTodos.change('T2', { done: true }, undefined, () => false))
+    await settle(() => said().includes('改第一页'), 'the second', 1500)
+    expect(ops()).toEqual([])
+  }, 60_000)
+
+  it('waits with a refusal for a window somebody looks at', async () => {
+    await visited()
+    const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    fx.fail('PATCH', '/api/todos/T1', 404, { code: 'not_found' })
+    const { keptTodos } = await mod()
+    await act(async () => keptTodos.change('T1', { done: true }, undefined, () => false))
+    await nap(300)
+    expect(said()).not.toContain('买牛奶')
+    seen.mockReturnValue('visible')
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+    await settle(() => said().includes('买牛奶'), 'the message')
+  }, 60_000)
+
+  it('keeps an answer from whoever signed in meanwhile', async () => {
+    await visited('/me')
+    const B = { ...structuredClone(me()), id: 'PERSONB', username: 'bbb', name: '乙', email: 'b@example.test' }
+    fx.data.auth.users.push(B)
+    localStorage.setItem(onboardingKey(B.id), JSON.stringify({ state: 'done' }))
+    const through = globalThis.fetch
+    let answer = () => {}
+    const held = new Promise<void>((r) => (answer = r))
+    globalThis.fetch = async (i, init) => {
+      const res = await through(i, init)
+      if (init?.method === 'POST' && String(i) === '/api/todos') await held
+      return res
+    }
+    const { keptTodos } = await mod()
+    void keptTodos.create({ title: '甲的秘密' }).catch(() => undefined)
+    await settle(() => titled('甲的秘密').length === 1, 'made')
+    fx.data.auth.signedIn = B.id
+    await act(async () => {
+      localStorage.setItem('pb.signedIn', B.id)
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pb.signedIn', newValue: B.id }))
+    })
+    const { currentPersonId } = await import('@/lib/currentPerson')
+    await settle(() => currentPersonId() === B.id, 'B is here', 1000)
+    await nap(600)
+    await act(async () => answer())
+    await nap(500)
+    const theirs = [...shelf.rows.entries()].filter(([k]) => k.startsWith('PERSONB|'))
+    expect(JSON.stringify(theirs)).not.toContain('甲的秘密')
+    await cut()
+    const list = await keptTodos.list('open', undefined, '')
+    expect(list.items.map((x) => x.title)).not.toContain('甲的秘密')
+  }, 60_000)
+
+  it.each([
+    ['an organization that wants its sign-in', 403, 'tenant_sso_required'],
+    ['a fault of the server', 500, 'internal'],
+  ])(
+    'one that %s holds back does not hold up the others',
+    async (_, status, code) => {
+      await visited()
+      await cut()
+      const { keptTodos } = await mod()
+      // More than may fail in a row.
+      const many = Array.from({ length: 7 }, (_, i) => rec({ id: `H${i}`, title: `h${i}` }))
+      fx.data.todos.rows.push(...many)
+      for (const h of many) {
+        fx.fail('PATCH', `/api/todos/${h.id}`, status, { code }, { times: 999 })
+        await act(async () => keptTodos.change(h.id, { done: true }, shown(h.id)))
+      }
+      await add('自己的事')
+      await settle(() => ops().length === 8, 'all')
+      await returns()
+      await settle(() => titled('自己的事').length === 1, 'made', 1500)
+      expect(ops()).toHaveLength(7)
+    },
+    60_000,
+  )
+
+  it('does not depend on the organization the window was in, which may have been left', async () => {
+    await visited()
+    await cut()
+    const { adoptCurrentTenantId, currentTenantId } = await import('@/lib/currentTenant')
+    const home = currentTenantId()
+    adoptCurrentTenantId('LEFTORG')
+    const { keptTodos } = await mod()
+    await act(async () => keptTodos.create({ title: '买票' }))
+    await act(async () => keptTodos.remove('T1'))
+    await act(async () => keptTodos.removePage(kept, page))
+    const through = globalThis.fetch
+    globalThis.fetch = async (i, init) =>
+      new Headers(init?.headers).get('X-PetalBook-Tenant') === 'LEFTORG'
+        ? ours(JSON.stringify({ error: 'not_found', message: 'No such organization.' }), { status: 404 })
+        : through(i, init)
+    await returns()
+    await settle(() => ops().length === 0, 'sent', 1500)
+    adoptCurrentTenantId(home)
+    expect(titled('买票')).toHaveLength(1)
+    expect(stored().filter((r) => ['T1', 'T2'].includes(r.id))).toEqual([])
+  }, 60_000)
+
+  it.each([true, false])(
+    'makes one of one whose answer was lost, whatever happened since (made: %s)',
+    async (made) => {
+      await visited()
+      loses(made)
+      await add('只有一件')
+      await settle(() => (made ? titled('只有一件').length > 0 : posts().length > 0), 'sent')
+      await cut()
+      const id = ops()[0].id
+      if (made) Object.assign(theOne(id as string), { remindAt: at, rev: 2 })
+      await stop()
+      // The server has forgotten the request, and the clock was set back.
+      const now = Date.now()
+      vi.spyOn(Date, 'now').mockImplementation(() => now - 8 * 60_000)
+      await start()
+      await returns()
+      await settle(() => outbox().length === 0, 'settled', 1500)
+      expect(titled('只有一件')).toMatchObject([{ id, remindAt: made ? at : null }])
+    },
+    60_000,
+  )
+
+  it.each([true, false])(
+    'deletes one whose answer was lost, and no other of the same words (made: %s)',
+    async (made) => {
+      await visited()
+      loses(made)
+      await add('买牛肉')
+      await settle(() => posts().length > 0, 'sent')
+      await nap(200)
+      await cut()
+      await settle(() => !!row('买牛肉'), 'there')
+      await click(row('买牛肉')!.querySelector(`button[title="${ttd.row.remove}"]`))
+      await settle(() => !row('买牛肉'), 'removed')
+      fx.data.todos.rows.push(rec({ id: 'PHONE', title: '买牛肉' }))
+      // (Whether it could be made does not matter any more.)
+      fx.fail('POST', '/api/todos', 409, { code: 'todos_full', limit: 1000 }, { times: 99 })
+      await returns()
+      await settle(() => outbox().length === 0, 'settled', 1500)
+      expect(titled('买牛肉').map((r) => r.id)).toEqual(['PHONE'])
+    },
+    60_000,
+  )
+
+  it('is deleted by the id another window shows, once it was sent', async () => {
+    await visited()
+    await cut()
+    const { keptTodos } = await mod()
+    await add('第二个窗口')
+    await act(async () => keptTodos.putPage(kept, page, '一页', { remindAt: at, tz: 'UTC' }))
+    fx.data.todos.rows = fx.data.todos.rows.filter((r) => r.id !== 'T2')
+    const [id, ofPage] = ops().map((o) => o.about as string)
+    await returns()
+    await settle(() => ops().length === 0 && titled('第二个窗口').length === 1, 'sent', 1500)
+    const two = await window2()
+    await two.keptTodos.remove(id)
+    await two.keptTodos.remove(ofPage)
+    two.off()
+    expect(titled('第二个窗口')).toEqual([])
+    expect(stored().filter((r) => r.page === page)).toEqual([])
+  }, 60_000)
+
+  it('sends each once from two windows', async () => {
+    await visited()
+    await cut()
+    await add('两个窗口')
+    await settle(() => !!row('两个窗口'), 'there')
+    const first = await mod()
+    const two = await window2()
+    await returns()
+    await act(async () => void (await Promise.all([first.sendTodos(), two.sendTodos()])))
+    await settle(() => outbox().length === 0, 'sent', 1500)
+    two.off()
+    expect(titled('两个窗口')).toHaveLength(1)
+  }, 60_000)
+
+  it('merges a change with one made elsewhere field by field', async () => {
+    await visited()
+    loses(false, /\/api\/todos\/T1$/, 'PATCH')
+    const { keptTodos } = await mod()
+    void keptTodos.change('T1', { remindAt: at, tz: 'UTC', email: false }).catch(() => undefined)
+    await nap(300)
+    await cut()
+    Object.assign(theOne('T1'), { email: false, title: '买两盒牛奶', rev: 2 })
+    await returns()
+    await settle(() => outbox().length === 0, 'settled', 1500)
+    expect(theOne('T1')).toMatchObject({ remindAt: at, email: false, title: '买两盒牛奶' })
+    expect(said()).not.toContain('买牛奶')
+  }, 60_000)
+
+  it('leaves what was set elsewhere after a change that may have been made, and says so', async () => {
+    await visited()
+    loses(true, /\/api\/todos\/T1$/, 'PATCH')
+    const { keptTodos } = await mod()
+    void keptTodos.change('T1', { remindAt: at, tz: 'UTC' }).catch(() => undefined)
+    await settle(() => theOne('T1').remindAt === at, 'made')
+    await cut()
+    Object.assign(theOne('T1'), { remindAt: '2031-05-05T09:00:00Z', rev: 3 })
+    await returns()
+    await settle(() => said().includes(ttd.row.changed), 'the message', 1500)
+    expect(theOne('T1').remindAt).toBe('2031-05-05T09:00:00Z')
+    expect(ops()).toEqual([])
+  }, 60_000)
+
+  it('sends what was changed while it was on its way', async () => {
+    await visited()
+    net.fault(/\/todo$/, { kind: 'late', ms: 200 }, { method: 'PUT' })
+    const { keptTodos } = await mod()
+    void keptTodos.putPage(kept, page, '一页', { remindAt: at, tz: 'UTC', email: true })
+    void keptTodos.change('T1', { done: true })
+    await settle(() => writes().some((a) => a.method === 'PUT'), 'on its way')
+    await act(async () => keptTodos.putPage(kept, page, '一页', { email: false }))
+    await settle(() => outbox().length === 0, 'sent', 1500)
+    expect(theOne('T2')).toMatchObject({ remindAt: at, email: false })
+  }, 60_000)
+
+  it('sends a time that has passed as now, and none when there is another by then', async () => {
+    await visited()
+    await cut()
+    const { keptTodos } = await mod()
+    const soon = new Date(Date.now() + 60_000).toISOString()
+    await act(async () => keptTodos.create({ title: '早过了', remindAt: soon, tz: 'UTC' }))
+    await act(async () => keptTodos.create({ title: '做完了', remindAt: soon, tz: 'UTC' }))
+    await act(async () => keptTodos.change(ops()[1].id as string, { done: true }))
+    await act(async () => keptTodos.change('T1', { remindAt: soon, tz: 'UTC' }))
+    await act(async () => keptTodos.putPage(kept, page, '一页', { remindAt: soon, tz: 'UTC' }))
+    const now = Date.now() + 2 * 3_600_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const RealDate = Date
+    vi.stubGlobal(
+      'Date',
+      class extends RealDate {
+        constructor(...a: [] | [number]) {
+          super(...((a.length ? a : [now]) as [number]))
+        }
+      },
+    )
+    await returns()
+    await settle(() => outbox().length === 0, 'sent', 1500)
+    vi.unstubAllGlobals()
+    const minute = new Date(Math.floor(now / 60_000) * 60_000).toISOString().replace('.000Z', 'Z')
+    expect([titled('早过了')[0], theOne('T1'), theOne('T2')].map((r) => r.remindAt)).toEqual([minute, minute, minute])
+    expect(titled('做完了')).toMatchObject([{ remindAt: null }])
+    expect(titled('做完了')[0].done).not.toBeNull()
+  }, 60_000)
+
+  it('waits for a page the server does not have yet', async () => {
+    await visited()
+    await cut()
+    const { keptTodos } = await mod()
+    await act(async () => keptTodos.putPage(kept, 'NEWPAGE', '新的一页', { remindAt: at, tz: 'UTC' }))
+    // (The engine has not sent it: the space stays with the device.)
+    await returns(false)
+    await settle(() => writes().filter((a) => a.path.includes('NEWPAGE')).length > 1, 'asked twice', 1500)
+    expect(ops()).toHaveLength(1)
+    expect(said()).not.toContain('新的一页')
+    const p = fx.data.spaces[0].pages.find((x) => x.id === page)!
+    fx.data.spaces[0].pages.push({ ...structuredClone(p), id: 'NEWPAGE', file: 'new.md' })
+    online = true
+    await settle(() => outbox().length === 0, 'sent', 1500)
+    expect(stored().find((r) => r.page === 'NEWPAGE')?.remindAt).toBe(at)
+  }, 60_000)
+
+  it('sends a refused one again only when there may be room, and tells it once', async () => {
+    await visited()
+    await cut()
+    for (const x of ['甲甲', '乙乙', '丙丙']) {
+      await add(x)
+      await settle(() => !!row(x), x)
+    }
+    fx.data.todos.rows.push(...Array.from({ length: 1000 }, (_, i) => rec({ id: `F${i}`, title: `f${i}` })))
+    await returns()
+    await settle(() => said().includes('丙丙'), 'told', 1500)
+    await quiet()
+    await nap(1200)
+    expect([posts().length, gets().length, ops().length]).toEqual([0, 0, 3])
+    // Nor with another change, and what is tried because the person asks is not told a second time.
+    const { keptTodos, sendTodos } = await mod()
+    await act(async () => keptTodos.change('T1', { title: '买两盒牛奶' }))
+    expect([posts().length, theOne('T1').title]).toEqual([0, '买两盒牛奶'])
+    toast.dismiss()
+    await settle(() => said() === '', 'no message')
+    await act(async () => void (await sendTodos()))
+    await nap(200)
+    expect([posts().length, said()]).toEqual([3, ''])
+    // One is done: there is room for one.
+    fx.data.todos.rows = fx.data.todos.rows.filter((r) => !/^F9..$/.test(r.id) || r.id === 'F900')
+    await act(async () => keptTodos.change('F1', { done: true }, shown('F1')))
+    await settle(() => ops().length === 0, 'all of them', 1500)
+    expect(['甲甲', '乙乙', '丙丙'].map((x) => titled(x).length)).toEqual([1, 1, 1])
+  }, 90_000)
+
+  it('goes straight to the server when the device is full, and says so without one', async () => {
+    await visited()
+    storageIs((k) => k.startsWith('pb.todo-out.'))
+    await add('放不下')
+    await settle(() => titled('放不下').length === 1, 'made', 1000)
+    await cut()
+    await settle(() => field().value === '', 'the empty field')
+    await add('还是放不下')
+    await settle(() => document.querySelector('main [role="alert"]')?.textContent === ttd.noRoom, 'the message')
+    expect(field().value).toBe('还是放不下')
+  }, 60_000)
+
+  it('is in one list when it was opened again elsewhere', async () => {
+    await visited()
+    await nap(300)
+    Object.assign(theOne('T4'), { done: null, rev: 2 })
+    const { keptTodos } = await mod()
+    await keptTodos.list('open', undefined, '')
+    await cut()
+    const [o, d] = [await keptTodos.list('open', undefined, ''), await keptTodos.list('done', undefined, '')]
+    expect(o.items.map((x) => x.id)).toContain('T4')
+    expect(d.items.map((x) => x.id)).not.toContain('T4')
+  }, 60_000)
+
+  it('has the other windows read once for a tick', async () => {
+    await visited()
+    await quiet()
+    const key = `pb.todo-out.${encodeURIComponent(me().id)}`
+    const event = () => act(async () => void window.dispatchEvent(new StorageEvent('storage', { key })))
+    // Written, marked as sent, and gone.
+    localStorage.setItem(key, JSON.stringify([{ op: 'delete', key: 'k', about: 'X', id: 'X', at: 1, name: '' }]))
+    await event()
+    await event()
+    await nap(100)
+    localStorage.removeItem(key)
+    await event()
+    await nap(700)
+    const lists = gets().filter((a) => a.path.startsWith('/api/todos?'))
+    expect(lists).toHaveLength(1)
+  }, 60_000)
+
+  it('is another text for the question before a sign-out once it was changed', async () => {
+    await visited()
+    await cut()
+    await add('甲')
+    await settle(() => !!row('甲'), 'there')
+    const { unsentOf, sameText, deleteTexts } = await import('@/editor/unsentOf')
+    const [asked] = unsentOf(me().id)
+    const { keptTodos } = await mod()
+    await act(async () => keptTodos.change(ops()[0].id as string, { remindAt: at, tz: 'UTC' }))
+    const [now] = unsentOf(me().id)
+    expect(sameText(asked, now)).toBe(false)
+    deleteTexts([asked])
+    expect(ops()).toHaveLength(1)
+    // That it was sent changes nothing of it.
+    const k = outbox()[0]
+    localStorage.setItem(k, JSON.stringify(ops().map((o) => ({ ...o, sent: true }))))
+    expect(sameText(now, unsentOf(me().id)[0])).toBe(true)
   }, 60_000)
 })
 

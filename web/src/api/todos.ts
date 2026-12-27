@@ -3,6 +3,7 @@
 // page's title are its.
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 import { api } from './client'
 import { UNREAD_POLL_MS } from './hooks'
 import type { Todo, TodoChange, TodoCreate, TodoPut, TodoState } from './types'
@@ -46,6 +47,15 @@ export function useTodoDue(enabled: boolean) {
   })
 }
 
+// Whether what asked for a change is still on the screen, and can say that it was refused.
+function useThere() {
+  const there = useRef(true)
+  useEffect(() => {
+    there.current = true
+    return () => void (there.current = false)
+  }, [])
+  return () => there.current
+}
 function useChanged() {
   const qc = useQueryClient()
   // (In an app it says so itself: lib/keptTodos.)
@@ -54,18 +64,21 @@ function useChanged() {
 
 export function useTodoCreate() {
   const changed = useChanged()
-  return useMutation({ mutationFn: (input: TodoCreate) => keptTodos.create(input), onSuccess: changed })
+  const there = useThere()
+  return useMutation({ mutationFn: (input: TodoCreate) => keptTodos.create(input, there), onSuccess: changed })
 }
 export function useTodoChange() {
   const changed = useChanged()
+  const there = useThere()
   return useMutation({
-    mutationFn: (v: { id: string; change: TodoChange }) => keptTodos.change(v.id, v.change),
+    mutationFn: (v: { todo: Todo; change: TodoChange }) => keptTodos.change(v.todo.id, v.change, v.todo, there),
     onSuccess: changed,
   })
 }
 export function useTodoDelete() {
   const changed = useChanged()
-  return useMutation({ mutationFn: (id: string) => keptTodos.remove(id), onSuccess: changed })
+  const there = useThere()
+  return useMutation({ mutationFn: (id: string) => keptTodos.remove(id, there), onSuccess: changed })
 }
 
 // The caller's to-do on a page, and whether email may leave for the page's organization.
@@ -80,14 +93,16 @@ export function usePageTodo(space: string, page: string, enabled = true) {
 // `title` is what the page is called, for a to-do that is made without a connection.
 export function usePageTodoPut(space: string, page: string, title: string) {
   const changed = useChanged()
+  const there = useThere()
   return useMutation({
-    mutationFn: (input: TodoPut) => keptTodos.putPage(space, page, title, input),
+    mutationFn: (input: TodoPut) => keptTodos.putPage(space, page, title, input, there),
     onSuccess: changed,
   })
 }
 export function usePageTodoDelete(space: string, page: string) {
   const changed = useChanged()
-  return useMutation({ mutationFn: () => keptTodos.removePage(space, page), onSuccess: changed })
+  const there = useThere()
+  return useMutation({ mutationFn: () => keptTodos.removePage(space, page, there), onSuccess: changed })
 }
 
 // The words a to-do is shown by: its own, else its page's.

@@ -30,7 +30,7 @@ import { Reveal, Rows } from '@/components/ui/motion'
 const MAX_TITLE = 200
 
 const messageOf = (e: unknown, fallback: string) =>
-  e instanceof ApiError && e.code === 'invalid' ? e.message : fallback
+  e instanceof ApiError && (e.code === 'invalid' || e.code === 'todos_full') ? e.message : fallback
 
 // The clock the groups are drawn by, read again every minute (a to-do slides from Today to Overdue at midnight).
 // A moment already passed by less than this is still the moment chosen (the picker allows the same minute).
@@ -95,7 +95,7 @@ export default function TodosPage() {
   const actions: RowActions = {
     busy: change.isPending || del.isPending,
     removing: del.isPending ? del.variables : '',
-    toggle: (t) => change.mutate({ id: t.id, change: { done: t.done === null } }, { onError: fail }),
+    toggle: (t) => change.mutate({ todo: t, change: { done: t.done === null } }, { onError: fail }),
     edit: (t, el) => {
       chip.current = el
       setError('')
@@ -134,7 +134,7 @@ export default function TodosPage() {
       return
     }
     change.mutate(
-      { id: editing.todo.id, change: { ...choice } },
+      { todo: editing.todo, change: { ...choice } },
       {
         onSuccess: () => {
           setEditing(null)

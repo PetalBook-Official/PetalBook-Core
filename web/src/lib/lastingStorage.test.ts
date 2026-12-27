@@ -252,7 +252,15 @@ it('quick notes, source text and templates are lasting', async () => {
 
 // --- the to-dos that were not sent ---------------------------------------------------------------
 
-const op = (key: string): TodoOp => ({ op: 'add', key, at: 1, name: key, input: { title: key } as never })
+const op = (key: string): TodoOp => ({
+  op: 'add',
+  key,
+  id: key,
+  about: key,
+  at: 1,
+  name: key,
+  input: { title: key } as never,
+})
 const keysOf = (who: string) => readOps(who).map((o) => o.key)
 
 it('to-dos that were not sent are lasting, and gone with a sign-out', async () => {

@@ -1066,6 +1066,7 @@ an app". A shell that lists `signin.finish` does all of this:
   signed in here before: the shell then leaves the window's localStorage as it is, for their next sign-in
   here, and clears its cookies, caches and databases itself: the last answers of the server (§9.5) are there, and an app
   that ends before the page has emptied `pb.signedIn` would show them at its next start.
+  A shell that empties localStorage itself keeps the text that no server has, see below.
   A shell in which several accounts share one storage has to list `account.signOut.keep`. One that does not
   gets no payload and takes everything away; the page then does not offer to keep
   them, and calls only once nothing is left or the person chose to delete.

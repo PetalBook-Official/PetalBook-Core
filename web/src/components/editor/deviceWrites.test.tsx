@@ -393,4 +393,18 @@ describe('a quick note while the server does not answer', () => {
     await settle(() => field()!.value === '', 'the empty field', 750)
     expect(onDevice()).toHaveLength(1)
   }, 60_000)
+
+  it('is made once when the server answered the question and not the note, and the connection goes', async () => {
+    await note()
+    net.fault(/\/pages$/, { kind: 'reset', deliver: true }, { method: 'POST', times: 9 })
+    await click(button())
+    await settle(() => pages().some(isNote), 'made at the server', 750)
+    await cut()
+    await settle(() => !button().disabled, 'the button', 1500)
+    await click(button())
+    await nap(1500)
+    await returns()
+    await nap(2500)
+    expect(pages().filter(isNote)).toHaveLength(1)
+  }, 60_000)
 })
