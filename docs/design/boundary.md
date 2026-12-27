@@ -76,6 +76,8 @@ set's own rule is unchanged: it may not import the client set, and not
 - `client/copies`: the copies of a PetalBook server's spaces on this device: the
   accounts, the first copy, the sync over the server's routes, and what becomes
   of a copy when access ends. Its test server is `client/copies/copiestest`.
+- `client/diskuse`: how much room each space takes on the disk, measured beside
+  the work and kept in `local.db`.
 - `client/phone`: the engine of an account as an app has it: one account in one
   folder, and its routes without a port. A phone's app builds it in, and it is the
   second root of the client set; on a computer it is `petalbook-engine account`.

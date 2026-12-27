@@ -531,6 +531,9 @@ refused while the person still has it (api.md, "A picture or a file").
 - **The attachment cache** is evicted least recently used first, never below
   what unsent changes refer to: while a copy has unsent changes, or that cannot be
   found out, all its attachments stay and do not count towards the limit.
+- **A person can remove all downloaded attachments at once** (Settings, Storage;
+  api.md, "The room a device gives"). The same ones stay as for the limit: those of
+  a copy with unsent changes, and of one the server does not give any more.
 - **Nothing with unsent changes is ever removed without asking**, except by
   `remove` (§3.6, §3.7): a lost device, an organization taking its copies back,
   or an account that was deleted. Whoever asks for that is told first that unsent

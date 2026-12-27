@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"petalbook.app/core/client/copies"
+	"petalbook.app/core/client/diskuse"
 	"petalbook.app/core/client/localapi"
 	"petalbook.app/core/client/localstate"
 	"petalbook.app/core/client/spaces"
@@ -112,6 +113,7 @@ type Engine struct {
 	copies  *copies.Service
 	sign    *signIn
 	files   *parts
+	room    *diskuse.Meter
 	news    chan struct{} // something changed
 
 	// The rest is under mu. leaving: a sign-out was asked for, and may still be refused. signingOut:
@@ -224,9 +226,11 @@ func open(ctx context.Context, o Options, root string, start bool) (_ *Engine, e
 	beside := func(id string) []string {
 		return []string{filepath.Join(e.root, "unsent", id), filepath.Join(e.root, "kept", id)}
 	}
+	e.room = e.meter(ctx, lay, beside)
 	co := copies.Options{DB: e.state, Registry: reg, Manager: e.mgr, Layout: lay, Inbox: locale.WordsFor("", "").Inbox, Device: o.Device, Client: o.Client, CacheLimit: o.CacheLimit, Writes: o.Writes, SameIDs: true, Metered: o.Metered, Transport: o.Transport, Logger: o.Logger,
 		Credentials: func(string, string) copies.Credential { return e.sign },
 		Changed:     e.changed,
+		Watch:       copies.Watcher{Changed: e.room.Mark, Going: e.room.Stop, Gone: e.room.Forget},
 		IndexLimits: filestore.PhoneIndex,
 		Beside:      beside,
 		Stores: func(id, root, state string, look bool) gitstore.Store {
@@ -254,6 +258,7 @@ func open(ctx context.Context, o Options, root string, start bool) (_ *Engine, e
 	go e.tell()
 	if start {
 		e.copies.Start()
+		e.room.Start()
 	}
 	return e, nil
 }
@@ -576,7 +581,10 @@ func (e *Engine) Event(ev Event) {
 // Pause ends what is asked of the server and written to the copies, and lets
 // nothing begin until Resume. When it returns nil all of that is over, and the
 // system may stop the app. What is here can be read meanwhile.
-func (e *Engine) Pause(ctx context.Context) error { return e.copies.Pause(ctx) }
+func (e *Engine) Pause(ctx context.Context) error {
+	e.room.Halt()
+	return errors.Join(e.copies.Pause(ctx), e.room.Quiet(ctx))
+}
 
 // Resume goes on after a Pause, but not once a sign-out has begun.
 func (e *Engine) Resume() {
@@ -584,6 +592,7 @@ func (e *Engine) Resume() {
 	defer e.mu.Unlock()
 	if !e.closed && !e.signingOut {
 		e.copies.Resume()
+		e.room.Resume()
 	}
 }
 
@@ -635,6 +644,7 @@ func (e *Engine) Close(ctx context.Context) error {
 	e.end()
 	e.busy.Wait()
 	e.api.Close()
+	e.room.Close()
 	e.copies.Close(ctx)
 	left := e.mgr.CloseAll(ctx)
 	e.err = errors.Join(left, e.state.Close())

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"petalbook.app/core/client/diskuse"
 	"petalbook.app/core/client/userstate"
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
@@ -48,6 +49,7 @@ type cache struct {
 	waiting func() int64
 	// remove deletes a file; one that is not there is no error.
 	remove func(path string) error
+	at     func(step string)
 
 	mu      sync.Mutex
 	entries map[string]*cached
@@ -65,7 +67,7 @@ func (s *Service) openCache(ctx context.Context, account string) (*cache, error)
 	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), limit: s.opt.CacheLimit, now: s.now, staying: func(ctx context.Context, of map[string]bool) map[string]bool {
 		return s.stayingSpaces(ctx, account, of)
 	}, waiting: func() int64 { return s.filesWaiting(account) }, entries: map[string]*cached{},
-		remove: func(p string) error { return s.disk.remove(p) }}
+		remove: func(p string) error { return s.disk.remove(p) }, at: s.at}
 	rows, err := s.opt.DB.Q().Query(ctx, `SELECT space, path, blob, size, used FROM copy_assets WHERE account = ?`, account)
 	if err != nil {
 		return nil, err
@@ -226,15 +228,14 @@ ON CONFLICT (account, space, path) DO UPDATE SET blob = excluded.blob, size = ex
 		return err
 	}
 	k := assetKey(space, path)
-	was := c.entries[k]
-	c.entries[k] = &e
-	c.total += size
-	if was != nil {
+	if was := c.entries[k]; was != nil {
 		c.total -= was.size
 		if was.blob != e.blob {
-			c.unlinkLocked(was.blob)
+			c.unlinkLocked([]string{k})
 		}
 	}
+	c.entries[k] = &e
+	c.total += size
 	return nil
 }
 
@@ -279,12 +280,14 @@ func (c *cache) evict(ctx context.Context, keep string) error {
 		left -= c.entries[k].size
 		out = append(out, k)
 	}
-	return c.dropLocked(ctx, out)
+	_, err := c.dropLocked(ctx, out)
+	return err
 }
 
-func (c *cache) dropLocked(ctx context.Context, keys []string) error {
+// dropLocked lets files go, and says how much room is free by that.
+func (c *cache) dropLocked(ctx context.Context, keys []string) (freed int64, err error) {
 	if len(keys) == 0 {
-		return nil
+		return 0, nil
 	}
 	if err := c.db.Tx(ctx, "", func(q userstate.Q) error {
 		for _, k := range keys {
@@ -295,25 +298,40 @@ func (c *cache) dropLocked(ctx context.Context, keys []string) error {
 		}
 		return nil
 	}); err != nil {
-		return err
+		return 0, err
 	}
+	c.at("attachments: rows gone")
+	freed = c.unlinkLocked(keys)
 	for _, k := range keys {
-		e := c.entries[k]
+		c.total -= c.entries[k].size
 		delete(c.entries, k)
-		c.total -= e.size
-		c.unlinkLocked(e.blob)
 	}
-	return nil
+	return freed, nil
 }
 
-// unlinkLocked deletes a content that no entry has any more.
-func (c *cache) unlinkLocked(blob string) {
-	for _, e := range c.entries {
-		if e.blob == blob {
-			return
+// unlinkLocked deletes the contents of these entries that no other has, and says what
+// they took.
+func (c *cache) unlinkLocked(keys []string) (freed int64) {
+	going := map[string]int64{}
+	of := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		of[k] = true
+		going[c.entries[k].blob] = c.entries[k].size
+	}
+	for k, e := range c.entries {
+		if !of[k] {
+			delete(going, e.blob)
 		}
 	}
-	c.remove(c.file(blob))
+	for blob, size := range going {
+		if _, err := os.Lstat(c.file(blob)); err != nil {
+			continue
+		}
+		if c.remove(c.file(blob)) == nil {
+			freed += diskuse.RoundUp(size)
+		}
+	}
+	return freed
 }
 
 // paths are the files there are of a space.
@@ -341,7 +359,8 @@ func (c *cache) keepOnly(ctx context.Context, space string, now map[string]strin
 			out = append(out, assetKey(space, rel))
 		}
 	}
-	return c.dropLocked(ctx, out)
+	_, err := c.dropLocked(ctx, out)
+	return err
 }
 
 // forget lets everything of a space go. The files go first: as long as one
@@ -365,7 +384,8 @@ func (c *cache) forget(ctx context.Context, space string) error {
 			}
 		}
 	}
-	return c.dropLocked(ctx, keys)
+	_, err := c.dropLocked(ctx, keys)
+	return err
 }
 
 // backend is the attachments of one copy, as its space asks for them.
@@ -420,7 +440,7 @@ func (b *backend) Open(ctx context.Context, rel string) (*os.File, space.AssetIn
 		if f, e, ok := b.a.cache.open(ctx, b.space, rel); ok {
 			return f, space.AssetInfo{ID: e.blob, Size: e.size}, nil
 		}
-		if try > 0 {
+		if try > 2 { // (all of them may just have been removed)
 			return nil, space.AssetInfo{}, &space.NotCachedError{Err: errors.New("the file is gone from the cache already")}
 		}
 		if err := b.fetch(ctx, rel); err != nil {
@@ -530,6 +550,7 @@ func (b *backend) get(ctx context.Context, batch map[string][]chan error) {
 			if errors.Is(err, ErrNoCopy) {
 				return err
 			}
+			b.s.at("attachment here")
 			if err == nil && b.taken() != taken && !b.still(ctx, rel) {
 				return nil // asked for again
 			}

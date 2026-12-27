@@ -126,6 +126,8 @@ type Options struct {
 	// Changed, when set, is told that something of List or Accounts may be
 	// another now. It is called often, with locks held: it only takes note.
 	Changed func()
+	// Watch is told which copy has something else on the disk.
+	Watch Watcher
 	// IndexLimits bound the memory of a rebuild of an index, on a phone.
 	IndexLimits index.Limits
 	// Metered is what Service.Metered is told, as the service starts.
@@ -620,6 +622,12 @@ func (s *Service) update(ctx context.Context, id string, f func(*row), with func
 	s.mu.Lock()
 	c.row = r
 	s.mu.Unlock()
+	switch {
+	case r.Removing != "":
+		tellOf(s.opt.Watch.Going, id)
+	case was.Shared != r.Shared || was.Looked != r.Looked || was.Unsent != r.Unsent || was.Removing != "":
+		tellOf(s.opt.Watch.Changed, id)
+	}
 	s.changed()
 	return nil
 }
@@ -1232,6 +1240,7 @@ func (s *Service) gitToken(id, url string) gitstore.Credential {
 // committed is told that a copy has a new commit of what was written here, or,
 // without Git, a change that is in its place.
 func (s *Service) committed(id string) {
+	tellOf(s.opt.Watch.Changed, id)
 	s.mu.Lock()
 	c := s.copies[id]
 	if c == nil {

@@ -380,3 +380,20 @@ func (s *State) MarkSeeded(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO meta(key, value) VALUES ('seeded', '1') ON CONFLICT (key) DO NOTHING`)
 	return err
 }
+
+// Storage is what was noted of how much room the spaces take (client/diskuse), "" for
+// nothing.
+func (s *State) Storage(ctx context.Context) (string, error) {
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'storage'`).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return raw, err
+}
+
+// SetStorage notes it.
+func (s *State) SetStorage(ctx context.Context, raw string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO meta(key, value) VALUES ('storage', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, raw)
+	return err
+}

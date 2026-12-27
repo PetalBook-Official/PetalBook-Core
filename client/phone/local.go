@@ -70,10 +70,12 @@ type Local struct {
 	todos  *todos.Store
 	record *handover
 	spare  spare
+	room   *localapi.DeviceRoom
 	// stores has the store of every space that was opened, by its id.
 	stores sync.Map
 	// paused is how many have paused and not resumed.
-	paused atomic.Int32
+	paused  atomic.Int32
+	pauseMu sync.Mutex // with room, which is halted while paused is not 0
 
 	over chan struct{} // closed when Close is done
 	err  error         // of Close
@@ -145,6 +147,9 @@ func (l *Local) open(ctx context.Context) (err error) {
 			if l.mgr != nil {
 				l.mgr.CloseAll(ctx)
 			}
+			if l.room != nil {
+				l.room.Close()
+			}
 			if l.state != nil {
 				l.state.Close()
 			}
@@ -161,6 +166,8 @@ func (l *Local) open(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
+	l.room = localapi.NewDeviceRoom(ctx, localapi.DeviceRoomOptions{Registry: reg, Layout: lay, Store: l.state, Logger: log,
+		Base: []string{"local.db", "local.db-wal", "local.db-shm", "todos.db", "todos.db-wal", "todos.db-shm", "handover.json", filepath.Join("state", spareName)}})
 	// Nobody else writes in these folders, so none is looked through again for a page
 	// that is not in the lists.
 	open := func(named bool) spaces.Opener {
@@ -176,6 +183,12 @@ func (l *Local) open(ctx context.Context) (err error) {
 			defer l.spare.take()
 			l.stores.Store(s.ID, store)
 			sp, err := space.Open(o)
+			if err == nil {
+				sp.OnKept(func() { l.room.Mark(s.ID) })
+				if named {
+					l.room.Mark(s.ID)
+				}
+			}
 			if filestore.Newer(err) {
 				err = &space.UnavailableError{Msg: "A newer version of the app has used this space. Update the app to open it.", Err: err}
 			}
@@ -219,7 +232,7 @@ func (l *Local) open(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	if l.api, err = localapi.NewLocal(ctx, localapi.LocalOptions{Spaces: l.mgr, Manage: l.svc, State: l.state, Created: created, Todos: l.todos, FileRoom: l.fileRoom, Logger: log}); err != nil {
+	if l.api, err = localapi.NewLocal(ctx, localapi.LocalOptions{Spaces: l.mgr, Manage: l.svc, State: l.state, Created: created, Todos: l.todos, Storage: l.room, FileRoom: l.fileRoom, Logger: log}); err != nil {
 		return err
 	}
 	l.record = &handover{file: filepath.Join(l.root, "handover.json"), log: log, fail: l.api.Fail, unsaved: l.unsaved}
@@ -236,6 +249,7 @@ func (l *Local) open(ctx context.Context) (err error) {
 	if err := osfile.SyncDir(l.root); err != nil {
 		log.Warn("the names in the folder of the local pages may not be on the disk", "error", err)
 	}
+	l.room.Start()
 	return nil
 }
 
@@ -344,17 +358,20 @@ func (l *Local) Pause(ctx context.Context) error {
 		return ErrClosed
 	}
 	defer l.busy.Done()
+	l.pauseMu.Lock()
 	l.paused.Add(1)
-	return l.fold(ctx)
+	l.room.Halt()
+	l.pauseMu.Unlock()
+	err := l.room.Quiet(ctx) // first: it may write its numbers down
+	return errors.Join(err, l.fold(ctx))
 }
 
 // Resume ends one Pause. One too many does nothing.
 func (l *Local) Resume() {
-	for {
-		n := l.paused.Load()
-		if n == 0 || l.paused.CompareAndSwap(n, n-1) {
-			return
-		}
+	l.pauseMu.Lock()
+	defer l.pauseMu.Unlock()
+	if l.paused.Load() > 0 && l.paused.Add(-1) == 0 {
+		l.room.Resume()
 	}
 }
 
@@ -436,6 +453,7 @@ func (l *Local) Close(ctx context.Context) error {
 	l.end()
 	l.busy.Wait()
 	l.api.Close()
+	l.room.Close()
 	left := l.mgr.CloseAll(ctx)
 	l.err = errors.Join(left, l.todos.Close(), l.state.Close())
 	whenClosed(l.mgr, left, func() { release(l.root) })
