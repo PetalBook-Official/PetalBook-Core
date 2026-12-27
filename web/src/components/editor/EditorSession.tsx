@@ -72,7 +72,8 @@ import {
   type Merge,
 } from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
-import { holdPage, onSides, sideOf } from '@/lib/deviceSides'
+import { noteFiled } from '@/lib/ownTexts'
+import { holdPage, isHere, isKept, onSides, sideOf } from '@/lib/deviceSides'
 import { loadMode, saveMode, type EditMode } from '@/source/editMode'
 import type { SourceHandle } from '@/source/SourceEditor'
 import { dropOldSource, saveRawSource, setAsideSource, takeOldSource, type RawSource } from '@/source/rawSources'
@@ -423,6 +424,7 @@ export function EditorSession({
           keepSeen(qc, space, page.id, null)
           noteWrote(wroteKey(userId, space), page.id)
           relabel(page.meta, page.body, false)
+          if (sideOf(space, page.id) === 'server' && isKept(space)) noteFiled(userId, space, page)
           void invalidateListings(qc, space)
         },
         onConflict: (info) => {
@@ -475,9 +477,12 @@ export function EditorSession({
   useEffect(
     () => () => {
       const token = controller.keptAs
-      if (token && controller.hasUnsaved()) noteLeft(ref, { token, page: controller.page, body: controller.shownBody })
+      if (!token || !controller.hasUnsaved()) return
+      noteLeft(ref, { token, page: controller.page, body: controller.shownBody })
+      // Without a connection the lists are the device's, which name the page by this text (lib/ownTexts).
+      if (isHere(space)) void invalidateDraftLabels(qc, space)
     },
-    [controller, ref],
+    [controller, ref, qc, space],
   )
 
   // Before anything is stored: what this page cannot open stays, and its owner is shown the words of it.

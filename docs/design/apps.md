@@ -698,6 +698,9 @@ device.
   is left out.
 - The same switch is in Settings. Turning it off sends unsent changes first, then
   offers to remove the copy.
+- **The introduction speaks of what is there** (`Tour.tsx`): the bar at the bottom,
+  tapping, and touching and holding on a phone layout; the sidebar without hovering or
+  keys on a wider touch screen; the sidebar and the keys on a computer.
 - **On a phone it is one page of the introduction** that a new device shows after its
   first sign-in, in the apps only, with one sentence on what it is good for (owner,
   2026-12-24). Whoever turns it off there, or never came to that page, has only the pages
@@ -2118,6 +2121,12 @@ asked for again as it is shown.
 - Of a long list the first part is kept; a search and what an administrator only views
   are not. Pictures are not in it yet. Texts that were not sent are stored elsewhere,
   and its limits do not touch them.
+- **What must survive the end of the app is written twice** (`web/src/lib/lastingStorage.ts`).
+  Chromium writes `localStorage` to the disk some seconds late, and later still after many
+  writes, so an app that the system ends loses the last of it. In an app the texts, the
+  preferences (whether the introduction was seen among them), who is signed in and the
+  answers about keeping a space therefore go to IndexedDB at once as well (`pb.changes`),
+  and a start puts back what `localStorage` lacks before the first screen.
 
 ### 9.6 Connected, but nothing loads
 

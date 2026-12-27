@@ -9,8 +9,10 @@ import { momentText, shortDate } from '@/lib/time'
 import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
+import { lastingStorage } from '@/lib/lastingStorage'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { filesFirst, filesGone, noteFileOfPage } from '@/lib/filesShown'
+import { noteFiled, withOwnTexts } from '@/lib/ownTexts'
 import { noteRestoring } from '@/lib/restoring'
 import {
   askedOfDevice,
@@ -18,7 +20,9 @@ import {
   noteSidesKnown,
   noteDeviceWrite,
   noteOfDevice,
+  isKept,
   noteServerDraft,
+  noteServerWrite,
   isOfDevice,
   sidesKnown,
   whenTurned,
@@ -414,12 +418,12 @@ const PERSON_KEY = 'pb.signedIn'
 function writeMarker(id: string) {
   if (viewAsId() !== null) return
   try {
-    localStorage.setItem(PERSON_KEY, id)
+    lastingStorage()?.setItem(PERSON_KEY, id)
   } catch {
     // Without storage a tab reads the session each time it becomes visible (watchPerson). A full one still lets the
     // old name be taken out, which would else stand for good (removing needs no room).
     try {
-      localStorage.removeItem(PERSON_KEY)
+      lastingStorage()?.removeItem(PERSON_KEY)
     } catch {
       // No storage at all.
     }
@@ -1038,6 +1042,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       try {
         const answer = await once()
         if (id) writeIds.made(place, id)
+        if (write) noteServerWrite(barePath, who)
         return answer
       } catch (thrown) {
         let e: unknown = thrown
@@ -1485,9 +1490,20 @@ export function spaceApi(space: string, tenant?: string) {
   const request = requestFor(personOfRequest() ?? actingPersonId(), tenant)
   const base = (rest = '') => `/spaces/${enc(space)}${rest}`
   const pageBase = (id: string, rest = '') => base(`/pages/${enc(id)}${rest}`)
+  // A page as the server's file has it now, which this device does not have for some seconds.
+  const filed = (page: Page): Page => {
+    const who = actingPersonId()
+    if (who !== null && !isOfDevice(page) && !page.draft && isKept(space)) noteFiled(who, space, page)
+    return page
+  }
   return {
-    listPages: (params: ListParams = {}, signal?: AbortSignal) =>
-      request<PageList>(base(`/pages${listParamsToQuery(params)}`), { signal }),
+    listPages: async (params: ListParams = {}, signal?: AbortSignal) => {
+      const made = tenant ?? tenantOfRequest(signal)
+      const list = await request<PageList>(base(`/pages${listParamsToQuery(params)}`), { signal })
+      const who = actingPersonId()
+      // (The server names a page by the person's draft itself.)
+      return isOfDevice(list) && who !== null ? withOwnTexts(list, { space, params, who, tenant: made }) : list
+    },
     // How many pages have each value of a property (the heads of a board's columns).
     groups: (params: GroupsParams, signal?: AbortSignal) =>
       request<GroupsResponse>(base(`/pages/groups${groupsParamsToQuery(params)}`), { signal }),
@@ -1503,12 +1519,12 @@ export function spaceApi(space: string, tenant?: string) {
     },
     // `id`: of the write, where it is remembered for longer than this window lives (lib/capture).
     createPage: (input: CreatePageInput = {}, opts: { quiet?: boolean; id?: WriteId } = {}) =>
-      request<Page>(base('/pages'), { method: 'POST', body: input, ...opts }),
+      request<Page>(base('/pages'), { method: 'POST', body: input, ...opts }).then(filed),
     savePage: (id: string, input: SavePageInput, opts: { keepalive?: boolean } = {}) =>
-      request<Page>(pageBase(id), { method: 'PUT', body: input, keepalive: opts.keepalive }),
+      request<Page>(pageBase(id), { method: 'PUT', body: input, keepalive: opts.keepalive }).then(filed),
     // Changes properties of the header only; the body does not travel. 409 with the page on a stale rev.
     patchProps: (id: string, input: PatchPropsInput) =>
-      request<Page>(pageBase(id, '/props'), { method: 'PATCH', body: input }),
+      request<Page>(pageBase(id, '/props'), { method: 'PATCH', body: input }).then(filed),
     movePage: (id: string, folder: string) =>
       request<Page>(pageBase(id, '/move'), { method: 'POST', body: { folder } }),
     deletePage: (id: string) => request<void>(pageBase(id), { method: 'DELETE' }),

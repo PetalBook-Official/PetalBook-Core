@@ -9,6 +9,7 @@ import { useCopies } from '@/hooks/use-copies'
 import { tk } from '@/i18n/kept'
 import { currentPersonId } from './currentPerson'
 import { useFeature } from './features'
+import { lastingStorage } from './lastingStorage'
 import { setCopy } from './shell'
 import { viewAsId } from './viewAs'
 
@@ -49,7 +50,7 @@ export function answerKeep(space: string, keep: boolean): void {
   const who = currentPersonId()
   if (who === null) return
   try {
-    localStorage.setItem(keyOf(who), '1')
+    lastingStorage()?.setItem(keyOf(who), '1')
   } catch {
     // Asked again another time.
   }

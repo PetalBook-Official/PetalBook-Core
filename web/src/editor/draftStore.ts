@@ -20,6 +20,7 @@
 
 import type { DocJSON } from '@/markdown'
 import type { PageMeta } from '@/api/types'
+import { lastingStorage } from '@/lib/lastingStorage'
 import { contains, parseMark } from './editMark'
 import { markLetGo, pruneLetGo } from './letGo'
 import type { Fields } from './saveController'
@@ -68,6 +69,12 @@ export interface DraftContent {
   // It was typed on the page as the device has it, in a space kept there (lib/deviceSides), and goes there.
   device?: true
 }
+
+// What `confirmed` says of a page the server has in its file already, at this rev, and the device not yet
+// (lib/ownTexts); no draft has such a version.
+const FILED = 'file:'
+export const filedAs = (rev: string) => FILED + rev
+export const isFiled = (d: Pick<DraftContent, 'confirmed'>) => d.confirmed?.startsWith(FILED) ?? false
 
 export interface StoredDraft extends DraftContent {
   v: 1
@@ -144,13 +151,8 @@ export const DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 // Whether a time is that far from now, before or after it: a clock can have been wrong either way.
 const isOld = (at: number, now: number) => Math.abs(now - at) > DRAFT_MAX_AGE_MS
 
-export function browserStorage(): KeyValueStorage | null {
-  try {
-    return window.localStorage
-  } catch {
-    return null
-  }
-}
+// In an app what is written here is not lost when it is killed (lib/lastingStorage).
+export const browserStorage = (): KeyValueStorage | null => lastingStorage()
 
 const isFields = (f: unknown): f is Fields => {
   const x = f as Fields | null

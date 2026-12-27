@@ -55,7 +55,8 @@ const icon = () => document.querySelector('[data-slot="save-state"]')?.getAttrib
 const pages = () => app!.fx.data.spaces.find((s) => s.info.id === app!.space)!.pages
 const onServer = () => (app!.fx.on(app!.space)('GET', `/pages/${id}`) as { body: Page }).body
 const link = (page = id) => document.querySelector(`main a[href$="/p/${page}"]`)
-const deviceWrites = () => engine!.asked.filter((a) => a.method !== 'GET' && !a.path.endsWith('/settle'))
+// (That something was saved to the server is a word to the engine, and no write.)
+const deviceWrites = () => engine!.asked.filter((a) => a.method !== 'GET' && !/\/(settle|saved)$/.test(a.path))
 const asks = () =>
   [t.conflict.title, t.conflict.draftTitle, t.conflict.olderTitle].some((x) => document.body.textContent!.includes(x))
 

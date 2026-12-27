@@ -302,7 +302,7 @@ func TestTheRestIsForTheServer(t *testing.T) {
 	for _, r := range [][2]string{{"PUT", "/pages/" + w.page1()}, {"POST", "/favorites"}, {"GET", "/tree"}, {"GET", "/pages/" + w.page1() + "/history"}} {
 		w.refused(t, r[0], "/api/spaces/"+w.kim.ID+r[1], obj{}, 404, "not_found")
 	}
-	for _, r := range [][2]string{{"GET", "unsent"}, {"POST", "settle"}} {
+	for _, r := range [][2]string{{"GET", "unsent"}, {"POST", "settle"}, {"POST", "saved"}} {
 		w.refused(t, r[0], "/api/copies/"+w.kim.ID+"/"+r[1], obj{}, 404, "not_found")
 	}
 }
@@ -606,6 +606,7 @@ func TestEveryAnswerSaysThatItIsTheEngines(t *testing.T) {
 	says("GET", "/device/api/copies/ANOTHER/unsent", 404)
 	says("POST", of+"/aside", 200)
 	says("POST", of+"/settle", 200)
+	says("POST", of+"/saved", 200)
 	says("POST", "/device"+w.at+"/favorites", 409)
 	says("GET", "/elsewhere", 404)
 	w.srv.Grant("bo", w.bo.ID, copies.HeadReadOnly)

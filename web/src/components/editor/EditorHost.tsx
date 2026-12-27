@@ -11,6 +11,7 @@ import {
   invalidateListings,
   pageReadAfter,
   pageReadMark,
+  seenPage,
   useActiveSpace,
   usePage,
   useSeenPage,
@@ -40,8 +41,11 @@ import { PAGE_FRAME, type EditorFrame } from '@/components/editor/editorFrame'
 import { PeekControls } from '@/components/peek/PeekControls'
 import { TopBar } from '@/components/layout/TopBar'
 import { failureText, isLost } from '@/lib/failure'
-import { onSides, sideOf } from '@/lib/deviceSides'
+import { copiedPage, copyOf } from '@/lib/deviceCopies'
+import { isHere, onSides, sideOf } from '@/lib/deviceSides'
+import { pageOnDevice } from '@/lib/lastAnswers'
 import { inShell } from '@/lib/shell'
+import { tenantOfClient } from '@/lib/tenantClient'
 import { useDefaultWidth, widthOfPage } from '@/lib/pageWidth'
 import { loadMode } from '@/source/editMode'
 import { t } from '@/i18n'
@@ -256,7 +260,8 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
     current = { ...current, page: fresh }
     setOpen(current)
   }
-  const kept = (error: ApiError) => unreadPage(qc, { space, id, userId, mayWrite }, error)
+  const kept = (error: ApiError, here?: Parameters<typeof unreadPage>[3]) =>
+    unreadPage(qc, { space, id, userId, mayWrite }, error, here)
   if (!current.page && !query.isFetching && isLost(query.error)) {
     const unread = kept(query.error)
     if (unread) {
@@ -270,9 +275,9 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
   const outOfReach = () => isAway() && sideOf(space, id) === 'server'
   const away = useSyncExternalStore(onReach, outOfReach)
   const waits = away && !current.page
-  const openKept = useEffectEvent(() => {
+  const openKept = useEffectEvent((here?: Parameters<typeof unreadPage>[3]) => {
     const lost = Object.assign(new ApiError(0, 'network', tcn.reach.none.title), { lost: 'read' as const })
-    const unread = kept(lost)
+    const unread = kept(lost, here)
     if (unread) setOpen((o) => (o.key === sessionKey && !o.page ? { ...o, page: unread.page, unread } : o))
   })
   useEffect(() => {
@@ -280,11 +285,19 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
     let over = false
     void waitForSaves(space, id)
       .then(() => settled(pageOf(draftRef(userId, space, id))))
-      .then(() => {
-        if (!over && isAway() && sideOf(space, id) === 'server') openKept()
+      .then(async () => {
+        if (!isHere(space)) return undefined
+        const [kept, device] = await Promise.all([
+          pageOnDevice(tenantOfClient(qc) ?? '', space, id),
+          copiedPage(space, id),
+        ])
+        return { seen: seenPage(qc, space, id) ?? kept?.page ?? null, device, synced: copyOf(space)?.synced ?? 0 }
+      })
+      .then((here) => {
+        if (!over && isAway() && sideOf(space, id) === 'server') openKept(here)
       })
     return () => void (over = true)
-  }, [waits, space, id, userId])
+  }, [waits, qc, space, id, userId])
   // What the cache holds was read before: read again. Its own effect, so it runs after the session it came from has
   // let go of the page (and started its last save).
   const stale = !current.page && !!data && !fresh

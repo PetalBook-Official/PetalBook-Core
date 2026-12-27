@@ -814,8 +814,13 @@ these differences:
     online (one heads call per credential);
   - 10 seconds after the last local commit in a copy (debounced);
   - when the network comes back (a hint from the shell, §7);
-  - 10 seconds after a save in the window, and before a space returns to the server
-    (§4.3);
+  - 6 seconds after the window's last save to the server in the space, 30 seconds after
+    the first one at most, and once more 6 seconds later when that brought nothing new.
+    The page says so with `POST /device/api/copies/{space}/saved`; storing a draft does
+    not count. The server commits 5 seconds after the last write and gives only what is
+    committed, so asking earlier would bring nothing. This is one heads call for that
+    copy, however often the page saves;
+  - before a space returns to the server (§4.3);
   - by hand ("Sync now").
 - **A closed copy is synced by heads, not opened.** Heads compares tips in
   memory. Only a copy whose tip moved, or that has unsent commits, is opened
@@ -855,6 +860,14 @@ apps.md §9.6.
   closed and opened again offline. Otherwise the server would commit the draft, the
   device would commit a longer one on the same base, and the person would get a
   conflict with their own text.
+- **What was just written here is there at once** (`web/src/lib/ownTexts.ts`), before the
+  device has fetched it. The window keeps the text of a page with a server draft, and
+  that of a page the server has just taken into its file, until the copy has that file.
+  Without a connection the lists of pages take title and first words from these texts,
+  and a page the copy lacks is added to them. The page opens on its text and can be
+  edited. A text is not used when the copy has a newer file that it was not written on.
+  Search, favorites, the numbers in the folder tree and tables with properties read the
+  copy alone, so there a new page appears once it was fetched.
 - **A space returns to the server** only after
   `POST /device/api/copies/{space}/settle` has committed its drafts, synced and
   found nothing unsent by the check that guards a removal (`unsentIn`). The unsent

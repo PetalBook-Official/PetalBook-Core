@@ -19,7 +19,7 @@
 
 import type { Page } from '@/api/types'
 import type { DocJSON } from '@/markdown'
-import type { StoredDraft } from './draftStore'
+import { filedAs, type StoredDraft } from './draftStore'
 import { contains, markOfVersion, mergeMarks, parseMark, type Mark } from './editMark'
 import { contentDigest, oursOf, reconcile, type Ours } from './reconcile'
 import {
@@ -124,6 +124,8 @@ export function planRestore(
     const plan = { ...bare, seed: { ...bare.seed, marks: mergeMarks(bare.seed.marks, localMark) } }
     const same = server?.version === local.confirmed
     if (plan.kind === 'local') return plan
+    // Kept because the device does not have this very file yet (lib/ownTexts): it stays until then.
+    if (plan.kind === 'file' && local.confirmed === filedAs(page.rev)) return { ...plan, dropLocal: false }
     return same && plan.kind !== 'file'
       ? { ...plan, token: local.token, dropLocal: false }
       : { ...plan, dropLocal: !same }

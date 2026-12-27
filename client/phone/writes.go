@@ -62,6 +62,7 @@ func (e *Engine) routes() http.Handler {
 	mux.HandleFunc("GET /api/copies/{space}/unsent", e.unsent)
 	mux.HandleFunc("POST /api/copies/{space}/settle", e.settle)
 	mux.HandleFunc("POST /api/copies/{space}/aside", e.aside)
+	mux.HandleFunc("POST /api/copies/{space}/saved", e.saved)
 	for _, p := range []string{"/", "/api/spaces/{space}/{rest...}"} {
 		mux.HandleFunc(p, e.others)
 	}
@@ -130,6 +131,16 @@ func (e *Engine) aside(w http.ResponseWriter, r *http.Request) {
 	default:
 		localapi.WriteJSON(w, http.StatusOK, map[string]int{"aside": left})
 	}
+}
+
+// saved answers POST /api/copies/{space}/saved: the page saved something in the space
+// to the server, which is fetched now. It does not wait for that.
+func (e *Engine) saved(w http.ResponseWriter, r *http.Request) {
+	if err := e.copies.Saved(r.PathValue("space")); err != nil {
+		localapi.WriteError(w, http.StatusNotFound, "not_found", "No such space.")
+		return
+	}
+	localapi.WriteJSON(w, http.StatusOK, struct{}{})
 }
 
 // left is what is not sent of the space of a request, or answers it.

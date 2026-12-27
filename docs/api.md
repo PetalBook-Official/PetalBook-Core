@@ -14536,6 +14536,15 @@ number by now nothing is noted, and the answer is that number. **A text is delet
 days after the page has said so, never before that**, and a wrong date does not shorten
 the time. `400 invalid` for a number below 0, `404 not_found` as above.
 
+### `POST /device/api/copies/{space}/saved`
+
+The page saved something in the space to the server, so the device fetches it soon and not
+with the next minute: 6 seconds after the last such call, 30 seconds after the first at
+most, and once more 6 seconds later when there was nothing new. It answers `{}` at once,
+without waiting for that. The page may call it after every save; it does not for drafts. An
+engine without this route answers `404`, which the page ignores. `404 not_found` when the
+space is not kept here.
+
 ### `POST /device/api/copies/{space}/settle`
 
 Before a space is asked of the server again: writes the drafts of the space to its files,

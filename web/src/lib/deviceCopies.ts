@@ -16,6 +16,7 @@ import { storedDraftsOf } from '@/editor/draftStore'
 import { editorsOf, savesOf, type SaveController } from '@/editor/saveController'
 import {
   copiesOf,
+  followServerWrites,
   deviceWrites,
   isHere,
   moveSpace,
@@ -26,6 +27,7 @@ import {
   turnSpace,
 } from './deviceSides'
 import { settleCopy } from './filesShown'
+import { dropFiled } from './ownTexts'
 import { joinWindows, SILENT } from './otherWindows'
 import { keepsSpaces, onCopiesChanged } from './shell'
 
@@ -225,6 +227,8 @@ export function watchCopies(
           if (!syncedAt.has(c.space) && !isHere(c.space) && opens(c) && (c.unsent > 0 || pagesOf(c.space).length > 0))
             move(c.space, 'device')
           if (syncedAt.has(c.space) && syncedAt.get(c.space) !== c.synced && isHere(c.space)) on.renewed(c.space)
+          if (syncedAt.get(c.space) !== c.synced && c.synced !== undefined)
+            void dropFiled(person, c.space, c.synced, (page) => copiedPage(c.space, page))
           syncedAt.set(c.space, c.synced)
         }
         join()
@@ -492,6 +496,12 @@ export function watchCopies(
       nudge()
     }),
   ]
+  // What this window saves to the server is fetched some seconds later, not with the engine's next minute: the network may be
+  // gone by then. The engine asks once for many saves (client/copies, Saved). (An older one has no such call.)
+  followServerWrites({
+    keeps: (space) => opens(copyOf(space) ?? NOT_YET),
+    wrote: (space) => void ask({ method: 'POST', path: at(space, 'saved') }).catch(() => undefined),
+  })
   void read()
   refresh = () => {
     asked++
@@ -501,6 +511,7 @@ export function watchCopies(
     over = true
     refresh = null
     off.forEach((fn) => fn?.())
+    followServerWrites(null)
     windows.leave()
     nudge()
     copiesOf(null)

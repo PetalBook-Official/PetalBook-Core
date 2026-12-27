@@ -60,7 +60,7 @@ const firstWords = (markdown: string): string => {
   }
   return ''
 }
-function wordsIn(node: DocJSON | undefined): string {
+export function wordsIn(node: DocJSON | undefined): string {
   if (typeof node?.text === 'string') return node.text
   let words = ''
   for (const child of Array.isArray(node?.content) ? node.content : []) {

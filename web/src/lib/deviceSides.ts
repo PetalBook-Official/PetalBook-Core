@@ -8,7 +8,7 @@
 //     server also while its space is with the device. Written on both, the person would meet their own text as a conflict.
 
 import type { Page } from '@/api/types'
-import { browserStorage, draftRef, loadDraft } from '@/editor/draftStore'
+import { browserStorage, draftRef, isFiled, loadDraft } from '@/editor/draftStore'
 
 export type Side = 'server' | 'device'
 
@@ -139,6 +139,8 @@ function staysWithServer(space: string, page: string): boolean {
   const ref = draftRef(person!, space, page)
   const text = loadDraft(ref)
   if (text && text.confirmed === undefined) return !text.device
+  // The server has the page in its file, and the device not yet (lib/ownTexts).
+  if (text && isFiled(text)) return true
   try {
     return browserStorage()?.getItem(DRAFTED + ref) != null
   } catch {
@@ -174,6 +176,18 @@ export function holdPage(space: string, page: string, read: Page): () => void {
   }
 }
 export const isOpen = (space: string, page: string): boolean => open.has(pageKey(space, page))
+
+// Told of what was saved to the server in a space, but for drafts: the files are what a copy has.
+let onServerWrite: { keeps: (space: string) => boolean; wrote: (space: string) => void } | null = null
+export const followServerWrites = (by: typeof onServerWrite): void => void (onServerWrite = by)
+/** Whether the device keeps the space, and this window follows that. */
+export const isKept = (space: string): boolean => onServerWrite?.keeps(space) ?? false
+export function noteServerWrite(path: string, who: string | null): void {
+  if (onServerWrite === null || who !== person || /\/(draft|assets)$/.test(path) || NOT_OF_COPY.test(path)) return
+  const part = HAS.exec(path)?.[1]
+  const space = part === undefined ? '' : decodeURIComponent(part)
+  if (space && onServerWrite.keeps(space)) onServerWrite.wrote(space)
+}
 
 // --- requests --------------------------------------------------------------------------------
 
