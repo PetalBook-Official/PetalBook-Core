@@ -27,6 +27,7 @@ export function AuthLayout({
   waiting,
   step,
   depth,
+  foot,
   children,
 }: {
   // The page's name, in the tab title; also the heading unless `heading` says it in more words.
@@ -42,6 +43,8 @@ export function AuthLayout({
   // Which of the page's stages this is, and how deep: the card moves from one to the next (ui/motion, Steps).
   step?: string
   depth?: number
+  // What stands under everything else in the card.
+  foot?: ReactNode
   children: ReactNode
 }) {
   // On an organization's own host the pages are that organization's: its name stands beside the app's.
@@ -119,6 +122,7 @@ export function AuthLayout({
               {tmo.contact.line} <ContactLink contact={contact} />
             </p>
           </Reveal>
+          {foot}
         </Steps>
       </main>
       {/* (Its padding is the inner row's: as its own it would count as room and set the middle off.) */}

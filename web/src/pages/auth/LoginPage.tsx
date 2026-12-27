@@ -56,6 +56,9 @@ import { useNotice } from '@/lib/useNotice'
 import { safeReturn } from '@/lib/auth'
 import { hostReturn, useTenantHost } from '@/lib/orgHost'
 import { HostReturn } from './hostReturn'
+import { DeviceLink, DeviceStep, EntryAway, useDeviceStep } from './DeviceEntry'
+import { openDevicePages, unanswered, useDevicePlace, type DevicePlace } from '@/components/auth/useDevicePlace'
+import { te } from '@/i18n/entry'
 import {
   backWasShown,
   cameBack,
@@ -144,8 +147,18 @@ export default function LoginPage() {
   // captcha.
   const tenant = useAuthTenant()
   const providers = useAuthProviders(needsProviders, tenant)
+  // A phone's app with nobody signed in offers the pages of this device also while the server cannot be reached. What was
+  // tried once stays on the page while it is asked again, until the form can take its place.
+  const place = useDevicePlace()
+  const lost = (q: { data: unknown; error: unknown; errorUpdateCount: number }) =>
+    q.data === undefined && q.errorUpdateCount > 0 && (q.error === null || unanswered(q.error))
+  const local = place.nobody ? place.local : undefined
+  if (local && lost(session)) return <EntryAway local={local} onRetry={() => session.refetch()} />
+  if (local && needsProviders && lost(providers)) return <EntryAway local={local} onRetry={() => providers.refetch()} />
 
   if (session.isPending) return <AuthFallback />
+  // Which page a failure gets is not known before the shell has answered.
+  if (place.nobody && place.pending && (session.isError || providers.isError)) return <AuthFallback />
   if (session.isError)
     return (
       <ErrorState
@@ -153,6 +166,7 @@ export default function LoginPage() {
         message={session.error.message}
         onRetry={() => void session.refetch()}
         error={session.error}
+        elsewhere={<OpenDevicePages place={place} />}
       />
     )
   const s = session.data
@@ -168,10 +182,10 @@ export default function LoginPage() {
   }
   // A failed single sign-on comes back without what this page's address said: it is put back, so that the next try goes
   // where the person was going.
-  const lost = params.get('sso_error') ? Object.entries(pendingPage()).filter(([k]) => !params.has(k)) : []
-  if (lost.length > 0) {
+  const forgotten = params.get('sso_error') ? Object.entries(pendingPage()).filter(([k]) => !params.has(k)) : []
+  if (forgotten.length > 0) {
     const q = new URLSearchParams(params)
-    for (const [k, v] of lost) q.set(k, v)
+    for (const [k, v] of forgotten) q.set(k, v)
     return <Navigate to={{ pathname: '/login', search: q.toString() }} replace />
   }
   const reason = other ? null : (s.endedReason ?? null)
@@ -185,6 +199,7 @@ export default function LoginPage() {
         message={t.fmt.labeled(ts.login.loadFailed, providers.error.message)}
         onRetry={() => void providers.refetch()}
         error={providers.error}
+        elsewhere={<OpenDevicePages place={place} />}
       />
     )
   return (
@@ -205,10 +220,23 @@ export default function LoginPage() {
 
 // The account of a person whose account was switched off: the message and the way back, nothing else.
 function DisabledNotice({ ret, tenant }: { ret: string; tenant: string | null }) {
+  const local = useDevicePlace().local
+  const device = useDeviceStep(local)
   const messageRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => messageRef.current?.focus(), [])
+  if (device.open && local)
+    return (
+      <AuthLayout title={te.heading} intro={te.body} step="device" depth={1}>
+        <DeviceStep local={local} onBack={device.back} />
+      </AuthLayout>
+    )
   return (
-    <AuthLayout title={t.login.title}>
+    <AuthLayout
+      title={t.login.title}
+      step="disabled"
+      depth={0}
+      foot={<DeviceLink local={local} onShow={device.show} />}
+    >
       <FormMessage focusRef={messageRef}>{ts.ended.disabled}</FormMessage>
       <Link to={loginHref(ret, true, tenant)} className={LINK}>
         {ts.ended.backToSignIn}
@@ -242,6 +270,8 @@ function LoginForm({
   tenant?: string
 }) {
   const qc = useQueryClient()
+  const devicePlace = useDevicePlace().local
+  const device = useDeviceStep(devicePlace)
   const tenantHost = useTenantHost()
   const navigate = useNavigate()
   const [params] = useSearchParams()
@@ -798,6 +828,17 @@ function LoginForm({
     }
   }
 
+  // The page after the small link, one step deeper in the same frame; what was typed stays for the way back.
+  if (device.open && devicePlace) {
+    return (
+      <AuthLayout title={te.heading} intro={te.body} tagline={ts.login.tagline} step="device" depth={1}>
+        <DeviceStep local={devicePlace} onBack={device.back} />
+      </AuthLayout>
+    )
+  }
+  // The small link stands on the first step only.
+  const first = !formOpen || step === 'identify' || (step === 'password' && !identifierFirst)
+
   // The page for someone coming back after a session ended: why, who, and only the way they came in last.
   if (returning) {
     const m = returning.method
@@ -809,6 +850,7 @@ function LoginForm({
         tagline={ts.login.tagline}
         step="returning"
         depth={0}
+        foot={<DeviceLink local={devicePlace} onShow={device.show} />}
       >
         {reason && <FormMessage tone="info">{ts.ended[reason]}</FormMessage>}
         <FormNotice focusRef={messageRef} attempt={attempt} stale={notice.stale}>
@@ -900,6 +942,7 @@ function LoginForm({
       tagline={ts.login.tagline}
       step={formOpen ? step : 'tiles'}
       depth={formOpen ? DEPTH[step] : 0}
+      foot={<DeviceLink local={first ? devicePlace : undefined} onShow={device.show} />}
     >
       {reason && <FormMessage tone="info">{ts.ended[reason]}</FormMessage>}
       <FormNotice focusRef={messageRef} attempt={attempt} stale={notice.stale}>
@@ -1279,5 +1322,16 @@ function TermsNote({ tenant }: { tenant?: string }) {
         {n.end}
       </p>
     </Reveal>
+  )
+}
+
+// On a fault page, for somebody who has used the pages of this device: the way to them.
+function OpenDevicePages({ place }: { place: DevicePlace }) {
+  const { local } = place
+  if (!local?.used) return null
+  return (
+    <Button type="button" variant="ghost" size="lg" className="px-5" onClick={() => void openDevicePages(local)}>
+      {te.open}
+    </Button>
   )
 }
