@@ -6,6 +6,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { api } from './client'
 import { UNREAD_POLL_MS } from './hooks'
 import type { Todo, TodoChange, TodoCreate, TodoPut, TodoState } from './types'
+import { keepsTodos, keptTodos } from '@/lib/keptTodos'
 import { endOfDay, rfc3339 } from '@/lib/todoTime'
 
 export const todoKeys = {
@@ -19,7 +20,7 @@ export const todoKeys = {
 export function useTodoList(state: TodoState, tenant: string, enabled = true) {
   return useInfiniteQuery({
     queryKey: todoKeys.list(state, tenant),
-    queryFn: ({ pageParam, signal }) => api.todos(state, pageParam || undefined, tenant || undefined, signal),
+    queryFn: ({ pageParam, signal }) => keptTodos.list(state, pageParam || undefined, tenant, signal),
     initialPageParam: '',
     getNextPageParam: (last) => last.next || undefined,
     enabled,
@@ -33,7 +34,10 @@ export function useTodoList(state: TodoState, tenant: string, enabled = true) {
 export function useTodoDue(enabled: boolean) {
   return useQuery({
     queryKey: todoKeys.due,
-    queryFn: async ({ signal }) => (await api.todosDue(rfc3339(endOfDay(Date.now())), signal)).count,
+    queryFn: ({ signal }) => {
+      const before = endOfDay(Date.now())
+      return keptTodos.due(before, async () => (await api.todosDue(rfc3339(before), signal)).count, signal)
+    },
     enabled,
     staleTime: 30_000,
     refetchInterval: UNREAD_POLL_MS,
@@ -44,41 +48,46 @@ export function useTodoDue(enabled: boolean) {
 
 function useChanged() {
   const qc = useQueryClient()
-  return () => qc.invalidateQueries({ queryKey: todoKeys.all })
+  // (In an app it says so itself: lib/keptTodos.)
+  return () => (keepsTodos() ? undefined : qc.invalidateQueries({ queryKey: todoKeys.all }))
 }
 
 export function useTodoCreate() {
   const changed = useChanged()
-  return useMutation({ mutationFn: (input: TodoCreate) => api.todoCreate(input), onSuccess: changed })
+  return useMutation({ mutationFn: (input: TodoCreate) => keptTodos.create(input), onSuccess: changed })
 }
 export function useTodoChange() {
   const changed = useChanged()
   return useMutation({
-    mutationFn: (v: { id: string; change: TodoChange }) => api.todoChange(v.id, v.change),
+    mutationFn: (v: { id: string; change: TodoChange }) => keptTodos.change(v.id, v.change),
     onSuccess: changed,
   })
 }
 export function useTodoDelete() {
   const changed = useChanged()
-  return useMutation({ mutationFn: (id: string) => api.todoDelete(id), onSuccess: changed })
+  return useMutation({ mutationFn: (id: string) => keptTodos.remove(id), onSuccess: changed })
 }
 
 // The caller's to-do on a page, and whether email may leave for the page's organization.
 export function usePageTodo(space: string, page: string, enabled = true) {
   return useQuery({
     queryKey: todoKeys.page(space, page),
-    queryFn: ({ signal }) => api.pageTodo(space, page, signal),
+    queryFn: ({ signal }) => keptTodos.page(space, page, signal),
     enabled,
     staleTime: 10_000,
   })
 }
-export function usePageTodoPut(space: string, page: string) {
+// `title` is what the page is called, for a to-do that is made without a connection.
+export function usePageTodoPut(space: string, page: string, title: string) {
   const changed = useChanged()
-  return useMutation({ mutationFn: (input: TodoPut) => api.pageTodoPut(space, page, input), onSuccess: changed })
+  return useMutation({
+    mutationFn: (input: TodoPut) => keptTodos.putPage(space, page, title, input),
+    onSuccess: changed,
+  })
 }
 export function usePageTodoDelete(space: string, page: string) {
   const changed = useChanged()
-  return useMutation({ mutationFn: () => api.pageTodoDelete(space, page), onSuccess: changed })
+  return useMutation({ mutationFn: () => keptTodos.removePage(space, page), onSuccess: changed })
 }
 
 // The words a to-do is shown by: its own, else its page's.

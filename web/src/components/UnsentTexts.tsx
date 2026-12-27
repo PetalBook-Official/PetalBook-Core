@@ -1,12 +1,17 @@
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { connection } from '@/api/exchange'
 import { useSession } from '@/api/hooks'
+import { todoKeys } from '@/api/todos'
 import { draftSent } from '@/editor/draftSent'
 import { onUnsent, setDevice, unsentCount, unsentToSend, watchUnsent } from '@/editor/unsentTexts'
 import { copyMoved, copyRenewed } from '@/api/hooks'
 import { deviceCopies, watchCopies } from '@/lib/deviceCopies'
+import { ttd } from '@/i18n/todos'
+import { onTodos, unsentTodos, watchTodos } from '@/lib/keptTodos'
 import { saysUnsent, setUnsent } from '@/lib/shell'
+import { appClients } from '@/lib/tenantClient'
 import { viewAsId } from '@/lib/viewAs'
 
 // While somebody is signed in: which of their texts on this device the server does not have (the marks in the lists),
@@ -53,6 +58,13 @@ export function UnsentTexts() {
       onUnsent(begin),
       connection.onBack(begin),
       deviceCopies.subscribe(kept),
+      user
+        ? watchTodos(user, {
+            changed: () =>
+              new Set([qc, ...appClients()]).forEach((c) => void c.invalidateQueries({ queryKey: todoKeys.all })),
+            refused: (name, e) => toast.error(ttd.refused(name, e.message)),
+          })
+        : () => undefined,
       user ? watchCopies(user, { moved: copyMoved, renewed: copyRenewed }) : () => undefined,
     ]
     begin()
@@ -60,10 +72,10 @@ export function UnsentTexts() {
     if (saysUnsent()) {
       let said = -1
       const say = () => {
-        const count = unsentCount()
+        const count = unsentCount() + unsentTodos()
         if (count !== said) setUnsent((said = count))
       }
-      off.push(onUnsent(say))
+      off.push(onUnsent(say), onTodos(say))
       say()
     }
     return () => {

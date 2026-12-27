@@ -141,11 +141,17 @@ export function lastingStorage(): KeyValueStorage | null {
   return storage && inShell() && viewAsId() === null && theTable() ? lasting : storage
 }
 
+let restoring: Promise<void> = Promise.resolve()
+/** Once the table was read, which can be after the first screen, or cannot be. */
+export const whenRestored = (): Promise<void> => restoring
+
 /**
  * Before the first screen of an app: what its storage lost with the last end is put back. `late` is given what the table
- * had of a key that was written meanwhile, and says whether that is safe now.
+ * had of a key that was written meanwhile, with what was there before that, and says whether that is safe now.
  */
-export async function restoreStorage(late: (key: string, value: string) => boolean = () => true): Promise<void> {
+export async function restoreStorage(
+  late: (key: string, value: string, before: string | null) => boolean = () => true,
+): Promise<void> {
   const storage = bare()
   const from = inShell() && viewAsId() === null && storage ? theTable() : null
   if (!storage || !from) return
@@ -163,7 +169,7 @@ export async function restoreStorage(late: (key: string, value: string) => boole
       const mine = changed.get(key)
       if (mine) {
         // Typed on without it: it was not on the screen.
-        if (value !== null && n < mine.n && value !== mine.before && !late(key, value)) whole = false
+        if (value !== null && n < mine.n && value !== mine.before && !late(key, value, mine.before)) whole = false
         continue
       }
       if ((s.later?.[key] ?? 0) >= n) continue
@@ -184,8 +190,9 @@ export async function restoreStorage(late: (key: string, value: string) => boole
     void from.dropUpTo(Math.min(s.n, Date.now() - DAY)).catch(() => undefined)
     if (all.some((c) => c.of !== s.id)) void from.keepOnly(s.id).catch(() => undefined)
   })
+  restoring = work.catch(() => undefined)
   let timer: ReturnType<typeof setTimeout> | undefined
-  await Promise.race([work.catch(() => undefined), new Promise<void>((r) => (timer = setTimeout(r, patience.open)))])
+  await Promise.race([restoring, new Promise<void>((r) => (timer = setTimeout(r, patience.open)))])
   clearTimeout(timer)
 }
 

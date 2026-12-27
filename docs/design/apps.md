@@ -1069,6 +1069,18 @@ an app". A shell that lists `signin.finish` does all of this:
   A shell in which several accounts share one storage has to list `account.signOut.keep`. One that does not
   gets no payload and takes everything away; the page then does not offer to keep
   them, and calls only once nothing is left or the person chose to delete.
+- **Text that no server has** is under these keys of the window's localStorage. A shell that is told
+  `keep: true` keeps exactly these when it takes the rest away, and a new key is added here and
+  in the shells together (`web/src/lib/textKeys.test.ts` compares this list with the code):
+
+| Key | What |
+| --- | --- |
+| `pb.draft*` | Of a page: `pb.draft.`, and with a number for a later format (`pb.draft2.`). Not when it is JSON with a text in `confirmed`: then the server has it |
+| `pb.source.` | Source text of a page whose header does not read, and that put aside (`pb.source.old.`) |
+| `pb.capture.` | A quick note |
+| `pb.template-draft.` | A template that met a newer version |
+| `pb.todo-out.` | What was done to to-dos and not sent |
+
 - `account.signOut` ends the device (`POST /oauth/revoke`) and removes the cookies. Without a network
   it signs out all the same: the refresh token is kept, marked for revocation and used for nothing
   else, until the server has heard of it (`native-sign-in.md` §12.6). While the page is in
@@ -1085,7 +1097,8 @@ an app". A shell that lists `signin.finish` does all of this:
   `canceled` (the person closed the window that saves the files) is a cancellation: the page says nothing, the person
   stays signed in, and the question is there again. `failed`, in an app that keeps spaces (its engine may be broken):
   the page asks whether to delete what is on this device and sign out all the same, or to stay signed in, and only that
-  answer calls again, with `changes: 'discard'`. A first failure deletes nothing. When that call fails too, the page says
+  answer calls again, with `changes: 'discard'`. Then every unsent text of this person is deleted, also one they had
+  said is to stay, so `keep` is true only for the texts of somebody else. A first failure deletes nothing. When that call fails too, the page says
   that signing out failed.
 
 Mobile only (a desktop shell does not list them; the web does not depend on
@@ -2124,7 +2137,7 @@ asked for again as it is shown.
 - **What must survive the end of the app is written twice** (`web/src/lib/lastingStorage.ts`).
   Chromium writes `localStorage` to the disk some seconds late, and later still after many
   writes, so an app that the system ends loses the last of it. In an app the texts
-  (pages, their source, quick notes, templates), the preferences (whether the introduction
+  (pages, their source, quick notes, templates, to-dos not sent), the preferences (whether the introduction
   was seen among them), who is signed in and the answers about keeping a space therefore go
   to IndexedDB at once as well (`pb.changes`), and a start puts back what `localStorage`
   lacks before the first screen.
@@ -2200,8 +2213,10 @@ less detail about causes.
   answer, the app asks the server what it holds before sending again. The draft's
   version makes a second store of the same text impossible. This exists; only the
   time limit is new.
-- **Other changes** (new page, to-do, upload) are never repeated by the app itself.
+- **Other changes** (new page, upload) are never repeated by the app itself.
   What was typed stays, the list is read again, and the person decides.
+- **To-dos** are written to the device first and sent from there, each once (docs/api.md,
+  "To-dos", "In an app").
 
 **Cases, each with a test.** A small server that misbehaves on purpose is kept in
 Core and used by all platforms.

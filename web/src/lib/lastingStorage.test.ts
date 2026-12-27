@@ -8,8 +8,9 @@ import { loadCapture, saveCapture } from './capture'
 import { keepLate } from './lateTexts'
 import { rescuedTexts } from './rescuedText'
 import { readTemplateDraft, writeTemplateDraft } from './templateDrafts'
+import { editOps, readOps, type TodoOp } from './todoOutbox'
 import { forgetViewAs, startViewAs } from './viewAs'
-import { lastingStorage, patience, restoreStorage, setChangeTable } from './lastingStorage'
+import { lastingStorage, patience, restoreStorage, setChangeTable, whenRestored } from './lastingStorage'
 
 let shell: FakeShell | undefined
 let changes: ReturnType<typeof memoryChanges>
@@ -247,4 +248,58 @@ it('quick notes, source text and templates are lasting', async () => {
   expect(loadRawSource('A/s/p')?.text).toBe('source')
   expect(readOldSource('A/s/q')).toHaveLength(1)
   expect(readTemplateDraft('pb.template-draft.A/s/t')?.body).toBe('template')
+})
+
+// --- the to-dos that were not sent ---------------------------------------------------------------
+
+const op = (key: string): TodoOp => ({ op: 'add', key, at: 1, name: key, input: { title: key } as never })
+const keysOf = (who: string) => readOps(who).map((o) => o.key)
+
+it('to-dos that were not sent are lasting, and gone with a sign-out', async () => {
+  const disk = storageOnDisk()
+  editOps('A', () => [op('one')])
+  disk.killed()
+  await startAgain()
+  expect(keysOf('A')).toEqual(['one'])
+  localStorage.clear()
+  lastingStorage()!.setItem('pb.signedIn', 'B')
+  await startAgain()
+  expect([keysOf('A'), keysOf('B')]).toEqual([[], []])
+})
+
+it('one that was sent by another window while this one starts does not come back', async () => {
+  editOps('A', () => [op('one')])
+  const all = changes.all
+  const second = await secondWindow()
+  second.setChangeTable({
+    ...changes,
+    all: async () => {
+      const rows = structuredClone(await all())
+      editOps('A', () => [])
+      return rows
+    },
+  })
+  await second.restoreStorage()
+  expect(keysOf('A')).toEqual([])
+})
+
+it('those the table brings late join what was done since, without what was sent since', async () => {
+  editOps('A', () => [op('sent since')])
+  const disk = storageOnDisk()
+  editOps('A', (ops) => [...ops, op('lost')])
+  disk.killed()
+  let answer = () => {}
+  const all = changes.all
+  changes.all = async () => {
+    const rows = structuredClone(await all())
+    await new Promise<void>((r) => (answer = r))
+    return rows
+  }
+  patience.open = 5
+  setChangeTable(changes)
+  await restoreStorage(keepLate)
+  editOps('A', () => [op('new')])
+  answer()
+  await whenRestored()
+  expect(keysOf('A')).toEqual(['lost', 'new'])
 })

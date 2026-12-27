@@ -343,10 +343,14 @@ registry tag): a choice saved there, else the browser's languages read as an
 `Accept-Language` list, else the default language the last `GET /api/session`
 reported (`defaultLanguage`, kept as `pb.lang.default`), else `en-US`. When the
 person picks a language, the web app saves it in the browser and, when signed
-in, sends `PATCH /api/account {"lang"}`. When a person signs in in a browser
-with no saved choice and their account's `lang` is another language, the web
-app takes the account's (it saves it and reloads once). The interface's texts
-are those of the language's content (`contentOf`); dates, numbers and lists are
+in, sends `PATCH /api/account {"lang"}`. Beside it `pb.lang.of` says whose
+choice it is: the person's id, or `""` when nobody was signed in, which makes it
+the choice of who signs in next. When a person signs in where they have chosen no
+language and their account's `lang` is another one, the web app takes the
+account's (it saves it, with `*` in `pb.lang.of`, and reloads once). So what
+somebody else chose, or what was only taken from an account, does not hold for the
+next person, and what a person chose here wins over their account. The
+interface's texts are those of the language's content (`contentOf`); dates, numbers and lists are
 formatted with the person's own tag (`en-GB` writes 17 December 2026); the
 page's `<html lang>` is the content's tag.
 
@@ -10969,6 +10973,35 @@ center and, when its email choice is on, by email.
   next Monday 9:00, and the page's `date` fields), a custom date and time, and
   "Also send me an email" (hidden when `emailAllowed` is false, with the reason).
 - Phones: the picker is a bottom sheet; touch targets are 44px; no horizontal scroll.
+
+### In an app
+
+An app is usable without a connection, its to-dos too. The engine has no part in
+it: these routes take a browser session and no token, and a to-do is in no page.
+The window keeps them (`web/src/lib/keptTodos.ts`), and no page is read for it.
+
+- **The copy.** The to-dos of the spaces kept on the device, and those with no
+  page, are kept with the last answers of the server and go with them at
+  sign-out. All are read shortly after a start, when the connection is back,
+  when a space is kept or let go, and every 15 minutes in a window somebody looks
+  at; between those, every answer is put into the copy. Of other spaces only that
+  there are some is noted, and the list says that they are missing.
+- **The changes.** Each is written to the device first (`localStorage`,
+  `pb.todo-out.<person>`) and sent from there, one after the other and by one
+  window. Several changes of one to-do that was not sent yet are one. A change
+  whose answer does not come within 3 seconds counts as made on the device.
+- **Once.** A change goes out with its `PetalBook-Request` id, which is noted
+  before; while the server remembers it the same id is sent again. After that a new
+  to-do is looked for in the list before it is sent again, by its title and
+  time and by not having been there before. A change carries `rev`: on `409
+  todo_changed` the to-do as it is now decides whether it was made already, and if
+  it was not sent before, it is made on that revision.
+- **What passed meanwhile.** A time that has passed goes out as the present minute,
+  so the reminder comes late, and comes. A to-do of a page the server does not have
+  yet waits for the page.
+- **Refused** (`todos_full` and the like): said once. A new to-do stays on the
+  device and in the list, and is tried again; any other change is dropped.
+- Changes that were not sent are named before the person signs out, with the texts.
 
 ### Not in this step
 

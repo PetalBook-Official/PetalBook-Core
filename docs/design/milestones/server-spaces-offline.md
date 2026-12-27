@@ -891,6 +891,12 @@ apps.md §9.6.
     the server, which lacks what was written here: they are read once the engine answers.
   - A window that is alone leads at once, as on a phone. So does each window of a web view
     without `navigator.locks` or `BroadcastChannel`.
+- **A quick note does not wait for the connection to be decided.** Before a note is made in a
+  space that has a copy, the page asks whether the server is there. When no answer comes
+  within 3 seconds, the space goes to the copy and the note is made there, although the
+  connection does not count as away yet. Nothing was sent to the server by then, so the note is
+  made once. An answer that comes later has the space handed back as ever. No other limit is
+  shorter for this: a slow network has the time it had.
 - **An engine that was away is no loss of connection.** On a computer it is a process of its
   own, which is started again. The text stays in the window's storage meanwhile, and once
   the engine answers again it is saved without a key being pressed, also in a window that
@@ -918,6 +924,7 @@ What a person can do without a connection, on the desktop, once this is complete
 | Search kept spaces | Search others |
 | See older versions on the device | Every older version |
 | Add pictures and files | Attachments not yet downloaded |
+| See, add, tick and remove to-dos of kept spaces and those with no page (docs/api.md, "To-dos") | To-dos of other spaces |
 | Use this computer's own pages | Share, invite, publish, import, export |
 | Save unsent text as files | Templates, types and views of a kept space (§2.4) |
 
@@ -1212,7 +1219,7 @@ From the server, or from a device:
 | Name | Kind | Payload | Result | Without it |
 |---|---|---|---|---|
 | `copies.list` | call | none | `[{space, state, unsent}]` | Hidden |
-| `copies.set` | call | `{space, keep: bool, sure?: bool}` | none; rejects with `code: 'unsent'`, and removes nothing, when the copy may be the last one of a change. With `sure` the person was told | Hidden |
+| `copies.set` | call | `{space, keep: bool, sure?: bool}` | none; rejects with `code: 'unsent'`, and removes nothing, when the copy may be the last one of a change. With `sure` the person was told. Rejects with `code: 'disk_full'` when the engine says so (docs/api.md): the page then asks to free up space. Any other code reads as `failed` | Hidden |
 | `copies.changed` | event | `{space, state}`, to every window of the account; without members when it is about the engine itself: it is there again, or stays stopped | | |
 | `engine.request` | call | `{method, path, headers, body}`: a write below `/device/api` | `{status, headers, body}`, as the engine answered | The page sends it with `fetch` |
 | `account.signOut.export` | listed only | | The shell takes `changes: 'export'` of `account.signOut` | "Save as files" is not offered |

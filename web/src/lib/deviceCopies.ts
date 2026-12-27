@@ -507,9 +507,10 @@ export function watchCopies(
     asked++
     return read()
   }
+  toDeviceNow = (space) => move(space, 'device')
   return () => {
     over = true
-    refresh = null
+    refresh = toDeviceNow = null
     off.forEach((fn) => fn?.())
     followServerWrites(null)
     windows.leave()
@@ -519,6 +520,21 @@ export function watchCopies(
   }
 }
 
+// How long something new that can be made on the device as well waits for the server to answer at all. Tests shorten it.
+export const noteSide = { soon: 3_000 }
+/**
+ * Before a note is made in a space that has a copy here: asks whether the server is there, and has the space go to the
+ * device when it does not say so soon. Nothing was sent by then, so the note is made in one place alone. The space is
+ * handed back as ever, once there is an answer.
+ */
+export async function whereAnswered(space: string): Promise<void> {
+  const here = () => isHere(space) || !opens(copyOf(space) ?? NOT_YET)
+  if (!toDeviceNow || here()) return
+  const reached = await Promise.race([connection.sure(), pause(noteSide.soon).then(() => false)])
+  if (!reached && !here()) toDeviceNow?.(space)
+}
+
+let toDeviceNow: ((space: string) => void) | null = null
 let refresh: (() => Promise<void>) | null = null
 /** What the engine has now, with its lists, for what must not go by the last word of it. */
 export async function readCopies(): Promise<void> {

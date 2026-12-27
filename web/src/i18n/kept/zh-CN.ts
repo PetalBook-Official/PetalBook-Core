@@ -2,6 +2,7 @@
 export const keptZhCN = {
   keep: '保存在此设备上',
   keepFailed: '设置未能更改，请稍后重试。',
+  keepFull: '此设备的存储空间不足，无法保留此空间。请腾出空间后重试。',
   remove: {
     title: (space: string) => `从此设备上移除「${space}」？`,
     text: '此空间有部分更改仅保存在此设备上，移除后这些更改将被删除，且无法恢复。',
@@ -90,6 +91,15 @@ export const keptZhCN = {
   save: {
     saved: (when: string) => `已保存在此设备上，${when}。将自动发送到服务器。`,
     savedName: '已保存在此设备上',
+    failing: {
+      sending: '正在保存，最新的更改尚未保存。',
+      noNetwork: 'PetalBook 没有响应。最新的更改已保留在此设备上，会自动保存。',
+      noNetworkDrafted: 'PetalBook 没有响应。草稿已在此设备上，版本尚未保存。',
+      failedDrafted: '版本保存失败，草稿已在此设备上。',
+      waiting: '暂时无法保存。最新的更改已保留在此设备上，会自动重试。',
+      waitingDrafted: '版本暂时未能保存，会自动重试。草稿已在此设备上。',
+      tryingDrafted: '正在重试保存版本。草稿已在此设备上。',
+    },
   },
   signOut: {
     title: (n: number) => `有 ${n} 项更改未发出，是否退出登录？`,

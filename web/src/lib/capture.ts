@@ -6,6 +6,8 @@ import { connection } from '@/api/exchange'
 import type { CreatePageInput } from '@/api/types'
 import { writeIds, type WriteId } from '@/api/writeIds'
 import { clock } from '@/lib/clock'
+import { whereAnswered } from '@/lib/deviceCopies'
+import { isHere } from '@/lib/deviceSides'
 import { lastingStorage } from '@/lib/lastingStorage'
 import { hold } from '@/editor/pageLock'
 
@@ -112,6 +114,8 @@ interface Sent {
   instance: string | null
   // The person was told that the page may be there: they decide from now on.
   told?: true
+  // It went to the device (lib/deviceCopies), which knows its id as the server would: the space.
+  device?: string
 }
 const sentKey = (key: string) => `pb.note-sent.${key.slice(PREFIX.length)}`
 
@@ -135,7 +139,8 @@ function noteSending(key: string, sent: Sent | null) {
 function knownStill(s: Sent, input: string) {
   const ago = Date.now() - s.at
   const was = { id: s.id, since: clock.now() - ago }
-  const same = s.input === input && s.instance !== null && s.instance === connection.instance()
+  const there = s.instance !== null && s.instance === connection.instance()
+  const same = s.input === input && (s.device === undefined ? there : isHere(s.device))
   return same && ago >= 0 && writeIds.remembered(was) ? was : null
 }
 
@@ -149,22 +154,35 @@ export function wouldRepeat(key: string, input: CreatePageInput): boolean {
 
 // Makes the page of a note with `make`, under the id it has to have. When it may be there and the id is of no use any more,
 // the first press says so and makes nothing, as for every write (api/client); the next one is the person's decision.
-export async function makeNote<T>(
-  key: string,
-  input: CreatePageInput,
-  make: (write: WriteId) => Promise<T>,
-): Promise<T> {
+//
+// Pressed again before the first is over, it is that one: nothing is noted yet while it is asked where the note goes.
+const under = new Map<string, Promise<unknown>>()
+export function makeNote<T>(key: string, input: CreatePageInput, make: (write: WriteId) => Promise<T>): Promise<T> {
+  const which = `${key}\n${JSON.stringify(input)}`
+  const first = under.get(which) as Promise<T> | undefined
+  if (first) return first
+  const mine = sendNote(key, input, make).finally(() => under.delete(which))
+  under.set(which, mine)
+  return mine
+}
+async function sendNote<T>(key: string, input: CreatePageInput, make: (write: WriteId) => Promise<T>): Promise<T> {
   const text = JSON.stringify(input)
+  const space = captureSpace(null, key) ?? ''
+  // (One that may be there already goes where it went.)
+  if (!sentOf(key, input.body)) await whereAnswered(space)
+  // (Another window may have sent it meanwhile.)
   const s = sentOf(key, input.body)
   const known = s && knownStill(s, text)
   if (s && !known && !s.told) {
     noteSending(key, { ...s, told: true })
     return make(writeIds.given(null, 'elsewhere'))
   }
-  const write = writeIds.given(known, known ? 'here' : null)
+  // (`before` is what the server may have made.)
+  const write = writeIds.given(known, known && s?.device === undefined ? 'here' : null)
   if (!known) {
     const instance = connection.instance()
-    noteSending(key, { input: text, body: input.body ?? '', id: write.id, at: Date.now(), instance })
+    const sent = { input: text, body: input.body ?? '', id: write.id, at: Date.now(), instance }
+    noteSending(key, isHere(space) ? { ...sent, device: space } : sent)
   }
   try {
     return await make(write)

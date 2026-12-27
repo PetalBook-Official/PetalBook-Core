@@ -62,7 +62,7 @@ function EditProfileInner({
 
   // The language is the browser's own choice; changing it reloads the page, so it is last.
   const finish = (madeFor: MadeFor = keepMadeFor()) => {
-    if (language !== content) return setLanguage(language, () => madeFor(() => saveAccountLanguage(language)))
+    if (language !== content) return setLanguage(language, () => madeFor(() => saveAccountLanguage(language)), user.id)
     onOpenChange(false)
   }
 

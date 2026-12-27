@@ -35,6 +35,7 @@ async function load(lang: 'zh-CN' | 'en-US') {
       draftSafe?: boolean
       kept?: boolean
       local?: boolean
+      device?: boolean
       headerBroken?: boolean
       again?: SaveSnapshot['again']
       trying?: boolean
@@ -48,6 +49,7 @@ async function load(lang: 'zh-CN' | 'en-US') {
       draftSafe: more.draftSafe ?? false,
       kept: more.kept ?? true,
       local: more.local ?? false,
+      device: more.device,
       headerBroken: more.headerBroken,
       savedAt: new Date(NOW).toISOString(),
       now: NOW,
@@ -279,4 +281,33 @@ describe('a device with no room left', () => {
     expect(look('error', { e: 'full', local: true }).text).toBe(s.deviceFull)
     expect(look('error', { e: 'full', draftSafe: true }).text).toBe(s.deviceFullDrafted)
   })
+})
+
+// In an app, of a page its engine has: what does not answer is the app itself.
+describe('a page of a space kept on the device', () => {
+  const FAILS: Parameters<Look>[] = [
+    ['dirty'],
+    ['committing', { draftSafe: true }],
+    ...(['offline', 'fault', 'other'] as const).flatMap((e): Parameters<Look>[] => [
+      ['error', { e }],
+      ['error', { e, draftSafe: true }],
+      ['error', { e, again: 'later' }],
+      ['error', { e, again: 'later', draftSafe: true }],
+      ['error', { e, again: 'offline' }],
+      ['error', { e, again: 'offline', draftSafe: true }],
+      ['error', { e, again: 'later', trying: true, draftSafe: true }],
+    ]),
+  ]
+  it.each(['zh-CN', 'en-US'] as const)(
+    'speaks of no server and no connection, and shows no cloud (%s)',
+    async (lang) => {
+      const { look } = await load(lang)
+      for (const away of [false, true])
+        for (const [state, more] of FAILS) {
+          const { text, icon } = look(state, { ...more, device: true, away })
+          expect(text).not.toMatch(/server|offline|connection|服务器|离线|连接/i)
+          expect(icon).not.toMatch(/^cloud/)
+        }
+    },
+  )
 })

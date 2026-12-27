@@ -3,6 +3,7 @@ import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { Page } from '@/api/types'
+import { draftRef, saveDraft } from '@/editor/draftStore'
 import { tk } from '@/i18n/kept'
 import { to } from '@/i18n/onboard'
 import { t } from '@/i18n'
@@ -235,6 +236,22 @@ describe('“Keep on this device” in the menu of a space', () => {
     await click(button(tk.remove.confirm)!)
     await settle(() => sets().length === 4, 'the second word')
     expect(sets().at(-1)).toEqual({ space, keep: false, sure: true })
+  })
+
+  it.each([
+    ['disk_full', tk.keepFull],
+    ['failed', tk.keepFailed],
+  ])('says why a space cannot be kept: %s', async (code, words) => {
+    await start({
+      path: () => '/me',
+      shell: { answers: { 'copies.set': () => Promise.reject({ code }) } },
+      before: (fx) => localStorage.setItem(`pb.keep-asked.${fx.data.auth.users[0].id}`, '1'),
+    })
+    await click(await menu())
+    const said = () => [...document.querySelectorAll('[data-sonner-toast]')].map((x) => x.textContent)
+    await settle(() => said().length === 1, 'the message', 750)
+    expect(said()).toEqual([words])
+    await settleToasts()
   })
 })
 
@@ -661,6 +678,46 @@ describe('signing out when the app cannot', () => {
     await click(answer('delete'))
     await settle(() => window.location.pathname === '/login', 'signed out', 750)
     expect(leaves().at(-1)).toEqual({ keep: false, changes: 'discard' })
+  })
+
+  it('deletes the texts that were to stay, when deleting is the way out', async () => {
+    await start({
+      path: () => '/me',
+      shell: {
+        calls: ['account.signOut', 'account.signOut.keep'],
+        answers: {
+          'account.signOut': (p: unknown) =>
+            (p as { changes?: string }).changes !== 'discard' ? refuse('failed') : undefined,
+        },
+      },
+      // (One is of a version that this one does not read.)
+      before: (fx) => {
+        const me = fx.data.auth.users[0].id
+        const text = { baseRev: 'x', fields: { title: '甲', subtitle: '', source: [], tags: [] }, savedAt: 1 }
+        saveDraft(draftRef(me, space, id), { ...text, bodyText: '没有发送的\n', token: 'one', mark: 'aaaaaaaa-5' })
+        localStorage.setItem(`pb.draft.${me}/${space}/other`, JSON.stringify({ v: 99, title: '新格式' }))
+        localStorage.setItem(`pb.template-draft.${me}/${space}/周报`, '{}')
+        // Another person's stays, whatever this one says.
+        localStorage.setItem(`pb.template-draft.someone/${space}/周报`, '{}')
+      },
+    })
+    const texts = () => Object.keys(localStorage).filter((k) => /^pb\.(draft|template-draft)\./.test(k))
+    await act(async () => app!.fx.data.auth.users)
+    await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+    expect(texts()).toHaveLength(4)
+    await click(button(t.userMenu.signOut)!)
+    await settle(() => answer('keep') !== null, 'the question', 750)
+    await click(answer('keep'))
+    await settle(() => title() === tk.signOut.broken.title, 'the second question', 750)
+    expect(texts()).toHaveLength(4)
+    await click(answer('delete'))
+    await settle(() => window.location.pathname === '/login', 'signed out', 750)
+    expect(texts()).toEqual([`pb.template-draft.someone/${space}/周报`])
+    // (That one is why the app keeps the storage of the window.)
+    expect(leaves()).toEqual([
+      { keep: true, changes: 'send' },
+      { keep: true, changes: 'discard' },
+    ])
   })
 
   it('says so, and stays, when deleting fails too', async () => {

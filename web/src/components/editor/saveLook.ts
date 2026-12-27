@@ -64,7 +64,11 @@ export function saveLook({
   away?: boolean
   now?: number
 }): SaveLook {
-  const s = local ? { ...t.editor.save, ...t.local.save } : t.editor.save
+  const s = local
+    ? { ...t.editor.save, ...t.local.save }
+    : device
+      ? { ...t.editor.save, ...tk.save.failing }
+      : t.editor.save
   // A server's clock that runs ahead counts as now.
   const when = () => relativeTime(Date.parse(savedAt) > now ? new Date(now).toISOString() : savedAt, now)
   const look = (
@@ -74,7 +78,7 @@ export function saveLook({
     text: string,
     action?: SaveLook['action'],
   ) => ({
-    icon: local ? here : server,
+    icon: local || device ? here : server,
     tone,
     text,
     ...(action ? { action } : {}),
@@ -82,7 +86,7 @@ export function saveLook({
   const sending = (text: string) => look('cloud-upload', 'laptop-minimal', 'muted', text)
   const failed = (tone: SaveLook['tone'], text: string, action?: SaveLook['action']) =>
     look('cloud-alert', 'triangle-alert', tone, text, action)
-  // Only of a server that cannot be reached.
+  // Only of a server that cannot be reached, or an engine that does not answer.
   const off = (text: string) => look('cloud-off', 'triangle-alert', 'warning', text, 'retry')
 
   // What was typed is on the open page alone: more urgent than why it was refused, and no sentence may say otherwise.
@@ -103,7 +107,9 @@ export function saveLook({
 
   if (device && (snapshot.state === 'saved' || snapshot.state === 'drafted'))
     return {
-      ...look(away ? 'cloud-off' : 'cloud-upload', 'laptop-minimal', 'muted', tk.save.saved(when())),
+      icon: away ? 'cloud-off' : 'cloud-upload',
+      tone: 'muted',
+      text: tk.save.saved(when()),
       name: tk.save.savedName,
     }
 

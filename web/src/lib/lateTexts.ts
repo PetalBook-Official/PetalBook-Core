@@ -6,6 +6,7 @@ import { DRAFT_KEYS, keepBeside, readDraft } from '@/editor/draftStore'
 import { OLD_PREFIX, RAW_PREFIX, setAsideSource, type RawSource } from '@/source/rawSources'
 import { noteOwner } from './capture'
 import { rescueText } from './rescuedText'
+import { joinLost, TODO_KEYS } from './todoOutbox'
 import { TEMPLATE_KEYS, type TemplateDraft } from './templateDrafts'
 
 const parsed = <T>(value: string): T | null => {
@@ -17,7 +18,7 @@ const parsed = <T>(value: string): T | null => {
 }
 
 /** Whether it is safe, or nothing that has to be. */
-export function keepLate(key: string, value: string): boolean {
+export function keepLate(key: string, value: string, before: string | null): boolean {
   if (key.startsWith(DRAFT_KEYS)) {
     const ref = key.slice(DRAFT_KEYS.length)
     const d = readDraft(ref, value)
@@ -30,6 +31,14 @@ export function keepLate(key: string, value: string): boolean {
   if (key.startsWith(RAW_PREFIX)) {
     const raw = parsed<RawSource>(value)
     return typeof raw?.text !== 'string' || setAsideSource(key.slice(RAW_PREFIX.length), raw).stored
+  }
+  if (key.startsWith(TODO_KEYS)) {
+    try {
+      joinLost(key, value, before)
+      return true
+    } catch {
+      return false
+    }
   }
   // These have one place each, which is taken: they are shown to their owner, to copy.
   const owner = noteOwner(key)

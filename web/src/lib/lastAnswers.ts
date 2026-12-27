@@ -208,6 +208,41 @@ if (typeof document !== 'undefined')
     if (document.visibilityState === 'hidden') flush()
   })
 
+// --- what is of the person and of no space -------------------------------------------------
+
+/** Keeps something of the person's own under a name, as an answer that came at `at`; it goes when the answers go. */
+export function keepOfPerson(name: string, data: unknown, at: number): void {
+  if (owner === null || !keepsAnswers()) return
+  const row = rowOf(`${owner}|${name}`, 'frame', data, at)
+  if (row) write([row])
+}
+export function ofPerson<T>(name: string): T | null {
+  const row = owner === null ? undefined : frames.get(`${owner}|${name}`)
+  return row ? parsed<T>(row) : null
+}
+/** The same as another window may have written it since. */
+export async function readOfPerson<T>(name: string): Promise<T | null> {
+  const who = owner
+  if (who === null || !keepsAnswers()) return null
+  const row = await theShelf()!
+    .get(`${who}|${name}`)
+    .catch(() => null)
+  if (!row || owner !== who) return null
+  frames.set(row.key, row)
+  return parsed<T>(row)
+}
+/** The organization of each space that a list of spaces has named here. */
+export function tenantsOfSpaces(): Map<string, string> {
+  const of = new Map<string, string>()
+  const end = `||${hashKey(['spaces'])}`
+  for (const [key, row] of frames) {
+    if (owner === null || !key.startsWith(`${owner}|t|`) || !key.endsWith(end)) continue
+    const tenant = key.slice(`${owner}|t|`.length, -end.length)
+    for (const s of parsed<{ spaces: SpaceInfo[] }>(row)?.spaces ?? []) of.set(s.id, tenant)
+  }
+  return of
+}
+
 // --- whose it is -----------------------------------------------------------------------
 
 function forget() {
