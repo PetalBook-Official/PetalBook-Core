@@ -115,8 +115,8 @@ const clearBatch = 200
 // clear lets all go that may.
 func (c *cache) clear(ctx context.Context) (freed int64, err error) {
 	var stuck error
-	began := c.now()
 	c.mu.Lock()
+	began := c.tickLocked()
 	of := map[string][]string{}
 	for k, e := range c.entries {
 		of[e.space] = append(of[e.space], k)

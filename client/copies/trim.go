@@ -25,6 +25,70 @@ const (
 	MaxAttachmentDays  = 3650
 )
 
+// useClock is the time by which it is said when a file was last opened. It is the date,
+// but for days on which the date was wrong or the engine did not run: it goes on by the
+// time the engine ran, or by what the date says has passed, of which a day at most counts
+// at a time. As in gone.go, a date that jumps makes nothing old, and a device that is
+// seldom on keeps its files longer.
+type useClock struct {
+	At time.Time `json:"at"`
+	// Seen is the latest date there was.
+	Seen time.Time `json:"seen"`
+	// ran is how long the engine had run then, nil before the first look, and written
+	// what At is on the disk.
+	ran     *time.Duration
+	written time.Time
+}
+
+// tickLocked is the time now.
+func (c *cache) tickLocked() time.Time {
+	k, now, ran := &c.clock, time.UnixMilli(c.now().UnixMilli()).UTC(), c.ran()
+	by := min(now.Sub(k.Seen), goneStep)
+	if k.ran != nil {
+		by = max(by, ran-*k.ran)
+	}
+	k.At = k.At.Add(max(by, 0))
+	if now.After(k.Seen) {
+		k.Seen = now
+	}
+	k.ran = &ran
+	return k.At
+}
+
+func clockKey(account string) string { return "attachments-opened:" + account }
+
+// readClock goes on from the last run, or from last, when a file was last used, if that is
+// later or nothing was written down.
+func (c *cache) readClock(ctx context.Context, last time.Time) (k useClock, err error) {
+	var raw string
+	err = c.db.Q().QueryRow(ctx, `SELECT value FROM meta WHERE key = ?`, clockKey(c.account)).Scan(&raw)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return k, err
+	}
+	if err != nil || json.Unmarshal([]byte(raw), &k) != nil {
+		now := time.UnixMilli(c.now().UnixMilli()).UTC()
+		if k = (useClock{At: last, Seen: now}); last.IsZero() {
+			k.At = now
+		}
+	}
+	k.written = k.At
+	if last.After(k.At) {
+		k.At = last
+	}
+	return k, nil
+}
+
+// writeClock writes it down, but not for an account that was signed out meanwhile.
+func (c *cache) writeClock(ctx context.Context, q userstate.Q, k useClock) error {
+	raw, err := json.Marshal(k)
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec(ctx, `INSERT INTO meta(key, value) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)
+ON CONFLICT (key) DO UPDATE SET value = excluded.value`, clockKey(c.account), string(raw), c.account)
+	return err
+}
+
 // ErrAttachmentChoice: a limit or a number of days is not one that can be chosen.
 var ErrAttachmentChoice = errors.New("no such limit for the downloaded attachments")
 
@@ -110,17 +174,17 @@ func (c *cache) choose(ctx context.Context, limit *int64, days *int) (chosen boo
 
 // trim lets go of the least recently used files until the rest fits into the limit
 // beside those that wait to be sent, and of those that nobody opened for too long, but
-// never of keep or of those of a space that stay.
+// never of keep or of those of a space that stay. Four fifths of the limit are for what
+// was fetched however much waits: else a page's pictures are fetched each time it is seen.
 // A tenth more goes than needed, so that not every new file does this. came: a file was
 // fetched; it is not worth a look for old ones then, and what waits to be sent may be
 // more than before.
 func (c *cache) trim(ctx context.Context, keep string, came bool) (freed int64, err error) {
-	began := c.now()
 	// most is what the cache may have by the room on the device, and waiting what it has
 	// to leave of its limit.
 	most, waiting := int64(math.MaxInt64), int64(0)
 	c.mu.Lock()
-	total, limit := c.total, c.limit
+	began, total, limit := c.tickLocked(), c.total, c.limit
 	c.mu.Unlock()
 	if total > c.base {
 		if free, err := c.free(); err == nil && free < spareDisk {
@@ -141,7 +205,8 @@ func (c *cache) trim(ctx context.Context, keep string, came bool) (freed int64, 
 		if c.limit != 0 {
 			limit = c.limit
 		}
-		limit = max(0, min(limit, most)-waiting)
+		limit = min(limit, most)
+		limit = max(limit/5*4, limit-waiting)
 		var before time.Time
 		if c.days > 0 {
 			before = began.Add(-time.Duration(c.days) * 24 * time.Hour)

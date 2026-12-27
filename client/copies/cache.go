@@ -33,8 +33,8 @@ import (
 type cached struct {
 	space, path, blob string
 	size              int64
-	used              time.Time
-	touched           bool // used has changed since it was written down
+	used              time.Time // by the cache's own time (useClock)
+	touched           bool      // used has changed since it was written down
 }
 
 type cache struct {
@@ -47,6 +47,7 @@ type cache struct {
 	// free is how many bytes may still be written on the device.
 	free func() (int64, error)
 	now  func() time.Time
+	ran  func() time.Duration // since the engine began, by a clock nobody sets
 	// staying are those of these spaces whose files stay and are not counted in the
 	// limit. It looks at the disk, and is not called with mu.
 	staying func(ctx context.Context, of map[string]bool) map[string]bool
@@ -64,6 +65,7 @@ type cache struct {
 	entries map[string]*cached
 	total   int64
 	touched int
+	clock   useClock
 }
 
 // touchBatch is how many new times of use are written down at once: reading a
@@ -73,7 +75,7 @@ const touchBatch = 200
 func assetKey(space, path string) string { return space + "\x00" + path }
 
 func (s *Service) openCache(ctx context.Context, account string) (*cache, error) {
-	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), base: s.opt.CacheLimit, now: s.now, free: func() (int64, error) { return s.opt.FreeDisk(s.opt.Layout.Dir) }, staying: func(ctx context.Context, of map[string]bool) map[string]bool {
+	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), base: s.opt.CacheLimit, now: s.now, ran: s.opt.Running, free: func() (int64, error) { return s.opt.FreeDisk(s.opt.Layout.Dir) }, staying: func(ctx context.Context, of map[string]bool) map[string]bool {
 		return s.stayingSpaces(ctx, account, of)
 	}, waiting: func() int64 { return s.filesWaiting(account) }, entries: map[string]*cached{},
 		remove: func(p string) error { return s.disk.remove(p) }, at: s.at}
@@ -87,6 +89,7 @@ func (s *Service) openCache(ctx context.Context, account string) (*cache, error)
 		return nil, err
 	}
 	defer rows.Close()
+	var last time.Time
 	for rows.Next() {
 		var e cached
 		var used int64
@@ -94,9 +97,8 @@ func (s *Service) openCache(ctx context.Context, account string) (*cache, error)
 			return nil, err
 		}
 		e.used = time.UnixMilli(used)
-		if now := c.now(); e.used.After(now) {
-			e.used, e.touched = now, true // the date was wrong then
-			c.touched++
+		if e.used.After(last) {
+			last = e.used
 		}
 		c.entries[assetKey(e.space, e.path)] = &e
 		c.total += e.size
@@ -105,6 +107,9 @@ func (s *Service) openCache(ctx context.Context, account string) (*cache, error)
 		return nil, err
 	}
 	rows.Close()
+	if c.clock, err = c.readClock(ctx, last); err != nil {
+		return nil, err
+	}
 	c.sweep()
 	return c, nil
 }
@@ -143,7 +148,7 @@ func (c *cache) open(ctx context.Context, space, path string) (*os.File, cached,
 		c.mu.Unlock()
 		return nil, cached{}, false
 	}
-	e.used = c.now()
+	e.used = c.tickLocked()
 	if !e.touched {
 		e.touched = true
 		c.touched++
@@ -161,30 +166,42 @@ func (c *cache) open(ctx context.Context, space, path string) (*os.File, cached,
 	return f, out, true
 }
 
-// flush writes the times of use down.
+// flush writes the times of use down, whatever becomes of who asked for it. What could
+// not be written is with the next.
 func (c *cache) flush(ctx context.Context) {
+	ctx = context.WithoutCancel(ctx)
 	c.mu.Lock()
+	c.tickLocked()
+	clock := c.clock
 	var out []cached
 	for _, e := range c.entries {
 		if e.touched {
-			e.touched = false
 			out = append(out, *e)
 		}
 	}
 	c.touched = 0
 	c.mu.Unlock()
-	if len(out) == 0 {
+	if len(out) == 0 && clock.At.Sub(clock.written) < goneNote {
 		return
 	}
-	// Lost, they only make the order of leaving a little worse.
-	c.db.Tx(ctx, "", func(q userstate.Q) error {
+	if c.db.Tx(ctx, "", func(q userstate.Q) error {
 		for _, e := range out {
 			if _, err := q.Exec(ctx, `UPDATE copy_assets SET used = ? WHERE account = ? AND space = ? AND path = ?`, e.used.UnixMilli(), c.account, e.space, e.path); err != nil {
 				return err
 			}
 		}
-		return nil
-	})
+		return c.writeClock(ctx, q, clock)
+	}) != nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.clock.written = clock.At
+	for _, was := range out {
+		if e := c.entries[assetKey(was.space, was.path)]; e != nil && e.used.Equal(was.used) {
+			e.touched = false
+		}
+	}
 }
 
 // put is add, and lets others go when that is more than there is room for.
@@ -229,7 +246,7 @@ func (c *cache) add(ctx context.Context, space, path string, size int64, r io.Re
 	if err != nil {
 		return err
 	}
-	e := cached{space: space, path: path, blob: hex.EncodeToString(h.Sum(nil)), size: size, used: c.now()}
+	e := cached{space: space, path: path, blob: hex.EncodeToString(h.Sum(nil)), size: size}
 	to := c.file(e.blob)
 	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
 		return err
@@ -239,6 +256,7 @@ func (c *cache) add(ctx context.Context, space, path string, size int64, r io.Re
 	if going != nil && going() {
 		return ErrNoCopy
 	}
+	e.used = c.tickLocked()
 	if _, serr := os.Stat(to); serr != nil {
 		if err := osfile.Rename(tmp.Name(), to); err != nil {
 			return err

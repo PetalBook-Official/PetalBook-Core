@@ -118,6 +118,30 @@ func TestTheLimitOfTheAttachments(t *testing.T) {
 	}
 }
 
+// The app goes to the background and may be ended there: when an attachment was opened is
+// on the disk as soon as the engine was told.
+func TestWhatWasOpenedIsKnownInTheBackground(t *testing.T) {
+	t.Parallel()
+	w := newWriter(t)
+	open := func() (used int64) {
+		if code, _ := get(t, w.e, w.at+"/files/"+picture); code != 200 {
+			t.Fatalf("%d", code)
+		}
+		time.Sleep(5 * time.Millisecond)
+		if err := w.e.state.Q().QueryRow(t.Context(), `SELECT used FROM copy_assets`).Scan(&used); err != nil {
+			t.Fatal(err)
+		}
+		return used
+	}
+	open()
+	was := open()
+	w.e.Event(InBackground)
+	var used int64
+	if err := w.e.state.Q().QueryRow(t.Context(), `SELECT used FROM copy_assets`).Scan(&used); err != nil || used <= was {
+		t.Errorf("used at %d, and %d before: %v", used, was, err)
+	}
+}
+
 // The disk is what the app says of it, as far as it does, and is not made up.
 func TestTheDiskOfTheDevice(t *testing.T) {
 	t.Parallel()

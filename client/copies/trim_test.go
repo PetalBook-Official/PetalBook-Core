@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -86,7 +87,7 @@ func TestADefaultIsNotWrittenDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int
-	if err := d.state.Q().QueryRow(t.Context(), `SELECT COUNT(*) FROM meta WHERE key LIKE 'attachments:%'`).Scan(&n); err != nil || n != 0 {
+	if err := d.state.Q().QueryRow(t.Context(), `SELECT COUNT(*) FROM meta WHERE key LIKE 'attachments%'`).Scan(&n); err != nil || n != 0 {
 		t.Errorf("%d left after the sign-out, %v", n, err)
 	}
 }
@@ -374,4 +375,152 @@ func TestALimitIsLoweredOverAFileInUse(t *testing.T) {
 	d.pass(2 * time.Hour)
 	d.svc.Poll()
 	d.left(0, "let go")
+}
+
+// A date that jumps ahead, or was lost at a start and is put right, is no time in which
+// nobody opened a file.
+func TestAWrongDateMakesNoAttachmentOld(t *testing.T) {
+	t.Parallel()
+	const far = 1000 * 24 * time.Hour
+	for name, wrong := range map[string]func(d *device){
+		"ahead for a moment": func(d *device) {
+			d.jump(far)
+			d.svc.Poll()
+			d.left(5, "ahead")
+			d.jump(-far)
+		},
+		"ahead at a start": func(d *device) {
+			d.jump(far)
+			d.restart()
+			d.svc.Poll()
+			d.left(5, "ahead")
+			d.jump(-far)
+			d.restart()
+		},
+		"behind at a start": func(d *device) {
+			d.jump(-far)
+			d.restart()
+			d.svc.Poll()
+			d.left(5, "behind")
+			d.jump(far)
+		},
+		"to and fro": func(d *device) {
+			for range 20 {
+				d.jump(far)
+				d.svc.Poll()
+				d.jump(-far)
+				d.svc.Poll()
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := newWriting(t)
+			_, ids, _ := twoApart(t, d)
+			d.choose(1<<20, 30)
+			d.look(ids[0], 0, 5)
+			wrong(d)
+			d.pass(25 * time.Hour)
+			d.svc.Poll()
+			d.left(5, "right again")
+			d.pass(31 * 24 * time.Hour)
+			d.svc.Poll()
+			d.left(0, "after a month")
+		})
+	}
+}
+
+// What was opened is known after the app was ended in the background, also when nobody
+// waits for the pause, as when the system says that it goes there, and while something is
+// still being done.
+func TestWhatWasOpenedOutlivesTheApp(t *testing.T) {
+	t.Parallel()
+	for _, busy := range []bool{false, true} {
+		t.Run(fmt.Sprint("something being done ", busy), func(t *testing.T) {
+			t.Parallel()
+			d := newWriting(t)
+			_, ids, _ := twoApart(t, d)
+			d.choose(1<<20, 7)
+			d.look(ids[0], 0, 3)
+			d.pass(6 * 24 * time.Hour)
+			d.look(ids[0], 0, 3)
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			pause := func() {
+				if err := d.svc.Pause(ctx); busy != (err != nil) {
+					t.Errorf("%v", err)
+				}
+			}
+			if busy {
+				n := 0
+				d.onStep(func(string) {
+					if n++; n == 1 {
+						pause()
+					}
+				})
+				d.svc.SyncNow(t.Context(), ids[1])
+				d.onStep(nil)
+				if n == 0 {
+					t.Fatal("nothing was being done")
+				}
+			} else {
+				pause()
+			}
+			dir := filepath.Join(t.TempDir(), "copy")
+			if err := os.CopyFS(dir, os.DirFS(d.dir)); err != nil {
+				t.Fatal(err)
+			}
+			now := d.now().Add(2 * 24 * time.Hour)
+			next := openDevice(t, dir, func(n *device) { n.phone, n.writes, n.clock = d.phone, true, now })
+			next.svc.Poll()
+			next.left(3, "after a start")
+		})
+	}
+}
+
+// A write that fails loses nothing: the next one has it.
+func TestWhatWasOpenedIsWrittenLater(t *testing.T) {
+	t.Parallel()
+	d := newWriting(t)
+	_, ids, _ := twoApart(t, d)
+	d.look(ids[0], 0, 1)
+	full := true
+	d.svc.FullDisk(func() bool { return full })
+	d.pass(time.Hour)
+	d.look(ids[0], 0, 1)
+	for range 2 {
+		if err := d.svc.Pause(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		full = false
+	}
+	var used int64
+	if err := d.state.Q().QueryRow(t.Context(), `SELECT used FROM copy_assets`).Scan(&used); err != nil || used != d.now().UnixMilli() {
+		t.Errorf("used at %d, now %d: %v", used, d.now().UnixMilli(), err)
+	}
+}
+
+// Files that wait to be sent take room from the downloads, but not all of it: a page
+// that is looked at again has its pictures still.
+func TestFilesThatWaitLeaveRoomForDownloads(t *testing.T) {
+	t.Parallel()
+	a := newAdder(t, true, 6000)
+	a.srv.Always(copiestest.Apply, copiestest.Fault{Drop: "before"})
+	a.add(t, a.page)
+	sp := a.srv.AddSpace("SPACE00002", "Other", "bo", true)
+	for i := range 10 {
+		sp.PutAsset(fmt.Sprintf("PAGE/f%02d.bin", i), content(i))
+	}
+	create(t, sp.Sp(), "Page", text)
+	id := a.d.keep(a.srv, a.tok, sp.ID)
+	a.d.choose(5000, -1)
+	a.d.look(id, 0, 4)
+	if n := a.d.here(a.srv, id, 4); n != 4 {
+		t.Errorf("%d of 4 are here", n)
+	}
+	a.d.look(id, 4, 10)
+	if b, _ := a.d.svc.Cached(a.d.account()); b > 4000 {
+		t.Errorf("%d bytes are kept", b)
+	}
+	a.shown(t)
 }
