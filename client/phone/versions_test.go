@@ -261,7 +261,8 @@ func TestVersionsAreAnsweredAsOnTheDesktop(t *testing.T) {
 	}
 }
 
-// A removed attachment is offered for 30 days, and its file goes after them.
+// A removed attachment is offered for 30 days. Its file goes after them, once changes on
+// three later days say so too: the clock of one start can be ahead.
 func TestARemovedAttachmentExpires(t *testing.T) {
 	t.Parallel()
 	var clock ago
@@ -277,20 +278,35 @@ func TestARemovedAttachmentExpires(t *testing.T) {
 	o.ok(t, "POST", at+"/attachments/cleanup", obj{"paths": []string{early}})
 	clock.set(29 * days)
 	o.ok(t, "POST", at+"/attachments/cleanup", obj{"paths": []string{late}})
+	kept := func() (out []string) {
+		for name, text := range under(t, filepath.Join(o.dir, "kept", filepath.Base(at), "removed"), nil) {
+			if !strings.HasSuffix(name, "/") {
+				out = append(out, text)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
 	clock.set(0)
 	o.restart(t)
 	if got := o.removed(t, at); !slices.Equal(got, []string{late}) {
 		t.Errorf("%q", got)
 	}
 	o.refused(t, "POST", at+"/attachments/restore", obj{"paths": []string{early}}, 404, "not_found")
-	var kept []string
-	for name, text := range under(t, filepath.Join(o.dir, "kept", filepath.Base(at), "removed"), nil) {
-		if !strings.HasSuffix(name, "/") {
-			kept = append(kept, text)
-		}
+	if got := kept(); !slices.Equal(got, []string{"picture early", "picture late"}) {
+		t.Errorf("kept with nothing changed since: %q", got)
 	}
-	if !slices.Equal(kept, []string{"picture late"}) {
-		t.Errorf("kept: %q", kept)
+	for _, d := range []time.Duration{8, 5, 2} {
+		clock.set(d * days)
+		o.make(t, at, fmt.Sprint("Later ", int(d)), "x\n")
+	}
+	clock.set(0)
+	o.restart(t)
+	if got := o.removed(t, at); !slices.Equal(got, []string{late}) {
+		t.Errorf("%q", got)
+	}
+	if got := kept(); !slices.Equal(got, []string{"picture late"}) {
+		t.Errorf("kept: %q", got)
 	}
 	o.ok(t, "POST", at+"/attachments/restore", obj{"paths": []string{late}})
 	if got := o.bytes(t, at+"/files/"+late); string(got) != "picture late" {
