@@ -178,7 +178,7 @@ function afterChange(key: readonly unknown[], data: unknown, change: Since, know
     next = pageLists(key, data, change, known)
   else if (key[2] === 'favorites') next = favorites(data as FavoriteList, change)
   else if (key[2] === 'tree') next = tree(data as TreeResponse, change, known)
-  return next === data || JSON.stringify(next) === JSON.stringify(data) ? data : next
+  return next
 }
 
 /** What the answer `data` to the question `key` says after all of `changes`, none of which it knows of. */
@@ -188,4 +188,8 @@ export const afterChanges = (
   changes: Since[],
   known: Known,
   space: string,
-): unknown => changes.reduce((now, change) => afterChange(key, now, change, known, space), data)
+): unknown => {
+  const next = changes.reduce((now, change) => afterChange(key, now, change, known, space), data)
+  // Compared once, after all of them: an answer that says the same stays the one it is.
+  return next === data || JSON.stringify(next) === JSON.stringify(data) ? data : next
+}

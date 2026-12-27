@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest'
-import { allChanges, changesAfter, noteSince, placeOf, sinceOf, type Change, type Since } from './sinceDevice'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { allChanges, changesAfter, noteSince, placeOf, sinceOf, takenNow, type Change, type Since } from './sinceDevice'
 
 const at = (n: number, change: Change, here?: true): Since => ({ ...change, at: n, ...(here ? { here } : {}) })
 beforeEach(() => localStorage.clear())
@@ -38,5 +38,26 @@ describe('how much is remembered', () => {
     noteSince('u', 's', at(2, { gone }))
     expect(changesAfter('u', 's', 1)).toHaveLength(1)
     expect(changesAfter('u', 's', 0)).toEqual([])
+  })
+})
+
+describe('the time of a change', () => {
+  it('is its own, also for two in one millisecond', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1000)
+    try {
+      const [a, b] = [takenNow({ gone: ['a'] }, false), takenNow({ gone: ['b'] }, false)]
+      expect(a.at).toBeGreaterThan(1000)
+      expect(b.at).toBeGreaterThan(a.at)
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('that is still to come was noted by a wrong clock, and hides nothing', () => {
+    noteSince('u', 's', at(Date.now() - 1000, { gone: ['a'] }))
+    noteSince('u', 's', at(Date.now() + 86_400_000, { gone: ['restored'] }))
+    expect(changesAfter('u', 's', 0)).toHaveLength(1)
+    // What the engine says of a kept space is another matter: it still has to hear of it.
+    expect(sinceOf('u', 's', 0)).toHaveLength(2)
   })
 })

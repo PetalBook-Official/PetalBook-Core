@@ -40,12 +40,16 @@ function write(who: string, space: string, list: Since[]) {
   }
 }
 
-/** A change as it is taken now. An answer that came in this same millisecond is from before it. */
-export const takenNow = (change: Change, here: boolean): Since => ({
-  ...change,
-  at: Date.now() + 1,
-  ...(here ? { here } : {}),
-})
+let lastTaken = 0
+/**
+ * A change as it is taken now. An answer that came in this same millisecond is from before it, and so is a change that
+ * was taken in it: each has a time of its own.
+ */
+export function takenNow(change: Change, here: boolean): Since {
+  const now = Date.now() + 1
+  lastTaken = lastTaken >= now && lastTaken < now + 1000 ? lastTaken + 1 : now
+  return { ...change, at: lastTaken, ...(here ? { here } : {}) }
+}
 const named = (c: Change) => ('gone' in c ? c.gone : 'moved' in c ? c.moved : [])
 export function noteSince(who: string, space: string, change: Since): void {
   const list = [...read(who, space), change]
@@ -66,14 +70,17 @@ export function sinceOf(who: string, space: string, synced: number): Since[] {
   const list = read(who, space).filter((c) => !c.cut && c.at + COMMITTED >= synced)
   return list.some((c) => !c.here) ? list : []
 }
+// One of a time that is still to come was noted while the clock was wrong. Which answers are from before it cannot be
+// told, so they are shown as they came: a page that was restored since would stay away until then.
+const isToCome = (c: Since) => c.at > Date.now() + 2000
 /** Every change, whoever took it. */
 export const allChanges = (who: string, space: string): Since[] =>
   read(who, space)
-    .filter((c) => !c.cut)
+    .filter((c) => !c.cut && !isToCome(c))
     .map((c) => ({ ...c, here: undefined }))
 /** What an answer of the time `at` does not know of. */
 export function changesAfter(who: string, space: string, at: number): Since[] {
-  const isForgotten = read(who, space).some((c) => c.cut && c.at > at)
+  const isForgotten = read(who, space).some((c) => c.cut && c.at > at && !isToCome(c))
   return isForgotten ? [] : allChanges(who, space).filter((c) => c.at > at)
 }
 
