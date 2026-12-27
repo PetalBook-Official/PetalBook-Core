@@ -9,6 +9,7 @@
 
 import type { Page } from '@/api/types'
 import { browserStorage, draftRef, isFiled, loadDraft } from '@/editor/draftStore'
+import type { Change } from './sinceDevice'
 
 export type Side = 'server' | 'device'
 
@@ -196,6 +197,11 @@ export const followAnswersKept = (by: typeof onAnswers): void => void (onAnswers
 /** Whether the last answers of the space are kept here for a start without a connection (lib/lastAnswers). */
 export const keepsAnswersOf = (who: string, tenant: string, space: string): boolean =>
   onAnswers?.(who, tenant, space) ?? false
+let onChanged: ((who: string, space: string, change: Change) => Promise<void>) | null = null
+export const followPagesChanged = (by: typeof onChanged): void => void (onChanged = by)
+/** Pages were deleted or moved from this device: the saved answers say so from now on (lib/lastAnswers). */
+export const pagesChanged = (who: string, space: string, change: Change): Promise<void> =>
+  onChanged?.(who, space, change) ?? Promise.resolve()
 /** When the device was last with the server for the space, 0 where that is not known. */
 export const syncedAt = (space: string): number => onServerWrite?.synced?.(space) ?? 0
 export function noteServerWrite(path: string, who: string | null): void {

@@ -13,7 +13,7 @@ import { lastingStorage } from '@/lib/lastingStorage'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { filesFirst, filesGone, noteFileOfPage } from '@/lib/filesShown'
 import { forgetSince, inFolder, noteSince, placeOf, sinceOf } from '@/lib/sinceDevice'
-import { dropDeleted, noteFiled, withOwnTexts } from '@/lib/ownTexts'
+import { dropDeleted, moveMade, noteFiled, withOwnTexts } from '@/lib/ownTexts'
 import { noteRestoring } from '@/lib/restoring'
 import {
   askedOfDevice,
@@ -32,6 +32,7 @@ import {
   sideOf,
   spacesHere,
   whenSidesKnown,
+  pagesChanged,
 } from '@/lib/deviceSides'
 import {
   beginSignIn,
@@ -1547,15 +1548,19 @@ export function spaceApi(space: string, tenant?: string) {
     const answer = await write()
     const by = theirs()
     if (by === null) return answer
-    if (!isKept(space)) {
-      if ('gone' in change && keepsAnswersOf(by, made, space)) await dropDeleted(by, space, { ids: change.gone })
-      return answer
+    const kept = isKept(space)
+    if (kept) {
+      const ids = 'gone' in change ? change.gone : 'moved' in change ? change.moved : []
+      if (ids.length) forgetSince(by, space, ids)
+      if (!onDevice) noteSince(by, space, change, syncedAt(space))
     }
-    const ids = 'gone' in change ? change.gone : 'moved' in change ? change.moved : []
-    if (ids.length) forgetSince(by, space, ids)
-    if (!onDevice) noteSince(by, space, change, syncedAt(space))
-    if ('gone' in change) await dropDeleted(by, space, { ids })
-    else if ('goneUnder' in change) await dropDeleted(by, space, { under: change.goneUnder, tenant: made })
+    if (kept || keepsAnswersOf(by, made, space)) {
+      if ('gone' in change) await dropDeleted(by, space, { ids: change.gone })
+      else if ('goneUnder' in change) await dropDeleted(by, space, { under: change.goneUnder, tenant: made })
+      moveMade(by, space, change)
+    }
+    // (After what is above, which looks for a page where it was.)
+    await pagesChanged(by, space, change)
     return answer
   }
   return {

@@ -2439,7 +2439,12 @@ asked for again as it is shown.
   added to it. A page the server has the text of opens to be read, with that text. For this
   the text of a page that was left, or was sent by itself, stays here: in a space that is not
   kept, of the last 20 such pages. An answer that came later than the text stands as it is.
-  Pages deleted or moved are not covered in such a space until a list is read again.
+- **What this device deleted or moved is right at once** (`web/src/lib/answerChanges.ts`),
+  in every space: the lists in memory and those kept here are corrected as soon as the
+  server, or the device, has taken the change, so that none shows the page where it was,
+  also after the app was killed. A refused change alters nothing, and the next answer
+  takes the place of a corrected one. A deleted page with a text that was not sent is
+  still kept to be opened. What others deleted shows until a list is read again.
 - **What must survive the end of the app is written twice** (`web/src/lib/lastingStorage.ts`).
   Chromium writes `localStorage` to the disk some seconds late, and later still after many
   writes, so an app that the system ends loses the last of it. In an app the texts

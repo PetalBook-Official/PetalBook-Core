@@ -23,7 +23,7 @@ import { fieldsOf, othersOf } from '@/editor/saveController'
 import { wordsIn } from '@/editor/unsentOf'
 import type { DocJSON } from '@/markdown'
 import { noteServerDraft } from './deviceSides'
-import { COMMITTED, inFolder, into, isUnder, placeOf, sinceOf } from './sinceDevice'
+import { COMMITTED, inFolder, into, isUnder, placeOf, sinceOf, type Change } from './sinceDevice'
 
 // At most so many pages are looked for that the list does not have.
 const MOST = 20
@@ -112,7 +112,7 @@ const labelOf = (page: Page): Partial<PageSummary> => {
   return { ...(title ? { title } : {}), label: title || words, untitled: !title, source: f.source, tags: f.tags }
 }
 
-const isPlain = (p: ListParams) =>
+export const isPlain = (p: ListParams) =>
   !p.q &&
   !p.tag?.length &&
   !p.filter?.length &&
@@ -124,7 +124,7 @@ const isPlain = (p: ListParams) =>
   !p.updatedTo &&
   !p.createdFrom &&
   !p.createdTo
-const isIn = (p: ListParams, folder: string) => {
+export const isIn = (p: ListParams, folder: string) => {
   const of = p.folder ?? ''
   return folder === of || (!!p.recursive && (of === '' || folder.startsWith(`${of}/`)))
 }
@@ -329,6 +329,18 @@ export function dropOlder(who: string, space: string, id: string, page: Page | n
   if (isFiled(d)) clearDraftIf(d.id, d.token)
   else noteServerDraft(space, id, false)
   return true
+}
+
+/**
+ * Pages were moved: what is kept here says in which folder a page made on this device is from now on. A text that the
+ * server does not have is left as it is.
+ */
+export function moveMade(who: string, space: string, change: Change): void {
+  for (const [id, d] of textsOf({ space, who })) {
+    if (d.confirmed === undefined || !d.made) continue
+    const folder = placeOf([{ ...change, at: Date.now() }], id, d.made.folder)
+    if (folder !== null && folder !== d.made.folder) saveDraft(d.id, { ...d, made: { ...d.made, folder } })
+  }
 }
 
 /** Pages were deleted: `ids`, or all in the folder `under`. What is kept here of what the server had of them goes. */

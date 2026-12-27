@@ -10,7 +10,7 @@ import { lastingStorage } from './lastingStorage'
 /** The server commits some seconds after a write, so what the device fetched in this time after it may be without it. */
 export const COMMITTED = 30_000
 
-type Change =
+export type Change =
   { gone: string[] } | { goneUnder: string } | { moved: string[]; to: string } | { from: string; to: string }
 export type Since = Change & { at: number }
 

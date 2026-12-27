@@ -22,8 +22,10 @@ import type { ListParams, MySettings, Page, PageList, SessionInfo, SpaceInfo } f
 import { restoreStorage, whenRestored } from './lastingStorage'
 import { keepLate } from './lateTexts'
 import { openShelf, type Row, type Shelf } from './answerShelf'
-import { followAnswersKept } from './deviceSides'
+import { afterChange, folderNow, learn, nothingKnown } from './answerChanges'
+import { followAnswersKept, followPagesChanged } from './deviceSides'
 import { withWritten } from './ownTexts'
+import { inFolder, type Change } from './sinceDevice'
 import { inShell } from './shell'
 import { viewAsId } from './viewAs'
 
@@ -376,6 +378,113 @@ followAnswersKept((who, tenant, space) => {
     owner === who && by?.who === who && allowsCopies(by.qc, who) === true && mayKeep(by.qc, { kind: 'page', space })
   )
 })
+
+// --- deleted and moved on this device -------------------------------------------------------
+
+// The space and the question of a row.
+function askedBy(key: string): { space: string; query: unknown[] } | null {
+  const at = key.indexOf('|["')
+  if (at < 0) return null
+  return { space: key.split('|', 4)[3] ?? '', query: JSON.parse(key.slice(at + 1)) as unknown[] }
+}
+
+/**
+ * Pages of a space were deleted or moved: every list in memory and on the device says so at once, so that none shows them
+ * as they were, also after a start without a connection (lib/answerChanges). Texts are not touched, and a deleted page
+ * with a text that was not sent stays to be opened.
+ */
+async function followChange(who: string, space: string, change: Change): Promise<void> {
+  if (owner !== who) return
+  const ofList = (key: QueryKey) =>
+    (key[0] === 'space' && key[1] === space) || (key[0] === 'search' && key[1] === 'all')
+  const caches = [...keepers.values()].filter((k) => k.who === who).map((k) => k.qc)
+  // An answer on its way may be from before the change.
+  const stopped = caches.map((qc) => {
+    const busy = (q: Query) =>
+      ofList(q.queryKey) && q.queryKey[2] !== 'page' && q.state.data !== undefined && q.state.fetchStatus !== 'idle'
+    const keys = qc
+      .getQueryCache()
+      .findAll({ predicate: busy })
+      .map((q) => q.queryKey)
+    for (const queryKey of keys) void qc.cancelQueries({ queryKey, exact: true })
+    return { qc, keys }
+  })
+  const table = keepsAnswers() ? theShelf()! : null
+  const mine = (key: string) => {
+    const [whose, kind, , of] = key.split('|', 4)
+    return whose === who && kind === 't' && of === space
+  }
+  const rows = table ? (await table.frames(`${who}|`).catch(() => [])).filter((r) => mine(r.key)) : []
+  if (owner !== who) return
+  const inMemory = caches.flatMap((qc) =>
+    qc
+      .getQueryCache()
+      .findAll({ predicate: (q) => ofList(q.queryKey) && q.state.data !== undefined })
+      .map((query) => ({ qc, query })),
+  )
+  const known = nothingKnown()
+  for (const { query } of inMemory) learn(known, query.state.data)
+  for (const row of rows) learn(known, parsed(row))
+  const isUnsent = unsentPages(who)
+  const staysFor = (id: string) => !isUnsent || isUnsent(draftRef(who, space, id))
+  for (const { qc, query } of inMemory) {
+    const { data } = query.state
+    if (query.queryKey[2] === 'seen') {
+      const page = data as Page
+      const now = folderNow(change, page.id, page.folder)
+      if (now === null) {
+        if (!staysFor(page.id)) qc.removeQueries({ queryKey: query.queryKey, exact: true })
+      } else if (now !== page.folder) put(() => query.setState({ data: inFolder(page, now) }))
+      continue
+    }
+    const next = afterChange(query.queryKey, data, change, known, space)
+    if (next !== data) put(() => query.setState({ data: next }))
+  }
+  for (const { qc, keys } of stopped) for (const queryKey of keys) void qc.invalidateQueries({ queryKey, exact: true })
+  if (!table) return
+  const changed: Row[] = []
+  const rewrite = (row: Row, data: unknown) => {
+    const json = JSON.stringify(data)
+    const next = { ...row, json, bytes: bytesOf(json) }
+    if (next.kind === 'frame') frames.set(next.key, next)
+    changed.push(next)
+  }
+  for (const row of rows) {
+    const asked = askedBy(row.key)
+    const data = asked && parsed(row)
+    if (!data) continue
+    const next = afterChange(asked.query, data, change, known, space)
+    if (next !== data) rewrite(row, next)
+  }
+  await eachKeptPage(table, who, space, change, (row, page) => {
+    const now = folderNow(change, page.id, page.folder)
+    if (now === null) {
+      if (!staysFor(page.id)) return table.drop(row.key)
+    } else if (now !== page.folder) rewrite(row, inFolder(page, now))
+  })
+  await table.put(changed, () => owner === who).catch(() => undefined)
+}
+
+// The kept pages that a change may be about: the named ones, or all of the space where a folder changed.
+async function eachKeptPage(
+  table: Shelf,
+  who: string,
+  space: string,
+  change: Change,
+  each: (row: Row, page: Page) => unknown,
+) {
+  const ids = 'gone' in change ? change.gone : 'moved' in change ? change.moved : null
+  const all = await table.pages().catch(() => [])
+  for (const { key } of all) {
+    const [whose, , , of] = key.split('|', 4)
+    if (whose !== who || of !== space) continue
+    if (ids && !ids.some((id) => key.endsWith(`,"seen",${JSON.stringify(id)}]`))) continue
+    const row = await table.get(key).catch(() => null)
+    const page = row && parsed<Page>(row)
+    if (row && page) await each(row, page)
+  }
+}
+followPagesChanged(followChange)
 
 /** The answers of an organization's cache are kept, and a question that is asked anew begins with the kept one. */
 export function followAnswers(qc: QueryClient, who: string | null, tenant: string): void {
