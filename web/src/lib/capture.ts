@@ -150,16 +150,24 @@ export function wouldRepeat(key: string, input: CreatePageInput): boolean {
 
 // Makes the page of a note with `make`, under the id it has to have. When it may be there and the id is of no use any more,
 // the first press says so and makes nothing, as for every write (api/client); the next one is the person's decision.
-export async function makeNote<T>(
-  key: string,
-  input: CreatePageInput,
-  make: (write: WriteId) => Promise<T>,
-): Promise<T> {
+//
+// Pressed again before the first is over, it is that one: nothing is noted yet while it is asked where the note goes.
+const under = new Map<string, Promise<unknown>>()
+export function makeNote<T>(key: string, input: CreatePageInput, make: (write: WriteId) => Promise<T>): Promise<T> {
+  const which = `${key}\n${JSON.stringify(input)}`
+  const first = under.get(which) as Promise<T> | undefined
+  if (first) return first
+  const mine = sendNote(key, input, make).finally(() => under.delete(which))
+  under.set(which, mine)
+  return mine
+}
+async function sendNote<T>(key: string, input: CreatePageInput, make: (write: WriteId) => Promise<T>): Promise<T> {
   const text = JSON.stringify(input)
-  const s = sentOf(key, input.body)
   const space = captureSpace(null, key) ?? ''
   // (One that may be there already goes where it went.)
-  if (!s) await whereAnswered(space)
+  if (!sentOf(key, input.body)) await whereAnswered(space)
+  // (Another window may have sent it meanwhile.)
+  const s = sentOf(key, input.body)
   const known = s && knownStill(s, text)
   if (s && !known && !s.told) {
     noteSending(key, { ...s, told: true })

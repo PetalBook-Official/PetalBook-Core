@@ -4,6 +4,7 @@ import type { Editor } from '@tiptap/core'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sweepDrafts } from '@/api/fixtures/routes/drafts'
 import type { Page } from '@/api/types'
+import type { WriteId } from '@/api/writeIds'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { forgetPlaces } from '@/lib/navPlaces'
 import { t } from '@/i18n'
@@ -328,9 +329,8 @@ describe('a quick note while the server does not answer', () => {
     await note()
     net.fault(/./, { kind: 'hang' })
     offline = true
-    await click(button())
-    // (A second press is not a second note.)
-    await click(button())
+    // (A second press is not a second note, also before the button shows the first.)
+    await act(async () => (button().click(), button().click()))
     await settle(() => onDevice().length > 0, 'the note on the device', 750)
     await settle(() => field()!.value === '', 'the empty field')
     expect(sent()).toEqual([])
@@ -339,6 +339,25 @@ describe('a quick note while the server does not answer', () => {
     expect(pages().filter(isNote)).toHaveLength(1)
     expect(sent()).toEqual([])
   }, 60_000)
+
+  it('is one note when another window sends it during the wait', async () => {
+    await note()
+    net.fault(/./, { kind: 'hang' })
+    offline = true
+    const { captureKey, makeNote } = await import('@/lib/capture')
+    vi.resetModules()
+    const other = await import('@/lib/capture')
+    const key = captureKey(app!.fx.data.auth.signedIn, app!.space)
+    const input = { folder: '', body: '买牛奶\n' }
+    const writes: WriteId[] = []
+    const make = async (write: WriteId) => void writes.push(write)
+    const first = makeNote(key, input, make)
+    // (It is a copy of the module of its own, which knows of no space here and does not wait.)
+    await other.makeNote(key, input, make)
+    await act(async () => void (await first))
+    // The first says that it may be there, and sends nothing (api/client).
+    expect(writes.map((w) => w.before ?? null)).toEqual([null, 'elsewhere'])
+  }, 30_000)
 
   it('waits for a server that is only slow', async () => {
     await note()
@@ -363,8 +382,9 @@ describe('a quick note while the server does not answer', () => {
     }
     await click(button())
     await settle(
-      () => document.querySelector('[data-slot="home-quick-note"] [role="alert"]')?.textContent !== '',
+      () => !!document.querySelector('[data-slot="home-quick-note"] [role="alert"]')?.textContent,
       'said',
+      750,
     )
     await settle(() => !button().disabled, 'the button')
     await click(button())
