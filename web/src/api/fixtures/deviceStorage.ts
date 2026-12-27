@@ -4,7 +4,7 @@
 import type { DeviceStorage, DeviceStorageSpace } from '../types.ts'
 
 const MB = 1024 * 1024
-const DOWNLOADED_LIMIT = 500 * MB
+const DOWNLOADED_LIMIT = 1024 * MB
 
 export function deviceStorage(spaces: DeviceStorageSpace[], more: Partial<DeviceStorage> = {}): DeviceStorage {
   const downloaded = spaces.reduce((n, s) => n + (s.attachments ?? 0), 0)
