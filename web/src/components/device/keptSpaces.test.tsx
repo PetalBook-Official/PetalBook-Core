@@ -3,6 +3,7 @@ import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { Page } from '@/api/types'
+import { draftRef, loadDraft, saveDraft } from '@/editor/draftStore'
 import { tk } from '@/i18n/kept'
 import { to } from '@/i18n/onboard'
 import { t } from '@/i18n'
@@ -60,12 +61,16 @@ async function start({ kept = false, tour = false, readOnly, online, shell, befo
 }
 
 describe('the personal space in the introduction', () => {
-  it('is a step of the tour, on, and is kept once the step is left', async () => {
-    await start({ tour: true })
+  it.each([
+    ['ios', 'smartphone'],
+    ['desktop', 'monitor'],
+  ] as const)('is a step of the tour on %s, on, and is kept once the step is left', async (platform, icon) => {
+    await start({ tour: true, shell: { platform } })
     await settle(() => $('[data-slot="tour"]') !== null, 'the tour')
     await settle(() => $('[data-slot="tour-progress"]')!.textContent!.includes('8'), 'the step more', 750)
     await click(button(to.tour.next)!)
     await settle(() => $('[data-slot="keep-switch"]') !== null, 'the switch')
+    expect($(`[data-slot="tour"] .lucide-${icon}`)).not.toBeNull()
     expect($('[data-slot="keep-switch"] [role="switch"]')!.getAttribute('aria-checked')).toBe('true')
     expect(sets()).toEqual([])
     await click(button(to.tour.next)!)
@@ -231,6 +236,22 @@ describe('“Keep on this device” in the menu of a space', () => {
     await click(button(tk.remove.confirm)!)
     await settle(() => sets().length === 4, 'the second word')
     expect(sets().at(-1)).toEqual({ space, keep: false, sure: true })
+  })
+
+  it.each([
+    ['disk_full', tk.keepFull],
+    ['failed', tk.keepFailed],
+  ])('says why a space cannot be kept: %s', async (code, words) => {
+    await start({
+      path: () => '/me',
+      shell: { answers: { 'copies.set': () => Promise.reject({ code }) } },
+      before: (fx) => localStorage.setItem(`pb.keep-asked.${fx.data.auth.users[0].id}`, '1'),
+    })
+    await click(await menu())
+    const said = () => [...document.querySelectorAll('[data-sonner-toast]')].map((x) => x.textContent)
+    await settle(() => said().length === 1, 'the message', 750)
+    expect(said()).toEqual([words])
+    await settleToasts()
   })
 })
 
@@ -465,7 +486,9 @@ describe('signing out with changes in a kept space', () => {
     await signOut()
     await click(button(tk.signOut.view)!)
     expect($('[data-slot="sign-out-texts"]')!.textContent).toContain('一页')
-    expect(answer('keep')!.disabled).toBe(true)
+    // Nothing that cannot be pressed: the question says why they cannot stay.
+    expect(answer('keep')).toBeNull()
+    expect($('[data-slot="sign-out-question"]')!.textContent).toContain(tk.signOut.cannotStay)
     await click(answer('send'))
     await settle(() => leaves().length === 1, 'signed out', 750)
     expect(leaves()).toEqual([{ keep: false, changes: 'send' }])
@@ -507,6 +530,143 @@ describe('signing out with changes in a kept space', () => {
     await click(answer('export'))
     await settle(() => leaves().length === 1, 'signed out', 750)
     expect(leaves()).toEqual([{ keep: false, changes: 'export' }])
+  })
+
+  // A text of another space beside the changes of the kept one.
+  const withDraft = (calls: string[]) => {
+    let ref = ''
+    const before = (fx: FixtureServer) => {
+      ref = draftRef(fx.data.auth.users[0].id, 'ANOTHERSPACE', '01JD3K8Q7Z')
+      saveDraft(ref, {
+        baseRev: '1',
+        fields: { title: '别处', subtitle: '', source: [], tags: [] },
+        bodyText: '别处写的\n',
+        savedAt: Date.now(),
+        token: 'one',
+        mark: 'aaaaaaaa-5',
+      })
+    }
+    return signOut({ before, shell: { calls } }).then(() => ref)
+  }
+
+  it('has them saved as files also beside a text that can stay, and that one stays', async () => {
+    const ref = await withDraft(['account.signOut', 'account.signOut.keep', 'account.signOut.export'])
+    expect($('[data-slot="sign-out-question"]')!.textContent).toContain(tk.signOut.cannotStay)
+    expect($('[data-slot="sign-out-question"]')!.textContent).toContain(tk.signOut.othersStay)
+    expect(answer('keep')).toBeNull()
+    await click(answer('export'))
+    await settle(() => leaves().length === 1, 'signed out', 750)
+    expect(leaves()).toEqual([{ keep: true, changes: 'export' }])
+    expect(loadDraft(ref)).not.toBeNull()
+  })
+
+  it('is not offered as files by an app that would take the other text away', async () => {
+    await withDraft(['account.signOut', 'account.signOut.export'])
+    expect(answer('export')).toBeNull()
+  })
+})
+
+describe('a sign-out that waits for the network', () => {
+  const answer = (which: string) =>
+    $(`[data-slot="sign-out-question"] [data-answer="${which}"]`) as HTMLButtonElement | null
+  const called = (name: string) => engine!.shell.calls.filter((c) => c.name === name)
+  const ask = async (more: string[], answers: Record<string, unknown>) => {
+    let sends = false
+    await start({
+      kept: true,
+      path: () => '/me',
+      online: () => sends,
+      shell: { calls: ['account.signOut', 'account.signOut.keep', ...more], answers },
+    })
+    await act(async () => {
+      engine!.device.data.spaces[0].pages.find((p) => p.id === id)!.body = '在设备上写的\n'
+      engine!.changed()
+    })
+    await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+    await click(button(t.userMenu.signOut)!)
+    await settle(() => answer('send') !== null, 'the question', 750)
+    sends = true
+  }
+
+  it('is ended by the person while the app sends, and nobody is signed out', async () => {
+    let end: (why: unknown) => void = () => undefined
+    await ask(['account.signOut.cancel'], {
+      'account.signOut': () => new Promise((_, no) => (end = no)),
+      'account.signOut.cancel': () => end({ code: 'canceled' }),
+    })
+    await click(answer('send'))
+    await settle(() => called('account.signOut').length === 1, 'the app signs out', 750)
+    expect(answer('stop')!.disabled).toBe(false)
+    await click(answer('stop'))
+    await settle(() => $('[data-slot="sign-out-question"]') === null, 'the question to go', 750)
+    expect(called('account.signOut.cancel')).toHaveLength(1)
+    expect(window.location.pathname).not.toBe('/login')
+    expect(button(t.userMenu.signOut)).toBeDefined()
+  })
+
+  it.each(['delete', 'send'])('is ended before the app is asked, after "%s": it never is', async (choice) => {
+    await ask(['account.signOut.cancel'], {})
+    let kept: () => void = () => undefined
+    // (Every start has modules of its own.)
+    const { syncedPrefs } = await import('@/lib/syncedPrefs')
+    const prefs = vi.spyOn(syncedPrefs()!, 'flush').mockReturnValue(new Promise((done) => (kept = done)))
+    await click(answer(choice))
+    await settle(
+      () => answer('stop')?.disabled === false && prefs.mock.calls.length > 0,
+      'the settings on their way',
+      750,
+    )
+    await click(answer('stop'))
+    await settle(() => $('[data-slot="sign-out-question"]') === null, 'the question to go', 750)
+    await act(async () => kept())
+    prefs.mockRestore()
+    expect(called('account.signOut')).toHaveLength(0)
+    expect(window.location.pathname).not.toBe('/login')
+    expect(button(t.userMenu.signOut)).toBeDefined()
+  })
+
+  it('is ended, and what the app says then is not asked about again', async () => {
+    let end: (why: unknown) => void = () => undefined
+    await ask(['account.signOut.cancel'], {
+      'account.signOut': () => new Promise((_, no) => (end = no)),
+      'account.signOut.cancel': () => end({ code: 'unsent' }),
+    })
+    await click(answer('send'))
+    await settle(() => called('account.signOut').length === 1, 'the app signs out', 750)
+    await click(answer('stop'))
+    await settle(() => $('[data-slot="sign-out-question"]') === null, 'the question to go', 750)
+    expect(called('account.signOut')).toHaveLength(1)
+    expect(window.location.pathname).not.toBe('/login')
+  })
+
+  it('has no such button in an app that cannot end it', async () => {
+    await ask([], { 'account.signOut': () => new Promise(() => undefined) })
+    await click(answer('send'))
+    await settle(() => called('account.signOut').length === 1, 'the app signs out', 750)
+    expect(answer('stop')!.disabled).toBe(true)
+  })
+
+  it('is ended while the engine sends a space, and asks again', async () => {
+    await ask([], {})
+    const real = globalThis.fetch
+    let sent = 0
+    let off = false
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).endsWith('/settle')
+        ? new Promise((_, no) => {
+            sent++
+            init!.signal!.addEventListener('abort', () => {
+              off = true
+              no(new DOMException('', 'AbortError'))
+            })
+          })
+        : real(input, init)) as typeof fetch
+    await click(answer('send'))
+    await settle(() => answer('stop') !== null && sent > 0, 'the sending', 750)
+    await click(answer('stop'))
+    await settle(() => answer('send') !== null, 'the question again', 750)
+    expect(off).toBe(true)
+    expect(called('account.signOut')).toHaveLength(0)
   })
 })
 
@@ -553,6 +713,46 @@ describe('signing out when the app cannot', () => {
     await click(answer('delete'))
     await settle(() => window.location.pathname === '/login', 'signed out', 750)
     expect(leaves().at(-1)).toEqual({ keep: false, changes: 'discard' })
+  })
+
+  it('deletes the texts that were to stay, when deleting is the way out', async () => {
+    await start({
+      path: () => '/me',
+      shell: {
+        calls: ['account.signOut', 'account.signOut.keep'],
+        answers: {
+          'account.signOut': (p: unknown) =>
+            (p as { changes?: string }).changes !== 'discard' ? refuse('failed') : undefined,
+        },
+      },
+      // (One is of a version that this one does not read.)
+      before: (fx) => {
+        const me = fx.data.auth.users[0].id
+        const text = { baseRev: 'x', fields: { title: '甲', subtitle: '', source: [], tags: [] }, savedAt: 1 }
+        saveDraft(draftRef(me, space, id), { ...text, bodyText: '没有发送的\n', token: 'one', mark: 'aaaaaaaa-5' })
+        localStorage.setItem(`pb.draft.${me}/${space}/other`, JSON.stringify({ v: 99, title: '新格式' }))
+        localStorage.setItem(`pb.template-draft.${me}/${space}/周报`, '{}')
+        // Another person's stays, whatever this one says.
+        localStorage.setItem(`pb.template-draft.someone/${space}/周报`, '{}')
+      },
+    })
+    const texts = () => Object.keys(localStorage).filter((k) => /^pb\.(draft|template-draft)\./.test(k))
+    await act(async () => app!.fx.data.auth.users)
+    await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+    expect(texts()).toHaveLength(4)
+    await click(button(t.userMenu.signOut)!)
+    await settle(() => answer('keep') !== null, 'the question', 750)
+    await click(answer('keep'))
+    await settle(() => title() === tk.signOut.broken.title, 'the second question', 750)
+    expect(texts()).toHaveLength(4)
+    await click(answer('delete'))
+    await settle(() => window.location.pathname === '/login', 'signed out', 750)
+    expect(texts()).toEqual([`pb.template-draft.someone/${space}/周报`])
+    // (That one is why the app keeps the storage of the window.)
+    expect(leaves()).toEqual([
+      { keep: true, changes: 'send' },
+      { keep: true, changes: 'discard' },
+    ])
   })
 
   it('says so, and stays, when deleting fails too', async () => {

@@ -17,7 +17,7 @@ import (
 )
 
 // CodeOnlineOnly refuses, with 409, what an engine on a phone leaves to the
-// server (docs/api.md, "Kept spaces on a phone").
+// server (docs/api.md, "Kept spaces on a device").
 const CodeOnlineOnly = "online_only"
 
 // CodeDeviceFull refuses, with 507, a write that the engine's device has no room

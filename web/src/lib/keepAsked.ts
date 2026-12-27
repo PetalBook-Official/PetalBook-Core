@@ -9,7 +9,8 @@ import { useCopies } from '@/hooks/use-copies'
 import { tk } from '@/i18n/kept'
 import { currentPersonId } from './currentPerson'
 import { useFeature } from './features'
-import { setCopy } from './shell'
+import { lastingStorage } from './lastingStorage'
+import { setCopy, type Kept } from './shell'
 import { viewAsId } from './viewAs'
 
 const keyOf = (who: string) => `pb.keep-asked.${who}`
@@ -49,7 +50,7 @@ export function answerKeep(space: string, keep: boolean): void {
   const who = currentPersonId()
   if (who === null) return
   try {
-    localStorage.setItem(keyOf(who), '1')
+    lastingStorage()?.setItem(keyOf(who), '1')
   } catch {
     // Asked again another time.
   }
@@ -58,4 +59,6 @@ export function answerKeep(space: string, keep: boolean): void {
 }
 /** Who comes back to that page may choose again. */
 export const letCopy = (space: string, keep: boolean): void =>
-  void setCopy(space, keep).then((done) => done !== 'done' && toast.error(tk.keepFailed))
+  void setCopy(space, keep).then((done) => done !== 'done' && toast.error(notKept(done)))
+/** What is said of a space that could not be kept, or let go. */
+export const notKept = (why: Kept): string => (why === 'full' ? tk.keepFull : tk.keepFailed)

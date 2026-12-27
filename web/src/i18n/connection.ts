@@ -9,6 +9,13 @@ import { inPlace } from '../lib/place.ts'
 export type { ConnectionMessages }
 const words: ConnectionMessages = pick({ 'en-US': connectionEn, 'zh-CN': connectionZhCN })
 
+// Of the app itself, wherever the page's data is: its engine for the spaces kept here does not answer (api/engine).
+export function wordsHere(of: ConnectionMessages): ConnectionMessages {
+  const all = { ...of, ...(of.local as Partial<ConnectionMessages>) }
+  return { ...all, bar: { ...all.bar, ...of.engine } }
+}
+export const tcnHere: ConnectionMessages = wordsHere(words)
+
 // The pages of this person's own computer have no connection that comes and goes: what does not answer is the app itself.
 // Where the data is becomes known with the session, so each word is chosen as it is read.
 const local: Partial<ConnectionMessages> = words.local

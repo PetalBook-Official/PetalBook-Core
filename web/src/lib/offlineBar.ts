@@ -4,10 +4,15 @@
 //   - it goes 2 seconds after the label did, and says meanwhile that the connection is back
 //   - a connection that comes and goes is told by the label ("unstable"). Away again meanwhile, the bar waits 10 seconds:
 //     it moves the page, and must not come and go with every hiccup
+//
+// The same bar says that the app's own engine for the spaces kept here stays stopped.
 
 import { useLayoutEffect, useSyncExternalStore } from 'react'
+import { engineStopped } from '@/api/engine'
+import { connection } from '@/api/exchange'
 import type { Label } from './connectionLabel'
 import { connectionLabel } from './connectionWatch'
+import { onSides, spacesHere } from './deviceSides'
 
 // wobble: away, and the label says still that the connection is unstable.
 export type Told = 'away' | 'back' | 'wobble' | null
@@ -53,6 +58,16 @@ export function createOfflineBar(label: { get(): Label; subscribe(fn: () => void
 }
 export const offlineBar = createOfflineBar(connectionLabel)
 
+// The app's own engine stays stopped (api/engine): that is said in the same row, before the connection. It is a matter
+// where pages are asked of it: with a space on the device, or without a connection.
+const engineBar = createOfflineBar({
+  get: () => (engineStopped.get() && (spacesHere().length > 0 || connection.state() === 'away') ? 'away' : null),
+  subscribe: (fn) => {
+    const off = [engineStopped.subscribe(fn), onSides(fn), connection.subscribe(fn)]
+    return () => off.forEach((end) => end())
+  },
+})
+
 // --- the pages that have it: the frames that a person works in. The sign-in pages and the print view have the label. ---
 
 let places = 0
@@ -83,7 +98,13 @@ export const offlineBarHere = {
     return () => void placeListeners.delete(fn)
   },
 }
-export const useOfflineBar = (): { told: Told; here: boolean } => ({
-  told: useSyncExternalStore(offlineBar.subscribe, offlineBar.get),
-  here: useSyncExternalStore(offlineBarHere.subscribe, offlineBarHere.get),
-})
+// engine: it is that one that is spoken of.
+export function useOfflineBar(): { told: Told; here: boolean; engine: boolean } {
+  const server = useSyncExternalStore(offlineBar.subscribe, offlineBar.get)
+  const own = useSyncExternalStore(engineBar.subscribe, engineBar.get)
+  const stopped = useSyncExternalStore(engineStopped.subscribe, engineStopped.get)
+  const here = useSyncExternalStore(offlineBarHere.subscribe, offlineBarHere.get)
+  // (No matter any more, and yet not there again: nothing is said of that.)
+  const engine = own === 'away' || (own === 'back' && !stopped)
+  return { told: engine ? own : server, here, engine }
+}

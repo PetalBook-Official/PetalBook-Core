@@ -72,7 +72,10 @@ import {
   type Merge,
 } from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
-import { holdPage, onSides, sideOf } from '@/lib/deviceSides'
+import { actingPersonId } from '@/lib/currentPerson'
+import { tenantOfClient } from '@/lib/tenantClient'
+import { noteFiled } from '@/lib/ownTexts'
+import { holdPage, isHere, isKept, keepsAnswersOf, onSides, sideOf } from '@/lib/deviceSides'
 import { loadMode, saveMode, type EditMode } from '@/source/editMode'
 import type { SourceHandle } from '@/source/SourceEditor'
 import { dropOldSource, saveRawSource, setAsideSource, takeOldSource, type RawSource } from '@/source/rawSources'
@@ -423,6 +426,11 @@ export function EditorSession({
           keepSeen(qc, space, page.id, null)
           noteWrote(wroteKey(userId, space), page.id)
           relabel(page.meta, page.body, false)
+          if (userId === actingPersonId() && sideOf(space, page.id) === 'server') {
+            if (isKept(space)) noteFiled(userId, space, page)
+            else if (keepsAnswersOf(userId, tenantOfClient(qc) ?? '', space))
+              noteFiled(userId, space, page, undefined, false)
+          }
           void invalidateListings(qc, space)
         },
         onConflict: (info) => {
@@ -434,9 +442,9 @@ export function EditorSession({
   // The page is asked of whom it was read from (the server, or the device of an app that keeps the space) until all of it is
   // saved. Declared before what attaches the controller, which may save at once.
   useLayoutEffect(() => {
-    const release = holdPage(space, initial.id, initial)
+    const release = holdPage(space, initial.id, initial, !!unread)
     return () => void setTimeout(() => void waitForSaves(space, initial.id).finally(release))
-  }, [space, initial])
+  }, [space, initial, unread])
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
   const onDevice = useSyncExternalStore(onSides, () => sideOf(space, initial.id) === 'device')
   // Left, what was kept of the page is older than what was written here: kept is what the file has, once it has it all.
@@ -464,6 +472,7 @@ export function EditorSession({
   // Declared before useEditor on purpose: React runs cleanups in declaration
   // order, so the unsaved content is captured while the editor still exists.
   useSaveEvents(controller, {
+    onDevice,
     id: initial.id,
     text: ref,
     agreed,
@@ -475,9 +484,12 @@ export function EditorSession({
   useEffect(
     () => () => {
       const token = controller.keptAs
-      if (token && controller.hasUnsaved()) noteLeft(ref, { token, page: controller.page, body: controller.shownBody })
+      if (!token || !controller.hasUnsaved()) return
+      noteLeft(ref, { token, page: controller.page, body: controller.shownBody })
+      // Without a connection the lists are the device's, which name the page by this text (lib/ownTexts).
+      if (isHere(space)) void invalidateDraftLabels(qc, space)
     },
-    [controller, ref],
+    [controller, ref, qc, space],
   )
 
   // Before anything is stored: what this page cannot open stays, and its owner is shown the words of it.

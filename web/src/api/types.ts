@@ -1829,7 +1829,7 @@ export type ErrorCode =
   | 'device_flow_pending'
   | 'device_flow_expired'
   | 'not_cached'
-  // A space that is asked of the device (docs/api.md, "Kept spaces on a phone"): only the server does this.
+  // A space that is asked of the device (docs/api.md, "Kept spaces on a device"): only the server does this.
   | 'online_only'
   // Of the engine in an app: its device has no room left (507).
   | 'device_full'
@@ -5374,6 +5374,8 @@ export interface TodoList {
   // `todos.email` in effect for the site: what a to-do with no page is judged by.
   emailAllowed: boolean
   emailOffBy?: TodoEmailOffBy
+  // Never the server's: the list is an app's own, without a connection (lib/keptTodos). `all`: no other is known of.
+  here?: { all: boolean }
 }
 export interface TodoPageAnswer {
   todo: Todo | null
@@ -5382,6 +5384,8 @@ export interface TodoPageAnswer {
   emailOffBy?: TodoEmailOffBy
 }
 export interface TodoCreate {
+  // Of the server's own form (lib/todoOutbox). Sent again with it, it is the same to-do.
+  id?: string
   title: string
   remindAt?: string
   tz?: string

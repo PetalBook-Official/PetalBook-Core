@@ -90,6 +90,8 @@ function plainLine(line: string): string | null {
   return collapseSpaces(t)
 }
 
+/** Plain text, cut to what a listing shows. */
+export const cutLabel = (text: string): string => cutRunes(collapseSpaces(text.replace(/\s+/g, ' ')), LABEL_RUNES)
 function cutRunes(s: string, n: number): string {
   const t = s.trim()
   const r = Array.from(t)

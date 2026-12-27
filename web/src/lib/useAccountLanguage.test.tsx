@@ -4,7 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 const adopt = vi.fn()
-vi.mock('@/i18n', () => ({ adoptAccountLanguage: (l: string | undefined) => adopt(l) }))
+vi.mock('@/i18n', () => ({ adoptAccountLanguage: (l: string | undefined, who: string) => adopt(l, who) }))
 
 import { useAdoptAccountLanguage } from './useAccountLanguage'
 
@@ -30,14 +30,14 @@ describe('adopting the account language', () => {
     await show({ loaded: false, user: null })
     expect(adopt).not.toHaveBeenCalled()
     await show({ loaded: true, user: 'u1', lang: 'en-US' })
-    expect(adopt).toHaveBeenCalledExactlyOnceWith('en-US')
+    expect(adopt).toHaveBeenCalledExactlyOnceWith('en-US', 'u1')
   })
 
   it('takes it on the way from signed out to signed in', async () => {
     await show({ loaded: true, user: null })
     expect(adopt).not.toHaveBeenCalled()
     await show({ loaded: true, user: 'u1', lang: 'zh-CN' })
-    expect(adopt).toHaveBeenCalledExactlyOnceWith('zh-CN')
+    expect(adopt).toHaveBeenCalledExactlyOnceWith('zh-CN', 'u1')
     await show({ loaded: true, user: null })
     await show({ loaded: true, user: 'u2', lang: 'en-US' })
     expect(adopt).toHaveBeenCalledTimes(2)

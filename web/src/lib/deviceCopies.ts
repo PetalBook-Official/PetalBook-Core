@@ -10,12 +10,13 @@
 //   - Without the engine, or with one that does not write yet, nothing here does anything.
 
 import { onEngineBack, toDevice, type ToDevice } from '@/api/engine'
-import type { Page } from '@/api/types'
+import type { Page, PageList, PageSummary } from '@/api/types'
 import { connection } from '@/api/exchange'
 import { storedDraftsOf } from '@/editor/draftStore'
 import { editorsOf, savesOf, type SaveController } from '@/editor/saveController'
 import {
   copiesOf,
+  followServerWrites,
   deviceWrites,
   isHere,
   moveSpace,
@@ -26,6 +27,7 @@ import {
   turnSpace,
 } from './deviceSides'
 import { settleCopy } from './filesShown'
+import { dropFiled } from './ownTexts'
 import { joinWindows, SILENT } from './otherWindows'
 import { keepsSpaces, onCopiesChanged } from './shell'
 
@@ -114,7 +116,7 @@ export const deviceCopies = {
 }
 export const copyOf = (space: string): Copy | undefined => state.copies.find((c) => c.space === space)
 
-async function ask<T>(o: Pick<ToDevice, 'method' | 'path' | 'patient'> & { body?: object }): Promise<T> {
+async function ask<T>(o: Pick<ToDevice, 'method' | 'path' | 'patient' | 'signal'> & { body?: object }): Promise<T> {
   const write = o.method !== 'GET'
   const { status, text } = await toDevice({
     ...o,
@@ -131,6 +133,15 @@ export const copiedPage = (space: string, page: string): Promise<Page | null> =>
   ask<Page>({ method: 'GET', path: `/spaces/${encodeURIComponent(space)}/pages/${encodeURIComponent(page)}` }).catch(
     () => null,
   )
+
+/** The pages of a folder as the device has them, the first 200. */
+export const copiedPages = (space: string, folder: string, recursive: boolean): Promise<PageSummary[]> => {
+  const q = new URLSearchParams({ folder, limit: '200', ...(recursive ? { recursive: 'true' } : {}) })
+  return ask<PageList>({ method: 'GET', path: `/spaces/${encodeURIComponent(space)}/pages?${q}` }).then(
+    (list) => [...(list.pinned ?? []), ...list.items],
+    () => [],
+  )
+}
 
 // The first copy is whole, and it is not going.
 export const opens = (c: Copy): boolean => c.synced !== undefined && !['making', 'removing'].includes(c.state)
@@ -225,6 +236,8 @@ export function watchCopies(
           if (!syncedAt.has(c.space) && !isHere(c.space) && opens(c) && (c.unsent > 0 || pagesOf(c.space).length > 0))
             move(c.space, 'device')
           if (syncedAt.has(c.space) && syncedAt.get(c.space) !== c.synced && isHere(c.space)) on.renewed(c.space)
+          if (syncedAt.get(c.space) !== c.synced && c.synced !== undefined)
+            void dropFiled(person, c.space, c.synced, (page) => copiedPage(c.space, page))
           syncedAt.set(c.space, c.synced)
         }
         join()
@@ -492,15 +505,24 @@ export function watchCopies(
       nudge()
     }),
   ]
+  // What this window saves to the server is fetched some seconds later, not with the engine's next minute: the network may be
+  // gone by then. The engine asks once for many saves (client/copies, Saved). (An older one has no such call.)
+  followServerWrites({
+    keeps: (space) => opens(copyOf(space) ?? NOT_YET),
+    synced: (space) => copyOf(space)?.synced ?? 0,
+    wrote: (space) => void ask({ method: 'POST', path: at(space, 'saved') }).catch(() => undefined),
+  })
   void read()
   refresh = () => {
     asked++
     return read()
   }
+  toDeviceNow = (space) => move(space, 'device')
   return () => {
     over = true
-    refresh = null
+    refresh = toDeviceNow = null
     off.forEach((fn) => fn?.())
+    followServerWrites(null)
     windows.leave()
     nudge()
     copiesOf(null)
@@ -508,6 +530,21 @@ export function watchCopies(
   }
 }
 
+// How long something new that can be made on the device as well waits for the server to answer at all. Tests shorten it.
+export const noteSide = { soon: 3_000 }
+/**
+ * Before a note is made in a space that has a copy here: asks whether the server is there, and has the space go to the
+ * device when it does not say so soon. Nothing was sent by then, so the note is made in one place alone. The space is
+ * handed back as ever, once there is an answer.
+ */
+export async function whereAnswered(space: string): Promise<void> {
+  const here = () => isHere(space) || !opens(copyOf(space) ?? NOT_YET)
+  if (!toDeviceNow || here()) return
+  const reached = await Promise.race([connection.sure(), pause(noteSide.soon).then(() => false)])
+  if (!reached && !here()) toDeviceNow?.(space)
+}
+
+let toDeviceNow: ((space: string) => void) | null = null
 let refresh: (() => Promise<void>) | null = null
 /** What the engine has now, with its lists, for what must not go by the last word of it. */
 export async function readCopies(): Promise<void> {
@@ -516,11 +553,11 @@ export async function readCopies(): Promise<void> {
 
 /**
  * Sends what a kept space has, for who signs out. Resolves to why something is left, null for nothing. (The space may stay
- * with the device; signing out ends it.)
+ * with the device; signing out ends it.) `signal` ends the wait, also for a network on which nothing moves.
  */
-export async function sendCopy(space: string): Promise<string | null> {
+export async function sendCopy(space: string, signal?: AbortSignal): Promise<string | null> {
   try {
-    const said = await settleCopy(space)
+    const said = await settleCopy(space, signal)
     return said.settled === true ? null : (said.reason ?? 'unsent')
   } catch {
     return 'offline'

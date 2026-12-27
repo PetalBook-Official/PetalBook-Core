@@ -10,6 +10,7 @@ import { getPeekClick, setPeekClick, type PeekClick } from '@/components/peek/us
 import { useTheme } from '@/providers/theme'
 import { saveAccountLanguage } from '@/api/client'
 import { content, isLang, lang, languages, setLanguage, t } from '@/i18n'
+import { currentPersonId } from '@/lib/currentPerson'
 import { BrowserNotifySetting } from '@/components/notifications/BrowserNotifySetting'
 import { tn } from '@/i18n/notify'
 import { ModeControl } from '@/components/layout/ModeControl'
@@ -97,7 +98,7 @@ export function PreferencesPanel() {
                 value={content}
                 onChange={(e) => {
                   if (isLang(e.target.value) && e.target.value !== lang)
-                    setLanguage(e.target.value, () => saveAccountLanguage(e.target.value))
+                    setLanguage(e.target.value, () => saveAccountLanguage(e.target.value), currentPersonId() ?? '')
                 }}
               >
                 {languages.map((l) => (

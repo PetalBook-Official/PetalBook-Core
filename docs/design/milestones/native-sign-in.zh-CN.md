@@ -890,12 +890,12 @@ CREATE INDEX app_devices_ended ON app_devices(ended) WHERE ended > 0;
 
 ### 12.6 在应用中退出登录
 
-首先由页面处理未发出的文字：等待编辑器完成保存；如果窗口的存储中仍有未发出的文字，则询问先发送、留在此设备还是删除（storage-and-sync.md，“Signing out”）。随后页面调用 `account.signOut`；外壳列出 `account.signOut.keep` 时附带 `keep`（apps.md §7.2）。副本中未发送的内容（server-spaces-offline.zh-CN.md §3.4）页面并不知道，由应用询问。之后才执行下列步骤。在这里退出登录会删除副本。这正是它与从别处退出登录的区别：后者把副本保留为只读。
+首先由页面处理未发出的文字：等待编辑器完成保存；如果窗口的存储中仍有未发出的文字，则询问先发送、留在此设备还是删除（storage-and-sync.md，“Signing out”）。随后页面调用 `account.signOut`；外壳列出 `account.signOut.keep` 时附带 `keep`（apps.md §7.2）。副本中未发送的内容（server-spaces-offline.zh-CN.md §3.4）由页面在同一个问题中询问，并通过 `changes` 传给应用。之后才执行下列步骤。在这里退出登录会删除副本。这正是它与从别处退出登录的区别：后者把副本保留为只读。
 
 引擎在先（`signOut` 调用；没有打开的账户时用 `forget`）：它可能拒绝，例如 `unsent`，这时一切保持原样，登录也不变。
 
 1. 引擎删除该账户的副本。它会再请求一次令牌，用来告知服务器。
-2. 用刷新令牌调用 `POST /oauth/revoke`。如果没有网络，下次启动时重试；在此之前令牌继续加密保存并标记为待撤销，不作他用。
+2. 用刷新令牌调用 `POST /oauth/revoke`。如果没有网络，下次启动时重试；在此之前令牌继续加密保存并标记为待撤销，不作他用。**没有密钥库的系统是例外**（§5.6）：令牌从不写入磁盘，因此在没有网络时退出登录、又在网络恢复前退出应用，应用就无法再告知服务器。使用者在此设备上仍已退出登录；该设备会留在“已登录的设备”中，直到在那里移除。
 3. 在该分区中调用 `POST /api/logout`，结束窗口的会话。
 4. 对该分区调用 `session.clearStorageData()`；`keep: true` 时只清除 Cookie、缓存和数据库（服务器最近的回答），localStorage 中的文字保留给同一使用者下次登录。应用在退出登录途中被结束时，下次启动时完成退出，但仅限于此后没有其他人登录的情况。
 5. 删除 `account.json` 中该账户的条目，待撤销的（`revoking`）除外。

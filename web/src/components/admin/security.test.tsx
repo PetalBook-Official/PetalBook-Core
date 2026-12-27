@@ -109,7 +109,8 @@ async function open(o: Scene = {}) {
     delay: o.delay,
     fixtures: { mode: 'accounts', data: sceneOf(o) },
   })
-  await settle(() => q('[data-slot="security-form"]') !== null, 'the security form')
+  // (The first one loads the whole administration.)
+  await settle(() => q('[data-slot="security-form"]') !== null, 'the security form', 750)
 }
 // The providers and the audit log are pages of their own.
 async function openAt(path: string, o: Scene = {}) {

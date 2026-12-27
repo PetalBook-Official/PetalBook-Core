@@ -49,6 +49,7 @@ import { showInPlace } from '@/editor/showInPlace'
 import { useTouchPhone } from '@/hooks/use-mobile'
 import { useLowView } from '@/hooks/use-visual-viewport'
 import { rescueText } from '@/lib/rescuedText'
+import { openAddress } from '@/lib/openFile'
 import type { Under } from '@/lib/scrolledUnder'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
@@ -360,7 +361,7 @@ export default function SharedEditor({
     e.preventDefault()
     if (url === '' || url.startsWith('#')) return
     if (/^\/(s|shared)\//.test(url)) void navigate(url)
-    else window.open(url, '_blank', 'noopener,noreferrer')
+    else openAddress(url)
   }
 
   return (

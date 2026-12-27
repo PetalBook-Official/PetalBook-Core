@@ -12,6 +12,7 @@ import {
   type Content,
   type Language,
 } from './languages.ts'
+import { lastingStorage, whenNoted } from '@/lib/lastingStorage'
 
 export type { Content }
 
@@ -26,6 +27,9 @@ export const languages: readonly { code: Content; name: string }[] = offered().m
 }))
 
 export const LANG_KEY = 'pb.lang'
+// Whose choice it is: a person's id; '' or none, of who signs in next; OF_ACCOUNT, nobody's: it was their account's.
+export const LANG_OF_KEY = 'pb.lang.of'
+const OF_ACCOUNT = '*'
 // The default language the last GET /api/session reported.
 export const DEFAULT_LANG_KEY = 'pb.lang.default'
 
@@ -79,6 +83,10 @@ export const defaultLanguage: Lang = resolveLanguage(readStorage(DEFAULT_LANG_KE
 export const lang: Lang = decideLanguage(readStorage(LANG_KEY), browserLanguages(), readStorage(DEFAULT_LANG_KEY))
 export const content: Content = contentOf(lang)
 
+/** Whether the storage says another language by now: an app puts back what it had lost after this was read. */
+export const isOtherLanguage = (): boolean =>
+  decideLanguage(readStorage(LANG_KEY), browserLanguages(), readStorage(DEFAULT_LANG_KEY)) !== lang
+
 // Picks the one of the texts (or anything else that differs by language) that is the page's.
 export const pick = <T>(by: ByContent<T>): T => by[content]
 
@@ -108,14 +116,19 @@ export function rememberDefaultLanguage(tag: string | undefined): void {
 // at most and its failure changes nothing, since the browser's choice is the one in effect. When storage is blocked
 // the choice cannot be kept, and a reload would only bring the same language back (and cost whatever the page held):
 // nothing happens, and false says so.
-export function setLanguage(next: Lang, remote?: () => Promise<unknown>): boolean {
+// `who` is the person who chose it (none: nobody is signed in).
+export function setLanguage(next: Lang, remote?: () => Promise<unknown>, who = ''): boolean {
   try {
-    localStorage.setItem(LANG_KEY, next)
+    // (Without a storage this throws, as one that is blocked does.)
+    const storage = lastingStorage()!
+    storage.setItem(LANG_KEY, next)
+    storage.setItem(LANG_OF_KEY, who)
   } catch {
     return false
   }
   const reload = () => dom.location?.reload()
-  if (!remote) {
+  const noted = whenNoted()
+  if (!remote && !noted) {
     reload()
     return true
   }
@@ -123,19 +136,32 @@ export function setLanguage(next: Lang, remote?: () => Promise<unknown>): boolea
   const wait = new Promise<void>((done) => {
     timer = setTimeout(done, 2000)
   })
-  void Promise.race([remote().catch(() => undefined), wait]).then(() => {
+  void Promise.race([Promise.all([remote?.().catch(() => undefined), noted]), wait]).then(() => {
     clearTimeout(timer)
     reload()
   })
   return true
 }
 
-// A person who signs in in a browser with no saved choice and whose account has another language gets the account's:
-// it is saved and the page reloads once (a saved choice ends it). False when nothing was done.
-export function adoptAccountLanguage(accountLang: string | undefined): boolean {
+// `who` signs in, and gets the language of their account: it is saved and the page reloads once. Not where they chose one
+// here, which wins; one that was chosen while nobody was signed in is taken to be theirs. What another person chose, or was
+// only taken from an account, is no choice of theirs. False when nothing was done.
+export function adoptAccountLanguage(accountLang: string | undefined, who: string): boolean {
+  if (hasChoice()) {
+    const of = readStorage(LANG_OF_KEY) ?? ''
+    if (of === who) return false
+    if (of === '') {
+      try {
+        lastingStorage()?.setItem(LANG_OF_KEY, who)
+      } catch {
+        // Storage is blocked: it stays nobody's.
+      }
+      return false
+    }
+  }
   const tag = resolveLanguage(accountLang)
-  if (tag === '' || tag === lang || hasChoice()) return false
-  return setLanguage(tag)
+  if (tag === '' || tag === lang) return false
+  return setLanguage(tag, undefined, OF_ACCOUNT)
 }
 
 // The tag a dictionary formats dates, numbers and lists with: the person's own when the dictionary is the one their

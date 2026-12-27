@@ -61,6 +61,8 @@ export const connectionZhCN = {
     later: '恢复连接后可以编辑。',
   },
   tryAgain: '重试',
+  // Starts what of the app has stopped.
+  restart: '重新启动',
   // 标题与其后的一句，连成一段。
   whole: (title: string, body: string) => `${title}。${body}`,
   part: '此部分无法加载。',
@@ -81,6 +83,13 @@ export const connectionZhCN = {
   signIn: {
     again: '登录未完成，请重试。',
     code: '登录未完成，请重新获取验证码。',
+  },
+  // App 中保留在设备上的空间由引擎提供，引擎没有响应时用下面的 local，但说的是“此设备”，手机上也是。
+  // brief 在 375 px 宽的窗口中连同前面一句不超过两行。
+  engine: {
+    kept: '已写的内容保存在此设备上，PetalBook 恢复响应后会自动保存到页面。',
+    keptBrief: '内容保留在此设备上，稍后自动保存。',
+    keptShort: '内容保留在此设备上',
   },
   // 这台电脑上的页面（lib/place）没有网络连接可言：没有响应的是应用本身。这里写出的部分整段替换上面的同名部分。
   local: {

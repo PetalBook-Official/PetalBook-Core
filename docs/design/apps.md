@@ -698,6 +698,9 @@ device.
   is left out.
 - The same switch is in Settings. Turning it off sends unsent changes first, then
   offers to remove the copy.
+- **The introduction speaks of what is there** (`Tour.tsx`): the bar at the bottom,
+  tapping, and touching and holding on a phone layout; the sidebar without hovering or
+  keys on a wider touch screen; the sidebar and the keys on a computer.
 - **On a phone it is one page of the introduction** that a new device shows after its
   first sign-in, in the apps only, with one sentence on what it is good for (owner,
   2026-12-24). Whoever turns it off there, or never came to that page, has only the pages
@@ -1002,7 +1005,7 @@ Calls (web to shell):
 | `signin.finish` | none | `{result: 'done'}`, or `{needs, …}` as the server's `409 signin_unfinished` says it, or `{result: 'failed', code?}` | The web's sign-in ends by itself |
 | `signin.external` | `{provider, address?, invite?, link?}` | `{result: 'signedIn' \| 'canceled' \| 'failed', code?}` | The page goes to the provider, as today |
 | `passkey.get`, `passkey.create` | The server's options, the content of `publicKey` in the JSON form of WebAuthn | The credential in its JSON form; rejects with `code: 'canceled'` when the person closed the sheet. Used when both are listed | `navigator.credentials` |
-| `copies.list`, `copies.set`, `engine.request` | server-spaces-offline.md §7 | | Hidden |
+| `copies.list`, `copies.set`, `copies.export`, `account.signOut.export`, `account.signOut.cancel`, `engine.restart`, `engine.request` | server-spaces-offline.md §7 | | Hidden |
 
 Where a payload or a result is only described, slice A1 fixes its form.
 
@@ -1019,7 +1022,7 @@ Events (shell to web):
 | `account.changed` | `{user}`: the id, or `null` for nobody | After sign-in, when the device's sign-in ended, after sign-out |
 | `app.state` | `{active}` | The app came to the front or left it (the web refetches when it comes) |
 | `net.changed` | `{online}` | The system's network changed: a hint, never proof (§9.6) |
-| `copies.changed` | `{space, state}` | A copy's state changed (server-spaces-offline.md §7) |
+| `copies.changed` | `{space, state}`, or `{}` | A copy's state changed, or the engine is there again or stays stopped (server-spaces-offline.md §7) |
 
 **Signing in.** The page draws the sign-in and every step of it; the shell holds the
 credentials and opens the system's sheet. The routes are in docs/api.md, "The sign-in of
@@ -1063,9 +1066,23 @@ an app". A shell that lists `signin.finish` does all of this:
   signed in here before: the shell then leaves the window's localStorage as it is, for their next sign-in
   here, and clears its cookies, caches and databases itself: the last answers of the server (§9.5) are there, and an app
   that ends before the page has emptied `pb.signedIn` would show them at its next start.
+  A shell that empties localStorage itself keeps the text that no server has, see below.
   A shell in which several accounts share one storage has to list `account.signOut.keep`. One that does not
   gets no payload and takes everything away; the page then does not offer to keep
   them, and calls only once nothing is left or the person chose to delete.
+- **Text that no server has** is under these keys of the window's localStorage. A shell that is told
+  `keep: true` keeps exactly these when it takes the rest away, and a new key is added here and
+  in the shells together (`web/src/lib/textKeys.test.ts` compares this list with the code):
+
+| Key | What |
+| --- | --- |
+| `pb.draft*` | Of a page: `pb.draft.`, and with a number for a later format (`pb.draft2.`). Not when it is JSON with a text in `confirmed`: then the server has it |
+| `pb.source.` | Source text of a page whose header does not read, and that put aside (`pb.source.old.`) |
+| `pb.capture.` | A quick note |
+| `pb.note-sent.` | What a quick note went out with, when no answer came: without it the note can become two pages |
+| `pb.template-draft.` | A template that met a newer version |
+| `pb.todo-out.` | What was done to to-dos and not sent |
+
 - `account.signOut` ends the device (`POST /oauth/revoke`) and removes the cookies. Without a network
   it signs out all the same: the refresh token is kept, marked for revocation and used for nothing
   else, until the server has heard of it (`native-sign-in.md` §12.6). While the page is in
@@ -1076,13 +1093,14 @@ an app". A shell that lists `signin.finish` does all of this:
   server, and sends `POST /api/logout` with the old session once there is a connection. The page does not send it.
   When the shell can neither note that session on the disk nor tell the server, it rejects, and the person stays signed in. The
   account's other windows see `pb.signedIn` emptied and go to the sign-in page, also when the session cannot be asked for.
-- A page that uses the engine on a phone adds `changes: 'send' | 'export' | 'discard'` to the payload, for the
+- A page that uses the engine adds `changes: 'send' | 'export' | 'discard'` to the payload, for the
   spaces kept there, which go with the sign-out (server-spaces-offline.md §7).
 - A rejection has a `code`. `unsent`: there is something that was not sent, and the page asks what becomes of it.
   `canceled` (the person closed the window that saves the files) is a cancellation: the page says nothing, the person
   stays signed in, and the question is there again. `failed`, in an app that keeps spaces (its engine may be broken):
   the page asks whether to delete what is on this device and sign out all the same, or to stay signed in, and only that
-  answer calls again, with `changes: 'discard'`. A first failure deletes nothing. When that call fails too, the page says
+  answer calls again, with `changes: 'discard'`. Then every unsent text of this person is deleted, also one they had
+  said is to stay, so `keep` is true only for the texts of somebody else. A first failure deletes nothing. When that call fails too, the page says
   that signing out failed.
 
 Mobile only (a desktop shell does not list them; the web does not depend on
@@ -2118,6 +2136,34 @@ asked for again as it is shown.
 - Of a long list the first part is kept; a search and what an administrator only views
   are not. Pictures are not in it yet. Texts that were not sent are stored elsewhere,
   and its limits do not touch them.
+- **What was written on this device after an answer is shown in its place**
+  (`web/src/lib/ownTexts.ts`), also in a space that is not kept. The lists take title and
+  first words from the texts here, and a page made or written here that a list lacks is
+  added to it. A page the server has the text of opens to be read, with that text. For this
+  the text of a page that was left, or was sent by itself, stays here: in a space that is not
+  kept, of the last 20 such pages. An answer that came later than the text stands as it is.
+  Pages deleted or moved are not covered in such a space until a list is read again.
+- **What must survive the end of the app is written twice** (`web/src/lib/lastingStorage.ts`).
+  Chromium writes `localStorage` to the disk some seconds late, and later still after many
+  writes, so an app that the system ends loses the last of it. In an app the texts
+  (pages, their source, quick notes, templates, to-dos not sent), the preferences (whether the introduction
+  was seen among them), the language, the theme and its colors, who is signed in and the
+  answers about keeping a space therefore go
+  to IndexedDB at once as well (`pb.changes`), and a start puts back what `localStorage`
+  lacks before the first screen.
+  - The table belongs to the `localStorage` that has its id. A shell empties that at a
+    sign-out, before any script of the next page; a table of another id is never read and is
+    emptied, also when the shell could not take the database away. What is written before the
+    id is on the disk, in the first seconds, is lost with a kill.
+  - `pb.signedIn` is never put back where it is absent: then nobody is signed in.
+  - A shell may empty the storage once more at the next start, when the app was ended within
+    half a minute of a sign-out, and leave only `pb.signedIn` of the person who has signed in
+    since. What that person did here is then put back from the table, which knows of each
+    change who was signed in.
+  - The language is read before the table. If the table has another, the page loads once more
+    before anything is drawn.
+  - An unsent text that comes from the table only after the person typed on in its place is
+    put beside theirs. A tab that views the app as a person writes nothing to it.
 
 ### 9.6 Connected, but nothing loads
 
@@ -2183,8 +2229,10 @@ less detail about causes.
   answer, the app asks the server what it holds before sending again. The draft's
   version makes a second store of the same text impossible. This exists; only the
   time limit is new.
-- **Other changes** (new page, to-do, upload) are never repeated by the app itself.
+- **Other changes** (new page, upload) are never repeated by the app itself.
   What was typed stays, the list is read again, and the person decides.
+- **To-dos** are written to the device first and sent from there, each once (docs/api.md,
+  "To-dos", "In an app").
 
 **Cases, each with a test.** A small server that misbehaves on purpose is kept in
 Core and used by all platforms.

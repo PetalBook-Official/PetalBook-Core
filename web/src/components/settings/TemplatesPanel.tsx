@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { dropTemplateDraft, TEMPLATE_KEYS, readTemplateDraft, writeTemplateDraft } from '@/lib/templateDrafts'
 import { Plus, Save, Trash2 } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import {
@@ -284,45 +285,6 @@ const nameText = {
   exists: tt.settings.nameExists,
 }
 
-// What is kept of a template that was typed on and met a conflict, until the person decides: in this browser, per
-// person, space and template, like the draft of a page.
-interface TemplateDraft {
-  base: { rev: string; meta: PageMeta; body: string }
-  header: HeaderDraft
-  body: string
-  savedAt: number
-}
-// However old: it was never saved, and is shown beside the template as it is now.
-const readDraft = (key: string): TemplateDraft | null => {
-  try {
-    const raw = localStorage.getItem(key)
-    if (raw === null) return null
-    const d = JSON.parse(raw) as TemplateDraft
-    if (typeof d?.base?.rev !== 'string' || typeof d.body !== 'string' || typeof d.header?.title !== 'string') {
-      return null
-    }
-    return d
-  } catch {
-    return null
-  }
-}
-// Whether it is kept: not when the storage is blocked or full, and then the form alone has the text.
-const writeDraft = (key: string, d: TemplateDraft): boolean => {
-  try {
-    localStorage.setItem(key, JSON.stringify(d))
-    return true
-  } catch {
-    return false
-  }
-}
-const dropDraft = (key: string) => {
-  try {
-    localStorage.removeItem(key)
-  } catch {
-    // Nothing to remove.
-  }
-}
-
 // My version as text, for the clipboard.
 function textOf(meta: PageMeta, body: string): string {
   const head = Object.keys(meta).length > 0 ? `${JSON.stringify(meta, null, 2)}\n\n` : ''
@@ -351,9 +313,9 @@ function TemplateEditor({
   const space = useSpaceId()
   const userId = useSession().data?.user?.id ?? 'local'
   const isNew = template === null
-  const draftKey = isNew ? '' : `pb.template-draft.${[userId, space, template.name].map(encodeURIComponent).join('/')}`
+  const draftKey = isNew ? '' : `${TEMPLATE_KEYS}${[userId, space, template.name].map(encodeURIComponent).join('/')}`
   // What was typed on a version the server has left, kept from before a reload.
-  const [kept] = useState(() => (isNew ? null : readDraft(draftKey)))
+  const [kept] = useState(() => (isNew ? null : readTemplateDraft(draftKey)))
   const [name, setName] = useState('')
   // The version the form was opened on (or last saved, or taken): what "changed" and the rev of a save are made from.
   const [base, setBase] = useState(
@@ -385,7 +347,7 @@ function TemplateEditor({
     setBody(t.body ?? '')
     setConflict(false)
     setError('')
-    if (draftKey !== '') dropDraft(draftKey)
+    if (draftKey !== '') dropTemplateDraft(draftKey)
   }
 
   // Someone else's save while nothing was typed: the form takes it. While something was typed it is kept, and the
@@ -395,8 +357,9 @@ function TemplateEditor({
   // While a conflict is open the text is kept in this browser, so a reload does not lose it.
   useEffect(() => {
     // Whether the browser took it is known only by writing.
+    if (!conflict || draftKey === '') return
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (conflict && draftKey !== '') setKeptHere(writeDraft(draftKey, { base, header, body, savedAt: Date.now() }))
+    setKeptHere(writeTemplateDraft(draftKey, { base, header, body, savedAt: Date.now() }))
   }, [conflict, draftKey, base, header, body])
 
   const submit = async (overwrite = false) => {
@@ -433,7 +396,7 @@ function TemplateEditor({
   }
 
   const cancel = () => {
-    if (draftKey !== '') dropDraft(draftKey)
+    if (draftKey !== '') dropTemplateDraft(draftKey)
     onClose()
   }
 

@@ -15,7 +15,14 @@ import { didNotLeave, mayLeave, withoutAsking } from '@/lib/leaving'
 import { actingPersonId } from '@/lib/currentPerson'
 import { keepMadeFor } from '@/lib/currentTenant'
 import { copiedPage, deviceCopies, readCopies, sendCopy } from '@/lib/deviceCopies'
-import { exportsAtSignOut, keepsAtSignOut, keepsSpaces, type LeaveChanges } from '@/lib/shell'
+import {
+  exportsAtSignOut,
+  keepsAtSignOut,
+  keepsSpaces,
+  stopSignOut,
+  stopsSignOut,
+  type LeaveChanges,
+} from '@/lib/shell'
 import { syncedPrefs } from '@/lib/syncedPrefs'
 import { viewAsId } from '@/lib/viewAs'
 import { t } from '@/i18n'
@@ -36,8 +43,8 @@ export interface SignOutOptions {
   onError?: (message: string) => void
 }
 
-const within = (ms: number, work: Promise<unknown> | undefined) =>
-  Promise.race([work, new Promise((r) => setTimeout(r, ms))]).catch(() => undefined)
+const within = (ms: number, ...work: (Promise<unknown> | undefined)[]) =>
+  Promise.race([...work, new Promise((r) => setTimeout(r, ms))]).catch(() => undefined)
 
 // One at a time: a second press, or another button, does nothing.
 let leaving = false
@@ -62,6 +69,17 @@ async function alone(work: () => Promise<boolean>): Promise<boolean> {
     signOutAsk.close()
     leaving = false
   }
+}
+
+// An app may still be sending, for as long as the network takes. Stopped, it signs nobody out, or it is too late for that.
+// `stopped` is for the page, which may not have asked the app yet, and does not ask it again.
+function sayLeaving(stopped: AbortController) {
+  const stop = () => {
+    stopped.abort()
+    sayLeaving(stopped)
+    stopSignOut()
+  }
+  signOutAsk.phase({ is: 'leaving', ...(stopsSignOut() ? { stop, stopping: stopped.signal.aborted } : {}) })
 }
 
 async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions): Promise<boolean> {
@@ -94,10 +112,15 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
   const asks = who !== null && viewAsId() === null
   let settled = asks ? await settleTexts(qc, who, same, o) : NOTHING
   if (!settled || !same()) return stay()
-  signOutAsk.phase({ is: 'leaving' })
+  const stopped = new AbortController()
+  const { signal } = stopped
+  sayLeaving(stopped)
   // What was set since the last batch goes to the person's file before the session ends.
-  if (!o.held) await within(2000, syncedPrefs()?.flush())
-  if (!same()) return stay()
+  if (!o.held) {
+    const stop = new Promise((done) => signal.addEventListener('abort', done, { once: true }))
+    await within(2000, syncedPrefs()?.flush(), stop)
+  }
+  if (!same() || signal.aborted) return stay()
   const leave = ({ remove, changes }: Settled) => madeFor(() => api.logout(textsStay(remove), changes))
   let idp: string | null
   // The app has said that it has something which no list told of.
@@ -108,7 +131,7 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
         idp = await leave(settled)
         break
       } catch (e) {
-        if (!asks || !(e instanceof ApiError) || !same()) throw e
+        if (!asks || !(e instanceof ApiError) || !same() || signal.aborted) throw e
         let next: Settled | null
         if (e.unsent && !others) {
           // The person says what becomes of it, or nobody could ever sign out.
@@ -119,17 +142,18 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
           next = await settleTexts(qc, who, same, o, others)
         } else if (e.refused === 'failed' && keepsSpaces() && settled.changes !== 'discard') {
           // An app whose engine is broken would never let the person go. Only their answer deletes anything.
-          next = (await askToDiscard(o)) ? { remove: settled.remove, changes: 'discard' } : null
+          // Everything of theirs, whatever was said of it before: also what was to stay, and what this version cannot read.
+          next = (await askToDiscard(o)) ? { remove: textsNow(who, true), changes: 'discard' } : null
         } else throw e
         if (!next || !same()) return stay()
         settled = next
-        signOutAsk.phase({ is: 'leaving' })
+        sayLeaving(stopped)
       }
     }
   } catch (e) {
     stay()
     // A cancellation is nothing to tell of.
-    if (!same() || (e instanceof ApiError && e.refused === 'canceled')) return false
+    if (!same() || signal.aborted || (e instanceof ApiError && e.refused === 'canceled')) return false
     const message = e instanceof Error ? e.message : t.auth.failed
     if (o.onError) o.onError(message)
     else toast.error(message)
@@ -157,9 +181,9 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
 
 // The texts of the person that the server does not have, as the editors have them now. An app that cannot keep texts takes
 // those away as well that this version does not read, so there they count.
-function textsNow(who: string): UnsentText[] {
+function textsNow(who: string, unread = !keepsAtSignOut()): UnsentText[] {
   unsavedEditors().forEach(keepHere)
-  return unsentOf(who, !keepsAtSignOut())
+  return unsentOf(who, unread)
 }
 
 const beside = (space: string, name: string, raw: string): UnsentText => ({
@@ -245,7 +269,8 @@ async function settleTexts(
     if (!same()) return null
     const ofDevice = texts.some((x) => x.kind === 'device')
     const keeps = keepsAtSignOut() && !ofDevice
-    const exports = exportsAtSignOut() && texts.every((x) => x.kind === 'device')
+    // What is of no kept space stays here as it is, where the app leaves it.
+    const exports = exportsAtSignOut() && ofDevice && (keepsAtSignOut() || texts.every((x) => x.kind === 'device'))
     const withdraw = () => signOutAsk.answer(null)
     if (signal?.aborted) return null
     signal?.addEventListener('abort', withdraw, { once: true })
@@ -307,7 +332,7 @@ async function send(qc: QueryClient, who: string, texts: UnsentText[], stop: Abo
     for (const c of deviceCopies.get().copies) {
       if (stop.signal.aborted) break
       if (c.unsent === 0) continue
-      const why = await sendCopy(c.space)
+      const why = await sendCopy(c.space, stop.signal)
       const said = why === 'offline' ? 'answer' : 'now'
       if (why !== null)
         texts.filter((x) => x.kind === 'device' && x.space === c.space).forEach((x) => left.set(x.id, said))

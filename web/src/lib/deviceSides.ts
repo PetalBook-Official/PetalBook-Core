@@ -1,5 +1,5 @@
 // Whom a space is asked of in an app that keeps spaces on the device: the server (`/api`), or the engine in the app
-// (`/device/api`, docs/api.md, "Kept spaces on a phone"). This is the state of this window alone; lib/deviceCopies moves
+// (`/device/api`, docs/api.md, "Kept spaces on a device"). This is the state of this window alone; lib/deviceCopies moves
 // the spaces, in all windows, and api/client asks here for every request. Without the engine every answer is "server".
 //
 //   - A page that is open stays on the side it was read from until its last save is through (`holdPage`), but for a space
@@ -8,7 +8,7 @@
 //     server also while its space is with the device. Written on both, the person would meet their own text as a conflict.
 
 import type { Page } from '@/api/types'
-import { browserStorage, draftRef, loadDraft } from '@/editor/draftStore'
+import { browserStorage, draftRef, isFiled, loadDraft } from '@/editor/draftStore'
 
 export type Side = 'server' | 'device'
 
@@ -139,6 +139,8 @@ function staysWithServer(space: string, page: string): boolean {
   const ref = draftRef(person!, space, page)
   const text = loadDraft(ref)
   if (text && text.confirmed === undefined) return !text.device
+  // The server has the page in its file, and the device not yet (lib/ownTexts).
+  if (text && isFiled(text)) return true
   try {
     return browserStorage()?.getItem(DRAFTED + ref) != null
   } catch {
@@ -161,10 +163,15 @@ export const noteOfDevice = (answer: unknown): void => {
 }
 export const isOfDevice = (answer: object): boolean => fromDevice.has(answer)
 
-/** An editor opens `read`: its page keeps the side that was read from, until the returned function is called. */
-export function holdPage(space: string, page: string, read: Page): () => void {
+/**
+ * An editor opens `read`: its page keeps the side that was read from, until the returned function is called. `unread`: it
+ * could not be read, and opens on the text this device keeps, which goes where it was typed.
+ */
+export function holdPage(space: string, page: string, read: Page, unread = false): () => void {
   if (person === null) return () => undefined
-  const hold = { side: isOfDevice(read) && here.has(space) ? ('device' as const) : ('server' as const) }
+  const hold = {
+    side: unread ? sideOf(space, page) : isOfDevice(read) && here.has(space) ? 'device' : 'server',
+  } as const
   const key = pageKey(space, page)
   open.set(key, [...(open.get(key) ?? []), hold])
   return () => {
@@ -174,6 +181,29 @@ export function holdPage(space: string, page: string, read: Page): () => void {
   }
 }
 export const isOpen = (space: string, page: string): boolean => open.has(pageKey(space, page))
+
+// Told of what was saved to the server in a space, but for drafts: the files are what a copy has.
+let onServerWrite: {
+  keeps: (space: string) => boolean
+  wrote: (space: string) => void
+  synced?: (space: string) => number
+} | null = null
+export const followServerWrites = (by: typeof onServerWrite): void => void (onServerWrite = by)
+/** Whether the device keeps the space, and this window follows that. */
+export const isKept = (space: string): boolean => onServerWrite?.keeps(space) ?? false
+let onAnswers: ((who: string, tenant: string, space: string) => boolean) | null = null
+export const followAnswersKept = (by: typeof onAnswers): void => void (onAnswers = by)
+/** Whether the last answers of the space are kept here for a start without a connection (lib/lastAnswers). */
+export const keepsAnswersOf = (who: string, tenant: string, space: string): boolean =>
+  onAnswers?.(who, tenant, space) ?? false
+/** When the device was last with the server for the space, 0 where that is not known. */
+export const syncedAt = (space: string): number => onServerWrite?.synced?.(space) ?? 0
+export function noteServerWrite(path: string, who: string | null): void {
+  if (onServerWrite === null || who !== person || /\/(draft|assets)$/.test(path) || NOT_OF_COPY.test(path)) return
+  const part = HAS.exec(path)?.[1]
+  const space = part === undefined ? '' : decodeURIComponent(part)
+  if (space && onServerWrite.keeps(space)) onServerWrite.wrote(space)
+}
 
 // --- requests --------------------------------------------------------------------------------
 

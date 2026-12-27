@@ -3,6 +3,7 @@ export const keptEn = {
   // Of each space, in its menu.
   keep: 'Keep on this device',
   keepFailed: 'The setting could not be changed. Try again later.',
+  keepFull: 'There is not enough room on this device to keep the space. Free up space, then try again.',
   remove: {
     title: (space: string) => `Remove “${space}” from this device?`,
     text: 'Some changes in this space are only on this device. They will be deleted and cannot be recovered.',
@@ -99,6 +100,23 @@ export const keptEn = {
   save: {
     saved: (when: string) => `Saved on this device, ${when}. It will be sent to the server automatically.`,
     savedName: 'Saved on this device',
+    // Over the words of saving to a server (t.editor.save), where it is the app that does not take a text.
+    failing: {
+      sending: 'Saving. The latest changes are not saved yet.',
+      noNetwork: 'PetalBook is not responding. The latest changes are kept on this device and are saved automatically.',
+      noNetworkDrafted: 'PetalBook is not responding. The draft is on this device; the version is not saved yet.',
+      failedDrafted: 'Could not save the version. The draft is on this device.',
+      waiting: 'Cannot save right now. The latest changes are kept on this device and are saved again automatically.',
+      waitingDrafted: 'The version is not saved yet; it is tried again automatically. The draft is on this device.',
+      tryingDrafted: 'Trying to save the version again. The draft is on this device.',
+    },
+  },
+  // A file of a space, opened by its link.
+  file: {
+    opening: 'Opening the file…',
+    notHere: 'This file is not on this device. A connection is required to open it.',
+    gone: 'This file no longer exists.',
+    failed: 'The file could not be opened. Try again later.',
   },
   signOut: {
     title: (n: number) => `Sign out with ${n} ${n === 1 ? 'change' : 'changes'} not sent?`,
@@ -111,9 +129,11 @@ export const keptEn = {
       moved: (name: string) => `Moved: ${name}`,
       deleted: (name: string) => `Deleted: ${name}`,
     },
-    // A space kept here goes with the sign-out, so its changes cannot stay.
-    removes:
-      'Spaces kept on this device are removed when you sign out. Changes that were not sent cannot be recovered.',
+    // Why they cannot be kept here, as other texts can.
+    cannotStay: 'These changes cannot stay here, because spaces kept on this device are removed when you sign out.',
+    // When they are saved as files.
+    othersStay: 'If you save as files, your other texts stay on this device.',
+    gone: 'Deleted changes cannot be recovered.',
     // No changes: texts and files kept beside a space, and whatever else the app has that the page cannot name.
     aside: (n: number, space: string) => `${n} ${n === 1 ? 'text or file' : 'texts or files'} no longer in “${space}”`,
     others: 'Other texts on this device',
