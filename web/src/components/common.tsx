@@ -82,6 +82,7 @@ export function ErrorState({
   error,
   place = 'part',
   more,
+  elsewhere,
 }: {
   message: string
   onRetry?: () => void
@@ -91,6 +92,8 @@ export function ErrorState({
   place?: Place
   // Another way on than trying again, for a failure that is not the connection's.
   more?: ReactNode
+  // Somewhere else to go, whatever failed.
+  elsewhere?: ReactNode
 }) {
   const away = useAway(error)
   const offline = useSystemOffline()
@@ -183,7 +186,7 @@ export function ErrorState({
         )}
       </div>
       {error instanceof ApiError && error.request && <RequestDetails error={error} number={error.request} />}
-      {(onRetry || (more && !away)) && (
+      {(onRetry || (more && !away) || elsewhere) && (
         // Outside what is keyed above: the button that was pressed stays, with the focus.
         <div className={cn('flex flex-col items-center gap-3', !whole && 'pb-fade')}>
           {onRetry && (
@@ -200,6 +203,7 @@ export function ErrorState({
             </Button>
           )}
           {!away && more}
+          {elsewhere}
         </div>
       )}
     </div>

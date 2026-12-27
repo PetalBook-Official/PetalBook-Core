@@ -11,6 +11,9 @@ import { Lost, type Answer } from './exchange'
 import type { Method } from './limits'
 
 export const DEVICE_BASE = '/device/api'
+// The local engine as a phone's account place reaches it, to copy its pages to the account: reads, and the record of
+// what was copied (docs/api.md, "A phone without an account").
+export const DEVICE_LOCAL_BASE = '/device/local/api'
 // It answers from the device's own disk. Handing a space back takes as long as the sending (`patient`).
 export const deviceLimit = { ms: 30_000 }
 

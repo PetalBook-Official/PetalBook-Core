@@ -660,19 +660,22 @@ export function useAuthProviders(enabled = true, tenant?: string) {
   })
 }
 
-// `legal.contact` of the page's organization, for the pages before the app: read from the same answer as the sign-in
-// page's, and not again while it is fresh. '' while unknown or unset.
+// `legal.contact` and `legal.helpUrl` of the page's organization, for the pages before the app: read from the same
+// answer as the sign-in page's, and not again while it is fresh. '' while unknown or unset.
+export function useAuthHelp(tenant?: string, enabled = true): { contact: string; helpUrl: string } {
+  const data = useQuery({
+    queryKey: tenant ? [...keys.providers, tenant] : keys.providers,
+    queryFn: ({ signal }) => api.providers(signal, tenant),
+    staleTime: 60_000,
+    gcTime: 0,
+    retry: false,
+    enabled,
+  }).data
+  return { contact: data?.contact ?? '', helpUrl: data?.helpUrl ?? '' }
+}
+
 export function useAuthContact(tenant?: string, enabled = true): string {
-  return (
-    useQuery({
-      queryKey: tenant ? [...keys.providers, tenant] : keys.providers,
-      queryFn: ({ signal }) => api.providers(signal, tenant),
-      staleTime: 60_000,
-      gcTime: 0,
-      retry: false,
-      enabled,
-    }).data?.contact ?? ''
-  )
+  return useAuthHelp(tenant, enabled).contact
 }
 
 // What changes when someone signs in or out: nothing cached may carry over to

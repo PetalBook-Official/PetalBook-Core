@@ -17,8 +17,13 @@ export function HelpMenu() {
         <CircleHelp className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" side="top" className="min-w-56">
-        {items.map(({ key, label, Icon, run }) => (
-          <DropdownMenuItem key={key} onClick={run} {...(key === 'admin' ? adminPreload : {})}>
+        {items.map(({ key, label, Icon, run, href }) => (
+          <DropdownMenuItem
+            key={key}
+            onClick={run}
+            render={href ? <a href={href} target="_blank" rel="noreferrer" /> : undefined}
+            {...(key === 'admin' ? adminPreload : {})}
+          >
             <Icon />
             {label}
           </DropdownMenuItem>

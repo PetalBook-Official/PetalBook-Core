@@ -40,6 +40,11 @@ export function useContact(): string {
   return useMySettings((s) => s.contact).data ?? ''
 }
 
+// `legal.helpUrl` in effect for the same organization; '' while unknown or unset.
+export function useHelpUrl(): string {
+  return useMySettings((s) => s.helpUrl).data ?? ''
+}
+
 // Whether the tenant has a feature: false when an administrator turned it off, true when it is on, and undefined while
 // it is not known. A feature the server does not list is on (only what a feature gates can be switched off). When the
 // answer cannot be read (the request failed or was refused) it is on, as for `Feature`: the server decides.

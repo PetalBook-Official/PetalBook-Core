@@ -125,10 +125,13 @@ export function refuseSites(sites: boolean) {
   if (sites) throw new Refusal(409, 'site_decision', 'The site’s administrators did this.')
 }
 
-// `legal.contact` as an organization has it, else as the site does ('' for none).
-export const contactOf = (c: Ctx, tenant = HOME_ID): string =>
+// A text setting as an organization has it, else as the site does ('' for none).
+const textOf = (c: Ctx, key: string, tenant: string): string =>
   String(
-    c.data.admin.tenantRules[tenant]?.['legal.contact']?.value ??
-      c.data.admin.settings.find((s) => s.key === 'legal.contact')?.site.value ??
+    c.data.admin.tenantRules[tenant]?.[key]?.value ??
+      c.data.admin.settings.find((s) => s.key === key)?.site.value ??
       '',
   )
+
+export const contactOf = (c: Ctx, tenant = HOME_ID): string => textOf(c, 'legal.contact', tenant)
+export const helpUrlOf = (c: Ctx, tenant = HOME_ID): string => textOf(c, 'legal.helpUrl', tenant)

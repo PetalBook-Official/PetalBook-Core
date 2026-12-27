@@ -138,6 +138,48 @@ export async function shellPasskey(what: 'get' | 'create', options: object): Pro
   throw new Error('no credential')
 }
 
+// --- places (docs/design/apps.md §6.8 and §7.2) ---
+//
+// A place is where the pages are: this device (`local`), or an account. A window or an app shows one at a time.
+export interface Place {
+  // On a phone the id is the kind.
+  id: string
+  kind: 'local' | 'account'
+  // The person who is signed in; empty for the local place and when nobody is.
+  name: string
+  // The local place: it was opened before. An account: somebody is signed in.
+  used: boolean
+}
+// Empty where the shell does not say, and where it fails: then there is one place, this one.
+export async function listPlaces(): Promise<Place[]> {
+  if (!has('places.list') || !has('places.open')) return []
+  try {
+    const list = await current()!.call('places.list')
+    if (!Array.isArray(list)) return []
+    return list.flatMap((p: Partial<Place> | null | undefined) => {
+      const { id, kind, name, used } = p ?? {}
+      if (typeof id !== 'string' || (kind !== 'local' && kind !== 'account')) return []
+      return [{ id, kind, name: typeof name === 'string' ? name : '', used: used === true }]
+    })
+  } catch {
+    return []
+  }
+}
+// Shows another place, at `path` of the interface or where it was last. The page has saved what it holds before this.
+// True: the shell takes over, and the page goes. False: nothing was done.
+export async function openPlace(id: string, path?: string): Promise<boolean> {
+  if (!has('places.open')) return false
+  try {
+    await current()!.call('places.open', path === undefined ? { id } : { id, path })
+    return true
+  } catch {
+    return false
+  }
+}
+// The page is the local place of a phone: there everything it asks for is below `/device/api`. A desktop's local place
+// is served by its own engine, below `/api`, and is not this.
+export const inDevicePlace = () => inPhoneApp() && current()?.place === 'local'
+
 // --- the account of an app (apps.md §7.2, "Signing in") ---
 //
 // The app holds the credential, and the page a session made from it. These say what became of what was asked, as the

@@ -521,7 +521,12 @@ none of this exists: every route below answers as in `--space` mode (`404`),
 `GET /api/session` has no `local` field, and the Space has no `path`.
 
 - **Session.** `GET /api/session` is as in single-user mode (`mode` is
-  `"single"`) plus `"local": {"multiSpace": true}`. A client decides by this field.
+  `"single"`) plus `"local": {"multiSpace": true, "folders": true, "sync": true}`.
+  A client decides by these fields, never by what it runs on. `folders`: a space
+  can be an existing folder (`POST /api/spaces` with `path`), and has a path worth
+  showing. `sync`: a space can follow a repository. `folders` and `sync` are left
+  out where they are not so, as in a phone's local engine ("A phone without an
+  account").
 - **Space** gains `path` (engine only): the folder the space is kept in on
   this machine, so the person can be told where files are; and `managed`
   (engine only, `true` or absent): the engine made the folder under its data
@@ -1047,7 +1052,8 @@ memory, without a database query.
   "sso": true,
   "passkey": true,
   "emailCode": true,
-  "contact": "help@example.com"
+  "contact": "help@example.com",
+  "helpUrl": "https://help.example.com/"
 }
 ```
 
@@ -1071,6 +1077,8 @@ memory, without a database query.
   and whenever no provider is enabled).
 - `contact`: `legal.contact` of the page's organization (`?tenant=`; the site's
   without one), `""` for none; see "Reports and content rules".
+- `helpUrl`: `legal.helpUrl` of the same organization, the help center's `https`
+  address, `""` for none.
 - `passkey`: whether passkey sign-in is available (passkeys are switched on and
   the server has a public URL they can work with, see "Passkeys").
 - From 3.3, `register` and `forgot`: whether the page links to registration and
@@ -7766,7 +7774,9 @@ anything is sent:
 
 #### `GET /api/spaces/{space}/export`
 
-Needs `read`. The same query. The answer is the file, with `Content-Disposition: attachment; filename="…";
+Needs `read`. The same query, and `top=0` (with `folder` and `format=md` only, else `400 invalid`): the zip has no top
+folder named after what is exported, so its pages and `assets/` are at the root of the zip, as an import into a chosen
+folder needs them (a phone's copy of its local pages, "A phone without an account"). The answer is the file, with `Content-Disposition: attachment; filename="…";
 filename*=UTF-8''…` (`filename` is the name with everything outside ASCII replaced by `_`; `filename*` has it whole, for
 titles in any script), `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. The length is not
 known beforehand. The client makes the download with a plain link to this address (an `<a href download>`), never by
@@ -11285,9 +11295,15 @@ person `403 view_as_read_only`. The wire says `organisation` as feedback does.
   carries the value of the page's organization (`?tenant=`, or the host's; the
   site's without one) and `GET /api/settings` the one in effect for the
   organization the request acts in, both as `contact` (`""` for none). The web
-  shows it under the sign-in form, in the account menu, on `/rules` and on
-  `/report`; notices about a report carry it. An address is shown as a `mailto:`
-  link, a page as a link that opens in a new tab.
+  shows it in the account menu, on "Me", on `/rules` and on `/report`; notices
+  about a report carry it. An address is shown as a `mailto:` link, a page as a
+  link that opens in a new tab.
+- **`legal.helpUrl`** (Text, S, T, empty, rule below `allow`): the help center,
+  an `https` page (at most 500 characters); `400 invalid` for anything else.
+  `GET /api/auth/providers` and `GET /api/settings` carry it as `helpUrl`, by the
+  same rules as `contact`. The web opens it from the "?" at the foot of the pages
+  before the app and from the help in the app ("Help Center"). Without it the "?"
+  opens the contact, and with neither there is no "?".
 - **`/rules`** is a page of the web app, signed in or not: the content rules, the
   same on every server, in the language of the page, with the contact address.
   It asks the server for nothing but `GET /api/auth/providers`.
@@ -14763,6 +14779,173 @@ have, `{"shown": ["assets/01JD3K8Q7Z/film.mp4"]}`, and they stay; `{}` when ther
 - `unsent` is what is left, counted as above.
 - `404 not_found` as for `unsent`. Asked again it does the same again.
 
+## A phone without an account
+
+A phone app has a second place beside the account: the pages of this device, the
+**local place**. The **account place** is the app as it is with a sign-in. The rules
+of the two, the screens and the texts are in `docs/design/apps.md` §6.8; this is what
+the engine and the app answer. The local engine reaches no network: it is given no
+host, address or credential.
+
+### Which engine a request reaches
+
+The shell answers or forwards by the address and by the place of the page:
+
+| Address | Account place | Local place |
+|---|---|---|
+| `/api/…` | The server | `404 not_found` from the shell; **nothing is sent** |
+| `/device/api/…` | The account's engine ("Kept spaces on a device") | The local engine |
+| `/device/local/api/…` | The local engine: `GET` and `HEAD`, and `PUT /device/local/api/handover/{account}`; anything else is `404 not_found` | `404 not_found` |
+
+- The shell hands `/device/local/api/…` to the local engine as `/device/api/…`.
+- A refusal of the shell's own is `{"error": "not_found", "message": "No such endpoint."}`,
+  and below `/device/` it has `PetalBook-API: 1`, so the page takes it for an answer.
+- While the local place was never opened on the device, `/device/local/api/…` is
+  `404 not_found`, and the shell neither opens the local engine nor makes anything.
+- In the local place **every** address the page asks (requests, files, pictures,
+  exports, avatars) begins with `/device/api`. A desktop's local place is not this: its
+  engine serves the page itself, below `/api`.
+- Where a web view hands over no body (Android), writes go by `engine.request`
+  (`docs/design/apps.md` §7.2), in the local place to the local engine, and in the
+  account place also for `PUT /device/local/api/handover/{account}`.
+
+### The engine library (`client/phone`)
+
+```go
+type LocalOptions struct {
+	Dir      string                // the folder of the local pages, never inside the accounts'
+	Lang     string                // a registry tag, for the names of the first space and its inbox
+	FreeDisk func() (int64, error) // optional, as Options.FreeDisk
+	Logger   *slog.Logger          // optional
+}
+
+func OpenLocal(ctx context.Context, o LocalOptions) (*Local, error)
+
+func (l *Local) Handle(ctx context.Context, r Request) (*Response, error) // as Engine.Handle
+func (l *Local) Pause(ctx context.Context) error
+func (l *Local) Resume()
+func (l *Local) Close(ctx context.Context) error
+```
+
+The C library's `PBOpenLocal` takes `{"dir", "lang"}` and gives an engine that the
+calls for a request, pause, resume and close accept as they do the account's.
+
+- `OpenLocal` asks nobody. It goes on with what the last run left, finishes a removal
+  of a space that was cut short, and **once**, on the first start, makes a space named
+  in the language of `Lang`, with its inbox. Removing every space later makes none.
+  A folder that is open already is `ErrOpen`. It opens with a full disk; `copies.ErrDiskFull`
+  only when the database cannot be read for lack of room.
+- `Pause` writes **every** waiting draft to its page's file and folds the databases'
+  logs into their files. The app calls it when it leaves the front. It also calls
+  `Pause` and then `Resume` before the account place reads the local pages (when the
+  page changes from the local place to the account place, and after `OpenLocal` for
+  `/device/local/api`), so that an export has the latest text.
+
+### The session
+
+```json
+{"mode": "single", "user": {"id": "local", "…": "…"}, "setup": false, "hold": null,
+ "token": null, "defaultLanguage": "en-US", "local": {"multiSpace": true}}
+```
+
+As the desktop's ("Several spaces (`--data`)"), with `folders` and `sync` left out.
+
+### Routes
+
+Those of an engine with `--data`, with the same bodies, errors and `PetalBook-Request`,
+without the routes of a repository (`…/remote`, which are `404 not_found`) and of
+publishing to GitHub Pages. There are no to-dos, as on the desktop. `GET /api/meta` says
+`maxUpload` 10485760 (10 MiB) and `maxImport` 104857600 (100 MiB), the desktop's own.
+
+What differs:
+
+| | On a phone |
+|---|---|
+| `POST /api/spaces` with `path` or `remote` | `400 invalid` |
+| The Space | No `path`; `managed` is `true` |
+| `DELETE /api/spaces/{space}` | The files are always deleted, with `?files=delete` and without: there is no folder a person could find them in. The page sends `?files=delete`. A removal that was cut short is finished at the next start |
+| History, a version, deleted pages, attachments that were removed | Answered as on a server. A `commit` is the version's id, 40 hexadecimal digits; `author` is `""`, and the page shows no name; `via` is absent |
+| Drafts | Written to the page after 2 minutes without changes, 10 at most, on "Save version", and at `Pause` |
+| A file | In parts, below |
+| No room | `507 device_full` before anything is written, when less than 64 MiB would be left free for a file, or the disk refuses a write. Reading, exporting and deleting go on |
+
+**A file in parts.** As "A picture or a file": `PUT /device/api/spaces/{space}/uploads/{upload}`
+with `{"at", "size", "data"}`, then the route it is for, with `Content-Type:
+application/json` and `{"upload": "…", "size": n}` in place of the bytes. The query stays
+as the server has it. A raw body is not taken (`415 invalid`).
+
+| Route | Answer | The most |
+|---|---|---|
+| `POST …/pages/{id}/assets?name=` | `{"path", "name", "size"}` | `maxUpload` |
+| `POST …/import?folder=&name=` | The report of "Import" | `maxImport` |
+| `PUT …/icon` (an image; `{"emoji"}` and `{"icon", "color"}` stay as they are: the engine tells by `upload`) | `{"icon"}` | As a server's |
+
+A part of a file larger than `maxImport` is `413 file_too_large` with `limit`; a file
+larger than its route takes is refused by the route as the server refuses it. The parts
+are gone after any answer, and the same request with the same `upload` is answered the
+same for an hour, so an import is not made twice for a lost answer. `403 no_permission`
+and `507 device_files_full` do not occur.
+
+### `GET` and `PUT /api/handover/{account}`
+
+What was copied from the local place to an account. Only the phone's local engine has
+the two; the account place asks them as `/device/local/api/handover/{account}`.
+`{account}` is the person's id at the server, 1 to 64 of `A`-`Z`, `a`-`z`, `0`-`9`, `_`
+and `-` (`400 invalid` otherwise). Kept in `handover.json` beside the local pages, so
+that signing out forgets nothing; it is written to a new file and renamed.
+
+```json
+{"asked": true, "spaces": {"6J9W429GQW": {"state": "done", "folder": "From this device/My notes",
+  "pages": 104, "copied": 104, "skipped": 0, "at": "2026-12-27T08:30:00Z",
+  "used": ["From this device/My notes"]}}}
+```
+
+- `GET` answers `200` with the document; for an account of which nothing is noted, and
+  when the file is damaged (it is put aside), `{"asked": false, "spaces": {}}`.
+- `PUT` takes the whole document and replaces what is there; `200` with what is kept.
+  `400 invalid` for a missing `asked` or `spaces`, an unknown `state`, or a key that is no
+  space id; `413 invalid` over 256 KiB; `507 device_full`.
+
+| Field | Meaning |
+|---|---|
+| `asked` | The question after sign-in was answered, either way |
+| `spaces` | By the id of the local space; a space that was never sent has no entry |
+| `state` | `sending`: sent, and what became of it is not known. `done`. `partial`: the folder was read and holds fewer pages than were sent |
+| `folder` | The folder of the last attempt, from the root of the personal space |
+| `pages`, `copied` | Pages sent; pages in the folder once known (absent with `sending`) |
+| `skipped` | Items the import left out (`skipped` and `skippedMore` of its report); absent when none is known |
+| `at` | When this state was noted, RFC 3339 in UTC |
+| `used` | Every folder that was ever sent to for this space: none is sent to again |
+
+### Copying to the account
+
+The page of the account place does it, with the routes above and the server's; the server
+has no route of its own for it, and the engine holds no sign-in. One space at a time, one
+copy at a time in a window:
+
+1. `GET /device/local/api/spaces/{id}/export/plan?folder=&format=md`. `404 not_found`: no
+   pages, the space is passed over. `bytes` over the server's `maxImport`, or `files` over
+   20,000: not sent, and named. `files` counts attachments too, so the number of pages is
+   the sum of `pages` of `GET /device/local/api/spaces/{id}/tree`.
+2. Choose the folder `From this device/{space}` (`来自此设备/{space}`, in the person's
+   language). `{space}` is the space's name with each character a folder name may not hold
+   (`<>:"/\|?*` and control characters) as `-`, without dots at the start or dots and
+   spaces at the end, a final `.md` as `-md`, and the space's id when nothing is left.
+   While the personal space's tree has it, or `used` does, both without regard to case,
+   add ` (2)`, ` (3)` and so on to it.
+3. `PUT` the record with `state: "sending"`, the folder also in `used`. Only then go on.
+4. `GET /device/local/api/spaces/{id}/export?folder=&format=md&top=0`, and send it with
+   `POST /api/spaces/{personal}/import?folder={folder}`. **An import is not made once by
+   `PetalBook-Request`** ("Answers that never came"), so it is never sent a second time.
+5. `200`: `PUT` `done` with `copied` and `skipped` of the report.
+
+| What happened | What is noted and done |
+|---|---|
+| The server refused (an answer with an error) | The folder is read. Not there: the entry is as it was before (none if there was none). There: `partial` |
+| No answer, or the app ended during step 4 | `sending` stays. The next time the folder is read: as many pages as `pages` or more is `done`; fewer is `partial`; not there is offered again, **into another folder** |
+| `partial` | Offered again, into another folder |
+| `done` | Offered again only as a new copy, into another folder, saying when it was copied last |
+
 ## Usage by platform and version
 
 How many people and devices used which platform and version of the client.
@@ -16119,7 +16302,7 @@ The settings of 3.3 (others join this table as they are made):
 | `registration.mode` | choice: `open`, `invite`, `closed` | site, tenant | `invite` | `allow` |
 | `registration.domains` | list of domains (`[]`: any) | site, tenant | `[]` | `allow` |
 | `registration.perHour` | limit, 1 to 10,000 | site, tenant | 50 | `restrict`, `max` 50 |
-| `legal.termsUrl`, `legal.privacyUrl` | an `https` address or `""` | site, tenant | `""` | `allow` |
+| `legal.termsUrl`, `legal.privacyUrl`, `legal.helpUrl` | an `https` address or `""` | site, tenant | `""` | `allow` |
 | `quota.spacesPerPerson` | limit, 0 (none) to 10,000 | site, tenant, person | 3 (`--max-spaces`) | `allow` |
 | `quota.bytesPerPerson` | limit in bytes, or `null` | site, tenant, person | `null` | `allow` |
 | `quota.pagesPerPerson` | limit, or `null` | site, tenant, person | `null` | `allow` |
@@ -16265,9 +16448,11 @@ or restored.
 ```json
 {"features": {"features.tokens": true, "features.mcp": false},
  "settings": [{"key": "daily.own", "effective": false, "space": {"canChange": false, "inEffect": false, "source": "tenant"}}],
- "contact": "help@example.com"}
+ "contact": "help@example.com",
+ "helpUrl": "https://help.example.com/"}
 ```
 
+`helpUrl` is `legal.helpUrl` in effect for that organization, `""` for none.
 `contact` is `legal.contact` in effect for the organization the request acts in,
 `""` for none (see "Reports and content rules").
 
@@ -19643,6 +19828,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
 | `features.offline` | boolean (default on): whether devices may take in changes of the organization's spaces; what they wrote before is still accepted | S, T (see "Offline copies: the routes of a device") |
 | `legal.contact` | text: an email address or an `https` page, or empty (default) | S, T (see "Reports and content rules") |
+| `legal.helpUrl` | text: an `https` page, or empty (default): the help center | S, T (see "Reports and content rules") |
 | `groups.adminsAppoint` | boolean, default off | S, T (see "Group administrators") |
 | `welcome.space` | text: a space id, or empty (default); `lower` allow or lock only | S, T (see "Welcome pages") |
 | `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organization follow-ups") |

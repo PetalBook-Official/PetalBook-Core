@@ -2094,9 +2094,10 @@ export interface SessionInfo {
   token?: { id: string; name: string; access: TokenAccess; spaces: string[] } | null
   // In a tab that views the app as a person: the view (`user` is then the person, with no permissions).
   viewAs?: ViewAsInfo
-  // Only an engine that serves several spaces from a data folder (`serve --data`) says it: the person manages
-  // their own spaces here (docs/api.md, "Several spaces (--data)").
-  local?: { multiSpace: boolean }
+  // Only an engine that serves several spaces from a data folder says it (a desktop's `serve --data`, a phone's local
+  // place): the person manages their own spaces here (docs/api.md, "Several spaces (--data)"). `folders`: a space can
+  // be an existing folder, and has a path worth showing. `sync`: a space can follow a repository. Absent is no.
+  local?: { multiSpace: boolean; folders?: boolean; sync?: boolean }
   // Present only when the page is served on an organization's own host (docs/api.md, "An organization's own address"):
   // the organization, and `app`, the host name[:port] of the app itself, where the personal home and the organizations
   // without a host of their own are.
@@ -2352,6 +2353,8 @@ export interface AuthProviders {
   emailCode?: boolean
   // `legal.contact` of the page's organization (the site's without one): an email address or an https page, '' for none.
   contact: string
+  // `legal.helpUrl` of the page's organization (the site's without one): the help center, an https page, '' for none.
+  helpUrl: string
 }
 
 // What the callbacks of a new sign-in provider are built on, as the server will build them: `site` is the public address
@@ -4259,6 +4262,8 @@ export interface MySettings {
   settings: MySetting[]
   // `legal.contact` in effect for the organization the request acts in: an email address or an https page, '' for none.
   contact: string
+  // `legal.helpUrl` in effect for the same organization: the help center, an https page, '' for none.
+  helpUrl: string
 }
 // How far the administrators ask for repositories of people's own (`storage.remotes.scope`): `off` keeps every space in
 // one place, `suggest` leaves the choice to each person, `new` and `all` ask for one.
@@ -5697,4 +5702,35 @@ export interface ModerationWordsChanged extends ModerationWords {
     skipped: { word: string; reason: 'short' | 'long' | 'characters' }[]
     skippedCount: number
   }
+}
+
+// The body that names a file sent in parts to a phone's engine, in place of its bytes (docs/api.md, "A picture or a
+// file" and "A phone without an account").
+export interface UploadRef {
+  upload: string
+  size: number
+}
+
+// What was copied from the local place of a phone to one account (docs/api.md, "A phone without an account"):
+// `GET` and `PUT /api/handover/{account}` of the local engine.
+export interface Handover {
+  // The person was asked whether to copy.
+  asked: boolean
+  // By the id of the local space; one that was never sent has no entry.
+  spaces: Record<string, HandoverSpace>
+}
+export interface HandoverSpace {
+  // `sending`: sent, and what became of it is not known. `partial`: the folder was read and holds fewer pages.
+  state: 'sending' | 'done' | 'partial'
+  // The folder of the last attempt, from the root of the personal space.
+  folder: string
+  // How many pages were sent, and, once known, how many are in the folder.
+  pages: number
+  copied?: number
+  // How many items the server left out.
+  skipped?: number
+  // When this state was noted (RFC 3339, UTC).
+  at: string
+  // Every folder that was ever sent to: none is sent to again.
+  used: string[]
 }

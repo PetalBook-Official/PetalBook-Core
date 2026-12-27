@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { useSession } from '@/api/hooks'
+import { AuthContact } from '@/components/auth/AuthContact'
 import { AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { useAuthTenant } from '@/pages/auth/authTenant'
@@ -7,7 +8,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 import { tmo } from '@/i18n/moderation'
 
 // /rules (docs/api.md, "Reports and content rules"): the content rules, the same on every server, signed in or not.
-// The contact address under them is the frame's (AuthLayout). Not offered in single-user mode.
+// The contact address stands under them. Not offered in single-user mode.
 export default function RulesPage() {
   const session = useSession()
   const tenant = useAuthTenant()
@@ -16,7 +17,7 @@ export default function RulesPage() {
   const r = tmo.rules
   const signedIn = !!session.data?.user
   return (
-    <AuthLayout title={r.title}>
+    <AuthLayout title={r.title} foot={<AuthContact />}>
       <div className="grid gap-2 text-sm select-text" data-slot="content-rules">
         <p>{r.intro}</p>
         <ul className="list-disc space-y-1 pl-5">

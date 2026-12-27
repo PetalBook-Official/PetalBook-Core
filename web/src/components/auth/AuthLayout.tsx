@@ -1,18 +1,18 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import { useAuthContact, useSession } from '@/api/hooks'
+import { useAuthHelp, useSession } from '@/api/hooks'
 import { Logo } from '@/components/brand/Logo'
+import { HelpLink } from '@/components/layout/HelpLink'
 import { LanguageToggle } from '@/components/layout/LanguageMenu'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
-import { Reveal, Steps, Swap } from '@/components/ui/motion'
+import { Rows, Steps, Swap } from '@/components/ui/motion'
 import { dropCover, raiseCover } from '@/components/ui/cover'
-import { ContactLink } from '@/components/moderation/ContactLink'
+import { contactHref } from '@/components/moderation/ContactLink'
 import { useAuthTenant } from '@/pages/auth/authTenant'
 import { keyboardUp } from '@/hooks/use-keyboard-open'
 import { useAuthPlace, useStillPage } from '@/lib/stillPage'
 import { cn } from '@/lib/utils'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
-import { tmo } from '@/i18n/moderation'
 
 // The frame of the pages that come before the app: sign in, first-run setup, invite, mail links, terms, consent. A
 // quiet page with the product's mark and one card in the middle; on a phone the card is the page, full width, and what
@@ -27,6 +27,7 @@ export function AuthLayout({
   waiting,
   step,
   depth,
+  foot,
   children,
 }: {
   // The page's name, in the tab title; also the heading unless `heading` says it in more words.
@@ -42,13 +43,16 @@ export function AuthLayout({
   // Which of the page's stages this is, and how deep: the card moves from one to the next (ui/motion, Steps).
   step?: string
   depth?: number
+  // What stands under everything else in the card.
+  foot?: ReactNode
   children: ReactNode
 }) {
   // On an organization's own host the pages are that organization's: its name stands beside the app's.
   const org = useSession().data?.host?.name
-  // The contact address of the organization the page is for (`?tenant=`, or the host's), else the site's.
-  // Not asked for before the page is known: whose it is may not be known either.
-  const contact = useAuthContact(useAuthTenant(), !waiting)
+  // The help center of the organization the page is for (`?tenant=`, or the host's), else the site's; while there is
+  // none, its contact address. Not asked for before the page is known: whose it is may not be known either.
+  const { contact, helpUrl } = useAuthHelp(useAuthTenant(), !waiting)
+  const help = helpUrl || contactHref(contact)
   useDocumentTitle(waiting ? null : `${title} · ${org ? `${org} · ` : ''}${t.appName}`)
   // Leaving for the app, a copy of the page stays over it until it is there; the next page of this kind has no need of it.
   const shell = useRef<HTMLDivElement>(null)
@@ -114,19 +118,17 @@ export function AuthLayout({
             </div>
           </div>
           {children}
-          <Reveal open={!!contact}>
-            <p className="text-center text-xs text-balance text-muted-foreground" data-slot="auth-contact">
-              {tmo.contact.line} <ContactLink contact={contact} />
-            </p>
-          </Reveal>
+          {foot}
         </Steps>
       </main>
       {/* (Its padding is the inner row's: as its own it would count as room and set the middle off.) */}
       <footer className="flex min-h-18 grow basis-0 items-end justify-center">
-        <div className="flex items-center gap-1 px-4 pt-2 pb-6">
-          <LanguageToggle className="size-10" />
-          <ThemeToggle className="size-10" />
-        </div>
+        {/* (Rows: the "?" fades in when its address is known, and the others move over for it.) */}
+        <Rows as="div" className="flex items-center gap-1 px-4 pt-2 pb-6">
+          <LanguageToggle key="language" className="size-10" />
+          <ThemeToggle key="theme" className="size-10" />
+          {help && <HelpLink key="help" href={help} className="size-10" />}
+        </Rows>
       </footer>
     </div>
   )
