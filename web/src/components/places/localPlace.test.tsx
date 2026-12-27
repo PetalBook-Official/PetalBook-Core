@@ -3,12 +3,12 @@
 
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { fixtureFetch } from '@/api/fixtures/fetch'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { click, settle } from '@/testing/harness'
+import { click, installDomShims, settle } from '@/testing/harness'
 import { setWidth } from '@/testing/phoneApp'
 import { onboardingKey } from '@/lib/onboarding'
 import type { Place } from '@/lib/shell'
@@ -35,10 +35,11 @@ async function boot(options: {
   places: Place[]
   // Whether spaces can be folders and follow repositories, as the desktop's engine says.
   more?: boolean
+  width?: number
 }) {
   vi.resetModules()
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => null)
-  setWidth(375, true)
+  setWidth(options.width ?? 375, true)
   const fake: FakeShell = installFakeShell({
     platform: 'ios',
     place: options.place,
@@ -178,5 +179,125 @@ describe('removing a space where there are no folders', () => {
     await waitFor(() =>
       expect(asked.some((a) => /^DELETE \/device\/api\/spaces\/[^/?]+\?files=delete$/.test(a))).toBe(true),
     )
+  })
+})
+
+// Every entry of the menus of the local place, by name: what a server or an account is needed for (sharing, publishing,
+// members, …) has no place in them, and a new entry comes in here only by hand, once it works on the device alone.
+describe('the menus of the local place', () => {
+  beforeAll(installDomShims)
+  const space = createFixtureServer({ mode: 'single', local: true }).data.spaces[0]!
+  const page = space.pages.find((p) => p.folder === '随笔')!
+  const at = `/s/${space.info.id}`
+  const named = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>('button')].filter((b) =>
+      (b.getAttribute('aria-label') ?? b.textContent!.trim()).startsWith(name),
+    )
+  const entries = () =>
+    [...document.querySelectorAll('[role^="menuitem"], [role="option"]')]
+      .map((i) => i.textContent!.trim())
+      .filter(Boolean)
+  const menuOf = async (path: string, name: string, which = 0, width = 375) => {
+    await boot({ path, place: 'local', places: [], width })
+    await waitFor(() => expect(named(name).at(which)).toBeTruthy())
+    await click(named(name).at(which)!)
+    await waitFor(() => expect(entries().length).toBeGreaterThan(0))
+    return entries()
+  }
+  const PAGE = ['打开', '收藏', '置顶', '图标和颜色…', '选择', '移动到…', '删除…']
+  const SPACE = ['重命名当前空间…', '删除空间…', '空间设置']
+
+  it.each([
+    [375, ['前往所在文件夹', '搜索…', '新建页面', '快速记录']],
+    [1180, []],
+  ])('has these for a page that is open, at %i', async (width, first) => {
+    const got = await menuOf(`${at}/p/${page.id}`, '更多操作', 0, width)
+    expect(got).toEqual([
+      ...first,
+      '历史版本',
+      '置顶',
+      '图标和颜色…',
+      '添加封面…',
+      '页面宽度…标准',
+      '导出…',
+      '移动到…',
+      '删除页面…',
+    ])
+  })
+  it('has these for a page in a list', async () => {
+    expect(await menuOf(`${at}/recent`, '更多操作: ')).toEqual(PAGE)
+  })
+  it('has these for a folder', async () => {
+    expect(await menuOf(`${at}/f/${page.folder}`, '更多操作: 2026')).toEqual([
+      '打开',
+      '收藏',
+      '重命名…',
+      '图标和颜色…',
+      '设置类型…',
+      '设置默认模板…',
+      '导出文件夹…',
+      '选择',
+      '移动到…',
+      '删除…',
+    ])
+  })
+  it('has these for the folder that is shown', async () => {
+    expect(await menuOf(`${at}/f/${page.folder}`, '更多操作')).toEqual(['新建', '标签', '来源', '正文摘要'])
+  })
+  it('has these for the space', async () => {
+    expect(await menuOf('/me', '当前空间')).toEqual(SPACE)
+  })
+  it('has these for the space, in its switcher', async () => {
+    expect(await menuOf(at, '切换空间')).toEqual([`${space.info.name}个人`, '新建空间…', ...SPACE])
+  })
+  it('has these for pages that are selected', async () => {
+    await menuOf(`${at}/recent`, '更多操作: ')
+    await click([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === '选择')!)
+    await waitFor(() => expect(document.querySelector('[role="toolbar"], [data-slot="selection-bar"]')).toBeTruthy())
+    const bar = document.querySelector('[role="toolbar"], [data-slot="selection-bar"]')!
+    expect(
+      [...bar.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent!.trim()),
+    ).toEqual(['设置字段', '标签', '更多操作', '移动到', '删除', '取消选择'])
+    await click(bar.querySelector<HTMLElement>('[aria-label="更多操作"]')!)
+    await waitFor(() => expect(entries().length).toBeGreaterThan(0))
+    expect(entries()).toEqual(['设置字段…', '标签…'])
+  })
+  it('has these for New', async () => {
+    await boot({ path: at, place: 'local', places: [] })
+    // (Once it is known that the space can be written in.)
+    await waitFor(() => expect(named('存入收件箱').length).toBe(1))
+    await click(document.querySelector<HTMLElement>('[data-nav="new"]')!)
+    await waitFor(() => expect(entries().length).toBeGreaterThan(0))
+    expect(entries()).toEqual(['页面新建于「我的笔记」', '快速记录存入「收件箱」'])
+  })
+  it('has these in Me and in the settings', async () => {
+    const rows = (of: Element) =>
+      [...of.querySelectorAll('button, a')].map((b) => b.textContent!.trim()).filter(Boolean)
+    await boot({ path: '/me', place: 'local', places: [pages(true), account(false)] })
+    await waitFor(() => expect(button('登录')).toBeTruthy())
+    expect(rows(document.querySelector('[data-slot="me-page"]')!)).toEqual([
+      '登录',
+      space.info.name,
+      '新建空间',
+      '设置',
+      '导入 Markdown',
+      '新手引导',
+      '浅色',
+      '深色',
+      '跟随系统',
+    ])
+  })
+  it('has these sections of the settings', async () => {
+    await boot({ path: `/settings/general?space=${space.info.id}`, place: 'local', places: [] })
+    await waitFor(() => expect(document.querySelector('[data-section="general"]')).toBeTruthy())
+    expect([...document.querySelectorAll<HTMLElement>('[data-section]')].map((s) => s.dataset.section)).toEqual([
+      'preferences',
+      'general',
+      'types',
+      'templates',
+      'home',
+      'import',
+      'about',
+    ])
   })
 })
