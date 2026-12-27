@@ -104,6 +104,10 @@ const stateFilled = "filled"
 // unusable says whether an error is about what is in the database, and will be
 // the same the next time.
 func unusable(err error) bool {
+	var ve *versionsError
+	if errors.As(err, &ve) {
+		return false
+	}
 	if errors.Is(err, errLayout) || errors.Is(err, errDamaged) {
 		return true
 	}
@@ -137,12 +141,16 @@ func (s *Store) fillFromFolder(ctx context.Context, db *sql.DB, open []gitstore.
 	if err := s.step("filling"); err != nil {
 		return err
 	}
+	if s.own != nil {
+		s.own.behind.Store(true)
+		s.own.fresh = true
+	}
 	return inTx(ctx, db, func(tx *sql.Tx) error {
 		n := 0
 		seen := map[key]bool{}
 		put := func(k key, sd side, data []byte) error {
 			n++
-			if data != nil {
+			if data != nil && s.own == nil { // an owner's are with the versions
 				if err := putText(ctx, tx, sd.Blob, data); err != nil {
 					return err
 				}
@@ -158,6 +166,12 @@ func (s *Store) fillFromFolder(ctx context.Context, db *sql.DB, open []gitstore.
 			had[r.From.Path] = true
 			from := r.From
 			from.Commit, from.Change = "", ""
+			if s.own != nil {
+				if err := put(k, from, nil); err != nil {
+					return err
+				}
+				continue
+			}
 			full, err := s.readRecord(k)
 			if err != nil {
 				return err
@@ -209,6 +223,12 @@ func (s *Store) fillFromFolder(ctx context.Context, db *sql.DB, open []gitstore.
 			if was == nil && f.From != "" {
 				was = s.textAt(f.Path, f.Old)
 			}
+			if was == nil && s.own != nil {
+				var err error
+				if was, _, err = s.content(ctx, tx, f.Old); err != nil {
+					return err
+				}
+			}
 			like := was // for its id
 			if like == nil && f.Data != nil && f.ID != "" {
 				var err error
@@ -237,13 +257,23 @@ func (s *Store) fillFromFolder(ctx context.Context, db *sql.DB, open []gitstore.
 			}
 			p := filepath.ToSlash(rel)
 			if e.IsDir() {
-				if p == "assets" {
+				if p == "assets" && s.own == nil {
 					return filepath.SkipDir
 				}
 				return nil
 			}
 			if _, ok := s.at[p]; ok || changing[p] || !e.Type().IsRegular() || strings.Contains(e.Name(), tempMark) {
 				return nil
+			}
+			if !keepsText(p) {
+				k, sd, err := s.fileIn(p)
+				if gone(err) || seen[k] {
+					return nil
+				} else if err != nil {
+					return err
+				}
+				seen[k] = true
+				return put(k, sd, nil)
 			}
 			data, err := osfile.ReadFile(file)
 			if gone(err) {
