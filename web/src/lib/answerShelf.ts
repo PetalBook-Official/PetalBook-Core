@@ -23,8 +23,9 @@ export interface Shelf {
   // Everything but what begins so.
   keepOnly(prefix: string): Promise<void>
   clear(): Promise<void>
-  // Keeps `most` bytes, what was used last first, and nothing that was not used since `since`.
-  trim(most: number, since: number): Promise<void>
+  // Keeps `most` bytes, what was used last first, and nothing that was not used since `since`. What `stays` says yes to
+  // is kept all the same. It is asked for as the rows are looked at; null: it is not known, and nothing goes.
+  trim(most: number, since: number, stays: () => ((key: string) => boolean) | null): Promise<void>
 }
 
 const TABLE = 'answers'
@@ -98,8 +99,10 @@ export function openShelf(name = 'pb.answers'): Shelf {
         t.delete(IDBKeyRange.lowerBound(prefix + END, true))
       })),
     clear: async () => void (await run('readwrite', (t) => void t.clear())),
-    trim: async (most, since) =>
+    trim: async (most, since, stays) =>
       void (await run('readwrite', (t) => {
+        const kept = stays()
+        if (!kept) return
         let bytes = 0
         const walk = t.index('use').openKeyCursor(null, 'prev')
         walk.onsuccess = () => {
@@ -107,7 +110,7 @@ export function openShelf(name = 'pb.answers'): Shelf {
           if (!at) return
           const [used, size] = at.key as [number, number]
           bytes += size
-          if (bytes > most || used < since) t.delete(at.primaryKey)
+          if ((bytes > most || used < since) && !kept(at.primaryKey as string)) t.delete(at.primaryKey)
           at.continue()
         }
       })),

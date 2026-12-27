@@ -2255,7 +2255,8 @@ small database with what the server has; what is unsent is kept apart from both.
 
 Connected, the server answers; not connected, the copies do (§9.3). Beside them an
 app keeps **the last answers it showed** for pages and lists, in the account's
-storage: at most 50 MB and 30 days, least used first out.
+storage: at most 50 MB and 30 days, least used first out. A page with a text that was
+not sent stays, whatever the limits.
 
 - A page or list seen before **is shown at once** while the server is asked.
 - **Telling it apart.** For the first second there is no mark, to avoid flicker.

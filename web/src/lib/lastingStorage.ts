@@ -169,6 +169,9 @@ let restoring: Promise<void> = Promise.resolve()
 /** Once the table was read, which can be after the first screen, or cannot be. */
 export const whenRestored = (): Promise<void> => restoring
 
+/** Whether the storage has all that was written here, as far as is known: false until what it lost is put back. */
+export const isRestored = (): boolean => restored || lastingStorage() !== lasting
+
 /**
  * Before the first screen of an app: what its storage lost with the last end is put back. `late` is given what the table
  * had of a key that was written meanwhile, with what was there before that, and says whether that is safe now.

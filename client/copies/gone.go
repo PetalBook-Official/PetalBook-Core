@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"petalbook.app/core/engine/space"
 )
 
 // A copy of a space that the server does not know, or does not give to this
@@ -165,18 +167,63 @@ func (s *Service) onlyHere(ctx context.Context, r row) string {
 	return s.nowhereElse(ctx, r)
 }
 
-// heldSpaces are the spaces of an account whose copies are held.
-func (s *Service) heldSpaces(account string) map[string]bool {
+// stayingSpaces are those of these spaces of an account whose attachments stay in the
+// cache: the copy is held, and the server may have them no more, or something in it is
+// not sent, which may show any of them. It goes by rows and the names of files, and
+// opens no space. What cannot be found out stays.
+func (s *Service) stayingSpaces(ctx context.Context, account string, of map[string]bool) map[string]bool {
+	drafts, err := s.spacesWithDrafts(ctx)
+	if err != nil {
+		s.log.Warn("the drafts cannot be read; no attachment is let go", "error", err)
+		return of
+	}
+	out := map[string]bool{}
+	var look []row
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	var out map[string]bool
-	for _, c := range s.copies {
-		if c.Account == account && c.Gone.held() {
-			if out == nil {
-				out = map[string]bool{}
-			}
+	for id, c := range s.copies {
+		if c.Account != account || !of[c.Space] {
+			continue
+		}
+		if c.Gone.held() || c.Unsent > 0 || c.sending || drafts[id] {
 			out[c.Space] = true
+		} else {
+			look = append(look, c.row)
+		}
+	}
+	s.mu.Unlock()
+	for _, r := range look {
+		// The count is made a moment after the writing, and not when that fails.
+		if s.leftUnsent(r) {
+			out[r.Space] = true
 		}
 	}
 	return out
+}
+
+// leftUnsent says, by files alone, whether there may be a change in a copy that is not
+// sent. The space may be open.
+func (s *Service) leftUnsent(r row) bool {
+	if s.opt.Stores != nil {
+		unsent, onItsWay := s.unsentAtStart(r.ID)
+		return unsent || onItsWay
+	}
+	return r.Looked == "" || headFile(s.root(r.ID)) != r.Looked || space.StateClean(s.opt.Layout.StateDir(r.ID)) != ""
+}
+
+// spacesWithDrafts are the copies, and the other spaces, that somebody has a draft in.
+func (s *Service) spacesWithDrafts(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.opt.DB.Q().Query(ctx, `SELECT DISTINCT space_id FROM drafts`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
