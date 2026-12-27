@@ -8,6 +8,7 @@
 import type { DocJSON } from '@/markdown'
 import { captureSpace, noteBody, takeCapture } from '@/lib/capture'
 import { dismissRescued, rescuedTexts } from '@/lib/rescuedText'
+import { TEMPLATE_KEYS } from '@/lib/templateDrafts'
 import { dropOldSource, loadRawSource, OLD_PREFIX, RAW_PREFIX, readOldSource } from '@/source/rawSources'
 import { browserStorage, clearHeld, DRAFT_KEYS, readDraft, sharedPageOf, type StoredDraft } from './draftStore'
 import { letGo } from './letGo'
@@ -37,7 +38,6 @@ export interface UnsentText {
   goes: 'send' | 'stays'
 }
 
-const TEMPLATE_KEYS = 'pb.template-draft.'
 const NAME_MOST = 80
 
 const decode = (part: string | undefined): string => {

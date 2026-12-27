@@ -6,6 +6,7 @@ import { connection } from '@/api/exchange'
 import type { CreatePageInput } from '@/api/types'
 import { writeIds, type WriteId } from '@/api/writeIds'
 import { clock } from '@/lib/clock'
+import { lastingStorage } from '@/lib/lastingStorage'
 import { hold } from '@/editor/pageLock'
 
 const PREFIX = 'pb.capture.'
@@ -22,6 +23,9 @@ export function captureSpace(user: string | null, key: string): string | null {
   const space = key.startsWith(mine) ? key.slice(mine.length) : ''
   return space === '' || space.includes('.') ? null : space
 }
+// Whose note is kept under this key; null when it is of something else.
+export const noteOwner = (key: string): string | null =>
+  key.startsWith(PREFIX) ? key.slice(PREFIX.length, key.lastIndexOf('.')) || null : null
 
 export function loadCapture(key: string): string {
   try {
@@ -35,9 +39,9 @@ export function loadCapture(key: string): string {
 export function saveCapture(key: string, text: string): void {
   try {
     if (text === '') {
-      localStorage.removeItem(key)
-      localStorage.removeItem(sentKey(key))
-    } else localStorage.setItem(key, text)
+      lastingStorage()?.removeItem(key)
+      lastingStorage()?.removeItem(sentKey(key))
+    } else lastingStorage()?.setItem(key, text)
   } catch {
     // Storage blocked: the text lives in the open box only.
   }
@@ -121,8 +125,8 @@ function sentOf(key: string, body: string | undefined): Sent | null {
 }
 function noteSending(key: string, sent: Sent | null) {
   try {
-    if (sent) localStorage.setItem(sentKey(key), JSON.stringify(sent))
-    else localStorage.removeItem(sentKey(key))
+    if (sent) lastingStorage()?.setItem(sentKey(key), JSON.stringify(sent))
+    else lastingStorage()?.removeItem(sentKey(key))
   } catch {
     // Storage full: the id is known in this window alone (api/writeIds).
   }

@@ -9,6 +9,7 @@ export function memoryChanges(): ChangeTable & { rows: Map<string, Change> } {
     rows,
     all: async () => [...rows.values()],
     put: async (c) => void rows.set(c.key, { ...c }),
+    keepOnly: async (id) => rows.forEach((c) => c.of !== id && rows.delete(c.key)),
     dropUpTo: async (n) => rows.forEach((c) => c.n <= n && rows.delete(c.key)),
   }
 }

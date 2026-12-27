@@ -72,11 +72,12 @@ describe('the words of the tour', () => {
   const walk = async () => {
     await openApp()
     await settle(() => tour() !== null, 'the tour')
-    const said: string[] = []
+    const words = () => tour()!.querySelector('[data-slot="dialog-description"]')!.textContent!
+    const said = [words()]
     for (const step of ['page', 'editor', 'favorites', 'search', 'admin', 'done'] as const) {
       await click(buttonNamed(to.tour.next))
       await settle(() => title() === to.tour.steps[step].title, step)
-      said.push(tour()!.querySelector('[data-slot="dialog-description"]')!.textContent!)
+      said.push(words())
     }
     return said.join('\n')
   }
@@ -91,7 +92,7 @@ describe('the words of the tour', () => {
   it('on a touch screen with a sidebar name no pointer and no key', async () => {
     setWidth(1024, true)
     const said = await walk()
-    expect(said).not.toMatch(/悬停|鼠标|Ctrl|⌘|手机|屏幕底部/)
+    expect(said).not.toMatch(/悬停|鼠标|Ctrl|⌘|手机|屏幕底部|点击/)
     for (const word of ['侧边栏', '长按']) expect(said).toContain(word)
   })
 

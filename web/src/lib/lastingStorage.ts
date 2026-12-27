@@ -9,26 +9,37 @@
 //     finds nothing to put back.
 //   - A removal is a change like any other: what was let go does not come back.
 //   - What the storage has for a day is not needed in the table.
+//   - The table belongs to the storage that has its id. The shell empties the storage at a sign-out, before any script of
+//     the page, and cannot be relied on to empty the database too: a table of another id, or of none, is never read and is
+//     emptied. (So the changes of an app's first seconds, before the id is on the disk, are lost with a kill.)
 
 import type { KeyValueStorage } from '@/editor/draftStore'
 import { inShell } from './shell'
+import { viewAsId } from './viewAs'
 
 export interface Change {
   key: string
   // null: removed.
   value: string | null
   n: number
+  // The id of the storage it was made in.
+  of: string
 }
 export interface ChangeTable {
   all(): Promise<Change[]>
   put(change: Change): Promise<void>
-  // Those numbered `n` or lower.
+  // Those numbered `n` or lower go.
   dropUpTo(n: number): Promise<void>
+  // Those of another storage go.
+  keepOnly(of: string): Promise<void>
 }
 
-const COUNT = 'pb.changes'
+const STATE = 'pb.changes'
 // Word to the other windows, of no use to a start.
 const PASSING = 'pb.saved.'
+// Who is signed in. The shell can take this away alone, and leave the rest with its id: where the storage does not say it,
+// nobody is.
+const SIGNED_IN = 'pb.signedIn'
 const DAY = 86_400_000
 // A start does not wait longer for the table, in ms. What comes later is put back all the same.
 export const patience = { open: 500 }
@@ -45,8 +56,9 @@ const theTable = () => (table === undefined ? (table = 'indexedDB' in globalThis
 
 let restored = false
 let last = 0
-// Written in this window before the table was read: it is later than all that is in it.
-const changed = new Set<string>()
+// Written in this window before the table was read, so later than all that is in it: what was there before, and the number
+// of the first of these changes.
+const changed = new Map<string, { before: string | null; n: number }>()
 
 const bare = (): Storage | null => {
   try {
@@ -55,21 +67,51 @@ const bare = (): Storage | null => {
     return null
   }
 }
-const counted = (storage: Storage): number => Number(storage.getItem(COUNT)) || 0
 
-function note(storage: Storage, key: string, value: string | null): void {
+// What the storage says of itself: its id, the number up to which it has every change, and the later ones it has as well,
+// by key, which were made in a window that had not read the table.
+interface State {
+  id: string
+  n: number
+  later?: Record<string, number>
+}
+function stateOf(storage: Storage): State | null {
+  try {
+    const s = JSON.parse(storage.getItem(STATE) ?? 'null') as State | null
+    return s && typeof s.id === 'string' && typeof s.n === 'number' ? s : null
+  } catch {
+    return null
+  }
+}
+function keepState(storage: Storage, s: State): boolean {
+  try {
+    storage.setItem(STATE, JSON.stringify(s))
+    return true
+  } catch {
+    return false
+  }
+}
+// The storage is new, or was emptied: what the table has is of no use to it.
+function begin(storage: Storage, to: ChangeTable): State | null {
+  const s = { id: Array.from(crypto.getRandomValues(new Uint32Array(4)), (x) => x.toString(36)).join(''), n: 0 }
+  if (!keepState(storage, s)) return null
+  restored = true
+  changed.clear()
+  void to.keepOnly(s.id).catch(() => undefined)
+  return s
+}
+
+function note(storage: Storage, key: string, value: string | null, before: string | null): void {
   const to = theTable()
   if (!to || key.startsWith(PASSING)) return
-  last = Math.max(Date.now(), last + 1, counted(storage) + 1)
+  const s = stateOf(storage) ?? begin(storage, to)
+  if (!s) return
+  last = Math.max(Date.now(), last + 1, s.n + 1, ...Object.values(s.later ?? {}).map((n) => n + 1))
   // (Before the table was read the storage may lack changes with a lower number.)
-  if (restored) {
-    try {
-      storage.setItem(COUNT, String(last))
-    } catch {
-      // It is full: the change is put back once more, which changes nothing.
-    }
-  } else changed.add(key)
-  void to.put({ key, value, n: last }).catch(() => undefined)
+  if (!restored && !changed.has(key)) changed.set(key, { before, n: last })
+  // Where it is full, the change is put back once more, which changes nothing.
+  keepState(storage, restored ? { id: s.id, n: last } : { ...s, later: { ...s.later, [key]: last } })
+  void to.put({ key, value, n: last, of: s.id }).catch(() => undefined)
 }
 
 const lasting: KeyValueStorage = {
@@ -79,34 +121,52 @@ const lasting: KeyValueStorage = {
   key: (i) => window.localStorage.key(i),
   getItem: (key) => window.localStorage.getItem(key),
   setItem(key, value) {
+    const before = restored ? null : window.localStorage.getItem(key)
     window.localStorage.setItem(key, value)
-    note(window.localStorage, key, value)
+    note(window.localStorage, key, value, before)
   },
   removeItem(key) {
+    const before = window.localStorage.getItem(key)
     // (One the storage has lost may be in the table still.)
-    if (restored && window.localStorage.getItem(key) === null) return
+    if (restored && before === null) return
     window.localStorage.removeItem(key)
-    note(window.localStorage, key, null)
+    note(window.localStorage, key, null, before)
   },
 }
 
 /** The storage of the web view, for what must not be lost; null where there is none. */
 export function lastingStorage(): KeyValueStorage | null {
   const storage = bare()
-  return storage && inShell() && theTable() ? lasting : storage
+  // (A tab that views the app as a person writes nothing here: lib/viewAs.)
+  return storage && inShell() && viewAsId() === null && theTable() ? lasting : storage
 }
 
-/** Before the first screen of an app: what its storage lost with the last end is put back. */
-export async function restoreStorage(): Promise<void> {
+/**
+ * Before the first screen of an app: what its storage lost with the last end is put back. `late` is given what the table
+ * had of a key that was written meanwhile, and says whether that is safe now.
+ */
+export async function restoreStorage(late: (key: string, value: string) => boolean = () => true): Promise<void> {
   const storage = bare()
-  const from = inShell() && storage ? theTable() : null
+  const from = inShell() && viewAsId() === null && storage ? theTable() : null
   if (!storage || !from) return
-  const has = counted(storage)
+  if (!stateOf(storage)) return void begin(storage, from)
   const work = from.all().then((all) => {
+    // As it is now: other windows have written since, or the storage was emptied.
+    const s = stateOf(storage)
+    if (!s || restored) return
     let whole = true
-    for (const { key, value, n } of all.filter((c) => c.n > has).sort((a, b) => a.n - b.n)) {
+    const lost = all.filter((c) => c.of === s.id && c.n > s.n)
+    for (const { key, value, n } of lost.sort((a, b) => a.n - b.n)) {
       last = Math.max(last, n)
-      if (changed.has(key)) continue
+      const now = storage.getItem(key)
+      if (value === now || (key === SIGNED_IN && now === null)) continue
+      const mine = changed.get(key)
+      if (mine) {
+        // Typed on without it: it was not on the screen.
+        if (value !== null && n < mine.n && value !== mine.before && !late(key, value)) whole = false
+        continue
+      }
+      if ((s.later?.[key] ?? 0) >= n) continue
       try {
         if (value === null) storage.removeItem(key)
         else storage.setItem(key, value)
@@ -118,12 +178,15 @@ export async function restoreStorage(): Promise<void> {
     if (!whole) return
     restored = true
     changed.clear()
-    if (last > has) storage.setItem(COUNT, String(last))
-    void from.dropUpTo(Math.min(has, Date.now() - DAY)).catch(() => undefined)
+    // (`late` has written, and been noted.)
+    const then = stateOf(storage) ?? s
+    keepState(storage, { id: s.id, n: Math.max(last, then.n, ...Object.values(then.later ?? {})) })
+    void from.dropUpTo(Math.min(s.n, Date.now() - DAY)).catch(() => undefined)
+    if (all.some((c) => c.of !== s.id)) void from.keepOnly(s.id).catch(() => undefined)
   })
-  let late: ReturnType<typeof setTimeout> | undefined
-  await Promise.race([work.catch(() => undefined), new Promise<void>((r) => (late = setTimeout(r, patience.open)))])
-  clearTimeout(late)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([work.catch(() => undefined), new Promise<void>((r) => (timer = setTimeout(r, patience.open)))])
+  clearTimeout(timer)
 }
 
 const TABLE = 'changes'
@@ -167,6 +230,16 @@ function openTable(name = 'pb.changes'): ChangeTable {
   return {
     all: async () => (await run<Change[]>('readonly', (t) => t.getAll())) ?? [],
     put: async (change) => void (await run('readwrite', (t) => void t.put(change))),
+    keepOnly: async (of) =>
+      void (await run('readwrite', (t) => {
+        const walk = t.openCursor()
+        walk.onsuccess = () => {
+          const at = walk.result
+          if (!at) return
+          if ((at.value as Change).of !== of) at.delete()
+          at.continue()
+        }
+      })),
     dropUpTo: async (n) =>
       void (await run('readwrite', (t) => {
         const walk = t.index('n').openKeyCursor(IDBKeyRange.upperBound(n))

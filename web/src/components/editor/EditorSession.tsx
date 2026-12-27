@@ -72,6 +72,7 @@ import {
   type Merge,
 } from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
+import { actingPersonId } from '@/lib/currentPerson'
 import { noteFiled } from '@/lib/ownTexts'
 import { holdPage, isHere, isKept, onSides, sideOf } from '@/lib/deviceSides'
 import { loadMode, saveMode, type EditMode } from '@/source/editMode'
@@ -424,7 +425,8 @@ export function EditorSession({
           keepSeen(qc, space, page.id, null)
           noteWrote(wroteKey(userId, space), page.id)
           relabel(page.meta, page.body, false)
-          if (sideOf(space, page.id) === 'server' && isKept(space)) noteFiled(userId, space, page)
+          if (userId === actingPersonId() && sideOf(space, page.id) === 'server' && isKept(space))
+            noteFiled(userId, space, page)
           void invalidateListings(qc, space)
         },
         onConflict: (info) => {

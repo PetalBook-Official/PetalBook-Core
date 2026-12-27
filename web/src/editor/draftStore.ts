@@ -66,6 +66,9 @@ export interface DraftContent {
   // Which edits this text contains (editMark.ts), its own editor first: what tells whether the server's text came
   // after it.
   mark?: string
+  // Revisions of the page's file that this one's came after, as far as this device saw them: a copy of the space that has
+  // one of them is behind (lib/ownTexts).
+  before?: string[]
   // It was typed on the page as the device has it, in a space kept there (lib/deviceSides), and goes there.
   device?: true
 }
@@ -211,6 +214,7 @@ function isDraft(id: string, v: object | null): v is StoredDraft {
     (d.mark === undefined || typeof d.mark === 'string') &&
     (d.held === undefined || typeof d.held === 'string') &&
     (d.lost === undefined || typeof d.lost === 'string') &&
+    (d.before === undefined || (Array.isArray(d.before) && d.before.every((x) => typeof x === 'string'))) &&
     (d.sent === undefined ||
       (Array.isArray(d.sent) &&
         d.sent.every(
@@ -292,6 +296,24 @@ function putAside(
     return false
   }
 }
+/** Puts an unsent text that is in no page's place beside the page's own, unless that has all of it. */
+export function keepBeside(id: string, d: StoredDraft, storage: KeyValueStorage | null = browserStorage()): boolean {
+  const own = loadDraft(id, storage)
+  if (own && (own.token === d.token || (d.mark && contains(parseMark(own.mark), parseMark(d.mark))))) return true
+  return saveDraft(isAside(id) ? id : asideRef(id, d.token), d, storage)
+}
+
+// The revisions a page's file had before, by its reference: kept with its texts, and in this window between them.
+const earlier = new Map<string, string[]>()
+export function earlierRevs(id: string, there: StoredDraft | null, rev: string): string[] {
+  const revs = [
+    ...new Set([...(earlier.get(id) ?? []), ...(there?.before ?? []), ...(there ? [there.baseRev] : []), rev]),
+  ]
+  const last = revs.slice(-20)
+  earlier.set(id, last)
+  return last
+}
+
 // Lets the draft with `token` go, wherever it is by now.
 export function clearHeld(id: string, token: string, storage: KeyValueStorage | null = browserStorage()): void {
   clearDraftIf(id, token, storage)
@@ -560,7 +582,8 @@ export function draftStoreFor(
       // The person deleted this very text as they signed out, in this window or another: there is nothing to keep.
       if (markLetGo(id, content.mark, storage)) return true
       if (!unchanged() && !putAside(id, content, was, held, storage)) return false
-      if (!saveDraft(id, onDevice() ? { ...content, device: true } : content, storage)) return false
+      const before = earlierRevs(id, unchanged() ? null : loadDraft(id, storage), content.baseRev)
+      if (!saveDraft(id, { ...content, before, ...(onDevice() ? { device: true } : {}) }, storage)) return false
       last = written.get(id)
       held = undefined
       // The text before this one, when another tab had put it aside.

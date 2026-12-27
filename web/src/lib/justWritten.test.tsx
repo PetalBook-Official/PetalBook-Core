@@ -250,6 +250,84 @@ describe('a page that was left, which the device fetches some seconds later', ()
     await settle(() => told() > 0 && kept().length === 0, 'nothing kept', 750)
     expect(engine.device.data.spaces[0].pages.find((p) => p.id === id)!.meta.title).toBe('标题')
   }, 60_000)
+
+  it('a newer file of somebody else that the device has is what opens, to be edited', async () => {
+    const id = await written({ title: '我的标题', body: '我的一段', known: true })
+    engine.keep(main())
+    offline = true
+    await act(async () => window.history.back())
+    await settle(() => fx.data.spaces[0].pages.find((p) => p.id === id)!.meta.title === '我的标题', 'the file', 750)
+    await nap(200)
+    const page = fx.on(main())('GET', `/pages/${id}`).body as Page
+    fx.on(main())('PUT', `/pages/${id}`, {
+      baseRev: page.rev,
+      meta: { ...page.meta, title: '别处的标题' },
+      body: '别处的一段\n',
+    })
+    offline = false
+    engine.keep(main())
+    engine.says(main(), { copy: { synced: Date.now() } })
+    await end(true)
+    cut()
+    // By its address, so nothing else has looked at the copy before.
+    await start(`/s/${main()}/p/${id}`)
+    await settle(() => prose()?.textContent === '别处的一段', 'the newer text', 750)
+    expect(prose()!.getAttribute('contenteditable')).toBe('true')
+  }, 60_000)
+
+  it('the file before the last save, fetched just after it, does not cover it', async () => {
+    const id = await written({ title: '第一', body: '第一段', known: true })
+    engine.keep(main())
+    offline = true
+    await act(async () => window.history.back())
+    const file = (t: string) =>
+      settle(() => fx.data.spaces[0].pages.find((p) => p.id === id)!.meta.title === t, 'the file', 750)
+    await file('第一')
+    await nap(100)
+    offline = false
+    engine.keep(main())
+    offline = true
+    await click(link(id))
+    await settle(() => !!prose()?.editor, 'the page', 750)
+    await nap(60)
+    await type(title()!, '第二')
+    await nap(60)
+    await act(async () => window.history.back())
+    await file('第二')
+    await nap(200)
+    engine.says(main(), { copy: { synced: Date.now() } })
+    await end(true)
+    cut()
+    await start()
+    await settle(() => !!link(id)?.textContent?.includes('第二'), 'the title in the list', 750)
+    await nap(500)
+    expect(link(id)!.textContent).toContain('第二')
+  }, 60_000)
+
+  it('a new page the server has not committed when the device asks is not taken for deleted', async () => {
+    const id = await written({ title: '新的', body: '新的一段', known: false })
+    engine.says(main(), { copy: { synced: Date.now() + 5 } })
+    await end(true)
+    cut()
+    await start()
+    await settle(() => !!link(id)?.textContent?.includes('新的'), 'the title in the list', 750)
+  }, 60_000)
+
+  it('a page that was deleted online is not listed by the text kept of it', async () => {
+    const id = await written({ title: '删掉的', body: '一段', known: false })
+    offline = true
+    await act(async () => window.history.back())
+    await settle(() => fx.data.spaces[0].pages.find((p) => p.id === id)!.meta.title === '删掉的', 'the file', 750)
+    await nap(200)
+    const { spaceApi } = await import('@/api/client')
+    await act(() => spaceApi(main()).deletePage(id))
+    await end()
+    cut()
+    await start()
+    await homeIsThere()
+    await nap(500)
+    expect(link(id)).toBeNull()
+  }, 60_000)
 })
 
 describe('the engine', () => {

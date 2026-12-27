@@ -59,6 +59,7 @@ export const onboardZhCN = {
     // In place of the steps above where they would name what is not there. phone: the bar at the bottom, no sidebar.
     // tablet: the sidebar, but no pointer that hovers and no keyboard.
     phone: {
+      welcome: '用一分钟了解如何写第一页以及如何找回它。如不需要，请点按「跳过」，之后可在「帮助」中重新打开。',
       page: '点按屏幕底部的「新建」，即可新建页面或快速记录；打开某个文件夹后新建的页面，会保存在该文件夹中。每一页都是一个普通的 Markdown 文件，保存在空间的仓库中，不会被锁定在这个应用里。',
       editor:
         '编辑时自动保存。格式工具位于键盘上方的工具栏中；点按右上角的按钮可切换到源码模式；标签、来源等信息在页面的属性面板中修改，只能修改值，不会破坏头部。',
@@ -68,6 +69,7 @@ export const onboardZhCN = {
       done: '如需再次查看，请点按屏幕底部的「我的」，然后打开「帮助」。',
     },
     tablet: {
+      welcome: '用一分钟了解如何写第一页以及如何找回它。如不需要，请点按「跳过」，之后可在「帮助」中重新打开。',
       page: '点按侧边栏的「快速记录」即可记下一条内容，也可在文件夹中点按「新建」添加一页。每一页都是一个普通的 Markdown 文件，保存在空间的仓库中，不会被锁定在这个应用里。',
       editor:
         '编辑时自动保存。格式工具位于页面上方的工具栏中；点按右上角的按钮可切换到源码模式；标签、来源等信息在页面的属性面板中修改，只能修改值，不会破坏头部。',

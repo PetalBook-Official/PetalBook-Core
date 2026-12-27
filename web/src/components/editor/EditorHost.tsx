@@ -42,6 +42,7 @@ import { PeekControls } from '@/components/peek/PeekControls'
 import { TopBar } from '@/components/layout/TopBar'
 import { failureText, isLost } from '@/lib/failure'
 import { copiedPage, copyOf } from '@/lib/deviceCopies'
+import { dropOlder } from '@/lib/ownTexts'
 import { isHere, onSides, sideOf } from '@/lib/deviceSides'
 import { pageOnDevice } from '@/lib/lastAnswers'
 import { inShell } from '@/lib/shell'
@@ -275,6 +276,7 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
   const outOfReach = () => isAway() && sideOf(space, id) === 'server'
   const away = useSyncExternalStore(onReach, outOfReach)
   const waits = away && !current.page
+  const { refetch } = query
   const openKept = useEffectEvent((here?: Parameters<typeof unreadPage>[3]) => {
     const lost = Object.assign(new ApiError(0, 'network', tcn.reach.none.title), { lost: 'read' as const })
     const unread = kept(lost, here)
@@ -294,14 +296,16 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
         return { seen: seenPage(qc, space, id) ?? kept?.page ?? null, device, synced: copyOf(space)?.synced ?? 0 }
       })
       .then((here) => {
-        if (!over && isAway() && sideOf(space, id) === 'server') openKept(here)
+        if (over || !isAway() || sideOf(space, id) !== 'server') return
+        // The device has a newer file than the text kept here, which the server had: it is read from there.
+        if (here?.device && dropOlder(userId, space, here.device, here.synced)) void refetch()
+        else openKept(here)
       })
     return () => void (over = true)
-  }, [waits, qc, space, id, userId])
+  }, [waits, qc, space, id, userId, refetch])
   // What the cache holds was read before: read again. Its own effect, so it runs after the session it came from has
   // let go of the page (and started its last save).
   const stale = !current.page && !!data && !fresh
-  const { refetch } = query
   useEffect(() => {
     if (stale) void refetch()
   }, [stale, sessionKey, refetch])

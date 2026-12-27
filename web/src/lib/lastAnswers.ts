@@ -14,6 +14,7 @@ import { hashKey, type Query, type QueryCacheNotifyEvent, type QueryClient, type
 import { api, ApiError, adoptSession, signedInMark } from '@/api/client'
 import type { MySettings, Page, SessionInfo, SpaceInfo } from '@/api/types'
 import { restoreStorage } from './lastingStorage'
+import { keepLate } from './lateTexts'
 import { openShelf, type Row, type Shelf } from './answerShelf'
 import { inShell } from './shell'
 import { viewAsId } from './viewAs'
@@ -318,7 +319,7 @@ export async function pageOnDevice(
 
 /** Before the first screen of an app is drawn: it begins as the person who was signed in last, with what they saw. */
 export async function startFromDevice(main: QueryClient): Promise<void> {
-  await restoreStorage()
+  await restoreStorage(keepLate)
   if (!keepsAnswers()) return
   followSession(main)
   const table = theShelf()!

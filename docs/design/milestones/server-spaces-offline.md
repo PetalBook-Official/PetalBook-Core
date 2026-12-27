@@ -865,7 +865,10 @@ apps.md §9.6.
   that of a page the server has just taken into its file, until the copy has that file.
   Without a connection the lists of pages take title and first words from these texts,
   and a page the copy lacks is added to them. The page opens on its text and can be
-  edited. A text is not used when the copy has a newer file that it was not written on.
+  edited. When the copy has a newer file, one that the text was not written on and that did
+  not come before it, a text the server had in its file goes: the copy's file opens, to be
+  edited, and the text is in the page's history. What the server had of a page that is
+  deleted goes with it.
   Search, favorites, the numbers in the folder tree and tables with properties read the
   copy alone, so there a new page appears once it was fetched.
 - **A space returns to the server** only after

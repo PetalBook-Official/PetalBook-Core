@@ -2123,10 +2123,18 @@ asked for again as it is shown.
   and its limits do not touch them.
 - **What must survive the end of the app is written twice** (`web/src/lib/lastingStorage.ts`).
   Chromium writes `localStorage` to the disk some seconds late, and later still after many
-  writes, so an app that the system ends loses the last of it. In an app the texts, the
-  preferences (whether the introduction was seen among them), who is signed in and the
-  answers about keeping a space therefore go to IndexedDB at once as well (`pb.changes`),
-  and a start puts back what `localStorage` lacks before the first screen.
+  writes, so an app that the system ends loses the last of it. In an app the texts
+  (pages, their source, quick notes, templates), the preferences (whether the introduction
+  was seen among them), who is signed in and the answers about keeping a space therefore go
+  to IndexedDB at once as well (`pb.changes`), and a start puts back what `localStorage`
+  lacks before the first screen.
+  - The table belongs to the `localStorage` that has its id. A shell empties that at a
+    sign-out, before any script of the next page; a table of another id is never read and is
+    emptied, also when the shell could not take the database away. What is written before the
+    id is on the disk, in the first seconds, is lost with a kill.
+  - `pb.signedIn` is never put back where it is absent: then nobody is signed in.
+  - An unsent text that comes from the table only after the person typed on in its place is
+    put beside theirs. A tab that views the app as a person writes nothing to it.
 
 ### 9.6 Connected, but nothing loads
 

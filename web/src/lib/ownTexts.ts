@@ -9,6 +9,7 @@ import { cutLabel } from '@/api/pageLabel'
 import {
   clearDraftIf,
   draftRef,
+  earlierRevs,
   filedAs,
   isFiled,
   loadDraft,
@@ -22,6 +23,8 @@ import { fieldsOf } from '@/editor/saveController'
 import { wordsIn } from '@/editor/unsentOf'
 import type { DocJSON } from '@/markdown'
 
+// The server commits a page some seconds after it was written, so an answer in that time may be without it.
+const COMMITTED = 30_000
 // At most so many pages are looked for that the list does not have.
 const MOST = 20
 
@@ -45,13 +48,15 @@ function textsOf({ space, who }: Pick<Of, 'space' | 'who'>): Map<string, StoredD
 }
 
 /**
- * Whether a text kept here is still what the page says: the page, as the device has it, is the file the text was written
- * on, or one made of it, or was fetched before the text was written (`synced`: when the device was last with the server).
+ * Whether a text kept here is still what the page says, of which the device has `page`: that is the file the text was
+ * written on, or one made of it, or one before (a copy fetched just after a save has the file as it was, until the server
+ * commits), or the device was not with the server since (`synced`: when it last was). Otherwise it has a newer file.
  */
 export const goesOn = (d: StoredDraft, page: Page, synced: number): boolean =>
   d.confirmed === undefined ||
-  d.savedAt > synced ||
+  d.savedAt >= synced ||
   page.rev === d.baseRev ||
+  (d.before?.includes(page.rev) ?? false) ||
   (d.sent ?? []).some((s) => s.onto === page.rev || s.digest === contentDigest(page))
 
 // The first words of the text; undefined where it has none of its own.
@@ -148,8 +153,8 @@ export async function withOwnTexts(list: PageList, of: Of): Promise<PageList> {
           items.push(named(summaryOf(page), d))
         continue
       }
-      // Not there though the device was with the server since: it was deleted.
-      if (d.savedAt <= synced) continue
+      // Not there though the device was with the server long enough after it: it was deleted.
+      if (synced > d.savedAt + COMMITTED) continue
       const seen = (await pageOnDevice(tenant ?? '', space, id))?.page
       if (isIn(params, seen?.folder ?? '')) items.push(named(summaryOf(seen ?? unknown(id)), d))
     }
@@ -165,9 +170,10 @@ const unknown = (id: string): Page => ({ id, path: '', folder: '', rev: '', upda
 
 /**
  * The server answered a write of this window with the page as it is now. The device fetches it some seconds later: until
- * then the page is kept here, as a text that the server has. (Not where a text of the page is kept already.)
+ * then the page is kept here, as a text that the server has. (Not where a text of the page is kept already.) `base`: the file it was
+ * made of.
  */
-export function noteFiled(who: string, space: string, page: Page): void {
+export function noteFiled(who: string, space: string, page: Page, base?: string): void {
   const ref = draftRef(who, space, page.id)
   const there = loadDraft(ref)
   if (there && !isFiled(there)) return
@@ -177,14 +183,13 @@ export function noteFiled(who: string, space: string, page: Page): void {
     baseRev: page.rev,
     fields: fieldsOf(page.meta),
     header,
+    before: earlierRevs(ref, there, base ?? page.rev),
     bodyText: page.body,
     savedAt: Date.now(),
     token: filedAs(page.rev),
     confirmed: filedAs(page.rev),
   })
 }
-// The server commits a page some seconds after it was written, so an answer in that time may be without it.
-const COMMITTED = 30_000
 /** The device was with the server: what it has by now is not kept here any more. */
 export async function dropFiled(
   who: string,
@@ -195,6 +200,32 @@ export async function dropFiled(
   for (const d of textsOf({ space, who }).values()) {
     if (!isFiled(d)) continue
     const page = await copied(pageOf(d))
-    if (page?.rev === d.baseRev || synced > d.savedAt + COMMITTED) clearDraftIf(d.id, d.token)
+    if (page?.rev === d.baseRev || synced > d.savedAt + COMMITTED || (page && !goesOn(d, page, synced)))
+      clearDraftIf(d.id, d.token)
+  }
+}
+/** The device has a newer file than the one kept here, which the server had and has in its history: that one goes. */
+export function dropOlder(who: string, space: string, page: Page, synced: number): boolean {
+  const d = loadDraft(draftRef(who, space, page.id))
+  if (!d || !isFiled(d) || goesOn(d, page, synced)) return false
+  clearDraftIf(d.id, d.token)
+  return true
+}
+/** Pages were deleted: `ids`, or all in the folder `under`. What is kept here of what the server had of them goes. */
+export async function dropDeleted(
+  who: string,
+  space: string,
+  gone: { ids: string[] } | { under: string; tenant: string },
+) {
+  for (const [id, d] of textsOf({ space, who })) {
+    if (d.confirmed === undefined) continue
+    if ('ids' in gone) {
+      if (!gone.ids.includes(id)) continue
+    } else {
+      const { pageOnDevice } = await import('./lastAnswers')
+      const folder = (await pageOnDevice(gone.tenant, space, id))?.page.folder
+      if (folder === undefined || (folder !== gone.under && !folder.startsWith(`${gone.under}/`))) continue
+    }
+    clearDraftIf(d.id, d.token)
   }
 }
