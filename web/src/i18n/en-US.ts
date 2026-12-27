@@ -1157,6 +1157,7 @@ export const en: Messages = {
     groups: { account: 'Account', space: 'Space', app: 'PetalBook' },
     sections: {
       about: 'About',
+      storage: 'Storage',
       profile: 'Profile',
       preferences: 'Preferences',
       security: 'Security',

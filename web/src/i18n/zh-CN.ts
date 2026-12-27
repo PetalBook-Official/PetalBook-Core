@@ -1143,6 +1143,7 @@ export const zhCN = {
     groups: { account: '账号', space: '空间', app: 'PetalBook' },
     sections: {
       about: '关于',
+      storage: '存储空间',
       profile: '个人资料',
       preferences: '偏好设置',
       security: '安全',

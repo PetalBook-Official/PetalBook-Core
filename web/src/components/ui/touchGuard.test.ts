@@ -15,6 +15,8 @@ const sources = import.meta.glob(['/src/**/*.{ts,tsx}', '!/src/**/*.test.{ts,tsx
 const BIG = new RegExp(BIG_PATTERN, 'g')
 
 const ALLOWED: Record<string, { max: number; why: string }> = {
+  'components/settings/storage/AutoSections.tsx': { max: 1, why: 'a row of a list: a kind and its time' },
+  'components/settings/storage/KindRow.tsx': { max: 1, why: 'a row of a list, the label of its checkbox' },
   'components/editor/BubbleToolbar.tsx': { max: 1, why: 'the address field of the link bubble' },
   'components/layout/SpaceSwitcher.tsx': {
     max: 4,

@@ -486,7 +486,7 @@ the server. The apply refuses these paths too (§1.3).
 | Where the space keeps them | What a copy holds |
 |---|---|
 | In the space's repository (`assets/`) | All of them: they are in the tree and come with the checkout. The size shown before opting in counts them |
-| A separate attachment repository, or S3 | On demand through the server, with a bounded cache per account on the device (default 1 GiB, least recently used first). "Keep all attachments" per copy fetches every one ahead of time, within free disk |
+| A separate attachment repository, or S3 | On demand through the server, with a bounded cache per account on the device (default 1 GiB, 500 MiB on a phone; the person may choose another limit, or none; least recently used first). "Keep all attachments" per copy fetches every one ahead of time, within free disk |
 
 Files the device does not hold answer `503 not_cached` offline, which the web
 already shows. The device fetches through
@@ -529,8 +529,19 @@ refused while the person still has it (api.md, "A picture or a file").
 - **Text is never evicted** while a copy is kept. A copy is removed only by the
   person, by sign-out, or by the rules of §3.4, §3.6 and §3.7.
 - **The attachment cache** is evicted least recently used first, never below
-  what unsent changes refer to: while a copy has unsent changes, or that cannot be
-  found out, all its attachments stay and do not count towards the limit.
+  what unsent changes refer to: while a copy has unsent changes, or texts kept beside it
+  (`aside`), or that cannot be found out, all its attachments stay and do not count
+  towards the limit. A text beside it may show a file that the restored server lacks.
+- **The person chooses the limit** for the account on this device, or none, and after how
+  many days without use an attachment goes (never by default). It is kept in the engine's
+  database and goes with the account. Old ones are looked for soon after a start and once a
+  day, in the list of the cache, not on the disk. Days are counted as for `gone` (§3.4), so
+  a wrong date makes nothing old. Above the app's own limit the cache also
+  gives way while less than 1 GiB is free on the device.
+- **A person can remove all downloaded attachments at once** (Settings, Storage;
+  api.md, "The room a device gives"). The same ones stay as for the limit: those of
+  a copy with unsent changes or texts beside it, and of one the server does not give any
+  more.
 - **Nothing with unsent changes is ever removed without asking**, except by
   `remove` (§3.6, §3.7): a lost device, an organization taking its copies back,
   or an account that was deleted. Whoever asks for that is told first that unsent

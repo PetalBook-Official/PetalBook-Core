@@ -460,11 +460,22 @@ type keptFile struct {
 
 // keptFiles are those of a copy, by path.
 func (s *Service) keptFiles(id string) (out []keptFile, err error) {
+	err = s.eachKept(id, func(f keptFile) error { out = append(out, f); return nil })
+	return out, err
+}
+
+// anyKept says whether there may be one. It looks no further than the first.
+func (s *Service) anyKept(id string) (found bool) {
+	err := s.eachKept(id, func(keptFile) error { found = true; return filepath.SkipAll })
+	return found || err != nil
+}
+
+func (s *Service) eachKept(id string, do func(keptFile) error) error {
 	if s.opt.Beside == nil {
-		return nil, nil
+		return nil
 	}
 	dir := s.opt.Beside(id)[besideKept]
-	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) && p == dir {
 			return nil // nothing was ever kept
 		} else if err != nil {
@@ -480,10 +491,11 @@ func (s *Service) keptFiles(id string) (out []keptFile, err error) {
 			return err
 		}
 		rel, err := filepath.Rel(dir, p)
-		out = append(out, keptFile{file: p, path: filepath.ToSlash(rel), size: fi.Size(), changed: fi.ModTime()})
-		return err
+		if err != nil {
+			return err
+		}
+		return do(keptFile{file: p, path: filepath.ToSlash(rel), size: fi.Size(), changed: fi.ModTime()})
 	})
-	return out, err
 }
 
 // another is the text of a page as a page of its own, which may be beside the one

@@ -2,7 +2,7 @@
 // the rules (which sections a person sees, how an old address maps to one) are
 // tested without rendering anything.
 
-import { inDevicePlace } from '@/lib/shell'
+import { inDevicePlace, inShell } from '@/lib/shell'
 import { t } from '@/i18n'
 
 export type SectionId =
@@ -23,6 +23,7 @@ export type SectionId =
   | 'sync'
   | 'publishing'
   | 'import'
+  | 'storage'
   | 'about'
 export type GroupId = 'account' | 'space' | 'app'
 
@@ -50,7 +51,8 @@ export const SECTIONS: readonly SectionDef[] = [
   { id: 'sync', group: 'space' },
   { id: 'publishing', group: 'space' },
   { id: 'import', group: 'space' },
-  // What this is and which version: for everybody, last.
+  // What an app takes on its device (a browser has no such page); then what this is and which version, last.
+  { id: 'storage', group: 'app' },
   { id: 'about', group: 'app' },
 ]
 
@@ -120,6 +122,8 @@ export function visibleSections(v: Visibility): SectionDef[] {
       case 'preferences':
       case 'about':
         return true
+      case 'storage':
+        return inShell()
       case 'general':
         return v.hasSpace
       case 'types':

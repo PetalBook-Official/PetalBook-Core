@@ -27,6 +27,8 @@ export interface SaveLook {
   // The state in short, without the time: a name that stands on the page for hours must not say "just now".
   name?: string
   action?: 'retry' | 'resolve'
+  // The device is full: the page about what takes the room is offered too.
+  storage?: boolean
 }
 
 // A save failed, and neither the server nor this device's storage has all of what was typed. Text that is only on its
@@ -92,11 +94,14 @@ export function saveLook({
   // What was typed is on the open page alone: more urgent than why it was refused, and no sentence may say otherwise.
   // The engine in the app has no room on the device (507): another try by itself changes nothing.
   if (snapshot.state === 'error' && snapshot.error instanceof ApiError && snapshot.error.code === 'device_full')
-    return failed(
-      textLost(snapshot, draftSafe, kept) ? 'destructive' : 'warning',
-      draftSafe ? s.deviceFullDrafted : s.deviceFull,
-      'retry',
-    )
+    return {
+      ...failed(
+        textLost(snapshot, draftSafe, kept) ? 'destructive' : 'warning',
+        draftSafe ? s.deviceFullDrafted : s.deviceFull,
+        'retry',
+      ),
+      storage: true,
+    }
 
   if (textLost(snapshot, draftSafe, kept))
     return look('triangle-alert', 'triangle-alert', 'destructive', t.fmt.labeled(s.notKept, s.notKeptHint), 'retry')

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"petalbook.app/core/client/spaces"
+	"petalbook.app/core/client/userstate"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -141,8 +142,22 @@ func (s *Service) SetPartFiles(n int) { s.partFiles = n }
 // SetCacheLimit bounds the attachments kept of every account.
 func (s *Service) SetCacheLimit(n int64) {
 	for _, a := range s.accounts {
+		a.cache.mu.Lock()
 		a.cache.limit = n
+		a.cache.mu.Unlock()
 	}
+}
+
+// SetOwnLimit changes the app's own limit of every account.
+func (s *Service) SetOwnLimit(n int64) {
+	for _, a := range s.accounts {
+		a.cache.base = n
+	}
+}
+
+// ChooseAttachments is LimitAttachments, also with a limit that nobody may choose.
+func (s *Service) ChooseAttachments(ctx context.Context, account string, limit *int64, days *int) (int64, AttachmentRoom, error) {
+	return s.limitAttachments(ctx, account, limit, days)
 }
 
 // Cached says how many bytes of attachments an account keeps, and in how many
@@ -169,4 +184,23 @@ func (s *Service) Woken() bool {
 	default:
 		return false
 	}
+}
+
+// FullDisk has the attachments' rows find no room while full says so.
+func (s *Service) FullDisk(full func() bool) {
+	for _, a := range s.accounts {
+		a.cache.db = fullDisk{a.cache.db, full}
+	}
+}
+
+type fullDisk struct {
+	DB
+	full func() bool
+}
+
+func (f fullDisk) Tx(ctx context.Context, lock string, fn func(userstate.Q) error) error {
+	if f.full() {
+		return errors.New("database or disk is full")
+	}
+	return f.DB.Tx(ctx, lock, fn)
 }

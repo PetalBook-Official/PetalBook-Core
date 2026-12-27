@@ -2462,6 +2462,29 @@ asked for again as it is shown.
   - An unsent text that comes from the table only after the person typed on in its place is
     put beside theirs. A tab that views the app as a person writes nothing to it.
 
+**Storage.** Every app has a section "Storage" in its settings, a browser does not. It
+shows what the app takes on the device by kind: kept spaces, downloaded attachments,
+recently opened pages, changes that are only on this device, and pages without an account.
+The engine measures its part ([api.md](../api.md), "The room a device gives") and the web
+app counts the answers of this section itself. No shell has anything to do for it.
+
+- Sizes are what the disk gives up when something goes. They are kept over a start and
+  renewed beside the work, never in the background.
+- What can be fetched again can be removed there: downloaded attachments, opened pages, a
+  kept space. **Nothing that is only on the device is removed from that page**; a space
+  with such changes shows them instead. Nor is one that the server does not give any more:
+  the page says that it is no longer shared and until when it is kept.
+- **How many downloaded attachments are kept is chosen there**, for the account on this
+  device: up to a size, or without a limit, and for how long after they were last opened.
+  The engine lets the rest go, the least recently used first, never what is not sent, and
+  leaves the device 1 GiB whatever was chosen above the app's own limit.
+- The sizes come with those of the device's disk, where the system says them.
+- The local place shows its sizes, and removes a space as its settings do. Its
+  attachments are the only ones, so there is nothing to free.
+- Not counted: the app itself, its updates, files the person saved, a folder the person
+  chose for a space, and on a computer the files of a removed space that were left where
+  they are. The page says so.
+
 ### 9.6 Connected, but nothing loads
 
 **What counts as an answer.** Only one that is really ours. Every API answer

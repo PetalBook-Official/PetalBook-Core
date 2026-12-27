@@ -4,7 +4,7 @@
 import { ApiError } from './client'
 import { DEVICE_LOCAL_BASE, toLocalPlace } from './engine'
 import { Lost, type Answer } from './exchange'
-import type { ErrorCode, ExportPlan, Handover, Page, SpaceInfo, TodoList, TreeResponse } from './types'
+import type { DeviceStorage, ErrorCode, ExportPlan, Handover, Page, SpaceInfo, TodoList, TreeResponse } from './types'
 
 const enc = encodeURIComponent
 
@@ -42,6 +42,7 @@ export const deviceLocal = {
     ask<Page>('GET', `/spaces/${enc(space)}/pages/${enc(page)}`, signal),
   todos: (cursor?: string, signal?: AbortSignal) =>
     ask<TodoList>('GET', `/todos?state=open&limit=100${cursor ? `&cursor=${enc(cursor)}` : ''}`, signal),
+  storage: (signal?: AbortSignal) => ask<DeviceStorage>('GET', '/storage', signal),
   record: (account: string, signal?: AbortSignal) => ask<Handover>('GET', `/handover/${enc(account)}`, signal),
   note: (account: string, record: Handover) => ask<Handover>('PUT', `/handover/${enc(account)}`, undefined, record),
   exportPlan: (space: string, signal?: AbortSignal) =>

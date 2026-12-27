@@ -1,7 +1,8 @@
 // A stand-in for the shell of a phone's app in its account place (apps.md §7.1), for the mock dev server only: it puts
 // `window.petalbookShell` in the page before the app's scripts. Its own pages have been used; opening them is only said in
 // the console.
-export function phoneShell(): string {
+// MOCK_STORAGE: it keeps spaces (the dev server answers for its engine); `local`: the page is of the device's own place.
+export function phoneShell(keeps = false, place: 'local' | 'account' = 'account'): string {
   return `
 (() => {
   const places = [
@@ -12,9 +13,9 @@ export function phoneShell(): string {
     bridge: 1,
     platform: 'ios',
     os: 'ios',
-    place: 'account',
-    calls: ['places.list', 'places.open'],
-    events: [],
+    place: '${place}',
+    calls: ['places.list', 'places.open'${keeps ? ", 'copies.set'" : ''}],
+    events: [${keeps ? "'copies.changed'" : ''}],
     call: (name, payload) => {
       if (name === 'places.list') return Promise.resolve(places)
       console.log(name, JSON.stringify(payload))

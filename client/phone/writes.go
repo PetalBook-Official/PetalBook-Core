@@ -63,6 +63,9 @@ func (e *Engine) routes() http.Handler {
 	mux.HandleFunc("POST /api/copies/{space}/settle", e.settle)
 	mux.HandleFunc("POST /api/copies/{space}/aside", e.aside)
 	mux.HandleFunc("POST /api/copies/{space}/saved", e.saved)
+	mux.HandleFunc("GET /api/storage", e.storage)
+	mux.HandleFunc("DELETE /api/storage/attachments", e.clearAttachments)
+	mux.HandleFunc("PUT /api/storage/attachments", e.limitAttachments)
 	for _, p := range []string{"/", "/api/spaces/{space}/{rest...}"} {
 		mux.HandleFunc(p, e.others)
 	}

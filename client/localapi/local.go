@@ -109,6 +109,9 @@ type LocalOptions struct {
 	// Todos, with Manage, are the to-dos of the device: their routes are answered. The
 	// caller closes them after Close. Nil: there are none.
 	Todos *todos.Store
+	// Storage, with Manage, knows how much room the spaces take: its route is answered.
+	// The caller starts it, and closes it after Close. Nil: the route is not there.
+	Storage *DeviceRoom
 	// MayWrite says whether the person may write in a space now: not in a copy
 	// of a server's space that is read-only. Nil: in every one.
 	MayWrite func(id string) bool
@@ -389,6 +392,12 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 		}
 		// Of the server's alone; without this it would be a to-do called email, and 405.
 		mux.HandleFunc("POST /api/todos/email", absent(localRoute{method: "POST", pattern: "/api/todos/email"}))
+	}
+	if opt.Manage != nil && opt.Storage != nil {
+		for _, rt := range l.storageRoutes() {
+			mux.HandleFunc(rt.method+" "+rt.pattern, l.handle(rt))
+			endpoints = append(endpoints, Endpoint{Method: rt.method, Pattern: rt.pattern})
+		}
 	}
 	rt := searchRoute
 	rt.h = func(_ *Handlers, c *Call) { l.search(c) }

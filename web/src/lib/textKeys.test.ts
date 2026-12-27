@@ -33,7 +33,7 @@ const NO_TEXT = [
   ...['pb.prefs.mirror', 'pb.prefs.unsent', 'pb.settingsNotice.', 'pb.sidebar.desktop', 'pb.sidebar.tablet'],
   ...['pb.space', 'pb.space.org', 'pb.split.ratio', 'pb.storageNotice.', 'pb.table.', 'pb.todos.email'],
   ...['pb.update', 'pb.update.later', 'pb.update.news', 'pb.update.place', 'pb.update.seen', 'pb.upload.original'],
-  ...['pb.view.', 'pb.viewid.'],
+  ...['pb.view.', 'pb.viewid.', 'pb.storage.pageDays'],
 ]
 
 const sources = import.meta.glob<string>(['../**/*.{ts,tsx}', '!../**/*.test.*', '!../testing/**'], {

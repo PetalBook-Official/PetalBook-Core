@@ -14624,7 +14624,7 @@ app. Both requests are refused, and nothing is kept, with
 | `403 no_permission` | The space may not be written in now |
 | `413 file_too_large` | It is larger than the server lets a file be; `limit` is that size. The device asks the server again before it refuses, when it can |
 | `507 device_full` | Less than 64 MiB would be left free on the device |
-| `507 device_files_full` | The files that wait to be sent would take more than the room for attachments on this device (500 MiB on a phone, 1 GiB on a desktop) |
+| `507 device_files_full` | The files that wait to be sent would take more than the room for attachments on this device (500 MiB on a phone, 1 GiB on a desktop, whatever limit is chosen for the downloaded ones) |
 
 A page that was read from the server and is still open when the connection goes stays the
 server's until it is opened again. **A file added to it then goes to the device, and to
@@ -15170,6 +15170,158 @@ With the setting off: `{"enabled": false}`. Else:
   by text. At most 200, those that had the most people, and the rest under `other`.
 - `days`: each day of the range, the oldest first, with numbers in the order of `versions`. A day that was not
   counted has `counted: false` and empty arrays. Today is worked out from the sign-ins as they are.
+
+## The room a device gives: `/device/api/storage`
+
+How much of the device the app takes, how much of it the downloaded attachments may take,
+and the one removal that is a route of its own. The engine of an app answers these, never a server (`404 not_found`). Sizes are bytes on the
+disk, what is free again when it goes, and not the lengths of the files. The page is
+"Storage" in the settings of every app (`docs/design/apps.md` §9.5).
+
+| Place | Read the sizes | Remove the downloaded attachments (`DELETE`), or choose how many are kept (`PUT`) |
+|---|---|---|
+| Account place, phones and desktop | `GET /device/api/storage` | `/device/api/storage/attachments` |
+| Local place on a phone | `GET /device/api/storage` | `404 not_found` |
+| Local place on a computer | `GET /api/storage` | `404 not_found` |
+
+**On a phone the account place asks for both**: its own, and `GET /device/local/api/storage`
+("A phone without an account"). `404` there says that the local place was never opened, so
+there is nothing to show. The local place cannot ask for the account. On a computer each
+place counts itself. An account's engine that may not write (`Options.Writes` off) and one
+older than these routes answer `404` or `403`: the page says that the size is not available.
+
+### `GET /device/api/storage`
+
+Answers at once, from memory, also without a network, in the background and while
+something is synced. No request waits for a measurement.
+
+The account place:
+
+```json
+{"measured": 1798300000000, "measuring": true, "base": 1200000,
+ "device": {"total": 255000000000, "free": 84000000000},
+ "attachments": {"bytes": 212000000, "removable": 198000000, "limit": 524288000, "keepDays": 0},
+ "spaces": [{"space": "01JD3K8Q7Z", "bytes": 41000000, "attachments": 88000000, "onlyHere": 0}]}
+```
+
+A local place:
+
+```json
+{"measured": 1798300000000, "measuring": false, "base": 5300000,
+ "device": {"total": 255000000000, "free": 84000000000},
+ "spaces": [{"space": "01JD3K8Q7Z", "bytes": 41000000, "attachments": 88000000, "versions": 9400000},
+            {"space": "01JD3K8Q80", "folder": true}]}
+```
+
+| Field | |
+|---|---|
+| `measured` | When the oldest of the numbers of the spaces was taken, in milliseconds since 1970; `0` when there is none. An old one is not wrong: a space that nobody wrote to is not measured again |
+| `measuring` | Some of it is being measured, or will be in a moment, so the numbers may change. The page asks again after 1, 2 and 4 seconds and then every 5, only while it is visible, and stops when it is `false` |
+| `base` | What belongs to no space: the shared databases and uploads in progress. The page adds it to the spaces |
+| `device` | The disk that the app's folder is on, as the system says it at that moment. **Not there when it does not say**: then nothing is claimed about the device |
+| `device.total`, `device.free` | Its size, and how much of it the app may still write |
+| `attachments` | The downloaded attachments of all spaces together. Not there in a local place |
+| `attachments.bytes` | What they take. A content that several spaces have is there once and counted once, so this may be less than the sum of the spaces |
+| `attachments.removable` | About what the `DELETE` below would free now. Say "about": the engine looks again before it removes |
+| `attachments.limit` | The least recently used go by themselves above this many bytes; `0` for no limit. The app's own default until the person chooses: 500 MiB on a phone, 1 GiB on a computer |
+| `attachments.keepDays` | One that was not opened for so many days goes by itself; `0` for never, the default |
+| `spaces` | Every space the engine keeps, in no order that means anything, also one that is still being copied or removed. `[]` for none. In the account place their names, states and changes that are not sent are in `GET /device/api/copies`, in a local place their names are in `GET /api/spaces`; the ids are the same |
+| `space` | The id of the space |
+| `bytes` | Its pages, with the index and what else can be made again. **Not there while it is not known**: a new space, or one that cannot be read. Show no `0` then |
+| `attachments` (of a space) | Account place: its downloaded attachments, always there. Local place: its attachments, there with `bytes` |
+| `onlyHere` | Account place: files, records and texts that only this device has. There with `bytes`. It is about room; whether something is not sent is `unsent` in `/device/api/copies` |
+| `versions` | Local place: older versions and removed attachments; on a computer the space's Git repository. There with `bytes` |
+| `folder` | `true` for a space in a folder that the person chose on a computer. It is theirs and not the app's, so it has no sizes. Otherwise not there |
+
+`onlyHere` and `attachments` are apart from `bytes`: a space takes the sum of what is there.
+
+On a computer, a space that was removed without `?files=delete` is in none of the numbers,
+though its files are still in the app's folder. The page says so.
+
+**When it is measured.** A space is measured again after something was written, fetched or
+made in it: one space at a time, not in the first 30 seconds after a start, and at most
+every 10 minutes. A request has all that may have changed measured now, a space that was
+measured in the last 10 seconds excepted. Nothing is measured in the background, nor while
+the first copy of a space is being made; `measuring` stays `true` then. The numbers of the
+last run are there at once after a start.
+
+### `DELETE /device/api/storage/attachments`
+
+Removes every downloaded attachment that can be fetched again, and answers when that is
+done. No body, no network.
+
+```json
+{"freed": 198000000, "kept": 14000000}
+```
+
+- `freed` is what is free by it, which is what the page says. `kept` is what is still there.
+- **Those of a space stay** while it has something that is not sent, a draft included,
+  while texts are kept beside it since the server was put back to an older state
+  (`POST …/aside`), or while the server does not give the space any more: it may have them
+  no longer. The engine looks for that on the disk, not at the numbers above. When it
+  cannot find out, they stay.
+- Attachments that were added here and are not sent are none of these, and neither are
+  texts kept beside a space: this route never touches them.
+- A file that somebody is reading is read to its end, and one that is fetched or opened
+  meanwhile may stay. It is safe to ask twice.
+- Once removed, an attachment is fetched when it is opened, on mobile data too, and is
+  `503 not_cached` without a network.
+- `503 paused`: the app is in the background, or the account is being signed out. A part
+  may be removed; what is left goes with the next request. `500 internal`: not all of it
+  could be removed. What could not be deleted is still in the sizes and can be opened, and
+  the rest is gone. Read the sizes again after either.
+
+### `PUT /device/api/storage/attachments`
+
+How many downloaded attachments are kept. It holds for the account on this device, is kept
+over a start and goes with the account; the server is not told. No network.
+
+```json
+{"limit": 2147483648, "keepDays": 30}
+```
+
+Either may be left out and stays as it is. The answer comes when what is over them now has
+been removed:
+
+```json
+{"limit": 2147483648, "keepDays": 30, "freed": 52000000, "kept": 1610000000}
+```
+
+- `limit` is in bytes, `0` for none or at least 104857600 (100 MiB); `keepDays` is from 0
+  (always) to 3650. `400 invalid` for anything else, and then neither is changed.
+- `freed` and `kept` are as for the `DELETE`. `limit` and `keepDays` are what holds at the
+  end: when two windows choose at the same time, the last one counts, for both.
+- **The same ones stay** as for the `DELETE`, and do not count towards the limit, so `kept`
+  may be above it. A file that somebody is reading is read to its end. One that cannot be
+  deleted now is no error here: it is in `kept`, and is tried again.
+- **By age** goes by when the attachment was last opened, to a day or so. Time in which
+  the app did not run counts a day at most for each start of the app, so a wrong date
+  makes nothing old, and a device that is seldom used keeps them longer. The engine looks
+  soon after a start, or after the app comes back to the front, and then once a day.
+  Nothing is looked for or removed while a phone's app is in the background.
+- **Room on the device comes first.** Above the app's own default, the least recently used
+  also go while less than 1 GiB is free on the device, whatever the limit is.
+- One attachment that is larger than the limit can still be opened, and goes with the next
+  that is fetched.
+- Files that wait to be sent count towards the limit, but leave the downloads four fifths
+  of it. How much room they may have themselves (`507 device_files_full`) is not changed.
+- `503 paused` as for the `DELETE`. The choice may have been taken: read it again. What is
+  still over it goes once the app is back. `500 internal`: it could not be written down, and
+  the old one holds, or the removal failed; read it again.
+
+### Removing a kept space
+
+There is no route for it. The page calls `copies.set` of the bridge with
+`{"keep": false}` and **never with `sure`**. When the space has something that is not sent,
+or may be the last copy, nothing is removed and the answer is `unsent`: the page then shows
+the changes. What was asked for is finished after a kill too. The sizes follow with the
+next `GET`.
+
+**A space that is not shared with the person any more** (`reason` `unshared`) is not the
+last copy, so `copies.set` does not refuse it, and the days until `keptUntil` end at once.
+They could not fetch it again, so the page offers no removal: it says until when the copy
+is kept, or, with something that was not sent, shows the changes and offers
+`copies.export`.
 
 ## Preferences
 

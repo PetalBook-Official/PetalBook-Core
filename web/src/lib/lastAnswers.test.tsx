@@ -475,6 +475,72 @@ describe('a page opened before', () => {
     expect(there(id)).toBe(false)
   }, 40_000)
 
+  // By hand, on Settings, Storage: the same rule as for the limits.
+  const answers = () => import('@/lib/lastAnswers')
+
+  it('cleared by hand, the pages go, what a start needs stays, and the app opens without a connection', async () => {
+    const id = await visited()
+    await start('/')
+    await home()
+    const { clearPages, sizeOfPages } = await answers()
+    const had = await sizeOfPages()
+    expect(had.bytes).toBeGreaterThan(0)
+    expect(had.removable).toBe(had.bytes)
+    const frames = [...shelf.rows.values()].filter((r) => r.kind === 'frame').length
+    expect(await clearPages()).toBe(had.bytes)
+    expect(there(id)).toBe(false)
+    expect([...shelf.rows.values()].filter((r) => r.kind === 'frame').length).toBeGreaterThanOrEqual(frames)
+    expect(await sizeOfPages()).toEqual({ bytes: 0, removable: 0 })
+    await stop()
+    net.fault(/./, { kind: 'reset' })
+    await start('/')
+    expect(at()).toBe(`/s/${main()}`)
+    await home()
+    nothingWaits()
+  }, 40_000)
+
+  it('cleared by hand, a page with a text that was not sent stays', async () => {
+    const id = await visited()
+    titleTyped(id)
+    await start('/')
+    await home()
+    const { clearPages, sizeOfPages } = await answers()
+    const had = await sizeOfPages()
+    expect(had.bytes).toBeGreaterThan(0)
+    expect(had.removable).toBe(0)
+    expect(await clearPages()).toBe(0)
+    expect(there(id)).toBe(true)
+  }, 40_000)
+
+  it('lets a page go after the time chosen on this device, and never with “never”', async () => {
+    const id = await visited()
+    await start('/')
+    await home()
+    const { keepPagesFor, pageDays, sizeOfPages } = await answers()
+    expect(pageDays()).toBe(30)
+    // Opened long ago.
+    for (const row of shelf.rows.values()) if (row.kind !== 'frame') row.used -= 40 * 86_400_000
+    expect(await keepPagesFor(0)).toBe(0)
+    expect(there(id)).toBe(true)
+    const had = (await sizeOfPages()).bytes
+    expect(await keepPagesFor(7)).toBe(had)
+    expect(there(id)).toBe(false)
+    expect(pageDays()).toBe(7)
+  }, 40_000)
+
+  it('cleared by hand, nothing goes while it is not known what was not sent', async () => {
+    const id = await visited()
+    await start('/')
+    await home()
+    const lasting = await import('@/lib/lastingStorage')
+    const unknown = vi.spyOn(lasting, 'isRestored').mockReturnValue(false)
+    const { clearPages, sizeOfPages } = await answers()
+    expect((await sizeOfPages()).removable).toBe(0)
+    expect(await clearPages()).toBeNull()
+    expect(there(id)).toBe(true)
+    unknown.mockRestore()
+  }, 40_000)
+
   it('goes when the server says that it is gone', async () => {
     const id = await visited()
     fx.on(main())('DELETE', `/pages/${id}`)

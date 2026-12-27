@@ -53,6 +53,8 @@ type device struct {
 	final time.Duration
 	// step, when set, is told of every step.
 	step func(string)
+	// tell is Options.Watch.
+	tell copies.Watcher
 	// inUse are the files that hold keeps open.
 	inUse map[string]bool
 }
@@ -134,7 +136,7 @@ func (d *device) open() {
 			return d.clock
 		},
 		Running: func() time.Duration { d.mu.Lock(); defer d.mu.Unlock(); return d.ran }}
-	opt.Metered = d.metered
+	opt.Metered, opt.Watch = d.metered, d.tell
 	if runtime.GOOS != "windows" {
 		opt.SetInUse(func() []string { d.mu.Lock(); defer d.mu.Unlock(); return slices.Collect(maps.Keys(d.inUse)) })
 	}

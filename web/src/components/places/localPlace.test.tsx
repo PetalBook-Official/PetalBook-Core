@@ -297,6 +297,7 @@ describe('the menus of the local place', () => {
       'templates',
       'home',
       'import',
+      'storage',
       'about',
     ])
   })

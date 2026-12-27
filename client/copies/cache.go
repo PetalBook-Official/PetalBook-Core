@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"petalbook.app/core/client/diskuse"
 	"petalbook.app/core/client/userstate"
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
@@ -31,16 +33,21 @@ import (
 type cached struct {
 	space, path, blob string
 	size              int64
-	used              time.Time
-	touched           bool // used has changed since it was written down
+	used              time.Time // by the cache's own time (useClock)
+	touched           bool      // used has changed since it was written down
 }
 
 type cache struct {
 	db      DB
 	account string
 	dir     string
-	limit   int64
-	now     func() time.Time
+	// base is the app's own limit, which holds until the person chooses another, and what
+	// the cache may have however little room the device has.
+	base int64
+	// free is how many bytes may still be written on the device.
+	free func() (int64, error)
+	now  func() time.Time
+	ran  func() time.Duration // since the engine began, by a clock nobody sets
 	// staying are those of these spaces whose files stay and are not counted in the
 	// limit. It looks at the disk, and is not called with mu.
 	staying func(ctx context.Context, of map[string]bool) map[string]bool
@@ -48,11 +55,17 @@ type cache struct {
 	waiting func() int64
 	// remove deletes a file; one that is not there is no error.
 	remove func(path string) error
+	at     func(step string)
+
+	ruling sync.Mutex // held while the person's choice changes
 
 	mu      sync.Mutex
+	limit   int64 // 0 for none
+	days    int   // how long one stays that nobody opens, 0 for always
 	entries map[string]*cached
 	total   int64
 	touched int
+	clock   useClock
 }
 
 // touchBatch is how many new times of use are written down at once: reading a
@@ -62,15 +75,21 @@ const touchBatch = 200
 func assetKey(space, path string) string { return space + "\x00" + path }
 
 func (s *Service) openCache(ctx context.Context, account string) (*cache, error) {
-	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), limit: s.opt.CacheLimit, now: s.now, staying: func(ctx context.Context, of map[string]bool) map[string]bool {
+	c := &cache{db: s.opt.DB, account: account, dir: filepath.Join(s.accountDir(account), "cache"), base: s.opt.CacheLimit, now: s.now, ran: s.opt.Running, free: func() (int64, error) { return s.opt.FreeDisk(s.opt.Layout.Dir) }, staying: func(ctx context.Context, of map[string]bool) map[string]bool {
 		return s.stayingSpaces(ctx, account, of)
 	}, waiting: func() int64 { return s.filesWaiting(account) }, entries: map[string]*cached{},
-		remove: func(p string) error { return s.disk.remove(p) }}
+		remove: func(p string) error { return s.disk.remove(p) }, at: s.at}
+	chosen, err := c.readChoice(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c.limit, c.days = chosen.rule(c.base)
 	rows, err := s.opt.DB.Q().Query(ctx, `SELECT space, path, blob, size, used FROM copy_assets WHERE account = ?`, account)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	var last time.Time
 	for rows.Next() {
 		var e cached
 		var used int64
@@ -78,6 +97,9 @@ func (s *Service) openCache(ctx context.Context, account string) (*cache, error)
 			return nil, err
 		}
 		e.used = time.UnixMilli(used)
+		if e.used.After(last) {
+			last = e.used
+		}
 		c.entries[assetKey(e.space, e.path)] = &e
 		c.total += e.size
 	}
@@ -85,6 +107,9 @@ func (s *Service) openCache(ctx context.Context, account string) (*cache, error)
 		return nil, err
 	}
 	rows.Close()
+	if c.clock, err = c.readClock(ctx, last); err != nil {
+		return nil, err
+	}
 	c.sweep()
 	return c, nil
 }
@@ -123,7 +148,7 @@ func (c *cache) open(ctx context.Context, space, path string) (*os.File, cached,
 		c.mu.Unlock()
 		return nil, cached{}, false
 	}
-	e.used = c.now()
+	e.used = c.tickLocked()
 	if !e.touched {
 		e.touched = true
 		c.touched++
@@ -141,30 +166,42 @@ func (c *cache) open(ctx context.Context, space, path string) (*os.File, cached,
 	return f, out, true
 }
 
-// flush writes the times of use down.
+// flush writes the times of use down, whatever becomes of who asked for it. What could
+// not be written is with the next.
 func (c *cache) flush(ctx context.Context) {
+	ctx = context.WithoutCancel(ctx)
 	c.mu.Lock()
+	c.tickLocked()
+	clock := c.clock
 	var out []cached
 	for _, e := range c.entries {
 		if e.touched {
-			e.touched = false
 			out = append(out, *e)
 		}
 	}
 	c.touched = 0
 	c.mu.Unlock()
-	if len(out) == 0 {
+	if len(out) == 0 && clock.At.Sub(clock.written) < goneNote {
 		return
 	}
-	// Lost, they only make the order of leaving a little worse.
-	c.db.Tx(ctx, "", func(q userstate.Q) error {
+	if c.db.Tx(ctx, "", func(q userstate.Q) error {
 		for _, e := range out {
 			if _, err := q.Exec(ctx, `UPDATE copy_assets SET used = ? WHERE account = ? AND space = ? AND path = ?`, e.used.UnixMilli(), c.account, e.space, e.path); err != nil {
 				return err
 			}
 		}
-		return nil
-	})
+		return c.writeClock(ctx, q, clock)
+	}) != nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.clock.written = clock.At
+	for _, was := range out {
+		if e := c.entries[assetKey(was.space, was.path)]; e != nil && e.used.Equal(was.used) {
+			e.touched = false
+		}
+	}
 }
 
 // put is add, and lets others go when that is more than there is room for.
@@ -179,7 +216,11 @@ func (c *cache) put(ctx context.Context, space, path string, size int64, r io.Re
 // at the end that its copy is on its way out, it is not kept: a removal notes
 // that before it calls forget, so one of the two sees the other.
 func (c *cache) add(ctx context.Context, space, path string, size int64, r io.Reader, going func() bool) error {
-	if size > c.limit {
+	c.mu.Lock()
+	most := max(c.base, c.limit)
+	none := c.limit == 0
+	c.mu.Unlock()
+	if size > most && !none { // (one above a lower limit is shown, and goes with the next)
 		return errTooLargeToKeep
 	}
 	if err := os.MkdirAll(c.dir, 0o700); err != nil {
@@ -205,7 +246,7 @@ func (c *cache) add(ctx context.Context, space, path string, size int64, r io.Re
 	if err != nil {
 		return err
 	}
-	e := cached{space: space, path: path, blob: hex.EncodeToString(h.Sum(nil)), size: size, used: c.now()}
+	e := cached{space: space, path: path, blob: hex.EncodeToString(h.Sum(nil)), size: size}
 	to := c.file(e.blob)
 	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
 		return err
@@ -215,76 +256,81 @@ func (c *cache) add(ctx context.Context, space, path string, size int64, r io.Re
 	if going != nil && going() {
 		return ErrNoCopy
 	}
+	e.used = c.tickLocked()
 	if _, serr := os.Stat(to); serr != nil {
 		if err := osfile.Rename(tmp.Name(), to); err != nil {
 			return err
 		}
 	}
-	if _, err := c.db.Q().Exec(ctx, `INSERT INTO copy_assets(account, space, path, blob, size, used) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (account, space, path) DO UPDATE SET blob = excluded.blob, size = excluded.size, used = excluded.used`,
-		c.account, space, path, e.blob, size, e.used.UnixMilli()); err != nil {
+	if err := c.write(ctx, c.db.Q(), e); err != nil {
 		return err
 	}
 	k := assetKey(space, path)
-	was := c.entries[k]
-	c.entries[k] = &e
-	c.total += size
-	if was != nil {
+	if was := c.entries[k]; was != nil {
 		c.total -= was.size
 		if was.blob != e.blob {
-			c.unlinkLocked(was.blob)
+			c.unlinkLocked([]string{k})
 		}
 	}
+	c.entries[k] = &e
+	c.total += size
 	return nil
 }
 
 var errTooLargeToKeep = errors.New("the file is larger than all that is kept")
 
-// evict lets the least recently used files go until the rest fits beside those
-// that wait to be sent, but never keep, nor those of a space that stay.
+// evict makes room after a file came, which is keep. One that cannot be deleted is tried
+// again with the next.
 func (c *cache) evict(ctx context.Context, keep string) error {
-	limit := max(0, c.limit-c.waiting())
-	c.mu.Lock()
-	if c.total <= limit {
-		c.mu.Unlock()
-		return nil
+	if _, err := c.trim(ctx, keep, true); !errors.Is(err, errNotDeleted) {
+		return err
 	}
-	of := map[string]bool{}
-	for _, e := range c.entries {
-		of[e.space] = true
-	}
-	c.mu.Unlock()
-	staying := c.staying(ctx, of)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	left := c.total
-	keys := make([]string, 0, len(c.entries))
-	for k, e := range c.entries {
-		if staying[e.space] || !of[e.space] { // (one that came since was not looked at)
-			left -= e.size
-		} else if k != keep {
-			keys = append(keys, k)
-		}
-	}
-	if left <= limit {
-		return nil
-	}
-	slices.SortFunc(keys, func(a, b string) int { return c.entries[a].used.Compare(c.entries[b].used) })
-	// A tenth more than needed, so that not every new file does this.
-	var out []string
-	for _, k := range keys {
-		if left <= limit-limit/10 {
-			break
-		}
-		left -= c.entries[k].size
-		out = append(out, k)
-	}
-	return c.dropLocked(ctx, out)
+	return nil
 }
 
-func (c *cache) dropLocked(ctx context.Context, keys []string) error {
-	if len(keys) == 0 {
+var errNotDeleted = errors.New("a file of the cache could not be deleted")
+
+// letGoLocked is dropLocked for files that are still right: one that cannot be deleted
+// stays in the list, and the error is errNotDeleted.
+func (c *cache) letGoLocked(ctx context.Context, keys []string) (freed int64, err error) {
+	var back []cached
+	for _, k := range keys {
+		back = append(back, *c.entries[k])
+	}
+	freed, stuck, err := c.dropLocked(ctx, keys)
+	if err != nil || len(stuck) == 0 {
+		return freed, err
+	}
+	back = slices.DeleteFunc(back, func(e cached) bool { return stuck[e.blob] == nil })
+	for _, e := range back {
+		c.entries[assetKey(e.space, e.path)] = &e
+		c.total += e.size
+		err = stuck[e.blob]
+	}
+	// Without its row it is there until the next start, which tries to delete it.
+	return freed, errors.Join(errNotDeleted, err, c.db.Tx(ctx, "", func(q userstate.Q) error {
+		for _, e := range back {
+			if err := c.write(ctx, q, e); err != nil {
+				return err
+			}
+		}
 		return nil
+	}))
+}
+
+// write puts a file into the list on the disk.
+func (c *cache) write(ctx context.Context, q userstate.Q, e cached) error {
+	_, err := q.Exec(ctx, `INSERT INTO copy_assets(account, space, path, blob, size, used) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (account, space, path) DO UPDATE SET blob = excluded.blob, size = excluded.size, used = excluded.used`,
+		c.account, e.space, e.path, e.blob, e.size, e.used.UnixMilli())
+	return err
+}
+
+// dropLocked takes files out of the list and deletes them. It says how much room is free
+// by that, and which contents could not be deleted.
+func (c *cache) dropLocked(ctx context.Context, keys []string) (freed int64, stuck map[string]error, err error) {
+	if len(keys) == 0 {
+		return 0, nil, nil
 	}
 	if err := c.db.Tx(ctx, "", func(q userstate.Q) error {
 		for _, k := range keys {
@@ -295,25 +341,43 @@ func (c *cache) dropLocked(ctx context.Context, keys []string) error {
 		}
 		return nil
 	}); err != nil {
-		return err
+		return 0, nil, err
 	}
+	c.at("attachments: rows gone")
+	freed, stuck = c.unlinkLocked(keys)
 	for _, k := range keys {
-		e := c.entries[k]
+		c.total -= c.entries[k].size
 		delete(c.entries, k)
-		c.total -= e.size
-		c.unlinkLocked(e.blob)
 	}
-	return nil
+	return freed, stuck, nil
 }
 
-// unlinkLocked deletes a content that no entry has any more.
-func (c *cache) unlinkLocked(blob string) {
-	for _, e := range c.entries {
-		if e.blob == blob {
-			return
+// unlinkLocked deletes the contents of these entries that no other has. It says what
+// they took, and which are still there.
+func (c *cache) unlinkLocked(keys []string) (freed int64, stuck map[string]error) {
+	stuck = map[string]error{}
+	going := map[string]int64{}
+	of := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		of[k] = true
+		going[c.entries[k].blob] = c.entries[k].size
+	}
+	for k, e := range c.entries {
+		if !of[k] {
+			delete(going, e.blob)
 		}
 	}
-	c.remove(c.file(blob))
+	for blob, size := range going {
+		if _, err := os.Lstat(c.file(blob)); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err := c.remove(c.file(blob)); err != nil {
+			stuck[blob] = err
+		} else {
+			freed += diskuse.RoundUp(size)
+		}
+	}
+	return freed, stuck
 }
 
 // paths are the files there are of a space.
@@ -341,7 +405,8 @@ func (c *cache) keepOnly(ctx context.Context, space string, now map[string]strin
 			out = append(out, assetKey(space, rel))
 		}
 	}
-	return c.dropLocked(ctx, out)
+	_, _, err := c.dropLocked(ctx, out) // (one that cannot be deleted is another content, and is not to be shown)
+	return err
 }
 
 // forget lets everything of a space go. The files go first: as long as one
@@ -365,7 +430,8 @@ func (c *cache) forget(ctx context.Context, space string) error {
 			}
 		}
 	}
-	return c.dropLocked(ctx, keys)
+	_, _, err := c.dropLocked(ctx, keys)
+	return err
 }
 
 // backend is the attachments of one copy, as its space asks for them.
@@ -420,7 +486,7 @@ func (b *backend) Open(ctx context.Context, rel string) (*os.File, space.AssetIn
 		if f, e, ok := b.a.cache.open(ctx, b.space, rel); ok {
 			return f, space.AssetInfo{ID: e.blob, Size: e.size}, nil
 		}
-		if try > 0 {
+		if try > 2 { // (all of them may just have been removed)
 			return nil, space.AssetInfo{}, &space.NotCachedError{Err: errors.New("the file is gone from the cache already")}
 		}
 		if err := b.fetch(ctx, rel); err != nil {
@@ -530,6 +596,7 @@ func (b *backend) get(ctx context.Context, batch map[string][]chan error) {
 			if errors.Is(err, ErrNoCopy) {
 				return err
 			}
+			b.s.at("attachment here")
 			if err == nil && b.taken() != taken && !b.still(ctx, rel) {
 				return nil // asked for again
 			}

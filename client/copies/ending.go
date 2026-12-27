@@ -626,6 +626,7 @@ func (s *Service) forget(ctx context.Context, r row) error {
 		a.owed = append(a.owed, r.Space)
 	}
 	s.mu.Unlock()
+	tellOf(s.opt.Watch.Gone, r.ID)
 	s.changed()
 	s.at("forgotten")
 	s.log.Info("a copy of a server's space was removed from this device", "space", r.ID, "reason", r.Removing)
@@ -1034,7 +1035,8 @@ func (s *Service) SignOut(ctx context.Context, accountID string, how Leaving, ex
 				return err
 			}
 		}
-		return nil
+		_, err := q.Exec(ctx, `DELETE FROM meta WHERE key IN (?, ?)`, choiceKey(accountID), clockKey(accountID))
+		return err
 	}); err != nil {
 		s.mu.Lock()
 		a.gone = false

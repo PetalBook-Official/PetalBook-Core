@@ -30,6 +30,7 @@ import { to } from '@/i18n/onboard'
 import { tk } from '@/i18n/kept'
 import { answerKeep, letCopy } from '@/lib/keepAsked'
 import { KeepSwitch } from './KeepSwitch'
+import { useOpenSettings } from '@/components/settings/useSettings'
 import { copyWords } from '@/components/places/CopyDialog'
 import { copyAll, keepHere, type CopyAsked } from '@/lib/copyRun'
 import { useQueryClient } from '@tanstack/react-query'
@@ -81,6 +82,8 @@ export function Tour({
   // Once it was begun it is not taken back here.
   const [copied, setCopied] = useState(false)
   const qc = useQueryClient()
+  const openSettings = useOpenSettings()
+  const openStorage = () => openSettings('storage')
   const goOn = () => {
     if (asked !== null && id === 'copy' && !copied) {
       if (copies) copyAll(qc, asked)
@@ -88,8 +91,8 @@ export function Tour({
       setCopied(copies)
     }
     if (offered !== null && id === 'device' && keep !== kept) {
-      if (kept === null) answerKeep(offered, keep)
-      else letCopy(offered, keep)
+      if (kept === null) answerKeep(offered, keep, openStorage)
+      else letCopy(offered, keep, openStorage)
       setKept(keep)
     }
     setI(i + 1)

@@ -24,5 +24,17 @@ export function memoryShelf(): Shelf & { rows: Map<string, Row> } {
         if ((bytes > most || r.used < since) && !kept(r.key)) rows.delete(r.key)
       }
     },
+    pages: async () => [...rows.values()].filter((r) => r.kind === 'page').map((r) => ({ key: r.key, bytes: r.bytes })),
+    dropPages: async (goes) => {
+      const go = goes()
+      if (!go) return null
+      let freed = 0
+      for (const r of [...rows.values()])
+        if (r.kind === 'page' && go(r.key)) {
+          freed += r.bytes
+          rows.delete(r.key)
+        }
+      return freed
+    },
   }
 }

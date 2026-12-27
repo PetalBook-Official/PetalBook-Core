@@ -168,9 +168,10 @@ func (s *Service) onlyHere(ctx context.Context, r row) string {
 }
 
 // stayingSpaces are those of these spaces of an account whose attachments stay in the
-// cache: the copy is held, and the server may have them no more, or something in it is
-// not sent, which may show any of them. It goes by rows and the names of files, and
-// opens no space. What cannot be found out stays.
+// cache: the copy is held, and the server may have them no more; or something in it is
+// not sent, or is kept beside it since the server was put back to an older state, which
+// may show any of them. It goes by rows and the names of files, and opens no space. What
+// cannot be found out stays.
 func (s *Service) stayingSpaces(ctx context.Context, account string, of map[string]bool) map[string]bool {
 	drafts, err := s.spacesWithDrafts(ctx)
 	if err != nil {
@@ -193,7 +194,7 @@ func (s *Service) stayingSpaces(ctx context.Context, account string, of map[stri
 	s.mu.Unlock()
 	for _, r := range look {
 		// The count is made a moment after the writing, and not when that fails.
-		if s.leftUnsent(r) {
+		if s.leftUnsent(r) || s.anyKept(r.ID) {
 			out[r.Space] = true
 		}
 	}

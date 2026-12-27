@@ -28,8 +28,14 @@ import { inShell } from './shell'
 import { viewAsId } from './viewAs'
 
 const DAY = 86_400_000
-const MOST_BYTES = 50 * 1024 * 1024
-const MOST_AGE = 30 * DAY
+export const MOST_BYTES = 50 * 1024 * 1024
+// How many days a page that is not opened stays, unless the person chose otherwise on this device; 0: for ever.
+export const MOST_DAYS = 30
+const DAYS_KEY = 'pb.storage.pageDays'
+export function pageDays(): number {
+  const said = Number(localStorage.getItem(DAYS_KEY) ?? MOST_DAYS)
+  return Number.isInteger(said) && said >= 0 ? said : MOST_DAYS
+}
 // One answer larger than this is not kept.
 const MOST_ROW = 5 * 1024 * 1024
 // Room is made at a start, and again after so much was written.
@@ -158,10 +164,47 @@ function parsed<T>(row: Row): T | null {
 export function roomForAnswers(table: Shelf, who: string, most = MOST_BYTES): Promise<void> {
   // (Where the kept session was not read, it is not known when that was: nothing goes for its age.)
   const seen = frames.get(sessionKey(who))?.used ?? 0
-  return table.trim(most, seen - MOST_AGE, () => {
+  const days = pageDays()
+  return table.trim(most, days === 0 ? 0 : seen - days * DAY, () => {
     const isUnsent = unsentPages(who)
     return isUnsent && ((key) => isOfAll(key) || isPageWith(key, who, isUnsent))
   })
+}
+/**
+ * What the opened pages take here, and how much of it `clearPages` would free: all but the pages with a text that was not
+ * sent. Reads no page.
+ */
+export async function sizeOfPages(): Promise<{ bytes: number; removable: number }> {
+  const who = owner
+  if (!who || !keepsAnswers()) return { bytes: 0, removable: 0 }
+  const rows = (await theShelf()!.pages()).filter((r) => r.key.startsWith(`${who}|`))
+  const isUnsent = unsentPages(who)
+  const sum = (list: typeof rows) => list.reduce((n, r) => n + r.bytes, 0)
+  return { bytes: sum(rows), removable: isUnsent ? sum(rows.filter((r) => !isPageWith(r.key, who, isUnsent))) : 0 }
+}
+/**
+ * Removes the pages kept for reading without a connection, by the rule `trim` goes by: a page with a text that was not
+ * sent stays. What a start needs is no page. Resolves to what is free by it; null when nothing was removed because it could
+ * not be told which pages have such a text.
+ */
+export async function clearPages(): Promise<number | null> {
+  const who = owner
+  if (!who || !keepsAnswers()) return 0
+  // What is on its way to the device is written first, so that it goes too.
+  flush()
+  return theShelf()!.dropPages(() => {
+    const isUnsent = unsentPages(who)
+    return isUnsent && ((key) => key.startsWith(`${who}|`) && !isPageWith(key, who, isUnsent))
+  })
+}
+/** Sets how long a page stays, and removes those it is over for. Resolves to what is free by it. */
+export async function keepPagesFor(days: number): Promise<number> {
+  localStorage.setItem(DAYS_KEY, String(days))
+  const who = owner
+  if (!who || !keepsAnswers()) return 0
+  const had = await sizeOfPages()
+  await roomForAnswers(theShelf()!, who)
+  return Math.max(0, had.bytes - (await sizeOfPages()).bytes)
 }
 // The session, the settings, the list of spaces, and what is of the person: of no space (`keyOf`).
 function isOfAll(key: string): boolean {

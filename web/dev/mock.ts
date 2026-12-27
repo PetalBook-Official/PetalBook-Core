@@ -7,6 +7,7 @@ import type { Plugin } from 'vite'
 import { downloadsShell } from './downloadsShell.ts'
 import { phoneShell } from './phoneShell.ts'
 import { createLocalPlace } from '../src/api/fixtures/localPlace.ts'
+import { mockDeviceEngine } from '../src/api/fixtures/deviceStorage.ts'
 import { announcement, seedCrowd, sentAnnouncement } from '../src/api/fixtures/data/announcements.ts'
 import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
@@ -1518,11 +1519,14 @@ export function mockApi(): Plugin {
   const delay = Number(process.env.MOCK_DELAY_MS ?? 0)
   const phone = options.mode === 'accounts' ? process.env.MOCK_PHONE : undefined
   const local = phone ? createLocalPlace(phone === 'many' ? 'many' : 'some') : null
+  const room = local ? process.env.MOCK_STORAGE : undefined
+  const engine = room && room !== 'local' ? mockDeviceEngine(room === 'many' ? 200 : 6) : null
   return {
     name: 'petalbook-mock-api',
     // MOCK_DOWNLOADS plays a desktop shell with downloads (downloadsShell.ts).
     transformIndexHtml() {
-      if (local) return [{ tag: 'script', children: phoneShell(), injectTo: 'head-prepend' }]
+      const shell = local && phoneShell(!!engine, room === 'local' ? 'local' : 'account')
+      if (shell) return [{ tag: 'script', children: shell, injectTo: 'head-prepend' }]
       const scene = process.env.MOCK_DOWNLOADS
       return scene ? [{ tag: 'script', children: downloadsShell(scene), injectTo: 'head-prepend' }] : []
     },
@@ -1549,10 +1553,18 @@ export function mockApi(): Plugin {
       // The drop area's live stream: every open stream hears each change that is made through the mock (one person here).
       const streams = new Set<ServerResponse>()
       vite.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next) => {
-        if (local && req.url?.startsWith('/device/local/api/')) {
+        if (engine && req.url?.startsWith('/device/api/')) {
+          const sent = (await readBody(req)).toString('utf8')
+          const out = engine(req.method ?? 'GET', req.url.slice('/device/api'.length).split('?')[0]!, sent)
+          res.writeHead(out ? 200 : 404, { 'Content-Type': 'application/json; charset=utf-8', 'PetalBook-API': '1' })
+          return res.end(JSON.stringify(out ?? { error: 'not_found', message: 'No such endpoint.' }))
+        }
+        // MOCK_STORAGE=local: the page is of the device's own place, and everything it asks for is the local engine's.
+        const own = room === 'local' && req.url?.startsWith('/device/api/') ? '/device/api' : '/device/local/api'
+        if (local && req.url?.startsWith(`${own}/`)) {
           const body = (await readBody(req)).toString('utf8')
           if (delay > 0) await new Promise((r) => setTimeout(r, delay))
-          const out = local.handle(req.method ?? 'GET', req.url.slice('/device/local'.length), body)
+          const out = local.handle(req.method ?? 'GET', `/api${req.url.slice(own.length)}`, body)
           res.writeHead(out.status, {
             'Content-Type': out.bytes ? 'application/zip' : 'application/json; charset=utf-8',
             'PetalBook-API': '1',

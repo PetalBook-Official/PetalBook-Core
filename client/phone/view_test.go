@@ -83,3 +83,36 @@ func TestTheDocumentSaysWhatTheEngineAnswers(t *testing.T) {
 		}
 	}
 }
+
+func TestTheDocumentSaysWhatStorageAnswers(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile("../../docs/api.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, doc, ok := strings.Cut(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n## The room a device gives: `/device/api/storage`\n")
+	if !ok {
+		t.Fatal("the section is gone")
+	}
+	doc, _, _ = strings.Cut(doc, "\n## ")
+	for _, v := range []any{localapi.Storage{}, localapi.StorageAttachments{}, localapi.StorageDevice{}, localapi.StorageSpace{}, Freed{}, Limited{}} {
+		for i := range reflect.TypeOf(v).NumField() {
+			f, _, _ := strings.Cut(reflect.TypeOf(v).Field(i).Tag.Get("json"), ",")
+			if !strings.Contains(doc, "`"+f+"`") && !strings.Contains(doc, "`attachments."+f+"`") && !strings.Contains(doc, "`device."+f+"`") && f != "" {
+				t.Errorf("the field %s of %T is not described", f, v)
+			}
+		}
+	}
+	examples := regexp.MustCompile("(?s)\n```json\n(.*?)\n```\n").FindAllStringSubmatch(doc, -1)
+	answers := []any{&localapi.Storage{}, &localapi.Storage{}, &Freed{}, &struct{ Limit, KeepDays int64 }{}, &Limited{}}
+	if len(examples) != len(answers) {
+		t.Fatalf("%d examples", len(examples))
+	}
+	for i, x := range examples {
+		d := json.NewDecoder(strings.NewReader(x[1]))
+		d.DisallowUnknownFields()
+		if err := d.Decode(answers[i]); err != nil {
+			t.Errorf("%v: %s", err, x[1])
+		}
+	}
+}

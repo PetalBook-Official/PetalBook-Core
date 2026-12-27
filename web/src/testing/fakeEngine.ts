@@ -3,9 +3,11 @@
 // bridge. It sends what it has when it is asked to settle, as the real one does by itself too. Never imported by the app.
 
 import type { SpaceData, StoredPage } from '@/api/fixtures/data/model'
+import { deviceStorage, measuredSpace } from '@/api/fixtures/deviceStorage'
 import { fixtureFetch } from '@/api/fixtures/fetch'
 import { sweepDrafts } from '@/api/fixtures/routes/drafts'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
+import type { DeviceStorage } from '@/api/types'
 import { installFakeShell, type FakeShell } from './fakeShell'
 import { ours } from './ours'
 
@@ -22,6 +24,9 @@ export interface FakeEngine {
   // What the device says of a copy, in place of what it finds.
   says: (space: string, what: { copy?: Item; items?: Item[]; conflicts?: Item[] }) => void
   changed: () => void
+  // What it says of the room it takes (`GET /storage`), in place of what it makes up. `local`: what the local place beside
+  // it says, null where that was never opened.
+  room: { storage?: DeviceStorage; local?: DeviceStorage | null; status?: number }
   remove: () => void
 }
 
@@ -46,6 +51,8 @@ export function fakeEngine(
   const fetchedAt = new Map<string, number>()
   const said = new Map<string, { copy?: Item; items?: Item[]; conflicts?: Item[] }>()
   const asked: FakeEngine['asked'] = []
+  const room: FakeEngine['room'] = {}
+  const sizes = () => room.storage ?? deviceStorage(device.data.spaces.map((s, i) => measuredSpace(s.info.id, i)))
   const find = (d: FixtureServer, id: string) => d.data.spaces.find((s) => s.info.id === id)
   const take = (id: string) => {
     const there = find(server, id)!
@@ -107,12 +114,25 @@ export function fakeEngine(
   const json = (body: unknown, status = 200) => ours(JSON.stringify(body), { status })
   const wire: FakeEngine['wire'] = (through) => async (input, init) => {
     const url = String(input)
+    if (url === '/device/local/api/storage') return room.local ? json(room.local) : json({ error: 'not_found' }, 404)
     if (!url.startsWith('/device/api/')) return through(input, init)
     const method = init?.method ?? 'GET'
     const path = url.slice('/device/api'.length)
     const body = typeof init?.body === 'string' ? init.body : undefined
     asked.push({ method, path, body })
     if (o.readOnly && (method !== 'GET' || path.startsWith('/copies'))) return json({ error: 'no_permission' }, 403)
+    if (path.startsWith('/storage')) {
+      if (room.status) return json({ error: 'internal' }, room.status)
+      if (method === 'GET') return json(sizes())
+      const { bytes, removable } = sizes().attachments!
+      if (method === 'PUT') {
+        const a = { ...sizes().attachments!, ...(JSON.parse(body!) as object) }
+        room.storage = { ...sizes(), attachments: a }
+        return json({ limit: a.limit, keepDays: a.keepDays, freed: 0, kept: a.bytes })
+      }
+      room.storage = { ...sizes(), attachments: { ...sizes().attachments!, bytes: bytes - removable, removable: 0 } }
+      return json({ freed: removable, kept: bytes - removable })
+    }
     if (path === '/copies')
       return json({
         copies: device.data.spaces.map(({ info }) => {
@@ -177,6 +197,7 @@ export function fakeEngine(
     shell,
     device,
     asked,
+    room,
     wire,
     keep: take,
     says: (space, what) => {
