@@ -54,6 +54,9 @@ function RemoveForm({
   const managed = isEngineManaged(space)
   const [chosen, setDeleteFiles] = useState(false)
   const deleteFiles = !folders || chosen
+  // Without folders the space and its pages are gone for good, and the dialog says so.
+  const title = folders ? t.spaces.removeTitle(space.name) : t.spaces.deleteTitle(space.name)
+  const action = folders ? t.spaces.remove : t.spaces.delete
   const [typed, setTyped] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -70,7 +73,7 @@ function RemoveForm({
       onRemoved(space)
       onClose()
     } catch (err) {
-      if (told(err, t.spaces.removeTitle(space.name))) return
+      if (told(err, title)) return
       setBusy(false)
       setError(err instanceof ApiError ? err.message : t.spaces.failed)
     }
@@ -80,7 +83,7 @@ function RemoveForm({
     <DialogContent sheet className="grid-cols-[minmax(0,1fr)]">
       <form className="flex min-w-0 flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
         <DialogHeader>
-          <DialogTitle className="leading-snug break-words">{t.spaces.removeTitle(space.name)}</DialogTitle>
+          <DialogTitle className="leading-snug break-words">{title}</DialogTitle>
           <DialogDescription className="break-words">
             {!folders ? (
               t.spaces.removeDeletes(space.name)
@@ -137,8 +140,8 @@ function RemoveForm({
           <Button type="button" variant="outline" onClick={onClose}>
             {t.spaces.cancel}
           </Button>
-          <Button type="submit" variant="destructive" busy={busy && t.spaces.remove} disabled={!armed}>
-            {t.spaces.remove}
+          <Button type="submit" variant="destructive" busy={busy && action} disabled={!armed}>
+            {action}
           </Button>
         </DialogFooter>
       </form>

@@ -9,15 +9,7 @@ import { hasFolders } from '@/lib/localSpaces'
 import { useTold } from '@/lib/kept'
 import { Button } from '@/components/ui/button'
 import { useQuestion } from '@/components/ui/question'
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { t } from '@/i18n'
 import { useToldByToast } from './useSpaceState'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -139,11 +131,11 @@ function NewLocalSpaceForm({
       >
         <DialogHeader>
           <DialogTitle>{t.spaces.newTitle}</DialogTitle>
-          <DialogDescription>{folders ? t.spaces.localNameHelp : t.spaces.newNameHelp}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           <Field
             label={t.spaces.nameLabel}
+            help={folders ? t.spaces.nameFromFolder : undefined}
             inputRef={nameInput}
             value={name}
             onChange={(e) => setName(e.target.value)}

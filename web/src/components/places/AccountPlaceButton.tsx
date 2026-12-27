@@ -3,7 +3,6 @@
 
 import { CircleUserRound, LogIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { onButton } from '@/i18n/menuWords'
 import { accountLabel, goToPlace, useOtherPlace } from './usePlaces'
 
 export function AccountPlaceButton() {
@@ -12,7 +11,7 @@ export function AccountPlaceButton() {
   return (
     <Button variant="ghost" size="sm" className="pb-fade min-w-0 shrink" onClick={() => void goToPlace(account)}>
       {account.used ? <CircleUserRound aria-hidden="true" /> : <LogIn aria-hidden="true" />}
-      <span className="truncate">{onButton(accountLabel(account))}</span>
+      <span className="truncate">{accountLabel(account)}</span>
     </Button>
   )
 }

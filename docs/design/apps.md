@@ -934,7 +934,7 @@ Notifications says that it needs an account. The interface hides by `local.folde
 
 | Where | In the local place |
 |---|---|
-| Me, top | A group in place of the person: "This device", under it "Only on this device"; then "Sign In…", or a row with the account's name when somebody is signed in |
+| Me, top | A group in place of the person: "This device", under it "Only on this device"; then "Sign In", or a row with the account's name when somebody is signed in |
 | Settings | As in single mode; "Sync" only with `local.sync` |
 | New space | "Use an existing folder" only with `local.folders` |
 | Remove space | Without `local.folders`: no path and no choice about files; says that all pages of the space are deleted from this device, and asks for the name |
@@ -998,11 +998,12 @@ below says "this computer" and none here replaces it, a phone reads "this device
 | No network | You are offline. Connect to the internet to sign in. | 当前没有网络连接。请连接网络后登录。 |
 | Server does not answer | PetalBook cannot be reached right now. Try again later. | 目前无法连接 PetalBook。请稍后重试。 |
 | Buttons | Try Again / Open Pages on This Device | 重试 / 打开此设备上的页面 |
-| Me, local place | This device / Only on this device / Sign In… | 此设备 / 仅保存在此设备上 / 登录… |
+| Me, local place | This device / Only on this device / Sign In | 此设备 / 仅保存在此设备上 / 登录 |
 | Me, the account's row without a name | Your Account | 你的账号 |
 | Me, account place | Pages on This Device | 此设备上的页面 |
 | `places.open` answered with a failure | This could not be opened. Try again. | 无法打开。请重试。 |
 | Remove a space | All pages of "{space}" are deleted from this device. | 「{space}」的全部页面将从此设备上删除。 |
+| Its title and button; the space's menu entry | Delete "{space}"? / Delete; Delete Space… | 删除「{space}」？ / 删除；删除空间… |
 | Settings, Import and export, local place | Deleting the app deletes these pages. | 删除应用会同时删除这些页面。 |
 | Copy question | Copy the pages on this device to your account? | 将此设备上的页面复制到你的账号？ |
 | Its text | {n} pages in {spaces}. Copies are placed in your personal space. The originals stay here unchanged. History and space settings are not copied. | {spaces} 中共有 {n} 个页面。副本将放入你的个人空间，原页面保留在此设备上且不作更改。历史版本和空间设置不会复制。 |
@@ -1161,7 +1162,7 @@ it can do all that the other place needs: until then nothing of it is seen.
   with `//`; anything else, and an `id` that is none, is `denied`. A place that cannot be
   opened is `failed`, and the page stays. The page has saved what it holds before it
   calls, as before signing out. The answer may not arrive, as the page is closed. Opening
-  the place that is shown does nothing. "Sign In…" is
+  the place that is shown does nothing. "Sign In" is
   `places.open {id: 'account', path: '/login'}`.
 - **In a phone's local place** the shell lists no `account.*`, `signin.*`, `passkey.*` or
   `copies.*` call, and sends neither `account.changed`, `copies.changed` nor

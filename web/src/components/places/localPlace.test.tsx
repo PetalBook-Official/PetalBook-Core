@@ -97,11 +97,11 @@ const pages = (used: boolean): Place => ({ id: 'local', kind: 'local', name: '',
 describe("Me in a phone's local place", () => {
   it('says what the place is, and leads to the sign-in', async () => {
     const { fake, asked } = await boot({ path: '/me', place: 'local', places: [pages(true), account(false)] })
-    await waitFor(() => expect(button('登录…')).toBeTruthy())
+    await waitFor(() => expect(button('登录')).toBeTruthy())
     expect(text()).toContain('此设备')
     expect(text()).toContain('仅保存在此设备上')
     expect(text()).not.toContain('退出登录')
-    await click(button('登录…')!)
+    await click(button('登录')!)
     await waitFor(() =>
       expect(fake.calls).toContainEqual({ name: 'places.open', payload: { id: 'account', path: '/login' } }),
     )
@@ -111,7 +111,7 @@ describe("Me in a phone's local place", () => {
   it('names the account when somebody is signed in, and opens it where it was', async () => {
     const { fake } = await boot({ path: '/me', place: 'local', places: [pages(true), account(true, 'Danika')] })
     await waitFor(() => expect(button('Danika')).toBeTruthy())
-    expect(button('登录…')).toBeUndefined()
+    expect(button('登录')).toBeUndefined()
     await click(button('Danika')!)
     await waitFor(() => expect(fake.calls).toContainEqual({ name: 'places.open', payload: { id: 'account' } }))
   })
@@ -154,15 +154,18 @@ describe('removing a space where there are no folders', () => {
     await waitFor(() => expect(document.querySelector('[data-slot="me-page"] [aria-haspopup="menu"]')).toBeTruthy())
     await click(document.querySelector<HTMLElement>('[data-slot="me-page"] [aria-haspopup="menu"]')!)
     const item = () =>
-      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => /移除/.test(i.textContent ?? ''))
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => /删除空间/.test(i.textContent ?? ''))
     await waitFor(() => expect(item()).toBeTruthy())
     await click(item()!)
     await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeTruthy())
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
     expect(dialog.textContent).toMatch(/全部页面将从此设备上删除/)
+    expect(dialog.textContent).toMatch(/删除「[^」]+」？/)
+    expect(dialog.textContent).not.toMatch(/移除/)
     expect(dialog.querySelector('input[type="checkbox"]')).toBeNull()
     expect(dialog.querySelector('[data-slot="space-path"]')).toBeNull()
     const submit = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    expect(submit.textContent).toBe('删除')
     expect(submit.disabled).toBe(true)
     const name = /“([^”]+)”|「([^」]+)」/.exec(dialog.textContent!)!
     const field = dialog.querySelector('input')!

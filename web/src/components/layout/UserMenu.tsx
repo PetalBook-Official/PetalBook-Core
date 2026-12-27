@@ -80,6 +80,8 @@ export function UserMenu() {
               {tmo.contact.label}
             </DropdownMenuItem>
           )}
+          {/* "Copy Pages to Your Account…" (components/places/CopyPagesRow) needs its entry here too, for a window that has
+              no "Me". */}
           {devicePages && (
             <DropdownMenuItem onClick={() => void goToPlace(devicePages)}>
               <HardDrive />
