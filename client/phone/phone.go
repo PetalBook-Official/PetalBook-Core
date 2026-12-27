@@ -103,32 +103,25 @@ type Options struct {
 
 // Engine is an open account. It is safe for concurrent use.
 type Engine struct {
+	desk
 	opt     Options
 	account string // its id here
 	root    string // its folder
 	state   *localstate.State
 	mgr     *spaces.Manager
 	copies  *copies.Service
-	api     *localapi.Local
-	web     http.Handler // what Handle asks: api behind routes
 	sign    *signIn
-	files   sync.Mutex // held while a part of a file, or a file, is taken in
+	files   *parts
+	news    chan struct{} // something changed
 
-	stop context.Context // ends the requests of Handle
-	end  context.CancelFunc
-	news chan struct{} // something changed
-
-	mu     sync.Mutex
-	closed bool
-	// leaving: a sign-out was asked for, and may still be refused. signingOut:
+	// The rest is under mu. leaving: a sign-out was asked for, and may still be refused. signingOut:
 	// the folder is only to be deleted.
 	leaving, signingOut bool
 	// claims are those who need that nobody else opens the folder: the open
 	// engine, and a sign-out until all is deleted.
 	claims int
-	busy   sync.WaitGroup // requests of Handle
-	over   chan struct{}  // closed when Close is done
-	err    error          // of Close
+	over   chan struct{} // closed when Close is done
+	err    error         // of Close
 }
 
 // openRoom is the free space below which an account that does not open is taken
@@ -253,8 +246,10 @@ func open(ctx context.Context, o Options, root string, start bool) (_ *Engine, e
 	if e.api, err = localapi.NewLocal(ctx, localapi.LocalOptions{Spaces: e.mgr, State: e.state, MayWrite: func(id string) bool { return e.copies.MayWrite(id) == nil }, AutoCleanupTick: -1, MaxUpload: o.CacheLimit, Logger: o.Logger}); err != nil {
 		return nil, err
 	}
-	e.web = e.routes()
-	e.dropUploads(true)
+	e.files = &parts{api: e.api, log: o.Logger, may: e.mayAdd, added: e.copies.Recount,
+		file: func(space, upload string) string { return filepath.Join(e.uploads(), space+"-"+upload) }}
+	e.files.drop(e.uploads(), true)
+	e.web, e.readOnly = e.routes(), !o.Writes
 	e.stop, e.end = context.WithCancel(context.Background())
 	go e.tell()
 	if start {

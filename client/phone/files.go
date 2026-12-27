@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"petalbook.app/core/client/copies"
@@ -22,10 +24,10 @@ import (
 
 // A file comes from the web app in parts: a request has its body in one piece, in
 // memory and on Android as text, and a film would not fit. The parts are put
-// together in a folder of the account; then the file is added to its page as a
-// server does it. A file whose parts stop coming is let go. The answer is noted beside
+// together in a folder of the engine's; then the route that the file is for answers as
+// a server does it, with the file as its body. A file whose parts stop coming is let go. The answer is noted beside
 // them for as long, and given again to who did not get it: by then the file waits to be
-// sent, and there may be no room for it a second time.
+// sent, and there may be no room for it a second time, or an import would be made twice.
 
 const (
 	// MaxPart is the most bytes of a file in one request.
@@ -36,14 +38,30 @@ const (
 
 var uploadID = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
 
+// parts takes files in for an engine.
+type parts struct {
+	api *localapi.Local
+	log *slog.Logger
+	// file is where the parts of an upload to a space are put together.
+	file func(space, upload string) string
+	// may says whether a file of size bytes may be added to a space, with toWrite
+	// still to be written for it, or answers the request. A space that is not here is
+	// refused by it, before anything is made of its name.
+	may func(ctx context.Context, w http.ResponseWriter, space string, size, toWrite int64) bool
+	// added is told of the space a file was for (nil for nobody).
+	added func(space string)
+
+	mu sync.Mutex // held while a part of a file, or a file, is taken in
+}
+
 func (e *Engine) uploads() string { return filepath.Join(e.root, "uploads") }
 
 // upload is the file the parts of an upload are in; "" for a name that is none.
-func (e *Engine) upload(space, id string) string {
+func (p *parts) upload(space, id string) string {
 	if !uploadID.MatchString(id) {
 		return ""
 	}
-	return filepath.Join(e.uploads(), space+"-"+id)
+	return p.file(space, id)
 }
 
 // addedExt ends the name of the file that has the answer to an upload that was added.
@@ -81,9 +99,9 @@ func (e *Engine) mayAdd(ctx context.Context, w http.ResponseWriter, id string, s
 	return false
 }
 
-// takePart answers PUT /api/spaces/{space}/uploads/{upload}: a part of a file. The
+// take answers PUT /api/spaces/{space}/uploads/{upload}: a part of a file. The
 // same part again, as after a lost answer, changes nothing.
-func (e *Engine) takePart(w http.ResponseWriter, r *http.Request) {
+func (p *parts) take(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		At   int64  `json:"at"`
 		Size int64  `json:"size"`
@@ -92,28 +110,28 @@ func (e *Engine) takePart(w http.ResponseWriter, r *http.Request) {
 	if !localapi.ReadJSON(w, r, &in, false, MaxPart*4/3+1<<10) {
 		return
 	}
-	n, name := int64(len(in.Data)), e.upload(r.PathValue("space"), r.PathValue("upload"))
+	n, name := int64(len(in.Data)), p.upload(r.PathValue("space"), r.PathValue("upload"))
 	if name == "" || n == 0 || n > MaxPart || in.At < 0 || in.At > in.Size-n {
 		localapi.WriteError(w, http.StatusBadRequest, "invalid", "That is no part of a file.")
 		return
 	}
-	e.files.Lock()
-	defer e.files.Unlock()
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	// The parts, and then the file.
-	if !e.mayAdd(r.Context(), w, r.PathValue("space"), in.Size, in.Size-in.At+in.Size) {
+	if !p.may(r.Context(), w, r.PathValue("space"), in.Size, in.Size-in.At+in.Size) {
 		os.Remove(name)
 		return
 	}
 	if in.At == 0 {
 		os.Remove(name + addedExt)
 	}
-	have, err := e.keepPart(name, in.At, in.Data)
+	have, err := p.keep(name, in.At, in.Data)
 	switch {
 	case errors.Is(err, errOtherPart):
 		localapi.WriteError(w, http.StatusConflict, "conflict", "The part does not follow what is here of the file.")
 	case err != nil:
 		os.Remove(name)
-		e.api.Fail(w, err)
+		p.api.Fail(w, err)
 	default:
 		localapi.WriteJSON(w, http.StatusOK, map[string]int64{"have": have})
 	}
@@ -121,13 +139,14 @@ func (e *Engine) takePart(w http.ResponseWriter, r *http.Request) {
 
 var errOtherPart = errors.New("not the part that is expected")
 
-// keepPart writes a part, and says how much there is of the file.
-func (e *Engine) keepPart(name string, at int64, data []byte) (int64, error) {
+// keep writes a part, and says how much there is of the file.
+func (p *parts) keep(name string, at int64, data []byte) (int64, error) {
 	if at == 0 {
-		if err := os.MkdirAll(e.uploads(), 0o700); err != nil {
+		dir := filepath.Dir(name)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return 0, err
 		}
-		e.dropUploads(false)
+		p.drop(dir, false)
 	}
 	flags := os.O_RDWR
 	if at == 0 {
@@ -163,23 +182,29 @@ func (e *Engine) keepPart(name string, at int64, data []byte) (int64, error) {
 	return 0, errOtherPart
 }
 
-// dropUploads deletes the uploads that nobody goes on with. After a start that is all of
+// drop deletes the uploads in dir that nobody goes on with. After a start that is all of
 // them, but for the answers.
-func (e *Engine) dropUploads(start bool) {
-	list, err := os.ReadDir(e.uploads())
+func (p *parts) drop(dir string, start bool) {
+	list, err := os.ReadDir(dir)
 	if err != nil {
 		return // there are none
 	}
 	for _, f := range list {
 		if fi, err := f.Info(); err == nil && (time.Since(fi.ModTime()) > uploadAge || start && !strings.HasSuffix(f.Name(), addedExt)) {
-			os.Remove(filepath.Join(e.uploads(), f.Name()))
+			os.Remove(filepath.Join(dir, f.Name()))
 		}
 	}
 }
 
-// addFile answers POST /api/spaces/{space}/pages/{id}/assets?name=, whose body
-// names the upload and says how long the file is.
-func (e *Engine) addFile(w http.ResponseWriter, r *http.Request) {
+// addAsset answers POST /api/spaces/{space}/pages/{id}/assets?name=.
+func (p *parts) addAsset(w http.ResponseWriter, r *http.Request) {
+	p.add(w, r, r.PathValue("id")+"?"+r.URL.Query().Get("name"), "application/octet-stream")
+}
+
+// add answers a route that takes a file, whose body names the upload and says how long
+// the file is: the route gets the file, of this type. what says which request it is, for
+// the same one sent again.
+func (p *parts) add(w http.ResponseWriter, r *http.Request, what, as string) {
 	var in struct {
 		Upload string `json:"upload"`
 		Size   int64  `json:"size"`
@@ -188,21 +213,20 @@ func (e *Engine) addFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("space")
-	name := e.upload(id, in.Upload)
+	name := p.upload(id, in.Upload)
 	if name == "" || in.Size <= 0 {
 		localapi.WriteError(w, http.StatusBadRequest, "invalid", "Say which file it is, and how long.")
 		return
 	}
-	e.files.Lock()
-	defer e.files.Unlock()
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	defer os.Remove(name)
-	what := r.PathValue("id") + "?" + r.URL.Query().Get("name")
 	var was addedFile
 	if data, err := os.ReadFile(name + addedExt); err == nil && json.Unmarshal(data, &was) == nil && was.For == what {
 		localapi.WriteJSON(w, http.StatusOK, was.Answer)
 		return
 	}
-	if !e.mayAdd(r.Context(), w, id, in.Size, in.Size) {
+	if !p.may(r.Context(), w, id, in.Size, in.Size) {
 		return
 	}
 	f, err := os.Open(name)
@@ -217,24 +241,26 @@ func (e *Engine) addFile(w http.ResponseWriter, r *http.Request) {
 		localapi.WriteError(w, http.StatusConflict, "conflict", "The file is not here whole: send it again.")
 		return
 	} else if err != nil {
-		e.api.Fail(w, err)
+		p.api.Fail(w, err)
 		return
 	}
 	whole := r.Clone(r.Context())
 	whole.Body, whole.ContentLength = f, in.Size
-	whole.Header.Set("Content-Type", "application/octet-stream")
+	whole.Header.Set("Content-Type", as)
 	whole.Header.Del(localapi.RequestHeader)
 	said := &heard{ResponseWriter: w, status: http.StatusOK}
-	e.api.ServeHTTP(said, whole)
+	p.api.ServeHTTP(said, whole)
 	if said.status == http.StatusOK || said.status == http.StatusCreated {
 		if data, err := json.Marshal(addedFile{For: what, Answer: said.body.Bytes()}); err == nil {
 			err = os.WriteFile(name+addedExt, data, 0o600)
 			if err != nil {
-				e.opt.Logger.Warn("the answer to an upload could not be noted", "space", id, "error", err)
+				p.log.Warn("the answer to an upload could not be noted", "space", id, "error", err)
 			}
 		}
 	}
-	e.copies.Recount(id)
+	if p.added != nil {
+		p.added(id)
+	}
 	w.WriteHeader(said.status)
 	w.Write(said.body.Bytes())
 }
