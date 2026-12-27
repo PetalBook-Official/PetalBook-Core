@@ -1021,6 +1021,8 @@ func (s *Space) removeFiles(ctx context.Context, tx *txn, files []AttachmentFile
 			return "", err
 		}
 	}
+	repo := s.cm.git.r()
+	before := repo.Head(ctx) // a store that owns the space adds the change in applied
 	w.applied()
 	if err := s.stepped("attachments removed"); err != nil {
 		return "", err
@@ -1033,8 +1035,6 @@ func (s *Space) removeFiles(ctx context.Context, tx *txn, files []AttachmentFile
 		tx.message = messageOf(message)
 		return "", nil
 	}
-	repo := s.cm.git.r()
-	before := repo.Head(ctx)
 	if err := s.cm.FlushChangeAs(messageOf(message)); err != nil {
 		return "", fmt.Errorf("the files were removed but could not be committed yet: %w", err)
 	}
@@ -1242,6 +1242,7 @@ func (s *Space) restoreFiles(ctx context.Context, tx *txn, picked []RemovedAttac
 	repo := s.cm.git.r()
 	type staged struct {
 		rel, dir, tmp, id string
+		size              int64
 	}
 	var st []staged
 	cleanup := func() {
@@ -1273,7 +1274,12 @@ func (s *Space) restoreFiles(ctx context.Context, tx *txn, picked []RemovedAttac
 		if err != nil {
 			return err
 		}
-		st = append(st, staged{r.Path, dir, tmp, id})
+		st = append(st, staged{rel: r.Path, dir: dir, tmp: tmp, id: id})
+		fi, err := os.Lstat(tmp)
+		if err != nil {
+			return err
+		}
+		st[len(st)-1].size = fi.Size()
 	}
 	if !tx.remote {
 		if err := s.cm.FlushChange(); err != nil {
@@ -1282,7 +1288,7 @@ func (s *Space) restoreFiles(ctx context.Context, tx *txn, picked []RemovedAttac
 	}
 	ws := make([]fileWrite, len(st))
 	for i, f := range st {
-		ws[i] = fileWrite{rel: f.rel, rev: f.id, ref: true, create: true}
+		ws[i] = fileWrite{rel: f.rel, rev: f.id, ref: true, create: true, size: f.size}
 	}
 	w, err := tx.journalFiles(ws...)
 	if err != nil {
