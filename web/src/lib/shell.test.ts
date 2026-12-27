@@ -12,12 +12,16 @@ import {
   onMenuCommand,
   onInsets,
   onNavBack,
+  onNavOpen,
   onNavSelect,
   openPlace,
+  openReminderSettings,
   popupMenu,
   printPage,
   printsHere,
+  remindsByShell,
   setNavBar,
+  setReminders,
   setNavLayers,
   setShellLanguage,
   setShellTheme,
@@ -284,5 +288,43 @@ describe('places', () => {
     fake.remove()
     fake = installFakeShell({ platform: 'ios' })
     expect(inDevicePlace()).toBe(true)
+  })
+})
+
+describe('reminders', () => {
+  const calls = ['reminders.set', 'reminders.settings']
+  const item = { id: '019438a2c1f000002a', at: '2026-12-28T01:00:00Z', title: 'Pay', body: '', path: '/todos' }
+
+  it('are none where the shell does not list both calls, fails, or answers something else', async () => {
+    await expect(setReminders([item])).resolves.toBeNull()
+    expect(onNavOpen(() => {})).toBeNull()
+    fake = installFakeShell({ calls: ['reminders.set'] })
+    expect(remindsByShell()).toBe(false)
+    fake.remove()
+    fake = installFakeShell({ calls, reject: true })
+    await expect(setReminders([item])).resolves.toBeNull()
+    fake.remove()
+    fake = installFakeShell({ calls })
+    await expect(setReminders([item])).resolves.toBeNull()
+  })
+
+  it('go as a whole list, asking only when told to, and settings open', async () => {
+    fake = installFakeShell({ calls, answers: { 'reminders.set': { notices: 'off', exact: false } } })
+    await expect(setReminders([item])).resolves.toEqual({ notices: 'off', exact: false })
+    await setReminders([], true)
+    openReminderSettings('exact')
+    expect(fake.calls).toEqual([
+      { name: 'reminders.set', payload: { items: [item] } },
+      { name: 'reminders.set', payload: { items: [], ask: true } },
+      { name: 'reminders.settings', payload: { of: 'exact' } },
+    ])
+  })
+
+  it('open only an address of the interface', () => {
+    fake = installFakeShell({ events: ['nav.open'] })
+    const seen = vi.fn()
+    onNavOpen(seen)
+    for (const path of ['/todos', '//elsewhere', 'https://elsewhere', 5]) fake.emit('nav.open', { path })
+    expect(seen.mock.calls).toEqual([['/todos']])
   })
 })
