@@ -522,11 +522,11 @@ none of this exists: every route below answers as in `--space` mode (`404`),
 
 - **Session.** `GET /api/session` is as in single-user mode (`mode` is
   `"single"`) plus `"local": {"multiSpace": true, "folders": true, "sync": true}`.
-  A client decides by these fields, never by what it runs on. `folders`: a space
+  A client decides by these fields, never by what it runs on. `todos`: the engine has
+  to-dos (a phone's local engine; the desktop's not yet). `folders`: a space
   can be an existing folder (`POST /api/spaces` with `path`), and has a path worth
-  showing. `sync`: a space can follow a repository. `folders` and `sync` are left
-  out where they are not so, as in a phone's local engine ("A phone without an
-  account").
+  showing. `sync`: a space can follow a repository. Each of the three is left out
+  where it is not so ("A phone without an account").
 - **Space** gains `path` (engine only): the folder the space is kept in on
   this machine, so the person can be told where files are; and `managed`
   (engine only, `true` or absent): the engine made the folder under its data
@@ -10851,10 +10851,13 @@ things to do, each with an optional time to be reminded. The design is
 contract. A to-do is a row of the state database that belongs to one person. It
 may point at a page; it is never written into a page's file, makes no commit and
 is never synced. Phone push, repeats, snooze buttons and calendars are reserved
-and not built in this step.
+and not built in this step (what a phone itself shows of its own list is "A phone without
+an account").
 
 Accounts mode, signed in, in a browser session. In single-user mode every route
-here answers `404` (as the drop area: the local engine has no to-dos yet).
+here answers `404`, as the drop area does. A phone's local engine answers them for the
+device's own list ("A phone without an account", "To-dos on the device"); the desktop's
+has none yet.
 
 - **Whose.** The routes are the caller's own and take no user or organization:
   nobody else's to-do can be named. No administrator route lists or reads another
@@ -14708,16 +14711,18 @@ calls for a request, pause, resume and close accept as they do the account's.
 
 ```json
 {"mode": "single", "user": {"id": "local", "…": "…"}, "setup": false, "hold": null,
- "token": null, "defaultLanguage": "en-US", "local": {"multiSpace": true}}
+ "token": null, "defaultLanguage": "en-US", "local": {"multiSpace": true, "todos": true}}
 ```
 
-As the desktop's ("Several spaces (`--data`)"), with `folders` and `sync` left out.
+As the desktop's ("Several spaces (`--data`)"), with `folders` and `sync` left out and
+`todos` said.
 
 ### Routes
 
 Those of an engine with `--data`, with the same bodies, errors and `PetalBook-Request`,
 without the routes of a repository (`…/remote`, which are `404 not_found`) and of
-publishing to GitHub Pages. There are no to-dos, as on the desktop. `GET /api/meta` says
+publishing to GitHub Pages. To it come the to-do routes ("To-dos on the device"), which a
+single-user server does not have. `GET /api/meta` says
 `maxUpload` 10485760 (10 MiB) and `maxImport` 104857600 (100 MiB), the desktop's own.
 
 What differs:
@@ -14726,7 +14731,7 @@ What differs:
 |---|---|
 | `POST /api/spaces` with `path` or `remote` | `400 invalid` |
 | The Space | No `path`; `managed` is `true` |
-| `DELETE /api/spaces/{space}` | The files are always deleted, with `?files=delete` and without: there is no folder a person could find them in. The page sends `?files=delete`. A removal that was cut short is finished at the next start |
+| `DELETE /api/spaces/{space}` | The files are always deleted, with `?files=delete` and without: there is no folder a person could find them in. The page sends `?files=delete`. The space's to-dos go with it. A removal that was cut short is finished at the next start |
 | History, a version, deleted pages, attachments that were removed | Answered as on a server. A `commit` is the version's id, 40 hexadecimal digits; `author` is `""`, and the page shows no name; `via` is absent |
 | Drafts | Written to the page after 2 minutes without changes, 10 at most, on "Save version", and at `Pause` |
 | A file | In parts, below |
@@ -14749,6 +14754,39 @@ are gone after any answer, and the same request with the same `upload` is answer
 same for an hour, so an import is not made twice for a lost answer. `403 no_permission`
 and `507 device_files_full` do not occur.
 
+### To-dos on the device
+
+The local engine answers the routes of "To-dos" for one list, the device's. The To-do
+shape, the bodies, the answers, `rev`, the errors and the limits are those there (1,000
+open, 200 done kept, a title of 200 characters; a time between one minute ago and five
+years ahead, with `tz`). The list is kept in `<Dir>/todos.db`, not in a space's folder, so
+no export or copy of files carries it.
+
+| Route | In the local place |
+|---|---|
+| `GET /api/todos`, `GET /api/todos/due`, `POST /api/todos` | As the server. `tenant` is `400 invalid`. An `id` of the device's own is made once |
+| `PATCH`, `DELETE /api/todos/{id}` | As the server |
+| `GET`, `PUT`, `DELETE /api/spaces/{space}/pages/{id}/todo` | As the server |
+| `POST /api/todos/email` | `404 not_found` |
+
+What differs:
+
+- **No e-mail.** `email` and `emailAllowed` are always `false` and `emailOffBy` is absent;
+  an `email` in a body is taken and ignored.
+- **The engine fires nothing.** `firedAt` is always null and `late` false. "Overdue" is by
+  the time alone. The phone shows the reminders (`docs/design/apps.md` §7.2, "Reminders").
+- No limit of writes a minute (`429` does not occur), no `token_scope`, no
+  `view_as_read_only`, no notification. `repeat` is always null.
+- **Pages and spaces.** A page that is moved or renamed keeps its to-do; titles are read
+  anew where the space is open, and a closed space is not opened. A deleted page is
+  `access: "gone"`, and restoring it restores the link. Removing a space deletes its
+  to-dos, also when the removal is finished at a later start. A space that is missing for
+  any other reason is `lost`, and its rows are deleted after 30 days of that, never at once.
+- **The file.** A damaged `todos.db` is put aside as `todos.db.damaged-<n>`, never deleted,
+  and a new one begins; pages open all the same. An app update converts it and never makes
+  it anew. A full disk refuses a new to-do (`507 device_full`); finishing and deleting go
+  on.
+
 ### `GET` and `PUT /api/handover/{account}`
 
 What was copied from the local place to an account. Only the phone's local engine has
@@ -14760,16 +14798,18 @@ that signing out forgets nothing; it is written to a new file and renamed.
 ```json
 {"asked": true, "spaces": {"6J9W429GQW": {"state": "done", "folder": "From this device/My notes",
   "pages": 104, "copied": 104, "skipped": 0, "at": "2026-12-27T08:30:00Z",
-  "used": ["From this device/My notes"]}}}
+  "used": ["From this device/My notes"]}},
+  "todos": {"state": "done", "at": "2026-12-27T08:31:00Z", "copied": 12}}
 ```
 
 - `GET` answers `200` with the document; for an account of which nothing is noted, and
   when the file is damaged (it is put aside), `{"asked": false, "spaces": {}}`.
 - `PUT` takes the whole document and replaces what is there; `200` with what is kept.
-  `400 invalid` for a missing `asked` or `spaces`, an unknown `state`, or a key that is no
-  space id; `413 invalid` over 256 KiB; `507 device_full`. The records of all accounts
-  have 1 MiB together: for more, the `done` entries of the other accounts go, of the one
-  that was noted longest ago first, and `413 invalid` when that is not enough.
+  `400 invalid` for a missing `asked` or `spaces`, an unknown `state` (of a space, or of
+  `todos`), or a key that is no space id; `413 invalid` over 256 KiB; `507 device_full`.
+  The records of all accounts have 1 MiB together: for more, the `done` entries of the
+  other accounts go, of the one that was noted longest ago first, and `413 invalid` when
+  that is not enough.
 
 | Field | Meaning |
 |---|---|
@@ -14781,12 +14821,13 @@ that signing out forgets nothing; it is written to a new file and renamed.
 | `skipped` | Items the import left out (`skipped` and `skippedMore` of its report); absent when none is known |
 | `at` | When this state was noted, RFC 3339 in UTC |
 | `used` | Every folder that was ever sent to for this space: none is sent to again |
+| `todos` | What became of the to-dos; absent when none was ever sent. `state` is `sending` or `done`, `at` as above, `copied` how many the account has (absent with `sending`) |
 
 ### Copying to the account
 
 The page of the account place does it, with the routes above and the server's; the server
-has no route of its own for it, and the engine holds no sign-in. One space at a time, one
-copy at a time in a window:
+has no route of its own for it, and the engine holds no sign-in. The pages first, one
+space at a time, one copy at a time in a window, then the to-dos:
 
 1. `GET /device/local/api/spaces/{id}/export/plan?folder=&format=md`. `404 not_found`: no
    pages, the space is passed over. `bytes` over the server's `maxImport`, or `files` over
@@ -14810,6 +14851,27 @@ copy at a time in a window:
 | No answer, or the app ended during step 4 | `sending` stays. The next time the folder is read: as many pages as `pages` or more is `done`; fewer is `partial`; not there is offered again, **into another folder** |
 | `partial` | Offered again, into another folder |
 | `done` | Offered again only as a new copy, into another folder, saying when it was copied last |
+
+**The to-dos**, after the pages. The open ones, every page of `GET /device/local/api/todos`;
+finished ones are not copied. `PUT` the record with `todos.state: "sending"`, then for each:
+
+1. **On a page** (`access` `ok`, in a space whose entry is `done` or `partial`, in this run
+   or an earlier one): the page is found by its path in the local tree, below the entry's
+   `folder` in the personal space, as an import gives pages new ids.
+   `GET /api/spaces/{personal}/pages/{id}/todo`; where there is one, it is left as it is and
+   counts as copied, else `PUT` it there.
+2. **Any other**, also one whose page is not found: `POST /api/todos`, without a page, titled
+   with its own title or the page's (one that has neither is not copied). Its `id` is the
+   first 12 digits of the local one, then the first 6 hexadecimal digits, in lower case, of
+   the SHA-256 of `{account}/{local id}` in UTF-8: the same every time, so that a repeated
+   copy makes nothing twice, and another for another account.
+
+`remindAt` and `tz` are sent only for a time that has not passed. `email` is the account's
+preference `pb.todos.email`. `429`: wait as long as the answer says and go on.
+`409 todos_full`: stop, and say how many were not copied. When the run is over, `PUT`
+`todos.state: "done"` with `copied`; while `sending` stays, the next run does the same
+again. "Copy Again" sends them again, so one deleted in the account since comes back. The
+originals stay on the device.
 
 ## Usage by platform and version
 
