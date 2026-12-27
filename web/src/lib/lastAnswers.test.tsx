@@ -137,6 +137,59 @@ describe('a start with something on the device', () => {
     nothingWaits()
   }, 40_000)
 
+  // The app was not with the server for so long.
+  const age = (days: number) =>
+    shelf.rows.forEach((r) => {
+      r.used -= days * 86_400_000
+      r.at -= days * 86_400_000
+    })
+
+  it.each([31, 400])(
+    'opens without a connection %i days after the server was last seen',
+    async (days) => {
+      const id = await visited()
+      age(days)
+      const had = [...shelf.rows.keys()].sort()
+      net.fault(/./, { kind: 'reset' })
+      await start('/')
+      expect(at()).toBe(`/s/${main()}`)
+      await home()
+      expect(text()).toContain(fx.data.spaces[0].info.name)
+      nothingWaits()
+      // Nor does that start take anything from the next one.
+      await nap(100)
+      expect([...shelf.rows.keys()].sort()).toEqual(had)
+      await stop()
+      await start(pageAt(id))
+      await settle(() => keptPage() !== null, 'the page', 750)
+      expect(keptPage()!.textContent).toContain('最后一段')
+    },
+    60_000,
+  )
+
+  it('after that long, a sign-in the server ended still takes everything away', async () => {
+    await visited()
+    age(400)
+    fx.data.auth.signedIn = null
+    await start('/')
+    await settle(() => at() === '/login', 'the sign-in page', 750)
+    await settle(() => shelf.rows.size === 0, 'nothing kept', 200)
+  }, 40_000)
+
+  it('what every start needs stays, also when pages take all the room', async () => {
+    await visited()
+    for (const r of shelf.rows.values()) r.used -= 86_400_000
+    const needed = [...shelf.rows.keys()].filter((k) => k.endsWith('|session') || /\|\|\["(spaces|settings)"/.test(k))
+    expect(needed).toHaveLength(3)
+    for (let i = 0; i < 12; i++) {
+      const key = `${me().id}|t||${main()}|["space","${main()}","seen","FILL${i}"]`
+      shelf.rows.set(key, { key, kind: 'page', json: '{}', at: Date.now(), used: Date.now() + i, bytes: 5 << 20 })
+    }
+    const { roomForAnswers } = await import('@/lib/lastAnswers')
+    await roomForAnswers(shelf, me().id)
+    for (const key of needed) expect(shelf.rows.has(key)).toBe(true)
+  }, 40_000)
+
   it('without a connection nothing takes the place of what is there', async () => {
     await visited()
     net.fault(/./, { kind: 'reset' })
@@ -385,6 +438,15 @@ describe('a page opened before', () => {
     },
     40_000,
   )
+
+  it('goes when it was of no use in the 30 days before the server was last seen', async () => {
+    const id = await visited()
+    const row = [...shelf.rows.values()].find((r) => r.kind === 'page')!
+    row.used -= 31 * 86_400_000
+    net.fault(/./, { kind: 'reset' })
+    await start('/')
+    await settle(() => !there(id), 'the page gone', 200)
+  }, 40_000)
 
   it('goes for want of room once the server has the text', async () => {
     const id = await visited()

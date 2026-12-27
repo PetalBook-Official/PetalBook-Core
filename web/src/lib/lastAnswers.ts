@@ -7,7 +7,10 @@
 //   - It is one person's. It is shown only where the device says that they are still signed in (`pb.signedIn`, which a
 //     sign-out empties at once), and it is all taken away when the session is over or somebody else's.
 //   - What the server refuses goes: a page, or a space with all that was read in it.
-//   - At most 50 MB, and nothing that was of no use for 30 days; what was used last stays. Texts that were not sent are
+//   - An app starts with it however long ago the server was seen, as long as the person is signed in: the server alone
+//     ends a sign-in. What every start needs (`isOfAll`) is under no limit.
+//   - Of the rest at most 50 MB, and nothing that was of no use in the 30 days before the server was last seen: without a
+//     connection nothing grows old. What was used last stays. Texts that were not sent are
 //     kept elsewhere (editor/draftStore) and have no part in this. A page that has one stays with it, whatever the limits:
 //     without the page such a text may not open where there is no connection.
 
@@ -148,12 +151,22 @@ function parsed<T>(row: Row): T | null {
 
 // --- writing ---------------------------------------------------------------------------
 
-/** Lets go of what there is no room for, or what was of no use for long, but no page with a text that was not sent. */
+/**
+ * Lets go of what there is no room for, or what was of no use for long, but not of what every start needs, and of no page
+ * with a text that was not sent.
+ */
 export function roomForAnswers(table: Shelf, who: string, most = MOST_BYTES): Promise<void> {
-  return table.trim(most, Date.now() - MOST_AGE, () => {
+  // (Where the kept session was not read, it is not known when that was: nothing goes for its age.)
+  const seen = frames.get(sessionKey(who))?.used ?? 0
+  return table.trim(most, seen - MOST_AGE, () => {
     const isUnsent = unsentPages(who)
-    return isUnsent && ((key) => isPageWith(key, who, isUnsent))
+    return isUnsent && ((key) => isOfAll(key) || isPageWith(key, who, isUnsent))
   })
+}
+// The session, the settings, the list of spaces, and what is of the person: of no space (`keyOf`).
+function isOfAll(key: string): boolean {
+  const [, kind, , space] = key.split('|', 4)
+  return kind !== 't' || space === ''
 }
 // (The question of a page is the last part of its key: `partOf`.)
 function isPageWith(key: string, who: string, isUnsent: (ref: string) => boolean): boolean {
@@ -416,7 +429,7 @@ export async function startFromDevice(main: QueryClient): Promise<void> {
       .then(() => roomForAnswers(table, who)),
   )
   const kept = rows?.find((r) => r.key === sessionKey(who))
-  const session = kept && Date.now() - kept.used <= MOST_AGE ? parsed<SessionInfo>(kept) : null
+  const session = kept ? parsed<SessionInfo>(kept) : null
   if (!kept || !session || !isWhole(session) || session.user!.id !== who) return
   owner = who
   for (const row of rows!) frames.set(row.key, row)
