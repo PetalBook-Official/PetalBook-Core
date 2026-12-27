@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -75,8 +76,32 @@ func TestTheEngineExportsAPageAFolderAndASpace(t *testing.T) {
 		}
 	}
 
+	// Without the top folder, for an import into a folder that is chosen.
+	for q, want := range map[string]string{
+		"?folder=&format=md":           "Notes/Root.md Notes/Tang/暮雪 snow.md",
+		"?folder=&format=md&top=0":     "Root.md Tang/暮雪 snow.md",
+		"?folder=Tang&format=md&top=0": "暮雪 snow.md",
+	} {
+		_, body, _ = fetch(t, l, base+q)
+		z, err := zip.NewReader(strings.NewReader(body), int64(len(body)))
+		if err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		var names []string
+		for _, f := range z.File {
+			names = append(names, f.Name)
+		}
+		slices.Sort(names)
+		if got := strings.Join(names, " "); got != want {
+			t.Errorf("%s: %q, want %q", q, got, want)
+		}
+	}
+
 	// What is not asked rightly or is not there.
 	for q, want := range map[string]int{
+		"?folder=&format=md&top=1":             400,
+		"?folder=&format=site&top=0":           400,
+		"?page=" + a.ID + "&format=md&top=0":   400,
 		"?format=md":                           400,
 		"?page=" + a.ID:                        400,
 		"?page=" + a.ID + "&folder=&format=md": 400,
