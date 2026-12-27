@@ -343,10 +343,14 @@ registry tag): a choice saved there, else the browser's languages read as an
 `Accept-Language` list, else the default language the last `GET /api/session`
 reported (`defaultLanguage`, kept as `pb.lang.default`), else `en-US`. When the
 person picks a language, the web app saves it in the browser and, when signed
-in, sends `PATCH /api/account {"lang"}`. When a person signs in in a browser
-with no saved choice and their account's `lang` is another language, the web
-app takes the account's (it saves it and reloads once). The interface's texts
-are those of the language's content (`contentOf`); dates, numbers and lists are
+in, sends `PATCH /api/account {"lang"}`. Beside it `pb.lang.of` says whose
+choice it is: the person's id, or `""` when nobody was signed in, which makes it
+the choice of who signs in next. When a person signs in where they have chosen no
+language and their account's `lang` is another one, the web app takes the
+account's (it saves it, with `*` in `pb.lang.of`, and reloads once). So what
+somebody else chose, or what was only taken from an account, does not hold for the
+next person, and what a person chose here wins over their account. The
+interface's texts are those of the language's content (`contentOf`); dates, numbers and lists are
 formatted with the person's own tag (`en-GB` writes 17 December 2026); the
 page's `<html lang>` is the content's tag.
 
