@@ -11,6 +11,7 @@ import {
   letGo as letGoOfLayer,
   type LayerParts,
 } from './backing'
+import { withPicture } from './ownPicture'
 import { backAsked, backAsks, backDone, backLeft, backTaken, forgetBack, pictureGone } from './pageBack'
 import {
   onNavBack,
@@ -401,7 +402,8 @@ function settle() {
     try {
       // `idx` stays the page's: the router counts pages by it, and never hears of the steps.
       pageIdx = stateNow().idx
-      win.history.pushState({ ...stateNow(), layer: steps + 1 }, '')
+      const state = { ...stateNow(), layer: steps + 1 }
+      withPicture(() => win!.history.pushState(state, ''))
     } catch {
       // Safari takes only so many in a while. The layer is open all the same, without a step.
       for (const l of layers.filter((l) => l.page === pageKey).reverse())

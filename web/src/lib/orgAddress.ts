@@ -13,8 +13,7 @@
 
 import { codeGate, type CodeAt } from './codeGate'
 import { addressRewritten, throughLayers } from './layers'
-import { isPrivate } from './privateEntry'
-import { shellIdentity } from './shell'
+import { withPicture } from './ownPicture'
 import {
   UNSAFE_createBrowserHistory as createBrowserHistory,
   UNSAFE_createRouter as createRouter,
@@ -139,21 +138,6 @@ const without = <L extends Pick<Location, 'pathname'>>(loc: L): L => {
 
 // The history of the browser, seen without `/o/{slug}`. What the router pushes is its own location, and the address
 // is its mask (the router's own way of showing another address than the location it holds).
-// The web view of iOS shows its own picture of the page before under the finger that goes back. Where the entry of that
-// page says that the page looks after its scroll itself, and it was scrolled, it shows a white ground instead. So the
-// entry that is left says otherwise, and the new one, and one that is come back to (lib/navPlaces), say it again. Not one
-// that shows a secret: nothing asks for a picture of that.
-function withPicture(push: () => void) {
-  const { history } = window
-  if (shellIdentity()?.platform !== 'ios' || history.scrollRestoration !== 'manual' || isPrivate()) return push()
-  history.scrollRestoration = 'auto'
-  try {
-    push()
-  } finally {
-    history.scrollRestoration = 'manual'
-  }
-}
-
 export function createOrgHistory(window?: Window) {
   const base = createBrowserHistory({ window })
   const layers = throughLayers(window ?? document.defaultView!)
