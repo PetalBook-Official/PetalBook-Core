@@ -1158,7 +1158,7 @@ Calls (web to shell):
 | `reminders.settings` | `{of: 'notices' \| 'exact'}` | none: the system's page is opened | Nothing |
 | `account.signIn` | `{again?}` | `{result: 'ok' \| 'ended' \| 'offline'}`, or `{result: 'refused', code}`: a sign-in is begun, or the one that is open goes on ("Signing in", below) | The page signs in by itself |
 | `account.renew` | none | `{result: 'ok' \| 'ended' \| 'offline'}` | The web's sign-in page |
-| `account.reauthenticate` | `{provider, tenant?}`: slugs | As `signin.external` | The page goes to the provider, as today |
+| `account.reauthenticate` | `{provider, tenant?, native?}`: slugs, and `native` as below | As `signin.external` | The page goes to the provider, as today |
 | `account.signOut` | none; `{keep}` for a shell that lists `account.signOut.keep` as well | none, once this device holds nothing of the person any more (with `keep: true`: but the texts in the window's localStorage), without a network too; rejects when that failed | `POST /api/logout` as today |
 | `app.readyToQuit` | none | none | Not needed |
 | `app.facts` (not built; `app.state` is the event) | none | The facts for `firstView` (§6.8) | Not needed |
@@ -1166,7 +1166,7 @@ Calls (web to shell):
 | `app.shown` | none, once: the page has something to show (§7.10) | none | Not needed |
 | `unsent.changed` | `{count}` (§6.8) | none | Nothing |
 | `signin.finish` | none | `{result: 'done'}`, or `{needs, …}` as the server's `409 signin_unfinished` says it, or `{result: 'failed', code?}` | The web's sign-in ends by itself |
-| `signin.external` | `{provider, address?, invite?, link?}` | `{result: 'signedIn' \| 'canceled' \| 'failed', code?}` | The page goes to the provider, as today |
+| `signin.external` | `{provider, address?, invite?, link?, native?}` | `{result: 'signedIn' \| 'canceled' \| 'failed', code?}` | The page goes to the provider, as today |
 | `passkey.get`, `passkey.create` | The server's options, the content of `publicKey` in the JSON form of WebAuthn | The credential in its JSON form; rejects with `code: 'canceled'` when the person closed the sheet. Used when both are listed | `navigator.credentials` |
 | `copies.list`, `copies.set`, `copies.export`, `account.signOut.export`, `account.signOut.cancel`, `engine.restart`, `engine.request` | server-spaces-offline.md §7 | | Hidden |
 
@@ -1273,6 +1273,11 @@ an app". A shell that lists `signin.finish` does all of this:
   page shows no message; `failed` has the server's code. A new call ends the one before, which
   answers `canceled`. The shell answers `failed` when the sheet did not open within 5 seconds,
   and `failed` with `expired` after 10 minutes.
+- `native: "apple"` is the page's copy of the provider's `native` (api.md), and the page decides
+  nothing by it. A shell for iOS that gets it shows Apple's own sheet instead of the web's, and
+  sends the answer to `POST /api/app/signin/apple`; the answers to the page are the same. A shell
+  that does not know the member shows the web sheet. `account.reauthenticate` with `tenant` never
+  has it.
 - The page shows where it goes for 1.2 seconds before it makes the call, with Cancel. Cancel after
   that only takes the page back: a sign-in that is completed in the sheet all the same counts.
 - `signin.finish` follows when the page is in a session with `"client": "signin"`. The shell

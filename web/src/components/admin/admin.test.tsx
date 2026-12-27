@@ -376,6 +376,22 @@ describe("a person's own deletion of their account", () => {
     expect(marks[0].textContent).toContain(tda.dueMark)
     expect(marks[0].getAttribute('title')).toBe(tda.dueTitle(absoluteTime(due)))
   })
+
+  it('does not say that the person asked when Apple ended their only way in', async () => {
+    const due = '2027-01-26T09:00:00Z'
+    m = await mount(routes, {
+      entries: ['/admin/users'],
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (d: FixtureData) => void addPerson(d, 'nora', { deletionDue: due, deletionCause: 'apple' }),
+      },
+    })
+    await settle(() => document.querySelector('[data-slot="deletion-due"]') !== null, 'the mark')
+    const title = document.querySelector('[data-slot="deletion-due"]')!.getAttribute('title')
+    expect(title).toBe(tda.dueTitleApple(absoluteTime(due)))
+    expect(title).not.toBe(tda.dueTitle(absoluteTime(due)))
+  })
 })
 
 describe('server status and users', () => {

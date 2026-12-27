@@ -28,6 +28,7 @@ import { tr } from '@/i18n/reverify'
 import {
   canUsePasskeys,
   externalSignIn,
+  nativeOf,
   inShell,
   reauthenticate,
   reauthenticates,
@@ -195,13 +196,14 @@ export function ReverifyDialog({
     if (start && (purpose || inSheet)) {
       hold()
       const madeFor = keepMadeFor()
+      const native = nativeOf(offer.signin.find((p) => p.slug === provider))
       try {
         let answer: SheetAnswer
         if (purpose) {
           const begun = await api.startReverifySignIn(provider, purpose, hereAddress())
           if (!('link' in begun)) return reverifyLeave.to(begun.url)
-          answer = await externalSignIn({ provider: begun.provider, link: begun.link })
-        } else answer = await reauthenticate({ provider })
+          answer = await externalSignIn({ provider: begun.provider, link: begun.link, ...native })
+        } else answer = await reauthenticate({ provider, ...native })
         if (answer.result === 'signedIn') return await madeFor(async () => onVerified())
         if (answer.result === 'failed') setError(signInFailure(answer.code))
       } catch (e) {

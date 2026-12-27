@@ -12,7 +12,7 @@ import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { ChoiceRow, ChoiceRows } from '@/components/ui/choice-row'
 import { Reveal } from '@/components/ui/motion'
-import { externalSignIn } from '@/lib/shell'
+import { externalSignIn, nativeOf } from '@/lib/shell'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 import { useAddPasskey } from './PasskeysSection'
@@ -77,7 +77,7 @@ function Choices({
     try {
       const start = await api.startLink(p.slug, outside.back)
       if (!('link' in start)) return outside.leave(start.url)
-      const answer = await externalSignIn({ provider: start.provider, link: start.link })
+      const answer = await externalSignIn({ provider: start.provider, link: start.link, ...nativeOf(p) })
       if (answer.result === 'signedIn') {
         void qc.invalidateQueries({ queryKey: keys.account })
         void qc.invalidateQueries({ queryKey: keys.accountLinks })

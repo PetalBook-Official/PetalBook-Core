@@ -320,6 +320,9 @@ export function describeNotification(n: NotificationItem): Described {
     // An administrator gave the person a temporary password.
     case 'password_set':
       return { title: p2.passwordSet.title(str(p.by)), body: p2.passwordSet.body, to: settingsPath('profile') }
+    // Apple had ended the person's only way in, and their sign-in canceled the deletion that followed.
+    case 'account_deletion_canceled':
+      return { title: p2.deletionCanceled.title, body: p2.deletionCanceled.body, to: settingsPath('security') }
     // Somebody shared a page with the person by name, or invited an address of theirs: then it names no title, and leads
     // to where the invitation is accepted.
     case 'page_shared': {

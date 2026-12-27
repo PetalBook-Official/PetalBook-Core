@@ -59,6 +59,7 @@ export const notifyZhCN = {
     join_approved: '已加入',
     page_shared: '页面分享',
     offline_copy_removal: '移除离线副本',
+    account_deletion_canceled: '账号删除已取消',
   },
   unreadMark: '未读',
   moreProblems: (n: number) => `还有 ${n} 个空间有问题。`,
@@ -134,6 +135,10 @@ export const notifyZhCN = {
     passwordSet: {
       title: (by: string) => (by ? `${by} 为你设置了临时密码` : '你的临时密码已设置'),
       body: '你已在所有设备上退出登录。请使用该密码登录，然后设置你自己的密码。',
+    },
+    deletionCanceled: {
+      title: '你的账号删除已取消',
+      body: '「通过 Apple 登录」终止后，账号曾计划删除；你登录后，删除已取消。建议添加其他登录方式，以免无法登录账号。',
     },
     emailReleased: {
       title: (email: string) => `你的邮箱「${email}」已转给另一个账号`,

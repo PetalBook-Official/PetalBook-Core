@@ -1061,6 +1061,13 @@ memory, without a database query.
   the icons the web app ships (`google`, `microsoft`, `apple`, `github`, `gitlab`,
   `gitea`, `forgejo`, `codeberg`, `okta`, `keycloak`, `authentik`, `key`); never an address, so the sign-in page
   never makes the browser ask another site for anything.
+- `native`: `"apple"` on a provider whose sign-in the server can also take from
+  the system's own sheet (see "Apple's own sheet, in an app"), else absent. All
+  of this holds: it is the site's provider made from the Apple template, it is
+  on, its key can be read, `serve` has `--apple-app-id`, and the team of that is
+  the provider's team. It says what the server can take, not what a device can
+  show. It is computed with the list, so it costs no query. Every client gets
+  it; only an app for iOS acts on it.
 - `loginMode` is the mode in effect: `dual`, `sso_first`, `sso_redirect` or
   `local_only`. With no enabled provider it is `local_only`, whatever is stored.
 - `local`: whether the page shows the password form without being asked
@@ -1749,6 +1756,74 @@ most 256 KiB; counts against the address's requests this minute). It takes:
   it changes nothing here, since the session ended before the request left,
   so it is not read: `302` to `/login`.
 
+#### Apple's tokens
+
+Every sign-in or link with the Apple template, on the web or through the
+system's sheet, gets a refresh token from Apple. The server keeps it, sealed, on
+the link (`refresh_enc`), one for each client it was issued to (the Services ID,
+the app's bundle id), since a token is revoked with the client that got it. A new
+one replaces the old without revoking it, which could end the person's consent.
+A sign-in that makes no link (refused, or waiting for approval) keeps none, and
+failing to keep one never fails the sign-in. Such a link is never renewed and
+connects no repositories.
+
+When the link goes (the person unlinks Apple, or the account is purged) the same
+transaction puts a job `apple.revoke` with the sealed tokens, which calls Apple's
+`/auth/revoke` for each. It is tried again for 7 days and then given up with a
+warning in the server's log; the tokens go with the job either way. It ends
+without revoking when the person has linked the same Apple account again
+meanwhile, and with a warning when the provider or its key is gone: **deleting the
+Apple provider means that its people's tokens can no longer be revoked**. Turning
+it off does not. A link with no token (made before this) is removed all the same.
+No deletion ever waits for Apple. The job is not listed to anyone
+(see "Jobs").
+
+#### Apple's notices
+
+`POST /api/auth/apple/{slug}/events` takes Apple's server-to-server
+notifications for that provider. Body `{"payload": "<JWS>"}`, at most 64 KiB; no
+session, no cookie, and it is not held to the cross-site check. An
+address may send 1,200 a minute, and 60 a minute of those that are answered
+`400`; over either it is `429 rate_limited` with `Retry-After`, and the server's
+log has a warning. The signature is checked against Apple's
+keys, the issuer against Apple, the audience against the Services ID or the app's
+bundle id, and the subject finds the link.
+
+| Answer | When |
+|---|---|
+| `200` | Handled, or nothing to do: an unknown subject, an unknown type, or an event older than the person's latest sign-in with Apple |
+| `400 invalid` | The signature, the issuer or the audience is wrong |
+| `404 not_found` | No Apple provider has that slug |
+| `5xx` | Only when the database or Apple's keys failed, so that Apple may send it again |
+
+`events` is read as an object or as a JSON string holding one, `event_time` as
+seconds or milliseconds, and `account-delete` as `account-deleted`: Apple's own
+pages differ. Handling an event again changes nothing.
+
+| Event | Effect |
+|---|---|
+| `email-disabled`, `email-enabled` | The person's relay address is marked `undeliverable`, or the mark is taken off, when the event is newer than the one before it |
+| `consent-revoked`, `account-deleted`, and the person can sign in some other way now | The link and its tokens are removed; the sessions and the devices of **this person** that signed in with this provider end; audit `identity_unlinked` with `by: "apple"`; they are told by mail where one can be delivered |
+| The same, and no other way works now | The link **stays**, so that signing in with Apple again leads to this account and not to a second one; the tokens are dropped; the sessions and the devices that signed in with this provider end; audit `identity_revoked` with `by: "apple"` |
+| The same, and the person has no other way at all | As in the row above, and the account is scheduled for deletion 30 days later (see "When Apple ends the only way in"); **every** session and device of the person ends; audit `account_deletion_scheduled` too. Not for a disabled account |
+
+A way that **works now** is a password, a passkey or another provider that the
+settings let the person sign in with at this moment. A mailed code is not counted:
+none may be sent to the address, or the code may lead to another account, so the
+link stays. A way the person **has** is any password, passkey or other provider,
+and any verified address that is not a relay address, whether or not it works now:
+what a setting switched off comes back with it. A link that an organization's
+single sign-on made by its domain rule is neither: it signs in to that
+organization only.
+
+Both audit rows have `event`, `consent-revoked` or `account-deleted`: a person
+whose Apple Account was deleted cannot allow it again, so with no other way in
+they do not come back by themselves, and the server's log says so too.
+
+The answer says nothing of accounts: it is the same `200` for a subject nobody
+has, for a person who keeps the account and for one whose account is scheduled for
+deletion.
+
 #### `?sso_error=` codes
 
 The codes a failed sign-in or link sends to `/login?sso_error=` or
@@ -2017,7 +2092,8 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `rate_limited` | a key first went over the per-minute limit or a failure cap in a window (once per key and window, not per request) | `limit` (`per_minute`, `ip`, `username`, `pair`) |
 | `lockout` | a key was locked | `scope`, `minutes` |
 | `passkey_clone` | a passkey's counter went backwards | `passkey` (id) |
-| `identity_linked`, `identity_unlinked` | an identity was attached or removed | `provider`, `by` (`user`, `email`, `admin`, `org` for a link removed when the person left its organization; `sso_domain` for a link the organization's single sign-on made by its domain rule, with `tenant`) |
+| `identity_linked`, `identity_unlinked` | an identity was attached or removed | `provider`, `by` (`user`, `email`, `admin`, `org` for a link removed when the person left its organization; `sso_domain` for a link the organization's single sign-on made by its domain rule, with `tenant`; `apple` when Apple said that the person stopped using it, with `event`) |
+| `identity_revoked` | Apple said the same of a person who has no other way to sign in: the identity stays, its tokens and sign-ins do not (see "Apple's notices") | `provider`, `by` (`apple`), `event` (`consent-revoked`, `account-deleted`) |
 | `sessions_ended` | a site administrator ended a person's session or all of them, or a person ended their own | `by` (`admin`, `self`), `count` |
 | `ip_details_viewed` | the server asked the online source about the address of a row, because a site administrator pressed the button (see "Places of addresses"); written whether or not the source answered, not for an answer kept from before; shown to the site's administrators only. The row's `ip` is the administrator's own | `address` (the one asked for), `entry` (the id of the row it is in), `provider` (as in "The online sources", `custom` included), `ok` |
 | `ip_places_changed` | the settings of the places of addresses, or one of their secrets, changed; shown to the site's administrators only | `fields` (the names of what changed, such as `online.provider`), `source`, `provider`, `hosts` (`{"database", "online"}`, the hosts of the site's own addresses when they changed; never the addresses), `secrets` (by name, `set` or `cleared`; never a value) |
@@ -2109,7 +2185,7 @@ password, when it was last set); `lastUsed` is when it last signed the person
 in, `null` for never. The time is written at each sign-in (one `UPDATE`), after
 every check has passed: a refused attempt (wrong password, disabled account,
 `local_login_refused`, a provider's refusal) writes nothing. `removable` is whether the row may be removed
-now: removing a link or a passkey must leave a way that works now (the password, a passkey while passkeys are on, a link whose provider is on; one count, shared by these guards and by `removable`), otherwise it is
+now: removing a link or a passkey must leave a way that works now (the password, a passkey while passkeys are on, a link whose provider is on; one count, shared by these guards and by `removable`; a link that an organization's single sign-on made by its domain rule opens a session for that organization only, so it is none of them), otherwise it is
 `409 last_method` (an identity) or `409 conflict` (the last passkey), so the
 page can say why; the password is never removed, only changed. `canUnlink` is
 whether at least two ways work now. `passkeys` stays as above.
@@ -2121,6 +2197,11 @@ there).
 `emails` are the account's addresses, the primary first (see "More than one
 email address"): its primary alone while the tenant's
 `accounts.multipleEmails` is off.
+An address has `"undeliverable": true`, and else no such member, while Apple has
+said that its relay no longer forwards (only an Apple relay address can; see
+"Apple's notices"). The server sends nothing to it: no notice, and no code or
+reset link, where the answer is the same as for any other address. It is in the
+administrators' view of a person's addresses too.
 
 `synced` is whether the authenticator says the passkey is backed up (synced
 between devices). The accounts the person linked to sign in are at
@@ -2278,11 +2359,14 @@ domain's organization as one confirmed by its link does. Audit, beside
 #### `DELETE /api/account/links/{id}`
 
 `204`. Refused with `409 last_method` when it would leave the user with no way
-to sign in (no password, no other linked account, no passkey): nothing is
+to sign in (no password, no other linked account, no passkey; a link of an
+organization's domain rule does not count, as in `removable`): nothing is
 changed then, the repository tokens included. `404 not_found` for one the person
 does not have. Whether it may go and its removal are one step, and the
 repository tokens it holds go with it; the platform is asked to revoke the
 grant afterwards (best effort). Linking again afterwards works. `DELETE /api/account/links/{id}/repos` drops only the tokens.
+A link to Apple holds tokens of its own, which are revoked by a job (see "Apple's
+tokens").
 
 ### Signed-in devices
 
@@ -2365,7 +2449,7 @@ this host can use that the session may present), `password` (the account has
 one), `email` (mail is on and the account has a verified address), and
 `signin`, with `signin: [{"slug", "name", "icon", "start"}]`, for someone with no
 other way or whose way in is a linked provider: they sign in again through
-the provider (`icon` as in `GET /api/auth/providers`, `start` is its sign-in address; a new session made by a
+the provider (`icon` and `native` as in `GET /api/auth/providers`, `start` is its sign-in address; a new session made by a
 sign-in is fresh), so nobody is shut out of their own account. The client
 repeats the request after one of the routes below succeeds.
 
@@ -10162,6 +10246,7 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `announcement` | derived: an announcement of the site's administrators (see "Announcements"); no row | `{"level", "color", "title", "lang", "test"?: true}` |
 | `page_shared` | a page was shared with the person by name, or with an address they hold verified (see "Sharing one page, and links"), unless they blocked who did it; `ref` is `{space}/{page}` | `{"space", "page", "title", "access", "by", "byId", "byUsername", "invited": bool}` (`title` is `""` for an invitation) |
 | `offline_copy_removal` | an administrator of the organization asked for the removal of an offline copy on one of the person's devices (see "The sign-in of an app, and the copies an organization sees"); `ref` is the space | `{"space", "name", "device", "unsent"}` (`space` the id, `name` as it is called, `device` the device's name, `unsent` how many changes it last said were not sent) |
+| `account_deletion_canceled` | the person's sign-in canceled a deletion of their account that they had not asked for (see "When Apple ends the only way in"); nothing is said of one they asked for themselves but by mail | `{"cause": "apple"}` |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
@@ -10964,8 +11049,8 @@ center and, when its email choice is on, by email.
   reminder emails a person an hour, and past that the notice is in-app only. The
   email is in the person's language, the time in the `tz` of the to-do, and links to
   the page (or to `/todos`) with no token.
-- **No email while the account's deletion waits.** A person who asked for their
-  account to be deleted (see "Deleting your own account") gets no reminder email:
+- **No email while the account's deletion waits.** A person whose account is
+  scheduled for deletion (see "Deleting your own account") gets no reminder email:
   its link leads to a sign-in, and signing in cancels the deletion. An email that
   was waiting then is dropped. The notice is written, for a person who comes back.
 - **Nothing for a person who cannot read it.** A disabled account gets nothing. When
@@ -14303,6 +14388,50 @@ opens this address in the sheet of the system, not in the page:
   `409 signin_failed` and `code`, a sign-in error code such as `different_account`,
   `identity_in_use`, `join_waiting` or `not_allowed`. Accounts are looked up, made and linked in
   this request, not before.
+
+**Apple's own sheet, in an app.** Where a provider has `native: "apple"`, an app
+for iOS shows the system's sheet instead of opening `/oauth/authorize`, and sends
+what Apple answered to `POST /api/app/signin/apple`, in place of
+`/api/app/signin/code`. It begins the attempt as for any provider.
+
+The app gives the sheet this nonce, where `secret` is the attempt's `pbs_…`:
+
+```
+nonce = lowercase hex( SHA-256( "petalbook-apple-nonce:" + secret ) )
+```
+
+For the secret `pbs_test` it is
+`4d26073c13d5dc118a3f60c6b11d0f41cf1bca69dd7379253ccc1f98595c6bd6`. Apple returns
+it unchanged in the identity token; the page never sees it, and no request is
+needed to get it.
+
+With the header `PetalBook-Signin`, and a body no larger than any sign-in's:
+
+```json
+{"provider": "apple", "identityToken": "<JWT>", "code": "<authorization code>",
+ "name": "Kazuha Example", "invite": "<token>"}
+```
+
+`name` and `invite` are optional. Apple gives the name at the person's first
+authorization only, so the app keeps it until the server has answered `204` for
+that person, and sends it when the sheet gives none.
+
+| Answer | When |
+|---|---|
+| `204` with the session of the sign-in | As `/api/app/signin/code`; `finish` follows |
+| `204` without one | The attempt was for a link or for a verification |
+| `400 invalid` | The body is not as above |
+| `409 signin_expired` | The attempt is unknown, over, or answered already |
+| `409 signin_failed` with `code` | A sign-in error code, as from `/api/app/signin/code`: `not_allowed`, `join_waiting`, `email_in_use`, `different_account`, `identity_in_use`, …; `provider_unavailable` (the provider has no `native`, the attempt is not of `ios` or is for a `tenant`, or Apple cannot be reached); `idp_error` (the token, its nonce or audience, or the code is refused) |
+| `429 rate_limited` | Too many, with `Retry-After` |
+| `403 app_refused` | As on every route of an app |
+
+The server checks the identity token (signature, issuer, expiry, the app's bundle
+id as audience, the nonce) before it exchanges the code with Apple, and the two
+must name the same person. From there it is the sign-in of a provider: the same
+account (the subject is the same as on the web, given that the App ID and the
+Services ID are grouped), the same rules for new accounts, invitations, linking,
+verification, terms and passkeys.
 
 **The page's session** is made with `POST /api/app/session`, the access token and
 `Content-Type: application/json`: `204` with the session cookie, which the app puts into the
@@ -18033,7 +18162,9 @@ The rules:
 2. **Asking ends every way in.** Asking signs the account out on every device
    (the session that asked too), and revokes its API tokens and its OAuth
    grants (not restored if the deletion is canceled). Repository connections,
-   passkeys and linked sign-ins stay until the deletion is carried out.
+   passkeys and linked sign-ins stay until the deletion is carried out. Then a
+   link to Apple has its tokens revoked by a job (see "Apple's tokens"), which
+   the deletion never waits for.
 3. **Signing in cancels it.** Any full sign-in within the 7 days (a password,
    a passkey, a single sign-on or a social sign-in; a session held for a second
    step cancels it when the step is done) cancels the deletion, and the person
@@ -18085,6 +18216,16 @@ The rules:
 8. **Changed terms do not stop it.** A person who has not agreed to changed
    terms may still preview and ask for the deletion (as for their account
    data).
+
+**Without the app.** `<origin>/account/delete` is a public page of the web
+interface (no route of the server, accounts mode): it names PetalBook, says how
+to delete the account, what is deleted and what is kept, and leads to the sign-in
+and then to the section above. How long security records and backups keep
+something is the site's to set, so the page names no period and refers to the
+privacy policy (`legal.privacyUrl`), and who cannot sign in to `legal.contact`.
+It is the address given to app stores for asking for a deletion without the app.
+It also says that ending Sign in with Apple at Apple, when it is the only way in,
+deletes the account 30 days later.
 
 #### `GET /api/account/deletion`
 
@@ -18142,11 +18283,16 @@ are kept in the outbox until sent.
 **Audit.** `account_deletion_scheduled` (`mode`, `due`; the person is actor
 and subject), `account_deletion_canceled` (`by: "signin"`),
 `account_deletion_blocked` (`reason`), and the deletion's own `user_deleted`
-(`self: true`) and `user_purged`.
+(`self: true`) and `user_purged`. When Apple is the cause there is no actor:
+`account_deletion_scheduled` has `by: "apple"` and `event`,
+`account_deletion_canceled` has `cause: "apple"` and `by` (`signin`, or `server`
+when it was dropped on its day), and `user_deleted` has `by: "apple"` in place of
+`self`.
 
 **Administration.** A site administrator sees `deletionDue` (the time it is
 carried out) on a person in `GET /api/users` and `GET /api/users/{id}` while
-a deletion is scheduled; it is read only. An organization's administrator does
+a deletion is scheduled, with `deletionCause: "apple"` when the person did not ask
+for it; both are read only. An organization's administrator does
 not see it (accounts are not theirs).
 
 **As built.** The schedule is one row a person in `account_deletions`, deleted
@@ -18156,6 +18302,40 @@ every hour (by an index on the time, 50 at a time), and each deletion is a job
 restart; a deletion cut short is carried on by the next look and is never done
 twice. A sign-in costs one delete by primary key. The console marks cost one
 query a page of people.
+
+#### When Apple ends the only way in
+
+When Apple says that a person ended Sign in with Apple here, or deleted their
+Apple Account (see "Apple's notices"), and they have no other way to sign in, not
+even one that is switched off now, the account is scheduled for deletion. It is carried out as above, by the same job,
+with these differences:
+
+- **Thirty days**, fixed, counted from when the notice was taken, so that one that
+  comes late leaves the person all of them. A notice sent again moves nothing, and
+  one older than the person's latest sign-in with Apple does nothing.
+- **A deletion the person asked for stays as it is**, its day included.
+- **Signing in cancels it**, with Apple again or in any other way they have by
+  then. The person is told in their notifications (`account_deletion_canceled`)
+  and by mail. API tokens and OAuth grants are not revoked before the deletion
+  itself, so a person who comes back finds them.
+- **The days run only while the person can cancel.** A disabled account is neither
+  scheduled nor deleted. All thirty days start again when it is enabled, when a
+  person is restored from the recycle bin, and when Sign in with Apple works again
+  after the provider was off, not allowed or without a readable key (the server
+  looks every hour); `deletionDue` moves with them.
+- **Looked at again when its day comes.** The account is deleted only while Apple
+  is still the only way in and nobody has signed in since the notice. Otherwise,
+  such as when an administrator has set a password meanwhile, the schedule is
+  dropped and the account stays. The server asks once more after it has disabled the
+  account and before anything is handed on or removed; a sign-in that came between
+  keeps the account, which is enabled again.
+- **The blockers hold.** The deletion then waits and is tried again each day until
+  the reason is gone; the site's administrators see it in the audit log
+  (`account_deletion_blocked`) and on the person (`deletionDue`).
+- **No mail says that it is scheduled, blocked or done.** A person with an address of
+  their own has another way in, and to a relay address Apple forwards nothing after
+  the consent ended. The mail about a cancellation has words of its own and may go
+  to a relay address, as signing in with Apple forwards again.
 
 ### Confirmations and bulk actions
 
@@ -18411,7 +18591,9 @@ a bulk action (`bulk`), an export (`export`) and the actions of the recycle bin
 log by hand (`audit.purge`, site administrators only), the move of a space to
 another storage place (`storage.move`, see "When the mode changes") and the
 connection of a space to a repository (`remote.connect`, see `PUT
-/api/spaces/{space}/remote`). One shape answers for each kind:
+/api/spaces/{space}/remote`). The revoking of Apple's tokens (`apple.revoke`)
+is a row too, but nobody's to see: no route lists it. One shape answers for each
+of the other kinds:
 
 ```json
 {"id": "01JDJB…", "kind": "export", "subject": "", "state": "running",
@@ -18680,7 +18862,7 @@ of file, images included.
 |---|---|---|
 | `space_deleted`, `space_restored`, `space_purged` | a space went into, out of, or was purged from the recycle bin | `item`, `space`, `name`, `bytes`, `reason`, `bulk` (job id) |
 | `user_deleted`, `user_restored`, `user_purged` | the same for a person | `item`, `user`, `username`, `transfers`, `recycled` (space ids), `reason`, `bulk`, `self` (`user_deleted`: `true` for the person's own deletion, absent otherwise) |
-| `account_deletion_scheduled`, `account_deletion_canceled`, `account_deletion_blocked` | a person's deletion of their own account: asked for, canceled by a sign-in, stopped by a blocker when due | `mode`, `due`; `by`; `reason` |
+| `account_deletion_scheduled`, `account_deletion_canceled`, `account_deletion_blocked` | the deletion of an account: scheduled (the person asked for it, or `by` is `apple`), canceled (by a sign-in, or by the server when its day came), stopped by a blocker when due | `mode`, `due`, `by`, `event`; `by`, `cause`; `reason` |
 | `export_created`, `export_downloaded`, `export_deleted` | an export | `export`, `spaces` (ids), `names` (as they were called); for an export of one space made in the background, `space`, `folder`, `format`, `streamed: false` |
 | `export_ready`, `export_failed` | an export made in the background ended | `export`, `space`, `bytes` or `error`; `missing` (how many attachments could not be included) when it is not 0 |
 | `space_viewed` | an administrator started or extended a view | `space`, `reason`, `until` |
