@@ -88,4 +88,12 @@ export const todosZhCN = {
     removed: '已删除提醒',
     failed: '无法删除提醒。',
   },
+  // A phone's own to-dos (its local place).
+  phone: {
+    empty: '还没有待办。可以在上方添加。',
+    noticesOff: 'PetalBook 的通知已关闭，因此不会显示提醒。',
+    openSettings: '打开设置',
+    late: '提醒可能延迟最多一小时。',
+    allowExact: '允许准时提醒',
+  },
 }

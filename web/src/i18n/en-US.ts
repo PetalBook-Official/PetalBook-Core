@@ -966,7 +966,7 @@ export const en: Messages = {
     emptyAction: 'Create a space',
     // Where a space cannot be an existing folder (a phone's local place).
     emptyBodyNew: 'A space is a folder of notes on this computer. Make a new one.',
-    removeDeletes: (name: string) => `All pages of “${name}” are deleted from this computer.`,
+    removeDeletes: (name: string) => `All pages of “${name}” and their to-dos are deleted from this computer.`,
     deleteSpace: 'Delete Space…',
     deleteTitle: (name: string) => `Delete “${name}”?`,
     delete: 'Delete',

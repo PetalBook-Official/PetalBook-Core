@@ -90,4 +90,12 @@ export const todosEn: TodosMessages = {
     removed: 'Reminder removed',
     failed: 'Could not remove the reminder.',
   },
+  // A phone's own to-dos (its local place).
+  phone: {
+    empty: 'No to-dos yet. Add one above.',
+    noticesOff: 'Notifications are turned off for PetalBook, so reminders do not appear.',
+    openSettings: 'Open Settings',
+    late: 'Reminders may arrive up to an hour late.',
+    allowExact: 'Allow Exact Times',
+  },
 }

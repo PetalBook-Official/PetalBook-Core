@@ -159,7 +159,7 @@ describe('removing a space where there are no folders', () => {
     await click(item()!)
     await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeTruthy())
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
-    expect(dialog.textContent).toMatch(/全部页面将从此设备上删除/)
+    expect(dialog.textContent).toMatch(/全部页面及其待办将从此设备上删除/)
     expect(dialog.textContent).toMatch(/删除「[^」]+」？/)
     expect(dialog.textContent).not.toMatch(/移除/)
     expect(dialog.querySelector('input[type="checkbox"]')).toBeNull()

@@ -4,6 +4,7 @@ import { X } from 'lucide-react'
 import { useConsoleAccess } from '@/api/admin'
 import { useSession } from '@/api/hooks'
 import { acrossSite } from '@/lib/access'
+import { inDevicePlace } from '@/lib/shell'
 import type { TodoEmailOffBy } from '@/api/types'
 import { categoryOf, groupOfKey } from '@/components/admin/settings/categories'
 import { Button } from '@/components/ui/button'
@@ -121,6 +122,7 @@ function PickerBody({
   onDraft: (change: Partial<Draft>) => void
 }) {
   const id = useId()
+  const device = inDevicePlace()
   const { now, email, custom, date, time, problem } = draft
   const zone = browserZone()
   const picks = quickPicks(now, dates ?? [], zone)
@@ -152,7 +154,8 @@ function PickerBody({
 
   return (
     <div className="flex flex-col gap-1 p-2" data-slot="reminder-picker">
-      {emailAllowed ? (
+      {/* (The device's own to-dos send none, so nothing is said of it.) */}
+      {device ? null : emailAllowed ? (
         <label className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm pointer-coarse:min-h-11">
           <Checkbox checked={email} onChange={(e) => onDraft({ email: e.target.checked })} />
           <span>{ttd.picker.email}</span>
@@ -160,7 +163,11 @@ function PickerBody({
       ) : (
         <EmailOff by={emailOffBy} />
       )}
-      <div role="group" aria-label={ttd.picker.quick} className="mt-1 flex flex-col border-t pt-1">
+      <div
+        role="group"
+        aria-label={ttd.picker.quick}
+        className={device ? 'flex flex-col' : 'mt-1 flex flex-col border-t pt-1'}
+      >
         {picks.map((p) => (
           <button
             key={`${p.kind}-${p.at}`}

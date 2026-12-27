@@ -16,6 +16,7 @@ const env = process.env
 
 const KEYS = [
   'MOCK_NO_SPACES',
+  'MOCK_PHONE',
   'MOCK_MODE',
   'MOCK_ORGS',
   'MOCK_EMERGENCY',
@@ -200,6 +201,13 @@ describe('MOCK_MODE=local', () => {
       (get(mock({ MOCK_MODE: 'local', MOCK_NO_SPACES: '1' }), '/api/spaces').body as { spaces: [] }).spaces,
     ).toEqual([])
     delete env.MOCK_NO_SPACES
+  })
+
+  it('plays a phone’s engine with MOCK_PHONE: no folders, and to-dos of its own', () => {
+    const fx = mock({ MOCK_MODE: 'local', MOCK_PHONE: '1' })
+    expect((get(fx, '/api/session').body as { local?: object }).local).toEqual({ multiSpace: true, todos: true })
+    expect(get(fx, '/api/todos').status).toBe(200)
+    delete env.MOCK_PHONE
   })
 
   it('answers the refusals of the engine: a folder that is a space, files of a folder that is not the engine’s', () => {

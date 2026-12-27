@@ -7,6 +7,7 @@
 //
 // What is on the screen is read from the document, as what shows one is in many places.
 import { isBare } from './bareWait'
+import { installNavOpen } from './navOpen'
 import { has, sayReady, sayShown } from './shell'
 
 // Never a screen: code that has not arrived (CodeWait), what ErrorBoundary shows, and the error of a gate that is a
@@ -35,6 +36,8 @@ const SAID = '[data-connection], [data-slot="offline-bar"]'
 const CRASH = '[data-slot="crash"], [data-slot="error-state"]'
 
 export function installAppReady(root: Element) {
+  // Before `app.shown`: after it the shell may send where a tapped reminder leads.
+  installNavOpen()
   // Text or something to act on: an empty box is not a screen.
   const filled = (el: Element) => el.textContent!.trim() !== '' || el.querySelector(CONTROL) !== null
   // A page's own `main`, or what stands in place of it (ErrorState).

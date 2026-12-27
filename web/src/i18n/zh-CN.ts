@@ -957,7 +957,7 @@ export const zhCN = {
     emptyBody: '空间是这台电脑上的一个笔记文件夹。可新建一个，也可使用已有的文件夹。',
     emptyAction: '创建空间',
     emptyBodyNew: '空间是这台电脑上的一个笔记文件夹。请新建一个。',
-    removeDeletes: (name: string) => `「${name}」的全部页面将从这台电脑上删除。`,
+    removeDeletes: (name: string) => `「${name}」的全部页面及其待办将从这台电脑上删除。`,
     deleteSpace: '删除空间…',
     deleteTitle: (name: string) => `删除「${name}」？`,
     delete: '删除',

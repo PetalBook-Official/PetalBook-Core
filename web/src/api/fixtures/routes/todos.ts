@@ -15,7 +15,12 @@ export const TODO_MAX_DONE = 200
 const MINUTE = 60_000
 const YEAR = 365 * 24 * 3_600_000
 
+// A phone's local engine answers these routes for the device's own list (docs/api.md, "To-dos on the device"): no
+// e-mail, no organizations.
+const onDevice = (c: Ctx) => !!c.data.auth.local?.todos
+
 const me = (c: Ctx) => {
+  if (onDevice(c)) return { id: 'local' }
   const u = current(c.data.auth)
   if (!u) throw new Refusal(401, 'unauthenticated', 'sign in first')
   if (c.data.auth.mode !== 'accounts') throw new Refusal(404, 'not_found', 'Not offered in single-user mode.')
@@ -34,11 +39,11 @@ const one = (c: Ctx, id: string): TodoRec => {
   if (!r) throw new Refusal(404, 'not_found', 'No such to-do.')
   return r
 }
-const allowed = (c: Ctx, space: string | null) => c.data.todos.emailAllowed[space ?? ''] !== false
+const allowed = (c: Ctx, space: string | null) => !onDevice(c) && c.data.todos.emailAllowed[space ?? ''] !== false
 
 // Who turned email off for a space (the site for none), present only where it is off.
 const offBy = (c: Ctx, space: string | null) => {
-  if (allowed(c, space)) return {}
+  if (allowed(c, space) || onDevice(c)) return {}
   const by = c.data.todos.emailOffBy[space ?? ''] ?? (space === null ? 'site' : 'organization')
   return by === 'unknown' ? {} : { emailOffBy: by }
 }
@@ -136,6 +141,7 @@ export const todoRoutes: Route[] = [
       if (!(limit >= 1 && limit <= 100)) throw invalid('limit is 1 to 100.')
       const tenant = c.query.get('tenant')
       const home = '0000000000'
+      if (tenant !== null && onDevice(c)) throw invalid('The device has no organizations.')
       let rows = mine(c).filter((r) => (state === 'open' ? r.done === null : r.done !== null))
       if (tenant) rows = rows.filter((r) => r.space !== null && (r.tenant ?? home) === tenant)
       // Open: by time, those with no time last, then id. Done: newest done first.
@@ -213,6 +219,7 @@ export const todoRoutes: Route[] = [
     'POST',
     '/api/todos/email',
     (c) => {
+      if (onDevice(c)) throw new Refusal(404, 'not_found', 'The device sends no e-mail.')
       if (typeof c.body.email !== 'boolean') throw invalid('email is true or false.')
       let changed = 0
       for (const r of mine(c))

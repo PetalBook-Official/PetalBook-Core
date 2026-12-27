@@ -173,7 +173,7 @@ export interface ProviderRec {
 export interface AuthData {
   mode: 'single' | 'accounts'
   // The engine of several local spaces (`serve --data`): the session says so, and the spaces say where they are kept.
-  local?: { multiSpace: true; folders: true; sync: true }
+  local?: { multiSpace: true; folders?: true; sync?: true; todos?: true }
   // No account exists: the first-run page.
   setup: boolean
   setupToken: string

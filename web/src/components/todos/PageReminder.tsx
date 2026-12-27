@@ -10,6 +10,7 @@ import { ttd } from '@/i18n/todos'
 import { onButton } from '@/i18n/menuWords'
 import { whenText } from '@/lib/todoTime'
 import { ReminderPicker, type ReminderChoice } from './ReminderPicker'
+import { RemindersNotice } from './RemindersNotice'
 import { useTodosAvailable } from './useTodosAvailable'
 import { Reveal } from '@/components/ui/motion'
 
@@ -130,6 +131,7 @@ export function PageReminder({
           </div>
         )}
       </Reveal>
+      {todo?.access === 'ok' && todo.remindAt && !todo.done && <RemindersNotice />}
       <ReminderPicker
         open={open}
         onOpenChange={(o) => {
