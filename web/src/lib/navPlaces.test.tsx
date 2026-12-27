@@ -817,9 +817,21 @@ describe('a shell that keeps pictures of pages', () => {
     window.history.replaceState(null, '', '/')
   })
 
-  it.each(['ios', 'android'] as const)('leaves the web view of %s its own picture of a page', async (platform) => {
+  const PHONES = {
+    iPhone:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 CriOS/143.0 Mobile Safari/604.1',
+    Android: 'Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36',
+  }
+  it.each([
+    ['the app on iOS', 'ios', undefined, 'auto'],
+    ['the app on Android', 'android', undefined, 'manual'],
+    ['a browser on an iPhone', undefined, PHONES.iPhone, 'auto'],
+    ['a browser on Android', undefined, PHONES.Android, 'manual'],
+  ] as const)('leaves the system its own picture of a page: %s', async (_, platform, ua, leaves) => {
     await act(async () => root.unmount())
-    shell = installFakeShell({ platform, calls: ['nav.layers', 'nav.page'], events: ['nav.back'] })
+    if (platform) shell = installFakeShell({ platform, calls: ['nav.layers', 'nav.page'], events: ['nav.back'] })
+    else shell.remove()
+    if (ua) vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua)
     let mode = 'auto'
     Object.defineProperty(window.history, 'scrollRestoration', {
       configurable: true,
@@ -838,7 +850,7 @@ describe('a shell that keeps pictures of pages', () => {
     await act(async () => root.render(<RouterProvider router={browser} />))
     await act(async () => void (await browser.navigate('/s/a/p/1')))
     // The entry that is left has what holds as the next one is made.
-    expect([left, mode]).toEqual([[platform === 'ios' ? 'auto' : 'manual'], 'manual'])
+    expect([left, mode]).toEqual([[leaves], 'manual'])
     // Come back to, it is the page's again before anything is drawn.
     mode = 'auto'
     window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))

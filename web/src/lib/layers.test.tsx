@@ -343,6 +343,31 @@ describe('back on a narrow screen', () => {
     expect(at()).toBe('one')
   })
 
+  // A layer's step is made on the page, and a page opened from the layer takes that step: what the page's own entry says
+  // then holds for the swipe that comes back to it.
+  it('leaves the system its own picture of the page under a layer on an iPhone', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)')
+    let mode = 'manual'
+    Object.defineProperty(window.history, 'scrollRestoration', {
+      configurable: true,
+      get: () => mode,
+      set: (to: string) => (mode = to),
+    })
+    const left: string[] = []
+    const { pushState } = window.history
+    window.history.pushState = function (this: History, ...args) {
+      left.push(mode)
+      return pushState.apply(this, args)
+    }
+    await boot()
+    left.length = 0
+    mode = 'manual'
+    await press('open a')
+    expect([left, mode, step()]).toEqual([['auto'], 'manual', 1])
+    delete (window.history as Partial<History>).pushState
+    delete (window.history as Partial<History>).scrollRestoration
+  })
+
   it('forward does not come to a layer that is gone', async () => {
     await boot()
     await press('open a')
