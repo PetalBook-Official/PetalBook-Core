@@ -19,6 +19,8 @@ import { SteadyLabel } from '@/components/ui/steady-label'
 import { useQuickCapture } from '@/components/layout/QuickCapture'
 import { shortcutText } from '@/components/editor/shortcuts'
 import { useSearchDialog } from '@/components/search/SearchDialog'
+import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { tourSteps, type TourStep } from '@/lib/onboarding'
 import { adminPath } from '@/lib/urls'
 import { to } from '@/i18n/onboard'
@@ -78,6 +80,10 @@ export function Tour({
   const Icon = ICONS[id]
   const last = i === steps.length - 1
   const text = id === 'device' ? tk.offer : to.tour.steps[id]
+  // On a phone, and on a touch screen, the steps speak of what is there.
+  const phone = useIsMobile()
+  const touch = useCoarsePointer()
+  const here = phone ? to.tour.phone : touch ? to.tour.tablet : null
   // An action leaves the tour (it shows the thing itself): the tour counts as seen, and the help menu opens it again.
   const leave = (then: () => void) => {
     onClose(false)
@@ -144,7 +150,13 @@ export function Tour({
               </>
             ) : (
               <DialogDescription className="text-sm leading-relaxed">
-                {'body' in text ? (typeof text.body === 'function' ? text.body(shortcutText('Mod-k')) : text.body) : ''}
+                {here && id in here
+                  ? here[id as keyof typeof here]
+                  : 'body' in text
+                    ? typeof text.body === 'function'
+                      ? text.body(shortcutText('Mod-k'))
+                      : text.body
+                    : ''}
               </DialogDescription>
             )}
             {id === 'device' && <KeepSwitch on={keep} onChange={setKeep} />}

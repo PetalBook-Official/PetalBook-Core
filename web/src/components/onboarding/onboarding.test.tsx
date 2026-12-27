@@ -8,6 +8,7 @@ import { githubProvider } from '@/api/fixtures/data/connections'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { to } from '@/i18n/onboard'
 import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
+import { setWidth } from '@/testing/phoneApp'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { createSyncedPrefs } from '@/lib/syncedPrefs'
 import { browserPrefs, setPrefsStore } from '@/lib/prefsStore'
@@ -61,6 +62,44 @@ describe('the steps of the tour', () => {
     expect(tourSteps({ admin: false, repo: true })).toEqual([...base, 'repo', 'done'])
     expect(tourSteps({ admin: true, repo: false })).toEqual([...base, 'admin', 'done'])
     expect(tourSteps({ admin: true, repo: true })).toEqual([...base, 'repo', 'admin', 'done'])
+  })
+})
+
+describe('the words of the tour', () => {
+  let real: typeof window.matchMedia
+  beforeEach(() => void (real = window.matchMedia))
+  afterEach(() => void (window.matchMedia = real))
+  const walk = async () => {
+    await openApp()
+    await settle(() => tour() !== null, 'the tour')
+    const said: string[] = []
+    for (const step of ['page', 'editor', 'favorites', 'search', 'admin', 'done'] as const) {
+      await click(buttonNamed(to.tour.next))
+      await settle(() => title() === to.tour.steps[step].title, step)
+      said.push(tour()!.querySelector('[data-slot="dialog-description"]')!.textContent!)
+    }
+    return said.join('\n')
+  }
+
+  it('on a phone name the bar at the bottom, and no sidebar, pointer or key', async () => {
+    setWidth(375, true)
+    const said = await walk()
+    expect(said).not.toMatch(/侧边栏|悬停|鼠标|Ctrl|⌘|手机|点击/)
+    for (const word of ['屏幕底部的「新建」', '长按', '屏幕底部的「搜索」', '「我的」']) expect(said).toContain(word)
+  })
+
+  it('on a touch screen with a sidebar name no pointer and no key', async () => {
+    setWidth(1024, true)
+    const said = await walk()
+    expect(said).not.toMatch(/悬停|鼠标|Ctrl|⌘|手机|屏幕底部/)
+    for (const word of ['侧边栏', '长按']) expect(said).toContain(word)
+  })
+
+  it('in a window on a computer stay as they were', async () => {
+    setWidth(1280, false)
+    const said = await walk()
+    expect(said).toContain(to.tour.steps.favorites.body)
+    expect(said).toMatch(/Ctrl|⌘/)
   })
 })
 
