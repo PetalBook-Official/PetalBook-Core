@@ -3,6 +3,8 @@ package copies
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 )
 
 // A pause is for a device whose app goes to the background: the system may stop
@@ -35,15 +37,21 @@ func (s *Service) Pause(ctx context.Context) error {
 	}
 	s.mu.Unlock()
 	s.changed()
-	if quiet == nil {
-		return nil
+	if quiet != nil {
+		select {
+		case <-quiet:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
-	select {
-	case <-quiet:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
+	// The system may end the app without a word now.
+	s.mu.Lock()
+	all := slices.Collect(maps.Values(s.accounts))
+	s.mu.Unlock()
+	for _, a := range all {
+		a.cache.flush(ctx)
 	}
+	return nil
 }
 
 // Paused says whether the service is paused.

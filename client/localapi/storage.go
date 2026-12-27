@@ -20,6 +20,8 @@ type Storage struct {
 	Measured  int64 `json:"measured"`
 	Measuring bool  `json:"measuring"`
 	Base      int64 `json:"base"`
+	// Device is not there when the system does not say it.
+	Device *StorageDevice `json:"device,omitempty"`
 	// Attachments are those an account has fetched; not there in the local place.
 	Attachments *StorageAttachments `json:"attachments,omitempty"`
 	Spaces      []StorageSpace      `json:"spaces"`
@@ -29,7 +31,29 @@ type Storage struct {
 type StorageAttachments struct {
 	Bytes     int64 `json:"bytes"`
 	Removable int64 `json:"removable"`
-	Limit     int64 `json:"limit"`
+	Limit     int64 `json:"limit"`    // 0 for none
+	KeepDays  int   `json:"keepDays"` // 0 for always
+}
+
+// StorageDevice is the disk that the engine's folder is on.
+type StorageDevice struct {
+	Total int64 `json:"total"`
+	Free  int64 `json:"free"`
+}
+
+// DeviceOf asks the system about the disk that dir is on. free, when not nil, says how
+// much may still be written, in place of the file system.
+func DeviceOf(dir string, free func() (int64, error)) *StorageDevice {
+	total, left, err := diskuse.Device(dir)
+	if err != nil || total <= 0 {
+		return nil
+	}
+	if free != nil {
+		if left, err = free(); err != nil {
+			return nil
+		}
+	}
+	return &StorageDevice{Total: total, Free: min(max(left, 0), total)}
 }
 
 // StorageSpace is one space. What is not known is not there.
@@ -53,7 +77,8 @@ func (s *Storage) Add(sp StorageSpace, at int64) {
 // DeviceRoom measures the spaces that are kept nowhere but here.
 type DeviceRoom struct {
 	*diskuse.Meter
-	reg *spaces.Registry
+	reg  *spaces.Registry
+	disk func() *StorageDevice
 }
 
 // DeviceRoomOptions configure NewDeviceRoom.
@@ -62,9 +87,11 @@ type DeviceRoomOptions struct {
 	Layout   spaces.Layout
 	Store    diskuse.Store
 	// Base are the files directly in the data directory that belong to no space.
-	Base   []string
-	Busy   func() bool
-	Logger *slog.Logger
+	Base []string
+	// FreeDisk says how much may still be written, nil for what the file system says.
+	FreeDisk func() (int64, error)
+	Busy     func() bool
+	Logger   *slog.Logger
 }
 
 // NewDeviceRoom has the numbers of the last run. Start begins to measure, and Close is
@@ -74,7 +101,7 @@ func NewDeviceRoom(ctx context.Context, o DeviceRoomOptions) *DeviceRoom {
 	for _, name := range o.Base {
 		base = append(base, diskuse.Folder{Path: filepath.Join(o.Layout.Dir, name)})
 	}
-	s := &DeviceRoom{reg: o.Registry}
+	s := &DeviceRoom{reg: o.Registry, disk: func() *StorageDevice { return DeviceOf(o.Layout.Dir, o.FreeDisk) }}
 	s.Meter = diskuse.New(ctx, diskuse.Options{Store: o.Store, Base: base, Busy: o.Busy, Logger: o.Logger,
 		Spaces: func() (ids []string) {
 			for _, e := range o.Registry.List() {
@@ -104,7 +131,7 @@ func measured(e spaces.Entry) bool { return e.Path == "" && !e.IsCopy() }
 func (s *DeviceRoom) Storage() Storage {
 	s.Check()
 	rep := s.Look()
-	out := Storage{Measuring: rep.Measuring, Base: rep.Base, Spaces: []StorageSpace{}}
+	out := Storage{Measuring: rep.Measuring, Base: rep.Base, Device: s.disk(), Spaces: []StorageSpace{}}
 	for _, e := range s.reg.List() {
 		if e.IsCopy() {
 			continue

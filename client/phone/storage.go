@@ -49,8 +49,8 @@ func (e *Engine) meter(ctx context.Context, lay spaces.Layout, beside func(id st
 func (e *Engine) storage(w http.ResponseWriter, _ *http.Request) {
 	rep := e.room.Look()
 	files, _ := e.copies.Attachments(e.account)
-	out := localapi.Storage{Measuring: rep.Measuring, Base: rep.Base, Spaces: []localapi.StorageSpace{},
-		Attachments: &localapi.StorageAttachments{Bytes: files.Bytes, Removable: files.Removable, Limit: e.opt.CacheLimit}}
+	out := localapi.Storage{Measuring: rep.Measuring, Base: rep.Base, Device: localapi.DeviceOf(e.root, e.opt.FreeDisk), Spaces: []localapi.StorageSpace{},
+		Attachments: &localapi.StorageAttachments{Bytes: files.Bytes, Removable: files.Removable, Limit: files.Limit, KeepDays: files.KeepDays}}
 	for _, c := range e.copies.List() {
 		n := files.Spaces[c.Space]
 		sp := localapi.StorageSpace{Space: c.ID, Attachments: &n}
@@ -72,13 +72,46 @@ type Freed struct {
 // clearAttachments answers it.
 func (e *Engine) clearAttachments(w http.ResponseWriter, r *http.Request) {
 	freed, kept, err := e.copies.RemoveAttachments(r.Context(), e.account)
-	switch {
-	case errors.Is(err, copies.ErrPaused), errors.Is(err, copies.ErrNoAccount), r.Context().Err() != nil:
+	if err != nil {
+		e.notRemoved(w, r, err)
+		return
+	}
+	localapi.WriteJSON(w, http.StatusOK, Freed{freed, kept})
+}
+
+func (e *Engine) notRemoved(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, copies.ErrPaused) || errors.Is(err, copies.ErrNoAccount) || r.Context().Err() != nil {
 		localapi.WriteError(w, http.StatusServiceUnavailable, ReasonPaused, "The app is in the background or is being closed. Nothing more is removed now.")
+		return
+	}
+	e.opt.Logger.Error("the downloaded attachments could not be removed", "error", err)
+	localapi.WriteError(w, http.StatusInternalServerError, "internal", "The downloaded attachments could not all be removed.")
+}
+
+// Limited is the answer to PUT /api/storage/attachments: what holds now, and what is free
+// by it.
+type Limited struct {
+	Limit    int64 `json:"limit"`
+	KeepDays int   `json:"keepDays"`
+	Freed
+}
+
+// limitAttachments answers it.
+func (e *Engine) limitAttachments(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Limit    *int64 `json:"limit"`
+		KeepDays *int   `json:"keepDays"`
+	}
+	if !localapi.ReadJSON(w, r, &in, false, 1<<10) {
+		return
+	}
+	freed, now, err := e.copies.LimitAttachments(r.Context(), e.account, in.Limit, in.KeepDays)
+	switch {
+	case errors.Is(err, copies.ErrAttachmentChoice):
+		localapi.WriteError(w, http.StatusBadRequest, "invalid", "The limit is 0 or at least 100 MiB in bytes, and the days are from 0 to 3650.")
 	case err != nil:
-		e.opt.Logger.Error("the downloaded attachments could not be removed", "error", err)
-		localapi.WriteError(w, http.StatusInternalServerError, "internal", "The downloaded attachments could not all be removed.")
+		e.notRemoved(w, r, err)
 	default:
-		localapi.WriteJSON(w, http.StatusOK, Freed{freed, kept})
+		localapi.WriteJSON(w, http.StatusOK, Limited{now.Limit, now.KeepDays, Freed{freed, now.Bytes}})
 	}
 }

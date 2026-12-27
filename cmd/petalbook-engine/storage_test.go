@@ -48,8 +48,13 @@ func TestDataSaysHowMuchRoomItsSpacesTake(t *testing.T) {
 	if len(by) != 4 || s.Base == 0 || s.Attachments != nil || time.Since(time.UnixMilli(s.Measured)) > time.Hour {
 		t.Errorf("%+v", s)
 	}
-	if code, raw := e.do("DELETE", "/api/storage/attachments", ""); code != 404 {
-		t.Errorf("%d %s", code, raw)
+	for _, method := range []string{"DELETE", "PUT"} {
+		if code, raw := e.do(method, "/api/storage/attachments", `{"limit":0}`); code != 404 {
+			t.Errorf("%s: %d %s", method, code, raw)
+		}
+	}
+	if s.Device == nil || s.Device.Total <= 0 || s.Device.Free > s.Device.Total {
+		t.Errorf("%+v", s.Device)
 	}
 	e.call("DELETE", "/api/spaces/"+gone.ID+"?files=delete", "", 204)
 	if by, _ := e.room(t); len(by) != 3 {

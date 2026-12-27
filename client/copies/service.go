@@ -176,7 +176,10 @@ type account struct {
 	fetches chan struct{}
 	first   chan struct{}
 	cache   *cache
-	owed    []string // removals the server has not been told of
+	// trimDue is when the cache is looked through next (trim.go), trimming that it is.
+	trimDue  time.Time
+	trimming bool
+	owed     []string // removals the server has not been told of
 	// leaving: it is being signed out. Nobody writes in its copies and nothing
 	// new begins. quiet: nothing is sent or fetched either. gone: that is done,
 	// but for the rows.
@@ -1446,6 +1449,7 @@ func (s *Service) poll() time.Time {
 	var heads []todo
 	var fetching []saved
 	var making, removing, repairing []string
+	var trims []*account
 	s.mu.Lock()
 	if s.closed || s.paused {
 		s.mu.Unlock()
@@ -1506,6 +1510,18 @@ func (s *Service) poll() time.Time {
 		if a.leaving {
 			continue
 		}
+		if a.trimDue.Sub(now) > trimEvery {
+			a.trimDue = now.Add(trimEvery)
+		}
+		if a.trimDue.After(now) {
+			if a.trimDue.Before(next) {
+				next = a.trimDue
+			}
+		} else if !a.trimming {
+			a.trimming = true
+			a.busy.Add(1)
+			trims = append(trims, a)
+		}
 		for _, c := range a.creds {
 			if c.due.Sub(now) > farthest {
 				c.due = now.Add(farthest)
@@ -1523,7 +1539,7 @@ func (s *Service) poll() time.Time {
 			heads = append(heads, todo{a, c})
 		}
 	}
-	s.doing += len(removing) + len(making) + len(repairing) + len(heads) + len(fetching)
+	s.doing += len(removing) + len(making) + len(repairing) + len(heads) + len(fetching) + len(trims)
 	if clear {
 		s.doing++
 	}
@@ -1542,6 +1558,9 @@ func (s *Service) poll() time.Time {
 	}
 	for _, h := range heads {
 		s.background(func() { s.round(run, h.a, h.c) })
+	}
+	for _, a := range trims {
+		s.background(func() { defer a.busy.Done(); s.trimNow(run, a) })
 	}
 	for _, f := range fetching {
 		s.background(func() { s.fetchSaved(run, f.a, f.c, f.id) })

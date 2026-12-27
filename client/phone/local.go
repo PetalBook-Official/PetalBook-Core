@@ -166,7 +166,7 @@ func (l *Local) open(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	l.room = localapi.NewDeviceRoom(ctx, localapi.DeviceRoomOptions{Registry: reg, Layout: lay, Store: l.state, Logger: log,
+	l.room = localapi.NewDeviceRoom(ctx, localapi.DeviceRoomOptions{Registry: reg, Layout: lay, Store: l.state, Logger: log, FreeDisk: l.opt.FreeDisk,
 		Base: []string{"local.db", "local.db-wal", "local.db-shm", "todos.db", "todos.db-wal", "todos.db-shm", "handover.json", filepath.Join("state", spareName)}})
 	// Nobody else writes in these folders, so none is looked through again for a page
 	// that is not in the lists.

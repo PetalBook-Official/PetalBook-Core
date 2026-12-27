@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"errors"
 	"io/fs"
 	"net/http"
 	"os"
@@ -50,6 +51,9 @@ func TestTheRoomOfAnAccount(t *testing.T) {
 	}
 	w.offline()
 	s := w.room(t)
+	if s.Device == nil || s.Device.Total <= 0 {
+		t.Errorf("%+v", s.Device)
+	}
 	if len(s.Spaces) != 1 {
 		t.Fatalf("%+v", s)
 	}
@@ -70,6 +74,67 @@ func TestTheRoomOfAnAccount(t *testing.T) {
 	var at localapi.Storage
 	if w.do(t, "GET", "/api/storage", nil, &at); len(at.Spaces) != 1 || at.Spaces[0].Bytes == nil || at.Measured == 0 {
 		t.Errorf("%+v", at)
+	}
+}
+
+// How many are kept is chosen for the account, and is known after a start.
+func TestTheLimitOfTheAttachments(t *testing.T) {
+	t.Parallel()
+	w := newWriter(t)
+	if code, _ := get(t, w.e, w.at+"/files/"+picture); code != 200 {
+		t.Fatalf("%d", code)
+	}
+	w.offline()
+	for body, want := range map[string]int{`{"limit":-1}`: 400, `{"limit":104857599}`: 400, `{"limit":1.5}`: 400, `{"keepDays":3651}`: 400, `{"limit":0,"keepDays":-1}`: 400, `[]`: 400, `{"limit":1e30}`: 400} {
+		var e struct{ Error string }
+		if code := w.do(t, "PUT", "/api/storage/attachments", body, &e, "Content-Type", "application/json"); code != want || e.Error != "invalid" {
+			t.Errorf("%s: %d %+v", body, code, e)
+		}
+	}
+	var got Limited
+	for _, x := range []struct {
+		body obj
+		want Limited
+	}{
+		{obj{"keepDays": 30}, Limited{DefaultCacheLimit, 30, Freed{0, 4096}}},
+		{obj{"limit": 0}, Limited{0, 30, Freed{0, 4096}}},
+		{obj{"limit": 1 << 30, "keepDays": 0}, Limited{1 << 30, 0, Freed{0, 4096}}},
+		{obj{}, Limited{1 << 30, 0, Freed{0, 4096}}},
+	} {
+		if code := w.do(t, "PUT", "/api/storage/attachments", x.body, &got); code != 200 || got != x.want {
+			t.Errorf("%v: %d %+v", x.body, code, got)
+		}
+	}
+	w.restart(t)
+	if s := w.room(t); s.Attachments.Limit != 1<<30 || s.Attachments.KeepDays != 0 {
+		t.Errorf("%+v", s.Attachments)
+	}
+	if err := w.e.Pause(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var e struct{ Error string }
+	if code := w.do(t, "PUT", "/api/storage/attachments", obj{"limit": 0}, &e); code != http.StatusServiceUnavailable || e.Error != ReasonPaused {
+		t.Errorf("%d %+v", code, e)
+	}
+}
+
+// The disk is what the app says of it, as far as it does, and is not made up.
+func TestTheDiskOfTheDevice(t *testing.T) {
+	t.Parallel()
+	free, err := int64(1000), error(nil)
+	dir, says := t.TempDir(), func() (int64, error) { return free, err }
+	if d := localapi.DeviceOf(dir, says); d == nil || d.Free != 1000 || d.Total <= 1000 {
+		t.Errorf("%+v", d)
+	}
+	if free = 1 << 62; localapi.DeviceOf(dir, says).Free != localapi.DeviceOf(dir, nil).Total {
+		t.Error("more is free than there is")
+	}
+	err = errors.New("not now")
+	if d := localapi.DeviceOf(dir, says); d != nil {
+		t.Errorf("%+v", d)
+	}
+	if d := localapi.DeviceOf(filepath.Join(dir, "none"), nil); d != nil {
+		t.Errorf("%+v", d)
 	}
 }
 
@@ -220,6 +285,10 @@ func TestTheRoomOfTheLocalPages(t *testing.T) {
 		t.Errorf("%+v", sp)
 	}
 	o.refused(t, "DELETE", "/api/storage/attachments", nil, 404, "not_found")
+	o.refused(t, "PUT", "/api/storage/attachments", obj{"limit": 0}, 404, "not_found")
+	if s.Device == nil || s.Device.Total <= 0 || s.Device.Free > s.Device.Total {
+		t.Errorf("%+v", s.Device)
+	}
 	if err := o.l.Pause(t.Context()); err != nil {
 		t.Fatal(err)
 	}
