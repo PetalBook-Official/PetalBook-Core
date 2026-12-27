@@ -378,8 +378,8 @@ func pageOf(base, folder string, data []byte) Page {
 			}
 		}
 	}
-	if meta.Title() == "" && page.ValidID(oldID) {
-		// A page of PetalBook's own without a title: nobody named it, and its file name is only made up.
+	if meta.Title() == "" && madeUpName(base, oldID) {
+		// A page of PetalBook's own without a title: nobody named it.
 		meta = slices.DeleteFunc(meta, func(f page.Field) bool { return f.Key == "title" })
 	} else if meta.Title() == "" {
 		title, rest, ok := leadingHeading(body)
@@ -400,6 +400,16 @@ func pageOf(base, folder string, data []byte) Page {
 		}
 	}
 	return Page{Folder: folder, Meta: meta, OldID: oldID, Body: body, Source: base}
+}
+
+var madeUp = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}-([0-9a-z]{4})(?: \d+| \(\d+\))?$`)
+
+// madeUpName reports whether base is the file name PetalBook gives a page without a
+// title (page.UntitledStem), with or without the number of a second one of that name. The
+// id alone does not tell: other programs write one too.
+func madeUpName(base, id string) bool {
+	m := madeUp.FindStringSubmatch(strings.TrimSuffix(base, path.Ext(base)))
+	return m != nil && page.ValidID(id) && m[1] == page.ShortID(id)
 }
 
 // dateOf accepts a creation date the way a page header has it: a day, or a
