@@ -362,7 +362,7 @@ describe('an answer that never came', () => {
     expect(r.spaces).toMatchObject([{ kind: 'unknown', folder: 'From this device/Notes' }, { kind: 'notSent' }])
     expect(w.record.spaces.S1!.state).toBe('sending')
     const still = await copyToAccount(p, w.record, both)
-    expect(still.spaces).toMatchObject([{ kind: 'failed' }, { kind: 'notSent' }])
+    expect(still.spaces).toMatchObject([{ kind: 'unknown', folder: 'From this device/Notes' }, { kind: 'notSent' }])
     expect(w.record.spaces.S1!.state).toBe('sending')
     expect(w.imports).toHaveLength(1)
     // Then it does, once all of it is there.
@@ -476,6 +476,7 @@ describe('an attempt that was interrupted', () => {
     [403, 'read_only'],
     [507, 'quota_exceeded'],
     [500, 'internal'],
+    [404, 'not_found'],
   ])('is not judged where the server refuses to look (%s)', async (status, code) => {
     has('a.md', 'b.md')
     w.fail.probe = () => {
@@ -486,15 +487,23 @@ describe('an attempt that was interrupted', () => {
       throw refused(status, code)
     }
     w.record.spaces.S1 = sent
-    expect((await run()).spaces).toMatchObject([{ kind: 'failed' }])
-    expect(w.imports).toEqual([])
+    w.local.S2 = { 'C.md': 'c' }
+    // All of it may be there: it is not said that it was not copied.
+    const ends = status !== 404
+    expect((await run({ spaces: [S1, { id: 'S2', name: 'Two' }] })).spaces).toMatchObject([
+      { kind: 'unknown', folder: 'F/N' },
+      { kind: ends ? 'notSent' : 'copied' },
+    ])
+    expect(w.imports).toEqual(ends ? [] : ['From this device/Two'])
     expect(w.record.spaces.S1).toEqual(sent)
   })
 
-  it('that is whole by the time of the press is not copied again', async () => {
+  it('that is whole by the time of the press is not copied again, and is said to be the earlier one', async () => {
     w.record.spaces.S1 = sent
     has('a.md', 'b.md')
-    expect((await run()).spaces).toMatchObject([{ kind: 'copied', pages: 2, folder: 'F/N', unsure: true }])
+    expect((await run()).spaces).toMatchObject([
+      { kind: 'copied', pages: 2, folder: 'F/N', unsure: true, before: true },
+    ])
     expect(w.imports).toEqual([])
     expect(w.record.spaces.S1).toMatchObject({ state: 'done', copied: 2 })
   })

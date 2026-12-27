@@ -15016,8 +15016,11 @@ byte `?` as its body. The server answers `400 invalid` in every case, and makes 
   again, it is long ago) the import is not at work, and the byte is neither a zip nor a
   Markdown file.
 
+The question ends an import of the same id whose body is still arriving (that gets
+`408 timeout`), so an app with several windows would have to ask in one of them only.
+
 Any other answer, or none, says nothing: nothing is concluded, nothing is sent, and
-`sending` stays. The import itself is sent again only within the run that began it, to the
+`sending` stays; the person is told that it is not known whether the space was copied. The import itself is sent again only within the run that began it, to the
 same server and within 10 minutes: a later one would be made a second time.
 
 Every change of the record is made to the record as it is at that moment: it is read, the
@@ -15027,7 +15030,7 @@ entries concerned are changed, and it is put back, one change after the other.
 |---|---|
 | The server refused (an answer with an error) | The folder is read. Not there: the entry is as it was before (none if there was none), with the folder in `used`. There: `done` or `partial`, as in the next row. Cannot be read: `sending` stays |
 | No answer | The same request is sent again with its id, at once and after 1, 4 and 10 seconds more, while the server is the same one and the id is less than 10 minutes old; its answer is as good as the first. Where that has no answer either, it is asked whether the import has ended (above), and then the folder is read as in the next row. Not known by then: `sending` stays, the run ends, and what was not sent is named |
-| The app ended during step 5, or `sending` stayed | When the window opens, and again before the space is sent, it is asked whether the import has ended, and then the folder is read: as many pages as `pages` or more is `done`, and nothing is sent; fewer is `partial`; not there is sent again, **into another folder**. When the first one arrives after all, both are named |
+| The app ended during step 5, or `sending` stayed | When the window opens, and again before the space is sent, it is asked whether the import has ended, and then the folder is read: as many pages as `pages` or more is `done`, and nothing is sent (found so after the press, the person is told that it is the earlier copy, without later changes); fewer is `partial`; not there is sent again, **into another folder**. When the first one arrives after all, both are named |
 | `done` from the folder, without a report | What was left out is not known: unless `skipped` is noted, the person is told that attachments may be missing |
 | `partial` | A server that stopped during the import left it so. Sent again, into another folder; the one with the part is named |
 | `done` | Offered again only as a new copy, into another folder, saying when it was copied last |

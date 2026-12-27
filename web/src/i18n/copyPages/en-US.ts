@@ -70,6 +70,8 @@ export const copyPagesEn = {
     `It is not known whether “${space}” was copied. Look for the folder “${folder}” in your personal space before you copy it again.`,
   twice: (space: string, folder: string) =>
     `An earlier copy of “${space}” has also arrived, in the folder “${folder}”. You can delete one of the two.`,
+  before: (space: string) =>
+    `“${space}” was copied earlier. Changes made on this device since then are not in the copy.`,
   part: (space: string, folder: string) =>
     `An earlier, incomplete copy of “${space}” is in the folder “${folder}”. You can delete it.`,
   unsure: (space: string) => `Some attachments in “${space}” may be missing from the copy. Check the copy.`,

@@ -219,7 +219,10 @@ const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 
 export const complete = (r: CopyResult): boolean =>
   r.spaces.every(
-    (s) => s.kind === 'copied' && s.skipped.length + s.more === 0 && !s.twice && !s.doubled && !s.part && !s.unsure,
+    (s) =>
+      s.kind === 'copied' &&
+      s.skipped.length + s.more === 0 &&
+      !(s.twice || s.doubled || s.part || s.unsure || s.before),
   ) &&
   !r.todos?.left.length &&
   !r.todos?.error

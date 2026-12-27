@@ -76,7 +76,8 @@ const FILE = 'pages.zip'
 export type SpaceResult = { space: string; name: string } &
   // `twice`: the folder where an earlier attempt has arrived too. `doubled`: the web view sent the request twice, and both
   // are in the folder. `part`: the folder where a part of an earlier attempt is. `unsure`: read from the folder alone, so
-  // attachments may be missing.
+  // attachments may be missing. `before`: an earlier attempt that was whole, so nothing was sent, and what was changed on
+  // the device since is not in it.
   (
     | {
         kind: 'copied'
@@ -88,6 +89,7 @@ export type SpaceResult = { space: string; name: string } &
         doubled?: boolean
         part?: string
         unsure?: boolean
+        before?: boolean
       }
     | { kind: 'partial'; pages: number; folder: string }
     // Over a limit of the server's: `limit` in bytes, or null for the number of files.
@@ -195,7 +197,11 @@ async function patiently<T>(p: Pick<CopyPorts, 'wait'>, ask: () => Promise<T>): 
 }
 
 /** What is said of an attempt whose folder has all its pages, without the server's report. */
-const copiedAs = (of: { space: string; name: string }, is: HandoverSpace, lacking: string[]): SpaceResult => ({
+const copiedAs = (
+  of: { space: string; name: string },
+  is: HandoverSpace,
+  lacking: string[],
+): Extract<SpaceResult, { kind: 'copied' }> => ({
   ...of,
   kind: 'copied',
   pages: Math.min(is.copied ?? 0, is.pages),
@@ -239,11 +245,12 @@ export async function copyToAccount(
         const is = await outcome(p, before)
         if (is) {
           await quietly(noteSpace(id, is))
-          if (is.state === 'done') return copiedAs(of, is, [])
+          if (is.state === 'done') return { ...copiedAs(of, is, []), before: true }
           before = is
         }
       } catch (error) {
-        return { ...of, kind: 'failed', error, ends: endsAll(error) }
+        // All of it may be there.
+        return { ...of, kind: 'unknown', folder: before.folder, ends: endsAll(error) }
       }
     }
     let blob: Blob

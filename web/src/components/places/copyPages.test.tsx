@@ -327,8 +327,11 @@ describe('the window', () => {
     const { complete } = await import('@/lib/copyRun')
     const space = { space: 's', name: 'N', kind: 'copied' as const, pages: 3, folder: 'F', skipped: [], more: 0 }
     const result = { spaces: [{ ...space, unsure: true, part: 'E' }] }
+    const old = { spaces: [{ ...space, before: true }] }
     const run = { who: 'a', running: false, step: null, personal: 'p', unsaved: [], result }
     expect(complete(result)).toBe(false)
+    expect(complete(old)).toBe(false)
+    expect(checksOf({ ...run, result: old })).toEqual(['「N」此前已复制。此后在此设备上所作的更改不在副本中。'])
     expect(checksOf(run)).toEqual([
       '「N」先前未完成的副本位于文件夹「E」中。你可以删除该副本。',
       '「N」的副本中可能缺少部分附件。请查看副本。',
@@ -355,6 +358,27 @@ describe('the window', () => {
       asked: true,
       spaces: { '6J9W429GQW': { state: 'partial', copied: 1 }, '6J9W429GQX': other },
     })
+  })
+
+  it('goes on writing down after a write that failed', async () => {
+    const { place, me, personal } = await boot({ record: sending('F') })
+    const { settleCopies, keepHere } = await import('@/lib/copyRun')
+    personal.folders.push('F')
+    personal.pages.push({ ...structuredClone(personal.pages[0]!), id: '01FCOPIED1', folder: 'F', file: '1.md' })
+    const serve = globalThis.fetch
+    let full = true
+    globalThis.fetch = async (input, init) => {
+      if (!full || init?.method !== 'PUT' || !String(input).includes('/handover/')) return serve(input, init)
+      full = false
+      return new Response('{"error":"device_full"}', { status: 507, headers: { 'PetalBook-API': '1' } })
+    }
+    await act(async () => {
+      await expect(settleCopies(me, personal.info.id)).rejects.toMatchObject({ status: 507 })
+      await keepHere(me)
+    })
+    expect(place.records[me]).toMatchObject({ asked: true, spaces: { '6J9W429GQW': { state: 'sending' } } })
+    await act(() => settleCopies(me, personal.info.id))
+    expect(place.records[me]).toMatchObject({ asked: true, spaces: { '6J9W429GQW': { state: 'partial' } } })
   })
 
   it('names what was refused and what was not sent', async () => {

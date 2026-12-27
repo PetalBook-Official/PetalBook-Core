@@ -18,6 +18,7 @@ import (
 
 const (
 	importTo = "/api/spaces/default/import?folder=From&name=n.md"
+	zipTo    = "/api/spaces/default/import?folder=From&name=copy.zip"
 	fileType = "application/octet-stream"
 )
 
@@ -87,7 +88,11 @@ func TestEqualImportsAtOnce(t *testing.T) {
 
 // postImport is an import over the network; the status is 0 when there was no answer.
 func postImport(url, id string, body io.Reader) (int, string) {
-	req, _ := http.NewRequest("POST", url+importTo, body)
+	return postTo(url+importTo, id, body)
+}
+
+func postTo(url, id string, body io.Reader) (int, string) {
+	req, _ := http.NewRequest("POST", url, body)
 	req.Host = "127.0.0.1:8080"
 	req.Header.Set("Content-Type", fileType)
 	req.Header.Set(RequestHeader, id)
@@ -209,18 +214,21 @@ func TestAnImportThatWaitsWhenTheServerStops(t *testing.T) {
 func TestAskingWhetherAnImportHasEnded(t *testing.T) {
 	t.Parallel()
 	l := local(t, LocalOptions{})
-	const to = "/api/spaces/default/import?folder=From&name=copy.zip"
 	ask := func(id string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		l.ServeHTTP(w, writeReq("POST", to, id, fileType, "?"))
+		l.ServeHTTP(w, writeReq("POST", zipTo, id, fileType, "?"))
 		return w
 	}
 	folder := func() int {
 		w := send(t, l, "GET", "/api/spaces/default/pages?folder=From&limit=200", "", nil)
 		return strings.Count(w.Body.String(), `"id":`)
 	}
+	// Why it was refused tells whether the id was known.
+	known := func(w *httptest.ResponseRecorder) bool {
+		return strings.Contains(w.Body.String(), "used for a write with another body")
+	}
 	// Of an id that nobody knows.
-	if w := ask("a"); w.Code != 400 {
+	if w := ask("a"); w.Code != 400 || known(w) {
 		t.Errorf("an unknown id: %d %s", w.Code, w.Body)
 	}
 	var buf bytes.Buffer
@@ -234,20 +242,51 @@ func TestAskingWhetherAnImportHasEnded(t *testing.T) {
 	first := httptest.NewRecorder()
 	go func() {
 		defer close(done)
-		l.ServeHTTP(first, writeReq("POST", to, "a", fileType, buf.String()))
+		l.ServeHTTP(first, writeReq("POST", zipTo, "a", fileType, buf.String()))
 	}()
 	// While it is at work, with some of the pages there.
 	for n := 0; n == 0; n = folder() {
 		time.Sleep(time.Millisecond)
 	}
-	if w := ask("a"); w.Code != 400 {
+	if w := ask("a"); w.Code != 400 || !known(w) {
 		t.Errorf("a running one: %d %s", w.Code, w.Body)
 	}
 	if n := folder(); n != 150 {
 		t.Errorf("answered with %d pages there", n)
 	}
 	within(t, "the import", done)
-	if w := ask("a"); w.Code != 400 || first.Code != 200 || folder() != 150 {
-		t.Errorf("after it: %d; the import %d; %d pages", w.Code, first.Code, folder())
+	if w := ask("a"); w.Code != 400 || !known(w) || first.Code != 200 || folder() != 150 {
+		t.Errorf("after it: %d %s; the import %d; %d pages", w.Code, w.Body, first.Code, folder())
+	}
+}
+
+// Asked while the import's file is still on its way: the import ends, and is not made.
+func TestAskingEndsAnImportThatStillArrives(t *testing.T) {
+	t.Parallel()
+	l := local(t, LocalOptions{})
+	srv := httptest.NewServer(l)
+	defer srv.Close()
+	const file = "# One\n\nText that is long enough to be cut.\n"
+	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "POST %s HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nContent-Type: %s\r\n%s: a\r\nContent-Length: %d\r\n\r\n%s",
+		zipTo, fileType, RequestHeader, len(file), file[:10])
+	for l.writes.known() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	if status, body := postTo(srv.URL+zipTo, "a", strings.NewReader("?")); status != 400 {
+		t.Errorf("the question: %d %s", status, body)
+	}
+	_, _ = io.WriteString(conn, file[10:])
+	_ = conn.SetReadDeadline(time.Now().Add(20 * time.Second))
+	line := make([]byte, 12)
+	if _, err := io.ReadFull(conn, line); err != nil || string(line) != "HTTP/1.1 408" {
+		t.Errorf("the import: %q %v", line, err)
+	}
+	if n := pages(t, l, "One"); n != 0 {
+		t.Errorf("made %d times", n)
 	}
 }

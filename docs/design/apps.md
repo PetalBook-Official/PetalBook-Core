@@ -1071,6 +1071,7 @@ below says "this computer" and none here replaces it, a phone reads "this device
 | Refused or not sent | "{space}" was not copied. | 「{space}」未复制。 |
 | No answer | It is not known whether "{space}" was copied. Look for the folder "{folder}" in your personal space before you copy it again. | 无法确认「{space}」是否已复制。再次复制前，请先在个人空间中查找文件夹「{folder}」。 |
 | The first copy arrived after all | An earlier copy of "{space}" has also arrived, in the folder "{folder}". You can delete one of the two. | 「{space}」先前的副本也已到达，位于文件夹「{folder}」中。你可以删除其中一份。 |
+| An interrupted copy turned out whole when "Copy to Account" was pressed: nothing is sent | "{space}" was copied earlier. Changes made on this device since then are not in the copy. | 「{space}」此前已复制。此后在此设备上所作的更改不在副本中。 |
 | A part of an earlier copy is there too | An earlier, incomplete copy of "{space}" is in the folder "{folder}". You can delete it. | 「{space}」先前未完成的副本位于文件夹「{folder}」中。你可以删除该副本。 |
 | Copied, but without the server's report; also in the list | Some attachments in "{space}" may be missing from the copy. Check the copy. | 「{space}」的副本中可能缺少部分附件。请查看副本。 |
 | The request arrived twice | The connection was interrupted, and the pages of "{space}" were saved twice in the folder "{folder}". You can delete the duplicates. | 由于连接中断，「{space}」的页面在文件夹「{folder}」中保存了两份。你可以删除重复的页面。 |

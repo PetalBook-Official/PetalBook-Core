@@ -392,6 +392,7 @@ export const checksOf = ({ result }: CopyRun): string[] =>
     s.kind !== 'copied'
       ? []
       : [
+          ...(s.before ? [tcp.before(s.name)] : []),
           ...(s.doubled ? [tcp.doubled(s.name, s.folder)] : []),
           ...(s.twice ? [tcp.twice(s.name, s.twice)] : []),
           ...(s.part ? [tcp.part(s.name, s.part)] : []),
