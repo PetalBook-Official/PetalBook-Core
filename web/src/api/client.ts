@@ -98,6 +98,7 @@ import type {
   AccountInfo,
   AccountSession,
   AccountUsage,
+  UsageSpaces,
   AdminSpace,
   ApiToken,
   ConsentDecision,
@@ -2183,6 +2184,12 @@ export const api = {
   endOtherAccountSessions: () => request<{ ended: number }>('/account/sessions', { method: 'DELETE' }),
   // The caller's own spaces, bytes and pages against their limits (3.3): stored numbers, nothing is measured for the request.
   accountUsage: (signal?: AbortSignal) => request<AccountUsage>('/account/usage', { signal }),
+  // null: a server from before there was such a list.
+  accountUsageSpaces: (signal?: AbortSignal) =>
+    request<UsageSpaces>('/account/usage/spaces', { signal }).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return null
+      throw e
+    }),
   // Finding a group by part of its name, to add it to a space: names only.
   findGroups: (q: string, signal?: AbortSignal) =>
     request<{ groups: GroupRef[] }>(`/groups?q=${enc(q)}&limit=20`, { signal }),

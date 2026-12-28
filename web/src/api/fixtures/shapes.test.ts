@@ -613,6 +613,7 @@ function probes(fx: FixtureServer): Call[] {
     ['DELETE', '/api/account/emails/second%40example.test'],
     ['POST', '/api/account/email/verify', {}],
     ['GET', '/api/account/usage'],
+    ['GET', '/api/account/usage/spaces'],
     ['GET', '/api/account/tokens'],
     ['POST', '/api/account/tokens', { name: 'n', spaces: ['default'], access: 'read' }],
     ['DELETE', '/api/account/tokens/token1'],

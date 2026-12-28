@@ -2,7 +2,7 @@
 // `window.petalbookShell` in the page before the app's scripts. Its own pages have been used; opening them is only said in
 // the console.
 // MOCK_STORAGE: it keeps spaces (the dev server answers for its engine); `local`: the page is of the device's own place.
-export function phoneShell(keeps = false, place: 'local' | 'account' = 'account'): string {
+export function phoneShell(keeps = false, place: 'local' | 'account' = 'account', computer = false): string {
   return `
 (() => {
   const places = [
@@ -11,8 +11,8 @@ export function phoneShell(keeps = false, place: 'local' | 'account' = 'account'
   ]
   window.petalbookShell = {
     bridge: 1,
-    platform: 'ios',
-    os: 'ios',
+    platform: '${computer ? 'desktop' : 'ios'}',
+    os: '${computer ? 'macos' : 'ios'}',
     place: '${place}',
     calls: ['places.list', 'places.open'${keeps ? ", 'copies.set'" : ''}],
     events: [${keeps ? "'copies.changed'" : ''}],

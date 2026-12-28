@@ -77,7 +77,7 @@ export function DialogTabs<T extends string>({
   idPrefix?: string
 }) {
   return (
-    <div role="tablist" className="relative flex gap-0.5 rounded-lg bg-muted p-0.5">
+    <div role="tablist" className="relative flex gap-0.5 rounded-full bg-muted p-0.5">
       <SegmentedIndicator at={tabs.findIndex((tab) => tab.id === value)} count={tabs.length} />
       {tabs.map((tab) => (
         <button
@@ -88,7 +88,7 @@ export function DialogTabs<T extends string>({
           aria-controls={idPrefix === undefined ? undefined : dialogPanelId(idPrefix, tab.id)}
           aria-selected={tab.id === value}
           className={cn(
-            'relative min-h-10 min-w-0 flex-1 rounded-md px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+            'relative min-h-10 min-w-0 flex-1 rounded-full px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
             tab.id === value ? '' : 'text-muted-foreground hover:text-foreground',
           )}
           onClick={() => onChange(tab.id)}

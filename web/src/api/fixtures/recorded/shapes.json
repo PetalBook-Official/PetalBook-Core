@@ -1242,6 +1242,24 @@
   "message": "string",
   "request?": "string"
  },
+ "GET /api/account/usage/spaces 200": {
+  "items": [
+   {
+    "assets": "number",
+    "bytes": "null",
+    "location": "string",
+    "name": "string",
+    "pages": "number",
+    "space": "string"
+   }
+  ],
+  "more": "boolean"
+ },
+ "GET /api/account/usage/spaces 401": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
  "GET /api/admin/access 404": {
   "error": "string",
   "message": "string",

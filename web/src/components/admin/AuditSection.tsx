@@ -477,7 +477,7 @@ function Range({
     else set({ from: rangeFrom(r), to: '' }, r)
   }
   const btn = (pressed: boolean) =>
-    `h-full min-w-0 ${tight ? 'px-2' : 'px-2.5'} text-sm outline-none transition-colors first:rounded-l-[7px] last:rounded-r-[7px] focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y ${pressed ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
+    `h-full min-w-0 max-sm:flex-1 ${tight ? 'px-2' : 'px-2.5'} text-sm outline-none transition-colors first:rounded-l-full last:rounded-r-full focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/50 touch-hit-y ${pressed ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`
   return (
     <div
       ref={ref}
@@ -485,7 +485,7 @@ function Range({
       aria-label={ta.range}
       data-slot="audit-range"
       data-tools-start=""
-      className="inline-flex h-8 max-w-full pointer-coarse:h-9 divide-x rounded-lg border phone:mr-auto"
+      className="inline-flex h-8 max-w-full pointer-coarse:h-9 divide-x rounded-full border max-sm:flex-1 sm:phone:mr-auto"
     >
       {(['h24', 'd7', 'd30'] as const).map((r) => (
         <button

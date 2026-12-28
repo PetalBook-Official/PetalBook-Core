@@ -13,7 +13,6 @@ export type SectionId =
   | 'blocked'
   | 'tokens'
   | 'connections'
-  | 'usage'
   | 'organizations'
   | 'groups'
   | 'general'
@@ -41,7 +40,6 @@ export const SECTIONS: readonly SectionDef[] = [
   { id: 'blocked', group: 'account' },
   { id: 'tokens', group: 'account' },
   { id: 'connections', group: 'account' },
-  { id: 'usage', group: 'account' },
   { id: 'organizations', group: 'account' },
   { id: 'groups', group: 'account' },
   { id: 'general', group: 'space' },
@@ -52,7 +50,7 @@ export const SECTIONS: readonly SectionDef[] = [
   { id: 'sync', group: 'space' },
   { id: 'publishing', group: 'space' },
   { id: 'import', group: 'space' },
-  // What an app takes on its device (a browser has no such page); then what this is and which version, last.
+  // What an app takes on its device and what the person's spaces take on the server; then what this is and which version, last.
   { id: 'storage', group: 'app' },
   { id: 'about', group: 'app' },
 ]
@@ -85,6 +83,16 @@ export interface Visibility {
   spacesPending?: boolean
 }
 
+// What Storage has: this device in an app, the cloud with an account.
+export const hasStorageParts = (v: Pick<Visibility, 'mode' | 'signedIn'>): { device: boolean; cloud: boolean } => ({
+  device: inShell(),
+  cloud: v.mode === 'accounts' && v.signedIn && !inLocalPlace(),
+})
+// The part of it an address names: this device where none is.
+export const STORAGE_PART = 'part'
+export const CLOUD = 'cloud'
+export const CLOUD_STORAGE_PATH = `/settings/storage?${STORAGE_PART}=${CLOUD}`
+
 // Whether Import & export has something about the space: an import into it, or its export.
 export const hasSpaceParts = (v: Visibility): boolean =>
   v.hasSpace && (v.canWrite || (v.canRead && v.canExport !== false))
@@ -115,7 +123,6 @@ export function visibleSections(v: Visibility): SectionDef[] {
       case 'security':
       case 'blocked':
       case 'connections':
-      case 'usage':
       case 'organizations':
         return v.mode === 'accounts' && v.signedIn
       case 'groups':
@@ -124,7 +131,7 @@ export function visibleSections(v: Visibility): SectionDef[] {
       case 'about':
         return true
       case 'storage':
-        return inShell()
+        return hasStorageParts(v).device || hasStorageParts(v).cloud
       case 'general':
         return v.hasSpace
       case 'types':

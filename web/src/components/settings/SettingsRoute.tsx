@@ -34,12 +34,15 @@ import { SettingsBar, SettingsList } from './SettingsList'
 import { PageName, SectionIcon, SettingsNote } from './SettingsParts'
 import {
   groupsOf,
+  CLOUD,
   groupTitle,
   hasSpaceParts,
+  hasStorageParts,
   isSectionId,
   MY_EXPORTS_HASH,
   resolveSection,
   SECTIONS,
+  STORAGE_PART,
   settingsPath,
   settingsPlace,
   visibleSections,
@@ -72,13 +75,11 @@ const HomePanel = chunk(() => import('./HomePanel'))
 const TemplatesPanel = chunk(() => import('./TemplatesPanel'))
 // And the API tokens', which have their own words.
 const TokensPanel = chunk(() => import('./TokensPanel'))
-// Usage has the words of quotas with it.
-const UsagePanel = chunk(() => import('./UsagePanel'))
 // The blocked people have words of their own.
 const BlockedPanel = chunk(() => import('./BlockedPanel'))
 // Publishing has the words of public pages with it.
 const PublishingPanel = chunk(() => import('./PublishingPanel'))
-// Storage has its own words, and only an app has it.
+// Storage has its own words.
 const StoragePanel = chunk(() => import('./StoragePanel'))
 
 // The sections whose code is a chunk of its own: read ahead once the settings are open, and as an entry is pointed at.
@@ -88,7 +89,6 @@ const CODE: Partial<Record<SectionId, { ahead: () => void }>> = {
   home: HomePanel,
   templates: TemplatesPanel,
   tokens: TokensPanel,
-  usage: UsagePanel,
   publishing: PublishingPanel,
   blocked: BlockedPanel,
   storage: StoragePanel,
@@ -258,15 +258,20 @@ export default function SettingsRoute() {
   // writes into the zip) names the section the space's export moved to.
   // My data, the section that had the person's exports, is part of Import & export now.
   const toExports = requested === 'data' && session?.mode === 'accounts' && !!session.user
+  // Usage, the section that had what the person's spaces take on the server, is a part of Storage now.
+  const toCloud = requested === 'usage' && hasStorageParts(visibility).cloud
+  if (toCloud) query.set(STORAGE_PART, CLOUD)
   const landing = toExports
     ? 'import'
-    : requested === 'general' && location.hash === '#space-export-title' && hasSpaceParts(visibility)
-      ? 'import'
-      : requested === undefined && query.has('connection_error') && shown.some((s) => s.id === 'connections')
-        ? 'connections'
-        : requested === undefined && query.has('sso_error') && shown.some((s) => s.id === 'security')
-          ? 'security'
-          : section
+    : toCloud
+      ? 'storage'
+      : requested === 'general' && location.hash === '#space-export-title' && hasSpaceParts(visibility)
+        ? 'import'
+        : requested === undefined && query.has('connection_error') && shown.some((s) => s.id === 'connections')
+          ? 'connections'
+          : requested === undefined && query.has('sso_error') && shown.some((s) => s.id === 'security')
+            ? 'security'
+            : section
   // In a narrow window an address that names no page the person has is the list.
   const toList = narrow && drawn && landing === section && requested !== section
   const listShown = narrow && (requested === undefined || toList)
@@ -300,7 +305,7 @@ export default function SettingsRoute() {
       <Navigate
         to={{
           pathname: settingsPath(landing),
-          search: location.search,
+          search: toCloud ? `?${query}` : location.search,
           hash: toExports ? MY_EXPORTS_HASH : location.hash,
         }}
         state={location.state}
@@ -337,9 +342,6 @@ export default function SettingsRoute() {
       case 'connections':
         body = <ConnectionsPanel />
         break
-      case 'usage':
-        body = <UsagePanel waiting={<SectionSkeleton />} />
-        break
       case 'preferences':
         body = <PreferencesPanel />
         break
@@ -365,7 +367,7 @@ export default function SettingsRoute() {
         body = <PublishingPanel waiting={<SectionSkeleton />} />
         break
       case 'storage':
-        body = <StoragePanel waiting={<SectionSkeleton />} />
+        body = <StoragePanel waiting={<SectionSkeleton />} {...hasStorageParts(visibility)} />
         break
       case 'about':
         body = <AboutPanel waiting={<SectionSkeleton />} />

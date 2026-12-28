@@ -4,7 +4,13 @@
 import { ApiError } from '@/api/client'
 import { deviceLocal } from '@/api/deviceLocal'
 import { Lost } from '@/api/exchange'
-import type { DeviceStorage, DeviceStorageKeeping, DeviceStorageKept, DeviceStorageSpace } from '@/api/types'
+import type {
+  AccountUsage,
+  DeviceStorage,
+  DeviceStorageKeeping,
+  DeviceStorageKept,
+  DeviceStorageSpace,
+} from '@/api/types'
 import { clearFiles, keepFilesBy, noteEngine } from './openedFiles'
 import { asksHere, deleteAttachments, putAttachments } from './engineStorage'
 import { inLocalPlace, inPhoneApp } from './shell'
@@ -67,6 +73,7 @@ export interface Amount {
 }
 const known = (size: number): Amount => ({ size, partial: false })
 export const UNAVAILABLE: Amount = { size: 'unavailable', partial: true }
+const WAITING: Amount = { size: 'waiting', partial: false }
 
 // A space that has sizes to say: not one in a folder that is the person's.
 export const counted = (s: DeviceStorage): DeviceStorageSpace[] => s.spaces.filter((x) => !x.folder)
@@ -87,7 +94,19 @@ export function summed(s: DeviceStorage, field: 'bytes' | 'onlyHere' | 'attachme
 }
 
 export interface Kind extends Amount {
-  id: 'spaces' | 'attachments' | 'opened' | 'onlyHere' | 'local' | 'pages' | 'localAttachments' | 'versions'
+  id:
+    | 'spaces'
+    | 'attachments'
+    | 'opened'
+    | 'onlyHere'
+    | 'local'
+    | 'pages'
+    | 'localAttachments'
+    | 'versions'
+    // The server's (`cloudKinds`).
+    | 'content'
+    | 'cloudAttachments'
+    | 'free'
 }
 // Those of nothing are left out.
 const shown = (kinds: Kind[]) => kinds.filter((k) => k.size !== 0 || k.partial)
@@ -99,15 +118,16 @@ function attachments(storage: DeviceStorage | null | undefined, files: number): 
 }
 
 /**
- * The kinds of the account place. `storage`: null where no engine is asked, undefined when it did not answer. `files`: what
- * the files take that were opened in spaces that are not kept.
+ * The kinds of the account place. `storage`: null where no engine is asked, undefined when it did not answer, 'waiting'
+ * while it has not answered yet. `files`: what the files take that were opened in spaces that are not kept.
  */
 export function accountKinds(
-  storage: DeviceStorage | null | undefined,
+  storage: DeviceStorage | null | undefined | 'waiting',
   opened: number,
-  local: DeviceStorage | null | undefined,
+  local: DeviceStorage | null | undefined | 'waiting',
   files = 0,
 ): Kind[] {
+  if (storage === 'waiting') return [{ id: 'spaces', ...WAITING }]
   const engine = (id: 'spaces' | 'onlyHere', of: (s: DeviceStorage) => Amount): Kind[] =>
     storage === null ? [] : [{ id, ...(storage ? of(storage) : UNAVAILABLE) }]
   return shown([
@@ -115,7 +135,9 @@ export function accountKinds(
     { id: 'attachments', ...attachments(storage, files) },
     { id: 'opened', ...known(opened) },
     ...engine('onlyHere', (s) => summed(s, 'onlyHere')),
-    ...(local === null ? [] : [{ id: 'local' as const, ...(local ? localTotal(local) : UNAVAILABLE) }]),
+    ...(local === null
+      ? []
+      : [{ id: 'local' as const, ...(local === 'waiting' ? WAITING : local ? localTotal(local) : UNAVAILABLE) }]),
   ])
 }
 
@@ -124,13 +146,23 @@ function localTotal(s: DeviceStorage): Amount {
   return total(localKinds(s))
 }
 
-export function localKinds(s: DeviceStorage | undefined): Kind[] {
+export function localKinds(s: DeviceStorage | undefined | 'waiting'): Kind[] {
+  if (s === 'waiting') return [{ id: 'pages', ...WAITING }]
   if (!s) return [{ id: 'pages', ...UNAVAILABLE }]
   return shown([
     { id: 'pages', ...summed(s, 'bytes', s.base) },
     { id: 'localAttachments', ...summed(s, 'attachments') },
     { id: 'versions', ...summed(s, 'versions') },
   ])
+}
+
+/** The kinds of the server: `free` is what is left below the limit. */
+export function cloudKinds({ used, assets, limit }: AccountUsage['bytes']): Kind[] {
+  const kinds: Kind[] = [
+    { id: 'content', ...known(used - assets) },
+    { id: 'cloudAttachments', ...known(assets) },
+  ]
+  return limit !== null && used < limit ? [...kinds, { id: 'free', ...known(limit - used) }] : kinds
 }
 
 export function total(kinds: readonly Amount[]): Amount {

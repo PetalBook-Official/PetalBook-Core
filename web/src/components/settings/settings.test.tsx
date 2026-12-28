@@ -93,7 +93,6 @@ describe('the settings dialog, accounts mode, administrator', () => {
       t.settingsUi.sections.security,
       t.settingsUi.sections.blocked,
       t.settingsUi.sections.tokens,
-      t.settingsUi.sections.usage,
       t.settingsUi.sections.organizations,
       t.settingsUi.sections.general,
       t.settingsUi.sections.types,
@@ -103,9 +102,10 @@ describe('the settings dialog, accounts mode, administrator', () => {
       t.settingsUi.sections.sync,
       t.settingsUi.sections.publishing,
       t.settingsUi.sections.import,
+      t.settingsUi.sections.storage,
       t.settingsUi.sections.about,
     ]
-    // Entries that depend on what the server offers (tokens, usage…) arrive with their answers: wait for all of them.
+    // Entries that depend on what the server offers (tokens…) arrive with their answers: wait for all of them.
     await settle(() => JSON.stringify(navLinks()) === JSON.stringify(want), 'the sections')
     expect(navLinks()).toEqual(want)
     const groups = [...dialog()!.querySelectorAll('nav [role="group"]')].map((g) => g.getAttribute('aria-label'))

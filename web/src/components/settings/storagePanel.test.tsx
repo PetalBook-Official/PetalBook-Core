@@ -61,8 +61,30 @@ interface Start extends NonNullable<Parameters<typeof fakeEngine>[1]> {
   name?: (i: number) => string
   before?: (e: FakeEngine) => void
   width?: number
+  // Questions to the engine that are not answered until `answer`.
+  held?: RegExp
+  at?: string
 }
-async function start({ kept = 2, name = (i) => `Space ${i}`, before, width, ...options }: Start = {}) {
+let answer = () => {}
+let answered = Promise.resolve()
+let heldNow: RegExp | undefined
+const hold = (what: RegExp) => {
+  heldNow = what
+  answered = new Promise<void>((r) => (answer = r))
+}
+const head = () => $('[data-slot="storage-ring"]')
+const seen = () => $('[data-slot="page-gate"]')?.dataset.state === 'open' && head() !== null
+async function start({
+  kept = 2,
+  name = (i) => `Space ${i}`,
+  before,
+  width,
+  held,
+  at = '/settings/storage',
+  ...options
+}: Start = {}) {
+  heldNow = undefined
+  if (held) hold(held)
   app = await openApp(
     (fx: FixtureServer) => {
       const first = fx.data.spaces[0]
@@ -75,19 +97,40 @@ async function start({ kept = 2, name = (i) => `Space ${i}`, before, width, ...o
       engine = fakeEngine(fx, options)
       spaces.forEach(engine.keep)
       before?.(engine)
-      globalThis.fetch = engine.wire(globalThis.fetch)
-      return '/settings/storage'
+      const wire = engine.wire(globalThis.fetch)
+      globalThis.fetch = async (input, init) => {
+        if (heldNow?.test(String(input))) await answered
+        return wire(input, init)
+      }
+      return at
     },
     { width },
   )
+  if (at !== '/settings/storage') return
   await settle(() => $('[data-slot="storage"]') !== null, 'the page', 750)
+  if (!held && !engine!.room.storage?.measuring) await settle(known, 'the sizes', 750)
 }
+const known = () => seen() && !head()!.hasAttribute('data-turning')
 
 describe('the section', () => {
-  it('is not there in a browser: its address leads to another', async () => {
+  it('has the cloud part alone in a browser', async () => {
     app = await openApp('/settings/storage')
-    await settle(() => window.location.pathname !== '/settings/storage', 'the way on')
-    expect($('[data-slot="storage"]')).toBeNull()
+    await settle(() => $('[data-slot="storage"][data-part="cloud"]') !== null, 'the page')
+    expect($('[role="radiogroup"]')).toBeNull()
+  })
+
+  it('has both parts in an app, the chosen one in the address', async () => {
+    await start()
+    const choice = (words: string) => all('[role="radio"]').find((r) => r.textContent === words)!
+    expect(choice(tds.thisDevice).getAttribute('aria-checked')).toBe('true')
+    const entries = window.history.length
+    await click(choice(tds.cloudPart))
+    await settle(() => $('[data-slot="storage"][data-part="cloud"]') !== null, 'the cloud')
+    expect(window.location.pathname + window.location.search).toBe('/settings/storage?part=cloud')
+    expect(window.history.length).toBe(entries)
+    await click(choice(tds.thisDevice))
+    await settle(() => $('[data-slot="storage-device"]') !== null, 'this device')
+    expect(window.location.search).toBe('')
   })
 
   it('is listed in an app, before About', async () => {
@@ -101,6 +144,64 @@ describe('the section', () => {
       canWrite: true,
     }).map((s) => s.id)
     expect(ids.slice(-2)).toEqual(['storage', 'about'])
+  })
+})
+
+describe('while the engine has not answered', () => {
+  it('has its head at once, with the ring turning, and the sizes when they come', async () => {
+    await start({ held: /\/device\/api\/storage$/ })
+    await settle(seen, 'the page')
+    expect(head()!.hasAttribute('data-turning')).toBe(true)
+    expect($('[data-slot="storage-says"]')!.textContent).toBe(tds.measuring)
+    expect(text()).not.toContain(tds.unavailable)
+    await act(async () => answer())
+    await settle(known, 'the sizes')
+    expect(kinds()).toEqual(['attachments', 'spaces'])
+  })
+
+  it('has the sizes without the list of the kept spaces', async () => {
+    await start({ held: /\/device\/api\/copies/ })
+    await settle(known, 'the sizes')
+    expect(kinds()).toEqual(['attachments', 'spaces'])
+    await act(async () => answer())
+    await settle(() => rows().length === 2, 'the spaces')
+  })
+
+  it('has the sizes of the last time at once, and then the new ones', async () => {
+    await start({ before: (e) => void (e.room.storage = deviceStorage([measuredSpace(spaces[0], 0)], { base: 0 })) })
+    const total = () => $('[data-slot="storage-total"]')?.textContent
+    const was = total()
+    const go = (section: string) => click($(`nav a[href^="/settings/${section}"]`)!)
+    await go('about')
+    await settle(() => head() === null, 'another section')
+    engine!.room.storage = deviceStorage([measuredSpace(spaces[0], 3)], { base: 0 })
+    hold(/\/device\/api\/storage$/)
+    await go('storage')
+    await settle(seen, 'the page')
+    expect(total()).toBe(was)
+    await act(async () => answer())
+    await settle(() => total() !== was, 'the new ones')
+  })
+
+  it('has the sizes of the last start at once', async () => {
+    const { startFromDevice, useShelf } = await import('@/lib/lastAnswers')
+    const { keepSizes, lastSizes } = await import('@/lib/lastSizes')
+    const small = deviceStorage([{ space: 'default', bytes: 3 * 1024 * 1024, attachments: 0 }], { base: 0 })
+    useShelf((await import('@/testing/memoryShelf')).memoryShelf())
+    // As an app does before it is drawn: what is kept follows the session.
+    shell = installFakeShell({ platform: 'ios' })
+    window.history.replaceState(null, '', '/settings/about')
+    await startFromDevice((await import('@/App')).queryClient)
+    await start({ held: /\/device\/api\/storage$/, at: '/settings/about', width: 1200 })
+    await settle(() => (keepSizes('here', small), lastSizes('here') !== undefined), 'the person')
+    await settle(() => $('nav a[href^="/settings/storage"]') !== null, 'the entry', 750)
+    await click($('nav a[href^="/settings/storage"]')!)
+    await settle(known, 'the page with its sizes')
+    expect($('[data-slot="storage-total"]')!.textContent).toBe('3MB')
+    await act(async () => answer())
+    await settle(() => $('[data-slot="storage-total"]')!.textContent !== '3MB', 'the new ones')
+    expect(lastSizes<DeviceStorage>('here')!.spaces).toHaveLength(2)
+    useShelf(null)
   })
 })
 
@@ -402,6 +503,12 @@ describe('the account place', () => {
 })
 
 describe('a place on this computer', () => {
+  it('has this device alone', async () => {
+    shell = installFakeShell({ platform: 'desktop', place: 'local' })
+    const { hasStorageParts } = await import('./sections')
+    expect(hasStorageParts({ mode: 'accounts', signedIn: true })).toEqual({ device: true, cloud: false })
+  })
+
   it('has its own kinds and spaces, nothing to free, and says what it does not count', async () => {
     shell = installFakeShell({ platform: 'desktop', place: 'local' })
     app = await openApp(
