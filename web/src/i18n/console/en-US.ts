@@ -139,7 +139,7 @@ export const consoleEn: ConsoleMessages = {
       pinnedValue: (used, limit) => `${used}, limit ${limit}`,
     },
     activity: {
-      title: 'Activity',
+      title: 'Daily use',
       activePeople: 'People active per day',
       edits: 'Changes saved per day',
       yesterday: 'Active yesterday',

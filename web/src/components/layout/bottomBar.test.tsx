@@ -212,7 +212,7 @@ describe('what the entries do', () => {
     await settle(() => choices().length === 0, 'the choices closed')
   })
 
-  it('Notifications and Me lead to their pages', async () => {
+  it('Activity and Me lead to their pages', async () => {
     app = await openApp(home)
     await barShown()
     await click(entry('notifications'))
@@ -256,7 +256,7 @@ describe('what the entries do', () => {
     await settle(() => text().includes(tnav.noSpace), 'why')
   })
 
-  it('Notifications says what it needs in the app without accounts', async () => {
+  it('Activity says what it needs in the app without accounts', async () => {
     app = await openApp(home, { mode: 'single', local: true })
     await barShown()
     const at = where()

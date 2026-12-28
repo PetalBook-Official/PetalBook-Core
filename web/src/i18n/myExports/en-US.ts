@@ -83,7 +83,7 @@ export const myExportsEn: MyExportsMessages = {
       'Your profile, email addresses, language and the provider accounts you linked (names only, no tokens)',
       'The names and dates of your passkeys and API tokens (no keys or values)',
       'Your organizations, groups and spaces, with your role in each',
-      'Your notifications',
+      'The updates in your Activity',
       'Your sign-in and security records from the last 90 days',
     ],
     notIncluded:
