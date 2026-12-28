@@ -674,12 +674,15 @@ export interface ShareOut {
   url?: string
   // Addresses of this place, as the page would open them. Either these, or `text`, `url` or both.
   files?: { path: string; name: string }[]
+  // Alone: the shell makes a PDF of the page shown, with its print layout, and answers when the file is whole.
+  pdf?: { name: string }
   // What was pressed, in CSS px: a sheet at a place (an iPad's) points at it.
   at: { x: number; y: number; width: number; height: number }
 }
 export type ShareFailure = 'denied' | 'offline' | 'gone' | 'too_large' | 'disk_full' | 'failed'
 const SHARE_FAILURES: ShareFailure[] = ['denied', 'offline', 'gone', 'too_large', 'disk_full']
 export const opensShareSheet = () => has('share.open')
+export const sharesPdf = () => opensShareSheet() && has('share.open.pdf')
 // Null once the system's sheet is open. What is chosen there, or whether anything is, the page never learns.
 export async function openShareSheet(out: ShareOut): Promise<ShareFailure | null> {
   if (!opensShareSheet()) return 'failed'

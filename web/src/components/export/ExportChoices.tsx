@@ -34,7 +34,7 @@ type State =
   | { kind: 'started'; format: 'md' | 'site' }
 
 // What the person is told of an export that cannot be downloaded: the plan said so, or the call failed.
-function problemText(e: unknown, scope: ExportScope): string {
+export function problemText(e: unknown, scope: ExportScope): string {
   if (e instanceof ApiError) {
     if (e.code === 'export_forbidden') return t.exporting.forbidden
     if (e.status === 429) return t.exporting.busy

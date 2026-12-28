@@ -45,7 +45,7 @@ import { useBarFold } from '@/components/layout/TopBar'
 import { FOLD } from '@/components/layout/topBarFold'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import { failureText } from '@/lib/failure'
-import { inDevicePlace, inLocalPlace, inShell, opensWindows, printsHere } from '@/lib/shell'
+import { inDevicePlace, inLocalPlace, inShell, opensWindows, printsHere, sharesPdf } from '@/lib/shell'
 import { linkToSend } from '@/lib/pageAddress'
 import { usePublicOrigin } from '@/lib/publicAddress'
 import { canSendOut, pageAttachments, sendOut, sendsFiles, type Attachment } from '@/lib/sendOut'
@@ -211,10 +211,15 @@ export function PageMenu({
         shared: !single && viewAsId() === null,
         readMarkdown,
         text: canExport,
+        asFile: sendsFiles(),
+        pdf: sharesPdf() && !peek,
+        unsaved: canSave,
         files: facts?.files ?? [],
       }
     : null
-  const asks = !!sendable && (linkToSend(undefined, own, published) !== null || sendable.files.length > 0)
+  const asks =
+    !!sendable &&
+    (linkToSend(undefined, own, published) !== null || (sendable.asFile && canExport) || sendable.files.length > 0)
   const sendText = () => {
     const made = textToSend({ title: pageTitle, readMarkdown })
     if ('problem' in made) return void toast.error(made.problem)

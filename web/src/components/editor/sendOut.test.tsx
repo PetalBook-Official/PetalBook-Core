@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url": "https://book.example/"}
+import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { sharedSpace } from '@/api/fixtures/data/model'
 import { t } from '@/i18n'
@@ -39,6 +40,10 @@ const dialog = async () => {
   await settle(() => q('[data-slot="send-dialog"]') !== null, 'the dialog')
 }
 const noExport = (space: ReturnType<typeof sharedSpace>) => void (space.info.canExport = false)
+const press = async (label: string) =>
+  click([...document.querySelectorAll('button')].find((b) => b.textContent === label))
+const rows = () => [...document.querySelectorAll<HTMLInputElement>('[data-slot="send-dialog"] li input')]
+const sent = () => fake!.calls.filter((c) => c.name === 'share.open').map((c) => c.payload)
 const writes = () => mountedPage().requests.filter((r) => r.method !== 'GET' && r.url.includes('/sharing'))
 const page = (body: string, prepare?: Parameters<typeof openEditorPage>[4]) =>
   openEditorPage(body, 'editor', {}, undefined, prepare)
@@ -99,19 +104,6 @@ describe('sending a page to another app', () => {
     expect(choice(tso.text)).toBeNull()
   })
 
-  it('opens the sheet at once where the text is all there is, without a "…"', async () => {
-    // A computer's local place: its pages have no address for others.
-    fake = installFakeShell({ calls: ['share.open'] })
-    await page('只有文字')
-    await menu()
-    expect(option(tso.menu)).toBeUndefined()
-    await click(option(tso.menuNow))
-    await settle(() => fake!.calls.some((c) => c.name === 'share.open'), 'the sheet')
-    const { payload } = fake.calls.find((c) => c.name === 'share.open')!
-    expect(payload).toMatchObject({ title: '当前页', text: '当前页\n\n只有文字' })
-    expect(q('[data-slot="send-dialog"]')).toBeNull()
-  })
-
   it('sends the attachments chosen, at most 20 of many', async () => {
     fake = installFakeShell({ calls: ['share.open'], platform: 'android' })
     await page(Array.from({ length: 100 }, (_, i) => `[文件 ${i}](/assets/01A/${i}.pdf)`).join(' '))
@@ -134,6 +126,69 @@ describe('sending a page to another app', () => {
     const { payload } = fake.calls.find((c) => c.name === 'share.open')!
     const files = (payload as { files: { name: string }[] }).files
     expect([files.length, files[0]!.name]).toEqual([20, '文件 0.pdf'])
+  })
+
+  it('lists pictures first, and the other files behind a button, which a search also covers', async () => {
+    fake = installFakeShell({ calls: ['share.open'], platform: 'android' })
+    await page('![照片](/assets/01A/p.jpg) [表](/assets/01A/t.xlsx) [包](/assets/01A/z.zip)')
+    await dialog()
+    expect(choice(tso.attachments)!.textContent).toContain(tso.attachmentsHint(3))
+    await click(choice(tso.attachments))
+    await settle(() => rows().length === 1, 'the picture')
+    await press(tso.otherFiles(2))
+    await settle(() => rows().length === 3, 'all of them')
+  })
+
+  it('lists other files at once where there is no picture', async () => {
+    fake = installFakeShell({ calls: ['share.open'], platform: 'android' })
+    await page('[表](/assets/01A/t.xlsx)')
+    await dialog()
+    await click(choice(tso.attachments))
+    await settle(() => rows().length === 1, 'the file')
+    expect(document.body.textContent).not.toContain(tso.otherFiles(1))
+  })
+
+  it("sends the page as the export's own file", async () => {
+    fake = installFakeShell({ calls: ['share.open'], platform: 'android' })
+    await page('正文')
+    await dialog()
+    await click(choice(tso.file))
+    await settle(() => !!choice('Markdown'), 'the formats')
+    expect(choice('PDF')).toBeNull()
+    await click(choice('Markdown'))
+    await settle(() => sent().length === 1, 'the sheet')
+    const [{ files }] = sent() as [{ files: { path: string; name: string }[] }]
+    expect(files[0]!.path).toMatch(/^\/api\/spaces\/[^/]+\/export\?page=[^&]+&format=md$/)
+    expect(files[0]!.name).toBe('当前页.md')
+  })
+
+  it('has a PDF made by the shell, light until it answers', async () => {
+    let done = () => {}
+    fake = installFakeShell({
+      calls: ['share.open', 'share.open.pdf'],
+      platform: 'android',
+      answers: { 'share.open': () => new Promise<void>((r) => (done = r)) },
+    })
+    await page('正文')
+    document.documentElement.classList.add('dark')
+    await dialog()
+    await click(choice(tso.file))
+    await settle(() => !!choice('PDF'), 'the formats')
+    await click(choice('PDF'))
+    await settle(() => sent().length === 1, 'asked')
+    expect(sent()[0]).toMatchObject({ pdf: { name: '当前页.pdf' } })
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+    await act(async () => done())
+    await settle(() => q('[data-slot="send-dialog"]') === null, 'closed')
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    document.documentElement.classList.remove('dark')
+  })
+
+  it('has no file where the organization does not let the page out', async () => {
+    fake = installFakeShell({ calls: ['share.open', 'share.open.pdf'], platform: 'android' })
+    await page('正文', noExport)
+    await dialog()
+    expect(choice(tso.file)).toBeNull()
   })
 
   it('says why the files could not be sent, and stays', async () => {

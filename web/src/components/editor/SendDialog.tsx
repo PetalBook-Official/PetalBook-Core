@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { FileText, Link2, Paperclip } from 'lucide-react'
+import { File, FileCode2, FileText, FileType2, Link2, Paperclip } from 'lucide-react'
+import { exportUrl, spaceApi } from '@/api/client'
 import { usePageSharing } from '@/api/pageSharing'
-import { Choice } from '@/components/export/ExportChoices'
+import { Choice, problemText } from '@/components/export/ExportChoices'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -9,8 +10,18 @@ import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
 import { Reveal, Steps } from '@/components/ui/motion'
 import { formatBytes } from '@/lib/bytes'
 import { linkToSend } from '@/lib/pageAddress'
+import { forceLight, printReady } from '@/lib/printReady'
 import { readableText } from '@/lib/readableText'
-import { FILES_BYTES_MAX, FILES_MAX, sendable, sendOut, TEXT_MAX, type Attachment } from '@/lib/sendOut'
+import {
+  FILES_BYTES_MAX,
+  FILES_MAX,
+  fileName,
+  isPicture,
+  sendable,
+  sendOut,
+  TEXT_MAX,
+  type Attachment,
+} from '@/lib/sendOut'
 import type { ShareFailure, ShareOut } from '@/lib/shell'
 import { t } from '@/i18n'
 import { tso } from '@/i18n/sendOut'
@@ -28,8 +39,14 @@ export interface Sending {
   shared: boolean
   // The text of the body as it is on screen, unsaved changes too.
   readMarkdown: () => string
-  // Whether the text may be sent (the organization lets the person export).
+  // Whether the text and the page as a file may be sent (the organization lets the person export).
   text: boolean
+  // Whether the shell takes files: then the page can be sent as one.
+  asFile: boolean
+  // Whether the shell makes a PDF of what is shown (not of a page in a peek: print shows the page under it).
+  pdf: boolean
+  // Changes that are not saved: the server's exports lack them.
+  unsaved: boolean
   files: Attachment[]
 }
 
@@ -70,11 +87,27 @@ export function SendDialog({
   const reading = what.shared && sharing.isPending && sharing.fetchStatus !== 'paused'
   const link = linkToSend(sharing.data, what.own, what.published)
   const offered = link && sendable(link.url) ? link : null
-  const [step, setStep] = useState<'choices' | 'files'>('choices')
+  const [step, setStep] = useState<'choices' | 'formats' | 'files'>('choices')
+  // The format being made.
+  const [making, setMaking] = useState<'pdf' | 'md' | 'html' | null>(null)
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
   const [picked, setPicked] = useState<string[]>(what.files.length === 1 ? [what.files[0]!.path] : [])
-  const list = useLongList(what.files, (f) => f.name, { first: 10, step: 50 })
+  const pictures = what.files.filter((f) => isPicture(f.path))
+  const others = what.files.filter((f) => !isPicture(f.path))
+  // One search over both, there from ten files on.
+  const from = what.files.length >= 10 ? 0 : Infinity
+  const shownList = useLongList(pictures, (f) => f.name, { first: 10, step: 50, from })
+  const otherList = useLongList(others, (f) => f.name, { first: 10, step: 50, from })
+  const [asked, setAsked] = useState(false)
+  const query = shownList.query
+  const search = (q: string) => {
+    shownList.setQuery(q)
+    otherList.setQuery(q)
+  }
+  // The other files are listed where there is nothing else, where they are searched, and while one of them is picked.
+  const othersOpen =
+    pictures.length === 0 || asked || query.trim() !== '' || others.some((f) => picked.includes(f.path))
 
   const send = async (out: ShareOut, failed: string = tso.failed) => {
     setProblem('')
@@ -83,6 +116,51 @@ export function SendDialog({
     setBusy(false)
     if (!failure) return onClose()
     setProblem(failureWords(failed, failure))
+  }
+  // The server's export of the page, as "Export…" offers it, fetched by the shell.
+  const sendExport = async (format: 'md' | 'html', at: ShareOut['at']) => {
+    setProblem('')
+    setMaking(format)
+    setBusy(true)
+    try {
+      const plan = await spaceApi(what.space).exportPlan({ page: what.page }, format)
+      if (plan.mode !== 'stream') return setProblem(t.exporting.tooLarge(plan.files))
+      const path = exportUrl(what.space, { page: what.page }, format)
+      const name = fileName(what.title || t.editor.untitled, plan.type === 'application/zip' ? 'zip' : format)
+      await send({ title: what.title, files: [{ path, name }], at }, tso.filesFailed)
+    } catch (e) {
+      setProblem(problemText(e, { page: what.page }))
+    } finally {
+      setBusy(false)
+      setMaking(null)
+    }
+  }
+  // The shell prints what is shown into a file: the page is made ready as for paper, and stays so until it answers.
+  const sendPdf = async (at: ShareOut['at']) => {
+    setProblem('')
+    setMaking('pdf')
+    setBusy(true)
+    const restore = forceLight()
+    try {
+      // A diagram draws itself again for the light colors: after that turn there is something to wait for.
+      await new Promise<void>((done) => setTimeout(done, 0))
+      await printReady(document.querySelector('[data-slot="sidebar-inset"]') ?? document.body)
+      await send(
+        { title: what.title, pdf: { name: fileName(what.title || t.editor.untitled, 'pdf') }, at },
+        tso.filesFailed,
+      )
+    } finally {
+      restore()
+      setMaking(null)
+    }
+  }
+  const back = () => {
+    setProblem('')
+    setStep('choices')
+  }
+  const go = (to: 'formats' | 'files') => {
+    setProblem('')
+    setStep(to)
   }
   const sendText = (at: HTMLElement) => {
     const made = textToSend(what)
@@ -93,22 +171,47 @@ export function SendDialog({
   const toggle = (path: string, on: boolean) =>
     setPicked((now) => (on ? [...now, path] : now.filter((p) => p !== path)))
 
+  const format = (id: 'pdf' | 'md' | 'html', icon: typeof File, label: string, hint: string) => (
+    <Choice
+      icon={icon}
+      label={label}
+      hint={hint}
+      busy={making === id}
+      onChoose={(at) => !busy && void (id === 'pdf' ? sendPdf(rectOf(at)) : sendExport(id, rectOf(at)))}
+    />
+  )
+  const rows = (shown: Attachment[], label: string) => (
+    <ul aria-label={label} className="flex flex-col">
+      {shown.map((f) => (
+        <li key={f.path}>
+          <label className="flex min-h-11 items-center gap-3 rounded-md px-1 py-1 text-sm hover:bg-muted">
+            <Checkbox
+              checked={picked.includes(f.path)}
+              disabled={busy || (full && !picked.includes(f.path))}
+              onChange={(e) => toggle(f.path, e.target.checked)}
+            />
+            <span className="min-w-0 flex-1 break-all">{f.name}</span>
+          </label>
+        </li>
+      ))}
+    </ul>
+  )
+
   return (
     <ResponsiveDialog
       open
       onOpenChange={(open) => !open && onClose()}
+      // (The page stays ready for paper until the shell has its file.)
+      busy={making === 'pdf'}
       title={tso.title}
       footer={
-        step === 'files' ? (
+        step === 'formats' ? (
+          <Button type="button" variant="outline" disabled={busy} onClick={back}>
+            {tso.back}
+          </Button>
+        ) : step === 'files' ? (
           <>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setProblem('')
-                setStep('choices')
-              }}
-            >
+            <Button type="button" variant="outline" onClick={back}>
               {tso.back}
             </Button>
             <Button
@@ -138,7 +241,7 @@ export function SendDialog({
     >
       {/* Room for the focus ring of the first and last row, which the body would cut. */}
       <div data-slot="send-dialog" className="py-0.75">
-        <Steps step={step} depth={step === 'files' ? 1 : 0} className="flex min-w-0 flex-col">
+        <Steps step={step} depth={step === 'choices' ? 0 : 1} className="flex min-w-0 flex-col">
           {step === 'choices' ? (
             <ul key="choices" aria-label={tso.choices} className="flex flex-col gap-(--press-gap)">
               {offered && (
@@ -158,36 +261,64 @@ export function SendDialog({
                 />
               )}
               {what.text && <Choice icon={FileText} label={tso.text} hint={tso.textHint} onChoose={sendText} />}
+              {what.text && what.asFile && (
+                <Choice
+                  icon={File}
+                  label={tso.file}
+                  hint={what.pdf ? tso.fileHint : tso.fileHintNoPdf}
+                  onChoose={() => go('formats')}
+                />
+              )}
               {what.files.length > 0 && (
                 <Choice
                   icon={Paperclip}
                   label={tso.attachments}
                   hint={tso.attachmentsHint(what.files.length)}
-                  onChoose={() => {
-                    setProblem('')
-                    setStep('files')
-                  }}
+                  onChoose={() => go('files')}
                 />
               )}
             </ul>
+          ) : step === 'formats' ? (
+            <div key="formats" className="flex min-w-0 flex-col gap-2">
+              <ul aria-label={tso.file} className="flex flex-col gap-(--press-gap)">
+                {what.pdf && format('pdf', FileType2, 'PDF', tso.pdfHint)}
+                {format('md', FileText, t.exporting.markdown, t.exporting.markdownHint)}
+                {format('html', FileCode2, t.exporting.html, t.exporting.htmlHint)}
+              </ul>
+              {what.unsaved && <p className="text-sm text-muted-foreground">{tso.savedOnly}</p>}
+            </div>
           ) : (
             <div key="files" className="flex min-w-0 flex-col gap-2">
-              {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={tso.search} />}
-              <ul aria-label={tso.attachments} className="flex flex-col">
-                {list.shown.map((f) => (
-                  <li key={f.path}>
-                    <label className="flex min-h-11 items-center gap-3 rounded-md px-1 py-1 text-sm hover:bg-muted">
-                      <Checkbox
-                        checked={picked.includes(f.path)}
-                        disabled={busy || (full && !picked.includes(f.path))}
-                        onChange={(e) => toggle(f.path, e.target.checked)}
-                      />
-                      <span className="min-w-0 flex-1 break-all">{f.name}</span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-              <ListEnd none={list.none} next={list.next} onMore={list.showMore} />
+              {shownList.search || otherList.search ? (
+                <ListSearch value={query} onChange={search} label={tso.search} />
+              ) : null}
+              {pictures.length > 0 && (
+                <>
+                  {rows(shownList.shown as Attachment[], tso.attachments)}
+                  <ListEnd none={false} next={shownList.next} onMore={shownList.showMore} />
+                </>
+              )}
+              <Reveal open={!othersOpen}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="-ml-1.5 text-muted-foreground"
+                  onClick={() => setAsked(true)}
+                >
+                  {tso.otherFiles(others.length)}
+                </Button>
+              </Reveal>
+              <Reveal open={othersOpen && others.length > 0}>
+                <div className="flex min-w-0 flex-col gap-2">
+                  {rows(otherList.shown as Attachment[], tso.others)}
+                  <ListEnd none={false} next={otherList.next} onMore={otherList.showMore} />
+                </div>
+              </Reveal>
+              <ListEnd
+                none={(shownList.none || pictures.length === 0) && (otherList.none || others.length === 0) && !!query}
+                next={0}
+                onMore={otherList.showMore}
+              />
               {/* In view wherever the list is scrolled to: the boxes that can no longer be ticked are all over it. */}
               <div className="sticky bottom-0 bg-popover">
                 <Reveal open={full}>

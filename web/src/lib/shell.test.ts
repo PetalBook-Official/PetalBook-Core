@@ -30,6 +30,7 @@ import {
   sharedFileAddress,
   setNavLayers,
   setShellLanguage,
+  sharesPdf,
   setShellTheme,
   shellGoesBack,
   setTitleBar,
@@ -345,6 +346,16 @@ describe('sending through the system', () => {
     fake = installFakeShell({ calls: ['share.open'] })
     await expect(openShareSheet(out)).resolves.toBeNull()
     expect(fake.calls).toEqual([{ name: 'share.open', payload: out }])
+  })
+
+  it('makes a PDF only where the shell says it can', async () => {
+    fake = installFakeShell({ calls: ['share.open'] })
+    expect(sharesPdf()).toBe(false)
+    fake.remove()
+    fake = installFakeShell({ calls: ['share.open', 'share.open.pdf'] })
+    expect(sharesPdf()).toBe(true)
+    await openShareSheet({ pdf: { name: 'a.pdf' }, at: out.at })
+    expect(fake.calls).toEqual([{ name: 'share.open', payload: { pdf: { name: 'a.pdf' }, at: out.at } }])
   })
 
   it('names why it did not, and calls nothing a shell does not list', async () => {
