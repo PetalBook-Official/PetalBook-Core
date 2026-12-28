@@ -25,7 +25,7 @@
     "order": 4,
     "path": "/notifications",
     "icon": { "web": "Bell", "ios": "bell", "android": "notifications" },
-    "label": { "en-US": "Notifications", "zh-CN": "通知" }
+    "label": { "en-US": "Activity", "zh-CN": "通知" }
   },
   {
     "id": "me",

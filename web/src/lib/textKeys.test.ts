@@ -24,13 +24,22 @@ const PERSONS = [
     'pb.icons.recent',
     'pb.known.',
   ],
-  ...['pb.move-to.', 'pb.notify.browser', 'pb.notify.details'],
+  ...['pb.move-to.', 'pb.notify.browser', 'pb.notify.details', 'pb.opened.rule'],
   ...['pb.prefs.mirror', 'pb.prefs.unsent', 'pb.settingsNotice.', 'pb.space', 'pb.space.org', 'pb.storageNotice.'],
   ...['pb.table.', 'pb.todos.email', 'pb.view.', 'pb.viewid.', 'pb.${kind}-seen.', 'petalbook.lastAccount'],
 ]
 // Names of a database, a channel, or of the session's storage: none of them is in the storage this is about.
 const ELSEWHERE = [
-  ...['pb.answers', 'pb.copies', 'pb.link', 'pb.link.page', 'pb.admin.lists', 'pb.admin.return', 'pb.update'],
+  ...[
+    'pb.answers',
+    'pb.opened',
+    'pb.copies',
+    'pb.link',
+    'pb.link.page',
+    'pb.admin.lists',
+    'pb.admin.return',
+    'pb.update',
+  ],
   ...['pb.update.place', 'petalbook.signinMethod', 'petalbook.staleChunkReload', 'petalbook.viewAs'],
   'petalbook.viewAs.back',
 ]

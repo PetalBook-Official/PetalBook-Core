@@ -48,7 +48,7 @@ export const feedbackAdminEn: FeedbackAdminMessages = {
   close: {
     button: 'Close',
     title: 'Close this feedback',
-    help: 'A reply is optional. If you write one, the sender gets it as a notification.',
+    help: 'A reply is optional. If you write one, the sender sees it in Activity.',
     replyLabel: 'Reply to the sender (optional)',
     counter: (n: number, max: number) => `${n} / ${max}`,
     tooLong: (max: number) => `At most ${max} characters.`,

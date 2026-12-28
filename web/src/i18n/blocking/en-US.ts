@@ -4,7 +4,7 @@ export const blockingEn: BlockingMessages = {
   section: {
     title: 'Blocked people',
     about: 'Blocked people cannot find you, invite you to spaces, or share pages with you. They are not told.',
-    aboutOrganizations: 'In an organization you are both in, a block only turns off notifications about what they do.',
+    aboutOrganizations: 'In an organization you are both in, a block only turns off updates about what they do.',
     add: 'Block someone',
     empty: 'You have not blocked anyone.',
     loadFailed: 'Could not load the blocked people',
@@ -27,7 +27,7 @@ export const blockingEn: BlockingMessages = {
     home: (name) =>
       `${name} will not be able to find you, invite you to spaces, or share pages with you. ${name} is not told.`,
     organization: (org, name) =>
-      `In ${org}, ${name} can still add you to spaces and edit the same pages, but you get no notifications about it. To raise a problem there, report it.`,
+      `In ${org}, ${name} can still add you to spaces and edit the same pages, but you get no updates about it. To raise a problem there, report it.`,
     elsewhere: (org, name) =>
       `Outside ${org}, ${name} will not be able to find you, invite you to spaces, or share pages with you.`,
     confirm: 'Block',
