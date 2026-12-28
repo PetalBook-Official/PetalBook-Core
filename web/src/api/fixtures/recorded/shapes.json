@@ -4733,6 +4733,9 @@
   "spaces": [
    {
     "added": "boolean",
+    "attachmentTypes?": [
+     "string"
+    ],
     "canExport": "boolean",
     "directRole": "string",
     "disabled": "boolean",
@@ -5169,6 +5172,9 @@
  },
  "GET /api/shared/{}/{} 200": {
   "access?": "string",
+  "attachmentTypes?": [
+   "string"
+  ],
   "body?": "string",
   "committed?": {
    "rev": "string",
@@ -5229,6 +5235,9 @@
   "spaces": [
    {
     "added": "boolean",
+    "attachmentTypes?": [
+     "string"
+    ],
     "canExport": "boolean",
     "directRole": "string",
     "directRoleName?": "string",
@@ -6091,6 +6100,9 @@
  "GET /api/spaces/{} 200": {
   "space": {
    "added": "boolean",
+   "attachmentTypes?": [
+    "string"
+   ],
    "canExport": "boolean",
    "directRole": "string",
    "directRoleName?": "string",
@@ -8248,6 +8260,9 @@
  },
  "PATCH /api/spaces/{} 200": {
   "added": "boolean",
+  "attachmentTypes?": [
+   "string"
+  ],
   "canExport": "boolean",
   "directRole": "string",
   "disabled": "boolean",
@@ -10417,6 +10432,9 @@
  },
  "POST /api/shared/{}/{}/commit 200": {
   "access": "string",
+  "attachmentTypes?": [
+   "string"
+  ],
   "body": "string",
   "committed": {
    "rev": "string",
@@ -10438,6 +10456,9 @@
  },
  "POST /api/spaces 201": {
   "added": "boolean",
+  "attachmentTypes?": [
+   "string"
+  ],
   "canExport": "boolean",
   "directRole": "string",
   "disabled": "boolean",
@@ -11605,9 +11626,14 @@
   "size": "number"
  },
  "POST /api/spaces/{}/pages/{}/assets 415": {
+  "allowed?": [
+   "string"
+  ],
   "error": "string",
   "message": "string",
-  "request?": "string"
+  "name?": "string",
+  "request?": "string",
+  "type?": "string"
  },
  "POST /api/spaces/{}/pages/{}/commit 200": {
   "body": "string",
@@ -13094,6 +13120,9 @@
  },
  "PUT /api/shared/{}/{} 200": {
   "access": "string",
+  "attachmentTypes?": [
+   "string"
+  ],
   "body": "string",
   "committed?": {
    "rev": "string",
@@ -13132,6 +13161,9 @@
  "PUT /api/shared/{}/{}/draft 409": {
   "current": {
    "access": "string",
+   "attachmentTypes?": [
+    "string"
+   ],
    "body": "string",
    "cover": "string",
    "editTitle": "boolean",
