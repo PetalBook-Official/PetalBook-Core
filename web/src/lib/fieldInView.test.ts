@@ -283,8 +283,30 @@ describe('what is written', () => {
     expect(ends('save')).toBe(TOP - GAP)
   })
 
-  it('counts by the line with the cursor in a text taller than the room', () => {
-    places.note = [100, 900]
+  it('keeps the line with the cursor and the button where the whole field and the button are too much for the room', () => {
+    start()
+    tap('note')
+    // As it is on the phone after ten lines, with the row of candidates over the keyboard: the field fits, not both.
+    places.note = [100, 610]
+    places.save = [718, 32]
+    let line = 580
+    vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+      if (this.tagName === 'SPAN') return { top: line, bottom: line + 24, height: 24 } as DOMRect
+      return this.id ? rect.call(this) : ({ top: 0, bottom: line + 24, height: line + 24 } as DOMRect)
+    })
+    type()
+    expect(ends('save')).toBe(TOP - GAP)
+    // The cursor goes to the first line, too far from the button: the field, which fits by itself.
+    line = 0
+    document.dispatchEvent(new Event('selectionchange'))
+    vi.advanceTimersByTime(20)
+    expect(seen('note')).toBeGreaterThanOrEqual(0)
+    expect(ends('note')).toBeLessThanOrEqual(TOP - GAP)
+  })
+
+  it('counts by the line with the cursor in a text taller than the room, far from the button', () => {
+    places.note = [100, 1500]
+    places.save = [1608, 32]
     start()
     // The copy of the text up to the cursor: that is 700 px down.
     vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {

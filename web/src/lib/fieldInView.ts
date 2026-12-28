@@ -8,7 +8,8 @@
 // news of the keyboard: in an app the shell's word, before anything moves; in a browser the size of the visual viewport.
 //
 // In view is the field with what belongs to it: the button that sends it, or the list it opens. Where that is too much for
-// the room it is the field alone, and in a text taller than the room the line with the cursor.
+// the room it is the line with the cursor and the button; where these are too far apart the field alone, and in a text taller
+// than the room the line with the cursor.
 //
 // At its end a page cannot be scrolled as far as a field may need, so it is given room below (`--field-room`, index.css) for
 // as long as the keyboard is there. Afterwards the page stays where it is, unless that was in this room: it goes back with
@@ -108,8 +109,11 @@ function wanted(field: HTMLInputElement | HTMLTextAreaElement, height: number): 
   const both =
     button && button.height > 0 ? { top: Math.min(top, button.top), bottom: Math.max(bottom, button.bottom) } : null
   if (both && both.bottom - both.top <= height) return both
-  if (bottom - top <= height || !(field instanceof HTMLTextAreaElement)) return { top, bottom }
-  return cursorOf(field)
+  const line = field instanceof HTMLTextAreaElement ? cursorOf(field) : null
+  // Not both: what is being written and the button, while the first lines go up out of view.
+  if (both && line && both.bottom > line.bottom && both.bottom - line.top <= height)
+    return { top: line.top, bottom: both.bottom }
+  return bottom - top <= height || !line ? { top, bottom } : line
 }
 
 // By how much it has to go up (or down: less than 0) to be in view.

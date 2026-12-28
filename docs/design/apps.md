@@ -2033,8 +2033,9 @@ stop this movement. A web view can do all of this itself, so a shell has nothing
 (`lib/fieldInView.ts`). Nothing moves where it is in view above the keyboard, with the
 button that sends it or the list it opens. Where it would be hidden the page scrolls by
 what that takes and 12 px, with the time and curve of the keyboard, at once with less
-motion. In a text taller than the room the line with the cursor counts, and a field that
-grows as one types stays in view. Such a field gets the focus with `preventScroll` too, and
+motion. Where a long text and its button are too much for the room, the line with the cursor
+and the button stay in view and the first lines go up; the line alone where the button is too
+far. A field that grows as one types stays in view. Such a field gets the focus with `preventScroll` too, and
 the page waits for the first news of the keyboard: the event `keyboard`, or the size of
 `visualViewport`. Near its end the page has room to scroll in (`--field-room`) until the
 keyboard is gone; it stays where it is then, and goes back only out of that room. Left to
