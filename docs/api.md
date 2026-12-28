@@ -14340,7 +14340,7 @@ them.
 Accounts mode with `--public-url` only. The design is in
 [native-sign-in.md](design/milestones/native-sign-in.md); what of it is not built yet is
 at its beginning. An app signs a person in with the web's own routes, or through a provider
-in a sheet of the system, and turns that into the sign-in of a device, which it renews with
+in a sheet of the system (on a desktop, in the person's own browser), and turns that into the sign-in of a device, which it renews with
 a refresh token of its own. From that it makes the session of its page. What the page and
 the app say to each other is in [apps.md §7.2](design/apps.md#72-calls-and-events-version-1).
 
@@ -14350,7 +14350,7 @@ app's own, with credentials the page does not see.
 | Route | |
 |---|---|
 | `POST /api/app/signin` | No credential, or the access token of the device (see "Again, on a device that is signed in"). `{"client", "os", "deviceName", "device"}`: `client` is `desktop` (`os` `windows`, `macos` or `linux`), `ios` (`ios`) or `android` (`android`); `deviceName` at most 80 characters, without one the name of the platform; `device` the id the app had before, if any. Answers `{"secret", "attempt", "expires"}`. The secret begins with `pbs_`, holds for 30 minutes and is not shown to the page. `attempt` names the sign-in in an address and is no secret |
-| `POST /api/app/signin/code` | With the secret. `{"code", "verifier"}`: the end of a sign-in through a provider (see below). `204` with the session of the sign-in |
+| `POST /api/app/signin/code` | With the secret. `{"code", "verifier", "redirect_uri"}`: the end of a sign-in through a provider (see below). `redirect_uri` is optional; when given it must be the one the app asked with. `204` with the session of the sign-in |
 | `POST /api/app/signin/finish` | With the secret and the session of the sign-in. Answers `{"device": {"id", "name"}, "access_token", "token_type", "expires_in", "refresh_token"}`, and that session has ended. Sent again within a minute with the same session it answers the same |
 
 - **`PetalBook-Signin`** is the header that carries the secret, on every request of the
@@ -14375,18 +14375,30 @@ app's own, with credentials the page does not see.
 - `404 not_found`: the server has no public address, so apps cannot sign in to it.
 
 **A provider, in an app** (a social sign-in, or an organization's single sign-on). The app
-opens this address in the sheet of the system, not in the page:
+opens this address in the sheet of the system, on a desktop in the default browser, and
+never in the page:
 
 ```
 <origin>/oauth/authorize?response_type=code
-  &client_id=<origin>/oauth/clients/{ios|android}
-  &redirect_uri=<origin>/app/callback/{ios|android}
+  &client_id=<origin>/oauth/clients/{desktop|ios|android}
+  &redirect_uri=<the address of that client>
   &code_challenge=<S256 of the verifier>&code_challenge_method=S256
   &resource=<origin>/api/app&state=<16 to 256 characters>
   &attempt=<attempt>&provider=<slug>[&login_hint=<address>][&invite=<token>]
 ```
 
-- It goes straight on to the provider and ends at `redirect_uri`, with `code`, `state` and
+- **`redirect_uri`** is `<origin>/app/callback/ios` or `<origin>/app/callback/android` for a
+  phone. For `desktop` it is `http://127.0.0.1:<port>/callback` or
+  `http://[::1]:<port>/callback`, where the app listens (RFC 8252 §7.3): with the port, exactly
+  this path, and no user info, query or fragment. `localhost` is refused, and so is a loopback
+  address with another client.
+- **On a desktop the person is always asked**, because another program there could open the
+  same address. Google, Microsoft and GitHub are sent `prompt=select_account`, without
+  `login_hint`, and Apple asks by itself. Before any other provider, and before SAML, the
+  server shows a page (`200`) that names the device and the provider, with Continue and
+  Cancel. Its form goes to `POST /oauth/authorize`, which takes an answer once, from that page
+  in that browser, for 10 minutes. Cancel ends at `redirect_uri` with `error=access_denied`.
+- It goes on to the provider and ends at `redirect_uri`, with `code`, `state` and
   `iss` (which is `<origin>`), or with `error`, `state` and `iss`. `error` is a code of the
   sign-in page ("Sign-in error codes"). The app takes an answer only with the `state` it made.
 - Whoever is signed in where the sheet is shown has no part in it and stays so.
@@ -14395,7 +14407,8 @@ opens this address in the sheet of the system, not in the page:
 - One provider at a time: a new address for an attempt makes the one before void. A provider
   has 10 minutes to answer. An answer to an attempt that is over, or that the server no longer
   knows, ends with `error=expired`, in the second case without `state`: while its sheet
-  is open, an app takes that for a sign-in that ended.
+  is open, an app takes that for a sign-in that ended. For `desktop` such an answer
+  is a page of the server (`400`) and never a redirect: the app may not listen on that port any more.
 - A provider of an organization with an address of its own is asked from there: the first
   answer is then a redirect to the same path on that host.
 - The code is good once and for a minute. `POST /api/app/signin/code` refuses with
@@ -14475,13 +14488,14 @@ platform has to be the device's own (`403 token_scope`).
 **What ties an app to the server**, for the phone's system. All of it is `404` until
 `serve` is told the app (`--apple-app-id TEAMID.bundle.id`, `--android-app
 package:sha256[,sha256]`, both with an `https` `--public-url`), and on an organization's own
-address; without it that platform signs in without providers.
+address; without it that platform signs in without providers. The desktop needs none of it:
+its document is always there.
 
 | Address | |
 |---|---|
 | `GET /.well-known/apple-app-site-association` | `applinks` for `/app/callback/ios`, and `webcredentials` for passkeys and saved passwords |
 | `GET /.well-known/assetlinks.json` | `handle_all_urls` and `get_login_creds` for the package and its certificates. Passkeys made in that app are taken (`android:apk-key-hash:…`) |
-| `GET /oauth/clients/{ios\|android}` | The client's metadata document |
+| `GET /oauth/clients/{desktop\|ios\|android}` | The client's metadata document. That of `desktop` lists the two loopback addresses without a port; any port is taken |
 | `GET /app/callback/{ios\|android}` | Only seen when the system did not give the address to the app: a page that says to open PetalBook |
 
 **The access token** holds for 10 minutes. It is taken on the routes of a device (above),

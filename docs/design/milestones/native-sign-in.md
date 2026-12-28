@@ -7,14 +7,13 @@ code and against [server-spaces-offline.md](server-spaces-offline.md), for the
 owner's decision that an app signs in inside its own window. The server's
 sign-in with the web's own methods is built: `signin` and `finish` (§4.2), the
 refresh and `/oauth/revoke`, the settings of §7.1 and the endings of §6.3 that need
-no wipe. Built for phones too: a provider or single sign-on inside an app (§4.3),
+no wipe. Built too: a provider or single sign-on inside an app, on phones and on desktop (§4.3),
 proving an organization's sign-in and signing in again (§5.5), linking a provider for
 sign-in from an app, `POST /api/app/session` (§9.5), the files of §9.1, and the web's side of
 the calls (apps.md §7.2). Of A8 the contract (api.md), the web's side and the page
 `/account/delete` are there. Not built yet:
 
-- the way through the browser on desktop (the loopback address, §4.3, and its last page,
-  §9.2), connecting repositories from an app, and Apple's own sheet, tokens and notices (A8: the server and the app);
+- connecting repositories from an app, and Apple's own sheet, tokens and notices (A8: the server and the app);
 - all of the desktop shell's side (§12);
 - the person's list of devices (§6.2, §9.7), also at the limit of 20: until then a
   person signs out in the app, or everywhere;
@@ -172,8 +171,8 @@ official client ID and receive the redirect on the same machine (desktop) or
 through the official app association (phones). On phones the association
 makes this impossible. On desktop a program running on the person's own
 machine is outside the threat model (apps.md §11). The app path never uses the
-browser's own session, so such a program cannot borrow it without the person
-signing in.
+browser's own session, and never a provider's without the person being asked
+(§4.3), so such a program cannot borrow either unnoticed.
 
 ## 3. What the server has today
 
@@ -287,17 +286,18 @@ passkeys where the system offers the app none.
    ```
 
    The attempt's id is not its secret; the secret is never in an address. The
-   server goes straight to the provider. For a passkey it shows its own passkey
+   server goes straight to the provider, except on desktop where the provider may
+   not ask the person (below). For a passkey it shows its own passkey
    page instead.
 2. The browser's own PetalBook session is neither used nor changed.
    An invitation goes along as `invite`.
 3. The way back:
 
-   | | Opens | Returns by | Last page |
+   | | Opens | Returns by | The person is asked |
    |---|---|---|---|
-   | Desktop | Default browser | `http://127.0.0.1:<port>/callback` | "Continue", with account and device |
-   | iOS | `ASWebAuthenticationSession` | `<origin>/app/callback/ios`, an https callback (iOS 17.4 or later; the minimum is 18) | None |
-   | Android | Auth Tab, else Custom Tabs | `<origin>/app/callback/android`, a verified https link | None |
+   | Desktop | Default browser | `http://127.0.0.1:<port>/callback` | Always: by the provider, or by a page of the server before it |
+   | iOS | `ASWebAuthenticationSession` | `<origin>/app/callback/ios`, an https callback (iOS 17.4 or later; the minimum is 18) | As the provider does |
+   | Android | Auth Tab, else Custom Tabs | `<origin>/app/callback/android`, a verified https link | As the provider does |
 
 4. The app exchanges the code **with the attempt's secret**
    (`POST /api/app/signin/code`, §9.5) for the unfinished session of §4.2. Terms
@@ -311,6 +311,26 @@ callback cannot be claimed by another app. Auth Tab (Chrome 137 and later)
 verifies it by Digital Asset Links. A Mac App Store build, if ever, needs the
 `com.apple.security.network.server` entitlement for the loopback listener (**to
 verify**) or `ASWebAuthenticationSession` through a small native module.
+
+**No silent sign-in on desktop.** Any program on a computer can open this address with an
+attempt of its own and listen on a port of its own. While the person has a session with
+the provider, it would be signed in without anybody noticing (RFC 8252 §8.6). So for the
+desktop's client the person is always asked, and before the provider answers:
+
+- Google, Microsoft and GitHub are sent `prompt=select_account`, with which they show
+  their choice of accounts (`login_hint` is left out, because it would skip that choice).
+  Apple always asks. The server goes by the address that it really sends the browser to,
+  not by the name of the provider, so an organization's single sign-on at Google or
+  Microsoft counts too. An attempt that verifies keeps `prompt=login` where it has it.
+- For every other way (another OIDC or OAuth 2.0 provider, SAML) that cannot be relied
+  on. The server shows a page of its own **before** it leaves for the provider: "Continue
+  in PetalBook for desktop?", with the device, its system and the provider, Continue and
+  Cancel. The browser gets the provider's address and the cookies of the attempt only
+  after Continue. Cancel sends `error=access_denied` to the app.
+
+Nothing is asked after the return. This holds for every attempt of the desktop: signing
+in, again, verifying and linking. A page that names the account cannot be shown in the
+browser, as the account is looked up only when the app presents the code (below).
 
 **Verifying for an organization** uses the same path, started with the app's token.
 The proof is added to the existing sign-in (§5.5).
@@ -818,8 +838,8 @@ sign-in-related key they are read from the settings cache with no query per
 request.
 
 **No setting for consent.** The person signs in inside the app itself, so there is
-no consent page. The desktop browser path ends with a page that names the account
-and the device (§4.3), always. There is nothing to turn off, so there is no key.
+no consent page. On the desktop's path through the browser the person is always asked
+before the provider answers (§4.3). There is nothing to turn off, so there is no key.
 
 Offline copies have their own key, `features.offline`, in the offline design. It
 is not duplicated here.
@@ -1217,24 +1237,31 @@ clients" section, renamed "OAuth: MCP clients and apps", and a new section,
 The parameters are those of §4.3. In addition to today's checks:
 
 - `client_id` is one of the three first-party IDs, and `redirect_uri` is one
-  of that client's forms (loopback with any port for desktop). Otherwise the
-  error page shows `invalid_request` and nothing is redirected.
+  of that client's forms. For desktop these are exactly
+  `http://127.0.0.1:<port>/callback` and `http://[::1]:<port>/callback`, with a port,
+  never `localhost`, and without user info, query or fragment. Otherwise the
+  error page shows `invalid_request` and nothing is redirected. The address is kept
+  with the attempt; `POST /api/app/signin/code` compares a `redirect_uri` it is given.
 - `resource=<origin>/api/app` with any other client: the error page shows
   `invalid_target` (§2.3).
 - `scope` is ignored for apps. The grant is the person.
 - `attempt`: the id of a sign-in started by `POST /api/app/signin` with the same
   client and still open. Otherwise the error page shows `invalid_request`.
 - `provider`: one that the site offers, or the one of the organization the address
-  belongs to; the browser goes straight there. `login_hint` is the address.
+  belongs to; the browser goes straight there, or on desktop by way of the question of
+  §4.3. `login_hint` is the address.
 - The browser's PetalBook session is not read, and none is made in it.
-- On desktop the last page asks "Continue to PetalBook for desktop?" with the
-  account and the device; Cancel sends `error=access_denied` to the redirect. It
-  belongs to the waiting request, not to a browser session. Its route is fixed
-  with A1.
-- A disabled account is refused here, with its own page (§4.1). A sign-in for one
+- The question on desktop is answered by `POST /oauth/authorize`, from its own form
+  only: the form holds one secret, a host-only cookie another, both are good once and for
+  10 minutes, a request from another site is refused, and the page cannot be framed. It
+  belongs to the waiting attempt, not to a browser session.
+- An answer for an attempt that is over, replaced or unknown ends, on desktop, on a plain
+  page of the server. It is never sent to an address of the request, or to a port
+  where the app may have stopped listening and another program may have begun.
+- A disabled account is refused when the app presents the code. A sign-in for one
   organization only is let through and limited (§5.4).
 - `apps.access: refuse` and `apps.platforms` are judged when the sign-in starts
-  (§9.5).
+  (§9.5), again here, and again at Continue.
 - The existing cap of 1000 requests waiting per server holds.
 
 ### 9.3 The token answers
@@ -1575,7 +1602,9 @@ Again".
   - `state` equals the stored one (constant-time comparison);
   - `iss` equals the origin (RFC 9207, against mix-up);
   - `code` is present, or `error` is present (then it shows the error and
-    ends).
+    ends; `access_denied` is the person's Cancel).
+- An attempt that is over does not come back here (§9.2): the browser shows the
+  server's page, and the app waits until its own time is up or the person cancels.
 - A request with a wrong `state` or `iss` gets a page "This sign-in was not
   started by this app" and does **not** end the flow, so a local process
   cannot cancel the person's sign-in by guessing first. Only the right
@@ -1715,7 +1744,8 @@ by the ordinary path. Only a removal of data (§6.4) deletes it.
    IDs and their redirect forms. There is no dynamic registration and no
    foreign metadata document for it (§2.3). A program that imitates the app cannot
    be told apart by the server; the code mail and the new-device mail name what
-   asked (§4.2).
+   asked (§4.2), and through the browser it gets nothing unless the person is asked
+   and agrees (§4.3).
 6. **Token theft at rest.** Only the refresh token is stored, and only through
    the system's credential store. There is no plain-text fallback on Linux.
    Rotation with reuse detection ends the grant of a copied token once both
@@ -1778,7 +1808,8 @@ and the contract run on both):
   Variants:
   - passkey (with the existing WebAuthn test helper);
   - OIDC and SAML through `internal/auth/testidp`; a provider error; Cancel on the
-    last page;
+    page before the provider; an answer to that page that is forged, late or repeated;
+    the providers that ask by themselves;
   - a held session, changed terms, waiting for approval: `finish` answers
     `signin_unfinished`, and no device is made until the step is done;
   - a disabled account, which gets no device;
