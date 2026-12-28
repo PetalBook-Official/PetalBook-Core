@@ -113,7 +113,7 @@ export function LeftOut({
       >
         <div className="grid gap-2 pb-1">
           {names.length >= SEARCHED_FROM && <ListSearch value={search} onChange={setSearch} label={words.search} />}
-          <ul className="divide-y divide-border/60">
+          <ul>
             {found.slice(0, shown).map((n, i) => (
               <li key={`${n}:${i}`} className="py-1.5 break-all">
                 {n}
