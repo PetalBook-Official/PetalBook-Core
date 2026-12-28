@@ -22,6 +22,7 @@ export interface SecretDraft {
 export interface Values {
   source: PlaceSource | 'off'
   automatic: boolean
+  mail: boolean | undefined
   dbAddress: string
   dbHeader: string
   dbSent: SecretSent
@@ -44,6 +45,7 @@ export function initialValues(s: IpPlacesSettings): Values {
   return {
     source: s.database.source,
     automatic: s.database.automatic,
+    mail: s.mail,
     dbAddress: s.database.address,
     dbHeader: s.database.header,
     dbSent: sentOf(s.database.address, s.database.header),
@@ -96,6 +98,7 @@ export function wireSettings(v: Values, saved: IpPlacesSettings): IpPlacesSettin
       fields: custom ? v.fields : saved.online.fields,
     },
     maxmindAccount: usesAccount(v) ? v.account.trim() : saved.maxmindAccount,
+    mail: v.mail,
   }
 }
 
@@ -137,6 +140,7 @@ export function testInput(v: Values, state: IpPlacesState): Required<IpPlacesInp
     settings: {
       ...settings,
       database: state.settings.database,
+      mail: state.settings.mail,
       maxmindAccount: isMaxMind(v.provider) ? v.account.trim() : state.settings.maxmindAccount,
     },
     secrets: { ...secretsOf(v, [onlineSecret(v)]), ...dropped(v, state.secrets, 'online') },
@@ -152,6 +156,7 @@ export function changedFields(input: Required<IpPlacesInput>, saved: IpPlacesSet
     for (const k of Object.keys(a)) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) out.push(`${part}.${k}`)
   }
   if (input.settings.maxmindAccount !== saved.maxmindAccount) out.push('maxmindAccount')
+  if (input.settings.mail !== saved.mail) out.push('mail')
   for (const name of Object.keys(input.secrets)) out.push(`secrets.${name}`)
   return out
 }

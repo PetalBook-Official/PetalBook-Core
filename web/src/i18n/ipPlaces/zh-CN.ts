@@ -65,6 +65,8 @@ export const ipPlacesZhCN = {
     maxmindShared: '上面的 MaxMind 密钥也用于在线查看详情。',
     automatic: '自动更新',
     automaticHelp: '服务器在后台下载并更新数据库。',
+    mail: '在登录提醒邮件中显示地区',
+    mailHelp: '新设备登录的提醒邮件会写上大概地区，但不注明数据来源，请确认来源的许可允许这样做。',
     stateTitle: '当前数据库',
     none: '还没有数据库，日志中不显示归属地。',
     city: '精确到城市',

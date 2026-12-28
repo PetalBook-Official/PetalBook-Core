@@ -3858,6 +3858,8 @@ export interface IpPlacesSettings {
     fields: Partial<Record<IpFieldName, string>>
   }
   maxmindAccount: string
+  // The mail about a sign-in on a new device says where its address is. Absent: a server from before there was a choice.
+  mail?: boolean
 }
 // GET /api/admin/ip-places: the settings, which secrets are set, and the state of the database.
 export interface IpPlacesState {

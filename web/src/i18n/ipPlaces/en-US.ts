@@ -74,6 +74,9 @@ export const ipPlacesEn: IpPlacesMessages = {
     maxmindShared: 'The MaxMind key above is used for details online too.',
     automatic: 'Update automatically',
     automaticHelp: 'The server downloads the database and renews it in the background.',
+    mail: 'Show the place in sign-in mail',
+    mailHelp:
+      'The mail about a sign-in on a new device says the approximate place. It does not name the source of the data, so check that its license allows this.',
     stateTitle: 'Current database',
     none: 'No database yet, so the log shows no places.',
     city: 'Cities',
