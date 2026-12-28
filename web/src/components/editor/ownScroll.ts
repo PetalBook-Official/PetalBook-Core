@@ -2,6 +2,7 @@ import { useLayoutEffect, useState, type RefObject } from 'react'
 import { useLocation } from 'react-router'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 import { underPicture } from '@/lib/pageBack'
+import { askStill } from '@/lib/pageStill'
 import { inPhoneApp } from '@/lib/shell'
 import { typedIn } from '@/lib/typedIn'
 
@@ -87,9 +88,6 @@ export function useOwnScroll(scrollerRef: RefObject<HTMLElement | null>, on: boo
 }
 
 const FIELD = 'input, textarea, select, [contenteditable="true"], [contenteditable=""]'
-// On <html> while the page brings into view itself whatever is written in: a shell may hold its own scroll view still for as
-// long (docs/design/apps.md §7.8). Not while a field of a popover has the focus, which nothing here scrolls.
-const STILL_ATTR = 'data-page-still'
 
 // Whether the page is laid out inside what the keyboard leaves for a field of it: the title, the tags, a property, the
 // source. (For the text: useBarPlace.) Between two fields, and where the focus goes to nothing that is typed in, it stays as it is
@@ -99,12 +97,12 @@ export function useFieldShell(shellRef: RefObject<HTMLElement | null>, on: boole
   const [inside, setInside] = useState(false)
   useLayoutEffect(() => {
     if (!on) return
-    const root = document.documentElement
     const look = () => {
       const at = document.activeElement
       const field = at?.matches(FIELD) ?? false
       const mine = !!at && !!shellRef.current?.contains(at)
-      root.toggleAttribute(STILL_ATTR, !field || mine || !!at?.closest('[data-layer]'))
+      // Not while a field of a popover has the focus, which nothing here scrolls.
+      askStill('own', !field || mine || !!at?.closest('[data-layer]'))
       if (mine && field) setInside(true)
       else if (!mine && typedIn(at)) setInside(false)
     }
@@ -112,7 +110,7 @@ export function useFieldShell(shellRef: RefObject<HTMLElement | null>, on: boole
     document.addEventListener('focusin', look)
     return () => {
       document.removeEventListener('focusin', look)
-      root.removeAttribute(STILL_ATTR)
+      askStill('own', false)
     }
   }, [shellRef, on])
   return on && keyboard && inside

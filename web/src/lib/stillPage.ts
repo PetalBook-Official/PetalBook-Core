@@ -1,10 +1,8 @@
 // The pages around the app (sign-in and its like) are laid out inside what the keyboard leaves in view (edges.css), so the
 // system has no need to move them to show the field: a page would be seen to jump, and stop where the system likes.
 import { useLayoutEffect, useState, type RefObject } from 'react'
+import { askStill } from './pageStill'
 import { inPhoneApp } from './shell'
-
-// (docs/design/apps.md §7.8: the shell holds its native scroll view at 0 for as long.)
-const STILL_ATTR = 'data-page-still'
 
 /** Whether the page is to scroll in a box of its own: in a phone app. In a browser what the system moved is put back. */
 export function useStillPage(): boolean {
@@ -12,8 +10,8 @@ export function useStillPage(): boolean {
   useLayoutEffect(() => {
     const root = document.documentElement
     if (app) {
-      root.toggleAttribute(STILL_ATTR, true)
-      return () => root.removeAttribute(STILL_ATTR)
+      askStill('around', true)
+      return () => askStill('around', false)
     }
     const vv = window.visualViewport
     if (!vv) return
