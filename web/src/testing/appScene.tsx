@@ -128,6 +128,10 @@ const switcher = () => document.querySelector<HTMLElement>('[data-slot="switcher
 export async function enter(name: string) {
   await settle(() => switcher() !== null, 'the switcher')
   await click(switcher())
+  // The organizations are the menu's second step.
+  const row = () => document.querySelector('[data-slot="space-org"]')
+  await settle(() => row() !== null, 'the organization row')
+  await click(row())
   const place = () => [...document.querySelectorAll('[data-place]')].find((e) => e.textContent?.includes(name))
   await settle(() => place() !== undefined, name)
   await click(place())
