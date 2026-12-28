@@ -15,7 +15,7 @@
 // as long as the keyboard is there. Afterwards the page stays where it is, unless that was in this room: it goes back with
 // the keyboard then.
 import { clientOs } from './clientInfo'
-import { scrollerOf, viewOf } from './keepPlace'
+import { scrollerOf, viewOf, viewTop } from './keepPlace'
 import { keyboardMove, keyboardTold, onKeyboardMove } from './keyboardMove'
 import { goesTo, listRoomOf, onPageField } from './listRoom'
 import { EASE, MS, motionOk } from './motion'
@@ -55,7 +55,7 @@ function inView(): Span {
   const { top, bottom } = viewOf(null)
   const told = keyboardTold()
   return {
-    top: Math.max(top, window.visualViewport?.offsetTop ?? 0),
+    top: Math.max(top, viewTop()),
     bottom: told === null ? bottom : Math.min(bottom, root().clientHeight - told),
   }
 }

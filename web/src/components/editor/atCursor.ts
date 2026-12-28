@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react'
 import type { Editor } from '@tiptap/core'
-import { scrollerOf, viewOf } from '@/lib/keepPlace'
+import { scrollerOf, viewOf, viewTop } from '@/lib/keepPlace'
 import { useEdgePadding } from '@/lib/windowEdges'
 
 // Where a list that opens at the cursor stands (`/`, `[[`): below the line, or above it where there is no room below,
@@ -43,8 +43,8 @@ export function useAtCursor(editor: Editor, to: number): AtCursor | null {
         const scroller = scrollerOf(editor.view.dom)
         // Over a keyboard it lies on none of the bars at the top either.
         const keyboard = !!vv && vv.height < height - KEYBOARD_MIN
-        const first = Math.max(pad.top, (vv?.offsetTop ?? 0) + GAP, keyboard ? viewOf(scroller).top + GAP : 0)
-        const end = Math.min(height - pad.bottom, vv ? vv.offsetTop + vv.height - GAP : Infinity)
+        const first = Math.max(pad.top, (vv ? viewTop() : 0) + GAP, keyboard ? viewOf(scroller).top + GAP : 0)
+        const end = Math.min(height - pad.bottom, vv ? viewTop() + vv.height - GAP : Infinity)
         let last = Math.min(end, bar && bar.height > 0 ? bar.top - 6 : Infinity)
         let under = last - c.bottom - 6
         const over = c.top - 6 - first

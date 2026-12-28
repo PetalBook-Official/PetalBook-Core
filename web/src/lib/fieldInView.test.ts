@@ -430,4 +430,36 @@ describe('the movement', () => {
     vi.advanceTimersByTime(1000)
     expect(window.scrollY).toBe(there)
   })
+
+  // Measured on iOS 27: with the keyboard up `scrollY`, `offsetTop` and `pageTop` all say how far the page went, and what
+  // getBoundingClientRect answers is where a thing is on the glass.
+  it('stays where it went on an iPhone, whose view says the same way a second time', () => {
+    const moved = () => {
+      Object.assign(view, { offsetTop: window.scrollY, pageTop: window.scrollY })
+      view.dispatchEvent(new Event('scroll'))
+    }
+    places.note = [414, 250]
+    places.save = [672, 32]
+    start()
+    tap('note')
+    vi.advanceTimersByTime(1000)
+    const there = window.scrollY
+    expect(ends('save')).toBe(TOP - GAP)
+    moved()
+    // The row of words over a Chinese keyboard, and a letter.
+    resize(KEYBOARD + 45)
+    vi.advanceTimersByTime(1000)
+    expect(ends('save')).toBe(TOP - 45 - GAP)
+    moved()
+    el('note').dispatchEvent(new Event('input', { bubbles: true }))
+    vi.advanceTimersByTime(1000)
+    expect(ends('save')).toBe(TOP - 45 - GAP)
+    expect(window.scrollY).toBe(there + 45)
+    // A line more.
+    places.note[1] += 24
+    places.save[0] += 24
+    el('note').dispatchEvent(new Event('input', { bubbles: true }))
+    vi.advanceTimersByTime(1000)
+    expect(ends('save')).toBe(TOP - 45 - GAP)
+  })
 })

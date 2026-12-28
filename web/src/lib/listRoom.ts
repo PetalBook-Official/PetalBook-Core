@@ -2,7 +2,7 @@
 // room between the bars at the top and the keyboard. The field is brought higher for it, the list opens upwards where
 // there is more room, and it scrolls inside (docs/design/editor-and-frontend.md, 8.6).
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
-import { scrollerOf, viewOf } from './keepPlace'
+import { scrollerOf, viewOf, viewTop } from './keepPlace'
 import { KEYBOARD_REST_MS, keyboardMove, keyboardTold, onKeyboardMove } from './keyboardMove'
 import { motionOk } from './motion'
 
@@ -82,7 +82,7 @@ function roomFor(field: Element) {
   const told = keyboardTold()
   const vv = window.visualViewport
   return {
-    top: Math.max(view.top, vv && vv.scale < 1.01 ? vv.offsetTop : 0),
+    top: Math.max(view.top, vv && vv.scale < 1.01 ? viewTop() : 0),
     bottom: told === null ? view.bottom : Math.min(view.bottom, document.documentElement.clientHeight - told),
   }
 }

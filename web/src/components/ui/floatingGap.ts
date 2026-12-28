@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { hearsOfKeyboard, pageHeight } from '@/lib/keyboardMove'
+import { viewTop } from '@/lib/keepPlace'
 import { useEdgePadding } from '@/lib/windowEdges'
 
 // The room around what opens from a button: popovers and menus (ui/popover, ui/dropdown-menu, ui/context-menu).
@@ -60,7 +61,7 @@ export function fitUnderBar(positioner: HTMLElement, trigger: Element | null) {
     const root = getComputedStyle(document.documentElement)
     const view = window.visualViewport
     const keyboard = parseFloat(root.getPropertyValue('--keyboard')) || 0
-    const foot = Math.min(view ? view.offsetTop + view.height : Infinity, window.innerHeight - keyboard)
+    const foot = Math.min(view ? viewTop() + view.height : Infinity, window.innerHeight - keyboard)
     const safe = safeAreas()
     const under = trigger.getBoundingClientRect().bottom + gapFrom(trigger, 'bottom')
     const room = foot - under - Math.max(8, safe.bottom)
@@ -86,13 +87,12 @@ export function fitOverKeyboard(positioner: HTMLElement) {
   const fit = () => {
     let by = 0
     if (root.hasAttribute('data-keyboard') && !positioner.hasAttribute('data-bar-sheet')) {
-      const view = window.visualViewport
       const keyboard = parseFloat(root.style.getPropertyValue('--keyboard')) || 0
       const page = Math.max(root.clientHeight, window.innerHeight)
       const moved = parseFloat(getComputedStyle(positioner).translate?.split(' ')[1] ?? '') || 0
       const at = positioner.getBoundingClientRect()
-      const top = Math.max(8, safeAreas().top) + (view?.offsetTop ?? 0)
-      const bottom = page - keyboard + (view?.offsetTop ?? 0) - 8
+      const top = Math.max(8, safeAreas().top) + viewTop()
+      const bottom = page - keyboard + viewTop() - 8
       by = Math.min(0, bottom - (at.bottom - moved))
       by = Math.round(Math.max(by, top - (at.top - moved)))
     }

@@ -59,6 +59,17 @@ export function scrollerOf(el: Element): HTMLElement | null {
   return null
 }
 
+/**
+ * Where the visual viewport begins, in the coordinates of getBoundingClientRect. With the keyboard up on iOS `scrollY` and
+ * those coordinates have in them already how far the view went inside the page, and `offsetTop` says it once more; elsewhere
+ * they have not. Their sum is the same everywhere, and so is `pageTop`.
+ */
+export function viewTop(): number {
+  const vv = window.visualViewport
+  if (!vv) return 0
+  return vv.pageTop === undefined ? vv.offsetTop : Math.max(0, vv.pageTop - window.scrollY)
+}
+
 // The part of a scroller that nothing covers: below the bars that stand at its top, above the phone's bar and the
 // keyboard.
 export function viewOf(scroller: HTMLElement | null): { top: number; bottom: number } {
@@ -67,7 +78,7 @@ export function viewOf(scroller: HTMLElement | null): { top: number; bottom: num
   const vv = window.visualViewport
   let top = Math.max(0, box?.top ?? 0)
   let bottom = Math.min(height - (parseFloat(getComputedStyle(root()).scrollPaddingBottom) || 0), box?.bottom ?? height)
-  if (vv && vv.scale < 1.01) bottom = Math.min(bottom, vv.offsetTop + vv.height)
+  if (vv && vv.scale < 1.01) bottom = Math.min(bottom, viewTop() + vv.height)
   const sheet = document.querySelector('[data-keyboard-list]:not(.hidden)')?.getBoundingClientRect()
   if (sheet && sheet.height > 0) bottom = Math.min(bottom, sheet.top)
   const start = top
