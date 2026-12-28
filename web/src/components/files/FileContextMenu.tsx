@@ -34,7 +34,7 @@ import { failureText } from '@/lib/failure'
 import type { FileItem } from '@/lib/folders'
 import { t } from '@/i18n'
 import { useOpenBeside } from '@/components/peek/PeekProvider'
-import { inShell, inPhoneApp } from '@/lib/shell'
+import { inShell, opensWindows } from '@/lib/shell'
 import { useFileOps } from './FileOps'
 
 // One menu serves a whole listing (or the whole tree): entries only carry
@@ -139,7 +139,7 @@ export function FileContextMenu({
                   {t.peek.openBeside}
                 </ContextMenuItem>
               )}
-              {one && !inPhoneApp() && (
+              {one && opensWindows() && (
                 <ContextMenuItem onClick={() => ops.openInNewTab(one)}>
                   <ExternalLink />
                   {inShell() ? t.manage.openNewTabInApp : t.manage.openNewTab}

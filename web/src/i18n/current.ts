@@ -89,6 +89,7 @@ export const content: Content = contentOf(lang)
 export const isOtherLanguage = (): boolean =>
   decideLanguage(readStorage(LANG_KEY), browserLanguages(), readStorage(DEFAULT_LANG_KEY)) !== lang
 
+// The texts say "this computer" where they were written for one: only a phone's local place needs other words.
 // (Outside a browser, the fixture server in Node, there is no shell to ask.)
 const local = typeof window !== 'undefined' && inDevicePlace()
 

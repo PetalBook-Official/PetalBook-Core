@@ -147,7 +147,7 @@ export default function LoginPage() {
   // captcha.
   const tenant = useAuthTenant()
   const providers = useAuthProviders(needsProviders, tenant)
-  // A phone's app with nobody signed in offers the pages of this device also while the server cannot be reached. What was
+  // An app with nobody signed in offers the pages of this device also while the server cannot be reached. What was
   // tried once stays on the page while it is asked again, until the form can take its place.
   const place = useDevicePlace()
   const lost = (q: { data: unknown; error: unknown; errorUpdateCount: number }) =>

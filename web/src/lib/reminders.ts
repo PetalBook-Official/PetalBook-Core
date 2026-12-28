@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react'
 import { api } from '@/api/client'
 import { ttd } from '@/i18n/todos'
 import type { Todo } from '@/api/types'
-import { onAppState, remindsByShell, setReminders, inDevicePlace, type ReminderItem, type Reminding } from './shell'
+import { onAppState, remindsByShell, setReminders, inLocalPlace, type ReminderItem, type Reminding } from './shell'
 import { spaceUrls } from './urls'
 
 const MOST_ITEMS = 100
@@ -13,8 +13,8 @@ const MOST_ITEMS = 100
 const MOST_PARTS = 20
 const PAST = 24 * 3_600_000
 
-// Whether a time can be set: the account's to-dos are the server's to remind of; the device's only the phone's.
-export const remindsHere = (): boolean => !inDevicePlace() || remindsByShell()
+// Whether a time can be set: the account's to-dos are the server's to remind of; the device's only the shell's.
+export const remindsHere = (): boolean => !inLocalPlace() || remindsByShell()
 
 const cut = (s: string, most: number) => [...s].slice(0, most).join('')
 function itemOf(t: Todo): ReminderItem {
