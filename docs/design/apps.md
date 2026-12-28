@@ -2026,9 +2026,22 @@ a layer gets the focus that way, in the apps as in Safari (`lib/stillBehind.ts`)
 more at the click, after WebKit's own focus, and from field to field before it. What moves
 all the same (a script or Safari's arrows from one field to the next, a keyboard that gets
 higher) is put back to where the page was, for a second after the focus or a change of the
-keyboard, and never against a finger or a zoom. A field of the page itself is left to the
-system. `interactive-widget` would not do: Safari has it from 27.3 only, and it does not
+keyboard, and never against a finger or a zoom. `interactive-widget` would not do: Safari has it from 27.3 only, and it does not
 stop this movement. A web view can do all of this itself, so a shell has nothing to add.
+
+**A field of the page itself**, on an iPhone or iPad, in the apps as in a browser
+(`lib/fieldInView.ts`). Nothing moves where it is in view above the keyboard, with the
+button that sends it or the list it opens. Where it would be hidden the page scrolls by
+what that takes and 12 px, with the time and curve of the keyboard, at once with less
+motion. In a text taller than the room the line with the cursor counts, and a field that
+grows as one types stays in view. Such a field gets the focus with `preventScroll` too, and
+the page waits for the first news of the keyboard: the event `keyboard`, or the size of
+`visualViewport`. Near its end the page has room to scroll in (`--field-room`) until the
+keyboard is gone; it stays where it is then, and goes back only out of that room. Left to
+the system are a field that a scroll of the page does not move (in a popover, or fixed to
+the window), a page that is zoomed, and every other system. The editor's page in an app and
+the text itself have their own ways (below), and sign-in too. The attribute
+`data-page-still` is never set for such a field: the shell would hold back the page's own scroll.
 
 **The movement of the keyboard.** A shell on iOS or Android that lists the event
 `keyboard` sends `{height, duration, curve, began?}` each time the system announces a
@@ -2078,7 +2091,7 @@ of this form 0 and `"system"` are taken.
 show what is written in, and on some pages nothing else does. So the shell may keep the
 native scroll view at 0 only while `<html>` has the attribute `data-page-still`, and
 must leave it alone at every other time, however short the document is: a
-list with a search field and a field in a popover are shown by the system's pan. The
+list with a search field scrolls for it by itself, and a field in a popover is shown by the system's pan. The
 pages around the app (sign-in and its like) have it all along: they scroll in a box of
 their own and are laid out above the keyboard. Elsewhere the web sets the attribute while the page on the screen scrolls in its own box (below) and
 the focus is in that page, in a dialog or sheet over it, or nowhere; and on any page that

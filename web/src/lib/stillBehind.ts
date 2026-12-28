@@ -12,7 +12,9 @@
 // What is left (a script or Safari's arrows from one field to the next, a keyboard that gets higher) is put back. In an app
 // on a phone the shell holds its scroll view meanwhile, where the page behind is at its top.
 //
-// Only for fields inside a layer: on the page itself the system brings a field into view, as ever.
+// That is for fields inside a layer. A field of the page itself gets the focus in the same way where the page brings it into
+// view (lib/fieldInView); nothing is put back or held for it, and every other one is left to the system.
+import { showsItself } from './fieldInView'
 import { askStill } from './pageStill'
 import { inPhoneApp } from './shell'
 import { typedIn } from './typedIn'
@@ -24,7 +26,7 @@ const FIELD = 'input, textarea, [contenteditable="true"], [contenteditable=""]'
 const inLayer = (el: Element | null): el is HTMLElement => typedIn(el) && el.closest('[data-layer]') !== null
 const fieldAt = (target: EventTarget | null) => {
   const field = target instanceof Element ? target.closest(FIELD) : null
-  return inLayer(field) ? field : null
+  return inLayer(field) || showsItself(field) ? field : null
 }
 const keyboard = () => document.documentElement.hasAttribute('data-keyboard')
 
@@ -65,7 +67,7 @@ const still = () => {
 function onFocus(e: FocusEvent) {
   const field = fieldAt(e.target)
   if (field && field === document.activeElement) {
-    remember()
+    if (inLayer(field)) remember()
     // (No event comes of it: it has the focus.)
     field.focus({ preventScroll: true })
   }
@@ -76,15 +78,17 @@ const onLeft = () => void setTimeout(still)
 
 const onPointer = (e: PointerEvent) => void (byFinger = e.pointerType !== 'mouse')
 function onPress(e: MouseEvent) {
-  const field = byFinger && keyboard() ? fieldAt(e.target) : null
+  // (On the page also under a keyboard on the desk, whose row of keys counts as one.)
+  const field = fieldAt(e.target)
+  const up = (byFinger && keyboard()) || (typedIn() && showsItself(field))
   // (A text with its own editor takes the focus in its own way.)
-  if (!field || field === document.activeElement || field.hasAttribute('contenteditable')) return
+  if (!up || !field || field === document.activeElement || field.hasAttribute('contenteditable')) return
   field.focus({ preventScroll: true })
 }
 function onClick(e: MouseEvent) {
   const field = byFinger ? fieldAt(e.target) : null
   if (!field || field !== document.activeElement) return
-  remember()
+  if (inLayer(field)) remember()
   field.focus({ preventScroll: true })
 }
 function onSize() {
