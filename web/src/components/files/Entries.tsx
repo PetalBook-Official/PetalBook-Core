@@ -22,6 +22,7 @@ import { RowCheck } from './BulkSelection'
 import { useFileOps } from './FileOps'
 import { useDropTarget } from './useDropTarget'
 import { ExcerptText } from './ExcerptText'
+import { DraftMark } from './DraftMark'
 import { PinMark } from './PinMark'
 import { PublicMark } from './PublicMark'
 import { UnsentMark } from './UnsentMark'
@@ -211,6 +212,7 @@ export function PageCard({
             empty && <div className="text-sm text-muted-foreground">{t.list.untitledHint}</div>
           )}
           <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+            <DraftMark page={page} />
             {marked && page.pinned && <PinMark />}
             {page.public && <PublicMark />}
             <UnsentMark space={space} page={page.id} />

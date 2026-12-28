@@ -11,7 +11,13 @@ export const LABELS: Record<Kind['id'], () => string> = {
   pages: () => tds.pages,
   localAttachments: () => tds.localAttachments,
   versions: () => tds.versions,
+  content: () => tds.cloud.content,
+  cloudAttachments: () => tds.localAttachments,
+  free: () => tds.cloud.free,
 }
+
+// What a name alone leaves open, said under it.
+export const NOTES: Partial<Record<Kind['id'], () => string>> = { attachments: () => tds.attachmentsNote }
 
 export const ATTACHMENTS = { color: 'var(--storage-1)', line: 'bg-storage-1' }
 export const OPENED = { color: 'var(--storage-2)', line: 'bg-storage-2' }
@@ -28,4 +34,7 @@ export const HUES: Record<Kind['id'], { color: string; line: string }> = {
   localAttachments: ATTACHMENTS,
   pages: PAGES,
   versions: ONLY_HERE,
+  content: PAGES,
+  cloudAttachments: ATTACHMENTS,
+  free: { color: 'var(--muted)', line: 'bg-muted ring-1 ring-inset ring-border' },
 }

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
@@ -6,10 +6,12 @@ import { keys } from '@/api/hooks'
 import { api } from '@/api/client'
 import type { SearchGroup } from '@/api/types'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
+import { Segmented } from '@/components/ui/segmented'
 import { Button } from '@/components/ui/button'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { FORCED_EDGE, FORCED_FOCUS, QUIET } from './capsule'
+import { withDrafts } from './searchModel'
 
 // The search over every space (docs/api.md, "Searching every space"): results by space, never one ranked list, since
 // relevance is only comparable inside one space's index. A request may stop early and give a cursor; "Search more
@@ -37,12 +39,18 @@ export function useAllSpacesSearch(text: string, enabled: boolean) {
   })
   const pages = query.data?.pages ?? []
   const last = pages.at(-1)
+  // In each group the pages that only a draft matches stand after the others.
+  const data = query.data
+  const groups = useMemo(
+    () => (data?.pages ?? []).flatMap((p) => p.groups).map((g) => ({ ...g, items: withDrafts(g.items, g.drafts) })),
+    [data],
+  )
   return {
     query,
     // Whether there is a text to ask for (a shorter one asks nothing).
     on,
     tooShort: enabled && length < MIN,
-    groups: pages.flatMap((p) => p.groups),
+    groups,
     searched: last?.searched ?? 0,
     total: last?.total ?? 0,
     skipped: last?.skipped ?? { archived: 0, disabled: 0 },
@@ -65,18 +73,32 @@ export function ScopeSwitch({
   value: SearchScope
   onChange: (v: SearchScope) => void
   className?: string
-  // Lower to the eye (34 px in all) and round, for the dialog on a phone. Large words take a second line.
+  // Lower to the eye (34 px in all), on the ground of the dialog on a phone. Large words take a second line.
   compact?: boolean
 }) {
+  const words = t.search.scope
+  if (!compact)
+    return (
+      <div data-slot="search-scope" className={`sm:w-fit ${className}`}>
+        <Segmented
+          label={words.label}
+          value={value}
+          options={[
+            { value: 'here', label: words.here },
+            { value: 'all', label: words.all },
+          ]}
+          onChange={(v) => onChange(v as SearchScope)}
+          className="sm:[&>button]:px-4 sm:[&>button]:whitespace-nowrap"
+        />
+      </div>
+    )
   const choice = (v: SearchScope, label: string) => (
     <button
       type="button"
       aria-pressed={value === v}
       onClick={() => onChange(v)}
-      className={`${compact ? `min-h-7.5 min-w-0 rounded-full py-0.5 leading-tight ${FORCED_FOCUS}` : 'min-h-9 rounded-md whitespace-nowrap'} flex-1 px-3 text-[0.8rem] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${
-        value === v
-          ? `text-foreground shadow-sm ${compact ? CHOSEN : 'bg-background'}`
-          : `${compact ? QUIET : 'text-muted-foreground'} hover:text-foreground`
+      className={`min-h-7.5 min-w-0 flex-1 rounded-full px-3 py-0.5 text-[0.8rem] leading-tight font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${FORCED_FOCUS} ${
+        value === v ? `text-foreground shadow-sm ${CHOSEN}` : `${QUIET} hover:text-foreground`
       }`}
     >
       {label}
@@ -85,12 +107,12 @@ export function ScopeSwitch({
   return (
     <div
       role="group"
-      aria-label={t.search.scope.label}
+      aria-label={words.label}
       data-slot="search-scope"
-      className={`inline-flex p-0.5 ${compact ? `rounded-full bg-(--dialog-capsule) ${FORCED_EDGE}` : 'rounded-lg bg-muted'} ${className}`}
+      className={`inline-flex rounded-full bg-(--dialog-capsule) p-0.5 max-sm:w-full ${FORCED_EDGE} ${className}`}
     >
-      {choice('here', t.search.scope.here)}
-      {choice('all', t.search.scope.all)}
+      {choice('here', words.here)}
+      {choice('all', words.all)}
     </div>
   )
 }

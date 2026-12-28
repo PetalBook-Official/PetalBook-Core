@@ -794,9 +794,10 @@ page.
 | Waiting | Continue in your browser | 请在浏览器中继续 |
 | | Finish signing in there, then return to PetalBook. | 在浏览器中完成登录，然后返回 PetalBook。 |
 | | Cancel / Open Browser Again | 取消 / 重新打开浏览器 |
-| Last page, desktop | Continue to PetalBook for desktop? | 继续登录 PetalBook 桌面版？ |
-| | The app on this device will use this account. | 此设备上的应用将使用此账号。 |
-| | Device / Account; Continue / Cancel | 设备 / 账号；继续 / 取消 |
+| Before the provider, desktop, where the provider may not ask | Continue in PetalBook for desktop? | 在 PetalBook 桌面版中继续？ |
+| | PetalBook for desktop on “{device}” ({system}) asks to continue with {provider}. | “{设备}”（{系统}）上的 PetalBook 桌面版请求使用 {提供方} 继续。 |
+| | Continue only if you have just started this in the PetalBook app on this computer. Otherwise, select Cancel. | 仅当你刚刚在此电脑的 PetalBook 应用中发起此操作时，才选择“继续”；否则请选择“取消”。 |
+| | Continue / Cancel | 继续 / 取消 |
 | End | Signed in. You can close this tab and return to PetalBook. | 已登录。你可以关闭此标签页并返回 PetalBook。 |
 
 *Connection*
@@ -2570,14 +2571,31 @@ asked for again as it is shown.
   - An unsent text that comes from the table only after the person typed on in its place is
     put beside theirs. A tab that views the app as a person writes nothing to it.
 
-**Storage.** Every app has a section "Storage" in its settings, a browser does not. It
-shows what the app takes on the device by kind: kept spaces, downloaded attachments,
+**Storage.** The settings have one section "Storage" with two parts: **this device**, in an
+app, and **the cloud**, with an account. An app with an account has both and a choice between
+them, which is in the address (`/settings/storage?part=cloud`; the device where none is
+named); a browser has the cloud alone, a local place the device alone. The former section
+"Usage" (`/settings/usage`) leads to the cloud.
+
+**The cloud** shows what the person's spaces take on the server, by what the server measured
+last ([api.md](../api.md), `GET /api/account/usage` and `/spaces`): a ring of pages with their
+history, attachments and what is left of the limit; the number of spaces and pages; and the
+spaces by size. A space opens what there is for it, its pages and its settings; nothing is
+deleted from that page. The sentence says from 80 % of a limit on that it is nearly reached.
+A space in a repository of the person's own is listed with 0 B and why.
+
+**This device** shows what the app takes on the device by kind: kept spaces, downloaded attachments,
 recently opened pages, changes that are only on this device, and pages without an account.
 The engine measures its part ([api.md](../api.md), "The room a device gives") and the web
 app counts the answers and files of this section itself. No shell has anything to do for it.
 
 - Sizes are what the disk gives up when something goes. They are kept over a start and
   renewed beside the work, never in the background.
+- **The page waits for nothing.** It is drawn with the sizes of the last time, which are kept
+  with the person's answers (`web/src/lib/lastSizes.ts`), and asks beside it. Where none are
+  known its head is there with the ring turning.
+- The ring lies over what it says in a narrow column and at the left of it in a wide one, by
+  the width of the column, so that the head fills it with one kind as with all of them.
 - What can be fetched again can be removed there: downloaded attachments, opened pages, a
   kept space. **Nothing that is only on the device is removed from that page**; a space
   with such changes shows them instead. Nor is one that the server does not give any more:
@@ -2913,7 +2931,8 @@ holds one interface for each line of app versions that is still supported:
   (`nav.open`), never sign in, sign out, change a setting or start a sync.
 - **The sign-in redirect listener** listens on `127.0.0.1` only, checks `state`
   and `iss`, and closes after the right request; PKCE and the secret of the
-  sign-in make a stolen code useless.
+  sign-in make a stolen code useless. The browser is opened at an address of the
+  listener that is good once, so nothing of the sign-in stands in an argument.
 - **The git binary** the app ships is covered by the app's code signature like
   the rest of the bundle; the engine runs only that one (`--git`).
 
