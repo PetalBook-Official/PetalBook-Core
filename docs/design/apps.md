@@ -2233,22 +2233,33 @@ not shown.
 
 | Name | Kind | Payload | Result |
 |---|---|---|---|
-| `share.open` | call | `{title?, text?, url?, files?, at}` | none, once the system's sheet is open |
+| `share.open` | call | `{title?, text?, url?, files?, pdf?, at}` | none, once the system's sheet is open |
+| `share.open.pdf` | ability | not called: listed in `calls` by a shell whose `share.open` takes `pdf` | |
 
 - `at`: `{x, y, width, height}`, CSS px of the page: what was pressed. A shell that shows the sheet at a place uses it.
-- Either `text`, `url` or both, or `files` alone. `title` (at most 300 characters) names it for the sheet and is not
+- Either `text`, `url` or both, or `files` alone, or `pdf` alone. `title` (at most 300 characters) names it for the sheet and is not
   part of the text.
 - `text`: 1 to 50,000 characters. `url`: `http` or `https`, at most 4,096.
 - `files`: 1 to 20 of `{path, name}`. `path` is an address of this place, as the page would open it:
-  `/api/spaces/{space}/files/…`, `/api/shared/{space}/{page}/files/…` or `/device/api/spaces/{space}/files/…`; no `..`,
-  no host. The shell fetches it as the page would, with the page's session, into a folder of its own. Together at most
+  `/api/spaces/{space}/files/…`, `/api/shared/{space}/{page}/files/…` or `/device/api/spaces/{space}/files/…`, or the
+  export of one page (docs/api.md, "Exports and downloads"), exactly `/api/spaces/{space}/export?page={page}&format=md`
+  or `…&format=html`, also below `/device/api`; no other query, no `..`,
+  no host. An export may be a zip: `name` then ends in `.zip`. The shell fetches it as the page would, with the page's session, into a folder of its own. Together at most
   100 MB. The folder is emptied at the next start and after a day, not right after the sheet: the other app may still
   read.
+- `pdf`: `{name}`, only where `share.open.pdf` is listed: a file name of at most 200 bytes of UTF-8 that ends in
+  `.pdf`, with no `/`, `\` or control character. The shell renders the page shown, with its print layout (the
+  `@media print` of the interface, what `page.print` would print), into a file of that name in its folder, and opens the
+  sheet with it. The page has made itself ready before the call (light colors, pictures and diagrams drawn) and stays so
+  until the answer: **the shell answers only when the file is whole** and it will not read the page again, then the page
+  puts its own look back. A rejection says the same: the page is no longer read. A shell that cannot make the file
+  rejects with `failed`.
 - The page never learns what was chosen, nor whether anything was.
 - Rejects with: `denied` (payload, or the window is not in front), `offline`, `gone` (404), `too_large`, `disk_full`,
   `failed`.
 - Without it: the browser's `navigator.share` for text and address, where it can; else no item is shown. In a shell the
-  web never uses `navigator.share`.
+  web never uses `navigator.share`. Files and PDF are offered in a shell only: a browser has "Export…", with its print
+  view for a PDF.
 
 **Receiving.** A shell lists all of `share.list`, `share.done` and the event `share.waiting`, or none.
 
