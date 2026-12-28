@@ -142,13 +142,12 @@ describe('the capsule', () => {
 })
 
 describe('its menu', () => {
-  it('is the switcher’s, with the logo, quiet, in the rows of spaces with no icon', async () => {
+  it('is the switcher’s, with the logo in the rows of spaces with no icon', async () => {
     app = await openApp(home(), { data: two })
     await openMenu()
     expect(rows()).toHaveLength(2)
     expect(icon(row('我的笔记'))).not.toBeNull()
     expect(logo(row('我的笔记'))).toBeNull()
-    expect(logo(row('Research'))!.parentElement!.className).toContain('grayscale')
     expect(document.querySelectorAll('[data-slot="space-pin"]')).toHaveLength(2)
     const items = [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)
     expect(items).toContain(t.spaces.new)
@@ -168,8 +167,9 @@ describe('its menu', () => {
       },
     })
     await openMenu()
+    // The name is cut short where there is no room, and what is said about it stands under it.
     const name = row('Quarterly').querySelector('.truncate')!
-    expect(name.parentElement!.className).toContain('flex-wrap')
+    expect(name.parentElement!.className).toContain('flex-col')
     expect(row('Quarterly').textContent).toContain(t.spaces.disabledMark)
     await app.close()
     app = await openApp(home(), {

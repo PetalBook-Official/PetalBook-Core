@@ -186,7 +186,7 @@ function SpaceRow({ space, query, current }: { space: SpaceInfo; query: string; 
         aria-label={pin}
         title={pin}
         data-slot="space-pin"
-        className="absolute top-1/2 right-8 size-8 -translate-y-1/2 justify-center p-0 max-md:size-11 pointer-coarse:size-11"
+        className="absolute top-1/2 right-8 size-8 -translate-y-1/2 justify-center p-0 max-md:size-11 max-md:min-h-11 pointer-coarse:size-11"
         onClick={() => togglePin(space)}
       >
         {space.pinned ? <Pin className="fill-current" /> : <Pin className="text-muted-foreground" />}
@@ -228,6 +228,7 @@ function HeadActions({ settings, other }: { settings?: SpaceAction; other?: Spac
     <DropdownMenuActions className="px-1.5 pb-1.5">
       {settings && (
         <DropdownMenuAction
+          className="max-md:min-h-11"
           aria-label={spaceSettingsItem()}
           disabled={settings.disabled}
           onClick={settings.run}
@@ -241,6 +242,7 @@ function HeadActions({ settings, other }: { settings?: SpaceAction; other?: Spac
       )}
       {other && (
         <DropdownMenuAction
+          className="max-md:min-h-11"
           aria-label={other.key === 'rename' ? other.label : undefined}
           disabled={other.disabled}
           onClick={other.run}

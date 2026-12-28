@@ -91,7 +91,8 @@ describe('with one space', () => {
     await open('团队资料')
     expect(head()).toContain(t.spaces.youAre.owner)
     expect(action('rename')).toBeNull()
-    expect(action('invite')!.textContent).toBe(t.spaces.addPeople)
+    // A shared space of the personal home: people are invited to it, as its settings say.
+    expect(action('invite')!.textContent).toBe(t.spaces.invite)
     await click(action('invite'))
     await settle(() => !!$('[role="dialog"]'), 'the dialog')
   })

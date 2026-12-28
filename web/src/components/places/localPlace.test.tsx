@@ -307,7 +307,8 @@ describe('the menus of the local place', () => {
     expect(await menuOf('/me', '当前空间')).toEqual(SPACE)
   })
   it('has these for the space, in its switcher', async () => {
-    expect(await menuOf(at, '切换空间')).toEqual([`${space.info.name}个人`, '新建空间…', ...SPACE])
+    // One space alone is no list: it is the head, with its two buttons (settings, renaming).
+    expect(await menuOf(at, '切换空间')).toEqual(['设置', '重命名…', '新建空间…', '删除空间…'])
   })
   it('has these for pages that are selected', async () => {
     await menuOf(`${at}/recent`, '更多操作: ')
@@ -370,7 +371,13 @@ describe('the other place in the space menu', () => {
   const at = `/s/${space.info.id}`
   const trigger = () => document.querySelector<HTMLElement>('[data-slot="space-capsule"], [data-slot="switcher"]')
   const items = () => [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')]
-  const named = (name: string) => items().find((i) => i.textContent?.trim() === name)
+  // A row is named by its name, a button in the head by what it is for.
+  const named = (name: string) =>
+    items().find(
+      (i) =>
+        (i.getAttribute('aria-label') ?? (i.querySelector('[data-slot="menu-name"]') ?? i).textContent!.trim()) ===
+        name,
+    )
   const menu = () => document.querySelector('[role="menu"]')
   const openMenu = async () => {
     await waitFor(() => expect(trigger()).toBeTruthy())
@@ -387,9 +394,7 @@ describe('the other place in the space menu', () => {
     const { fake } = await boot({ path: '/', place: 'account', places: [pages(true), account(true)], platform, width })
     await openMenu()
     await waitFor(() => expect(named(entry)).toBeTruthy())
-    const spaces = document.querySelectorAll('[role="menuitemradio"]')
-    expect(before(spaces[spaces.length - 1]!, named(entry)!)).toBe(true)
-    expect(before(named(entry)!, named('空间设置')!)).toBe(true)
+    expect(before(named('空间设置')!, named(entry)!)).toBe(true)
     expect(menu()!.textContent).not.toContain(only)
     expect(trigger()!.textContent).not.toContain(only)
     await click(named(entry)!)

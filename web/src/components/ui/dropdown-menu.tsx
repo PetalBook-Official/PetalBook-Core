@@ -299,7 +299,7 @@ function DropdownMenuAction({ className, ...props }: MenuPrimitive.Item.Props) {
     <MenuPrimitive.Item
       data-slot="dropdown-menu-action"
       className={cn(
-        "relative flex min-h-9 touch-hit-y cursor-default items-center justify-center gap-1.5 rounded-lg bg-muted px-2 py-1 text-sm font-medium outline-hidden select-none data-highlighted:bg-foreground/10 data-highlighted:ring-2 data-highlighted:ring-ring/50 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex min-h-9 cursor-default items-center justify-center gap-1.5 rounded-lg bg-muted px-2 py-1 text-sm font-medium outline-hidden select-none data-highlighted:bg-foreground/10 data-highlighted:ring-2 data-highlighted:ring-ring/50 data-disabled:pointer-events-none data-disabled:opacity-50 pointer-coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
