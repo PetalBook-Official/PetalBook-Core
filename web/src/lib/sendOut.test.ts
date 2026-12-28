@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { canSendOut, fileName, isPicture, pageAttachments, sendOut } from './sendOut'
+import { canSendOut, fileName, pageAttachments, sendOut } from './sendOut'
+import { isShownFile } from './fileAddress'
 
 const at = { x: 0, y: 0, width: 1, height: 1 }
 let fake: FakeShell | null = null
@@ -55,9 +56,9 @@ describe('a page as a file', () => {
     expect(long.endsWith('长.html')).toBe(true)
   })
 
-  it('knows the pictures, which a page shows in place', () => {
-    expect(['a.PNG', 'b.jpeg', 'c.svg'].every(isPicture)).toBe(true)
-    expect(['a.pdf', 'b.mp4', 'c.heic', 'd.docx', 'png'].some(isPicture)).toBe(false)
+  it('lists what can be shown before every other file', () => {
+    expect(['a.PNG', 'b.jpeg', 'c.svg', 'a.pdf', 'b.mp4'].every(isShownFile)).toBe(true)
+    expect(['c.heic', 'd.docx', 'e.zip', 'png'].some(isShownFile)).toBe(false)
   })
 })
 

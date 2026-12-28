@@ -1,3 +1,4 @@
+import { isShownFile } from '@/lib/fileAddress'
 import { useState } from 'react'
 import { File, FileCode2, FileText, FileType2, Link2, Paperclip } from 'lucide-react'
 import { exportUrl, spaceApi } from '@/api/client'
@@ -12,16 +13,7 @@ import { formatBytes } from '@/lib/bytes'
 import { linkToSend } from '@/lib/pageAddress'
 import { forceLight, printReady } from '@/lib/printReady'
 import { readableText } from '@/lib/readableText'
-import {
-  FILES_BYTES_MAX,
-  FILES_MAX,
-  fileName,
-  isPicture,
-  sendable,
-  sendOut,
-  TEXT_MAX,
-  type Attachment,
-} from '@/lib/sendOut'
+import { FILES_BYTES_MAX, FILES_MAX, fileName, sendable, sendOut, TEXT_MAX, type Attachment } from '@/lib/sendOut'
 import type { ShareFailure, ShareOut } from '@/lib/shell'
 import { t } from '@/i18n'
 import { tso } from '@/i18n/sendOut'
@@ -93,11 +85,11 @@ export function SendDialog({
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
   const [picked, setPicked] = useState<string[]>(what.files.length === 1 ? [what.files[0]!.path] : [])
-  const pictures = what.files.filter((f) => isPicture(f.path))
-  const others = what.files.filter((f) => !isPicture(f.path))
+  const shown = what.files.filter((f) => isShownFile(f.path))
+  const others = what.files.filter((f) => !isShownFile(f.path))
   // One search over both, there from ten files on.
   const from = what.files.length >= 10 ? 0 : Infinity
-  const shownList = useLongList(pictures, (f) => f.name, { first: 10, step: 50, from })
+  const shownList = useLongList(shown, (f) => f.name, { first: 10, step: 50, from })
   const otherList = useLongList(others, (f) => f.name, { first: 10, step: 50, from })
   const [asked, setAsked] = useState(false)
   const query = shownList.query
@@ -106,8 +98,7 @@ export function SendDialog({
     otherList.setQuery(q)
   }
   // The other files are listed where there is nothing else, where they are searched, and while one of them is picked.
-  const othersOpen =
-    pictures.length === 0 || asked || query.trim() !== '' || others.some((f) => picked.includes(f.path))
+  const othersOpen = shown.length === 0 || asked || query.trim() !== '' || others.some((f) => picked.includes(f.path))
 
   const send = async (out: ShareOut, failed: string = tso.failed) => {
     setProblem('')
@@ -292,7 +283,7 @@ export function SendDialog({
               {shownList.search || otherList.search ? (
                 <ListSearch value={query} onChange={search} label={tso.search} />
               ) : null}
-              {pictures.length > 0 && (
+              {shown.length > 0 && (
                 <>
                   {rows(shownList.shown as Attachment[], tso.attachments)}
                   <ListEnd none={false} next={shownList.next} onMore={shownList.showMore} />
@@ -315,7 +306,7 @@ export function SendDialog({
                 </div>
               </Reveal>
               <ListEnd
-                none={(shownList.none || pictures.length === 0) && (otherList.none || others.length === 0) && !!query}
+                none={(shownList.none || shown.length === 0) && (otherList.none || others.length === 0) && !!query}
                 next={0}
                 onMore={otherList.showMore}
               />

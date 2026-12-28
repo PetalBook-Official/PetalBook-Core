@@ -19,9 +19,6 @@ const browserShares = () => !inShell() && typeof navigator.share === 'function'
 export const canSendOut = () => opensShareSheet() || browserShares()
 export const sendsFiles = () => opensShareSheet()
 
-// What the editor shows in place: pictures. Every other file is a link in the text.
-export const isPicture = (path: string) => /\.(?:png|jpe?g|gif|webp|avif|svg|bmp|ico)$/i.test(path)
-
 // The name of the file that a page is sent as: its title without what a file name cannot hold, at most 200 bytes.
 export function fileName(title: string, extension: string): string {
   const safe = Array.from(title.replace(/[\p{Cc}\p{Cf}<>:"/\\|?*]+/gu, ' ').replace(/^[\s.]+|[\s.]+$/g, ''))
