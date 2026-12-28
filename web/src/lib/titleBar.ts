@@ -9,7 +9,9 @@
 // apps.md §7.8). The rows then clear them by the same variables (--tb-l, --tb-r) and the same state as here; the rest of
 // a title bar (dragging, colors, Back and Forward) is not there.
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { motionOk } from './motion'
 import { has, onAppFocus, setTitleBar, type WindowControls } from './shell'
+import { shiftRows } from './titleBarShift'
 
 // One less than the top bar, so its bottom line runs on under the controls.
 export const TITLE_BAR_HEIGHT = 55
@@ -163,6 +165,7 @@ export function installTitleBar(): () => void {
 function installBar(): () => void {
   const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
   const overlay = (navigator as { windowControlsOverlay?: Overlay }).windowControlsOverlay
+  const undo: (() => void)[] = []
   let last = ''
   let inactive = false
 
@@ -187,13 +190,26 @@ function installBar(): () => void {
     void setTitleBar(bar)
   }
 
+  // Nothing moves before the page has been seen: two frames after it is set up.
+  let seen = false
+  let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => (seen = true))))
+  undo.push(() => cancelAnimationFrame(frame))
+  // What the controls at the left took when they were last there.
+  let took = 0
+
   const measure = () => {
     const rect = overlay?.visible ? overlay.getTitlebarAreaRect() : null
     const start = !!rect && rect.width > 0 && rect.x > 0
     const end = !!rect && rect.width > 0 && Math.round(rect.x + rect.width) < window.innerWidth
-    mark('data-titlebar-start', start)
-    mark('data-titlebar-end', end)
-    change({ start, end })
+    const apply = () => {
+      mark('data-titlebar-start', start)
+      mark('data-titlebar-end', end)
+      change({ start, end })
+    }
+    // Full screen takes the controls at the left away and brings them back: the rows move to their places.
+    if (seen && start !== state.start && motionOk() && document.visibilityState !== 'hidden') shiftRows(apply, took)
+    else apply()
+    if (start) took = rect!.x
   }
 
   const focus = (focused: boolean) => {
@@ -231,6 +247,7 @@ function installBar(): () => void {
   paint()
 
   return () => {
+    undo.forEach((u) => u())
     overlay?.removeEventListener('geometrychange', geometry)
     window.removeEventListener('resize', geometry)
     watch.disconnect()

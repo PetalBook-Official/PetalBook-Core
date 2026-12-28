@@ -731,8 +731,12 @@ asks is in [native-sign-in.md §12.6](milestones/native-sign-in.md#126-sign-out-
   where the page is in the local place, or is asked to sign in, and the shell can open the
   other (`places.list` names it, `places.open` is there): the small link and the page after
   it, "Sign In" on Me and at the foot of the sidebar where there is no Me, "Pages on This
-  Computer" on Me and in the account's menu. Only the words differ
-  (`web/src/i18n/byDevice.ts`). The interface asks whether it is a phone only for what a
+  Computer" on Me and in the account's menu. **The space menu has it too** (the switcher and
+  a phone's capsule), after the spaces and before what can be done with them: "Pages on This
+  Computer" in the account's pages, once the local place was used; in the local place the
+  account's name, or "Sign In". In the local place the menu, its button and the button's
+  accessible name also say "Only on this computer", as a space there and one of the account
+  may have the same name. Only the words differ (`web/src/i18n/byDevice.ts`). The interface asks whether it is a phone only for what a
   phone's shell, web view or engine alone has; `web/src/lib/phoneOnly.test.ts` lists every
   such place with its reason.
 - **A desktop has built** the two places, the small link, the page after it, the way back
@@ -1262,12 +1266,17 @@ it can do all that the other place needs: until then nothing of it is seen.
   calls, as before signing out. The answer may not arrive, as the page is closed. Opening
   the place that is shown does nothing. "Sign In" is
   `places.open {id: 'account', path: '/login'}`.
-- **On a desktop** a place is a window, and the other one is made out of sight, at the same
-  position and size, and shown once it has drawn; only then the window it came from closes.
-  What gives way is a sign-in page (`/login`) that holds no text, and a window of the local
-  place. A window with pages of the account stays, and the local place then has a window of
-  its own. Where a window of the other place is open already, that one comes forward. A
-  place that cannot be opened is `failed`, and the window stays as it is.
+- **On a desktop** a window shows one place, and the other one takes the window it is asked
+  from: it is made out of sight, at the same position, size and full screen, and shown once
+  it has drawn; only then the window it came from closes. A window gives way when it holds
+  no unsent text (none that its page would refuse to close over); the page has saved before
+  it asks. One that does hold some stays as it is, and the other place has a window of its
+  own. Where a window of the other place is open already, that one comes forward and nothing
+  closes, except a sign-in page that holds no text. Other windows are not touched. A sign-in
+  that waits for the system's browser ends with the window that asked for it. A place that
+  cannot be opened is `failed`, and the window stays as it is. "Your Account" and "Pages on
+  This Computer" in the app's menu give the other place a window of its own: the way to have
+  both side by side.
 - **In a phone's local place** the shell lists no `account.*`, `signin.*`, `passkey.*` or
   `copies.*` call, and sends neither `account.changed`, `copies.changed` nor
   `unsent.changed` (nor takes the call). The web hides by `has()`. `engine.request` is
@@ -1523,7 +1532,11 @@ Windows `geometrychange` may come before the page has its new width), and never
 from the name of the system: macOS has them at the left, Windows at the right, Linux at either side
 or both, as the person set it. A side with no controls, and an empty area (full
 screen on some systems), leaves nothing free at that side. Where the area stays
-reduced in full screen (Windows), the room stays.
+reduced in full screen (Windows), the room stays. When the controls at the left go or
+come, what stood beside them moves to its new place with the app's own motion
+(`lib/titleBarShift`): not on the first paint, not on a change of size, not for
+less motion. The web learns of it from the area alone, so the motion begins when
+the area changes.
 
 **The row.** The window's top 56 px belong to one row, and only these reach it:
 the docked sidebar's head, the top bar, a banner above the app, or, on a page
@@ -2233,22 +2246,33 @@ not shown.
 
 | Name | Kind | Payload | Result |
 |---|---|---|---|
-| `share.open` | call | `{title?, text?, url?, files?, at}` | none, once the system's sheet is open |
+| `share.open` | call | `{title?, text?, url?, files?, pdf?, at}` | none, once the system's sheet is open |
+| `share.open.pdf` | ability | not called: listed in `calls` by a shell whose `share.open` takes `pdf` | |
 
 - `at`: `{x, y, width, height}`, CSS px of the page: what was pressed. A shell that shows the sheet at a place uses it.
-- Either `text`, `url` or both, or `files` alone. `title` (at most 300 characters) names it for the sheet and is not
+- Either `text`, `url` or both, or `files` alone, or `pdf` alone. `title` (at most 300 characters) names it for the sheet and is not
   part of the text.
 - `text`: 1 to 50,000 characters. `url`: `http` or `https`, at most 4,096.
 - `files`: 1 to 20 of `{path, name}`. `path` is an address of this place, as the page would open it:
-  `/api/spaces/{space}/files/…`, `/api/shared/{space}/{page}/files/…` or `/device/api/spaces/{space}/files/…`; no `..`,
-  no host. The shell fetches it as the page would, with the page's session, into a folder of its own. Together at most
+  `/api/spaces/{space}/files/…`, `/api/shared/{space}/{page}/files/…` or `/device/api/spaces/{space}/files/…`, or the
+  export of one page (docs/api.md, "Exports and downloads"), exactly `/api/spaces/{space}/export?page={page}&format=md`
+  or `…&format=html`, also below `/device/api`; no other query, no `..`,
+  no host. An export may be a zip: `name` then ends in `.zip`. The shell fetches it as the page would, with the page's session, into a folder of its own. Together at most
   100 MB. The folder is emptied at the next start and after a day, not right after the sheet: the other app may still
   read.
+- `pdf`: `{name}`, only where `share.open.pdf` is listed: a file name of at most 200 bytes of UTF-8 that ends in
+  `.pdf`, with no `/`, `\` or control character. The shell renders the page shown, with its print layout (the
+  `@media print` of the interface, what `page.print` would print), into a file of that name in its folder, and opens the
+  sheet with it. The page has made itself ready before the call (light colors, pictures and diagrams drawn) and stays so
+  until the answer: **the shell answers only when the file is whole** and it will not read the page again, then the page
+  puts its own look back. A rejection says the same: the page is no longer read. A shell that cannot make the file
+  rejects with `failed`.
 - The page never learns what was chosen, nor whether anything was.
 - Rejects with: `denied` (payload, or the window is not in front), `offline`, `gone` (404), `too_large`, `disk_full`,
   `failed`.
 - Without it: the browser's `navigator.share` for text and address, where it can; else no item is shown. In a shell the
-  web never uses `navigator.share`.
+  web never uses `navigator.share`. Files and PDF are offered in a shell only: a browser has "Export…", with its print
+  view for a PDF.
 
 **Receiving.** A shell lists all of `share.list`, `share.done` and the event `share.waiting`, or none.
 

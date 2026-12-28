@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { canSendOut, pageAttachments, sendOut } from './sendOut'
+import { canSendOut, fileName, pageAttachments, sendOut } from './sendOut'
+import { isShownFile } from './fileAddress'
 
 const at = { x: 0, y: 0, width: 1, height: 1 }
 let fake: FakeShell | null = null
@@ -43,6 +44,21 @@ describe('sending', () => {
     await expect(sendOut({ title: '长'.repeat(400), text: 'a', at })).resolves.toBeNull()
     expect((fake.calls[0]!.payload as { title: string }).title).toHaveLength(300)
     expect(share).not.toHaveBeenCalled()
+  })
+})
+
+describe('a page as a file', () => {
+  it('is named by its title, without what a name cannot hold, in at most 200 bytes', () => {
+    expect(fileName(' ..计划: 一/二?. ', 'pdf')).toBe('计划  一 二.pdf')
+    expect(fileName('///', 'md')).toBe('page.md')
+    const long = fileName('长'.repeat(300), 'html')
+    expect(new TextEncoder().encode(long).length).toBeLessThanOrEqual(200)
+    expect(long.endsWith('长.html')).toBe(true)
+  })
+
+  it('lists what can be shown before every other file', () => {
+    expect(['a.PNG', 'b.jpeg', 'c.svg', 'a.pdf', 'b.mp4'].every(isShownFile)).toBe(true)
+    expect(['c.heic', 'd.docx', 'e.zip', 'png'].some(isShownFile)).toBe(false)
   })
 })
 

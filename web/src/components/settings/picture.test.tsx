@@ -35,7 +35,7 @@ const routes = (
 )
 const w = tp.picture
 const section = () => document.querySelector<HTMLElement>('[data-slot="picture-actions"]')
-const profile = () => document.querySelector<HTMLElement>('section[aria-labelledby="profile-heading"]')
+const profile = () => document.querySelector<HTMLElement>('section#profile-heading')
 const buttons = () => [...(section()?.querySelectorAll('button') ?? [])].map((b) => b.textContent?.trim() ?? '')
 const button = (label: string) =>
   [...(section()?.querySelectorAll<HTMLElement>('button') ?? [])].find((b) => b.textContent?.includes(label))

@@ -18,6 +18,18 @@ const browserShares = () => !inShell() && typeof navigator.share === 'function'
 // Whether there is a sheet to send a link or a text with, and one for files.
 export const canSendOut = () => opensShareSheet() || browserShares()
 export const sendsFiles = () => opensShareSheet()
+
+// The name of the file that a page is sent as: its title without what a file name cannot hold, at most 200 bytes.
+export function fileName(title: string, extension: string): string {
+  const safe = Array.from(title.replace(/[\p{Cc}\p{Cf}<>:"/\\|?*]+/gu, ' ').replace(/^[\s.]+|[\s.]+$/g, ''))
+  const bytes = new TextEncoder()
+  let name = ''
+  for (const c of safe) {
+    if (bytes.encode(name + c).length > 200 - extension.length - 1) break
+    name += c
+  }
+  return `${name.trim() || 'page'}.${extension}`
+}
 export const sendable = (url: string) => url.length <= URL_MAX
 
 // Null once it is sent or the sheet is open, and where the person closed it. Called from the press itself: a browser
