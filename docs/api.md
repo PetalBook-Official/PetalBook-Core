@@ -7743,7 +7743,8 @@ commit (or nothing), the same `ids` rules:
 
 A page, a folder or a whole space is downloaded as a file: a page as Markdown or HTML, a folder or a space as a zip of
 Markdown files or as a static HTML site. The files are those the space has saved, so a reader gets what they see;
-**drafts are never in an export**. The engine (`client/localapi`, `engine/export`) makes the files, so the single-user
+**drafts are never in such a download** (the administration's
+export of spaces, under "Exports", holds its maker's own). The engine (`client/localapi`, `engine/export`) makes the files, so the single-user
 engine and the server answer the same; the server adds the policy, the limits and the audit. Printing a page, or saving
 it as a PDF, is the client's own print view and has no endpoint (see "Printing and PDF").
 
@@ -18717,9 +18718,11 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
 `expires`.
 
 - Each space is a folder: its files at the current commit (`git archive` from
-  the clone, or from the recycle directory), `drafts.json` (every member's
-  unsaved drafts, as 1.7's trash file), and `REMOTE.txt` with the remote
-  addresses (never credentials). An attachment repository's files are fetched
+  the clone, or from the recycle directory), `drafts.json` (the unsaved drafts of
+  the administrator who asked for the export, `[]` when they have none), and
+  `REMOTE.txt` with the remote addresses (never credentials). **Other people's
+  unsaved drafts are never in an export**: neither their text nor their names,
+  whoever makes it, and there is no option to include them. An attachment repository's files are fetched
   into the zip (an evicted space is restored for it first, from the remote).
   With `history: true` (site administrators only), a `git bundle` of the
   space's repository instead of the files at the current commit.
@@ -18758,7 +18761,7 @@ of a repository are one line of `warnings` and not counted (they are in the
 repository `REMOTE.txt` names). When the table of an attachment repository cannot be
 read, a line says so and counts as one. The folder of a space is
 `<name>-<id>/`. A space in the recycle bin whose directory was never there (it was
-evicted when it was deleted) exports its drafts and addresses but no files. The
+evicted when it was deleted) exports the maker's drafts and the addresses but no files. The
 notice to a space's owners is not sent (there is no account notice to put it in);
 the audit rows carry the export and its spaces. `user` in the request names the
 spaces of rules 1 and 2 of "Deleting a user" (the personal one only for a site

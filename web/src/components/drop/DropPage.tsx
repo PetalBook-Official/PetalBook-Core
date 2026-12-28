@@ -50,7 +50,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 import { formatBytes } from '@/lib/bytes'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { tdr } from '@/i18n/drop'
-import { asLink, dragCarries, expiringNow, pastedName } from './helpers'
+import { asLink, dragCarries, expiringNow, isShorter, pastedName } from './helpers'
 import { DropRow, type RowActions } from './DropRow'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows } from '@/components/ui/motion'
@@ -102,8 +102,8 @@ export default function DropPage() {
   const [sending, setSending] = useState<Sending[]>([])
   const [dragging, setDragging] = useState(false)
   const overlay = useExitGhost()
-  // A shorter expiry that would delete items now, waiting for the person's yes.
-  const [asking, setAsking] = useState<{ days: DropExpiryDays; count: number } | null>(null)
+  // A shorter expiry that would, or with more of the list to load could, delete items now, waiting for the person's yes.
+  const [asking, setAsking] = useState<{ days: DropExpiryDays; count: number; more: boolean } | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const depth = useRef(0)
@@ -124,7 +124,9 @@ export default function DropPage() {
     })
   const chooseExpiry = (days: DropExpiryDays) => {
     const count = expiringNow(items, expiryDays, days, Date.now())
-    if (count > 0) setAsking({ days, count })
+    // The server deletes what is past the time whether or not the page has loaded it.
+    const more = list.hasNextPage
+    if (count > 0 || (more && isShorter(expiryDays, days))) setAsking({ days, count, more })
     else changeExpiry(days)
   }
 
@@ -487,7 +489,7 @@ export default function DropPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>{tdr.expiry.confirmTitle}</AlertDialogTitle>
             <AlertDialogDescription>
-              {tdr.expiry.confirmBody(asking?.count ?? 0, list.hasNextPage)}
+              {tdr.expiry.confirmBody(asking?.count ?? 0, asking?.more ?? false)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

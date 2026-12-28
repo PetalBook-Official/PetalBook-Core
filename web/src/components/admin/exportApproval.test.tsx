@@ -87,6 +87,12 @@ describe('the export dialog, for a person’s data', () => {
     expect(dialog()!.textContent).not.toContain(tg.exports.dialogHelpPerson)
   })
 
+  it('says that other people’s unsaved drafts are not included', async () => {
+    await open(false)
+    await settle(() => dialog() !== null, 'the dialog')
+    expect(dialog()!.textContent).toContain('其他人未提交的草稿不包含在内。')
+  })
+
   it('starts at once when no approval is asked', async () => {
     await open(false)
     await settle(() => dialog() !== null, 'the dialog')
