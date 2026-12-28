@@ -47,6 +47,23 @@ export function saveCapture(key: string, text: string): void {
   } catch {
     // Storage blocked: the text lives in the open box only.
   }
+  shown.forEach((fn) => fn(key, text))
+}
+// For a field that stays on screen while the same note is written in another one (the box over the home page): it shows
+// what is written there.
+const shown = new Set<(key: string, text: string) => void>()
+export function useCaptureWritten(key: string, show: (text: string) => void): void {
+  const latest = useRef(show)
+  useEffect(() => {
+    latest.current = show
+  })
+  useEffect(() => {
+    const on = (of: string, text: string) => {
+      if (of === key) latest.current(text)
+    }
+    shown.add(on)
+    return () => void shown.delete(on)
+  }, [key])
 }
 
 // Removes the note if it still says `text` (it was sent, or the person deleted it), and has the fields that show it

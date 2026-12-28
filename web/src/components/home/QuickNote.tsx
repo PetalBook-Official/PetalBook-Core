@@ -1,12 +1,21 @@
 import { tzOffset } from '@/lib/templates'
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import { useCreatePage, useSession } from '@/api/hooks'
 import { FormMessage } from '@/components/auth/Field'
 import { shortcutText } from '@/components/editor/shortcuts'
 import { Button } from '@/components/ui/button'
+import { ClearText } from '@/components/ui/clear-text'
 import { Textarea } from '@/components/ui/textarea'
-import { captureKey, loadCapture, noteBody, saveCapture, savingNote, useCaptureTaken } from '@/lib/capture'
+import {
+  captureKey,
+  loadCapture,
+  noteBody,
+  saveCapture,
+  savingNote,
+  useCaptureTaken,
+  useCaptureWritten,
+} from '@/lib/capture'
 import { th } from '@/i18n/home'
 
 // A note written right on the home page: it goes to the space's inbox, as the quick note box does (and shares the
@@ -17,9 +26,11 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
   const [text, setText] = useState(() => loadCapture(key))
   const [error, setError] = useState('')
   const create = useCreatePage()
+  const field = useRef<HTMLTextAreaElement>(null)
   const body = noteBody(text)
 
   useCaptureTaken(key, text, () => setText(''))
+  useCaptureWritten(key, setText)
   const change = (value: string) => {
     setText(value)
     saveCapture(key, value)
@@ -54,6 +65,7 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
       }}
     >
       <Textarea
+        ref={field}
         data-kept
         value={text}
         readOnly={create.isPending}
@@ -64,10 +76,18 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
         className="max-h-[40dvh] min-h-20 resize-none overflow-y-auto"
       />
       <FormMessage>{error}</FormMessage>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
         <span className="hidden text-xs text-muted-foreground @xl:inline">
           {th.quick.hint(shortcutText('Mod-Enter'))}
         </span>
+        {/* On a phone its picture is on the edge of the field above. */}
+        <ClearText
+          value={text}
+          onChange={change}
+          field={field}
+          disabled={create.isPending}
+          className="max-md:-ml-2.5"
+        />
         <Button
           type="submit"
           size="sm"
