@@ -1,4 +1,5 @@
 import { CircleHelp } from 'lucide-react'
+import { useAtOpening } from '@/components/ui/atOpening'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { to } from '@/i18n/onboard'
@@ -7,10 +8,16 @@ import { useHelpItems } from './useHelpItems'
 
 // The help menu: where the tour is opened again, and the steps of connecting one's own repository.
 export function HelpMenu() {
-  const items = useHelpItems()
-  if (items.length === 0) return null
+  const known = useHelpItems()
+  const [items, held] = useAtOpening(known)
+  if (known.length === 0) return null
   return (
-    <DropdownMenu onOpenChange={(open) => open && items.some((i) => i.key === 'admin') && preloadAdmin()}>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        held(open)
+        if (open && known.some((i) => i.key === 'admin')) void preloadAdmin()
+      }}
+    >
       <DropdownMenuTrigger
         render={<Button variant="ghost" size="icon" aria-label={to.help.label} title={to.help.label} />}
       >

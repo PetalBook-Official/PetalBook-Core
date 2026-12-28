@@ -119,6 +119,8 @@ A change of theme or palette touches every element. A transition on each of them
 
 A choice of one in a menu (`DropdownMenuRadioItem`) closes the menu. The sidebar's list of spaces says `closeOnClick={false}` and stays.
 
+What a menu offers does not change while it is open: an entry that is learned of meanwhile waits for the next opening (`useAtOpening`, the account and help menus), so nothing moves under the pointer.
+
 A drawer or a panel at a side (the sidebar, the administration's and its records' drawers, the history's list, backlinks, a peek) goes its whole width on a window narrower than 768 px, in one piece and never see-through; only the ground fades. On a wider window it slides a little and fades. A peek closed beside its listing goes on as a copy; nothing waits for it.
 
 What dims the page is 10 % black everywhere, and comes and goes in the time and the curve of the surface it belongs to.
