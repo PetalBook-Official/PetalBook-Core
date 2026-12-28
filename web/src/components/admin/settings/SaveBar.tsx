@@ -24,6 +24,7 @@ export function SaveBar({
   const bar = useBarPresence(shown, count)
   if (!bar.render) return null
   return (
+    // (On the narrowest phones the buttons do without their icons, so that the bar fits.)
     // The count is said once, by the status (read out when it changes), not again as a name of the bar.
     <div data-slot="save-bar" data-state={bar.state} inert={!shown} className={floatingBarClass}>
       <span className="pr-1 text-sm font-medium" role="status">
@@ -37,11 +38,11 @@ export function SaveBar({
         onClick={onDiscard}
         data-slot="save-bar-discard"
       >
-        <RotateCcw aria-hidden="true" />
+        <RotateCcw aria-hidden="true" className="max-[23rem]:hidden" />
         {ts.discard}
       </Button>
       <Button type="button" size="sm" busy={saving && ts.saving} onClick={onSave} data-slot="save-bar-save">
-        <Save aria-hidden="true" />
+        <Save aria-hidden="true" className="max-[23rem]:hidden" />
         {ts.saveAll(bar.last)}
       </Button>
     </div>
