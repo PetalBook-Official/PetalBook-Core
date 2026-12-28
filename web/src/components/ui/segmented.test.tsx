@@ -117,36 +117,48 @@ describe('equal shares', () => {
   it('gives every choice one column of the same width, as wide as the longest words ask', () => {
     const { radios } = draw('b', [...options])
     const group = host!.querySelector('[data-slot="segmented"]')!
-    expect(group.className.split(' ')).toContain('grid')
-    expect((group as HTMLElement).style.gridTemplateColumns).toBe(`repeat(${radios.length}, minmax(0px, 1fr))`)
+    expect(group.className.split(' ')).toEqual(
+      expect.arrayContaining(['grid', 'grid-flow-col', 'auto-cols-[minmax(0,1fr)]']),
+    )
     expect(group.className.split(' ')).not.toContain('flex')
     for (const r of radios) expect(r.className.split(' ')).not.toContain('flex-1')
   })
 
-  it('stands in two columns, then in one, where a label would not fit on one line', () => {
-    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get')
-    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(80)
+  it('is the ordinary select where the words do not fit on one line, and the switch again with more room', () => {
+    let room = 400
+    const heard: (() => void)[] = []
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => room)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(80)
     vi.stubGlobal(
       'ResizeObserver',
       class {
+        constructor(f: () => void) {
+          heard.push(f)
+        }
         observe() {}
         disconnect() {}
       },
     )
-    const four = ['a', 'b', 'c', 'd'].map((value) => ({ value, label: value }))
-    const columns = (room: number) => {
-      width.mockReturnValue(room)
-      draw('d', four)
-      const group = host!.querySelector<HTMLElement>('[data-slot="segmented"]')!
-      return [group.style.gridTemplateColumns, group.querySelector<HTMLElement>('[data-index]')!.style.transform]
+    const at = (width: number) => {
+      room = width
+      act(() => heard.at(-1)!())
     }
     try {
-      expect(columns(400)[0]).toBe('repeat(4, minmax(0px, 1fr))')
-      const [two, place] = columns(250)
-      expect(two).toBe('repeat(2, minmax(0px, 1fr))')
-      // The last of the four: the second column of the second row.
-      expect(place).toBe('translateX(calc(100% + 0.125rem)) translateY(calc(100% + 0.125rem))')
-      expect(columns(120)[0]).toBe('repeat(1, minmax(0px, 1fr))')
+      const { onChange } = draw('b', options)
+      expect(host!.querySelector('select')).toBeNull()
+      at(250)
+      const select = host!.querySelector('select')!
+      expect(select.value).toBe('b')
+      expect(select.getAttribute('aria-label')).toBe('rule')
+      expect([...select.options].map((o) => o.disabled)).toEqual([true, false, true, false])
+      expect(host!.querySelector('[role="radiogroup"]')!.hasAttribute('inert')).toBe(true)
+      act(() => {
+        select.value = 'd'
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      expect(onChange).toHaveBeenCalledWith('d')
+      at(400)
+      expect(host!.querySelector('select')).toBeNull()
     } finally {
       vi.restoreAllMocks()
       vi.unstubAllGlobals()
