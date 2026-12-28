@@ -77,3 +77,17 @@ export function linkOpening(url: string): { download: '' } | { target: '_blank' 
   const saved = file && path.includes('/files/') && !SHOWN.test(path)
   return saved ? { download: '' } : { target: '_blank' }
 }
+
+/** The space and the path of a file at `url`, an address below `base`; null for any other address. */
+export function pathOfFile(url: string, base: string): { space: string; path: string } | null {
+  const [, api, space, path] = /^((?:\/device)?\/api)\/spaces\/([^/]+)\/files(\/[^?#]+)/.exec(url) ?? []
+  if (api !== base) return null
+  return { space: decodeSegment(space!), path: path!.split('/').map(decodeSegment).join('/') }
+}
+
+/** The name the server or the engine sends with a file (`filename*`), or the last part of its address. */
+export function nameOf(url: string, disposition: string): string {
+  return decodeSegment(
+    /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1] ?? url.split(/[?#]/, 1)[0]!.split('/').at(-1)!,
+  )
+}

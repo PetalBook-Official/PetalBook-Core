@@ -13,6 +13,8 @@
 //     connection nothing grows old. What was used last stays. Texts that were not sent are
 //     kept elsewhere (editor/draftStore) and have no part in this. A page that has one stays with it, whatever the limits:
 //     without the page such a text may not open where there is no connection.
+//   - The files that were opened are kept beside them (lib/openedFiles) under the same beginnings of a key, and go
+//     wherever these go: with the person, an organization, a space, a page.
 
 import { hashKey, type Query, type QueryCacheNotifyEvent, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { api, ApiError, adoptSession, signedInMark } from '@/api/client'
@@ -22,9 +24,10 @@ import type { ListParams, MySettings, Page, PageList, SessionInfo, SpaceInfo } f
 import { restoreStorage, whenRestored } from './lastingStorage'
 import { keepLate } from './lateTexts'
 import { openShelf, type Row, type Shelf } from './answerShelf'
+import { theFiles } from './fileShelf'
 import { afterChanges, itemsIn, knownFrom, type Known, type Said } from './answerChanges'
 import { nobodyIsIn } from './leftBehind'
-import { followAnswersKept, followPagesChanged, isKept } from './deviceSides'
+import { followAnswersKept, followPagesChanged, isHere, isKept } from './deviceSides'
 import { withWritten } from './ownTexts'
 import { allChanges, changesAfter, forgetChanges, inFolder, placeOf, type Since } from './sinceDevice'
 import { inShell } from './shell'
@@ -277,7 +280,15 @@ function drop(prefix: string) {
   for (const key of [...frames.keys()]) if (key.startsWith(prefix)) frames.delete(key)
   for (const key of [...waiting.keys()]) if (key.startsWith(prefix)) waiting.delete(key)
   quietly(theShelf()?.drop(prefix))
+  quietly(theFiles()?.drop(prefix))
 }
+
+// A page, with the files that were added to it.
+function dropPage(who: string, tenant: string, space: string, id: string) {
+  drop(keyOf(who, tenant, space, hashKey(['space', space, 'seen', id])))
+  quietly(theFiles()?.drop(ofSpace(who, tenant, space) + filesOfPage(id)))
+}
+const filesOfPage = (id: string) => `/assets/${id}/`
 
 function flush() {
   clearTimeout(timer)
@@ -352,6 +363,90 @@ export function tenantsOfSpaces(): Map<string, string> {
   return of
 }
 
+// --- the files that were opened (lib/openedFiles) ----------------------------------------------
+
+/**
+ * Where the files of a space are kept beside its pages: what their keys begin with, and whether that still holds. Null
+ * where none are: also of a space that is on the device, which has its files from the engine.
+ */
+export async function placeOfFiles(space: string): Promise<{ prefix: string; still: () => boolean } | null> {
+  const who = owner
+  if (!who || !keepsAnswers()) return null
+  for (const [tenant, by] of keepers) {
+    const still = () =>
+      owner === who &&
+      by.who === who &&
+      !isKept(space) &&
+      !isHere(space) &&
+      mayKeep(by.qc, { kind: 'page', space }) &&
+      allowsCopies(by.qc, who) !== false
+    if (!still()) continue
+    // (As for the pages, nothing is kept before the settings say that it may be.)
+    if (allowsCopies(by.qc, who) === undefined)
+      await by.qc.fetchQuery({ queryKey: featuresOf(who), queryFn: ({ signal }) => api.settings(undefined, signal) })
+    return still() ? { prefix: ofSpace(who, tenant, space), still } : null
+  }
+  return null
+}
+/** Whose files are here, where those of a space are, and whether one went with a page that was deleted here since. */
+export function filesOfPerson(): {
+  who: string
+  prefixes: (space: string) => string[]
+  isDeleted: (space: string, path: string, since: Since[]) => boolean
+} | null {
+  const who = owner
+  if (!who || !keepsAnswers()) return null
+  return {
+    who,
+    prefixes: (space) => [...keepers].filter(([, by]) => by.who === who).map(([tenant]) => ofSpace(who, tenant, space)),
+    isDeleted: (space, path, since) => {
+      const id = /^\/assets\/([^/]+)\//.exec(path)?.[1]
+      if (id === undefined || placeOf(since, id, '') !== null) return false
+      const isUnsent = unsentPages(who)
+      return !!isUnsent && !isUnsent(draftRef(who, space, id))
+    },
+  }
+}
+// What the person chose for the downloaded attachments and what the engine's take, as the engine said it last: the files
+// have what is left of the limit. It goes with the person, as the engine's does.
+const RULE_KEY = 'pb.opened.rule'
+const MOST_FILES = 200 * 1024 * 1024
+export interface FileRule {
+  // 0: none.
+  limit: number
+  keepDays: number
+  // What the engine's attachments take.
+  bytes: number
+}
+function readRule(): FileRule {
+  let said: Partial<Record<keyof FileRule, unknown>> = {}
+  try {
+    said = (JSON.parse(localStorage.getItem(RULE_KEY) ?? '{}') ?? {}) as typeof said
+  } catch {
+    // As if nothing was said.
+  }
+  const number = (v: unknown) => (typeof v === 'number' && v > 0 ? v : 0)
+  return { limit: number(said.limit), keepDays: number(said.keepDays), bytes: number(said.bytes) }
+}
+export function setFileRule(said: Partial<FileRule>): void {
+  try {
+    localStorage.setItem(RULE_KEY, JSON.stringify({ ...readRule(), ...said }))
+  } catch {
+    // It is said again.
+  }
+}
+/** How much the files may take together: with the engine's attachments no more than the limit, and never over 200 MB. */
+export function mostOfFiles(): number {
+  const { limit, bytes } = readRule()
+  return limit === 0 ? MOST_FILES : Math.min(MOST_FILES, Math.max(0, limit - bytes))
+}
+/** Lets go of the files there is no room for (`part` of what they may take), or that were of no use for long. */
+export async function roomForFiles(part = 1): Promise<void> {
+  const days = readRule().keepDays
+  const seen = (owner && frames.get(sessionKey(owner))?.used) || 0
+  await theFiles()?.trim(mostOfFiles() * part, days === 0 ? 0 : seen - days * DAY)
+}
+
 // --- whose it is -----------------------------------------------------------------------
 
 function forget() {
@@ -359,6 +454,7 @@ function forget() {
   frames.clear()
   waiting.clear()
   quietly(theShelf()?.clear())
+  quietly(theFiles()?.clear())
 }
 
 function sessionCame(s: SessionInfo, at: number) {
@@ -370,6 +466,7 @@ function sessionCame(s: SessionInfo, at: number) {
     owner = who
     // What a start did not read in time may still be another person's.
     quietly(theShelf()?.keepOnly(`${who}|`))
+    quietly(theFiles()?.keepOnly(`${who}|`))
   }
   const key = sessionKey(who)
   if (!isWhole(s)) return drop(key)
@@ -460,9 +557,7 @@ async function followChange(who: string, space: string, change: Since): Promise<
   for (const { qc, keys } of stopped) for (const queryKey of keys) void qc.invalidateQueries({ queryKey, exact: true })
   // The kept pages that were deleted by name go. (Any other that is gone is not shown, and goes when it is old.)
   if ('gone' in change && keepsAnswers())
-    for (const id of change.gone)
-      if (!staysFor(id))
-        for (const { tenant } of caches) drop(keyOf(who, tenant, space, hashKey(['space', space, 'seen', id])))
+    for (const id of change.gone) if (!staysFor(id)) for (const { tenant } of caches) dropPage(who, tenant, space, id)
 }
 followPagesChanged(followChange)
 
@@ -484,9 +579,8 @@ export function followAnswers(qc: QueryClient, who: string | null, tenant: strin
   const refused = (query: Query) => {
     const [what, space, part, id] = query.queryKey
     if (what === 'space' && part === 'page' && typeof space === 'string') {
-      const seen = ['space', space, 'seen', id]
-      qc.removeQueries({ queryKey: seen, exact: true })
-      return drop(keyOf(who, tenant, space, hashKey(seen)))
+      qc.removeQueries({ queryKey: ['space', space, 'seen', id], exact: true })
+      return dropPage(who, tenant, space, String(id))
     }
     const kept = partOf(query.queryKey)
     if (!kept) return
@@ -570,6 +664,7 @@ export async function startFromDevice(main: QueryClient): Promise<void> {
   // Signed out, or nothing is known: nothing is shown, and what a sign-out could not take away goes now.
   if (!who) {
     nobodyIsIn()
+    quietly(theFiles()?.clear())
     return quietly(table.clear())
   }
   let late: ReturnType<typeof setTimeout> | undefined
@@ -585,11 +680,13 @@ export async function startFromDevice(main: QueryClient): Promise<void> {
       .then(whenRestored)
       .then(() => roomForAnswers(table, who)),
   )
+  quietly(theFiles()?.keepOnly(`${who}|`))
   const kept = rows?.find((r) => r.key === sessionKey(who))
   const session = kept ? parsed<SessionInfo>(kept) : null
   if (!kept || !session || !isWhole(session) || session.user!.id !== who) return
   owner = who
   for (const row of rows!) frames.set(row.key, row)
+  quietly(roomForFiles())
   adoptSession(session)
   put(() => main.setQueryData(SESSION, session, { updatedAt: kept.at }))
   main.getQueryCache().find({ queryKey: SESSION, exact: true })?.invalidate()

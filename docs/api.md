@@ -15176,7 +15176,9 @@ With the setting off: `{"enabled": false}`. Else:
 How much of the device the app takes, how much of it the downloaded attachments may take,
 and the one removal that is a route of its own. The engine of an app answers these, never a server (`404 not_found`). Sizes are bytes on the
 disk, what is free again when it goes, and not the lengths of the files. The page is
-"Storage" in the settings of every app (`docs/design/apps.md` §9.5).
+"Storage" in the settings of every app (`docs/design/apps.md` §9.5). It adds to the downloaded
+attachments the files opened in spaces that are not kept, which the web app keeps itself: the
+engine does not know them, and no size here has them.
 
 | Place | Read the sizes | Remove the downloaded attachments (`DELETE`), or choose how many are kept (`PUT`) |
 |---|---|---|

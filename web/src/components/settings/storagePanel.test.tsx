@@ -293,6 +293,27 @@ describe('the account place', () => {
     expect(sets()).toEqual([])
   })
 
+  it('counts the files opened in other spaces as downloaded attachments, and clears them with these', async () => {
+    let files = 50 * 1024 * 1024
+    // (The app is loaded anew for each test.)
+    const opened = await import('@/lib/openedFiles')
+    vi.spyOn(opened, 'sizeOfFiles').mockImplementation(async () => files)
+    const cleared = vi.spyOn(opened, 'clearFiles').mockImplementation(async () => ((files = 0), 0))
+    const followed = vi.spyOn(opened, 'keepFilesBy').mockResolvedValue(0)
+    await start({ before: (e) => sized(e) })
+    expect(clear().textContent).toBe(`${tds.clearCache}150 MB`)
+    expect(piece('attachments')).toBe(150 * 1024 * 1024)
+    expect(followed).toHaveBeenCalledWith(expect.objectContaining({ limit: expect.any(Number), keepDays: 0 }))
+    await click(clear())
+    await settle(() => $('[role="alertdialog"]') !== null, 'the question')
+    expect($('[role="alertdialog"]')!.textContent).toContain('150 MB')
+    await click(button(tds.clearCache, $('[role="alertdialog"]')!)!)
+    await settle(() => asked('DELETE').length === 1, 'the removal')
+    expect(cleared).toHaveBeenCalledTimes(1)
+    await settle(() => $('[data-slot="cache"]') === null, 'nothing more to clear', 300)
+    vi.restoreAllMocks()
+  })
+
   it('keeps what only the unsent has: a space with something not sent is not dropped by clearing', async () => {
     await start({ before: (e) => sized(e, { attachments: { bytes: 200, removable: 0, limit: 0, keepDays: 0 } }) })
     expect(clear().disabled).toBe(true)
