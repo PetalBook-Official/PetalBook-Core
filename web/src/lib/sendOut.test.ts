@@ -1,0 +1,66 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
+import { canSendOut, pageAttachments, sendOut } from './sendOut'
+
+const at = { x: 0, y: 0, width: 1, height: 1 }
+let fake: FakeShell | null = null
+const browser = (share?: (data: ShareData) => Promise<void>) =>
+  Object.defineProperty(navigator, 'share', { configurable: true, value: share })
+afterEach(() => {
+  fake?.remove()
+  fake = null
+  browser(undefined)
+})
+
+describe('sending', () => {
+  it("goes through the browser's sheet where there is no shell, and a closed one says nothing", async () => {
+    expect(canSendOut()).toBe(false)
+    await expect(sendOut({ text: 'a', at })).resolves.toBe('failed')
+    const share = vi.fn(async () => {})
+    browser(share)
+    expect(canSendOut()).toBe(true)
+    await expect(sendOut({ title: '', url: 'https://x.example', at })).resolves.toBeNull()
+    expect(share).toHaveBeenCalledWith({ title: undefined, url: 'https://x.example', text: undefined })
+    browser(async () => {
+      throw new DOMException('closed', 'AbortError')
+    })
+    await expect(sendOut({ text: 'a', at })).resolves.toBeNull()
+    browser(async () => {
+      throw new DOMException('no', 'NotAllowedError')
+    })
+    await expect(sendOut({ text: 'a', at })).resolves.toBe('failed')
+  })
+
+  it("never uses the web view's own in a shell", async () => {
+    const share = vi.fn(async () => {})
+    browser(share)
+    fake = installFakeShell({ calls: [] })
+    expect(canSendOut()).toBe(false)
+    await expect(sendOut({ text: 'a', at })).resolves.toBe('failed')
+    fake.remove()
+    fake = installFakeShell({ calls: ['share.open'] })
+    await expect(sendOut({ title: '长'.repeat(400), text: 'a', at })).resolves.toBeNull()
+    expect((fake.calls[0]!.payload as { title: string }).title).toHaveLength(300)
+    expect(share).not.toHaveBeenCalled()
+  })
+})
+
+describe('the attachments of a page', () => {
+  it('are the files its text shows or links to, once each, under the words of the page', () => {
+    const markdown = [
+      '[报告](/assets/01A/9f.pdf) ![](pictures/a.png) [again](/assets/01A/9f.pdf)',
+      '[page](Other.md) [web](https://x.example/a.pdf) [anchor](#a) ![照片](../p.jpg)',
+      '[上级](..%2F..%2F..%2Fsecret.txt) [ref][r]\n\n[r]: /assets/01A/b.zip',
+    ].join('\n\n')
+    const files = pageAttachments(markdown, 's1', 'Notes')
+    expect(files).toEqual([
+      { path: '/api/spaces/s1/files/assets/01A/9f.pdf', name: '报告.pdf' },
+      { path: '/api/spaces/s1/files/Notes/pictures/a.png', name: 'a.png' },
+      { path: '/api/spaces/s1/files/p.jpg', name: '照片.jpg' },
+      { path: '/api/spaces/s1/files/secret.txt', name: '上级.txt' },
+      { path: '/api/spaces/s1/files/assets/01A/b.zip', name: 'ref.zip' },
+    ])
+    expect(files.some((f) => f.path.includes('..'))).toBe(false)
+  })
+})

@@ -41,6 +41,7 @@ import { Reveal, Rows, Steps, Swap } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { failureText } from '@/lib/failure'
+import { isLinkStep, linkToCopy } from '@/lib/pageAddress'
 import { can } from '@/lib/permissions'
 import { settingsPreload } from '@/lib/preload'
 import { usePublicOrigin } from '@/lib/publicAddress'
@@ -60,7 +61,6 @@ import { Ask, Footer } from './ShareDialog'
 const STEPS: readonly GeneralWho[] = ['members', 'organization', 'signedIn', 'anyone']
 const LEVEL: readonly PageLevel[] = ['read', 'edit']
 const rank = (w: GeneralWho) => STEPS.indexOf(w)
-export const isLinkStep = (w: GeneralWho) => w === 'signedIn' || w === 'anyone'
 const ICONS = { members: Lock, organization: Building2, signedIn: Link2, anyone: Globe } as const
 
 export function PageShareDialog({
@@ -446,17 +446,8 @@ function Main({
     ;(from ?? copy.current)?.focus()
   }, [back, copy])
   const origin = usePublicOrigin()
-  // The address to copy: the public one while the page is on the site, the link at a link step (none for who may not
-  // change it), else the page's own.
-  const url = !v
-    ? null
-    : v.site.on && v.site.withheld.length === 0
-      ? v.site.url
-      : isLinkStep(v.general.who)
-        ? v.link?.url || null
-        : origin === null
-          ? null
-          : origin + spaceUrls(space.id).page(page)
+  const own = origin === null ? null : origin + spaceUrls(space.id).page(page)
+  const url = v ? linkToCopy(v, own) : null
   const manage = can(space, 'members') && !space.personal
   return (
     <div ref={root} className="flex min-w-0 flex-col gap-4">
