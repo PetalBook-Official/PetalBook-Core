@@ -176,7 +176,7 @@ function Editor({
               aria-selected={tab === code}
               data-lang={code}
               onClick={() => setTab(code)}
-              className={`touch-hit-y inline-flex h-8 items-center rounded-lg px-3 text-sm pointer-coarse:h-9 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${tab === code ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'}`}
+              className={`touch-hit-y inline-flex h-8 items-center rounded-full px-3 text-sm pointer-coarse:h-9 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${tab === code ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'}`}
             >
               {tabName(code)}
               {(drafts[code]?.mode ?? 'default') !== 'default' && (

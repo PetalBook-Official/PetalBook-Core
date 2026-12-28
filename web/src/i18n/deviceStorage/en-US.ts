@@ -1,4 +1,4 @@
-// The words of Settings, Storage: what the app takes on this device.
+// The words of Settings, Storage: what the app takes on this device, and what the person's spaces take on the server.
 
 export const deviceStorageEn = {
   used: 'Used by PetalBook on this device',
@@ -6,6 +6,7 @@ export const deviceStorageEn = {
   measuring: 'Calculating…',
   spaces: 'Kept spaces',
   attachments: 'Downloaded attachments',
+  attachmentsNote: 'Includes images and other files of opened pages',
   opened: 'Recently opened pages',
   onlyHere: 'Changes only on this device',
   local: 'Pages without an account',
@@ -16,6 +17,7 @@ export const deviceStorageEn = {
   versions: 'Older versions and removed files',
   remove: 'Remove',
   usesShare: (share: string) => `PetalBook uses ${share} of this device's storage.`,
+  deviceFree: (free: string, all: string) => `${free} of ${all} available on this device`,
   lessThan: (share: string) => `less than ${share}`,
   cache: 'Cache',
   clearCache: 'Clear cache',
@@ -62,4 +64,40 @@ export const deviceStorageEn = {
   otherPlace: 'Spaces kept for your account are not counted here.',
   removedNotCounted: 'Removed spaces whose files remain on this computer are not counted here.',
   localNotCounted: 'Pages without an account are not counted here.',
+  parts: 'Where the storage is',
+  thisDevice: 'This device',
+  cloudPart: 'Cloud',
+  cloud: {
+    loadFailed: 'Cloud storage could not be loaded',
+    loading: 'Loading…',
+    content: 'Pages and their history',
+    free: 'Available',
+    unlimited: 'Used, without a limit',
+    left: (free: string, limit: string) => `${free} of ${limit} available`,
+    near: (free: string, limit: string) => `Almost full: ${free} of ${limit} available`,
+    over: (over: string, limit: string) => `${over} over the limit of ${limit}`,
+    counts: { spaces: 'Spaces', pages: 'Pages' },
+    count: (used: string, limit: string) => `${used} of ${limit}`,
+    spacesFull: 'The limit has been reached. No new space can be created.',
+    spaces: 'Your spaces',
+    spacesHelp: 'Largest first. Spaces shared with you are not included.',
+    spacesMost: (n: string) => `The ${n} largest, largest first. Spaces shared with you are not included.`,
+    inOrg: (org: string) => `Only your spaces in ${org} are counted.`,
+    inHome: 'Only spaces that belong to no organization are counted.',
+    ownRepository: 'Stored in your own repository, takes no cloud storage',
+    ownStorage: "Stored in the organization's own storage, takes no cloud storage",
+    notMeasured: 'Not measured yet',
+    measuredAt: (when: string) => `The server measures sizes and pages at intervals. Last updated: ${when}`,
+    measuredNever: 'The server measures sizes and pages at intervals. There are no figures yet.',
+    open: 'Open space',
+    settings: 'Space settings',
+    quota: { bytes: 'storage', pages: 'number of pages', spaces: 'number of spaces', people: 'number of people' },
+    overPerson: (what: string, used: string, limit: string) => `Your ${what} is over the limit: ${used} of ${limit}`,
+    overOrg: (what: string, used: string, limit: string) =>
+      `The organization's ${what} is over the limit: ${used} of ${limit}`,
+    readOnlyPerson:
+      'Your spaces are read-only: they can be read and deleted, and nothing can be saved or added. Delete spaces you do not need, or contact an administrator.',
+    readOnlyOrg:
+      "The organization's spaces are read-only: they can be read and deleted, and nothing can be saved or added. Contact an organization administrator.",
+  },
 }

@@ -162,6 +162,8 @@ describe("the console in a tenant's scope", () => {
         () => document.querySelector(`button[aria-label="${tsec.audit.moreActions}"]`) !== null,
         'the audit menu',
       )
+      // An open menu takes in nothing new: what is on offer has to be known before.
+      await settle(() => m!.qc.isFetching() === 0, 'everything read')
       await click(document.querySelector(`button[aria-label="${tsec.audit.moreActions}"]`))
       await settle(() => document.querySelector('[data-slot="audit-download"]') !== null, 'the download')
       return document.querySelector<HTMLAnchorElement>('[data-slot="audit-download"]')!.getAttribute('href')!

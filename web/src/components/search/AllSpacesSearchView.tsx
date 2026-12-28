@@ -32,7 +32,7 @@ export function AllSpacesSearchView({ q, switcher }: { q: string; switcher: Reac
           <PageHeading ref={heading} className="px-2">
             {t.search.title}
           </PageHeading>
-          <div className="mb-2">{switcher}</div>
+          <div className="mb-2 px-2">{switcher}</div>
           {failed ? (
             <p className="px-2 py-10 text-center text-sm text-muted-foreground">
               {t.fmt.labeled(t.search.failed, all.query.error.message)}

@@ -68,6 +68,7 @@ import { RowCheck } from './BulkSelection'
 import { entryClick, folderItem, pageItem, useDragSourceAs, type EntryState } from './Entries'
 import { ENTRY_ATTR, MoreButton } from './FileContextMenu'
 import { useFileOps, type FileOps } from './FileOps'
+import { DraftMark } from './DraftMark'
 import { PinMark } from './PinMark'
 import { PublicMark } from './PublicMark'
 import { UnsentMark } from './UnsentMark'
@@ -154,6 +155,7 @@ export function FoundText({ page, query, marks }: { page: PageSummary; query: st
           <span className={!page.untitled ? ROW_TITLE : text ? ROW_UNTITLED : ROW_UNTITLED_TWO}>
             <Highlighted text={page.label || t.list.blankPage} query={query} />
           </span>
+          <DraftMark page={page} />
           {marks}
         </span>
         {(text || page.folder) && (

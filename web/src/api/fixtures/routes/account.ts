@@ -7,6 +7,7 @@ import type {
   AccountInfo,
   AccountMethod,
   AccountUsage,
+  UsageSpaces,
   ApiToken,
   CreatedToken,
   Grant,
@@ -440,6 +441,21 @@ export const accountRoutes: Route[] = [
       pages: { used: c.data.spaces.reduce((n, s) => n + s.pages.length, 0), limit: null },
       measuredAt: null,
       notices: [],
+    }),
+  ],
+  [
+    'GET',
+    '/api/account/usage/spaces',
+    (c): UsageSpaces => ({
+      items: c.data.spaces.map((s) => ({
+        space: s.info.id,
+        name: s.info.name,
+        bytes: null,
+        assets: 0,
+        pages: s.pages.length,
+        location: 'server',
+      })),
+      more: false,
     }),
   ],
 

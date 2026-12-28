@@ -482,10 +482,10 @@ describe('the scope switch: in this space, in all spaces', () => {
 
   it('starts in this space, asks nothing of the other spaces, and switches to all of them', async () => {
     await openMany()
-    expect(switchButton(t.search.scope.here).getAttribute('aria-pressed')).toBe('true')
+    expect(switchButton(t.search.scope.here).getAttribute('aria-checked')).toBe('true')
     expect(allRequests()).toHaveLength(0)
     await click(switchButton(t.search.scope.all))
-    expect(switchButton(t.search.scope.all).getAttribute('aria-pressed')).toBe('true')
+    expect(switchButton(t.search.scope.all).getAttribute('aria-checked')).toBe('true')
     // The filters are of one space: they are not there.
     expect(dialog()!.querySelector('[aria-label="' + t.search.filters + '"]')).toBeNull()
     // Nothing to ask for yet: no text.
@@ -628,7 +628,7 @@ describe('the results page', () => {
   it('with scope=all lists the groups, each result a link to its page, and searches on', async () => {
     m = await mount(page, { entries: ['/s/default/search?q=notes&scope=all'], fixtures })
     await settle(() => groups().length > 0, 'groups')
-    expect(scopeButton(t.search.scope.all).getAttribute('aria-pressed')).toBe('true')
+    expect(scopeButton(t.search.scope.all).getAttribute('aria-checked')).toBe('true')
     const link = groups()[0].querySelector<HTMLAnchorElement>('ul a')!
     expect(link.getAttribute('href')).toMatch(/^\/s\/[^/]+\/p\//)
     const more = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="search-all-footer"] button')].find(
@@ -642,12 +642,168 @@ describe('the results page', () => {
   it('switches between this space and all spaces, in the address', async () => {
     m = await mount(page, { entries: ['/s/default/search?q=notes'], fixtures })
     await settle(() => scopeButton(t.search.scope.all) !== undefined, 'switch')
-    expect(scopeButton(t.search.scope.here).getAttribute('aria-pressed')).toBe('true')
+    expect(scopeButton(t.search.scope.here).getAttribute('aria-checked')).toBe('true')
     await click(scopeButton(t.search.scope.all))
     await settle(() => groups().length > 0, 'groups')
     expect(locationText()).toContain('scope=all')
     await click(scopeButton(t.search.scope.here))
     await settle(() => groups().length === 0 && !locationText().includes('scope=all'), 'back')
+  })
+})
+
+describe('the own drafts that alone match', () => {
+  type Data = Parameters<typeof addSpaces>[0]
+  // A word that no page of the fixtures has.
+  const WORD = 'quetzal'
+  const addPage = (d: Data, space: string, id: string, title: string, body: string, drafted?: string) => {
+    const s = d.spaces.find((x) => x.info.id === space)!
+    const meta = { id, title, created: '2026-11-20' }
+    s.pages.push({ id, folder: '', file: `${title}.md`, meta, body: `${body}\n`, updated: Date.now() })
+    if (drafted !== undefined)
+      s.drafts[id] = {
+        version: 'v1',
+        baseRev: 'r1',
+        meta,
+        body: `${drafted}\n`,
+        updated: Date.now(),
+        first: Date.now(),
+      }
+  }
+  const marks = () => options().map((o) => o.querySelector('[data-slot="draft-mark"]')?.textContent ?? '')
+
+  async function open(data: (d: Data) => void, mode: 'single' | 'accounts' = 'single') {
+    m = await mount(app, {
+      entries: ['/s/default/recent'],
+      fixtures: mode === 'single' ? { mode, data } : { mode, signedIn: true, data },
+    })
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true }))
+    })
+    await settle(() => dialog() !== null && options().length > 0, 'dialog with results')
+  }
+
+  it('lists a page whose text is only in the draft, marked, with the draft’s text, and opens it', async () => {
+    await open((d) => addPage(d, 'default', '01FDRAFTONE', 'Trip', 'Nothing yet.', `A ${WORD} in the garden.`))
+    await search(WORD)
+    await settle(() => options().length === 1, 'the draft')
+    expect(dialog()!.textContent).not.toContain(t.search.empty)
+    expect(marks()).toEqual([t.search.draft])
+    expect(options()[0].querySelector('mark')?.textContent).toBe(WORD)
+    expect(dialog()!.querySelector(`aside[aria-label="${t.search.preview}"]`)!.textContent).toContain(
+      `A ${WORD} in the garden.`,
+    )
+    expect(options()[0].getAttribute('aria-selected')).toBe('true')
+    await press(input(), 'Enter')
+    await settle(() => dialog() === null, 'closed')
+    expect(locationText()).toBe('/s/default/p/01FDRAFTONE')
+  })
+
+  it('stands after the pages that match, a page in both once, and the arrows go through both', async () => {
+    await open((d) => {
+      addPage(d, 'default', '01FDRAFTBOTH', 'Both', `The ${WORD}.`, `The ${WORD}, again.`)
+      addPage(d, 'default', '01FDRAFTONLY', 'Only', 'Nothing yet.', `The ${WORD}.`)
+    })
+    await search(WORD)
+    await settle(() => options().length === 2, 'both')
+    expect(options().map((o) => o.id)).toEqual(['search-option-01FDRAFTBOTH', 'search-option-01FDRAFTONLY'])
+    expect(marks()).toEqual(['', t.search.draft])
+    await press(input(), 'ArrowUp')
+    expect(options()[1].getAttribute('aria-selected')).toBe('true')
+    await press(input(), 'ArrowDown')
+    expect(options()[0].getAttribute('aria-selected')).toBe('true')
+    await press(input(), 'ArrowDown')
+    await press(input(), 'Enter')
+    await settle(() => dialog() === null, 'closed')
+    expect(locationText()).toBe('/s/default/p/01FDRAFTONLY')
+  })
+
+  it('has a heading of its own where the pages are grouped by time', async () => {
+    await open((d) => {
+      addPage(d, 'default', '01FDRAFTBOTH', 'Both', `The ${WORD}.`)
+      addPage(d, 'default', '01FDRAFTONLY', 'Only', 'Nothing yet.', `The ${WORD}.`)
+    })
+    await search(WORD)
+    await type(dialog()!.querySelector<HTMLSelectElement>(`select[aria-label="${t.search.sortLabel}"]`)!, 'updated')
+    await settle(() => lastList().get('sort') === '-updated' && options().length === 2, 'by time')
+    const headings = [...dialog()!.querySelectorAll('[role="listbox"] > li > div[role="presentation"]')]
+    expect(headings.map((h) => h.textContent)).toEqual([t.search.groups.today, t.search.groups.drafts])
+  })
+
+  it('over every space: a space where only a draft matches lists it, and it opens there', async () => {
+    let other = ''
+    await open((d) => {
+      addSpaces(d, 2, { pages: true })
+      other = d.spaces.at(-1)!.info.id
+      addPage(d, other, '01FDRAFTFAR', 'Far', 'Nothing yet.', `The ${WORD}.`)
+    }, 'accounts')
+    await click(
+      [...dialog()!.querySelectorAll<HTMLButtonElement>('[data-slot="search-scope"] button')].find(
+        (b) => b.textContent === t.search.scope.all,
+      )!,
+    )
+    await type(input(), WORD)
+    await settle(() => options().length === 1, 'the draft')
+    expect(dialog()!.textContent).not.toContain(t.search.all.none)
+    expect(marks()).toEqual([t.search.draft])
+    await press(input(), 'Enter')
+    await settle(() => dialog() === null, 'closed')
+    expect(locationText()).toBe(`/s/${other}/p/01FDRAFTFAR`)
+  })
+
+  const resultsPage = (
+    <SidebarProvider>
+      <QuickCaptureProvider>
+        <FileOpsProvider>
+          <Routes>
+            <Route path="/s/:space/search" element={<SearchList />} />
+          </Routes>
+        </FileOpsProvider>
+      </QuickCaptureProvider>
+    </SidebarProvider>
+  )
+  const main = () => document.body
+  const links = () =>
+    [...main().querySelectorAll<HTMLAnchorElement>('a[href*="/p/01F"]')].map((a) => a.getAttribute('href')!)
+
+  async function results(data: (d: Data) => void, query: string) {
+    m = await mount(resultsPage, {
+      entries: [`/s/default/search?${query}`],
+      fixtures: { mode: 'accounts', signedIn: true, data },
+    })
+  }
+
+  it('the results page lists it, and does not say that nothing matches', async () => {
+    await results((d) => addPage(d, 'default', '01FDRAFTONE', 'Trip', 'Nothing yet.', `A ${WORD}.`), `q=${WORD}`)
+    await settle(() => links().length === 1, 'the draft')
+    expect(links()).toEqual(['/s/default/p/01FDRAFTONE'])
+    expect(main().querySelector('[data-slot="draft-mark"]')?.textContent).toBe(t.search.draft)
+    expect(main().textContent).not.toContain(t.list.emptySearch(WORD))
+    expect(main().textContent).toContain(t.list.allLoaded(1))
+  })
+
+  it('the results page keeps it last while more pages are loaded, and counts it', async () => {
+    await results((d) => {
+      for (let i = 0; i < 60; i++) addPage(d, 'default', `01FMANYQ${100 + i}`, `Note ${i}`, `The ${WORD}.`)
+      addPage(d, 'default', '01FDRAFTONLY', 'Only', 'Nothing yet.', `The ${WORD}.`)
+    }, `q=${WORD}`)
+    await settle(() => links().length === 51, 'the first page')
+    expect(links().at(-1)).toBe('/s/default/p/01FDRAFTONLY')
+    expect(main().textContent).toContain(t.list.loaded(51))
+    await click([...main().querySelectorAll('button')].find((b) => b.textContent === t.list.loadMore)!)
+    await settle(() => links().length === 61, 'the rest')
+    expect(links().at(-1)).toBe('/s/default/p/01FDRAFTONLY')
+    expect(new Set(links()).size).toBe(61)
+    expect(main().textContent).toContain(t.list.allLoaded(61))
+  })
+
+  it('the results page over every space lists it under its space', async () => {
+    await results((d) => {
+      addSpaces(d, 2, { pages: true })
+      addPage(d, 'default', '01FDRAFTONE', 'Trip', 'Nothing yet.', `A ${WORD}.`)
+    }, `q=${WORD}&scope=all`)
+    await settle(() => links().length === 1, 'the draft')
+    expect(main().querySelector('[data-slot="search-group"] [data-slot="draft-mark"]')).not.toBeNull()
+    expect(main().textContent).not.toContain(t.search.all.none)
   })
 })
 

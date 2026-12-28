@@ -48,7 +48,12 @@ const NAMES = [
 export function mockDeviceEngine(n = 6) {
   const ids = Array.from({ length: n }, (_, i) => `01MOCKKEPT${String(i).padStart(4, '0')}`)
   const name = (i: number) => NAMES[i] ?? `Archive ${i + 1} — quarterly reports and supplier correspondence`
-  let storage = deviceStorage(ids.map((id, i) => measuredSpace(id, i, i === 1 ? 12 * MB : 0)))
+  // One small space and nothing else, on a computer.
+  const one: DeviceStorage = {
+    ...deviceStorage([{ space: ids[0], bytes: 300 * 1024, attachments: 0, onlyHere: 0 }], { base: 48 * 1024 }),
+    device: { total: 1920 * 1024 * MB, free: 800 * 1024 * MB },
+  }
+  let storage = n === 1 ? one : deviceStorage(ids.map((id, i) => measuredSpace(id, i, i === 1 ? 12 * MB : 0)))
   const items = ['周报', 'Ideas for the offsite', 'Budget'].map((title, i) => ({
     page: `01MOCKPAGE000${i}`,
     path: `${title}.md`,

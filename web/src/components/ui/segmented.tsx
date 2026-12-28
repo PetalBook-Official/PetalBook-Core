@@ -11,6 +11,7 @@ export interface SegmentedOption {
   disabled?: boolean
 }
 
+// The group and the highlight are capsules, and on a phone the group takes the whole width, wherever it stands.
 // One highlight under the chosen of `count` choices, moved by transform from choice to choice: they are equal in width
 // (one fraction each, gap-0.5 in a p-0.5 track), so its place is the index. Nothing but the transform moves; it stays still for
 // reduced motion. The choices are `relative`, to lie over it.
@@ -24,7 +25,7 @@ export function SegmentedIndicator({ at, count }: { at: number; count: number })
         width: `calc((100% - 0.25rem - ${(count - 1) * 0.125}rem) / ${count})`,
         transform: `translateX(calc(${Math.max(at, 0)} * (100% + 0.125rem)))`,
       }}
-      className={`pointer-events-none absolute inset-y-0.5 left-0.5 rounded-md bg-background shadow-sm transition-[transform,opacity] duration-base ease-move motion-reduce:transition-none ${at >= 0 ? '' : 'opacity-0'}`}
+      className={`pointer-events-none absolute inset-y-0.5 left-0.5 rounded-full bg-background shadow-sm transition-[transform,opacity] duration-base ease-move motion-reduce:transition-none ${at >= 0 ? '' : 'opacity-0'}`}
     />
   )
 }
@@ -93,7 +94,7 @@ export function Segmented({
       aria-disabled={disabled || undefined}
       data-slot="segmented"
       onKeyDown={onKey}
-      className={`relative grid min-w-0 auto-cols-[minmax(0,1fr)] grid-flow-col gap-0.5 rounded-lg bg-muted p-0.5 ${className}`}
+      className={`relative grid min-w-0 max-sm:w-full auto-cols-[minmax(0,1fr)] grid-flow-col gap-0.5 rounded-full bg-muted p-0.5 ${className}`}
     >
       <SegmentedIndicator at={chosen} count={n} />
       {options.map((o, i) => {
@@ -113,7 +114,7 @@ export function Segmented({
               aria-describedby={o.description ? `${id}-${o.value}` : undefined}
               data-value={o.value}
               onClick={() => onChange(o.value)}
-              className={`relative min-h-8 min-w-0 rounded-md px-2 py-1 text-center text-xs leading-tight ${o.icon ? 'flex items-center justify-center gap-1.5' : ''} font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 touch-hit-y ${on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+              className={`relative min-h-8 min-w-0 rounded-full px-2.5 py-1 text-center text-xs leading-tight ${o.icon ? 'flex items-center justify-center gap-1.5' : ''} font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 touch-hit-y ${on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             >
               {o.icon}
               {o.label}

@@ -55,6 +55,7 @@ import {
   filtersToQuery,
   groupByTime,
   hasFilters,
+  withDrafts,
   type SearchFilters,
   type SearchSort,
 } from './searchModel'
@@ -170,13 +171,15 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
     staleTime: 5_000,
   })
   const all = useAllSpacesSearch(debounced, scope === 'all')
+  // This space's answer: the pages, then those only the person's own draft matches.
+  const here = useMemo(() => withDrafts(query.data?.items ?? [], query.data?.drafts), [query.data])
   // What can be chosen and opened, in the order shown: a page of this space, or of any group.
   const rows = useMemo(
     () =>
       scope === 'all'
         ? all.groups.flatMap((g) => g.items.map((p) => ({ key: `${g.space.id}/${p.id}`, space: g.space.id, page: p })))
-        : (query.data?.items ?? []).map((p) => ({ key: p.id, space, page: p })),
-    [scope, all.groups, query.data, space],
+        : here.map((p) => ({ key: p.id, space, page: p })),
+    [scope, all.groups, here, space],
   )
   const items = useMemo(() => rows.map((r) => r.page), [rows])
   const typing = debounced !== text
@@ -184,10 +187,14 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   const pending = scope === 'all' ? all.on && all.query.isPending : query.isPending
   const refreshing = (scope === 'all' ? all.query.isFetching : query.isFetching) || typing
   const byTime = effectiveSort(debounced, sort) === 'updated'
-  const groups = useMemo(
-    () => (byTime && scope === 'here' ? groupByTime(items, now) : [{ group: null, items }]),
-    [byTime, scope, items, now],
-  )
+  // By time, the drafts keep their place after the pages, under a heading of their own.
+  const groups = useMemo(() => {
+    if (!byTime || scope !== 'here') return [{ group: null, items }]
+    const files = query.data?.items ?? []
+    const timed = groupByTime(files, now)
+    const drafts = items.slice(files.length)
+    return drafts.length ? [...timed, { group: 'drafts' as const, items: drafts }] : timed
+  }, [byTime, scope, items, query.data, now])
 
   const activeIndex = Math.max(
     0,

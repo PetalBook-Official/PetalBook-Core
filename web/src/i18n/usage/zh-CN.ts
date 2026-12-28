@@ -7,25 +7,8 @@ export const usageZhCN = {
   measuredAt: (when: string) => `最近一次测量：${when}`,
   measuredHelp: '磁盘和页数由服务器在后台逐个空间测量，因此会略滞后于实际情况；空间数是实时的。',
   account: {
-    title: '用量',
-    help: '你拥有的空间数、占用的磁盘和页面数，以及对应的上限。空间计入其第一位所有者，成员、编辑者和只读用户不计入。',
-    loadFailed: '无法读取你的用量',
-    used: (used: string, limit: string) => `${used} / ${limit}`,
-    of: (used: string) => `已用 ${used}`,
-    barLabel: (what: string, used: string, limit: string) => `${what}：${used}，上限 ${limit}`,
     createRefused: (limit: number) =>
       `空间数已达上限（${limit} 个），不能再创建新的空间。可以删除不用的空间，或请管理员调高上限。`,
-    overHelp:
-      '超出磁盘或页数上限后，计入该上限的空间将变为只读：可以阅读和删除，但不能保存或添加；你和管理员都会收到提醒。',
-    assets: (n: string) => `其中附件 ${n}`,
-    spacesHelp: '达到上限后不能再创建新空间。',
-    notices: {
-      title: '提醒',
-      person: (what: string, used: string, limit: string) =>
-        `你的${what}已用 ${used}，超过上限 ${limit}。计入该上限的空间当前为只读：请删除不需要的空间，或联系管理员。`,
-      tenant: (what: string, used: string, limit: string) =>
-        `你所在组织的${what}已用 ${used}，超过组织的总额 ${limit}。该组织的空间当前为只读，管理员可看到此情况。`,
-    },
   },
   readOnly: {
     // The bar at the top of a space that is read only over a quota.

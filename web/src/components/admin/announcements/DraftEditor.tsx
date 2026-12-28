@@ -457,7 +457,7 @@ function BarSettings({ keep, form, edit, headless }: { keep: string; form: Form;
         </div>
       </Reveal>
       <Reveal open={form.kind === 'general' && form.bar}>
-        <div className="flex min-h-9 items-center justify-between gap-3 text-sm">
+        <div className="flex min-h-9 items-center justify-between gap-x-3 gap-y-1.5 text-sm max-sm:flex-wrap">
           <span className="text-muted-foreground">{te.color}</span>
           <Segmented
             label={te.color}
