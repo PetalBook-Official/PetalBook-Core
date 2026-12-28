@@ -21,7 +21,7 @@ import { backFromRoots, onItsWay, placeOf } from './layers'
 import { backArrived, backAwaited, onBackLost, underPicture } from './pageBack'
 import { goLevel } from './pageMotion'
 import { isPrivate, onPrivate } from './privateEntry'
-import { setNavPage, shellIdentity, type NavPage } from './shell'
+import { setNavPage, shellGoesBackPages, shellIdentity, type NavPage } from './shell'
 import { activeEntry, isDocumentPath, isFirstPath, isHomePath, isRootPath, ME_PATH, type NavPlace } from './navEntries'
 import { isAdminPath } from './realm'
 
@@ -391,7 +391,9 @@ export function useNavPlaces({
     const other = shown.current.key !== key
     // (By its key: the browser may have gone on already.)
     const { visit } = shown.current
-    const first = places && isFirstPath(pathname)
+    // A window with the sidebar is used as on a computer: there the gesture leads nowhere, only what is pressed does. (A
+    // system whose own back goes to the page, Android's, keeps it.)
+    const first = places ? isFirstPath(pathname) : !shellGoesBackPages()
     shown.current = { key, whose, first, index: placeOf(key) ?? indexNow(), visit: other ? visit + 1 : visit }
     // Another entry: how its page comes. A slide has started by now (the pages' effects run before this one), so the
     // shell hears of it as the motion begins.

@@ -25,6 +25,8 @@ const LOOK = {
   ...ON_PALE,
   bar: `bg-[#e4e5e7] text-[#33363b] dark:bg-[#34363a] dark:text-[#d9dbdf] ${HAIR_LINE}`,
 }
+// Connected again: green, until it goes. (The row's own colors change in a moment, layout/TopRow.)
+const BACK = { ...LOOK, bar: `bg-[#d8f0de] text-[#1b5130] dark:bg-[#17392a] dark:text-[#a3dfb9] ${HAIR_LINE}` }
 
 // In a lower row (under another one, and on a phone on its side) the button is lower too: 8 px above and below it, or 6.
 const LOW = 'min-h-7! px-3'
@@ -115,7 +117,7 @@ export function OfflineBar() {
   return (
     <TopRow
       elRef={el}
-      look={LOOK}
+      look={next.back ? BACK : LOOK}
       height="--offline-text"
       on={`${next.engine ? 'engine ' : ''}${next.back ? 'back' : (trying ?? 'away')}`}
       leaving={!want}

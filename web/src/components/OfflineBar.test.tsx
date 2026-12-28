@@ -81,6 +81,7 @@ describe('the bar that says that there is no connection', () => {
     await act(async () => connection.heard('one', 10))
     await pass(3_100)
     expect(words()).toBe(tcn.bar.back)
+    expect(bar()!.className).toContain('bg-[#d8f0de]')
     expect(region().textContent).toBe(tcn.bar.back)
     expect(bar()!.querySelector('button')).toBeNull()
     await pass(2_100)

@@ -311,9 +311,19 @@ html[data-palette="gruvbox"].dark {
     }
     .bar-capsule button {
         min-width: var(--bar-tool);
+        /* As high as the bar, whose height the drawn part does not follow. */
+        height: var(--editor-bar-h);
         border: var(--bar-inset) solid transparent;
+        border-block-width: calc((var(--editor-bar-h) - 2.25rem) / 2 + var(--bar-inset));
         border-radius: 9999px;
         background-clip: padding-box;
+    }
+    .bar-capsule button > svg:not([class*="size-"]) {
+        width: 1.25rem;
+        height: 1.25rem;
+    }
+    .bar-capsule [data-tool="style"] {
+        font-size: 0.9375rem;
     }
 
     /* ---- what is selected ----
