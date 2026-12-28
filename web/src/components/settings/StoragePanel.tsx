@@ -26,6 +26,7 @@ import {
   type Kind,
 } from '@/lib/deviceStorage'
 import { sizeOfPages } from '@/lib/lastAnswers'
+import { keepFilesBy, sizeOfFiles } from '@/lib/openedFiles'
 import { inLocalPlace, shellIdentity } from '@/lib/shell'
 import { SettingsSection } from './SettingsParts'
 import { AutoSections } from './storage/AutoSections'
@@ -66,6 +67,18 @@ export default function StoragePanel({ waiting }: { waiting: ReactNode }) {
   const here = useSizes('here', storageHere, asksHere())
   const beside = useSizes('local', storageLocal, asksLocal())
   const opened = useQuery({ queryKey: ['deviceStorage', 'pages'], queryFn: sizeOfPages, gcTime: 0 })
+  // The files the web keeps follow what the engine says was chosen, which is there first.
+  const rule = here.data?.attachments
+  const files = useQuery({
+    queryKey: ['deviceStorage', 'files', rule?.limit, rule?.keepDays, rule?.bytes],
+    queryFn: async () => {
+      if (rule) await keepFilesBy(rule).catch(() => 0)
+      return sizeOfFiles()
+    },
+    enabled: !local && !here.isLoading,
+    gcTime: 0,
+    placeholderData: (was) => was,
+  })
   const copies = useQuery({
     queryKey: ['deviceStorage', 'copies'],
     queryFn: () => readCopies().then(() => true),
@@ -74,18 +87,18 @@ export default function StoragePanel({ waiting }: { waiting: ReactNode }) {
   })
   const [unticked, setUnticked] = useState<ReadonlySet<Kind['id']>>(new Set())
   const pending = (q: UseQueryResult<unknown>) => q.isLoading
-  if (pending(here) || pending(beside) || pending(opened) || pending(copies)) return waiting
+  if (pending(here) || pending(beside) || pending(opened) || pending(files) || pending(copies)) return waiting
   const data = here.data
   const kinds = local
     ? localKinds(data)
-    : accountKinds(asksHere() ? data : null, opened.data?.bytes ?? 0, asksLocal() ? beside.data : null)
+    : accountKinds(asksHere() ? data : null, opened.data?.bytes ?? 0, asksLocal() ? beside.data : null, files.data)
   // An unticked one leaves the ring and the total.
   const counts = kinds.filter((k) => !unticked.has(k.id))
   const sum = total(counts)
   const whole = typeof sum.size === 'number' ? sum.size : 0
   const cache = local ? [] : kinds.filter((k) => isCache(k.id))
   const kept = local ? kinds : kinds.filter((k) => !isCache(k.id))
-  const refetch = () => void Promise.all([here.refetch(), opened.refetch()])
+  const refetch = () => void Promise.all([here.refetch(), opened.refetch(), files.refetch()])
   const tick = (id: Kind['id'], on: boolean) =>
     setUnticked((was) => new Set(on ? [...was].filter((x) => x !== id) : [...was, id]))
   return (
@@ -98,7 +111,10 @@ export default function StoragePanel({ waiting }: { waiting: ReactNode }) {
             total={whole}
             unticked={unticked}
             onTick={tick}
-            removable={{ attachments: data?.attachments?.removable ?? 0, opened: opened.data?.removable ?? 0 }}
+            removable={{
+              attachments: (data?.attachments?.removable ?? 0) + (files.data ?? 0),
+              opened: opened.data?.removable ?? 0,
+            }}
             onCleared={refetch}
           />
         </Reveal>
