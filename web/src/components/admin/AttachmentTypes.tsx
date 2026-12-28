@@ -8,6 +8,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { tt } from '@/i18n/tenants'
 import { ALL, AT_SHOWN, MAX_TYPES, PRESETS } from '@/lib/fileTypes'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { typeWords } from '@/lib/typeWords'
 import { cleanEntries, listOf, type Entries } from './attachmentTypesList'
 
@@ -152,8 +153,13 @@ export function AttachmentTypesDialog({
     >
       <div className="grid gap-3 pb-1" data-slot="types-dialog">
         <div className="grid">
-          <label className="flex min-h-10 items-center gap-2 text-sm pointer-coarse:min-h-11">
-            <Checkbox checked={shown} disabled={blockedShown} onChange={(e) => setShown(e.target.checked)} />
+          <label className={`${CHECK_LABEL} min-h-11 gap-x-3 text-sm`}>
+            <Checkbox
+              className={CHECK_LINE}
+              checked={shown}
+              disabled={blockedShown}
+              onChange={(e) => setShown(e.target.checked)}
+            />
             <span className={blockedShown ? 'text-muted-foreground' : undefined}>{ts.everything}</span>
           </label>
           {GROUPS.map((g) => {
@@ -163,9 +169,9 @@ export function AttachmentTypesDialog({
             const all = had > 0 && had >= offered.length
             const blocked = offered.length === 0 && had === 0
             return (
-              <label key={g} className="flex min-h-10 items-start gap-2 py-1.5 text-sm pointer-coarse:min-h-11">
+              <label key={g} className={`${CHECK_LABEL} min-h-11 gap-x-3 py-1.5 text-sm`}>
                 <Checkbox
-                  className="mt-0.5"
+                  className={CHECK_LINE}
                   checked={all && had === group.length}
                   indeterminate={had > 0 && had < group.length}
                   disabled={blocked}
