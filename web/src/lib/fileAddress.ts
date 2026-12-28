@@ -67,6 +67,9 @@ export function addressNow(url: string): string {
 // sends to be saved.
 const SHOWN = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico|mp3|m4a|ogg|wav|mp4|webm|mov|pdf|txt)$/i
 
+/** Whether a file is one that is shown where it opens, by its name: a picture, sound, film, PDF or plain text. */
+export const isShownFile = (path: string) => SHOWN.test(path)
+
 // How a link to `url` opens. A file of the space that can only be saved is saved from the page the person is on (a new
 // window for it would open empty and close again), under the name the server sends; anything else opens a new window.
 export function linkOpening(url: string): { download: '' } | { target: '_blank' } {
