@@ -70,7 +70,7 @@ export const copyPagesZhCN: CopyPagesMessages = {
     `由于连接中断，「${space}」的页面在文件夹「${folder}」中保存了两份。你可以删除重复的页面。`,
   notTaken: (n) => `${n} 个文件不会复制`,
   notTakenText: (types) =>
-    `个人空间允许 ${types}。以下文件不会复制，仍保留在此设备上；副本中指向它们的链接将无法打开。`,
+    `个人空间允许的类型：${types}。以下文件不会复制，仍保留在此设备上；副本中指向它们的链接将无法打开。`,
   notTakenSearch: '搜索文件',
   goOn: '不含这些文件，继续复制',
   back: '返回',

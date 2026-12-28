@@ -1958,7 +1958,7 @@ export const zhCN = {
     leftOut: {
       title: (n: number) => `${n} 个文件不会导入`,
       text: (types: string, has: string) =>
-        `此空间允许 ${types}。压缩包中另有 ${has}。页面照常导入，指向这些文件的链接将无法打开。`,
+        `此空间允许的类型：${types}。压缩包中另有 ${has}。页面照常导入，指向这些文件的链接将无法打开。`,
       some: (n: number, ext: string) => (ext ? `${n} 个 .${ext} 文件` : `${n} 个无扩展名文件`),
       show: '查看文件',
       change: '修改允许的类型',
