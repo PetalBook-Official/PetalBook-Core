@@ -352,8 +352,11 @@ export interface MetaResponse {
 export interface ImportReport {
   pages: number
   files: number
-  skipped: { path: string; reason: string }[]
+  // `code`: why, as a word (`file_type_not_allowed`).
+  skipped: { path: string; reason: string; code?: string }[]
   skippedMore?: number
+  // How many files were left out for their type, by extension ("" for none).
+  refusedTypes?: Record<string, number>
 }
 
 // The answer to storing a file for a page: `path` is what goes into the page.

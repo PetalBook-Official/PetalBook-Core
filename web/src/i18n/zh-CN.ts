@@ -1955,6 +1955,19 @@ export const zhCN = {
     progressOne: '正在导入。文件较大时需要较长时间。',
     noFiles: '请先选择要导入的文件',
     notImportable: (names: string) => `这些文件不是 Markdown（.md、.markdown）或 .zip，已跳过：${names}`,
+    leftOut: {
+      title: (n: number) => `${n} 个文件不会导入`,
+      text: (types: string, has: string) =>
+        `此空间允许 ${types}。压缩包中另有 ${has}。页面照常导入，指向这些文件的链接将无法打开。`,
+      some: (n: number, ext: string) => (ext ? `${n} 个 .${ext} 文件` : `${n} 个无扩展名文件`),
+      show: '查看文件',
+      change: '修改允许的类型',
+      dialog: '不会导入的文件',
+      search: '搜索文件',
+      copy: '复制列表',
+      copied: '已复制',
+      start: '不含这些文件，继续导入',
+    },
     zipAlone: '.zip 需单独导入，不能与其他文件一起选择。',
     oneZip: '一次只能导入一个 .zip。',
     tooLarge: (name: string, size: string, limit: string) =>
