@@ -9,6 +9,7 @@ import { connection } from '@/api/exchange'
 import { motionOk } from '@/lib/motion'
 import { addressNow } from './fileAddress'
 import { onSides } from './deviceSides'
+import { cannotReach, fileHere, mayBeHere, noteGone, noteOpened } from './openedFiles'
 
 export type PictureFault = 'missing' | 'forbidden' | 'offline' | 'unshowable'
 
@@ -57,6 +58,15 @@ async function faultOf(src: string): Promise<Finding> {
   }
 }
 
+/**
+ * An address for a picture that was shown here before, while the server cannot be reached (lib/openedFiles); null where it
+ * is not here. Whoever asked revokes it.
+ */
+export async function keptPicture(url: string): Promise<string | null> {
+  const file = mayBeHere(url) ? await fileHere(url) : null
+  return file && URL.createObjectURL(file)
+}
+
 // A picture that is still to come fades in when it is there, once (index.css); one that is there already is simply drawn.
 export function comesIn(img: HTMLImageElement): () => void {
   if (img.complete || !motionOk()) return () => {}
@@ -77,7 +87,15 @@ const ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-5 shrink-0"><path d="M2 2l20 20M10.41 10.41a2 2 0 1 1-2.83-2.83M13.5 13.5 6 21M18 12l3 3M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.052-.22 1.41-.59M21 15V5a2 2 0 0 0-2-2H9"/></svg>'
 
 // Watches `img`, which stands alone in `frame`. Returns how to stop.
-export function watchPicture(frame: HTMLElement, img: HTMLImageElement): { reset(): void; stop(): void } {
+export function watchPicture(
+  frame: HTMLElement,
+  img: HTMLImageElement,
+): {
+  // What the picture is asked for by, also while the one kept here is shown in its place.
+  address(): string | null
+  reset(): void
+  stop(): void
+} {
   let box: HTMLElement | null = null
   let line: HTMLElement | null = null
   let fault: PictureFault | null = null
@@ -89,8 +107,42 @@ export function watchPicture(frame: HTMLElement, img: HTMLImageElement): { reset
   // The tries made on a guess, which are counted: a file that alone fails must not be asked for round and round.
   let guesses = 0
   let lookedTwice = false
+  let stopped = false
 
-  const src = () => img.getAttribute('src') ?? ''
+  // The picture that is kept here, while it stands in for the server's: its own address, and the one it is for.
+  let kept: { url: string; of: string } | null = null
+  let looking = false
+  let isUnfit = false
+  const mayStandIn = (of: string) => !isUnfit && mayBeHere(of)
+
+  const address = () => (kept && img.getAttribute('src') === kept.url ? kept.of : img.getAttribute('src'))
+  const src = () => address() ?? ''
+  const release = () => {
+    if (kept) URL.revokeObjectURL(kept.url)
+    kept = null
+  }
+  // Shows the one that is kept, and says whether there is one.
+  const standIn = async (): Promise<boolean> => {
+    const of = src()
+    if (kept || looking) return kept !== null
+    looking = true
+    const url = await keptPicture(of).finally(() => (looking = false))
+    if (url === null) return false
+    if (stopped || src() !== of) {
+      URL.revokeObjectURL(url)
+      return false
+    }
+    kept = { url, of }
+    // Hidden, a lazy picture would never be loaded.
+    img.setAttribute('loading', 'eager')
+    img.setAttribute('src', url)
+    return true
+  }
+  // Without a connection it is there at once, and with one the server's takes its place.
+  const follow = () => {
+    if (kept && connection.state() === 'good') img.setAttribute('src', addressNow(kept.of))
+    else if (!kept && cannotReach() && !(img.complete && img.naturalWidth > 0) && mayStandIn(src())) void standIn()
+  }
 
   const again = () => {
     if (trying || !box) return
@@ -177,6 +229,18 @@ export function watchPicture(frame: HTMLElement, img: HTMLImageElement): { reset
     const at = ++turn
     clearTimeout(timer)
     trying = false
+    // (One that is kept and cannot be shown is not tried again: the address fails once more, and says why.)
+    const broken = kept !== null && img.getAttribute('src') === kept.url
+    const of = src()
+    release()
+    if (broken) {
+      isUnfit = true
+      return img.setAttribute('src', of)
+    }
+    if (!cannotReach() || !mayStandIn(of)) return tell(at)
+    void standIn().then((is) => !is && at === turn && !stopped && tell(at))
+  }
+  const tell = (at: number) => {
     if (!box) make()
     box!.removeAttribute('aria-busy')
     void faultOf(src()).then(({ why, wait, there }) => {
@@ -189,6 +253,8 @@ export function watchPicture(frame: HTMLElement, img: HTMLImageElement): { reset
         return
       }
       fault = why
+      if (why === 'missing' || why === 'forbidden') noteGone(src())
+      if (why === 'offline' && wait === undefined && mayStandIn(src())) void standIn()
       const name = pictureName(src())
       const words = name ? t.files.broken.named(t.files.broken[why], name) : t.files.broken[why]
       line.textContent = words
@@ -203,6 +269,11 @@ export function watchPicture(frame: HTMLElement, img: HTMLImageElement): { reset
   const loaded = () => {
     guesses = 0
     lookedTwice = false
+    if (img.getAttribute('src') !== kept?.url) {
+      release()
+      isUnfit = false
+      noteOpened(src())
+    }
     if (!box) return
     clear()
     // It comes in gently, once.
@@ -212,15 +283,20 @@ export function watchPicture(frame: HTMLElement, img: HTMLImageElement): { reset
   img.addEventListener('error', failed)
   img.addEventListener('load', loaded)
   // (The editor gives it its address right after this.)
-  let stopped = false
   let shown = () => {}
+  const unfollow = connection.subscribe(follow)
   queueMicrotask(() => {
-    if (!stopped) shown = comesIn(img)
+    if (stopped) return
+    shown = comesIn(img)
+    follow()
   })
   return {
+    address,
     // The address changed: what was said is of the old one.
     reset() {
       clear()
+      release()
+      isUnfit = false
       guesses = 0
       lookedTwice = false
       frame.removeAttribute('data-returned')
@@ -228,6 +304,8 @@ export function watchPicture(frame: HTMLElement, img: HTMLImageElement): { reset
     stop() {
       clear()
       stopped = true
+      release()
+      unfollow()
       shown()
       img.removeEventListener('error', failed)
       img.removeEventListener('load', loaded)

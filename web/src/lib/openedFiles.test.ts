@@ -1,0 +1,289 @@
+// @vitest-environment jsdom
+import { QueryClient } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { connection } from '@/api/exchange'
+import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
+import { memoryFiles } from '@/testing/memoryFiles'
+import { memoryShelf } from '@/testing/memoryShelf'
+import * as sides from './deviceSides'
+import { useFiles } from './fileShelf'
+import { followAnswers, pacing as answers, startFromDevice, useShelf } from './lastAnswers'
+import { clearFiles, fileHere, keepFilesBy, MOST_FILE, noteOpened, pacing, sizeOfFiles } from './openedFiles'
+import { noteSince, takenNow, type Change } from './sinceDevice'
+
+// The files that were opened in a space that is not kept on the device (docs/design/apps.md §9.5).
+
+const URL_OF = (path: string, space = 's') => `/api/spaces/${space}/files${path}`
+const PHOTO = '/assets/P/photo.png'
+
+let files: ReturnType<typeof memoryFiles>
+let shell: FakeShell | undefined
+let main: QueryClient
+let org: QueryClient
+// What the server has, and whether the HTTP cache has it (what was shown before).
+let server: Record<string, { body?: string; etag?: string; type?: string; status?: number; length?: number }>
+let cached: Set<string>
+let asked: { url: string; cache?: string; match: string | null }[]
+let allowed: boolean
+
+const space = (id: string, more: object = {}) => ({ id, name: id, role: 'owner', permissions: ['read'], ...more })
+const session = (id: string) => ({ mode: 'accounts', user: { id } })
+const spaces = (...list: object[]) => org.setQueryData(['spaces'], { spaces: list })
+const settled = () => new Promise((r) => setTimeout(r, 30))
+async function open(url: string) {
+  noteOpened(url)
+  await settled()
+}
+const keys = () => [...files.rows.keys()].map((k) => k.split('|').slice(3).join('|')).sort()
+const textOf = async (url: string) => (await fileHere(url))?.text() ?? null
+
+beforeEach(async () => {
+  localStorage.clear()
+  localStorage.setItem('pb.signedIn', 'A')
+  shell = installFakeShell({ platform: 'ios' })
+  files = memoryFiles()
+  useFiles(files)
+  useShelf(memoryShelf())
+  pacing.network = 0
+  answers.settle = 0
+  server = { [URL_OF(PHOTO)]: { body: 'one', etag: '"1"', type: 'image/png' } }
+  cached = new Set()
+  asked = []
+  allowed = true
+  vi.spyOn(connection, 'state').mockReturnValue('good')
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    if (url.endsWith('/api/settings'))
+      return new Response(JSON.stringify({ features: { 'features.offline': allowed } }), {
+        headers: { 'Content-Type': 'application/json', 'PetalBook-API': '1' },
+      })
+    const match = new Headers(init.headers).get('If-None-Match')
+    asked.push({ url, cache: init.cache, match })
+    if (init.cache === 'only-if-cached' && !cached.has(url)) throw new TypeError('Failed to fetch')
+    const has = server[url]
+    if (!has || has.status) return new Response(null, { status: has?.status ?? 404 })
+    if (match !== null && match === has.etag) return new Response(null, { status: 304 })
+    return new Response(has.body, {
+      headers: {
+        'Content-Type': has.type ?? 'application/octet-stream',
+        'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(url.split('/').at(-1)!)}`,
+        'Content-Length': String(has.length ?? has.body!.length),
+        ...(has.etag ? { ETag: has.etag } : {}),
+      },
+    })
+  })
+  main = new QueryClient()
+  org = new QueryClient()
+  await startFromDevice(main)
+  main.setQueryData(['session'], session('A'))
+  followAnswers(org, 'A', 'org')
+  org.setQueryData(['settings', 'features', 'A'], { features: {} })
+  spaces(space('s'), space('t'))
+})
+afterEach(() => {
+  main.setQueryData(['session'], { mode: 'accounts', user: null })
+  main.clear()
+  org.clear()
+  useFiles(null)
+  useShelf(null)
+  shell?.remove()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('what is kept', () => {
+  it('a file that was opened, with its name and type, and not one that was not', async () => {
+    await open(URL_OF(PHOTO))
+    const file = await fileHere(URL_OF(PHOTO))
+    expect([file!.name, file!.type, await file!.text()]).toEqual(['photo.png', 'image/png', 'one'])
+    expect(await fileHere(URL_OF('/assets/P/other.png'))).toBeNull()
+    expect(await fileHere(URL_OF(PHOTO, 't'))).toBeNull()
+  })
+
+  it('nothing is asked of the server for a file its answer is still there of', async () => {
+    cached.add(URL_OF(PHOTO))
+    await open(URL_OF(PHOTO))
+    expect(asked.map((a) => a.cache)).toEqual(['only-if-cached'])
+    expect(await textOf(URL_OF(PHOTO))).toBe('one')
+  })
+
+  it('a file that is here already is asked for by its version, and replaced by a new one', async () => {
+    await open(URL_OF(PHOTO))
+    asked = []
+    await open(URL_OF(PHOTO))
+    expect(asked.at(-1)!.match).toBe('"1"')
+    expect(await textOf(URL_OF(PHOTO))).toBe('one')
+    server[URL_OF(PHOTO)] = { body: 'two', etag: '"2"' }
+    await open(URL_OF(PHOTO))
+    expect(await textOf(URL_OF(PHOTO))).toBe('two')
+  })
+
+  it('no film and no sound, by its name or by its type, and nothing over 25 MB', async () => {
+    for (const name of ['a.mp4', 'b.MOV', 'c.mp3']) await open(URL_OF(`/assets/P/${name}`))
+    expect(asked).toEqual([])
+    server[URL_OF('/assets/P/d.bin')] = { body: 'x', type: 'video/mp4' }
+    server[URL_OF('/assets/P/e.zip')] = { body: 'x', length: MOST_FILE + 1 }
+    await open(URL_OF('/assets/P/d.bin'))
+    await open(URL_OF('/assets/P/e.zip'))
+    expect(asked.length).toBe(4)
+    expect(files.rows.size).toBe(0)
+  })
+
+  it('on a metered connection only what is still there without downloading it again', async () => {
+    vi.stubGlobal('navigator', { ...navigator, onLine: true, connection: { type: 'cellular' } })
+    await open(URL_OF(PHOTO))
+    expect(asked.map((a) => a.cache)).toEqual(['only-if-cached'])
+    expect(files.rows.size).toBe(0)
+    cached.add(URL_OF(PHOTO))
+    await open(URL_OF(PHOTO))
+    expect(files.rows.size).toBe(1)
+  })
+
+  it('nothing in a browser, of a space on the device, of one without access, or of an organization that forbids it', async () => {
+    const isKept = vi.spyOn(sides, 'isKept').mockReturnValue(true)
+    await open(URL_OF(PHOTO))
+    isKept.mockReturnValue(false)
+    spaces(space('t'))
+    await open(URL_OF(PHOTO))
+    spaces(space('s', { view: true }))
+    await open(URL_OF(PHOTO))
+    spaces(space('s'))
+    org.setQueryData(['settings', 'features', 'A'], { features: { 'features.offline': false } })
+    await open(URL_OF(PHOTO))
+    org.setQueryData(['settings', 'features', 'A'], { features: {} })
+    shell!.remove()
+    await open(URL_OF(PHOTO))
+    expect(files.rows.size).toBe(0)
+    expect(asked).toEqual([])
+  })
+
+  it('a device without room is no fault, and half of what is kept goes', async () => {
+    await open(URL_OF(PHOTO))
+    files.full = true
+    const trim = vi.spyOn(files, 'trim')
+    server[URL_OF('/assets/P/b.png')] = { body: 'b' }
+    await open(URL_OF('/assets/P/b.png'))
+    expect(trim.mock.calls[0]![0]).toBe(100 * 1024 * 1024)
+    expect(keys()).toEqual([`s|${PHOTO}`])
+  })
+})
+
+describe('what goes', () => {
+  const both = async () => {
+    server[URL_OF(PHOTO, 't')] = { body: 'other', etag: '"9"' }
+    await open(URL_OF(PHOTO))
+    await open(URL_OF(PHOTO, 't'))
+    expect(keys()).toEqual([`s|${PHOTO}`, `t|${PHOTO}`])
+  }
+
+  it('all of it with a sign-out, or a session that ended', async () => {
+    await both()
+    main.setQueryData(['session'], { mode: 'accounts', user: null })
+    await settled()
+    expect(files.rows.size).toBe(0)
+    expect(await fileHere(URL_OF(PHOTO))).toBeNull()
+  })
+
+  it('all of it when another person signs in, who is shown none', async () => {
+    await both()
+    main.setQueryData(['session'], session('B'))
+    expect(await fileHere(URL_OF(PHOTO))).toBeNull()
+    await settled()
+    expect(files.rows.size).toBe(0)
+  })
+
+  it('all of it at a start where nobody is signed in', async () => {
+    await both()
+    localStorage.removeItem('pb.signedIn')
+    await startFromDevice(new QueryClient())
+    await settled()
+    expect(files.rows.size).toBe(0)
+  })
+
+  it('those of a space the server does not give any more, and not the others', async () => {
+    await both()
+    await settled()
+    spaces(space('t'))
+    await settled()
+    expect(keys()).toEqual([`t|${PHOTO}`])
+  })
+
+  it('a file that is on its way as the person signs out is not kept', async () => {
+    noteOpened(URL_OF(PHOTO))
+    main.setQueryData(['session'], { mode: 'accounts', user: null })
+    await settled()
+    expect(files.rows.size).toBe(0)
+  })
+
+  it.each([403, 404, 410])('one the server refuses with %i', async (status) => {
+    await open(URL_OF(PHOTO))
+    server[URL_OF(PHOTO)] = { status }
+    await open(URL_OF(PHOTO))
+    expect(files.rows.size).toBe(0)
+  })
+
+  const changed = async (change: Change) => {
+    const since = takenNow(change, false)
+    noteSince('A', 's', since)
+    await sides.pagesChanged('A', 's', since)
+    await settled()
+  }
+  it('those of a page that was deleted here', async () => {
+    await both()
+    await changed({ gone: ['P'] })
+    expect(await fileHere(URL_OF(PHOTO))).toBeNull()
+    expect(keys()).toEqual([`t|${PHOTO}`])
+  })
+
+  it('a file beside a page is where its folder is now, and not there once the folder was deleted', async () => {
+    const at = (folder: string) => URL_OF(`/${folder}/plan.pdf`)
+    server[at('a/b')] = { body: 'plan' }
+    await open(at('a/b'))
+    await changed({ from: 'a', to: 'c' })
+    expect(await textOf(at('c/b'))).toBe('plan')
+    expect(await textOf(at('a/b'))).toBeNull()
+    await changed({ goneUnder: 'c' })
+    expect(await textOf(at('c/b'))).toBeNull()
+  })
+
+  it('the least recently opened over 200 MB, or over a smaller limit the person chose', async () => {
+    const one = (n: number, used: number) => {
+      const key = `A|t|org|s|/assets/P/${n}`
+      files.rows.set(key, {
+        key,
+        etag: null,
+        type: '',
+        name: '',
+        at: 1,
+        used,
+        bytes: 60 << 20,
+        data: new ArrayBuffer(0),
+      })
+    }
+    for (let n = 1; n <= 4; n++) one(n, n)
+    await open(URL_OF(PHOTO))
+    expect(keys()).toEqual([`s|/assets/P/2`, `s|/assets/P/3`, `s|/assets/P/4`, `s|${PHOTO}`])
+    expect(await sizeOfFiles()).toBe((180 << 20) + 3)
+    const freed = await keepFilesBy({ limit: 100 << 20, keepDays: 0 })
+    expect(freed).toBe(120 << 20)
+    // No limit for the engine is still this one here.
+    await keepFilesBy({ limit: 0, keepDays: 0 })
+    files.rows.clear()
+    for (let n = 1; n <= 4; n++) one(n, n)
+    await open(URL_OF(PHOTO))
+    expect(await sizeOfFiles()).toBe((180 << 20) + 3)
+  })
+
+  it('what was not opened for the days the person chose, counted to when the server was last seen', async () => {
+    await both()
+    const old = [...files.rows.values()][0]!
+    old.used -= 8 * 86_400_000
+    expect(await keepFilesBy({ limit: 0, keepDays: 7 })).toBe(3)
+    expect(keys()).toEqual([`t|${PHOTO}`])
+  })
+
+  it('all of it when it is cleared, which says how much that was', async () => {
+    await both()
+    expect(await clearFiles()).toBe(8)
+    expect(files.rows.size).toBe(0)
+  })
+})

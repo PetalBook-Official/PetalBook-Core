@@ -13,6 +13,7 @@ import type {
   DeviceStorageSpace,
   ErrorCode,
 } from '@/api/types'
+import { clearFiles, keepFilesBy } from './openedFiles'
 import { inLocalPlace, inPhoneApp, keepsSpaces } from './shell'
 
 // A local place asks its own engine by the ordinary address; the account's engine is asked beside the server.
@@ -60,10 +61,18 @@ export async function storageLocal(signal?: AbortSignal): Promise<DeviceStorage 
   }
 }
 
-export const removeAttachments = () => toEngine<DeviceStorageFreed>('DELETE', '/storage/attachments')
+/** Removes the downloaded attachments: those the web keeps itself, and the engine's where there is one. */
+export async function removeAttachments(): Promise<void> {
+  await clearFiles()
+  if (asksHere()) await toEngine<DeviceStorageFreed>('DELETE', '/storage/attachments')
+}
 /** How the downloaded attachments are kept; what is over it has been removed when it answers. */
-export const keepAttachments = (how: DeviceStorageKeeping) =>
-  toEngine<DeviceStorageKept>('PUT', '/storage/attachments', undefined, how)
+export async function keepAttachments(how: DeviceStorageKeeping): Promise<DeviceStorageKept> {
+  const kept = await toEngine<DeviceStorageKept>('PUT', '/storage/attachments', undefined, how)
+  // (The engine has done it, whatever becomes of the rest.)
+  const more = await keepFilesBy(kept).catch(() => 0)
+  return { ...kept, freed: kept.freed + more }
+}
 
 // The kinds that can be fetched again, and so can be cleared.
 export const CACHE_IDS = ['attachments', 'opened'] as const
@@ -115,17 +124,27 @@ export interface Kind extends Amount {
 // Those of nothing are left out.
 const shown = (kinds: Kind[]) => kinds.filter((k) => k.size !== 0 || k.partial)
 
-/** The kinds of the account place. `storage`: null where no engine is asked, undefined when it did not answer. */
+// The downloaded attachments: the engine's, and `files`, those the web keeps itself (lib/openedFiles).
+function attachments(storage: DeviceStorage | null | undefined, files: number): Amount {
+  if (storage === undefined) return files > 0 ? { size: files, partial: true } : UNAVAILABLE
+  return known((storage?.attachments?.bytes ?? 0) + files)
+}
+
+/**
+ * The kinds of the account place. `storage`: null where no engine is asked, undefined when it did not answer. `files`: what
+ * the files take that were opened in spaces that are not kept.
+ */
 export function accountKinds(
   storage: DeviceStorage | null | undefined,
   opened: number,
   local: DeviceStorage | null | undefined,
+  files = 0,
 ): Kind[] {
-  const engine = (id: 'spaces' | 'attachments' | 'onlyHere', of: (s: DeviceStorage) => Amount): Kind[] =>
+  const engine = (id: 'spaces' | 'onlyHere', of: (s: DeviceStorage) => Amount): Kind[] =>
     storage === null ? [] : [{ id, ...(storage ? of(storage) : UNAVAILABLE) }]
   return shown([
     ...engine('spaces', (s) => summed(s, 'bytes', s.base)),
-    ...engine('attachments', (s) => known(s.attachments?.bytes ?? 0)),
+    { id: 'attachments', ...attachments(storage, files) },
     { id: 'opened', ...known(opened) },
     ...engine('onlyHere', (s) => summed(s, 'onlyHere')),
     ...(local === null ? [] : [{ id: 'local' as const, ...(local ? localTotal(local) : UNAVAILABLE) }]),

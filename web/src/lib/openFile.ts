@@ -4,34 +4,22 @@
 //   - the engine in the app has the space (docs/api.md, "Kept spaces on a device"). An app saves what the server sends of a
 //     file, whatever its type, and does the same with this one: it is read from the engine and handed over as a file the
 //     page made. What the engine has not got it fetches, and says so when it cannot;
-//   - the server has it, and cannot be reached.
+//   - the server has it, and cannot be reached: then it is the one that was opened here before (lib/openedFiles), if any.
 
 import { toast } from 'sonner'
 import { API_BASE } from '@/api/client'
 import { DEVICE_BASE } from '@/api/engine'
-import { connection } from '@/api/exchange'
 import { tk } from '@/i18n/kept'
-import { addressNow, linkOpening } from './fileAddress'
+import { addressNow, linkOpening, nameOf } from './fileAddress'
+import { cannotReach, fileHere, mayBeHere, noteOpened } from './openedFiles'
 import { saveBlob } from './saveBlob'
 
 const isFile = (url: string, base: string) =>
   (url.startsWith(`${base}/spaces/`) || url.startsWith(`${base}/shared/`)) &&
   url.split(/[?#]/, 1)[0]!.includes('/files/')
-// (The system may say so of a server on this computer too, which answers all the same.)
-const cannotReach = () => connection.state() === 'away' || (navigator.onLine === false && connection.state() !== 'good')
 
 const said = (url: string) => `file:${url}`
 const notHere = (url: string) => void toast.error(tk.file.notHere, { id: said(url) })
-
-// The name the engine sends (`filename*`), or the last part of the address.
-function nameOf(url: string, disposition: string): string {
-  const coded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1] ?? url.split(/[?#]/, 1)[0]!.split('/').at(-1)!
-  try {
-    return decodeURIComponent(coded)
-  } catch {
-    return coded
-  }
-}
 
 // One at a time of each: a second press while it is fetched does not save it twice.
 const coming = new Set<string>()
@@ -64,6 +52,12 @@ async function saveFromDevice(url: string): Promise<void> {
   }
 }
 
+async function saveOpened(url: string): Promise<void> {
+  const file = await fileHere(url)
+  if (file) saveBlob(file.name, file)
+  else notHere(url)
+}
+
 /** For the press of a link to `url`. What is no file of a space, or can be reached, is left to the link. */
 export function pressedFile(e: { preventDefault: () => void }, url: string): void {
   const now = addressNow(url)
@@ -72,8 +66,9 @@ export function pressedFile(e: { preventDefault: () => void }, url: string): voi
     void saveFromDevice(now)
   } else if (isFile(now, API_BASE) && cannotReach()) {
     e.preventDefault()
-    notHere(now)
-  }
+    if (mayBeHere(now)) void saveOpened(now)
+    else notHere(now)
+  } else noteOpened(now)
 }
 
 /** Opens `url` where no link that leads there was pressed: the text of an editor has the address as it is written. */

@@ -506,9 +506,10 @@ goes.
 
 **A link to a file of a space on the device** is not followed: the page reads the file
 from the engine and has the shell save it, as a file the page made, whatever its type.
-`503 not_cached` is said as "not on this device, a connection is required"; so is a file
-of a space that is not kept, at once, while the server cannot be reached
-(`web/src/lib/openFile.ts`).
+`503 not_cached` is said as "not on this device, a connection is required". While the server
+cannot be reached, a file of a space that is not kept is the one that was opened here before
+([apps.md §9.5](../apps.md#95-show-then-renew)), and where there is none the same is said at
+once (`web/src/lib/openFile.ts`).
 
 New attachments made offline are kept in the copy and sent with the next
 apply (§1.3), which stores them where the space keeps attachments. In a copy

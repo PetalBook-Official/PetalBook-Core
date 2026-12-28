@@ -2449,8 +2449,33 @@ asked for again as it is shown.
 - A start uses it only while the device says that this person is signed in. A session
   that ended, or another person's, empties it.
 - Of a long list the first part is kept; a search and what an administrator only views
-  are not. Pictures are not in it yet. Texts that were not sent are stored elsewhere,
-  and its limits do not touch them.
+  are not. Texts that were not sent are stored elsewhere, and its limits do not touch
+  them.
+- **The files that were opened are kept beside the pages** (`web/src/lib/openedFiles.ts`,
+  `fileShelf.ts`), so that a page opened before has its pictures, its cover and its
+  attachments without a connection. That is so in a space that is not kept on the device; a
+  kept one has its files from the engine.
+  - Kept is a file that was shown in a page or as its cover, or opened by its link; no film
+    and no sound; at most 25 MB a file and 200 MB together, in a database of their own
+    (`pb.opened`), so that no file takes the room of a text. The least recently opened goes
+    first. A device without room for one is no fault that is told.
+  - They are shown only while the server cannot be reached. With a connection the file is
+    always the server's, and takes the place of the kept one when the connection is back.
+    One that is not here is said to be so, as before.
+  - Their keys begin as those of the pages do, with the path from the root of the space at
+    the end; the version (`ETag`) is beside it. They are kept on the same conditions and go
+    with the same events: a sign-out, a session that ended, another person, a space or an
+    organization that is lost, an organization that allows no copies. A file the server
+    refuses goes, as do those added to a page that was deleted or refused. What was deleted
+    or moved here since is applied when a file is looked for.
+  - **A file is not downloaded twice where that can be avoided.** Once it was shown, the page
+    asks the web view for the answer it still has (`only-if-cached`), which asks nothing of
+    the network. In Chrome that is so for a picture, for a file in a window of its own, and
+    for one sent to be saved, also while it is still coming. Only a link with `download`
+    leaves no answer behind; nor does a shell that caches none, as on iOS. Then the file is
+    asked for once more, some seconds later: with its version where it is here already, and
+    not at all where it is new and the web view says that the connection is metered (WebKit
+    does not say).
 - **What was written on this device after an answer is shown in its place**
   (`web/src/lib/ownTexts.ts`), also in a space that is not kept. The lists take title and
   first words from the texts here, and a page made or written here that a list lacks is
@@ -2499,7 +2524,7 @@ asked for again as it is shown.
 shows what the app takes on the device by kind: kept spaces, downloaded attachments,
 recently opened pages, changes that are only on this device, and pages without an account.
 The engine measures its part ([api.md](../api.md), "The room a device gives") and the web
-app counts the answers of this section itself. No shell has anything to do for it.
+app counts the answers and files of this section itself. No shell has anything to do for it.
 
 - Sizes are what the disk gives up when something goes. They are kept over a start and
   renewed beside the work, never in the background.
@@ -2511,6 +2536,10 @@ app counts the answers of this section itself. No shell has anything to do for i
   device: up to a size, or without a limit, and for how long after they were last opened.
   The engine lets the rest go, the least recently used first, never what is not sent, and
   leaves the device 1 GiB whatever was chosen above the app's own limit.
+- **The files opened in spaces that are not kept count as downloaded attachments** (above):
+  in the size, in what clearing frees, and for the time after which they go. They have 200 MB
+  of their own beside the engine's limit, or the chosen limit where that is smaller, so both
+  together may be up to 200 MB above it.
 - The sizes come with those of the device's disk, where the system says them.
 - The local place shows its sizes, and removes a space as its settings do. Its
   attachments are the only ones, so there is nothing to free.

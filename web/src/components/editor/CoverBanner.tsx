@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { ImageOff } from 'lucide-react'
 import { cn } from 'cn'
 import { touchHeight } from '@/lib/touch'
 import { t } from '@/i18n'
 import { onButton } from '@/i18n/menuWords'
+import { useKeptPicture } from '@/hooks/use-kept-picture'
 import { comesIn } from '@/lib/brokenPicture'
 
 // The page's cover across the top of its column, under the toolbar and above the title: as wide as the column (not the
@@ -25,8 +26,8 @@ export function CoverBanner({
   onChange: () => void
   onRemove: () => void
 }) {
-  const [failed, setFailed] = useState<string | null>(null)
-  const broken = failed === src
+  const cover = useKeptPicture(src)
+  const broken = cover.failed
   const picture = useRef<HTMLImageElement>(null)
   // (Not again where the editor takes over from its placeholder: the picture is there by then.)
   useLayoutEffect(() => (picture.current ? comesIn(picture.current) : undefined), [src, broken])
@@ -50,11 +51,12 @@ export function CoverBanner({
         <img
           key={src}
           ref={picture}
-          src={src}
+          src={cover.src}
           alt=""
           decoding="async"
           draggable={false}
-          onError={() => setFailed(src)}
+          onLoad={cover.onLoad}
+          onError={cover.onError}
           className="size-full object-cover object-center"
         />
       )}

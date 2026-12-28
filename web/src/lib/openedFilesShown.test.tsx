@@ -1,0 +1,205 @@
+// @vitest-environment jsdom
+import { act, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { toast } from 'sonner'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { connection } from '@/api/exchange'
+import { CoverBanner } from '@/components/editor/CoverBanner'
+import { createPageExtensions } from '@/components/editor/pageExtensions'
+import { StaticBody } from '@/components/reading/StaticBody'
+import { tk } from '@/i18n/kept'
+import { docToMarkdown, markdownToDoc } from '@/markdown'
+import '@/components/editor/pageTestKit'
+import { trackEditor } from '@/testing/editors'
+import { installDomShims } from '@/testing/harness'
+import { Editor } from '@tiptap/core'
+import * as opened from './openedFiles'
+
+// A page's pictures, its cover and its attachments while the server cannot be reached: those that were opened here before
+// are shown, and with a connection always the server's (docs/design/apps.md §9.5).
+
+installDomShims()
+
+const AT = '/api/spaces/s/files/assets/P/photo.png'
+const BODY = '![花](/assets/P/photo.png)\n'
+let state: 'good' | 'away'
+let tell: (() => void)[] = []
+let here: Set<string>
+let revoked: string[]
+let noted: string[]
+let root: Root | undefined
+let host: HTMLElement
+
+beforeEach(() => {
+  state = 'good'
+  tell = []
+  here = new Set([AT])
+  revoked = []
+  noted = []
+  let made = 0
+  URL.createObjectURL = () => `blob:${++made}`
+  URL.revokeObjectURL = (url) => void revoked.push(url)
+  vi.spyOn(connection, 'state').mockImplementation(() => state)
+  vi.spyOn(connection, 'subscribe').mockImplementation((fn) => {
+    tell.push(fn as () => void)
+    return () => void (tell = tell.filter((f) => f !== fn))
+  })
+  vi.spyOn(connection, 'failedOne').mockImplementation(() => undefined)
+  vi.spyOn(opened, 'mayBeHere').mockReturnValue(true)
+  vi.spyOn(opened, 'noteOpened').mockImplementation((url) => void noted.push(url))
+  vi.spyOn(opened, 'fileHere').mockImplementation(async (url) =>
+    here.has(url) ? new File(['x'], 'photo.png', { type: 'image/png' }) : null,
+  )
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')))
+})
+afterEach(async () => {
+  await act(async () => root?.unmount())
+  root = undefined
+  document.body.replaceChildren()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+const tick = () => act(() => new Promise((r) => setTimeout(r, 5)))
+async function show(node: ReactNode) {
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+  await act(async () => root!.render(node))
+  await tick()
+}
+const img = () => document.querySelector<HTMLImageElement>('img:not(.ProseMirror-separator)')
+const box = () => document.querySelector('[data-slot="broken-picture"], [data-slot="cover-unavailable"]')
+const src = () => img()?.getAttribute('src')
+const fire = async (type: string) => {
+  await act(async () => void img()!.dispatchEvent(new Event(type)))
+  await tick()
+}
+const become = async (now: typeof state) => {
+  state = now
+  await act(async () => [...tell].forEach((f) => f()))
+  await tick()
+}
+
+let editor: Editor | undefined
+const places: [string, () => Promise<void>][] = [
+  ['the text that is read', () => show(<StaticBody markdown={BODY} space="s" folder="" />)],
+  [
+    'the editor',
+    async () => {
+      editor = trackEditor(
+        new Editor({
+          element: document.body.appendChild(document.createElement('div')),
+          extensions: createPageExtensions({
+            space: 's',
+            pageId: 'P',
+            getFolder: () => '',
+            getMaxUpload: () => undefined,
+            upload: () => Promise.reject(new Error('none')),
+            getOriginal: () => false,
+            notify: () => undefined,
+          }),
+          content: markdownToDoc(BODY),
+        }),
+      )
+      await tick()
+    },
+  ],
+  [
+    'the cover',
+    () => show(<CoverBanner src={AT} peek={false} write={false} onChange={() => {}} onRemove={() => {}} />),
+  ],
+]
+
+describe.each(places)('a picture in %s', (where, draw) => {
+  it('is the server’s with a connection, and noted once it is shown', async () => {
+    await draw()
+    expect(src()).toBe(AT)
+    expect(noted).toEqual([])
+    await fire('load')
+    expect(noted).toEqual([AT])
+    expect(opened.fileHere).not.toHaveBeenCalled()
+  })
+
+  it('is the one that was shown before without a connection, and the server’s once it is back', async () => {
+    state = 'away'
+    await draw()
+    expect(src()).toBe('blob:1')
+    await fire('load')
+    expect(noted).toEqual([])
+    expect(box()).toBeNull()
+    if (where === 'the editor') expect(docToMarkdown(editor!.getJSON())).toBe(BODY)
+    await become('good')
+    expect(src()).toBe(AT)
+    await fire('load')
+    expect(revoked).toEqual(['blob:1'])
+    expect(noted).toEqual([AT])
+  })
+
+  it('comes from the device where the server was lost before it came', async () => {
+    await draw()
+    await become('away')
+    expect(src()).toBe('blob:1')
+  })
+
+  it('that failed before anybody knew that there is no connection comes from the device as well', async () => {
+    await draw()
+    await fire('error')
+    expect(src()).toBe('blob:1')
+    await fire('load')
+    expect(box()).toBeNull()
+  })
+
+  it('that was never opened, or is not fit to be shown, says that it cannot be', async () => {
+    here.clear()
+    state = 'away'
+    await draw()
+    expect(src()).toBe(AT)
+    await fire('error')
+    expect(box()).not.toBeNull()
+    expect(revoked).toEqual([])
+  })
+
+  it('is tried once where the one kept is not fit to be shown', async () => {
+    state = 'away'
+    await draw()
+    await fire('error')
+    if (img()) await fire('error')
+    expect(box()).not.toBeNull()
+    expect(revoked).toEqual(['blob:1'])
+  })
+})
+
+describe('a link to a file', () => {
+  const press = async () => {
+    const error = vi.spyOn(toast, 'error')
+    const saved: string[] = []
+    const follow = (e: Event) => {
+      const a = (e.target as Element).closest('a')!
+      if (a.href.startsWith('blob:')) saved.push(a.download)
+      e.preventDefault()
+    }
+    window.addEventListener('click', follow)
+    await show(<StaticBody markdown="[计划](/assets/P/photo.png)" space="s" folder="" />)
+    await act(
+      async () =>
+        void host.querySelector('a')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })),
+    )
+    await tick()
+    window.removeEventListener('click', follow)
+    return { saved, said: error.mock.calls.map(([words]) => words) }
+  }
+  it('is followed with a connection, and noted', async () => {
+    expect(await press()).toEqual({ saved: [], said: [] })
+    expect(noted).toEqual([AT])
+  })
+  it('hands over the file that was opened before without one', async () => {
+    state = 'away'
+    expect(await press()).toEqual({ saved: ['photo.png'], said: [] })
+    expect(noted).toEqual([])
+  })
+  it('says that it is not here where it was never opened', async () => {
+    state = 'away'
+    here.clear()
+    expect(await press()).toEqual({ saved: [], said: [tk.file.notHere] })
+  })
+})

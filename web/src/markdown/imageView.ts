@@ -27,7 +27,7 @@ export const MappedImage = Image.extend<ImageOptions & { resolveSrc?: ResolveSrc
       const paint = (attrs: Record<string, unknown>) => {
         const src = typeof attrs.src === 'string' ? resolve(attrs.src) : null
         // Another change (the description) leaves what is shown as it is: a file is not asked for again.
-        if (src !== img.getAttribute('src')) {
+        if (src !== watched.address()) {
           watched.reset()
           set('src', src)
         }
