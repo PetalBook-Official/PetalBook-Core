@@ -16,6 +16,10 @@ import { asksHere, deleteAttachments, putAttachments } from './engineStorage'
 import { inLocalPlace, inPhoneApp } from './shell'
 
 export { asksHere, storageHere } from './engineStorage'
+/**
+ * Whether the local place's engine can be asked beside the account's. (Only a phone's shell answers /device/local/api: a
+ * computer's account window cannot reach the engine of its local pages.)
+ */
 export const asksLocal = () => !inLocalPlace() && inPhoneApp()
 
 /** The local place of a phone, from the account place; null where it was never opened. */

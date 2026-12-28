@@ -261,7 +261,7 @@ function AuthGate() {
   // A tab that views the app as a person is not that person's browser.
   const own = session.data?.viewAs ? undefined : session.data?.user
   useAdoptAccountLanguage(session.data !== undefined, own?.id ?? null, own?.lang)
-  // A phone's app: the pages of this device, where the server cannot be reached.
+  // An app that has them: the pages of this device, where the server cannot be reached.
   const place = useDevicePlace()
   if (session.isPending) return <PageFallback />
   // A tab that views the app as a person shows the person's app under the view's banner, or that the view is over.

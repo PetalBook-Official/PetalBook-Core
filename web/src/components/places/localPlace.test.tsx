@@ -1,4 +1,4 @@
-// What a phone's local place shows and hides (docs/design/apps.md §6.8, "What is shown in the local place"): by
+// What the local place shows and hides, on a phone and on a computer (docs/design/apps.md §6.8, "What is shown in the local place"): by
 // `local.folders` and `local.sync` of the session, and the two ways between the places.
 
 import { act } from 'react'
@@ -36,14 +36,17 @@ async function boot(options: {
   // Whether spaces can be folders and follow repositories, as the desktop's engine says.
   more?: boolean
   width?: number
+  platform?: 'ios' | 'desktop'
+  calls?: string[]
 }) {
   vi.resetModules()
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => null)
-  setWidth(options.width ?? 375, true)
+  const platform = options.platform ?? 'ios'
+  setWidth(options.width ?? 375, platform === 'ios')
   const fake: FakeShell = installFakeShell({
-    platform: 'ios',
+    platform,
     place: options.place,
-    calls: ['places.list', 'places.open'],
+    calls: options.calls ?? ['places.list', 'places.open'],
     answers: { 'places.list': options.places },
   })
   const fx: FixtureServer = createFixtureServer(
@@ -118,12 +121,68 @@ describe("Me in a phone's local place", () => {
   })
 })
 
-describe("Me in a phone's account place", () => {
-  it.each([true, false])("has this device's pages only once they were used: %s", async (used) => {
-    await boot({ path: '/me', place: 'account', places: [pages(used), account(true, 'A')] })
+// One entry, at the foot of the sidebar of a window wider than a phone, on every platform.
+describe('the way to the account in the sidebar', () => {
+  const inFoot = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>('[data-slot="sidebar-footer"] button')].find(
+      (b) => b.textContent?.trim() === name,
+    )
+
+  it.each(['ios', 'desktop'] as const)('leads to the sign-in: %s', async (platform) => {
+    const { fake, asked } = await boot({
+      path: '/',
+      place: 'local',
+      places: [pages(true), account(false)],
+      width: 1180,
+      platform,
+      more: platform === 'desktop',
+    })
+    await waitFor(() => expect(inFoot('登录')).toBeTruthy())
+    await click(inFoot('登录')!)
+    await waitFor(() =>
+      expect(fake.calls).toContainEqual({ name: 'places.open', payload: { id: 'account', path: '/login' } }),
+    )
+    // Only a phone's engine is reached below /device/api.
+    expect(asked.every((a) => a.includes(' /device/api/') === (platform === 'ios'))).toBe(true)
+  })
+
+  it('names the account that is signed in', async () => {
+    await boot({ path: '/', place: 'local', places: [pages(true), account(true)], width: 1180, platform: 'desktop' })
+    await waitFor(() => expect(inFoot('你的账号')).toBeTruthy())
+    expect(inFoot('登录')).toBeUndefined()
+  })
+
+  it.each([
+    ['names no account', ['places.list', 'places.open'], [pages(true)]],
+    ['cannot open one', ['places.list'], [pages(true), account(false)]],
+  ])('is not there where the shell %s', async (_, calls, places) => {
+    await boot({ path: '/', place: 'local', places, width: 1180, platform: 'desktop', calls })
+    await waitFor(() => expect(document.querySelector('[data-slot="sidebar-footer"] button')).toBeTruthy())
+    expect(inFoot('登录')).toBeUndefined()
+  })
+
+  it('Me says the same in a narrow window of a computer, in its words', async () => {
+    await boot({ path: '/me', place: 'local', places: [pages(true), account(false)], platform: 'desktop', more: true })
+    await waitFor(() => expect(button('登录')).toBeTruthy())
+    expect(text()).toContain('本机')
+    expect(text()).toContain('仅保存在本机')
+    expect(text()).not.toContain('此设备')
+  })
+})
+
+describe('Me in the account place', () => {
+  it.each([
+    ['ios', true],
+    ['ios', false],
+    ['desktop', true],
+    ['desktop', false],
+  ] as const)("has this device's pages only once they were used: %s, %s", async (platform, used) => {
+    await boot({ path: '/me', place: 'account', places: [pages(used), account(true, 'A')], platform })
     await waitFor(() => expect(button('设置')).toBeTruthy())
-    expect(!!button('此设备上的页面')).toBe(used)
-    expect(text()).not.toContain('仅保存在此设备上')
+    expect(!!button(platform === 'ios' ? '此设备上的页面' : '本机页面')).toBe(used)
+    expect(text()).not.toMatch(/仅保存在(此设备上|本机)/)
+    // Copying them to the account is asked of an engine that only a phone's account place reaches.
+    if (platform === 'desktop') expect(text()).not.toContain('将页面复制到账号')
   })
 })
 

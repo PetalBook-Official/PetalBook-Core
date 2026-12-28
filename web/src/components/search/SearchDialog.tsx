@@ -35,7 +35,7 @@ import { useLayer } from '@/lib/layers'
 import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
-import { inShell, inPhoneApp } from '@/lib/shell'
+import { inShell, opensWindows } from '@/lib/shell'
 import {
   AllSpacesEmpty,
   AllSpacesFooter,
@@ -210,8 +210,8 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
 
   const open = (row: { space: string; page: PageSummary }, newTab: boolean) => {
     const to = spaceUrls(row.space).page(row.page.id)
-    // A phone app has one window: the page opens here.
-    if (newTab && !inPhoneApp()) {
+    // An app with one window: the page opens here.
+    if (newTab && opensWindows()) {
       window.open(to, '_blank', 'noopener')
       return
     }
@@ -441,7 +441,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
                 {t.search.hintMove}
                 <Kbd>↵</Kbd>
                 {t.search.hintOpen}
-                {!inPhoneApp() && (
+                {opensWindows() && (
                   <>
                     <Kbd>{isMac ? '⌘↵' : 'Ctrl+↵'}</Kbd>
                     {inShell() ? t.search.hintNewTabInApp : t.search.hintNewTab}

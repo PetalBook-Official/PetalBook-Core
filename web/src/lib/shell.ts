@@ -64,6 +64,8 @@ export async function shellInfo(): Promise<ShellInfo | null> {
 // The shell that is there, so that what was learned from one is not taken for another's.
 export const shellNow = (): object | null => current()
 export const inShell = () => current() !== null
+// Whether a page can have a window or tab of its own beside this one: in a browser, and in an app that says so.
+export const opensWindows = () => !inShell() || has('window.open')
 export const has = (call: string) => current()?.calls.includes(call) ?? false
 export const hasEvent = (event: string) => current()?.events.includes(event) ?? false
 
@@ -119,6 +121,8 @@ export async function printPage(): Promise<void> {
   if (phoneShell()) await call('page.print', {})
   else window.print()
 }
+// For what only a phone's shell, web view or engine has. Where the pages are is `inLocalPlace`, and what a shell can do
+// is `has`: lib/phoneOnly.test.ts lists who asks for the phone, with the reason.
 export const inPhoneApp = phoneShell
 
 // Passkeys. A phone app's page is not at the server's address, so its web view can use none of the server's passkeys,
@@ -150,9 +154,11 @@ export interface Place {
   // The local place: it was opened before. An account: somebody is signed in.
   used: boolean
 }
+// There is another place, and the shell can show it. An older desktop's names its own alone, and cannot.
+export const hasPlaces = () => has('places.list') && has('places.open')
 // Empty where the shell does not say, and where it fails: then there is one place, this one.
 export async function listPlaces(): Promise<Place[]> {
-  if (!has('places.list') || !has('places.open')) return []
+  if (!hasPlaces()) return []
   try {
     const list = await current()!.call('places.list')
     if (!Array.isArray(list)) return []
@@ -176,8 +182,8 @@ export async function openPlace(id: string, path?: string): Promise<boolean> {
     return false
   }
 }
-// The page is the local place of a phone: there everything it asks for is below `/device/api`. A desktop's local place
-// is served by its own engine, below `/api`, and is not this.
+// The page is the local place of a phone, for what its engine alone needs: there everything it asks for is below
+// `/device/api`. A desktop's local place is served by its own engine, below `/api`, and is not this.
 export const inDevicePlace = () => inPhoneApp() && current()?.place === 'local'
 // The page is of pages that are on this device, on a phone or on a computer.
 export const inLocalPlace = () => current()?.place === 'local'

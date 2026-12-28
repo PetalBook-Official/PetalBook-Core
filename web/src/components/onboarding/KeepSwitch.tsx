@@ -15,6 +15,7 @@ export function KeepSwitch({ on, onChange }: { on: boolean; onChange: (on: boole
         <Switch id={id} checked={on} onCheckedChange={onChange} aria-describedby={`${id}-help`} />
       </div>
       <div id={`${id}-help`} className="grid gap-1 text-pretty text-muted-foreground">
+        {/* (Only a phone waits for Wi-Fi.) */}
         <p>{inPhoneApp() ? tk.offer.help : tk.offer.helpComputer}</p>
         <p>{tk.offer.note}</p>
       </div>
