@@ -3,6 +3,7 @@
 
 import type { GeneralAccess, GeneralWho, PageLevel, PageSharing, SharedPage } from '../../types.ts'
 import { hash, newId, rfc3339 } from '../kit.ts'
+import { attachmentTypesOf } from './attachmentTypes.ts'
 import { HOME_ID, membershipsOf, tenantOfSpace } from '../places.ts'
 import type { FixtureData, PageSharingRec, SpaceData, StoredPage } from './model.ts'
 import { blockedBy } from './blocks.ts'
@@ -287,6 +288,7 @@ export function sharedPageOf(d: FixtureData, s: SpaceData, p: StoredPage, readin
           editTitle: title,
           storeAfter: reading === 'link' && !named ? 6 : 2,
           maxUpload: s.maxUpload ?? 10 << 20,
+          attachmentTypes: attachmentTypesOf(d, tenantOfSpace(s)),
           ...(draft
             ? {
                 draft: {

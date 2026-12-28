@@ -1,6 +1,8 @@
 // The routes of one page's sharing, of its link, and of a reader who has only the page (docs/api.md, "Sharing one page,
 // and links"). The refusals are those a page of the app has to show.
 
+import { attachmentTypesOf } from '../data/attachmentTypes.ts'
+import { allows, extOf } from '../../../lib/fileTypes.ts'
 import type {
   FoundPerson,
   GeneralWho,
@@ -598,9 +600,17 @@ export const pageSharingRoutes: Route[] = [
     'POST',
     '/api/shared/:space/:id/assets',
     (c) => {
-      const { p } = editable(c)
+      const { s, p } = editable(c)
       const bytes = c.raw ?? new Uint8Array()
-      const name = assetName(c.query.get('name') ?? '', bytes)
+      const given = c.query.get('name') ?? ''
+      const types = attachmentTypesOf(c.data, tenantOfSpace(s))
+      if (!allows(types, extOf(given)))
+        throw new Refusal(415, 'file_type_not_allowed', 'Files of this type cannot be attached here.', {
+          name: given,
+          type: extOf(given),
+          allowed: types,
+        })
+      const name = assetName(given, bytes)
       return reply(201, { path: `/assets/${p.id}/${name}`, name, size: bytes.length })
     },
   ],
