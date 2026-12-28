@@ -703,12 +703,16 @@ export interface SharedRefusal {
   name: string
   why: 'too_large' | 'unreadable' | 'too_many'
 }
+// Where shared content goes, always of this place: the person's drop area, or a space (its inbox without a folder;
+// '' is the root of the space).
+export type ShareTo = { kind: 'drop' } | { kind: 'space'; space: string; folder?: string }
 export interface SharedItem {
   id: string
   at: number
   // The person has seen it and pressed Save, so `to` is there.
   checked: boolean
-  to?: string
+  // What they chose; without `checked`, what the box starts with.
+  to?: ShareTo
   text?: string
   html?: string
   url?: string
@@ -721,6 +725,15 @@ export const receivesShared = () => has('share.list') && has('share.done') && ha
 const object = (v: unknown) => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {})
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const count = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0
+
+// Only one of the two shapes, and nothing else of it. Anything else is no destination.
+function shareToOf(v: unknown): ShareTo | undefined {
+  const { kind, space, folder } = object(v)
+  if (kind === 'drop') return { kind }
+  if (kind !== 'space' || typeof space !== 'string' || !space) return undefined
+  if (folder === undefined) return { kind, space }
+  return typeof folder === 'string' ? { kind, space, folder } : undefined
+}
 
 // An item may be the only copy of what is in it: one that can be named is never passed over, whatever else is wrong
 // with it, and nothing in it is cut. Only a whole one counts as looked at.
@@ -745,7 +758,8 @@ function sharedItemOf(v: unknown): SharedItem | null {
     }
   })
   const item: SharedItem = { id, at: count(at) ? at : 0, checked: false, files }
-  if (typeof to === 'string' && to) item.to = to
+  const chosen = shareToOf(to)
+  if (chosen) item.to = chosen
   for (const member of ['text', 'html', 'url', 'title'] as const) {
     const value = all[member]
     if (typeof value === 'string') item[member] = value
@@ -791,19 +805,28 @@ export function onShareWaiting(handler: (waiting: number) => void): (() => void)
 // Where the shell serves the bytes of a shared file.
 export const sharedFileAddress = (id: string, n: number) => `/device/share/${id}/${n}`
 
-// For a shell whose own sheet chooses the space: the whole list of this place, replacing the last.
+// For a shell whose own sheet chooses the destination: the whole list of this place, replacing the last.
 export interface ShareTargets {
+  // Absent: there is no drop area here. `room` is what was free; 0 days: never deleted.
+  drop?: { maxFile: number; room?: number; days?: 0 | 1 | 7 | 30 }
+  // Each with an inbox where the person may write.
   spaces: { id: string; name: string }[]
-  chosen?: string
-  // The largest file the server takes, in bytes.
+  // Chosen lately, of the spaces above.
+  folders?: { space: string; folder: string }[]
+  // What each kind of item starts with.
+  chosen?: { files?: ShareTo; text?: ShareTo }
+  // The largest file of a page, in bytes.
   maxFile?: number
 }
 export const takesShareTargets = () => has('share.targets')
-export const setShareTargets = ({ spaces, ...rest }: ShareTargets) =>
-  call('share.targets', {
-    spaces: spaces.slice(0, 50).map(({ id, name }) => ({ id, name: Array.from(name).slice(0, 200).join('') })),
-    ...rest,
-  })
+export function setShareTargets({ spaces, folders, ...rest }: ShareTargets) {
+  const told = spaces.slice(0, 50).map(({ id, name }) => ({ id, name: Array.from(name).slice(0, 200).join('') }))
+  // A folder's path is never cut: a shorter one would be another folder.
+  const recent = folders
+    ?.filter(({ space, folder }) => Array.from(folder).length <= 1024 && told.some((t) => t.id === space))
+    .slice(0, 5)
+  return call('share.targets', { ...rest, spaces: told, ...(recent && { folders: recent }) })
+}
 
 // The app's own updates (PetalBook-Desktop, docs/updates.md): a desktop's app that lists every one of these keeps
 // itself up to date, and only there is anything of it shown.

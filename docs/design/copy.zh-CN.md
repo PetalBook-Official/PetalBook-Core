@@ -33,6 +33,7 @@
 | 成员以外的人对空间或页面的权限 | general access | 常规访问权限 |
 | 后台生成的导出文件 | export | 导出 |
 | 回收站 | recycle bin | 回收站 |
+| 个人用来在自己设备之间传递内容的地方 | drop area | 中转站 |
 | 使某人无法再接触到自己 | block | 屏蔽 |
 | 进入空间或页面之前等待本人接受的事项 | invitation | 邀请 |
 | 站点管理员 | site administrator | 站点管理员 |
