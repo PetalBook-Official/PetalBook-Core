@@ -68,22 +68,25 @@ export function noteGone(url: string): void {
       .catch(() => undefined)
 }
 
-// A page may have dozens of pictures, and each file is held in memory until it is written: two at a time.
-const AT_ONCE = 2
-let busy = 0
-const waiting: (() => void)[] = []
-async function inTurn<T>(work: () => Promise<T>): Promise<T> {
-  if (busy < AT_ONCE) busy++
-  else await new Promise<void>((go) => waiting.push(go))
-  try {
-    return await work()
-  } finally {
-    // The place goes to the next one, if any.
-    const next = waiting.shift()
-    if (next) next()
-    else busy--
+// A page may have dozens of pictures, and each file is held in memory: two at a time are fetched and written, and two read.
+function turns(most: number) {
+  let busy = 0
+  const waiting: (() => void)[] = []
+  return async <T>(work: () => Promise<T>): Promise<T> => {
+    if (busy < most) busy++
+    else await new Promise<void>((go) => waiting.push(go))
+    try {
+      return await work()
+    } finally {
+      // The place goes to the next one, if any.
+      const next = waiting.shift()
+      if (next) next()
+      else busy--
+    }
   }
 }
+const inTurn = turns(2)
+const toRead = turns(2)
 
 const ask = (url: string, more: RequestInit) =>
   fetch(url, { credentials: 'same-origin', signal: AbortSignal.timeout(pacing.file), ...more })
@@ -111,16 +114,20 @@ async function keep(url: string, space: string, path: string, since?: number): P
     await roomForFiles()
   }
 
+  const fromCache = () => ask(url, { cache: 'only-if-cached', mode: 'same-origin' }).catch(() => null)
+  // The version the web view has the answer of, where that is not the one here.
+  let shown: string | null = null
   if (since !== undefined) {
     const isDone = await inTurn(async () => {
       const had = await table.row(key)
-      const res = await ask(url, { cache: 'only-if-cached', mode: 'same-origin' }).catch(() => null)
+      const res = await fromCache()
       if (!res?.ok) return false
       if (!had) return store(res, since).then(() => true)
       letGo(res)
       // The web view may have shown it from its memory, without asking the server.
       const who = filesOfPerson()?.who
-      const isSame = had.etag !== null && res.headers.get('ETag') === had.etag
+      shown = res.headers.get('ETag')
+      const isSame = had.etag !== null && shown === had.etag
       if (!isSame || who === undefined || changesAfter(who, space, had.at).length > 0) return false
       return table.touch(key, { used: Date.now() }).then(() => true)
     })
@@ -138,6 +145,14 @@ async function keep(url: string, space: string, path: string, since?: number): P
     if (had && isSame) {
       letGo(res)
       return table.touch(key, { at, used: Date.now() })
+    }
+    // The server says that the one that was shown is its own: it is not downloaded again.
+    if (res.ok && shown !== null && res.headers.get('ETag') === shown) {
+      const again = await fromCache()
+      if (again?.ok && again.headers.get('ETag') === shown) {
+        letGo(res)
+        return store(again, at)
+      }
     }
     if ([403, 404, 410].includes(res.status) || (res.ok && isMetered())) {
       letGo(res)
@@ -225,7 +240,8 @@ export async function fileHere(url: string): Promise<File | null> {
         if (!row) continue
         const since = changesAfter(who, of.space, row.at)
         if (placeOf(since, '', folderOf(path)) !== folderOf(of.path) || mine.isDeleted(of.space, path, since)) continue
-        const kept = await table.get(prefix + path)
+        // (The time limit is of the read itself, so it begins with its turn.)
+        const kept = await toRead(() => table.get(prefix + path))
         if (!kept || filesOfPerson()?.who !== who) return null
         void table.touch(row.key, { used: Date.now() }).catch(() => undefined)
         return new File([kept.data], kept.name, { type: kept.type })

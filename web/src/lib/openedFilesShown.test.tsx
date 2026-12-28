@@ -27,6 +27,8 @@ let tell: (() => void)[] = []
 let here: Set<string>
 let revoked: string[]
 let noted: string[]
+// The pictures that are loaded beside the one that is shown.
+let beside: HTMLImageElement[]
 let root: Root | undefined
 let host: HTMLElement
 
@@ -36,6 +38,12 @@ beforeEach(() => {
   here = new Set([AT])
   revoked = []
   noted = []
+  beside = []
+  vi.stubGlobal('Image', function () {
+    const img = document.createElement('img')
+    beside.push(img)
+    return img
+  })
   let made = 0
   URL.createObjectURL = () => `blob:${++made}`
   URL.revokeObjectURL = (url) => void revoked.push(url)
@@ -73,6 +81,10 @@ const answers = (status: number) => vi.stubGlobal('fetch', async () => new Respo
 const src = () => img()?.getAttribute('src')
 const fire = async (type: string) => {
   await act(async () => void img()!.dispatchEvent(new Event(type)))
+  await tick()
+}
+const besideFires = async (type: string) => {
+  await act(async () => void beside.at(-1)!.dispatchEvent(new Event(type)))
   await tick()
 }
 const become = async (now: typeof state) => {
@@ -130,6 +142,10 @@ describe.each(places)('a picture in %s', (where, draw) => {
     expect(box()).toBeNull()
     if (where === 'the editor') expect(docToMarkdown(editor!.getJSON())).toBe(BODY)
     await become('good')
+    // Not before it is there.
+    expect(src()).toBe('blob:1')
+    expect(beside.map((b) => b.getAttribute('src'))).toEqual([AT])
+    await besideFires('load')
     expect(src()).toBe(AT)
     await fire('load')
     expect(revoked).toEqual(['blob:1'])
@@ -177,23 +193,68 @@ describe.each(places)('a picture in %s', (where, draw) => {
     expect(document.querySelector('img[src^="blob:"]')).toBeNull()
   })
 
-  it('that alone fails is not asked for round and round', async () => {
+  it.each([true, false])('is asked for again where the server is back before that is said (kept: %s)', async (has) => {
+    let go = () => {}
+    const isRead = new Promise<void>((r) => (go = r))
+    vi.mocked(opened.fileHere).mockImplementation(async () => {
+      await isRead
+      return has ? new File(['x'], 'photo.png', { type: 'image/png' }) : null
+    })
     await draw()
-    let asked = 0
-    for (let i = 0; i < 8; i++) {
-      if (src() === AT) {
-        asked++
-        await fire('error')
-      }
-      await fire('load')
+    await fire('error')
+    await become('doubt')
+    await become('good')
+    const set = vi.spyOn(img()!, 'setAttribute')
+    go()
+    await tick()
+    expect(set.mock.calls.filter(([name]) => name === 'src')).toEqual([['src', AT]])
+    await fire('load')
+    expect(box()).toBeNull()
+  })
+
+  it('that alone fails is tried three times without a flicker, and then says so', async () => {
+    await draw()
+    await fire('error')
+    await fire('load')
+    const set = vi.spyOn(img()!, 'setAttribute')
+    for (let i = 1; i <= 3; i++) {
+      expect(src()).toBe('blob:1')
+      expect(set).not.toHaveBeenCalled()
       await become('doubt')
       await become('good')
+      expect(beside.length).toBe(i)
+      state = 'doubt'
+      await besideFires('error')
     }
-    expect(asked).toBeLessThan(6)
-    expect(src()).toMatch(/^blob:/)
-    await become('away')
+    expect(revoked).toEqual(['blob:1'])
+    expect(src()).toBe(AT)
+    await fire('error')
+    expect(box()).not.toBeNull()
     await become('good')
     expect(src()).toBe(AT)
+    expect(beside.length).toBe(3)
+    // Without a connection it is there again, and a real return is news.
+    await become('away')
+    expect(src()).toBe('blob:2')
+    await fire('load')
+    expect(box()).toBeNull()
+    await become('good')
+    await besideFires('load')
+    expect(src()).toBe(AT)
+  })
+
+  it('that is refused once the server is back is not shown any longer', async () => {
+    const gone = vi.spyOn(opened, 'noteGone').mockImplementation(() => {})
+    state = 'away'
+    await draw()
+    await fire('load')
+    answers(404)
+    await become('good')
+    await besideFires('error')
+    expect(src()).toBe(AT)
+    await fire('error')
+    expect(box()).not.toBeNull()
+    expect(gone).toHaveBeenCalledWith(AT)
   })
 
   it('that was never opened, or is not fit to be shown, says that it cannot be', async () => {
@@ -237,6 +298,7 @@ describe('a picture that stands in', () => {
     expect(copied.has('text/plain')).toBe(true)
     // With the server’s in its place the web view does it.
     await become('good')
+    await besideFires('load')
     await fire('load')
     expect(copy()).toBe(false)
   })
