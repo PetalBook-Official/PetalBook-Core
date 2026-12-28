@@ -68,6 +68,8 @@ export interface VersionRec {
 }
 
 export interface DraftRec {
+  // Given with what others saved since its base in it. The fixture does not merge by itself: a test says so.
+  merged?: true
   version: string
   baseRev: string
   meta: PageMeta

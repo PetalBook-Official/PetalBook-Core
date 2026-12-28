@@ -31,7 +31,6 @@ import {
 
 setUpWrittenApp(false)
 
-const row = () => document.querySelector('[data-slot="kept-page"]')
 async function killed(path?: string) {
   // (First: closed here, the page would still send what it has.)
   cut()
@@ -43,9 +42,9 @@ const named = (id: string, name: string) => until(() => !!link(id)?.textContent?
 const once = (id: string) => expect(document.querySelectorAll(`main a[href$="/p/${id}"]`)).toHaveLength(1)
 async function reads(id: string, ...texts: string[]) {
   await click(link(id))
-  await until(() => row() !== null, 'the page to read')
-  for (const text of texts) expect(row()!.parentElement!.textContent).toContain(text)
-  expect(prose()?.getAttribute('contenteditable') === 'true').toBe(false)
+  // (First to read, and then to be written on: lib/editOpened.)
+  await until(() => prose()?.getAttribute('contenteditable') === 'true', 'the page')
+  for (const text of texts) expect(`${title()!.value} ${prose()!.textContent}`).toContain(text)
 }
 
 // (First: an editor of an app that was killed without a connection holds its page's lock here for good, as this process does not
@@ -88,10 +87,10 @@ it('one with a title alone is read with the text it had', async () => {
   await end()
   cut()
   await start(`/s/${main()}/p/${id}`)
-  await until(() => row() !== null, 'the page to read')
+  await until(() => prose()?.getAttribute('contenteditable') === 'true', 'the page')
   expect(body).not.toBe('')
-  expect(row()!.textContent).toContain('新的标题')
-  expect(row()!.textContent).toContain(words)
+  expect(title()!.value).toBe('新的标题')
+  expect(prose()!.textContent).toContain(words)
 }, 60_000)
 
 it('one the server has nothing of yet is in the list with its title, and goes on', async () => {

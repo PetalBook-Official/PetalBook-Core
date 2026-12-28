@@ -161,8 +161,8 @@ describe('a start with something on the device', () => {
       expect([...shelf.rows.keys()].sort()).toEqual(had)
       await stop()
       await start(pageAt(id))
-      await settle(() => keptPage() !== null, 'the page', 750)
-      expect(keptPage()!.textContent).toContain('最后一段')
+      await settle(() => editor() !== null, 'the page', 750)
+      expect(editor()!.textContent).toContain('最后一段')
     },
     60_000,
   )
@@ -310,9 +310,9 @@ describe('whose it is', () => {
 })
 
 describe('a page opened before', () => {
-  it('is there to read, whole, and cannot be written on', async () => {
+  it('is there to read, whole, and cannot be written on while the server may still answer', async () => {
     const id = await visited()
-    net.fault(/./, { kind: 'reset' })
+    net.fault(/./, { kind: 'hang' })
     await start(pageAt(id))
     await settle(() => keptPage() !== null, 'the page', 750)
     expect(keptPage()!.textContent).toContain(TITLE)
@@ -321,7 +321,7 @@ describe('a page opened before', () => {
     // What is typed there would go nowhere.
     const fields = [...keptPage()!.querySelectorAll('input, textarea, button')]
     expect(fields.filter((el) => !el.closest('[inert]'))).toEqual([])
-    await settle(() => text().includes(tcn.kept.later), 'when it can be written on', 200)
+    await settle(() => text().includes(tcn.kept.asking), 'that it is asked for', 200)
     await nap(300)
     nothingWaits()
   }, 40_000)
@@ -345,22 +345,22 @@ describe('a page opened before', () => {
     globalThis.fetch = wire
   }, 40_000)
 
-  it('its line stands under the bar of the page, and the editor takes it over', async () => {
+  it('its line stands under the bar of the page, and stays there with the editor', async () => {
     const id = await visited()
     net.fault(/./, { kind: 'reset' })
     await start(pageAt(id))
-    await settle(() => text().includes(tcn.kept.later), 'the line', 750)
     const line = () => document.querySelector('[data-slot="under-bar"]')
+    const plain = () => /这是此设备上 .+ 的版本。$/.test(line()?.textContent ?? '')
+    await settle(plain, 'the line', 750)
+    await settle(() => editor() !== null, 'the page to write on', 750)
     const bar = () => document.querySelector('header')!
-    expect(line()!.textContent).toContain(tcn.kept.later)
     expect(bar().compareDocumentPosition(line()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const before = line()
     net.clear()
     const { connection } = await import('@/api/exchange')
     await act(async () => connection.check(true))
-    await settle(() => editor() !== null, 'the editor', 750)
     expect(line()).toBe(before)
-    await settle(() => !text().includes(tcn.kept.later), 'the line gone', 200)
+    await settle(() => !line()?.textContent, 'the line gone', 200)
   }, 40_000)
 
   it('one never opened says that it is not on this device', async () => {
@@ -413,8 +413,8 @@ describe('a page opened before', () => {
       else row.used -= 31 * 86_400_000
       net.fault(/./, { kind: 'reset' })
       await start(pageAt(id))
-      await settle(() => keptPage() !== null, 'the page', 750)
-      expect(keptPage()!.textContent).toContain('最后一段')
+      await settle(() => editor() !== null, 'the page', 750)
+      expect(editor()!.textContent).toContain('最后一段')
       // The others keep to the limit.
       if (why === 'no room') expect([...shelf.rows.keys()].filter((k) => k.includes('FILL')).length).toBeLessThan(11)
     },

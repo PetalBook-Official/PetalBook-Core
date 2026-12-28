@@ -261,6 +261,7 @@ export const draftView = (s: SpaceData, p: StoredPage) => {
         body: d.body,
         updated: rfc3339(d.updated),
         stale: d.baseRev !== revOf(p),
+        ...(d.merged ? { merged: d.merged } : {}),
       }
     : null
 }
