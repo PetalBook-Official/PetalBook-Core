@@ -154,6 +154,12 @@ const DEFS: SiteSetting[] = [
     site: { value: 'members', lower: { mode: 'allow' } },
   },
   {
+    key: 'attachments.types',
+    kind: 'list',
+    layers: ['site', 'tenant'],
+    site: { value: ['@shown'], lower: { mode: 'allow' } },
+  },
+  {
     key: 'attachments.autoCleanup',
     kind: 'boolean',
     layers: ['site', 'tenant', 'space'],
@@ -736,6 +742,7 @@ export const TENANT_KEYS: string[] = [
   'sharing.newPeoplePerHour',
   'sharing.peoplePerPage',
   'people.showEmails',
+  'attachments.types',
   'attachments.autoCleanup',
   'attachments.autoCleanupDays',
   'storage.assets',

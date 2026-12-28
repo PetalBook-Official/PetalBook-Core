@@ -656,6 +656,18 @@ export const en: Messages = {
     tooLarge: (name, size, limit) => `“${name}” is ${size}, over the upload limit of ${limit}. It was not uploaded.`,
     failed: (name, why) => `Could not upload “${name}”${why ? `: ${why}` : ''}`,
     noPage: 'Files cannot be uploaded to this page yet.',
+    // Which types may be attached (docs/api.md). `shown` names what a page can show; other types follow it as ".docx".
+    types: {
+      shown: 'pictures, audio, video, PDF, and plain text (.txt)',
+      sep: ', ',
+      one: (name, ext, types) =>
+        `“${name}” was not added: .${ext} files are not allowed in this space. Allowed: ${types}.`,
+      noExtension: (name) => `“${name}” was not added: files without an extension are not allowed in this space.`,
+      many: (n, names, types) => `${n} files were not added: ${names}. Allowed in this space: ${types}.`,
+      heic: 'This photo is in the HEIC format, which cannot be shown here. Save it as JPEG and add it again.',
+      cannotDrop: (types) => `These files cannot be added here. Allowed in this space: ${types}.`,
+      refused: (types) => `Files of this type are not allowed in this space. Allowed: ${types}.`,
+    },
     broken: {
       missing: 'Image not found',
       forbidden: 'No permission to view the image',

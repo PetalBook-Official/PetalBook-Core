@@ -49,6 +49,8 @@ export const keptZhCN = {
     notAPage: '文件不是有效的页面。',
     notAFile: '文件不是普通文件。',
     withHeld: '与它相关的文件无法发送。',
+    typeNotAllowed: (ext: string, types = '') =>
+      `此空间不允许${ext ? ` .${ext} 文件` : '没有扩展名的文件'}。允许的类型：${types}。文件保留在此设备上：可另存到别处、放入中转站、从页面中移除，或请管理员调整。`,
     refused: '服务器未接受。',
     copySetting: '空间的设置只能联网更改。',
     missing: '此设备和服务器上都没有它的内容。',

@@ -38,9 +38,14 @@ import { Textarea } from '@/components/ui/textarea'
 import { captureKey, loadCapture, noteBody, saveCapture, savingNote, useCaptureTaken } from '@/lib/capture'
 import { clipboardMeansFiles, imageMarkdown, isImageFile } from '@/lib/imageFiles'
 import { useMaxUpload } from '@/components/editor/useMaxUpload'
+import { isHeic, noneCanBeDropped, notAdded, pictureAccept, sentName } from '@/lib/attachmentTypes'
+import { allows, extOf } from '@/lib/fileTypes'
+import { allowedByRefusal, useTypeRule } from '@/lib/refusedTypes'
+import { typeWords } from '@/lib/typeWords'
 import { formatBytes } from '@/lib/bytes'
 import { failureText } from '@/lib/failure'
-import { browserCodec, prepareImage } from '@/lib/imageCompress'
+import { browserCodec, heicToJpeg } from '@/lib/imageCompress'
+import { preparePicture } from '@/lib/preparePicture'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { cn } from '@/lib/utils'
 import { shortcutText } from '@/components/editor/shortcuts'
@@ -185,6 +190,8 @@ function CaptureForm({
   const create = useCreatePage()
   const api = useSpaceApi()
   const getMaxUpload = useMaxUpload()
+  const types = useTypeRule(space)
+  const accept = pictureAccept(types.rule)
   const navigate = useNavigate()
   const urls = useUrls()
   const field = useRef<HTMLTextAreaElement>(null)
@@ -238,16 +245,34 @@ function CaptureForm({
   const add = (files: File[]) => {
     if (pending) return
     const max = getMaxUpload()
-    const taken: Picked[] = []
+    const rule = types.getTypes()
+    const taken: File[] = []
+    const heic: File[] = []
     const refused: string[] = []
+    const typed: { name: string; sent: string }[] = []
     for (const file of files) {
-      if (!isImageFile(file)) refused.push(t.capture.notImage(file.name))
+      // (The note shows its pictures, so a HEIC one is always made a JPEG.)
+      const sent = sentName(file, { asPicture: true, original: false, rule })
+      if (!isImageFile(file) && !isHeic(file)) refused.push(t.capture.notImage(file.name))
+      else if (!allows(rule, extOf(sent))) typed.push({ name: file.name, sent })
       else if (max !== undefined && file.size > max)
         refused.push(t.files.tooLarge(file.name, formatBytes(file.size), formatBytes(max)))
-      else taken.push({ id: ++counter.current, file, url: URL.createObjectURL(file) })
+      else (isHeic(file) ? heic : taken).push(file)
     }
+    if (typed.length) refused.push(notAdded(typed, rule))
     setError(refused.join(' '))
-    if (taken.length) setImages((cur) => [...cur, ...taken])
+    pick(taken)
+    for (const file of heic) {
+      void heicToJpeg(file, browserCodec, !getUploadOriginal()).then((made) => {
+        if (made) pick([new File([made.blob], made.name, { type: made.blob.type })])
+        else setError(t.files.types.heic)
+      })
+    }
+  }
+  const pick = (files: File[]) => {
+    if (!files.length) return
+    const more = files.map((file) => ({ id: ++counter.current, file, url: URL.createObjectURL(file) }))
+    setImages((cur) => [...cur, ...more])
   }
   const remove = (id: number) => {
     setImages((cur) => {
@@ -287,12 +312,15 @@ function CaptureForm({
       setProgress({ done: 0, total: images.length })
       for (const [i, p] of images.entries()) {
         try {
-          const prepared = getUploadOriginal()
-            ? { blob: p.file as Blob, name: p.file.name }
-            : await prepareImage(p.file, browserCodec)
+          const prepared = (await preparePicture(p.file, browserCodec, {
+            original: getUploadOriginal(),
+            rule: types.getTypes(),
+          }))!
           const asset = await api.uploadAsset(page.id, prepared.blob, prepared.name)
           lines.push(imageMarkdown(p.file.name, asset.path))
         } catch (e) {
+          const allowed = allowedByRefusal(e)
+          if (allowed) types.onTypesRefused(allowed)
           failed.push({ name: p.file.name, why: failureText(e) })
         }
         setProgress({ done: i + 1, total: images.length })
@@ -386,7 +414,11 @@ function CaptureForm({
       onDragOver={(e) => {
         if (!hasFiles(e)) return
         e.preventDefault()
-        setDragging(true)
+        // Nothing of what is dragged may be attached: said instead of "drop it".
+        if (noneCanBeDropped(e.dataTransfer.items, types.rule)) {
+          e.dataTransfer.dropEffect = 'none'
+          setError(t.files.types.cannotDrop(typeWords(types.rule!)))
+        } else setDragging(true)
       }}
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
@@ -448,31 +480,35 @@ function CaptureForm({
         </Reveal>
         <DialogFooter className="items-center justify-between">
           <div className="flex items-center gap-2">
-            <input
-              ref={picker}
-              type="file"
-              accept="image/*"
-              multiple
-              hidden
-              data-testid="capture-file"
-              onChange={(e) => {
-                add(Array.from(e.target.files ?? []))
-                e.target.value = ''
-              }}
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              // Its picture on the edge of the field above.
-              className="max-md:-ml-2.5"
-              disabled={pending}
-              onClick={() => picker.current?.click()}
-              aria-label={t.capture.addImage}
-              title={t.capture.addImage}
-            >
-              <ImagePlus />
-            </Button>
+            {accept !== null && (
+              <>
+                <input
+                  ref={picker}
+                  type="file"
+                  accept={accept}
+                  multiple
+                  hidden
+                  data-testid="capture-file"
+                  onChange={(e) => {
+                    add(Array.from(e.target.files ?? []))
+                    e.target.value = ''
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  // Its picture on the edge of the field above.
+                  className="max-md:-ml-2.5"
+                  disabled={pending}
+                  onClick={() => picker.current?.click()}
+                  aria-label={t.capture.addImage}
+                  title={t.capture.addImage}
+                >
+                  <ImagePlus />
+                </Button>
+              </>
+            )}
             <ClearText icon value={text} onChange={change} field={field} disabled={pending} />
             <span className="hidden text-xs text-muted-foreground sm:inline">
               {t.capture.shortcutHint(shortcutText('Mod-Enter'))}

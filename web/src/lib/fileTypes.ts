@@ -3,7 +3,7 @@
 // `attachmentTypes`: ["*"], or extensions, among them "@shown" for all a page can show; absent means no rule. Judging
 // here only saves a refusal: the server is the judge.
 
-import data from '../../../engine/filetypes/types.json'
+import data from '../../../engine/filetypes/types.json' with { type: 'json' }
 
 export const ALL = '*'
 export const AT_SHOWN = '@shown'
@@ -18,6 +18,8 @@ export const PRESETS: Readonly<Record<'documents' | 'archives' | 'photos' | 'med
 
 const MEDIA = new Map<string, string>([...data.shown, ...data.known].map((t) => [t.ext, t.type.split(';', 1)[0]!]))
 export const mediaTypeOf = (ext: string): string | undefined => MEDIA.get(ext)
+/** Every extension whose media type is known. */
+export const KNOWN_TYPES: readonly string[] = [...MEDIA.keys()]
 
 const EXTENSION = /^[a-z0-9]{1,10}$/
 

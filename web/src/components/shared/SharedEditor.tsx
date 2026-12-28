@@ -72,6 +72,13 @@ class Now {
   set(at: SharedAt, page: SharedPage) {
     this.at = at
     this.page = page
+    this.refused = undefined
+  }
+  // What the server said it takes, when it refused a type: until the page is read again.
+  private refused?: string[]
+  readonly types = () => this.refused ?? this.page.attachmentTypes
+  readonly refuse = (allowed: string[]) => {
+    this.refused = allowed
   }
   readonly mayTitle = () => this.page.editTitle === true
   // Of the organization the page is in, not of the person's own.
@@ -243,6 +250,8 @@ export default function SharedEditor({
       getFolder: () => '',
       resolve: (address, linkTitle) => (/^(data:|blob:)/i.test(address) ? address : now.href(address, linkTitle)),
       getMaxUpload: now.maxUpload,
+      getTypes: now.types,
+      onTypesRefused: now.refuse,
       upload: (blob, name) => api.uploadSharedAsset(space, id, blob, name),
       getOriginal: getUploadOriginal,
       notify: (message) => void toast.error(message),
@@ -319,7 +328,7 @@ export default function SharedEditor({
   // --- the tools, as on a page of a space ---
   const touchPhone = useTouchPhone()
   const { place: barPlace, shell } = useBarPlace(editor, !readOnly)
-  const pickers = useFilePickers(editor)
+  const pickers = useFilePickers(editor, data.attachmentTypes)
   const keyboardBar = barPlace === 'keyboard'
   const low = useLowView() && shell
   const shellRef = useRef<HTMLDivElement>(null)

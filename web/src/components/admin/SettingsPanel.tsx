@@ -1,3 +1,5 @@
+import { AttachmentTypesValue } from './AttachmentTypes'
+import { typeWords } from '@/lib/typeWords'
 import { Fragment, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { Lock, PencilLine, RotateCcw, Save, ShieldAlert, ShieldCheck } from 'lucide-react'
@@ -89,6 +91,10 @@ const LIST_ENTRIES: Record<string, string[]> = {
   'signin.passkeyRoles': ['admin', 'member', 'viewer'],
   'apps.platforms': ['desktop', 'ios', 'android'],
 }
+// The types that may be attached are a list with a control of its own (AttachmentTypes).
+const TYPES_KEY = 'attachments.types'
+const valueKind = (s: { key: string; kind: SettingKind }) => (s.key === TYPES_KEY ? 'types' : s.kind)
+
 // A document with an editor of its own on this page (the others are edited where they belong).
 const DOC_EDITORS = new Set(['captcha.contexts'])
 
@@ -303,6 +309,10 @@ function ValueControl({
     case 'doc':
       return (
         <CaptchaContextsEditor value={value} disabled={disabled} label={label} looser={looser} onChange={onChange} />
+      )
+    case 'types':
+      return (
+        <AttachmentTypesValue value={value} disabled={disabled} label={label} looser={looser} onChange={onChange} />
       )
     case 'list':
       if (entries) {
@@ -853,7 +863,7 @@ export function SiteRow({
         <Cell label={doc ? '' : ts.defaultValue} phone={onLine ? 'switch' : undefined}>
           {!doc && (
             <ValueEditor
-              kind={s.kind}
+              kind={valueKind(s)}
               value={value}
               disabled={!!s.site.fromFlag || busy}
               label={label ?? name}
@@ -905,6 +915,7 @@ export function SiteRow({
 function floorText(s: { key: string; kind: SettingKind }, v: unknown): string {
   if (v === null || v === undefined) return ts.none
   if (typeof v === 'boolean') return v ? ts.on : ts.off
+  if (s.key === TYPES_KEY && Array.isArray(v)) return v.includes('*') ? ts.types.all : typeWords(v as string[])
   if (Array.isArray(v)) return v.map((x) => ts.choices[s.key]?.[x] ?? x).join(', ')
   if (typeof v === 'number' && isSizeKey(s.key)) return formatBytes(v)
   return ts.choices[s.key]?.[String(v)] ?? String(v)
@@ -1141,7 +1152,7 @@ function TenantRow({
                     data-inline={s.kind === 'boolean' ? '' : undefined}
                   >
                     <ValueEditor
-                      kind={s.kind}
+                      kind={valueKind(s)}
                       value={follow ? s.effective : value}
                       disabled={busy || follow}
                       label={name}

@@ -653,6 +653,17 @@ export const zhCN = {
       `「${name}」为 ${size}，超过 ${limit} 的上传上限，未上传。`,
     failed: (name: string, why: string) => `「${name}」上传失败${why ? `：${why}` : ''}`,
     noPage: '此页面暂不能上传文件。',
+    types: {
+      shown: '图片、音频、视频、PDF 和纯文本（.txt）',
+      sep: '、',
+      one: (name: string, ext: string, types: string) =>
+        `未添加「${name}」：此空间不允许 .${ext} 文件。允许的类型：${types}。`,
+      noExtension: (name: string) => `未添加「${name}」：此空间不允许没有扩展名的文件。`,
+      many: (n: number, names: string, types: string) => `未添加 ${n} 个文件：${names}。此空间允许的类型：${types}。`,
+      heic: '此照片为 HEIC 格式，无法在此显示。请另存为 JPEG 后重新添加。',
+      cannotDrop: (types: string) => `无法在此添加这些文件。此空间允许的类型：${types}。`,
+      refused: (types: string) => `此空间不允许这种类型的文件。允许的类型：${types}。`,
+    },
     broken: {
       missing: '未找到图片',
       forbidden: '无权查看图片',

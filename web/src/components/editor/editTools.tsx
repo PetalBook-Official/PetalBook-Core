@@ -291,7 +291,7 @@ export function useEditTools(
     }),
     item('indent', t.toolbar.indent, <IndentIncrease />, !s.canIndent, () => indent(editor, 1), { shortcut: 'Tab' }),
     item('table', t.toolbar.insertTable, <Table2 />, !s.canTable, () => void insertTable(editor, 3, 2)),
-    item('image', t.slash.items.image, slash('image'), !s.canInline, () => pickers.pickImage()),
+    item('image', t.slash.items.image, slash('image'), !s.canInline || !pickers.pickImage, () => pickers.pickImage?.()),
     item('codeBlock', t.slash.items.code, slash('code'), !s.canCodeBlock, () => run().toggleCodeBlock().run(), {
       shortcut: 'Mod-Alt-c',
       active: s.codeBlock,

@@ -78,6 +78,12 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   change_too_large: '改动过大，无法一次发送，请分批发送。',
   form_unknown: '服务器的版本比应用旧，无法识别这种改动。',
   staging_full: '等待使用的附件过多，请先发送它们所属的改动。',
+  file_type_not_allowed: (p) =>
+    p.name && p.type === ''
+      ? `未添加「${p.name}」：此空间不允许没有扩展名的文件。`
+      : p.name && p.type
+        ? `未添加「${p.name}」：此空间不允许 .${p.type} 文件。允许的类型：${p.types}。`
+        : '此空间不允许这种类型的文件。',
   file_too_large: (p) =>
     p.name && p.size
       ? `「${p.name}」（${p.size}）超过了单个文件的上限${p.limit ? ` ${p.limit}` : ''}。`

@@ -4,6 +4,7 @@ import { makeEditor, paste } from '@/markdown/testTyping'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
 import type { UploadedAsset } from '@/api/types'
 import { ApiError } from '@/api/client'
+import { t } from '@/i18n'
 import { createPageExtensions } from './pageExtensions'
 import { blockAt } from './block/blockOps'
 import { BLOCK_MIME, startBlockDrag } from './block/BlockHandle'
@@ -359,5 +360,50 @@ describe('addresses', () => {
     editor.commands.setNodeSelection(1)
     editor.commands.updateAttributes('image', { alt: '新说明' })
     expect(editor.view.dom.querySelector('img:not(.ProseMirror-separator)')!.getAttribute('alt')).toBe('新说明')
+  })
+})
+
+describe('the types a space takes', () => {
+  const chosen = () => [
+    file('a.png', 'image/png'),
+    file('b.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
+    file('c.zip', 'application/zip'),
+  ]
+  it('takes what is allowed of a mixed lot and says once what was not added', async () => {
+    const h = setup({ getTypes: () => ['@shown'] })
+    uploadFiles(editor, chosen(), { mode: 'auto' })
+    await tick()
+    expect(h.uploads.map((u) => u.name)).toEqual(['a.png'])
+    expect(h.errors).toHaveLength(1)
+    expect(h.errors[0]).toContain(`b.docx${t.files.types.sep}c.zip`)
+  })
+  it('takes everything where every type may be', async () => {
+    const h = setup({ getTypes: () => ['*'] })
+    uploadFiles(editor, chosen(), { mode: 'auto' })
+    await tick()
+    h.finish(0)
+    await tick()
+    h.finish(1)
+    await tick()
+    expect(h.uploads.map((u) => u.name)).toEqual(['a.png', 'b.docx', 'c.zip'])
+    expect(h.errors).toEqual([])
+  })
+  it('a JPEG that is still called .heic goes as a .jpg', async () => {
+    const h = setup({ getTypes: () => ['@shown'] })
+    uploadFiles(editor, [file('IMG_1.HEIC', 'image/jpeg')], { mode: 'file' })
+    await tick()
+    expect(h.uploads.map((u) => u.name)).toEqual(['IMG_1.jpg'])
+  })
+  it("a refusal of the server's tells the space's types and leaves nothing behind", async () => {
+    const told: string[][] = []
+    const h = setup({ onTypesRefused: (a) => told.push(a) })
+    uploadFiles(editor, [file('b.docx', '')], { mode: 'file' })
+    await tick()
+    const body = { error: 'file_type_not_allowed', name: 'b.docx', type: 'docx', allowed: ['pdf'] }
+    h.fail(0, new ApiError(415, 'file_type_not_allowed', 'Refused.', undefined, undefined, undefined, undefined, body))
+    await tick()
+    expect(told).toEqual([['pdf']])
+    expect(h.errors).toEqual(['Refused.'])
+    expect(placeholders()).toEqual([])
   })
 })
