@@ -1164,7 +1164,6 @@ export const en: Messages = {
       blocked: 'Blocked people',
       tokens: 'API tokens',
       connections: 'Connected accounts',
-      usage: 'Usage',
       organizations: 'Organizations',
       groups: 'Groups',
       general: 'General',

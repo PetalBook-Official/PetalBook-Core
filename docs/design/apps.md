@@ -2537,14 +2537,31 @@ asked for again as it is shown.
   - An unsent text that comes from the table only after the person typed on in its place is
     put beside theirs. A tab that views the app as a person writes nothing to it.
 
-**Storage.** Every app has a section "Storage" in its settings, a browser does not. It
-shows what the app takes on the device by kind: kept spaces, downloaded attachments,
+**Storage.** The settings have one section "Storage" with two parts: **this device**, in an
+app, and **the cloud**, with an account. An app with an account has both and a choice between
+them, which is in the address (`/settings/storage?part=cloud`; the device where none is
+named); a browser has the cloud alone, a local place the device alone. The former section
+"Usage" (`/settings/usage`) leads to the cloud.
+
+**The cloud** shows what the person's spaces take on the server, by what the server measured
+last ([api.md](../api.md), `GET /api/account/usage` and `/spaces`): a ring of pages with their
+history, attachments and what is left of the limit; the number of spaces and pages; and the
+spaces by size. A space opens what there is for it, its pages and its settings; nothing is
+deleted from that page. The sentence says from 80 % of a limit on that it is nearly reached.
+A space in a repository of the person's own is listed with 0 B and why.
+
+**This device** shows what the app takes on the device by kind: kept spaces, downloaded attachments,
 recently opened pages, changes that are only on this device, and pages without an account.
 The engine measures its part ([api.md](../api.md), "The room a device gives") and the web
 app counts the answers and files of this section itself. No shell has anything to do for it.
 
 - Sizes are what the disk gives up when something goes. They are kept over a start and
   renewed beside the work, never in the background.
+- **The page waits for nothing.** It is drawn with the sizes of the last time, which are kept
+  with the person's answers (`web/src/lib/lastSizes.ts`), and asks beside it. Where none are
+  known its head is there with the ring turning.
+- The ring lies over what it says in a narrow column and at the left of it in a wide one, by
+  the width of the column, so that the head fills it with one kind as with all of them.
 - What can be fetched again can be removed there: downloaded attachments, opened pages, a
   kept space. **Nothing that is only on the device is removed from that page**; a space
   with such changes shows them instead. Nor is one that the server does not give any more:

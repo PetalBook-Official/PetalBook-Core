@@ -54,7 +54,6 @@ describe('which sections are shown', () => {
       'blocked',
       'tokens',
       'connections',
-      'usage',
       'organizations',
       'general',
       'types',
@@ -63,6 +62,7 @@ describe('which sections are shown', () => {
       'sync',
       'publishing',
       'import',
+      'storage',
       'about',
     ])
   })
@@ -74,7 +74,6 @@ describe('which sections are shown', () => {
       'blocked',
       'tokens',
       'connections',
-      'usage',
       'organizations',
       'general',
       'types',
@@ -83,6 +82,7 @@ describe('which sections are shown', () => {
       'sync',
       'publishing',
       'import',
+      'storage',
       'about',
     ])
   })
@@ -124,11 +124,11 @@ describe('which sections are shown', () => {
       'blocked',
       'tokens',
       'connections',
-      'usage',
       'import',
       'organizations',
       'general',
       'sync',
+      'storage',
       'about',
     ])
   })
@@ -140,12 +140,12 @@ describe('which sections are shown', () => {
       'blocked',
       'tokens',
       'connections',
-      'usage',
       'import',
       'organizations',
       'general',
       'members',
       'sync',
+      'storage',
       'about',
     ])
   })
@@ -161,9 +161,9 @@ describe('which sections are shown', () => {
       'blocked',
       'tokens',
       'connections',
-      'usage',
       'import',
       'organizations',
+      'storage',
       'about',
     ])
     expect(ids({ ...single, hasSpace: false })).toEqual(['preferences', 'about'])
@@ -173,9 +173,9 @@ describe('which sections are shown', () => {
   })
   it('groups the navigation: account, space', () => {
     expect(groupsOf(visibleSections(member)).map((g) => [g.group, g.sections.map((s) => s.id)])).toEqual([
-      ['account', ['profile', 'preferences', 'security', 'blocked', 'tokens', 'connections', 'usage', 'organizations']],
+      ['account', ['profile', 'preferences', 'security', 'blocked', 'tokens', 'connections', 'organizations']],
       ['space', ['general', 'types', 'templates', 'members', 'sync', 'publishing', 'import']],
-      ['app', ['about']],
+      ['app', ['storage', 'about']],
     ])
     expect(groupsOf(visibleSections(single)).map((g) => g.group)).toEqual(['account', 'space', 'app'])
   })

@@ -3457,6 +3457,19 @@ function suite(target: Target) {
           expect((await call(browser(), 'GET', '/api/account/usage')).status).toBe(401)
         })
 
+        it("GET /api/account/usage/spaces lists the spaces those numbers are made of, the caller's own alone", async () => {
+          const m = await newMember(uniq('qs'))
+          const r = await call(m.browser, 'GET', '/api/account/usage/spaces')
+          expect(r.status).toBe(200)
+          expect(r.json.more).toBe(false)
+          const items = r.json.items as { space: string; name: string; bytes: number | null; location: string }[]
+          // The personal space is the one: measured or not, that is never waited for.
+          expect(items).toHaveLength(1)
+          expect(items[0].bytes === null || typeof items[0].bytes === 'number').toBe(true)
+          expect(items[0]).toMatchObject({ assets: expect.any(Number), pages: expect.any(Number), location: 'server' })
+          expect((await call(browser(), 'GET', '/api/account/usage/spaces')).status).toBe(401)
+        })
+
         it('GET /api/admin/usage lists people with their numbers, limits and own limits; it is checked, and for administrators only', async () => {
           const m = await newMember(uniq('qb'))
           const list = await call(admin, 'GET', '/api/admin/usage?limit=200')

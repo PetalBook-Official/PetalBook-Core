@@ -4059,6 +4059,23 @@ export interface AccountUsage {
   measuredAt: string | null
   notices: UsageNotice[]
 }
+// GET /api/account/usage/spaces: the spaces those numbers are made of, the largest first. `more`: there are smaller ones
+// that are left out.
+export interface UsageSpace {
+  space: string
+  name: string
+  // null: not measured yet.
+  bytes: number | null
+  // The part of bytes that is attachments.
+  assets: number
+  pages: number
+  // Where it is stored: only `server` and `site` take room there; the bytes of the others are 0.
+  location: 'server' | 'own' | 'tenant' | 'site'
+}
+export interface UsageSpaces {
+  items: UsageSpace[]
+  more: boolean
+}
 export interface PersonUsage {
   user: { id: string; username: string; name: string }
   tenant: string
