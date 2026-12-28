@@ -1,6 +1,7 @@
 import { useSession } from '@/api/hooks'
 import { ApiError } from '@/api/client'
 import { can, ownTenantOf } from '@/lib/access'
+import { isKnown, isOn } from '@/lib/known'
 import { tr } from '@/i18n/roles'
 import { useAcrossSite, useScope } from '../TenantScope'
 import { useConsoleFeature } from '../useConsoleFeature'
@@ -25,10 +26,10 @@ export function useRolesAccess() {
   return {
     tenant,
     // Whether the answer is not known yet (the person, or the features of the organization, are being read).
-    pending: (session.isPending && !site) || (org && canRead && feature === undefined),
-    // Known to be on (not asked yet counts as off: nothing is shown before it is known).
-    available: org && feature === true && canRead,
-    canManage: org && feature === true && can(me, 'tenant.roles.manage'),
+    pending: (session.isPending && !site) || (org && canRead && !isKnown(feature.told)),
+    // On, by the last answer until the server's is in; not known at all counts as off.
+    available: org && isOn(feature.shown) && canRead,
+    canManage: org && isOn(feature.shown) && can(me, 'tenant.roles.manage'),
   }
 }
 

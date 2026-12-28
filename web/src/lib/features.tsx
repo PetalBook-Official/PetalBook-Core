@@ -8,6 +8,7 @@ import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { FeatureKey, MySettings } from '@/api/types'
+import { isKnown, known, useOrgPlace, usePresence, type Known } from './known'
 
 export const featuresKey = ['settings', 'features'] as const
 
@@ -45,17 +46,34 @@ export function useHelpUrl(): string {
   return useMySettings((s) => s.helpUrl).data ?? ''
 }
 
-// Whether the tenant has a feature: false when an administrator turned it off, true when it is on, and undefined while
-// it is not known. A feature the server does not list is on (only what a feature gates can be switched off). When the
-// answer cannot be read (the request failed or was refused) it is on, as for `Feature`: the server decides.
-export function useFeature(key: FeatureKey): boolean | undefined {
-  const q = useFeatures()
-  if (q.data === undefined) return q.isError ? true : undefined
-  return q.data[key] !== false
+// Whether such an address is still to come: there was one the last time, which is remembered (the address itself is not),
+// and the server's answer is not in. A list keeps the room of its row until then.
+export function useAddressToCome(which: 'contact' | 'helpUrl'): boolean {
+  const set = useMySettings((s) => !!s[which]).data
+  return usePresence(which, set, useOrgPlace()) === 'on' && set === undefined
 }
 
-// Shows its children while the tenant has the feature, `fallback` (nothing) when it does not. Before the answer is in
-// nothing is shown, and when it cannot be had (the server cannot be reached) the children are: the server decides.
+// Whether the tenant has a feature, as far as it is known now: the server's answer, else the one of last time. A feature
+// the server does not list is on (only what a feature gates can be switched off). An answer that was refused is on, too:
+// the server decides. One that was lost says nothing.
+export function useFeature(key: FeatureKey): Known {
+  const q = useFeatures()
+  return usePresence(key, featureIn(q.data, key), useOrgPlace(), q.error)
+}
+
+// The same from the server alone, for what must not go by the last answer: whether an address leads elsewhere, or a page is there.
+export function useToldFeature(key: FeatureKey): Known {
+  const q = useFeatures()
+  if (q.data === undefined) return q.isError ? 'on' : 'unknown'
+  return known(featureIn(q.data, key))
+}
+
+// Absent in an answer is not the same as no answer.
+const featureIn = (features: MySettings['features'] | undefined, key: FeatureKey): boolean | undefined =>
+  features && features[key] !== false
+
+// Shows its children while the tenant has the feature, `fallback` (nothing) when it does not. Nothing is shown before it
+// is known; where it cannot be had and was never known the children are, which say themselves what could not be read.
 export function Feature({
   name,
   children,
@@ -65,10 +83,10 @@ export function Feature({
   children: ReactNode
   fallback?: ReactNode
 }) {
-  const q = useFeatures()
-  const on = q.data === undefined ? undefined : q.data[name] !== false
-  if (on === undefined) return q.isError ? children : null
-  return on ? children : fallback
+  const failed = useFeatures().isError
+  const on = useFeature(name)
+  if (!isKnown(on)) return failed ? children : null
+  return on === 'on' ? children : fallback
 }
 
 // What a request answered 403 feature_off means for what is on screen: the features are read again, so the parts that

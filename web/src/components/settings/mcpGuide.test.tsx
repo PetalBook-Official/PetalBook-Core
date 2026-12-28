@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { withAuthorizationServer } from '@/api/fixtures/data/area'
@@ -154,7 +155,9 @@ describe('the MCP guide', () => {
     let release: () => void = () => undefined
     const gate = new Promise<void>((r) => (release = r))
     await open(offMcp, { delay: (_m, url) => (url.startsWith('/api/settings') ? gate : 0) })
-    await settle(() => document.querySelector('[data-slot="mcp-pending"]') !== null, 'the section, still asking')
+    await settle(() => m!.requests.some((r) => r.url.startsWith('/api/settings')), 'the question')
+    await act(async () => void (await new Promise((r) => setTimeout(r, 50))))
+    expect(document.querySelector('[data-slot="mcp-pending"]')).toBeNull()
     expect(text()).not.toContain(g.off)
     expect(guide()).toBeNull()
     release()

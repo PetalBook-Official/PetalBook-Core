@@ -3,6 +3,7 @@ import { Navigate, useLocation, type NavigateProps } from 'react-router'
 import { useHoldCover } from '@/components/ui/cover'
 import { useOpening } from '@/components/ui/motion'
 import { sliding } from '@/components/ui/slide'
+import { isKnown, isOn, SITE_PLACE, usePresence } from '@/lib/known'
 import { drawnPage } from '@/lib/pageMotion'
 import { shapeOfPath } from './adminShapes'
 import { TriangleAlert } from 'lucide-react'
@@ -158,9 +159,10 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     (scope !== null ? scope !== DEFAULT_TENANT_ID : ownTenant !== undefined && ownTenant.id !== DEFAULT_TENANT_ID)
   // The audit log is the console's tenant's only while the site gives it (features.tenantAudit): a tenant's own
   // administrator's, and a site administrator's in that tenant's scope; the whole site's console always has it.
-  // Until it is known to be on it is not listed (nothing is listed and then taken away); an address of it waits.
+  // Until it is known to be on it is not listed (nothing is listed and then taken away); an address of it waits for the
+  // server's own answer.
   const auditFeature = useConsoleFeature('features.tenantAudit')
-  const auditOff = auditFeature !== true && !site
+  const auditOff = !isOn(auditFeature.shown) && !site
   // A session that holds the organization by its emergency proof is offered its administration only.
   const holding = usePlace().emergency !== null
   // The roles page is the organization's, while roles are on and the person may read them.
@@ -169,7 +171,14 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // never for an emergency proof, which does not reach it.
   // The site's list of requests to join is a page only while the site holds new members for approval.
   const siteSettings = useSiteSettings(site && first === 'users')
-  const requestsOn = siteSettings.data?.settings.find((x) => x.key === 'registration.approval')?.site.value === true
+  const requestsOn = isOn(
+    usePresence(
+      'registration.approval',
+      siteSettings.data &&
+        siteSettings.data.settings.find((x) => x.key === 'registration.approval')?.site.value === true,
+      SITE_PLACE,
+    ),
+  )
   // The requests that wait for this administrator, counted while the users pages are open.
   const approvals = useApprovals(first === 'users' && (can(me, 'tenant.users.viewAs') || can(me, 'tenant.data.export')))
   const waiting = approvals.data?.approvals.length ?? 0
@@ -231,7 +240,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     // (An answer that failed is one too: it is asked for again beside the page, not in place of it.)
     (scope !== null && !tenant.isFetched) ||
     (!section && first === 'roles' && roles.pending) ||
-    (!section && first === 'audit' && auditFeature === undefined) ||
+    (!section && first === 'audit' && !isKnown(auditFeature.told)) ||
     (site && first === 'users' && second === 'requests' && siteSettings.isPending)
   // A section that is not listed yet is named all the same.
   const named = section ?? (reading ? NAV.find((s) => s.key === first) : undefined)

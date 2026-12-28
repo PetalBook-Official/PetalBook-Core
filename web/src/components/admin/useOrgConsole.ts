@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { consoleScopesQuery } from '@/api/admin'
 import { useSession } from '@/api/hooks'
 import { acrossSite, administers, ownTenantOf } from '@/lib/access'
+import { isOn, usePresence } from '@/lib/known'
 import { adminPath } from '@/lib/urls'
 import { useTenant as usePlace } from '@/components/layout/TenantProvider'
 import { useMainClient } from './TenantScope'
@@ -18,9 +19,14 @@ export function useOrgConsole(): string | null {
   const active = session?.mode === 'accounts' && !!user && !!here && !here.home
   const site = acrossSite(user)
   const listed = useQuery({ ...consoleScopesQuery, enabled: active && !site }, useMainClient()).data
+  const offered = usePresence(
+    'console.here',
+    listed && listed.some((s) => s.kind === 'tenant' && s.id === current),
+    active && !site ? current : null,
+  )
   if (!active) return null
   const own = current === ownTenantOf(user)?.id && administers(user)
   if (site) return adminPath(undefined, undefined, current)
   if (own) return adminPath()
-  return listed?.some((s) => s.kind === 'tenant' && s.id === current) ? adminPath(undefined, undefined, current) : null
+  return isOn(offered) ? adminPath(undefined, undefined, current) : null
 }

@@ -71,6 +71,7 @@ export function ExportDialog({
                 ? tg.exports.dialogHelpPerson
                 : tg.exports.dialogHelpPersonOrg
               : tg.exports.dialogHelp}
+            <span className="mt-1 block">{tg.exports.otherDrafts}</span>
           </DialogDescription>
         </DialogHeader>
         {made ? (

@@ -26,6 +26,7 @@ import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { SyncIndicator } from './SyncIndicator'
 import { OrgSection } from './TenantSwitcher'
 import { useTenant } from './TenantProvider'
+import { useItemsWhileClosed } from '@/lib/known'
 import { useSpaceActions } from './useSpaceActions'
 import { settingsPreload } from '@/lib/preload'
 import { Rows } from '@/components/ui/motion'
@@ -56,7 +57,9 @@ export function SpaceMenu({
   const here = places.find((p) => p.id === place) ?? places[0]
   const navigate = useNavigate()
   const current = spaces.find((s) => s.id === id)
-  const { actions, dialogs } = useSpaceActions()
+  const [open, setOpen] = useState(false)
+  const { actions: now, dialogs } = useSpaceActions()
+  const actions = useItemsWhileClosed(open, now)
   // A finger needs more room than a pointer.
   const row = 'max-md:min-h-11 pointer-coarse:min-h-11'
   const togglePin = usePinToggle()
@@ -73,7 +76,13 @@ export function SpaceMenu({
 
   return (
     <>
-      <DropdownMenu onOpenChange={(open) => !open && setQuery('')}>
+      <DropdownMenu
+        open={open}
+        onOpenChange={(on) => {
+          setOpen(on)
+          if (!on) setQuery('')
+        }}
+      >
         <DropdownMenuTrigger
           aria-label={
             orgs && here

@@ -58,10 +58,11 @@ interface Kept {
   items: Todo[]
   // There are some of other spaces.
   others: boolean
-  emailAllowed: boolean
+  // Undefined until the server said it.
+  emailAllowed?: boolean
   emailOffBy?: TodoEmailOffBy
 }
-const NONE: Kept = { at: 0, items: [], others: false, emailAllowed: true }
+const NONE: Kept = { at: 0, items: [], others: false }
 const NAME = 'todos'
 
 let who: string | null = null
@@ -517,7 +518,7 @@ export const keptTodos = {
       },
       () => {
         const todo = now(copy.items, true)
-        return { todo, emailAllowed: todo?.emailAllowed ?? true, emailOffBy: todo?.emailOffBy }
+        return { todo, emailAllowed: todo?.emailAllowed, emailOffBy: todo?.emailOffBy }
       },
       signal,
     )

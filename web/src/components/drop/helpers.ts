@@ -23,6 +23,9 @@ export const isShown = (type: string | undefined) => type !== undefined && SHOWN
 
 const DAY = 24 * 3_600_000
 
+// Whether a new choice keeps items for less long than the old one (0 is never).
+export const isShorter = (oldDays: number, newDays: number) => newDays !== 0 && (oldDays === 0 || newDays < oldDays)
+
 // How many of the listed items a shorter expiry deletes at once. The server counts an unpinned item's days from when it was
 // made or last unpinned, so that start is read back from the item (its expiry less the old days; with no expiry, when it was
 // made). A longer choice, and never, delete nothing.
@@ -32,7 +35,7 @@ export function expiringNow(
   newDays: number,
   now: number,
 ): number {
-  if (newDays === 0 || (oldDays !== 0 && newDays >= oldDays)) return 0
+  if (!isShorter(oldDays, newDays)) return 0
   let n = 0
   for (const it of items) {
     if (it.pinned) continue
