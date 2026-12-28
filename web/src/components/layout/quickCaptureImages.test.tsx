@@ -101,7 +101,9 @@ describe('images in the quick note', () => {
     await act(async () => void document.querySelector('[role="dialog"]')!.dispatchEvent(drop))
     expect(thumbs().map((i) => i.alt)).toEqual(['a.png'])
     const input = document.querySelector<HTMLInputElement>('[data-testid="capture-file"]')!
-    expect(input.accept).toBe('image/*')
+    // The types the space takes, never HEIC.
+    expect(input.accept).toContain('.png')
+    expect(input.accept).not.toContain('heic')
     expect(input.multiple).toBe(true)
     const doc = new File(['x'], 'notes.txt', { type: 'text/plain' })
     Object.defineProperty(input, 'files', { value: [png('b.png'), doc], configurable: true })
