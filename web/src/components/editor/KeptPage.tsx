@@ -12,7 +12,8 @@ import { tcn } from '@/i18n/connection'
 import { StillFields, subtitleKey, textKey } from './stillPage'
 
 // A page as an app has it from an earlier opening (lib/lastAnswers), whole and to read, while the server does not give
-// it: nobody writes on an old text without knowing. Everything stands where the editor will have it, which takes its
+// it: nobody writes on an old text without knowing. Once the app counts as not connected the editor opens on it
+// (EditorHost), under a line that says so. Everything stands where the editor will have it, which takes its
 // place once the page has been read.
 
 /** For so long nothing is said: most answers come sooner. */
@@ -84,11 +85,13 @@ export interface KeptNote {
   // It is being asked for; else it is again once there is a connection.
   asking: boolean
   write: boolean
+  // It is in the editor. That what is written is kept and sent later stands in the bar at the top of the window.
+  open?: boolean
 }
 /** The line under the bar of a page that is shown as it was kept. */
 export function KeptBar({ note }: { note: KeptNote }) {
   const { kept } = tcn
-  const next = note.asking ? kept.asking : note.write ? kept.later : ''
+  const next = note.open ? '' : note.asking ? kept.asking : note.write ? kept.later : ''
   return (
     <div
       role="status"

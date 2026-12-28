@@ -202,6 +202,11 @@ export interface Unread {
   error: ApiError
   // The text as it was found.
   copy: StoredDraft
+  // `copy` is the page as it was opened before, and nothing of it is stored: until somebody types there is nothing unsent,
+  // and the page is shown as the server has it once it is read. `now` is then an unsent text of another window, or null.
+  untouched?: true
+  // Such a page was refused.
+  onRefused?: () => void
   // What has become of that copy by now (draftStore.ts, copyNow): null when it was let go in another window.
   now?: () => StoredDraft | null
   // `gone`: it was let go, and is only on this screen.
@@ -236,6 +241,8 @@ export interface SaveControllerOptions {
   // conversion); it returns nothing for the body unless the body was edited.
   drafts?: DraftStore
   readDraft?: () => { fields: Fields; bodyJson?: DocJSON; bodyText?: string }
+  // The local draft says what body it was written over when that was not edited (DraftContent.under).
+  keepsUnder?: boolean
   draftDebounceMs?: number
   // The same for the local draft.
   draftMaxWaitMs?: number
@@ -716,11 +723,11 @@ export class SaveController {
     // As after a save that failed: the first try is what reads the page (attach sets its time).
     const { error } = (this.unread = opts.unread)
     const now = this.clock()
-    this.editSeq = 1
+    this.editSeq = opts.unread.untouched ? 0 : 1
     this.failures = 1
     this.backoffUntil = now + RETRY_FIRST_MS
     this.trouble = { error, since: now, version: false }
-    this.snapshot = { state: 'error', error, again: this.reachable() ? 'later' : 'offline' }
+    if (!opts.unread.untouched) this.snapshot = { state: 'error', error, again: this.reachable() ? 'later' : 'offline' }
   }
 
   // --- observation (useSyncExternalStore) ---
@@ -768,6 +775,14 @@ export class SaveController {
   get keptHere(): boolean {
     return !this.refused || this.discarded
   }
+  // The page has been read, by the opener or since.
+  get isRead(): boolean {
+    return this.unread === null
+  }
+  // The page as it was opened before, on which nobody has typed: nothing waits, whatever a try to read it says.
+  private untouched(): boolean {
+    return !!this.unread?.untouched && this.edits === 0
+  }
   // The editor is gone.
   get left(): boolean {
     return this.detached
@@ -785,7 +800,8 @@ export class SaveController {
     this.refused = !kept
     this.notify()
   }
-  private set(state: SaveState, error?: Error, again?: SaveSnapshot['again']) {
+  private set(state: SaveState, error?: Error, again?: SaveSnapshot['again']): void {
+    if (state !== 'saved' && this.untouched()) return this.set('saved')
     const now = this.snapshot
     const failing = this.trouble !== null && (state === 'dirty' || state === 'storing' || state === 'committing')
     if (now.state === state && now.error === error && now.again === again && !now.failing === !failing) return
@@ -1061,10 +1077,12 @@ export class SaveController {
       header: found ? found.header : this.baseHeader(),
       bodyJson,
       ...(bodyText === undefined ? {} : { bodyText }),
+      ...(this.opts.keepsUnder && !bodyJson && bodyText === undefined ? { under: this.openBody } : {}),
       // An old copy that is only being asked about is as old as it was.
       savedAt: (this.edits === 0 && this.conflict?.writtenAt) || at,
       token: `${at}-${++this.tokenSeq}-${Math.random().toString(36).slice(2, 8)}`,
       sent: found ? found.sent : this.knownOurs(),
+      ...(found?.opened === undefined ? {} : { opened: found.opened }),
       mark: formatMark(this.mark()),
       ...(found ? { held: found.held, lost: found.lost } : this.onServer()),
     } satisfies DraftContent
@@ -1186,7 +1204,15 @@ export class SaveController {
       this.backoffUntil = 0
     }
     this.goOn()
-    if (this.closed || this.running || this.conflict || this.hasUnsaved() || this.uncertain || this.state === 'error')
+    if (
+      this.unread ||
+      this.closed ||
+      this.running ||
+      this.conflict ||
+      this.hasUnsaved() ||
+      this.uncertain ||
+      this.state === 'error'
+    )
       return
     void this.refresh()
   }
@@ -1333,6 +1359,7 @@ export class SaveController {
 
   // "Save version": store what is typed, then write it to the file.
   commit(): Promise<void> {
+    if (this.untouched()) return this.inflight ?? Promise.resolve()
     this.clearTimer()
     if (this.conflict) return this.inflight ?? Promise.resolve()
     this.wantCommit = true
@@ -1842,10 +1869,16 @@ export class SaveController {
         // Changed meanwhile: the page may have been as well (that window has sent it, say).
         if (this.edits > 0 || again === 0 || kept?.token === before?.token) break
       }
-      if (this.edits === 0) {
+      if (this.untouched() && !kept)
+        plan = { kind: 'file', dropLocal: true, seed: { lineage: page.rev, ours: [], marks: [] } }
+      else if (this.edits === 0) {
         later = kept !== null && kept.token !== unread.copy.token
         plan = unread.plan(page, kept ?? unread.copy, kept === null)
+        // The server has it merged with what others wrote: that is shown, as what is typed next is stored on it.
+        later ||= plan.kind === 'server' && !!page.draft?.merged
         if (kept) {
+          // (Of a page only looked at, another window's: from here on it is this one's to send.)
+          this.editSeq = Math.max(this.editSeq, 1)
           this.draftToken = kept.token
           this.marks = parseMark(kept.mark)
         }
@@ -1854,7 +1887,9 @@ export class SaveController {
         plan = unread.plan(page, { ...this.content(now), v: 1, id: unread.copy.id }, false)
       }
     } catch (e) {
+      const refused = this.untouched() && e instanceof Error && !this.worthTrying(e)
       this.fail(e)
+      if (refused && !this.closed) unread.onRefused?.()
       return 'stop'
     }
     this.unread = null

@@ -157,6 +157,7 @@ import { DEFAULT_SOURCES } from '@/lib/sources'
 import { useMaxUpload } from '@/components/editor/useMaxUpload'
 import { failureText } from '@/lib/failure'
 import { readAhead } from '@/lib/staleChunk'
+import { inShell } from '@/lib/shell'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
 import { tp } from '@/i18n/pressure'
 import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
@@ -240,6 +241,8 @@ export function EditorSession({
   userId,
   initial,
   unread,
+  onRead,
+  onRefused,
   frame,
   tap,
 }: {
@@ -248,6 +251,9 @@ export function EditorSession({
   initial: Page
   // `initial` only stands in for the page, which could not be read: it opens on the text this device keeps.
   unread?: UnreadPage
+  // That page has been read since; or it was refused, and nobody had typed on it.
+  onRead?: () => void
+  onRefused?: () => void
   frame: EditorFrame
   // A tap into the text of the page while it slid in.
   tap?: StillTap
@@ -370,6 +376,7 @@ export function EditorSession({
   const [mergeShown] = useState(() => new LateBound<[Merge]>())
   const [savedOnMerge] = useState(() => new LateBound<[from: string, rev: string]>())
   const [wasRead] = useState(() => new LateBound<[Page, RestorePlan, boolean]>())
+  const [refused] = useState(() => new LateBound<[]>())
   // What the person's listings name the page by now: the draft's label while there is one, else the file's. A listing
   // is read again only when what is stored or dropped changes it.
   const listedAs = useRef<string | null>(null)
@@ -393,7 +400,13 @@ export function EditorSession({
         unread: unread && {
           error: unread.error,
           copy: unread.copy,
-          now: () => copyNow(unread.copy),
+          untouched: unread.untouched,
+          onRefused: refused.call,
+          now: () => {
+            if (!unread.untouched) return copyNow(unread.copy)
+            const { local } = draftsToOpen(ref)
+            return local?.confirmed === undefined ? local : null
+          },
           plan: (page, now, gone) =>
             planReturn(page, now, gone, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md))),
           onRead: wasRead.call,
@@ -415,6 +428,7 @@ export function EditorSession({
         normalizeBody: (md) => docToMarkdown(markdownToDoc(md)),
         drafts,
         readDraft: live.readStorable,
+        keepsUnder: inShell(),
         // The lists show the file, but for the label of a page the person has a
         // draft of: a store or a drop that changes it reads the listings again.
         onStored: (id, stored) => {
@@ -452,6 +466,8 @@ export function EditorSession({
   // Left, what was kept of the page is older than what was written here: kept is what the file has, once it has it all.
   useEffect(
     () => () => {
+      // (Opened as it was kept, and only looked at: that is still what the server gave last.)
+      if (!controller.isRead && !controller.hasUnsaved()) return
       keepSeen(qc, space, initial.id, null)
       void Promise.resolve()
         .then(() => waitForSaves(space, initial.id))
@@ -1031,7 +1047,11 @@ export function EditorSession({
       if (parked) sv.noteRichChange({ fields: true, now: true })
     })
     // The page has been read after all, and the text on screen goes on from it (SaveController, Unread).
+    refused.bind(() => onRefused?.())
     wasRead.bind((fresh, plan, later) => {
+      onRead?.()
+      // Kept for the next time, as any page that is read.
+      if (unread?.copy.opened !== undefined) keepSeen(qc, space, initial.id, fresh)
       offerOthers(
         fresh,
         others.filter((d) => d.token !== controller.keptAs),
@@ -1067,10 +1087,11 @@ export function EditorSession({
       window.removeEventListener('storage', onStorage)
       reload.bind(null)
       wasRead.bind(null)
+      refused.bind(null)
     }
     // showContent closes over the editor, which exists once this runs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [controller, ref, reload, wasRead, editor])
+  }, [controller, ref, reload, wasRead, refused, editor])
 
   const move = async (folder: string) => {
     // What is typed becomes the file first; then the file moves as it is.

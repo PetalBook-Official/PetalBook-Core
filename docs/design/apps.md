@@ -707,7 +707,7 @@ device.
 - **On a phone it is one page of the introduction** that a new device shows after its
   first sign-in, in the apps only, with one sentence on what it is good for (owner,
   2026-12-24). Whoever turns it off there, or never came to that page, has only the pages
-  they opened, to read (§9.5). Every other space is chosen in its own menu.
+  they opened (§9.5). Every other space is chosen in its own menu.
   The page's own button is the answer: going back says nothing, and skipping the
   introduction, there or before, or closing the page keeps nothing. Who did the
   introduction on another device sees this page alone. It is asked once for each person
@@ -2433,9 +2433,8 @@ were to be native too).
   hold from the first submission. The native navigation, share sheet,
   notifications and quick capture are what guideline 4.2 (more than a
   repackaged website) is met with.
-- **Until phones have an engine**, pages opened before stay readable without a
-  connection (§9.5); nothing can be edited there except the person's own unsent
-  text.
+- **Until phones have an engine**, pages opened before can be read and edited without a
+  connection (§9.5); nothing else can be done there.
 
 **Decided (owner, 2026-12-23): a phone holds the engine, without Git.** The engine
 is a library inside the app. A space on a phone is a folder of Markdown files and a
@@ -2471,14 +2470,18 @@ whatever the limits.
   text replaces the old at the same place, and then editing opens. This is
   normally well under a second.
 - **If no confirmation comes**, a kept space continues on its copy and can be
-  edited. Any other page stays readable, marked with the time it was last renewed.
+  edited. Any other page that was opened before can be edited too once the app counts as
+  not connected, marked with the time it was last renewed (below).
   A page with the person's own unsent text stays editable
   ([server-spaces-offline.md §4.3](milestones/server-spaces-offline.md#43-online-and-offline-in-the-window)).
 - Actions in a list carry the version they refer to, so the server refuses one
   based on an old state.
 - **Without a connection** (owner, 2026-12-21) any page opened before can be read
-  from this store on every platform, whatever its space, never edited, and says
-  when it was last renewed. Pages never opened open only in kept spaces.
+  from this store on every platform, whatever its space, and says when it was last
+  renewed. Pages never opened open only in kept spaces.
+- **Such a page can be edited** (owner, 2026-12-27) by whoever may write there: "This is
+  the version from 17:52 on this device." That what is written is kept and sent later stands in
+  the bar at the top of the window. The rules are below ("Written on without a connection").
 - **A start opens what is on the device, however long ago the server was seen**
   (owner, 2026-12-24). Without a connection nothing here grows old, and the session,
   the settings and the list of spaces are under no limit. How long a sign-in lasts
@@ -2554,9 +2557,42 @@ asked for again as it is shown.
 - **What was written on this device after an answer is shown in its place**
   (`web/src/lib/ownTexts.ts`), also in a space that is not kept. The lists take title and
   first words from the texts here, and a page made or written here that a list lacks is
-  added to it. A page the server has the text of opens to be read, with that text. For this
+  added to it. A page the server has the text of opens with that text. For this
   the text of a page that was left, or was sent by itself, stays here: in a space that is not
   kept, of the last 20 such pages. An answer that came later than the text stands as it is.
+- **Written on without a connection** (`openedPage` in `web/src/components/editor/unreadPage.ts`,
+  `web/src/editor/openedCopy.ts`). There is no second store and no second way to send: the first
+  key begins an unsent text ([connection.md](connection.md), "A page with unsent text") on the
+  file and the draft that the kept answer has.
+  - It opens once the app counts as not connected, never while the server may still answer.
+    Only looked at, nothing is stored and nothing counts as unsent; after the return the page is
+    shown as the server has it by then, or as not found.
+  - The text notes that it was typed on such a page (`opened`), and always has the body, also
+    where only the title was written. If nothing of it was ever sent and there was no draft, it is
+    stored on the file it was typed on, as by an editor that was open all along: the server
+    merges it with what others saved, and what cannot be merged is asked about.
+  - A text of which only the title or the properties were written has no body. In the apps it says
+    which one it was written over (`under` in `web/src/editor/draftStore.ts`), as that was on
+    screen: at most what a change of the body stores anyway. Where there is no room it goes, after
+    the spare copies of other pages and before what the person wrote. Without that the body is taken
+    from the kept answer only where this is proven to be of the same file and the same draft, or none
+    (`bodyUnder`): a draft comes and goes without a new file. Else the page stays to be read, and the
+    usual question decides after the return. The same holds in a space that is kept on the device,
+    and for the page that is shown to be read. A page deleted elsewhere is put back with that body.
+  - A copy that the server confirmed always counts as going on from that draft (`parseDraft`), also
+    where it was sent without an editor: a draft discarded elsewhere does not come back unasked.
+  - Where the server gives such a draft merged with what others wrote, and nothing was typed since,
+    the editor shows that before it goes on.
+  - With a draft in the kept answer, the text goes on from that draft. Another draft there by
+    then, or none and a file that is not what the draft said, is asked about.
+  - It stays to be read, with the words there are, where the person may not write, where the
+    kept answer does not say its file or its draft, and where there is an unsent text of the page
+    that cannot be opened, or its source text.
+  - The title, the properties, the checkboxes and the source view are parts of the text and
+    work. What needs the server fails with its message: moving, deleting, sharing, history, a
+    version, the icon and the cover. So does adding a picture or a file: its address comes from
+    the server, and until then nothing of it is in the text.
+  - A page that is shared on its own is not kept, and does not open without a connection.
 - **What this device deleted or moved is right at once**, in every space, also after the app
   was killed. Each such change is noted in its order when the server, or the device, has
   taken it (`web/src/lib/sinceDevice.ts`, the record that corrects the lists of a kept
