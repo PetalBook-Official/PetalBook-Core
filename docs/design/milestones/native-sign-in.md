@@ -810,6 +810,46 @@ the in-app notice always appears. The device that just signed in does not show
 the notice to itself. Other notices: `device_reauthorized` (§5.5, in-app only),
 `device_reuse` (§5.2) and `device_wiped` (§6.4).
 
+#### The mail about a new device
+
+Every way to sign in leads to the same mail, in a browser as in an app: password,
+mailed code, passkey, an outside provider and an organization's single sign-on.
+It says when (UTC), on which device and system, with which app, and from which
+network address. The approximate place is there only when the server's own
+database knows it: no outside service is asked, and the mail does not name the
+source, unlike the pages that show places (api.md, "Attribution"). There is no
+button and no link. A device name that holds a link is left out, since whoever
+signs in writes it.
+
+What counts as a device the account has used:
+
+- **An app** says which device it was (§5.5). The record of a device that signed
+  out itself, expired, or was signed out by the identity provider still counts,
+  for as long as it is kept. One that was ended from elsewhere does not. The id
+  is what the app says, and is no proof: a person who has the password and has
+  read the id of one of the devices can pass for it.
+- **A browser** has a mark: a cookie, signed by the server, that names the last
+  session of each of the last five accounts used in it. It is good for 30 days
+  after the last visit, as long as the reason a session ended is kept. It decides
+  about this mail only and signs nobody in. A browser that was already signed in
+  gets one at its next visit. Signing out writes the mark once more. An
+  organization's own host has marks of its own, as it has cookies of its own.
+- A session or device ended from elsewhere, or a password set since, makes it a
+  new one again: whoever was there before may not have been the owner. The browser
+  in which the password was changed stays known; the one in which a password was
+  set through a mailed link does not.
+- When any session or device of the account is ended from elsewhere, a browser or
+  an app that had signed out before that is new too. Otherwise a copy of its mark,
+  or its old device id, would be a way around the mail. So a browser of the
+  owner's own may be mailed once more. One that is signed in at the time and used
+  after it is not affected. Where nothing was signed in to be ended, nothing is
+  recorded, and only a new password makes the earlier ones new.
+
+A new address alone is no new device. The first sign-in of an account is not
+mailed, nor is one that still needs a new password or a passkey, until it is
+complete. An account gets at most ten of these mails in 24 hours. Finding out and
+sending happen after the answer, so neither delays or fails a sign-in.
+
 ## 7. Organization and site policy
 
 ### 7.1 Settings
