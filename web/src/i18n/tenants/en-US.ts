@@ -798,7 +798,7 @@ export const tenantsEn: TenantsMessages = {
       'usage.overview':
         'Whether the people and devices that use this site each day are counted, by platform and app version. Only numbers are kept, nothing about a person. While it is off nothing is counted.',
       'todos.email':
-        'Whether reminders about pages of an organization may be sent by email. A reminder always appears in the notification center; this only decides whether email may leave.',
+        'Whether reminders about pages of an organization may be sent by email. A reminder always appears in Activity; this only decides whether email may leave.',
       'recycle.days':
         'How many days deleted spaces and people stay in the recycle bin before they are purged. Site administrators only.',
       'accounts.multipleEmails':

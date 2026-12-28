@@ -932,7 +932,7 @@ wait.
 
 *What is shown in the local place.* It is the local mode the desktop has: no sign-in, the
 last space opens, or "make a space" when there is none. The bar keeps its five entries;
-Notifications says that it needs an account. The interface hides by `local.folders` and
+Activity says that it needs an account. The interface hides by `local.folders` and
 `local.sync` of the session, and never asks whether it is a phone:
 
 | Where | In the local place |
@@ -1592,7 +1592,7 @@ not list the call.
 ### 7.6 The bar at the bottom of a phone
 
 Under 768 px there is one bar at the bottom, in a phone's browser as in the apps:
-**Home, Search, New, Notifications, Me**, in this order. New offers a page or a quick note.
+**Home, Search, New, Activity, Me**, in this order. New offers a page or a quick note.
 In an app the shell draws it natively; in a browser the web draws it
 (`web/src/components/layout/BottomBar.tsx`). There is never more than one.
 
@@ -1609,7 +1609,7 @@ In an app the shell draws it natively; in a browser the web draws it
     The search does not change it, nor does the keyboard while the search is open
     over a bar at the bottom: the bar holds still, and the keyboard lies over it.
     The shell keeps its bar hidden until the first `nav.bar`.
-  - `unread`: the count on Notifications; 0 shows none, and from 100 it reads
+  - `unread`: the count on Activity; 0 shows none, and from 100 it reads
     "99+".
   - `canCreate`: whether something can be made here. The shell dims New
     when it is false and still sends the press: the web then says why.
@@ -1794,12 +1794,12 @@ In an app the shell draws it natively; in a browser the web draws it
       showed it has gone. A page that comes in those 0.4 s is private for as long. An
       entry that was left while it was private stays so until it is told of again. A part
       of the web that draws such a secret says so with `usePrivate` (`web/src/lib/privateEntry.ts`).
-    - `first: true` is there on a phone for Home, Notifications and Me: the gesture from the edge of
+    - `first: true` is there on a phone for Home, Activity and Me: the gesture from the edge of
       the window goes to no page before them. The list of the settings is opened from Me, and the
       gesture leads back there. It is about the gesture alone:
       the way back in the page stays, an open layer is still closed by the gesture
       (`nav.back.state` says `web`).
-      Android's own back does not go through the places that were pressed before: from Notifications
+      Android's own back does not go through the places that were pressed before: from Activity
       and Me it leads to Home (`does` is `web`, and the web goes there in place of the page), from
       the settings to the page they were opened from, or else to Me, and at Home `does` is `none`:
       it leaves the app.
