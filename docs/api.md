@@ -25246,7 +25246,7 @@ that repeats the secret is left out.
 {"settings": {
    "database": {"source": "dbip-city", "automatic": true, "address": "", "header": "", "credit": ""},
    "online": {"on": false, "provider": "ipinfo", "address": "", "header": "", "credit": "", "fields": {}},
-   "maxmindAccount": ""},
+   "maxmindAccount": "", "mail": true},
  "secrets": {"ipinfo": false, "maxmind": false, "ip2location": false, "ipregistry": false,
              "ipgeolocation": false, "ipdata": false, "custom": false, "database": false},
  "database": {"source": "dbip-city", "granularity": "city", "built": "2026-12-01T06:40:00Z",
@@ -25258,6 +25258,9 @@ that repeats the secret is left out.
 ```
 
 - `settings` is what was chosen; `secrets` says which are set, never a value.
+- `settings.mail` (`true` on a new server): the mail about a sign-in on a new
+  device says the approximate place of the address, from the database alone. That
+  mail does not name the source.
 - `database` is the one in use, or `null`. `built` is the date the file itself
   names, `granularity` is `city` or `country`. `credit` is the one it was fetched
   under, or the setting's while its address is the one it came from.
@@ -25287,12 +25290,13 @@ that repeats the secret is left out.
    "online": {"on": true, "provider": "custom",
               "address": "https://geo.example.net/v1/{ip}?key={key}", "header": "", "credit": "",
               "fields": {"country": "geo.cc", "vpn": "risk.vpn"}},
-   "maxmindAccount": ""},
+   "maxmindAccount": "", "mail": true},
  "secrets": {"custom": "…", "database": "…", "ipdata": null}}
 ```
 
 - `settings` is the whole document, as `GET` gives it; absent, the settings stay
-  as they are. In `secrets` only what changes: a text sets a secret (one line, at
+  as they are. Without `mail` that one stays as it is, for a client that does not
+  know it. In `secrets` only what changes: a text sets a secret (one line, at
   most 2,000 bytes), `null` clears it.
 - Everything is checked first, and stored in one transaction or not at all. `200`
   with what `GET` gives. `400 invalid` names the `field` (`online.address`).

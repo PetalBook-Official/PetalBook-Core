@@ -112,6 +112,21 @@ export function DatabaseSource({ c }: { c: Control }) {
             <BlockError id={partId('database.automatic')} />
           </BlockPart>
         ))}
+        {when(source !== 'off' && c.state.settings.mail !== undefined, () => (
+          <BlockPart id={partId('mail')}>
+            <Changed on={c.changed('mail')}>
+              <SwitchField
+                id={`${id}-mail`}
+                label={tp.mail}
+                help={tp.mailHelp}
+                checked={!!c.v.mail}
+                disabled={c.disabled}
+                onCheckedChange={(mail) => c.set({ mail })}
+              />
+            </Changed>
+            <BlockError id={partId('mail')} />
+          </BlockPart>
+        ))}
         <Current c={c} unsaved={unsaved} />
       </div>
     </SettingsSection>
