@@ -84,6 +84,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
       : p.name && p.type
         ? `未添加「${p.name}」：此空间不允许 .${p.type} 文件。允许的类型：${p.types}。`
         : '此空间不允许这种类型的文件。',
+  file_content_mismatch: (p) =>
+    p.name && p.type ? `未添加「${p.name}」：文件内容与扩展名 .${p.type} 不符。` : '文件内容与扩展名不符。',
   file_too_large: (p) =>
     p.name && p.size
       ? `「${p.name}」（${p.size}）超过了单个文件的上限${p.limit ? ` ${p.limit}` : ''}。`

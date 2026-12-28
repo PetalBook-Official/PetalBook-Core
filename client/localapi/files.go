@@ -184,7 +184,8 @@ func (h *Handlers) PutAsset(c *Call) {
 	}
 	// The type is judged before anything else, and nothing of the body is read
 	// for a refusal.
-	if err := filetypes.Check(h.host.AttachmentTypes(c, name), name); err != nil {
+	types := h.host.AttachmentTypes(c, name)
+	if err := filetypes.Check(types, name); err != nil {
 		h.fail(c.W, err)
 		return
 	}
@@ -201,9 +202,15 @@ func (h *Handlers) PutAsset(c *Call) {
 	rc := http.NewResponseController(c.W)
 	_ = rc.SetReadDeadline(time.Now().Add(uploadTimeout))
 	_ = rc.SetWriteDeadline(time.Now().Add(uploadTimeout + time.Minute))
+	// Then its first bytes, which have to be of what the name says.
+	body, err := filetypes.CheckReader(types, name, http.MaxBytesReader(c.W, c.R.Body, max))
+	if err != nil {
+		h.fail(c.W, err)
+		return
+	}
 	// The body goes to the space as a stream: what is held of it at a time
 	// is a buffer, whatever its size.
-	a, err := c.Space.Space.PutAssetFrom(h.host.Author(c), id, name, http.MaxBytesReader(c.W, c.R.Body, max), max,
+	a, err := c.Space.Space.PutAssetFrom(h.host.Author(c), id, name, body, max,
 		func(size int64) error { return h.host.Room(c, size) })
 	if err != nil {
 		var re *space.UploadReadError

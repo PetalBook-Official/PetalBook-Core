@@ -65,12 +65,16 @@ type Page struct {
 type Skipped struct {
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
-	// Code is file_type_not_allowed for a file left out because of its type.
+	// Code is file_type_not_allowed for a file left out because of its type, and
+	// file_content_mismatch for one whose content is not of its type.
 	Code string `json:"code,omitempty"`
 }
 
 // CodeType is Skipped.Code for a type that may not be attached.
 const CodeType = "file_type_not_allowed"
+
+// CodeContent is Skipped.Code for content that is not what the extension says.
+const CodeContent = "file_content_mismatch"
 
 // Plan is what an import will do.
 type Plan struct {
@@ -103,6 +107,9 @@ type Options struct {
 	// Allows says whether a file of this type (filetypes.Ext) may be attached;
 	// nil allows every type.
 	Allows func(ext string) bool
+	// Matches says whether a file's content may be what its name says; nil does
+	// not look.
+	Matches func(name string, data []byte) bool
 	// MaxTotal is the most the files read from a zip may come to, in bytes.
 	MaxTotal int64
 	// ValidFolder reports whether a folder path can exist in a space.
@@ -301,6 +308,10 @@ func Zip(data []byte, opt Options) (*Plan, error) {
 			}
 			if len(b) == 0 {
 				leaveOut(target, Skipped{Path: target, Reason: "an empty file cannot be an attachment"})
+				return "", false
+			}
+			if opt.Matches != nil && !opt.Matches(target, b) {
+				leaveOut(target, Skipped{Path: target, Code: CodeContent, Reason: "its content is not what its extension says; " + f.path + " still refers to it as written"})
 				return "", false
 			}
 			tok := fmt.Sprintf("%d", len(pg.Assets))

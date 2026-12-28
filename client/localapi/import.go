@@ -64,6 +64,7 @@ func (h *Handlers) ImportMarkdown(c *Call) {
 		types := h.host.AttachmentTypes(c, "")
 		plan, err = importer.Zip(data, importer.Options{MaxPage: h.opt.MaxBody, MaxAsset: maxAsset, MaxTotal: 4 * max,
 			Allows:      func(ext string) bool { return filetypes.Allows(types, ext) },
+			Matches:     func(name string, data []byte) bool { return filetypes.CheckContent(types, name, data) == nil },
 			ValidFolder: func(rel string) error { return space.ValidNewFolder(path.Join(folder, rel)) }})
 	} else {
 		plan, err = importer.Single(c.R.URL.Query().Get("name"), data, h.opt.MaxBody)

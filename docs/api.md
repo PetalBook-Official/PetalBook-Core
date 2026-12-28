@@ -3896,7 +3896,7 @@ person, no pass. Everybody else gets `403 no_permission` when they can read the 
 - The right is asked again once the body has arrived: one that ended meanwhile writes nothing.
 - The largest file, for an upload and for the page itself, is `maxUpload` of the page's answer: for a person from outside
   that of the page's space, not of their own organization ("The size of one file"). `413 file_too_large` past it. The types of an upload are
-  those of the page's space as well: `415 file_type_not_allowed`.
+  those of the page's space as well: `415 file_type_not_allowed`, `415 file_content_mismatch`.
 - An account that is not in the space's organization, was not added by name, and edits by a link has a **budget**:
 
 | For | Changes | Text and files |
@@ -9578,7 +9578,8 @@ in another letter case on a file system that ignores case); `409 exists` when
 another file already has the stored name (same name, same first 8 digits,
 other bytes); `413 invalid` when the file is larger than
 `maxUpload` (see `GET /api/meta`); `415 file_type_not_allowed` for a file whose
-extension the space's organization does not allow (see "Which types may be
+extension the space's organization does not allow, `415 file_content_mismatch` for
+one whose content is not what its extension says (see "Which types may be
 attached"); `415 invalid` for another content type;
 `503 unavailable` as for every change in a space that follows a remote.
 
@@ -9866,7 +9867,8 @@ A file left out because of its type has `"code": "file_type_not_allowed"` beside
 its `path` and `reason`; such entries come before those that no page refers to.
 `refusedTypes` counts all of them by extension, also those beyond the 200:
 `{"docx": 212, "xlsx": 3}`, `""` for files without one; absent when there are
-none. A file that several pages refer to is named and counted once. The pages are
+none. One whose content is not what its extension says has
+`"code": "file_content_mismatch"` and is not in `refusedTypes`. A file that several pages refer to is named and counted once. The pages are
 imported all the same, with the address as it was written.
 
 **Nobody can bring such files in past the rule.** An administrator who moves a
@@ -10820,7 +10822,7 @@ the same machine; the local engine has no drop area).
   its name whose body links the file as an attachment (`![name](…)` for an image,
   `[name](…)` otherwise) through the attachment path of a page, so it counts toward
   the space like any attachment (and is refused by its limits: `413 file_too_large`,
-  `415 file_type_not_allowed`, `507 quota_exceeded`, also while the space is read only over a quota). The drop
+  `415 file_type_not_allowed`, `415 file_content_mismatch`, `507 quota_exceeded`, also while the space is read only over a quota). The drop
   area itself takes every type; the rule of the personal space holds only for this move, is asked before
   the page is made, and a refused item stays where it is. The item is deleted
   after the page is committed. `409 inbox_unavailable` when the person has no
@@ -14330,6 +14332,7 @@ Refusals, all with nothing written:
 | `400 form_unknown`, `400 blob_unknown` | A form the server does not know; an attachment that is not staged (any more), with `path`. The change may have been made all the same, by a request whose answer was lost: the device asks for it first (`changes` with `change`), and only when it is not there stages the attachment again and sends the same change |
 | `413 change_too_large`, `413 file_too_large` | To be split; one file over the limit, with `path` |
 | `415 file_type_not_allowed` | An attachment with new bytes is of a type the space does not take, with `path`, `type` and `allowed`. The same change sent again after it was made is answered as before, whatever the rule is by then |
+| `415 file_content_mismatch` | The content of an attachment with new bytes is not what its extension says, with `path` and `type` |
 | `409 conflict` | Without `path`: the id of the change was used for another one. With it: another attachment is there |
 | `507 quota_exceeded`, `507 space_full` | As for every save: the space is read only over a quota, or has no room for the attachments. A change that only deletes is taken |
 | `409 remote_required` | As for every save: the space has to follow a repository first |
@@ -14686,6 +14689,7 @@ app. Both requests are refused, and nothing is kept, with
 | `403 no_permission` | The space may not be written in now |
 | `413 file_too_large` | It is larger than the server lets a file be; `limit` is that size. The device asks the server again before it refuses, when it can |
 | `415 file_type_not_allowed` | The space does not take the type, by the `attachmentTypes` the server gave last; `name`, `type` and `allowed` as the server answers. The device asks the server again before it refuses, when it can, so that a rule that was lifted counts at once. It is judged with the first part too, when that has the `name` |
+| `415 file_content_mismatch` | The content is not what the extension says; judged when the file is whole, with `name` and `type` |
 | `507 device_full` | Less than 64 MiB would be left free on the device |
 | `507 device_files_full` | The files that wait to be sent would take more than the room for attachments on this device (500 MiB on a phone, 1 GiB on a desktop, whatever limit is chosen for the downloaded ones) |
 
@@ -19198,8 +19202,8 @@ may be given as attachments. The administrators choose one of three; in the sett
 - An extension is 1 to 10 of `a-z0-9`, stored in lower case; a dot in front is taken off. `*` with anything else is `*`
   alone. The list is stored with `@shown` first, then the extensions sorted, each once, without those that `@shown`
   holds already. Another entry, an empty list or more than 100 entries is `400 invalid`.
-- **It keeps order, it does not protect.** It judges a file by its name alone, so a file with another extension passes.
-  What protects the reader is the same whatever the setting says: a file is sent with a type of our own list and never
+- **It keeps order, it does not protect.** It judges a file by its name and by its first bytes, which somebody who wants
+  to can prepare. What protects the reader is the same whatever the setting says: a file is sent with a type of our own list and never
   its own, `nosniff`, a policy without scripts in a sandbox, and as a download when it is not on the list (see
   "`GET /api/spaces/{space}/files/{path}`").
 
@@ -19221,7 +19225,13 @@ cannot show them (the web app makes a JPEG of one where the browser can read it,
 **What is judged** is the extension of the name the file would be stored under (see "`POST
 /api/spaces/{space}/pages/{id}/assets`"): the part after the last dot of the last path segment, in lower case, when it is
 1 to 10 letters and digits. `archive.tar.gz` is `gz`. A file without such an extension has the type `""`, which only
-`["*"]` allows. The content is not looked at.
+`["*"]` allows.
+
+**Then the content**, where the rule is not `["*"]`: the first 512 bytes. A file that begins as an archive, an Office
+document, a PDF or a program, under an extension of our list that such a file never has, is refused with
+`415 file_content_mismatch`: an archive called `photo.png`. Only what is certain is refused. A picture under another
+picture's extension, an archive under another archive's, an Office document under an older or newer extension, and
+every format or extension that is not in the list pass. A file hidden behind a real picture is not found.
 
 **Whose value holds**: that of the organization the space is in, whoever writes and wherever they come from; for a
 personal space and every other space of the personal home the site's. There is no layer for a space or a person, and
@@ -19258,6 +19268,9 @@ is made by the server and is not judged; a client that downloads a file and uplo
 it would stop the space from following its remote. Such a file is an attachment like any other. It is not removed, and
 the checks do not list it. The page of the setting says so.
 
+**The content is judged in all the ways that say "yes"**, after the declared size and before anything is stored; for
+`apply` with the same exceptions as the type.
+
 **A setting that became stricter** changes nothing that is there. It is never asked on a read.
 
 **Refusal**: `415 file_type_not_allowed`, nothing stored:
@@ -19270,6 +19283,14 @@ the checks do not list it. The page of the setting says so.
 `allowed` is the value in effect with `@shown` written out, so a client that has another version of the list says the
 right thing. It is asked first: before the size, the quota and the storage band. A type is refused also when the same
 file is there already under that name.
+
+**Refusal for the content**: `415 file_content_mismatch`, nothing stored, with `name` and `type` (the extension); from
+`apply` also `path`. The rule did not refuse it, so there is no `allowed`, and a device keeps the file back without
+trying again.
+
+```json
+{"error": "file_content_mismatch", "message": "The content of the file is not that of a .png file.", "name": "photo.png", "type": "png"}
+```
 
 **What a client learns before**: `attachmentTypes`, in the form of `allowed`, or `["*"]`. It is in every Space object
 (see "Space"), in the answer of a shared page to somebody who may edit it, and in `GET /api/app/copies/{space}`. Absent

@@ -276,6 +276,11 @@ func TypeNotAllowedBody(e *filetypes.NotAllowedError) ErrorBody {
 	return ErrorBody{Error: "file_type_not_allowed", Message: e.Error(), Name: e.Name, Type: &e.Type, Allowed: e.Allowed}
 }
 
+// ContentMismatchBody is the body of 415 file_content_mismatch.
+func ContentMismatchBody(e *filetypes.ContentError) ErrorBody {
+	return ErrorBody{Error: "file_content_mismatch", Message: e.Error(), Name: e.Name, Type: &e.Type}
+}
+
 // SizeText is a size as a message says it: whole MiB when it is, else bytes.
 func SizeText(n int64) string {
 	if n >= 1<<20 && n%(1<<20) == 0 {

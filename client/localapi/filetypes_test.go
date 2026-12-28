@@ -123,3 +123,35 @@ func zipFile(t *testing.T, files ...string) string {
 	}
 	return buf.String()
 }
+
+// A file whose content is certainly not what its extension says is refused where types are named.
+func TestContentOfAnotherTypeIsRefused(t *testing.T) {
+	t.Parallel()
+	rule := []string{filetypes.AtShown}
+	l := local(t, LocalOptions{AttachmentTypes: func(context.Context, string, string) []string { return rule }})
+	sp := l.opt.Space
+	p, err := sp.Create(space.Author{}, space.CreateInput{Meta: page.Meta{{Key: "title", Value: "Doc"}}, Body: "x\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const archive = "PK\x03\x04 the rest"
+	w := upload(t, l, p.ID, "photo.png", strings.NewReader(archive), int64(len(archive)))
+	var body ErrorBody
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != 415 || body.Error != "file_content_mismatch" || body.Name != "photo.png" || body.Type == nil || *body.Type != "png" || body.Allowed != nil {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	nothingStored(t, sp)
+	// An import leaves it out and says so.
+	in := httptest.NewRecorder()
+	l.ServeHTTP(in, writeReq("POST", zipTo, "a", fileType, zipFile(t, "a.md", "![p](p.png) ![q](q.png)\n", "p.png", archive, "q.png", "png")))
+	if s := in.Body.String(); in.Code != 200 || !strings.Contains(s, `"files":1`) || !strings.Contains(s, `"file_content_mismatch"`) || strings.Contains(s, "refusedTypes") {
+		t.Errorf("%d %s", in.Code, s)
+	}
+	rule = []string{filetypes.All}
+	if w := upload(t, l, p.ID, "photo.png", strings.NewReader(archive), int64(len(archive))); w.Code != 201 {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}

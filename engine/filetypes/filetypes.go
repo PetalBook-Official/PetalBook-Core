@@ -28,11 +28,12 @@ const (
 var (
 	shown []string
 	types = map[string]string{}
+	known = map[string]bool{} // the shown ones, and the others we have a name for
 )
 
 func init() {
 	var f struct {
-		Shown []struct{ Ext, Type string }
+		Shown, Known []struct{ Ext, Type string }
 	}
 	if err := json.Unmarshal(source, &f); err != nil {
 		panic(err)
@@ -40,6 +41,9 @@ func init() {
 	for _, t := range f.Shown {
 		shown = append(shown, t.Ext)
 		types[t.Ext] = t.Type
+	}
+	for _, t := range append(f.Shown, f.Known...) {
+		known[t.Ext] = true
 	}
 }
 

@@ -44,6 +44,9 @@ import { typeWords } from '@/lib/typeWords'
 import { t } from '@/i18n'
 import { clipboardMeansFiles, escapeLabel, imageMarkdown, isImageFile, isImagePath, stemOf } from '@/lib/imageFiles'
 
+// Refusals whose text names the file, or is about no single one: said as they are.
+const SAID_WHOLE = new Set(['temporarily_unavailable', 'file_type_not_allowed', 'file_content_mismatch'])
+
 export { clipboardMeansFiles, imageMarkdown, isImageFile, isImagePath, stemOf }
 
 export interface PageFilesOptions {
@@ -199,9 +202,7 @@ async function runBatch(editor: Editor, files: File[], items: Pending[], mode: U
       const allowed = allowedByRefusal(e)
       if (allowed) o.onTypesRefused?.(allowed)
       o.notify(
-        e instanceof ApiError && (e.code === 'temporarily_unavailable' || e.code === 'file_type_not_allowed')
-          ? e.message
-          : t.files.failed(file.name, failureText(e)),
+        e instanceof ApiError && SAID_WHOLE.has(e.code) ? e.message : t.files.failed(file.name, failureText(e)),
         e,
       )
     }

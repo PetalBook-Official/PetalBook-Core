@@ -98,6 +98,10 @@ export const apiErrorsEn: ApiErrorTexts = {
       : p.name && p.type
         ? `"${p.name}" was not added: .${p.type} files are not allowed in this space. Allowed: ${p.types}.`
         : 'Files of this type are not allowed in this space.',
+  file_content_mismatch: (p) =>
+    p.name && p.type
+      ? `"${p.name}" was not added: its content is not that of a .${p.type} file.`
+      : 'The content of the file does not match its extension.',
   file_too_large: (p) =>
     p.name && p.size
       ? `"${p.name}" (${p.size}) is over the limit for one file${p.limit ? ` of ${p.limit}` : ''}.`

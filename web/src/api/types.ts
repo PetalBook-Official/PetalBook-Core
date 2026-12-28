@@ -352,7 +352,7 @@ export interface MetaResponse {
 export interface ImportReport {
   pages: number
   files: number
-  // `code`: why, as a word (`file_type_not_allowed`).
+  // `code`: why, as a word (`file_type_not_allowed`, `file_content_mismatch`).
   skipped: { path: string; reason: string; code?: string }[]
   skippedMore?: number
   // How many files were left out for their type, by extension ("" for none).
@@ -1694,6 +1694,7 @@ export type ErrorCode =
   | 'template_too_large'
   | 'file_too_large'
   | 'file_type_not_allowed'
+  | 'file_content_mismatch'
   | 'drop_file_too_large'
   | 'drop_quota_exceeded'
   | 'drop_full'
