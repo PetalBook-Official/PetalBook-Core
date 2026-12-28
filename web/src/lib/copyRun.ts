@@ -27,7 +27,7 @@ import {
 } from './copyToAccount'
 import { usePrefsSettled } from './onboarding'
 import { canWrite } from './permissions'
-import { inDevicePlace, inPhoneApp } from './shell'
+import { asksLocal } from './deviceStorage'
 import { appClients } from './tenantClient'
 import { getTodoEmail } from './todoPrefs'
 import { viewAsId } from './viewAs'
@@ -65,11 +65,12 @@ async function readOffer(who: string, signal: AbortSignal): Promise<CopyOffer> {
 const offerKey = (who: string) => ['copy-to-account', 'offer', who] as const
 const personalKey = (who: string) => ['copy-to-account', 'personal', who] as const
 
-/** Who would copy: the person signed in, in the account place of a phone whose own pages were used. */
+/** Who would copy: the person signed in, in the account place, where this device's pages were used and their
+ * engine can be asked from here (a phone's shell alone lets it). */
 export function useCopier(): string | null {
   const session = useSession().data
   const used = useOtherPlace()
-  if (!inPhoneApp() || inDevicePlace() || !used || viewAsId() !== null || session?.mode !== 'accounts') return null
+  if (!asksLocal() || !used || viewAsId() !== null || session?.mode !== 'accounts') return null
   return session.user?.id ?? null
 }
 

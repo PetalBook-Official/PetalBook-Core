@@ -11,7 +11,7 @@ import { deviceCopies, watchCopies } from '@/lib/deviceCopies'
 import { ttd } from '@/i18n/todos'
 import { onTodos, unsentTodos, watchTodos } from '@/lib/keptTodos'
 import { watchReminders } from '@/lib/reminders'
-import { inDevicePlace, saysUnsent, setUnsent } from '@/lib/shell'
+import { inLocalPlace, saysUnsent, setUnsent } from '@/lib/shell'
 import { appClients } from '@/lib/tenantClient'
 import { viewAsId } from '@/lib/viewAs'
 
@@ -89,7 +89,7 @@ export function UnsentTexts() {
     }
   }, [ready, owner, user, device, qc])
   // The reminders of the device's to-dos go to the phone from here, in whatever screen is up.
-  const reminds = ready && inDevicePlace() && !!session?.local?.todos
+  const reminds = ready && inLocalPlace() && !!session?.local?.todos
   useEffect(() => (reminds ? watchReminders() : undefined), [reminds])
   return null
 }

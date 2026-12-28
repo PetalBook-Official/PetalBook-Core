@@ -191,6 +191,8 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
           <Button type="button" variant="outline" size="sm" onClick={back}>
             {t.exporting.back}
           </Button>
+          {/* (A phone's web view prints nothing by itself: without its shell there is only the export, and no browser to
+              open a copied link in.) */}
           {(printable || !inPhoneApp()) && (
             <Button type="button" size="sm" onClick={() => void printPage()}>
               <Printer aria-hidden="true" />

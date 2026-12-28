@@ -108,6 +108,9 @@ async function openWindow(name: string, begin = true) {
     close: () => {
       stop()
       own.kill()
+      // Its watch over the connection ends with it, and does not ask on after the tests.
+      Object.assign(connection['deps'], { ping: () => new Promise(() => {}) })
+      clearTimeout(connection['next'])
     },
     // An editor of the page, as the app opens one.
     async edit(id: string) {

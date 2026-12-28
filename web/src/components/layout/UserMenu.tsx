@@ -14,6 +14,7 @@ import { FeedbackDialog, useFeedbackAvailable } from '@/components/feedback/Feed
 import { useOpenSettingsFront } from '@/components/settings/useSettings'
 import { useConsolePath } from '@/components/admin/useConsolePath'
 import { t } from '@/i18n'
+import { tpl } from '@/i18n/places'
 import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { settingsItem } from '@/i18n/menuWords'
@@ -108,7 +109,7 @@ export function UserMenu() {
           {devicePages && (
             <DropdownMenuItem onClick={() => void goToPlace(devicePages)}>
               <HardDrive />
-              {t.places.pagesOnDevice}
+              {tpl.pagesOnDevice}
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
