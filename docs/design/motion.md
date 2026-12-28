@@ -117,6 +117,8 @@ A change of theme or palette touches every element. A transition on each of them
 | Fade of the page under a bar (touch screens) | 200 ms | 200 ms |
 | The settings, a page of them over their list, and a page below that one (narrower than 768 px) | as [a page](#from-page-to-page) | as a page |
 
+A choice of one in a menu (`DropdownMenuRadioItem`) closes the menu. The sidebar's list of spaces says `closeOnClick={false}` and stays.
+
 A drawer or a panel at a side (the sidebar, the administration's and its records' drawers, the history's list, backlinks, a peek) goes its whole width on a window narrower than 768 px, in one piece and never see-through; only the ground fades. On a wider window it slides a little and fades. A peek closed beside its listing goes on as a copy; nothing waits for it.
 
 What dims the page is 10 % black everywhere, and comes and goes in the time and the curve of the surface it belongs to.
