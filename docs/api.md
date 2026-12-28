@@ -10697,7 +10697,7 @@ the same machine; the local engine has no drop area).
   account).
 - **Item.** `{"id", "kind": "text" | "link" | "file", "text"?, "url"?, "title"?,
   "name"?, "type"?, "bytes", "pinned": false, "expires": "…" | null,
-  "created": "…"}`. `bytes` is what the item takes from the person's room: a
+  "created": "…", "key"?}`. `key` is there when the client gave one (below). `bytes` is what the item takes from the person's room: a
   text's length in UTF-8 bytes, a link's address and title, a file's size.
   `expires` is when the sweep will delete it (`null` for never, and always for a
   pinned item).
@@ -10744,6 +10744,19 @@ the same machine; the local engine has no drop area).
   - `GET /api/drop/events`: the live stream (below).
   An id that is not the caller's, one that is gone and one that has expired are
   all `404 not_found`: nothing tells them apart.
+- **Keys** (the client's own name for what it sends, so that what is sent again,
+  after an answer that never came, appears once). `POST /api/drop` takes `"key"?`,
+  and `POST /api/drop/files` `&key=`: 1 to 80 of `a-z`, `0-9`, `-`
+  (`400 invalid` for another form). The person has at most one item with a key;
+  another person's keys are their own. Where they have one already, nothing is
+  added, no room is asked for and no event is sent: the answer is `200` with that
+  item instead of `201`, whatever else the request says (a file's body is read to
+  its end and not kept). So it is too when the two requests run at once: one of
+  them makes the item. An item that has expired does not count, and neither does
+  one that was deleted or moved to the inbox: the key then makes a new item.
+  `GET /api/drop?keys=a,b,…` (1 to 25) answers only the items with these keys, in
+  one page (`next` is `null`), with `usage` and `expiryDays` as the list has them;
+  not together with `cursor` (`400 invalid`).
 - **Room.** The drop area has its own total, `drop.maxBytes` (site setting, default
   1 GiB a person), and its own file size, `drop.maxFileBytes` (site setting, default
   100 MiB), and at most 1,000 items a person. A refusal changes nothing:
@@ -20161,7 +20174,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `storage.hosts`, `cache.*` | list, limits | S! |
 | `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T (`files.maxBytes` also P, in the person's `quota`) |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
-| `features.drop`, `drop.maxBytes`, `drop.maxFileBytes` | boolean (default on), limits (1 GiB, 100 MiB) | S, T (see "Drop area") |
+| `drop.maxBytes`, `drop.maxFileBytes` | limits (1 GiB, 100 MiB) | S (see "Drop area") |
 | `todos.email` | boolean, default on: whether reminders about an organization's pages may leave by email | S, T (see "To-dos") |
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
 | `features.offline` | boolean (default on): whether devices may take in changes of the organization's spaces; what they wrote before is still accepted | S, T (see "Offline copies: the routes of a device") |
