@@ -7,6 +7,7 @@
 import type { ListParams, Page, PageList, PageMeta, PageSummary } from '@/api/types'
 import { cutLabel } from '@/api/pageLabel'
 import {
+  bodyUnder,
   clearDraftIf,
   draftRef,
   earlierOf,
@@ -292,15 +293,15 @@ export async function asWritten(
   const d = loadDraft(draftRef(who, space, seen.page.id))
   if (!d || d.device || d.confirmed === undefined || d.savedAt <= seen.at) return seen
   const was = seen.page.draft ?? seen.page
-  let body = d.bodyText ?? (d.bodyJson ? undefined : d.under)
+  // (Its title alone was written: the text is the one it stood over, where that is known.)
+  let body = d.bodyText ?? (d.bodyJson ? undefined : bodyUnder(d, seen.page))
   try {
     if (body === undefined && d.bodyJson) body = (await import('@/markdown')).docToMarkdown(d.bodyJson)
   } catch {
     // One this version cannot read.
     return seen
   }
-  // Its title alone was written: the text is the one it stood over.
-  if (body === undefined && (seen.page.draft?.baseRev ?? seen.page.rev) !== d.baseRev) return seen
+  if (body === undefined) return seen
   const { draft: _draft, ...page } = seen.page
   void _draft
   const { title, subtitle, source, tags, others } = d.fields
@@ -312,7 +313,7 @@ export async function asWritten(
     ...(source.length ? { source } : {}),
     ...(tags.length ? { tags } : {}),
   }
-  const written = { ...page, rev: d.baseRev, updated: later(page.updated, d.savedAt), meta, body: body ?? was.body }
+  const written = { ...page, rev: d.baseRev, updated: later(page.updated, d.savedAt), meta, body }
   return { page: written, at: d.savedAt }
 }
 

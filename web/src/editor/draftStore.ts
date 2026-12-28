@@ -203,7 +203,10 @@ export function loadDraft(
 export { parseDraft as readDraft }
 function parseDraft(id: string, raw: string): StoredDraft | null {
   const v = parseObject(raw)
-  return isDraft(id, v) ? v : null
+  if (!isDraft(id, v)) return null
+  // A copy that the server confirmed is the draft it has there: whatever goes on from it goes on from that one. Said here, for
+  // everyone who reads one, as not every way of confirming a copy says it. (A file is no draft.)
+  return v.confirmed === undefined || isFiled(v) ? v : { ...v, held: v.confirmed }
 }
 
 function isDraft(id: string, v: object | null): v is StoredDraft {
@@ -257,7 +260,7 @@ function parseObject(raw: string | null): object | null {
 export function bodyUnder(d: StoredDraft, seen: Page | null | undefined): string | undefined {
   if (d.under !== undefined) return d.under
   if (!seen || (seen.draft?.baseRev ?? seen.rev) !== d.baseRev) return undefined
-  if (seen.draft?.version !== (d.confirmed ?? d.held)) return undefined
+  if (seen.draft?.version !== d.held) return undefined
   return (seen.draft ?? seen).body
 }
 
@@ -434,17 +437,16 @@ export function saveDraft(
     }
   }
   if (attempt()) return true
-  // What the person wrote comes before what it was written over.
-  if (content.under !== undefined) return saveDraft(id, { ...content, under: undefined }, storage)
   for (const spare of spareCopies(id, storage)) {
     try {
       storage.removeItem(keyOf(spare.id))
     } catch {
-      return false
+      break
     }
     if (attempt()) return true
   }
-  return false
+  // What the person wrote comes before what it was written over.
+  return content.under !== undefined && saveDraft(id, { ...content, under: undefined }, storage)
 }
 
 export function clearDraft(id: string, storage: KeyValueStorage | null = browserStorage()): void {

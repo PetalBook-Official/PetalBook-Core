@@ -1874,6 +1874,8 @@ export class SaveController {
       else if (this.edits === 0) {
         later = kept !== null && kept.token !== unread.copy.token
         plan = unread.plan(page, kept ?? unread.copy, kept === null)
+        // The server has it merged with what others wrote: that is shown, as what is typed next is stored on it.
+        later ||= plan.kind === 'server' && !!page.draft?.merged
         if (kept) {
           // (Of a page only looked at, another window's: from here on it is this one's to send.)
           this.editSeq = Math.max(this.editSeq, 1)

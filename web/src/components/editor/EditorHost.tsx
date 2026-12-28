@@ -443,7 +443,7 @@ function MissingPage({ space, id, userId, frame }: { space: string; id: string; 
   const [busy, setBusy] = useState(false)
   const preview = (() => {
     if (draft?.bodyText !== undefined) return draft.bodyText.slice(0, 400)
-    if (!draft?.bodyJson) return ''
+    if (!draft?.bodyJson) return draft?.under?.slice(0, 400) ?? ''
     try {
       return docToMarkdown(draft.bodyJson).slice(0, 400)
     } catch {

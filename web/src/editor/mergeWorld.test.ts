@@ -16,9 +16,10 @@ import { ApiError } from '@/api/client'
 import type { DraftInput, Page, PageDraft, PageMeta } from '@/api/types'
 import { onPageSaved } from '@/lib/pageEvents'
 import type { DocJSON } from '@/markdown'
-import { planRestore, planReturn } from './draftRestore'
+import { planRestore, planReturn, takenOut } from './draftRestore'
 import {
   bodyUnder,
+  confirmDraft,
   copyNow,
   draftRefFor,
   draftsToOpen,
@@ -30,7 +31,7 @@ import {
 import { parseMark } from './editMark'
 import { saveHeaderKeys } from './headerSave'
 import { openedCopy } from './openedCopy'
-import { fieldsOf, othersOf, SaveController, type Fields } from './saveController'
+import { buildSave, fieldsOf, othersOf, SaveController, type Fields } from './saveController'
 
 declare const process: { env: Record<string, string | undefined> }
 const ID = '01JD3K8Q7Z'
@@ -174,7 +175,13 @@ class Memory implements KeyValueStorage {
   }
   key = (i: number) => [...this.data.keys()][i] ?? null
   getItem = (k: string) => this.data.get(k) ?? null
-  setItem = (k: string, v: string) => void this.data.set(k, v)
+  // There is room for what is written, and none for the body it was written over.
+  full = false
+  setItem = (k: string, v: string) => {
+    if (this.full && (JSON.parse(v) as { under?: string }).under !== undefined)
+      throw new DOMException('full', 'QuotaExceededError')
+    this.data.set(k, v)
+  }
   removeItem = (k: string) => void this.data.delete(k)
 }
 const doc = (text: string): DocJSON => ({ type: 'doc', content: [{ type: 'text', text }] })
@@ -228,6 +235,8 @@ async function run(
   }
 
   const storage = new Memory()
+  // In a space that is kept on the device a text that the server has opens as the text it is, too.
+  const inKept = away && bad() < 0.5
   const ref = draftRefFor('local', 'sp', ID, storage)
   const kept = draftStoreFor(ref, storage)
   // What was on screen when each copy was stored: what it has to be opened on, whatever the copy says of it.
@@ -302,7 +311,10 @@ async function run(
       question()
     }
   }
+  // The page as it was last read, which every opening keeps.
+  let seen = { page: structuredClone(s.get()), at: Date.now() }
   const open = () => {
+    seen = { page: structuredClone(s.get()), at: Date.now() }
     const { draft, ...page } = s.get()
     const kept = loadDraft(ref, storage)
     const plan = planRestore({ ...page, ...(draft ? { draft } : {}) }, kept, toMd, (x) => x)
@@ -408,11 +420,16 @@ async function run(
   }
   // The app is started without a connection, on the page as it was read `at`: it is written on and perhaps killed, while others
   // save, and then the connection is back.
-  let seen = { page: structuredClone(s.get()), at: Date.now() }
+  // As unreadPage has it: what the copy says, and the named fields of the answer where that is of the same file.
+  const headerOf = (d: StoredDraft) => {
+    const { draft, rev, meta } = seen.page
+    const same = (draft?.baseRev ?? rev) === d.baseRev
+    return { id: ID, ...(same && meta.title !== undefined ? { title: meta.title } : {}), ...d.header }
+  }
   // Says whether it opens to be written on.
   const openAway = (): boolean => {
     const stored = draftsToOpen(ref, storage).local
-    const unsent = stored?.confirmed === undefined ? stored : null
+    const unsent = stored?.confirmed === undefined || inKept ? stored : null
     const opened = unsent ? null : openedCopy(ref, seen, stored, toMd)
     const copy: StoredDraft | undefined = unsent ?? opened?.copy
     const text = copy && (copy.bodyJson ? toMd(copy.bodyJson) : (copy.bodyText ?? bodyUnder(copy, seen.page)))
@@ -424,7 +441,12 @@ async function run(
     log.push(`open without a connection ${copy.baseRev}: ${unsent ? 'unsent' : 'as it was'} ${JSON.stringify(text)}`)
     if (stored && (unsent || stored.savedAt > seen.at) && truth.get(stored.token) !== text)
       fail(`opened on another text than it was written over: ${JSON.stringify(truth.get(stored.token))}`)
-    const { draft: _draft, ...page } = opened?.page ?? { ...seen.page, rev: copy.baseRev, body: text }
+    const { draft: _draft, ...page } = opened?.page ?? {
+      ...seen.page,
+      rev: copy.baseRev,
+      meta: headerOf(copy),
+      body: text,
+    }
     void _draft
     fields = copy.fields
     body = text
@@ -456,11 +478,11 @@ async function run(
         ...(opened ? { untouched: true as const } : {}),
         now: () => (opened ? null : copyNow(copy, storage)),
         plan: (p, now, gone) => planReturn(p, now, gone, toMd, (x) => x),
-        onRead: (p, plan) => {
+        onRead: (p, plan, later) => {
           log.push(`read ${p.rev}: ${plan.kind}`)
-          if (plan.kind === 'file' || ('dropLocal' in plan && plan.dropLocal) || edited) return
+          if (plan.kind === 'file' || ('dropLocal' in plan && plan.dropLocal) || (edited && !later)) return
           fields = plan.content.fields
-          body = plan.content.markdown ?? p.body
+          body = plan.content.doc ? toMd(plan.content.doc) : (plan.content.markdown ?? p.body)
           edited = true
         },
       },
@@ -470,29 +492,62 @@ async function run(
     return true
   }
   let back = true
+  // As editor/draftSender does it, with an answer to everything.
+  const sendItself = (d: StoredDraft) => {
+    const p = s.get()
+    const plan = planRestore(p, d, toMd, (x) => x)
+    if (plan.kind !== 'local' || plan.seed.textBase || takenOut(p, d)) return
+    const { doc: typed, markdown } = plan.content
+    const shown = p.draft && !p.draft.stale ? { ...p, ...p.draft, rev: p.rev } : p
+    const input = buildSave(
+      shown,
+      { ...plan.content.fields, body: typed ? toMd(typed) : d.bodyText === undefined ? shown.body : markdown },
+      () => shown.body,
+    )
+    if (!input) return
+    log.push('A: the text goes by itself')
+    const { version, stale } = s.put({ ...input, prev: p.draft?.version ?? '', mark: d.mark } as DraftInput)
+    if (!stale) confirmDraft(ref, d.token, version, storage)
+  }
   const goAway = async () => {
     // (Left with everything sent, or killed with its text a draft on the server.)
     const wrote = loadDraft(ref, storage)
     if (wrote && wrote.confirmed === undefined && bad() < 0.5) return open()
-    if (!wrote || bad() < 0.5) seen = { page: structuredClone(s.get()), at: Date.now() }
+    // Or its text goes by itself later, and it is killed again.
+    if (wrote && wrote.confirmed === undefined && bad() < 0.6) sendItself(wrote)
+    storage.full = bad() < 0.4
+    // (What was read since is not always kept.)
+    if (!wrote || bad() < 0.3) seen = { page: structuredClone(s.get()), at: Date.now() }
     await settle(5)
     back = false
     let writes = openAway()
+    const again = () => {
+      log.push(`A: killed without a connection${storage.full ? ', the storage full' : ''}`)
+      c.persistNow()
+      c.suspend()
+      stop()
+      writes = openAway()
+    }
+    // A title alone, and killed on that: what it was written over is all that says what the next text stands on.
+    if (writes && bad() < 0.5) {
+      fields = { ...fields, title: change('A', 'title', fields.title) }
+      c.markDirty()
+      again()
+    }
     for (let i = 0; i < 6; i++) {
       const r = bad()
       if (r < 0.4) {
-        if (writes) typing()
+        if (writes && bad() < 0.4) {
+          fields = { ...fields, title: change('A', 'title', fields.title) }
+          c.markDirty()
+        } else if (writes) typing()
       } else if (r < 0.7) other()
       else if (r < 0.8) s.sweep()
-      else if (r < 0.9 && writes) {
-        log.push('A: killed without a connection')
-        c.persistNow()
-        c.suspend()
-        stop()
-        writes = openAway()
-      } else await settle(6000)
+      else if (r < 0.9 && writes) again()
+      else await settle(6000)
       if (writes && c.state === 'saved' && c.hasUnsaved()) fail('said to be saved')
     }
+    storage.full = false
     log.push('the connection is back')
     back = true
     if (writes) c.noticeOnline()
@@ -539,7 +594,13 @@ async function run(
     if (asked || bad() < 0.3) return
     fields = { ...fields, title: change('A', 'title', fields.title) }
     c.markDirty()
-    await settle(bad() < 0.5 ? 6000 : 1)
+    if (bad() < 0.5) return settle(6000)
+    log.push('A: the tab is killed')
+    stop()
+    c.persistNow()
+    c.suspend()
+    await settle(1)
+    await goAway()
   }
   const release = () => {
     gate?.open()
@@ -652,6 +713,14 @@ async function run(
     if (body !== s.file.body) fail(`on screen: ${JSON.stringify(body)}, in the file: ${JSON.stringify(s.file.body)}`)
     return 'done'
   }
+  // Whether `o` was written from `p`, on without a deletion between.
+  const goesOnFrom = (o: string, p: string) => {
+    for (let x = before.get(o); x !== undefined; x = before.get(x)) {
+      if (x === p) return true
+      if (/:(gone|none)/.test(x)) return false
+    }
+    return false
+  }
   const there = new Map<string, string>([...parse(s.file.body)])
   for (const k of ['title', 'status', 'mood']) if (s.file.meta[k]) there.set(k, String(s.file.meta[k]))
   for (const [k, all] of made) {
@@ -662,7 +731,7 @@ async function run(
         if (!v.includes(':gone')) return true
         let p: string | undefined = v
         while ((p = before.get(p!)) && !/:(gone|none)/.test(p));
-        return p === undefined || last.every((o) => o === v || before.get(o) !== p)
+        return p === undefined || last.every((o) => o.includes(':gone') || !goesOnFrom(o, p!))
       })
     const now = there.get(k)
     if (last.length > 1 && !last.every((v) => v.includes(':gone')))

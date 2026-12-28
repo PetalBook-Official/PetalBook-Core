@@ -2520,11 +2520,16 @@ asked for again as it is shown.
     merges it with what others saved, and what cannot be merged is asked about.
   - A text of which only the title or the properties were written has no body. In the apps it says
     which one it was written over (`under` in `web/src/editor/draftStore.ts`), as that was on
-    screen: at most what a change of the body stores anyway, and the first to go where there is no
-    room. Without that the body is taken from the kept answer only where this is proven to be of the
-    same file and the same draft, or none (`bodyUnder`): a draft comes and goes without a new file.
-    Else the page stays to be read, and the usual question decides after the return. The same holds
-    in a space that is kept on the device.
+    screen: at most what a change of the body stores anyway. Where there is no room it goes, after
+    the spare copies of other pages and before what the person wrote. Without that the body is taken
+    from the kept answer only where this is proven to be of the same file and the same draft, or none
+    (`bodyUnder`): a draft comes and goes without a new file. Else the page stays to be read, and the
+    usual question decides after the return. The same holds in a space that is kept on the device,
+    and for the page that is shown to be read. A page deleted elsewhere is put back with that body.
+  - A copy that the server confirmed always counts as going on from that draft (`parseDraft`), also
+    where it was sent without an editor: a draft discarded elsewhere does not come back unasked.
+  - Where the server gives such a draft merged with what others wrote, and nothing was typed since,
+    the editor shows that before it goes on.
   - With a draft in the kept answer, the text goes on from that draft. Another draft there by
     then, or none and a file that is not what the draft said, is asked about.
   - It stays to be read, with the words there are, where the person may not write, where the
