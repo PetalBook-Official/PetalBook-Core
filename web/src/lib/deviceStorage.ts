@@ -24,8 +24,11 @@ export async function storageLocal(signal?: AbortSignal): Promise<DeviceStorage 
 
 /** Removes the downloaded attachments: those the web keeps itself, and the engine's where there is one. */
 export async function removeAttachments(): Promise<void> {
-  await clearFiles()
-  if (asksHere()) noteEngine({ bytes: (await deleteAttachments()).kept })
+  // Neither waits for the other, and one that fails is told once both are over.
+  const engine = async () => void (asksHere() && noteEngine({ bytes: (await deleteAttachments()).kept }))
+  const done = await Promise.allSettled([engine(), clearFiles()])
+  const failed = done.find((d) => d.status === 'rejected')
+  if (failed) throw failed.reason
 }
 /** How the downloaded attachments are kept; what is over it has been removed when it answers. */
 export async function keepAttachments(how: DeviceStorageKeeping): Promise<DeviceStorageKept> {

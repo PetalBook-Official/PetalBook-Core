@@ -7,10 +7,23 @@
 
 import Image, { type ImageOptions } from '@tiptap/extension-image'
 import { watchPicture } from '@/lib/brokenPicture'
+import { lastingAddress } from '@/lib/keptPicture'
 
 export type ResolveSrc = (src: string) => string
 
 export const MappedImage = Image.extend<ImageOptions & { resolveSrc?: ResolveSrc }>({
+  // An address that is good in this window alone is never written into a page (lib/keptPicture).
+  addAttributes() {
+    const attributes = this.parent?.() as Record<string, object>
+    return {
+      ...attributes,
+      src: { default: null, parseHTML: (el: HTMLElement) => lastingAddress(el.getAttribute('src') ?? '') },
+    }
+  },
+  parseHTML() {
+    const isLasting = (el: HTMLElement) => (lastingAddress(el.getAttribute('src') ?? '') === null ? false : null)
+    return (this.parent?.() ?? []).map((rule) => ({ ...rule, getAttrs: isLasting }))
+  },
   addNodeView() {
     const resolve = this.options.resolveSrc
     if (!resolve || typeof document === 'undefined') return null

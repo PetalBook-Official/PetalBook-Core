@@ -19,6 +19,7 @@ export function memoryFiles(): FileShelf & { rows: Map<string, FileRow & { data:
       const had = rows.get(key)
       if (had) rows.set(key, { ...had, ...seen })
     },
+    remove: async (key: string) => void rows.delete(key),
     drop: async (prefix: string) => drop((k) => k.startsWith(prefix)),
     keepOnly: async (prefix: string) => drop((k) => !k.startsWith(prefix)),
     clear: async () => rows.clear(),

@@ -9,7 +9,8 @@ import { connection } from '@/api/exchange'
 import { motionOk } from '@/lib/motion'
 import { addressNow } from './fileAddress'
 import { onSides } from './deviceSides'
-import { cannotReach, fileHere, mayBeHere, noteGone, noteOpened } from './openedFiles'
+import { keptPicture, letGoPicture } from './keptPicture'
+import { cannotReach, mayBeHere, noteGone, noteOpened } from './openedFiles'
 
 export type PictureFault = 'missing' | 'forbidden' | 'offline' | 'unshowable'
 
@@ -58,15 +59,6 @@ async function faultOf(src: string): Promise<Finding> {
   }
 }
 
-/**
- * An address for a picture that was shown here before, while the server cannot be reached (lib/openedFiles); null where it
- * is not here. Whoever asked revokes it.
- */
-export async function keptPicture(url: string): Promise<string | null> {
-  const file = mayBeHere(url) ? await fileHere(url) : null
-  return file && URL.createObjectURL(file)
-}
-
 // A picture that is still to come fades in when it is there, once (index.css); one that is there already is simply drawn.
 export function comesIn(img: HTMLImageElement): () => void {
   if (img.complete || !motionOk()) return () => {}
@@ -86,18 +78,88 @@ export function comesIn(img: HTMLImageElement): () => void {
 const ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-5 shrink-0"><path d="M2 2l20 20M10.41 10.41a2 2 0 1 1-2.83-2.83M13.5 13.5 6 21M18 12l3 3M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.052-.22 1.41-.59M21 15V5a2 2 0 0 0-2-2H9"/></svg>'
 
-// Watches `img`, which stands alone in `frame`. Returns how to stop.
-export function watchPicture(
-  frame: HTMLElement,
-  img: HTMLImageElement,
-): {
+// What takes the place of a picture that cannot be shown.
+export interface Instead {
+  // It failed, and why is being found out.
+  asking(): void
+  say(why: PictureFault, src: string): void
+  // It is asked for once more.
+  trying(): void
+  // Nothing takes its place any more. `came`: the picture is there.
+  over(came: boolean): void
+}
+export interface Watched {
   // What the picture is asked for by, also while the one kept here is shown in its place.
   address(): string | null
+  // Asks for it once more, as somebody wants it.
+  retry(): void
+  // The address changed.
   reset(): void
   stop(): void
-} {
+}
+
+// Watches `img`, which stands alone in `frame`, with the box for one that cannot be shown.
+export function watchPicture(frame: HTMLElement, img: HTMLImageElement): Watched {
   let box: HTMLElement | null = null
   let line: HTMLElement | null = null
+  const make = () => {
+    box = document.createElement('span')
+    box.className = 'pb-picture-box'
+    box.dataset.slot = 'broken-picture'
+    box.contentEditable = 'false'
+    box.setAttribute('role', 'group')
+    const width = Number(img.getAttribute('width'))
+    const height = Number(img.getAttribute('height'))
+    if (width > 0) box.style.width = `${width}px`
+    if (width > 0 && height > 0) box.style.aspectRatio = `${width} / ${height}`
+    box.innerHTML = ICON
+    line = document.createElement('span')
+    line.className = 'pb-picture-line'
+    line.setAttribute('role', 'status')
+    const retry = document.createElement('button')
+    retry.type = 'button'
+    retry.className = buttonVariants({ variant: 'outline', size: 'lg' })
+    retry.textContent = t.files.broken.retry
+    retry.addEventListener('click', (e) => {
+      // The picture may be a link.
+      e.preventDefault()
+      e.stopPropagation()
+      watched.retry()
+    })
+    box.append(line, retry)
+    frame.append(box)
+    frame.setAttribute('data-broken', '')
+  }
+  const watched = followPicture(img, {
+    asking() {
+      if (!box) make()
+      box!.removeAttribute('aria-busy')
+    },
+    say(why, src) {
+      if (!box || !line) return
+      const name = pictureName(src)
+      const words = name ? t.files.broken.named(t.files.broken[why], name) : t.files.broken[why]
+      line.textContent = words
+      line.title = words
+      box.setAttribute('aria-label', [words, img.alt].filter(Boolean).join(' '))
+    },
+    trying: () => box?.setAttribute('aria-busy', 'true'),
+    over(came) {
+      box?.remove()
+      box = line = null
+      frame.removeAttribute('data-broken')
+      // It comes in gently, once.
+      if (came) frame.setAttribute('data-returned', '')
+      else frame.removeAttribute('data-returned')
+    },
+  })
+  return watched
+}
+
+// Watches `img`: finds out why it failed, asks for it again when that may help, and shows the one that is kept here while
+// the server cannot be reached.
+export function followPicture(img: HTMLImageElement, instead: Instead): Watched {
+  let isOut = false
   let fault: PictureFault | null = null
   let trying = false
   // Counts the failures and the changes of address, so that a late answer about an earlier one is dropped.
@@ -108,6 +170,8 @@ export function watchPicture(
   let guesses = 0
   let lookedTwice = false
   let stopped = false
+  // Since when the server is asked for this address, at the latest.
+  let began = Date.now()
 
   // The picture that is kept here, while it stands in for the server's: its own address, and the one it is for.
   let kept: { url: string; of: string } | null = null
@@ -118,8 +182,12 @@ export function watchPicture(
   const address = () => (kept && img.getAttribute('src') === kept.url ? kept.of : img.getAttribute('src'))
   const src = () => address() ?? ''
   const release = () => {
-    if (kept) URL.revokeObjectURL(kept.url)
+    if (kept) letGoPicture(kept.url)
     kept = null
+  }
+  const ask = (url: string) => {
+    began = Date.now()
+    img.setAttribute('src', addressNow(url))
   }
   // Shows the one that is kept, and says whether there is one.
   const standIn = async (): Promise<boolean> => {
@@ -129,7 +197,7 @@ export function watchPicture(
     const url = await keptPicture(of).finally(() => (looking = false))
     if (url === null) return false
     if (stopped || src() !== of) {
-      URL.revokeObjectURL(url)
+      letGoPicture(url)
       return false
     }
     kept = { url, of }
@@ -139,19 +207,24 @@ export function watchPicture(
     return true
   }
   // Without a connection it is there at once, and with one the server's takes its place.
+  let last = connection.state()
   const follow = () => {
-    if (kept && connection.state() === 'good') img.setAttribute('src', addressNow(kept.of))
-    else if (!kept && cannotReach() && !(img.complete && img.naturalWidth > 0) && mayStandIn(src())) void standIn()
+    const before = last
+    last = connection.state()
+    if (kept && last === 'good') {
+      // (After a short doubt that is a guess, as below.)
+      if (before === 'away' || guesses++ < WAITS.length) ask(kept.of)
+    } else if (!kept && cannotReach() && !(img.complete && img.naturalWidth > 0) && mayStandIn(src())) void standIn()
   }
 
   const again = () => {
-    if (trying || !box) return
+    if (trying || !isOut) return
     clearTimeout(timer)
     trying = true
-    box.setAttribute('aria-busy', 'true')
-    // Hidden under the box, a lazy picture would never be asked for.
+    instead.trying()
+    // Hidden, a lazy picture would never be asked for.
     img.setAttribute('loading', 'eager')
-    img.setAttribute('src', addressNow(src()))
+    ask(src())
   }
   const back = () => {
     if (fault === 'offline') again()
@@ -183,46 +256,15 @@ export function watchPicture(
     }
   }
 
-  const clear = () => {
+  const clear = (came: boolean) => {
     turn++
     clearTimeout(timer)
     trying = false
     fault = null
     unwatch?.()
     unwatch = null
-    box?.remove()
-    box = line = null
-    frame.removeAttribute('data-broken')
-  }
-
-  const make = () => {
-    box = document.createElement('span')
-    box.className = 'pb-picture-box'
-    box.dataset.slot = 'broken-picture'
-    box.contentEditable = 'false'
-    box.setAttribute('role', 'group')
-    const width = Number(img.getAttribute('width'))
-    const height = Number(img.getAttribute('height'))
-    if (width > 0) box.style.width = `${width}px`
-    if (width > 0 && height > 0) box.style.aspectRatio = `${width} / ${height}`
-    box.innerHTML = ICON
-    line = document.createElement('span')
-    line.className = 'pb-picture-line'
-    line.setAttribute('role', 'status')
-    const retry = document.createElement('button')
-    retry.type = 'button'
-    retry.className = buttonVariants({ variant: 'outline', size: 'lg' })
-    retry.textContent = t.files.broken.retry
-    retry.addEventListener('click', (e) => {
-      // The picture may be a link.
-      e.preventDefault()
-      e.stopPropagation()
-      guesses = 0
-      again()
-    })
-    box.append(line, retry)
-    frame.append(box)
-    frame.setAttribute('data-broken', '')
+    isOut = false
+    instead.over(came)
   }
 
   const failed = () => {
@@ -235,49 +277,43 @@ export function watchPicture(
     release()
     if (broken) {
       isUnfit = true
-      return img.setAttribute('src', of)
+      return ask(of)
     }
-    if (!cannotReach() || !mayStandIn(of)) return tell(at)
-    void standIn().then((is) => !is && at === turn && !stopped && tell(at))
-  }
-  const tell = (at: number) => {
-    if (!box) make()
-    box!.removeAttribute('aria-busy')
-    void faultOf(src()).then(({ why, wait, there }) => {
-      if (at !== turn || !box || !line) return
-      // The load may have been cut off by a drop that was over before the question: asked once more before the file is
-      // blamed.
-      if (there && !lookedTwice) {
-        lookedTwice = true
-        again()
-        return
-      }
-      fault = why
-      if (why === 'missing' || why === 'forbidden') noteGone(src())
-      if (why === 'offline' && wait === undefined && mayStandIn(src())) void standIn()
-      const name = pictureName(src())
-      const words = name ? t.files.broken.named(t.files.broken[why], name) : t.files.broken[why]
-      line.textContent = words
-      line.title = words
-      box.setAttribute('aria-label', [words, img.alt].filter(Boolean).join(' '))
-      listen()
-      if (wait !== undefined && guesses < WAITS.length) {
-        timer = setTimeout(guess, Math.min(Math.max(wait, WAITS[guesses]!), LONGEST_WAIT))
-      }
+    if (!cannotReach() || !mayStandIn(of)) return void tell(at)
+    void standIn().then((is) => {
+      if (!is && at === turn && !stopped) void tell(at)
     })
   }
+  const tell = async (at: number) => {
+    isOut = true
+    instead.asking()
+    const { why, wait, there } = await faultOf(src())
+    if (at !== turn) return
+    // The load may have been cut off by a drop that was over before the question: asked once more before the file is
+    // blamed.
+    if (there && !lookedTwice) {
+      lookedTwice = true
+      return again()
+    }
+    if (why === 'missing' || why === 'forbidden') noteGone(src())
+    // The server is not there: the one that is kept, if any, instead of saying so.
+    if (why === 'offline' && wait === undefined && mayStandIn(src()) && ((await standIn()) || at !== turn)) return
+    fault = why
+    instead.say(why, src())
+    listen()
+    if (wait !== undefined && guesses < WAITS.length) {
+      timer = setTimeout(guess, Math.min(Math.max(wait, WAITS[guesses]!), LONGEST_WAIT))
+    }
+  }
   const loaded = () => {
-    guesses = 0
     lookedTwice = false
     if (img.getAttribute('src') !== kept?.url) {
+      guesses = 0
       release()
       isUnfit = false
-      noteOpened(src())
+      noteOpened(src(), { since: began })
     }
-    if (!box) return
-    clear()
-    // It comes in gently, once.
-    frame.setAttribute('data-returned', '')
+    if (isOut) clear(true)
   }
 
   img.addEventListener('error', failed)
@@ -292,17 +328,21 @@ export function watchPicture(
   })
   return {
     address,
-    // The address changed: what was said is of the old one.
+    retry() {
+      guesses = 0
+      again()
+    },
+    // What was said is of the old one.
     reset() {
-      clear()
+      clear(false)
       release()
       isUnfit = false
       guesses = 0
       lookedTwice = false
-      frame.removeAttribute('data-returned')
+      began = Date.now()
     },
     stop() {
-      clear()
+      clear(false)
       stopped = true
       release()
       unfollow()

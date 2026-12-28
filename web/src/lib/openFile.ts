@@ -53,9 +53,15 @@ async function saveFromDevice(url: string): Promise<void> {
 }
 
 async function saveOpened(url: string): Promise<void> {
-  const file = await fileHere(url)
-  if (file) saveBlob(file.name, file)
-  else notHere(url)
+  if (coming.has(url)) return
+  coming.add(url)
+  const id = said(url)
+  const slow = setTimeout(() => toast.loading(tk.file.opening, { id }), 700)
+  const file = await fileHere(url).finally(() => coming.delete(url))
+  clearTimeout(slow)
+  if (!file) return notHere(url)
+  toast.dismiss(id)
+  saveBlob(file.name, file)
 }
 
 /** For the press of a link to `url`. What is no file of a space, or can be reached, is left to the link. */

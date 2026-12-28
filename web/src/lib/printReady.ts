@@ -16,8 +16,8 @@ const POLL_MS = 50
 // words of a picture that cannot be shown.
 export function pendingDrawing(root: ParentNode): boolean {
   if (root.querySelector('.pb-math-fallback[data-state="loading"]')) return true
-  // A picture that failed, whose box does not say why yet (lib/brokenPicture).
-  if (root.querySelector('[data-slot="broken-picture"] .pb-picture-line:empty')) return true
+  // A picture that failed, whose box does not say why yet (lib/brokenPicture), and a cover of which the same is so.
+  if (root.querySelector('[data-slot="broken-picture"] .pb-picture-line:empty, [data-asking]')) return true
   for (const diagram of root.querySelectorAll('.pb-diagram')) {
     // A picture, or the reason there is none, ends the wait; the note alone is "rendering".
     if (

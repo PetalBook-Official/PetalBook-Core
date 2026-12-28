@@ -21,6 +21,8 @@ export interface FileShelf {
   // `still`: asked as it is written; false once it is nobody's any more.
   put(row: FileRow, data: ArrayBuffer, still: () => boolean): Promise<void>
   touch(key: string, seen: Partial<Pick<FileRow, 'at' | 'used'>>): Promise<void>
+  remove(key: string): Promise<void>
+  // All that begins so.
   drop(prefix: string): Promise<void>
   // Everything but what begins so.
   keepOnly(prefix: string): Promise<void>
@@ -30,13 +32,36 @@ export interface FileShelf {
   size(prefix: string): Promise<number>
 }
 
+/** How long the database is waited for, in ms: to say what is there, to read a file, and to write or remove. */
+export const patience = { ask: 500, read: 2000, write: 5000 }
+/** It did not answer in that time. What was asked may still be done. */
+export class Late extends Error {}
+async function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let late: ReturnType<typeof setTimeout> | undefined
+  const over = new Promise<never>((_, no) => (late = setTimeout(() => no(new Late('the database is silent')), ms)))
+  return Promise.race([work, over]).finally(() => clearTimeout(late))
+}
+// A database that hangs holds up nothing: whoever asks it is told that it failed.
+const inTime = (s: FileShelf): FileShelf => ({
+  row: (key) => within(patience.ask, s.row(key)),
+  size: (prefix) => within(patience.ask, s.size(prefix)),
+  get: (key) => within(patience.read, s.get(key)),
+  put: (row, data, still) => within(patience.write, s.put(row, data, still)),
+  touch: (key, seen) => within(patience.write, s.touch(key, seen)),
+  remove: (key) => within(patience.write, s.remove(key)),
+  drop: (prefix) => within(patience.write, s.drop(prefix)),
+  keepOnly: (prefix) => within(patience.write, s.keepOnly(prefix)),
+  clear: () => within(patience.write, s.clear()),
+  trim: (most, since) => within(patience.write, s.trim(most, since)),
+})
+
 let shelf: FileShelf | null | undefined
 /** For tests. */
 export function useFiles(s: FileShelf | null): void {
-  shelf = s
+  shelf = s && inTime(s)
 }
 export const theFiles = (): FileShelf | null =>
-  shelf === undefined ? (shelf = 'indexedDB' in globalThis ? openFiles() : null) : shelf
+  shelf === undefined ? (shelf = 'indexedDB' in globalThis ? inTime(openFiles()) : null) : shelf
 
 const ROWS = 'files'
 const DATA = 'data'
@@ -120,6 +145,7 @@ export function openFiles(name = 'pb.opened'): FileShelf {
         asked.onsuccess = () => asked.result && rows.put({ ...asked.result, ...seen })
       })
     },
+    remove: async (key) => void (await remove(IDBKeyRange.only(key))),
     drop: async (prefix) => void (await remove(under(prefix))),
     keepOnly: async (prefix) =>
       void (await remove(IDBKeyRange.upperBound(prefix, true), IDBKeyRange.lowerBound(prefix + END, true))),

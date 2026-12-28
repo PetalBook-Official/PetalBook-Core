@@ -7,15 +7,16 @@ import { memoryFiles } from '@/testing/memoryFiles'
 import { memoryShelf } from '@/testing/memoryShelf'
 import * as sides from './deviceSides'
 import * as engine from './engineStorage'
-import { useFiles } from './fileShelf'
+import { patience, useFiles } from './fileShelf'
 import { followAnswers, pacing as answers, startFromDevice, useShelf } from './lastAnswers'
-import { keepAttachments } from './deviceStorage'
+import { keepAttachments, removeAttachments } from './deviceStorage'
 import {
   clearFiles,
   fileHere,
   forgetEngine,
   keepFilesBy,
   MOST_FILE,
+  noteGone,
   noteOpened,
   pacing,
   sizeOfFiles,
@@ -41,8 +42,13 @@ const space = (id: string, more: object = {}) => ({ id, name: id, role: 'owner',
 const session = (id: string) => ({ mode: 'accounts', user: { id } })
 const spaces = (...list: object[]) => org.setQueryData(['spaces'], { spaces: list })
 const settled = () => new Promise((r) => setTimeout(r, 30))
+// Opened by a link; `show`: shown as a picture.
 async function open(url: string) {
   noteOpened(url)
+  await settled()
+}
+async function show(url: string) {
+  noteOpened(url, { since: Date.now() })
   await settled()
 }
 const keys = () => [...files.rows.keys()].map((k) => k.split('|').slice(3).join('|')).sort()
@@ -110,11 +116,73 @@ describe('what is kept', () => {
     expect(await fileHere(URL_OF(PHOTO, 't'))).toBeNull()
   })
 
-  it('nothing is asked of the server for a file its answer is still there of', async () => {
+  it('nothing is asked of the server for a picture its answer is still there of', async () => {
     cached.add(URL_OF(PHOTO))
-    await open(URL_OF(PHOTO))
+    await show(URL_OF(PHOTO))
     expect(asked.map((a) => a.cache)).toEqual(['only-if-cached'])
     expect(await textOf(URL_OF(PHOTO))).toBe('one')
+    await show(URL_OF(PHOTO))
+    expect(asked.map((a) => a.cache)).toEqual(['only-if-cached', 'only-if-cached'])
+  })
+
+  it('a file opened by a link is asked of the server, as the answer that is still there may be an older one', async () => {
+    const Z = URL_OF('/assets/P/a.zip')
+    server[Z] = { body: 'one', etag: '"1"' }
+    await open(Z)
+    const real = fetch
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) =>
+      init.cache === 'only-if-cached'
+        ? new Response('one', { headers: { ETag: '"1"', 'Content-Disposition': 'attachment' } })
+        : real(url, init),
+    )
+    server[Z] = { body: 'two', etag: '"2"' }
+    await open(Z)
+    expect(await textOf(Z)).toBe('two')
+    // Nor does an older picture that is still there take the place of a newer one.
+    await show(Z)
+    expect(await textOf(Z)).toBe('two')
+    expect([...files.rows.values()][0]!.etag).toBe('"2"')
+  })
+
+  it('what the server did not confirm is no newer for having been shown', async () => {
+    cached.add(URL_OF(PHOTO))
+    await show(URL_OF(PHOTO))
+    const row = () => [...files.rows.values()][0]!
+    row().at = 1000
+    row().used = 1000
+    await show(URL_OF(PHOTO))
+    expect(row().at).toBe(1000)
+    expect(row().used).toBeGreaterThan(1000)
+    // Something was changed here since: the server is asked.
+    noteSince('A', 's', takenNow({ gone: ['Q'] }, false))
+    await show(URL_OF(PHOTO))
+    expect(asked.at(-1)!.match).toBe('"1"')
+    expect(row().at).toBeGreaterThan(1000)
+  })
+
+  it('no more than two are read at once, and all of them in the end', async () => {
+    let now = 0
+    let most = 0
+    const real = fetch
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (!url.includes('/files/')) return real(url, init)
+      most = Math.max(most, ++now)
+      const body = new ReadableStream({
+        async start(c) {
+          await new Promise((r) => setTimeout(r, 1))
+          c.enqueue(new Uint8Array([1, 2, 3]))
+          c.enqueue(new Uint8Array([4, 5]))
+          c.close()
+          now--
+        },
+      })
+      const length = url.includes('/1') ? { 'Content-Length': '5' } : undefined
+      return new Response(body, { headers: { ETag: '"1"', 'Content-Disposition': 'inline', ...length } })
+    })
+    for (let i = 0; i < 20; i++) noteOpened(URL_OF(`/assets/P/${i}.png`), { since: Date.now() })
+    await vi.waitFor(() => expect(files.rows.size).toBe(20))
+    expect(most).toBe(2)
+    for (const r of files.rows.values()) expect([...new Uint8Array(r.data)]).toEqual([1, 2, 3, 4, 5])
   })
 
   it('a file that is here already is asked for by its version, and replaced by a new one', async () => {
@@ -135,18 +203,23 @@ describe('what is kept', () => {
     server[URL_OF('/assets/P/e.zip')] = { body: 'x', length: MOST_FILE + 1 }
     await open(URL_OF('/assets/P/d.bin'))
     await open(URL_OF('/assets/P/e.zip'))
-    expect(asked.length).toBe(4)
+    expect(asked.length).toBe(2)
     expect(files.rows.size).toBe(0)
   })
 
   it('on a metered connection only what is still there without downloading it again', async () => {
     vi.stubGlobal('navigator', { ...navigator, onLine: true, connection: { type: 'cellular' } })
+    await show(URL_OF(PHOTO))
     await open(URL_OF(PHOTO))
     expect(asked.map((a) => a.cache)).toEqual(['only-if-cached'])
     expect(files.rows.size).toBe(0)
     cached.add(URL_OF(PHOTO))
-    await open(URL_OF(PHOTO))
+    await show(URL_OF(PHOTO))
     expect(files.rows.size).toBe(1)
+    // One that was replaced since goes, and the new one is not downloaded for this.
+    server[URL_OF(PHOTO)] = { body: 'two', etag: '"2"' }
+    await open(URL_OF(PHOTO))
+    expect(files.rows.size).toBe(0)
   })
 
   it('nothing in a browser, of a space on the device, of one without access, or of an organization that forbids it', async () => {
@@ -232,6 +305,20 @@ describe('what goes', () => {
     expect(files.rows.size).toBe(0)
   })
 
+  it('that file alone, and not one whose name begins as its does', async () => {
+    for (const name of ['a', 'a.png']) {
+      server[URL_OF(`/x/${name}`)] = { body: name }
+      await open(URL_OF(`/x/${name}`))
+    }
+    server[URL_OF('/x/a')] = { status: 404 }
+    await open(URL_OF('/x/a'))
+    expect(keys()).toEqual(['s|/x/a.png'])
+    await open(URL_OF('/x/a.png'))
+    noteGone(URL_OF('/x/a.p'))
+    await settled()
+    expect(keys()).toEqual(['s|/x/a.png'])
+  })
+
   const changed = async (change: Change) => {
     const since = takenNow(change, false)
     noteSince('A', 's', since)
@@ -243,6 +330,30 @@ describe('what goes', () => {
     await changed({ gone: ['P'] })
     expect(await fileHere(URL_OF(PHOTO))).toBeNull()
     expect(keys()).toEqual([`t|${PHOTO}`])
+  })
+
+  it.each([
+    ['a file', undefined],
+    ['a picture', { since: 0 }],
+  ])('%s that is still on its way as its page is deleted here', async (_, picture) => {
+    if (picture) {
+      cached.add(URL_OF(PHOTO))
+      picture.since = Date.now()
+    }
+    let go = () => {}
+    const answered = new Promise<void>((r) => (go = r))
+    const real = fetch
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      const res = await real(url, init)
+      if (url.includes('/files/')) await answered
+      return res
+    })
+    noteOpened(URL_OF(PHOTO), picture)
+    await settled()
+    await changed({ gone: ['P'] })
+    go()
+    await settled()
+    expect(await fileHere(URL_OF(PHOTO))).toBeNull()
   })
 
   it('a file beside a page is where its folder is now, and not there once the folder was deleted', async () => {
@@ -370,6 +481,57 @@ describe('what goes', () => {
   it('all of it when it is cleared, which says how much that was', async () => {
     await both()
     expect(await clearFiles()).toBe(8)
+    expect(files.rows.size).toBe(0)
+  })
+})
+
+describe('a database', () => {
+  const never = () => new Promise<never>(() => {})
+  const was = { ...patience }
+  beforeEach(() => void Object.assign(patience, { ask: 5, read: 5, write: 5 }))
+  afterEach(() => void Object.assign(patience, was))
+  const engineClears = () => {
+    vi.spyOn(engine, 'asksHere').mockReturnValue(true)
+    return vi.spyOn(engine, 'deleteAttachments').mockResolvedValue({ freed: 1, kept: 0 } as never)
+  }
+
+  it('that hangs holds up neither the opening of a file, nor the sizes, nor the files after it', async () => {
+    await open(URL_OF(PHOTO))
+    const row = vi.spyOn(files, 'row').mockImplementation(never)
+    const size = vi.spyOn(files, 'size').mockImplementation(never)
+    expect(await fileHere(URL_OF(PHOTO))).toBeNull()
+    expect(await sizeOfFiles()).toBe(0)
+    await expect(keepFilesBy({ limit: 0, bytes: 0 })).rejects.toThrow()
+    for (const n of [1, 2, 3]) noteOpened(URL_OF(`/assets/P/${n}.png`))
+    await settled()
+    row.mockRestore()
+    size.mockRestore()
+    const get = vi.spyOn(files, 'get').mockImplementation(never)
+    expect(await fileHere(URL_OF(PHOTO))).toBeNull()
+    get.mockRestore()
+    server[URL_OF('/assets/P/b.png')] = { body: 'b' }
+    await open(URL_OF('/assets/P/b.png'))
+    expect(await textOf(URL_OF('/assets/P/b.png'))).toBe('b')
+  })
+  it('that is slow to write is not taken for a full device', async () => {
+    vi.spyOn(files, 'put').mockImplementation(never)
+    const trim = vi.spyOn(files, 'trim')
+    await open(URL_OF(PHOTO))
+    expect(trim).not.toHaveBeenCalled()
+  })
+  it.each([
+    ['fails', () => Promise.reject(new Error('no'))],
+    ['hangs', never],
+  ])('that %s does not keep the engine’s from being cleared, and is told', async (_, drop) => {
+    const cleared = engineClears()
+    vi.spyOn(files, 'drop').mockImplementation(drop)
+    await expect(removeAttachments()).rejects.toThrow()
+    expect(cleared).toHaveBeenCalledTimes(1)
+  })
+  it('is cleared as well where the engine fails, which is told', async () => {
+    await open(URL_OF(PHOTO))
+    engineClears().mockRejectedValue(new Error('engine'))
+    await expect(removeAttachments()).rejects.toThrow('engine')
     expect(files.rows.size).toBe(0)
   })
 })

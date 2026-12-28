@@ -2468,19 +2468,31 @@ asked for again as it is shown.
     organization that is lost, an organization that allows no copies. A file the server
     refuses goes, as do those added to a page that was deleted or refused. What was deleted
     or moved here since is applied when a file is looked for.
-  - **A file is not downloaded twice where that can be avoided.** Once it was shown, the page
-    asks the web view for the answer it still has (`only-if-cached`), which asks nothing of
-    the network. In Chrome that is so for a picture, for a file in a window of its own, and
-    for one sent to be saved, also while it is still coming. Only a link with `download`
-    leaves no answer behind; nor does a shell that caches none, as on iOS. Then the file is
-    asked for once more, some seconds later: with its version where it is here already, and
-    not at all where it is new and the web view says that the connection is metered (WebKit
-    does not say).
-  - **For the iOS shell:** it should keep the files it has just served in a small cache in
+  - **A picture is not downloaded twice where that can be avoided.** Once it was shown, the
+    page asks the web view for the answer it still has (`only-if-cached`), which asks nothing
+    of the network. A shell that caches none, as on iOS, has no such answer. Then, and for
+    every file that is opened by a link, the server is asked once more, some seconds later:
+    with the version where the file is here already. (After a link the web view may still
+    have an older version than the one that was opened.) Where the web view says that the
+    connection is metered, nothing is downloaded for this: a new file is not kept, and one
+    that was replaced goes. WebKit does not say so.
+  - **What is here is confirmed by the server alone.** An answer the web view had never takes
+    the place of a kept file and does not make it newer. The time that is kept with a file is
+    when the server was asked for it, so that what is deleted here while it comes is later.
+  - At most two files are read at once. The database is waited for 0.5 s to say what is there,
+    2 s to read a file and 5 s to write; after that it counts as failed, and nothing else
+    waits for it.
+  - Covers and the pictures of the text are watched by the same code
+    (`web/src/lib/brokenPicture.ts`): one that fails is asked about, and the kept one stands
+    in only when the server does not answer.
+  - The address of a kept picture (`blob:`) is good in one window only. A copy of a text has
+    the server's address in its place, and a page never takes in such an address
+    (`web/src/lib/keptPicture.ts`).
+  - **For the iOS shell:** it should keep the pictures it has just served in a small cache in
     memory, and answer a request that says `only-if-cached` (its cache policy is
-    `returnCacheDataDontLoad`) from there, or fail it at once without the network. Then
-    nothing is fetched twice there. Until it does, WebKit fetches an opened file a second
-    time. The cache goes with a sign-out.
+    `returnCacheDataDontLoad`) from there, or fail it at once without the network. Then no
+    picture is fetched twice there. Until it does, WebKit fetches each a second time. The
+    cache goes with a sign-out.
 - **What was written on this device after an answer is shown in its place**
   (`web/src/lib/ownTexts.ts`), also in a space that is not kept. The lists take title and
   first words from the texts here, and a page made or written here that a list lacks is
@@ -2546,7 +2558,7 @@ app counts the answers and files of this section itself. No shell has anything t
   they have what it leaves beside the engine's attachments, at most 200 MB, and 200 MB where
   there is no limit. The engine is asked for both when a file is kept, at most every 10
   minutes, and when the limit is changed; until it answers, what it said last holds, and 200
-  MB where it never did.
+  MB where it never did. Clearing removes both, whichever of them fails, and then says so.
 - The sizes come with those of the device's disk, where the system says them.
 - The local place shows its sizes, and removes a space as its settings do. Its
   attachments are the only ones, so there is nothing to free.

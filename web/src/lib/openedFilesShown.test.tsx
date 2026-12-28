@@ -22,7 +22,7 @@ installDomShims()
 
 const AT = '/api/spaces/s/files/assets/P/photo.png'
 const BODY = '![花](/assets/P/photo.png)\n'
-let state: 'good' | 'away'
+let state: 'good' | 'doubt' | 'away'
 let tell: (() => void)[] = []
 let here: Set<string>
 let revoked: string[]
@@ -69,6 +69,7 @@ async function show(node: ReactNode) {
 }
 const img = () => document.querySelector<HTMLImageElement>('img:not(.ProseMirror-separator)')
 const box = () => document.querySelector('[data-slot="broken-picture"], [data-slot="cover-unavailable"]')
+const answers = (status: number) => vi.stubGlobal('fetch', async () => new Response(null, { status }))
 const src = () => img()?.getAttribute('src')
 const fire = async (type: string) => {
   await act(async () => void img()!.dispatchEvent(new Event(type)))
@@ -149,6 +150,52 @@ describe.each(places)('a picture in %s', (where, draw) => {
     expect(box()).toBeNull()
   })
 
+  it.each([403, 404, 410])('that the server refuses with %i is not shown, and goes', async (status) => {
+    const gone = vi.spyOn(opened, 'noteGone').mockImplementation(() => {})
+    answers(status)
+    await draw()
+    await fire('error')
+    expect(src()).toBe(AT)
+    expect(box()).not.toBeNull()
+    expect(gone).toHaveBeenCalledWith(AT)
+    expect(opened.fileHere).not.toHaveBeenCalled()
+  })
+
+  it('is the server’s where the connection comes back while the kept one is read', async () => {
+    let go = () => {}
+    const isRead = new Promise<void>((r) => (go = r))
+    vi.mocked(opened.fileHere).mockImplementation(async () => {
+      await isRead
+      return new File(['x'], 'photo.png', { type: 'image/png' })
+    })
+    state = 'away'
+    await draw()
+    await become('good')
+    go()
+    await tick()
+    expect(src()).toBe(AT)
+    expect(document.querySelector('img[src^="blob:"]')).toBeNull()
+  })
+
+  it('that alone fails is not asked for round and round', async () => {
+    await draw()
+    let asked = 0
+    for (let i = 0; i < 8; i++) {
+      if (src() === AT) {
+        asked++
+        await fire('error')
+      }
+      await fire('load')
+      await become('doubt')
+      await become('good')
+    }
+    expect(asked).toBeLessThan(6)
+    expect(src()).toMatch(/^blob:/)
+    await become('away')
+    await become('good')
+    expect(src()).toBe(AT)
+  })
+
   it('that was never opened, or is not fit to be shown, says that it cannot be', async () => {
     here.clear()
     state = 'away'
@@ -166,6 +213,47 @@ describe.each(places)('a picture in %s', (where, draw) => {
     if (img()) await fire('error')
     expect(box()).not.toBeNull()
     expect(revoked).toEqual(['blob:1'])
+  })
+})
+
+describe('a picture that stands in', () => {
+  const ORIGINAL = new URL(AT, location.href).href
+  it('is copied out of a text with the address of the server', async () => {
+    state = 'away'
+    await show(<StaticBody markdown={'前\n\n![花](/assets/P/photo.png)\n\n后'} space="s" folder="" />)
+    expect(src()).toBe('blob:1')
+    getSelection()!.selectAllChildren(host)
+    const copied = new Map<string, string>()
+    const copy = () => {
+      copied.clear()
+      const e = new Event('copy', { bubbles: true, cancelable: true })
+      Object.assign(e, { clipboardData: { setData: (type: string, data: string) => copied.set(type, data) } })
+      host.dispatchEvent(e)
+      return e.defaultPrevented
+    }
+    expect(copy()).toBe(true)
+    expect(copied.get('text/html')).toContain(`src="${ORIGINAL}"`)
+    expect(copied.get('text/html')).not.toContain('blob:')
+    expect(copied.has('text/plain')).toBe(true)
+    // With the server’s in its place the web view does it.
+    await become('good')
+    await fire('load')
+    expect(copy()).toBe(false)
+  })
+  it('never comes into a page by its own address', async () => {
+    await places[1]![1]()
+    const add = (at: string) => {
+      editor!.commands.setContent(markdownToDoc('a\n'))
+      editor!.commands.insertContent(`<p>t</p><img src="${at}" alt="x">`)
+      return docToMarkdown(editor!.getJSON())
+    }
+    expect(add('/assets/P/b.png')).toContain('![x](/assets/P/b.png)')
+    expect(add('blob:other')).not.toMatch(/blob:|!\[/)
+    state = 'away'
+    await show(<StaticBody markdown={BODY} space="s" folder="" />)
+    const standing = host.querySelector('img')!.getAttribute('src')!
+    expect(standing).toMatch(/^blob:/)
+    expect(add(standing)).toContain(`![x](${ORIGINAL})`)
   })
 })
 
@@ -196,6 +284,15 @@ describe('a link to a file', () => {
     state = 'away'
     expect(await press()).toEqual({ saved: ['photo.png'], said: [] })
     expect(noted).toEqual([])
+  })
+  it('says that it is being opened where that takes long', async () => {
+    state = 'away'
+    let none = () => {}
+    vi.mocked(opened.fileHere).mockImplementation(() => new Promise((r) => (none = () => r(null))))
+    const loading = vi.spyOn(toast, 'loading')
+    await press()
+    await vi.waitFor(() => expect(loading).toHaveBeenCalledWith(tk.file.opening, expect.anything()))
+    none()
   })
   it('says that it is not here where it was never opened', async () => {
     state = 'away'

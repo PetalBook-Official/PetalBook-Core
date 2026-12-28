@@ -15,7 +15,7 @@ import { RowMenuButton } from '@/components/layout/AppMenuButton'
 import { Button } from '@/components/ui/button'
 import { fieldsOf } from '@/editor/saveController'
 import { createExtensions, markdownToDoc } from '@/markdown'
-import { useKeptPicture } from '@/hooks/use-kept-picture'
+import { useWatchedPicture } from '@/hooks/use-watched-picture'
 import { addressToUrl } from '@/lib/fileAddress'
 import { usePageStyle } from '@/lib/icons/useStyles'
 import { pageWidthOf, type PageWidth } from '@/lib/pageWidth'
@@ -255,18 +255,15 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
 
 // The cover across the top of the first sheet; a picture that cannot be loaded leaves no hole.
 function Cover({ src }: { src: string }) {
-  const cover = useKeptPicture(src)
-  if (cover.failed) return null
+  const { ref, failed, asking } = useWatchedPicture(src)
   return (
-    <div data-slot="print-cover" className="pb-print-cover mb-6 h-40 overflow-hidden rounded-lg bg-muted">
-      <img
-        src={cover.src}
-        alt=""
-        loading="eager"
-        onLoad={cover.onLoad}
-        onError={cover.onError}
-        className="size-full object-cover"
-      />
+    <div
+      data-slot="print-cover"
+      data-asking={asking || undefined}
+      hidden={failed}
+      className="pb-print-cover mb-6 h-40 overflow-hidden rounded-lg bg-muted"
+    >
+      <img key={src} ref={ref} src={src} alt="" loading="eager" className="size-full object-cover" />
     </div>
   )
 }
