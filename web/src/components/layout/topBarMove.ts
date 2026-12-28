@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
-import { EASE, flow, motionOk, SHIFT } from '@/lib/motion'
+import { EASE, flow, motionOk, SHIFT, SIDE } from '@/lib/motion'
 import { sliding } from '@/components/ui/slide'
 import { underPicture } from '@/lib/pageBack'
 
@@ -40,7 +40,7 @@ export function useBarMove(bar: RefObject<HTMLElement | null>, state: string, on
     may.current = on
   }, [on])
 
-  const move = (from: Stood) => {
+  const move = (from: Stood, how: { ms?: number; ease: string } = { ease: EASE.move }) => {
     const el = bar.current
     if (!el) return
     running.current.forEach((m) => m.cancel())
@@ -55,7 +55,7 @@ export function useBarMove(bar: RefObject<HTMLElement | null>, state: string, on
       let start: Keyframe | null = null
       if (was === null) start = part === 'back' ? { opacity: 0, translate: `-${SHIFT}px 0` } : { opacity: 0 }
       else if (Math.abs(was - at) > 0.5) start = { translate: `${was - at}px 0` }
-      if (start) running.current.push(flow(target, start, { ease: EASE.move }))
+      if (start) running.current.push(flow(target, start, how))
     }
   }
   const latest = useRef(move)
@@ -85,11 +85,11 @@ export function useBarMove(bar: RefObject<HTMLElement | null>, state: string, on
     if (stood.current) latest.current(stood.current)
   }, [state])
 
-  // The sidebar's button comes into the bar and goes without the bar being drawn anew.
+  // The sidebar's button comes into the bar and goes without the bar being drawn anew: with the sidebar.
   useEffect(() => {
     const el = bar.current
     if (!el || typeof MutationObserver === 'undefined') return
-    const seen = new MutationObserver(() => stood.current && latest.current(stood.current))
+    const seen = new MutationObserver(() => stood.current && latest.current(stood.current, SIDE))
     seen.observe(el, { childList: true })
     return () => seen.disconnect()
   }, [bar])

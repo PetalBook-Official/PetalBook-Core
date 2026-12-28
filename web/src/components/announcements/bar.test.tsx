@@ -228,7 +228,12 @@ describe('the announcement bar', () => {
 
   it('moves what a wrapper without a box holds, not the wrapper, as the row comes', async () => {
     const moved: Element[] = []
-    const { animate, getAnimations } = Element.prototype
+    const { animate, getAnimations, getBoundingClientRect } = Element.prototype
+    // The foot stays, and all else is 48 px lower with the row.
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const lower = document.documentElement.hasAttribute('data-announcing') && !this.matches('footer')
+      return new DOMRect(0, lower ? 48 : 0, 100, 20)
+    }
     Element.prototype.getAnimations = () => []
     Element.prototype.animate = function (this: Element) {
       moved.push(this)
@@ -237,16 +242,19 @@ describe('the announcement bar', () => {
     exitGhostSwitch.off = false
     const inset = document.body.appendChild(document.createElement('main'))
     inset.dataset.slot = 'sidebar-inset'
-    inset.innerHTML = '<div style="display: contents"><section></section><nav style="position: fixed"></nav></div>'
+    inset.innerHTML =
+      '<div style="display: contents"><section></section><nav style="position: fixed"></nav></div>' +
+      '<footer></footer>'
     try {
       await open([urgent()])
       await settle(() => bar() !== null, 'the bar')
       expect(moved).toContain(inset.querySelector('section'))
       expect(moved).not.toContain(inset.firstElementChild)
       expect(moved).not.toContain(inset.querySelector('nav'))
+      expect(moved).not.toContain(inset.querySelector('footer'))
     } finally {
       exitGhostSwitch.off = true
-      Object.assign(Element.prototype, { animate, getAnimations })
+      Object.assign(Element.prototype, { animate, getAnimations, getBoundingClientRect })
       inset.remove()
     }
   })

@@ -1833,7 +1833,9 @@ In an app the shell draws it natively; in a browser the web draws it
       entry that was left while it was private stays so until it is told of again. A part
       of the web that draws such a secret says so with `usePrivate` (`web/src/lib/privateEntry.ts`).
     - `first: true` is there on a phone for Home, Activity and Me: the gesture from the edge of
-      the window goes to no page before them. The list of the settings is opened from Me, and the
+      the window goes to no page before them. In a wide window, the one with the sidebar, it is
+      there for every page, as that is used like a computer; not for a shell that lists
+      `nav.back.state`, whose system has a back of its own. The list of the settings is opened from Me, and the
       gesture leads back there. It is about the gesture alone:
       the way back in the page stays, an open layer is still closed by the gesture
       (`nav.back.state` says `web`).

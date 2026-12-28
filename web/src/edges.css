@@ -449,13 +449,14 @@ html:not([data-titlebar])
 }
 
 /* (`data-over-keyboard`: a copy that leaves, laid out as it was over a keyboard that may have gone; lib/rise.)
-   Over a keyboard the head and the foot can take all the room. What is between them keeps some, and the whole dialog
-   scrolls when that is too much. */
+   Over a keyboard the head and the foot can take all the room. In a low part in view what is between them keeps some, and
+   the whole dialog scrolls when that is too much. Where the part in view is higher there is room for all three, and a
+   dialog with one field is no taller than without a keyboard. */
 :is(html[data-keyboard] [data-layer="dialog"], [data-layer="dialog"][data-over-keyboard]) {
     overflow-y: auto;
 }
 :is(html[data-keyboard] [data-layer="dialog"], [data-layer="dialog"][data-over-keyboard]) [data-slot="dialog-body"] {
-    min-height: 8rem;
+    min-height: clamp(0px, calc((24rem - var(--view-room)) * 9999), 8rem);
 }
 /* On a phone on its side that is always too much: only the whole scrolls, not one inside the other. */
 @media (height < 30rem) and (orientation: landscape) {

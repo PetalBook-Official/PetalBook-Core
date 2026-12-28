@@ -667,7 +667,7 @@ stylesheet, `web/src/bars.css`.
   the pill. With the system's colors the pill is gone and the chosen button has the
   system's color for it. On a phone a list's views are two buttons, and one button
   with a menu only where they do not fit.
-- **The format bar**, where it is at the top (8.6), is a capsule of 36 px in a strip
+- **The format bar**, where it is at the top (8.6), is a capsule of 48 px, with icons of 20 px as above the keyboard, in a strip
   of its own, 12 px from the sides and 4 px from what is above and below; its "…"
   is at the end. A narrow touch screen has none. Where nothing can be written there
   is no strip.

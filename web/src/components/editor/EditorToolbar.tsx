@@ -102,7 +102,7 @@ export function HeadingMenu({
             title={t.toolbar.headingMenu}
             aria-label={`${t.toolbar.headingMenu}: ${label}`}
             className={cn(
-              'h-8 w-[6.5rem] touch-hit-y justify-between gap-1 text-muted-foreground pointer-coarse:h-9',
+              'h-8 w-(--bar-style) touch-hit-y justify-between gap-1 text-muted-foreground pointer-coarse:h-9',
               className,
             )}
             onMouseDown={(e) => e.preventDefault()}
@@ -221,7 +221,7 @@ export function EditorToolbar({
     const words = word ? wordOf(id) : undefined
     if (id === 'style')
       return measure ? (
-        <span data-tool="style" className="inline-block h-8 w-[6.5rem] shrink-0" />
+        <span data-tool="style" className="inline-block h-8 w-(--bar-style) shrink-0" />
       ) : (
         <HeadingMenu editor={editor} level={s.level} disabled={s.table || s.codeBlock} held={held} away={away} />
       )

@@ -3,7 +3,7 @@ import { t } from '@/i18n'
 import { SPLIT_DEFAULT, SPLIT_STEP, SPLIT_STEP_BIG, clampSplit, setSplitRatio, splitBounds } from '@/lib/editPrefs'
 
 // The one height of the bars above the two panes of the split view (the source side's header toggle, the editor side's
-// formatting toolbar): 36 px (--editor-bar-h, index.css), the border added around it; on a touch screen the strip it is in
+// formatting toolbar): --editor-bar-h (index.css), the border added around it; on a touch screen the strip it is in
 // adds 4 px above and below (editorStrip). Both sides use this, so they end on one line.
 export const editorBar = 'box-content min-h-(--editor-bar-h)'
 

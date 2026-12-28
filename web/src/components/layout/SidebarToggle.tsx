@@ -5,7 +5,7 @@ import { has } from '@/lib/shell'
 import { UpdateDot } from '@/components/update/UpdateDot'
 import { useUpdateWaits } from '@/lib/appUpdate'
 import { tup } from '@/i18n/update'
-import { EASE, flow, motionOk } from '@/lib/motion'
+import { flow, motionOk, SIDE } from '@/lib/motion'
 import { isDocumentPath, isFolderPath } from '@/lib/navEntries'
 import { t } from '@/i18n'
 import { justWentBack } from './BackButton'
@@ -52,7 +52,7 @@ function goOn(el: HTMLButtonElement, where: Where) {
   if (!from || from.where === where || performance.now() - from.at > 100) return
   if (!moves()) return
   const by = from.x - el.getBoundingClientRect().x
-  flow(el, { ...from.look, translate: `${by}px 0` }, { ease: EASE.move })
+  flow(el, { ...from.look, translate: `${by}px 0` }, SIDE)
 }
 
 export function SidebarToggle({
