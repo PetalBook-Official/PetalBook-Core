@@ -27,6 +27,7 @@ const PHONE: Record<string, [asks: number, why: string]> = {
   'i18n/byDevice.ts': [1, 'the words: this device, or this computer'],
   'i18n/current.ts': [1, 'the words: this device, or this computer'],
   'lib/iconSize.ts': [1, 'the web view of a phone makes the text larger, and no length with it'],
+  'lib/stillBehind.ts': [1, "a phone's keyboard, and the scroll view that its shell holds still"],
   'lib/stillPage.ts': [1, "a phone's keyboard, and the scroll view that its shell holds still"],
   'components/editor/ownScroll.ts': [1, "a phone's keyboard, and the scroll view that its shell holds still"],
   'lib/printReady.ts': [1, "`print` of a phone's web view does nothing: its shell prints"],
