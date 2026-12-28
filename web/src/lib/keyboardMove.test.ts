@@ -488,6 +488,7 @@ describe('a field that is left for nothing', () => {
 describe('what goes along by an animation of its own', () => {
   it('begins as the keyboard does, in its time, and in a curve of four numbers', () => {
     vi.stubGlobal('CSS', { supports: () => true })
+    Object.assign(view, { height: document.documentElement.clientHeight, scale: 1 })
     listen()
     expect(withKeyboard()).toBeNull()
     shell!.emit('keyboard', { height: 336, duration: 383, curve: [0.3, 0.54, 0.09, 0.99] })
