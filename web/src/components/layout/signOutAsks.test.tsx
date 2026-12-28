@@ -427,11 +427,46 @@ describe('what stays on the device after a sign-out', () => {
     texts()
     expect(loadDraft(refOf(sent))?.confirmed).toBe('v1')
     expect(localStorage.getItem('pb.folders.open.s1')).toBe('["计划"]')
-    // (Whether the server did it is not known until it is asked.)
-    const { api } = await import('@/api/client')
-    await act(async () => void (await api.session()))
-    expect(localStorage.getItem('pb.signing-out')).toBeNull()
+  })
+
+  const wired = { 'PetalBook-API': '1', 'PetalBook-Instance': 'x' }
+  const note = () => localStorage.getItem('pb.signing-out')
+  // The answer never came, or something between says that it is not there: what became of it is asked.
+  it.each([
+    ['no answer', undefined],
+    ['502', 502],
+    ['503', 503],
+    ['504', 504],
+  ] as const)('goes when the server had signed them out all the same (%s)', async (_, status) => {
+    await start(fill)
+    const through = globalThis.fetch
+    globalThis.fetch = async (i, init) => {
+      if (!String(i).endsWith('/logout')) return through(i, init)
+      fx.data.auth.signedIn = null
+      if (status === undefined) throw new TypeError('Failed to fetch')
+      return new Response('{"error":"unavailable"}', { status, headers: wired })
+    }
+    await signOut()
+    await answerSignOut('keep')
+    await isOut()
+    await wait()
+    isClean()
+  })
+  it.each([500, 503])('is everything when they are signed in still, and no later end takes it (%i)', async (status) => {
+    await start(fill)
+    const body = '{"error":"unavailable"}'
+    net.fault(/\/logout$/, { kind: 'answer', status, body, headers: status === 503 ? wired : {} }, { method: 'POST' })
+    const said = vi.spyOn(toast, 'error')
+    await signOut()
+    await answerSignOut('keep')
+    await settle(() => said.mock.calls.length > 0, 'the message')
+    await settle(() => note() === null, 'the note to be settled')
     texts()
+    fx.data.auth.signedIn = null
+    fx.fail('GET', '/api/spaces', 401, { code: 'unauthenticated' }, { times: 1 })
+    const { request } = await import('@/api/client')
+    await act(async () => void (await request('/spaces').catch(() => undefined)))
+    await isOut()
     expect(loadDraft(refOf(sent))?.confirmed).toBe('v1')
   })
 

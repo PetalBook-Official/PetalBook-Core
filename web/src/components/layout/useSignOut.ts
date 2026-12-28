@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { api, ApiError, isSignedOut } from '@/api/client'
+import { api, ApiError, isSignedOut, settleSignOut } from '@/api/client'
 import { applySession } from '@/api/hooks'
 import type { Why } from '@/editor/draftSender'
 import { draftSent, noteSent } from '@/editor/draftSent'
@@ -48,6 +48,10 @@ export interface SignOutOptions {
 const within = (ms: number, ...work: (Promise<unknown> | undefined)[]) =>
   Promise.race([...work, new Promise((r) => setTimeout(r, ms))]).catch(() => undefined)
 
+// Whether the server may have done what it was asked: no answer came, or what stands before it says that it is not there.
+const isUnheard = (e: unknown) =>
+  e instanceof ApiError && (e.status === 0 ? e.lost !== 'notSent' : [502, 503, 504].includes(e.status))
+
 // One at a time: a second press, or another button, does nothing.
 let leaving = false
 
@@ -89,7 +93,7 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
   const madeFor = keepMadeFor()
   const who = actingPersonId()
   const same = () => actingPersonId() === who
-  // (Without an answer of the server it may have happened: what follows will say.)
+  // (Without an answer of the server it may have happened: the session will say.)
   let unheard = false
   const stay = () => {
     if (who !== null && !unheard) stayedIn(who)
@@ -157,8 +161,9 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
       }
     }
   } catch (e) {
-    unheard = !signsOutByShell() && e instanceof ApiError && e.status === 0 && e.lost !== 'notSent'
+    unheard = asks && !signsOutByShell() && isUnheard(e)
     stay()
+    if (unheard) void settleSignOut()
     // A cancellation is nothing to tell of.
     if (!same() || signal.aborted || (e instanceof ApiError && e.refused === 'canceled')) return false
     const message = e instanceof Error ? e.message : t.auth.failed

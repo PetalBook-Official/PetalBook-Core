@@ -10,7 +10,7 @@ import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
 import { lastingStorage } from '@/lib/lastingStorage'
-import { nobodyIsIn, somebodyIsIn } from '@/lib/leftBehind'
+import { isLeaving, nobodyIsIn, somebodyIsIn } from '@/lib/leftBehind'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { filesFirst, filesGone, noteFileOfPage } from '@/lib/filesShown'
 import { inFolder, noteSince, placeOf, sinceOf, takenNow, type Change } from '@/lib/sinceDevice'
@@ -502,6 +502,24 @@ function checkPerson(): Promise<void> {
 function checkAgain() {
   asked = true
   void checkPerson().catch(() => undefined)
+}
+
+// After a sign-out whose answer never came: whether the person is signed in still is asked once, and again only while
+// that cannot be told. Until then the note of the sign-out (lib/leftBehind) would act on whatever ends the session.
+const ASK_AGAIN_MS = 30_000
+export async function settleSignOut(): Promise<void> {
+  // (A check on its way may have been asked before the sign-out.)
+  await checking?.catch(() => undefined)
+  if (!isLeaving() || signedOut) return
+  await checkPerson().catch(() => {
+    const again = () => {
+      off()
+      clearTimeout(timer)
+      void settleSignOut()
+    }
+    const off = connection.onBack(again)
+    const timer = setTimeout(again, ASK_AGAIN_MS)
+  })
 }
 
 type OtherPersonListener = (session: SessionInfo) => void

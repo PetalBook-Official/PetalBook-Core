@@ -59,6 +59,8 @@ describe('what stays', () => {
     ['pb.todo-out.A', '[]', true],
     ['pb.files.details', '[]', true],
     ['pb.files.x', '[]', false],
+    ['pb.keep-asked.A', '1', true],
+    ['pb.onboarding.A', '{}', true],
     ['pb.never-heard-of', 'x', false],
     ['theme', 'dark', true],
     ['of another app', 'x', true],
@@ -104,6 +106,16 @@ describe('a sign-out', () => {
     signedOutHere()
     cleared()
     expect(localStorage.getItem('pb.page.width')).toBeNull()
+  })
+  it('leaves what was asked once, also of the preferences', () => {
+    localStorage.setItem('pb.keep-asked.A', '1')
+    localStorage.setItem('pb.onboarding.A', '{"state":"done"}')
+    localStorage.setItem('pb.prefs.mirror', JSON.stringify({ user: 'A', keys: ['pb.onboarding.A'] }))
+    signingOut('A')
+    signedOutHere()
+    expect(localStorage.getItem('pb.keep-asked.A')).toBe('1')
+    expect(localStorage.getItem('pb.onboarding.A')).toBe('{"state":"done"}')
+    expect(localStorage.getItem('pb.prefs.mirror')).toBeNull()
   })
   it('that ended by itself is none', () => {
     nobodyIsIn()

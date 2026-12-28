@@ -131,6 +131,23 @@ describe('signing out in the desktop app without a network', () => {
     expect(loadDraft(sent)).toBeNull()
   }, 20_000)
 
+  it('without a connection, what was asked once is not asked again, and other preferences go', async () => {
+    await start()
+    cut()
+    const { writeOnboarding, readOnboarding } = await import('@/lib/onboarding')
+    const { prefsStore } = await import('@/lib/prefsStore')
+    await act(async () => {
+      writeOnboarding(me, 'skipped')
+      prefsStore().write('pb.table.x', { a: 1 })
+      localStorage.setItem(`pb.keep-asked.${me}`, '1')
+    })
+    await signOut()
+    await isOut()
+    expect(readOnboarding(me)?.state).toBe('skipped')
+    expect(localStorage.getItem(`pb.keep-asked.${me}`)).toBe('1')
+    expect(Object.keys(localStorage).filter((k) => /^pb\.(prefs|table)\./.test(k))).toEqual([])
+  }, 20_000)
+
   it('changes nothing when the shell could not', async () => {
     await start()
     const ref = keepText()

@@ -1357,12 +1357,13 @@ an app". A shell that lists `signin.finish` does all of this:
   here, and clears its cookies, caches and databases itself: the last answers of the server (§9.5) are there, and an app
   that ends before the page has emptied `pb.signedIn` would show them at its next start.
 - **The page clears the localStorage itself**, in a browser as well (`web/src/lib/leftBehind.ts`), so no shell needs a
-  filter. After a sign-out only this stays: the text that no server has (the list below), whoever typed it, and
-  what is the device's and not a person's (language, colors, widths, which panels are open). Copies of texts the server has,
-  names of places, what was seen and preferences that were not sent go.
+  filter. After a sign-out only this stays: the text that no server has (the first list below), whoever typed it, the
+  answers that are asked once (the second), and what is the device's and not a person's (language, colors, widths,
+  which panels are open). Copies of texts the server has, names of places, what was seen and preferences that were not sent go.
   - Nothing goes before the sign-out is certain. That it was begun is noted first (`pb.signing-out`), and the note stays
     until somebody signs in. When the app ends in between, the next start clears the rest once nobody is signed in,
     and so does every other window that learns of it. If the person is still signed in, nothing goes.
+    Where no answer came to a sign-out, or a 502, 503 or 504, the page asks at once whether they are.
   - Which text the person deleted at a sign-out stays noted for 30 days (`pb.letgo.`: ids and digests, no text), or a
     window that still shows it would write it once more.
   - A session that ended by itself clears nothing.
@@ -1383,6 +1384,12 @@ an app". A shell that lists `signin.finish` does all of this:
 | `pb.note-sent.` | What a quick note went out with, when no answer came: without it the note can become two pages |
 | `pb.template-draft.` | A template that met a newer version |
 | `pb.todo-out.` | What was done to to-dos and not sent |
+
+- **Answers that are asked once** stay as well, of everybody who signed in here (§6.8). They hold a
+  person's id and a mark. A shell that takes the rest away itself keeps the keys that begin so:
+
+  - `pb.keep-asked.`: whether they were asked to keep their personal space here
+  - `pb.onboarding.`: whether they did or skipped the introduction
 
 - `account.signOut` ends the device (`POST /oauth/revoke`) and removes the cookies. Without a network
   it signs out all the same: the refresh token is kept, marked for revocation and used for nothing

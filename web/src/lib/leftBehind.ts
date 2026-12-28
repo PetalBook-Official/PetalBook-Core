@@ -1,5 +1,5 @@
 // What stays in this device's storage when a person signs out (docs/design/apps.md §7.2): the text that no server has,
-// whoever typed it, and what is the device's and nobody's. All else goes, here and for every shell, which can leave the
+// whoever typed it, the answers that are asked once, and what is the device's and nobody's. All else goes, here and for every shell, which can leave the
 // storage as it is.
 //
 // Nothing goes before the sign-out is certain. That one was begun is noted before it is asked for, and the note stays until
@@ -39,6 +39,13 @@ export const DEVICE_KEYS: readonly string[] = [
 ]
 
 /**
+ * Answers that are asked once, by the person's id: what was asked here is never asked again, whoever signs out meanwhile
+ * (docs/design/apps.md §6.8). They hold an id and a mark.
+ */
+export const ASKED_ONCE_KEYS: readonly string[] = ['pb.keep-asked.', 'pb.onboarding.']
+export const isAskedOnce = (key: string): boolean => ASKED_ONCE_KEYS.some((k) => key.startsWith(k))
+
+/**
  * Which text was deleted at a sign-out, by its page: another window that still shows it asks here before it writes it once
  * more (editor/letGo). It holds no text, and goes by its age.
  */
@@ -61,7 +68,7 @@ function isOnServer(key: string, raw: string | null): boolean {
 export const staysHere = (key: string, raw: string | null): boolean =>
   isText(key)
     ? !isOnServer(key, raw)
-    : DEVICE_KEYS.includes(key) || key.startsWith(LET_GO_KEYS) || !/^(pb|petalbook)\./.test(key)
+    : isAskedOnce(key) || DEVICE_KEYS.includes(key) || key.startsWith(LET_GO_KEYS) || !/^(pb|petalbook)\./.test(key)
 
 function noted(): string | null {
   if (viewAsId() !== null) return null
@@ -84,6 +91,8 @@ function note(who: string | null): void {
 // Whether this window knows that nobody is signed in.
 let over = false
 
+/** Whether a sign-out was begun, and nobody has signed in since. */
+export const isLeaving = (): boolean => noted() !== null
 /** `who` is about to be signed out. */
 export const signingOut = (who: string): void => note(who)
 /** They were not: they go on, with all that is here. */
@@ -120,7 +129,9 @@ function clearLeft(): void {
     const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i) ?? '')
     const doomed = keys.filter((key) => key !== '' && !staysHere(key, storage.getItem(key)))
     // What was copied from the person's file of preferences is theirs, whatever it is (lib/syncedPrefs).
-    const copied = prefsCopied(storage.getItem('pb.prefs.mirror')).filter((k) => !isText(k) && !STATE.includes(k))
+    const copied = prefsCopied(storage.getItem('pb.prefs.mirror')).filter(
+      (k) => !isText(k) && !isAskedOnce(k) && !STATE.includes(k),
+    )
     for (const key of new Set([...copied, ...doomed])) storage.removeItem(key)
     pruneLetGo(storage, Date.now(), DRAFT_MAX_AGE_MS)
   } catch {
