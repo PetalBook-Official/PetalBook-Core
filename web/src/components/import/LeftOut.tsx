@@ -9,19 +9,11 @@ import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
 import { ListEnd, ListSearch } from '@/components/ui/long-list'
 import { t } from '@/i18n'
-import { allows, anyType, extOf } from '@/lib/fileTypes'
+import { anyType, extOf } from '@/lib/fileTypes'
+import { refusedEntries } from '@/lib/refusedEntries'
 import { classifyFiles } from '@/lib/importFiles'
 import { typeWords } from '@/lib/typeWords'
 import { zipEntries } from '@/lib/zipList'
-
-/** The files of an entry list that are attachments the rule does not take. */
-export function refusedEntries(names: readonly string[], rule: readonly string[]): string[] {
-  return names.filter((name) => {
-    if (name.endsWith('/') || name.split('/').some((part) => part.startsWith('.') || part === '__MACOSX')) return false
-    const ext = extOf(name)
-    return ext !== 'md' && ext !== 'markdown' && !allows(rule, ext)
-  })
-}
 
 const NONE: string[] = []
 
