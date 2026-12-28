@@ -2,26 +2,32 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import {
+  doneShared,
   has,
   hasEvent,
   inDevicePlace,
   inShell,
   keepsSpaces,
   listPlaces,
+  listShared,
   onAppFocus,
   onMenuCommand,
   onInsets,
   onNavBack,
   onNavOpen,
   onNavSelect,
+  onShareWaiting,
   openPlace,
   openReminderSettings,
+  openShareSheet,
   popupMenu,
   printPage,
   printsHere,
   remindsByShell,
   setNavBar,
   setReminders,
+  setShareTargets,
+  sharedFileAddress,
   setNavLayers,
   setShellLanguage,
   setShellTheme,
@@ -329,5 +335,90 @@ describe('reminders', () => {
     onNavOpen(seen)
     for (const path of ['/todos', '//elsewhere', 'https://elsewhere', 5]) fake.emit('nav.open', { path })
     expect(seen.mock.calls).toEqual([['/todos']])
+  })
+})
+
+describe('sending through the system', () => {
+  const out = { title: 'Notes', url: 'https://book.example/p', at: { x: 1, y: 2, width: 3, height: 4 } }
+
+  it('hands the shell what it was given, and says when the sheet is open', async () => {
+    fake = installFakeShell({ calls: ['share.open'] })
+    await expect(openShareSheet(out)).resolves.toBeNull()
+    expect(fake.calls).toEqual([{ name: 'share.open', payload: out }])
+  })
+
+  it('names why it did not, and calls nothing a shell does not list', async () => {
+    fake = installFakeShell({ calls: [] })
+    await expect(openShareSheet(out)).resolves.toBe('failed')
+    expect(fake.calls).toEqual([])
+    for (const code of ['denied', 'offline', 'gone', 'too_large', 'disk_full', 'something', undefined]) {
+      fake.remove()
+      fake = installFakeShell({
+        calls: ['share.open'],
+        answers: {
+          'share.open': () => {
+            throw { code }
+          },
+        },
+      })
+      await expect(openShareSheet(out)).resolves.toBe(code === 'something' || !code ? 'failed' : code)
+    }
+  })
+})
+
+describe('shared content', () => {
+  const item = { id: 'a-1', at: 5, checked: true, to: 's', text: 'kept', files: [] }
+
+  it('is none without all of the two calls and the event', async () => {
+    fake = installFakeShell({ calls: ['share.list', 'share.done'] })
+    await expect(listShared()).resolves.toBeNull()
+    await expect(doneShared('a-1')).resolves.toBe(false)
+    expect(onShareWaiting(() => {})).toBeNull()
+    expect(fake.calls).toEqual([])
+  })
+
+  it('is listed oldest first, told of, and deleted only when said', async () => {
+    fake = installFakeShell({ shared: [item] })
+    const seen = vi.fn()
+    onShareWaiting(seen)
+    fake.share({ id: 'b', at: 1, checked: false, files: [{ n: 0, name: 'x.png', type: 'image/png', size: 9 }] })
+    expect(seen).toHaveBeenCalledWith(2)
+    await expect(listShared()).resolves.toEqual([
+      { id: 'b', at: 1, checked: false, files: [{ n: 0, name: 'x.png', type: 'image/png', size: 9 }] },
+      item,
+    ])
+    await expect(doneShared('b')).resolves.toBe(true)
+    expect(fake.outbox()).toEqual([item])
+    expect(sharedFileAddress('a-1', 2)).toBe('/device/share/a-1/2')
+  })
+
+  it('keeps what it can of an item that is wrong, and never takes it as looked at', async () => {
+    fake = installFakeShell({
+      shared: [
+        { ...item, id: 'no-space', to: undefined },
+        { ...item, id: 'bad-link', url: 'petalbook://app/p' },
+        { ...item, id: 'bad-file', files: [{ n: -1 }] },
+        { ...item, id: 'Not/An/Id' },
+      ],
+    })
+    const items = await listShared()
+    expect(items?.map((i) => [i.id, i.checked, i.text, i.url])).toEqual([
+      ['no-space', false, 'kept', undefined],
+      ['bad-link', false, 'kept', undefined],
+      ['bad-file', false, 'kept', undefined],
+    ])
+  })
+
+  it('knows nothing where the shell fails or answers something else', async () => {
+    fake = installFakeShell({ shared: [], answers: { 'share.list': 'no' } })
+    await expect(listShared()).resolves.toBeNull()
+  })
+
+  it('tells the shell at most 50 spaces with short names', async () => {
+    fake = installFakeShell({ calls: ['share.targets'] })
+    const spaces = Array.from({ length: 60 }, (_, i) => ({ id: `${i}`, name: 'n'.repeat(300) }))
+    await setShareTargets({ spaces, chosen: '1', maxFile: 10 })
+    const sent = fake.calls[0].payload as { spaces: { name: string }[]; chosen: string; maxFile: number }
+    expect([sent.spaces.length, sent.spaces[0].name.length, sent.chosen, sent.maxFile]).toEqual([50, 200, '1', 10])
   })
 })
