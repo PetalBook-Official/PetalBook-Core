@@ -1965,7 +1965,7 @@ export const zhCN = {
     another: '继续导入',
   },
   notFound: '页面不存在',
-  // 手机应用的两个位置：此设备与账号（docs/design/apps.md §6.8）。
+  // 应用的两个位置：此设备与账号（经由 i18n/places 读取；docs/design/apps.md §6.8）。
   places: {
     thisDevice: '此设备',
     onlyHere: '仅保存在此设备上',
@@ -1974,6 +1974,11 @@ export const zhCN = {
     pagesOnDevice: '此设备上的页面',
     openFailed: '无法打开。请重试。',
     deletedWithApp: '删除应用会同时删除这些页面。',
+    computer: {
+      thisDevice: '本机',
+      onlyHere: '仅保存在本机',
+      pagesOnDevice: '本机页面',
+    },
   },
   // What is said in place of the words above when the app runs on the person's own computer, where there is no
   // server to speak of (lib/place.ts).

@@ -85,7 +85,7 @@ import { WindowButtons } from './WindowButtons'
 import { useTitleBar } from '@/lib/titleBar'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { isLocalMulti } from '@/lib/localSpaces'
-import { inDevicePlace } from '@/lib/shell'
+import { inLocalPlace } from '@/lib/shell'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { SpaceSwitcher } from './SpaceSwitcher'
 import { settingsPreload } from '@/lib/preload'
@@ -1031,7 +1031,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
             <ExitViewButton user={session.user.id} />
           ) : accounts ? (
             <UserMenu />
-          ) : inDevicePlace() ? (
+          ) : inLocalPlace() ? (
             <AccountPlaceButton />
           ) : null}
           <div className="ml-auto flex items-center">

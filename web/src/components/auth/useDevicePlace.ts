@@ -1,9 +1,9 @@
-// A phone's app has a second place beside the account, the pages of this device (docs/design/apps.md §6.8). This is what
-// the pages before the app need to know of it.
+// An app can have a second place beside the account, the pages of this device (docs/design/apps.md §6.8). This is what the
+// pages before the app need to know of it.
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, signedInMark } from '@/api/client'
-import { inDevicePlace, inPhoneApp, has, listPlaces, openPlace, type Place } from '@/lib/shell'
+import { hasPlaces, inLocalPlace, listPlaces, openPlace, type Place } from '@/lib/shell'
 import { te } from '@/i18n/entry'
 import { toast } from 'sonner'
 
@@ -12,7 +12,7 @@ import { toast } from 'sonner'
 const PLACES_WAIT_MS = 2000
 
 export interface DevicePlace {
-  // The place of this device, where the page is a phone app's account place and its shell names one.
+  // The place of this device, where the page is an account place and the shell names one.
   local: Place | undefined
   // Nobody is signed in on this device, as far as it was told.
   nobody: boolean
@@ -21,7 +21,7 @@ export interface DevicePlace {
 }
 
 export function useDevicePlace(): DevicePlace {
-  const asks = inPhoneApp() && !inDevicePlace() && has('places.list')
+  const asks = !inLocalPlace() && hasPlaces()
   const list = useQuery({ queryKey: ['places'], queryFn: listPlaces, enabled: asks, staleTime: 0 })
   const [waited, setWaited] = useState(false)
   useEffect(() => {

@@ -1213,6 +1213,7 @@ async function askDevice<T>(
   opts: RequestOptions,
   space: string | null,
 ): Promise<T> {
+  // (A phone's local engine and its account's take different files.)
   const local = inDevicePlace()
   const file = opts.blob
   const taken = local ? LOCAL_FILES : [PAGE_FILE]

@@ -1,4 +1,4 @@
-// The way into a phone's app without an account (docs/design/apps.md §6.8): the small link under the first step, the page
+// The way into an app without an account (docs/design/apps.md §6.8): the small link under the first step, the page
 // after it, and what stands there while the server cannot be reached.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'

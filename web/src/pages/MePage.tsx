@@ -53,7 +53,7 @@ import { ROW_LIST, ROW_LIST_OUT, ROW_MARK } from '@/lib/listRow'
 import { navLabel } from '@/lib/navEntries'
 import { adminPreload, preloadAdminWhenIdle, settingsPreload } from '@/lib/preload'
 import { rulesHref } from '@/lib/rulesHref'
-import { inDevicePlace } from '@/lib/shell'
+import { inLocalPlace } from '@/lib/shell'
 import { switcherSpaces } from '@/lib/spaceList'
 import { ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
@@ -121,7 +121,7 @@ function Me() {
       )}
       <div className={`${NARROW_COLUMN} flex flex-col gap-6`} data-slot="me-page">
         <UpdateCard />
-        {inDevicePlace() && <DeviceGroup />}
+        {inLocalPlace() && <DeviceGroup />}
         {user && (
           <Group>
             <MeRow
@@ -139,7 +139,7 @@ function Me() {
         <Group>
           <MeRow Icon={Settings} label={t.userMenu.settings} onClick={() => openSettings()} {...settingsPreload} />
           {write && <MeRow Icon={Upload} label={onButton(t.nav.import)} to={urls.import()} />}
-          {!inDevicePlace() && <DevicePagesRow />}
+          {!inLocalPlace() && <DevicePagesRow />}
           <CopyPagesRow />
           {user && consolePath && (
             <MeRow Icon={ShieldCheck} label={t.userMenu.admin} to={consolePath} {...adminPreload} />

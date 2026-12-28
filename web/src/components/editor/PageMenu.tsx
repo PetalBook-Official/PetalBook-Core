@@ -44,7 +44,7 @@ import { useBarFold } from '@/components/layout/TopBar'
 import { FOLD } from '@/components/layout/topBarFold'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import { failureText } from '@/lib/failure'
-import { inDevicePlace, inPhoneApp, inShell, printsHere } from '@/lib/shell'
+import { inDevicePlace, inShell, opensWindows, printsHere } from '@/lib/shell'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { countCharacters, countWords } from '@/lib/wordCount'
 import { t, type Messages } from '@/i18n'
@@ -187,7 +187,7 @@ export function PageMenu({
       onSelect: () => peek.onExpand(),
     },
     newTab: !!peek &&
-      !inPhoneApp() && {
+      opensWindows() && {
         id: 'newTab',
         label: inShell() ? t.manage.openNewTabInApp : t.manage.openNewTab,
         keywords: `${bothLabels((m) => (inShell() ? m.manage.openNewTabInApp : m.manage.openNewTab))} ${bothWords('newTab')}`,

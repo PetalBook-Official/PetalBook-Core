@@ -11,4 +11,10 @@ export const entryEn: EntryMessages = {
   unreachable: 'PetalBook cannot be reached right now. Try again later.',
   retry: 'Try Again',
   failed: 'This could not be opened. Try again.',
+  computer: {
+    link: 'Use on this computer without an account',
+    open: 'Open Pages on This Computer',
+    heading: 'Pages stay on this computer',
+    body: 'They are not backed up or available on other devices. You can sign in at any time.',
+  },
 }

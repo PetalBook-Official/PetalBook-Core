@@ -4,7 +4,7 @@ import { X } from 'lucide-react'
 import { useConsoleAccess } from '@/api/admin'
 import { useSession } from '@/api/hooks'
 import { acrossSite } from '@/lib/access'
-import { inDevicePlace } from '@/lib/shell'
+import { inLocalPlace } from '@/lib/shell'
 import type { TodoEmailOffBy } from '@/api/types'
 import { categoryOf, groupOfKey } from '@/components/admin/settings/categories'
 import { Button } from '@/components/ui/button'
@@ -122,7 +122,7 @@ function PickerBody({
   onDraft: (change: Partial<Draft>) => void
 }) {
   const id = useId()
-  const device = inDevicePlace()
+  const device = inLocalPlace()
   const { now, email, custom, date, time, problem } = draft
   const zone = browserZone()
   const picks = quickPicks(now, dates ?? [], zone)

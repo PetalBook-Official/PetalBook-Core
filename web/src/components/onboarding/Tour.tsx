@@ -102,6 +102,7 @@ export function Tour({
   const capture = useQuickCapture()
   const search = useSearchDialog()
   const id = steps[i]
+  // (The picture of the device: a phone's own, or a computer.)
   const Icon = id === 'device' && !inPhoneApp() ? Monitor : ICONS[id]
   const last = i === steps.length - 1
   const text = id === 'device' ? tk.offer : id === 'copy' ? copyWords(asked!.offer) : to.tour.steps[id]

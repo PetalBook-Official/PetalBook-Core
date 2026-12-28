@@ -43,7 +43,10 @@ async function toEngine<T>(
   return JSON.parse(text) as T
 }
 
-/** Which engines there are to ask here: this place's own, and on a phone the local place's beside the account. */
+/**
+ * Which engines there are to ask here: this place's own, and on a phone the local place's beside the account. (Only a
+ * phone's shell answers /device/local/api: a computer's account window cannot reach the engine of its local pages.)
+ */
 export const asksHere = () => inLocalPlace() || keepsSpaces()
 export const asksLocal = () => !inLocalPlace() && inPhoneApp()
 

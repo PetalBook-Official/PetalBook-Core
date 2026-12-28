@@ -632,10 +632,12 @@ trials.
 computer's pages are used) and `lastPlace: "local" | "account"`. The accounts are
 in `account.json` ([native-sign-in.md §12.3](milestones/native-sign-in.md#123-keeping-the-credential)).
 
-- `local` becomes `true` when the person continues past the small link of the
-  first view, and `false` at the first sign-in if it is not already `true`.
-- If it is missing: no `local.db` means `false`; otherwise the engine is asked
-  whether a *local* space exists. Offline copies do not count.
+- `local` becomes `true` when this computer's pages are shown for the first time. While
+  it is missing, a `local.db` in the data folder says the same.
+- `lastPlace` is the place of the window used last. Somebody who is signed in and has a
+  window of the account open when the app ends starts in the account, whichever window was
+  in front; with only this computer's pages open the app starts there, with no sign-in page.
+  Phones keep the same in their own way ("The places", below).
 
 **What opens.** One pure function in Core, `firstView(facts)`, decides it, with a
 table test. The shell only reports the facts.
@@ -667,8 +669,8 @@ table test. The shell only reports the facts.
 4. Every view has the integrated top row, works with the keyboard and follows
    light or dark.
 5. The small link stands only on the first step, and only where the app has an
-   engine. A phone's shows it when `places.list` names a local place ("A phone
-   without an account", below).
+   engine: when the shell lists `places.open` and `places.list` names a local place, on
+   a computer as on a phone ("A phone without an account", below, says how it goes on).
 6. On phones these views have no card frame; the page itself is the card. Frames are
    for wide windows (owner, 2026-12-22).
 
@@ -725,6 +727,17 @@ asks is in [native-sign-in.md §12.6](milestones/native-sign-in.md#126-sign-out-
 - The space switcher names the place: the person, or "This computer". The other
   place opens at the same position; "Open in New Window" shows both. Offline
   copies are listed under the person.
+- **The way between the places is one part of the interface on every platform.** It stands
+  where the page is in the local place, or is asked to sign in, and the shell can open the
+  other (`places.list` names it, `places.open` is there): the small link and the page after
+  it, "Sign In" on Me and at the foot of the sidebar where there is no Me, "Pages on This
+  Computer" on Me and in the account's menu. Only the words differ
+  (`web/src/i18n/byDevice.ts`). The interface asks whether it is a phone only for what a
+  phone's shell, web view or engine alone has; `web/src/lib/phoneOnly.test.ts` lists every
+  such place with its reason.
+- **A desktop has built** the two places, the small link, the page after it, the way back
+  and the start in the place used last. It has not built copying this computer's pages to
+  the account.
 - **A different person signs in:** the app names the earlier account and asks
   whether to keep (default) or remove its data here.
 - **Copying this computer's pages to the account** is asked once per account, on
@@ -756,6 +769,7 @@ page.
 | Single sign-on step, main button | Sign in with {organization} SSO | 通过{组织} SSO 登录 |
 | The same step, where it is required | Sign in with a password | 使用密码登录 |
 | Small link | Use on this computer without an account | 不使用账号，仅在本机使用 |
+| Small link, used before | Open Pages on This Computer | 打开本机页面 |
 | After it | Pages stay on this computer | 页面仅保存在本机 |
 | | They are not backed up or available on other devices. You can sign in at any time. | 页面不会备份，也无法在其他设备上查看。你可以随时登录。 |
 | | Continue / Back | 继续 / 返回 |
@@ -867,6 +881,7 @@ page.
 |---|---|---|
 | Menu, switcher | Sign In… / This computer / Open in New Window | 登录… / 本机 / 在新窗口中打开 |
 | Label | Only on this computer | 仅保存在本机 |
+| Me and the account's menu, account place | Pages on This Computer | 本机页面 |
 | Copy question | Copy the pages on this computer to your account? | 将本机页面复制到你的账号？ |
 | | {n} pages in {spaces}. Copies are placed in your personal space. The originals stay here unchanged. History and space settings are not copied. | {spaces} 中共有 {n} 个页面。副本将放入你的个人空间，原页面保留在本机且不作更改。历史版本和空间设置不会复制。 |
 | | Copy to Account / Keep on This Computer Only | 复制到账号 / 仅保留在本机 |
@@ -1231,11 +1246,14 @@ Where a payload or a result is only described, slice A1 fixes its form.
 **Places** (§6.8). A shell lists `places.list` and `places.open` together, and only once
 it can do all that the other place needs: until then nothing of it is seen.
 
-- A phone's `places.list` has two entries, always both, whose `id` is their `kind`:
-  `local` and `account`. `used`: for `local`, that the local place was opened before; for
-  `account`, that somebody is signed in. `name` is that person's name, or `""`: always
-  `""` for `local`. A desktop whose shell is older may leave `used` out, which reads as
-  `false`.
+- `places.list` of a phone, and of a desktop that has a server, has two entries, always
+  both, whose `id` is their `kind`: `local` and `account`. `used`: for `local`, that the
+  local place was opened before; for `account`, that somebody is signed in. `name` is that
+  person's name, or `""`: always `""` for `local`. A desktop gives no name, which reads as
+  "Your Account".
+- A desktop without a server, and one whose shell is older, lists `places.list` alone, with
+  the place that is shown; `used` may be missing, which reads as `false`. Without
+  `places.open` nothing of another place is shown.
 - `places.open` shows that place, at `path` where it is given and else where it was last
   (`/` the first time). `path` is an address of the interface: it starts with `/` and not
   with `//`; anything else, and an `id` that is none, is `denied`. A place that cannot be
@@ -1243,6 +1261,12 @@ it can do all that the other place needs: until then nothing of it is seen.
   calls, as before signing out. The answer may not arrive, as the page is closed. Opening
   the place that is shown does nothing. "Sign In" is
   `places.open {id: 'account', path: '/login'}`.
+- **On a desktop** a place is a window, and the other one is made out of sight, at the same
+  position and size, and shown once it has drawn; only then the window it came from closes.
+  What gives way is a sign-in page (`/login`) that holds no text, and a window of the local
+  place. A window with pages of the account stays, and the local place then has a window of
+  its own. Where a window of the other place is open already, that one comes forward. A
+  place that cannot be opened is `failed`, and the window stays as it is.
 - **In a phone's local place** the shell lists no `account.*`, `signin.*`, `passkey.*` or
   `copies.*` call, and sends neither `account.changed`, `copies.changed` nor
   `unsent.changed` (nor takes the call). The web hides by `has()`. `engine.request` is
@@ -1299,7 +1323,7 @@ Events (shell to web):
 | Name | Payload | When |
 |---|---|---|
 | `nav.open` | `{path}` | A deep link, a notice clicked, a menu item that opens a page |
-| `menu.command` | `{id}`: `preferences`; later `newPage`, `search`, `quickCapture` | A menu item or its shortcut. `preferences` opens the settings, as the item "Settings" ("Settings…" on a Mac) with Command or Ctrl and the comma; nothing happens while they are open, nor before the sign-in |
+| `menu.command` | `{id}`: `preferences`; later `newPage`, `search`, `quickCapture` | A menu item or its shortcut. `preferences` opens the settings, as the item "Settings" ("Settings…" on a Mac) with Command or Ctrl and the comma; nothing happens while they are open. A page that can open them listens to this event, and one that cannot (the sign-in page) does not: the desktop's item is off while nobody listens |
 | `app.quitting` | none | Before quit or update; the web saves what is pending, then calls `app.readyToQuit` |
 | `downloads.changed` | `{state: 'none' \| 'idle' \| 'active' \| 'paused' \| 'attention' \| 'done', progress: 0..1 or null}` | What the download icon shows changed (§7.7) |
 | `update.changed` | The state of the app's updates (§7.9) | It changed; sent to every window |

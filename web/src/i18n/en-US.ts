@@ -2029,7 +2029,7 @@ export const en: Messages = {
     another: 'Import more',
   },
   notFound: 'Page not found',
-  // The two places of a phone's app: this device, and an account (docs/design/apps.md §6.8).
+  // The two places of an app (read through i18n/places): this device, and an account (docs/design/apps.md §6.8).
   places: {
     thisDevice: 'This device',
     onlyHere: 'Only on this device',
@@ -2038,6 +2038,11 @@ export const en: Messages = {
     pagesOnDevice: 'Pages on This Device',
     openFailed: 'This could not be opened. Try again.',
     deletedWithApp: 'Deleting the app deletes these pages.',
+    computer: {
+      thisDevice: 'This computer',
+      onlyHere: 'Only on this computer',
+      pagesOnDevice: 'Pages on This Computer',
+    },
   },
   local: {
     save: {

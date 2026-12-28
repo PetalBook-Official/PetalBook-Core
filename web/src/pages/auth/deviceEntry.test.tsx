@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The way into a phone's app without an account (docs/design/apps.md §6.8): the small link under the first step, the page
+// The way into an app without an account (docs/design/apps.md §6.8): the small link under the first step, the page
 // after it, and a start without the server.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
@@ -40,6 +40,9 @@ async function start(o: {
   signedIn?: boolean
   path?: string
   browser?: boolean
+  platform?: 'ios' | 'desktop'
+  // What the shell lists.
+  calls?: string[]
   open?: () => unknown
   // The shell answers only after this.
   after?: Promise<void>
@@ -50,7 +53,7 @@ async function start(o: {
   app = await bootApp({
     signIn: false,
     path: o.path ?? '/',
-    phone: true,
+    phone: o.platform !== 'desktop',
     data: () => {
       const server = globalThis.fetch
       globalThis.fetch = (...args) => (net.down ? Promise.reject(new TypeError('Failed to fetch')) : server(...args))
@@ -59,9 +62,9 @@ async function start(o: {
       ? {}
       : {
           shell: {
-            platform: 'ios',
+            platform: o.platform ?? 'ios',
             place: 'account',
-            calls: ['places.list', 'places.open'],
+            calls: o.calls ?? ['places.list', 'places.open'],
             answers: {
               'places.list': () => {
                 const list = places(o.local === undefined ? {} : o.local)
@@ -208,6 +211,50 @@ describe('the small link', () => {
     await start({ local: null, down: true })
     await settle(() => document.querySelector('[data-slot="error-state"]') !== null, 'the fault')
     expect(window.location.pathname).toBe('/')
+  })
+})
+
+describe("on a computer's app", () => {
+  const words: Record<string, [link: string, open: string, heading: string, body: string]> = {
+    desktop: [
+      '不使用账号，仅在本机使用',
+      '打开本机页面',
+      '页面仅保存在本机',
+      '页面不会备份，也无法在其他设备上查看。你可以随时登录。',
+    ],
+  }
+
+  it('the same link and page, in the words of a computer', async () => {
+    const [link, , heading, body] = words.desktop!
+    await start({ platform: 'desktop' })
+    await settle(() => !!button(link), 'the link')
+    await click(button(link))
+    await settle(() => text().includes(heading), 'the page')
+    expect(text()).toContain(body)
+    expect(text()).not.toContain('设备上使用')
+    await click(button(te.continue))
+    expect(opened()).toEqual([{ id: 'local' }])
+  })
+
+  it('opens at once where the pages were used before', async () => {
+    await start({ platform: 'desktop', local: { used: true } })
+    await settle(() => !!button(words.desktop![1]), 'the link')
+    await click(button(words.desktop![1]))
+    expect(opened()).toEqual([{ id: 'local' }])
+  })
+
+  it('is there without the server too', async () => {
+    await start({ platform: 'desktop', down: true })
+    await settle(() => !!button(words.desktop![0]), 'the link')
+    expect(window.location.pathname).toBe('/login')
+    expect(text()).toContain(te.unreachable)
+    expect(form()).toBeNull()
+  })
+
+  it('an older app, which names its places and opens none, has no link', async () => {
+    await start({ platform: 'desktop', calls: ['places.list'] })
+    await settle(() => form() !== null, 'the form')
+    expect(button(words.desktop![0])).toBeUndefined()
   })
 })
 
