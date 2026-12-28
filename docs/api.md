@@ -14350,7 +14350,7 @@ app's own, with credentials the page does not see.
 | Route | |
 |---|---|
 | `POST /api/app/signin` | No credential, or the access token of the device (see "Again, on a device that is signed in"). `{"client", "os", "deviceName", "device"}`: `client` is `desktop` (`os` `windows`, `macos` or `linux`), `ios` (`ios`) or `android` (`android`); `deviceName` at most 80 characters, without one the name of the platform; `device` the id the app had before, if any. Answers `{"secret", "attempt", "expires"}`. The secret begins with `pbs_`, holds for 30 minutes and is not shown to the page. `attempt` names the sign-in in an address and is no secret |
-| `POST /api/app/signin/code` | With the secret. `{"code", "verifier", "redirect_uri"}`: the end of a sign-in through a provider (see below). `redirect_uri` is optional; when given it must be the one the app asked with. `204` with the session of the sign-in |
+| `POST /api/app/signin/code` | With the secret. `{"code", "verifier", "redirect_uri"}`: the end of a sign-in through a provider (see below). `redirect_uri` must be the one the app asked with; `desktop` has to name it, a phone may leave it out. `204` with the session of the sign-in |
 | `POST /api/app/signin/finish` | With the secret and the session of the sign-in. Answers `{"device": {"id", "name"}, "access_token", "token_type", "expires_in", "refresh_token"}`, and that session has ended. Sent again within a minute with the same session it answers the same |
 
 - **`PetalBook-Signin`** is the header that carries the secret, on every request of the
@@ -14392,12 +14392,20 @@ never in the page:
   `http://[::1]:<port>/callback`, where the app listens (RFC 8252 §7.3): with the port, exactly
   this path, and no user info, query or fragment. `localhost` is refused, and so is a loopback
   address with another client.
+- **A desktop never opens this address itself**, because on some systems every user of the
+  computer can read what a program is started with. It opens
+  `http://127.0.0.1:<port>/start/<random>` of its own, which leads here once.
 - **On a desktop the person is always asked**, because another program there could open the
   same address. Google, Microsoft and GitHub are sent `prompt=select_account`, without
   `login_hint`, and Apple asks by itself. Before any other provider, and before SAML, the
   server shows a page (`200`) that names the device and the provider, with Continue and
   Cancel. Its form goes to `POST /oauth/authorize`, which takes an answer once, from that page
   in that browser, for 10 minutes. Cancel ends at `redirect_uri` with `error=access_denied`.
+  For `android` the same page is shown when the browser does not say that it runs on Android
+  (`User-Agent`), as a program on a computer may call itself that app.
+- **On a desktop the address is for one browser.** When another opens the same address (the same
+  `state`), what was asked is over for both, and both get the page of the server. The first may
+  open it again.
 - It goes on to the provider and ends at `redirect_uri`, with `code`, `state` and
   `iss` (which is `<origin>`), or with `error`, `state` and `iss`. `error` is a code of the
   sign-in page ("Sign-in error codes"). The app takes an answer only with the `state` it made.
@@ -14409,6 +14417,9 @@ never in the page:
   knows, ends with `error=expired`, in the second case without `state`: while its sheet
   is open, an app takes that for a sign-in that ended. For `desktop` such an answer
   is a page of the server (`400`) and never a redirect: the app may not listen on that port any more.
+- The sheet of an iPhone ends at `/app/callback/ios` without asking the server for it. When the
+  server is asked for that address with a code, a browser that is no app's sheet has it: the code is
+  void, and the answer is a page (`400`).
 - A provider of an organization with an address of its own is asked from there: the first
   answer is then a redirect to the same path on that host.
 - The code is good once and for a minute. `POST /api/app/signin/code` refuses with
@@ -14416,6 +14427,8 @@ never in the page:
   `409 signin_failed` and `code`, a sign-in error code such as `different_account`,
   `identity_in_use`, `join_waiting` or `not_allowed`. Accounts are looked up, made and linked in
   this request, not before.
+- For `desktop` any such request, good or not, ends what was asked in the browser, whose address
+  then begins nothing more. An app that gives up sends `{"code": ""}`.
 
 **Apple's own sheet, in an app.** Where a provider has `native: "apple"`, an app
 for iOS shows the system's sheet instead of opening `/oauth/authorize`, and sends

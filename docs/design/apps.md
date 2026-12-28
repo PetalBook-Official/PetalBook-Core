@@ -2885,7 +2885,8 @@ holds one interface for each line of app versions that is still supported:
   (`nav.open`), never sign in, sign out, change a setting or start a sync.
 - **The sign-in redirect listener** listens on `127.0.0.1` only, checks `state`
   and `iss`, and closes after the right request; PKCE and the secret of the
-  sign-in make a stolen code useless.
+  sign-in make a stolen code useless. The browser is opened at an address of the
+  listener that is good once, so nothing of the sign-in stands in an argument.
 - **The git binary** the app ships is covered by the app's code signature like
   the rest of the bundle; the engine runs only that one (`--git`).
 

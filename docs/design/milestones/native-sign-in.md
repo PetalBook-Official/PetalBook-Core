@@ -273,7 +273,8 @@ repeats step 5. The person sees no sign-in page.
 This path is for a third-party provider, an organization's single sign-on, and
 passkeys where the system offers the app none.
 
-1. The app opens the browser, or the system's sign-in sheet, with PKCE. The address
+1. The app opens the browser, or the system's sign-in sheet, with PKCE. (On desktop the
+   browser is opened at the app's own listener, which leads to this address once: §12.1.) The address
    names the attempt, the provider and the address the person typed:
 
    ```
@@ -297,7 +298,7 @@ passkeys where the system offers the app none.
    |---|---|---|---|
    | Desktop | Default browser | `http://127.0.0.1:<port>/callback` | Always: by the provider, or by a page of the server before it |
    | iOS | `ASWebAuthenticationSession` | `<origin>/app/callback/ios`, an https callback (iOS 17.4 or later; the minimum is 18) | As the provider does |
-   | Android | Auth Tab, else Custom Tabs | `<origin>/app/callback/android`, a verified https link | As the provider does |
+   | Android | Auth Tab, else Custom Tabs | `<origin>/app/callback/android`, a verified https link | As the provider does; by a page of the server in a browser that does not say it is on Android |
 
 4. The app exchanges the code **with the attempt's secret**
    (`POST /api/app/signin/code`, §9.5) for the unfinished session of §4.2. Terms
@@ -328,7 +329,18 @@ desktop's client the person is always asked, and before the provider answers:
   Cancel. The browser gets the provider's address and the cookies of the attempt only
   after Continue. Cancel sends `error=access_denied` to the app.
 
-Nothing is asked after the return. This holds for every attempt of the desktop: signing
+Nothing is asked after the return. **A program on a computer may call itself an app of a
+phone**, for which nothing is asked. So:
+
+- iOS: the sheet ends at the callback and gives it to the app; the server is never asked for that
+  address. When it is, no app has taken the code, which stands in an ordinary browser: the
+  server makes it void and shows a page.
+- Android: its callback page has to hand the address on, for a Custom Tab may not open the
+  app by itself. So there the page above is shown when the browser's `User-Agent` does not
+  name Android, which a program that only opens an address cannot change. A phone has no further
+  click. A browser that asks for a computer's pages (many large tablets, a Chromebook) has one.
+
+This holds for every attempt of the desktop: signing
 in, again, verifying and linking. A page that names the account cannot be shown in the
 browser, as the account is looked up only when the app presents the code (below).
 
@@ -1241,7 +1253,8 @@ The parameters are those of §4.3. In addition to today's checks:
   `http://127.0.0.1:<port>/callback` and `http://[::1]:<port>/callback`, with a port,
   never `localhost`, and without user info, query or fragment. Otherwise the
   error page shows `invalid_request` and nothing is redirected. The address is kept
-  with the attempt; `POST /api/app/signin/code` compares a `redirect_uri` it is given.
+  with the attempt, and `POST /api/app/signin/code` compares it: a desktop has to give it, a
+  phone may.
 - `resource=<origin>/api/app` with any other client: the error page shows
   `invalid_target` (§2.3).
 - `scope` is ignored for apps. The grant is the person.
@@ -1252,9 +1265,14 @@ The parameters are those of §4.3. In addition to today's checks:
   §4.3. `login_hint` is the address.
 - The browser's PetalBook session is not read, and none is made in it.
 - The question on desktop is answered by `POST /oauth/authorize`, from its own form
-  only: the form holds one secret, a host-only cookie another, both are good once and for
-  10 minutes, a request from another site is refused, and the page cannot be framed. It
+  only: the form holds one secret, which is good once, a host-only cookie another, both for
+  10 minutes; a request from another site is refused, and the page cannot be framed. It
   belongs to the waiting attempt, not to a browser session.
+- The same cookie says which browser opened the address of a desktop. When another opens the
+  same one (the same `state`), somebody else has it and nobody can tell who was first: the
+  request is over for both, for good. The browser that has the cookie may load it again.
+- The `state` sent to a provider ends in the app's platform, so an answer that comes when the
+  attempt is gone is told from one of the browser's own sign-in, which it leaves alone.
 - An answer for an attempt that is over, replaced or unknown ends, on desktop, on a plain
   page of the server. It is never sent to an address of the request, or to a port
   where the app may have stopped listening and another program may have begun.
@@ -1581,8 +1599,13 @@ These are PetalBook-Desktop's slices DS2 and, for the browser path, B1 (apps.md
 
 ### 12.1 Opening the browser
 
-`shell.openExternal(authorizeURL)` is called only with the URL the main
-process built from the constant origin (§2.1). The authorization URL never
+`shell.openExternal` is called only with `http://127.0.0.1:<port>/start/<random>`, an
+address of the app's own listener (§12.2) that is good once and says nothing. On Linux the
+address is an argument of `xdg-open` and of the browser, which every user of the computer can
+read (`/proc/<pid>/cmdline`). Whoever read the authorization URL there could sign in at it as
+themselves and bring their answer to the listener, whose `state` and port are in it: the victim's
+app would then be signed in, or linked, as somebody else. The listener leads the browser to the
+authorization URL, which the main process built from the constant origin (§2.1). It never
 comes from the page: `signin.external` takes a provider and an address, and
 `account.reauthenticate` a `tenant`, checked as a slug (`[a-z0-9-]{1,63}`). One
 flow at a time: a second one cancels the first and closes its listener. Before the
@@ -1595,7 +1618,18 @@ Again".
 - It binds `127.0.0.1`, port 0, before the browser is opened, and listens for
   at most **10 minutes**, the life of a provider attempt. Then it closes, and the
   app shows "Sign-in was not completed in time. Try again."
-- It answers only `GET /callback`. Everything else (a favicon, a probe) gets
+- `GET /start/<random>` (32 random bytes) answers with `302` to the authorization URL, `no-store`
+  and without a referrer, once. Only a visit counts: a request that `Sec-Fetch-*`, `Sec-Purpose`,
+  `Purpose` or `X-Moz` names as something else gets `404`, and so does `HEAD`.
+- A **second** visit before the answer means that two browsers have the address. The attempt
+  ends at once: the listener closes, the server is told (`{"code": ""}` with the secret, §9.5),
+  the tab shows a page, and the app says that the sign-in is over and offers it again, with a
+  new attempt. After the answer the address does no harm: it shows the last page.
+- On **Linux** a connection counts only when it is of the same user: the client's end is looked
+  up in `/proc/net/tcp` and `tcp6` (open, and with the app's uid). Another user gets `404` for
+  every address and ends nothing. So nobody who is quicker than the person's browser gets on, and
+  nobody can stop a sign-in. Where the tables cannot be read, the rule of two visits stands alone.
+- Otherwise it answers only `GET /callback`. Everything else (a favicon, a probe) gets
   `404` and does not end the flow.
 - It checks:
   - the `Host` header is `127.0.0.1:<port>`;
@@ -1730,9 +1764,15 @@ by the ordinary path. Only a removal of data (§6.4) deletes it.
 ## 13. Security review points
 
 1. **Redirect interception.** PKCE S256 binds the code to the app that
-   started the flow, and the exchange also needs the attempt's secret. Loopback is
-   reachable by other local users, but a stolen code alone is useless. Phones use
-   claimed `https` links, never schemes.
+   started the flow, and the exchange also needs the attempt's secret, and on desktop the
+   same `redirect_uri`. Loopback is reachable by other local users, but a stolen code alone is
+   useless. Phones use claimed `https` links, never schemes.
+   **A code that is brought in** is the other half: none of these stops somebody who knows
+   the authorization URL from signing in there as themselves and giving the victim's app the
+   answer. So on desktop that URL is never an argument of a program, its start address is
+   good once, other users of a Linux computer are refused at the listener, and the server
+   ends a request that a second browser opens (§9.2, §12.1, §12.2). Programs of the same
+   user are not kept out: they can read the app's memory and the browser's as well.
 2. **Mix-up and CSRF at the callback.** `state` is checked in constant time,
    and `iss` must equal the pinned origin. A wrong `state` does not end the
    flow (§12.2).
@@ -1745,13 +1785,16 @@ by the ordinary path. Only a removal of data (§6.4) deletes it.
    foreign metadata document for it (§2.3). A program that imitates the app cannot
    be told apart by the server; the code mail and the new-device mail name what
    asked (§4.2), and through the browser it gets nothing unless the person is asked
-   and agrees (§4.3).
+   and agrees (§4.3). That holds also for one that calls itself the app of a phone.
 6. **Token theft at rest.** Only the refresh token is stored, and only through
    the system's credential store. There is no plain-text fallback on Linux.
    Rotation with reuse detection ends the grant of a copied token once both
    copies have been used (§5.2; this rule needs the closest review). Proof of possession is reserved (§5.6).
 7. **Token theft in transit.** TLS to the pinned origin only. Tokens are never
-   in URLs, argv, the environment or logs. The engine gets tokens only through
+   in URLs, argv, the environment or logs. Nor is what belongs to a sign-in in argv or logs: the
+   authorization URL with `state`, the attempt, the invitation and the address typed. The
+   server logs paths without their query; a proxy before it has to do the same. In the
+   browser's history the URL stays only where the server's question was shown. The engine gets tokens only through
    its stdin pipe.
 8. **Page JavaScript.** It cannot reach any token: HttpOnly cookie, bridge
    calls without secrets, sender checks (apps.md §7.3).
@@ -1846,6 +1889,9 @@ and the contract run on both):
 - **Client restriction**, on `/oauth/authorize`: a dynamically registered client,
   and a foreign metadata document, asking for the `app` resource → `invalid_target`, with
   no redirect. A first-party client with a non-loopback redirect is refused.
+- **A sign-in that is another's**: a second browser at a desktop's address; the desktop without its
+  `redirect_uri` at the exchange, or with another; the code at the server's own iOS callback; an
+  Android client in a computer's browser; a lost answer beside a sign-in of the browser's own.
 - **The window's session**:
   - `Sec-Fetch-Site: cross-site` or a foreign `Origin` → `403`;
   - the cookie's `Max-Age` capped at 24 hours; a new session is not fresh by itself;
@@ -1919,7 +1965,8 @@ Core (web), with the fake bridge:
 
 PetalBook-Desktop (DS2, B1), in TypeScript:
 
-- the loopback listener: a wrong `state` keeps listening, a wrong `iss`, the
+- the loopback listener: the start address once, twice, fetched ahead and by another user; no
+  argument of a program holds anything of the sign-in; a wrong `state` keeps listening, a wrong `iss`, the
   `Host` check, the 10-minute timeout, `404` for other paths, the headers of
   the answer;
 - single-flight refresh with two callers and the engine asking at once;
