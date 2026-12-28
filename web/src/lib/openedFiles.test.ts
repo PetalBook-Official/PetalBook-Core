@@ -251,6 +251,25 @@ describe('what is kept', () => {
   })
 })
 
+describe('a picture of which the web view has the new version', () => {
+  const NEW = URL_OF(PHOTO)
+  beforeEach(async () => {
+    await show(NEW)
+    server[NEW] = { body: 'two', etag: '"2"' }
+    cached.add(NEW)
+    asked = []
+  })
+  it.each([true, false])(
+    'is kept from there once the server has said that it is the new one (metered: %s)',
+    async (is) => {
+      if (is) vi.stubGlobal('navigator', { ...navigator, onLine: true, connection: { type: 'cellular' } })
+      await show(NEW)
+      expect(await textOf(NEW)).toBe('two')
+      expect(asked.map((a) => a.cache)).toEqual(['only-if-cached', 'no-store', 'only-if-cached'])
+    },
+  )
+})
+
 describe('what goes', () => {
   const both = async () => {
     server[URL_OF(PHOTO, 't')] = { body: 'other', etag: '"9"' }
@@ -512,6 +531,26 @@ describe('a database', () => {
     server[URL_OF('/assets/P/b.png')] = { body: 'b' }
     await open(URL_OF('/assets/P/b.png'))
     expect(await textOf(URL_OF('/assets/P/b.png'))).toBe('b')
+  })
+  it('is asked for two files at once, and the time of a read begins with its turn', async () => {
+    patience.read = 40
+    const urls = Array.from({ length: 8 }, (_, i) => URL_OF(`/assets/P/${i}.png`))
+    for (const url of urls) {
+      server[url] = { body: 'x' }
+      await open(url)
+    }
+    const get = files.get
+    let now = 0
+    let most = 0
+    vi.spyOn(files, 'get').mockImplementation(async (key) => {
+      most = Math.max(most, ++now)
+      await new Promise((r) => setTimeout(r, 20))
+      now--
+      return get(key)
+    })
+    const read = await Promise.all(urls.map(fileHere))
+    expect(most).toBe(2)
+    expect(read.every((file) => file !== null)).toBe(true)
   })
   it('that is slow to write is not taken for a full device', async () => {
     vi.spyOn(files, 'put').mockImplementation(never)

@@ -2475,16 +2475,20 @@ asked for again as it is shown.
     with the version where the file is here already. (After a link the web view may still
     have an older version than the one that was opened.) Where the web view says that the
     connection is metered, nothing is downloaded for this: a new file is not kept, and one
-    that was replaced goes. WebKit does not say so.
+    that was replaced goes. WebKit does not say so. Where the server's version is the one the
+    web view has the answer of, that answer is kept, on any connection.
   - **What is here is confirmed by the server alone.** An answer the web view had never takes
     the place of a kept file and does not make it newer. The time that is kept with a file is
     when the server was asked for it, so that what is deleted here while it comes is later.
-  - At most two files are read at once. The database is waited for 0.5 s to say what is there,
-    2 s to read a file and 5 s to write; after that it counts as failed, and nothing else
-    waits for it.
+  - At most two files are fetched and written at once, and two read. The database
+    is waited for 0.5 s to say what is there, 2 s to read a file and 5 s to write; after that
+    it counts as failed, and nothing else waits for it. The time of a read begins with its
+    turn.
   - Covers and the pictures of the text are watched by the same code
     (`web/src/lib/brokenPicture.ts`): one that fails is asked about, and the kept one stands
-    in only when the server does not answer.
+    in only when the server does not answer. When the connection is back the server's picture
+    is loaded beside it, and takes its place once it is there. One that fails three times so
+    while the server answers is said to be unavailable, with a button to try again.
   - The address of a kept picture (`blob:`) is good in one window only. A copy of a text has
     the server's address in its place, and a page never takes in such an address
     (`web/src/lib/keptPicture.ts`).

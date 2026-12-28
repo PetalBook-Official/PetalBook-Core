@@ -177,13 +177,16 @@ export function followPicture(img: HTMLImageElement, instead: Instead): Watched 
   let kept: { url: string; of: string } | null = null
   let looking = false
   let isUnfit = false
-  const mayStandIn = (of: string) => !isUnfit && mayBeHere(of)
+  // (After the guesses it is this file that fails, and that is said, unless nothing can be reached.)
+  const mayStandIn = (of: string) => !isUnfit && (cannotReach() || guesses < WAITS.length) && mayBeHere(of)
+  // The server's picture, while it is loaded beside the kept one.
+  let beside: HTMLImageElement | null = null
 
   const address = () => (kept && img.getAttribute('src') === kept.url ? kept.of : img.getAttribute('src'))
   const src = () => address() ?? ''
   const release = () => {
     if (kept) letGoPicture(kept.url)
-    kept = null
+    kept = beside = null
   }
   const ask = (url: string) => {
     began = Date.now()
@@ -206,14 +209,45 @@ export function followPicture(img: HTMLImageElement, instead: Instead): Watched 
     img.setAttribute('src', url)
     return true
   }
+  // Asks for the server's while the kept one is shown, which stays until the other is there.
+  const loadBeside = () => {
+    if (!kept || beside || img.getAttribute('src') !== kept.url) return
+    const { of } = kept
+    const it = (beside = new Image())
+    guesses++
+    const asked = Date.now()
+    it.addEventListener('load', () => {
+      if (beside !== it) return
+      beside = null
+      // (The web view has it by now, and draws it at once.)
+      ask(of)
+      began = asked
+    })
+    it.addEventListener('error', () => void notBeside(it, of))
+    it.src = addressNow(of)
+  }
+  const notBeside = async (it: HTMLImageElement, of: string) => {
+    if (beside !== it) return
+    const { why, wait } = await faultOf(addressNow(of))
+    if (beside !== it) return
+    beside = null
+    if (why === 'offline' && wait === undefined && (cannotReach() || guesses < WAITS.length)) {
+      // It may have come back while that was found out.
+      if (connection.state() === 'good') loadBeside()
+      return
+    }
+    // The server is there and this file is not to be had: the address fails once more, and says why.
+    release()
+    ask(of)
+  }
   // Without a connection it is there at once, and with one the server's takes its place.
   let last = connection.state()
   const follow = () => {
     const before = last
     last = connection.state()
     if (kept && last === 'good') {
-      // (After a short doubt that is a guess, as below.)
-      if (before === 'away' || guesses++ < WAITS.length) ask(kept.of)
+      if (before === 'away') guesses = 0
+      loadBeside()
     } else if (!kept && cannotReach() && !(img.complete && img.naturalWidth > 0) && mayStandIn(src())) void standIn()
   }
 
@@ -304,6 +338,8 @@ export function followPicture(img: HTMLImageElement, instead: Instead): Watched 
     if (wait !== undefined && guesses < WAITS.length) {
       timer = setTimeout(guess, Math.min(Math.max(wait, WAITS[guesses]!), LONGEST_WAIT))
     }
+    // It came back before anybody listened.
+    else if (wait === undefined && connection.state() === 'good') guess()
   }
   const loaded = () => {
     lookedTwice = false
