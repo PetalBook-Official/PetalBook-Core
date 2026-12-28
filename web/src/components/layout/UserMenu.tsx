@@ -9,7 +9,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useAtOpening } from '@/components/ui/atOpening'
 import { Avatar } from '@/components/people/Avatar'
 import { FeedbackDialog, useFeedbackAvailable } from '@/components/feedback/FeedbackDialog'
 import { useOpenSettingsFront } from '@/components/settings/useSettings'
@@ -19,6 +18,7 @@ import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { settingsItem } from '@/i18n/menuWords'
 import { useContact } from '@/lib/features'
+import { useWhileClosed } from '@/lib/known'
 import { rulesHref } from '@/lib/rulesHref'
 import { contactHref } from '@/components/moderation/ContactLink'
 import { adminPreload, preloadAdmin, settingsPreload } from '@/lib/preload'
@@ -35,17 +35,17 @@ export function UserMenu() {
   const navigate = useNavigate()
   const openSettings = useOpenSettingsFront()
   const user = session?.user
+  // Nothing comes into the menu while it is open.
+  const [open, setOpen] = useState(false)
+  const consolePath = useWhileClosed(open, useConsolePath())
   const signOut = useSignOut()
-  const known = {
-    consolePath: useConsolePath(),
-    devicePages: useOtherPlace(),
-    copyPages: useCopyEntry(),
-    feedback: useFeedbackAvailable(),
-    contact: contactHref(useContact()),
-  }
-  // The entries are those of the moment it was opened.
-  const [{ consolePath, devicePages, copyPages, feedback, contact }, held] = useAtOpening(known)
+  const pages = useOtherPlace()
+  const devicePages = useWhileClosed(open, !!pages) ? pages : undefined
+  const copies = useCopyEntry()
+  const copyPages = useWhileClosed(open, !!copies) ? copies : null
+  const feedback = useWhileClosed(open, useFeedbackAvailable())
   const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const contact = useWhileClosed(open, contactHref(useContact()))
   const { places, current } = useTenant()
   const slug = places.find((p) => p.id === current)?.slug
   if (!user) return null
@@ -53,9 +53,10 @@ export function UserMenu() {
   return (
     <>
       <DropdownMenu
-        onOpenChange={(open) => {
-          held(open)
-          if (open && known.consolePath) void preloadAdmin()
+        open={open}
+        onOpenChange={(now) => {
+          setOpen(now)
+          if (now && consolePath) preloadAdmin()
         }}
       >
         <DropdownMenuTrigger
@@ -117,7 +118,7 @@ export function UserMenu() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {known.feedback && <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
+      {(feedback || feedbackOpen) && <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
     </>
   )
 }

@@ -9,7 +9,7 @@ import { t } from '@/i18n'
 import { UserMenu } from './UserMenu'
 
 // What a menu offers is what was known as it opened: an answer that comes later waits for the next opening, so no entry
-// moves under the pointer (ui/atOpening).
+// moves under the pointer (lib/known).
 
 // What the server has answered so far.
 const answers = vi.hoisted(() => {

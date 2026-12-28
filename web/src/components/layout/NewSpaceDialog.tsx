@@ -140,7 +140,7 @@ function NewSpaceForm({
   const [picked, setWhere] = useState<string | null>(null)
   // What the settings say a new space's attachments do for this person: the default, what they may ask for, and
   // whether a lock (or a rule allowing only one answer) leaves no choice. null until it is read; the box is then hidden.
-  const rule = useQuery({
+  const settings = useQuery({
     queryKey: ['settings', 'new-space-assets'],
     staleTime: 30_000,
     queryFn: async ({ signal }) => {
@@ -192,7 +192,10 @@ function NewSpaceForm({
             level,
           }
     },
-  }).data
+  })
+  const rule = settings.data
+  // Both answers are in, or were refused (the server decides then): until then no place is offered.
+  const answered = !settings.isPending && !connections.isPending
   // Only in an organization, and only where there is something to choose.
   const tenant = useTenant()
   const org = tenant.places.find((p) => p.id === tenant.current && !p.home)?.name
@@ -207,11 +210,11 @@ function NewSpaceForm({
   const general = generalChoice ?? sharing?.default ?? MEMBERS_ONLY
   // What the modes allow: the server's disk, a remote of their own (a platform, or an address), the organization's target.
   const modes = rule?.modes
-  const canServer = !modes || modes.allowed.includes('server')
-  const canOwn = !modes || modes.allowed.includes('own')
-  const canTenant = !!modes?.allowed.includes('tenant')
+  const canServer = answered && (!modes || modes.allowed.includes('server'))
+  const canOwn = answered && (!modes || modes.allowed.includes('own'))
+  const canTenant = answered && !!modes?.allowed.includes('tenant')
   const tenantMissing = !!modes?.missing.includes('tenant')
-  const canSite = !!modes?.allowed.includes('site')
+  const canSite = answered && !!modes?.allowed.includes('site')
   const siteMissing = !!modes?.missing.includes('site')
   const shownProviders = canOwn ? providers : []
   // The default's place, then the first place left when it is not one.
@@ -757,7 +760,7 @@ function NewSpaceForm({
             </fieldset>
           )}
 
-          <Reveal open={places.length === 0}>
+          <Reveal open={answered && places.length === 0}>
             <p role="alert" className="rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-sm break-words">
               {tenantMissing
                 ? tg.newSpace.whereTenantMissing
@@ -827,7 +830,7 @@ function NewSpaceForm({
           <Button
             type="submit"
             busy={busy && asked === 'create' && (useRepo ? tg.newSpace.creating : t.spaces.create)}
-            disabled={busy || places.length === 0}
+            disabled={busy || (answered && places.length === 0)}
           >
             {t.spaces.create}
           </Button>

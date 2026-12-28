@@ -5,6 +5,7 @@ import { ApiError } from '@/api/client'
 import { useSpaceId, useTypes } from '@/api/hooks'
 import { usePageTodo, usePageTodoDelete, usePageTodoPut } from '@/api/todos'
 import type { PageMeta } from '@/api/types'
+import { useOrgPlace, usePresence } from '@/lib/known'
 import { Button } from '@/components/ui/button'
 import { ttd } from '@/i18n/todos'
 import { onButton } from '@/i18n/menuWords'
@@ -69,6 +70,7 @@ export function PageReminder({
   const remove = usePageTodoDelete(space, page)
   const dates = useDateFields(typeName, values)
   const [error, setError] = useState('')
+  const email = usePresence('todos.email', read.data?.todo?.emailAllowed ?? read.data?.emailAllowed, useOrgPlace())
   const shown = useRef(open)
   useEffect(() => {
     shown.current = open
@@ -141,7 +143,7 @@ export function PageReminder({
         anchor={anchor}
         dates={dates}
         current={todo ? { remindAt: todo.remindAt, email: todo.email } : null}
-        emailAllowed={todo ? todo.emailAllowed : (read.data?.emailAllowed ?? true)}
+        emailAllowed={email}
         emailOffBy={todo ? todo.emailOffBy : read.data?.emailOffBy}
         busy={put.isPending}
         error={error}

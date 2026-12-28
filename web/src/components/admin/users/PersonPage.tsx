@@ -17,6 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { DeletePersonDialog } from '@/components/admin/manage/DeletePersonDialog'
 import { ExportDialog } from '@/components/admin/manage/ExportDialog'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
+import { isOn } from '@/lib/known'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { AdminPage } from '../AdminPage'
@@ -49,7 +50,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
   const site = useAcrossSite()
   // The log is the console's tenant's only while the site gives it (features.tenantAudit); the whole site's console
   // always has it.
-  const auditOff = useConsoleFeature('features.tenantAudit') !== true && !site
+  const auditOff = !isOn(useConsoleFeature('features.tenantAudit').shown) && !site
   // The organization's custom roles, a tab of a person while roles are on and the person may read them.
   const roles = useRolesAccess()
   const row = useUserRow(id)

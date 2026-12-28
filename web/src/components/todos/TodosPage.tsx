@@ -6,6 +6,7 @@ import { ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import { useTodoChange, useTodoCreate, useTodoDelete, useTodoList } from '@/api/todos'
 import type { Todo } from '@/api/types'
+import { known, SITE_PLACE, usePresence } from '@/lib/known'
 import { ErrorState } from '@/components/common'
 import { PageHeading } from '@/components/layout/PageHeading'
 import { BarTitle } from '@/components/layout/BarTitle'
@@ -86,7 +87,7 @@ export default function TodosPage() {
   const doneItems = useMemo(() => done.data?.pages.flatMap((p) => p.items) ?? [], [done.data])
   const groups = useMemo(() => groupTodos(items, now), [items, now])
   // `todos.email` for a to-do with no page is the site's.
-  const siteEmail = open.data?.pages[0]?.emailAllowed ?? true
+  const siteEmail = usePresence('todos.email', open.data?.pages[0]?.emailAllowed, SITE_PLACE)
   const siteOffBy = open.data?.pages[0]?.emailOffBy
 
   if (session.data && !available) return <NotFoundPage />
@@ -352,7 +353,7 @@ export default function TodosPage() {
               ? { remindAt: chosen.remindAt, email: chosen.email }
               : null
         }
-        emailAllowed={editing?.kind === 'row' ? editing.todo.emailAllowed : siteEmail}
+        emailAllowed={editing?.kind === 'row' ? known(editing.todo.emailAllowed) : siteEmail}
         emailOffBy={editing?.kind === 'row' ? editing.todo.emailOffBy : siteOffBy}
         busy={change.isPending}
         error={editing ? error : ''}

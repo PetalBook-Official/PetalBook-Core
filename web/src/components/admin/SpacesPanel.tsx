@@ -85,6 +85,7 @@ import { actionError } from './spaceActionError'
 import { TakedownDialog } from './TakedownDialog'
 import { useLiftTakedown } from './useLiftTakedown'
 import { useFeature } from '@/lib/features'
+import { isOn, useWhileClosed } from '@/lib/known'
 import { ViewDialog } from './manage/ViewDialog'
 import { spaceUrls } from '@/lib/urls'
 import { useCursorPages } from '@/lib/useCursorPages'
@@ -498,7 +499,8 @@ function RowActions({
   onRestore: () => void
 }) {
   const sp = ta.spaces
-  const viewing = useFeature('features.adminView')
+  const [open, setOpen] = useState(false)
+  const viewing = useWhileClosed(open, useFeature('features.adminView'))
   return (
     <>
       {!menuOnly && (
@@ -510,7 +512,7 @@ function RowActions({
           render={<Link to={spaceUrls(s.id).home()} />}
         />
       )}
-      <DropdownMenu>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger render={<Button variant="ghost" aria-label={sp.moreFor(s.name)} />}>
           <MoreHorizontal />
         </DropdownMenuTrigger>
@@ -559,7 +561,7 @@ function RowActions({
               </DropdownMenuItem>
             ))}
           {/* The audited view is the feature features.adminView; a site administrator is not bound by it. */}
-          {(site || viewing === true) && (
+          {(site || isOn(viewing)) && (
             <DropdownMenuItem onClick={() => onAction('view')}>
               <Eye />
               {tg.spaces.view}
