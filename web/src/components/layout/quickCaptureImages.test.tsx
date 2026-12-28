@@ -7,6 +7,12 @@ import { t } from '@/i18n'
 import { click, installDomShims, mount, press, settle, type FxMounted } from '@/testing/harness'
 import { answer, question } from '@/testing/question'
 
+const heic = vi.hoisted(() => ({ made: null as Promise<{ blob: Blob; name: string } | null> | null }))
+vi.mock('@/lib/imageCompress', async (original) => {
+  const real = await original<typeof import('@/lib/imageCompress')>()
+  return { ...real, heicToJpeg: (...a: Parameters<typeof real.heicToJpeg>) => heic.made ?? real.heicToJpeg(...a) }
+})
+
 // The quick note takes pictures: pasted, dropped or chosen, shown as thumbnails, uploaded to the page once it is made.
 
 beforeAll(() => {
@@ -82,6 +88,28 @@ describe('images in the quick note', () => {
     await press(text(), 'Escape')
     await settle(() => document.querySelector('textarea') === null, 'closed')
     expect(question()).toBeNull()
+  })
+
+  it('waits for a HEIC picture that is still being made a JPEG, and asks before closing over it', async () => {
+    let done!: (made: { blob: Blob; name: string }) => void
+    heic.made = new Promise((r) => (done = r))
+    try {
+      await openBox()
+      await typeText('hello')
+      await pasteFiles([new File([new Uint8Array(10)], 'IMG_1.HEIC', { type: 'image/heic' })])
+      expect(saveButton().disabled).toBe(true)
+      await press(text(), 'Enter', { ctrlKey: true })
+      expect(created()).toHaveLength(0)
+      await press(text(), 'Escape')
+      await answer(t.capture.discardImages, 'keep')
+      await act(async () => done({ blob: new Blob(['jpeg'], { type: 'image/jpeg' }), name: 'IMG_1.jpg' }))
+      expect(thumbs().map((i) => i.alt)).toEqual(['IMG_1.jpg'])
+      await press(text(), 'Enter', { ctrlKey: true })
+      await settle(() => document.querySelector('[role="dialog"]') === null, 'the box closing')
+      expect(uploads()).toHaveLength(1)
+    } finally {
+      heic.made = null
+    }
   })
 
   it('shows a pasted picture as a thumbnail with its name, and removes it', async () => {

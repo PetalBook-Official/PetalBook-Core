@@ -57,7 +57,16 @@ function useFits(count: number, words: string) {
     const watch = new ResizeObserver(measure)
     watch.observe(el)
     watch.observe(place)
-    return () => watch.disconnect()
+    // Words measured before their font was there may be narrower in it.
+    const again = () => {
+      tooNarrow.current = 0
+      measure()
+    }
+    document.fonts?.addEventListener?.('loadingdone', again)
+    return () => {
+      watch.disconnect()
+      document.fonts?.removeEventListener?.('loadingdone', again)
+    }
   }, [count, words, fits])
   return { group, fits }
 }

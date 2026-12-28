@@ -111,7 +111,7 @@ func (s *Service) LetRefusedGo(ctx context.Context, id string, shown ...string) 
 	var held []string
 	for _, f := range files {
 		if f.From == "" && strings.HasPrefix(f.Path, space.AssetsDir+"/") && slices.ContainsFunc(r.Held, func(h Held) bool {
-			return h.Path == f.Path && h.Blob == f.Blob && (h.Reason == HeldRefused || h.Reason == HeldTooLarge || h.Reason == HeldType || h.Reason == HeldMissing)
+			return h.Path == f.Path && h.Blob == f.Blob && (h.Reason == HeldRefused || h.Reason == HeldTooLarge || h.Reason == HeldType || h.Reason == HeldContent || h.Reason == HeldMissing)
 		}) {
 			held = append(held, f.Path)
 		}

@@ -148,6 +148,49 @@ func TestARefusedAttachmentIsHeld(t *testing.T) {
 	}
 }
 
+// A file whose content is not what its name says is held in the same way, is not
+// sent again and again, and goes by itself once every type is taken.
+func TestContentThatIsRefusedIsHeld(t *testing.T) {
+	t.Parallel()
+	for name, device := range bothWays {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var page string
+			p := pairOf(t, device, func(sp *space.Space) { page = create(t, sp, "Page", text) })
+			p.sp.SetTypes(filetypes.All)
+			p.a.sync(p.ia)
+			p.a.in(p.ia, func(sp *space.Space) {
+				a, err := sp.PutAsset(space.Author{}, page, "photo.png", []byte("PK\x03\x04 an archive"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer p.a.edit(p.ia, page, add("[photo](/"+a.Rel+")\n"))
+			})
+			p.sp.SetTypes(filetypes.AtShown)
+			p.a.sync(p.ia)
+			p.a.sync(p.ia)
+			p.srv.Reset()
+			for range 3 {
+				p.a.pass(time.Hour)
+				p.a.svc.Poll()
+			}
+			if got := heldBy(p.a.status(p.ia)); !slices.Equal(got, []string{copies.HeldContent, copies.HeldWith}) {
+				t.Fatalf("held %q", got)
+			}
+			if n := p.srv.Count(copiestest.Apply); n != 0 {
+				t.Errorf("sent %d times more", n)
+			}
+			p.sp.SetTypes(filetypes.All)
+			p.a.pass(time.Hour)
+			p.a.svc.Poll()
+			if s := p.a.status(p.ia); len(s.Held) != 0 || s.Unsent != 0 {
+				t.Fatalf("%+v", s)
+			}
+			has(t, p.sp.Root, "[photo]")
+		})
+	}
+}
+
 // The same content in another place is not a new attachment, and what keeps a
 // folder is none at all.
 func TestWhatIsNotJudged(t *testing.T) {

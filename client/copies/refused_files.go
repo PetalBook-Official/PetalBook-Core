@@ -121,7 +121,7 @@ func (p *sending) run(ctx context.Context) (err error) {
 		}
 	}
 	p.noFiles = p.noFiles || p.s.filesWait(p.r.ID, p.byHand)
-	if slices.ContainsFunc(p.r.Held, func(h Held) bool { return h.Reason == HeldTooLarge || h.Reason == HeldType }) {
+	if slices.ContainsFunc(p.r.Held, func(h Held) bool { return h.Reason == HeldTooLarge || h.Reason == HeldType || h.Reason == HeldContent }) {
 		p.refreshLimit(ctx)
 	}
 	if err := p.noRoomStill(ctx); err != nil {
@@ -385,7 +385,7 @@ func (p *sending) reasonFor(i *unsentItem) {
 		if h.Path != i.at || h.Blob != i.Blob {
 			continue
 		}
-		if n < len(p.refused) || h.Reason == HeldRefused || h.Reason == HeldTooLarge && (h.Limit == p.r.MaxFile || h.Limit == maxPartText || h.Limit == 0) {
+		if n < len(p.refused) || h.Reason == HeldRefused || contentStays(h, p.r.Types) || h.Reason == HeldTooLarge && (h.Limit == p.r.MaxFile || h.Limit == maxPartText || h.Limit == 0) {
 			hold(h.Reason, h.Limit)
 			return
 		}
@@ -818,8 +818,11 @@ func (p *sending) hold(ctx context.Context, re *Refusal, files ...filestore.OnIt
 		if re.Code == HeldMissing {
 			h.Reason = HeldMissing
 		}
-		if re.Code == SaysType {
+		switch re.Code {
+		case SaysType:
 			h.Reason = HeldType
+		case SaysContent:
+			h.Reason = HeldContent
 		}
 		if re.Status == http.StatusRequestEntityTooLarge {
 			h.Reason = HeldTooLarge

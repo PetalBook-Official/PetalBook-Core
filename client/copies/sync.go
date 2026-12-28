@@ -249,7 +249,7 @@ func (p *pass) names(ctx context.Context, tip string, clash bool) error {
 // refreshLimits asks for the server's limit on a file when one is held for it:
 // the limit may have been raised.
 func (p *pass) refreshLimits(ctx context.Context) {
-	if !p.send || !p.byHand && !slices.ContainsFunc(p.r.Held, func(h Held) bool { return h.Reason == HeldTooLarge || h.Reason == HeldType }) {
+	if !p.send || !p.byHand && !slices.ContainsFunc(p.r.Held, func(h Held) bool { return h.Reason == HeldTooLarge || h.Reason == HeldType || h.Reason == HeldContent }) {
 		return
 	}
 	in, err := p.up.Info(ctx, p.r.Space)
@@ -879,6 +879,9 @@ func (p *pass) refusedWith(ctx context.Context, snd *sendRow, re *Refusal) error
 		if re.Code == SaysType {
 			h.Reason = HeldType
 			p.s.refusedType(ctx, &p.r, re.Allowed)
+		}
+		if re.Code == SaysContent {
+			h.Reason = HeldContent
 		}
 		p.refused = append(p.refused, h)
 		if p.refusals++; p.refusals > maxRefusals {

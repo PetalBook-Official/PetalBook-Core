@@ -14780,7 +14780,8 @@ first copy is not whole.
 | `unreadable` | What was written cannot be read from the disk any more. It is not deleted, and nothing is sent of it |
 
 - `held` is there when the server does not take it: `too_large` (`limit` is the largest
-  size in bytes, left out when nobody said it), `type_not_allowed` (`allowed` is the list the server gave), `refused`, `name` (a hidden file, which no
+  size in bytes, left out when nobody said it), `type_not_allowed` (`allowed` is the list the server gave), `content_mismatch` (its content is not what its extension
+  says; it goes once the space takes every type), `refused`, `name` (a hidden file, which no
   space takes), `not_a_page` (a page without a usable id, or not text),
   `not_an_ordinary_file` or `with_a_held_file` (it
   belongs with one that is held: it takes its place, or shows it), `copy_setting` (a
@@ -19266,7 +19267,7 @@ value. A list has no `restrict`.
 | `POST /api/shared/{space}/{id}/assets`, somebody who edits one shared page | yes | the rule of the page's space |
 | `POST …/import` | yes | the file is left out, the import goes on (see "Import") |
 | `POST /api/drop/{id}/inbox` for a file | yes | before the page is made; the item stays in the drop area |
-| `POST /api/app/spaces/{space}/apply` | yes | an attachment sent with new bytes. One that is there with the same content, that only moved, or that belongs to a change that was made already is not |
+| `POST /api/app/spaces/{space}/apply` | yes | an attachment sent with new bytes. One that is there with the same content, that only moved, or that belongs to a change that was made already is not. One that was removed on the server and is put back on a device comes with new bytes, and is judged |
 | `PUT /api/app/blobs/{sha256}` | no | the bytes have no name yet; `apply` judges |
 | Files of the drop area itself | no | it is the person's own, not a space's |
 | An attachment that is there: opening, downloading, exporting, a page that is moved, a version or a page restored, "Attachments no page refers to" put back, the recycle bin | no | |
@@ -19298,8 +19299,8 @@ right thing. It is asked first: before the size, the quota and the storage band.
 file is there already under that name.
 
 **Refusal for the content**: `415 file_content_mismatch`, nothing stored, with `name` and `type` (the extension); from
-`apply` also `path`. The rule did not refuse it, so there is no `allowed`, and a device keeps the file back without
-trying again.
+`apply` also `path`. The rule did not refuse it, so there is no `allowed`. A device holds the file as `content_mismatch`
+and does not send it again until the space takes every type.
 
 ```json
 {"error": "file_content_mismatch", "message": "The content of the file is not that of a .png file.", "name": "photo.png", "type": "png"}

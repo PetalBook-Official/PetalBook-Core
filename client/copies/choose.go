@@ -38,6 +38,8 @@ const (
 	HeldRefused = "refused"
 	// HeldType: the space does not take attachments of its type.
 	HeldType = "type_not_allowed"
+	// HeldContent: its content is not what its name says.
+	HeldContent = "content_mismatch"
 	// HeldMissing: it was moved here, and its content is not on this device.
 	HeldMissing = "not_on_this_device"
 	// HeldWith: it belongs with, or links to, something that is held.
@@ -173,7 +175,7 @@ func (p *pass) earlier() []Held {
 	}
 	var out []Held
 	for _, h := range p.r.Held {
-		if h.Reason == HeldRefused || h.Reason == HeldTooLarge && h.Limit == p.r.MaxFile {
+		if h.Reason == HeldRefused || contentStays(h, p.r.Types) || h.Reason == HeldTooLarge && h.Limit == p.r.MaxFile {
 			out = append(out, h)
 		}
 	}

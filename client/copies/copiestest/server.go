@@ -1147,6 +1147,10 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 			writeJSON(w, 415, map[string]any{"error": copies.SaysType, "message": "Refused.", "path": at, "type": filetypes.Ext(at), "allowed": filetypes.Expand(sp.types)})
 			return
 		}
+		if strings.HasPrefix(at, "assets/") && !f.Deleted && a.Data != nil && !moves && !sp.made(in.Change) && filetypes.CheckContent(sp.types, at, a.Data) != nil {
+			writeJSON(w, 415, map[string]any{"error": copies.SaysContent, "message": "Refused.", "path": at, "type": filetypes.Ext(at)})
+			return
+		}
 		if rel, ok := strings.CutPrefix(at, "assets/"); ok && sp.Separate {
 			if !space.ValidAssetPath(at) {
 				deny(w, 400, "invalid", at)

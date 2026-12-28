@@ -187,6 +187,8 @@ function CaptureForm({
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [dragging, setDragging] = useState(false)
+  // HEIC pictures that are still being made JPEGs: the note waits for them.
+  const [converting, setConverting] = useState(0)
   const create = useCreatePage()
   const api = useSpaceApi()
   const getMaxUpload = useMaxUpload()
@@ -208,7 +210,7 @@ function CaptureForm({
   }, [pending, onBusy])
 
   // Once the note is made there is nothing of theirs left to lose.
-  const unsaved = images.length > 0 && outcome === null
+  const unsaved = (images.length > 0 || converting > 0) && outcome === null
   useEffect(() => {
     onPictures(unsaved)
     return () => onPictures(false)
@@ -263,10 +265,14 @@ function CaptureForm({
     setError(refused.join(' '))
     pick(taken)
     for (const file of heic) {
-      void heicToJpeg(file, browserCodec, !getUploadOriginal()).then((made) => {
-        if (made) pick([new File([made.blob], made.name, { type: made.blob.type })])
-        else setError(t.files.types.heic)
-      })
+      setConverting((n) => n + 1)
+      void heicToJpeg(file, browserCodec, !getUploadOriginal())
+        .catch(() => null)
+        .then((made) => {
+          setConverting((n) => n - 1)
+          if (made) pick([new File([made.blob], made.name, { type: made.blob.type })])
+          else setError(t.files.types.heic)
+        })
     }
   }
   const pick = (files: File[]) => {
@@ -284,7 +290,7 @@ function CaptureForm({
   }
 
   const save = async () => {
-    if ((body === null && images.length === 0) || pending) return
+    if ((body === null && images.length === 0) || pending || converting > 0) return
     setError('')
     let page: Page
     sending.current.add(space)
@@ -520,8 +526,8 @@ function CaptureForm({
             </Button>
             <Button
               type="submit"
-              busy={pending && !progress && t.capture.saving}
-              disabled={(body === null && images.length === 0) || pending}
+              busy={converting > 0 ? t.capture.preparing : pending && !progress && t.capture.saving}
+              disabled={(body === null && images.length === 0) || pending || converting > 0}
             >
               {progress && <Spinner />}
               {progress ? t.capture.uploadingImages(progress.done, progress.total) : t.capture.save}

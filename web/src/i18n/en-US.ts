@@ -1146,6 +1146,7 @@ export const en: Messages = {
     failed: 'Could not save',
     clear: 'Clear',
     undoClear: 'Undo',
+    preparing: 'Preparing…',
     addImage: 'Add images',
     imagesLabel: 'Images',
     removeImage: (name) => `Remove ${name}`,

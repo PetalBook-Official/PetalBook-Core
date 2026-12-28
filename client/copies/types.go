@@ -17,6 +17,15 @@ import (
 // SaysType is the server's refusal of a file's type.
 const SaysType = "file_type_not_allowed"
 
+// SaysContent is its refusal of a file whose content is not what its name says.
+const SaysContent = "file_content_mismatch"
+
+// contentStays says whether a file that was refused for its content would be
+// refused again: only a space that takes every type does not look at it.
+func contentStays(h Held, types []string) bool {
+	return h.Reason == HeldContent && !filetypes.Allows(types, filetypes.All)
+}
+
 // takes says whether a rule takes the file at a path. What keeps a folder is no
 // attachment.
 func takes(types []string, p string) bool {
@@ -90,6 +99,7 @@ func (s *Service) heardRules(ctx context.Context, cred *credential, r row, h Hea
 	}
 	if slices.ContainsFunc(now.Held, func(h Held) bool {
 		return h.Reason == HeldType && takes(now.Types, h.Path) ||
+			h.Reason == HeldContent && !contentStays(h, now.Types) ||
 			h.Reason == HeldTooLarge && h.Limit > 0 && h.Limit != maxPartText && h.Limit < now.MaxFile
 	}) {
 		s.mu.Lock()

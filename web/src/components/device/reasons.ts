@@ -12,6 +12,7 @@ type Why = keyof typeof tk.why
 
 /** Why the server does not take a page or a file. */
 export const HELD: Readonly<Record<string, Why>> = {
+  content_mismatch: 'contentMismatch',
   copy_setting: 'copySetting',
   name: 'name',
   not_a_page: 'notAPage',
