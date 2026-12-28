@@ -6,7 +6,7 @@
 import type { SearchGroup } from '../../types.ts'
 import { cacheOf } from '../data/archive.ts'
 import { Refusal, type Route } from '../kit.ts'
-import { listed, select, str } from './files.ts'
+import { draftMatches, listed, select, str } from './files.ts'
 
 export const SEARCH_PER_REQUEST = 12
 const PER_SPACE = 5
@@ -51,7 +51,8 @@ export const searchRoutes: Route[] = [
       const groups: SearchGroup[] = []
       for (const s of searchable.slice(from, upto)) {
         const found = select(s, new URLSearchParams({ q }))
-        if (!found.length) continue
+        const drafts = draftMatches(s, new URLSearchParams({ q }))
+        if (!found.length && !drafts.length) continue
         // By relevance: a title that has the text comes before a page that has it only in its body.
         const text = q.toLowerCase()
         const inTitle = (p: (typeof found)[number]) => (str(p.meta, 'title') ?? '').toLowerCase().includes(text)
@@ -59,7 +60,8 @@ export const searchRoutes: Route[] = [
         groups.push({
           space: { id: s.info.id, name: s.info.name, icon: s.info.icon ?? null },
           items: found.slice(0, PER_SPACE).map((p) => listed(s, p)),
-          more: found.length > PER_SPACE,
+          ...(drafts.length ? { drafts: drafts.slice(0, PER_SPACE) } : {}),
+          more: found.length > PER_SPACE || drafts.length > PER_SPACE,
         })
       }
       return {

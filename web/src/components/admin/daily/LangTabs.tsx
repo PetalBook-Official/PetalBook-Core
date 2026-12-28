@@ -22,7 +22,7 @@ export function LangTabs({
           aria-selected={value === l}
           data-lang={l}
           onClick={() => onChange(l)}
-          className={`inline-flex h-8 items-center rounded-lg px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${value === l ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'}`}
+          className={`inline-flex h-8 items-center rounded-full px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${value === l ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'}`}
         >
           {l === '' ? d.allLanguages : l}
         </button>

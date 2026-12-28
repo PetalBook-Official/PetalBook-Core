@@ -12,7 +12,9 @@ import {
   snippetOf,
   timeGroupOf,
   utcDay,
+  withDrafts,
 } from './searchModel'
+import type { PageSummary } from '../../api/types'
 
 // 2026-11-21 10:00 UTC.
 const NOW = new Date(Date.UTC(2026, 10, 21, 10, 0, 0))
@@ -170,5 +172,22 @@ describe('snippets', () => {
   it('treats regular-expression characters in the query as text', () => {
     expect(snippetOf('a (b) c', '(b)').find((x) => x.hit)?.text).toBe('(b)')
     expect(snippetOf('a.b', '.').filter((x) => x.hit)).toHaveLength(1)
+  })
+})
+
+describe('withDrafts', () => {
+  const page = (id: string) => ({ id }) as PageSummary
+  it('stands the drafts after the pages in the order given, marked, and no page twice', () => {
+    const out = withDrafts([page('a'), page('b')], [page('d'), page('b'), page('c'), page('d')])
+    expect(out.map((p) => [p.id, p.draftOnly === true])).toEqual([
+      ['a', false],
+      ['b', false],
+      ['d', true],
+      ['c', true],
+    ])
+  })
+  it('gives the pages as they are where there is no draft', () => {
+    const items = [page('a')]
+    expect(withDrafts(items, undefined)).toBe(items)
   })
 })

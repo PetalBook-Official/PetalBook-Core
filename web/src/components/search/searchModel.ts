@@ -4,6 +4,19 @@
 
 import type { ListParams, PageSummary } from '../../api/types.ts'
 
+// A result of a search. `draftOnly`: only the person's own draft of the page matches, and it names and quotes the row
+// (docs/api.md, "Drafts: in search").
+export type Found = PageSummary & { draftOnly?: true }
+
+// The pages whose files match, then those only a draft matches, in the server's order. A page that is in both (a draft
+// saved to the page between two parts of a listing) is shown once.
+export function withDrafts(items: PageSummary[], drafts: readonly PageSummary[] | undefined): Found[] {
+  if (!drafts?.length) return items
+  const seen = new Set(items.map((p) => p.id))
+  const only = drafts.filter((p) => !seen.has(p.id) && seen.add(p.id))
+  return [...items, ...only.map((p): Found => ({ ...p, draftOnly: true }))]
+}
+
 export type DatePreset = 'today' | 'week' | 'month'
 export type DateFilter = { kind: 'preset'; preset: DatePreset } | { kind: 'custom'; from?: string; to?: string }
 

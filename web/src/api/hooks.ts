@@ -48,6 +48,8 @@ import type {
   SpaceIcon,
   UserTenant,
   AccountInfo,
+  AccountUsage,
+  UsageSpaces,
   AssetsPlace,
   AssetsRemote,
   ConnectAssetsInput,
@@ -117,6 +119,7 @@ export const keys = {
   adminProviders: ['admin', 'providers'] as const,
   providerTemplates: ['admin', 'provider-templates'] as const,
   accountUsage: ['account', 'usage'] as const,
+  accountUsageSpaces: ['account', 'usage', 'spaces'] as const,
   accountLinks: ['account', 'links'] as const,
   adminUsage: (tenant: string, over: boolean, near = false) => ['admin', 'usage', tenant, over, near] as const,
   adminGroups: ['admin', 'groups'] as const,
@@ -1558,12 +1561,24 @@ export function useAccountLinks(enabled = true) {
 }
 
 // The caller's own usage. Measurements are made in the background, so a minute is as fresh as it gets.
-export function useAccountUsage(enabled = true) {
+// `last`: what was said before, shown until it is said anew.
+export function useAccountUsage(last?: () => AccountUsage | undefined) {
   return useQuery({
     queryKey: keys.accountUsage,
     queryFn: ({ signal }) => api.accountUsage(signal),
     staleTime: 60_000,
-    enabled,
+    initialData: last,
+    initialDataUpdatedAt: 0,
+  })
+}
+// null: an older server, which does not say it.
+export function useAccountUsageSpaces(last?: () => UsageSpaces | null | undefined) {
+  return useQuery({
+    queryKey: keys.accountUsageSpaces,
+    queryFn: ({ signal }) => api.accountUsageSpaces(signal),
+    staleTime: 60_000,
+    initialData: last,
+    initialDataUpdatedAt: 0,
   })
 }
 

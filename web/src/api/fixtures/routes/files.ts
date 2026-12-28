@@ -95,6 +95,35 @@ export function listed(s: SpaceData, p: StoredPage, withProps = false): PageSumm
   return out
 }
 
+// The pages that only the draft matches (docs/api.md, "Drafts: in search"): not their file, judged by the file for
+// the folder, the tags, the filters and the dates. A row is named and quoted by the draft; the rest is the file's.
+export function draftMatches(s: SpaceData, q: URLSearchParams, withProps = false): PageSummary[] {
+  const words = (q.get('q') ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return []
+  const filtersOnly = new URLSearchParams(q)
+  for (const k of ['q', 'in', 'sort', 'view']) filtersOnly.delete(k)
+  const byFile = new Set(select(s, q))
+  const titleOnly = q.get('in') === 'title'
+  const found = select(s, filtersOnly).filter((p) => {
+    const d = s.drafts[p.id]
+    if (!d || byFile.has(p)) return false
+    const title = str(d.meta, 'title') ?? ''
+    const fields = titleOnly ? [title] : [title, str(d.meta, 'subtitle') ?? '', ...listOf(d.meta.source), d.body]
+    return words.every((w) => fields.some((f) => f.toLowerCase().includes(w)))
+  })
+  // By relevance among the drafts: a title that has the text first.
+  const inTitle = (p: StoredPage) => (str(s.drafts[p.id].meta, 'title') ?? '').toLowerCase().includes(words[0])
+  found.sort((a, b) => Number(inTitle(b)) - Number(inTitle(a)))
+  return found.map((p) => {
+    const d = s.drafts[p.id]
+    const out: PageSummary = { ...listed(s, p, withProps), source: listOf(d.meta.source), excerpt: excerptOf(d.body) }
+    const subtitle = str(d.meta, 'subtitle')
+    if (subtitle) out.subtitle = subtitle
+    else delete out.subtitle
+    return out
+  })
+}
+
 const tagPages = (s: SpaceData, tag: string) => s.pages.filter((p) => listOf(p.meta.tags).includes(tag))
 
 // The change a tag rename, merge or delete (`to` ""): what the server does, in the pages the fixture holds.
@@ -711,9 +740,11 @@ export const fileRoutes: Route[] = [
           ...listed(s, p, c.query.get('props') === '1'),
           ...(withBody ? { body: p.body } : {}),
         }))
+      const drafts = cursor ? [] : draftMatches(s, c.query, c.query.get('props') === '1')
       return {
         items,
         next: first && page.next ? `${page.next}.${rev}` : page.next,
+        ...(drafts.length ? { drafts } : {}),
         ...(first && !cursor ? { pinned: pinned.map((p) => listed(s, p)), pinsRev: rev } : {}),
       }
     },

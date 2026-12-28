@@ -9,6 +9,8 @@ import type { PageHeading, PageSummary } from '@/api/types'
 import { useDebounced } from '@/lib/useDebounced'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
+import { DraftMark } from '@/components/files/DraftMark'
+import { withDrafts } from '@/components/search/searchModel'
 import { useAtCursor } from './atCursor'
 import { rowId as rowIdOf, useEditorListbox } from './editorListbox'
 import { insertPageLink, pickerOf } from './pageLinkTrigger'
@@ -98,7 +100,10 @@ function Open({
   })
   // The page itself is not a target.
   const items = useMemo(
-    () => (found.data?.items ?? []).filter((p) => p.id !== pageId).slice(0, LIMIT),
+    () =>
+      withDrafts(found.data?.items ?? [], found.data?.drafts)
+        .filter((p) => p.id !== pageId)
+        .slice(0, LIMIT),
     [found.data, pageId],
   )
   const [active, setActive] = useState(0)
@@ -235,6 +240,7 @@ function Open({
                   ? t.pageLinks.headingsWhole(labelOf(r.p))
                   : labelOf(r.p)}
             </span>
+            {r.kind === 'page' && <DraftMark page={r.p} />}
             {r.kind === 'page' && r.p.folder && (
               <span className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground">{r.p.folder}</span>
             )}
