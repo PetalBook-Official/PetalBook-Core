@@ -121,7 +121,7 @@ func (p *sending) run(ctx context.Context) (err error) {
 		}
 	}
 	p.noFiles = p.noFiles || p.s.filesWait(p.r.ID, p.byHand)
-	if slices.ContainsFunc(p.r.Held, func(h Held) bool { return h.Reason == HeldTooLarge }) {
+	if slices.ContainsFunc(p.r.Held, func(h Held) bool { return h.Reason == HeldTooLarge || h.Reason == HeldType }) {
 		p.refreshLimit(ctx)
 	}
 	if err := p.noRoomStill(ctx); err != nil {
@@ -234,17 +234,17 @@ func (p *sending) noRoomStill(ctx context.Context) error {
 	return nil
 }
 
-// refreshLimit asks for the server's limit on a file, which may be another by now.
+// refreshLimit asks for the server's rules on a file, which may be others by now.
 func (p *sending) refreshLimit(ctx context.Context) {
 	in, err := p.up.Info(ctx, p.r.Space)
-	if err != nil || in.MaxFile == p.r.MaxFile {
+	if err != nil || sameRules(p.r, in) {
 		return // what follows meets the same
 	}
-	if err := p.s.update(ctx, p.r.ID, func(r *row) { r.MaxFile = in.MaxFile }, nil); err != nil {
-		p.s.log.Warn("the server's limit on a file could not be noted", "error", err)
+	if err := p.s.update(ctx, p.r.ID, func(r *row) { r.MaxFile, r.Types = in.MaxFile, in.AttachmentTypes }, nil); err != nil {
+		p.s.log.Warn("the server's rules on a file could not be noted", "error", err)
 		return
 	}
-	p.r.MaxFile = in.MaxFile
+	p.r.MaxFile, p.r.Types = in.MaxFile, in.AttachmentTypes
 }
 
 // --- the next part --------------------------------------------------------------
@@ -398,6 +398,10 @@ func (p *sending) reasonFor(i *unsentItem) {
 			hold(HeldMissing, 0) // only a broken disk loses it
 			return
 		}
+	}
+	if i.attached() && !takes(p.r.Types, i.Path) {
+		hold(HeldType, 0)
+		return
 	}
 	switch limit := p.r.MaxFile; {
 	case i.Page == "" && space.IsPagePath(i.Path):
@@ -762,7 +766,7 @@ func (p *sending) refusedWith(ctx context.Context, c filestore.Change, re *Refus
 		}
 	}
 	switch re.Status {
-	case http.StatusBadRequest, http.StatusConflict, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
+	case http.StatusBadRequest, http.StatusConflict, http.StatusRequestEntityTooLarge, http.StatusUnsupportedMediaType, http.StatusUnprocessableEntity:
 	default:
 		return re // about something else than the files
 	}
@@ -806,10 +810,16 @@ func (p *sending) hold(ctx context.Context, re *Refusal, files ...filestore.OnIt
 	if re.Status == http.StatusRequestEntityTooLarge && re.Path != "" && re.Code != saysTooLargeBefore {
 		p.refreshLimit(ctx) // then the others over it are found here
 	}
+	if re.Code == SaysType {
+		p.s.refusedType(ctx, &p.r, re.Allowed) // then the others of such types are found here
+	}
 	for _, f := range files {
 		h := Held{Path: cmp.Or(f.Path, f.From), Reason: HeldRefused, Blob: f.Blob}
 		if re.Code == HeldMissing {
 			h.Reason = HeldMissing
+		}
+		if re.Code == SaysType {
+			h.Reason = HeldType
 		}
 		if re.Status == http.StatusRequestEntityTooLarge {
 			h.Reason = HeldTooLarge

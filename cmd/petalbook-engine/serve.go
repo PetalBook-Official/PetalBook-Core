@@ -530,7 +530,7 @@ func (c serveConfig) openData(ctx context.Context, log *slog.Logger) (*backend, 
 		c.copiesHook(held)
 	}
 	return &backend{
-		opts: localapi.LocalOptions{Spaces: mgr, MayWrite: func(id string) bool { return held.MayWrite(id) == nil }, Manage: svc, Remote: remote, Storage: room, State: state, Inbox: c.inbox, Created: created,
+		opts: localapi.LocalOptions{Spaces: mgr, MayWrite: func(id string) bool { return held.MayWrite(id) == nil }, AttachmentTypes: held.TypesFor, KnownAttachmentTypes: held.KnownTypes, Manage: svc, Remote: remote, Storage: room, State: state, Inbox: c.inbox, Created: created,
 			// Publishing to GitHub Pages goes with the token the space syncs with.
 			Pages: &localapi.PagesOptions{Record: pagesRecords{dir: lay.StateDir}, Token: func(id string) (string, error) {
 				_, tok, ok, err := creds.Token(id)

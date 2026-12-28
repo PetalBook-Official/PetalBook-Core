@@ -27,7 +27,7 @@ import (
 // Version is the schema this build writes and reads (PRAGMA user_version).
 // A file with another version is refused, never changed: a newer one was made
 // by a newer engine.
-const Version = 6
+const Version = 7
 
 // schema makes the tables. Text compares as bytes (SQLite's own default), as
 // the server's tables are made to.
@@ -197,6 +197,8 @@ CREATE TABLE copies (
   gone_for   INTEGER NOT NULL DEFAULT 0,
   gone_lost  INTEGER NOT NULL DEFAULT 0,
   aside      TEXT NOT NULL DEFAULT '{}', -- JSON: what is kept beside it and was shown (client/copies/kept.go)
+  types      TEXT NOT NULL DEFAULT '[]', -- JSON: what may be attached, as the server said (client/copies/types.go)
+  rules      TEXT NOT NULL DEFAULT '',   -- the word of heads for max_file and types
   UNIQUE (account, space)
 );
 

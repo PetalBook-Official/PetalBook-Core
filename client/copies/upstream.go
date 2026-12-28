@@ -88,7 +88,10 @@ type Info struct {
 	Assets string
 	// MaxFile is the server's limit on one file, 0 when it did not say.
 	MaxFile int64
-	State   string // as in Head
+	// AttachmentTypes is what may be attached, extensions or ["*"]; nil when the
+	// server did not say.
+	AttachmentTypes []string
+	State           string // as in Head
 }
 
 // RoomWithoutGit is about what a copy without Git takes on the device, but for
@@ -110,7 +113,9 @@ type Ask struct {
 // which is not a change. Reason says more of a State: of HeadUnshared, how the
 // access was lost. It is "" when the server does not say, and one that is not
 // known here counts as that.
-type Head struct{ Space, Tip, Role, State, Reason string }
+// Rules is another word whenever the server's rules on a file are others, ""
+// when it says nothing.
+type Head struct{ Space, Tip, Role, State, Reason, Rules string }
 
 // The reasons of HeadUnshared.
 const (
@@ -177,6 +182,8 @@ type Refusal struct {
 	Code, Msg string
 	// Path is the file a refused apply is about, "" when it does not say.
 	Path string
+	// Allowed are, for SaysType, the types the space takes.
+	Allowed []string
 	// Files are, for SaysBaseUnknown, those that come from something the server does
 	// not have.
 	Files      []RefusedFile

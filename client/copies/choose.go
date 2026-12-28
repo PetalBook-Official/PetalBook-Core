@@ -36,6 +36,8 @@ const (
 	HeldPage = "not_a_page"
 	// HeldRefused: the server does not take it.
 	HeldRefused = "refused"
+	// HeldType: the space does not take attachments of its type.
+	HeldType = "type_not_allowed"
 	// HeldMissing: it was moved here, and its content is not on this device.
 	HeldMissing = "not_on_this_device"
 	// HeldWith: it belongs with, or links to, something that is held.
@@ -84,9 +86,19 @@ func (p *pass) choose(ctx context.Context, changes []space.TreeChange) (picked, 
 	if err != nil {
 		return picked{}, err
 	}
+	// An attachment that only moved is not judged by its type again.
+	gone := map[string]bool{}
+	for _, it := range items {
+		if it.Deleted() {
+			gone[it.OldID] = true
+		}
+	}
 	for _, it := range items {
 		it.size = sizes[it.NewID]
 		it.reason = p.unsendable(it, sizes[it.OldID])
+		if it.reason == "" && it.attachment && !it.Deleted() && it.NewID != it.OldID && !gone[it.NewID] && !takes(p.r.Types, it.Path) {
+			it.reason = HeldType
+		}
 	}
 	if err := p.readPages(ctx, items, func(it *item, old bool, data []byte) {
 		if old {

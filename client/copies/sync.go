@@ -249,14 +249,14 @@ func (p *pass) names(ctx context.Context, tip string, clash bool) error {
 // refreshLimits asks for the server's limit on a file when one is held for it:
 // the limit may have been raised.
 func (p *pass) refreshLimits(ctx context.Context) {
-	if !p.send || !p.byHand && !slices.ContainsFunc(p.r.Held, func(h Held) bool { return h.Reason == HeldTooLarge }) {
+	if !p.send || !p.byHand && !slices.ContainsFunc(p.r.Held, func(h Held) bool { return h.Reason == HeldTooLarge || h.Reason == HeldType }) {
 		return
 	}
 	in, err := p.up.Info(ctx, p.r.Space)
 	if err != nil {
 		return // what follows meets the same
 	}
-	if err := p.update(ctx, func(r *row) { r.MaxFile = in.MaxFile }, nil); err != nil {
+	if err := p.update(ctx, func(r *row) { r.MaxFile, r.Types = in.MaxFile, in.AttachmentTypes }, nil); err != nil {
 		p.s.log.Warn("the server's limit on a file could not be noted", "error", err)
 	}
 }
@@ -875,6 +875,10 @@ func (p *pass) refusedWith(ctx context.Context, snd *sendRow, re *Refusal) error
 		h := Held{Path: f.Path, Reason: HeldRefused, Blob: f.Blob}
 		if re.Status == 413 {
 			h.Reason, h.Limit = HeldTooLarge, p.r.MaxFile
+		}
+		if re.Code == SaysType {
+			h.Reason = HeldType
+			p.s.refusedType(ctx, &p.r, re.Allowed)
 		}
 		p.refused = append(p.refused, h)
 		if p.refusals++; p.refusals > maxRefusals {

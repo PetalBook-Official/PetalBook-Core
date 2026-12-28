@@ -247,7 +247,8 @@ func open(ctx context.Context, o Options, root string, start bool) (_ *Engine, e
 			return nil, err
 		}
 	}
-	if e.api, err = localapi.NewLocal(ctx, localapi.LocalOptions{Spaces: e.mgr, State: e.state, MayWrite: func(id string) bool { return e.copies.MayWrite(id) == nil }, AutoCleanupTick: -1, MaxUpload: o.CacheLimit, Logger: o.Logger}); err != nil {
+	if e.api, err = localapi.NewLocal(ctx, localapi.LocalOptions{Spaces: e.mgr, State: e.state, MayWrite: func(id string) bool { return e.copies.MayWrite(id) == nil }, AutoCleanupTick: -1, MaxUpload: o.CacheLimit, Logger: o.Logger,
+		AttachmentTypes: e.copies.TypesFor, KnownAttachmentTypes: e.copies.KnownTypes}); err != nil {
 		return nil, err
 	}
 	e.files = &parts{api: e.api, log: o.Logger, may: e.mayAdd, added: e.copies.Recount,
