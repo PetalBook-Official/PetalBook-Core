@@ -105,6 +105,32 @@ describe('signing out in the desktop app without a network', () => {
     20_000,
   )
 
+  it('leaves nothing that the server has, though the shell leaves the storage as it is', async () => {
+    await start()
+    const ref = keepText()
+    const sent = draftRef(me, space, 'P-sent')
+    const copy = () => saveDraft(sent, { ...loadDraft(ref)!, confirmed: 'v1' })
+    copy()
+    refuse = true
+    cut()
+    const said = vi.spyOn(toast, 'error')
+    await signOut()
+    await answerSignOut('keep')
+    await settle(() => said.mock.calls.length > 0, 'the message')
+    expect(loadDraft(sent)).not.toBeNull()
+    expect(localStorage.getItem('pb.signing-out')).toBeNull()
+    refuse = false
+    await signOut()
+    await answerSignOut('keep')
+    await isOut()
+    expect(outs()).toEqual([{ keep: true }, { keep: true }])
+    expect(loadDraft(sent)).toBeNull()
+    expect(loadDraft(ref)).not.toBeNull()
+    // Another window stores its copy only now.
+    copy()
+    expect(loadDraft(sent)).toBeNull()
+  }, 20_000)
+
   it('changes nothing when the shell could not', async () => {
     await start()
     const ref = keepText()

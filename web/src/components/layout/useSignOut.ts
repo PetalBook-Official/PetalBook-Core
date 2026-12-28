@@ -14,11 +14,13 @@ import { notesSaved } from '@/lib/capture'
 import { didNotLeave, mayLeave, withoutAsking } from '@/lib/leaving'
 import { actingPersonId } from '@/lib/currentPerson'
 import { keepMadeFor } from '@/lib/currentTenant'
+import { signedOutHere, signingOut, stayedIn } from '@/lib/leftBehind'
 import { copiedPage, deviceCopies, readCopies, sendCopy } from '@/lib/deviceCopies'
 import {
   exportsAtSignOut,
   keepsAtSignOut,
   keepsSpaces,
+  signsOutByShell,
   stopSignOut,
   stopsSignOut,
   type LeaveChanges,
@@ -87,7 +89,10 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
   const madeFor = keepMadeFor()
   const who = actingPersonId()
   const same = () => actingPersonId() === who
+  // (Without an answer of the server it may have happened: what follows will say.)
+  let unheard = false
   const stay = () => {
+    if (who !== null && !unheard) stayedIn(who)
     didNotLeave()
     return false
   }
@@ -123,6 +128,7 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
   if (!same() || signal.aborted) return stay()
   const leave = ({ remove, changes }: Settled) => madeFor(() => api.logout(textsStay(remove), changes))
   let idp: string | null
+  if (asks) signingOut(who)
   // The app has said that it has something which no list told of.
   let others = false
   try {
@@ -151,6 +157,7 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
       }
     }
   } catch (e) {
+    unheard = !signsOutByShell() && e instanceof ApiError && e.status === 0 && e.lost !== 'notSent'
     stay()
     // A cancellation is nothing to tell of.
     if (!same() || signal.aborted || (e instanceof ApiError && e.refused === 'canceled')) return false
@@ -166,6 +173,7 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
     discardOpen((mark) => remove.some((x) => x.mark === mark))
   }
   syncedPrefs()?.reset()
+  if (asks) signedOutHere()
   if (o.to) {
     // The app leaves for the sign-in page once the session is gone: this one.
     signOutTo(o.to)

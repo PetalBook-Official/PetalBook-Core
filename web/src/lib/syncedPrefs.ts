@@ -12,7 +12,7 @@
 //     out at sign-out, and anything left is taken out when someone else signs in.
 //   - What was written and not sent (offline, the tab closed, the session ended) is kept for that person alone: at their
 //     next sign-in on this browser it wins over the file (it is newer than the file this browser last saw) and is sent.
-//     Nobody else's sign-in reads or removes it.
+//     Nobody else's sign-in reads it. A sign-out sends it first and then takes it away, sent or not (lib/leftBehind).
 //   - A write the server refuses for good (a 4xx: the file would be too large) is not tried again; this browser keeps it.
 
 import { ApiError, api } from '@/api/client'

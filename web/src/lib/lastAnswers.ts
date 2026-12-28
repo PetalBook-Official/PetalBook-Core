@@ -23,6 +23,7 @@ import { restoreStorage, whenRestored } from './lastingStorage'
 import { keepLate } from './lateTexts'
 import { openShelf, type Row, type Shelf } from './answerShelf'
 import { afterChanges, itemsIn, knownFrom, type Known, type Said } from './answerChanges'
+import { nobodyIsIn } from './leftBehind'
 import { followAnswersKept, followPagesChanged, isKept } from './deviceSides'
 import { withWritten } from './ownTexts'
 import { allChanges, changesAfter, forgetChanges, inFolder, placeOf, type Since } from './sinceDevice'
@@ -567,7 +568,10 @@ export async function startFromDevice(main: QueryClient): Promise<void> {
   const table = theShelf()!
   const who = signedInMark()
   // Signed out, or nothing is known: nothing is shown, and what a sign-out could not take away goes now.
-  if (!who) return quietly(table.clear())
+  if (!who) {
+    nobodyIsIn()
+    return quietly(table.clear())
+  }
   let late: ReturnType<typeof setTimeout> | undefined
   const rows = await Promise.race([
     table.frames(`${who}|`).catch(() => null),
