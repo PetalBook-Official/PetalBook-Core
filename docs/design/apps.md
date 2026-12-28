@@ -732,11 +732,13 @@ asks is in [native-sign-in.md §12.6](milestones/native-sign-in.md#126-sign-out-
   other (`places.list` names it, `places.open` is there): the small link and the page after
   it, "Sign In" on Me and at the foot of the sidebar where there is no Me, "Pages on This
   Computer" on Me and in the account's menu. **The space menu has it too** (the switcher and
-  a phone's capsule), after the spaces and before what can be done with them: "Pages on This
-  Computer" in the account's pages, once the local place was used; in the local place the
-  account's name, or "Sign In". In the local place the menu, its button and the button's
-  accessible name also say "Only on this computer", as a space there and one of the account
-  may have the same name. Only the words differ (`web/src/i18n/byDevice.ts`). The interface asks whether it is a phone only for what a
+  a phone's capsule), after the spaces and "New space…": "Pages on This Computer" in the
+  account's pages, once the local place was used; in the local place the account's name, or
+  "Sign In". The menu starts with the space in use (its mark, its name, and whose it is or the
+  person's role there), "Settings" and "Invite…" or "Rename…" under it, and "Keep on this
+  device"; what removes or reports a space is its last rows. In the local place the menu's
+  head, its button and the button's accessible name also say "Only on this computer", as a
+  space there and one of the account may have the same name. Only the words differ (`web/src/i18n/byDevice.ts`). The interface asks whether it is a phone only for what a
   phone's shell, web view or engine alone has; `web/src/lib/phoneOnly.test.ts` lists every
   such place with its reason.
 - **A desktop has built** the two places, the small link, the page after it, the way back
