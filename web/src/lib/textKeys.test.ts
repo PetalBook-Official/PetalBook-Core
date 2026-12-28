@@ -15,7 +15,15 @@ const PERSONS = [
   // Of the pages, windows and changes.
   ...['pb.saved.', 'pb.lock.', 'pb.server-draft.', 'pb.device-side.', 'pb.since.', 'pb.device-conflicts.'],
   // Preferences that are the person's, places, names and what was seen.
-  ...['pb.admin.recentScopes.', 'pb.files.', 'pb.folders.open.', 'pb.home.visit.', 'pb.home.wrote.', 'pb.icons.recent'],
+  ...[
+    'pb.admin.recentScopes.',
+    'pb.files.',
+    'pb.folders.open.',
+    'pb.home.visit.',
+    'pb.home.wrote.',
+    'pb.icons.recent',
+    'pb.known.',
+  ],
   ...['pb.move-to.', 'pb.notify.browser', 'pb.notify.details'],
   ...['pb.prefs.mirror', 'pb.prefs.unsent', 'pb.settingsNotice.', 'pb.space', 'pb.space.org', 'pb.storageNotice.'],
   ...['pb.table.', 'pb.todos.email', 'pb.view.', 'pb.viewid.', 'pb.${kind}-seen.', 'petalbook.lastAccount'],

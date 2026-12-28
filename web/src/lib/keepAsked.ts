@@ -9,7 +9,8 @@ import { useCopies } from '@/hooks/use-copies'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
 import { currentPersonId } from './currentPerson'
-import { useFeature } from './features'
+import { useToldFeature } from './features'
+import { isOn } from './known'
 import { lastingStorage } from './lastingStorage'
 import { setCopy, type Kept } from './shell'
 import { viewAsId } from './viewAs'
@@ -39,10 +40,11 @@ export function useKeepOffer(): string | null {
   const who = useSession().data?.user?.id
   const spaces = useSpaces().data?.spaces
   const { on, copies } = useCopies()
-  const allowed = useFeature('features.offline')
+  // It is asked once: not by what was allowed last time.
+  const allowed = isOn(useToldFeature('features.offline'))
   const asked = useSyncExternalStore(subscribe, () => !who || wasAsked(who))
   const own = spaces?.find((s) => s.personal && !s.disabled)?.id
-  if (!on || asked || allowed !== true || !own || viewAsId() !== null) return null
+  if (!on || asked || !allowed || !own || viewAsId() !== null) return null
   return copies.some((c) => c.space === own) ? null : own
 }
 
