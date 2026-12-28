@@ -23,6 +23,7 @@ import { AdminViewBanner, AdminViewGate } from './AdminView'
 import { useTenant } from './TenantProvider'
 import { useOtherTenantOfSpace } from './useSpaceTenant'
 import { Reveal } from '@/components/ui/motion'
+import { useIsMobile } from '@/hooks/use-mobile'
 
 // A page shared on its own, for who does not have its space: it carries the editor, which the app's first load does not.
 const SharedInApp = chunk(() => import('@/components/shared/SharedInApp'))
@@ -39,6 +40,7 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
   const { spaces: all, resolving, failed } = useActiveSpace()
   const current = all.find((s) => s.id === space)
   const { pathname } = useLocation()
+  const phone = useIsMobile()
   // A space open to the organization that is being looked at, kept: if its access goes while a page of it is open, the
   // page stays, with what was typed in it.
   const [held, setHeld] = useState<SpaceInfo | null>(null)
@@ -84,7 +86,8 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
   if (spaces.isPending || other.pending || other.tenant || (resolving && !current && !kept))
     return (
       <>
-        {!bare && <TopBar />}
+        {/* As the page will have it: a phone's home has no button of the drawer. */}
+        {!bare && <TopBar drawer={!(phone && /\/s\/[^/]+\/?$/.test(pathname))} />}
         <PageFallback />
       </>
     )

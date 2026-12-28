@@ -22,6 +22,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { dropKept, useKept, useTold } from '@/lib/kept'
 import { useFeature } from '@/lib/features'
+import { isOn } from '@/lib/known'
 import { HOME_TENANT, keepMadeFor } from '@/lib/currentTenant'
 import { formatBytes } from '@/lib/bytes'
 import { viewAsId } from '@/lib/viewAs'
@@ -45,7 +46,7 @@ const KINDS: FeedbackKind[] = ['problem', 'idea', 'question']
 export function useFeedbackAvailable(): boolean {
   const session = useSession().data
   const on = useFeature('features.feedback')
-  return session?.mode === 'accounts' && !!session.user && viewAsId() === null && on === true
+  return session?.mode === 'accounts' && !!session.user && viewAsId() === null && isOn(on)
 }
 
 // The most characters of a page and of a user agent the server keeps (docs/api.md, "Feedback").

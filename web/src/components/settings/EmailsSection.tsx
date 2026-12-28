@@ -23,6 +23,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { lang, t } from '@/i18n'
+import { isKnown, isOn, SITE_PLACE, usePresence } from '@/lib/known'
 import { cn } from '@/lib/utils'
 import { tm } from '@/i18n/mail'
 import { SettingsSection } from './SettingsParts'
@@ -85,14 +86,14 @@ const errorText = (err: unknown) => {
 export function EmailsSection({ account }: { account: AccountInfo }) {
   const qc = useQueryClient()
   const mobile = useIsMobile()
-  // Whether the server can send a link: not known until it has answered. Until then what depends on it keeps a
-  // placeholder, and if it cannot be had, says so in its place.
+  // Whether the server can send a link: as it was the last time until it has answered. While it was never known what
+  // depends on it keeps a placeholder, and if it cannot be had, says so in its place.
   const providers = useAuthProviders(true)
-  const mail = providers.data?.forgot
-  const unknown = providers.data === undefined
+  const mail = usePresence('server.mail', providers.data?.forgot, SITE_PLACE)
+  const unknown = !isKnown(mail)
   const waiting = unknown && !providers.isError
-  const mailOn = mail === true
-  const noMail = mail === false
+  const mailOn = isOn(mail)
+  const noMail = mail === 'off'
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<AccountEmail | null>(null)
   const [busy, setBusy] = useState('')

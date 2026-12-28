@@ -9,7 +9,7 @@ import { tp } from '@/i18n/people'
 import { tbl } from '@/i18n/blocking'
 import { CsvBody, useCsvImport, type RoleOption } from './csvImport'
 import { InviteNotes } from './InviteNotes'
-import { inviteRole, type Adding } from './inviteRules'
+import { ADDING_UNSAID, inviteRole, type Adding } from './inviteRules'
 import { PickBody, type Pick } from './PickBody'
 import { DialogTabs, ResponsiveDialog } from './ResponsiveDialog'
 import { RoleField } from './RoleField'
@@ -94,7 +94,7 @@ function AddPeopleInner({
   )
 
   const tabBody = useOpening<HTMLDivElement>(tab)
-  const invite = invites ? (adding ?? { mail: true, registration: true }) : undefined
+  const invite = invites ? (adding ?? ADDING_UNSAID) : undefined
   const chosen = inviteRole(roles ?? [], role, selected.keys())
 
   const tabs: { id: Tab; label: string }[] = []

@@ -62,7 +62,6 @@ export function SettingsList({
   under,
   ready,
   listed,
-  pending,
   user,
   space,
   spaceName,
@@ -75,8 +74,6 @@ export function SettingsList({
   under: boolean
   ready: boolean
   listed: readonly SectionDef[]
-  // Those not yet known to be offered: they keep their room.
-  pending: readonly SectionId[]
   user: SessionUser | null | undefined
   space: string
   spaceName?: string
@@ -103,42 +100,43 @@ export function SettingsList({
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         {ready ? (
-          <nav aria-label={t.settingsUi.nav} className={`${NARROW_COLUMN} flex flex-col gap-6`}>
-            {person && (
-              <div className={ROW_LIST_OUT}>
-                <Link
-                  to={settingsPath('profile')}
-                  state={opened}
-                  data-section="profile"
-                  {...near('profile')}
-                  aria-label={t.fmt.labeled(
-                    t.settingsUi.sections.profile,
-                    [person.name, person.email || person.username].join(' '),
-                  )}
-                  className={`${FACE} py-3`}
+          <nav aria-label={t.settingsUi.nav} className={NARROW_COLUMN}>
+            <Rows as="div" className="flex flex-col gap-6">
+              {person && (
+                <div key="person" className={ROW_LIST_OUT}>
+                  <Link
+                    to={settingsPath('profile')}
+                    state={opened}
+                    data-section="profile"
+                    {...near('profile')}
+                    aria-label={t.fmt.labeled(
+                      t.settingsUi.sections.profile,
+                      [person.name, person.email || person.username].join(' '),
+                    )}
+                    className={`${FACE} py-3`}
+                  >
+                    <Avatar
+                      id={person.id}
+                      name={person.name}
+                      username={person.username}
+                      avatar={person.avatar}
+                      size={40}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className={`${LABEL} font-medium`}>{person.name}</span>
+                      <span className={`block ${ROW_SECOND}`}>{person.email || person.username}</span>
+                    </span>
+                    <Onward />
+                  </Link>
+                </div>
+              )}
+              {groupsOf(rest).map(({ group, sections }) => (
+                <Group
+                  key={group}
+                  title={groupTitle(group) + (group === 'space' && spaceName ? ` · ${spaceName}` : '')}
                 >
-                  <Avatar
-                    id={person.id}
-                    name={person.name}
-                    username={person.username}
-                    avatar={person.avatar}
-                    size={40}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className={`${LABEL} font-medium`}>{person.name}</span>
-                    <span className={`block ${ROW_SECOND}`}>{person.email || person.username}</span>
-                  </span>
-                  <Onward />
-                </Link>
-              </div>
-            )}
-            {groupsOf(rest).map(({ group, sections }) => (
-              <Group key={group} title={groupTitle(group) + (group === 'space' && spaceName ? ` · ${spaceName}` : '')}>
-                {sections.map((s) => (
-                  <li key={s.id} aria-hidden={pending.includes(s.id) || undefined}>
-                    {pending.includes(s.id) ? (
-                      <Pending />
-                    ) : (
+                  {sections.map((s) => (
+                    <li key={s.id} data-listed={s.id}>
                       <Link
                         to={settingsPath(s.id, group === 'space' ? space : undefined)}
                         state={opened}
@@ -156,11 +154,11 @@ export function SettingsList({
                         )}
                         <Onward />
                       </Link>
-                    )}
-                  </li>
-                ))}
-              </Group>
-            ))}
+                    </li>
+                  ))}
+                </Group>
+              ))}
+            </Rows>
           </nav>
         ) : (
           <div className={`${NARROW_COLUMN} flex flex-col gap-px`}>

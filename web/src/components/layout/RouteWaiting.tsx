@@ -50,7 +50,10 @@ export function RouteWaiting({
   const heading = useRef<HTMLHeadingElement>(null)
   const bar =
     below && named ? null : (
-      <TopBar ownBack={back}>{name && icon && !over && <BarTitle icon={icon}>{name}</BarTitle>}</TopBar>
+      // (A phone's bar over a space's home has the capsule where others have the button of the drawer.)
+      <TopBar ownBack={back} drawer={!(phone && kind === 'home')}>
+        {name && icon && !over && <BarTitle icon={icon}>{name}</BarTitle>}
+      </TopBar>
     )
   return (
     <RouteSkeleton

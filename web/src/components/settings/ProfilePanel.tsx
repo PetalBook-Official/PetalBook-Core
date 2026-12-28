@@ -18,6 +18,7 @@ import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
 import { tm } from '@/i18n/mail'
 import { useFeature } from '@/lib/features'
+import { isOn } from '@/lib/known'
 import { AccountDataSection } from './AccountDataSection'
 import { DeleteAccountSection } from './DeleteAccountSection'
 import { EmailsSection } from './EmailsSection'
@@ -49,7 +50,7 @@ export function ProfilePanel() {
 
 function Sections({ account }: { account: AccountInfo }) {
   // More than one address: the list of them replaces the line about the one address.
-  const multiple = useFeature('accounts.multipleEmails') === true
+  const multiple = isOn(useFeature('accounts.multipleEmails'))
   return (
     <>
       <Profile account={account} multiple={multiple} />
