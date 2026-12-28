@@ -242,6 +242,7 @@ The star of a page fills with its color, and empties, in 200 ms; with less motio
 
 - What is on both steps stays and moves to its new place. Two different elements with one `data-carry` name count as one that moved.
 - What is gone leaves in 150 ms; what is new fades in, from 75 ms on, so the two are hardly read over each other. The height follows in 200 ms.
+- A page's card (`pages`) whose height changes by more than 128 px (to the wait for the system's browser, and back) takes the time and curve of [a page](#from-page-to-page) for its height and what moves with it, and 250 ms for what goes and comes: centred, all that stays travels half the change, and on the curve of a small one most of that was over in 50 ms.
 - The surface is a flex column and is never held to a fixed height: an empty last item makes up the difference and goes to nothing. A message or a captcha that opens meanwhile has its room.
 - On a scrolled page the motion starts from where the surface was on the screen, not from where the browser put it for the new step.
 - `depth` gives the way: deeper comes from the right, back comes from the left, the same depth only fades.

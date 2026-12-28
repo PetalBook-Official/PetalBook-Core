@@ -731,8 +731,12 @@ asks is in [native-sign-in.md §12.6](milestones/native-sign-in.md#126-sign-out-
   where the page is in the local place, or is asked to sign in, and the shell can open the
   other (`places.list` names it, `places.open` is there): the small link and the page after
   it, "Sign In" on Me and at the foot of the sidebar where there is no Me, "Pages on This
-  Computer" on Me and in the account's menu. Only the words differ
-  (`web/src/i18n/byDevice.ts`). The interface asks whether it is a phone only for what a
+  Computer" on Me and in the account's menu. **The space menu has it too** (the switcher and
+  a phone's capsule), after the spaces and before what can be done with them: "Pages on This
+  Computer" in the account's pages, once the local place was used; in the local place the
+  account's name, or "Sign In". In the local place the menu, its button and the button's
+  accessible name also say "Only on this computer", as a space there and one of the account
+  may have the same name. Only the words differ (`web/src/i18n/byDevice.ts`). The interface asks whether it is a phone only for what a
   phone's shell, web view or engine alone has; `web/src/lib/phoneOnly.test.ts` lists every
   such place with its reason.
 - **A desktop has built** the two places, the small link, the page after it, the way back
@@ -1262,12 +1266,17 @@ it can do all that the other place needs: until then nothing of it is seen.
   calls, as before signing out. The answer may not arrive, as the page is closed. Opening
   the place that is shown does nothing. "Sign In" is
   `places.open {id: 'account', path: '/login'}`.
-- **On a desktop** a place is a window, and the other one is made out of sight, at the same
-  position and size, and shown once it has drawn; only then the window it came from closes.
-  What gives way is a sign-in page (`/login`) that holds no text, and a window of the local
-  place. A window with pages of the account stays, and the local place then has a window of
-  its own. Where a window of the other place is open already, that one comes forward. A
-  place that cannot be opened is `failed`, and the window stays as it is.
+- **On a desktop** a window shows one place, and the other one takes the window it is asked
+  from: it is made out of sight, at the same position, size and full screen, and shown once
+  it has drawn; only then the window it came from closes. A window gives way when it holds
+  no unsent text (none that its page would refuse to close over); the page has saved before
+  it asks. One that does hold some stays as it is, and the other place has a window of its
+  own. Where a window of the other place is open already, that one comes forward and nothing
+  closes, except a sign-in page that holds no text. Other windows are not touched. A sign-in
+  that waits for the system's browser ends with the window that asked for it. A place that
+  cannot be opened is `failed`, and the window stays as it is. "Your Account" and "Pages on
+  This Computer" in the app's menu give the other place a window of its own: the way to have
+  both side by side.
 - **In a phone's local place** the shell lists no `account.*`, `signin.*`, `passkey.*` or
   `copies.*` call, and sends neither `account.changed`, `copies.changed` nor
   `unsent.changed` (nor takes the call). The web hides by `has()`. `engine.request` is
@@ -1523,7 +1532,11 @@ Windows `geometrychange` may come before the page has its new width), and never
 from the name of the system: macOS has them at the left, Windows at the right, Linux at either side
 or both, as the person set it. A side with no controls, and an empty area (full
 screen on some systems), leaves nothing free at that side. Where the area stays
-reduced in full screen (Windows), the room stays.
+reduced in full screen (Windows), the room stays. When the controls at the left go or
+come, what stood beside them moves to its new place with the app's own motion
+(`lib/titleBarShift`): not on the first paint, not on a change of size, not for
+less motion. The web learns of it from the area alone, so the motion begins when
+the area changes.
 
 **The row.** The window's top 56 px belong to one row, and only these reach it:
 the docked sidebar's head, the top bar, a banner above the app, or, on a page

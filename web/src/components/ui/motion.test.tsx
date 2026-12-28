@@ -237,6 +237,42 @@ describe('a step', () => {
     expect(card.style.overflowX).toBe('')
   })
 
+  // The card stands in the middle of its page: half of a change of height moves all that stays.
+  it('a page’s card whose height changes much goes there gently, both ways; one that changes little, as fast as any', async () => {
+    const Page = ({ n, h }: { n: number; h: number }) => (
+      <Steps step={`${n}`} depth={n} pages data-at="card" data-box={`0 ${h}`}>
+        <p key={n} data-at={`page-${n}`}>
+          {n}
+        </p>
+      </Steps>
+    )
+    const height = () => played.filter((p) => p.el.hasAttribute('data-motion-room')).at(-1)!
+    const times: unknown[] = []
+    const { animate } = Element.prototype
+    Element.prototype.animate = function (this: HTMLElement, frames: Keyframe[], how: KeyframeAnimationOptions) {
+      if (this.hasAttribute('data-motion-room')) times.push([how.duration, how.easing])
+      return (fakeAnimate as (this: HTMLElement, f: Keyframe[]) => unknown).call(this, frames) as Animation
+    } as typeof animate
+    const frames = byHand()
+    await show(<Page n={0} h={500} />)
+    for (const [n, h] of [
+      [1, 250],
+      [0, 500],
+      [1, 440],
+    ] as const) {
+      await show(<Page n={n} h={h} />)
+      // (A calm step begins once it was drawn.)
+      frames(16, 16, 16)
+    }
+    Element.prototype.animate = animate
+    expect(height()).toBeTruthy()
+    expect(times).toEqual([
+      [MS.page, EASE.page],
+      [MS.page, EASE.page],
+      [MS.base, EASE.move],
+    ])
+  })
+
   it('an answer that comes while a page slides joins it: one way for all of it, and the page before goes on', async () => {
     const Page = ({ n, more = false }: { n: number; more?: boolean }) => (
       <Steps step={`${n}${more}`} depth={n} pages data-at="card">
