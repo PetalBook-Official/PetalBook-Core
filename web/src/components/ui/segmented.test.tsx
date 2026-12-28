@@ -123,4 +123,45 @@ describe('equal shares', () => {
     expect(group.className.split(' ')).not.toContain('flex')
     for (const r of radios) expect(r.className.split(' ')).not.toContain('flex-1')
   })
+
+  it('is the ordinary select where the words do not fit on one line, and the switch again with more room', () => {
+    let room = 400
+    const heard: (() => void)[] = []
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => room)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(80)
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(f: () => void) {
+          heard.push(f)
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const at = (width: number) => {
+      room = width
+      act(() => heard.at(-1)!())
+    }
+    try {
+      const { onChange } = draw('b', options)
+      expect(host!.querySelector('select')).toBeNull()
+      at(250)
+      const select = host!.querySelector('select')!
+      expect(select.value).toBe('b')
+      expect(select.getAttribute('aria-label')).toBe('rule')
+      expect([...select.options].map((o) => o.disabled)).toEqual([true, false, true, false])
+      expect(host!.querySelector('[role="radiogroup"]')!.hasAttribute('inert')).toBe(true)
+      act(() => {
+        select.value = 'd'
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      expect(onChange).toHaveBeenCalledWith('d')
+      at(400)
+      expect(host!.querySelector('select')).toBeNull()
+    } finally {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    }
+  })
 })

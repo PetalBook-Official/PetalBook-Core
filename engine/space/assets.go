@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"unicode/utf8"
 
+	"petalbook.app/core/engine/filetypes"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -50,17 +51,8 @@ func assetName(given string, sum [32]byte) string {
 		base = base[i+1:]
 	}
 	stem, ext := base, ""
-	if i := strings.LastIndexByte(base, '.'); i >= 0 {
-		e := strings.ToLower(base[i+1:])
-		ok := len(e) >= 1 && len(e) <= 10
-		for _, c := range []byte(e) {
-			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9') {
-				ok = false
-			}
-		}
-		if ok {
-			stem, ext = base[:i], "."+e
-		}
+	if e := filetypes.Ext(base); e != "" {
+		stem, ext = base[:strings.LastIndexByte(base, '.')], "."+e
 	}
 	stem = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f || strings.ContainsRune(`<>:"\|?*/`, r) {

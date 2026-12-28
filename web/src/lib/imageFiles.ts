@@ -1,14 +1,15 @@
 // What counts as a picture, and how one is written in Markdown. Kept apart from the editor so that what only needs
 // these (the quick note) does not pull the editor into the first load.
 
+import { extOf, PICTURE_TYPES } from './fileTypes'
+
 const DISPLAYABLE = /^image\/(png|jpe?g|gif|webp|avif|svg\+xml|bmp|x-icon|vnd\.microsoft\.icon)$/i
-const DISPLAYABLE_EXT = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico)$/i
 
 // Whether a file of the space is one a browser shows as a picture, by its name.
-export const isImagePath = (path: string) => DISPLAYABLE_EXT.test(path)
+export const isImagePath = (path: string) => PICTURE_TYPES.includes(extOf(path))
 
 export function isImageFile(file: { type: string; name: string }): boolean {
-  return file.type ? DISPLAYABLE.test(file.type) : DISPLAYABLE_EXT.test(file.name)
+  return file.type ? DISPLAYABLE.test(file.type) : isImagePath(file.name)
 }
 
 // The clipboard carries files. Copying a picture in a browser or taking a

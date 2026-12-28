@@ -155,6 +155,7 @@ import { SystemFields } from '@/components/editor/SystemFields'
 import { SourcesEditor } from '@/components/editor/SourceEditor'
 import { DEFAULT_SOURCES } from '@/lib/sources'
 import { useMaxUpload } from '@/components/editor/useMaxUpload'
+import { useTypeRule } from '@/lib/refusedTypes'
 import { failureText } from '@/lib/failure'
 import { readAhead } from '@/lib/staleChunk'
 import { inShell } from '@/lib/shell'
@@ -532,6 +533,7 @@ export function EditorSession({
   // The page's own extensions (see pageExtensions.ts). A page that is open always
   // exists on the server, so it always has an id to upload files under.
   const getMaxUpload = useMaxUpload()
+  const types = useTypeRule(space)
   // What the server knows of the links of this page (broken ones, current titles).
   const pageLinks = usePageLinks(initial.id)
   const [linkReport] = useState(() => new LinkReport())
@@ -543,6 +545,8 @@ export function EditorSession({
         pageId: initial.id,
         getFolder: () => controller.page.folder,
         getMaxUpload,
+        getTypes: types.getTypes,
+        onTypesRefused: types.onTypesRefused,
         upload: (file, name) => client.uploadAsset(initial.id, file, name),
         getOriginal: getUploadOriginal,
         notify: (message, error) =>
@@ -592,7 +596,7 @@ export function EditorSession({
   const touchPhone = useTouchPhone()
   const { place, shell: writing, stays: barStays, comes: barComes } = useBarPlace(editor, !readOnly)
   // One pair of file inputs for both bars, kept while either comes and goes.
-  const pickers = useFilePickers(editor)
+  const pickers = useFilePickers(editor, types.rule)
   const keyboardBar = place === 'keyboard'
   // The role can change while the page is open (the list of spaces is read again).
   useEffect(() => {
@@ -1825,6 +1829,8 @@ export function EditorSession({
           images={coverImages}
           upload={(blob, name) => client.uploadAsset(initial.id, blob, name)}
           getMaxUpload={getMaxUpload}
+          rule={types.rule}
+          onTypesRefused={types.onTypesRefused}
           choose={chooseCover}
         />
       )}

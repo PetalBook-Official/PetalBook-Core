@@ -80,6 +80,12 @@ export const copyPagesEn = {
   unsure: (space: string) => `Some attachments in “${space}” may be missing from the copy. Check the copy.`,
   doubled: (space: string, folder: string) =>
     `The connection was interrupted, and the pages of “${space}” were saved twice in the folder “${folder}”. You can delete the duplicates.`,
+  notTaken: (n: number) => `${n} ${n === 1 ? 'file' : 'files'} will be left out`,
+  notTakenText: (types: string) =>
+    `Your personal space allows ${types}. These files are not copied and stay on this device; links to them in the copies will not open.`,
+  notTakenSearch: 'Search files',
+  goOn: 'Copy without these files',
+  back: 'Back',
   leftOut: (space: string) => `Not copied from “${space}”`,
   more: (n: number) => (n === 1 ? '1 more item was not copied.' : `${n} more items were not copied.`),
   unsaved: (space: string) =>

@@ -74,16 +74,20 @@ type row struct {
 	Personal                       bool
 	Role, Branch, Assets           string
 	MaxFile                        int64
-	State, Reason                  string
-	Shared, Looked                 string
-	Unsent                         int
-	Held                           []Held
-	Move                           *move
-	Removing                       string
-	Confirm                        bool // with Removing: the server is told after
-	Synced, Created                time.Time
-	Gone                           goneCount
-	Aside                          aside // kept.go
+	// Types is what may be attached (types.go), and Rules the word of heads
+	// for MaxFile and Types as they were read.
+	Types           []string
+	Rules           string
+	State, Reason   string
+	Shared, Looked  string
+	Unsent          int
+	Held            []Held
+	Move            *move
+	Removing        string
+	Confirm         bool // with Removing: the server is told after
+	Synced, Created time.Time
+	Gone            goneCount
+	Aside           aside // kept.go
 }
 
 // sendFile is one file of a saved change. Its content is the blob Blob of the
@@ -148,7 +152,7 @@ ON CONFLICT (account, id) DO UPDATE SET state = 'ok', ended_copies = '', pending
 	return err
 }
 
-const copyCols = `id, account, space, credential, name, personal, role, branch, assets, max_file, state, reason, shared, looked, unsent, held, move, removing, confirm, synced, created, gone_seen, gone_for, gone_lost, aside`
+const copyCols = `id, account, space, credential, name, personal, role, branch, assets, max_file, state, reason, shared, looked, unsent, held, move, removing, confirm, synced, created, gone_seen, gone_for, gone_lost, aside, types, rules`
 
 func loadCopies(ctx context.Context, q userstate.Q) ([]row, error) {
 	rows, err := q.Query(ctx, `SELECT `+copyCols+` FROM copies`)
@@ -159,17 +163,20 @@ func loadCopies(ctx context.Context, q userstate.Q) ([]row, error) {
 	var out []row
 	for rows.Next() {
 		var c row
-		var held, mv, beside string
+		var held, mv, beside, types string
 		var synced, goneSeen sql.NullInt64
 		var created, goneFor int64
 		if err := rows.Scan(&c.ID, &c.Account, &c.Space, &c.Credential, &c.Name, &c.Personal, &c.Role, &c.Branch, &c.Assets, &c.MaxFile, &c.State, &c.Reason,
-			&c.Shared, &c.Looked, &c.Unsent, &held, &mv, &c.Removing, &c.Confirm, &synced, &created, &goneSeen, &goneFor, &c.Gone.Lost, &beside); err != nil {
+			&c.Shared, &c.Looked, &c.Unsent, &held, &mv, &c.Removing, &c.Confirm, &synced, &created, &goneSeen, &goneFor, &c.Gone.Lost, &beside, &types, &c.Rules); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(held), &c.Held); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(beside), &c.Aside); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(types), &c.Types); err != nil {
 			return nil, err
 		}
 		if mv != "" {
@@ -218,13 +225,18 @@ func putCopy(ctx context.Context, q userstate.Q, c row) error {
 	if !c.Synced.IsZero() {
 		synced = c.Synced.UnixMilli()
 	}
-	_, err = q.Exec(ctx, `INSERT INTO copies(`+copyCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	types, err := json.Marshal(c.Types)
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec(ctx, `INSERT INTO copies(`+copyCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET credential = excluded.credential, name = excluded.name, personal = excluded.personal, role = excluded.role, branch = excluded.branch,
   assets = excluded.assets, max_file = excluded.max_file, state = excluded.state, reason = excluded.reason, shared = excluded.shared, looked = excluded.looked,
   unsent = excluded.unsent, held = excluded.held, move = excluded.move, removing = excluded.removing, confirm = excluded.confirm, synced = excluded.synced,
-  gone_seen = excluded.gone_seen, gone_for = excluded.gone_for, gone_lost = excluded.gone_lost, aside = excluded.aside`,
+  gone_seen = excluded.gone_seen, gone_for = excluded.gone_for, gone_lost = excluded.gone_lost, aside = excluded.aside,
+  types = excluded.types, rules = excluded.rules`,
 		c.ID, c.Account, c.Space, c.Credential, c.Name, c.Personal, c.Role, c.Branch, c.Assets, c.MaxFile, c.State, c.Reason, c.Shared, c.Looked, c.Unsent,
-		string(held), mv, c.Removing, c.Confirm, synced, c.Created.UnixMilli(), goneSeen, c.Gone.For.Milliseconds(), c.Gone.Lost, string(beside))
+		string(held), mv, c.Removing, c.Confirm, synced, c.Created.UnixMilli(), goneSeen, c.Gone.For.Milliseconds(), c.Gone.Lost, string(beside), string(types), c.Rules)
 	return err
 }
 

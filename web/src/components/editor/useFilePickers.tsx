@@ -1,12 +1,15 @@
 import { useRef } from 'react'
 import type { Editor } from '@tiptap/core'
+import { fileAccept, pictureAccept, type Rule } from '@/lib/attachmentTypes'
 import { uploadFiles, type UploadMode } from './pageFiles'
 
 // The two hidden file inputs of the editor, for whatever opens them: pictures and any file. The editor keeps its
 // selection while a picker is open, so the files go where the cursor was. `inputs` is to be drawn once, anywhere.
 //
 // Whether pictures are compressed or uploaded as they are is the person's preference, set in their settings, which pasted and dropped pictures follow too: picking one asks nothing about it.
-export function useFilePickers(editor: Editor | null) {
+export function useFilePickers(editor: Editor | null, rule?: Rule) {
+  // Where no picture may be attached, none is offered.
+  const pictures = pictureAccept(rule)
   const images = useRef<HTMLInputElement>(null)
   const files = useRef<HTMLInputElement>(null)
 
@@ -18,14 +21,15 @@ export function useFilePickers(editor: Editor | null) {
   }
 
   return {
-    pickImage: () => images.current?.click(),
+    pickImage: pictures === null ? undefined : () => images.current?.click(),
     pickFile: () => files.current?.click(),
     inputs: (
       <>
         <input
           ref={images}
+          data-slot="picture-input"
           type="file"
-          accept="image/*"
+          accept={pictures ?? 'image/*'}
           multiple
           hidden
           tabIndex={-1}
@@ -35,6 +39,7 @@ export function useFilePickers(editor: Editor | null) {
         <input
           ref={files}
           type="file"
+          accept={fileAccept(rule) || undefined}
           multiple
           hidden
           tabIndex={-1}

@@ -298,7 +298,7 @@ func (l *Local) routes() http.Handler {
 	mux.HandleFunc(added[1], inParts(l.files.addAsset))
 	mux.HandleFunc("POST /api/spaces/{space}/import", inParts(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		l.files.add(w, r, "import?"+q.Get("folder")+"?"+q.Get("name"), "application/octet-stream")
+		l.files.add(w, r, "import?"+q.Get("folder")+"?"+q.Get("name"), "application/octet-stream", "")
 	}))
 	mux.HandleFunc("PUT /api/spaces/{space}/icon", inParts(l.putIcon))
 	mux.HandleFunc("GET /api/handover/{account}", l.record.get)
@@ -324,7 +324,7 @@ func (l *Local) routes() http.Handler {
 
 // mayAdd is parts.may: only the limit of an import, the largest of all, and the disk
 // say no before the file is here. The route it is for has the rest to say.
-func (l *Local) mayAdd(_ context.Context, w http.ResponseWriter, id string, size, toWrite int64) bool {
+func (l *Local) mayAdd(_ context.Context, w http.ResponseWriter, id, _ string, size, toWrite int64) bool {
 	if _, ok := l.mgr.Get(id); !ok {
 		localapi.WriteError(w, http.StatusNotFound, "not_found", "No such space.")
 		return false

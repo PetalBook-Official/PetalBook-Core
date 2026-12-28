@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -26,6 +27,7 @@ import (
 
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/localapi"
+	"petalbook.app/core/engine/filetypes"
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
 )
@@ -106,7 +108,9 @@ type Space struct {
 	// Separate keeps the attachments outside the repository (Asset reads them).
 	Separate bool
 	MaxFile  int64
-	assets   *assetStore
+	// types is what may be attached (SetTypes); nil says nothing of it.
+	types  []string
+	assets *assetStore
 
 	srv *Server
 	mu  sync.RWMutex // held for reading while a request uses sp
@@ -514,6 +518,14 @@ func (p *Space) Assets() map[string]string {
 	return out
 }
 
+// SetTypes is the server's rule on attachments from now on: heads says the word
+// of it, and apply refuses by it.
+func (p *Space) SetTypes(types ...string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.types = types
+}
+
 // PutAsset puts a file where a space with separate attachments keeps them.
 func (p *Space) PutAsset(rel, content string) {
 	p.srv.t.Helper()
@@ -789,9 +801,13 @@ func (s *Server) describe(sp *Space, a Access) map[string]any {
 	if sp.Separate {
 		where = "repository"
 	}
-	return map[string]any{"id": sp.ID, "name": sp.Name, "branch": "main", "role": a.Role, "state": a.State, "attachments": where, "maxFileBytes": sp.MaxFile,
+	m := map[string]any{"id": sp.ID, "name": sp.Name, "branch": "main", "role": a.Role, "state": a.State, "attachments": where, "maxFileBytes": sp.MaxFile,
 		"personal": strings.HasPrefix(sp.ID, "PERSONAL"), "permissions": map[string]any{"read": true, "write": a.State == "ok"},
 		"sizes": map[string]any{"text": 1000, "attachments": 0, "history": 1000}}
+	if sp.types != nil {
+		m["attachmentTypes"] = filetypes.Expand(sp.types)
+	}
+	return m
 }
 
 func (s *Server) list(w http.ResponseWriter, _ *http.Request, c *Credential) {
@@ -896,6 +912,13 @@ func (s *Server) heads(w http.ResponseWriter, r *http.Request, c *Credential) {
 	for _, q := range in.Spaces {
 		sp, a := s.reach(q.ID, c)
 		m := map[string]any{"id": q.ID, "tip": nil, "role": a.Role, "state": a.State}
+		if sp != nil && a.State == "ok" {
+			sp.mu.RLock()
+			if sp.types != nil {
+				m["rules"] = fmt.Sprintf("%d %v", sp.MaxFile, sp.types)
+			}
+			sp.mu.RUnlock()
+		}
 		if a.Reason != "" {
 			m["reason"] = a.Reason
 		}
@@ -1118,6 +1141,16 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, c *Credential) {
 			}
 		}
 		at := f.at()
+		// As the server: an attachment with new bytes is judged by its type.
+		moves := f.Base != nil && (a.Data == nil || f.Base.Blob == gitstore.BlobID(a.Data))
+		if strings.HasPrefix(at, "assets/") && !f.Deleted && a.Data != nil && !moves && !sp.made(in.Change) && !filetypes.Allows(sp.types, filetypes.Ext(at)) {
+			writeJSON(w, 415, map[string]any{"error": copies.SaysType, "message": "Refused.", "path": at, "type": filetypes.Ext(at), "allowed": filetypes.Expand(sp.types)})
+			return
+		}
+		if strings.HasPrefix(at, "assets/") && !f.Deleted && a.Data != nil && !moves && !sp.made(in.Change) && filetypes.CheckContent(sp.types, at, a.Data) != nil {
+			writeJSON(w, 415, map[string]any{"error": copies.SaysContent, "message": "Refused.", "path": at, "type": filetypes.Ext(at)})
+			return
+		}
 		if rel, ok := strings.CutPrefix(at, "assets/"); ok && sp.Separate {
 			if !space.ValidAssetPath(at) {
 				deny(w, 400, "invalid", at)

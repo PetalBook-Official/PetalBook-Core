@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { canSendOut, fileName, pageAttachments, sendOut } from './sendOut'
-import { isShownFile } from './fileAddress'
+import { isShownName } from './fileTypes'
 
 const at = { x: 0, y: 0, width: 1, height: 1 }
 let fake: FakeShell | null = null
@@ -57,8 +57,8 @@ describe('a page as a file', () => {
   })
 
   it('lists what can be shown before every other file', () => {
-    expect(['a.PNG', 'b.jpeg', 'c.svg', 'a.pdf', 'b.mp4'].every(isShownFile)).toBe(true)
-    expect(['c.heic', 'd.docx', 'e.zip', 'png'].some(isShownFile)).toBe(false)
+    expect(['a.PNG', 'b.jpeg', 'c.svg', 'a.pdf', 'b.mp4'].every(isShownName)).toBe(true)
+    expect(['c.heic', 'd.docx', 'e.zip', 'png'].some(isShownName)).toBe(false)
   })
 })
 

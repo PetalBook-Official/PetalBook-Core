@@ -252,3 +252,30 @@ func TestARefusedFileLetsTheSpaceGo(t *testing.T) {
 		})
 	}
 }
+
+// A type the space does not take is refused with the first part, also without a
+// connection, and again when the file is added; what is allowed goes.
+func TestATypeIsRefusedWithTheFirstPart(t *testing.T) {
+	t.Parallel()
+	w := &writer{world: newWorld(t)}
+	w.writes = true
+	w.bo.SetTypes("@shown")
+	w.start(t)
+	w.keep(t, w.e, w.bo.ID)
+	w.sent.off.Store(true)
+	named := part([]byte("abc"), 0, 3)
+	named["name"] = "report.docx"
+	var out localapi.ErrorBody
+	if code := w.do(t, "PUT", w.at+"/uploads/x", named, &out); code != 415 || out.Error != "file_type_not_allowed" || out.Type == nil || *out.Type != "docx" || out.Name != "report.docx" || len(out.Allowed) != 18 {
+		t.Fatalf("%d %+v", code, out)
+	}
+	if n := w.parts(t); n != 0 {
+		t.Errorf("%d uploads kept", n)
+	}
+	// Also without the name, when the file is added.
+	w.ok(t, "PUT", w.at+"/uploads/y", part([]byte("abc"), 0, 3))
+	w.refused(t, "POST", w.at+"/pages/"+w.page1()+"/assets?name=report.docx", obj{"upload": "y", "size": 3}, 415, "file_type_not_allowed")
+	named["name"] = "a.png"
+	w.ok(t, "PUT", w.at+"/uploads/z", named)
+	w.ok(t, "POST", w.at+"/pages/"+w.page1()+"/assets?name=a.png", obj{"upload": "z", "size": 3})
+}
