@@ -92,6 +92,7 @@ import { PeekProvider } from '@/components/peek/PeekProvider'
 import { PeekBeside } from '@/components/peek/PeekPanel'
 import { FilterBar } from '@/components/files/FilterBar'
 import { FolderTable, PhoneRows } from '@/components/files/FolderTable'
+import { withDrafts } from '@/components/search/searchModel'
 import { folderTypeName } from '@/lib/pageTypes'
 import {
   DEFAULT_STATE,
@@ -599,7 +600,8 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
   const nextError = query.isFetchNextPageError ? query.error : null
   const fetchNext = query.fetchNextPage
   const pages = query.data?.pages
-  const items = useMemo(() => pages?.flatMap((p) => p.items) ?? [], [pages])
+  // A search's first part also has the pages that only the person's own draft matches: they stay after the others.
+  const items = useMemo(() => withDrafts(pages?.flatMap((p) => p.items) ?? [], pages?.[0]?.drafts), [pages])
   // The pinned pages come with the first page of the listing, with the rev a reorder is based on.
   const pinned = useMemo(() => (pinsOn ? (pages?.[0]?.pinned ?? []) : []), [pinsOn, pages])
   const pinsRev = pages?.[0]?.pinsRev ?? ''

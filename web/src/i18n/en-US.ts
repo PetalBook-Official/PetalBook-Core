@@ -1256,7 +1256,9 @@ export const en: Messages = {
     apply: 'Apply',
     fromDay: (day) => `from ${day}`,
     toDay: (day) => `to ${day}`,
-    groups: { today: 'Today', week: 'Past week', month: 'Past 30 days', older: 'Older' },
+    groups: { today: 'Today', week: 'Past week', month: 'Past 30 days', older: 'Older', drafts: 'Drafts' },
+    // The mark of a page that only the person's own draft matches.
+    draft: 'Draft',
     results: 'Results',
     recent: 'Recent pages',
     sortLabel: 'Sort',

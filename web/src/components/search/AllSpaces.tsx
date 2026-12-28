@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { FORCED_EDGE, FORCED_FOCUS, QUIET } from './capsule'
+import { withDrafts } from './searchModel'
 
 // The search over every space (docs/api.md, "Searching every space"): results by space, never one ranked list, since
 // relevance is only comparable inside one space's index. A request may stop early and give a cursor; "Search more
@@ -37,12 +38,18 @@ export function useAllSpacesSearch(text: string, enabled: boolean) {
   })
   const pages = query.data?.pages ?? []
   const last = pages.at(-1)
+  // In each group the pages that only a draft matches stand after the others.
+  const data = query.data
+  const groups = useMemo(
+    () => (data?.pages ?? []).flatMap((p) => p.groups).map((g) => ({ ...g, items: withDrafts(g.items, g.drafts) })),
+    [data],
+  )
   return {
     query,
     // Whether there is a text to ask for (a shorter one asks nothing).
     on,
     tooShort: enabled && length < MIN,
-    groups: pages.flatMap((p) => p.groups),
+    groups,
     searched: last?.searched ?? 0,
     total: last?.total ?? 0,
     skipped: last?.skipped ?? { archived: 0, disabled: 0 },
