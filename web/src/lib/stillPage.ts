@@ -1,6 +1,7 @@
 // The pages around the app (sign-in and its like) are laid out inside what the keyboard leaves in view (edges.css), so the
 // system has no need to move them to show the field: a page would be seen to jump, and stop where the system likes.
 import { useLayoutEffect, useState, type RefObject } from 'react'
+import { EASE, flow, motionOk } from './motion'
 import { inPhoneApp } from './shell'
 
 // (docs/design/apps.md §7.8: the shell holds its native scroll view at 0 for as long.)
@@ -144,4 +145,114 @@ export function useAuthPlace(shellRef: RefObject<HTMLElement | null>) {
       free()
     }
   }, [shellRef])
+}
+
+// --- rows that open under a button ----------------------------------------------
+
+// Between the last row, or the pressed button, and the edge of what is in view.
+const EDGE = 16
+
+export interface PlaceHold {
+  /** The rows open: `end` is where the last one will end, `button` where what was pressed begins (both as seen now). */
+  open(end: number, button: number, motion: Animation | null): void
+  /** They close: the page goes back to where it was, then everything is let go (`done`). */
+  close(motion: Animation | null, done: () => void): void
+  /** At once: another step, or a window of another size. */
+  release(): void
+}
+
+/**
+ * Rows that open in the card, under a button, open downwards: the room above the card is held as it is, so nothing goes up
+ * for them, the button least of all. Where the room below is not enough, the page scrolls by what is missing, in step with
+ * the motion that opens them; never so far that the button leaves the window. Once released, the card is in the middle
+ * again. With a keyboard on the screen the room above is held already (useAuthPlace), and only the scrolling is done here.
+ */
+export function holdAuthPlace(shell: HTMLElement): PlaceHold {
+  const above = shell.firstElementChild as HTMLElement
+  const card = shell.querySelector<HTMLElement>('[data-slot="auth-card"]')
+  const keyboard = px(document.documentElement.style.getPropertyValue('--keyboard'))
+  // In a phone app the page scrolls in itself (useStillPage).
+  const scroller = shell.hasAttribute('data-box') ? shell : (document.scrollingElement ?? document.documentElement)
+  const origin = scroller.scrollTop
+  const size = () => `${window.innerWidth} ${document.documentElement.clientHeight}`
+  const at = (flex: string) => {
+    above.style.transition = 'none'
+    above.style.flex = flex
+    void above.offsetHeight
+    above.style.removeProperty('transition')
+  }
+  const flex = keyboard ? '' : `0 0 ${above.offsetHeight}px`
+  if (flex) at(flex)
+  // What the browser says for it, to know later that it is still ours.
+  const held = above.style.flex
+  let frame = 0
+  let room: HTMLElement | null = null
+
+  const still = () => {
+    cancelAnimationFrame(frame)
+    room?.remove()
+    room = null
+    shell.style.removeProperty('position')
+  }
+  // The page goes to `to`, as far along at every frame as the rows are.
+  const scroll = (to: number, motion: Animation | null, done?: () => void) => {
+    still()
+    const from = scroller.scrollTop
+    const end = () => {
+      scroller.scrollTop = to
+      still()
+      done?.()
+    }
+    if (!motion) return end()
+    // Room to scroll in from the first frame, before the rows have made it themselves; it moves nothing.
+    if (Math.max(from, to) > 0) {
+      room = document.createElement('div')
+      room.setAttribute('aria-hidden', 'true')
+      const height = Math.max(from, to) + scroller.clientHeight
+      room.style.cssText = `position:absolute;left:0;top:${height - 1}px;width:1px;height:1px;pointer-events:none`
+      shell.style.position = 'relative'
+      shell.append(room)
+    }
+    const step = () => {
+      const done = motion.effect?.getComputedTiming().progress
+      if (motion.playState === 'finished' || done == null) return end()
+      scroller.scrollTop = from + (to - from) * done
+      frame = requestAnimationFrame(step)
+    }
+    step()
+  }
+
+  let before = size()
+  const resized = () => {
+    if (size() !== before) release()
+    before = size()
+  }
+  window.addEventListener('resize', resized)
+  function release() {
+    still()
+    window.removeEventListener('resize', resized)
+    // (A keyboard that came meanwhile has its own say.)
+    if (held && above.style.flex === held) at('')
+  }
+
+  return {
+    open(end, button, motion) {
+      const top = px(getComputedStyle(shell).borderTopWidth)
+      const bottom = window.innerHeight - px(getComputedStyle(shell).borderBottomWidth)
+      const more = Math.min(end + EDGE - bottom, button - top - EDGE)
+      scroll(Math.max(origin, scroller.scrollTop + more), motion)
+    },
+    close(motion, done) {
+      scroll(origin, motion, () => {
+        // Something in the card got longer or shorter meanwhile (a message): it glides to the middle.
+        const was = card?.getBoundingClientRect().top ?? 0
+        release()
+        const moved = was - (card?.getBoundingClientRect().top ?? 0)
+        if (card && Math.abs(moved) > 0.5 && motionOk())
+          flow(card, { transform: `translateY(${moved}px)` }, { ease: EASE.move })
+        done()
+      })
+    },
+    release,
+  }
 }

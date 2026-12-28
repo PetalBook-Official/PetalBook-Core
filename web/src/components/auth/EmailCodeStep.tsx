@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Field, FormMessage, FormNotice } from '@/components/auth/Field'
+import { WaysReveal } from '@/components/auth/WaysReveal'
 import { QUIET } from '@/components/auth/ProviderButtons'
 import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
@@ -167,9 +168,9 @@ export function EmailCodeStep({
           )}
         </div>
       </form>
-      <Reveal open={showOthers && !!others}>
-        <div className="grid gap-5">{others}</div>
-      </Reveal>
+      <WaysReveal open={showOthers && !!others} className="grid gap-5">
+        {others}
+      </WaysReveal>
     </>
   )
 }
