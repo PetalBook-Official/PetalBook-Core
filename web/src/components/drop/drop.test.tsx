@@ -426,6 +426,34 @@ describe('shortening the expiry', () => {
     // The first page holds 50 items: 45 of the old ones and the one made 26 hours ago are past one day.
     expect(dialog()!.textContent).toContain(tdr.expiry.confirmBody(46, true))
   })
+
+  it('asks when none of the loaded items is past the time but more are not loaded, and not for a longer one', async () => {
+    await boot((d) => {
+      // 60 items made just now push the one of 26 hours ago off the first page.
+      const p = d.drop.byUser[d.auth.users[0]!.id]!
+      for (let i = 0; i < 60; i++)
+        p.items.push({
+          id: `01FDNEW${String(i).padStart(3, '0')}`,
+          kind: 'text',
+          text: 'new',
+          bytes: 3,
+          pinned: false,
+          created: Date.now() - i,
+          expiresAt: Date.now() + 7 * 24 * 3_600_000 - i,
+        })
+    })
+    const select = () => document.querySelector<HTMLSelectElement>('select')!
+    await type(select(), '1')
+    await settle(() => dialog() !== null, 'the question')
+    expect(dialog()!.textContent).toContain('可能有超过该期限的项目')
+    expect(dialog()!.textContent).not.toMatch(/\d/)
+    expect(put()).toHaveLength(0)
+    await click(dialogButton(tdr.expiry.cancel))
+    await settle(() => dialog() === null, 'the question to close')
+    await type(select(), '30')
+    await settle(() => put().length === 1, 'the longer choice')
+    expect(dialog()).toBeNull()
+  })
 })
 
 describe('the live stream', () => {
