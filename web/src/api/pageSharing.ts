@@ -10,8 +10,10 @@ export const pageSharingKey = (space: string, page: string) => ['space', space, 
 export const openersKey = (space: string, page: string) => ['space', space, 'pageOpeners', page] as const
 export const sharedListKey = ['shared', 'list'] as const
 
-export function usePageSharing(space: string, page: string) {
+// `enabled` off where nothing is to be asked.
+export function usePageSharing(space: string, page: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: pageSharingKey(space, page),
     queryFn: ({ signal }) => api.pageSharing(space, page, signal),
     staleTime: 10_000,

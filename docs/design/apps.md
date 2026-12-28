@@ -1465,8 +1465,6 @@ them on desktop):
 | `nav.back.done` | call | `{result: 'arrived' \| 'stayed' \| 'asking', n}`; once for each `nav.back` that had a number (§7.6) | What became of that `nav.back` |
 | `nav.back.gone` | event | `{n}`: of the `nav.back` whose picture, or the plain ground in place of one, is off the page (§7.6) | The page scrolls and moves by itself again at once |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
-| `share.receive` | event | `{text?, url?, files?}` | Sharing from other apps into the inbox |
-| `share.send` | call | `{text?, url?}` | The system share sheet |
 | `page.print` | call | none | Prints the page shown, through the system's print dialog, where it can also be saved as a PDF; ends when the dialog is open. `window.print` does nothing in a phone app's web view, so the web offers printing in an app on iOS or Android only where this is listed. **To be made by the apps**: none lists it yet. A desktop's window prints with `window.print`, as a browser does |
 | `app.state` | event | `{active}` | Foreground and background; the web refetches when active. The call `app.state` above has the same name and another meaning; A1 renames one of them |
 
@@ -2238,6 +2236,86 @@ empty page.
 - **With less motion** the mark stands whole from the first frame and only fades.
 - The interface comes with the app, so its first paint needs no network. What is in it
   comes from the server until the app has its engine (§8), and then from the device.
+
+### 7.11 Sharing through the system
+
+Sending a page to another app, and receiving from one, on the desktop as on a phone. What a shell does not list is
+not shown.
+
+**Sending**
+
+| Name | Kind | Payload | Result |
+|---|---|---|---|
+| `share.open` | call | `{title?, text?, url?, files?, pdf?, at}` | none, once the system's sheet is open |
+| `share.open.pdf` | ability | not called: listed in `calls` by a shell whose `share.open` takes `pdf` | |
+
+- `at`: `{x, y, width, height}`, CSS px of the page: what was pressed. A shell that shows the sheet at a place uses it.
+- Either `text`, `url` or both, or `files` alone, or `pdf` alone. `title` (at most 300 characters) names it for the sheet and is not
+  part of the text.
+- `text`: 1 to 50,000 characters. `url`: `http` or `https`, at most 4,096.
+- `files`: 1 to 20 of `{path, name}`. `path` is an address of this place, as the page would open it:
+  `/api/spaces/{space}/files/…`, `/api/shared/{space}/{page}/files/…` or `/device/api/spaces/{space}/files/…`, or the
+  export of one page (docs/api.md, "Exports and downloads"), exactly `/api/spaces/{space}/export?page={page}&format=md`
+  or `…&format=html`, also below `/device/api`; no other query, no `..`,
+  no host. An export may be a zip: `name` then ends in `.zip`. The shell fetches it as the page would, with the page's session, into a folder of its own. Together at most
+  100 MB. The folder is emptied at the next start and after a day, not right after the sheet: the other app may still
+  read.
+- `pdf`: `{name}`, only where `share.open.pdf` is listed: a file name of at most 200 bytes of UTF-8 that ends in
+  `.pdf`, with no `/`, `\` or control character. The shell renders the page shown, with its print layout (the
+  `@media print` of the interface, what `page.print` would print), into a file of that name in its folder, and opens the
+  sheet with it. The page has made itself ready before the call (light colors, pictures and diagrams drawn) and stays so
+  until the answer: **the shell answers only when the file is whole** and it will not read the page again, then the page
+  puts its own look back. A rejection says the same: the page is no longer read. A shell that cannot make the file
+  rejects with `failed`.
+- The page never learns what was chosen, nor whether anything was.
+- Rejects with: `denied` (payload, or the window is not in front), `offline`, `gone` (404), `too_large`, `disk_full`,
+  `failed`.
+- Without it: the browser's `navigator.share` for text and address, where it can; else no item is shown. In a shell the
+  web never uses `navigator.share`. Files and PDF are offered in a shell only: a browser has "Export…", with its print
+  view for a PDF.
+
+**Receiving.** A shell lists all of `share.list`, `share.done` and the event `share.waiting`, or none.
+
+| Name | Kind | Payload | Result |
+|---|---|---|---|
+| `share.list` | call | none | `{items: Item[]}`, oldest first |
+| `share.done` | call | `{id}` | none, once it is deleted. An id that is not there is no error |
+| `share.waiting` | event | `{count}` | |
+| `share.targets` | call | `{spaces: [{id, name}], chosen?, maxFile?}` | none. Listed only by a shell whose own sheet chooses the space |
+
+```ts
+interface Item {
+  id: string              // of the shell's making: 1 to 64 of a-z, 0-9, -
+  at: number              // when it was shared, ms since 1970
+  checked: boolean        // the person has seen it and pressed Save
+  to?: string             // the space they chose, of this place; always there when checked
+  text?: string           // at most 200,000 characters
+  html?: string           // only where there is no text; the same limit
+  url?: string            // http or https
+  title?: string          // of the link; at most 300
+  files: { n: number; name: string; type: string; size: number }[]   // at most 20
+  refused?: { name: string; why: 'too_large' | 'unreadable' | 'too_many' }[]
+}
+```
+
+- A shell puts an item in place with one rename, after its files and itself are flushed, and only then says that it is
+  kept. It keeps an item until `share.done`: there is no expiry, as it may be the only copy.
+- `GET /device/share/{id}/{n}` gives the bytes of a file: `application/octet-stream`, `nosniff`, `no-store`. The shell
+  answers it, not the engine, and only to its own page in the top frame. `404` for all that is not listed for this page.
+- **Which items a page gets:** those that name a place, in that place only; those of a person, only while that person is
+  signed in; the others in either place.
+- `share.waiting` is sent when an item was added and when the app comes to the front with some there. It is a hint: the
+  page also asks at its start, after a sign-in and after its connection is back. `share.done` sends none.
+- The page calls `share.done` only when the page and every file the person wanted are on the server or on the disk of
+  the engine, or when the person deleted the item.
+- An item that is not `checked` is never saved without a press.
+- `share.targets`: at most 50 spaces with an inbox where the person may write, names at most 200 characters; the whole
+  list of this place, replacing the last. Sent at the start and when it changes. `maxFile` in bytes.
+- `account.signOut` clears the targets of the account. Without `keep` it deletes the items of that person too.
+- Errors: `denied`, `failed`.
+
+**Keys.** `pb.shared.` is text that no server has: what was changed in an item, and how far its saving is. It joins the
+table of §7.2 together with the code that writes it.
 
 ## 8. Sign-in for native clients
 
