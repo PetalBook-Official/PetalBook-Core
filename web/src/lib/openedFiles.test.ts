@@ -6,9 +6,20 @@ import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { memoryFiles } from '@/testing/memoryFiles'
 import { memoryShelf } from '@/testing/memoryShelf'
 import * as sides from './deviceSides'
+import * as engine from './engineStorage'
 import { useFiles } from './fileShelf'
 import { followAnswers, pacing as answers, startFromDevice, useShelf } from './lastAnswers'
-import { clearFiles, fileHere, keepFilesBy, MOST_FILE, noteOpened, pacing, sizeOfFiles } from './openedFiles'
+import { keepAttachments } from './deviceStorage'
+import {
+  clearFiles,
+  fileHere,
+  forgetEngine,
+  keepFilesBy,
+  MOST_FILE,
+  noteOpened,
+  pacing,
+  sizeOfFiles,
+} from './openedFiles'
 import { noteSince, takenNow, type Change } from './sinceDevice'
 
 // The files that were opened in a space that is not kept on the device (docs/design/apps.md §9.5).
@@ -263,21 +274,96 @@ describe('what goes', () => {
     await open(URL_OF(PHOTO))
     expect(keys()).toEqual([`s|/assets/P/2`, `s|/assets/P/3`, `s|/assets/P/4`, `s|${PHOTO}`])
     expect(await sizeOfFiles()).toBe((180 << 20) + 3)
-    const freed = await keepFilesBy({ limit: 100 << 20, keepDays: 0 })
+    const freed = await keepFilesBy({ limit: 100 << 20, keepDays: 0, bytes: 0 })
     expect(freed).toBe(120 << 20)
     // No limit for the engine is still this one here.
-    await keepFilesBy({ limit: 0, keepDays: 0 })
+    await keepFilesBy({ limit: 0, keepDays: 0, bytes: 0 })
     files.rows.clear()
     for (let n = 1; n <= 4; n++) one(n, n)
     await open(URL_OF(PHOTO))
     expect(await sizeOfFiles()).toBe((180 << 20) + 3)
   })
 
+  describe('beside the engine’s downloaded attachments', () => {
+    const MB = 1024 * 1024
+    const kept = (n: number, used: number) => {
+      const key = `A|t|org|s|/assets/P/${n}`
+      const row = { key, etag: null, type: '', name: '', at: 1, used, bytes: 60 * MB }
+      files.rows.set(key, { ...row, data: new ArrayBuffer(0) })
+    }
+    const engineSays = (bytes: number, limit: number) => {
+      const attachments = { bytes, removable: bytes, limit, keepDays: 0 }
+      return vi
+        .spyOn(engine, 'storageHere')
+        .mockResolvedValue({ measured: 1, measuring: false, base: 0, spaces: [], attachments })
+    }
+    beforeEach(() => {
+      pacing.engine = 0
+      vi.spyOn(engine, 'asksHere').mockReturnValue(true)
+      for (let n = 1; n <= 4; n++) kept(n, n)
+    })
+
+    it('both together stay within the chosen limit as a file is kept', async () => {
+      engineSays(430 * MB, 500 * MB)
+      await open(URL_OF(PHOTO))
+      expect(keys()).toEqual([`s|/assets/P/4`, `s|${PHOTO}`])
+    })
+    it('nothing is kept, nor downloaded again, where the engine’s take all of it', async () => {
+      engineSays(510 * MB, 500 * MB)
+      await open(URL_OF(PHOTO))
+      expect(files.rows.size).toBe(0)
+      expect(asked).toEqual([])
+    })
+    it('without a limit they have their 200 MB, whatever the engine has', async () => {
+      engineSays(5000 * MB, 0)
+      await open(URL_OF(PHOTO))
+      expect(await sizeOfFiles()).toBe(180 * MB + 3)
+    })
+    it('goes by what the engine said last while it does not answer, and else by the 200 MB', async () => {
+      const says = vi.spyOn(engine, 'storageHere').mockRejectedValue(new Error('away'))
+      await open(URL_OF(PHOTO))
+      expect(await sizeOfFiles()).toBe(180 * MB + 3)
+      engineSays(430 * MB, 500 * MB)
+      server[URL_OF('/assets/P/b.png')] = { body: 'b' }
+      await open(URL_OF('/assets/P/b.png'))
+      expect(await sizeOfFiles()).toBe(60 * MB + 4)
+      says.mockRejectedValue(new Error('away'))
+      kept(5, Date.now())
+      server[URL_OF('/assets/P/c.png')] = { body: 'c' }
+      await open(URL_OF('/assets/P/c.png'))
+      expect(await sizeOfFiles()).toBeLessThanOrEqual(70 * MB)
+    })
+    it('the engine is not asked for each file', async () => {
+      pacing.engine = 60_000
+      const says = engineSays(430 * MB, 500 * MB)
+      forgetEngine()
+      await open(URL_OF(PHOTO))
+      await open(URL_OF(PHOTO))
+      expect(says).toHaveBeenCalledTimes(1)
+    })
+    it('the engine is asked anew for another person', async () => {
+      pacing.engine = 60_000
+      const says = engineSays(430 * MB, 500 * MB)
+      forgetEngine()
+      await open(URL_OF(PHOTO))
+      main.setQueryData(['session'], session('B'))
+      followAnswers(org, 'B', 'org')
+      org.setQueryData(['settings', 'features', 'B'], { features: {} })
+      await open(URL_OF(PHOTO))
+      expect(says).toHaveBeenCalledTimes(2)
+    })
+    it('a changed limit holds for both at once', async () => {
+      vi.spyOn(engine, 'putAttachments').mockResolvedValue({ limit: 500 * MB, keepDays: 0, freed: 7, kept: 370 * MB })
+      expect((await keepAttachments({ limit: 500 * MB })).freed).toBe(7 + 120 * MB)
+      expect(await sizeOfFiles()).toBe(120 * MB)
+    })
+  })
+
   it('what was not opened for the days the person chose, counted to when the server was last seen', async () => {
     await both()
     const old = [...files.rows.values()][0]!
     old.used -= 8 * 86_400_000
-    expect(await keepFilesBy({ limit: 0, keepDays: 7 })).toBe(3)
+    expect(await keepFilesBy({ limit: 0, keepDays: 7, bytes: 0 })).toBe(3)
     expect(keys()).toEqual([`t|${PHOTO}`])
   })
 

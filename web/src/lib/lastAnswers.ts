@@ -407,32 +407,44 @@ export function filesOfPerson(): {
     },
   }
 }
-// What the person chose for the downloaded attachments, as the engine said it last: the files follow it. It goes with
-// the person, as the engine's does.
+// What the person chose for the downloaded attachments and what the engine's take, as the engine said it last: the files
+// have what is left of the limit. It goes with the person, as the engine's does.
 const RULE_KEY = 'pb.opened.rule'
 const MOST_FILES = 200 * 1024 * 1024
-export function setFileRule(how: { limit: number; keepDays?: number }): void {
+export interface FileRule {
+  // 0: none.
+  limit: number
+  keepDays: number
+  // What the engine's attachments take.
+  bytes: number
+}
+function readRule(): FileRule {
+  let said: Partial<Record<keyof FileRule, unknown>> = {}
   try {
-    localStorage.setItem(RULE_KEY, JSON.stringify({ limit: how.limit, keepDays: how.keepDays ?? 0 }))
+    said = (JSON.parse(localStorage.getItem(RULE_KEY) ?? '{}') ?? {}) as typeof said
   } catch {
-    // It is said again when the page of the storage is opened.
+    // As if nothing was said.
+  }
+  const number = (v: unknown) => (typeof v === 'number' && v > 0 ? v : 0)
+  return { limit: number(said.limit), keepDays: number(said.keepDays), bytes: number(said.bytes) }
+}
+export function setFileRule(said: Partial<FileRule>): void {
+  try {
+    localStorage.setItem(RULE_KEY, JSON.stringify({ ...readRule(), ...said }))
+  } catch {
+    // It is said again.
   }
 }
-function fileRule(): { most: number; days: number } {
-  const number = (v: unknown) => (typeof v === 'number' && v > 0 ? v : 0)
-  try {
-    const said = JSON.parse(localStorage.getItem(RULE_KEY) ?? '{}') as { limit?: unknown; keepDays?: unknown }
-    return { most: Math.min(MOST_FILES, number(said.limit) || MOST_FILES), days: number(said.keepDays) }
-  } catch {
-    // As if nothing was chosen.
-    return { most: MOST_FILES, days: 0 }
-  }
+/** How much the files may take together: with the engine's attachments no more than the limit, and never over 200 MB. */
+export function mostOfFiles(): number {
+  const { limit, bytes } = readRule()
+  return limit === 0 ? MOST_FILES : Math.min(MOST_FILES, Math.max(0, limit - bytes))
 }
 /** Lets go of the files there is no room for (`part` of what they may take), or that were of no use for long. */
 export async function roomForFiles(part = 1): Promise<void> {
-  const { most, days } = fileRule()
+  const days = readRule().keepDays
   const seen = (owner && frames.get(sessionKey(owner))?.used) || 0
-  await theFiles()?.trim(most * part, days === 0 ? 0 : seen - days * DAY)
+  await theFiles()?.trim(mostOfFiles() * part, days === 0 ? 0 : seen - days * DAY)
 }
 
 // --- whose it is -----------------------------------------------------------------------

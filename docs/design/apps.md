@@ -2476,6 +2476,11 @@ asked for again as it is shown.
     asked for once more, some seconds later: with its version where it is here already, and
     not at all where it is new and the web view says that the connection is metered (WebKit
     does not say).
+  - **For the iOS shell:** it should keep the files it has just served in a small cache in
+    memory, and answer a request that says `only-if-cached` (its cache policy is
+    `returnCacheDataDontLoad`) from there, or fail it at once without the network. Then
+    nothing is fetched twice there. Until it does, WebKit fetches an opened file a second
+    time. The cache goes with a sign-out.
 - **What was written on this device after an answer is shown in its place**
   (`web/src/lib/ownTexts.ts`), also in a space that is not kept. The lists take title and
   first words from the texts here, and a page made or written here that a list lacks is
@@ -2537,9 +2542,11 @@ app counts the answers and files of this section itself. No shell has anything t
   The engine lets the rest go, the least recently used first, never what is not sent, and
   leaves the device 1 GiB whatever was chosen above the app's own limit.
 - **The files opened in spaces that are not kept count as downloaded attachments** (above):
-  in the size, in what clearing frees, and for the time after which they go. They have 200 MB
-  of their own beside the engine's limit, or the chosen limit where that is smaller, so both
-  together may be up to 200 MB above it.
+  in the size, in what clearing frees, for the time after which they go, and for the limit:
+  they have what it leaves beside the engine's attachments, at most 200 MB, and 200 MB where
+  there is no limit. The engine is asked for both when a file is kept, at most every 10
+  minutes, and when the limit is changed; until it answers, what it said last holds, and 200
+  MB where it never did.
 - The sizes come with those of the device's disk, where the system says them.
 - The local place shows its sizes, and removes a space as its settings do. Its
   attachments are the only ones, so there is nothing to free.

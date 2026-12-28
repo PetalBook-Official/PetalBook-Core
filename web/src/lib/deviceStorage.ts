@@ -1,55 +1,16 @@
 // What the app takes on the device (docs/api.md, "The room a device gives"): the questions, and what the page says of the
 // answers. The opened pages are the web's own (lib/lastAnswers).
 
-import { ApiError, request } from '@/api/client'
+import { ApiError } from '@/api/client'
 import { deviceLocal } from '@/api/deviceLocal'
-import { toDevice } from '@/api/engine'
 import { Lost } from '@/api/exchange'
-import type {
-  DeviceStorage,
-  DeviceStorageFreed,
-  DeviceStorageKeeping,
-  DeviceStorageKept,
-  DeviceStorageSpace,
-  ErrorCode,
-} from '@/api/types'
-import { clearFiles, keepFilesBy } from './openedFiles'
-import { inLocalPlace, inPhoneApp, keepsSpaces } from './shell'
+import type { DeviceStorage, DeviceStorageKeeping, DeviceStorageKept, DeviceStorageSpace } from '@/api/types'
+import { clearFiles, keepFilesBy, noteEngine } from './openedFiles'
+import { asksHere, deleteAttachments, putAttachments } from './engineStorage'
+import { inLocalPlace, inPhoneApp } from './shell'
 
-// A local place asks its own engine by the ordinary address; the account's engine is asked beside the server.
-async function toEngine<T>(
-  method: 'GET' | 'PUT' | 'DELETE',
-  path: string,
-  signal?: AbortSignal,
-  body?: unknown,
-): Promise<T> {
-  const { status, text } = await toDevice({
-    method,
-    path,
-    signal,
-    headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    // Removing takes as long as the files take, as does a smaller limit.
-    patient: method !== 'GET',
-  })
-  if (status !== 200) {
-    let code = 'internal'
-    try {
-      code = (JSON.parse(text) as { error?: string }).error ?? code
-    } catch {
-      // Not an answer in the API's shape.
-    }
-    throw new ApiError(status, code as ErrorCode, '')
-  }
-  return JSON.parse(text) as T
-}
-
-/** Which engines there are to ask here: this place's own, and on a phone the local place's beside the account. */
-export const asksHere = () => inLocalPlace() || keepsSpaces()
+export { asksHere, storageHere } from './engineStorage'
 export const asksLocal = () => !inLocalPlace() && inPhoneApp()
-
-export const storageHere = (signal?: AbortSignal): Promise<DeviceStorage> =>
-  inLocalPlace() ? request<DeviceStorage>('/storage', { signal }) : toEngine<DeviceStorage>('GET', '/storage', signal)
 
 /** The local place of a phone, from the account place; null where it was never opened. */
 export async function storageLocal(signal?: AbortSignal): Promise<DeviceStorage | null> {
@@ -64,13 +25,13 @@ export async function storageLocal(signal?: AbortSignal): Promise<DeviceStorage 
 /** Removes the downloaded attachments: those the web keeps itself, and the engine's where there is one. */
 export async function removeAttachments(): Promise<void> {
   await clearFiles()
-  if (asksHere()) await toEngine<DeviceStorageFreed>('DELETE', '/storage/attachments')
+  if (asksHere()) noteEngine({ bytes: (await deleteAttachments()).kept })
 }
 /** How the downloaded attachments are kept; what is over it has been removed when it answers. */
 export async function keepAttachments(how: DeviceStorageKeeping): Promise<DeviceStorageKept> {
-  const kept = await toEngine<DeviceStorageKept>('PUT', '/storage/attachments', undefined, how)
+  const kept = await putAttachments(how)
   // (The engine has done it, whatever becomes of the rest.)
-  const more = await keepFilesBy(kept).catch(() => 0)
+  const more = await keepFilesBy({ ...kept, bytes: kept.kept }).catch(() => 0)
   return { ...kept, freed: kept.freed + more }
 }
 

@@ -70,9 +70,9 @@ export default function StoragePanel({ waiting }: { waiting: ReactNode }) {
   // The files the web keeps follow what the engine says was chosen, which is there first.
   const rule = here.data?.attachments
   const files = useQuery({
-    queryKey: ['deviceStorage', 'files', rule?.limit, rule?.keepDays],
+    queryKey: ['deviceStorage', 'files', rule?.limit, rule?.keepDays, rule?.bytes],
     queryFn: async () => {
-      if (rule?.keepDays !== undefined) await keepFilesBy(rule).catch(() => 0)
+      if (rule) await keepFilesBy(rule).catch(() => 0)
       return sizeOfFiles()
     },
     enabled: !local && !here.isLoading,

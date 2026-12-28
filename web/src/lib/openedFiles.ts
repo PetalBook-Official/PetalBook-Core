@@ -3,7 +3,7 @@
 // conditions, and go with them (lib/lastAnswers). A space on the device has its files from the engine, not from here.
 //
 //   - Kept is what was opened or shown, never a film or a sound, up to 25 MB a file and 200 MB together, what was opened
-//     last first; less where the person chose a smaller maximum for the downloaded attachments.
+//     last first; less where the maximum for the downloaded attachments leaves less beside those the engine has.
 //   - It is shown only while the server cannot be reached.
 //   - A file is not downloaded a second time where the web view still has the answer it showed. What it has not (a file
 //     that was saved by a link; an app whose shell caches nothing) is asked for once more, by its version where it is here
@@ -14,15 +14,17 @@ import { API_BASE } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { nameOf, pathOfFile } from './fileAddress'
 import { theFiles } from './fileShelf'
-import { filesOfPerson, placeOfFiles, roomForFiles, setFileRule } from './lastAnswers'
+import { asksHere, storageHere } from './engineStorage'
+import { filesOfPerson, mostOfFiles, placeOfFiles, roomForFiles, setFileRule, type FileRule } from './lastAnswers'
 import { changesAfter, into, isUnder, placeOf, type Since } from './sinceDevice'
 
 const MB = 1024 * 1024
 export const MOST_FILE = 25 * MB
 const PLAYED = /\.(mp3|m4a|aac|flac|ogg|oga|opus|wav|mp4|m4v|webm|mov|mkv|avi|ogv)$/i
 
-// `network`: how long the server is left with the download itself before a file is asked for again, in ms.
-export const pacing = { network: 3000 }
+// In ms. `network`: how long the server is left with the download itself before a file is asked for again. `engine`: how
+// long what the engine said of its attachments is good for; it measures no more often itself.
+export const pacing = { network: 3000, engine: 10 * 60_000 }
 
 /** (The system may say so of a server on this computer too, which answers all the same.) */
 export const cannotReach = (): boolean =>
@@ -66,6 +68,8 @@ async function keep(url: string, space: string, path: string): Promise<void> {
   const place = await placeOfFiles(space)
   const table = theFiles()
   if (!place || !table) return
+  await askEngine()
+  if (mostOfFiles() === 0) return roomForFiles()
   const key = place.prefix + path
   const had = await table.row(key)
   let res = await ask(url, { cache: 'only-if-cached', mode: 'same-origin' }).catch(() => null)
@@ -87,7 +91,7 @@ async function keep(url: string, space: string, path: string): Promise<void> {
   const type = res.headers.get('Content-Type') ?? ''
   const isLarge = Number(res.headers.get('Content-Length') ?? 0) > MOST_FILE
   const data = isLarge || /^(audio|video)\//.test(type) ? null : await bytesOf(res)
-  if (data === null) {
+  if (data === null || data.byteLength > mostOfFiles()) {
     letGo(res)
     // (What is here is of another version.)
     return had ? table.drop(key) : undefined
@@ -167,6 +171,28 @@ export async function fileHere(url: string): Promise<File | null> {
 
 // --- the room they take --------------------------------------------------------------------
 
+// When the engine was asked last, and for whom.
+let askedEngine: { who: string; at: number } | null = null
+/** For tests. */
+export const forgetEngine = (): void => void (askedEngine = null)
+/** What the engine says of its attachments: what they take, and how they are kept. */
+export function noteEngine(said: Partial<FileRule>): void {
+  const who = filesOfPerson()?.who
+  if (who === undefined) return
+  setFileRule(said)
+  askedEngine = { who, at: Date.now() }
+}
+// Before a file is kept. While the engine does not answer, what it said last holds.
+async function askEngine(): Promise<void> {
+  const who = filesOfPerson()?.who
+  if (who === undefined || !asksHere()) return
+  if (askedEngine?.who === who && Math.abs(Date.now() - askedEngine.at) < pacing.engine) return
+  askedEngine = { who, at: Date.now() }
+  const said = (await storageHere().catch(() => null))?.attachments
+  if (said && filesOfPerson()?.who === who)
+    noteEngine({ limit: said.limit, keepDays: said.keepDays ?? 0, bytes: said.bytes })
+}
+
 /** What they take here. All of it can be fetched again. */
 export async function sizeOfFiles(): Promise<number> {
   const mine = filesOfPerson()
@@ -187,9 +213,9 @@ export async function clearFiles(): Promise<number> {
   await table.drop(`${mine.who}|`)
   return had
 }
-/** Follows what the person chose for the downloaded attachments. Resolves to what is free by it. */
-export async function keepFilesBy(how: { limit: number; keepDays?: number }): Promise<number> {
-  setFileRule(how)
+/** Follows how the engine keeps its attachments (`bytes`: what they take). Resolves to what is free by it. */
+export async function keepFilesBy(how: { limit: number; keepDays?: number; bytes: number }): Promise<number> {
+  noteEngine({ limit: how.limit, keepDays: how.keepDays ?? 0, bytes: how.bytes })
   const had = await sizeOfFiles()
   await roomForFiles()
   return Math.max(0, had - (await sizeOfFiles()))
