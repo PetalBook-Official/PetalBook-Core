@@ -74,8 +74,8 @@ const COPIED = [
   ...['line-height', 'text-indent', 'text-transform', 'tab-size', 'word-break', 'direction'],
 ]
 // The line with the cursor of a text of many lines: the browser does not say where it is, so the text up to it is laid out
-// once more beside the page.
-function cursorOf(field: HTMLTextAreaElement): Span {
+// once more beside the page. From the top of the text.
+function lineOf(field: HTMLTextAreaElement): Span {
   const style = getComputedStyle(field)
   const copy = document.createElement('div')
   for (const name of COPIED) copy.style.setProperty(name, style.getPropertyValue(name))
@@ -95,9 +95,25 @@ function cursorOf(field: HTMLTextAreaElement): Span {
   const line = mark.getBoundingClientRect()
   const from = copy.getBoundingClientRect().top
   copy.remove()
+  return { top: line.top - from, bottom: line.top - from + line.height }
+}
+// Where that line is, or the edge of the field that it is behind.
+function cursorOf(field: HTMLTextAreaElement): Span {
+  const line = lineOf(field)
   const r = field.getBoundingClientRect()
-  const top = Math.min(Math.max(r.top + line.top - from - field.scrollTop, r.top), r.bottom)
-  return { top, bottom: Math.min(top + line.height, r.bottom) }
+  const top = Math.min(Math.max(r.top + line.top - field.scrollTop, r.top), r.bottom)
+  return { top, bottom: Math.min(top + line.bottom - line.top, r.bottom) }
+}
+// In a field that is as high as it gets the text goes along with the cursor. WebKit does that for a letter, not for a line
+// break.
+function followCursor(field: HTMLInputElement | HTMLTextAreaElement) {
+  if (!(field instanceof HTMLTextAreaElement) || field.scrollHeight <= field.clientHeight) return
+  const { paddingTop, paddingBottom } = getComputedStyle(field)
+  const line = lineOf(field)
+  const top = line.top - px(paddingTop)
+  const bottom = line.bottom + px(paddingBottom) - field.clientHeight
+  if (field.scrollTop > top) field.scrollTop = top
+  else if (field.scrollTop < bottom) field.scrollTop = bottom
 }
 
 // What is to be in view, in a room of this height.
@@ -317,7 +333,10 @@ const onClick = (e: MouseEvent) => {
 let looks = 0
 function lookSoon() {
   cancelAnimationFrame(looks)
-  looks = requestAnimationFrame(() => !ways.length && show(true))
+  looks = requestAnimationFrame(() => {
+    if (at) followCursor(at)
+    if (!ways.length) show(true)
+  })
 }
 const onInput = (e: Event) => {
   if (!at || e.target !== at) return

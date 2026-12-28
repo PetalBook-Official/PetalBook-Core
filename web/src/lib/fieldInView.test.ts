@@ -304,6 +304,33 @@ describe('what is written', () => {
     expect(ends('note')).toBeLessThanOrEqual(TOP - GAP)
   })
 
+  // WebKit brings the line of a letter into view, and not that of a line break.
+  it('scrolls the text to the line with the cursor where the field is as high as it gets', () => {
+    places.note = [100, 340]
+    places.save = [448, 32]
+    let line = 0
+    vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+      if (this.tagName === 'SPAN') return { top: line, bottom: line + 24, height: 24 } as DOMRect
+      return this.id ? rect.call(this) : ({ top: 0, bottom: line + 24, height: line + 24 } as DOMRect)
+    })
+    Object.defineProperties(el('note'), { clientHeight: { value: 340 }, scrollHeight: { value: 400 } })
+    start()
+    tap('note')
+    expect(el('note').scrollTop).toBe(0)
+    line = 368
+    type()
+    expect(el('note').scrollTop).toBe(52)
+    // A person looks at an earlier line: only what is written, or the cursor, takes the text along.
+    el('note').scrollTop = 10
+    resize(KEYBOARD + 45)
+    vi.advanceTimersByTime(1000)
+    expect(el('note').scrollTop).toBe(10)
+    line = 0
+    document.dispatchEvent(new Event('selectionchange'))
+    vi.advanceTimersByTime(20)
+    expect(el('note').scrollTop).toBe(0)
+  })
+
   it('counts by the line with the cursor in a text taller than the room, far from the button', () => {
     places.note = [100, 1500]
     places.save = [1608, 32]
