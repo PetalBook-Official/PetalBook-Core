@@ -11,6 +11,10 @@ export interface FakeShell {
   // Moves the controls, as a resize, full screen or another system's setting would. `during` is what the window's
   // width still is while the page is told.
   area: (controls: Controls, during?: { innerWidth: number }) => void
+  // Puts an item into the outbox (`shared`), as another app's share would, and says so.
+  share: (item: unknown) => void
+  // What is in the outbox now.
+  outbox: () => unknown[]
   // Ends the pending `menu.popup` calls: the menu closed.
   closeMenu: () => Promise<void>
   remove: () => void
@@ -28,6 +32,9 @@ export function installFakeShell(
     platform?: 'desktop' | 'ios' | 'android'
     // Where the pages are: a desktop window of this computer's, unless told otherwise; a phone's app is at an account.
     place?: 'local' | 'account'
+    // The shell receives shared content (§7.11): what waits at the start. `share.list` and `share.done` are answered
+    // from it, and they and `share.waiting` are listed besides what `calls` and `events` name.
+    shared?: unknown[]
     // What the page keeps clear once it has asked for the whole window (`statusbar.share`), as a phone's app sends it.
     // Before that the page is inside the safe area, and only what is at its bottom is told.
     insets?: { top: number; right: number; bottom: number; left: number; [more: string]: unknown }
@@ -36,6 +43,8 @@ export function installFakeShell(
   const calls: FakeShell['calls'] = []
   const listeners = new Map<string, Set<(p: unknown) => void>>()
   let menus: (() => void)[] = []
+  let outbox: unknown[] = [...(options.shared ?? [])]
+  const receiving = options.shared !== undefined
   const overlay = new EventTarget() as EventTarget & {
     visible: boolean
     getTitlebarAreaRect: () => { x: number; y: number; width: number; height: number }
@@ -71,14 +80,22 @@ export function installFakeShell(
     platform: options.platform ?? 'desktop',
     os: options.platform && options.platform !== 'desktop' ? options.platform : 'linux',
     place: options.place ?? (options.platform && options.platform !== 'desktop' ? 'account' : 'local'),
-    calls: options.calls ?? ['titlebar.set', 'menu.popup', 'theme.set'],
-    events: options.events ?? [],
+    calls: [
+      ...(options.calls ?? ['titlebar.set', 'menu.popup', 'theme.set']),
+      ...(receiving ? ['share.list', 'share.done'] : []),
+    ],
+    events: [...(options.events ?? []), ...(receiving ? ['share.waiting'] : [])],
     call: (name: string, payload?: unknown) => {
       calls.push({ name, payload })
       if (options.reject) return Promise.reject({ code: 'failed', message: 'no' })
       if (name === 'statusbar.share' && options.insets) emit('insets', options.insets)
       if (name === 'menu.popup') return new Promise<void>((done) => menus.push(done))
       const answer = options.answers?.[name]
+      if (receiving && answer === undefined && name === 'share.list') return Promise.resolve({ items: [...outbox] })
+      if (receiving && answer === undefined && name === 'share.done') {
+        outbox = outbox.filter((item) => (item as { id: string }).id !== (payload as { id: string }).id)
+        return Promise.resolve()
+      }
       return typeof answer === 'function'
         ? Promise.resolve().then(() => (answer as (p: unknown) => unknown)(payload))
         : Promise.resolve(answer)
@@ -95,6 +112,11 @@ export function installFakeShell(
     calls,
     area,
     emit,
+    share: (item) => {
+      outbox.push(item)
+      emit('share.waiting', { count: outbox.length })
+    },
+    outbox: () => [...outbox],
     closeMenu: async () => {
       menus.forEach((done) => done())
       menus = []

@@ -27,6 +27,8 @@ export function useLongList<T>(
     search,
     query,
     setQuery,
+    // All that the search finds, drawn or not.
+    found,
     shown: found.slice(0, count),
     none: q !== '' && found.length === 0,
     // How many the next step adds; 0 when everything is drawn.

@@ -29,6 +29,7 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 | Tenant | organization | 组织 |
 | Space | space | 空间 |
 | Letting others open a space or a page | share | 分享 |
+| Giving a page, its text or its files to another app through the system | send | 发送 |
 | What people beside the members may do in a space or a page | general access | 常规访问权限 |
 | Export file made in the background | export | 导出 |
 | Recycle bin | recycle bin | 回收站 |
