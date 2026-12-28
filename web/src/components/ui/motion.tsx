@@ -248,6 +248,7 @@ interface Shot {
 const INK = ['textAlign', 'color', 'fontSize', 'fontWeight', 'lineHeight'] as const
 // How long the last surface may be gone for the next to take over from it.
 const HANDOVER_MS = 1000
+const CALM_BEYOND = 128
 let handover: (Shot & { join: string }) | null = null
 
 const carryOf = (el: HTMLElement) => el.dataset.carry
@@ -384,8 +385,10 @@ export class Steps extends Component<
     const page = dir !== 0 && this.isPage(before.depth)
     const far = page ? window.innerWidth : this.props.shift
     const asPage = going ? { ms: going.left, ease: EASE.move } : { ms: MS.page, ease: EASE.page }
-    // What was waited for is there: the mark goes to its place, and the rest comes in, as calmly.
-    const calm = page || (!!this.props.pages && dir === 0)
+    // What was waited for is there: the mark goes to its place, and the rest comes in, as calmly. So does a card whose
+    // height changes much (to the wait for the browser, and back): it stands in the middle of its page, so all that
+    // stays travels half of that, and most of the way at once on the curve of a small change.
+    const calm = page || (!!this.props.pages && (dir === 0 || Math.abs(before.height - after.height) > CALM_BEYOND))
     const side = dir * (far ?? SHIFT)
     const slide: NonNullable<typeof this.slide> | null = page ? { from: side, leaving: [] } : null
     if (slide) this.slide = slide

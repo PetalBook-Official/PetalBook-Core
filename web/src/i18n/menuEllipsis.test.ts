@@ -46,11 +46,14 @@ const ASKS = [
   'copyPages:menu',
   'copyPages:menuTodos',
   'sharing:share',
+  'sendOut:menu',
   'sharing:removeRow',
   'pageSharing:people.removeAsk',
   'spaces.new',
   'spaces.rename',
   'spaces.removeFromApp',
+  'spaces.invite',
+  'spaces.addPeople',
   'spaces.settingsMac',
   'userMenu.settingsMac',
   'feedback:menu',
@@ -163,6 +166,7 @@ const ACTS = [
   'pageSharing:people.withdraw',
   'pageSharing:people.resend',
   'kept:keep',
+  'sendOut:menuNow',
 ]
 
 const strings = (value: unknown, path: string, out: [string, string][] = []) => {

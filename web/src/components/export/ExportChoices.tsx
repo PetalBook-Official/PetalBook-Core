@@ -34,7 +34,7 @@ type State =
   | { kind: 'started'; format: 'md' | 'site' }
 
 // What the person is told of an export that cannot be downloaded: the plan said so, or the call failed.
-function problemText(e: unknown, scope: ExportScope): string {
+export function problemText(e: unknown, scope: ExportScope): string {
   if (e instanceof ApiError) {
     if (e.code === 'export_forbidden') return t.exporting.forbidden
     if (e.status === 429) return t.exporting.busy
@@ -237,13 +237,14 @@ export function Choice({
   hint: string
   selected?: boolean
   busy?: boolean
-  onChoose: () => void
+  // `at`: what was pressed, for what opens beside it.
+  onChoose: (at: HTMLElement) => void
 }) {
   return (
     <li>
       <button
         type="button"
-        onClick={onChoose}
+        onClick={(e) => onChoose(e.currentTarget)}
         data-choice={label}
         aria-pressed={selected || undefined}
         className={`flex min-h-14 w-full items-center gap-3 rounded-lg border px-3 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-muted touch-hit-y ${CARD_EDGE}`}

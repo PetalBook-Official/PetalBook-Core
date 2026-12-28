@@ -29,11 +29,13 @@
 | 租户 | organization | 组织 |
 | 空间 | space | 空间 |
 | 让其他人可以打开空间或页面 | share | 分享 |
+| 通过系统把页面、其文字或附件交给其他应用 | send | 发送 |
 | 成员以外的人对空间或页面的权限 | general access | 常规访问权限 |
 | 后台生成的导出文件 | export | 导出 |
 | 可添加到页面的文件类型（`attachments.types`） | allowed attachment types | 允许的附件类型 |
 | 页面自身能显示的内容：图片、音频、视频、PDF、纯文本 | what a page can show | 页面可显示的类型 |
 | 回收站 | recycle bin | 回收站 |
+| 个人用来在自己设备之间传递内容的地方 | drop area | 中转站 |
 | 使某人无法再接触到自己 | block | 屏蔽 |
 | 进入空间或页面之前等待本人接受的事项 | invitation | 邀请 |
 | 站点管理员 | site administrator | 站点管理员 |

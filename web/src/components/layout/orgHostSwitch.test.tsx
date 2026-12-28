@@ -68,6 +68,8 @@ const switcher = () => document.querySelector<HTMLElement>('[data-slot="switcher
 const items = () => [...document.querySelectorAll('[data-place]')]
 async function choose(label: string) {
   await click(switcher())
+  await settle(() => document.querySelector('[data-slot="space-org"]') !== null, 'the organization row')
+  await click(document.querySelector('[data-slot="space-org"]'))
   await settle(() => items().length >= 3, 'the places')
   await click(items().find((e) => e.textContent?.includes(label)))
 }

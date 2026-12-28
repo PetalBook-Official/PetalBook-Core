@@ -108,6 +108,8 @@ const globexOf = (fx: FixtureServer) => fx.data.admin.tenants.find((x) => x.slug
 async function openPlaces() {
   await settle(() => switcher() !== null, 'the switcher')
   await click(switcher())
+  await settle(() => document.querySelector('[data-slot="space-org"]') !== null, 'the organization row')
+  await click(document.querySelector('[data-slot="space-org"]'))
   await settle(() => items().length === 3, 'the places')
   return items().find((e) => e.textContent?.includes('Globex'))!
 }

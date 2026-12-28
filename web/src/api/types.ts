@@ -5278,6 +5278,8 @@ export interface DropItem {
   // When it is deleted (null for never, and always while pinned).
   expires: string | null
   created: string
+  // The sender's own name for it, when it gave one.
+  key?: string
 }
 export interface DropUsage {
   bytes: number
@@ -5295,7 +5297,10 @@ export interface DropList {
 }
 export type DropExpiryDays = 0 | 1 | 7 | 30
 // POST /api/drop: a text or a link.
-export type DropInput = { kind: 'text'; text: string } | { kind: 'link'; url: string; title?: string }
+// `key` (1 to 80 of a-z, 0-9, -) names what is sent: sent again, the item that is there is answered and nothing added.
+export type DropInput = ({ kind: 'text'; text: string } | { kind: 'link'; url: string; title?: string }) & {
+  key?: string
+}
 // POST /api/drop/{id}/inbox.
 export interface DropMoved {
   space: string

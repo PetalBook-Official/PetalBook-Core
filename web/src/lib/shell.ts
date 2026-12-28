@@ -664,6 +664,173 @@ export async function downloadsState(): Promise<unknown> {
 export const showDownloads = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) =>
   void call('downloads.show', { x, y, width, height })
 
+// --- sharing through the system (apps.md §7.11) ---
+//
+// What is sent is checked by the caller (lib/sendOut) and again by the shell.
+export interface ShareOut {
+  // Names it for the sheet; not part of the text.
+  title?: string
+  text?: string
+  url?: string
+  // Addresses of this place, as the page would open them. Either these, or `text`, `url` or both.
+  files?: { path: string; name: string }[]
+  // Alone: the shell makes a PDF of the page shown, with its print layout, and answers when the file is whole.
+  pdf?: { name: string }
+  // What was pressed, in CSS px: a sheet at a place (an iPad's) points at it.
+  at: { x: number; y: number; width: number; height: number }
+}
+export type ShareFailure = 'denied' | 'offline' | 'gone' | 'too_large' | 'disk_full' | 'failed'
+const SHARE_FAILURES: ShareFailure[] = ['denied', 'offline', 'gone', 'too_large', 'disk_full']
+export const opensShareSheet = () => has('share.open')
+export const sharesPdf = () => opensShareSheet() && has('share.open.pdf')
+// Null once the system's sheet is open. What is chosen there, or whether anything is, the page never learns.
+export async function openShareSheet(out: ShareOut): Promise<ShareFailure | null> {
+  if (!opensShareSheet()) return 'failed'
+  try {
+    await current()!.call('share.open', out)
+    return null
+  } catch (e) {
+    const code = (e as { code?: unknown } | null)?.code
+    return SHARE_FAILURES.find((known) => known === code) ?? 'failed'
+  }
+}
+
+// What another app shared with this one, kept by the shell until the page says it is done with.
+export interface SharedFile {
+  n: number
+  name: string
+  type: string
+  size: number
+}
+export interface SharedRefusal {
+  name: string
+  why: 'too_large' | 'unreadable' | 'too_many'
+}
+// Where shared content goes, always of this place: the person's drop area, or a space (its inbox without a folder;
+// '' is the root of the space).
+export type ShareTo = { kind: 'drop' } | { kind: 'space'; space: string; folder?: string }
+export interface SharedItem {
+  id: string
+  at: number
+  // The person has seen it and pressed Save, so `to` is there.
+  checked: boolean
+  // What they chose; without `checked`, what the box starts with.
+  to?: ShareTo
+  text?: string
+  html?: string
+  url?: string
+  title?: string
+  files: SharedFile[]
+  refused?: SharedRefusal[]
+}
+export const receivesShared = () => has('share.list') && has('share.done') && hasEvent('share.waiting')
+
+const object = (v: unknown) => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {})
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+const count = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0
+
+// Only one of the two shapes, and nothing else of it. Anything else is no destination.
+function shareToOf(v: unknown): ShareTo | undefined {
+  const { kind, space, folder } = object(v)
+  if (kind === 'drop') return { kind }
+  if (kind !== 'space' || typeof space !== 'string' || !space) return undefined
+  if (folder === undefined) return { kind, space }
+  return typeof folder === 'string' ? { kind, space, folder } : undefined
+}
+
+// An item may be the only copy of what is in it: one that can be named is never passed over, whatever else is wrong
+// with it, and nothing in it is cut. Only a whole one counts as looked at.
+function sharedItemOf(v: unknown): SharedItem | null {
+  const all = object(v)
+  const { id, at, to, checked } = all
+  if (typeof id !== 'string' || !/^[a-z0-9-]{1,64}$/.test(id)) return null
+  let whole = true
+  const files = list(all.files).flatMap((f) => {
+    const { n, name, type, size } = object(f)
+    if (!count(n)) {
+      whole = false
+      return []
+    }
+    return [{ n, name: String(name ?? ''), type: String(type ?? ''), size: count(size) ? size : 0 }]
+  })
+  const refused = list(all.refused).map((r): SharedRefusal => {
+    const { name, why } = object(r)
+    return {
+      name: String(name ?? ''),
+      why: why === 'too_large' || why === 'too_many' ? why : 'unreadable',
+    }
+  })
+  const item: SharedItem = { id, at: count(at) ? at : 0, checked: false, files }
+  const chosen = shareToOf(to)
+  if (chosen) item.to = chosen
+  for (const member of ['text', 'html', 'url', 'title'] as const) {
+    const value = all[member]
+    if (typeof value === 'string') item[member] = value
+  }
+  if (item.url !== undefined && !/^https?:\/\//i.test(item.url)) {
+    delete item.url
+    whole = false
+  }
+  if (refused.length) item.refused = refused
+  item.checked = whole && checked === true && item.to !== undefined
+  return item
+}
+
+// Oldest first. Null where the shell does not say, and where it fails: then nothing is known of what waits.
+export async function listShared(): Promise<SharedItem[] | null> {
+  if (!receivesShared()) return null
+  try {
+    const { items } = object(await current()!.call('share.list'))
+    if (!Array.isArray(items)) return null
+    return items.flatMap((v) => sharedItemOf(v) ?? []).sort((a, b) => a.at - b.at)
+  } catch {
+    return null
+  }
+}
+// The item is deleted: only when all of it that was wanted is kept elsewhere, or the person said to. False: it may
+// still be there.
+export async function doneShared(id: string): Promise<boolean> {
+  if (!receivesShared()) return false
+  try {
+    await current()!.call('share.done', { id })
+    return true
+  } catch {
+    return false
+  }
+}
+export function onShareWaiting(handler: (waiting: number) => void): (() => void) | null {
+  if (!receivesShared()) return null
+  return current()!.on('share.waiting', (payload) => {
+    const { count: waiting } = object(payload)
+    if (count(waiting)) handler(waiting)
+  })
+}
+// Where the shell serves the bytes of a shared file.
+export const sharedFileAddress = (id: string, n: number) => `/device/share/${id}/${n}`
+
+// For a shell whose own sheet chooses the destination: the whole list of this place, replacing the last.
+export interface ShareTargets {
+  // Absent: there is no drop area here. `room` is what was free; 0 days: never deleted.
+  drop?: { maxFile: number; room?: number; days?: 0 | 1 | 7 | 30 }
+  // Each with an inbox where the person may write.
+  spaces: { id: string; name: string }[]
+  // Chosen lately, of the spaces above.
+  folders?: { space: string; folder: string }[]
+  // What each kind of item starts with.
+  chosen?: { files?: ShareTo; text?: ShareTo }
+  // The largest file of a page, in bytes.
+  maxFile?: number
+}
+export const takesShareTargets = () => has('share.targets')
+export function setShareTargets({ spaces, folders, ...rest }: ShareTargets) {
+  const told = spaces.slice(0, 50).map(({ id, name }) => ({ id, name: Array.from(name).slice(0, 200).join('') }))
+  // A folder's path is never cut: a shorter one would be another folder.
+  const recent = folders
+    ?.filter(({ space, folder }) => Array.from(folder).length <= 1024 && told.some((t) => t.id === space))
+    .slice(0, 5)
+  return call('share.targets', { ...rest, spaces: told, ...(recent && { folders: recent }) })
+}
+
 // The app's own updates (PetalBook-Desktop, docs/updates.md): a desktop's app that lists every one of these keeps
 // itself up to date, and only there is anything of it shown.
 export const hasUpdates = () =>

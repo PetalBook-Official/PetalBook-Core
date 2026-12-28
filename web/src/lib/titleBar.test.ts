@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
+import { EASE, MS } from './motion'
 import { addTitleBanner, addTitleGround, addTitleRow, installTitleBar, titleBarState } from './titleBar'
 
 const root = document.documentElement
@@ -185,5 +187,73 @@ describe('the title bar', () => {
     second()
     await flush()
     expect(root.hasAttribute('data-titlebar-bare')).toBe(true)
+  })
+})
+
+// Full screen: the controls go and come, and what stands beside them moves there.
+describe('the room for the controls as they go and come', () => {
+  let still = false
+  const moves: { el: Element; frames: Keyframe[]; options: KeyframeAnimationOptions }[] = []
+  // Two frames: the page has been painted.
+  const painted2 = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+  // The button stands after the controls where there are any at the left.
+  const button = () => {
+    const row = document.createElement('div')
+    row.setAttribute('data-titlebar-row', '')
+    const b = row.appendChild(document.createElement('button'))
+    b.setAttribute('aria-label', 'Back')
+    b.getBoundingClientRect = () =>
+      ({ x: root.hasAttribute('data-titlebar-start') ? 90 : 12, y: 8, width: 28, height: 28 }) as DOMRect
+    document.body.appendChild(row)
+    return b
+  }
+  beforeEach(() => {
+    still = false
+    moves.length = 0
+    exitGhostSwitch.off = false
+    window.matchMedia = ((query: string) => ({ matches: still && query.includes('reduce') })) as never
+    Element.prototype.animate = function (this: Element, frames: unknown, options: unknown) {
+      moves.push({ el: this, frames: frames as Keyframe[], options: options as KeyframeAnimationOptions })
+      return {} as Animation
+    }
+  })
+  afterEach(() => {
+    exitGhostSwitch.off = true
+    delete (Element.prototype as { animate?: unknown }).animate
+  })
+
+  it('moves what stood beside them, both ways, with the app’s curve', async () => {
+    const b = button()
+    start({ controls: 'left' })
+    await painted2()
+    fake!.area('none')
+    expect(moves).toHaveLength(1)
+    expect(moves[0]!.el).toBe(b)
+    expect(moves[0]!.frames[0]).toEqual({ translate: '78px 0px' })
+    expect(moves[0]!.options).toMatchObject({ duration: MS.base, easing: EASE.move })
+    fake!.area('left')
+    expect(moves[1]!.frames[0]).toEqual({ translate: '-78px 0px' })
+  })
+
+  it('does not move at the first paint, on a change of size, or at the right side', async () => {
+    button()
+    start({ controls: 'right' })
+    fake!.area('left')
+    expect(moves).toEqual([])
+    await painted2()
+    window.dispatchEvent(new Event('resize'))
+    fake!.area('left')
+    fake!.area('both')
+    expect(moves).toEqual([])
+  })
+
+  it('does not move for a person who asked for less motion', async () => {
+    still = true
+    button()
+    start({ controls: 'left' })
+    await painted2()
+    fake!.area('none')
+    expect(titleBarState().start).toBe(false)
+    expect(moves).toEqual([])
   })
 })

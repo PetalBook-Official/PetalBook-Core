@@ -1998,10 +1998,20 @@ export const api = {
   // The drop area (docs/api.md, "Drop area"). A file is sent as its bytes with its name; it is never part of a path.
   drop: (cursor?: string, signal?: AbortSignal) =>
     request<DropList>(`/drop${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, { signal }),
+  // Only the person's items with these keys (at most 25), in one page.
+  dropByKeys: (keys: string[], signal?: AbortSignal) =>
+    request<DropList>(`/drop?keys=${keys.map(encodeURIComponent).join(',')}`, { signal }),
   dropAdd: (input: DropInput, signal?: AbortSignal) =>
     request<DropItem>('/drop', { method: 'POST', body: input, signal }),
-  dropUpload: (file: Blob, name: string, signal?: AbortSignal, onProgress?: (loaded: number, total: number) => void) =>
-    request<DropItem>(`/drop/files?name=${encodeURIComponent(name)}`, {
+  // With a `key`, as `dropAdd` has it: a file sent again is answered with the item that is there.
+  dropUpload: (
+    file: Blob,
+    name: string,
+    signal?: AbortSignal,
+    onProgress?: (loaded: number, total: number) => void,
+    key?: string,
+  ) =>
+    request<DropItem>(`/drop/files?name=${encodeURIComponent(name)}${key ? `&key=${encodeURIComponent(key)}` : ''}`, {
       method: 'POST',
       blob: file,
       signal,

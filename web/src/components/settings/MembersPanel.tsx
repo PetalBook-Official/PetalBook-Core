@@ -12,11 +12,10 @@ import {
 } from '@/api/hooks'
 import { Avatar } from '@/components/people/Avatar'
 import type { Member, MemberInvite, RoleRef, SpaceInfo } from '@/api/types'
-import { invitedIds, useInvitesTo } from '@/api/spaceInvites'
+import { useInvitesTo } from '@/api/spaceInvites'
 import type { Adding } from '@/components/people/inviteRules'
 import { BlockDialog, type Blockee } from '@/components/people/BlockDialog'
 import { tbl } from '@/i18n/blocking'
-import { peopleApi, usePickRunner } from '@/api/people'
 import { FormMessage } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
@@ -31,8 +30,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { AddPeopleDialog } from '@/components/people/AddPeopleDialog'
-import type { RoleOption } from '@/components/people/csvImport'
+import { SpaceAddDialog } from '@/components/people/SpaceAddDialog'
 import { RoleMenu } from '@/components/people/RoleMenu'
 import { RowMenu } from '@/components/people/RowMenu'
 import { can } from '@/lib/permissions'
@@ -41,10 +39,10 @@ import { tp } from '@/i18n/people'
 import { tg } from '@/i18n/groups'
 import { useQueryClient } from '@tanstack/react-query'
 import { spaceRoleName } from '@/lib/roleNames'
-import { startRole, useSpaceRoleChoices } from './SpaceRolePicker'
+import { useSpaceRoleChoices } from './SpaceRolePicker'
 import { ReportDialog } from '@/components/moderation/ReportDialog'
 import { reportableSpace, useReportAvailable } from '@/components/moderation/useReportAvailable'
-import { useNotSaved, useRefusal } from '@/components/layout/useSpaceState'
+import { useRefusal } from '@/components/layout/useSpaceState'
 import { tmo } from '@/i18n/moderation'
 import { onButton } from '@/i18n/menuWords'
 import { MembersAccess } from '@/components/sharing/MembersAccess'
@@ -384,7 +382,7 @@ function MemberList({
         />
       )}
       {manage && !space.personal && (
-        <AddMemberDialog
+        <SpaceAddDialog
           space={space.id}
           members={members}
           invited={invited}
@@ -418,47 +416,3 @@ function Toolbar({ sides, add }: { sides: ReactNode; add: ReactNode }) {
 // As high as the button beside it where the two share a line (32 px, 36 under a finger), and as wide as its words need.
 const SIDES =
   '@md:[&>button]:min-h-7 @md:[&>button]:px-4 @md:[&>button]:whitespace-nowrap pointer-coarse:@md:[&>button]:min-h-8'
-
-function AddMemberDialog({
-  space,
-  members,
-  invited,
-  invites,
-  adding,
-  options,
-  open,
-  onOpenChange,
-}: {
-  space: string
-  members: Member[]
-  invited: MemberInvite[]
-  invites: boolean
-  adding?: Adding
-  options: RoleOption[]
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  const run = (rows: Parameters<typeof peopleApi.spaceBatch>[1], dryRun: boolean) =>
-    peopleApi.spaceBatch(space, rows, dryRun)
-  const pick = usePickRunner(run, undefined, invites)
-  const lost = useNotSaved()
-  return (
-    <AddPeopleDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={invites ? tbl.members.inviteTitle : t.members.addTitle}
-      lost={lost}
-      description={invites ? tbl.members.inviteHelp : tp.addHelp}
-      invites={invites}
-      adding={adding}
-      kind="people"
-      roles={options}
-      defaultRole={startRole(options, 'editor')}
-      excluded={new Set([...members.map((m) => m.userId), ...invitedIds(invited)])}
-      scope={{ space }}
-      pick={pick}
-      csvRun={run}
-      csvHelp={tp.csv.help}
-    />
-  )
-}

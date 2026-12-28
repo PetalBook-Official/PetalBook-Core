@@ -996,10 +996,17 @@ export const en: Messages = {
     unpinFailed: 'Could not unpin the space',
     pinLimit: (max: number) => `You can pin at most ${max} spaces. Unpin one first.`,
     pinnedNote: 'Pinned spaces come first in the switcher.',
+    // The space menu.
+    invite: 'Invite…',
+    addPeople: 'Add people…',
+    personalSpace: 'Personal space',
+    youAre: { owner: 'You are the owner', editor: 'You are an editor', viewer: 'You are a viewer' },
+    keptNote: 'Kept on this device',
+    recentHead: 'Recently opened',
+    searchCount: (n) => `Search ${plural(n, 'space', 'spaces')}`,
   },
   // The switcher of the organization the app acts in (the top of the sidebar).
   tenantSwitcher: {
-    manage: 'Manage organization',
     sectionTitle: 'Organizations',
     title: 'Switch organization',
     home: 'Personal',
@@ -1012,6 +1019,11 @@ export const en: Messages = {
       'Switched, but the choice could not be saved. The next time you open PetalBook, it may open in the previous organization.',
     handoffFailed: 'Could not open the organization at its own address',
     locked: 'Verification needed',
+    // The space menu.
+    kind: 'Organization',
+    youAdminister: 'You are an administrator',
+    manageNamed: (org) => `Manage ${org}`,
+    searchCount: (n) => `Search ${plural(n, 'organization', 'organizations')}`,
   },
   // The bar of a session that holds an organization's emergency proof.
   emergency: {
@@ -2066,6 +2078,9 @@ export const en: Messages = {
     pagesOnDevice: 'Pages on This Device',
     openFailed: 'This could not be opened. Try again.',
     deletedWithApp: 'Deleting the app deletes these pages.',
+    accountHead: 'Account',
+    noAccount: 'Not part of any account',
+    toAccount: 'Switch to the spaces in your account',
     computer: {
       thisDevice: 'This computer',
       onlyHere: 'Only on this computer',

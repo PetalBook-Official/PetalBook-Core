@@ -1217,6 +1217,12 @@ export function EditorSession({
     return editor ? editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n', '\n') : ''
   }
 
+  // The body as Markdown, what is typed in the source view too: what is sent to another app.
+  const readMarkdown = () => {
+    settleRich.call()
+    return bodyNow()
+  }
+
   // --- the cover ---
   // As the header being edited has it (the source view's header too), else as the file has it.
   const coverAddress = coverOf(fields.others ?? page.meta)
@@ -1432,6 +1438,8 @@ export function EditorSession({
                     backlinksOpen={backlinksOpen}
                     peek={peek}
                     readText={readBodyText}
+                    readMarkdown={readMarkdown}
+                    pageTitle={fields.title.trim()}
                     cover={coverAddress !== ''}
                     onCover={openCover}
                     onRemoveCover={removeCover}

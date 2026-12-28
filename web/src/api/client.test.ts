@@ -667,6 +667,16 @@ describe('an upload that reports its progress', () => {
     expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/drop/files?name=a.bin' })
   })
 
+  it('names what it sends to the drop area by a key, and asks for items by theirs', async () => {
+    const sent = await api.dropUpload(file(), 'a.bin', undefined, undefined, 'k-0')
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/drop/files?name=a.bin&key=k-0' })
+    await expect(api.dropUpload(file(), 'a.bin', undefined, undefined, 'k-0')).resolves.toMatchObject({ id: sent.id })
+    const text = await api.dropAdd({ kind: 'text', text: 'x', key: 'k-t' })
+    const found = await api.dropByKeys(['k-t', 'k-0', 'k-none'])
+    expect(calls.at(-1)).toMatchObject({ method: 'GET', url: '/api/drop?keys=k-t,k-0,k-none' })
+    expect(found.items.map((i) => i.id).sort()).toEqual([sent.id, text.id].sort())
+  })
+
   it('turns a refusal into the same error as every other call', async () => {
     fx.reply('POST', '/api/drop/files', { error: 'drop_full' }, { status: 413 })
     await expect(api.dropUpload(file(), 'a.bin', undefined, () => {})).rejects.toMatchObject({ status: 413 })
