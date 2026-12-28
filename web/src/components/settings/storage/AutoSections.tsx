@@ -74,6 +74,7 @@ export function AutoSections({ attachments, onPages }: { attachments: Attachment
       )
       if (freed > 0) toast.success(tds.freed(formatBytes(freed)))
       void qc.invalidateQueries({ queryKey: ['deviceStorage', 'here'] })
+      void qc.invalidateQueries({ queryKey: ['deviceStorage', 'files'] })
     },
     // What was chosen may hold all the same (503: the app was put away meanwhile), so it is read again.
     onError: () => {

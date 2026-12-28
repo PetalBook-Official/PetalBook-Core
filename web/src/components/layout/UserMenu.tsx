@@ -19,6 +19,7 @@ import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { settingsItem } from '@/i18n/menuWords'
 import { useContact } from '@/lib/features'
+import { useWhileClosed } from '@/lib/known'
 import { rulesHref } from '@/lib/rulesHref'
 import { contactHref } from '@/components/moderation/ContactLink'
 import { adminPreload, preloadAdmin, settingsPreload } from '@/lib/preload'
@@ -35,20 +36,30 @@ export function UserMenu() {
   const navigate = useNavigate()
   const openSettings = useOpenSettingsFront()
   const user = session?.user
-  const consolePath = useConsolePath()
+  // Nothing comes into the menu while it is open.
+  const [open, setOpen] = useState(false)
+  const consolePath = useWhileClosed(open, useConsolePath())
   const signOut = useSignOut()
-  const devicePages = useOtherPlace()
-  const copyPages = useCopyEntry()
-  const feedback = useFeedbackAvailable()
+  const pages = useOtherPlace()
+  const devicePages = useWhileClosed(open, !!pages) ? pages : undefined
+  const copies = useCopyEntry()
+  const copyPages = useWhileClosed(open, !!copies) ? copies : null
+  const feedback = useWhileClosed(open, useFeedbackAvailable())
   const [feedbackOpen, setFeedbackOpen] = useState(false)
-  const contact = contactHref(useContact())
+  const contact = useWhileClosed(open, contactHref(useContact()))
   const { places, current } = useTenant()
   const slug = places.find((p) => p.id === current)?.slug
   if (!user) return null
 
   return (
     <>
-      <DropdownMenu onOpenChange={(open) => open && consolePath && preloadAdmin()}>
+      <DropdownMenu
+        open={open}
+        onOpenChange={(now) => {
+          setOpen(now)
+          if (now && consolePath) preloadAdmin()
+        }}
+      >
         <DropdownMenuTrigger
           aria-label={t.fmt.labeled(t.userMenu.label, user.name)}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -108,7 +119,7 @@ export function UserMenu() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {feedback && <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
+      {(feedback || feedbackOpen) && <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
     </>
   )
 }

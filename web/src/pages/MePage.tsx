@@ -13,8 +13,9 @@ import {
   Settings,
   ShieldCheck,
   Upload,
+  LifeBuoy,
 } from 'lucide-react'
-import { syncOf, useActiveSpace, useSession, useSpacePermissions, useUrls } from '@/api/hooks'
+import { syncOf, useActiveSpace, useSession } from '@/api/hooks'
 import { useConsolePath } from '@/components/admin/useConsolePath'
 import { UpdateCard } from '@/components/update/UpdateCard'
 import { FeedbackDialog, useFeedbackAvailable } from '@/components/feedback/FeedbackDialog'
@@ -39,6 +40,7 @@ import { ProblemDot } from '@/components/settings/ProblemDot'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { Button } from '@/components/ui/button'
+import { Rows } from '@/components/ui/motion'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -48,7 +50,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { exitViewAs } from '@/components/viewas/Banner'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { useContact } from '@/lib/features'
+import { useAddressToCome, useContact } from '@/lib/features'
+import { isOn, useItemsWhileClosed } from '@/lib/known'
+import { useSpaceRights } from '@/lib/spaceRights'
 import { ROW_LIST, ROW_LIST_OUT, ROW_MARK } from '@/lib/listRow'
 import { navLabel } from '@/lib/navEntries'
 import { adminPreload, preloadAdminWhenIdle, settingsPreload } from '@/lib/preload'
@@ -77,7 +81,9 @@ function Group({ title, children }: { title?: string; children: ReactNode }) {
           {title}
         </h2>
       )}
-      <div className={`${ROW_LIST} ${ROW_LIST_OUT}`}>{children}</div>
+      <Rows as="div" className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
+        {children}
+      </Rows>
     </section>
   )
 }
@@ -93,8 +99,7 @@ function Me() {
   const session = useSession().data
   const user = session?.mode === 'accounts' ? session.user : null
   const viewing = viewAsId() !== null
-  const { write } = useSpacePermissions()
-  const urls = useUrls()
+  const { space, rights } = useSpaceRights()
   const openSettings = useOpenSettings()
   const consolePath = useConsolePath()
   // The row is a finger's press away, with no hover before it: the code is read while the page rests.
@@ -105,6 +110,9 @@ function Me() {
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const signOut = useSignOut()
   const contact = contactHref(useContact())
+  // The room of a row whose address is not in yet, where there was one the last time.
+  const contactComes = useAddressToCome('contact')
+  const centerComes = useAddressToCome('helpUrl')
   const { places, current } = useTenant()
   const slug = places.find((p) => p.id === current)?.slug
   const title = navLabel('me')
@@ -138,7 +146,9 @@ function Me() {
         <Spaces />
         <Group>
           <MeRow Icon={Settings} label={t.userMenu.settings} onClick={() => openSettings()} {...settingsPreload} />
-          {write && <MeRow Icon={Upload} label={onButton(t.nav.import)} to={urls.import()} />}
+          {space && isOn(rights.write) && (
+            <MeRow Icon={Upload} label={onButton(t.nav.import)} to={spaceUrls(space).import()} />
+          )}
           {!inLocalPlace() && <DevicePagesRow />}
           <CopyPagesRow />
           {user && consolePath && (
@@ -146,11 +156,13 @@ function Me() {
           )}
         </Group>
         <Group title={help.length > 0 || user ? to.help.label : undefined}>
+          {user && centerComes && <MeRow Icon={LifeBuoy} label={to.help.center} />}
           {help.map(({ key, label, Icon, run, href }) => (
             <MeRow key={key} Icon={Icon} label={label} onClick={run} href={href} />
           ))}
           {user && <MeRow Icon={BookOpen} label={tmo.rules.title} href={rulesHref(slug)} />}
           {user && contact && <MeRow Icon={Mail} label={tmo.contact.label} href={contact} />}
+          {user && contactComes && <MeRow Icon={Mail} label={tmo.contact.label} />}
           {feedback && (
             <MeRow Icon={MessageSquareText} label={onButton(tfb.menu)} onClick={() => setFeedbackOpen(true)} />
           )}
@@ -170,7 +182,7 @@ function Me() {
           </Group>
         )}
       </div>
-      {feedback && <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
+      {(feedback || feedbackOpen) && <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
     </>
   )
 }
@@ -212,7 +224,11 @@ function Spaces() {
   // Those of the switcher: the pinned and the last visited first, then the others.
   const ranked = [...new Set([...switcherSpaces(spaces, id), ...spaces])].filter((s) => s.id !== id)
   const make = actions.find((a) => a.key === 'new')
-  const own = actions.filter((a) => a.key !== 'new')
+  const [open, setOpen] = useState(false)
+  const own = useItemsWhileClosed(
+    open,
+    actions.filter((a) => a.key !== 'new'),
+  )
   if (spaces.length === 0 && !make) return null
   return (
     <div className="pb-fade">
@@ -231,7 +247,7 @@ function Spaces() {
             </div>
             <SyncIndicator space={current.id} sync={syncOf(current)} />
             {own.length > 0 && (
-              <DropdownMenu>
+              <DropdownMenu open={open} onOpenChange={setOpen}>
                 <DropdownMenuTrigger
                   render={
                     <Button

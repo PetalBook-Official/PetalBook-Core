@@ -315,7 +315,7 @@ describe('changing and removing it', () => {
     await openPage({ meta: { cover: sea } })
     const classes = banner()!.className
     await act(async () => void bannerImg()!.dispatchEvent(new Event('error')))
-    expect(bannerImg()).toBeNull()
+    await settle(() => bannerImg()!.hidden === true, 'why it cannot be shown')
     expect(banner()!.className).toBe(classes)
     expect(banner()!.textContent).toContain(t.cover.unavailable)
     expect(buttonNamed(banner()!, onButton(t.cover.change))).not.toBeNull()

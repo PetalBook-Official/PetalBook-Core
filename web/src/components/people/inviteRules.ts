@@ -8,6 +8,9 @@ import type { RoleOption } from './csvImport'
 // Whether the server sends mail, and whether a person without an account can make one here.
 export type Adding = NonNullable<MembersResponse['adding']>
 
+// An older server says nothing of it, and refuses what it does not do.
+export const ADDING_UNSAID: Adding = { mail: true, registration: true }
+
 // The id of a chosen address; a person's is their account's.
 export const MAIL_PICK = 'mail:'
 export const addressPickId = (email: string) => MAIL_PICK + email.toLowerCase()

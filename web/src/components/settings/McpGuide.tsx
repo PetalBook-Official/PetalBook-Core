@@ -5,7 +5,8 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { oa } from '@/i18n/oauth'
 import { tk } from '@/i18n/tokens'
-import { useFeature, useFeatures } from '@/lib/features'
+import { useFeature } from '@/lib/features'
+import { isOn, SITE_PLACE, usePresence } from '@/lib/known'
 import { useMcpEndpoint } from '@/lib/mcpEndpoint'
 import { SettingsSection } from './SettingsParts'
 import { Reveal } from '@/components/ui/motion'
@@ -43,22 +44,22 @@ function CopyText({ text, label, onFailed }: { text: string; label: string; onFa
 }
 
 // How to connect an MCP client, on the page of API tokens. It is there only where /mcp is served and MCP is on for the
-// person; where an administrator switched MCP off one line says so; and while that is being found out a placeholder holds
-// the room, so that nothing is shown and then taken away.
+// person; where an administrator switched MCP off one line says so. While that is being found out nothing is, unless it was
+// there the last time: then a placeholder holds its room.
 export function McpGuide() {
   const g = tk.mcp
-  const features = useFeatures()
   const mcpOn = useFeature('features.mcp')
-  const tokensOn = useFeature('features.tokens') !== false
-  const mcp = useMcpEndpoint(mcpOn === true)
-  const pending = mcpOn === undefined || mcp.pending
-  // Not served, or what the server offers could not be read: the room that was held for it closes.
-  const there = !features.isError && (pending || mcpOn === false || mcp.served)
+  // (Of the same answer.)
+  const tokensOn = isOn(useFeature('features.tokens'))
+  const mcp = useMcpEndpoint(isOn(mcpOn))
+  const pending = isOn(mcpOn) && mcp.pending
+  const served = usePresence('mcp.served', isOn(mcpOn) && !pending ? mcp.served : undefined, SITE_PLACE)
+  const there = mcpOn === 'off' || (isOn(mcpOn) && isOn(served))
   return (
     <Reveal open={there}>
       {!there ? null : pending ? (
         <Skeleton data-slot="mcp-pending" aria-hidden="true" className="h-40 w-full" />
-      ) : mcpOn === false ? (
+      ) : mcpOn === 'off' ? (
         <SettingsSection title={g.title}>
           <p className="text-sm text-muted-foreground" data-slot="mcp-off">
             {g.off}

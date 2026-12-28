@@ -6,10 +6,11 @@ import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { ArrowLeft, X } from 'lucide-react'
 import { useAccount, useActiveSpace, useSession } from '@/api/hooks'
 import { ErrorState } from '@/components/common'
+import { isOn, useOrgPlace, usePresence, useStillUnderPointer } from '@/lib/known'
 import { can, canWrite } from '@/lib/permissions'
+import { useSpaceRights } from '@/lib/spaceRights'
 import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
 import { trapTab } from '@/components/ui/focusTrap'
 import { makeGhost, useExitGhost } from '@/components/ui/exitGhost'
 import { DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
@@ -49,7 +50,7 @@ import {
 import { goesOver, shades, useSettingsWay } from './pageWay'
 import { outOfSettings, useSettingsLink, type SettingsState } from './useSettings'
 import { SyncPanel } from './SyncPanel'
-import { useUnavailable } from './useAvailability'
+import { useOffered } from './useAvailability'
 import { MyGroupsPanel } from './MyGroupsPanel'
 import { LocalSyncPanel } from './LocalRemote'
 import { isLocalMulti } from '@/lib/localSpaces'
@@ -93,15 +94,30 @@ const CODE: Partial<Record<SectionId, { ahead: () => void }>> = {
   storage: StoragePanel,
 }
 
-// A row of the navigation whose section is not yet known to be offered: the room it takes if it is, so the rest does not
-// move when the answer comes.
-function NavPending({ id }: { id: string }) {
-  return (
-    <div data-slot="nav-pending" data-section={id} className="flex h-8 items-center gap-2 px-2.5">
-      <Skeleton className="size-4 shrink-0" />
-      <Skeleton className="h-3.5 w-16" />
-    </div>
+// The sections to list, and the space whose sections are among them: until the spaces are known the one used last, with the
+// sections it had. `groups`: whether the person administers one, undefined while the account is not read.
+function useListed(told: Visibility, resolving: boolean, groups: boolean | undefined) {
+  const { space, last, rights } = useSpaceRights()
+  const administersGroup = isOn(usePresence('section.groups', groups, useOrgPlace()))
+  const shown = visibleSections({
+    ...told,
+    administersGroup,
+    ...(last && {
+      hasSpace: true,
+      canRead: isOn(rights.read),
+      canWrite: isOn(rights.write),
+      canExport: isOn(rights.export),
+      canManage: isOn(rights.manage),
+      canMembers: isOn(rights.members),
+      disabled: isOn(rights.disabled),
+    }),
+    spacesPending: resolving,
+  })
+  const offered = useOffered(
+    shown.map((s) => s.id),
+    space,
   )
+  return { listed: shown.filter((s) => isOn(offered(s.id))), space }
 }
 
 // What a person does that ends the showing of the part an address names, and how long a page may take to fill in.
@@ -162,12 +178,12 @@ export default function SettingsRoute() {
   ) : (
     <SettingsNote>{t.editor.spaceMissing}</SettingsNote>
   )
-  // What this server cannot offer is not listed; its address still opens the section, which says why there is nothing.
-  // What is still being asked is a placeholder row, neither listed nor left out: nothing shows and then goes.
-  const { off: unavailable, pending } = useUnavailable(shown.map((s) => s.id))
-  const listed = shown.filter((s) => !unavailable.includes(s.id))
+  // What is listed goes by the answers of last time until those of the server are in (lib/known), and what was never
+  // known is not listed: nothing shows and then goes. Where an address leads waits for the server's answers, above. What
+  // this server cannot offer is not listed either; its address still opens the section, which says why there is nothing.
+  const { listed: known, space: listedSpace } = useListed(visibility, resolving, account && visibility.administersGroup)
   // The code of the listed sections is read when the page is idle (lib/chunk leaves it alone where data is saved).
-  const listedIds = listed.map((s) => s.id).join(' ')
+  const listedIds = known.map((s) => s.id).join(' ')
   useEffect(
     () => whenIdle(() => listedIds.split(' ').forEach((id) => CODE[id as SectionId]?.ahead()), 2000),
     [listedIds],
@@ -262,6 +278,11 @@ export default function SettingsRoute() {
   useOverlayDocumentTitle(`${listShown ? '' : `${belowName ?? pageName} · `}${t.settingsUi.title} · ${t.appName}`)
 
   const { list, pane, over, leaving, leavingOver, ownRef } = usePageOver(narrow, listShown, section, below)
+  const still = useStillUnderPointer(
+    narrow ? list : navRef,
+    known.map((s) => s.id),
+  )
+  const listed = still.map((id) => known.find((s) => s.id === id) ?? SECTIONS.find((s) => s.id === id)!)
   const back = () => {
     ownRef.current = true
     // Opened from what it lies over: that is the entry before this one. Opened by a link, that takes the page's place.
@@ -271,10 +292,11 @@ export default function SettingsRoute() {
     } else navigate(below ? settingsPath(section) : '/settings', { replace: true, state: inside.state })
   }
 
-  if (session && spacesReady && toList && requested !== undefined)
-    return <Navigate to={{ pathname: '/settings', search: location.search }} state={location.state} replace />
-  if (session && spacesReady && !toList && requested !== landing)
-    return (
+  // The dialog stays as the address changes: what is listed already does not go and come again.
+  const leads =
+    !session || !spacesReady ? null : toList && requested !== undefined ? (
+      <Navigate to={{ pathname: '/settings', search: location.search }} state={location.state} replace />
+    ) : !toList && requested !== landing ? (
       <Navigate
         to={{
           pathname: settingsPath(landing),
@@ -284,7 +306,7 @@ export default function SettingsRoute() {
         state={location.state}
         replace
       />
-    )
+    ) : null
 
   // The sections that need a space are only drawn while it can be opened, so
   // `sp` is a real space id whenever one of them is showing.
@@ -292,7 +314,7 @@ export default function SettingsRoute() {
   let body: ReactNode = <SectionSkeleton />
   // Import & export has the person's own exports too, of every space: they are there all the same.
   if (unopened && section !== 'import') body = notOpened
-  else if (session && spacesReady) {
+  else if (session && spacesReady && !leads) {
     switch (section) {
       case 'profile':
         body = <ProfilePanel />
@@ -360,179 +382,177 @@ export default function SettingsRoute() {
   }
 
   return (
-    <DialogPrimitive.Root
-      open
-      onOpenChange={(open) => {
-        if (open) return
-        // Escape closes what is on top: the page over the list first.
-        if (narrow && !listShown) back()
-        else close()
-      }}
-    >
-      <DialogPortal>
-        {/* On a phone they are a page: what is dark under them is the slide's (pageWay). */}
-        <DialogOverlay page className="max-md:hidden" />
-        <DialogPrimitive.Popup
-          data-slot="settings-dialog"
-          data-layer="window"
-          ref={popup}
-          onKeyDown={trapTab}
-          onKeyDownCapture={() => (acted.current = true)}
-          onPointerDownCapture={() => (acted.current = true)}
-          className={`group/depth fixed inset-0 z-50 flex flex-col overflow-clip bg-background text-sm text-foreground outline-none duration-base ease-enter data-closed:duration-fast data-closed:ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto ${SETTINGS_DIALOG_SIZE} md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95 data-nested-dialog-open:brightness-75`}
-        >
-          {narrow ? (
-            <SettingsList
-              key="list"
-              ref={list}
-              under={!listShown}
-              // (Not for the account, which only says whether there is one row more: the list is there as the slide begins.)
-              ready={!!session && !resolving}
-              listed={listed}
-              pending={pending}
-              user={session?.user}
-              space={sp}
-              spaceName={current?.name}
-              state={inside.state}
-              onBack={close}
-              near={near}
-            />
-          ) : (
-            <aside
-              key="nav"
-              className={`flex shrink-0 flex-col ${SETTINGS_NAV_WIDTH} border-r bg-sidebar text-sidebar-foreground`}
-            >
-              <div className="flex h-12 shrink-0 items-center gap-1 px-5">
-                <DialogTitle className="text-base font-semibold">{t.settingsUi.title}</DialogTitle>
-              </div>
-              <nav
-                ref={navRef}
-                aria-label={t.settingsUi.nav}
-                className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    <>
+      {leads}
+      <DialogPrimitive.Root
+        open
+        onOpenChange={(open) => {
+          if (open) return
+          // Escape closes what is on top: the page over the list first.
+          if (narrow && !listShown) back()
+          else close()
+        }}
+      >
+        <DialogPortal>
+          {/* On a phone they are a page: what is dark under them is the slide's (pageWay). */}
+          <DialogOverlay page className="max-md:hidden" />
+          <DialogPrimitive.Popup
+            data-slot="settings-dialog"
+            data-layer="window"
+            ref={popup}
+            onKeyDown={trapTab}
+            onKeyDownCapture={() => (acted.current = true)}
+            onPointerDownCapture={() => (acted.current = true)}
+            className={`group/depth fixed inset-0 z-50 flex flex-col overflow-clip bg-background text-sm text-foreground outline-none duration-base ease-enter data-closed:duration-fast data-closed:ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto ${SETTINGS_DIALOG_SIZE} md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95 data-nested-dialog-open:brightness-75`}
+          >
+            {narrow ? (
+              <SettingsList
+                key="list"
+                ref={list}
+                under={!listShown}
+                // (Not for the account, which only says whether there is one row more: the list is there as the slide begins.)
+                ready={!!session && (!resolving || listedSpace !== null)}
+                listed={listed}
+                user={session?.user}
+                space={listedSpace ?? ''}
+                spaceName={current?.name}
+                state={inside.state}
+                onBack={close}
+                near={near}
+              />
+            ) : (
+              <aside
+                key="nav"
+                className={`flex shrink-0 flex-col ${SETTINGS_NAV_WIDTH} border-r bg-sidebar text-sidebar-foreground`}
               >
-                {groupsOf(listed).map(({ group, sections }) => (
-                  <div key={group} role="group" aria-label={groupTitle(group)}>
-                    <div className="px-2 pb-1 text-xs font-medium text-muted-foreground">
-                      {groupTitle(group)}
-                      {group === 'space' && current && <span className="ml-1 font-normal">· {current.name}</span>}
-                    </div>
-                    <Rows className="flex flex-col gap-0.5">
-                      {sections.map((s) =>
-                        pending.includes(s.id) ? (
-                          <li key={s.id} aria-hidden="true">
-                            <NavPending id={s.id} />
-                          </li>
-                        ) : (
-                          <li key={s.id}>
-                            <Link
-                              {...near(s.id)}
-                              // A section of the space names it: a new tab has not this one's state.
-                              to={settingsPath(s.id, group === 'space' ? sp : undefined)}
-                              replace
-                              state={inside.state}
-                              // From a page below it the section is a step back.
-                              onClick={(e) => {
-                                if (!below || s.id !== section || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
-                                  return
-                                e.preventDefault()
-                                back()
-                              }}
-                              aria-current={s.id === section ? 'page' : undefined}
-                              className={`flex h-8 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
-                            >
-                              <SectionIcon id={s.id} name={session?.user?.name} />
-                              {t.settingsUi.sections[s.id]}
-                              {s.id === 'general' && <ProblemDot />}
-                            </Link>
-                          </li>
-                        ),
-                      )}
-                    </Rows>
-                  </div>
-                ))}
-              </nav>
-            </aside>
-          )}
-          {!listShown && (
-            // The same elements on both sides of 768 px: what was typed in the page stays.
-            <div key="panes" className={narrow ? 'contents' : 'relative flex min-h-0 min-w-0 flex-1 flex-col'}>
-              <Pane
-                key="pane"
-                ref={pane}
-                leaving={leaving}
-                narrow={narrow}
-                under={!!below}
-                section={section}
-                body={bodyRef}
-                space={sp}
-              >
-                {narrow ? (
-                  <SettingsBar title={pageName} named={!below} onBack={back} />
-                ) : (
-                  <header className="flex h-12 shrink-0 items-center border-b px-8 pr-14">
-                    <h2 className="truncate text-sm font-semibold">{pageName}</h2>
-                  </header>
-                )}
-                <PageName.Provider value={narrow ? pageName : null}>
-                  <PageGate key={section} waiting={<SectionSkeleton />}>
-                    {body}
-                  </PageGate>
-                </PageName.Provider>
-              </Pane>
-              {below && (
-                <Pane key={below} ref={over} leaving={leavingOver} narrow={narrow} over section={section} space={sp}>
+                <div className="flex h-12 shrink-0 items-center gap-1 px-5">
+                  <DialogTitle className="text-base font-semibold">{t.settingsUi.title}</DialogTitle>
+                </div>
+                <nav
+                  ref={navRef}
+                  aria-label={t.settingsUi.nav}
+                  className="flex-1 overflow-y-auto px-3 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                >
+                  <Rows as="div" className="flex flex-col gap-4">
+                    {groupsOf(listed).map(({ group, sections }) => (
+                      <div key={group} role="group" aria-label={groupTitle(group)}>
+                        <div className="px-2 pb-1 text-xs font-medium text-muted-foreground">
+                          {groupTitle(group)}
+                          {group === 'space' && current && <span className="ml-1 font-normal">· {current.name}</span>}
+                        </div>
+                        <Rows className="flex flex-col gap-0.5">
+                          {sections.map((s) => (
+                            <li key={s.id} data-listed={s.id}>
+                              <Link
+                                {...near(s.id)}
+                                // A section of the space names it: a new tab has not this one's state.
+                                to={settingsPath(s.id, group === 'space' ? (listedSpace ?? undefined) : undefined)}
+                                replace
+                                state={inside.state}
+                                // From a page below it the section is a step back.
+                                onClick={(e) => {
+                                  if (!below || s.id !== section || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+                                    return
+                                  e.preventDefault()
+                                  back()
+                                }}
+                                aria-current={s.id === section ? 'page' : undefined}
+                                className={`flex h-8 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
+                              >
+                                <SectionIcon id={s.id} name={session?.user?.name} />
+                                {t.settingsUi.sections[s.id]}
+                                {s.id === 'general' && <ProblemDot />}
+                              </Link>
+                            </li>
+                          ))}
+                        </Rows>
+                      </div>
+                    ))}
+                  </Rows>
+                </nav>
+              </aside>
+            )}
+            {!listShown && (
+              // The same elements on both sides of 768 px: what was typed in the page stays.
+              <div key="panes" className={narrow ? 'contents' : 'relative flex min-h-0 min-w-0 flex-1 flex-col'}>
+                <Pane
+                  key="pane"
+                  ref={pane}
+                  leaving={leaving}
+                  narrow={narrow}
+                  under={!!below}
+                  section={section}
+                  body={bodyRef}
+                  space={sp}
+                >
                   {narrow ? (
-                    <SettingsBar title={belowName!} onBack={back} />
+                    <SettingsBar title={pageName} named={!below} onBack={back} />
                   ) : (
-                    <header className="flex h-12 shrink-0 items-center gap-1 border-b px-8 pr-14">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        data-slot="settings-back"
-                        aria-label={t.settingsUi.back}
-                        className="-ml-2 shrink-0"
-                        onClick={back}
-                      >
-                        <ArrowLeft aria-hidden="true" />
-                      </Button>
-                      <h2
-                        data-slot="settings-name"
-                        tabIndex={-1}
-                        className="truncate text-sm font-semibold outline-none"
-                      >
-                        {belowName}
-                      </h2>
+                    <header className="flex h-12 shrink-0 items-center border-b px-8 pr-14">
+                      <h2 className="truncate text-sm font-semibold">{pageName}</h2>
                     </header>
                   )}
-                  <PageName.Provider value={belowName!}>
-                    <PageGate waiting={<SectionSkeleton />}>
-                      {drawn ? <AddSignInMethod onAdded={back} /> : <SectionSkeleton />}
+                  <PageName.Provider value={narrow ? pageName : null}>
+                    <PageGate key={section} waiting={<SectionSkeleton />}>
+                      {body}
                     </PageGate>
                   </PageName.Provider>
                 </Pane>
-              )}
-            </div>
-          )}
-          {/* The dialog's own corner, not the right pane's header row. */}
-          {!narrow && (
-            <DialogPrimitive.Close
-              key="close"
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  data-slot="settings-close"
-                  className="absolute top-2 right-2 z-10"
-                />
-              }
-            >
-              <X />
-              <span className="sr-only">{t.settingsUi.close}</span>
-            </DialogPrimitive.Close>
-          )}
-        </DialogPrimitive.Popup>
-      </DialogPortal>
-    </DialogPrimitive.Root>
+                {below && (
+                  <Pane key={below} ref={over} leaving={leavingOver} narrow={narrow} over section={section} space={sp}>
+                    {narrow ? (
+                      <SettingsBar title={belowName!} onBack={back} />
+                    ) : (
+                      <header className="flex h-12 shrink-0 items-center gap-1 border-b px-8 pr-14">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          data-slot="settings-back"
+                          aria-label={t.settingsUi.back}
+                          className="-ml-2 shrink-0"
+                          onClick={back}
+                        >
+                          <ArrowLeft aria-hidden="true" />
+                        </Button>
+                        <h2
+                          data-slot="settings-name"
+                          tabIndex={-1}
+                          className="truncate text-sm font-semibold outline-none"
+                        >
+                          {belowName}
+                        </h2>
+                      </header>
+                    )}
+                    <PageName.Provider value={belowName!}>
+                      <PageGate waiting={<SectionSkeleton />}>
+                        {drawn ? <AddSignInMethod onAdded={back} /> : <SectionSkeleton />}
+                      </PageGate>
+                    </PageName.Provider>
+                  </Pane>
+                )}
+              </div>
+            )}
+            {/* The dialog's own corner, not the right pane's header row. */}
+            {!narrow && (
+              <DialogPrimitive.Close
+                key="close"
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    data-slot="settings-close"
+                    className="absolute top-2 right-2 z-10"
+                  />
+                }
+              >
+                <X />
+                <span className="sr-only">{t.settingsUi.close}</span>
+              </DialogPrimitive.Close>
+            )}
+          </DialogPrimitive.Popup>
+        </DialogPortal>
+      </DialogPrimitive.Root>
+    </>
   )
 }
 

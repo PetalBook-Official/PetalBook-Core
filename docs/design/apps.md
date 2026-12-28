@@ -947,7 +947,7 @@ wait.
 
 *What is shown in the local place.* It is the local mode the desktop has: no sign-in, the
 last space opens, or "make a space" when there is none. The bar keeps its five entries;
-Notifications says that it needs an account. The interface hides by `local.folders` and
+Activity says that it needs an account. The interface hides by `local.folders` and
 `local.sync` of the session, and never asks whether it is a phone:
 
 | Where | In the local place |
@@ -1616,7 +1616,7 @@ not list the call.
 ### 7.6 The bar at the bottom of a phone
 
 Under 768 px there is one bar at the bottom, in a phone's browser as in the apps:
-**Home, Search, New, Notifications, Me**, in this order. New offers a page or a quick note.
+**Home, Search, New, Activity, Me**, in this order. New offers a page or a quick note.
 In an app the shell draws it natively; in a browser the web draws it
 (`web/src/components/layout/BottomBar.tsx`). There is never more than one.
 
@@ -1633,7 +1633,7 @@ In an app the shell draws it natively; in a browser the web draws it
     The search does not change it, nor does the keyboard while the search is open
     over a bar at the bottom: the bar holds still, and the keyboard lies over it.
     The shell keeps its bar hidden until the first `nav.bar`.
-  - `unread`: the count on Notifications; 0 shows none, and from 100 it reads
+  - `unread`: the count on Activity; 0 shows none, and from 100 it reads
     "99+".
   - `canCreate`: whether something can be made here. The shell dims New
     when it is false and still sends the press: the web then says why.
@@ -1818,12 +1818,12 @@ In an app the shell draws it natively; in a browser the web draws it
       showed it has gone. A page that comes in those 0.4 s is private for as long. An
       entry that was left while it was private stays so until it is told of again. A part
       of the web that draws such a secret says so with `usePrivate` (`web/src/lib/privateEntry.ts`).
-    - `first: true` is there on a phone for Home, Notifications and Me: the gesture from the edge of
+    - `first: true` is there on a phone for Home, Activity and Me: the gesture from the edge of
       the window goes to no page before them. The list of the settings is opened from Me, and the
       gesture leads back there. It is about the gesture alone:
       the way back in the page stays, an open layer is still closed by the gesture
       (`nav.back.state` says `web`).
-      Android's own back does not go through the places that were pressed before: from Notifications
+      Android's own back does not go through the places that were pressed before: from Activity
       and Me it leads to Home (`does` is `web`, and the web goes there in place of the page), from
       the settings to the page they were opened from, or else to Me, and at Home `does` is `none`:
       it leaves the app.
@@ -2473,8 +2473,54 @@ asked for again as it is shown.
 - A start uses it only while the device says that this person is signed in. A session
   that ended, or another person's, empties it.
 - Of a long list the first part is kept; a search and what an administrator only views
-  are not. Pictures are not in it yet. Texts that were not sent are stored elsewhere,
-  and its limits do not touch them.
+  are not. Texts that were not sent are stored elsewhere, and its limits do not touch
+  them.
+- **The files that were opened are kept beside the pages** (`web/src/lib/openedFiles.ts`,
+  `fileShelf.ts`), so that a page opened before has its pictures, its cover and its
+  attachments without a connection. That is so in a space that is not kept on the device; a
+  kept one has its files from the engine.
+  - Kept is a file that was shown in a page or as its cover, or opened by its link; no film
+    and no sound; at most 25 MB a file and 200 MB together, in a database of their own
+    (`pb.opened`), so that no file takes the room of a text. The least recently opened goes
+    first. A device without room for one is no fault that is told.
+  - They are shown only while the server cannot be reached. With a connection the file is
+    always the server's, and takes the place of the kept one when the connection is back.
+    One that is not here is said to be so, as before.
+  - Their keys begin as those of the pages do, with the path from the root of the space at
+    the end; the version (`ETag`) is beside it. They are kept on the same conditions and go
+    with the same events: a sign-out, a session that ended, another person, a space or an
+    organization that is lost, an organization that allows no copies. A file the server
+    refuses goes, as do those added to a page that was deleted or refused. What was deleted
+    or moved here since is applied when a file is looked for.
+  - **A picture is not downloaded twice where that can be avoided.** Once it was shown, the
+    page asks the web view for the answer it still has (`only-if-cached`), which asks nothing
+    of the network. A shell that caches none, as on iOS, has no such answer. Then, and for
+    every file that is opened by a link, the server is asked once more, some seconds later:
+    with the version where the file is here already. (After a link the web view may still
+    have an older version than the one that was opened.) Where the web view says that the
+    connection is metered, nothing is downloaded for this: a new file is not kept, and one
+    that was replaced goes. WebKit does not say so. Where the server's version is the one the
+    web view has the answer of, that answer is kept, on any connection.
+  - **What is here is confirmed by the server alone.** An answer the web view had never takes
+    the place of a kept file and does not make it newer. The time that is kept with a file is
+    when the server was asked for it, so that what is deleted here while it comes is later.
+  - At most two files are fetched and written at once, and two read. The database
+    is waited for 0.5 s to say what is there, 2 s to read a file and 5 s to write; after that
+    it counts as failed, and nothing else waits for it. The time of a read begins with its
+    turn.
+  - Covers and the pictures of the text are watched by the same code
+    (`web/src/lib/brokenPicture.ts`): one that fails is asked about, and the kept one stands
+    in only when the server does not answer. When the connection is back the server's picture
+    is loaded beside it, and takes its place once it is there. One that fails three times so
+    while the server answers is said to be unavailable, with a button to try again.
+  - The address of a kept picture (`blob:`) is good in one window only. A copy of a text has
+    the server's address in its place, and a page never takes in such an address
+    (`web/src/lib/keptPicture.ts`).
+  - **For the iOS shell:** it should keep the pictures it has just served in a small cache in
+    memory, and answer a request that says `only-if-cached` (its cache policy is
+    `returnCacheDataDontLoad`) from there, or fail it at once without the network. Then no
+    picture is fetched twice there. Until it does, WebKit fetches each a second time. The
+    cache goes with a sign-out.
 - **What was written on this device after an answer is shown in its place**
   (`web/src/lib/ownTexts.ts`), also in a space that is not kept. The lists take title and
   first words from the texts here, and a page made or written here that a list lacks is
@@ -2523,7 +2569,7 @@ asked for again as it is shown.
 shows what the app takes on the device by kind: kept spaces, downloaded attachments,
 recently opened pages, changes that are only on this device, and pages without an account.
 The engine measures its part ([api.md](../api.md), "The room a device gives") and the web
-app counts the answers of this section itself. No shell has anything to do for it.
+app counts the answers and files of this section itself. No shell has anything to do for it.
 
 - Sizes are what the disk gives up when something goes. They are kept over a start and
   renewed beside the work, never in the background.
@@ -2535,6 +2581,12 @@ app counts the answers of this section itself. No shell has anything to do for i
   device: up to a size, or without a limit, and for how long after they were last opened.
   The engine lets the rest go, the least recently used first, never what is not sent, and
   leaves the device 1 GiB whatever was chosen above the app's own limit.
+- **The files opened in spaces that are not kept count as downloaded attachments** (above):
+  in the size, in what clearing frees, for the time after which they go, and for the limit:
+  they have what it leaves beside the engine's attachments, at most 200 MB, and 200 MB where
+  there is no limit. The engine is asked for both when a file is kept, at most every 10
+  minutes, and when the limit is changed; until it answers, what it said last holds, and 200
+  MB where it never did. Clearing removes both, whichever of them fails, and then says so.
 - The sizes come with those of the device's disk, where the system says them.
 - The local place shows its sizes, and removes a space as its settings do. Its
   attachments are the only ones, so there is nothing to free.

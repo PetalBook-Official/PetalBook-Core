@@ -2,18 +2,18 @@ import type { NotifyMessages } from '../notifyTypes.ts'
 
 export const notifyEn: NotifyMessages = {
   bell: {
-    label: 'Notifications',
-    unread: (n: number) => (n >= 100 ? 'Notifications, more than 99 unread' : `Notifications, ${n} unread`),
+    label: 'Activity',
+    unread: (n: number) => (n >= 100 ? 'Activity, more than 99 unread' : `Activity, ${n} unread`),
     count: (n: number) => (n >= 100 ? '99+' : String(n)),
   },
-  title: 'Notifications',
+  title: 'Activity',
   markAll: 'Mark all as read',
-  viewAll: 'See all notifications →',
-  empty: 'No new notifications',
+  viewAll: 'See all activity →',
+  empty: 'No new activity',
   emptyHelp: 'You will hear about it here when a space has problems, someone adds you to a space, or a sync breaks.',
   emptyUnread: 'Nothing unread',
-  emptyKind: 'No notifications of this kind yet',
-  loadFailed: 'Could not read the notifications.',
+  emptyKind: 'No activity of this kind yet',
+  loadFailed: 'Could not read the activity.',
   retry: 'Try again',
   more: 'Show earlier',
   loading: 'Loading…',
@@ -65,9 +65,9 @@ export const notifyEn: NotifyMessages = {
   moreProblems: (n: number) => (n === 1 ? 'And 1 more space has problems.' : `And ${n} more spaces have problems.`),
   ongoing: 'Still open',
   markRead: 'Mark as read',
-  historyHelp: 'Earlier notifications are here. Read ones are kept for 30 days, and every one for six months at most.',
+  historyHelp: 'Earlier updates are here. Read ones are kept for 30 days, and every one for six months at most.',
   items: {
-    unknown: 'A notification',
+    unknown: 'An update',
     problems: {
       title: (space: string, n: number) => (n === 1 ? `“${space}” has 1 problem` : `“${space}” has ${n} problems`),
       body: (what: string) => `${what}. Open it to fix.`,
@@ -274,7 +274,7 @@ export const notifyEn: NotifyMessages = {
   },
   browser: {
     heading: 'Browser notifications',
-    help: 'While a tab of PetalBook is open, your browser shows a notice when a new notification comes. Nothing is shown when no tab is open (that needs a push service, which comes later).',
+    help: 'While a tab of PetalBook is open, your browser shows a notice when there is a new update in Activity. Nothing is shown when no tab is open (that needs a push service, which comes later).',
     switch: 'Show notifications in this browser',
     on: 'On',
     off: 'Off',
@@ -289,8 +289,8 @@ export const notifyEn: NotifyMessages = {
       cancel: 'Not now',
     },
     granted: 'Browser notifications are on',
-    count: (n: number) => (n === 1 ? 'You have 1 new notification' : `You have ${n} new notifications`),
-    details: 'Show what the notification is about',
+    count: (n: number) => (n === 1 ? 'You have 1 new update' : `You have ${n} new updates`),
+    details: 'Show what the update is about',
     detailsHelp: 'Off: a notice only says how many came, so names of spaces and people are not shown on the screen.',
   },
 }

@@ -1,10 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react'
 import { ImageOff } from 'lucide-react'
 import { cn } from 'cn'
 import { touchHeight } from '@/lib/touch'
 import { t } from '@/i18n'
 import { onButton } from '@/i18n/menuWords'
-import { comesIn } from '@/lib/brokenPicture'
+import { useWatchedPicture } from '@/hooks/use-watched-picture'
 
 // The page's cover across the top of its column, under the toolbar and above the title: as wide as the column (not the
 // text), and scrolled away with the page. Its height is fixed for the width it has, so nothing moves when the picture
@@ -25,11 +24,7 @@ export function CoverBanner({
   onChange: () => void
   onRemove: () => void
 }) {
-  const [failed, setFailed] = useState<string | null>(null)
-  const broken = failed === src
-  const picture = useRef<HTMLImageElement>(null)
-  // (Not again where the editor takes over from its placeholder: the picture is there by then.)
-  useLayoutEffect(() => (picture.current ? comesIn(picture.current) : undefined), [src, broken])
+  const { ref, failed: broken } = useWatchedPicture(src)
   return (
     <div
       data-slot="cover-banner"
@@ -38,7 +33,7 @@ export function CoverBanner({
         peek ? 'h-40 @xl/main:h-48' : 'h-40 @2xl/main:h-52 @5xl/main:h-60',
       )}
     >
-      {broken ? (
+      {broken && (
         <div
           data-slot="cover-unavailable"
           className="flex size-full items-center justify-center gap-2 px-4 text-center text-sm text-muted-foreground"
@@ -46,18 +41,17 @@ export function CoverBanner({
           <ImageOff className="size-4 shrink-0" aria-hidden />
           {t.cover.unavailable}
         </div>
-      ) : (
-        <img
-          key={src}
-          ref={picture}
-          src={src}
-          alt=""
-          decoding="async"
-          draggable={false}
-          onError={() => setFailed(src)}
-          className="size-full object-cover object-center"
-        />
       )}
+      <img
+        key={src}
+        ref={ref}
+        src={src}
+        alt=""
+        hidden={broken}
+        decoding="async"
+        draggable={false}
+        className="size-full object-cover object-center"
+      />
       {write && (
         <div
           className={cn(

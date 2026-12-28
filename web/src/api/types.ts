@@ -5450,16 +5450,18 @@ export type TodoEmailOffBy = 'site' | 'organization'
 export interface TodoList {
   items: Todo[]
   next: string | null
-  // `todos.email` in effect for the site: what a to-do with no page is judged by.
-  emailAllowed: boolean
+  // `todos.email` in effect for the site: what a to-do with no page is judged by. Missing only in a list of the device's own
+  // that the server never told it for.
+  emailAllowed?: boolean
   emailOffBy?: TodoEmailOffBy
   // Never the server's: the list is an app's own, without a connection (lib/keptTodos). `all`: no other is known of.
   here?: { all: boolean }
 }
 export interface TodoPageAnswer {
   todo: Todo | null
-  // `todos.email` in effect for the page's organization, also when the page has no to-do yet.
-  emailAllowed: boolean
+  // `todos.email` in effect for the page's organization, also when the page has no to-do yet. Missing as in
+  // `TodoList`.
+  emailAllowed?: boolean
   emailOffBy?: TodoEmailOffBy
 }
 export interface TodoCreate {
