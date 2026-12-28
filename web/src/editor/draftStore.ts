@@ -19,7 +19,7 @@
 // was left. Each tab has one text stored at most, wherever it is.
 
 import type { DocJSON } from '@/markdown'
-import type { PageMeta } from '@/api/types'
+import type { Page, PageMeta } from '@/api/types'
 import { lastingStorage } from '@/lib/lastingStorage'
 import { contains, parseMark } from './editMark'
 import { markLetGo, pruneLetGo } from './letGo'
@@ -41,6 +41,9 @@ export interface DraftContent {
   // text is kept as typed, so it is stored as text and not as a document.
   // When present it is the body and `bodyJson` is not.
   bodyText?: string
+  // In an app, when the body was never edited: the one the rest was written over, as it was on screen. It is no edit, and
+  // counts only where the page is opened without having been read (bodyUnder).
+  under?: string
   savedAt: number
   // Identifies this write. A tab removes a draft only if the stored one still
   // carries the token it wrote itself, so it cannot remove another tab's.
@@ -214,6 +217,7 @@ function isDraft(id: string, v: object | null): v is StoredDraft {
     isFields(d.fields) &&
     (d.header === undefined || (typeof d.header === 'object' && d.header !== null && !Array.isArray(d.header))) &&
     (d.bodyText === undefined || typeof d.bodyText === 'string') &&
+    (d.under === undefined || typeof d.under === 'string') &&
     typeof d.savedAt === 'number' &&
     (d.confirmed === undefined || typeof d.confirmed === 'string') &&
     (d.mark === undefined || typeof d.mark === 'string') &&
@@ -242,6 +246,19 @@ function parseObject(raw: string | null): object | null {
   } catch {
     return null
   }
+}
+
+/**
+ * The body that a text without one was written over: as it says itself, else that of the page as it was `seen` last, where that
+ * is proven to be the same one, the same file and the same draft or none. A draft comes and goes without a new file, so the
+ * file alone proves nothing: with the body of another state the text would pass for one that goes on from what the server
+ * has, and replace it.
+ */
+export function bodyUnder(d: StoredDraft, seen: Page | null | undefined): string | undefined {
+  if (d.under !== undefined) return d.under
+  if (!seen || (seen.draft?.baseRev ?? seen.rev) !== d.baseRev) return undefined
+  if (seen.draft?.version !== (d.confirmed ?? d.held)) return undefined
+  return (seen.draft ?? seen).body
 }
 
 // What this tab wrote last for each page. A save comes at every pause in typing, and reading a long page's draft again
@@ -417,6 +434,8 @@ export function saveDraft(
     }
   }
   if (attempt()) return true
+  // What the person wrote comes before what it was written over.
+  if (content.under !== undefined) return saveDraft(id, { ...content, under: undefined }, storage)
   for (const spare of spareCopies(id, storage)) {
     try {
       storage.removeItem(keyOf(spare.id))
@@ -523,7 +542,10 @@ export function rebaseDraft(
     try {
       const raw = storage.getItem(keyOf(at))
       const d = raw === null ? null : parseDraft(at, raw)
-      if (d?.token === token) storage.setItem(keyOf(at), JSON.stringify({ ...d, baseRev, sent, header, held, lost }))
+      if (d?.token !== token) continue
+      // (Another file can have another body.)
+      const under = d.baseRev === baseRev ? d.under : undefined
+      storage.setItem(keyOf(at), JSON.stringify({ ...d, baseRev, sent, header, held, lost, under }))
     } catch {
       // Best effort; a failure leaves the draft on its old rev.
     }

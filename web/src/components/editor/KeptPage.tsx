@@ -85,13 +85,13 @@ export interface KeptNote {
   // It is being asked for; else it is again once there is a connection.
   asking: boolean
   write: boolean
-  // It is in the editor: what is written on it is sent later.
+  // It is in the editor. That what is written is kept and sent later stands in the bar at the top of the window.
   open?: boolean
 }
 /** The line under the bar of a page that is shown as it was kept. */
 export function KeptBar({ note }: { note: KeptNote }) {
   const { kept } = tcn
-  const next = note.open ? kept.sent : note.asking ? kept.asking : note.write ? kept.later : ''
+  const next = note.open ? '' : note.asking ? kept.asking : note.write ? kept.later : ''
   return (
     <div
       role="status"

@@ -2426,8 +2426,8 @@ whatever the limits.
   from this store on every platform, whatever its space, and says when it was last
   renewed. Pages never opened open only in kept spaces.
 - **Such a page can be edited** (owner, 2026-12-27) by whoever may write there: "This is
-  the version from 17:52 on this device. Your changes are sent when the connection
-  returns." The rules are below ("Written on without a connection").
+  the version from 17:52 on this device." That what is written is kept and sent later stands in
+  the bar at the top of the window. The rules are below ("Written on without a connection").
 - **A start opens what is on the device, however long ago the server was seen**
   (owner, 2026-12-24). Without a connection nothing here grows old, and the session,
   the settings and the list of spaces are under no limit. How long a sign-in lasts
@@ -2517,6 +2517,13 @@ asked for again as it is shown.
     where only the title was written. If nothing of it was ever sent and there was no draft, it is
     stored on the file it was typed on, as by an editor that was open all along: the server
     merges it with what others saved, and what cannot be merged is asked about.
+  - A text of which only the title or the properties were written has no body. In the apps it says
+    which one it was written over (`under` in `web/src/editor/draftStore.ts`), as that was on
+    screen: at most what a change of the body stores anyway, and the first to go where there is no
+    room. Without that the body is taken from the kept answer only where this is proven to be of the
+    same file and the same draft, or none (`bodyUnder`): a draft comes and goes without a new file.
+    Else the page stays to be read, and the usual question decides after the return. The same holds
+    in a space that is kept on the device.
   - With a draft in the kept answer, the text goes on from that draft. Another draft there by
     then, or none and a file that is not what the draft said, is asked about.
   - It stays to be read, with the words there are, where the person may not write, where the

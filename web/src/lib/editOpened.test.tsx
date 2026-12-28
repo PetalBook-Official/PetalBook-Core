@@ -37,6 +37,8 @@ const TITLE = '以前打开过的页'
 const text = () => document.body.textContent!
 const row = () => document.querySelector('[data-slot="kept-page"]')
 const line = () => document.querySelector('[data-slot="kept-bar"]')
+// It says of when the page is, and nothing else.
+const plain = () => /^这是此设备上 .+ 的版本。$/.test(line()?.textContent ?? '')
 const canWrite = () => prose()?.getAttribute('contenteditable') === 'true'
 const server = (method: string, path: string, body?: unknown) => w.fx.on(main())(method, path, body)
 const at = (id: string) => `/s/${main()}/p/${id}`
@@ -75,13 +77,12 @@ async function killed(id: string) {
 }
 
 describe('without a connection', () => {
-  it('it opens to be written on, and says of when it is and what becomes of the changes', async () => {
+  it('it opens to be written on, and says of when it is', async () => {
     const id = await opened()
     await opens()
     expect(title()!.value).toBe(TITLE)
     expect(prose()!.textContent).toBe('第一段第二段')
-    expect(line()!.textContent).toContain(tcn.kept.sent)
-    expect(line()!.textContent).not.toContain(tcn.kept.later)
+    expect(plain()).toBe(true)
     // Only looked at, nothing of it waits.
     expect(kept(id)).toBe('')
     const { unsentOf } = await import('@/editor/unsentOf')
@@ -97,7 +98,7 @@ describe('without a connection', () => {
     await killed(id)
     await opens()
     expect(prose()!.textContent).toBe('第一段第二段，离线写的')
-    expect(line()!.textContent).toContain(tcn.kept.sent)
+    expect(plain()).toBe(true)
     await writeOn(id, '，再写')
     const before = prose()
     await returns()
@@ -213,7 +214,6 @@ describe('without a connection', () => {
     await nap(100)
     expect(row()).not.toBeNull()
     expect(canWrite()).toBe(false)
-    expect(line()!.textContent).not.toContain(tcn.kept.sent)
     expect(kept(id)).toBe('')
   }, 60_000)
 })
@@ -409,7 +409,59 @@ it('from a list as well', async () => {
   await homeIsThere()
   await click(link(id))
   await opens()
-  expect(line()!.textContent).toContain(tcn.kept.sent)
+  expect(plain()).toBe(true)
 }, 60_000)
+
+it('a page with a picture keeps it, and what is written beside it goes to the server', async () => {
+  const picture = '![花](/assets/P/photo.png)'
+  const id = await opened({ body: `第一段\n\n${picture}\n\n第二段\n` })
+  await opens()
+  expect(prose()!.querySelector('img')).not.toBeNull()
+  await writeOn(id, '，离线写的')
+  await killed(id)
+  await opens()
+  expect(prose()!.querySelector('img')).not.toBeNull()
+  await returns()
+  await until(() => !!onServer(id).draft?.body.includes('离线写的'), 'the server', 1500)
+  expect(onServer(id).draft!.body).toBe(`第一段\n\n${picture}\n\n第二段，离线写的\n`)
+  expect(asks()).toBeUndefined()
+})
+
+it.each([
+  ['as it was', false],
+  ['as it was before others changed it', true],
+])('a page that was deleted and is back by the return, %s', async (_, older) => {
+  const id = await opened()
+  await opens()
+  await writeOn(id, '，离线写的')
+  const { pages } = w.fx.data.spaces[0]
+  const page = structuredClone(pages.find((p) => p.id === id)!)
+  if (older) elsewhere(id, '第零段\n\n第一段\n\n第二段\n')
+  const { rev } = onServer(id)
+  expect(server('DELETE', `/pages/${id}?rev=${encodeURIComponent(rev)}`, { baseRev: rev }).status).toBeLessThan(300)
+  expect(pages.some((p) => p.id === id)).toBe(false)
+  pages.push(page)
+  await returns()
+  await until(() => !!asks() || !!onServer(id).draft?.body.includes('离线写的'), 'the server', 1500)
+  expect(prose()!.textContent).toContain('离线写的')
+  expect(kept(id)).toContain('离线写的')
+})
+
+it('in a space that is archived by the return, the text waits until it is back', async () => {
+  const id = await opened()
+  await opens()
+  await writeOn(id, '，离线写的')
+  const { spaceExtra } = w.fx.data.admin
+  const was = spaceExtra[main()]?.storage
+  spaceExtra[main()] = { ...spaceExtra[main()], storage: { ...was, cache: 'archived' } } as (typeof spaceExtra)[string]
+  await returns()
+  await until(() => !!w.fx.data.admin.restores[main()], 'the space being restored', 1500)
+  // (The space says that it is being restored, in the place of the page.)
+  expect(kept(id)).toContain('离线写的')
+  expect(kept(id)).not.toContain('"confirmed"')
+  await until(() => !!w.fx.data.spaces[0].drafts[id], 'the server', 3000)
+  expect(onServer(id).draft!.body).toBe('第一段\n\n第二段，离线写的\n')
+  await until(() => !!prose()?.textContent?.includes('离线写的'), 'the page', 1500)
+})
 
 vi.setConfig({ testTimeout: 60_000 })

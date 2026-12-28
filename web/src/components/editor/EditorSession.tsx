@@ -157,6 +157,7 @@ import { DEFAULT_SOURCES } from '@/lib/sources'
 import { useMaxUpload } from '@/components/editor/useMaxUpload'
 import { failureText } from '@/lib/failure'
 import { readAhead } from '@/lib/staleChunk'
+import { inShell } from '@/lib/shell'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
 import { tp } from '@/i18n/pressure'
 import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
@@ -427,6 +428,7 @@ export function EditorSession({
         normalizeBody: (md) => docToMarkdown(markdownToDoc(md)),
         drafts,
         readDraft: live.readStorable,
+        keepsUnder: inShell(),
         // The lists show the file, but for the label of a page the person has a
         // draft of: a store or a drop that changes it reads the listings again.
         onStored: (id, stored) => {

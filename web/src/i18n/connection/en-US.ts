@@ -49,7 +49,6 @@ export const connectionEn: ConnectionMessages = {
     at: (when) => `This is the version from ${when} on this device.`,
     asking: 'Updating…',
     later: 'You can edit it when the connection returns.',
-    sent: 'Your changes are sent when the connection returns.',
   },
   tryAgain: 'Try again',
   // Starts what of the app has stopped.
@@ -117,7 +116,6 @@ export const connectionEn: ConnectionMessages = {
       at: (when) => `This is the version from ${when}.`,
       asking: 'Updating…',
       later: 'You can edit it when PetalBook responds again.',
-      sent: 'Your changes are saved when PetalBook responds again.',
     },
     unread: {
       title: 'PetalBook is not responding. This page cannot be opened right now',

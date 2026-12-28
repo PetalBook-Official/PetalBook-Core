@@ -59,7 +59,6 @@ export const connectionZhCN = {
     at: (when: string) => `这是此设备上 ${when} 的版本。`,
     asking: '正在更新…',
     later: '恢复连接后可以编辑。',
-    sent: '恢复连接后会发送你的更改。',
   },
   tryAgain: '重试',
   // Starts what of the app has stopped.
@@ -126,7 +125,6 @@ export const connectionZhCN = {
       at: (when: string) => `这是 ${when} 的版本。`,
       asking: '正在更新…',
       later: 'PetalBook 恢复响应后可以编辑。',
-      sent: 'PetalBook 恢复响应后会保存你的更改。',
     },
     unread: {
       title: 'PetalBook 没有响应，暂时打不开这一页',

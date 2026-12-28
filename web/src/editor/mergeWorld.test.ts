@@ -18,6 +18,7 @@ import { onPageSaved } from '@/lib/pageEvents'
 import type { DocJSON } from '@/markdown'
 import { planRestore, planReturn } from './draftRestore'
 import {
+  bodyUnder,
   copyNow,
   draftRefFor,
   draftsToOpen,
@@ -190,7 +191,13 @@ function random(seed: number) {
 }
 
 // Answers how the sequence ended: with the texts as they have to be, or with a question.
-async function run(seed: number, apart: boolean, crashes = false, away = false): Promise<'done' | 'asked'> {
+async function run(
+  seed: number,
+  apart: boolean,
+  crashes = false,
+  away = false,
+  devices = 1,
+): Promise<'done' | 'asked'> {
   const rnd = random(seed)
   // (Drawn apart, so that a seed without crashes is the same sequence.)
   const bad = random(seed ^ 0x5bd1e995)
@@ -198,7 +205,7 @@ async function run(seed: number, apart: boolean, crashes = false, away = false):
   const log: string[] = []
   const fail = (what: string): never => {
     throw new Error(
-      `${what}\n  seed ${seed}${apart ? ' (apart)' : ''}${crashes ? ' (crashes)' : ''}${away ? ' (away)' : ''}\n    ${log.join('\n    ')}`,
+      `${what}\n  seed ${seed}${apart ? ' (apart)' : ''}${crashes ? ' (crashes)' : ''}${away ? ` (away, devices: ${devices})` : ''}\n    ${log.join('\n    ')}`,
     )
   }
   const start = new Map(['a1', 'a2', 'b1', 'b2', 'c1'].map((k) => [k, `${k}:0`]))
@@ -222,7 +229,21 @@ async function run(seed: number, apart: boolean, crashes = false, away = false):
 
   const storage = new Memory()
   const ref = draftRefFor('local', 'sp', ID, storage)
-  const store = draftStoreFor(ref, storage)
+  const kept = draftStoreFor(ref, storage)
+  // What was on screen when each copy was stored: what it has to be opened on, whatever the copy says of it.
+  const truth = new Map<string, string>()
+  const store: typeof kept = {
+    ...kept,
+    write: (d, was) => {
+      truth.set(d.token, body)
+      return kept.write(d, was)
+    },
+  }
+  // Half of the sequences have copies that do not say what a title was written over.
+  const says = away && bad() < 0.5
+  // A text of the person's own was given up, by a choice or on another device: what became of each change is not counted.
+  let loose = false
+  let icons = 0
   let fault: 'before' | 'after' | null = null
   let lost = false
   let gate: { open: () => void; closed: Promise<void> } | null = null
@@ -259,6 +280,9 @@ async function run(seed: number, apart: boolean, crashes = false, away = false):
   let asked = false
   let allowed = false
   let stop = () => {}
+  // The next question about two drafts is answered with the other one.
+  let theirs = false
+  let takes = false
   const question = () => {
     asked = true
     log.push('asked')
@@ -286,7 +310,7 @@ async function run(seed: number, apart: boolean, crashes = false, away = false):
     const content = plan.kind === 'file' ? null : plan.content
     fields = content ? content.fields : fieldsOf(page.meta)
     body = content?.doc ? toMd(content.doc) : (content?.markdown ?? page.body)
-    edited = plan.kind !== 'file'
+    edited = plan.kind !== 'file' && !(away && plan.kind === 'server')
     c = new SaveController({
       page,
       draft,
@@ -296,6 +320,7 @@ async function run(seed: number, apart: boolean, crashes = false, away = false):
       api,
       read: () => ({ ...fields, body: edited ? body : undefined }),
       drafts: store,
+      keepsUnder: says,
       readDraft: () => ({ fields, bodyJson: edited ? doc(body) : undefined }),
       onExternalChange: show,
       onConflict: (info) => {
@@ -306,6 +331,7 @@ async function run(seed: number, apart: boolean, crashes = false, away = false):
         // Nor what the text was that an earlier visit stored, when the server applied it at once.
         allowed ||= plan.kind === 'local' && !!draft?.merged
         question()
+        if (info.kind === 'draft' && theirs) takes = true
       },
     })
     if ('dropLocal' in plan && plan.dropLocal && kept) store.clearIf(kept.token)
@@ -383,21 +409,30 @@ async function run(seed: number, apart: boolean, crashes = false, away = false):
   // The app is started without a connection, on the page as it was read `at`: it is written on and perhaps killed, while others
   // save, and then the connection is back.
   let seen = { page: structuredClone(s.get()), at: Date.now() }
-  const openAway = () => {
+  // Says whether it opens to be written on.
+  const openAway = (): boolean => {
     const stored = draftsToOpen(ref, storage).local
     const unsent = stored?.confirmed === undefined ? stored : null
     const opened = unsent ? null : openedCopy(ref, seen, stored, toMd)
-    if (!unsent && !opened) return fail('the page does not open')
-    const copy: StoredDraft = unsent ?? opened!.copy
-    const base = opened?.page ?? { ...seen.page, rev: copy.baseRev, body: '' }
-    const { draft: _draft, ...page } = base
+    const copy: StoredDraft | undefined = unsent ?? opened?.copy
+    const text = copy && (copy.bodyJson ? toMd(copy.bodyJson) : (copy.bodyText ?? bodyUnder(copy, seen.page)))
+    if (!copy || text === undefined) {
+      if (stored?.bodyJson || !stored) fail('the page does not open')
+      log.push('to be read, without a connection')
+      return false
+    }
+    log.push(`open without a connection ${copy.baseRev}: ${unsent ? 'unsent' : 'as it was'} ${JSON.stringify(text)}`)
+    if (stored && (unsent || stored.savedAt > seen.at) && truth.get(stored.token) !== text)
+      fail(`opened on another text than it was written over: ${JSON.stringify(truth.get(stored.token))}`)
+    const { draft: _draft, ...page } = opened?.page ?? { ...seen.page, rev: copy.baseRev, body: text }
     void _draft
-    log.push(`open without a connection ${page.rev}: ${unsent ? 'unsent' : 'as it was'}`)
     fields = copy.fields
-    body = copy.bodyJson ? toMd(copy.bodyJson) : copy.bodyText!
-    edited = true
+    body = text
+    edited = !!copy.bodyJson || copy.bodyText !== undefined
     // An earlier text was there: whether the server applied it is not always known.
     allowed ||= copy.held !== undefined || copy.lost !== undefined || !!copy.sent?.length
+    // Typed with a connection and never sent: on a file that changed since, that is asked about, as at any opening.
+    allowed ||= copy.opened === undefined
     c = new SaveController({
       page,
       seed: { lineage: copy.baseRev, ours: copy.sent ?? [], marks: parseMark(copy.mark) },
@@ -407,6 +442,7 @@ async function run(seed: number, apart: boolean, crashes = false, away = false):
       reachable: () => back,
       read: () => ({ ...fields, body: edited ? body : undefined }),
       drafts: store,
+      keepsUnder: says,
       readDraft: () => ({ fields, bodyJson: edited ? doc(body) : undefined }),
       onExternalChange: show,
       onConflict: (info) => {
@@ -431,36 +467,79 @@ async function run(seed: number, apart: boolean, crashes = false, away = false):
     })
     c.attach()
     stop = onPageSaved((_, saved, ch) => void c.rebaseOnto(saved, ch))
+    return true
   }
   let back = true
   const goAway = async () => {
     // (Left with everything sent, or killed with its text a draft on the server.)
     const wrote = loadDraft(ref, storage)
-    if (wrote && wrote.confirmed === undefined) return open()
-    // (A title alone, over the text of a file that is not kept, does not open: then the page was read since.)
-    if (!wrote || bad() < 0.5 || !openedCopy(ref, seen, wrote, toMd))
-      seen = { page: structuredClone(s.get()), at: Date.now() }
+    if (wrote && wrote.confirmed === undefined && bad() < 0.5) return open()
+    if (!wrote || bad() < 0.5) seen = { page: structuredClone(s.get()), at: Date.now() }
     await settle(5)
     back = false
-    openAway()
+    let writes = openAway()
     for (let i = 0; i < 6; i++) {
       const r = bad()
-      if (r < 0.4) typing()
-      else if (r < 0.7) other()
+      if (r < 0.4) {
+        if (writes) typing()
+      } else if (r < 0.7) other()
       else if (r < 0.8) s.sweep()
-      else if (r < 0.9) {
+      else if (r < 0.9 && writes) {
         log.push('A: killed without a connection')
         c.persistNow()
         c.suspend()
         stop()
-        openAway()
+        writes = openAway()
       } else await settle(6000)
-      if (c.state === 'saved' && c.hasUnsaved()) fail('said to be saved')
+      if (writes && c.state === 'saved' && c.hasUnsaved()) fail('said to be saved')
     }
     log.push('the connection is back')
     back = true
-    c.noticeOnline()
+    if (writes) c.noticeOnline()
+    else open()
     await settle(3000)
+  }
+  // The same person on another device stores a draft or discards the one there. This one sees it, or asks and is told to take
+  // it; and often only the title is written after that.
+  const otherDevice = async () => {
+    release()
+    await settle(1)
+    const { draft, ...file } = s.get()
+    allowed = true
+    if (draft && bad() < 0.4) {
+      if (s.draft!.applying) return
+      log.push('A on another device: discards the draft')
+      loose = true
+      s.remove(draft.version, s.at())
+    } else {
+      const { meta, body: was } = draft ?? file
+      const m = parse(was)
+      const keys = [...m.keys()].filter((k) => k[0] === 'a')
+      const k = keys.length ? keys[Math.floor(bad() * keys.length)] : `a${100 + ++n}`
+      m.set(k, change('D', k, m.get(k)))
+      const baseRev = draft?.baseRev ?? file.rev
+      s.put({ baseRev, meta, body: write(m), prev: draft?.version ?? '', mark: `zzzzzzzz-${++n}` } as DraftInput)
+    }
+    theirs = true
+    c.noticeVisible()
+    await settle(6000)
+    if (takes) {
+      log.push('A takes the draft of the other device')
+      loose = true
+      // (The choice can raise the next question.)
+      asked = false
+      c.useTheirs((p) => {
+        fields = fieldsOf(p.meta, c.page.meta)
+        body = p.body
+        edited = false
+      })
+      await settle(1)
+    }
+    theirs = takes = false
+    if (asked || bad() < 0.3) return
+    fields = { ...fields, title: change('A', 'title', fields.title) }
+    c.markDirty()
+    await settle(bad() < 0.5 ? 6000 : 1)
   }
   const release = () => {
     gate?.open()
@@ -468,6 +547,8 @@ async function run(seed: number, apart: boolean, crashes = false, away = false):
   }
 
   for (let i = 0; i < 25 && !asked; i++) {
+    if (devices > 1 && !fault && bad() < 0.12) await otherDevice()
+    if (asked) break
     const r = rnd()
     if (r < 0.34) typing()
     else if (r < 0.56) other()
@@ -516,6 +597,8 @@ async function run(seed: number, apart: boolean, crashes = false, away = false):
       gate = { open, closed }
     } else if (r < 0.965) {
       log.push('A: icon')
+      // (Set twice while the text is on an older rev, it is asked about: see `show`.)
+      if (away && ++icons > 1) allowed = true
       release()
       const client = {
         getPage: () => Promise.resolve(structuredClone(s.get())),
@@ -564,6 +647,10 @@ async function run(seed: number, apart: boolean, crashes = false, away = false):
   if (asked) {
     if (apart && !allowed && !crashes) fail('asked, though each kept to paragraphs of their own')
     return 'asked'
+  }
+  if (loose) {
+    if (body !== s.file.body) fail(`on screen: ${JSON.stringify(body)}, in the file: ${JSON.stringify(s.file.body)}`)
+    return 'done'
   }
   const there = new Map<string, string>([...parse(s.file.body)])
   for (const k of ['title', 'status', 'mood']) if (s.file.meta[k]) there.set(k, String(s.file.meta[k]))
@@ -619,13 +706,20 @@ describe('two people in one page', () => {
     Math.max(60_000, Number(process.env.MERGE_RUNS ?? 0) * 300),
   )
 
-  it.each([true, false])(
-    'nor where the page was opened before and is written on without a connection (each in their own paragraphs: %s)',
-    async (apart) => {
+  it.each([
+    // The least that has to end without a question.
+    [true, 1, 0.6],
+    [false, 1, 0.1],
+    // Texts of the person's own on two devices are asked about as well.
+    [true, 2, 0.2],
+    [false, 2, 0.05],
+  ])(
+    'nor where the page was opened before and is written on without a connection (each in their own paragraphs: %s, devices: %i)',
+    async (apart, devices, least) => {
       const ends = { done: 0, asked: 0 }
-      for (const seed of seeds) ends[await run(seed, apart, false, true)]++
+      for (const seed of seeds) ends[await run(seed, apart, false, true, devices)]++
       if (only) return
-      expect(ends.done / seeds.length).toBeGreaterThan(apart ? 0.6 : 0.1)
+      expect(ends.done / seeds.length).toBeGreaterThan(least)
     },
     Math.max(60_000, Number(process.env.MERGE_RUNS ?? 0) * 300),
   )

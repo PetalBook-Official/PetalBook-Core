@@ -8,7 +8,7 @@ import type { ApiError } from '@/api/client'
 import type { Page, PageMeta } from '@/api/types'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
 import type { UnreadPlan } from '@/editor/draftRestore'
-import { draftRefFor, draftsToOpen, loadDraft, type StoredDraft } from '@/editor/draftStore'
+import { bodyUnder, draftRefFor, draftsToOpen, loadDraft, type StoredDraft } from '@/editor/draftStore'
 import { parseMark } from '@/editor/editMark'
 import { lastRead, type LastRead } from '@/editor/lastRead'
 import { openedCopy } from '@/editor/openedCopy'
@@ -24,11 +24,9 @@ export interface UnreadPage {
   untouched?: true
 }
 
-// What was read of the page before the app was ended, where the text was typed on that.
-function readBefore(copy: StoredDraft, seen: Page | null | undefined): LastRead | undefined {
-  if (!seen || (seen.draft?.baseRev ?? seen.rev) !== copy.baseRev) return undefined
-  return { token: copy.token, page: seen, body: (seen.draft ?? seen).body }
-}
+// What was read of the page before the app was ended, where the text was typed on that file: its header and its place.
+const readBefore = (copy: StoredDraft, seen: Page | null | undefined): Pick<LastRead, 'page'> | undefined =>
+  seen && (seen.draft?.baseRev ?? seen.rev) === copy.baseRev ? { page: seen } : undefined
 
 /** `mayWrite`: as far as the space says it; a page can let somebody edit it who only reads the space. */
 export function unreadPage(
@@ -46,11 +44,13 @@ export function unreadPage(
   if (!copy || (copy.confirmed !== undefined && !here)) return null
   // Others wrote after it, and the device has that.
   if (here?.device && !goesOn(copy, here.device, here.synced)) return null
-  const was = lastRead(ref) ?? readBefore(copy, here?.seen ?? seen)
+  const left = lastRead(ref)
+  const was = left ?? readBefore(copy, here?.seen ?? seen)
   if (!mayWrite && !was?.page.pageAccess) return null
   // Only the title was written, say: without the text it stands over there is nothing to show, and an empty page would
   // be a lie that could be written on.
-  if (copy.bodyText === undefined && !copy.bodyJson && was?.token !== copy.token) return null
+  const under = left?.token === copy.token ? left.body : bodyUnder(copy, here?.seen ?? seen)
+  if (copy.bodyText === undefined && !copy.bodyJson && under === undefined) return null
   try {
     // One this version cannot read is offered by its words, once the page is there.
     if (copy.bodyText !== undefined) markdownToDoc(copy.bodyText)
@@ -76,7 +76,7 @@ export function unreadPage(
     rev: copy.baseRev,
     updated: was?.page.updated ?? '',
     meta,
-    body: was?.body ?? '',
+    body: under ?? '',
     effectiveType:
       was?.page.effectiveType ?? listed?.effectiveType ?? (typeof meta.type === 'string' ? meta.type : undefined),
     ...(was?.page.pageAccess ? { pageAccess: was.page.pageAccess } : {}),

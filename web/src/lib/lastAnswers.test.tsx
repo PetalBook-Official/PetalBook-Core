@@ -349,18 +349,18 @@ describe('a page opened before', () => {
     const id = await visited()
     net.fault(/./, { kind: 'reset' })
     await start(pageAt(id))
-    await settle(() => text().includes(tcn.kept.sent), 'the line', 750)
-    await settle(() => editor() !== null, 'the page to write on', 750)
     const line = () => document.querySelector('[data-slot="under-bar"]')
+    const plain = () => /这是此设备上 .+ 的版本。$/.test(line()?.textContent ?? '')
+    await settle(plain, 'the line', 750)
+    await settle(() => editor() !== null, 'the page to write on', 750)
     const bar = () => document.querySelector('header')!
-    expect(line()!.textContent).toContain(tcn.kept.sent)
     expect(bar().compareDocumentPosition(line()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const before = line()
     net.clear()
     const { connection } = await import('@/api/exchange')
     await act(async () => connection.check(true))
     expect(line()).toBe(before)
-    await settle(() => !text().includes(tcn.kept.sent), 'the line gone', 200)
+    await settle(() => !line()?.textContent, 'the line gone', 200)
   }, 40_000)
 
   it('one never opened says that it is not on this device', async () => {

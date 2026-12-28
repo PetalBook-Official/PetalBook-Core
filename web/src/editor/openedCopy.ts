@@ -4,7 +4,7 @@
 
 import type { Page } from '@/api/types'
 import { docToMarkdown } from '@/markdown'
-import { isFiled, type StoredDraft } from './draftStore'
+import { bodyUnder, isFiled, type StoredDraft } from './draftStore'
 import { formatMark, markOfVersion } from './editMark'
 import { oursOf } from './reconcile'
 import { fieldsOf, othersOf } from './saveController'
@@ -51,14 +51,14 @@ export function openedCopy(
     }
     return { copy, page: { ...file, rev: baseRev, body: read.body } }
   }
-  // Its title alone was written, over a text that is not known.
+  // (Null where its title alone was written, over a text that is not known.)
   const hasBody = wrote.bodyText !== undefined || !!wrote.bodyJson
-  if (!hasBody && wrote.baseRev !== baseRev) return null
-  const { confirmed, lost: _lost, ...text } = wrote
-  void _lost
+  const body = wrote.bodyText ?? (wrote.bodyJson ? toMarkdown(wrote.bodyJson) : bodyUnder(wrote, seen))
+  if (body === undefined) return null
+  const { confirmed, lost: _lost, under: _under, ...text } = wrote
+  void [_lost, _under]
   const { title, subtitle, source, tags } = file.meta
   const named = Object.entries({ id: file.id, title, subtitle, source, tags }).filter(([, v]) => v !== undefined)
-  const body = wrote.bodyText ?? (wrote.bodyJson ? toMarkdown(wrote.bodyJson) : read.body)
   return {
     copy: {
       ...text,

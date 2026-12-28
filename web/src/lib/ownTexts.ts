@@ -292,7 +292,7 @@ export async function asWritten(
   const d = loadDraft(draftRef(who, space, seen.page.id))
   if (!d || d.device || d.confirmed === undefined || d.savedAt <= seen.at) return seen
   const was = seen.page.draft ?? seen.page
-  let body = d.bodyText
+  let body = d.bodyText ?? (d.bodyJson ? undefined : d.under)
   try {
     if (body === undefined && d.bodyJson) body = (await import('@/markdown')).docToMarkdown(d.bodyJson)
   } catch {

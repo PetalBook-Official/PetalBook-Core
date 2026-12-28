@@ -241,6 +241,8 @@ export interface SaveControllerOptions {
   // conversion); it returns nothing for the body unless the body was edited.
   drafts?: DraftStore
   readDraft?: () => { fields: Fields; bodyJson?: DocJSON; bodyText?: string }
+  // The local draft says what body it was written over when that was not edited (DraftContent.under).
+  keepsUnder?: boolean
   draftDebounceMs?: number
   // The same for the local draft.
   draftMaxWaitMs?: number
@@ -1075,6 +1077,7 @@ export class SaveController {
       header: found ? found.header : this.baseHeader(),
       bodyJson,
       ...(bodyText === undefined ? {} : { bodyText }),
+      ...(this.opts.keepsUnder && !bodyJson && bodyText === undefined ? { under: this.openBody } : {}),
       // An old copy that is only being asked about is as old as it was.
       savedAt: (this.edits === 0 && this.conflict?.writtenAt) || at,
       token: `${at}-${++this.tokenSeq}-${Math.random().toString(36).slice(2, 8)}`,
