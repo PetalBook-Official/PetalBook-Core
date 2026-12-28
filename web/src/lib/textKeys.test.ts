@@ -3,75 +3,73 @@ import doc from '../../../docs/design/apps.md?raw'
 import { DRAFT_KEYS } from '@/editor/draftStore'
 import { OLD_PREFIX, RAW_PREFIX } from '@/source/rawSources'
 import { captureKey } from './capture'
+import { ASKED_ONCE_KEYS, DEVICE_KEYS, isText, LET_GO_KEYS, staysHere, TEXT_KEYS } from './leftBehind'
 import { TEMPLATE_KEYS } from './templateDrafts'
 import { TODO_KEYS } from './todoOutbox'
 
-// The shells keep exactly the text that no server has when somebody signs out with "keep". They go by the list in
-// docs/design/apps.md, "Text that no server has"; what is not on it is deleted. So every key the code uses is either on
-// that list or named here, as one without such text.
+// At a sign-out exactly the text that no server has stays on the device, with what is the device's own (lib/leftBehind).
+// The page clears the rest itself; a shell that does so as well goes by the list in docs/design/apps.md, "Text that no
+// server has". So every key the code uses is such a text, an answer that is asked once, the device's, or named here as one that goes with the person.
 
-const NO_TEXT = [
-  // Of the storage itself, of windows and of who is there.
-  ...[
-    'pb.changes',
-    'pb.saved.',
-    'pb.lock.',
-    'pb.letgo.',
-    'pb.signedIn',
-    'pb.server-draft.',
-    'pb.device-side.',
-    'pb.since.',
-  ],
-  // Names of a database, a channel, or of the session's storage.
-  ...['pb.answers', 'pb.copies', 'pb.link', 'pb.link.page', 'pb.admin.return'],
-  // Choices, places and what was seen.
-  ...['pb.admin.chartsAsTable', 'pb.admin.lists', 'pb.admin.recentScopes.', 'pb.backlinks', 'pb.bar.swipe'],
-  ...['pb.device-conflicts.', 'pb.editor.mode', 'pb.favorites.open', 'pb.files.', 'pb.files.details', 'pb.files.mixed'],
-  ...['pb.folders.open.', 'pb.home.variety', 'pb.home.visit.', 'pb.home.wrote.', 'pb.icons.recent', 'pb.keep-asked.'],
-  ...['pb.lang', 'pb.lang.default', 'pb.lang.of', 'pb.move-to.', 'pb.notify.browser', 'pb.notify.details'],
-  ...['pb.onboarding', 'pb.onboarding.', 'pb.page.width', 'pb.palette', 'pb.peek.click', 'pb.peek.width'],
-  ...['pb.prefs.mirror', 'pb.prefs.unsent', 'pb.settingsNotice.', 'pb.sidebar.desktop', 'pb.sidebar.tablet'],
-  ...['pb.space', 'pb.space.org', 'pb.split.ratio', 'pb.storageNotice.', 'pb.table.', 'pb.todos.email'],
-  ...['pb.update', 'pb.update.later', 'pb.update.news', 'pb.update.place', 'pb.update.seen', 'pb.upload.original'],
-  ...['pb.view.', 'pb.viewid.', 'pb.storage.pageDays'],
+const PERSONS = [
+  // Of the pages, windows and changes.
+  ...['pb.saved.', 'pb.lock.', 'pb.server-draft.', 'pb.device-side.', 'pb.since.', 'pb.device-conflicts.'],
+  // Preferences that are the person's, places, names and what was seen.
+  ...['pb.admin.recentScopes.', 'pb.files.', 'pb.folders.open.', 'pb.home.visit.', 'pb.home.wrote.', 'pb.icons.recent'],
+  ...['pb.move-to.', 'pb.notify.browser', 'pb.notify.details'],
+  ...['pb.prefs.mirror', 'pb.prefs.unsent', 'pb.settingsNotice.', 'pb.space', 'pb.space.org', 'pb.storageNotice.'],
+  ...['pb.table.', 'pb.todos.email', 'pb.view.', 'pb.viewid.', 'pb.${kind}-seen.', 'petalbook.lastAccount'],
+]
+// Names of a database, a channel, or of the session's storage: none of them is in the storage this is about.
+const ELSEWHERE = [
+  ...['pb.answers', 'pb.copies', 'pb.link', 'pb.link.page', 'pb.admin.lists', 'pb.admin.return', 'pb.update'],
+  ...['pb.update.place', 'petalbook.signinMethod', 'petalbook.staleChunkReload', 'petalbook.viewAs'],
+  'petalbook.viewAs.back',
 ]
 
-const sources = import.meta.glob<string>(['../**/*.{ts,tsx}', '!../**/*.test.*', '!../testing/**'], {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-})
+// The theme has a name without a prefix, and the note of a sign-out is lib/leftBehind's own.
+const OWN = ['theme', 'pb.signing-out']
+
+const sources = import.meta.glob<string>(
+  ['../**/*.{ts,tsx}', '!../**/*.test.*', '!../testing/**', '!./leftBehind.ts'],
+  {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  },
+)
 const listed = () => {
   const from = doc.split('**Text that no server has**')
   expect(from).toHaveLength(2)
   return [...from[1].split('\n\n')[1].matchAll(/^\| `(pb\.[^`]+)`/gm)].map((m) => m[1])
 }
-const isText = (key: string) =>
-  listed().some((k) =>
-    k.endsWith('*') ? new RegExp(`^${k.slice(0, -1).replace('.', '\\.')}\\d*\\.`).test(key) : key.startsWith(k),
-  )
-
 const used = () =>
   new Set(
-    Object.values(sources).flatMap((text) => [...text.matchAll(/['"`](pb\.[A-Za-z0-9.-]+)/g)].map(([, key]) => key)),
+    Object.values(sources).flatMap((text) =>
+      [...text.matchAll(/['"`]((?:pb|petalbook)\.(?:\$\{\w+\})?[A-Za-z0-9.-]+)/g)].map(([, key]) => key),
+    ),
   )
 
 it('the list for the shells has every key that holds text no server has', () => {
   const texts = [DRAFT_KEYS, RAW_PREFIX, OLD_PREFIX, captureKey('A', 'S'), TEMPLATE_KEYS, TODO_KEYS]
   expect(texts.filter((k) => !isText(k))).toEqual([])
-  expect(listed()).toEqual([
-    'pb.draft*',
-    'pb.source.',
-    'pb.capture.',
-    'pb.note-sent.',
-    'pb.template-draft.',
-    'pb.todo-out.',
-  ])
+  expect(listed()).toEqual([...TEXT_KEYS])
 })
 
-it('every key is on the list for the shells, or is known to hold no such text', () => {
+it('the second list for the shells has the answers that are asked once', () => {
+  const from = doc.split('**Answers that are asked once**')
+  expect(from).toHaveLength(2)
+  expect([...from[1].split('\n\n')[1].matchAll(/^ {2}- `(pb\.[^`]+)`/gm)].map((m) => m[1])).toEqual(ASKED_ONCE_KEYS)
+})
+
+it('every key is a text no server has, the device’s, or known to go with the person', () => {
   const keys = [...used()]
   expect(keys.length).toBeGreaterThan(40)
-  expect(keys.filter((k) => !isText(k) && !NO_TEXT.includes(k))).toEqual([])
-  expect(NO_TEXT.filter((k) => isText(k) || !keys.includes(k))).toEqual([])
+  const known = [...PERSONS, ...ELSEWHERE, ...DEVICE_KEYS, ...ASKED_ONCE_KEYS, LET_GO_KEYS]
+  expect(keys.filter((k) => !isText(k) && !known.includes(k))).toEqual([])
+  // And each is one of these alone, and in use.
+  expect(known.filter((k, i) => isText(k) || known.indexOf(k) !== i || !(keys.includes(k) || OWN.includes(k)))).toEqual(
+    [],
+  )
+  expect(PERSONS.filter((k) => staysHere(k, 'x'))).toEqual([])
 })

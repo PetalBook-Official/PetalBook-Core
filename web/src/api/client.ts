@@ -10,6 +10,7 @@ import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
 import { lastingStorage } from '@/lib/lastingStorage'
+import { isLeaving, nobodyIsIn, somebodyIsIn } from '@/lib/leftBehind'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { filesFirst, filesGone, noteFileOfPage } from '@/lib/filesShown'
 import { inFolder, noteSince, placeOf, sinceOf, takenNow, type Change } from '@/lib/sinceDevice'
@@ -403,8 +404,11 @@ export function onNextPerson(fn: () => void): () => void {
 }
 // Counts what this tab learned of who is signed in: an answer asked for before the last of it is out of date.
 let learned = 0
-export function rememberUser(id: string | null) {
+// `sure`: the server said so.
+export function rememberUser(id: string | null, sure = true) {
   learned++
+  // (Before anything is written for them.)
+  if (id !== null && sure) somebodyIsIn(id)
   adoptCurrentPersonId(id)
   if (id !== null && viewAsId() === null) {
     const next = lastUser !== null && lastUser !== id
@@ -460,7 +464,7 @@ export function adoptSession(s: SessionInfo) {
   notePlace(s)
   accountsServer = s.mode === 'accounts'
   markSignedIn()
-  rememberUser(s.user?.id ?? null)
+  rememberUser(s.user?.id ?? null, false)
   adopted = s.user !== null
 }
 
@@ -498,6 +502,24 @@ function checkPerson(): Promise<void> {
 function checkAgain() {
   asked = true
   void checkPerson().catch(() => undefined)
+}
+
+// After a sign-out whose answer never came: whether the person is signed in still is asked once, and again only while
+// that cannot be told. Until then the note of the sign-out (lib/leftBehind) would act on whatever ends the session.
+const ASK_AGAIN_MS = 30_000
+export async function settleSignOut(): Promise<void> {
+  // (A check on its way may have been asked before the sign-out.)
+  await checking?.catch(() => undefined)
+  if (!isLeaving() || signedOut) return
+  await checkPerson().catch(() => {
+    const again = () => {
+      off()
+      clearTimeout(timer)
+      void settleSignOut()
+    }
+    const off = connection.onBack(again)
+    const timer = setTimeout(again, ASK_AGAIN_MS)
+  })
 }
 
 type OtherPersonListener = (session: SessionInfo) => void
@@ -651,7 +673,10 @@ export function markSignedIn() {
 function markSignedOut(reason: EndedReason | undefined) {
   if (signedOut) return
   signedOut = true
+  // Before the editors store what they have, and after everything has let go.
+  nobodyIsIn()
   signedOutListeners.forEach((fn) => fn(reason))
+  nobodyIsIn()
 }
 
 // --- a session held until a passkey is registered ---------------------------------------
@@ -2018,6 +2043,7 @@ export const api = {
         rememberUser(s.user.id)
       }
     }
+    if (!s.user && s.mode === 'accounts' && learned === known) nobodyIsIn()
     // The person the app began as is not signed in any more, as any other request would be told. (Elsewhere the session
     // itself says that nobody is: a page that needs no sign-in goes on.)
     if (!s.user && adopted && learned === known && viewAsId() === null) markSignedOut(s.endedReason)

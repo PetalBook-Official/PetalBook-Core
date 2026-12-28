@@ -346,6 +346,145 @@ describe('keep', () => {
   }, 20_000)
 })
 
+// What the server has, what tells of the person, what another person was told is kept, and what is the device's.
+describe('what stays on the device after a sign-out', () => {
+  const OF_PERSON = [
+    'pb.space',
+    'pb.folders.open.s1',
+    'pb.icons.recent',
+    'pb.settingsNotice.s1',
+    'petalbook.lastAccount',
+  ]
+  let sent!: Page
+  let unsent!: Page
+  let other = ''
+  const fill = () => {
+    sent = newPage('有了')
+    saveDraft(refOf(sent), { ...copyOf(sent, '服务器有'), confirmed: 'v1' })
+    unsent = keep('甲')
+    saveCapture(key(), '买牛奶')
+    other = draftRef('someone', space, 'P9')
+    saveDraft(other, copyOf(sent, '别人的'))
+    localStorage.setItem('pb.folders.open.s1', '["计划"]')
+    localStorage.setItem('pb.settingsNotice.s1', 'x')
+    localStorage.setItem('pb.icons.recent', '["star"]')
+    localStorage.setItem('theme', 'dark')
+    localStorage.setItem('pb.palette', 'sea')
+    localStorage.setItem('pb.split.ratio', '0.4')
+  }
+  const texts = () => {
+    expect(loadDraft(refOf(unsent))?.bodyText).toBe('新的\n')
+    expect(loadCapture(key())).toBe('买牛奶')
+    expect(loadDraft(other)?.bodyText).toBe('别人的\n')
+    for (const [k, v] of [
+      ['theme', 'dark'],
+      ['pb.palette', 'sea'],
+      ['pb.split.ratio', '0.4'],
+    ])
+      expect(localStorage.getItem(k)).toBe(v)
+  }
+  const isClean = () => {
+    texts()
+    expect(loadDraft(refOf(sent))).toBeNull()
+    expect(OF_PERSON.filter((k) => localStorage.getItem(k) !== null)).toEqual([])
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('pb.prefs.'))).toEqual([])
+  }
+
+  it('is the text no server has, and what is the device’s', async () => {
+    await start(fill)
+    await signOut()
+    await answerSignOut('keep')
+    await isOut()
+    await wait()
+    isClean()
+  })
+
+  it('is no copy that an open editor writes once more as it goes', async () => {
+    await start(fill)
+    await goTo(`/s/${space}/p/${sent.id}`)
+    const field = () => document.querySelector<HTMLTextAreaElement>('textarea.pb-title')
+    await settle(() => field() !== null, 'the page')
+    await type(field()!, '写好了')
+    await settle(() => loadDraft(refOf(sent))?.confirmed !== undefined, 'the server to have it', 400)
+    await signOut()
+    await answerSignOut('keep')
+    await isOut()
+    await wait(300)
+    isClean()
+  }, 20_000)
+
+  it('is everything when signing out fails, or the question is closed', async () => {
+    await start(fill)
+    failLogout()
+    await signOut()
+    await answerSignOut('close')
+    await settle(() => document.querySelector('[data-question]') === null, 'the question to go')
+    const said = vi.spyOn(toast, 'error')
+    await signOut()
+    await answerSignOut('keep')
+    await settle(() => said.mock.calls.length > 0, 'the message')
+    expect(at()).not.toBe('/login')
+    texts()
+    expect(loadDraft(refOf(sent))?.confirmed).toBe('v1')
+    expect(localStorage.getItem('pb.folders.open.s1')).toBe('["计划"]')
+  })
+
+  const wired = { 'PetalBook-API': '1', 'PetalBook-Instance': 'x' }
+  const note = () => localStorage.getItem('pb.signing-out')
+  // The answer never came, or something between says that it is not there: what became of it is asked.
+  it.each([
+    ['no answer', undefined],
+    ['502', 502],
+    ['503', 503],
+    ['504', 504],
+  ] as const)('goes when the server had signed them out all the same (%s)', async (_, status) => {
+    await start(fill)
+    const through = globalThis.fetch
+    globalThis.fetch = async (i, init) => {
+      if (!String(i).endsWith('/logout')) return through(i, init)
+      fx.data.auth.signedIn = null
+      if (status === undefined) throw new TypeError('Failed to fetch')
+      return new Response('{"error":"unavailable"}', { status, headers: wired })
+    }
+    await signOut()
+    await answerSignOut('keep')
+    await isOut()
+    await wait()
+    isClean()
+  })
+  it.each([500, 503])('is everything when they are signed in still, and no later end takes it (%i)', async (status) => {
+    await start(fill)
+    const body = '{"error":"unavailable"}'
+    net.fault(/\/logout$/, { kind: 'answer', status, body, headers: status === 503 ? wired : {} }, { method: 'POST' })
+    const said = vi.spyOn(toast, 'error')
+    await signOut()
+    await answerSignOut('keep')
+    await settle(() => said.mock.calls.length > 0, 'the message')
+    await settle(() => note() === null, 'the note to be settled')
+    texts()
+    fx.data.auth.signedIn = null
+    fx.fail('GET', '/api/spaces', 401, { code: 'unauthenticated' }, { times: 1 })
+    const { request } = await import('@/api/client')
+    await act(async () => void (await request('/spaces').catch(() => undefined)))
+    await isOut()
+    expect(loadDraft(refOf(sent))?.confirmed).toBe('v1')
+  })
+
+  it('goes in the other windows too, once they learn of it', async () => {
+    await start(fill)
+    // Another window ended the session, and was closed before it had cleared anything.
+    localStorage.setItem('pb.signing-out', me)
+    fx.data.auth.signedIn = null
+    await act(async () => {
+      localStorage.setItem('pb.signedIn', '')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pb.signedIn', newValue: '' }))
+    })
+    await isOut()
+    await wait()
+    isClean()
+  })
+})
+
 describe('delete', () => {
   it('deletes nothing when signing out fails', async () => {
     let page!: Page

@@ -1215,7 +1215,7 @@ Calls (web to shell):
 | `account.signIn` | `{again?}` | `{result: 'ok' \| 'ended' \| 'offline'}`, or `{result: 'refused', code}`: a sign-in is begun, or the one that is open goes on ("Signing in", below) | The page signs in by itself |
 | `account.renew` | none | `{result: 'ok' \| 'ended' \| 'offline'}` | The web's sign-in page |
 | `account.reauthenticate` | `{provider, tenant?, native?}`: slugs, and `native` as below | As `signin.external` | The page goes to the provider, as today |
-| `account.signOut` | none; `{keep}` for a shell that lists `account.signOut.keep` as well | none, once this device holds nothing of the person any more (with `keep: true`: but the texts in the window's localStorage), without a network too; rejects when that failed | `POST /api/logout` as today |
+| `account.signOut` | none; `{keep}` for a shell that lists `account.signOut.keep` as well | none, once this device holds nothing of the person any more (with `keep: true`: but the window's localStorage, which the page clears itself), without a network too; rejects when that failed | `POST /api/logout` as today |
 | `app.readyToQuit` | none | none | Not needed |
 | `app.facts` (not built; `app.state` is the event) | none | The facts for `firstView` (§6.8) | Not needed |
 | `app.ready` | none, after the first screen (§10) | none | Not needed |
@@ -1356,13 +1356,25 @@ an app". A shell that lists `signin.finish` does all of this:
   signed in here before: the shell then leaves the window's localStorage as it is, for their next sign-in
   here, and clears its cookies, caches and databases itself: the last answers of the server (§9.5) are there, and an app
   that ends before the page has emptied `pb.signedIn` would show them at its next start.
-  A shell that empties localStorage itself keeps the text that no server has, see below.
+- **The page clears the localStorage itself**, in a browser as well (`web/src/lib/leftBehind.ts`), so no shell needs a
+  filter. After a sign-out only this stays: the text that no server has (the first list below), whoever typed it, the
+  answers that are asked once (the second), and what is the device's and not a person's (language, colors, widths,
+  which panels are open). Copies of texts the server has, names of places, what was seen and preferences that were not sent go.
+  - Nothing goes before the sign-out is certain. That it was begun is noted first (`pb.signing-out`), and the note stays
+    until somebody signs in. When the app ends in between, the next start clears the rest once nobody is signed in,
+    and so does every other window that learns of it. If the person is still signed in, nothing goes.
+    Where no answer came to a sign-out, or a 502, 503 or 504, the page asks at once whether they are.
+  - Which text the person deleted at a sign-out stays noted for 30 days (`pb.letgo.`: ids and digests, no text), or a
+    window that still shows it would write it once more.
+  - A session that ended by itself clears nothing.
+- A shell that empties localStorage itself keeps the text that no server has, see below.
   A shell in which several accounts share one storage has to list `account.signOut.keep`. One that does not
   gets no payload and takes everything away; the page then does not offer to keep
   them, and calls only once nothing is left or the person chose to delete.
-- **Text that no server has** is under these keys of the window's localStorage. A shell that is told
-  `keep: true` keeps exactly these when it takes the rest away, and a new key is added here and
-  in the shells together (`web/src/lib/textKeys.test.ts` compares this list with the code):
+- **Text that no server has** is under these keys of the window's localStorage. The page keeps exactly
+  these, and so does a shell that takes the rest away itself when it is told `keep: true`. A new key is added here, in
+  `leftBehind.ts` and in such shells together (`web/src/lib/textKeys.test.ts` compares this list with the code, and
+  has every other key named as the device's or the person's):
 
 | Key | What |
 | --- | --- |
@@ -1372,6 +1384,12 @@ an app". A shell that lists `signin.finish` does all of this:
 | `pb.note-sent.` | What a quick note went out with, when no answer came: without it the note can become two pages |
 | `pb.template-draft.` | A template that met a newer version |
 | `pb.todo-out.` | What was done to to-dos and not sent |
+
+- **Answers that are asked once** stay as well, of everybody who signed in here (§6.8). They hold a
+  person's id and a mark. A shell that takes the rest away itself keeps the keys that begin so:
+
+  - `pb.keep-asked.`: whether they were asked to keep their personal space here
+  - `pb.onboarding.`: whether they did or skipped the introduction
 
 - `account.signOut` ends the device (`POST /oauth/revoke`) and removes the cookies. Without a network
   it signs out all the same: the refresh token is kept, marked for revocation and used for nothing

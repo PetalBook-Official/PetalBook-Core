@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { api, ApiError, isSignedOut } from '@/api/client'
+import { api, ApiError, isSignedOut, settleSignOut } from '@/api/client'
 import { applySession } from '@/api/hooks'
 import type { Why } from '@/editor/draftSender'
 import { draftSent, noteSent } from '@/editor/draftSent'
@@ -14,11 +14,13 @@ import { notesSaved } from '@/lib/capture'
 import { didNotLeave, mayLeave, withoutAsking } from '@/lib/leaving'
 import { actingPersonId } from '@/lib/currentPerson'
 import { keepMadeFor } from '@/lib/currentTenant'
+import { signedOutHere, signingOut, stayedIn } from '@/lib/leftBehind'
 import { copiedPage, deviceCopies, readCopies, sendCopy } from '@/lib/deviceCopies'
 import {
   exportsAtSignOut,
   keepsAtSignOut,
   keepsSpaces,
+  signsOutByShell,
   stopSignOut,
   stopsSignOut,
   type LeaveChanges,
@@ -45,6 +47,10 @@ export interface SignOutOptions {
 
 const within = (ms: number, ...work: (Promise<unknown> | undefined)[]) =>
   Promise.race([...work, new Promise((r) => setTimeout(r, ms))]).catch(() => undefined)
+
+// Whether the server may have done what it was asked: no answer came, or what stands before it says that it is not there.
+const isUnheard = (e: unknown) =>
+  e instanceof ApiError && (e.status === 0 ? e.lost !== 'notSent' : [502, 503, 504].includes(e.status))
 
 // One at a time: a second press, or another button, does nothing.
 let leaving = false
@@ -87,7 +93,10 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
   const madeFor = keepMadeFor()
   const who = actingPersonId()
   const same = () => actingPersonId() === who
+  // (Without an answer of the server it may have happened: the session will say.)
+  let unheard = false
   const stay = () => {
+    if (who !== null && !unheard) stayedIn(who)
     didNotLeave()
     return false
   }
@@ -123,6 +132,7 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
   if (!same() || signal.aborted) return stay()
   const leave = ({ remove, changes }: Settled) => madeFor(() => api.logout(textsStay(remove), changes))
   let idp: string | null
+  if (asks) signingOut(who)
   // The app has said that it has something which no list told of.
   let others = false
   try {
@@ -151,7 +161,9 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
       }
     }
   } catch (e) {
+    unheard = asks && !signsOutByShell() && isUnheard(e)
     stay()
+    if (unheard) void settleSignOut()
     // A cancellation is nothing to tell of.
     if (!same() || signal.aborted || (e instanceof ApiError && e.refused === 'canceled')) return false
     const message = e instanceof Error ? e.message : t.auth.failed
@@ -166,6 +178,7 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
     discardOpen((mark) => remove.some((x) => x.mark === mark))
   }
   syncedPrefs()?.reset()
+  if (asks) signedOutHere()
   if (o.to) {
     // The app leaves for the sign-in page once the session is gone: this one.
     signOutTo(o.to)

@@ -315,6 +315,10 @@ itself, and signing out other devices, ask nothing.
   what was typed since stays. A window that still shows a deleted text would write it once
   more as it goes; a note (`pb.letgo.<page>`, 30 days) keeps it from that, for that very
   text only (`editor/letGo.ts`).
+- **What stays** after any sign-out is the text no server has, the answers that are
+  asked once, and what is the device's own. Copies of text the
+  server has, and all else of the person, go once the sign-out is certain
+  (`lib/leftBehind.ts`; [apps.md §7.2](apps.md#72-calls-and-events-version-1)).
 - **In an app** the page says whether anything stays (`textsStay` in `editor/unsentOf.ts`):
   any text on this device that is on no server, whoever typed it and in whatever format.
   Otherwise one person's sign-out would take away what another was told is kept. The same
