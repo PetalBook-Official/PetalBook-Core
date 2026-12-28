@@ -7,21 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"petalbook.app/core/engine/filetypes"
 	"petalbook.app/core/engine/space"
 )
-
-// inlineTypes are the files a browser may show in place: the content type is
-// decided here, by extension, never by what the file claims or looks like.
-// Everything else is downloaded.
-var inlineTypes = map[string]string{
-	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
-	".webp": "image/webp", ".avif": "image/avif", ".svg": "image/svg+xml", ".bmp": "image/bmp",
-	".ico": "image/x-icon",
-	".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".wav": "audio/wav",
-	".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
-	".pdf": "application/pdf",
-	".txt": "text/plain; charset=utf-8",
-}
 
 // fileCSP keeps a file that is opened as a document (an SVG, a PDF) from
 // running scripts or loading anything, and gives it an origin of its own.
@@ -141,13 +129,20 @@ func streamFile(w http.ResponseWriter, r *http.Request, sp *space.Space, rel str
 	return nil
 }
 
-func fileInline(rel string) bool { return inlineTypes[strings.ToLower(path.Ext(rel))] != "" }
+// contentTypeOf is the type a file is shown with, "" for one that is downloaded.
+// It is decided here, by extension, never by what the file claims or looks like
+// (the list is engine/filetypes's).
+func contentTypeOf(rel string) string {
+	return filetypes.ContentType(strings.TrimPrefix(strings.ToLower(path.Ext(rel)), "."))
+}
+
+func fileInline(rel string) bool { return contentTypeOf(rel) != "" }
 
 // fileHeaders are the headers of a file that is sent. All of them are made
 // here, from our own lists and the file's path: nothing of where the file came
 // from. etag is its content id, or fileTag of a file of the space's own folder.
 func fileHeaders(hdr http.Header, rel, etag string) {
-	ct, disposition := inlineTypes[strings.ToLower(path.Ext(rel))], "inline"
+	ct, disposition := contentTypeOf(rel), "inline"
 	if ct == "" {
 		ct, disposition = "application/octet-stream", "attachment"
 	}
@@ -185,6 +180,12 @@ func (h *Handlers) PutAsset(c *Call) {
 	name := c.R.URL.Query().Get("name")
 	if strings.TrimSpace(name) == "" {
 		WriteError(c.W, http.StatusBadRequest, "invalid", "Give the file's name in the name parameter.")
+		return
+	}
+	// The type is judged before anything else, and nothing of the body is read
+	// for a refusal.
+	if err := filetypes.Check(h.host.AttachmentTypes(c, name), name); err != nil {
+		h.fail(c.W, err)
 		return
 	}
 	max := h.host.FileLimit(c)

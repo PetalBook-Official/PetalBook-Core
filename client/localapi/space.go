@@ -28,6 +28,9 @@ type Space struct {
 	DirectRole     string `json:"directRole"`
 	DirectRoleName string `json:"directRoleName,omitempty"`
 	ViaGroups      bool   `json:"viaGroups"`
+	// AttachmentTypes is what may be attached in the space, extensions or ["*"];
+	// absent where there is no rule (see "Which types may be attached").
+	AttachmentTypes []string `json:"attachmentTypes,omitempty"`
 	// Path is the folder the space is kept in, on this machine. Only the engine
 	// of several spaces says it, so the person can be told where files are.
 	Path string `json:"path,omitempty"`

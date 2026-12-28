@@ -37,6 +37,8 @@ export default defineConfig(async ({ mode }) => {
     server: {
       port: 5173,
       strictPort: true,
+      // The lists of file types are the engine's, one folder up (src/lib/fileTypes.ts).
+      fs: { allow: ['..'] },
       // The pages of the web app stay here, /oauth/consent among them.
       ...(mode === 'mock'
         ? {}

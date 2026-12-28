@@ -97,6 +97,7 @@
   "external_path",
   "feature_off",
   "file_too_large",
+  "file_type_not_allowed",
   "forbidden",
   "form_unknown",
   "github_app_client",
