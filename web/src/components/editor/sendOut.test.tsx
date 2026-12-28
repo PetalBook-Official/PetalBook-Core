@@ -128,6 +128,24 @@ describe('sending a page to another app', () => {
     expect([files.length, files[0]!.name]).toEqual([20, '文件 0.pdf'])
   })
 
+  it('selects all that is listed, as many as can be sent, and clears them again', async () => {
+    fake = installFakeShell({ calls: ['share.open'], platform: 'android' })
+    await page(
+      `${Array.from({ length: 30 }, (_, i) => `[文件 ${i}](/assets/01A/${i}.pdf)`).join(' ')} [表](/assets/01A/t.xlsx)`,
+    )
+    await dialog()
+    await click(choice(tso.attachments))
+    const all = () => document.querySelector<HTMLInputElement>('[data-slot="send-all"]')!
+    await settle(() => !!all(), 'the box for all')
+    await click(all())
+    await settle(() => document.body.textContent!.includes(tso.picked(20)), 'twenty of them')
+    expect([all().checked, document.body.textContent!.includes(tso.tooMany(20))]).toEqual([true, true])
+    // The file that is not listed yet is not among them.
+    expect(document.body.textContent).toContain(tso.otherFiles(1))
+    await click(all())
+    await settle(() => document.body.textContent!.includes(tso.picked(0)), 'none')
+  })
+
   it('lists pictures first, and the other files behind a button, which a search also covers', async () => {
     fake = installFakeShell({ calls: ['share.open'], platform: 'android' })
     await page('![照片](/assets/01A/p.jpg) [表](/assets/01A/t.xlsx) [包](/assets/01A/z.zip)')

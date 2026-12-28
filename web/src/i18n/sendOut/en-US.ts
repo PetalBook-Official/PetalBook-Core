@@ -14,6 +14,8 @@ export const sendOutEn: SendOutMessages = {
   pdfHint: 'Laid out as it prints',
   savedOnly: 'Markdown and HTML have the page as last saved.',
   attachments: 'Attachments',
+  all: 'Select all',
+  picked: (n) => `${n} selected`,
   otherFiles: (n) => `Show other files (${n})`,
   others: 'Other files',
   attachmentsHint: (n) => (n === 1 ? '1 attachment on this page' : `${n} attachments on this page`),

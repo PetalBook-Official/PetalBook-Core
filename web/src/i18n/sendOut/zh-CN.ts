@@ -15,6 +15,8 @@ export const sendOutZhCN = {
   pdfHint: '版式与打印一致',
   savedOnly: 'Markdown 和 HTML 为上次保存的内容。',
   attachments: '附件',
+  all: '全选',
+  picked: (n: number) => `已选 ${n} 个`,
   otherFiles: (n: number) => `显示其他文件（${n}）`,
   others: '其他文件',
   attachmentsHint: (n: number) => `页面中的 ${n} 个附件`,

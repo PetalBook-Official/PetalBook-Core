@@ -162,6 +162,11 @@ export function SendDialog({
   const toggle = (path: string, on: boolean) =>
     setPicked((now) => (on ? [...now, path] : now.filter((p) => p !== path)))
 
+  // All that is listed, drawn or not, as far as the number of files allows.
+  const listed = [...shownList.found, ...(othersOpen ? otherList.found : [])].map((f) => f.path)
+  const allPicked = listed.length > 0 && (full || listed.every((p) => picked.includes(p)))
+  const pickAll = (on: boolean) => setPicked((now) => (on ? [...new Set([...now, ...listed])].slice(0, FILES_MAX) : []))
+
   const format = (id: 'pdf' | 'md' | 'html', icon: typeof File, label: string, hint: string) => (
     <Choice
       icon={icon}
@@ -283,6 +288,19 @@ export function SendDialog({
               {shownList.search || otherList.search ? (
                 <ListSearch value={query} onChange={search} label={tso.search} />
               ) : null}
+              {what.files.length > 1 && (
+                <label className="flex min-h-11 items-center gap-3 rounded-md px-1 py-1 text-sm hover:bg-muted">
+                  <Checkbox
+                    data-slot="send-all"
+                    checked={allPicked}
+                    indeterminate={picked.length > 0 && !allPicked}
+                    disabled={busy || listed.length === 0}
+                    onChange={(e) => pickAll(e.target.checked)}
+                  />
+                  <span className="min-w-0 flex-1 font-medium">{tso.all}</span>
+                  <span className="text-muted-foreground tabular-nums">{tso.picked(picked.length)}</span>
+                </label>
+              )}
               {shown.length > 0 && (
                 <>
                   {rows(shownList.shown as Attachment[], tso.attachments)}
