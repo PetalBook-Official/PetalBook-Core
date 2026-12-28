@@ -721,6 +721,17 @@ async function run(
     }
     return false
   }
+  // The values one was written after, up to the last time it was taken away; and whether two have one of them in common.
+  const line = (o: string) => {
+    const l: string[] = []
+    for (let x: string | undefined = o; x !== undefined && (x === o || !/:(gone|none)/.test(x)); x = before.get(x))
+      l.push(x)
+    return l
+  }
+  const meets = (o: string, v: string) => {
+    const a = new Set(line(v))
+    return line(o).some((x) => a.has(x))
+  }
   const there = new Map<string, string>([...parse(s.file.body)])
   for (const k of ['title', 'status', 'mood']) if (s.file.meta[k]) there.set(k, String(s.file.meta[k]))
   for (const [k, all] of made) {
@@ -731,7 +742,7 @@ async function run(
         if (!v.includes(':gone')) return true
         let p: string | undefined = v
         while ((p = before.get(p!)) && !/:(gone|none)/.test(p));
-        return p === undefined || last.every((o) => o.includes(':gone') || !goesOnFrom(o, p!))
+        return p === undefined || last.every((o) => o.includes(':gone') || !goesOnFrom(o, p!) || meets(o, v))
       })
     const now = there.get(k)
     if (last.length > 1 && !last.every((v) => v.includes(':gone')))
