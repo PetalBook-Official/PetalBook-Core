@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router'
 import { useOrgConsole } from '@/components/admin/useOrgConsole'
 import { OrgLogo } from '@/components/people/Avatar'
 import {
-  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -13,7 +12,7 @@ import {
 import { Rows } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { cn } from 'cn'
-import { inSearch, ROW, SEARCH, Words } from './menuParts'
+import { inSearch, ROW, ScrollList, SEARCH, Words } from './menuParts'
 import { useTenant, type Place } from './TenantProvider'
 
 // Past this many places the list has a search box, which only filters it.
@@ -56,7 +55,7 @@ export const Locked = ({ said = false }: { said?: boolean }) => (
 export const asksSomething = (p: Place) => p.verify !== undefined && p.verify.code !== 'emergency_scope'
 
 // The organization the app acts in, at the head of the space menu: it leads to the step that switches.
-export function OrgRow({ onOpen }: { onOpen: () => void }) {
+export function OrgRow({ onOpen }: { onOpen: (byKey: boolean) => void }) {
   const { current, places } = useTenant()
   const here = places.find((p) => p.id === current) ?? places[0]
   if (!here) return null
@@ -67,11 +66,12 @@ export function OrgRow({ onOpen }: { onOpen: () => void }) {
       data-slot="space-org"
       aria-label={t.fmt.labeled(t.tenantSwitcher.title, here.name)}
       className={ROW}
-      onClick={onOpen}
+      // A click with no press of a pointer counted is Enter or Space.
+      onClick={(e) => onOpen(e.detail === 0)}
       onKeyDown={(e) => {
         if (e.key !== 'ArrowRight') return
         e.preventDefault()
-        onOpen()
+        onOpen(true)
       }}
     >
       <PlaceTile place={here} />
@@ -86,7 +86,7 @@ export function OrgRow({ onOpen }: { onOpen: () => void }) {
 // the arrow keys reach them), a search box that filters them once there are many, and the way to the console of the one
 // the person is in when they administer it. Choosing one closes the menu; a place that asks for a verification opens
 // that step (TenantProvider).
-export function OrgStep({ onBack }: { onBack: () => void }) {
+export function OrgStep({ onBack }: { onBack: (byKey: boolean) => void }) {
   const { current, places, switchTo } = useTenant()
   const navigate = useNavigate()
   const orgConsole = useOrgConsole()
@@ -109,7 +109,7 @@ export function OrgStep({ onBack }: { onBack: () => void }) {
       onKeyDown={(e) => {
         if (e.key !== 'ArrowLeft') return
         e.preventDefault()
-        onBack()
+        onBack(true)
       }}
     >
       <DropdownMenuItem
@@ -117,7 +117,7 @@ export function OrgStep({ onBack }: { onBack: () => void }) {
         data-slot="org-back"
         aria-label={t.fmt.labeled(t.nav.back, t.tenantSwitcher.title)}
         className={cn(ROW, 'font-semibold')}
-        onClick={onBack}
+        onClick={(e) => onBack(e.detail === 0)}
       >
         <span className="flex size-7 shrink-0 items-center justify-center">
           <ArrowLeft />
@@ -132,14 +132,12 @@ export function OrgStep({ onBack }: { onBack: () => void }) {
           onKeyDown={inSearch}
           placeholder={t.tenantSwitcher.searchCount(places.filter((p) => !p.home).length)}
           aria-label={t.tenantSwitcher.search}
+          tabIndex={-1}
           data-slot="place-search"
           className={SEARCH}
         />
       )}
-      <DropdownMenuGroup
-        aria-label={t.tenantSwitcher.sectionTitle}
-        className={cn('max-h-[min(26rem,60dvh)] overflow-y-auto', places.length > 2 && 'min-h-32 shrink!')}
-      >
+      <ScrollList role="group" aria-label={t.tenantSwitcher.sectionTitle} gives={places.length > 2}>
         <DropdownMenuRadioGroup value={current} onValueChange={(v) => switchTo(String(v))}>
           <Rows as="div">
             {shown.map((p) => (
@@ -160,7 +158,7 @@ export function OrgStep({ onBack }: { onBack: () => void }) {
           </Rows>
         </DropdownMenuRadioGroup>
         {shown.length === 0 && <p className="px-2 py-3 text-sm text-muted-foreground">{t.tenantSwitcher.noMatch}</p>}
-      </DropdownMenuGroup>
+      </ScrollList>
       {orgConsole && here && (
         <>
           <DropdownMenuSeparator />

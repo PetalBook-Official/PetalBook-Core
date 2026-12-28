@@ -1,4 +1,6 @@
-import type { KeyboardEvent, ReactNode } from 'react'
+import { useRef, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
+import { cn } from 'cn'
+import { scrollFadeDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
 import { matchRange } from '@/lib/spaceList'
 
 // What the two steps of the space menu are made of.
@@ -70,5 +72,19 @@ export function Words({ name, note, query = '' }: { name: string; note?: ReactNo
       <Name name={name} query={query} />
       {note && <span className={NOTE}>{note}</span>}
     </span>
+  )
+}
+
+// The part of a step that scrolls. It is as high as the window leaves it, down to 8rem (`gives`: two rows are less than
+// that, and stay whole).
+export function ScrollList({ gives, className, ...props }: ComponentProps<'div'> & { gives: boolean }) {
+  const list = useRef<HTMLDivElement>(null)
+  useScrollFadeDown(list)
+  return (
+    <div
+      ref={list}
+      className={cn('max-h-[min(26rem,60dvh)]', scrollFadeDownClass, gives && 'min-h-32 shrink!', className)}
+      {...props}
+    />
   )
 }

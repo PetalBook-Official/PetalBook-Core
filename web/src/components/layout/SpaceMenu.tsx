@@ -49,7 +49,7 @@ import { isBuiltInRole, spaceRoleName } from '@/lib/roleNames'
 import { inLocalPlace } from '@/lib/shell'
 import { LIST_ALL_UP_TO, pinnedSpaces, recentSpaces, SEARCH_SHOWN, searchSpaces } from '@/lib/spaceList'
 import { ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
-import { inSearch, intoSearch, ROW, SEARCH, Words } from './menuParts'
+import { inSearch, intoSearch, ROW, ScrollList, SEARCH, Words } from './menuParts'
 import { OrgRow, OrgStep } from './TenantSwitcher'
 import { useTenant } from './TenantProvider'
 import { useSpaceActions, type SpaceAction } from './useSpaceActions'
@@ -229,11 +229,18 @@ export function SpaceMenu({
   const popup = useRef<HTMLDivElement>(null)
   // The focus goes with the step: to the way back, and back to the row that led there.
   const shownStep = useRef(step)
+  // Whether the step was asked for by a key. After a press by a pointer no row is lit: the menu itself has the focus.
+  const byKey = useRef(false)
+  const go = (to: 'spaces' | 'orgs', key: boolean) => {
+    byKey.current = key
+    setStep(to)
+  }
   useLayoutEffect(() => {
     if (shownStep.current === step) return
     shownStep.current = step
-    const to = step === 'orgs' ? 'org-back' : 'space-org'
-    popup.current?.querySelector<HTMLElement>(`[data-slot="${to}"]`)?.focus({ preventScroll: true })
+    const row = `[data-slot="${step === 'orgs' ? 'org-back' : 'space-org'}"]`
+    const to = byKey.current ? popup.current?.querySelector<HTMLElement>(row) : popup.current
+    to?.focus({ preventScroll: true })
   }, [step])
   const searching = many && query.trim() !== ''
   const matches = searching ? searchSpaces(spaces, query).slice(0, SEARCH_SHOWN) : []
@@ -252,7 +259,7 @@ export function SpaceMenu({
           // Escape goes back a step before it closes.
           if (!on && step === 'orgs' && details.reason === 'escape-key') {
             details.cancel()
-            return setStep('spaces')
+            return go('spaces', true)
           }
           setOpen(on)
           // At the next opening, not as this one goes.
@@ -291,12 +298,12 @@ export function SpaceMenu({
         >
           <Steps step={step} depth={step === 'orgs' ? 1 : 0} className="flex min-h-0 shrink! flex-col">
             {step === 'orgs' ? (
-              <OrgStep key="orgs" onBack={() => setStep('spaces')} />
+              <OrgStep key="orgs" onBack={(key) => go('spaces', key)} />
             ) : (
               <div key="spaces" className="flex min-h-0 shrink! flex-col *:shrink-0">
                 {orgs && (
                   <>
-                    <OrgRow onOpen={() => setStep('orgs')} />
+                    <OrgRow onOpen={(key) => go('orgs', key)} />
                     <DropdownMenuSeparator />
                   </>
                 )}
@@ -331,18 +338,13 @@ export function SpaceMenu({
                         onKeyDown={inSearch}
                         placeholder={t.spaces.searchCount(spaces.length)}
                         aria-label={t.spaces.searchSpaces}
+                        // Not where the focus goes as the menu opens, which would bring up a keyboard: the arrows lead into it.
+                        tabIndex={-1}
                         data-slot="space-search"
                         className={SEARCH}
                       />
                     )}
-                    <div
-                      data-slot="space-list"
-                      className={cn(
-                        'max-h-[min(26rem,60dvh)] overflow-y-auto',
-                        // Where the window is low it gives way, down to 8rem; two rows are less than that, and stay whole.
-                        spaces.length > 2 && 'min-h-32 shrink!',
-                      )}
-                    >
+                    <ScrollList data-slot="space-list" gives={spaces.length > 2}>
                       <DropdownMenuRadioGroup
                         value={id ?? ''}
                         onValueChange={(v) => navigate(spaceUrls(String(v)).home())}
@@ -361,7 +363,7 @@ export function SpaceMenu({
                       {searching && matches.length === 0 && (
                         <p className="px-2 py-3 text-sm text-muted-foreground">{t.spaces.noMatchSpaces}</p>
                       )}
-                    </div>
+                    </ScrollList>
                   </div>
                 )}
                 {all && (

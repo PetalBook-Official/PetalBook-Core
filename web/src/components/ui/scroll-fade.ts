@@ -116,3 +116,27 @@ export function useScrollCurrentIntoView(ref: RefObject<HTMLElement | null>) {
     return () => cancelAnimationFrame(frame)
   })
 }
+
+// A list that scrolls down: where there is more below, its end fades out. The ref goes with the class.
+export const scrollFadeDownClass =
+  'overflow-y-auto [mask-image:linear-gradient(to_bottom,#000_calc(100%-var(--fade-bottom,0px)),transparent)]'
+
+export function useScrollFadeDown(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const update = () => {
+      const below = el.scrollHeight - el.clientHeight - el.scrollTop
+      el.style.setProperty('--fade-bottom', `${below > 1 ? FADE : 0}px`)
+    }
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    ro?.observe(el)
+    for (const c of Array.from(el.children)) ro?.observe(c)
+    return () => {
+      el.removeEventListener('scroll', update)
+      ro?.disconnect()
+    }
+  })
+}
