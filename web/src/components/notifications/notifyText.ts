@@ -1,5 +1,5 @@
 import type { NotificationItem } from '@/api/types'
-import { ACCOUNT_DATA_PATH, MY_EXPORTS_PATH, settingsPath } from '@/components/settings/sections'
+import { ACCOUNT_DATA_PATH, CLOUD_STORAGE_PATH, MY_EXPORTS_PATH, settingsPath } from '@/components/settings/sections'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime, shortDate } from '@/lib/time'
 import { adminPath, spaceUrls } from '@/lib/urls'
@@ -148,7 +148,7 @@ export function describeNotification(n: NotificationItem): Described {
       const used = fmt(num(p.used))
       const limit = fmt(num(p.limit))
       const org = str(p.tenant)
-      const to = scope === 'tenant' ? adminPath('storage', 'usage') : settingsPath('usage')
+      const to = scope === 'tenant' ? adminPath('storage', 'usage') : CLOUD_STORAGE_PATH
       if (n.kind === 'quota_near')
         return { title: p2.quotaNear.title(what, scope), body: p2.quotaNear.body(used, limit, org), to }
       return {

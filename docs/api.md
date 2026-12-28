@@ -17482,6 +17482,26 @@ new to record, so it may lag the last measurement that found the same as before
 quota that is over: `scope` `person` for the person's own limit, `tenant` for
 the tenant's total (`quota` is then also `people`). Three lookups of rows by key; the numbers are the stored ones.
 
+#### `GET /api/account/usage/spaces`
+
+Signed in. The spaces that `GET /api/account/usage` counts for the caller in the tenant the request acts in, the
+largest first:
+
+```json
+{"items": [{"space": "01JD3K8Q7Z", "name": "Notes", "bytes": 41943040, "assets": 31457280, "pages": 1200,
+  "location": "server"}], "more": false}
+```
+
+- `bytes` is what the space adds to the caller's `bytes`, its Git history included, and `assets` the part of it that is
+  attachments. `bytes` is `null` for a space that was never measured.
+- `location` is where the space is stored: `server`; `site`, the site's own storage target, where the provider's size is
+  taken and attachments are not told apart; `own`, a repository of the person's own; `tenant`, the storage target of an
+  organization. The last two take no room on the server: their `bytes` are 0, and their pages still count.
+- Only spaces that are counted for the caller are there: not one they are only a member of, nor one whose first owner is
+  somebody else. At most 1,000; `more` says that smaller ones are left out.
+- One query over the index of the person's spaces (`spaces_owner`) and one sort; the numbers are the stored ones.
+- A server before this address answers `404 not_found`: the list is then not shown.
+
 #### `GET /api/admin/usage?tenant={id}&over=1&near=1&cursor={cursor}&limit={n}`
 
 Administrators (in their scope: a tenant administrator's own tenant, a site
@@ -17769,7 +17789,7 @@ Details the first part settled:
 ### What the third part of 3.3 does
 
 Done: the `usage` table and its upkeep, the `quota.*` settings with their person
-layer, `GET /api/account/usage`, `GET /api/admin/usage`, `quota` on
+layer, `GET /api/account/usage` (and `/spaces`, later), `GET /api/admin/usage`, `quota` on
 `PATCH /api/users/{id}`, the tenant's `usage`, `quota_exceeded` for the number of
 spaces, notices and the once-per-crossing audit row, and the prefilled invite of
 `POST /api/admin/tenants`. Details the implementation settled, which refine the

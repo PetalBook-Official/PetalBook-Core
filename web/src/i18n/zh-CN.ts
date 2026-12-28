@@ -1150,7 +1150,6 @@ export const zhCN = {
       blocked: '已屏蔽的用户',
       tokens: 'API 令牌',
       connections: '已连接的账号',
-      usage: '用量',
       organizations: '组织',
       groups: '组',
       general: '常规',

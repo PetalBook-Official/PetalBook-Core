@@ -7,6 +7,7 @@ import type { Plugin } from 'vite'
 import { downloadsShell } from './downloadsShell.ts'
 import { phoneShell } from './phoneShell.ts'
 import { createLocalPlace } from '../src/api/fixtures/localPlace.ts'
+import { CLOUD_SCENES, cloudStorage, type CloudScene } from '../src/api/fixtures/cloudStorage.ts'
 import { mockDeviceEngine } from '../src/api/fixtures/deviceStorage.ts'
 import { announcement, seedCrowd, sentAnnouncement } from '../src/api/fixtures/data/announcements.ts'
 import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
@@ -326,6 +327,9 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 // In accounts mode some more can be switched on, each by an environment variable:
 //   MOCK_PHONE=1|many  a phone's app in its account place, whose own place has two spaces and a few to-dos that can be
 //                    copied to the account (api/fixtures/localPlace.ts); `many`: a hundred spaces
+//   MOCK_STORAGE=1|many|one|local  with MOCK_PHONE: the app keeps spaces: six, 200, or a single small one on a computer;
+//                    `local`: the page is of the device's own place
+//   MOCK_CLOUD=limit|none|near|over|many  what the person's spaces take on the server (Settings, Storage, Cloud)
 //   MOCK_RELAY=1      the administrator's address is a relay address of Apple that Apple no longer forwards to
 //   MOCK_MANY_SPACES=1  the administrator has 24 more spaces of their own (some pinned, some visited, a few with accents in
 //                    the name): the switcher has a search box, the pinned and the recent ones, and "All spaces"; most have pages that say
@@ -1518,14 +1522,24 @@ export function mockApi(): Plugin {
   const fx = createFixtureServer(options)
   const delay = Number(process.env.MOCK_DELAY_MS ?? 0)
   const phone = options.mode === 'accounts' ? process.env.MOCK_PHONE : undefined
+  const cloud = process.env.MOCK_CLOUD as CloudScene | undefined
+  if (cloud) {
+    if (!CLOUD_SCENES.includes(cloud)) throw new Error(`MOCK_CLOUD must be one of ${CLOUD_SCENES.join(', ')}`)
+    const { usage, spaces } = cloudStorage(
+      cloud,
+      fx.data.spaces.slice(0, 2).map((s) => s.info),
+    )
+    fx.reply('GET', '/api/account/usage', usage)
+    fx.reply('GET', '/api/account/usage/spaces', spaces)
+  }
   const local = phone ? createLocalPlace(phone === 'many' ? 'many' : 'some') : null
   const room = local ? process.env.MOCK_STORAGE : undefined
-  const engine = room && room !== 'local' ? mockDeviceEngine(room === 'many' ? 200 : 6) : null
+  const engine = room && room !== 'local' ? mockDeviceEngine(room === 'many' ? 200 : room === 'one' ? 1 : 6) : null
   return {
     name: 'petalbook-mock-api',
     // MOCK_DOWNLOADS plays a desktop shell with downloads (downloadsShell.ts).
     transformIndexHtml() {
-      const shell = local && phoneShell(!!engine, room === 'local' ? 'local' : 'account')
+      const shell = local && phoneShell(!!engine, room === 'local' ? 'local' : 'account', room === 'one')
       if (shell) return [{ tag: 'script', children: shell, injectTo: 'head-prepend' }]
       const scene = process.env.MOCK_DOWNLOADS
       return scene ? [{ tag: 'script', children: downloadsShell(scene), injectTo: 'head-prepend' }] : []

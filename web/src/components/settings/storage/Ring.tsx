@@ -8,6 +8,8 @@ export interface Piece {
   // A CSS color.
   color: string
   size: number
+  // What is not taken: it has no percentage on it.
+  rest?: boolean
 }
 
 // In the drawing's box of 200: the middle of the ring and how wide it is.
@@ -114,7 +116,7 @@ export function Ring({ pieces, turning, children }: { pieces: Piece[]; turning: 
               className={cn(
                 'pointer-events-none absolute -translate-1/2 text-[0.6875rem] font-semibold text-storage-ink tabular-nums forced-colors:hidden',
                 EASE,
-                several && p.part >= ROOM ? 'opacity-100' : 'opacity-0',
+                several && !p.rest && p.part >= ROOM ? 'opacity-100' : 'opacity-0',
               )}
               style={{
                 left: `${50 + (RADIUS / 2) * Math.sin(turn)}%`,

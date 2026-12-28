@@ -134,7 +134,7 @@ describe('a page of the settings', () => {
 
   it('keeps a placeholder that was seen for 300 ms', async () => {
     const h = held()
-    await open('usage', (_m, url) => (url.startsWith('/api/account/usage') ? h.gate : 0))
+    await open('storage?part=cloud', (_m, url) => (url.startsWith('/api/account/usage') ? h.gate : 0))
     await wait(260)
     h.free()
     await wait(100)
@@ -144,7 +144,7 @@ describe('a page of the settings', () => {
 
   it('never goes back to the placeholder to read again', async () => {
     let slow = false
-    await open('usage', (_m, url) => (slow && url.startsWith('/api/account/usage') ? Infinity : 0))
+    await open('storage?part=cloud', (_m, url) => (slow && url.startsWith('/api/account/usage') ? Infinity : 0))
     await settle(shownPage, 'the page')
     slow = true
     await act(async () => void m!.qc.invalidateQueries())
@@ -175,10 +175,12 @@ describe('a page of the settings', () => {
   it('reads a section as its entry is pointed at, and then opens it at once', async () => {
     await open('preferences')
     await settle(shownPage, 'the page')
-    await settle(() => document.querySelector('nav a[href="/settings/usage"]') !== null, 'the entry')
+    await settle(() => document.querySelector('nav a[href="/settings/storage"]') !== null, 'the entry')
     expect(asked('/api/account/usage')).toBe(0)
-    await act(async () => void nav('usage').dispatchEvent(new PointerEvent('pointerover', { bubbles: true })))
+    await act(async () => void nav('storage').dispatchEvent(new PointerEvent('pointerover', { bubbles: true })))
     await settle(() => m!.qc.getQueryData(['account', 'usage']) !== undefined, 'the figures')
-    expect(asked('/api/account/usage')).toBe(1)
+    // The figures, and the spaces they are made of.
+    await settle(() => asked('/api/account/usage') === 2, 'both')
+    expect(asked('/api/account/usage/spaces')).toBe(1)
   })
 })

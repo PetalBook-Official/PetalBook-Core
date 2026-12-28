@@ -1,7 +1,7 @@
 import { Checkbox } from '@/components/ui/checkbox'
 import type { Kind } from '@/lib/deviceStorage'
 import { percent } from './Ring'
-import { HUES, LABELS } from './kinds'
+import { HUES, LABELS, NOTES } from './kinds'
 import { SizeText } from './SpaceList'
 
 // One kind: its color (a tick where it can be cleared, else a dot), its name, its part of the total and its size.
@@ -37,6 +37,11 @@ export function KindRow({
           {part && (
             <span data-slot="kind-part" className="ml-1.5 text-xs font-medium text-muted-foreground tabular-nums">
               {part}
+            </span>
+          )}
+          {NOTES[kind.id] && (
+            <span data-slot="kind-note" className="block text-xs text-muted-foreground">
+              {NOTES[kind.id]!()}
             </span>
           )}
         </span>
