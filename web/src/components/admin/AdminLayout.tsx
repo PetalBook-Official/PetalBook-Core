@@ -30,6 +30,7 @@ import { SideHost } from '@/components/layout/sideHost'
 import { topBarFrame } from '@/components/layout/topBarStyles'
 import { arrive } from '@/components/ui/arrive'
 import { Rows, useChanging } from '@/components/ui/motion'
+import { useStillUnderPointer } from '@/lib/known'
 import { useSidebar } from '@/components/ui/sidebar'
 import { cn } from 'cn'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -323,7 +324,15 @@ function Nav({
 }) {
   const { path } = useAdminPaths()
   const labelId = useId()
-  const groups = NAV_GROUPS.map((g) => ({ ...g, sections: sections.filter((s) => s.group === g.key) })).filter(
+  // In the order they stand. None comes at or above the one under the pointer.
+  const all = [undefined, ...NAV_GROUPS.map((g) => g.key)].flatMap((g) => sections.filter((s) => s.group === g))
+  const nav = useRef<HTMLElement>(null)
+  const still = useStillUnderPointer(
+    nav,
+    all.map((s) => s.key),
+  )
+  const shown = still.flatMap((key) => all.find((s) => s.key === key) ?? [])
+  const groups = NAV_GROUPS.map((g) => ({ ...g, sections: shown.filter((s) => s.group === g.key) })).filter(
     (g) => g.sections.length > 0,
   )
   const item = ({ key, label, Icon, badge, tabs }: NavSection) => {
@@ -331,7 +340,7 @@ function Nav({
     // The section opens at its first page.
     const preload = tabs[0]?.preload
     return (
-      <li key={key}>
+      <li key={key} data-listed={key}>
         <Link
           to={path(key)}
           onClick={onNavigate}
@@ -374,12 +383,16 @@ function Nav({
         </div>
         {scopeControl}
       </div>
-      <nav aria-label={tc.nav} className="scroll-gutter scroll-thin min-h-0 flex-1 overflow-y-auto py-1.5 pr-2 pl-2">
+      <nav
+        ref={nav}
+        aria-label={tc.nav}
+        className="scroll-gutter scroll-thin min-h-0 flex-1 overflow-y-auto py-1.5 pr-2 pl-2"
+      >
         <Rows className="grid gap-0.5 pointer-coarse:gap-0">
           {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose
               sections the person may open is not drawn. On the folded rail the labels are for a screen reader and a thin
               line parts the groups. */}
-          {sections.filter((s) => !s.group).map(item)}
+          {shown.filter((s) => !s.group).map(item)}
           {groups.map((g) => (
             <li
               key={g.key}

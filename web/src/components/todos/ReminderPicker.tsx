@@ -1,8 +1,9 @@
 import { memo, useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { X } from 'lucide-react'
-import { useConsoleAccess } from '@/api/admin'
+import { useConsoleOffered } from '@/components/admin/useConsolePath'
 import { useSession } from '@/api/hooks'
+import { isOn, type Known } from '@/lib/known'
 import { acrossSite } from '@/lib/access'
 import { inDevicePlace } from '@/lib/shell'
 import type { TodoEmailOffBy } from '@/api/types'
@@ -37,8 +38,8 @@ export interface ReminderPickerProps {
   dates?: { title: string; value: unknown }[]
   // The time and email choice the to-do has now, when the person changes it.
   current?: { remindAt: string | null; email: boolean } | null
-  // `todos.email` in effect where the reminder is; email is not offered when it is false.
-  emailAllowed: boolean
+  // `todos.email` in effect where the reminder is. Off: it is said. Not known: nothing is, and the choice is as it was.
+  emailAllowed: Known
   // Who turned email off, when the server says.
   emailOffBy?: TodoEmailOffBy
   busy?: boolean
@@ -59,7 +60,7 @@ const SETTING = 'todos.email'
 // The sentence that says why there is no email choice and who turned it off (the site, or the organization; just "off" when
 // the server does not say), with, for those who may change the setting, the way to the setting itself in the console.
 function EmailOff({ by }: { by?: TodoEmailOffBy }) {
-  const consoleOpen = useConsoleAccess().open
+  const consoleOpen = isOn(useConsoleOffered())
   const overSite = acrossSite(useSession().data?.user)
   // The site's value is the site administrators'; an organization's, those who open the console.
   const mayChange = by === 'site' ? overSite : consoleOpen
@@ -131,9 +132,9 @@ function PickerBody({
   const [byTyping, setByTyping] = useState(false)
   const choose = (at: number) => {
     // What the person chose last is what the next reminder starts with (only where the choice was shown).
-    if (emailAllowed) setTodoEmail(email)
+    if (isOn(emailAllowed)) setTodoEmail(email)
     // Where email is off nothing is sent whatever is chosen: the to-do says so, and not what was remembered.
-    onSubmit({ remindAt: rfc3339(at, zone), tz: zone, email: emailAllowed && email })
+    onSubmit({ remindAt: rfc3339(at, zone), tz: zone, email: emailAllowed !== 'off' && email })
   }
   const submitCustom = () => {
     const at = fromInputs(date, time, zone)
@@ -155,7 +156,7 @@ function PickerBody({
   return (
     <div className="flex flex-col gap-1 p-2" data-slot="reminder-picker">
       {/* (The device's own to-dos send none, so nothing is said of it.) */}
-      {device ? null : emailAllowed ? (
+      {device || emailAllowed === 'unknown' ? null : isOn(emailAllowed) ? (
         <label className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm pointer-coarse:min-h-11">
           <Checkbox checked={email} onChange={(e) => onDraft({ email: e.target.checked })} />
           <span>{ttd.picker.email}</span>
@@ -166,7 +167,7 @@ function PickerBody({
       <div
         role="group"
         aria-label={ttd.picker.quick}
-        className={device ? 'flex flex-col' : 'mt-1 flex flex-col border-t pt-1'}
+        className={device || emailAllowed === 'unknown' ? 'flex flex-col' : 'mt-1 flex flex-col border-t pt-1'}
       >
         {picks.map((p) => (
           <button

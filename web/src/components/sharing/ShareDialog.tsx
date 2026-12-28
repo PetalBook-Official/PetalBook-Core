@@ -13,7 +13,7 @@ import { tbl } from '@/i18n/blocking'
 import type { SpaceInfo } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
 import { InviteNotes } from '@/components/people/InviteNotes'
-import { inviteRole } from '@/components/people/inviteRules'
+import { ADDING_UNSAID, inviteRole } from '@/components/people/inviteRules'
 import { PickBody, type Pick } from '@/components/people/PickBody'
 import { RoleField } from '@/components/people/RoleField'
 import { groupMemberError, memberError } from '@/components/settings/memberErrors'
@@ -241,7 +241,9 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
   const [busy, setBusy] = useState(false)
   const notice = useLastingNotice()
   const invites = useInvitesTo(space)
-  const invite = invites ? (members.data?.adding ?? { mail: true, registration: true }) : undefined
+  // What is said of the invitation waits for the answer; choosing an address does not.
+  const told = members.data && (members.data.adding ?? ADDING_UNSAID)
+  const invite = invites ? (told ?? ADDING_UNSAID) : undefined
   const picked = inviteRole(options, role, selected.keys())
   const add = usePickRunner(
     (rows, dryRun) => peopleApi.spaceBatch(space.id, rows, dryRun),
@@ -284,7 +286,7 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
         <Label htmlFor="share-people-role">{tp.role}</Label>
         <RoleField id="share-people-role" value={picked.role} options={picked.options} onChange={setRole} />
       </div>
-      <InviteNotes address={picked.address} adding={invite} />
+      <InviteNotes address={picked.address} adding={invites ? told : undefined} />
       {/* It names everyone who was refused: many scroll. */}
       <FormNotice attempt={notice.attempt} stale={notice.stale} className="max-h-24 overflow-y-auto">
         {notice.text}

@@ -5,6 +5,7 @@ import { useQuestion } from '@/components/ui/question'
 import { useCopies } from '@/hooks/use-copies'
 import { tk } from '@/i18n/kept'
 import { useFeature } from '@/lib/features'
+import { isOn } from '@/lib/known'
 import { sayNotKept } from '@/lib/keepAsked'
 import { setCopy } from '@/lib/shell'
 import type { SpaceAction } from './useSpaceActions'
@@ -20,7 +21,7 @@ export function useKeepHere(space: SpaceInfo | undefined): { action: SpaceAction
   const kept = !!copy && copy.state !== 'removing'
   // (A space that is open to the organization, or looked at in a view, is not the person's to keep.)
   const own = !!space?.role && !space.disabled && space.permissions.includes('read')
-  if (!on || !space || !(kept || (allowed && own))) return { action: null, question }
+  if (!on || !space || !(kept || (isOn(allowed) && own))) return { action: null, question }
   const run = async () => {
     let done = await setCopy(space.id, !kept)
     if (done === 'unsent') {
