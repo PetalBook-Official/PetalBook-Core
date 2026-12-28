@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useAtOpening } from '@/components/ui/atOpening'
 import { Avatar } from '@/components/people/Avatar'
 import { FeedbackDialog, useFeedbackAvailable } from '@/components/feedback/FeedbackDialog'
 import { useOpenSettingsFront } from '@/components/settings/useSettings'
@@ -34,20 +35,29 @@ export function UserMenu() {
   const navigate = useNavigate()
   const openSettings = useOpenSettingsFront()
   const user = session?.user
-  const consolePath = useConsolePath()
   const signOut = useSignOut()
-  const devicePages = useOtherPlace()
-  const copyPages = useCopyEntry()
-  const feedback = useFeedbackAvailable()
+  const known = {
+    consolePath: useConsolePath(),
+    devicePages: useOtherPlace(),
+    copyPages: useCopyEntry(),
+    feedback: useFeedbackAvailable(),
+    contact: contactHref(useContact()),
+  }
+  // The entries are those of the moment it was opened.
+  const [{ consolePath, devicePages, copyPages, feedback, contact }, held] = useAtOpening(known)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
-  const contact = contactHref(useContact())
   const { places, current } = useTenant()
   const slug = places.find((p) => p.id === current)?.slug
   if (!user) return null
 
   return (
     <>
-      <DropdownMenu onOpenChange={(open) => open && consolePath && preloadAdmin()}>
+      <DropdownMenu
+        onOpenChange={(open) => {
+          held(open)
+          if (open && known.consolePath) void preloadAdmin()
+        }}
+      >
         <DropdownMenuTrigger
           aria-label={t.fmt.labeled(t.userMenu.label, user.name)}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -107,7 +117,7 @@ export function UserMenu() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {feedback && <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
+      {known.feedback && <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
     </>
   )
 }

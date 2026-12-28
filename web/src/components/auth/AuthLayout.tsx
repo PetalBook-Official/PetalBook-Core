@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useAuthHelp, useSession } from '@/api/hooks'
 import { Logo } from '@/components/brand/Logo'
 import { HelpLink } from '@/components/layout/HelpLink'
+import { AuthPlace } from '@/components/auth/WaysReveal'
 import { LanguageToggle } from '@/components/layout/LanguageMenu'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { Rows, Steps, Swap } from '@/components/ui/motion'
@@ -63,6 +64,7 @@ export function AuthLayout({
     dropCover()
     return () => raiseCover(el)
   }, [])
+  const place = useMemo(() => ({ shell, step }), [step])
   return (
     <div
       ref={shell}
@@ -117,7 +119,7 @@ export function AuthLayout({
               )}
             </div>
           </div>
-          {children}
+          <AuthPlace.Provider value={place}>{children}</AuthPlace.Provider>
           {foot}
         </Steps>
       </main>

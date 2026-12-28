@@ -5,7 +5,7 @@ import type { PublicProvider } from '@/api/types'
 import { cn } from 'cn'
 import { buttonVariants } from '@/components/ui/button'
 import { Button } from '@/components/ui/button'
-import { Reveal } from '@/components/ui/motion'
+import { WaysReveal } from './WaysReveal'
 import { ts } from '@/i18n/signin'
 import { ProviderIcon, presetOf } from './ProviderIcon'
 
@@ -155,14 +155,12 @@ export function WaysIn({
           <button type="button" className={`${QUIET} mt-1 w-full`} aria-expanded={open} onClick={() => setOpen(!open)}>
             {ts.login.moreWays}
           </button>
-          <Reveal open={open}>
-            <div className="pt-1">
-              <TileGrid>
-                <ProviderLinks providers={rest} {...links} />
-                {passkey}
-              </TileGrid>
-            </div>
-          </Reveal>
+          <WaysReveal open={open} className="pt-1">
+            <TileGrid>
+              <ProviderLinks providers={rest} {...links} />
+              {passkey}
+            </TileGrid>
+          </WaysReveal>
         </>
       )}
     </div>
