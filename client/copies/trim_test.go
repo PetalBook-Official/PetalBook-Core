@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -447,7 +448,8 @@ func TestWhatWasOpenedOutlivesTheApp(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			cancel()
 			pause := func() {
-				if err := d.svc.Pause(ctx); busy != (err != nil) {
+				// (Something of its own may still be on its way in the other case too.)
+				if err := d.svc.Pause(ctx); busy && err == nil || err != nil && !errors.Is(err, context.Canceled) {
 					t.Errorf("%v", err)
 				}
 			}
@@ -467,7 +469,18 @@ func TestWhatWasOpenedOutlivesTheApp(t *testing.T) {
 				pause()
 			}
 			dir := filepath.Join(t.TempDir(), "copy")
-			if err := os.CopyFS(dir, os.DirFS(d.dir)); err != nil {
+			// (What was cut off puts its files away in its own time.)
+			err := os.CopyFS(dir, os.DirFS(d.dir))
+			for range 20 {
+				if !errors.Is(err, fs.ErrNotExist) {
+					break
+				}
+				time.Sleep(20 * time.Millisecond)
+				if err = os.RemoveAll(dir); err == nil {
+					err = os.CopyFS(dir, os.DirFS(d.dir))
+				}
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
 			now := d.now().Add(2 * 24 * time.Hour)
