@@ -592,6 +592,11 @@ func (b *fileBody) end() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.over = true
+	if b.away {
+		// The handler may have given the body its time after it gave way. net/http reads what is left of a body before it
+		// sends the answer, and would wait that long for bytes that never come.
+		_ = b.rc.SetReadDeadline(time.Unix(1, 0))
+	}
 }
 
 func (b *fileBody) sum() (uint64, bool) {

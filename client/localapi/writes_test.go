@@ -358,6 +358,37 @@ func sendFile(t *testing.T, url, id string, body io.Reader) (int, string) {
 	return resp.StatusCode, string(b)
 }
 
+// The first upload gives way before its handler has given the body its time: it is answered at once all the same.
+func TestAnUploadThatGaveWayEarlyIsAnswered(t *testing.T) {
+	t.Parallel()
+	m := newMemory(t, WriteLimits{}, nil)
+	begun, repeated := make(chan struct{}), make(chan struct{})
+	var once, second sync.Once
+	m.waits = func() { second.Do(func() { close(repeated) }) }
+	srv := uploads(t, m, func(w http.ResponseWriter, r *http.Request) {
+		once.Do(func() { close(begun); <-repeated })
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(time.Minute))
+		if _, err := io.Copy(io.Discard, r.Body); err != nil {
+			w.WriteHeader(http.StatusRequestTimeout)
+		}
+	})
+	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "POST /api/file HTTP/1.1\r\nHost: x\r\nContent-Type: application/octet-stream\r\n%s: a\r\nContent-Length: 9\r\n\r\nabc", RequestHeader)
+	<-begun
+	if status, body := sendFile(t, srv.URL, "a", strings.NewReader("abcdefghi")); status != 200 {
+		t.Fatalf("the second: %d %s", status, body)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	line := make([]byte, 12)
+	if _, err := io.ReadFull(conn, line); err != nil || string(line) != "HTTP/1.1 408" {
+		t.Errorf("the first: %q %v", line, err)
+	}
+}
+
 func TestUploadIsMadeOnce(t *testing.T) {
 	t.Parallel()
 	m := newMemory(t, WriteLimits{}, nil)
