@@ -2,6 +2,8 @@
 // space's collections. A page's revision is a hash of what it holds, so the same content is the same rev; a write
 // that names another rev than the page has is the one conflict the editor's save controller needs (see drafts.ts).
 
+import { attachmentTypesOf } from '../data/attachmentTypes.ts'
+import { allows, extOf } from '../../../lib/fileTypes.ts'
 import { withSharing } from '../data/sharing.ts'
 import { excerptOf } from '../../../lib/excerpt.ts'
 import { fits, folderTypeName, partialPropsOf, propsOfMeta } from '../../../lib/pageTypes.ts'
@@ -874,7 +876,16 @@ export const fileRoutes: Route[] = [
       const s = spaceOf(c)
       const p = pageOf(s, c.params.id)
       const bytes = c.raw ?? new Uint8Array()
-      const name = assetName(c.query.get('name') ?? '', bytes)
+      // The type first, as on the server.
+      const given = c.query.get('name') ?? ''
+      const types = attachmentTypesOf(c.data, tenantOfSpace(s))
+      if (!allows(types, extOf(given)))
+        throw new Refusal(415, 'file_type_not_allowed', 'Files of this type cannot be attached here.', {
+          name: given,
+          type: extOf(given),
+          allowed: types,
+        })
+      const name = assetName(given, bytes)
       const path = `/assets/${p.id}/${name}`
       // The same bytes under the same name again: stored already.
       const stored = (uploaded.get(s) ?? uploaded.set(s, new Set()).get(s)!).has(path)
