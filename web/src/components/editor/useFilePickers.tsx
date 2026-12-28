@@ -27,6 +27,7 @@ export function useFilePickers(editor: Editor | null, rule?: Rule) {
       <>
         <input
           ref={images}
+          data-slot="picture-input"
           type="file"
           accept={pictures ?? 'image/*'}
           multiple
