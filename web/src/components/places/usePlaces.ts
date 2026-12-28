@@ -11,18 +11,22 @@ import { didNotLeave, mayLeave } from '@/lib/leaving'
 import { inDevicePlace, inPhoneApp, listPlaces, openPlace, type Place } from '@/lib/shell'
 import { t } from '@/i18n'
 
+// As it was read last in this window: what is drawn anew has it at once.
+let last: Place | undefined
+
 /** The place that can be opened from here; undefined where there is none to show. */
 export function useOtherPlace(): Place | undefined {
-  const [other, setOther] = useState<Place>()
+  const [other, setOther] = useState(last)
   useEffect(() => {
     if (!inPhoneApp()) return
     let gone = false
     const read = () =>
       void listPlaces().then((places) => {
         if (gone) return
-        setOther(
-          inDevicePlace() ? places.find((p) => p.kind === 'account') : places.find((p) => p.kind === 'local' && p.used),
-        )
+        last = inDevicePlace()
+          ? places.find((p) => p.kind === 'account')
+          : places.find((p) => p.kind === 'local' && p.used)
+        setOther(last)
       })
     read()
     // A page that was kept while the other place was shown: someone may have signed in there.

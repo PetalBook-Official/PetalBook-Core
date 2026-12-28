@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { openView } from '@/lib/adminView'
 import { acrossSite } from '@/lib/access'
 import { useFeature } from '@/lib/features'
+import { isKnown, isOn } from '@/lib/known'
 import { clockTime } from '@/lib/time'
 import { adminPath } from '@/lib/urls'
 import { tg } from '@/i18n/manage'
@@ -22,8 +23,8 @@ export function AdminViewGate({ space }: { space: SpaceInfo }) {
   const user = useSession().data?.user
   const viewing = useFeature('features.adminView')
   // Until it is known the form is not offered: it would be shown and then taken away.
-  const known = viewing !== undefined || acrossSite(user)
-  const allowed = viewing !== false || acrossSite(user)
+  const known = isKnown(viewing) || acrossSite(user)
+  const allowed = isOn(viewing) || acrossSite(user)
   return (
     <>
       <TopBar>

@@ -67,7 +67,7 @@ describe('the button of the sidebar on a touch screen', () => {
   })
 
   it('says on a phone whether the drawer is open', async () => {
-    app = await bootApp({ phone: true })
+    app = await bootApp({ phone: true, path: '/todos' })
     await settle(() => q('header[data-fold] button[data-slot="sidebar-trigger"]') !== null, 'the page')
     expect(toggle().getAttribute('aria-expanded')).toBe('false')
     const button = toggle()
