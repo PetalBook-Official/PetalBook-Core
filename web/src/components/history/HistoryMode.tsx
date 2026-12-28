@@ -26,6 +26,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { Segmented } from '@/components/ui/segmented'
 import { Button } from '@/components/ui/button'
 import { BarStrip } from '@/components/layout/BarStrip'
 import { underWindow } from '@/lib/scrolledUnder'
@@ -431,24 +432,15 @@ export default function HistoryMode({
                 </label>
               </>
             )}
-            <div role="group" aria-label={t.history.view} className="flex items-center gap-1">
-              <Button
-                variant={view === 'rendered' ? 'secondary' : 'ghost'}
-                size="sm"
-                aria-pressed={view === 'rendered'}
-                onClick={() => setView('rendered')}
-              >
-                {t.history.rendered}
-              </Button>
-              <Button
-                variant={view === 'raw' ? 'secondary' : 'ghost'}
-                size="sm"
-                aria-pressed={view === 'raw'}
-                onClick={() => setView('raw')}
-              >
-                {t.history.raw}
-              </Button>
-            </div>
+            <Segmented
+              label={t.history.view}
+              value={view}
+              options={[
+                { value: 'rendered', label: t.history.rendered },
+                { value: 'raw', label: t.history.raw },
+              ]}
+              onChange={(v) => setView(v as typeof view)}
+            />
             {!readOnly && (
               <Button
                 size="sm"
