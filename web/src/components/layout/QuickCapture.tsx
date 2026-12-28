@@ -24,6 +24,7 @@ import { canWrite } from '@/lib/permissions'
 import { FormMessage } from '@/components/auth/Field'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { ClearText } from '@/components/ui/clear-text'
 import { useQuestion } from '@/components/ui/question'
 import {
   Dialog,
@@ -472,6 +473,7 @@ function CaptureForm({
             >
               <ImagePlus />
             </Button>
+            <ClearText icon value={text} onChange={change} field={field} disabled={pending} />
             <span className="hidden text-xs text-muted-foreground sm:inline">
               {t.capture.shortcutHint(shortcutText('Mod-Enter'))}
             </span>
