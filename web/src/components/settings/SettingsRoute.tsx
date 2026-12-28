@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, type ReactNode, type RefObject, useRef } from 'react'
-import { SETTINGS_BODY, SETTINGS_DIALOG_SIZE, SETTINGS_NAV_WIDTH } from '@/components/layout/frames'
+import { SETTINGS_BODY, SETTINGS_DIALOG_SIZE, SETTINGS_HEAD, SETTINGS_NAV_WIDTH } from '@/components/layout/frames'
 import { useScrollCurrentIntoView } from '@/components/ui/scroll-fade'
 import { Link, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
@@ -490,11 +490,11 @@ export default function SettingsRoute() {
                   {narrow ? (
                     <SettingsBar title={pageName} named={!below} onBack={back} />
                   ) : (
-                    <header className="flex h-12 shrink-0 items-center border-b px-8 pr-14">
+                    <PaneHead>
                       <h2 className="truncate text-sm font-semibold">{pageName}</h2>
-                    </header>
+                    </PaneHead>
                   )}
-                  <PageName.Provider value={narrow ? pageName : null}>
+                  <PageName.Provider value={pageName}>
                     <PageGate key={section} waiting={<SectionSkeleton />}>
                       {body}
                     </PageGate>
@@ -505,7 +505,7 @@ export default function SettingsRoute() {
                     {narrow ? (
                       <SettingsBar title={belowName!} onBack={back} />
                     ) : (
-                      <header className="flex h-12 shrink-0 items-center gap-1 border-b px-8 pr-14">
+                      <PaneHead>
                         <Button
                           variant="ghost"
                           size="icon-sm"
@@ -523,7 +523,7 @@ export default function SettingsRoute() {
                         >
                           {belowName}
                         </h2>
-                      </header>
+                      </PaneHead>
                     )}
                     <PageName.Provider value={belowName!}>
                       <PageGate waiting={<SectionSkeleton />}>
@@ -559,6 +559,17 @@ export default function SettingsRoute() {
 }
 
 const BELOW_NAME: Record<BelowId, () => string> = { add: () => ts.methods.addTitle }
+
+// The name of a section beside the navigation. It keeps the room of the scrollbar under it, so that both columns are one.
+const PaneHead = ({ children }: { children: ReactNode }) => (
+  <header className="scroll-gutter h-12 shrink-0 overflow-hidden border-b">
+    <div className={`${SETTINGS_HEAD} h-full`}>
+      {children}
+      {/* The close button lies over this corner. */}
+      <span aria-hidden="true" className="w-8 shrink-0" />
+    </div>
+  </header>
+)
 
 // A section, under its name: beside the navigation, or over the list in a narrow window. A page below it lies `over` it at
 // any width.

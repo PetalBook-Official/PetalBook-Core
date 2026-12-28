@@ -29,7 +29,7 @@ import { CARD_EDGE, SECTION_BODY, SETTING_ROW, SETTING_ROW_INLINE, SETTING_ROW_S
 // look the same everywhere: a heading with a rule under it, then rows of
 // "name + one line of help + the control on the right".
 
-// The name in the bar of a page in a narrow window (null: the page has no such bar). A section of the same name does not
+// The name in the bar over a page (null: the page has no such bar). A section of the same name does not
 // say it again under it.
 export const PageName = createContext<string | null>(null)
 
