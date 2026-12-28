@@ -25,6 +25,14 @@ const me = (c: Ctx) => {
 const chars = (s: string) => [...s].length
 const invalid = (m: string) => new Refusal(400, 'invalid', m)
 
+const KEY = /^[a-z0-9-]{1,80}$/
+const keyOf = (v: unknown): string => {
+  if (typeof v !== 'string' || !KEY.test(v)) throw invalid('A key is 1 to 80 of a-z, 0-9 and "-".')
+  return v
+}
+// The person's item with the key, as far as it has not expired: what a repeat is answered with.
+const keyed = (c: Ctx, key: string) => live(c).find((x) => x.key === key)
+
 const view = (r: DropRec) => {
   const { created, expiresAt, fresh: _fresh, bytesData: _bytes, ...rest } = r
   void _bytes
@@ -74,6 +82,10 @@ function expiryFor(c: Ctx, now: number): number | null {
 }
 
 function add(c: Ctx, rec: Omit<DropRec, 'id' | 'created' | 'expiresAt' | 'pinned'>) {
+  // An expired item gives up its key.
+  const items = personOf(c.data.drop, me(c).id).items
+  const gone = rec.key === undefined ? -1 : items.findIndex((x) => x.key === rec.key)
+  if (gone >= 0) items.splice(gone, 1)
   room(c, rec.bytes)
   const now = c.now()
   const full: DropRec = { ...rec, id: newId(c.data, '01FD'), pinned: false, created: now, expiresAt: expiryFor(c, now) }
@@ -129,8 +141,16 @@ export const dropRoutes: Route[] = [
     'GET',
     '/api/drop',
     (c) => {
-      const all = live(c).sort(order)
+      let all = live(c).sort(order)
       const cursor = c.query.get('cursor')
+      const asked = c.query.get('keys')
+      if (asked !== null) {
+        const keys = asked.split(',')
+        if (keys.length > 25 || c.query.get('cursor') !== null)
+          throw invalid('"keys" is 1 to 25 keys, separated by commas, and comes without "cursor".')
+        keys.forEach(keyOf)
+        all = all.filter((x) => x.key !== undefined && keys.includes(x.key))
+      }
       let from = 0
       if (cursor) {
         const i = all.findIndex((x) => x.id === cursor.split(':')[1])
@@ -154,6 +174,11 @@ export const dropRoutes: Route[] = [
     (c) => {
       me(c)
       const b = c.body ?? {}
+      // Looked up before the rest is judged: a repeat answers the item whatever else it says.
+      const key = b.key === undefined || b.key === null ? undefined : keyOf(b.key)
+      const there = key === undefined ? undefined : keyed(c, key)
+      if (there) return view(there)
+      const named = key === undefined ? {} : { key }
       if (b.kind === 'text') {
         if (
           typeof b.text !== 'string' ||
@@ -162,7 +187,7 @@ export const dropRoutes: Route[] = [
           b.text.includes('\u0000')
         )
           throw invalid('A text is 1 to 20,000 characters, with something in it.')
-        return add(c, { kind: 'text', text: b.text, bytes: new TextEncoder().encode(b.text).length })
+        return add(c, { kind: 'text', text: b.text, bytes: new TextEncoder().encode(b.text).length, ...named })
       }
       if (b.kind === 'link') {
         if (typeof b.url !== 'string' || chars(b.url) > 2048 || /\s/.test(b.url) || !isHttp(b.url))
@@ -170,7 +195,13 @@ export const dropRoutes: Route[] = [
         const title = typeof b.title === 'string' ? b.title.trim() : ''
         if (b.title !== undefined && (typeof b.title !== 'string' || chars(title) > 200))
           throw invalid('A title is at most 200 characters on one line.')
-        return add(c, { kind: 'link', url: b.url, ...(title ? { title } : {}), bytes: b.url.length + title.length })
+        return add(c, {
+          kind: 'link',
+          url: b.url,
+          ...(title ? { title } : {}),
+          bytes: b.url.length + title.length,
+          ...named,
+        })
       }
       throw invalid('"kind" is "text" or "link".')
     },
@@ -182,12 +213,23 @@ export const dropRoutes: Route[] = [
       me(c)
       const name = c.query.get('name') ?? ''
       if (name.trim() === '') throw invalid("Give the file's name in the name parameter.")
+      const asked = c.query.get('key')
+      const key = asked === null ? undefined : keyOf(asked)
+      const there = key === undefined ? undefined : keyed(c, key)
+      if (there) return view(there)
       // A call made with no headers and no bytes (a test that only calls the route): the stand-in picture.
       const raw = c.raw ?? (c.headers === null ? DEMO_PNG : new Uint8Array())
       if (raw.length === 0) throw invalid('The file is empty.')
       if (raw.length > DROP_MAX_FILE)
         throw new Refusal(413, 'drop_file_too_large', 'Too large.', { limit: DROP_MAX_FILE })
-      return add(c, { kind: 'file', name: fileName(name), type: sniff(raw), bytes: raw.length, bytesData: raw })
+      return add(c, {
+        kind: 'file',
+        name: fileName(name),
+        type: sniff(raw),
+        bytes: raw.length,
+        bytesData: raw,
+        ...(key === undefined ? {} : { key }),
+      })
     },
   ],
   // The live stream is the server's; a test of a page that listens makes its own (see components/drop).

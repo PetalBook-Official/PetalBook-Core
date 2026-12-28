@@ -4545,6 +4545,7 @@
     "created": "string",
     "expires": "null|string",
     "id": "string",
+    "key?": "string",
     "kind": "string",
     "name?": "string",
     "pinned": "boolean",
@@ -4562,6 +4563,11 @@
    "maxFileBytes": "number",
    "maxItems": "number"
   }
+ },
+ "GET /api/drop 400": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/drop 404": {
   "error": "string",
@@ -10095,11 +10101,22 @@
   "message": "string",
   "request?": "string"
  },
+ "POST /api/drop 200": {
+  "bytes": "number",
+  "created": "string",
+  "expires": "null|string",
+  "id": "string",
+  "key": "string",
+  "kind": "string",
+  "pinned": "boolean",
+  "text": "string"
+ },
  "POST /api/drop 201": {
   "bytes": "number",
   "created": "string",
   "expires": "null|string",
   "id": "string",
+  "key?": "string",
   "kind": "string",
   "name?": "string",
   "pinned": "boolean",
@@ -10107,17 +10124,34 @@
   "title?": "string",
   "type?": "string",
   "url?": "string"
+ },
+ "POST /api/drop 400": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/drop 404": {
   "error": "string",
   "message": "string",
   "request?": "string"
  },
+ "POST /api/drop/files 200": {
+  "bytes": "number",
+  "created": "string",
+  "expires": "null|string",
+  "id": "string",
+  "key": "string",
+  "kind": "string",
+  "name": "string",
+  "pinned": "boolean",
+  "type": "string"
+ },
  "POST /api/drop/files 201": {
   "bytes": "number",
   "created": "string",
   "expires": "null|string",
   "id": "string",
+  "key?": "string",
   "kind": "string",
   "name?": "string",
   "pinned": "boolean",
@@ -10125,6 +10159,11 @@
   "title?": "string",
   "type?": "string",
   "url?": "string"
+ },
+ "POST /api/drop/files 400": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/drop/{}/inbox 200": {
   "page": "string",
