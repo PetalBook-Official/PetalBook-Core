@@ -817,8 +817,9 @@ mailed code, passkey, an outside provider and an organization's single sign-on.
 It says when (UTC), on which device and system, with which app, and from which
 network address. The approximate place is there only when the server's own
 database knows it: no outside service is asked, and the mail does not name the
-source, unlike the pages that show places (api.md, "Attribution"). There is no
-button and no link. A device name that holds a link is left out, since whoever
+source, unlike the pages that show places (api.md, "Attribution"). A site
+administrator can leave the place out (`mail` of `/api/admin/ip-places`). There is
+no button and no link. A device name that holds a link is left out, since whoever
 signs in writes it.
 
 What counts as a device the account has used:

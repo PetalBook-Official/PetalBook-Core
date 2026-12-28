@@ -2405,6 +2405,7 @@
     "header": "string",
     "source": "string"
    },
+   "mail": "boolean",
    "maxmindAccount": "string",
    "online": {
     "address": "string",
@@ -12471,6 +12472,7 @@
     "header": "string",
     "source": "string"
    },
+   "mail": "boolean",
    "maxmindAccount": "string",
    "online": {
     "address": "string",
