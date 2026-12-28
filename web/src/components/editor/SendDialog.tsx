@@ -129,10 +129,15 @@ export function SendDialog({
               {tso.send}
             </Button>
           </>
+        ) : offered && onManage ? (
+          <Button type="button" variant="outline" onClick={onManage}>
+            {tso.manage}
+          </Button>
         ) : undefined
       }
     >
-      <div data-slot="send-dialog">
+      {/* Room for the focus ring of the first and last row, which the body would cut. */}
+      <div data-slot="send-dialog" className="py-0.75">
         <Steps step={step} depth={step === 'files' ? 1 : 0} className="flex min-w-0 flex-col">
           {step === 'choices' ? (
             <ul key="choices" aria-label={tso.choices} className="flex flex-col gap-(--press-gap)">
@@ -151,13 +156,6 @@ export function SendDialog({
                   busy={reading}
                   onChoose={(at) => !reading && void send({ title: what.title, url: offered.url, at: rectOf(at) })}
                 />
-              )}
-              {offered && onManage && (
-                <li className="flex pl-11">
-                  <Button type="button" variant="link" className="px-0" onClick={onManage}>
-                    {tso.manage}
-                  </Button>
-                </li>
               )}
               {what.text && <Choice icon={FileText} label={tso.text} hint={tso.textHint} onChoose={sendText} />}
               {what.files.length > 0 && (
@@ -190,9 +188,12 @@ export function SendDialog({
                 ))}
               </ul>
               <ListEnd none={list.none} next={list.next} onMore={list.showMore} />
-              <Reveal open={full}>
-                <p className="text-sm text-muted-foreground">{tso.tooMany(FILES_MAX)}</p>
-              </Reveal>
+              {/* In view wherever the list is scrolled to: the boxes that can no longer be ticked are all over it. */}
+              <div className="sticky bottom-0 bg-popover">
+                <Reveal open={full}>
+                  <p className="py-1 text-sm text-muted-foreground">{tso.tooMany(FILES_MAX)}</p>
+                </Reveal>
+              </div>
             </div>
           )}
         </Steps>
