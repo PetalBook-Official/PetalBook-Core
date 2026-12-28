@@ -1534,7 +1534,11 @@ Windows `geometrychange` may come before the page has its new width), and never
 from the name of the system: macOS has them at the left, Windows at the right, Linux at either side
 or both, as the person set it. A side with no controls, and an empty area (full
 screen on some systems), leaves nothing free at that side. Where the area stays
-reduced in full screen (Windows), the room stays.
+reduced in full screen (Windows), the room stays. When the controls at the left go or
+come, what stood beside them moves to its new place with the app's own motion
+(`lib/titleBarShift`): not on the first paint, not on a change of size, not for
+less motion. The web learns of it from the area alone, so the motion begins when
+the area changes.
 
 **The row.** The window's top 56 px belong to one row, and only these reach it:
 the docked sidebar's head, the top bar, a banner above the app, or, on a page
