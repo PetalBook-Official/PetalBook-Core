@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useNavigate } from 'react-router'
 import {
   CircleUserRound,
@@ -32,7 +32,7 @@ import {
   DropdownMenuSwitchItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Rows } from '@/components/ui/motion'
+import { Rows, Steps } from '@/components/ui/motion'
 import { accountLabel, goToPlace, useOtherPlace } from '@/components/places/usePlaces'
 import { ProblemDot } from '@/components/settings/ProblemDot'
 import { SpaceTile } from '@/components/spaces/SpaceMark'
@@ -47,81 +47,12 @@ import { hasFolders, isLocalMulti } from '@/lib/localSpaces'
 import { settingsPreload } from '@/lib/preload'
 import { isBuiltInRole, spaceRoleName } from '@/lib/roleNames'
 import { inLocalPlace } from '@/lib/shell'
-import { LIST_ALL_UP_TO, matchRange, pinnedSpaces, recentSpaces, SEARCH_SHOWN, searchSpaces } from '@/lib/spaceList'
+import { LIST_ALL_UP_TO, pinnedSpaces, recentSpaces, SEARCH_SHOWN, searchSpaces } from '@/lib/spaceList'
 import { ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
-import { OrgSection } from './TenantSwitcher'
+import { inSearch, intoSearch, ROW, SEARCH, Words } from './menuParts'
+import { OrgRow, OrgStep } from './TenantSwitcher'
 import { useTenant } from './TenantProvider'
 import { useSpaceActions, type SpaceAction } from './useSpaceActions'
-
-// A finger needs more room than a pointer.
-const ROW = 'gap-2.5 max-md:min-h-11 pointer-coarse:min-h-11'
-const NOTE = 'truncate text-xs text-muted-foreground'
-
-// The menu's search box: a box of its own in the menu, not one of its items.
-const SEARCH =
-  'my-1 h-9 w-full shrink-0 rounded-md border border-input bg-background px-2.5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-11 max-md:h-11 md:text-sm'
-
-const items = (within: Element) => [...within.querySelectorAll<HTMLElement>('[role^="menuitem"]')]
-const follows = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
-
-// The menu goes through its items with the arrows. A search box between them is one stop of the same way: down from
-// the item before it and up from the item after it lead into it.
-function intoSearch(e: KeyboardEvent<HTMLElement>) {
-  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-  const menu = e.currentTarget
-  const box = menu.querySelector<HTMLInputElement>('input[type="search"]')
-  const at = e.target as HTMLElement
-  if (!box || at === box) return
-  const all = items(menu)
-  const before = all.filter((x) => follows(x, box))
-  const next = e.key === 'ArrowDown' ? before.at(-1) : all[before.length]
-  if (at !== next) return
-  e.preventDefault()
-  e.stopPropagation()
-  box.focus()
-}
-
-// In the box the letters are the search's (the menu would find an item by them), and up and down leave it.
-function inSearch(e: KeyboardEvent<HTMLInputElement>) {
-  if (e.key === 'Escape' || e.key === 'Tab') return
-  e.stopPropagation()
-  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-  const box = e.currentTarget
-  const all = items(box.closest('[role="menu"]')!)
-  const before = all.filter((x) => follows(x, box))
-  const next = e.key === 'ArrowDown' ? all[before.length] : before.at(-1)
-  if (!next) return
-  e.preventDefault()
-  next.focus()
-}
-
-// A name with what a search found in it marked.
-function Name({ name, query }: { name: string; query: string }) {
-  const found = matchRange(name, query)
-  return (
-    <span className="truncate" data-slot="menu-name">
-      {found ? (
-        <>
-          {name.slice(0, found[0])}
-          <mark className="bg-transparent font-semibold text-primary">{name.slice(found[0], found[1])}</mark>
-          {name.slice(found[1])}
-        </>
-      ) : (
-        name
-      )}
-    </span>
-  )
-}
-
-// What a row says: its name, and a small line under it where there is something to say.
-function Words({ name, note, query = '' }: { name: string; note?: ReactNode; query?: string }) {
-  return (
-    <span className="flex min-w-0 flex-1 flex-col text-left leading-tight">
-      <Name name={name} query={query} />
-      {note && <span className={NOTE}>{note}</span>}
-    </span>
-  )
-}
 
 // The square before a row that is no space, as large as a space's.
 function Tile({ Icon }: { Icon: LucideIcon }) {
@@ -293,6 +224,17 @@ export function SpaceMenu({
   const many = spaces.length > LIST_ALL_UP_TO
   const listed = spaces.length > 1 || (spaces.length === 1 && spaces[0]!.id !== id)
   const [query, setQuery] = useState('')
+  // The two steps of the menu: the spaces, and switching the organization.
+  const [step, setStep] = useState<'spaces' | 'orgs'>('spaces')
+  const popup = useRef<HTMLDivElement>(null)
+  // The focus goes with the step: to the way back, and back to the row that led there.
+  const shownStep = useRef(step)
+  useLayoutEffect(() => {
+    if (shownStep.current === step) return
+    shownStep.current = step
+    const to = step === 'orgs' ? 'org-back' : 'space-org'
+    popup.current?.querySelector<HTMLElement>(`[data-slot="${to}"]`)?.focus({ preventScroll: true })
+  }, [step])
   const searching = many && query.trim() !== ''
   const matches = searching ? searchSpaces(spaces, query).slice(0, SEARCH_SHOWN) : []
   const recent = many && !searching ? recentSpaces(spaces, id) : []
@@ -306,10 +248,18 @@ export function SpaceMenu({
     <>
       <DropdownMenu
         open={open}
-        onOpenChange={(on) => {
+        onOpenChange={(on, details) => {
+          // Escape goes back a step before it closes.
+          if (!on && step === 'orgs' && details.reason === 'escape-key') {
+            details.cancel()
+            return setStep('spaces')
+          }
           setOpen(on)
           // At the next opening, not as this one goes.
-          if (on) setQuery('')
+          if (!on) return
+          setQuery('')
+          setStep('spaces')
+          shownStep.current = 'spaces'
         }}
       >
         <DropdownMenuTrigger
@@ -329,6 +279,7 @@ export function SpaceMenu({
           {trigger.children}
         </DropdownMenuTrigger>
         <DropdownMenuContent
+          ref={popup}
           align="start"
           data-slot="space-menu"
           className="flex w-[min(20rem,calc(100vw-1rem))] max-w-(--available-width) min-w-[min(18rem,calc(100vw-1rem))] flex-col *:shrink-0"
@@ -338,105 +289,116 @@ export function SpaceMenu({
             if ((e.target as Element).closest('[role="menuitemradio"]')) trigger.onPick?.()
           }}
         >
-          {orgs && (
-            <>
-              <OrgSection row={ROW} />
-              <DropdownMenuSeparator />
-            </>
-          )}
-          {current && (
-            <DropdownMenuGroup aria-label={current.name}>
-              <Head space={current} kept={!!keep?.checked} />
-              <HeadActions settings={action('settings')} other={invite ?? action('rename')} />
-              {keep && (
-                <DropdownMenuSwitchItem
-                  className={ROW}
-                  checked={!!keep.checked}
-                  disabled={keep.disabled}
-                  closeOnClick={false}
-                  onClick={keep.run}
-                >
-                  <span className="flex size-7 shrink-0 items-center justify-center text-muted-foreground">
-                    <MonitorDown />
-                  </span>
-                  <span className="min-w-0 truncate">{keep.label}</span>
-                </DropdownMenuSwitchItem>
-              )}
-            </DropdownMenuGroup>
-          )}
-          {(listed || all || make) && current && <DropdownMenuSeparator />}
-          {listed && (
-            <div className="flex min-h-0 shrink! flex-col *:shrink-0">
-              {many && (
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={inSearch}
-                  placeholder={t.spaces.searchCount(spaces.length)}
-                  aria-label={t.spaces.searchSpaces}
-                  data-slot="space-search"
-                  className={SEARCH}
-                />
-              )}
-              <div
-                data-slot="space-list"
-                className={cn(
-                  'max-h-[min(26rem,60dvh)] overflow-y-auto',
-                  // Where the window is low it gives way, down to 8rem; two rows are less than that, and stay whole.
-                  spaces.length > 2 && 'min-h-32 shrink!',
+          <Steps step={step} depth={step === 'orgs' ? 1 : 0} className="flex min-h-0 shrink! flex-col">
+            {step === 'orgs' ? (
+              <OrgStep key="orgs" onBack={() => setStep('spaces')} />
+            ) : (
+              <div key="spaces" className="flex min-h-0 shrink! flex-col *:shrink-0">
+                {orgs && (
+                  <>
+                    <OrgRow onOpen={() => setStep('orgs')} />
+                    <DropdownMenuSeparator />
+                  </>
                 )}
-              >
-                <DropdownMenuRadioGroup value={id ?? ''} onValueChange={(v) => navigate(spaceUrls(String(v)).home())}>
-                  {searching ? (
-                    <SpaceGroup label={title} spaces={matches} current={id} query={query} />
-                  ) : many ? (
-                    <>
-                      <SpaceGroup title={t.spaces.pinnedMark} spaces={pinned} current={id} />
-                      <SpaceGroup title={t.spaces.recentHead} spaces={recent} current={id} />
-                    </>
-                  ) : (
-                    <SpaceGroup title={title} spaces={spaces} current={id} />
-                  )}
-                </DropdownMenuRadioGroup>
-                {searching && matches.length === 0 && (
-                  <p className="px-2 py-3 text-sm text-muted-foreground">{t.spaces.noMatchSpaces}</p>
+                {current && (
+                  <DropdownMenuGroup aria-label={current.name}>
+                    <Head space={current} kept={!!keep?.checked} />
+                    <HeadActions settings={action('settings')} other={invite ?? action('rename')} />
+                    {keep && (
+                      <DropdownMenuSwitchItem
+                        className={ROW}
+                        checked={!!keep.checked}
+                        disabled={keep.disabled}
+                        closeOnClick={false}
+                        onClick={keep.run}
+                      >
+                        <span className="flex size-7 shrink-0 items-center justify-center text-muted-foreground">
+                          <MonitorDown />
+                        </span>
+                        <span className="min-w-0 truncate">{keep.label}</span>
+                      </DropdownMenuSwitchItem>
+                    )}
+                  </DropdownMenuGroup>
+                )}
+                {(listed || all || make) && current && <DropdownMenuSeparator />}
+                {listed && (
+                  <div className="flex min-h-0 shrink! flex-col *:shrink-0">
+                    {many && (
+                      <input
+                        type="search"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        onKeyDown={inSearch}
+                        placeholder={t.spaces.searchCount(spaces.length)}
+                        aria-label={t.spaces.searchSpaces}
+                        data-slot="space-search"
+                        className={SEARCH}
+                      />
+                    )}
+                    <div
+                      data-slot="space-list"
+                      className={cn(
+                        'max-h-[min(26rem,60dvh)] overflow-y-auto',
+                        // Where the window is low it gives way, down to 8rem; two rows are less than that, and stay whole.
+                        spaces.length > 2 && 'min-h-32 shrink!',
+                      )}
+                    >
+                      <DropdownMenuRadioGroup
+                        value={id ?? ''}
+                        onValueChange={(v) => navigate(spaceUrls(String(v)).home())}
+                      >
+                        {searching ? (
+                          <SpaceGroup label={title} spaces={matches} current={id} query={query} />
+                        ) : many ? (
+                          <>
+                            <SpaceGroup title={t.spaces.pinnedMark} spaces={pinned} current={id} />
+                            <SpaceGroup title={t.spaces.recentHead} spaces={recent} current={id} />
+                          </>
+                        ) : (
+                          <SpaceGroup title={title} spaces={spaces} current={id} />
+                        )}
+                      </DropdownMenuRadioGroup>
+                      {searching && matches.length === 0 && (
+                        <p className="px-2 py-3 text-sm text-muted-foreground">{t.spaces.noMatchSpaces}</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {all && (
+                  <DropdownMenuItem className={ROW} onClick={() => navigate(ALL_SPACES_PATH)} data-action="all">
+                    <span className="flex size-7 shrink-0 items-center justify-center text-muted-foreground">
+                      <LayoutGrid />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{t.spaces.allSpaces}</span>
+                    {many && <span className="text-xs text-muted-foreground tabular-nums">{spaces.length}</span>}
+                  </DropdownMenuItem>
+                )}
+                {make && <Act action={make} Icon={Plus} />}
+                {other && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel>{local ? tpl.accountHead : tpl.thisDevice}</DropdownMenuLabel>
+                      <DropdownMenuItem className={ROW} onClick={() => void goToPlace(other)} data-action="place">
+                        <Tile Icon={OtherIcon} />
+                        <Words
+                          name={local ? accountLabel(other) : tpl.pagesOnDevice}
+                          note={local ? tpl.toAccount : tpl.noAccount}
+                        />
+                      </DropdownMenuItem>
+                    </DropdownMenuGroup>
+                  </>
+                )}
+                {(remove || report) && (
+                  <>
+                    <DropdownMenuSeparator />
+                    {remove && <Act action={remove} Icon={hasFolders(session) ? FolderMinus : Trash2} />}
+                    {report && <Act action={report} Icon={Flag} />}
+                  </>
                 )}
               </div>
-            </div>
-          )}
-          {all && (
-            <DropdownMenuItem className={ROW} onClick={() => navigate(ALL_SPACES_PATH)} data-action="all">
-              <span className="flex size-7 shrink-0 items-center justify-center text-muted-foreground">
-                <LayoutGrid />
-              </span>
-              <span className="min-w-0 flex-1 truncate">{t.spaces.allSpaces}</span>
-              {many && <span className="text-xs text-muted-foreground tabular-nums">{spaces.length}</span>}
-            </DropdownMenuItem>
-          )}
-          {make && <Act action={make} Icon={Plus} />}
-          {other && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>{local ? tpl.accountHead : tpl.thisDevice}</DropdownMenuLabel>
-                <DropdownMenuItem className={ROW} onClick={() => void goToPlace(other)} data-action="place">
-                  <Tile Icon={OtherIcon} />
-                  <Words
-                    name={local ? accountLabel(other) : tpl.pagesOnDevice}
-                    note={local ? tpl.toAccount : tpl.noAccount}
-                  />
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            </>
-          )}
-          {(remove || report) && (
-            <>
-              <DropdownMenuSeparator />
-              {remove && <Act action={remove} Icon={hasFolders(session) ? FolderMinus : Trash2} />}
-              {report && <Act action={report} Icon={Flag} />}
-            </>
-          )}
+            )}
+          </Steps>
         </DropdownMenuContent>
       </DropdownMenu>
       {dialogs}

@@ -995,7 +995,6 @@ export const en: Messages = {
   },
   // The switcher of the organization the app acts in (the top of the sidebar).
   tenantSwitcher: {
-    manage: 'Manage organization',
     sectionTitle: 'Organizations',
     title: 'Switch organization',
     home: 'Personal',
@@ -1008,6 +1007,11 @@ export const en: Messages = {
       'Switched, but the choice could not be saved. The next time you open PetalBook, it may open in the previous organization.',
     handoffFailed: 'Could not open the organization at its own address',
     locked: 'Verification needed',
+    // The space menu.
+    kind: 'Organization',
+    youAdminister: 'You are an administrator',
+    manageNamed: (org) => `Manage ${org}`,
+    searchCount: (n) => `Search ${plural(n, 'organization', 'organizations')}`,
   },
   // The bar of a session that holds an organization's emergency proof.
   emergency: {

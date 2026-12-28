@@ -986,7 +986,6 @@ export const zhCN = {
   },
   // The switcher of the organization the app acts in (the top of the sidebar).
   tenantSwitcher: {
-    manage: '管理组织',
     sectionTitle: '组织',
     title: '切换组织',
     home: '个人',
@@ -998,6 +997,11 @@ export const zhCN = {
     notRemembered: '已切换，但未能保存此次选择。下次打开 PetalBook 时，可能会进入之前的组织。',
     handoffFailed: '无法在该组织自己的地址上打开',
     locked: '需要验证',
+    // The space menu.
+    kind: '组织',
+    youAdminister: '你是管理员',
+    manageNamed: (org: string) => `管理 ${org}`,
+    searchCount: (n: number) => `搜索 ${n} 个组织`,
   },
   // The bar of a session that holds an organization's emergency proof.
   emergency: {
