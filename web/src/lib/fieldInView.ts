@@ -331,20 +331,39 @@ const onClick = (e: MouseEvent) => {
 
 // Written: a field that gets longer goes on being in view, with its cursor. It is simply there, as what is typed is.
 let looks = 0
-function lookSoon() {
+let follows = false
+// (`writing`: the text goes along with the cursor too. Otherwise somebody may be looking at an earlier line of it.)
+function lookSoon(writing = false) {
+  follows ||= writing
   cancelAnimationFrame(looks)
   looks = requestAnimationFrame(() => {
-    if (at) followCursor(at)
+    if (at && follows) followCursor(at)
+    follows = false
     if (!ways.length) show(true)
   })
+}
+// A moment after a letter WebKit scrolls for the cursor alone, and takes the page back from where it was put. So a scroll
+// that comes this soon after the writing is looked at, and the place once more when the writing has come to rest.
+const WRITING_MS = 600
+const REST_MS = 250
+let written = -Infinity
+let resting: ReturnType<typeof setTimeout> | undefined
+function wrote() {
+  written = performance.now()
+  lookSoon(true)
+  clearTimeout(resting)
+  resting = setTimeout(() => at && !finger && lookSoon(), REST_MS)
+}
+const onScroll = () => {
+  if (at && keyboard() && !finger && !left && !ways.length && performance.now() - written < WRITING_MS) lookSoon()
 }
 const onInput = (e: Event) => {
   if (!at || e.target !== at) return
   left = false
-  lookSoon()
+  wrote()
 }
 const onCursor = () => {
-  if (at && document.activeElement === at && keyboard()) lookSoon()
+  if (at && document.activeElement === at && keyboard()) wrote()
 }
 
 // Further than this a finger drags.
@@ -378,6 +397,7 @@ export function installFieldInView(): () => void {
   document.addEventListener('focusout', onLeft)
   document.addEventListener('input', onInput, true)
   document.addEventListener('selectionchange', onCursor)
+  window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('click', onClick, true)
   window.addEventListener('touchstart', onTouch, passive)
   window.addEventListener('touchmove', onDrag, passive)
@@ -390,6 +410,7 @@ export function installFieldInView(): () => void {
     document.removeEventListener('focusout', onLeft)
     document.removeEventListener('input', onInput, true)
     document.removeEventListener('selectionchange', onCursor)
+    window.removeEventListener('scroll', onScroll)
     window.removeEventListener('click', onClick, true)
     window.removeEventListener('touchstart', onTouch, true)
     window.removeEventListener('touchmove', onDrag, true)
@@ -398,7 +419,10 @@ export function installFieldInView(): () => void {
     vv?.removeEventListener('resize', news)
     clearTimeout(later)
     clearTimeout(ending)
+    clearTimeout(resting)
     cancelAnimationFrame(looks)
+    written = -Infinity
+    follows = false
     stop()
     setRoom(0)
     at = finger = null

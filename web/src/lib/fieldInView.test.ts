@@ -304,6 +304,43 @@ describe('what is written', () => {
     expect(ends('note')).toBeLessThanOrEqual(TOP - GAP)
   })
 
+  // Measured: a moment after a letter WebKit scrolls for the cursor alone, and takes the page back from where it was put.
+  it('is put right again when the system scrolls after what was written, and not when a person does', () => {
+    const system = (top: number) => {
+      vi.stubGlobal('scrollY', top)
+      window.dispatchEvent(new Event('scroll'))
+    }
+    start()
+    tap('note')
+    places.note = [414, 350]
+    places.save = [772, 36]
+    type()
+    const there = window.scrollY
+    expect(ends('save')).toBe(TOP - GAP)
+    for (let i = 0; i < 3; i++) {
+      vi.advanceTimersByTime(60)
+      system(there - 48)
+      vi.advanceTimersByTime(40)
+      expect(ends('save')).toBe(TOP - GAP)
+    }
+    // Long after the last letter it is somebody's scroll.
+    vi.advanceTimersByTime(2000)
+    system(there - 48)
+    vi.advanceTimersByTime(1000)
+    expect(window.scrollY).toBe(there - 48)
+  })
+
+  it('looks once more when the writing has come to rest, where no scroll was told', () => {
+    start()
+    tap('note')
+    places.note = [414, 350]
+    places.save = [772, 36]
+    type()
+    vi.stubGlobal('scrollY', window.scrollY - 48)
+    vi.advanceTimersByTime(400)
+    expect(ends('save')).toBe(TOP - GAP)
+  })
+
   // WebKit brings the line of a letter into view, and not that of a line break.
   it('scrolls the text to the line with the cursor where the field is as high as it gets', () => {
     places.note = [100, 340]
