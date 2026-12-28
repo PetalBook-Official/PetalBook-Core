@@ -975,6 +975,14 @@ export const zhCN = {
     unpinFailed: '取消置顶失败',
     pinLimit: (max: number) => `最多可置顶 ${max} 个空间，请先取消一个。`,
     pinnedNote: '置顶的空间排在切换器的最前面。',
+    // The space menu.
+    invite: '邀请…',
+    addPeople: '添加成员…',
+    personalSpace: '个人空间',
+    youAre: { owner: '你是所有者', editor: '你是编辑者', viewer: '你是查看者' },
+    keptNote: '已保存在此设备上',
+    recentHead: '最近打开',
+    searchCount: (n: number) => `搜索 ${n} 个空间`,
   },
   // The switcher of the organization the app acts in (the top of the sidebar).
   tenantSwitcher: {
@@ -1976,6 +1984,9 @@ export const zhCN = {
     pagesOnDevice: '此设备上的页面',
     openFailed: '无法打开。请重试。',
     deletedWithApp: '删除应用会同时删除这些页面。',
+    accountHead: '账号',
+    noAccount: '不属于任何账号',
+    toAccount: '切换到账号中的空间',
     computer: {
       thisDevice: '本机',
       onlyHere: '仅保存在本机',

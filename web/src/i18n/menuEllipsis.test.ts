@@ -51,6 +51,8 @@ const ASKS = [
   'spaces.new',
   'spaces.rename',
   'spaces.removeFromApp',
+  'spaces.invite',
+  'spaces.addPeople',
   'spaces.settingsMac',
   'userMenu.settingsMac',
   'feedback:menu',

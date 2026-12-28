@@ -12,7 +12,11 @@ import type { SpaceAction } from './useSpaceActions'
 
 // "Keep on this device", in the menu of a space: in an app with an engine that keeps spaces, where the organization allows
 // copies. One that is kept can be let go also where it does not any more.
-export function useKeepHere(space: SpaceInfo | undefined): { action: SpaceAction | null; question: ReactNode } {
+export function useKeepHere(
+  space: SpaceInfo | undefined,
+  // Before anything is asked: a menu that is still open closes.
+  beforeAsk?: () => void,
+): { action: SpaceAction | null; question: ReactNode } {
   const { on, copies } = useCopies()
   const allowed = useFeature('features.offline')
   const { ask, question } = useQuestion()
@@ -26,6 +30,7 @@ export function useKeepHere(space: SpaceInfo | undefined): { action: SpaceAction
     let done = await setCopy(space.id, !kept)
     if (done === 'unsent') {
       const words = tk.remove
+      beforeAsk?.()
       const yes = await ask({
         title: words.title(space.name),
         text: words.text,
