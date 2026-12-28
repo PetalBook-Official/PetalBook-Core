@@ -7,9 +7,14 @@
 // (not pixels), WebP and AVIF (already compressed) and files that are not images.
 // So are animated PNGs: a canvas keeps only the first frame.
 //
+// Where a space does not take WebP, a picture goes as it came (docs/api.md, "Which types may be attached"). A HEIC or
+// HEIF picture, which most browsers cannot show, is made a JPEG where this one can read it.
+//
 // The decision logic is plain functions; the browser's decoder and encoder come
 // in through `ImageCodec`, so tests do not need a canvas. Compression is a
 // courtesy: any failure along the way means "upload the original".
+
+import { namedByContent } from './attachmentTypes'
 
 export const COMPRESS_MIN_BYTES = 300 * 1024
 export const COMPRESS_MAX_SIDE = 2560
@@ -25,8 +30,8 @@ export interface DecodedImage {
 export interface ImageCodec {
   // Null when the browser cannot read the file.
   decode(blob: Blob): Promise<DecodedImage | null>
-  // WebP at COMPRESS_QUALITY, drawn at this size; null when the browser cannot encode WebP.
-  encode(image: DecodedImage, width: number, height: number): Promise<Blob | null>
+  // WebP (or the type asked for) at COMPRESS_QUALITY, drawn at this size; null when the browser cannot encode it.
+  encode(image: DecodedImage, width: number, height: number, type?: 'image/jpeg'): Promise<Blob | null>
   // Whether the file is an animated PNG.
   isAnimatedPng(blob: Blob): Promise<boolean>
 }
@@ -79,10 +84,10 @@ export function isAnimatedPng(head: Uint8Array): boolean {
   return false
 }
 
-export async function prepareImage(file: FileLike, codec: ImageCodec): Promise<Prepared> {
-  const original: Prepared = { blob: file, name: file.name, compressed: false }
+export async function prepareImage(file: FileLike, codec: ImageCodec, webp = true): Promise<Prepared> {
+  const original: Prepared = { blob: file, name: namedByContent(file), compressed: false }
   const kind = compressibleKind(file)
-  if (!kind) return original
+  if (!kind || !webp) return original
   let decoded: DecodedImage | null = null
   try {
     if (kind === 'png' && (await codec.isAnimatedPng(file))) return original
@@ -100,6 +105,23 @@ export async function prepareImage(file: FileLike, codec: ImageCodec): Promise<P
   }
 }
 
+/** A HEIC picture as a JPEG, of its own size or `smaller`; null when this browser cannot read or write it. */
+export async function heicToJpeg(file: FileLike, codec: ImageCodec, smaller: boolean): Promise<Prepared | null> {
+  let decoded: DecodedImage | null = null
+  try {
+    decoded = await codec.decode(file)
+    if (!decoded) return null
+    const size = smaller ? fitSize(decoded.width, decoded.height) : decoded
+    const out = await codec.encode(decoded, size.width, size.height, 'image/jpeg')
+    if (!out || out.type !== 'image/jpeg') return null
+    return { blob: out, name: withExtension(file.name, 'jpg'), compressed: true }
+  } catch {
+    return null
+  } finally {
+    decoded?.close?.()
+  }
+}
+
 export const browserCodec: ImageCodec = {
   async decode(blob) {
     try {
@@ -108,7 +130,7 @@ export const browserCodec: ImageCodec = {
       return null
     }
   },
-  async encode(image, width, height) {
+  async encode(image, width, height, type) {
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
@@ -116,7 +138,7 @@ export const browserCodec: ImageCodec = {
     if (!ctx) return null
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(image as ImageBitmap, 0, 0, width, height)
-    return new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', COMPRESS_QUALITY))
+    return new Promise((resolve) => canvas.toBlob(resolve, type ?? 'image/webp', COMPRESS_QUALITY))
   },
   async isAnimatedPng(blob) {
     // The animation chunk comes before the pixels, near the start of the file.

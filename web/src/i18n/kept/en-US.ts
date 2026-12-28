@@ -58,6 +58,10 @@ export const keptEn = {
     notAPage: 'the file is not a valid page.',
     notAFile: 'the file is not an ordinary file.',
     withHeld: 'it belongs with a file that cannot be sent.',
+    contentMismatch:
+      'its content does not match its extension, so the server did not take it. The file is kept on this device: save it elsewhere, put it in the drop area, or take it out of the page.',
+    typeNotAllowed: (ext: string, types = '') =>
+      `this space does not allow ${ext ? `.${ext} files` : 'files without an extension'}. Allowed: ${types}. The file is kept on this device: save it elsewhere, put it in the drop area, take it out of the page, or ask an administrator.`,
     refused: 'the server did not accept it.',
     copySetting: 'settings of a space can only be changed online.',
     missing: 'its content is neither on this device nor on the server.',

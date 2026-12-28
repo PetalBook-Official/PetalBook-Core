@@ -1,4 +1,5 @@
-import { Fragment, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { NativeSelect } from './native-select'
 
 export interface SegmentedOption {
   value: string
@@ -30,9 +31,60 @@ export function SegmentedIndicator({ at, count }: { at: number; count: number })
   )
 }
 
+// Whether every choice has its words on one line beside the others in the room there is. The group is drawn in both
+// states (out of sight behind the select), so it can be measured again when the room changes.
+function useFits(count: number, words: string) {
+  const group = useRef<HTMLDivElement>(null)
+  const [fits, setFits] = useState(true)
+  // How wide the place was when the words did not fit: only a wider one is worth another try, so the two never take turns.
+  const tooNarrow = useRef(0)
+  useLayoutEffect(() => {
+    tooNarrow.current = 0
+  }, [count, words])
+  useLayoutEffect(() => {
+    const el = group.current
+    const place = (fits ? el : el?.parentElement)?.parentElement
+    if (!el || !place || typeof ResizeObserver === 'undefined') return
+    const measure = () => {
+      if (!el.clientWidth || (!fits && place.clientWidth <= tooNarrow.current)) return
+      const labels = [...el.querySelectorAll<HTMLElement>('[data-slot="segmented-label"]')]
+      const widest = Math.max(...labels.map((l) => l.offsetWidth + beside(l)))
+      const now = count * widest + (count - 1) * 2 + 4 <= el.clientWidth + 1
+      if (!now) tooNarrow.current = place.clientWidth
+      setFits(now)
+    }
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    watch.observe(place)
+    // Words measured before their font was there may be narrower in it.
+    const again = () => {
+      tooNarrow.current = 0
+      measure()
+    }
+    document.fonts?.addEventListener?.('loadingdone', again)
+    return () => {
+      watch.disconnect()
+      document.fonts?.removeEventListener?.('loadingdone', again)
+    }
+  }, [count, words, fits])
+  return { group, fits }
+}
+
+// What a button takes beside its words: its padding, and its icon with the gap.
+function beside(label: HTMLElement): number {
+  const { paddingLeft, paddingRight, columnGap } = getComputedStyle(label.parentElement!)
+  const icon = label.previousElementSibling
+  return (
+    (parseFloat(paddingLeft) || 0) +
+    (parseFloat(paddingRight) || 0) +
+    (icon ? icon.clientWidth + (parseFloat(columnGap) || 0) : 0)
+  )
+}
+
 // A few exclusive choices side by side, as one radio group: one stop for Tab, the arrow keys move the choice (and the
-// focus with it), Home and End jump to the ends. The labels wrap inside their button, so on a phone four of them still
-// fit the width. Where the group is only as wide as it needs, every choice is as wide as the longest label asks (a grid;
+// focus with it), Home and End jump to the ends. Where their words do not fit on one line each, the
+// same choices are the ordinary select instead: never two rows, and never words broken in two. Where the group is only as wide as it needs, every choice is as wide as the longest label asks (a grid;
 // equal shares of a flex row would give a long label less than its own width). A button is 32px tall, and 44px to touch by an invisible box above and below it.
 export function Segmented({
   value,
@@ -50,6 +102,7 @@ export function Segmented({
   className?: string
 }) {
   const n = options.length
+  const { group, fits } = useFits(n, options.map((o) => o.label).join('\n'))
   const refs = useRef<(HTMLButtonElement | null)[]>([])
   const id = useId()
   // The chosen one; a value that is none of the choices, or a choice that cannot be picked, marks none for the stop for
@@ -87,14 +140,16 @@ export function Segmented({
     else return
     e.preventDefault()
   }
-  return (
+  const choices = (
     <div
+      ref={group}
+      inert={!fits}
       role="radiogroup"
       aria-label={label}
       aria-disabled={disabled || undefined}
       data-slot="segmented"
       onKeyDown={onKey}
-      className={`relative grid min-w-0 max-sm:w-full auto-cols-[minmax(0,1fr)] grid-flow-col gap-0.5 rounded-full bg-muted p-0.5 ${className}`}
+      className={`grid min-w-0 max-sm:w-full auto-cols-[minmax(0,1fr)] grid-flow-col gap-0.5 rounded-full bg-muted p-0.5 ${fits ? `relative ${className}` : 'invisible absolute inset-x-0 top-0'}`}
     >
       <SegmentedIndicator at={chosen} count={n} />
       {options.map((o, i) => {
@@ -117,7 +172,9 @@ export function Segmented({
               className={`relative min-h-8 min-w-0 rounded-full px-2.5 py-1 text-center text-xs leading-tight ${o.icon ? 'flex items-center justify-center gap-1.5' : ''} font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 touch-hit-y ${on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             >
               {o.icon}
-              {o.label}
+              <span data-slot="segmented-label" className="inline-block whitespace-nowrap">
+                {o.label}
+              </span>
             </button>
             {o.description && (
               <span id={`${id}-${o.value}`} className="sr-only">
@@ -127,6 +184,26 @@ export function Segmented({
           </Fragment>
         )
       })}
+    </div>
+  )
+  if (fits) return choices
+  return (
+    <div data-slot="segmented-narrow" className="relative w-full min-w-0 overflow-x-clip">
+      <NativeSelect
+        aria-label={label}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-10 lg:h-8"
+      >
+        {chosen < 0 && <option value={value} hidden />}
+        {options.map((o) => (
+          <option key={o.value} value={o.value} disabled={o.disabled}>
+            {o.label}
+          </option>
+        ))}
+      </NativeSelect>
+      {choices}
     </div>
   )
 }

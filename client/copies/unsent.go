@@ -31,9 +31,11 @@ type Item struct {
 	Kind string `json:"kind"`
 	// Held is why the server does not take it, one of the Held reasons, and Limit
 	// the size it is over for HeldTooLarge. "" when it goes with the next change.
-	Held  string `json:"held,omitempty"`
-	Limit int64  `json:"limit,omitempty"`
-	blob  string // the content here
+	Held string `json:"held,omitempty"`
+	// Allowed are, for HeldType, the types the server said the space takes.
+	Allowed []string `json:"allowed,omitempty"`
+	Limit   int64    `json:"limit,omitempty"`
+	blob    string   // the content here
 }
 
 // The kinds of an Item.
@@ -215,6 +217,9 @@ func (s *Service) items(ctx context.Context, r row, st receiver) ([]Item, error)
 		}
 		if h, ok := held[heldKey{it.Path, it.blob}]; ok && it.Path != "" {
 			it.Held, it.Limit = h.Reason, h.Limit
+			if h.Reason == HeldType {
+				it.Allowed = slices.Clone(r.Types)
+			}
 		} else {
 			it.Held = neverSent(it.Path)
 		}

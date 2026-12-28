@@ -63,6 +63,7 @@ import { tk } from '@/i18n/kept'
 import { holdWork, connection, exchange, Lost, REQUEST_NUMBER_HEADER, waitOf, type Answer } from './exchange'
 import { byItself, kindOf, limits, sentAgain, type Kind, type Method } from './limits'
 import { fileToDevice } from './deviceFiles'
+import { typeWords } from '@/lib/typeWords'
 import { DEVICE_BASE, toDevice } from './engine'
 import { randomId, REQUEST_HEADER, writeIds, type WriteId } from './writeIds'
 
@@ -368,6 +369,8 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     used: quotaBytes ? bytes(b.used) : count(b.used),
     size: bytes(b.size),
     name: str(b.name),
+    type: typeof b.type === 'string' ? b.type : undefined,
+    types: Array.isArray(b.allowed) ? typeWords(b.allowed.filter((x) => typeof x === 'string')) : undefined,
     provider: str(b.provider),
     host: str(b.host),
     permission: str(b.permission),

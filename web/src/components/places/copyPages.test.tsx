@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { fixtureFetch } from '@/api/fixtures/fetch'
 import { createLocalPlace, type LocalPlace } from '@/api/fixtures/localPlace'
+import { makeZip } from '@/api/fixtures/zip'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import type { Handover } from '@/api/types'
 import { onboardingKey } from '@/lib/onboarding'
@@ -227,6 +228,35 @@ describe('the window', () => {
     expect(Object.keys(place.records[me]!.spaces)).toEqual(['6J9W429GQX'])
     expect(dialog()!.textContent).toContain('已复制 3 个页面。')
     expect(dialog()!.textContent).toContain('「来自此设备/Travel」')
+  })
+
+  it('names the files the personal space does not take before anything is sent', async () => {
+    const { imports } = await boot({
+      record: ASKED,
+      prepare: (_, place) => {
+        const handle = place.handle
+        place.handle = (method, target, body) =>
+          target.split('?')[0]!.endsWith('/export')
+            ? { status: 200, bytes: makeZip({ 'a.md': 'a\n', 'assets/a/report.docx': 'x', 'assets/a/p.png': 'x' }) }
+            : handle(method, target, body)
+      },
+    })
+    await open()
+    await click(boxes()[1]!)
+    await click(foot().at(-1)!)
+    await waitFor(() => expect(dialog()!.textContent).toContain('1 个文件不会复制'))
+    expect(dialog()!.textContent).toContain('Travel/assets/a/report.docx')
+    expect(dialog()!.textContent).not.toContain('p.png')
+    expect(imports()).toHaveLength(0)
+    // Back to the list: nothing was sent.
+    await click(button('返回', dialog()!)!)
+    await waitFor(() => expect(boxes().length).toBeGreaterThan(0))
+    expect(imports()).toHaveLength(0)
+    await click(foot().at(-1)!)
+    await waitFor(() => expect(button('不含这些文件，继续复制', dialog()!)).toBeTruthy())
+    await click(button('不含这些文件，继续复制', dialog()!)!)
+    await finished()
+    expect(imports().length).toBeGreaterThan(0)
   })
 
   it('has what was copied before unchosen, and copies it again to another folder', async () => {

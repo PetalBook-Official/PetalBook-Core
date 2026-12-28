@@ -12,8 +12,9 @@
 // picture as a block, and in Markdown it is one only alone in its paragraph.
 //
 // What counts as an image is what a browser can show (PNG, JPEG, GIF, WebP,
-// AVIF, SVG, BMP, ICO). A HEIC or TIFF photo is a file: a link, not a broken
-// picture.
+// AVIF, SVG, BMP, ICO). A TIFF photo is a file: a link, not a broken picture.
+// A HEIC photo put in as a picture is made a JPEG (docs/api.md, "Which types
+// may be attached").
 
 import { Extension, type Editor } from '@tiptap/core'
 import { Fragment, type ResolvedPos } from '@tiptap/pm/model'
@@ -26,9 +27,25 @@ import { openAddress } from '@/lib/openFile'
 import { resolveHref } from '@/lib/pageLinks'
 import { failureText } from '@/lib/failure'
 import { formatBytes } from '@/lib/bytes'
-import { browserCodec, prepareImage, type ImageCodec } from '@/lib/imageCompress'
+import { browserCodec, type ImageCodec } from '@/lib/imageCompress'
+import { preparePicture } from '@/lib/preparePicture'
+import {
+  heicIsConverted,
+  isHeic,
+  namedByContent,
+  noneCanBeDropped,
+  notAdded,
+  sentName,
+  type Rule,
+} from '@/lib/attachmentTypes'
+import { allowedByRefusal } from '@/lib/refusedTypes'
+import { allows, extOf } from '@/lib/fileTypes'
+import { typeWords } from '@/lib/typeWords'
 import { t } from '@/i18n'
 import { clipboardMeansFiles, escapeLabel, imageMarkdown, isImageFile, isImagePath, stemOf } from '@/lib/imageFiles'
+
+// Refusals whose text names the file, or is about no single one: said as they are.
+const SAID_WHOLE = new Set(['temporarily_unavailable', 'file_type_not_allowed', 'file_content_mismatch'])
 
 export { clipboardMeansFiles, imageMarkdown, isImageFile, isImagePath, stemOf }
 
@@ -43,6 +60,10 @@ export interface PageFilesOptions {
   resolve?: (address: string, title?: string | null) => string
   // The server's limit in bytes, once known.
   getMaxUpload: () => number | undefined
+  // The space's rule on types (docs/api.md, "Which types may be attached"), read for every file.
+  getTypes?: () => Rule
+  // The server refused a type that the rule here let through: it takes these.
+  onTypesRefused?: (allowed: string[]) => void
   upload: (file: Blob, name: string) => Promise<UploadedAsset>
   // The "upload originals" preference, read for every file.
   getOriginal: () => boolean
@@ -113,13 +134,20 @@ export function uploadFiles(
     o.notify(t.files.noPage)
     return
   }
-  // Refused here, before anything is sent, with the limit in the message.
+  // Refused here, before anything is sent: the type first, in one message for all, then the limit.
   const max = o.getMaxUpload()
+  const rule = o.getTypes?.()
+  const original = o.getOriginal()
   const accepted: File[] = []
+  const refused: { name: string; sent: string }[] = []
   for (const f of files) {
-    if (max !== undefined && f.size > max) o.notify(t.files.tooLarge(f.name, formatBytes(f.size), formatBytes(max)))
+    const sent = sentName(f, { asPicture: opts.mode !== 'file', original, rule })
+    if (!allows(rule, extOf(sent))) refused.push({ name: f.name, sent })
+    else if (max !== undefined && f.size > max)
+      o.notify(t.files.tooLarge(f.name, formatBytes(f.size), formatBytes(max)))
     else accepted.push(f)
   }
+  if (refused.length) o.notify(notAdded(refused, rule))
   if (!accepted.length || editor.isDestroyed) return
 
   const tr = editor.state.tr
@@ -149,13 +177,21 @@ async function runBatch(editor: Editor, files: File[], items: Pending[], mode: U
   for (let i = 0; i < files.length; i++) {
     if (editor.isDestroyed) return
     const file = files[i]
-    const asImage = mode !== 'file' && isImageFile(file)
+    const rule = o.getTypes?.()
+    const original = o.getOriginal()
+    // A HEIC picture kept as it is goes in as a link; every other one is made a JPEG.
+    const asImage = mode !== 'file' && (isHeic(file) ? heicIsConverted(original, rule) : isImageFile(file))
     try {
-      // Only a picture inserted as a picture is recompressed.
-      const prepared =
-        asImage && !o.getOriginal()
-          ? await prepareImage(file, o.codec ?? browserCodec)
-          : { blob: file as Blob, name: file.name }
+      // Only a picture inserted as a picture is made smaller, or a JPEG.
+      const prepared = asImage
+        ? await preparePicture(file, o.codec ?? browserCodec, { original, rule })
+        : { blob: file as Blob, name: namedByContent(file) }
+      if (!prepared) {
+        if (editor.isDestroyed) return
+        editor.view.dispatch(editor.state.tr.setMeta(key, { remove: items[i].id }))
+        o.notify(t.files.types.heic)
+        continue
+      }
       const asset = await o.upload(prepared.blob, prepared.name)
       if (editor.isDestroyed) return
       insertUploaded(editor, items[i].id, asset, file.name, asImage, inserted)
@@ -163,10 +199,10 @@ async function runBatch(editor: Editor, files: File[], items: Pending[], mode: U
     } catch (e) {
       if (editor.isDestroyed) return
       editor.view.dispatch(editor.state.tr.setMeta(key, { remove: items[i].id }))
+      const allowed = allowedByRefusal(e)
+      if (allowed) o.onTypesRefused?.(allowed)
       o.notify(
-        e instanceof ApiError && e.code === 'temporarily_unavailable'
-          ? e.message
-          : t.files.failed(file.name, failureText(e)),
+        e instanceof ApiError && SAID_WHOLE.has(e.code) ? e.message : t.files.failed(file.name, failureText(e)),
         e,
       )
     }
@@ -286,6 +322,8 @@ export const PageFiles = Extension.create<PageFilesOptions>({
   addProseMirrorPlugins() {
     const editor = this.editor
     const options = this.options
+    // Said once for one drag over the text.
+    let told = false
     return [
       new Plugin<Pending[]>({
         key,
@@ -344,6 +382,29 @@ export const PageFiles = Extension.create<PageFilesOptions>({
             return true
           },
           handleDOMEvents: {
+            // Nothing of what is dragged may be attached: said while it is over the text, with what may be.
+            dragenter: (_view, event) => {
+              const rule = options.getTypes?.()
+              if (!told && event.dataTransfer && noneCanBeDropped(event.dataTransfer.items, rule)) {
+                told = true
+                options.notify(t.files.types.cannotDrop(typeWords(rule!)))
+              }
+              return false
+            },
+            dragover: (_view, event) => {
+              if (!event.dataTransfer || !noneCanBeDropped(event.dataTransfer.items, options.getTypes?.())) return false
+              event.preventDefault()
+              event.dataTransfer.dropEffect = 'none'
+              return true
+            },
+            dragleave: (view, event) => {
+              if (!view.dom.contains(event.relatedTarget as Node | null)) told = false
+              return false
+            },
+            drop: () => {
+              told = false
+              return false
+            },
             // A link to a file of the space has the address as it is written, which leads nowhere by itself. As with a
             // link to a page (pageLinks.ts), a click opens it where the text cannot be written, and Ctrl/⌘ where it can.
             // (A page shown without its space opens its links itself: SharedEditor.)

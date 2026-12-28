@@ -115,6 +115,11 @@ type LocalOptions struct {
 	// MayWrite says whether the person may write in a space now: not in a copy
 	// of a server's space that is read-only. Nil: in every one.
 	MayWrite func(id string) bool
+	// AttachmentTypes is the rule of the server's space that the space id is a
+	// copy of, nil for none. With a file's name it may ask the server again before
+	// it says no; "" is for many files. KnownAttachmentTypes asks nobody.
+	AttachmentTypes      func(ctx context.Context, id, name string) []string
+	KnownAttachmentTypes func(id string) []string
 	// State keeps the person's own state (client/localstate); required. The
 	// caller closes it after Close.
 	State State
@@ -624,6 +629,14 @@ type localHost struct{ l *Local }
 func (h localHost) Author(*Call) space.Author { return space.Author{MaxFile: h.l.opt.MaxUpload} }
 
 func (h localHost) FileLimit(*Call) int64 { return h.l.opt.MaxUpload }
+
+// AttachmentTypes: only a copy of a server's space has a rule, the server's.
+func (h localHost) AttachmentTypes(c *Call, name string) []string {
+	if h.l.opt.AttachmentTypes == nil || c.Space == nil {
+		return nil
+	}
+	return h.l.opt.AttachmentTypes(c.R.Context(), c.Space.ID, name)
+}
 
 // Opened: the engine keeps no audit.
 func (h localHost) Opened(*Call, Read) {}

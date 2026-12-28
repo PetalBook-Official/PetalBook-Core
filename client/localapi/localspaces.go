@@ -29,6 +29,9 @@ func (l *Local) manageRoutes() []localRoute {
 func (l *Local) spaceOf(e spaces.Entry) Space {
 	s := Space{ID: e.ID, Name: e.Name, Role: "owner", Permissions: localSpacePermissions, Personal: e.Personal,
 		Sync: e.Sync, Inbox: e.Inbox, DirectRole: "owner", CanExport: true}
+	if l.opt.KnownAttachmentTypes != nil {
+		s.AttachmentTypes = l.opt.KnownAttachmentTypes(e.ID)
+	}
 	if e.PinnedAt != 0 {
 		// Milliseconds: the order of pins made in one second.
 		at := time.UnixMilli(e.PinnedAt).UTC().Format("2006-01-02T15:04:05.000Z")

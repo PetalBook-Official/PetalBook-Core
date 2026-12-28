@@ -27,10 +27,10 @@ describe('picking images', () => {
     const { host } = await mount(editor, <Probe editor={editor} expose={(p) => (pickers = p)} />)
     const input = host.querySelector<HTMLInputElement>('input[accept="image/*"]')!
     const opened = vi.spyOn(input, 'click').mockImplementation(() => {})
-    await act(async () => pickers!.pickImage())
+    await act(async () => pickers!.pickImage!())
     expect(getUploadOriginal()).toBe(false)
     setUploadOriginal(true)
-    await act(async () => pickers!.pickImage())
+    await act(async () => pickers!.pickImage!())
     expect(getUploadOriginal()).toBe(true)
     expect(opened).toHaveBeenCalledTimes(2)
   })

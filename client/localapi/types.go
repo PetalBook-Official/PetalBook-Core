@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"petalbook.app/core/engine/filetypes"
 	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
@@ -263,6 +264,21 @@ func FileTooLargeBody(limit, size int64, name string) ErrorBody {
 		b.Size = &size
 	}
 	return b
+}
+
+// TypeNotAllowed answers 415 file_type_not_allowed.
+func TypeNotAllowed(w http.ResponseWriter, e *filetypes.NotAllowedError) {
+	WriteJSON(w, http.StatusUnsupportedMediaType, TypeNotAllowedBody(e))
+}
+
+// TypeNotAllowedBody is the body of 415 file_type_not_allowed.
+func TypeNotAllowedBody(e *filetypes.NotAllowedError) ErrorBody {
+	return ErrorBody{Error: "file_type_not_allowed", Message: e.Error(), Name: e.Name, Type: &e.Type, Allowed: e.Allowed}
+}
+
+// ContentMismatchBody is the body of 415 file_content_mismatch.
+func ContentMismatchBody(e *filetypes.ContentError) ErrorBody {
+	return ErrorBody{Error: "file_content_mismatch", Message: e.Error(), Name: e.Name, Type: &e.Type}
 }
 
 // SizeText is a size as a message says it: whole MiB when it is, else bytes.

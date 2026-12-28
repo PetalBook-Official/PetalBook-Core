@@ -6,6 +6,9 @@ export interface ErrorParams {
   limit?: string
   used?: string
   size?: string
+  // A refused type (415 file_type_not_allowed): the file's extension ("" for none) and the types allowed, in words.
+  type?: string
+  types?: string
   // What it is about: a file name, a provider, a permission an App lacks, a request header, a field.
   name?: string
   provider?: string

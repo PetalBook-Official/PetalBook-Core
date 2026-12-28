@@ -393,6 +393,30 @@ export const tenantsEn: TenantsMessages = {
     saving: 'Saving…',
     saved: 'Saved',
     listHint: 'One domain per line',
+    types: {
+      cancel: 'Cancel',
+      done: 'Done',
+      all: 'All types',
+      shown: 'Only what a page can show',
+      own: 'Custom list',
+      shownHelp: 'Pictures, audio, video, PDF, and plain text (.txt).',
+      edit: 'Edit list',
+      dialogHelp: 'Choose the file types that may be attached to pages.',
+      everything: 'Everything a page can show',
+      groups: {
+        documents: 'Documents',
+        archives: 'Archives',
+        photos: 'Camera and scanner photos',
+        media: 'More audio and video',
+      },
+      others: 'Other types',
+      othersHelp: 'Extensions, separated by spaces or commas, for example: psd, dwg.',
+      wrong: (entry: string) => `“${entry}” is not an extension.`,
+      useLast: (entry: string, last: string) => `“${entry}” is not an extension. Use ${last}.`,
+      looser: (list: string) => `Not allowed by the rule above: ${list}.`,
+      none: 'Choose at least one type.',
+      tooMany: (max: number) => `A list holds at most ${max} types.`,
+    },
     layers: { site: 'Site', tenant: 'Organization', space: 'Space', person: 'Personal' },
     groupsLabel: 'Groups',
     groups: {
@@ -481,6 +505,7 @@ export const tenantsEn: TenantsMessages = {
       other: 'That did not work',
     },
     names: {
+      'attachments.types': 'Allowed attachment types',
       'registration.mode': 'Who may create an account',
       'registration.domains': 'Email domains registration allows',
       'signin.social': 'Social sign-in its people may use',
@@ -639,6 +664,8 @@ export const tenantsEn: TenantsMessages = {
       'storage.moveCooldownHours': 'Cooldown between moves of a space (hours)',
     },
     helps: {
+      'attachments.types':
+        'Applies to files added from now on. Existing attachments stay usable. Files that arrive through a connected repository are not checked. The drop area is not affected. This keeps pages orderly. It is not a protection against harmful files: only the file name is checked.',
       'storage.moveCooldownHours':
         'The minimum time before a space may be moved again after a successful move. Notes and attachments are counted separately. Moves that failed or were canceled are not counted. Moves made by an administrator on behalf of others are not restricted. A value of 0 disables the restriction; the maximum is 720.',
       'storage.target.createsPerHour':

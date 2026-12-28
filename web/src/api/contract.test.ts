@@ -9924,11 +9924,11 @@ function suite(target: Target) {
       const { maxUpload } = await api.meta()
       // A server started with a huge limit would be sent too much to prove this.
       if (maxUpload > 64 * 1024 * 1024) return
-      const r = await post(page.id, `big${run}.bin`, new Uint8Array(maxUpload + 1))
+      const r = await post(page.id, `big${run}.txt`, new Uint8Array(maxUpload + 1))
       const refused = await r.json()
       expect([r.status, refused.error]).toEqual([413, 'file_too_large'])
       expect(refused.limit).toBe(maxUpload)
-      const exact = await post(page.id, `edge${run}.bin`, new Uint8Array(maxUpload).fill(7))
+      const exact = await post(page.id, `edge${run}.txt`, new Uint8Array(maxUpload).fill(7))
       expect(exact.status).toBe(201)
     })
 
@@ -9952,7 +9952,13 @@ function suite(target: Target) {
       const r = await get(png.path)
       expect(r.headers.get('Content-Type')).toBe('image/png')
       expect(r.headers.get('Content-Disposition')).toMatch(/^inline/)
-      const bin = await (await post(page.id, `blob${run}.xyz`, bytesOf(`xyz-${run}`))).json()
+      const unknown = await post(page.id, `blob${run}.xyz`, bytesOf(`xyz-${run}`))
+      // An accounts server takes what a page can show unless a setting says otherwise.
+      if (accounts) {
+        expect([unknown.status, (await unknown.json()).error]).toEqual([415, 'file_type_not_allowed'])
+        return
+      }
+      const bin = await unknown.json()
       const b = await get(bin.path)
       expect(b.headers.get('Content-Type')).toBe('application/octet-stream')
       expect(b.headers.get('Content-Disposition')).toMatch(/^attachment/)

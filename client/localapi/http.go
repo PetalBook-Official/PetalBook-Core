@@ -161,6 +161,10 @@ type ErrorBody struct {
 	// was cut off at the limit) and its name; the limit is Limit.
 	Size *int64 `json:"size,omitempty"`
 	Name string `json:"name,omitempty"`
+	// What file_type_not_allowed is about: the file's type ("" for one without an
+	// extension), its path in a change of a device, and the types that are allowed.
+	Type    *string  `json:"type,omitempty"`
+	Allowed []string `json:"allowed,omitempty"`
 	// What the storage refusals say (see "Server storage"): remote_required has
 	// the requirement and, for an existing space, its deadline; not_cached says
 	// whether a fetch goes on; restoring says how far the restore is; an

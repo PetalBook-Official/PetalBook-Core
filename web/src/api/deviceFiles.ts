@@ -31,11 +31,14 @@ export async function fileToDevice(
   method: Method = 'POST',
 ): Promise<unknown> {
   const uploads = `/spaces/${encodeURIComponent(space)}/uploads`
+  // An attachment's name goes with its first part, so that a type the space does not take is refused before the rest.
+  const name = /\/assets\?name=([^&]*)/.exec(path)?.[1]
   const once = async () => {
     const upload = randomId()
     for (let at = 0; at < file.size; at += PART) {
       const data = base64(new Uint8Array(await file.slice(at, at + PART).arrayBuffer()))
-      await ask(`${uploads}/${upload}`, 'PUT', { at, size: file.size, data })
+      const named = at === 0 && name !== undefined ? { name: decodeURIComponent(name) } : {}
+      await ask(`${uploads}/${upload}`, 'PUT', { at, size: file.size, data, ...named })
     }
     // The engine looks at the whole file and writes it: that takes as long as it is.
     const add = () => ask(path, method, { upload, size: file.size }, true)

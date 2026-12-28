@@ -12,6 +12,7 @@
 import { API_BASE, fileUrl } from '@/api/client'
 import { DEVICE_BASE } from '@/api/engine'
 import { isHere } from './deviceSides'
+import { isShownName } from './fileTypes'
 
 export type Resolved = { kind: 'external'; url: string } | { kind: 'file'; path: string; suffix: string }
 
@@ -63,13 +64,6 @@ export function addressNow(url: string): string {
   return base + url.slice(url.indexOf('/spaces/'))
 }
 
-// The extensions the files endpoint sends to be shown (`inlineTypes` in client/localapi/files.go). Everything else it
-// sends to be saved.
-const SHOWN = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico|mp3|m4a|ogg|wav|mp4|webm|mov|pdf|txt)$/i
-
-/** Whether a file is one that is shown where it opens, by its name: a picture, sound, film, PDF or plain text. */
-export const isShownFile = (path: string) => SHOWN.test(path)
-
 // How a link to `url` opens. A file of the space that can only be saved is saved from the page the person is on (a new
 // window for it would open empty and close again), under the name the server sends; anything else opens a new window.
 export function linkOpening(url: string): { download: '' } | { target: '_blank' } {
@@ -77,7 +71,8 @@ export function linkOpening(url: string): { download: '' } | { target: '_blank' 
   const file = [`${API_BASE}/spaces/`, `${API_BASE}/shared/`, `${DEVICE_BASE}/spaces/`].some((at) =>
     path.startsWith(at),
   )
-  const saved = file && path.includes('/files/') && !SHOWN.test(path)
+  // The files endpoint sends what a page can show to be shown, and everything else to be saved.
+  const saved = file && path.includes('/files/') && !isShownName(path)
   return saved ? { download: '' } : { target: '_blank' }
 }
 

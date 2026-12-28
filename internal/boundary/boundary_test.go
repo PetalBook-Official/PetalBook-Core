@@ -47,6 +47,8 @@ var enginePackages = []string{
 	"internal/osfile",
 	// Files for the person's account alone (the key ssh reads): the standard library, x/sys and osfile.
 	"internal/secretfile",
+	// Which types of file may be attached, and which a page shows: the standard library only.
+	"engine/filetypes",
 	// Images people give (avatars, a space's icon), re-encoded: the standard
 	// library and golang.org/x/image only.
 	"engine/images",

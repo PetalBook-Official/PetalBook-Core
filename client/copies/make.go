@@ -123,7 +123,7 @@ func (s *Service) keep(ctx context.Context, a *account, cred *credential, in Inf
 		name = in.Space
 	}
 	state := row{ID: id, Account: a.ID, Space: in.Space, Credential: cred.ID, Name: name, Personal: in.Personal, Role: in.Role, Branch: branch,
-		Assets: in.Assets, MaxFile: in.MaxFile, State: stateMaking, Created: s.now()}
+		Assets: in.Assets, MaxFile: in.MaxFile, Types: in.AttachmentTypes, State: stateMaking, Created: s.now()}
 	if state.Assets == "" {
 		state.Assets = AssetsInSpace
 	}

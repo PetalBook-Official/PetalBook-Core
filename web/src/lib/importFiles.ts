@@ -34,7 +34,10 @@ export function addReports(a: ImportReport, b: ImportReport): ImportReport {
   const all = [...a.skipped, ...b.skipped]
   const kept = all.slice(0, SKIPPED_SHOWN)
   const more = (a.skippedMore ?? 0) + (b.skippedMore ?? 0) + (all.length - kept.length)
+  const types = { ...a.refusedTypes }
+  for (const [ext, n] of Object.entries(b.refusedTypes ?? {})) types[ext] = (types[ext] ?? 0) + n
   return {
+    ...(Object.keys(types).length ? { refusedTypes: types } : {}),
     pages: a.pages + b.pages,
     files: a.files + b.files,
     skipped: kept,

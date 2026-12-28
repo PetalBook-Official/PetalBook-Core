@@ -81,6 +81,7 @@ type wireError struct {
 	Error   string   `json:"error"`
 	Message string   `json:"message"`
 	Path    string   `json:"path"`
+	Allowed []string `json:"allowed"`
 	Copies  *string  `json:"copies"`
 	Remove  []string `json:"remove"`
 	Files   []struct {
@@ -202,7 +203,7 @@ func (h *httpUpstream) refused(resp *http.Response) error {
 		}
 		return ended
 	}
-	re := &Refusal{Status: resp.StatusCode, Code: e.Error, Msg: e.Message, Path: e.Path, RetryAfter: after}
+	re := &Refusal{Status: resp.StatusCode, Code: e.Error, Msg: e.Message, Path: e.Path, Allowed: e.Allowed, RetryAfter: after}
 	for _, f := range e.Files {
 		re.Files = append(re.Files, RefusedFile{Page: f.Page, Path: f.Path})
 	}
@@ -317,10 +318,12 @@ type wireCopy struct {
 	} `json:"sizes"`
 	Attachments string `json:"attachments"`
 	MaxFile     int64  `json:"maxFileBytes"`
+	// AttachmentTypes is what may be attached.
+	AttachmentTypes []string `json:"attachmentTypes"`
 }
 
 func (w wireCopy) info() Info {
-	i := Info{Space: w.ID, Name: w.Name, Branch: w.Branch, Personal: w.Personal, Role: w.Role, Write: w.Permissions.Write, State: w.State, Assets: w.Attachments, MaxFile: w.MaxFile}
+	i := Info{Space: w.ID, Name: w.Name, Branch: w.Branch, Personal: w.Personal, Role: w.Role, Write: w.Permissions.Write, State: w.State, Assets: w.Attachments, MaxFile: w.MaxFile, AttachmentTypes: w.AttachmentTypes}
 	if w.Sizes != nil {
 		i.Known, i.Text, i.Attachments, i.History = true, w.Sizes.Text, w.Sizes.Attachments, w.Sizes.History
 	}
@@ -378,6 +381,7 @@ func (h *httpUpstream) Heads(ctx context.Context, ask []Ask) ([]Head, error) {
 			Role   string  `json:"role"`
 			State  string  `json:"state"`
 			Reason string  `json:"reason"`
+			Rules  string  `json:"rules"`
 		} `json:"spaces"`
 	}
 	if err := h.call(ctx, answerTimeout, "POST", "/api/app/copies/heads", in, &a); err != nil {
@@ -385,7 +389,7 @@ func (h *httpUpstream) Heads(ctx context.Context, ask []Ask) ([]Head, error) {
 	}
 	var out []Head
 	for _, s := range a.Spaces {
-		hd := Head{Space: s.ID, Role: s.Role, State: s.State, Reason: s.Reason}
+		hd := Head{Space: s.ID, Role: s.Role, State: s.State, Reason: s.Reason, Rules: s.Rules}
 		if s.Tip != nil && isCommit(*s.Tip) {
 			hd.Tip = *s.Tip
 		}

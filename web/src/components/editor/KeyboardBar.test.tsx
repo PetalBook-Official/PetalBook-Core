@@ -1080,7 +1080,7 @@ describe('a touch window that becomes a narrow one', () => {
       narrow = true
       watching.forEach((f) => f())
     })
-  const picker = () => q<HTMLInputElement>('input[type="file"][accept="image/*"]')
+  const picker = () => q<HTMLInputElement>('[data-slot="picture-input"]')
 
   it('gives the focus to the text when the format bar that had it goes', async () => {
     viewport(900, 900)
@@ -1104,7 +1104,7 @@ describe('a touch window that becomes a narrow one', () => {
     await narrower()
     await tick()
     expect(input.isConnected).toBe(true)
-    expect(document.querySelectorAll('input[type="file"][accept="image/*"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-slot="picture-input"]')).toHaveLength(1)
   })
 })
 
