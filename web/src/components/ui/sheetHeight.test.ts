@@ -4,6 +4,9 @@ import { MS, ROOM } from '@/lib/motion'
 import { comesUp } from '@/lib/rise'
 import { exitGhostSwitch } from './exitGhost'
 import { followHeight } from './sheetHeight'
+import { withKeyboard } from '@/lib/keyboardMove'
+
+vi.mock(import('@/lib/keyboardMove'), async (real) => ({ ...(await real()), withKeyboard: vi.fn(() => null) }))
 
 // A sheet whose height changes goes to its new place from where it was. jsdom lays nothing out: the sizes are given, and
 // what is played is recorded.
@@ -144,6 +147,15 @@ describe('a sheet whose height changes', () => {
     becomes({ height: 602 })
     expect(on(sheet)!.from).toBe(302)
     expect(on(foot)).toBeUndefined()
+  })
+
+  it('takes the time of the keyboard for that, and its own for all else', () => {
+    vi.mocked(withKeyboard).mockReturnValue({ ms: 383, ease: 'linear', delay: 50 })
+    becomes({ height: 602 })
+    expect(on(sheet)!.ms).toBe(383)
+    becomes({ height: 702, inner: 366 })
+    expect(on(sheet)!.ms).toBe(MS.rise)
+    vi.mocked(withKeyboard).mockReturnValue(null)
   })
 
   describe('while somebody types', () => {

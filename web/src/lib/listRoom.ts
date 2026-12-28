@@ -2,7 +2,7 @@
 // room between the bars at the top and the keyboard. The field is brought higher for it, the list opens upwards where
 // there is more room, and it scrolls inside (docs/design/editor-and-frontend.md, 8.6).
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
-import { scrollerOf, viewOf } from './keepPlace'
+import { scrollerOf, viewOf, viewTop } from './keepPlace'
 import { KEYBOARD_REST_MS, keyboardMove, keyboardTold, onKeyboardMove } from './keyboardMove'
 import { motionOk } from './motion'
 
@@ -34,6 +34,8 @@ export function glide(box: Element, by: number) {
   goals.set(box, { top, until: performance.now() + 700 })
   box.scrollTo({ top: box.scrollTop + by, behavior: 'smooth' })
 }
+// Somebody else scrolls it there, until then.
+export const goesTo = (box: Element, top: number, until: number) => void goals.set(box, { top, until: until + 100 })
 function toGo(box: Element): number {
   const goal = goals.get(box)
   if (!goal) return 0
@@ -67,13 +69,20 @@ const revealerOf = (field: Element) => {
   return undefined
 }
 
+// A field of the page itself (lib/fieldInView). Answers whether it is one that it brings into view.
+let pageField: ((field: Element) => boolean) | null = null
+export function onPageField(shows: (field: Element) => boolean): () => void {
+  pageField = shows
+  return () => void (pageField = null)
+}
+
 // What is in view around a field, whatever the keyboard is still going to do.
 function roomFor(field: Element) {
   const view = viewOf(scrollerOf(field))
   const told = keyboardTold()
   const vv = window.visualViewport
   return {
-    top: Math.max(view.top, vv && vv.scale < 1.01 ? vv.offsetTop : 0),
+    top: Math.max(view.top, vv && vv.scale < 1.01 ? viewTop() : 0),
     bottom: told === null ? view.bottom : Math.min(view.bottom, document.documentElement.clientHeight - told),
   }
 }
@@ -127,7 +136,7 @@ export function useListRoom(
       const own = revealerOf(at)
       if (own) return own()
       lowly()
-      if (!covers()) return
+      if (pageField?.(at) || !covers()) return
       const box = scrollerOf(at) ?? pageBox()
       const { top, bottom } = roomFor(at)
       const from = restingAt(at, box)

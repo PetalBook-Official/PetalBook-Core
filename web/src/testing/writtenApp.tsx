@@ -119,6 +119,7 @@ export async function end(kill = false) {
   await act(async () => root!.unmount())
   // (What it would have asked for again later: its timers outlive it here.)
   ;(await import('@/App')).queryClient.clear()
+  for (const client of (await import('@/lib/tenantClient')).appClients()) client.clear()
   ;(await import('@/lib/lastAnswers')).useShelf(null)
   ;(await import('@/lib/lastingStorage')).setChangeTable(null)
   const { connection } = await import('@/api/exchange')

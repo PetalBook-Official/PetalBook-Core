@@ -2683,6 +2683,10 @@ html[data-floating-bar] .pb-connection {
 html {
     scroll-padding-bottom: calc(var(--bottom-inset) + 0.5rem);
 }
+/* Room to scroll in below the page, while the keyboard is up for a field near its end (lib/fieldInView). */
+body {
+    padding-bottom: var(--field-room, 0px);
+}
 html[data-bottom-bar="shown"] {
     --bottom-inset: calc(var(--bar-h) + var(--safe-bottom));
 }

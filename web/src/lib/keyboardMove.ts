@@ -244,6 +244,13 @@ function stopWatching() {
 export const keyboardTold = () => held?.height ?? told?.height ?? null
 // The movement that is under way, or was the last.
 export const keyboardMove = () => move
+// For what goes along with it by an animation of its own that begins now: null where nothing has just begun. The curve is
+// the one of four numbers, which a browser can draw apart from the page's own work; a curve of many points it may not.
+export function withKeyboard(): { ms: number; ease: string; delay: number } | null {
+  const delay = move.at - now()
+  if (move.ms <= 0 || delay < -50) return null
+  return { ms: move.ms, ease: move.ease === SPRING ? `cubic-bezier(${NEAR_SPRING})` : move.ease, delay }
+}
 
 function onResize() {
   forget()

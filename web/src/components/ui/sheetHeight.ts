@@ -1,6 +1,7 @@
 import { useCallback, useRef, type Ref } from 'react'
 import { EASE, flow, motionOk, MS, ROOM, typing } from '@/lib/motion'
 import { beginsDrawn } from '@/lib/drawn'
+import { withKeyboard } from '@/lib/keyboardMove'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { give } from '@/lib/backing'
 import { comesUp, FEET, HEIGHT, rises, sunk } from '@/lib/rise'
@@ -75,7 +76,8 @@ export function followHeight(el: HTMLElement): () => void {
     if (el.hasAttribute('data-ending-style') || !rises(el) || !motionOk() || opens(el)) return
     // What follows the words as they are typed is at its new height at once. (The keyboard is not typing: it changes what
     // the sheet keeps clear.)
-    if (typing() && now.height - now.inner === before.height - before.inner) return rest()
+    const cleared = now.height - now.inner !== before.height - before.inner
+    if (typing() && !cleared) return rest()
     const grown = now.height - before.height
     const shown = now.inner - before.inner
     // On its way in or out it is a part of its height further down, and that part has grown too.
@@ -106,7 +108,8 @@ export function followHeight(el: HTMLElement): () => void {
       put(el, 'box-shadow', boxShadow && boxShadow !== 'none' ? `${under}, ${boxShadow}` : under)
       if (feet.some((f) => f.start > 0)) put(el, 'overflow', 'visible')
     }
-    const timing = { ms: MS.rise, ease: EASE.move }
+    // With the keyboard it stands on that, and goes when and as that does.
+    const timing = (cleared && withKeyboard()) || { ms: MS.rise, ease: EASE.move }
     const down = (y: number) => [{ transform: `translateY(${y}px)` }, { transform: 'translateY(0px)' }]
     running = [
       flow(el, down(from), timing),

@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { BACK_MS, KEYBOARD_COMES_MS, KEYBOARD_MS, keyboardMove, keyboardTold, onKeyboardMove } from './keyboardMove'
+import {
+  BACK_MS,
+  KEYBOARD_COMES_MS,
+  KEYBOARD_MS,
+  keyboardMove,
+  keyboardTold,
+  onKeyboardMove,
+  withKeyboard,
+} from './keyboardMove'
 import { onKeyboard } from './shell'
 
 let shell: FakeShell | null = null
@@ -474,5 +482,23 @@ describe('a field that is left for nothing', () => {
     await settled()
     expect(keyboardTold()).toBeNull()
     expect(heard).not.toHaveBeenCalled()
+  })
+})
+
+describe('what goes along by an animation of its own', () => {
+  it('begins as the keyboard does, in its time, and in a curve of four numbers', () => {
+    vi.stubGlobal('CSS', { supports: () => true })
+    Object.assign(view, { height: document.documentElement.clientHeight, scale: 1 })
+    listen()
+    expect(withKeyboard()).toBeNull()
+    shell!.emit('keyboard', { height: 336, duration: 383, curve: [0.3, 0.54, 0.09, 0.99] })
+    expect(withKeyboard()).toEqual({
+      ms: 383,
+      ease: 'cubic-bezier(0.3, 0.54, 0.09, 0.99)',
+      delay: expect.closeTo(KEYBOARD_COMES_MS, 1) as number,
+    })
+    vi.advanceTimersByTime(200)
+    expect(withKeyboard()).toBeNull()
+    vi.unstubAllGlobals()
   })
 })

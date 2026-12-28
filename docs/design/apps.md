@@ -2042,6 +2042,33 @@ a turn with the keyboard up, once the keyboard has gone. The web
 takes the keyboard from `keyboard.frame` or `keyboard` where the shell lists one,
 else from `visualViewport`, in the apps as in a browser.
 
+**The page behind a field of a layer.** WebKit moves the whole view for every field that
+takes the focus, so that the field stands in the middle of what the keyboard leaves. It
+goes by where the field was before the sheet went up, and on a phone moves it also where
+it is in view already: the page behind went up by the height of the keyboard. It moves
+nothing for a focus with `preventScroll` (since Safari 15.5), so what is written in inside
+a layer gets the focus that way, in the apps as in Safari (`lib/stillBehind.ts`): once
+more at the click, after WebKit's own focus, and from field to field before it. What moves
+all the same (a script or Safari's arrows from one field to the next, a keyboard that gets
+higher) is put back to where the page was, for a second after the focus or a change of the
+keyboard, and never against a finger or a zoom. `interactive-widget` would not do: Safari has it from 27.3 only, and it does not
+stop this movement. A web view can do all of this itself, so a shell has nothing to add.
+
+**A field of the page itself**, on an iPhone or iPad, in the apps as in a browser
+(`lib/fieldInView.ts`). Nothing moves where it is in view above the keyboard, with the
+button that sends it or the list it opens. Where it would be hidden the page scrolls by
+what that takes and 12 px, with the time and curve of the keyboard, at once with less
+motion. Where a long text and its button are too much for the room, the line with the cursor
+and the button stay in view and the first lines go up; the line alone where the button is too
+far. A field that grows as one types stays in view. Such a field gets the focus with `preventScroll` too, and
+the page waits for the first news of the keyboard: the event `keyboard`, or the size of
+`visualViewport`. Near its end the page has room to scroll in (`--field-room`) until the
+keyboard is gone; it stays where it is then, and goes back only out of that room. Left to
+the system are a field that a scroll of the page does not move (in a popover, or fixed to
+the window), a page that is zoomed, and every other system. The editor's page in an app and
+the text itself have their own ways (below), and sign-in too. The attribute
+`data-page-still` is never set for such a field: the shell would hold back the page's own scroll.
+
 **The movement of the keyboard.** A shell on iOS or Android that lists the event
 `keyboard` sends `{height, duration, curve, began?}` each time the system announces a
 movement of the keyboard (iOS: `keyboardWillChangeFrame`; Android: the start of the
@@ -2090,10 +2117,12 @@ of this form 0 and `"system"` are taken.
 show what is written in, and on some pages nothing else does. So the shell may keep the
 native scroll view at 0 only while `<html>` has the attribute `data-page-still`, and
 must leave it alone at every other time, however short the document is: a
-list with a search field and a field in a popover are shown by the system's pan. The
+list with a search field scrolls for it by itself, and a field in a popover is shown by the system's pan. The
 pages around the app (sign-in and its like) have it all along: they scroll in a box of
 their own and are laid out above the keyboard. Elsewhere the web sets the attribute while the page on the screen scrolls in its own box (below) and
-the focus is in that page, in a dialog or sheet over it, or nowhere. It then makes room
+the focus is in that page, in a dialog or sheet over it, or nowhere; and on any page that
+is at its top, while a field of a dialog or sheet over it has the focus. (Not over a page that is
+scrolled: at 0 it would jump to its top.) It then makes room
 for the keyboard and scrolls what is written in into view itself: the text, the title,
 the subtitle, the tags, the sources, the properties and the Markdown source. The
 attribute is there before the keyboard moves (it is set as the field takes the focus)

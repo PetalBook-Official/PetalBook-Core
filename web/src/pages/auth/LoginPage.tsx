@@ -47,6 +47,7 @@ import {
   WaysIn,
   providerButtonClass,
 } from '@/components/auth/ProviderButtons'
+import { WaysReveal } from '@/components/auth/WaysReveal'
 import { ProviderIcon } from '@/components/auth/ProviderIcon'
 import { ssoName } from '@/components/auth/ssoName'
 import { ErrorState, Spinner } from '@/components/common'
@@ -1033,12 +1034,10 @@ function LoginForm({
               >
                 {ts.login.moreWays}
               </button>
-              <Reveal open={showWays}>
-                <div className="grid gap-4 pt-2">
-                  {codeCaptcha && providers.emailCode && <CaptchaField captcha={captcha} disabled={finding} />}
-                  <TileGrid>{rows}</TileGrid>
-                </div>
-              </Reveal>
+              <WaysReveal open={showWays} className="grid gap-4 pt-2">
+                {codeCaptcha && providers.emailCode && <CaptchaField captcha={captcha} disabled={finding} />}
+                <TileGrid>{rows}</TileGrid>
+              </WaysReveal>
             </div>
           )}
           {step === 'sso' && found?.enforced && (

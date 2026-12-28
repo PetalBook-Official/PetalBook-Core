@@ -117,6 +117,10 @@ A change of theme or palette touches every element. A transition on each of them
 | Fade of the page under a bar (touch screens) | 200 ms | 200 ms |
 | The settings, a page of them over their list, and a page below that one (narrower than 768 px) | as [a page](#from-page-to-page) | as a page |
 
+A choice of one in a menu (`DropdownMenuRadioItem`) closes the menu. The sidebar's list of spaces says `closeOnClick={false}` and stays.
+
+What a menu offers does not change while it is open: an entry that is learned of meanwhile waits for the next opening (`useWhileClosed`, the account and help menus), so nothing moves under the pointer.
+
 A drawer or a panel at a side (the sidebar, the administration's and its records' drawers, the history's list, backlinks, a peek) goes its whole width on a window narrower than 768 px, in one piece and never see-through; only the ground fades. On a wider window it slides a little and fades. A peek closed beside its listing goes on as a copy; nothing waits for it.
 
 What dims the page is 10 % black everywhere, and comes and goes in the time and the curve of the surface it belongs to.
@@ -146,7 +150,7 @@ Everything that comes from the bottom of the window moves in one way: a dialog t
 - **Its height** changes at the bottom of the window, so its top would jump: when content comes late, a list gets shorter, or the keyboard comes or goes. `ui/sheetHeight` lays the sheet out once, at its new height, puts it back where it was by `transform`, and lets it go to its place in 320 ms. The foot stands at the bottom meanwhile, with its own ground down to the window's edge. A sheet that gets lower is above the window's edge for that time, and what would show under it is filled with the ground that is at its lower edge.
 - **While somebody types** the sheet is at its new height at once: what follows the words does not trail behind them. Only a change of the keyboard's room still moves it.
 - **One motion on the way out.** A sheet that is closing keeps what it shows, and its height is not followed any more.
-- **The keyboard.** The sheet reaches down behind it, so it comes up from behind its top. Closing a sheet often sends the keyboard away in the same moment: the copy keeps the room it was laid out in (`roomOf`), and goes down from where it stood.
+- **The keyboard.** The sheet reaches down behind it, and goes up and down with it, at its time and in its curve (`withKeyboard`, `lib/keyboardMove`). Closing a sheet often sends the keyboard away in the same moment: the copy keeps the room it was laid out in (`roomOf`), and goes down from where it stood.
 - **Less motion:** it fades in and out in 150 ms, in its place.
 - **Dragging it down by its top** closes nothing: that does not exist yet.
 - **What is not a sheet** keeps its motion: a dialog in the middle (a question, too, on a phone), a menu at its button, a panel from a side, a dialog that fills a phone's window. Toasts have the motion of their library.
@@ -248,6 +252,7 @@ The star of a page fills with its color, and empties, in 200 ms; with less motio
 - **A step's clock starts once it was drawn** (`Steps`, `whenDrawn` in `lib/drawn`): a new step costs a phone a long first frame, and by the next one a good part of the way was gone. Until two frames follow each other, 200 ms at most, everything stands where the motion begins, which looks as it did before the press.
 - **With a keyboard on the screen** a step slides first, and the keyboard changes afterwards (`lib/keepKeyboard`): a phone that changes its keyboard draws nothing for a moment, and the slide was seen to stick. Until the slide is over a copy of the old field, which nobody sees, keeps the focus; then the new field gets it. What is typed meanwhile goes into the new field, which gets the focus at once.
 - **The page stands above the keyboard** (`useAuthPlace` in `lib/stillPage`, edges.css). As the keyboard comes, the mark, the title and the card go to the middle of what it leaves, in its own time and curve, so the system has no need to move the page. **Then they stand.** Another step, another kind of keyboard, one with or without its row of suggestions, a message: what is longer grows downwards, and nothing goes up or down for it. The room is that of the tallest the keyboard has been; a lower one gives nothing back. Only where the first button would be hidden does the page go up, by as much as that takes, and where that is not enough the mark and the line under it fade and close. All of it moves again when the keyboard goes, or the window gets another width. That is measured, with the text as large as it is and whatever covers the window's edges: no size of a device is written anywhere.
+- **More ways to sign in** (`components/auth/WaysReveal`, every place that has it) opens under its button, and the button and everything above it stay where they are: the room above the card is held while the rows are open (`holdAuthPlace`). Where the room below is not enough, the page scrolls by what is missing, in step with the opening, and never so far that the button leaves the window. Closing is the same backwards. Another step, a window of another size and a keyboard put the card in the middle again.
 - Between two addresses (sign-in and sign-up) there is no way: a fade, and the card goes on from the height of the one before (`join`).
 
 ## The pages without a session

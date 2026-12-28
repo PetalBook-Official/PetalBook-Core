@@ -190,7 +190,7 @@ function push() {
 }
 
 // The room between the field and the edge of what scrolls it.
-const FIELD_GAP = 12
+export const FIELD_GAP = 12
 
 // A page around the app that was scrolled for its field goes back to its top with the keyboard, or it would be left cut off.
 let lifted: Element | null = null

@@ -4,6 +4,7 @@ import './lib/viewAsBoot'
 import './index.css'
 import App, { queryClient } from './App.tsx'
 import { installAppReady } from './lib/appReady'
+import { installFieldInView } from './lib/fieldInView'
 import { installFocusRing } from './lib/focusRing'
 import { installIconSize } from './lib/iconSize'
 import { installKeyboardAway } from './lib/keyboardAway'
@@ -12,6 +13,7 @@ import { startFromDevice } from './lib/lastAnswers'
 import { installOwnLinks } from './lib/ownLinks'
 import { inShell, setShellLanguage } from './lib/shell'
 import { installStaleChunkHandler } from './lib/staleChunk'
+import { installStillBehind } from './lib/stillBehind'
 import { installTitleBar } from './lib/titleBar'
 import { installWindowEdges } from './lib/windowEdges'
 import { isOtherLanguage, lang } from './i18n/current'
@@ -23,6 +25,10 @@ installTitleBar()
 setShellLanguage(lang)
 // So that the first page drawn already reaches the window's edges.
 installWindowEdges()
+// The page behind a sheet stays where it is as the keyboard comes.
+installStillBehind()
+// A field of the page itself is moved only where the keyboard would hide it.
+installFieldInView()
 // Icons as large as the text, where the system makes that larger.
 installIconSize()
 // A tap beside a field, or a drag of the page, puts a touch screen's keyboard away.
