@@ -219,11 +219,13 @@ In an app that sends its back gesture (`nav.backing`, [apps.md §7.6](apps.md#76
 
 ### The button of the sidebar
 
-It stands in the head of the open sidebar, or in the top bar while the sidebar is shut. On a touch screen the two look different: on, in the color of the theme, and off, floating like the bell. The one that comes takes over from the one that goes: it starts with its colors, its shadow and from its place, and both go over to its own in 200 ms, `ease-move`, along with the sidebar. With a mouse the two look alike, and only the sidebar moves.
+It stands in the head of the open sidebar, or in the top bar while the sidebar is shut. On a touch screen the two look different: on, in the color of the theme, and off, floating like the bell. The one that comes takes over from the one that goes: it starts with its colors, its shadow and from its place, and both go over to its own along with the sidebar. With a mouse the two look alike, and only the sidebar moves.
+
+The sidebar takes a page's time and curve (400 ms, `ease-page`; `SIDE` in `lib/motion.ts`), and so does all that goes with it: its button, Back and the name, and the buttons of the top bar. All of it is started from script in the same turn; a transition of the stylesheet beside it is a frame behind. The top bar takes the step it will have at its new width at once (`layout/topBarRefold.ts`): the ground of its buttons goes from one width to the other, what stays goes along, and what comes fades in. It is not fitted on the way, where a button would leave or come at some width in between and its neighbors would jump.
 
 ### Back and the name in the bar
 
-On a phone, and on a wider screen that is mainly touched, Back and the page's name go from where they stood to where they stand in 200 ms, `ease-move`: from a page without Back to one that has it, and back again, and within one bar when Back or the sidebar's button comes or goes. Back that was not there comes from 8 px to the left; a name that was not there fades in. Each page draws a bar of its own, so the bar that leaves says where the two were and the next one starts them there; a motion that is under way goes on. A mouse on a wide screen, and less motion, see them in place at once.
+On a phone, and on a wider screen that is mainly touched, Back and the page's name go from where they stood to where they stand in 200 ms, `ease-move`: from a page without Back to one that has it, and back again, and within one bar when Back comes or goes (when the sidebar's button does, in the sidebar's time). Back that was not there comes from 8 px to the left; a name that was not there fades in. Each page draws a bar of its own, so the bar that leaves says where the two were and the next one starts them there; a motion that is under way goes on. A mouse on a wide screen, and less motion, see them in place at once.
 
 A folder's or a list's name in the bar comes when its big title has scrolled out of view and goes when it is back, in 200 ms, fading and rising 4 px; with less motion it is there or not. A document's name opens out of the capsule of its save state, sideways, in the same time; with less motion at once.
 

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { flow, motionOk, SIDE } from '@/lib/motion'
 import { mergeProps } from '@base-ui/react/merge-props'
 import { useRender } from '@base-ui/react/use-render'
 import { cva, type VariantProps } from 'class-variance-authority'
@@ -35,6 +36,12 @@ type SidebarContextProps = {
 }
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null)
+
+// Whether the sidebar beside the page is open; null where there is none.
+function useSidebarState() {
+  const context = React.useContext(SidebarContext)
+  return context && !context.isMobile ? context.state : null
+}
 
 function useSidebar() {
   const context = React.useContext(SidebarContext)
@@ -158,6 +165,34 @@ function Sidebar({
   collapsible?: 'offcanvas' | 'icon' | 'none'
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const gap = React.useRef<HTMLDivElement>(null)
+  const box = React.useRef<HTMLDivElement>(null)
+  // Where the two stood, which a second press on the way starts from.
+  const drawn = React.useRef(state)
+  const moving = React.useRef<Animation[]>([])
+  React.useLayoutEffect(() => {
+    if (drawn.current === state) return
+    drawn.current = state
+    const [room, panel] = [gap.current, box.current]
+    if (!room || !panel) return
+    const look = () => ({ width: room.getBoundingClientRect().width, x: panel.getBoundingClientRect().x })
+    // (The page has its new state by now, so on the way it is the motion that says where they are.)
+    const running = moving.current.some((m) => m.playState === 'running')
+    const was = running ? look() : null
+    moving.current.forEach((m) => m.cancel())
+    moving.current = []
+    // Across the frame's two sides (the app and the administration) it is put there: the copy of the page that was left
+    // covers the change (ui/motion, Crossover).
+    if (!motionOk() || document.querySelector('[data-crossing]')) return
+    const now = look()
+    const whole = panel.getBoundingClientRect().width
+    const away = side === 'left' ? -whole : whole
+    const from = was ?? (state === 'expanded' ? { width: 0, x: now.x + away } : { width: whole, x: now.x - away })
+    moving.current = [
+      flow(room, { width: `${from.width}px` }, SIDE),
+      flow(panel, { translate: `${from.x - now.x}px 0` }, SIDE),
+    ]
+  }, [state, side])
 
   if (collapsible === 'none') {
     return (
@@ -211,9 +246,10 @@ function Sidebar({
     >
       {/* This is what handles the sidebar gap on desktop */}
       <div
+        ref={gap}
         data-slot="sidebar-gap"
         className={cn(
-          'relative w-(--sidebar-width) bg-transparent transition-[width] duration-base ease-move',
+          'relative w-(--sidebar-width) bg-transparent',
           'group-data-[collapsible=offcanvas]:w-0',
           'group-data-[side=right]:rotate-180',
           variant === 'floating' || variant === 'inset'
@@ -222,10 +258,11 @@ function Sidebar({
         )}
       />
       <div
+        ref={box}
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          'fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-base ease-move data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex',
+          'fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex',
           // Adjust the padding for floating and inset variants.
           variant === 'floating' || variant === 'inset'
             ? 'p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]'
@@ -690,5 +727,6 @@ export {
   SidebarSeparator,
   SidebarTrigger,
   useSidebar,
+  useSidebarState,
   useHasSidebar,
 }
