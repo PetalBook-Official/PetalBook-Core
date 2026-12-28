@@ -16,9 +16,19 @@ import { ApiError } from '@/api/client'
 import type { DraftInput, Page, PageDraft, PageMeta } from '@/api/types'
 import { onPageSaved } from '@/lib/pageEvents'
 import type { DocJSON } from '@/markdown'
-import { planRestore } from './draftRestore'
-import { draftRefFor, draftStoreFor, loadDraft, type KeyValueStorage } from './draftStore'
+import { planRestore, planReturn } from './draftRestore'
+import {
+  copyNow,
+  draftRefFor,
+  draftsToOpen,
+  draftStoreFor,
+  loadDraft,
+  type KeyValueStorage,
+  type StoredDraft,
+} from './draftStore'
+import { parseMark } from './editMark'
 import { saveHeaderKeys } from './headerSave'
+import { openedCopy } from './openedCopy'
 import { fieldsOf, othersOf, SaveController, type Fields } from './saveController'
 
 declare const process: { env: Record<string, string | undefined> }
@@ -180,7 +190,7 @@ function random(seed: number) {
 }
 
 // Answers how the sequence ended: with the texts as they have to be, or with a question.
-async function run(seed: number, apart: boolean, crashes = false): Promise<'done' | 'asked'> {
+async function run(seed: number, apart: boolean, crashes = false, away = false): Promise<'done' | 'asked'> {
   const rnd = random(seed)
   // (Drawn apart, so that a seed without crashes is the same sequence.)
   const bad = random(seed ^ 0x5bd1e995)
@@ -188,7 +198,7 @@ async function run(seed: number, apart: boolean, crashes = false): Promise<'done
   const log: string[] = []
   const fail = (what: string): never => {
     throw new Error(
-      `${what}\n  seed ${seed}${apart ? ' (apart)' : ''}${crashes ? ' (crashes)' : ''}\n    ${log.join('\n    ')}`,
+      `${what}\n  seed ${seed}${apart ? ' (apart)' : ''}${crashes ? ' (crashes)' : ''}${away ? ' (away)' : ''}\n    ${log.join('\n    ')}`,
     )
   }
   const start = new Map(['a1', 'a2', 'b1', 'b2', 'c1'].map((k) => [k, `${k}:0`]))
@@ -370,6 +380,88 @@ async function run(seed: number, apart: boolean, crashes = false): Promise<'done
     }
     log.push(`      file ${s.at()}`)
   }
+  // The app is started without a connection, on the page as it was read `at`: it is written on and perhaps killed, while others
+  // save, and then the connection is back.
+  let seen = { page: structuredClone(s.get()), at: Date.now() }
+  const openAway = () => {
+    const stored = draftsToOpen(ref, storage).local
+    const unsent = stored?.confirmed === undefined ? stored : null
+    const opened = unsent ? null : openedCopy(ref, seen, stored, toMd)
+    if (!unsent && !opened) return fail('the page does not open')
+    const copy: StoredDraft = unsent ?? opened!.copy
+    const base = opened?.page ?? { ...seen.page, rev: copy.baseRev, body: '' }
+    const { draft: _draft, ...page } = base
+    void _draft
+    log.push(`open without a connection ${page.rev}: ${unsent ? 'unsent' : 'as it was'}`)
+    fields = copy.fields
+    body = copy.bodyJson ? toMd(copy.bodyJson) : copy.bodyText!
+    edited = true
+    // An earlier text was there: whether the server applied it is not always known.
+    allowed ||= copy.held !== undefined || copy.lost !== undefined || !!copy.sent?.length
+    c = new SaveController({
+      page,
+      seed: { lineage: copy.baseRev, ours: copy.sent ?? [], marks: parseMark(copy.mark) },
+      draftToken: unsent?.token,
+      scope: 'sp',
+      api,
+      reachable: () => back,
+      read: () => ({ ...fields, body: edited ? body : undefined }),
+      drafts: store,
+      readDraft: () => ({ fields, bodyJson: edited ? doc(body) : undefined }),
+      onExternalChange: show,
+      onConflict: (info) => {
+        log.push(`${info.kind}: ${JSON.stringify(info.theirs.body)}`)
+        allowed ||= lost && !s.draft
+        question()
+      },
+      unread: {
+        error: new ApiError(0, 'network', ''),
+        copy,
+        ...(opened ? { untouched: true as const } : {}),
+        now: () => (opened ? null : copyNow(copy, storage)),
+        plan: (p, now, gone) => planReturn(p, now, gone, toMd, (x) => x),
+        onRead: (p, plan) => {
+          log.push(`read ${p.rev}: ${plan.kind}`)
+          if (plan.kind === 'file' || ('dropLocal' in plan && plan.dropLocal) || edited) return
+          fields = plan.content.fields
+          body = plan.content.markdown ?? p.body
+          edited = true
+        },
+      },
+    })
+    c.attach()
+    stop = onPageSaved((_, saved, ch) => void c.rebaseOnto(saved, ch))
+  }
+  let back = true
+  const goAway = async () => {
+    // (Left with everything sent, or killed with its text a draft on the server.)
+    const wrote = loadDraft(ref, storage)
+    if (wrote && wrote.confirmed === undefined) return open()
+    // (A title alone, over the text of a file that is not kept, does not open: then the page was read since.)
+    if (!wrote || bad() < 0.5 || !openedCopy(ref, seen, wrote, toMd))
+      seen = { page: structuredClone(s.get()), at: Date.now() }
+    await settle(5)
+    back = false
+    openAway()
+    for (let i = 0; i < 6; i++) {
+      const r = bad()
+      if (r < 0.4) typing()
+      else if (r < 0.7) other()
+      else if (r < 0.8) s.sweep()
+      else if (r < 0.9) {
+        log.push('A: killed without a connection')
+        c.persistNow()
+        c.suspend()
+        stop()
+        openAway()
+      } else await settle(6000)
+      if (c.state === 'saved' && c.hasUnsaved()) fail('said to be saved')
+    }
+    log.push('the connection is back')
+    back = true
+    c.noticeOnline()
+    await settle(3000)
+  }
   const release = () => {
     gate?.open()
     gate = null
@@ -449,7 +541,8 @@ async function run(seed: number, apart: boolean, crashes = false): Promise<'done
         void c.detach()
         await settle(40_000)
       }
-      open()
+      if (away && !fault) await goAway()
+      else open()
     }
     await settle(1)
   }
@@ -521,6 +614,17 @@ describe('two people in one page', () => {
       for (const seed of seeds) ends[await run(seed, apart, crashes)]++
       if (only) return
       // Not by asking all the time.
+      expect(ends.done / seeds.length).toBeGreaterThan(apart ? 0.6 : 0.1)
+    },
+    Math.max(60_000, Number(process.env.MERGE_RUNS ?? 0) * 300),
+  )
+
+  it.each([true, false])(
+    'nor where the page was opened before and is written on without a connection (each in their own paragraphs: %s)',
+    async (apart) => {
+      const ends = { done: 0, asked: 0 }
+      for (const seed of seeds) ends[await run(seed, apart, false, true)]++
+      if (only) return
       expect(ends.done / seeds.length).toBeGreaterThan(apart ? 0.6 : 0.1)
     },
     Math.max(60_000, Number(process.env.MERGE_RUNS ?? 0) * 300),

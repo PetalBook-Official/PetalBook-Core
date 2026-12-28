@@ -943,7 +943,7 @@ What a person can do without a connection, on the desktop, once this is complete
 | Yes | No |
 |---|---|
 | Start the app | Sign in, sign up, account and security settings |
-| Read, write, create, move, delete pages in kept spaces | Open spaces not kept, except pages opened before, to read (apps.md §9.5) |
+| Read, write, create, move, delete pages in kept spaces | Open spaces not kept, except pages opened before, which can be read and edited (apps.md §9.5) |
 | Search kept spaces | Search others |
 | See older versions on the device | Every older version |
 | Add pictures and files | Attachments not yet downloaded |
@@ -1293,7 +1293,7 @@ so no call hands a page over.
   calling the network metered.
 - **The engine for phones reads** (`client/phone`); writing on a phone is not built.
   Until an app has it, the phone keeps no copies and does not show the switch, and
-  pages opened before stay readable (apps.md §9.5).
+  pages opened before can be read and edited (apps.md §9.5).
 - **One folder for each account.** On a phone the engine is opened for one signed-in
   person of one server, and everything of theirs is below one folder: the state
   (`local.db`), the spaces, what is not sent, the attachments. Two accounts share no

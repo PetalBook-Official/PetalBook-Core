@@ -73,6 +73,9 @@ export interface DraftContent {
   made?: { at: number; folder: string }
   // It was typed on the page as the device has it, in a space kept there (lib/deviceSides), and goes there.
   device?: true
+  // It was typed without a connection, on the page as this device had it from an earlier opening: when the server gave that.
+  // No earlier part of it was sent but what `sent` and `held` say.
+  opened?: number
 }
 
 // What `confirmed` says of a page the server has in its file already, at this rev, and the device not yet
@@ -216,6 +219,7 @@ function isDraft(id: string, v: object | null): v is StoredDraft {
     (d.mark === undefined || typeof d.mark === 'string') &&
     (d.held === undefined || typeof d.held === 'string') &&
     (d.lost === undefined || typeof d.lost === 'string') &&
+    (d.opened === undefined || typeof d.opened === 'number') &&
     (d.made === undefined || (typeof d.made?.at === 'number' && typeof d.made.folder === 'string')) &&
     (d.before === undefined || (Array.isArray(d.before) && d.before.every((x) => typeof x === 'string'))) &&
     (d.sent === undefined ||
@@ -498,8 +502,8 @@ export function confirmDraft(
 ): void {
   const d = loadDraft(id, storage)
   if (d?.token !== token) return clearDraftIf(id, token, storage)
-  const { held: _held, lost: _lost, ...text } = d
-  void [_held, _lost]
+  const { held: _held, lost: _lost, opened: _opened, ...text } = d
+  void [_held, _lost, _opened]
   if (!saveDraft(id, { ...text, confirmed: version, savedAt: Date.now() }, storage)) clearDraftIf(id, token, storage)
 }
 

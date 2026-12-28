@@ -1062,6 +1062,11 @@ const SEEN_MS = 5 * 60_000
 const seenKey = (space: string, id: string) => [...keys.space(space), 'seen', id] as const
 export const seenPage = (qc: QueryClient, space: string, id: string): Page | null =>
   qc.getQueryData<Page>(seenKey(space, id)) ?? null
+/** The same, with the time the server gave it. */
+export const seenPageAt = (qc: QueryClient, space: string, id: string) => ({
+  page: seenPage(qc, space, id),
+  at: qc.getQueryState(seenKey(space, id))?.dataUpdatedAt ?? 0,
+})
 /** Null: what was kept is out of date. */
 export function keepSeen(qc: QueryClient, space: string, id: string, page: Page | null) {
   const queryKey = seenKey(space, id)
@@ -1092,7 +1097,7 @@ export function useSeenPage(space: string, id: string, wanted: boolean): SeenPag
     })
     return () => void (live = false)
   }, [looks, qc, space, id, key])
-  if (here) return { page: here, at: qc.getQueryState(seenKey(space, id))?.dataUpdatedAt ?? 0, looking: false }
+  if (here) return { page: here, at: seenPageAt(qc, space, id).at, looking: false }
   const kept = wanted && found?.key === key ? found : null
   return { page: kept?.page ?? null, at: kept?.at ?? 0, looking: looks }
 }

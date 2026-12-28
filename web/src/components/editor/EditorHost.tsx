@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError, spaceApi } from '@/api/client'
 import { connection } from '@/api/exchange'
@@ -11,7 +11,7 @@ import {
   invalidateListings,
   pageReadAfter,
   pageReadMark,
-  seenPage,
+  seenPageAt,
   useActiveSpace,
   usePage,
   useSeenPage,
@@ -36,14 +36,14 @@ import { StillBar } from '@/components/editor/StillBar'
 import { makeUnderBar, UnderBar, UnderBarContext } from '@/components/editor/UnderBar'
 import { useStillPage } from '@/components/editor/stillPage'
 import { StillTap } from '@/components/editor/stillTap'
-import { unreadPage, type UnreadPage } from '@/components/editor/unreadPage'
+import { openedPage, unreadPage, type UnreadPage } from '@/components/editor/unreadPage'
 import { PAGE_FRAME, type EditorFrame } from '@/components/editor/editorFrame'
 import { PeekControls } from '@/components/peek/PeekControls'
 import { TopBar } from '@/components/layout/TopBar'
 import { failureText, isLost } from '@/lib/failure'
 import { copiedPage, copyOf } from '@/lib/deviceCopies'
 import { dropOlder } from '@/lib/ownTexts'
-import { isHere, onSides, sideOf } from '@/lib/deviceSides'
+import { isHere, isKept, onSides, sideOf } from '@/lib/deviceSides'
 import { pageOnDevice } from '@/lib/lastAnswers'
 import { inShell } from '@/lib/shell'
 import { tenantOfClient } from '@/lib/tenantClient'
@@ -54,6 +54,7 @@ import { tcn } from '@/i18n/connection'
 import { inPlace } from '@/lib/place'
 
 const isAway = () => connection.state() === 'away'
+const inDoubt = () => connection.state() === 'doubt'
 const onReach = (fn: () => void) => {
   const off = [connection.subscribe(fn), onSides(fn)]
   return () => off.forEach((f) => f())
@@ -124,7 +125,17 @@ function PageLoader({
   const sessionKey = `${userId}/${space}/${id}/${gained}`
   // (Over a quota a page that was being written on goes on being typed: EditorSession.)
   const mayWrite = write || (erase && quota !== null)
-  const { page, unread, error, refetch, away } = useFreshPage(space, id, sessionKey, userId, mayWrite)
+  const {
+    page,
+    unread,
+    read: hasRead,
+    error,
+    refetch,
+    away,
+    looksHere,
+    noteRead,
+    giveUp,
+  } = useFreshPage(space, id, sessionKey, userId, mayWrite, write)
   // While the page loads, what it will look like as far as is known: the width its header named when it was last read
   // (else the person's default), and the way the person edits (a peek is rich text alone).
   const read = usePage(space, id).data
@@ -137,20 +148,27 @@ function PageLoader({
     inShell() &&
     !!seen &&
     (error ? isPassing(error) : (late || away) && !hasText(space, draftRefFor(userId, space, id)))
-  const asking = !error && !away
+  // (After one failure it is not known yet whether there is a connection: it is being found out.)
+  const doubt = useSyncExternalStore(connection.subscribe, inDoubt)
+  const asking = !away && (!error || doubt)
+  // In the editor without a connection, it is still the version from then.
+  const opened = away && !hasRead ? unread?.copy.opened : undefined
   useEffect(() => {
-    onKept(kept ? { at, asking, write } : null)
-  }, [onKept, kept, at, asking, write])
+    // (Whether it opens to be written on is about to be known.)
+    if (opened !== undefined) onKept({ at: opened, asking: false, write: true, open: true })
+    else if (!kept) onKept(null)
+    else if (!looksHere) onKept({ at, asking, write })
+  }, [onKept, opened, kept, looksHere, at, asking, write])
   // The editor takes its place where it was read.
   const scrolled = useRef(0)
   const leaves = useCallback((y: number) => void (scrolled.current = y), [])
-  const opened = !!page
+  const isOpen = !!page
   useLayoutEffect(() => {
-    if (!opened || scrolled.current === 0) return
+    if (!isOpen || scrolled.current === 0) return
     const y = scrolled.current
     scrolled.current = 0
     return putBack(y)
-  }, [opened])
+  }, [isOpen])
   const width = widthOfPage((read ?? seen)?.meta, useDefaultWidth())
 
   // On a phone the page slides in, and its editor is made once it stands. One that has been made stays.
@@ -185,6 +203,8 @@ function PageLoader({
         userId={userId}
         initial={page}
         unread={unread}
+        onRead={noteRead}
+        onRefused={giveUp}
         frame={frame}
         tap={tap}
       />
@@ -247,14 +267,31 @@ function hasText(space: string, ref: string): boolean {
 // page is still there. Once a session has its page it keeps it: a later change of the cache is not its business.
 //
 // While no answer comes, a page with text on this device that the server does not have opens on that text (`unread`):
-// the session reads the page itself once it can.
+// the session reads the page itself once it can. In an app a page that was opened before opens the same way once the app
+// counts as not connected, for the person to write on.
+type Here = Parameters<typeof unreadPage>[3]
+// A page as it was last read, in this start or in one before, and when.
+async function lastSeen(qc: QueryClient, space: string, id: string): Promise<{ page: Page; at: number } | null> {
+  const { page, at } = seenPageAt(qc, space, id)
+  return page ? { page, at } : pageOnDevice(tenantOfClient(qc) ?? '', space, id)
+}
 interface Opened {
   key: string
   mark: number
   page: Page | null
   unread?: UnreadPage
+  // The session has read it since.
+  read?: true
 }
-function useFreshPage(space: string, id: string, sessionKey: string, userId: string, mayWrite: boolean) {
+function useFreshPage(
+  space: string,
+  id: string,
+  sessionKey: string,
+  userId: string,
+  mayWrite: boolean,
+  // Without a limit that lets only what was begun go on.
+  write: boolean,
+) {
   const qc = useQueryClient()
   const query = usePage(space, id)
   const [open, setOpen] = useState<Opened>(() => ({ key: sessionKey, mark: pageReadMark(), page: null }))
@@ -269,8 +306,8 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
     current = { ...current, page: fresh }
     setOpen(current)
   }
-  const kept = (error: ApiError, here?: Parameters<typeof unreadPage>[3]) =>
-    unreadPage(qc, { space, id, userId, mayWrite }, error, here)
+  const kept = (error: ApiError, here?: Here, seen?: Page) =>
+    unreadPage(qc, { space, id, userId, mayWrite }, error, here, seen)
   if (!current.page && !query.isFetching && isLost(query.error)) {
     const unread = kept(query.error)
     if (unread) {
@@ -285,9 +322,13 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
   const away = useSyncExternalStore(onReach, outOfReach)
   const waits = away && !current.page
   const { refetch } = query
-  const openKept = useEffectEvent((here?: Parameters<typeof unreadPage>[3]) => {
+  // For which session it was looked whether the device has something to open.
+  const [looked, setLooked] = useState('')
+  const openKept = useEffectEvent((here?: Here, seen?: { page: Page; at: number } | null) => {
+    setLooked(sessionKey)
     const lost = Object.assign(new ApiError(0, 'network', tcn.reach.none.title), { lost: 'read' as const })
-    const unread = kept(lost, here)
+    const unread =
+      kept(lost, here, seen?.page) ?? (seen ? openedPage({ space, id, userId, mayWrite: write }, lost, seen) : null)
     if (unread) setOpen((o) => (o.key === sessionKey && !o.page ? { ...o, page: unread.page, unread } : o))
   })
   useEffect(() => {
@@ -296,18 +337,16 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
     void waitForSaves(space, id)
       .then(() => settled(pageOf(draftRef(userId, space, id))))
       .then(async () => {
-        if (!isHere(space)) return undefined
-        const [kept, device] = await Promise.all([
-          pageOnDevice(tenantOfClient(qc) ?? '', space, id),
-          copiedPage(space, id),
-        ])
-        return { seen: seenPage(qc, space, id) ?? kept?.page ?? null, device, synced: copyOf(space)?.synced ?? 0 }
+        // (A space that is kept goes to the device in a moment.)
+        if (!isHere(space)) return { seen: inShell() && !isKept(space) ? await lastSeen(qc, space, id) : null }
+        const [seen, device] = await Promise.all([lastSeen(qc, space, id), copiedPage(space, id)])
+        return { here: { seen: seen?.page ?? null, device, synced: copyOf(space)?.synced ?? 0 } }
       })
-      .then((here) => {
+      .then(({ here, seen }) => {
         if (over || !isAway() || sideOf(space, id) !== 'server') return
         // The device has a newer file than the text kept here, which the server had, or knows that the page was deleted.
         if (here && dropOlder(userId, space, id, here.device, here.synced)) void refetch()
-        else openKept(here)
+        else openKept(here, seen)
       })
     return () => void (over = true)
   }, [waits, qc, space, id, userId, refetch])
@@ -317,10 +356,20 @@ function useFreshPage(space: string, id: string, sessionKey: string, userId: str
   useEffect(() => {
     if (stale) void refetch()
   }, [stale, sessionKey, refetch])
+  const noteRead = useCallback(() => setOpen((o) => (o.key === sessionKey ? { ...o, read: true } : o)), [sessionKey])
+  // The server refuses a page that was opened as it was kept, and on which nobody has typed: as if it had not been.
+  const giveUp = useCallback(() => {
+    setOpen((o) => (o.key === sessionKey ? { key: sessionKey, mark: pageReadMark(), page: null } : o))
+    void refetch()
+  }, [sessionKey, refetch])
   // An error only counts when there is no page to show: a failed read again offers to retry.
   return {
     page: current.page,
     unread: current.unread,
+    read: !!current.read,
+    looksHere: waits && looked !== sessionKey,
+    noteRead,
+    giveUp,
     error: current.page || query.isFetching ? null : query.error,
     refetch,
     away,

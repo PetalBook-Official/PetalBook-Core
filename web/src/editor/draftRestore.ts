@@ -83,9 +83,20 @@ export type RestorePlan =
 export interface UnreadPlan {
   kind: 'unread'
   content: Content
-  token: string
+  // None where nothing is kept of it yet: a page as it was opened before.
+  token?: string
   seed: Seed
 }
+
+// Whether a text goes up on the file it was typed on, though the page has another by now, and is merged there, as that of an
+// editor that was open all along: it was typed on a page as the server gave it, and nothing of it was ever sent. So it is
+// newer than that file, and nobody can have taken a part of it out.
+const isMerged = (d: StoredDraft): boolean =>
+  d.opened !== undefined &&
+  (d.bodyText !== undefined || d.bodyJson !== undefined) &&
+  !d.sent?.length &&
+  d.held === undefined &&
+  d.lost === undefined
 
 export function planRestore(
   page: Page,
@@ -222,6 +233,14 @@ export function planRestore(
     if (equalsFile) return { kind: 'file', dropLocal: true, seed: { lineage: page.rev, ours: [], marks: bothMarks } }
     const d = reconcile(known, { file: page, draft: null }, { equalsFile, equalsDraft: false })
     // Typed on a file that has since changed and is not our own text: both sides.
+    if (d.kind === 'conflict-file' && isMerged(local))
+      // (What cannot be merged is asked about once the server has said so.)
+      return {
+        kind: 'local',
+        content: localContent(page.body),
+        token: local.token,
+        seed: { lineage: local.baseRev, ours: [], textBase: typedOn(), marks: localMark },
+      }
     if (d.kind === 'conflict-file') {
       // A text that was stored on the server as a draft (it has sent digests) whose draft
       // is gone, with the page moved on, is an older copy: say so, and when it was written.
@@ -335,6 +354,7 @@ export function planRestore(
 // was taken out would be back with nobody looking.
 export const takenOut = (page: Page, draft: StoredDraft): boolean =>
   !page.draft &&
+  !isMerged(draft) &&
   reconcile(
     {
       fileRev: draft.baseRev,
