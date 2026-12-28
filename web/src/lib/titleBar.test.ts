@@ -193,7 +193,7 @@ describe('the title bar', () => {
 // Full screen: the controls go and come, and what stands beside them moves there.
 describe('the room for the controls as they go and come', () => {
   let still = false
-  const moves: { el: Element; frames: Keyframe[]; options: KeyframeAnimationOptions }[] = []
+  const moves: { el: Element; frames: Keyframe[]; options: KeyframeAnimationOptions; state: string }[] = []
   // Two frames: the page has been painted.
   const painted2 = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
   // The button stands after the controls where there are any at the left.
@@ -213,8 +213,15 @@ describe('the room for the controls as they go and come', () => {
     exitGhostSwitch.off = false
     window.matchMedia = ((query: string) => ({ matches: still && query.includes('reduce') })) as never
     Element.prototype.animate = function (this: Element, frames: unknown, options: unknown) {
-      moves.push({ el: this, frames: frames as Keyframe[], options: options as KeyframeAnimationOptions })
-      return {} as Animation
+      const move = {
+        el: this,
+        frames: frames as Keyframe[],
+        options: options as KeyframeAnimationOptions,
+        state: 'running',
+      }
+      moves.push(move)
+      const to = (state: string) => () => void (move.state = state)
+      return { pause: to('paused'), play: to('running'), cancel: to('idle') } as unknown as Animation
     }
   })
   afterEach(() => {
@@ -232,7 +239,47 @@ describe('the room for the controls as they go and come', () => {
     expect(moves[0]!.frames[0]).toEqual({ translate: '78px 0px' })
     expect(moves[0]!.options).toMatchObject({ duration: MS.base, easing: EASE.move })
     fake!.area('left')
-    expect(moves[1]!.frames[0]).toEqual({ translate: '-78px 0px' })
+    // From under the controls it does not slide.
+    expect(moves[1]!.frames[0]).toEqual({ opacity: 0 })
+  })
+
+  // The system holds the page's clock while it takes the window to full screen: a motion that began with it would be over
+  // at the first picture after.
+  it('waits where things stood until the page is drawn again, and then moves', async () => {
+    button()
+    start({ controls: 'left' })
+    await painted2()
+    fake!.area('none')
+    expect(moves[0]!.state).toBe('paused')
+    await painted2()
+    await painted2()
+    expect(moves[0]!.state).toBe('running')
+  })
+
+  it('begins anew from where things are when it turns round before that', async () => {
+    button()
+    start({ controls: 'left' })
+    await painted2()
+    fake!.area('none')
+    fake!.area('left')
+    expect(moves.map((m) => m.state)).toEqual(['idle', 'paused'])
+    await painted2()
+    await painted2()
+    expect(moves.map((m) => m.state)).toEqual(['idle', 'running'])
+  })
+
+  it('fades in what would come out from under the controls', async () => {
+    const b = button()
+    b.getBoundingClientRect = () =>
+      (root.hasAttribute('data-titlebar-start')
+        ? { x: 40, y: 64, width: 100, height: 28 }
+        : { x: 40, y: 8, width: 100, height: 28 }) as DOMRect
+    start({ controls: 'left' })
+    await painted2()
+    fake!.area('none')
+    expect(moves[0]!.frames[0]).toEqual({ translate: '0px 56px' })
+    fake!.area('left')
+    expect(moves[1]!.frames[0]).toEqual({ opacity: 0 })
   })
 
   it('does not move at the first paint, on a change of size, or at the right side', async () => {
