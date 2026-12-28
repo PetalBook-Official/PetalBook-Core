@@ -265,7 +265,7 @@ export const manageZhCN: ManageMessages = {
       draftsKept: '未提交的草稿将随空间一同进入回收站，恢复时一同恢复。',
       cache: '服务器上的副本',
       exportTitle: '先导出一份？',
-      exportHelp: '导出为 zip 文件，包含空间当前的文件、草稿和远端地址。',
+      exportHelp: '导出为 zip 文件，包含空间当前的文件、你未提交的草稿和远端地址。其他人未提交的草稿不包含在内。',
       exportNow: '先导出',
       notExportable: '该空间在服务器上只剩索引，且当前无法连接远端，因此无法导出。',
       reason: '原因（可选，记入审计日志）',
@@ -367,7 +367,7 @@ export const manageZhCN: ManageMessages = {
   },
   exports: {
     title: '导出',
-    help: '导出为 zip 文件，包含空间的文件、未提交的草稿和远端地址（不含凭据）。导出文件到期后将被删除。',
+    help: '导出为 zip 文件，包含空间的文件和远端地址（不含凭据）。其他人未提交的草稿不包含在内。导出文件到期后将被删除。',
     empty: '暂无导出。',
     loadFailed: '无法读取导出',
     state: {
@@ -396,6 +396,7 @@ export const manageZhCN: ManageMessages = {
     dialogHelpPersonOrg:
       '将在后台生成一个 zip，包含此用户在此组织内独自拥有的空间，生成完成后可在「导出」页下载。不包含其个人空间。',
     dialogHelpPerson: '将在后台生成一个 zip，包含此用户的个人空间和其拥有的空间，生成完成后可在「导出」页下载。',
+    otherDrafts: '其他人未提交的草稿不包含在内。',
     history2: '带上完整历史（git bundle）',
     history2Help: '只有站点管理员可包含历史。',
     start: '开始导出',

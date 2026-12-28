@@ -44,6 +44,7 @@ import {
   type AuditRange,
 } from './auditView'
 import { useFeature } from '@/lib/features'
+import { isOn, useWhileClosed } from '@/lib/known'
 import { scopeOfClient } from '@/lib/scopedClient'
 import { absoluteTime, clockTime } from '@/lib/time'
 import { cn } from 'cn'
@@ -140,7 +141,9 @@ export function AuditSection() {
   const kinds = useAuditKinds()
   const rows = useMemo(() => log.data?.pages.flatMap((p) => p.items) ?? [], [log.data])
   // Shown once it is known to be on: nothing is offered and then taken away.
-  const downloadOn = useFeature('features.auditDownload') === true
+  const downloadOn = isOn(useFeature('features.auditDownload'))
+  const [menuOpen, setMenuOpen] = useState(false)
+  const downloadThere = useWhileClosed(menuOpen, downloadOn)
   // Purging is the site's alone: not in a tenant's scope, whoever is signed in.
   const site = useAcrossSite()
   // The scope of the client the log is read through: the download is the same rows.
@@ -231,7 +234,7 @@ export function AuditSection() {
                 <RefreshCw aria-hidden="true" className={busy ? 'animate-spin' : ''} />
               </Button>
             )}
-            <DropdownMenu>
+            <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
               <DropdownMenuTrigger
                 aria-label={ta.moreActions}
                 title={ta.moreActions}
@@ -250,7 +253,7 @@ export function AuditSection() {
                     {ta.refresh}
                   </DropdownMenuItem>
                 )}
-                {downloadOn && (
+                {downloadThere && (
                   <DropdownMenuItem
                     className="min-h-10"
                     data-slot="audit-download"

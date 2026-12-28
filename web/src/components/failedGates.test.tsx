@@ -47,6 +47,17 @@ async function openFailing(
   if (fail) m.fx.fail('GET', fail.path, fail.status, { code: 'internal' }, { times: 20 })
   return release
 }
+const readFailed = () =>
+  m!.qc
+    .getQueryCache()
+    .getAll()
+    .some((q) => q.queryKey[1] === 'features' && q.state.error)
+// Closes a menu and opens it again.
+async function again(trigger: Element | null) {
+  await click(trigger)
+  await settle(() => document.querySelector('[role="menuitem"]') === null, 'the menu to close')
+  await click(trigger)
+}
 const idle = () => act(async () => void (await new Promise((r) => setTimeout(r, 50))))
 
 describe('the administration, when the features cannot be read', () => {
@@ -107,6 +118,11 @@ describe('the administration, when the features cannot be read', () => {
     await settle(() => document.querySelector('[role="menu"] [role="menuitem"]') !== null, 'the menu')
     expect(document.querySelector('[data-slot="audit-download"]')).toBeNull()
     release()
+    // Nothing comes into a menu that is open.
+    await settle(() => readFailed(), 'the refusal')
+    await idle()
+    expect(document.querySelector('[data-slot="audit-download"]')).toBeNull()
+    await again(document.querySelector(`button[aria-label="${tsec.audit.moreActions}"]`))
     await settle(() => document.querySelector('[data-slot="audit-download"]') !== null, 'the download')
   })
 
@@ -129,6 +145,10 @@ describe('the administration, when the features cannot be read', () => {
     expect(items()).toContain(tm.spaces.export)
     expect(items()).not.toContain(tm.spaces.view)
     release()
+    await settle(() => readFailed(), 'the refusal')
+    await idle()
+    expect(items()).not.toContain(tm.spaces.view)
+    await again(byLabel(ta.spaces.moreFor('别人的空间')))
     await settle(() => items().includes(tm.spaces.view), 'the view action')
   })
 

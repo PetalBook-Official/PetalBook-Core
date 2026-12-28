@@ -2,17 +2,18 @@ import { useQuery } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { keys, useConnections, usePublishing } from '@/api/hooks'
 import { useFeatures } from '@/lib/features'
+import { spacePlace, useOrgPlace, usePresence, type Known } from '@/lib/known'
 import type { Availability, SectionId } from './sections'
 import { unavailableSections } from './sections'
 
-// What this server cannot offer the person (see `unavailableSections`), read from what the sections themselves read: the
-// platforms of the server, the features, and the space's publishing. Each is asked only when its section could be listed.
-// Tokens and connected apps are asked only when both are off: until then their sections are on.
+// Whether this server offers the person the sections that not every server does (see `unavailableSections`), read from what
+// the sections themselves read: the platforms of the server, the features, and the space's publishing. Each is asked only
+// when its section could be listed. Tokens and connected apps are asked only when both are off: until then their sections
+// are on.
 //
-// What is not yet known is neither on nor off: `pending` names the sections whose answer is still on its way, which
-// the navigation holds a placeholder row for, so that none is listed and then taken away. A request that failed is
-// not waited for (the server decides, so the section stays listed).
-export function useUnavailable(listed: readonly SectionId[]): { off: SectionId[]; pending: SectionId[] } {
+// The answers are remembered (lib/known), so a section is listed at once where it was listed the last time; one that was
+// never known is not listed until it is. A refusal leaves it to the server, and the section is listed.
+export function useOffered(listed: readonly SectionId[], space: string | null): (id: SectionId) => Known {
   const has = (id: SectionId) => listed.includes(id)
   const connections = useConnections(has('connections'))
   const features = useFeatures()
@@ -61,12 +62,29 @@ export function useUnavailable(listed: readonly SectionId[]): { off: SectionId[]
       v.takenDown === null
 
   const waiting = (q: { data: unknown; isError: boolean }) => q.data === undefined && !q.isError
-  const pending: SectionId[] = []
-  if (has('connections') && waiting(connections)) pending.push('connections')
-  if (has('publishing') && waiting(publishing)) pending.push('publishing')
-  if (has('tokens')) {
-    // The features say whether tokens and connected apps are on; only when both are off are the person's own looked at.
-    if (waiting(features) || (tokensOff && (waiting(tokens) || waiting(grants)))) pending.push('tokens')
+  const none = unavailableSections(a)
+  const org = useOrgPlace()
+  // The features say whether tokens and connected apps are on; only when both are off are the person's own looked at.
+  const tokensTold = features.data !== undefined && !(tokensOff && (waiting(tokens) || waiting(grants)))
+  const on: Partial<Record<SectionId, Known>> = {
+    connections: usePresence(
+      'section.connections',
+      connections.data && !none.includes('connections'),
+      org,
+      connections.error,
+    ),
+    tokens: usePresence(
+      'section.tokens',
+      has('tokens') && tokensTold ? !none.includes('tokens') : undefined,
+      org,
+      features.error,
+    ),
+    publishing: usePresence(
+      'section.publishing',
+      publishing.data && !none.includes('publishing'),
+      space === null ? null : spacePlace(org, space),
+      publishing.error,
+    ),
   }
-  return { off: unavailableSections(a), pending }
+  return (id) => on[id] ?? 'on'
 }

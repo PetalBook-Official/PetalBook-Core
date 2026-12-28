@@ -254,6 +254,21 @@ here). The UI supports Chinese and English from the first phase.
 - **Middle**: folder view or the editor.
 - **Right column** (expanded on demand): properties, outline, backlinks, version
   history.
+- **What depends on a switch, a role or an ability** (a feature of the site or an
+  organization, a permission, what the server or the shell can do, the state of the
+  account) has three states: unknown, on, off (`lib/known.ts`, `lib/features.tsx`).
+  Unknown is not shown, and nothing stands in for it: nothing is ever there first and
+  then gone. The last answer is remembered by person, and by organization or space,
+  and is used at once at the next opening, in a browser too; the server is asked
+  beside it, and only a real change alters something, with the usual motion, never in
+  an open menu and never at or above the row under the pointer. A remembered answer
+  decides what is drawn and nothing else: the server refuses what is not allowed any
+  more, and where an address leads waits for the server's own answer. Only true and
+  false are kept, no names, addresses or contents; they go at a sign-out and when
+  another person signs in, and a view as a person and a place without an account have
+  none. A field that an answer leaves out can still mean "allowed" (an older server);
+  that is not the same as no answer yet. A test (`lib/knownGuard.test.ts`) looks for
+  defaults that mix the two up.
 
 ### 8.3 Page editing
 

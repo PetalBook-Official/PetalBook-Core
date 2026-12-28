@@ -1,5 +1,6 @@
 import { useTenantDomains, useTenantProviders, useTenantSettings } from '@/api/admin'
 import { useSession } from '@/api/hooks'
+import { isOn, known } from '@/lib/known'
 import { PanelSkeleton } from '@/components/skeletons'
 import { tsec } from '@/i18n/security'
 import { DomainsSection } from './DomainsSection'
@@ -39,7 +40,7 @@ export function TenantSignin({ tenant }: { tenant: string }) {
   // The list also carries the site's SSO offered to the tenant, which its domains may use without its own (3.6 d4).
   const providers = useTenantProviders(tenant, settings.isSuccess)
   const domains = useTenantDomains(tenant)
-  const verified = domains.data?.domains.some((d) => d.state === 'verified' || d.state === 'missing') ?? true
+  const verified = known(domains.data?.domains.some((d) => d.state === 'verified' || d.state === 'missing'))
   // Some verified domain asks for approval: the requests to join are shown (3.6 d5).
   const asking =
     approval ||
@@ -51,7 +52,7 @@ export function TenantSignin({ tenant }: { tenant: string }) {
         <PanelSkeleton />
       ) : (
         <ProvidersSection tenant={tenant} off={ssoOff} idpAdmins={idpAdmins}>
-          {!verified && (
+          {verified === 'off' && (
             <p className="text-xs text-muted-foreground" data-slot="org-need-domain">
               {tsec.providers.org.needDomain}
             </p>
@@ -63,7 +64,7 @@ export function TenantSignin({ tenant }: { tenant: string }) {
         providers={ssoOff ? undefined : providers.data?.providers}
         offered={providers.data?.offered}
       />
-      {joinRole && !domainsOff && verified && <JoinRole tenant={tenant} setting={joinRole} />}
+      {joinRole && !domainsOff && isOn(verified) && <JoinRole tenant={tenant} setting={joinRole} />}
       {settings.isSuccess && (!domainsOff || approval) && <JoinRequests tenant={tenant} asking={asking} />}
     </div>
   )
