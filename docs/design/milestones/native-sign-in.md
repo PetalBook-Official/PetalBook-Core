@@ -337,7 +337,9 @@ phone**, for which nothing is asked. So:
   server makes it void and shows a page.
 - Android: its callback page has to hand the address on, for a Custom Tab may not open the
   app by itself. So there the page above is shown when the browser's `User-Agent` does not
-  name Android, which a program that only opens an address cannot change. A phone has no further
+  name Android. This is a limit and no proof: a program that only opens an address cannot change
+  it, but one of the person's own can start their browser with a `User-Agent` of its choice, and is
+  then not held up here. A phone has no further
   click. A browser that asks for a computer's pages (many large tablets, a Chromebook) has one.
 
 This holds for every attempt of the desktop: signing
@@ -1269,8 +1271,10 @@ The parameters are those of §4.3. In addition to today's checks:
   10 minutes; a request from another site is refused, and the page cannot be framed. It
   belongs to the waiting attempt, not to a browser session.
 - The same cookie says which browser opened the address of a desktop. When another opens the
-  same one (the same `state`), somebody else has it and nobody can tell who was first: the
-  request is over for both, for good. The browser that has the cookie may load it again.
+  same one, somebody else has it and nobody can tell who was first: the request is over for both,
+  for good. The browser that has the cookie may load it again. An address is known by its
+  `code_challenge`, whatever else in it differs, as only that decides whether the app's verifier fits.
+  The attempt remembers each one that was opened, 16 at most; one more ends the attempt.
 - The `state` sent to a provider ends in the app's platform, so an answer that comes when the
   attempt is gone is told from one of the browser's own sign-in, which it leaves alone.
 - An answer for an attempt that is over, replaced or unknown ends, on desktop, on a plain
@@ -1785,7 +1789,8 @@ by the ordinary path. Only a removal of data (§6.4) deletes it.
    foreign metadata document for it (§2.3). A program that imitates the app cannot
    be told apart by the server; the code mail and the new-device mail name what
    asked (§4.2), and through the browser it gets nothing unless the person is asked
-   and agrees (§4.3). That holds also for one that calls itself the app of a phone.
+   and agrees (§4.3). One that calls itself the app of a phone is held up too, but for a browser
+   that it starts itself as if on Android (§4.3).
 6. **Token theft at rest.** Only the refresh token is stored, and only through
    the system's credential store. There is no plain-text fallback on Linux.
    Rotation with reuse detection ends the grant of a copied token once both

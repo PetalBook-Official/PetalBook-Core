@@ -14402,10 +14402,11 @@ never in the page:
   Cancel. Its form goes to `POST /oauth/authorize`, which takes an answer once, from that page
   in that browser, for 10 minutes. Cancel ends at `redirect_uri` with `error=access_denied`.
   For `android` the same page is shown when the browser does not say that it runs on Android
-  (`User-Agent`), as a program on a computer may call itself that app.
-- **On a desktop the address is for one browser.** When another opens the same address (the same
-  `state`), what was asked is over for both, and both get the page of the server. The first may
-  open it again.
+  (`User-Agent`), as a program on a computer may call itself that app. A program that starts the browser itself can have
+  it say so; the check does not stop that.
+- **On a desktop the address is for one browser.** When another opens the same address, or one with
+  the same `code_challenge`, what was asked is over for both, and both get the page of the server. The
+  first may open it again. An attempt takes 16 addresses; one more ends it (begin another).
 - It goes on to the provider and ends at `redirect_uri`, with `code`, `state` and
   `iss` (which is `<origin>`), or with `error`, `state` and `iss`. `error` is a code of the
   sign-in page ("Sign-in error codes"). The app takes an answer only with the `state` it made.
