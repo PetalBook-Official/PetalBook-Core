@@ -1,7 +1,7 @@
 import { useState, type ReactNode, type Ref } from 'react'
 import { Logo } from '@/components/brand/Logo'
 import { NavLink, useNavigate } from 'react-router'
-import { ChevronsUpDown, Pin } from 'lucide-react'
+import { ChevronsUpDown, CircleUserRound, HardDrive, LogIn, Pin } from 'lucide-react'
 import { syncOf, useActiveSpace } from '@/api/hooks'
 import {
   DropdownMenu,
@@ -26,8 +26,11 @@ import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { SyncIndicator } from './SyncIndicator'
 import { OrgSection } from './TenantSwitcher'
 import { useTenant } from './TenantProvider'
-import { useItemsWhileClosed } from '@/lib/known'
+import { useItemsWhileClosed, useWhileClosed } from '@/lib/known'
 import { useSpaceActions } from './useSpaceActions'
+import { accountLabel, goToPlace, useOtherPlace } from '@/components/places/usePlaces'
+import { inLocalPlace } from '@/lib/shell'
+import { tpl } from '@/i18n/places'
 import { settingsPreload } from '@/lib/preload'
 import { Rows } from '@/components/ui/motion'
 
@@ -60,6 +63,12 @@ export function SpaceMenu({
   const [open, setOpen] = useState(false)
   const { actions: now, dialogs } = useSpaceActions()
   const actions = useItemsWhileClosed(open, now)
+  // The other place of an app (docs/design/apps.md §6.8): the account from the pages on this device, those from the
+  // account. Nothing comes into the menu while it is open.
+  const found = useOtherPlace()
+  const other = useWhileClosed(open, !!found) ? found : undefined
+  const local = inLocalPlace()
+  const OtherIcon = !local ? HardDrive : other?.used ? CircleUserRound : LogIn
   // A finger needs more room than a pointer.
   const row = 'max-md:min-h-11 pointer-coarse:min-h-11'
   const togglePin = usePinToggle()
@@ -87,7 +96,10 @@ export function SpaceMenu({
           aria-label={
             orgs && here
               ? t.fmt.labeled(t.spaces.switcherOrg, `${here.name} / ${current?.name ?? ''}`)
-              : t.fmt.labeled(t.spaces.switcher, current?.name ?? '')
+              : t.fmt.labeled(
+                  t.spaces.switcher,
+                  local ? `${tpl.onlyHere} / ${current?.name ?? ''}` : (current?.name ?? ''),
+                )
           }
           disabled={switching}
           data-slot={trigger.slot}
@@ -115,6 +127,8 @@ export function SpaceMenu({
           )}
           <DropdownMenuGroup className={capsule ? 'flex min-h-0 shrink! flex-col *:shrink-0' : undefined}>
             {orgs && <DropdownMenuLabel>{t.spaces.section}</DropdownMenuLabel>}
+            {/* A space of this device and one of the account may have the same name. */}
+            {local && <DropdownMenuLabel>{tpl.onlyHere}</DropdownMenuLabel>}
             {many && (
               <input
                 type="search"
@@ -188,6 +202,15 @@ export function SpaceMenu({
                 {t.spaces.allSpaces}
               </DropdownMenuItem>
             )}
+            {other && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className={row} onClick={() => void goToPlace(other)}>
+                  <OtherIcon />
+                  <span className="min-w-0 truncate">{local ? accountLabel(other) : tpl.pagesOnDevice}</span>
+                </DropdownMenuItem>
+              </>
+            )}
             {actions.length > 0 && <DropdownMenuSeparator />}
             {actions.map(({ key, label, disabled, checked, run }) =>
               checked === undefined ? (
@@ -230,6 +253,8 @@ export function SpaceSwitcher() {
   const orgs = places.length >= 2
   const here = places.find((p) => p.id === place) ?? places[0]
   const current = spaces.find((s) => s.id === id)
+  // What stands above the space's name: the organization, or that these pages are on this device alone.
+  const above = orgs ? here?.name : inLocalPlace() ? tpl.onlyHere : undefined
 
   return (
     <div className="flex items-center gap-1">
@@ -249,13 +274,16 @@ export function SpaceSwitcher() {
             <>
               <SpaceMark icon={current?.icon} />
               <span className="flex min-w-0 flex-col leading-tight">
-                {orgs && here && (
-                  <span className="truncate text-xs font-normal text-muted-foreground" data-slot="switcher-org">
-                    {here.name}
+                {above && (
+                  <span
+                    className="truncate text-xs font-normal text-muted-foreground"
+                    data-slot={orgs ? 'switcher-org' : 'switcher-place'}
+                  >
+                    {above}
                   </span>
                 )}
                 {/* Alone it has the line of the top bar's title, so the two stand level. */}
-                <span className={`truncate ${orgs ? '' : 'md:leading-5'}`}>{current?.name ?? t.appName}</span>
+                <span className={`truncate ${above ? '' : 'md:leading-5'}`}>{current?.name ?? t.appName}</span>
               </span>
               <ProblemDot />
               <ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />

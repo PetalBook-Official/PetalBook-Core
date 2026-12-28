@@ -361,3 +361,65 @@ describe('the menus of the local place', () => {
     ])
   })
 })
+
+// The switcher's menu, from the capsule of a phone's home and from the sidebar: the way to the other place, after the
+// spaces and before what can be done with them.
+describe('the other place in the space menu', () => {
+  beforeAll(installDomShims)
+  const space = createFixtureServer({ mode: 'single', local: true }).data.spaces[0]!
+  const at = `/s/${space.info.id}`
+  const trigger = () => document.querySelector<HTMLElement>('[data-slot="space-capsule"], [data-slot="switcher"]')
+  const items = () => [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')]
+  const named = (name: string) => items().find((i) => i.textContent?.trim() === name)
+  const menu = () => document.querySelector('[role="menu"]')
+  const openMenu = async () => {
+    await waitFor(() => expect(trigger()).toBeTruthy())
+    await click(trigger()!)
+    await waitFor(() => expect(menu()).toBeTruthy())
+  }
+  const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+  const widths = [
+    ['ios', 375, '此设备上的页面', '仅保存在此设备上'],
+    ['desktop', 1180, '本机页面', '仅保存在本机'],
+  ] as const
+
+  it.each(widths)('leads from the account to this device: %s', async (platform, width, entry, only) => {
+    const { fake } = await boot({ path: '/', place: 'account', places: [pages(true), account(true)], platform, width })
+    await openMenu()
+    await waitFor(() => expect(named(entry)).toBeTruthy())
+    const spaces = document.querySelectorAll('[role="menuitemradio"]')
+    expect(before(spaces[spaces.length - 1]!, named(entry)!)).toBe(true)
+    expect(before(named(entry)!, named('空间设置')!)).toBe(true)
+    expect(menu()!.textContent).not.toContain(only)
+    expect(trigger()!.textContent).not.toContain(only)
+    await click(named(entry)!)
+    await waitFor(() => expect(fake.calls).toContainEqual({ name: 'places.open', payload: { id: 'local' } }))
+  })
+
+  it.each(widths)('is not there before this device’s pages were used: %s', async (platform, width, entry) => {
+    await boot({ path: '/', place: 'account', places: [pages(false), account(true)], platform, width })
+    await openMenu()
+    expect(named(entry)).toBeUndefined()
+  })
+
+  it.each(widths)('leads to the sign-in, and says where the spaces are: %s', async (platform, width, _, only) => {
+    const { fake } = await boot({ path: at, place: 'local', places: [pages(true), account(false)], platform, width })
+    await openMenu()
+    await waitFor(() => expect(named('登录')).toBeTruthy())
+    expect(menu()!.textContent).toContain(only)
+    expect(trigger()!.textContent).toContain(only)
+    expect(trigger()!.getAttribute('aria-label')).toContain(only)
+    await click(named('登录')!)
+    await waitFor(() =>
+      expect(fake.calls).toContainEqual({ name: 'places.open', payload: { id: 'account', path: '/login' } }),
+    )
+  })
+
+  it('names the account that is signed in', async () => {
+    const { fake } = await boot({ path: at, place: 'local', places: [pages(true), account(true, 'Danika')] })
+    await openMenu()
+    await waitFor(() => expect(named('Danika')).toBeTruthy())
+    await click(named('Danika')!)
+    await waitFor(() => expect(fake.calls).toContainEqual({ name: 'places.open', payload: { id: 'account' } }))
+  })
+})

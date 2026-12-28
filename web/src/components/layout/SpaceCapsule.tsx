@@ -9,6 +9,8 @@ import { SpaceMark } from '@/components/spaces/SpaceMark'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { goLevel } from '@/lib/pageMotion'
+import { inLocalPlace } from '@/lib/shell'
+import { tpl } from '@/i18n/places'
 import { SpaceMenu } from './SpaceSwitcher'
 
 const MARK = 'size-[28px] shrink-0 rounded-[9px]'
@@ -59,8 +61,16 @@ export function SpaceCapsule() {
   const name = (
     <>
       <Mark icon={current.icon} />
-      {/* A long name keeps three letters' room: with large text the bar folds Share's word before it gives that up. */}
-      <span className={`truncate ${current.name.length > 3 ? 'min-w-[3em]' : 'min-w-0'}`}>{current.name}</span>
+      {/* In the pages of this device a line above the name says so. */}
+      <span className="flex min-w-0 flex-col">
+        {inLocalPlace() && (
+          <span className="truncate text-xs/4 font-normal text-muted-foreground" data-slot="capsule-place">
+            {tpl.onlyHere}
+          </span>
+        )}
+        {/* A long name keeps three letters' room: with large text the bar folds Share's word before it gives that up. */}
+        <span className={`truncate ${current.name.length > 3 ? 'min-w-[3em]' : 'min-w-0'}`}>{current.name}</span>
+      </span>
     </>
   )
   // Where nothing can be switched to (one folder served on its own), the name alone.
