@@ -1121,7 +1121,7 @@ export const en: Messages = {
     open: 'Open',
     failed: 'Could not save',
     clear: 'Clear',
-    undoClear: 'Undo clear',
+    undoClear: 'Undo',
     addImage: 'Add images',
     imagesLabel: 'Images',
     removeImage: (name) => `Remove ${name}`,

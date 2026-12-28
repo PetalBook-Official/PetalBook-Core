@@ -8,21 +8,20 @@ import { t } from '@/i18n'
 
 // Empties a field of many lines, where a long text takes long to delete. Until something is written again the same button
 // brings the text back: nothing is asked, and nothing covers the keyboard. It keeps its room while there is nothing to
-// clear, so what is beside it stays where it is. `icon`: only its picture, where it stands beside others.
+// clear, so what is beside it stays where it is. It is one of a pair with the button that saves, as Cancel is in a dialog;
+// `icon`: only its picture, where it stands beside others of its kind.
 export function ClearText({
   value,
   onChange,
   field,
   disabled,
   icon,
-  className,
 }: {
   value: string
   onChange: (value: string) => void
   field: RefObject<HTMLTextAreaElement | null>
   disabled?: boolean
   icon?: boolean
-  className?: string
 }) {
   const [cleared, setCleared] = useState('')
   if (value !== '' && cleared !== '') setCleared('')
@@ -46,7 +45,7 @@ export function ClearText({
   return (
     <Button
       type="button"
-      variant="ghost"
+      variant={icon ? 'ghost' : 'outline'}
       size={icon ? 'icon' : 'sm'}
       disabled={disabled}
       aria-label={icon ? words : undefined}
@@ -56,13 +55,13 @@ export function ClearText({
       onMouseDown={(e) => e.preventDefault()}
       onClick={press}
       className={cn(
-        'text-muted-foreground transition-[opacity,visibility,background-color,color] duration-fast motion-reduce:transition-none',
+        'transition-[opacity,visibility,background-color,color] duration-fast motion-reduce:transition-none',
+        // As wide with the one word as with the other.
+        !icon && 'min-w-18',
         value === '' && !back && 'invisible opacity-0',
-        className,
       )}
     >
-      <Picture />
-      {!icon && words}
+      {icon ? <Picture /> : words}
     </Button>
   )
 }

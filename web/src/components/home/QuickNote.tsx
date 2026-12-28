@@ -80,23 +80,12 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
         <span className="hidden text-xs text-muted-foreground @xl:inline">
           {th.quick.hint(shortcutText('Mod-Enter'))}
         </span>
-        {/* On a phone its picture is on the edge of the field above. */}
-        <ClearText
-          value={text}
-          onChange={change}
-          field={field}
-          disabled={create.isPending}
-          className="max-md:-ml-2.5"
-        />
-        <Button
-          type="submit"
-          size="sm"
-          className="ml-auto"
-          busy={create.isPending && th.quick.saving}
-          disabled={body === null}
-        >
-          {th.quick.save}
-        </Button>
+        <div className="ml-auto flex gap-(--press-gap)">
+          <ClearText value={text} onChange={change} field={field} disabled={create.isPending} />
+          <Button type="submit" size="sm" busy={create.isPending && th.quick.saving} disabled={body === null}>
+            {th.quick.save}
+          </Button>
+        </div>
       </div>
     </form>
   )

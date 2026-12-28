@@ -1107,7 +1107,7 @@ export const zhCN = {
     open: '打开',
     failed: '保存失败',
     clear: '清空',
-    undoClear: '撤销清空',
+    undoClear: '撤销',
     addImage: '添加图片',
     imagesLabel: '图片',
     removeImage: (name: string) => `移除 ${name}`,
