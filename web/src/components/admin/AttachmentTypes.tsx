@@ -37,7 +37,7 @@ export function AttachmentTypesValue({
   const list = Array.isArray(value) ? (value as string[]) : [AT_SHOWN]
   const choice = choiceOf(list)
   const [open, setOpen] = useState(false)
-  // Each opening of the dialog starts from the list as it is: what was cancelled is gone.
+  // Each opening of the dialog starts from the list as it is: what was canceled is gone.
   const [opening, setOpening] = useState(0)
   const edit = () => {
     setOpening((n) => n + 1)
