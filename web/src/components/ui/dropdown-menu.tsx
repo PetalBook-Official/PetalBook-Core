@@ -6,6 +6,7 @@ import { ChevronRightIcon, CheckIcon } from 'lucide-react'
 import { useLayerPart } from '@/lib/backing'
 import { useSheetHeight } from '@/components/ui/sheetHeight'
 import { useLayerRoot } from '@/lib/layers'
+import { SwitchMark } from './switch'
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   const place = useTriggerPlace()
@@ -211,9 +212,12 @@ function DropdownMenuRadioItem({
   inset,
   // A choice of one is made with one press, so the menu closes; one that is to stay says `closeOnClick={false}`.
   closeOnClick = true,
+  // `accent`: the chosen one also has the accent's ground, as a place one is in.
+  tone = 'default',
   ...props
 }: MenuPrimitive.RadioItem.Props & {
   inset?: boolean
+  tone?: 'default' | 'accent'
 }) {
   return (
     <MenuPrimitive.RadioItem
@@ -222,6 +226,9 @@ function DropdownMenuRadioItem({
       closeOnClick={closeOnClick}
       className={cn(
         "relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm pointer-coarse:min-h-11 outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        // (The icons in the row have colors of their own; only the check is the accent's.)
+        tone === 'accent' &&
+          'data-checked:bg-primary/10 data-checked:focus:bg-primary/15 [&_[data-slot=dropdown-menu-radio-item-indicator]_svg]:text-primary!',
         className,
       )}
       {...props}
@@ -236,6 +243,67 @@ function DropdownMenuRadioItem({
       </span>
       {children}
     </MenuPrimitive.RadioItem>
+  )
+}
+
+// An item that is switched on or off where it stands: the row is the control, with the switch's look at its end.
+function DropdownMenuSwitchItem({
+  className,
+  children,
+  checked,
+  ...props
+}: MenuPrimitive.CheckboxItem.Props & { checked: boolean }) {
+  return (
+    <MenuPrimitive.CheckboxItem
+      data-slot="dropdown-menu-switch-item"
+      checked={checked}
+      className={cn(
+        "relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm pointer-coarse:min-h-11 outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <span className="ml-auto flex shrink-0 pl-2">
+        <SwitchMark checked={checked} />
+      </span>
+    </MenuPrimitive.CheckboxItem>
+  )
+}
+
+// Items that stand side by side as buttons. Up and down go through them as through any items; left and right too.
+function DropdownMenuActions({ className, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      role="presentation"
+      data-slot="dropdown-menu-actions"
+      className={cn('flex gap-2 *:min-w-0 *:flex-1', className)}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+        const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        const at = items.indexOf(e.target as HTMLElement)
+        // In a language written from the right, the next one stands at the left.
+        const forward = (e.key === 'ArrowRight') !== (getComputedStyle(e.currentTarget).direction === 'rtl')
+        const next = items[at + (forward ? 1 : -1)]
+        if (!next) return
+        e.preventDefault()
+        next.focus()
+      }}
+      {...props}
+    />
+  )
+}
+
+function DropdownMenuAction({ className, ...props }: MenuPrimitive.Item.Props) {
+  return (
+    <MenuPrimitive.Item
+      data-slot="dropdown-menu-action"
+      className={cn(
+        "relative flex min-h-9 cursor-default items-center justify-center gap-1.5 rounded-lg bg-muted px-2 py-1 text-sm font-medium outline-hidden select-none data-highlighted:bg-foreground/10 data-highlighted:ring-2 data-highlighted:ring-ring/50 data-disabled:pointer-events-none data-disabled:opacity-50 pointer-coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        className,
+      )}
+      {...props}
+    />
   )
 }
 
@@ -278,4 +346,7 @@ export {
   DropdownMenuSub,
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
+  DropdownMenuSwitchItem,
+  DropdownMenuActions,
+  DropdownMenuAction,
 }

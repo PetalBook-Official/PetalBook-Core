@@ -11,7 +11,7 @@ import { isLocalMulti } from '@/lib/localSpaces'
 import { goLevel } from '@/lib/pageMotion'
 import { inLocalPlace } from '@/lib/shell'
 import { tpl } from '@/i18n/places'
-import { SpaceMenu } from './SpaceSwitcher'
+import { SpaceMenu } from './SpaceMenu'
 
 const MARK = 'size-[28px] shrink-0 rounded-[9px]'
 
@@ -82,7 +82,6 @@ export function SpaceCapsule() {
     )
   return (
     <SpaceMenu
-      capsule
       buttonRef={focus}
       trigger={{
         slot: 'space-capsule',

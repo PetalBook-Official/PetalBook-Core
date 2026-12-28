@@ -121,6 +121,8 @@ const items = () => [...document.querySelectorAll('[data-place]')]
 async function openPlaces() {
   await settle(() => switcher() !== null && !switcher()!.hasAttribute('disabled'), 'the switcher')
   await click(switcher())
+  await settle(() => document.querySelector('[data-slot="space-org"]') !== null, 'the organization row')
+  await click(document.querySelector('[data-slot="space-org"]'))
   await settle(() => items().length >= 3, 'the places')
 }
 const inTab = (name: string) => () => switcher()?.textContent?.includes(name) ?? false

@@ -884,3 +884,39 @@ describe('a start with changes of an earlier one', () => {
     expect(words()).toBe('昨天写的')
   }, 40_000)
 })
+
+describe('“Keep on this device” in the space menu', () => {
+  it('is a row that is switched where it stands, and closes only for a question', async () => {
+    let refuses = true
+    await start({
+      path: () => `/s/${space}/`,
+      shell: {
+        answers: {
+          'copies.set': (p: unknown) => {
+            const o = p as { keep: boolean; sure?: boolean }
+            if (!o.keep && !o.sure && refuses) throw Object.assign(new Error('unsent'), { code: 'unsent' })
+            if (o.keep) engine!.keep(space)
+            refuses = false
+            setTimeout(engine!.changed)
+          },
+        },
+      },
+      before: (fx) => localStorage.setItem(`pb.keep-asked.${fx.data.auth.users[0].id}`, '1'),
+    })
+    const trigger = () => $('[data-slot="space-capsule"], [data-slot="switcher"]')
+    await settle(() => trigger() !== null, 'the switcher', 750)
+    await click(trigger()!)
+    const row = () => $('[data-slot="space-menu"] [role="menuitemcheckbox"]')
+    await settle(() => row() !== null, 'the row', 750)
+    expect(row()!.getAttribute('aria-checked')).toBe('false')
+    await click(row()!)
+    await settle(() => row()?.getAttribute('aria-checked') === 'true', 'on, in the menu that stayed', 750)
+    expect($('[data-slot="space-head"]')!.textContent).toContain(t.spaces.keptNote)
+    refuses = true
+    await click(row()!)
+    await settle(() => button(tk.remove.cancel) !== undefined, 'the question', 750)
+    await settle(() => row() === null, 'the menu gone', 750)
+    await click(button(tk.remove.cancel)!)
+    expect(sets()).toHaveLength(2)
+  })
+})

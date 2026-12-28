@@ -91,7 +91,8 @@ export function OrgLogo({
 }: {
   logo?: { url: string } | null
   name: string
-  size?: AvatarSize
+  // 28 px is the square of the space menu.
+  size?: AvatarSize | 28
   beside?: boolean
   letter?: boolean
   className?: string

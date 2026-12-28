@@ -138,7 +138,9 @@ describe('the file list and the sidebar', () => {
     await click(document.querySelector('[aria-label^="' + t.spaces.switcher + '"]'))
     await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the space menu')
     const item = (text: string) =>
-      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent?.trim() === text)!
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (e) => (e.getAttribute('aria-label') ?? e.textContent?.trim()) === text,
+      )!
     expect(item(t.spaces.rename).getAttribute('aria-disabled')).toBe('true')
     // The settings are open to everyone: the members at least are theirs to see.
     expect(item(t.spaces.settings).getAttribute('aria-disabled')).not.toBe('true')
