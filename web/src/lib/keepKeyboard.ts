@@ -35,7 +35,9 @@ export function keepKeyboard(step: Element): boolean {
 /** For a field that is to be typed in as it comes: now, or once the slide is over. */
 export function takeFocus(el: HTMLElement) {
   if (keeper) next = el
-  else el.focus()
+  // (Over a keyboard a layer brings its field into view itself: lib/windowEdges, lib/stillBehind.)
+  else
+    el.focus({ preventScroll: document.documentElement.hasAttribute('data-keyboard') && !!el.closest('[data-layer]') })
 }
 
 /** The slide is over. */

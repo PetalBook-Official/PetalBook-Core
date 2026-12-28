@@ -12,6 +12,7 @@ import { startFromDevice } from './lib/lastAnswers'
 import { installOwnLinks } from './lib/ownLinks'
 import { inShell, setShellLanguage } from './lib/shell'
 import { installStaleChunkHandler } from './lib/staleChunk'
+import { installStillBehind } from './lib/stillBehind'
 import { installTitleBar } from './lib/titleBar'
 import { installWindowEdges } from './lib/windowEdges'
 import { isOtherLanguage, lang } from './i18n/current'
@@ -23,6 +24,8 @@ installTitleBar()
 setShellLanguage(lang)
 // So that the first page drawn already reaches the window's edges.
 installWindowEdges()
+// The page behind a sheet stays where it is as the keyboard comes.
+installStillBehind()
 // Icons as large as the text, where the system makes that larger.
 installIconSize()
 // A tap beside a field, or a drag of the page, puts a touch screen's keyboard away.
