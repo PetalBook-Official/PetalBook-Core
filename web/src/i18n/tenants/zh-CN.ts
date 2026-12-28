@@ -390,7 +390,7 @@ export const tenantsZhCN = {
       othersHelp: '填写扩展名，以空格或逗号分隔，例如：psd、dwg。',
       wrong: (entry: string) => `「${entry}」不是扩展名。`,
       useLast: (entry: string, last: string) => `「${entry}」不是扩展名，请填写 ${last}。`,
-      looser: (list: string) => `上层规则不允许：${list}。`,
+      looser: (list: string) => `上级规则不允许：${list}。`,
       none: '请至少选择一种类型。',
       tooMany: (max: number) => `列表最多包含 ${max} 种类型。`,
     },
