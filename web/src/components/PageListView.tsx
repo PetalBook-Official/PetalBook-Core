@@ -890,7 +890,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
               <PageHeading ref={heading} className="px-2">
                 {source.kind === 'folder' ? folderName : title}
               </PageHeading>
-              {above && <div className="mb-2">{above}</div>}
+              {above && <div className="mb-2 px-2">{above}</div>}
               {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
               wraps when there is no room, so a phone does not spend a row on a lone "+". Under the name it starts where
               the name does. */}

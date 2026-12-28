@@ -6,6 +6,7 @@ import { keys } from '@/api/hooks'
 import { api } from '@/api/client'
 import type { SearchGroup } from '@/api/types'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
+import { Segmented } from '@/components/ui/segmented'
 import { Button } from '@/components/ui/button'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
@@ -72,18 +73,32 @@ export function ScopeSwitch({
   value: SearchScope
   onChange: (v: SearchScope) => void
   className?: string
-  // Lower to the eye (34 px in all) and round, for the dialog on a phone. Large words take a second line.
+  // Lower to the eye (34 px in all), on the ground of the dialog on a phone. Large words take a second line.
   compact?: boolean
 }) {
+  const words = t.search.scope
+  if (!compact)
+    return (
+      <div data-slot="search-scope" className={`sm:w-fit ${className}`}>
+        <Segmented
+          label={words.label}
+          value={value}
+          options={[
+            { value: 'here', label: words.here },
+            { value: 'all', label: words.all },
+          ]}
+          onChange={(v) => onChange(v as SearchScope)}
+          className="sm:[&>button]:px-4 sm:[&>button]:whitespace-nowrap"
+        />
+      </div>
+    )
   const choice = (v: SearchScope, label: string) => (
     <button
       type="button"
       aria-pressed={value === v}
       onClick={() => onChange(v)}
-      className={`${compact ? `min-h-7.5 min-w-0 rounded-full py-0.5 leading-tight ${FORCED_FOCUS}` : 'min-h-9 rounded-full whitespace-nowrap'} flex-1 px-3 text-[0.8rem] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${
-        value === v
-          ? `text-foreground shadow-sm ${compact ? CHOSEN : 'bg-background'}`
-          : `${compact ? QUIET : 'text-muted-foreground'} hover:text-foreground`
+      className={`min-h-7.5 min-w-0 flex-1 rounded-full px-3 py-0.5 text-[0.8rem] leading-tight font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${FORCED_FOCUS} ${
+        value === v ? `text-foreground shadow-sm ${CHOSEN}` : `${QUIET} hover:text-foreground`
       }`}
     >
       {label}
@@ -92,12 +107,12 @@ export function ScopeSwitch({
   return (
     <div
       role="group"
-      aria-label={t.search.scope.label}
+      aria-label={words.label}
       data-slot="search-scope"
-      className={`inline-flex p-0.5 max-sm:w-full ${compact ? `rounded-full bg-(--dialog-capsule) ${FORCED_EDGE}` : 'rounded-full bg-muted'} ${className}`}
+      className={`inline-flex rounded-full bg-(--dialog-capsule) p-0.5 max-sm:w-full ${FORCED_EDGE} ${className}`}
     >
-      {choice('here', t.search.scope.here)}
-      {choice('all', t.search.scope.all)}
+      {choice('here', words.here)}
+      {choice('all', words.all)}
     </div>
   )
 }

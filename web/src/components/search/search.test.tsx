@@ -482,10 +482,10 @@ describe('the scope switch: in this space, in all spaces', () => {
 
   it('starts in this space, asks nothing of the other spaces, and switches to all of them', async () => {
     await openMany()
-    expect(switchButton(t.search.scope.here).getAttribute('aria-pressed')).toBe('true')
+    expect(switchButton(t.search.scope.here).getAttribute('aria-checked')).toBe('true')
     expect(allRequests()).toHaveLength(0)
     await click(switchButton(t.search.scope.all))
-    expect(switchButton(t.search.scope.all).getAttribute('aria-pressed')).toBe('true')
+    expect(switchButton(t.search.scope.all).getAttribute('aria-checked')).toBe('true')
     // The filters are of one space: they are not there.
     expect(dialog()!.querySelector('[aria-label="' + t.search.filters + '"]')).toBeNull()
     // Nothing to ask for yet: no text.
@@ -628,7 +628,7 @@ describe('the results page', () => {
   it('with scope=all lists the groups, each result a link to its page, and searches on', async () => {
     m = await mount(page, { entries: ['/s/default/search?q=notes&scope=all'], fixtures })
     await settle(() => groups().length > 0, 'groups')
-    expect(scopeButton(t.search.scope.all).getAttribute('aria-pressed')).toBe('true')
+    expect(scopeButton(t.search.scope.all).getAttribute('aria-checked')).toBe('true')
     const link = groups()[0].querySelector<HTMLAnchorElement>('ul a')!
     expect(link.getAttribute('href')).toMatch(/^\/s\/[^/]+\/p\//)
     const more = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="search-all-footer"] button')].find(
@@ -642,7 +642,7 @@ describe('the results page', () => {
   it('switches between this space and all spaces, in the address', async () => {
     m = await mount(page, { entries: ['/s/default/search?q=notes'], fixtures })
     await settle(() => scopeButton(t.search.scope.all) !== undefined, 'switch')
-    expect(scopeButton(t.search.scope.here).getAttribute('aria-pressed')).toBe('true')
+    expect(scopeButton(t.search.scope.here).getAttribute('aria-checked')).toBe('true')
     await click(scopeButton(t.search.scope.all))
     await settle(() => groups().length > 0, 'groups')
     expect(locationText()).toContain('scope=all')
