@@ -261,7 +261,7 @@ export const announcementsEn: AnnouncementMessages = {
     duplicate: 'Copy to a draft',
     endBar: 'End the bar now…',
     endBarTitle: 'End the bar now?',
-    endBarText: 'The announcement stays in the notification center.',
+    endBarText: 'The announcement stays in Activity.',
     endBarConfirm: 'End',
     barEndedDone: 'The bar has ended.',
     withdraw: 'Withdraw…',
