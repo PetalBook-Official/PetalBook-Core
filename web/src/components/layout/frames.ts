@@ -44,6 +44,8 @@ export const ADMIN_READABLE = 'max-w-6xl'
 
 // The body of a section of the settings dialog (and of its page on a phone).
 export const SETTINGS_BODY = 'mx-auto w-full max-w-2xl px-4 py-5 md:px-8 md:py-7 phone:py-page-y'
+// The name over it begins where the column does; its other end keeps clear of the dialog's close button.
+export const SETTINGS_HEAD = 'mx-auto flex w-full max-w-2xl min-w-0 items-center gap-1 px-4 md:px-8'
 
 // The home page of a space.
 export const HOME_COLUMN =
