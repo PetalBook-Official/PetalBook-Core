@@ -31,6 +31,8 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 | Letting others open a space or a page | share | 分享 |
 | What people beside the members may do in a space or a page | general access | 常规访问权限 |
 | Export file made in the background | export | 导出 |
+| Which files may be added to a page (`attachments.types`) | allowed attachment types | 允许的附件类型 |
+| What a page can show by itself: pictures, audio, video, PDF, plain text | what a page can show | 页面可显示的类型 |
 | Recycle bin | recycle bin | 回收站 |
 | Stopping a person from reaching oneself | block | 屏蔽 |
 | What waits for a person to accept before they are in a space or a page | invitation | 邀请 |

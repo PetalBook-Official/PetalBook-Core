@@ -31,6 +31,8 @@
 | 让其他人可以打开空间或页面 | share | 分享 |
 | 成员以外的人对空间或页面的权限 | general access | 常规访问权限 |
 | 后台生成的导出文件 | export | 导出 |
+| 可添加到页面的文件类型（`attachments.types`） | allowed attachment types | 允许的附件类型 |
+| 页面自身能显示的内容：图片、音频、视频、PDF、纯文本 | what a page can show | 页面可显示的类型 |
 | 回收站 | recycle bin | 回收站 |
 | 使某人无法再接触到自己 | block | 屏蔽 |
 | 进入空间或页面之前等待本人接受的事项 | invitation | 邀请 |

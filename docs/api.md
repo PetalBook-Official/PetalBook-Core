@@ -3129,6 +3129,8 @@ that opens it answers `403 space_disabled`. `icon` is the space's icon (3.9, see
 "/api/avatars/spaces/01JD3K8Q7Z?v=3f9c1a0b2d4e"}` or `null`; it is always there.
 `viaOrganization`, `added` and `openTo` say how the space is open to its organization; they are always there
 (see "Sharing: a space open to its organization").
+`attachmentTypes` is what may be attached in the space, as a list of extensions or `["*"]`; absent where there is no
+rule (single-user mode, the engine without an account; see "Which types may be attached").
 
 From milestone 3.1 a space also has `storage` (see "Server storage"):
 
@@ -3835,7 +3837,8 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
 
 - `access` is what the caller may do now. With `edit` there are also `editTitle` (only a person added by name may change
   the title), `storeAfter` (how many seconds a client waits at least between two stores of the draft), `maxUpload` (the
-  largest file in bytes the caller may write here, see "The size of one file"), and `draft` or
+  largest file in bytes the caller may write here, see "The size of one file"), `attachmentTypes` (what may be attached,
+  see "Which types may be attached"), and `draft` or
   `committed`, the caller's own, as in "Drafts" but with `title` in place of `meta`.
 - A page whose text cannot be given whole is only read here, also by a person who may edit: then `access` is `read` and
   `readOnly` is `"text"`. `readOnly` is `"quota"` while the space takes no changes of theirs because of a quota.
@@ -3892,7 +3895,8 @@ person, no pass. Everybody else gets `403 no_permission` when they can read the 
   share_reference`, and nothing is stored: the client keeps the text. A code in code or in words is words.
 - The right is asked again once the body has arrived: one that ended meanwhile writes nothing.
 - The largest file, for an upload and for the page itself, is `maxUpload` of the page's answer: for a person from outside
-  that of the page's space, not of their own organization ("The size of one file"). `413 file_too_large` past it.
+  that of the page's space, not of their own organization ("The size of one file"). `413 file_too_large` past it. The types of an upload are
+  those of the page's space as well: `415 file_type_not_allowed`.
 - An account that is not in the space's organization, was not added by name, and edits by a link has a **budget**:
 
 | For | Changes | Text and files |
@@ -9573,7 +9577,9 @@ is not a plain directory (a symbolic link, a file, or a folder named the same
 in another letter case on a file system that ignores case); `409 exists` when
 another file already has the stored name (same name, same first 8 digits,
 other bytes); `413 invalid` when the file is larger than
-`maxUpload` (see `GET /api/meta`); `415 invalid` for another content type;
+`maxUpload` (see `GET /api/meta`); `415 file_type_not_allowed` for a file whose
+extension the space's organization does not allow (see "Which types may be
+attached"); `415 invalid` for another content type;
 `503 unavailable` as for every change in a space that follows a remote.
 
 The file is committed like a page is: at once and pushed in a space that
@@ -9744,7 +9750,7 @@ the `ETag` goes on with a download that was cut, also of a file made a moment
 ago. The tag of a file of the space's own folder is made from its size, the
 time of its last write and which file it is, without reading it.
 The content type comes from the extension, for a fixed list of image, audio,
-video, PDF and plain-text types; those are sent `Content-Disposition:
+video, PDF and plain-text types (`@shown` in "Which types may be attached"); those are sent `Content-Disposition:
 inline`. A PDF is sent without the policy header, because browsers' PDF
 viewers do not start under it. Everything else is `application/octet-stream` and
 `Content-Disposition: attachment`. The `filename*` of either is the file's
@@ -9826,7 +9832,8 @@ For each file:
 - An image or link whose address is a relative path to another file in the
   zip (not a page) makes that file an attachment of the page, and the
   address is rewritten to it (see "Files"). A file larger than `maxUpload`
-  is left out and the address stays as written. Addresses with a scheme,
+  is left out and the address stays as written, and so is one of a type that may
+  not be attached in the space (see "Which types may be attached"). Addresses with a scheme,
   absolute paths, and links to other Markdown files stay as written, except
   as the next item says.
 - A link to another page of the same import that carries the old `id` of
@@ -9854,6 +9861,24 @@ files and folders (a name starting with a dot, `__MACOSX`) are ignored.
 `files` counts attachments stored. `skipped` lists what was left out and
 why, for a person to check (at most 200 entries; `skippedMore` is how many
 further ones there were, absent when none).
+
+A file left out because of its type has `"code": "file_type_not_allowed"` beside
+its `path` and `reason`; such entries come before those that no page refers to.
+`refusedTypes` counts all of them by extension, also those beyond the 200:
+`{"docx": 212, "xlsx": 3}`, `""` for files without one; absent when there are
+none. A file that several pages refer to is named and counted once. The pages are
+imported all the same, with the address as it was written.
+
+**Nobody can bring such files in past the rule.** An administrator who moves a
+collection here with its Office files allows their types first, and may take them
+away again afterwards: what came in stays usable. So that nobody learns of it only from the report, a client says it
+**before** the import is sent. It reads the names in the zip on the device, from the
+directory at the end of the file, and compares them with the space's
+`attachmentTypes`: how many files are of a type that will be left out, and which,
+the whole list. For who may change the setting a link to it stands beside. The import
+begins only when the person goes on. (A name in the zip does not say whether a page
+refers to the file, so there may be more than the report has in the end.) Where the
+list cannot be read there, the client says that types may be left out and which are allowed.
 
 Errors: `400 invalid` when the body is empty, is a single file without
 `name` or with a name that is not Markdown, is a zip without any Markdown
@@ -10795,7 +10820,9 @@ the same machine; the local engine has no drop area).
   its name whose body links the file as an attachment (`![name](…)` for an image,
   `[name](…)` otherwise) through the attachment path of a page, so it counts toward
   the space like any attachment (and is refused by its limits: `413 file_too_large`,
-  `507 quota_exceeded`, also while the space is read only over a quota). The item is deleted
+  `415 file_type_not_allowed`, `507 quota_exceeded`, also while the space is read only over a quota). The drop
+  area itself takes every type; the rule of the personal space holds only for this move, is asked before
+  the page is made, and a refused item stays where it is. The item is deleted
   after the page is committed. `409 inbox_unavailable` when the person has no
   personal space or it is switched off; nothing changes then. A personal space that
   is evicted is restored first, as for any request to it (`restoring`, with the
@@ -14035,6 +14062,7 @@ What a device has to know before it keeps a space:
 | `sizes` | `{"text", "attachments", "history"}` in bytes; left out when they are not measured yet |
 | `attachments` | `space` when they are files of the space's repository; any other word says that they are kept apart |
 | `maxFileBytes` | The largest file the space takes |
+| `attachmentTypes` | What may be attached in the space, extensions or `["*"]` (see "Which types may be attached") |
 
 ### `PUT /api/app/copies/{space}`
 
@@ -14065,8 +14093,11 @@ it again. The first is always sent, whatever its size.
 ### `POST /api/app/copies/heads`
 
 `{"spaces": [{"id", "unsent"}]}`, at most 100, answers
-`{"spaces": [{"id", "tip", "role", "state", "reason"}]}`. `tip` is the commit
+`{"spaces": [{"id", "tip", "role", "state", "reason", "rules"}]}`. `tip` is the commit
 `changes` would answer with, or `null` when it is not known, which is no change.
+`rules` is a short word that is another one whenever `maxFileBytes` or `attachmentTypes`
+of the space is: the device then asks `GET /api/app/copies/{space}` again, so that it refuses by
+the rule of its last contact. It comes with `ok` only, and absent says nothing.
 The states are in the design; a client that does not know one deletes nothing and
 says that the app has to be updated. A space whose files the server does not hold at hand
 is `ok` as any other; one that is archived or being brought back is `restoring`, without a
@@ -14241,7 +14272,8 @@ it is. Where somebody did, the two are merged with the server's as ours; what
 cannot be combined stays as the server has it, and the device's version becomes a
 page of its own with `conflict_of`. `publish` and `slug` are not taken from a
 device, and leaving them out is no refusal. **Nor is a rule about content that became
-stricter**: old apps go on sending what they could write.
+stricter**: old apps go on sending what they could write. The one exception is the type of a new attachment
+(`attachments.types`): the server cannot know when it was added, so it is refused, and stays on the device.
 
 The answer:
 
@@ -14297,6 +14329,7 @@ Refusals, all with nothing written:
 | `400 invalid` | `path` says which file: a name no system can store, a hidden file, a path under `.petalbook/`, a page whose text has another id, two files that are one or that come from one, a base that is not said in full, a folder where a file is |
 | `400 form_unknown`, `400 blob_unknown` | A form the server does not know; an attachment that is not staged (any more), with `path`. The change may have been made all the same, by a request whose answer was lost: the device asks for it first (`changes` with `change`), and only when it is not there stages the attachment again and sends the same change |
 | `413 change_too_large`, `413 file_too_large` | To be split; one file over the limit, with `path` |
+| `415 file_type_not_allowed` | An attachment with new bytes is of a type the space does not take, with `path`, `type` and `allowed`. The same change sent again after it was made is answered as before, whatever the rule is by then |
 | `409 conflict` | Without `path`: the id of the change was used for another one. With it: another attachment is there |
 | `507 quota_exceeded`, `507 space_full` | As for every save: the space is read only over a quota, or has no room for the attachments. A change that only deletes is taken |
 | `409 remote_required` | As for every save: the space has to follow a repository first |
@@ -14632,7 +14665,7 @@ again by itself after a lost connection: after `409 conflict` the page begins on
 and a file that is there already is not there twice.
 
 1. `PUT /device/api/spaces/{space}/uploads/{upload}` with
-   `{"at": 0, "size": 4900000, "data": "…"}`: `size` is the length of the whole file, `at`
+   `{"at": 0, "size": 4900000, "data": "…"}` (and `"name"` with the first part, so that a type that is not allowed is refused before the rest is sent): `size` is the length of the whole file, `at`
    where the part begins, and `data` the part in Base64, at most 2 MiB of the file.
    `upload` is a new name for each file, 1 to 64 of `a`-`z`, `0`-`9` and `-`. The answer is
    `{"have": 2097152}`, how much of the file is there. The same part again changes nothing;
@@ -14652,6 +14685,7 @@ app. Both requests are refused, and nothing is kept, with
 |---|---|
 | `403 no_permission` | The space may not be written in now |
 | `413 file_too_large` | It is larger than the server lets a file be; `limit` is that size. The device asks the server again before it refuses, when it can |
+| `415 file_type_not_allowed` | The space does not take the type, by the `attachmentTypes` the server gave last; `name`, `type` and `allowed` as the server answers. The device asks the server again before it refuses, when it can, so that a rule that was lifted counts at once. It is judged with the first part too, when that has the `name` |
 | `507 device_full` | Less than 64 MiB would be left free on the device |
 | `507 device_files_full` | The files that wait to be sent would take more than the room for attachments on this device (500 MiB on a phone, 1 GiB on a desktop, whatever limit is chosen for the downloaded ones) |
 
@@ -14729,18 +14763,26 @@ first copy is not whole.
 | `unreadable` | What was written cannot be read from the disk any more. It is not deleted, and nothing is sent of it |
 
 - `held` is there when the server does not take it: `too_large` (`limit` is the largest
-  size in bytes, left out when nobody said it), `refused`, `name` (a hidden file, which no
+  size in bytes, left out when nobody said it), `type_not_allowed` (`allowed` is the list the server gave), `refused`, `name` (a hidden file, which no
   space takes), `not_a_page` (a page without a usable id, or not text),
   `not_an_ordinary_file` or `with_a_held_file` (it
   belongs with one that is held: it takes its place, or shows it), `copy_setting` (a
   setting of the space, which only the server changes) or `not_on_this_device` (a file
   that was moved here, of which the device never had the content, and which the server
   does not have any more where it was). It is tried again when it is another text, when
-  the server's limit is another one, and with a sync that the person asks for. One that
+  the server's limit is another one, when the space takes its type by now, and with a sync that the person asks for. One that
   is held keeps nothing else from going.
 - `aside` is as in `copies`, and left out when it is 0.
 - `conflicts` are as in the answer of `apply` (see "Offline copies: the routes of a
   device"), and a kind that is not known is passed over.
+
+**An attachment that was taken without a connection and is refused later** (the rule became
+stricter meanwhile, or the device did not know it yet) is never lost and never dropped from its
+page by itself. The file is held as `type_not_allowed`, its page as `with_a_held_file`, and
+both stay on the device, where they open as before. The person is told which file it is, which types
+are allowed, and what can be done: save the file elsewhere, put it into their drop area, take it out of the
+page (the page then goes, and the file is kept as under `settle`), or ask an administrator to allow
+the type, after which both go by themselves: the device learns of it by `rules` of heads.
 
 The list has no parts. It is short but for a folder with thousands of pages that was
 moved, so it is asked for when it is shown or when `unsent` is another number, and not
@@ -14909,6 +14951,7 @@ What differs:
 | A space that a newer version of the app has used | `503 unavailable` on every route that opens it, with a sentence that says to update the app; nothing in it is changed, and the other spaces open |
 | Drafts | Written to the page after 2 minutes without changes, 10 at most, on "Save version", and at `Pause` |
 | A file | In parts, below |
+| The type of a file | Every type is taken: there is no organization, so `attachmentTypes` is absent and `415 file_type_not_allowed` does not occur |
 | No room | `507 device_full` before anything is written, when less than 64 MiB would be left free for a file, or the disk refuses a write. Reading, exporting and deleting go on |
 
 **A file in parts.** As "A picture or a file": `PUT /device/api/spaces/{space}/uploads/{upload}`
@@ -15018,7 +15061,9 @@ to-dos:
    the sum of `pages` of `GET /device/local/api/spaces/{id}/tree`.
 2. `GET /device/local/api/spaces/{id}/export?folder=&format=md&top=0`, whole, before anything
    is noted: a zip that was cut short is not sent, and the space is named. The pages in it
-   are what is counted; what its `NOT-INCLUDED.txt` lists is named.
+   are what is counted; what its `NOT-INCLUDED.txt` lists is named. So are, before anything is
+   sent, the files in it that the personal space does not take by its `attachmentTypes` (see
+   "Import"): the person goes on without them or stops. They stay on the device with their pages.
 3. Choose the folder `From this device/{space}` (`来自此设备/{space}`, in the person's
    language). `{space}` is the space's name with each character a folder name may not hold
    (`<>:"/\|?*` and control characters) as `-`, without dots at the start or dots and
@@ -19139,6 +19184,120 @@ of file, images included.
   now `413 file_too_large`; the `413 invalid` of a request body over `maxBody`
   or `maxImport` stays as it was.
 
+### Which types may be attached
+
+**`attachments.types`**: a layered setting (site, tenant; see "Settings by layer") of kind `list`: the file types a page
+may be given as attachments. The administrators choose one of three; in the setting they are
+
+| Choice | Value |
+|---|---|
+| All types | `["*"]` |
+| Only what a page can show, **the default** | `["@shown"]` |
+| An own list | 1 to 100 entries: extensions (`"docx"`), and `"@shown"` for everything a page can show |
+
+- An extension is 1 to 10 of `a-z0-9`, stored in lower case; a dot in front is taken off. `*` with anything else is `*`
+  alone. The list is stored with `@shown` first, then the extensions sorted, each once, without those that `@shown`
+  holds already. Another entry, an empty list or more than 100 entries is `400 invalid`.
+- **It keeps order, it does not protect.** It judges a file by its name alone, so a file with another extension passes.
+  What protects the reader is the same whatever the setting says: a file is sent with a type of our own list and never
+  its own, `nosniff`, a policy without scripts in a sandbox, and as a download when it is not on the list (see
+  "`GET /api/spaces/{space}/files/{path}`").
+
+**What a page can show** (`@shown`) is exactly what the files endpoint sends to be shown:
+
+| | Extensions |
+|---|---|
+| Pictures | `png`, `jpg`, `jpeg`, `gif`, `webp`, `avif`, `svg`, `bmp`, `ico` |
+| Audio | `mp3`, `m4a`, `ogg`, `wav` |
+| Video | `mp4`, `webm`, `mov` |
+| PDF | `pdf` |
+| Plain text | `txt` |
+
+Pictures stand in the page; the others open from their link in the browser. The list is one file of Core,
+`engine/filetypes/types.json`, read by the engine, the server and the web app. A type joins `@shown` only when the files
+endpoint begins to show it, and then for every layer that has `@shown`. HEIC and HEIF are not in it, since most browsers
+cannot show them (the web app makes a JPEG of one where the browser can read it, see "The web app" below).
+
+**What is judged** is the extension of the name the file would be stored under (see "`POST
+/api/spaces/{space}/pages/{id}/assets`"): the part after the last dot of the last path segment, in lower case, when it is
+1 to 10 letters and digits. `archive.tar.gz` is `gz`. A file without such an extension has the type `""`, which only
+`["*"]` allows. The content is not looked at.
+
+**Whose value holds**: that of the organization the space is in, whoever writes and wherever they come from; for a
+personal space and every other space of the personal home the site's. There is no layer for a space or a person, and
+no exception for a role: an administrator who wants a file in changes the setting. In single-user mode, in the engine
+without an account and in the local place of an app there is no administrator and no rule: every type may be attached.
+
+**Order of strictness**: `subset` ("Forced, minimum, default"), compared with `@shown` written out. `["*"]` is the
+loosest. A list is at least as strict as another when each of its types is in the other. Of two lists that each have a
+type the other lacks, neither is stricter: held to `tighten`, the one below is refused (`409 setting_restricted`), or
+kept with `inEffect: false` when it was there first. The site's `lower` is `allow` by default: the site's value is a
+default, and an organization may choose any other. `tighten` lets it only take types away, `lock` forces the site's
+value. A list has no `restrict`.
+
+**Where it is enforced.** Only a file that is new to the server is judged:
+
+| Way in | Judged | |
+|---|---|---|
+| `POST …/pages/{id}/assets`: the editor, paste, drop, the picture of a quick note, a cover; also with an API token or an OAuth grant | yes | before the body is read |
+| `POST /api/shared/{space}/{id}/assets`, somebody who edits one shared page | yes | the rule of the page's space |
+| `POST …/import` | yes | the file is left out, the import goes on (see "Import") |
+| `POST /api/drop/{id}/inbox` for a file | yes | before the page is made; the item stays in the drop area |
+| `POST /api/app/spaces/{space}/apply` | yes | an attachment sent with new bytes. One that is there with the same content, that only moved, or that belongs to a change that was made already is not |
+| `PUT /api/app/blobs/{sha256}` | no | the bytes have no name yet; `apply` judges |
+| Files of the drop area itself | no | it is the person's own, not a space's |
+| An attachment that is there: opening, downloading, exporting, a page that is moved, a version or a page restored, "Attachments no page refers to" put back, the recycle bin | no | |
+| Copies the server makes itself: a space moved to another organization, a merger, attachments moved to other storage, the welcome pages | no | the target's rule holds for what is added later |
+| Git: a push to the repository a space follows, its first copy, a pull | no | see below |
+| Avatars, logos, a space's icon, the pictures of feedback | no | not attachments; "Images" has their types |
+
+A template takes no uploads, and MCP has no tool that takes a file. A copy of a page between spaces, when there is one,
+is made by the server and is not judged; a client that downloads a file and uploads it again is.
+
+**What comes by Git cannot be refused**: it is in the history of the repository before the server sees it, and refusing
+it would stop the space from following its remote. Such a file is an attachment like any other. It is not removed, and
+the checks do not list it. The page of the setting says so.
+
+**A setting that became stricter** changes nothing that is there. It is never asked on a read.
+
+**Refusal**: `415 file_type_not_allowed`, nothing stored:
+
+```json
+{"error": "file_type_not_allowed", "message": "Files of the type .docx cannot be attached here. Allowed types: png, jpg, …",
+ "name": "report.docx", "type": "docx", "allowed": ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp", "ico", "mp3", "m4a", "ogg", "wav", "mp4", "webm", "mov", "pdf", "txt"]}
+```
+
+`allowed` is the value in effect with `@shown` written out, so a client that has another version of the list says the
+right thing. It is asked first: before the size, the quota and the storage band. A type is refused also when the same
+file is there already under that name.
+
+**What a client learns before**: `attachmentTypes`, in the form of `allowed`, or `["*"]`. It is in every Space object
+(see "Space"), in the answer of a shared page to somebody who may edit it, and in `GET /api/app/copies/{space}`. Absent
+means that the server did not say: the client then refuses nothing itself. After a `415 file_type_not_allowed` a client
+takes `allowed` for the space from then on and reads the space again.
+
+**The web app** uses it in all places alike:
+
+- **Choosing.** "Attach file" gives the picker the extensions and their media types as `accept`, nothing for `["*"]`.
+  A picker for pictures (editor, quick note, cover) gives the allowed picture types, JPEG first, and is not offered
+  when none is allowed. It never names `image/heic`: Safari then turns other pictures into HEIC. A picker lets a
+  person choose other files all the same, so what was chosen is judged again.
+- **Dragging over.** A browser tells media types while a file is dragged, and no names. Only when every file has a type
+  that is known not to be allowed does the page show that they cannot be dropped, with the allowed types. Otherwise the
+  drop is taken and judged.
+- **Several files at once**: the allowed ones go, and one message names the others.
+- **The name follows the content of a picture the browser converted.** iOS may hand over a JPEG that is still called
+  `.heic`: it is sent as `.jpg`.
+- **A HEIC or HEIF picture** that is put in as a picture is made a JPEG where the browser can read it. Where it cannot,
+  the message says to save it as JPEG first. With "upload originals" and `heic` allowed it is sent as it is, as a link.
+- **Making pictures smaller** writes WebP. Where `webp` is not allowed the picture is sent as it came.
+- The words name whole groups: "pictures, audio, video, PDF, and plain text (.txt)", then single extensions.
+
+**Cost.** One lookup in the settings cache and one look into a set for each file; no query, and nothing of the body is
+read for a refusal. A Space grows by about 130 bytes with the default and by at most 1.5 KB with a list of 100.
+
+**Audit**: `setting_changed` with the lists in `from` and `to`, as for every setting. A refused file writes no row.
+
 ### Audit
 
 | `kind` | When | `detail` |
@@ -19424,6 +19583,7 @@ Owner, 2026-11-23. 3.1's `cache.partial` is removed: there is no switch.
 | Code | Status | When |
 |---|---|---|
 | `file_too_large` | 413 | a file over `files.maxBytes`, with `limit`, `size`, `name` |
+| `file_type_not_allowed` | 415 | a new attachment of a type that `attachments.types` does not allow, with `name`, `type`, `allowed` (in `apply` with `path`) |
 | `heir_required` | 409 | deleting a person who owns shared spaces alone and no heir can be chosen, with `spaces` |
 | `owner_required` | 409 | restoring a space whose owners are all gone without naming one |
 | `confirm_stale` | 409 | a bulk confirmation whose plan no longer holds |
@@ -19440,6 +19600,7 @@ Owner, 2026-11-23. 3.1's `cache.partial` is removed: there is no switch.
 | Key | Kind | Layers | Site default | Site's `lower` by default |
 |---|---|---|---|---|
 | `files.maxBytes` | limit in bytes, 1 to 256 MiB | site, tenant; a person's in their `quota` | `--max-upload` (10 MiB) | `tighten` |
+| `attachments.types` | list, 1 to 100 entries, or `["*"]` | site, tenant | `["@shown"]` | `allow` |
 | `recycle.days` | limit, 1 to 365 | site (server-wide) | 30 | — |
 | `exports.days` | limit, 1 to 365 | site (a site administrator may set it for one tenant: an export keeps the days of the tenant that made it) | 7 | — |
 | `exports.maxBytes` | limit | site (server-wide: the room of every export) | 20 GiB | — |
@@ -20018,7 +20179,8 @@ applies to every layered (b) key of the inventory:
     are listed loosest first (`registration.mode`: `open` < `invite` <
     `closed`; `storage.partial.unsupported`: `allow` < `refuse`);
   - `subset`: a list is stricter when it keeps fewer of the entries above it,
-    `["*"]` (everything) being the loosest (`signin.social`, `storage.hosts`);
+    `["*"]` (everything) being the loosest (`signin.social`, `storage.hosts`,
+    and `attachments.types`, whose `@shown` is compared as the types it stands for);
   - `superset`: a list is stricter when it holds more, so a value is looser when
     it lacks an entry the floor has (`signin.passkeyRoles`);
   - `document`: a document, compared field by field by the key's own rule
@@ -20180,6 +20342,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `sharing.spaceDefault` | choice `organizationEdit` < `organizationRead` < `members`, default `members`; `allow` | S, T, Sp (the space's own choice; see "Sharing: a space open to its organization") |
 | `exports.members` | choice `readers` < `managers` < `off`, default `readers`; `tighten` | S, T (see "Exports and downloads") |
 | `attachments.autoCleanup`, `attachments.autoCleanupDays` | boolean (default off), limit 7 to 365 (default 30) | S, T, Sp (see "Attachments no page refers to") |
+| `attachments.types` | list of extensions with `@shown` (what a page can show), or `["*"]`, default `["@shown"]`; `subset`; default rule `allow` | S, T (see "Which types may be attached") |
 | `daily.languages`, `recycle.days`, `exports.maxBytes`, `exports.queueMax`, `exports.diskShare`, `users.*` | list, limits, choices | S! (`exports.days`, `exports.activePerPerson`, `exports.keptPerPerson`, `exports.bytesPerPerson`: S + rule) |
 | `signin.*`, `sessions.*`, `captcha.*` | sign-in policy | S! (the sign-in page comes before any tenant is known) |
 | `domains.checksPerMinute` | limit, 1 to 100,000, default 60: the checks of claimed email domains people may ask for in a minute, on the whole server | S! (the server's own resolver asks DNS for every tenant) |
