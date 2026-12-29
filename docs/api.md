@@ -24629,7 +24629,7 @@ a mail.
 
 ```json
 {"at": "2026-12-28T10:00:00Z", "startedAt": "2026-12-27T08:00:00Z",
- "attention": {"checked": ["restoreHeld", "storageCritical", "mailFailing", "queueSlow", "workFailed", "workLate", "jobsFailed"],
+ "attention": {"checked": ["restoreHeld", "storageCritical", "mailFailing", "queueSlow", "workFailed", "workLate", "serverJobsFailed", "jobsFailed"],
                "items": [{"kind": "queueSlow", "key": "exports"}, {"kind": "jobsFailed", "count": 3}]},
  "queues": [{"key": "exports", "running": 1, "waiting": 4, "later": 1, "waitSeconds": 25200,
              "failed": 0, "failedHours": 24, "behind": "changes"}],
@@ -24647,26 +24647,32 @@ a mail.
   `later` are those of `waiting` that wait for a time of their own (a retry).
   `waitSeconds` is how long the one that could have begun for longest has
   waited: `null` when none could, and always for `restores` and `indexes`, which
-  do not say. `failed` counts the last `failedHours` hours (mail: 1, and the
-  site's own sender only; jobs: 24, failed or done with items that failed);
-  `null` for the last two. `behind` names the queue this one waits for now.
+  do not say. `mail` is the site's own sender only, in every number: what waits
+  for an organization's own server is not in it. `failed` counts the last
+  `failedHours` hours (mail: 1; jobs: 24, failed or done with items that failed,
+  and of the newest 1000 of them); `null` for the last two. `behind` names the queue this one waits for now.
 - `periodic`, by key: `state` is `never` (not since the server started),
   `running`, `ok` or `failed` (then `error` says why: one line of at most 300
   characters, an address in it without its password and query). `startedAt` and
   `tookMs` are the last run's. `everySeconds` is `0` for work that runs when
   something is due; `nextAt` is `null` when nothing is. `late`: it should have
-  run and has not. The record is memory only, except that of `autoClean` (its
-  last job) and of `addresses` (the database of places, whose `error` is a code,
+  run and has not. `samlMetadata` and `accountDeletions` fail when one of
+  the providers or accounts did. The record is memory only, except that of
+  `autoClean` (its last job that began, `failed` also when a space could not be
+  cleaned; it begins within the hour after `nextAt`) and of `addresses` (the database of places, whose `error` is a code,
   see "Places of addresses"). The keys: `recycle`, `sizes`, `usage`, `pressure`,
   `remoteHosts`, `sessions`, `samlMetadata`, `tokens`, `grants`,
   `accountDeletions`, `domains`, `orgHosts`, `links`, `reminders`, `autoClean`,
-  `addresses`. Work the server's settings switch off is not listed.
+  `addresses`. Work the server's settings switch off is not listed, nor
+  is `recycle` until what a stop of the server left over is done.
 - `attention.items`: `restoreHeld` (`at`), `storageCritical`, `mailFailing`
   (`at`, `count` of the last hour, and `message` for a caller with
   `site.mail.manage`), `queueSlow` (`key`: something that could begin has waited
   longer than 2 minutes for mail, 10 for a connection, 30 for the recycle bin, 2
   hours for `changes` and `other`, 6 hours for an export; never while the server
-  is held after a restore), `workFailed` and `workLate` (`key`, `at`), and
+  is held after a restore), `workFailed` and `workLate` (`key`, `at`),
+  `serverJobsFailed` (`count`, and `message`, why the latest failed: of 24 hours
+  and of the kinds no list shows, apart from those `periodic` tells of), and
   `jobsFailed` (`count`, `more`: of 24 hours and of the kinds the caller may
   follow). `checked` are the kinds that were looked for.
 - A client shows a queue or a piece of work it does not know under its key, and

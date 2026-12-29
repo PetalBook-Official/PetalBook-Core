@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
+import { keys } from '@/api/hooks'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import type { Job, PeriodicWork, ServerWork, WorkQueue } from '@/api/types'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -103,6 +104,16 @@ describe('the status', () => {
     // What a later server adds shows under its key.
     expect($('[data-row="future"]')!.textContent).toContain('future')
     expect($('[data-row="new.work"]')!.textContent).toContain('new.work')
+  })
+
+  it('keeps what it read last when the server stops answering, and says that it is old', async () => {
+    await open('/admin/status')
+    await settle(() => $('[data-slot="work-quiet"]') !== null, 'the quiet line')
+    m!.fx.fail('GET', '/api/admin/status/work', 500, { code: 'internal' })
+    await m!.qc.refetchQueries({ queryKey: keys.serverWork })
+    const old = tss.stale('').trim().slice(0, 6)
+    await settle(() => $('[data-slot="system-status"]')!.textContent!.includes(old), 'the notice')
+    expect($('[data-slot="work-queues"]')).not.toBeNull()
   })
 
   it('says of work that has not run that it has not', async () => {

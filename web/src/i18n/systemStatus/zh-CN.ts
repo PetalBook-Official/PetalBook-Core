@@ -2,6 +2,7 @@
 
 export const systemStatusZhCN = {
   loadFailed: '无法读取系统状态',
+  stale: (when: string) => `无法更新系统状态，以下是 ${when} 的情况`,
   // How long: a wait, a run.
   span: {
     under: '不到 1 秒',
@@ -23,6 +24,7 @@ export const systemStatusZhCN = {
       queueSlow: '队列等待过久',
       workFailed: '定时工作失败',
       workLate: '定时工作没有按时运行',
+      serverJobsFailed: '服务器内部任务失败',
       jobsFailed: '后台任务失败',
     },
     other: '另有事项需要注意',
@@ -50,6 +52,8 @@ export const systemStatusZhCN = {
     },
     none: '无',
     unknown: '不统计',
+    idle: '空闲',
+    failedCount: (n: string) => `失败 ${n}`,
     later: (n: number) => `${n} 个稍后处理`,
     behind: (name: string) => `排在「${name}」之后`,
     failedIn: (n: number, hours: number) => (hours === 1 ? `${n}（1 小时内）` : `${n}（${hours} 小时内）`),
@@ -80,6 +84,8 @@ export const systemStatusZhCN = {
     states: { ok: '成功', failed: '失败', running: '运行中', never: '启动后还没运行' },
     late: '没有按时运行',
     none: '—',
+    lastAt: (when: string) => `上次 ${when}`,
+    nextAt: (when: string) => `下次 ${when}`,
     nothingDue: '暂无到期项目',
     soon: '即将运行',
     every: {
@@ -97,7 +103,7 @@ export const systemStatusZhCN = {
   },
   jobs: {
     loadFailed: '无法读取后台任务',
-    empty: '没有后台任务。已结束的任务保留 30 天。',
+    empty: '没有后台任务。',
     noMatch: '没有符合筛选条件的任务。',
     more: '显示更多',
     state: '状态',
@@ -132,10 +138,10 @@ export const systemStatusZhCN = {
     of: (done: string, total: string) => `${done} / ${total}`,
     open: (name: string) => `查看「${name}」的详情`,
     detail: {
-      why: '失败原因',
+      why: '未完成的原因',
       noWhy: '服务器没有记录原因。',
       interrupted: '服务器停止时任务中断，不会自动继续。',
-      gone: '处理的对象已不存在，任务已取消。',
+      stopped: '任务在完成前被取消。',
       items: (n: number) => `未成功的项目（${n}）`,
       moreItems: (n: number) => `还有 ${n} 项`,
       started: '开始时间',

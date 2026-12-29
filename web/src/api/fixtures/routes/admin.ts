@@ -304,7 +304,16 @@ function quietWork(c: Ctx): ServerWork {
     at: now(c),
     startedAt: at(-86_400_000),
     attention: {
-      checked: ['restoreHeld', 'storageCritical', 'mailFailing', 'queueSlow', 'workFailed', 'workLate', 'jobsFailed'],
+      checked: [
+        'restoreHeld',
+        'storageCritical',
+        'mailFailing',
+        'queueSlow',
+        'workFailed',
+        'workLate',
+        'serverJobsFailed',
+        'jobsFailed',
+      ],
       items: [],
     },
     queues: [

@@ -6,6 +6,7 @@ const s = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 export const systemStatusEn: SystemStatusMessages = {
   loadFailed: 'Could not read the system status',
+  stale: (when) => `Could not update the system status. This is how it was at ${when}`,
   span: {
     under: 'under 1 second',
     seconds: (n) => s(n, 'second'),
@@ -25,6 +26,7 @@ export const systemStatusEn: SystemStatusMessages = {
       queueSlow: 'Long wait in a queue',
       workFailed: 'Scheduled work failed',
       workLate: 'Scheduled work did not run on time',
+      serverJobsFailed: 'The server’s own jobs failed',
       jobsFailed: 'Background jobs failed',
     },
     other: 'Something else needs a look',
@@ -52,6 +54,8 @@ export const systemStatusEn: SystemStatusMessages = {
     },
     none: 'None',
     unknown: 'Not counted',
+    idle: 'Idle',
+    failedCount: (n) => `Failed: ${n}`,
     later: (n) => `${n} planned for later`,
     behind: (name) => `Behind “${name}”`,
     failedIn: (n, hours) => `${n} in ${s(hours, 'hour')}`,
@@ -82,6 +86,8 @@ export const systemStatusEn: SystemStatusMessages = {
     states: { ok: 'Succeeded', failed: 'Failed', running: 'Running', never: 'Not run since the start' },
     late: 'Did not run on time',
     none: '—',
+    lastAt: (when) => `Last ${when}`,
+    nextAt: (when) => `Next ${when}`,
     nothingDue: 'Nothing due',
     soon: 'Soon',
     every: {
@@ -99,7 +105,7 @@ export const systemStatusEn: SystemStatusMessages = {
   },
   jobs: {
     loadFailed: 'Could not read the background jobs',
-    empty: 'No background jobs. Jobs that ended are kept for 30 days.',
+    empty: 'No background jobs.',
     noMatch: 'No jobs match the filters.',
     more: 'Show more',
     state: 'State',
@@ -141,10 +147,10 @@ export const systemStatusEn: SystemStatusMessages = {
     of: (done, total) => `${done} / ${total}`,
     open: (name) => `Show details of “${name}”`,
     detail: {
-      why: 'Why it failed',
+      why: 'Why it did not finish',
       noWhy: 'The server recorded no reason.',
       interrupted: 'The server stopped while the job ran. It does not go on by itself.',
-      gone: 'What the job worked on is gone, so it was canceled.',
+      stopped: 'The job was canceled before it finished.',
       items: (n) => `Items that failed (${n})`,
       moreItems: (n) => `${n} more`,
       started: 'Started',

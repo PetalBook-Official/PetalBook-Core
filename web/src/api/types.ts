@@ -3307,7 +3307,15 @@ export interface PeriodicWork {
   late: boolean
 }
 export type WorkKind =
-  'restoreHeld' | 'storageCritical' | 'mailFailing' | 'queueSlow' | 'workFailed' | 'workLate' | 'jobsFailed'
+  | 'restoreHeld'
+  | 'storageCritical'
+  | 'mailFailing'
+  | 'queueSlow'
+  | 'workFailed'
+  | 'workLate'
+  // Jobs of the server's own that no list shows; jobsFailed are those of the list.
+  | 'serverJobsFailed'
+  | 'jobsFailed'
 export interface WorkItem {
   kind: WorkKind
   // The queue or the piece of work.

@@ -65,6 +65,14 @@ export function StatusPanel() {
         <SectionSkeleton />
       ) : work.data ? (
         <>
+          {/* What was read last stays, and is said to be old: nothing on it may pass for how things are now. */}
+          {work.isError && (
+            <ErrorState
+              error={work.error}
+              message={tss.stale(absoluteTime(work.data.at))}
+              onRetry={() => void work.refetch()}
+            />
+          )}
           <WorkAttention work={work.data} />
           <WorkQueues work={work.data} />
           <PeriodicWorkCard work={work.data} />

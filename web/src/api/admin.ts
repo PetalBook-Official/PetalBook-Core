@@ -1881,7 +1881,11 @@ export function useServerWork() {
         throw e
       }),
     staleTime: 5_000,
-    refetchInterval: (q) => (q.state.data === null ? false : 10_000),
+    // Nor is it asked again of a server that says this person may not see it.
+    refetchInterval: (q) =>
+      q.state.data === null || (q.state.error instanceof ApiError && [401, 403].includes(q.state.error.status))
+        ? false
+        : 10_000,
     refetchIntervalInBackground: false,
   })
 }

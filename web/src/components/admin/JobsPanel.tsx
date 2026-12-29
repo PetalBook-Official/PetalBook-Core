@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { jobActive, useJobs } from '@/api/manage'
+import { jobActive, MANAGE_PAGE_SIZE, useJobs } from '@/api/manage'
 import type { Job, JobKind, JobsParams } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { DataTable, type Column } from '@/components/ui/data-table'
@@ -80,7 +80,8 @@ export function JobsPanel() {
   const asked: Omit<JobsParams, 'cursor' | 'limit'> = { state: state || undefined, kind: kind || undefined }
   const q = useJobs(
     asked,
-    (items) => items.some(jobActive),
+    // New ones show by themselves while only the first page is open; past it, only what still runs is worth asking for.
+    (items) => items.length <= MANAGE_PAGE_SIZE || items.some(jobActive),
     () => EVERY_MS,
   )
   const items = q.data?.pages.flatMap((p) => p.items) ?? []
@@ -183,7 +184,7 @@ export function JobsPanel() {
 function why(j: Job): string {
   if (j.kind === 'storage.move' && j.state === 'failed') return whyMoveEnded(j)
   if (j.state === 'interrupted') return j.error || tj.detail.interrupted
-  if (j.state === 'cancelled') return tj.detail.gone
+  if (j.state === 'cancelled') return j.error || tj.detail.stopped
   if (j.code && Object.hasOwn(tg.sync.problems, j.code)) return (tg.sync.problems as Record<string, string>)[j.code]
   return j.error || tj.detail.noWhy
 }

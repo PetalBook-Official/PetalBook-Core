@@ -328,7 +328,7 @@ export const adminEn: AdminMessages = {
       change: 'Change this in Settings → Legal',
     },
     title: 'System status',
-    loadFailed: 'Could not load the server status',
+    loadFailed: 'Could not load the system status',
     version: 'Version',
     started: 'Started',
     uptime: 'Running for',

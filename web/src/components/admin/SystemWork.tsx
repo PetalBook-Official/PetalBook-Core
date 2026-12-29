@@ -38,6 +38,7 @@ const SEVERITY: Record<WorkKind, Severity> = {
   queueSlow: 'warning',
   workFailed: 'warning',
   workLate: 'warning',
+  serverJobsFailed: 'warning',
   jobsFailed: 'warning',
 }
 const known = (k: string): k is WorkKind => Object.hasOwn(SEVERITY, k)
@@ -52,6 +53,8 @@ function pathOf(it: WorkItem): string | null {
     case 'jobsFailed':
       return `${adminPath('status', 'jobs')}?state=trouble`
     case 'queueSlow':
+      // The server's own jobs are in no list.
+      if (it.key === 'other') return null
       return it.key === 'mail' ? adminPath('mail', 'mail') : `${adminPath('status', 'jobs')}?state=queued`
     case 'workFailed':
     case 'workLate':
@@ -78,8 +81,9 @@ function lineOf(it: WorkItem, work: ServerWork): string {
       return errorOf(work.periodic.find((p) => p.key === it.key))
     case 'workLate':
       return it.at ? ta.due(momentText(it.at)) : ''
+    case 'serverJobsFailed':
     case 'jobsFailed':
-      return ta.jobs(countText(it.count ?? 0, it.more ?? false))
+      return [ta.jobs(countText(it.count ?? 0, it.more ?? false)), it.message].filter(Boolean).join(' · ')
     default:
       return ''
   }
@@ -151,8 +155,8 @@ export function WorkAttention({ work }: { work: ServerWork }) {
   )
 }
 
-// --- a table of figures: a real table where the card is wide, and in a narrow one a block for each row with its figures
-// named beside them ---
+// --- a table of figures: a table where the card is wide; in a narrow one a list, each row its name and state and one
+// muted line of its facts, as the cards of the console's lists are ---
 
 interface Col<T> {
   id: string
@@ -160,60 +164,72 @@ interface Col<T> {
   cell: (row: T) => ReactNode
 }
 
+interface Narrow {
+  name: ReactNode
+  state?: ReactNode
+  facts: (string | false | null | undefined)[]
+  note?: string
+}
+
 function Figures<T>({
   label,
   cols,
   rows,
   rowKey,
+  narrow,
 }: {
   label: string
   cols: Col<T>[]
   rows: T[]
   rowKey: (row: T) => string
+  narrow: (row: T) => Narrow
 }) {
-  const [first, ...rest] = cols
   return (
-    <div role="table" aria-label={label} className="min-w-0">
-      <div role="rowgroup" className="sr-only @min-[44rem]/body:not-sr-only">
-        <div
-          role="row"
-          className="flex border-b px-4 py-2 text-xs font-medium text-muted-foreground @max-[44rem]/body:hidden"
-        >
-          {cols.map((c, i) => (
-            <span key={c.id} role="columnheader" className={i === 0 ? 'min-w-0 flex-[2.2]' : 'min-w-0 flex-1 px-2'}>
-              {c.header}
-            </span>
-          ))}
-        </div>
-      </div>
-      <div role="rowgroup" className="divide-y divide-border/60">
-        {rows.map((r) => (
-          <div
-            key={rowKey(r)}
-            role="row"
-            data-row={rowKey(r)}
-            className="grid min-w-0 gap-1.5 px-4 py-3 text-sm @min-[44rem]/body:flex @min-[44rem]/body:items-baseline @min-[44rem]/body:gap-0 @min-[44rem]/body:py-2.5"
-          >
-            <div role="cell" className="min-w-0 font-medium break-words @min-[44rem]/body:flex-[2.2]">
-              {first.cell(r)}
-            </div>
-            {rest.map((c) => (
-              <div
-                key={c.id}
-                role="cell"
-                data-col={c.id}
-                className="flex min-w-0 items-baseline justify-between gap-4 tabular-nums @min-[44rem]/body:block @min-[44rem]/body:flex-1 @min-[44rem]/body:px-2"
-              >
-                <span aria-hidden="true" className="shrink-0 text-muted-foreground @min-[44rem]/body:hidden">
-                  {c.header}
-                </span>
-                <span className="min-w-0 text-right break-words @min-[44rem]/body:text-left">{c.cell(r)}</span>
-              </div>
+    <>
+      <table aria-label={label} className="hidden w-full table-fixed text-left text-sm @min-[40rem]/body:table">
+        <thead>
+          <tr className="border-b text-xs text-muted-foreground">
+            {cols.map((c, i) => (
+              <th key={c.id} scope="col" className={`py-2 font-medium ${i === 0 ? 'w-[28%] pr-2 pl-4' : 'px-2'}`}>
+                {c.header}
+              </th>
             ))}
-          </div>
-        ))}
-      </div>
-    </div>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/60">
+          {rows.map((r) => (
+            <tr key={rowKey(r)} data-row={rowKey(r)} className="align-baseline">
+              {cols.map((c, i) => (
+                <td
+                  key={c.id}
+                  data-col={c.id}
+                  className={`py-2.5 break-words tabular-nums ${i === 0 ? 'pr-2 pl-4 font-medium' : 'px-2'}`}
+                >
+                  {c.cell(r)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ul aria-label={label} className="divide-y divide-border/60 @min-[40rem]/body:hidden">
+        {rows.map((r) => {
+          const n = narrow(r)
+          return (
+            <li key={rowKey(r)} data-card={rowKey(r)} className="grid min-w-0 gap-0.5 px-4 py-2.5 text-sm">
+              <div className="flex min-w-0 items-baseline justify-between gap-3">
+                <span className="min-w-0 font-medium break-words">{n.name}</span>
+                {n.state && <span className="max-w-[45%] shrink-0">{n.state}</span>}
+              </div>
+              <p className="text-xs break-words text-muted-foreground tabular-nums">
+                {n.facts.filter(Boolean).join(' · ')}
+              </p>
+              {n.note && <p className="text-xs break-words text-muted-foreground">{n.note}</p>}
+            </li>
+          )
+        })}
+      </ul>
+    </>
   )
 }
 
@@ -279,9 +295,35 @@ export function WorkQueues({ work }: { work: ServerWork }) {
         ),
     },
   ]
+  const fact = (name: string, value: string) => `${name} ${value}`
+  const card = (q: WorkQueue): Narrow => ({
+    name: word(tq.names, q.key),
+    state: slow.has(q.key) ? (
+      <StatusDot tone="warning">{tq.slow}</StatusDot>
+    ) : q.failed ? (
+      <StatusDot tone="danger" wrap>
+        {tq.failedCount(tq.failedIn(q.failed, q.failedHours ?? 24))}
+      </StatusDot>
+    ) : null,
+    facts:
+      q.running + q.waiting === 0
+        ? [tq.idle]
+        : [
+            fact(tq.cols.running, String(q.running)),
+            fact(tq.cols.waiting, String(q.waiting)),
+            q.waitSeconds !== null && fact(tq.cols.wait, spanText(q.waitSeconds)),
+            q.later > 0 && tq.later(q.later),
+          ],
+    note: [
+      q.behind && tq.behind(word(tq.names, q.behind)),
+      slow.has(q.key) && !!q.failed && tq.failedCount(tq.failedIn(q.failed, q.failedHours ?? 24)),
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  })
   return (
     <HomeCard id="work-queues" slot="work-queues" title={tq.title} help={tq.help} flush>
-      <Figures label={tq.title} cols={cols} rows={work.queues} rowKey={(q) => q.key} />
+      <Figures label={tq.title} cols={cols} rows={work.queues} rowKey={(q) => q.key} narrow={card} />
     </HomeCard>
   )
 }
@@ -311,6 +353,19 @@ export function PeriodicWorkCard({ work }: { work: ServerWork }) {
   const order = Object.keys(tw.names)
   const at = (p: PeriodicWork) => (order.indexOf(p.key) + 1 || order.length + 1) - 1
   const rows = [...work.periodic].sort((a, b) => at(a) - at(b))
+  const nextText = (p: PeriodicWork) =>
+    !p.nextAt
+      ? p.everySeconds === 0
+        ? tw.nothingDue
+        : tw.none
+      : Date.parse(p.nextAt) <= Date.parse(work.at)
+        ? tw.soon
+        : momentText(p.nextAt)
+  const state = (p: PeriodicWork) => (
+    <StatusDot tone={WORK_TONE[p.state] ?? 'neutral'} wrap>
+      {word(tw.states, p.state)}
+    </StatusDot>
+  )
   const cols: Col<PeriodicWork>[] = [
     {
       id: 'name',
@@ -326,11 +381,7 @@ export function PeriodicWorkCard({ work }: { work: ServerWork }) {
     {
       id: 'result',
       header: tw.cols.result,
-      cell: (p) => (
-        <StatusDot tone={WORK_TONE[p.state] ?? 'neutral'} wrap>
-          {word(tw.states, p.state)}
-        </StatusDot>
-      ),
+      cell: state,
     },
     {
       id: 'last',
@@ -358,19 +409,27 @@ export function PeriodicWorkCard({ work }: { work: ServerWork }) {
             {tw.late}
           </StatusDot>
         ) : !p.nextAt ? (
-          <Muted>{p.everySeconds === 0 ? tw.nothingDue : tw.none}</Muted>
-        ) : Date.parse(p.nextAt) <= Date.parse(work.at) ? (
-          tw.soon
+          <Muted>{nextText(p)}</Muted>
         ) : (
           <time dateTime={p.nextAt} title={absoluteTime(p.nextAt)}>
-            {momentText(p.nextAt)}
+            {nextText(p)}
           </time>
         ),
     },
   ]
+  const card = (p: PeriodicWork): Narrow => ({
+    name: word(tw.names, p.key),
+    state: p.late ? <StatusDot tone="warning">{tw.late}</StatusDot> : state(p),
+    facts: [
+      everyText(p.everySeconds),
+      p.startedAt && tw.lastAt(relativeTime(p.startedAt)),
+      !p.late && (p.nextAt ? tw.nextAt(nextText(p)) : p.everySeconds === 0 && tw.nothingDue),
+    ],
+    note: p.state === 'failed' ? errorOf(p) : '',
+  })
   return (
     <HomeCard id="work-periodic" slot="work-periodic" title={tw.title} help={tw.help} flush>
-      <Figures label={tw.title} cols={cols} rows={rows} rowKey={(p) => p.key} />
+      <Figures label={tw.title} cols={cols} rows={rows} rowKey={(p) => p.key} narrow={card} />
     </HomeCard>
   )
 }

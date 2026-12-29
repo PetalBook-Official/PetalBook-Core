@@ -15,6 +15,7 @@ import { seedDrop } from '../src/api/fixtures/data/drop.ts'
 import { CONNECT_SCENES, sceneOfConnect } from '../src/api/fixtures/data/connect.ts'
 import { MOVE_SCENES, sceneOfMove } from '../src/api/fixtures/data/moves.ts'
 import { seedTodos } from '../src/api/fixtures/data/todos.ts'
+import { seedWork } from '../src/api/fixtures/data/systemWork.ts'
 import { seedTraffic } from '../src/api/fixtures/data/traffic.ts'
 import { seedUsage, seedUsageVersions } from '../src/api/fixtures/data/usage.ts'
 import { seedOrgFeedback } from '../src/api/fixtures/data/feedback.ts'
@@ -400,6 +401,8 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //   MOCK_TRAFFIC=empty  no public site has sent anything (Administration, Spaces, Public traffic); otherwise a few have
 //   MOCK_USAGE=empty|off|many  the usage overview (Administration, Users, Usage) has counted nothing yet, or is switched off;
 //                    otherwise it has two months of made-up counts
+//   MOCK_WORK=1|many  the system's status (Administration, System status) has something in every place, and 40 background jobs;
+//                    `many`: 400 of them. Without it the server is quiet
 //   MOCK_DROP=empty  the drop area (中转站) has nothing in it; otherwise it has a few items of every kind. The live stream is
 //                    served too: a change in one tab shows in another
 //   MOCK_EXPORTS=jobs  the person has exports made in the background (My exports: one of each state), and a folder or a space
@@ -910,6 +913,7 @@ function seedAccounts(d: FixtureData) {
     // The first space's own, for its publishing settings (MOCK_PUBLISH=1 gives it a public name).
     d.admin.traffic.push({ space: d.spaces[0]!.info.id, days: d.admin.traffic[0]!.days })
   }
+  if (process.env.MOCK_WORK) seedWork(d, Date.now(), process.env.MOCK_WORK === 'many' ? 400 : 40)
   // Who used which client. MOCK_USAGE=empty: nothing counted yet; off: the setting usage.overview is off.
   if (process.env.MOCK_USAGE !== 'empty') seedUsage(d.admin.usage)
   if (process.env.MOCK_USAGE === 'many') seedUsageVersions(d.admin.usage)
