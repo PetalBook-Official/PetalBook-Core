@@ -11,7 +11,9 @@
 - Images: paste, drag in, or click to upload; alt text can be filled in.
 - People who know Markdown can type shortcuts such as `#`, `-` and `>` directly.
 - **Links**: when the cursor is in a link, a small popover appears, where you can
-  change the address, change the text, open it, or remove the link.
+  change the address, change the text, open it, or remove the link. It appears for
+  a cursor that was put there (a press, the keyboard), with the focus in the text;
+  not as a page is opened or scrolled, nor under a pointer that passes.
 - **The editing bar** (where it is goes by the size of the window: 8.6) has the
   tools in one order: `+`; undo, redo; text style; bold, italic, strikethrough,
   code, link; the three lists, outdent, indent; table, picture, code block,
