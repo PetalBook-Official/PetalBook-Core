@@ -83,6 +83,18 @@ describe('the head of a layer', () => {
     expect(q('layer-corner').contains(q('sheet-close'))).toBe(true)
   })
 
+  // One that a head may lie over is neither seen nor pressed.
+  it('has every close button in the corner that stays above the head', () => {
+    const files = import.meta.glob('/src/**/*.tsx', { query: '?raw', import: 'default', eager: true }) as Record<
+      string,
+      string
+    >
+    const own = Object.entries(files).filter(([, text]) => /absolute top-[\d.]+ right-\(--press-side\)/.test(text))
+    expect(own.length).toBeGreaterThan(2)
+    for (const [file, text] of own)
+      expect(text, file).toMatch(/<CornerRoom>[\s\S]*absolute top-[\d.]+ right-\(--press-side\)[\s\S]*<\/CornerRoom>/)
+  })
+
   it('leaves only the title standing where the room is low', () => {
     // The ground of the head goes with its box, or it covers the dialog.
     expect(edges.match(/dialog-header"\]::before,[^{]*dialog-header"\]::after \{\s*display: none/g)).toHaveLength(2)
