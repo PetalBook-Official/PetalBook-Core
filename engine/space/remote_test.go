@@ -145,7 +145,16 @@ func bareRepo(t *testing.T) string {
 	dir := filepath.Join(t.TempDir(), "remote.git")
 	os.MkdirAll(dir, 0o755)
 	git(t, dir, "init", "--bare", "-q", "-b", "main")
+	noAutoMaintenance(t, dir)
 	return dir
+}
+
+// noAutoMaintenance keeps git's own maintenance out of a repository. A commit, a fetch, a merge and a push that is
+// received begin one in the background, which goes on after they have ended: with little to pack it only makes
+// objects/maintenance.lock and removes it, under the eyes of a test that reads the folder (takeImage).
+func noAutoMaintenance(t *testing.T, dir string) {
+	t.Helper()
+	git(t, dir, "config", "maintenance.auto", "false")
 }
 
 // newRemoteSpace opens a local space, makes it follow a new empty bare
@@ -160,6 +169,7 @@ func newRemoteSpace(t *testing.T, mod ...func(*RemoteOptions)) *rfx {
 		o.Author = "Ann <ann@example.test>"
 		o.Name = "Notes"
 	})
+	noAutoMaintenance(t, f.root)
 	if err := f.s.Connect(context.Background(), f.options()); err != nil {
 		t.Fatalf("connect: %v", err)
 	}

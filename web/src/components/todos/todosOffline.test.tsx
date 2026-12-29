@@ -13,6 +13,7 @@ import { ttd } from '@/i18n/todos'
 import { t } from '@/i18n'
 import { onboardingKey } from '@/lib/onboarding'
 import { badWire } from '@/testing/badWire'
+import { endConnections, watchConnection } from '@/testing/endedConnection'
 import { fakeEngine, type FakeEngine } from '@/testing/fakeEngine'
 import { click, installDomShims, settle, type } from '@/testing/harness'
 import { memoryChanges, storageOnDisk } from '@/testing/memoryChanges'
@@ -110,6 +111,7 @@ async function start(path = '/todos') {
   window.history.pushState({}, '', path)
   const { pace } = await import('@/lib/connection')
   Object.assign(pace, { background: 0, between: 0 })
+  watchConnection((await import('@/api/exchange')).connection)
   const answers = await import('@/lib/lastAnswers')
   answers.useShelf(shelf)
   ;(await import('@/lib/lastingStorage')).setChangeTable(changes)
@@ -127,8 +129,7 @@ async function stop() {
   await nap(60)
   await act(async () => root!.unmount())
   ;(await import('@/lib/lastAnswers')).useShelf(null)
-  const { connection } = await import('@/api/exchange')
-  vi.spyOn(connection, 'heard').mockImplementation(() => undefined)
+  endConnections()
   host.remove()
   document.body.innerHTML = ''
   root = undefined
@@ -366,6 +367,7 @@ describe('each change stands for itself', () => {
   // A window of its own: another copy of the modules, with the same storage.
   async function window2() {
     vi.resetModules()
+    watchConnection((await import('@/api/exchange')).connection)
     const answers = await import('@/lib/lastAnswers')
     answers.useShelf(shelf)
     const { queryClient } = await import('@/App')

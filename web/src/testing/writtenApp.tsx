@@ -12,6 +12,7 @@ import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import type { Page } from '@/api/types'
 import { onboardingKey } from '@/lib/onboarding'
 import { badWire } from './badWire'
+import { endConnections, watchConnection } from '@/testing/endedConnection'
 import { fakeEngine, type FakeEngine } from './fakeEngine'
 import { click, installDomShims, settle, type } from './harness'
 import { memoryChanges, storageOnDisk } from './memoryChanges'
@@ -100,6 +101,7 @@ export async function start(path = `/s/${main()}`) {
   window.history.pushState({}, '', path)
   const { pace } = await import('@/lib/connection')
   Object.assign(pace, { background: 0, between: 0 })
+  watchConnection((await import('@/api/exchange')).connection)
   const lasting = await import('@/lib/lastingStorage')
   lasting.setChangeTable(w.changes)
   const answers = await import('@/lib/lastAnswers')
@@ -122,8 +124,7 @@ export async function end(kill = false) {
   for (const client of (await import('@/lib/tenantClient')).appClients()) client.clear()
   ;(await import('@/lib/lastAnswers')).useShelf(null)
   ;(await import('@/lib/lastingStorage')).setChangeTable(null)
-  const { connection } = await import('@/api/exchange')
-  vi.spyOn(connection, 'heard').mockImplementation(() => undefined)
+  endConnections()
   host.remove()
   document.body.innerHTML = ''
   root = undefined
