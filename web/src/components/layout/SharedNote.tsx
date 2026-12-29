@@ -13,7 +13,14 @@ import { actingPersonId } from '@/lib/currentPerson'
 import { dropShared, forgetShared, listFor, onSharingHeld, setJournal, sharedBox, sharingHeld } from '@/lib/sharedBox'
 import { appDeps, goesByItself, readJournal, saveShared, type Outcome, type Saved } from '@/lib/sharedSaver'
 import { targetsFor, type Places } from '@/lib/shareTo'
-import { onShareWaiting, receivesShared, setShareTargets, takesShareTargets, type SharedItem } from '@/lib/shell'
+import {
+  listShared,
+  onShareWaiting,
+  receivesShared,
+  setShareTargets,
+  takesShareTargets,
+  type SharedItem,
+} from '@/lib/shell'
 import { spaceUrls } from '@/lib/urls'
 import { viewAsId } from '@/lib/viewAs'
 import { SharedBoxDialog, type Sending } from './SharedBoxDialog'
@@ -99,6 +106,24 @@ function Receiving({ children }: { children: ReactNode }) {
     clearTimeout(again.current.timer)
     setWaiting(new Set())
   }, [])
+  const pause = useCallback(
+    (id: string, seconds?: number) => {
+      setWaiting((ids) => new Set(ids).add(id))
+      clearTimeout(again.current.timer)
+      const wait = again.current.wait || sharedPace.first
+      again.current.timer = setTimeout(
+        () => {
+          again.current.wait = Math.min(wait * 2, sharedPace.longest)
+          retry()
+        },
+        seconds !== undefined ? seconds * 1000 : wait,
+      )
+    },
+    [retry],
+  )
+  // Items whose journal the device has no room for: they go on when Save is pressed, or at the next start.
+  const [full, setFull] = useState<ReadonlySet<string>>(new Set())
+  const byItself = (item: SharedItem) => !full.has(item.id) && goesByItself(item, readJournal(item.id))
   useEffect(() => {
     if (!active) return
     relist()
@@ -131,6 +156,17 @@ function Receiving({ children }: { children: ReactNode }) {
   const running = useRef<{ id: string; stop: AbortController } | null>(null)
   const [sending, setSending] = useState<Sending | null>(null)
   const reached = useRef<Saved[]>([])
+  // Saved, and the shell has not taken the word: it is told again, the person is not.
+  const told = useRef(new Set<string>())
+
+  const hold = useCallback((id: string) => {
+    running.current?.stop.abort()
+    try {
+      setJournal(id, (j) => ({ ...j, go: false, why: { is: 'held' } }))
+    } catch {
+      setFull((ids) => new Set(ids).add(id))
+    }
+  }, [])
 
   const tell = useCallback(
     (saved: Saved[]) => {
@@ -160,11 +196,16 @@ function Receiving({ children }: { children: ReactNode }) {
           () => now.current!,
           () => actingPersonId() !== person || sharingHeld(),
         )
-        const work = () =>
-          saveShared(item, deps, {
+        const work = async (): Promise<Outcome> => {
+          // As it is now: another window may have finished it since it was listed.
+          const listed = await listShared()
+          const now = listed?.find((x) => x.id === item.id)
+          if (!now) return { state: listed ? 'stopped' : 'wait' }
+          return saveShared(now, deps, {
             signal: stop.signal,
             onProgress: (at, of, fraction) => setSending({ id: item.id, at, of, fraction }),
           })
+        }
         // Another window of the app may be at it.
         const outcome: Outcome = navigator.locks
           ? await navigator.locks.request(`share/${item.id}`, { ifAvailable: true }, (lock) =>
@@ -172,25 +213,20 @@ function Receiving({ children }: { children: ReactNode }) {
             )
           : await work()
         if (outcome.state === 'done') {
-          again.current.wait = 0
+          if (told.current.has(item.id)) outcome.saved = []
+          // (Its journal goes with it, once the shell has taken the word.)
+          if (readJournal(item.id).done) {
+            told.current.add(item.id)
+            pause(item.id)
+          } else again.current.wait = 0
           for (const { to } of outcome.saved)
             if (to.kind === 'drop') void qc.invalidateQueries({ queryKey: keys.drop })
             else void invalidateListings(qc, to.space)
           void qc.invalidateQueries({ queryKey: ['share', 'drop'] })
         }
         if (outcome.state === 'ask' && outcome.why.is === 'no_drop') setRefusedDrop(person)
-        if (outcome.state === 'wait') {
-          setWaiting((ids) => new Set(ids).add(item.id))
-          clearTimeout(again.current.timer)
-          const wait = again.current.wait || sharedPace.first
-          again.current.timer = setTimeout(
-            () => {
-              again.current.wait = Math.min(wait * 2, sharedPace.longest)
-              retry()
-            },
-            outcome.after !== undefined ? outcome.after * 1000 : wait,
-          )
-        }
+        if (outcome.state === 'ask' && outcome.why.is === 'storage') setFull((ids) => new Set(ids).add(item.id))
+        if (outcome.state === 'wait') pause(item.id, outcome.after)
         return outcome
       } finally {
         off()
@@ -200,13 +236,11 @@ function Receiving({ children }: { children: ReactNode }) {
         sharedBox.changed()
       }
     },
-    [person, qc, retry],
+    [person, qc, pause],
   )
 
   // What goes by itself, one after the other, but the item whose box is open.
-  const next = settled
-    ? items.find((item) => item.id !== openId && !waiting.has(item.id) && goesByItself(item, readJournal(item.id)))
-    : undefined
+  const next = settled ? items.find((item) => item.id !== openId && !waiting.has(item.id) && byItself(item)) : undefined
   useEffect(() => {
     if (running.current || sharingHeld()) return
     if (!next) {
@@ -218,6 +252,9 @@ function Receiving({ children }: { children: ReactNode }) {
       if (running.current) return
       void run(next).then((outcome) => {
         if (outcome.state === 'done') reached.current.push(...outcome.saved)
+        // (Nothing can be noted for the box to say later.)
+        if (outcome.state === 'ask' && outcome.why.is === 'storage')
+          toast.error(tsi.deviceFull, { id: 'shared-device-full' })
       })
     })
     return () => clearTimeout(start)
@@ -238,13 +275,10 @@ function Receiving({ children }: { children: ReactNode }) {
       id: 'shared-saving',
       action: {
         label: tsi.stop,
-        onClick: () => {
-          setJournal(autoId, (j) => ({ ...j, go: false, why: { is: 'held' } }))
-          running.current?.stop.abort()
-        },
+        onClick: () => hold(autoId),
       },
     })
-  }, [autoId, percent])
+  }, [autoId, percent, hold])
 
   // --- opening it ---
   const fresh = settled
@@ -295,8 +329,10 @@ function Receiving({ children }: { children: ReactNode }) {
     if (targets) void setShareTargets(JSON.parse(targets))
   }, [targets])
 
-  const unsaved = items.filter((item) => !goesByItself(item, readJournal(item.id))).map((item) => item.id)
-  const wait = items.filter((item) => waiting.has(item.id) && !unsaved.includes(item.id)).map((item) => item.id)
+  // (What is saved, and only the shell is to be told of, is neither.)
+  const unfinished = items.filter((item) => !readJournal(item.id).done)
+  const unsaved = unfinished.filter((item) => !byItself(item)).map((item) => item.id)
+  const wait = unfinished.filter((item) => waiting.has(item.id) && !unsaved.includes(item.id)).map((item) => item.id)
   const unsavedKey = unsaved.join(' ')
   const waitKey = wait.join(' ')
   const open = useCallback((ids: string[]) => ids.length && setShown({ queue: ids, at: 0 }), [])
@@ -320,9 +356,11 @@ function Receiving({ children }: { children: ReactNode }) {
           at={shown!.at}
           of={shown!.queue.length}
           sending={sending?.id === current.id ? sending : null}
+          full={full.has(current.id)}
           busyElsewhere={!!sending && sending.id !== current.id}
           save={async () => {
             if (running.current) return
+            setFull((ids) => new Set([...ids].filter((id) => id !== current.id)))
             const outcome = await run(current)
             if (outcome.state === 'done') {
               tell(outcome.saved)
@@ -332,10 +370,7 @@ function Receiving({ children }: { children: ReactNode }) {
               advance()
             }
           }}
-          stop={() => {
-            setJournal(current.id, (j) => ({ ...j, go: false, why: { is: 'held' } }))
-            running.current?.stop.abort()
-          }}
+          stop={() => hold(current.id)}
           onNext={advance}
           onDelete={() => void dropShared(current.id)}
           onOpenDrop={() => {

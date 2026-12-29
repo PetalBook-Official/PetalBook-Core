@@ -36,6 +36,7 @@ export function SharedBoxDialog({
   at,
   of,
   sending,
+  full,
   busyElsewhere,
   save,
   stop,
@@ -50,6 +51,8 @@ export function SharedBoxDialog({
   at: number
   of: number
   sending: Sending | null
+  // The device had no room for its journal.
+  full: boolean
   busyElsewhere: boolean
   save: () => Promise<void>
   stop: () => void
@@ -136,7 +139,7 @@ export function SharedBoxDialog({
         return there ? `${tsi.dropFull} ${tsi.someArrived(there, all)}` : tsi.dropFull
       }
       case 'maybe':
-        return tsi.maybe(to ? placeName(to, places.spaces) : '')
+        return tsi.maybe((why.at ?? to) ? placeName((why.at ?? to)!, places.spaces) : '')
       case 'refused':
         return why.said ? t.fmt.labeled(t.capture.failed, why.said) : t.capture.failed
       case 'storage':
@@ -151,13 +154,14 @@ export function SharedBoxDialog({
   // What the saving said that no row says by itself.
   const why = journal.why
   const onRow = why?.el !== undefined && pending.includes(why.el)
-  const message = noRoom
-    ? tsi.deviceFull
-    : why && !onRow
-      ? words(why)
-      : to && !available(to, places)
-        ? words({ is: to.kind === 'drop' ? 'no_drop' : 'gone_space' })
-        : ''
+  const message =
+    noRoom || full
+      ? tsi.deviceFull
+      : why && !onRow
+        ? words(why)
+        : to && !available(to, places)
+          ? words({ is: to.kind === 'drop' ? 'no_drop' : 'gone_space' })
+          : ''
 
   // What does not fit is said at its row, with the way to put that part in the other place where it fits there.
   const misfit = (el: string) => {

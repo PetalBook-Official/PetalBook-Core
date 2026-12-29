@@ -36,12 +36,20 @@ const file = (n: number, name: string, size = 3, mime = 'application/pdf') => ({
 
 async function boot(
   shared: unknown[],
-  options: { signIn?: boolean; path?: string; data?: (d: FixtureData) => void } = {},
+  {
+    answers,
+    ...options
+  }: {
+    signIn?: boolean
+    path?: string
+    data?: (d: FixtureData) => void
+    answers?: Record<string, unknown>
+  } = {},
 ) {
   restoreXhr = installFakeXhr()
   // (The first-run tour is a dialog too: here the person has done it.)
   localStorage.setItem(onboardingKey('01FXADMIN1'), JSON.stringify({ state: 'done', at: '2026-01-01T00:00:00Z' }))
-  app = await bootApp({ shell: { platform: 'ios', shared }, ...options })
+  app = await bootApp({ shell: { platform: 'ios', shared, answers }, ...options })
   sent = []
   const fixtures = globalThis.fetch
   globalThis.fetch = async (input, init) => {
@@ -236,6 +244,87 @@ describe('something shared', () => {
     down = false
     await settle(() => outbox().length === 0, 'the second try')
     expect(made()).toHaveLength(1)
+  })
+
+  // Another window has finished it, and this one still lists it.
+  const finishedElsewhere = () =>
+    (
+      window as unknown as { petalbookShell: { call: (name: string, payload: unknown) => Promise<void> } }
+    ).petalbookShell //
+      .call('share.done', { id: 'a' })
+  // (In small pieces: what is set within one `act` is drawn only at its end.)
+  const pass = async (ms: number) => {
+    for (const end = Date.now() + ms; Date.now() < end;)
+      await act(async () => void (await new Promise((r) => setTimeout(r, 10))))
+  }
+
+  it('is not saved again where another window has finished it', async () => {
+    await boot([text('a')])
+    await opened()
+    await finishedElsewhere()
+    await click(button(tsi.save))
+    await closed()
+    expect(made()).toHaveLength(0)
+  })
+
+  it('is not saved again once the other window lets go of it', async () => {
+    let theirs = true
+    const request = (_: string, __: unknown, work: (lock: object | null) => unknown) =>
+      Promise.resolve(work(theirs ? null : {}))
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } })
+    try {
+      await boot([text('a')])
+      await opened()
+      const { sharedPace } = await import('./SharedNote')
+      sharedPace.first = 300
+      await click(button(tsi.save))
+      await closed()
+      await finishedElsewhere()
+      theirs = false
+      await pass(900)
+      expect(made()).toHaveLength(0)
+      expect(rows()).toBe('')
+    } finally {
+      Reflect.deleteProperty(navigator, 'locks')
+    }
+  })
+
+  it('stops where the device is full, says so, and goes on only when Save is pressed', async () => {
+    const setItem = Storage.prototype.setItem
+    let full = true
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (full && key.startsWith('pb.shared.')) throw new DOMException('full', 'QuotaExceededError')
+      setItem.call(this, key, value)
+    })
+    await boot([text('a', { checked: true, to: { kind: 'space', space: 'default' } })])
+    await settle(() => document.body.textContent!.includes(tsi.deviceFull), 'the words')
+    await pass(500)
+    const asked = () => app!.fake!.calls.filter((c) => c.name === 'share.list').length
+    expect(asked()).toBeLessThan(10)
+    full = false
+    await act(async () => app!.fake!.emit('share.waiting', { count: 1 }))
+    await pass(200)
+    expect(made()).toHaveLength(0)
+    await click(document.querySelector('[data-slot="home-shared"] button'))
+    await opened()
+    expect(dialog()!.textContent).toContain(tsi.deviceFull)
+    await click(button(tsi.save))
+    await settle(() => outbox().length === 0, 'saved')
+    expect(made()).toHaveLength(1)
+  })
+
+  it('is saved once, and the shell told again only later, where it does not take the word', async () => {
+    const refuse = vi.fn(() => {
+      throw { code: 'failed' }
+    })
+    await boot([text('a', { checked: true, to: { kind: 'space', space: 'default' } })], {
+      answers: { 'share.done': refuse },
+    })
+    await settle(() => refuse.mock.calls.length > 0, 'the word')
+    await pass(500)
+    expect(refuse.mock.calls.length).toBeLessThan(3)
+    expect(made()).toHaveLength(1)
+    expect(rows()).toBe('')
   })
 
   it('tells a shell’s own sheet where it may save', async () => {
