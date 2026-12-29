@@ -1901,6 +1901,7 @@ function suite(target: Target) {
                 access: 'read',
                 guest: true,
                 openLinks: [],
+                canExport: true,
               })
               expect(read.json.body).toMatch(/^See \[the other\]\(<?hidden:[\w-]+>?\)\.\s*$/)
               for (const word of ['Hidden', 'Closed space', other])
@@ -1910,6 +1911,7 @@ function suite(target: Target) {
                 rev: read.json.rev,
                 access: 'read',
                 pollAfter: 30,
+                canExport: true,
               })
               expect(words(await call(guest, 'GET', `${shared}/files/assets/none.png`))).toEqual([404, 'not_found'])
 

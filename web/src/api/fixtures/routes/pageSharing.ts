@@ -619,7 +619,7 @@ export const pageSharingRoutes: Route[] = [
     '/api/shared/:space/:id/state',
     (c) => {
       const p = pageFor(c)
-      return 'redirect' in p ? p : { rev: p.rev, access: p.access, pollAfter: 30 }
+      return 'redirect' in p ? p : { rev: p.rev, access: p.access, pollAfter: 30, canExport: p.canExport }
     },
   ],
   [

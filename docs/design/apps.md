@@ -2290,7 +2290,8 @@ page under it): the print view is its way.
 
 **Where nothing may leave as a copy** (`canExport` false, or a view as another person) the copy part says only why. No
 PDF, print view, download, text or attachments, and a print of the interface (`page.print`, a desktop's own print) gets
-only that sentence from any page of the space. A shell adds no way of its own around this.
+only that sentence from any page of the space. A page opened by a link or shared by name does the same by the
+`canExport` of its own answer, and there an absent value allows nothing. A shell adds no way of its own around this.
 
 **Receiving.** A shell lists all of `share.list`, `share.done` and the event `share.waiting`, or none.
 

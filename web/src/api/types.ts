@@ -229,6 +229,9 @@ export interface SharedPage {
   access: PageLevel
   guest: boolean
   openLinks: string[]
+  // Whether the reader may take a copy of the page: the rule of its space (exports.members), as for one who reads the
+  // space and does not manage it. Absent from a server that does not say: taken as not allowed.
+  canExport?: boolean
   // Why somebody who may edit only reads: the text cannot be given whole, or a quota takes nothing of theirs.
   readOnly?: 'text' | 'quota'
   // With `edit`: whether the title too, how many seconds to wait at least between two stores of the draft, the largest
@@ -263,6 +266,8 @@ export interface SharedPageState {
   access: PageLevel
   // Seconds until the next question.
   pollAfter: number
+  // As in `SharedPage`.
+  canExport?: boolean
 }
 // What both answer to a person who can read the space: the page's address in the app.
 export interface SharedRedirect {
