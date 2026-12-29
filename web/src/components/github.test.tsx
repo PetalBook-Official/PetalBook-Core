@@ -1336,7 +1336,7 @@ describe('Storage & sync', () => {
     // The platform's own mark beside the choice, drawn by the provider's type and hidden from readers.
     expect(dialog()!.querySelector('svg[data-brand="github"][aria-hidden="true"]')).not.toBeNull()
     await click(checkbox(tg.newSpace.whereSync('GitHub')))
-    await settle(() => text().includes(tg.newSpace.repoName), 'the name on GitHub')
+    await settle(() => text().includes(tg.newSpace.repoName('GitHub')), 'the name on GitHub')
     for (const word of [/\bGit\b/, /repositor/i, /仓库/]) expect(dialog()!.textContent).not.toMatch(word)
   })
 })

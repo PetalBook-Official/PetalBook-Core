@@ -73,7 +73,7 @@ export const setupEn: SetupMessages = {
     },
     address: {
       title: 'Write the repository’s address and branch',
-      body: 'Paste the repository’s address below. An SSH address looks like git@host:owner/name.git; an https address starts with https://. Leave the branch empty for the repository’s default.',
+      body: 'Paste the repository’s address below. An SSH address looks like git@host:owner/name.git; an https address starts with https://. Leave the branch empty for main.',
       needed: 'Fill in the repository’s address first.',
     },
     connect: {

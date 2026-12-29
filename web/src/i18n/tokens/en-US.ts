@@ -15,7 +15,7 @@ export const tokensEn: TokensMessages = {
   accessNames: { read: 'Read only', write: 'Read and write' },
   readOnlyAccount: 'Your role reads what is shared with you, so a token can only read.',
   accessHelp:
-    'Read only can look; read and write can also create, change and move pages. A token can never manage members or a space’s settings.',
+    'Read only can look; read and write can also create, change, move and delete pages. A token can never manage members or a space’s settings.',
   spaces: 'Spaces it may use',
   spacesHelp: 'The token works only in the spaces ticked.',
   spaceRequired: 'Tick at least one space',

@@ -906,7 +906,7 @@ describe('“Keep on this device” in the space menu', () => {
     const trigger = () => $('[data-slot="space-capsule"], [data-slot="switcher"]')
     await settle(() => trigger() !== null, 'the switcher', 750)
     await click(trigger()!)
-    const row = () => $('[data-slot="space-menu"] [role="menuitemcheckbox"]')
+    const row = () => $('[data-menu="space"] [role="menuitemcheckbox"]')
     await settle(() => row() !== null, 'the row', 750)
     expect(row()!.getAttribute('aria-checked')).toBe('false')
     await click(row()!)

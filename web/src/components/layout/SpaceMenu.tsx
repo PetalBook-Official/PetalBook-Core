@@ -5,7 +5,7 @@ import {
   Flag,
   FolderMinus,
   HardDrive,
-  LayoutGrid,
+  Layers,
   LogIn,
   MonitorDown,
   Pencil,
@@ -107,7 +107,11 @@ function SpaceRow({ space, query, current }: { space: SpaceInfo; query: string; 
         value={space.id}
         tone="accent"
         aria-current={current || undefined}
-        className={cn(ROW, 'min-w-0 flex-1 pr-20')}
+        // The pins stand at the end, one under the other in every row; the check of the one in use is before its pin.
+        className={cn(
+          ROW,
+          'min-w-0 flex-1 pr-17 max-md:pr-18 pointer-coarse:pr-18 [&_[data-slot=dropdown-menu-radio-item-indicator]]:right-10 max-md:[&_[data-slot=dropdown-menu-radio-item-indicator]]:right-11 pointer-coarse:[&_[data-slot=dropdown-menu-radio-item-indicator]]:right-11',
+        )}
       >
         <SpaceTile icon={space.icon} />
         <Words name={space.name} note={note} query={query} />
@@ -117,7 +121,7 @@ function SpaceRow({ space, query, current }: { space: SpaceInfo; query: string; 
         aria-label={pin}
         title={pin}
         data-slot="space-pin"
-        className="absolute top-1/2 right-8 size-8 -translate-y-1/2 justify-center p-0 max-md:size-11 max-md:min-h-11 pointer-coarse:size-11"
+        className="absolute top-1/2 right-0 size-8 -translate-y-1/2 justify-center p-0 max-md:size-11 max-md:min-h-11 pointer-coarse:size-11"
         onClick={() => togglePin(space)}
       >
         {space.pinned ? <Pin className="fill-current" /> : <Pin className="text-muted-foreground" />}
@@ -288,7 +292,7 @@ export function SpaceMenu({
         <DropdownMenuContent
           ref={popup}
           align="start"
-          data-slot="space-menu"
+          data-menu="space"
           className="flex w-[min(20rem,calc(100vw-1rem))] max-w-(--available-width) min-w-[min(18rem,calc(100vw-1rem))] flex-col *:shrink-0"
           onKeyDownCapture={intoSearch}
           // A space or an organization chosen (by a finger or by Enter, which clicks).
@@ -369,7 +373,7 @@ export function SpaceMenu({
                 {all && (
                   <DropdownMenuItem className={ROW} onClick={() => navigate(ALL_SPACES_PATH)} data-action="all">
                     <span className="flex size-7 shrink-0 items-center justify-center text-muted-foreground">
-                      <LayoutGrid />
+                      <Layers />
                     </span>
                     <span className="min-w-0 flex-1 truncate">{t.spaces.allSpaces}</span>
                     {many && <span className="text-xs text-muted-foreground tabular-nums">{spaces.length}</span>}

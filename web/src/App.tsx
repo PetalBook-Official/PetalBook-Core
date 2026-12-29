@@ -45,6 +45,7 @@ import {
   useSpaces,
 } from '@/api/hooks'
 import { AdminGate } from '@/components/admin/AdminGate'
+import { SpaceCrossing } from '@/components/layout/SpaceCrossing'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import type { SessionInfo } from '@/api/types'
 import { AppShell } from '@/components/layout/AppShell'
@@ -272,7 +273,9 @@ function AuthGate() {
       return (
         <PrefsGate key={person.id} userId={person.id}>
           <ViewAsBanner view={view} user={person.id} name={person.name} />
-          <Outlet />
+          <SpaceCrossing>
+            <Outlet />
+          </SpaceCrossing>
         </PrefsGate>
       )
     // A session without the view (the server does not know it) or the view's refusal; a failure to reach the server
@@ -333,12 +336,14 @@ function AuthGate() {
     <PrefsGate key={s.user?.id ?? 'local'} userId={s.user?.id ?? 'local'}>
       {s.user?.scoped && <ScopedBanner org={scoped} />}
       {/* What the tab reads is the current organization's (its own cache; every request names it). */}
-      <TenantProvider>
-        {/* An administrator's view that asks the person first: the dialog with its two answers. */}
-        {s.mode === 'accounts' && s.user && <ViewRequestPrompt />}
-        <Outlet />
-        <Announcements />
-      </TenantProvider>
+      <SpaceCrossing>
+        <TenantProvider>
+          {/* An administrator's view that asks the person first: the dialog with its two answers. */}
+          {s.mode === 'accounts' && s.user && <ViewRequestPrompt />}
+          <Outlet />
+          <Announcements />
+        </TenantProvider>
+      </SpaceCrossing>
     </PrefsGate>
   )
 }
