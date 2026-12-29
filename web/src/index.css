@@ -2456,6 +2456,11 @@ html[data-floating-bar] .pb-connection {
     bottom: calc(5.5rem + var(--float-under));
 }
 
+/* What a space nothing of which may leave as a copy puts on paper (layout/NoCopies): not seen on screen. */
+[data-slot="no-copies-print"] {
+    display: none;
+}
+
 /* ==== Printing: the print view of a page (pages/PrintPage) and Ctrl/Cmd+P on a page of the app ====
    Everything for paper is in this one block. Always light colors, whatever the theme (the page also takes its `dark`
    class off while it prints, lib/printReady, for what draws itself by that class: a diagram). The printable width is
@@ -2670,6 +2675,14 @@ html[data-floating-bar] .pb-connection {
         font-size: 0.75em;
         color: #52525b;
         overflow-wrap: anywhere;
+    }
+
+    /* A space nothing of which may leave as a copy: paper gets the sentence that says why, and no more. */
+    html[data-no-copies] body > * {
+        display: none !important;
+    }
+    html[data-no-copies] body > [data-slot="no-copies-print"] {
+        display: block !important;
     }
 }
 

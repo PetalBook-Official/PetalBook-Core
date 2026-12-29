@@ -11,6 +11,8 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 import { inOpenView } from '@/lib/adminView'
 import { addressSlug } from '@/lib/orgAddress'
 import { viewAsId } from '@/lib/viewAs'
+import { noCopies } from '@/lib/sendOut'
+import { NoCopies } from './NoCopies'
 import { chunk } from '@/lib/chunk'
 import { t } from '@/i18n'
 import { SettingsNoticeBanner } from './SettingsNoticeBanner'
@@ -110,6 +112,7 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
   // A new key per space: nothing of the old one stays mounted.
   return (
     <>
+      {noCopies(shown) && <NoCopies />}
       <div className="space-banners">
         <Reveal key={`view:${space}`} edge open={inOpenView(shown)}>
           {inOpenView(shown) && <AdminViewBanner space={shown} />}

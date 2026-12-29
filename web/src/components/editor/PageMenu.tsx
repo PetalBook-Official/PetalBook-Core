@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import {
-  Download,
   Flag,
   ExternalLink,
   Folder,
@@ -22,37 +21,19 @@ import {
   Maximize2,
   Save,
   Search,
-  Send,
   Trash2,
   UserPlus,
 } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import {
-  useCanExport,
-  useCan,
-  useSession,
-  usePage,
-  usePinPage,
-  usePublishPage,
-  useSpaceId,
-  useUnpinPage,
-  useUrls,
-} from '@/api/hooks'
+import { useCan, useSession, usePage, usePinPage, usePublishPage, useSpaceId, useUnpinPage, useUrls } from '@/api/hooks'
 import { ActionMenu, type ActionGroup, type ActionItem } from '@/components/ui/action-menu'
 import { useFileOps } from '@/components/files/FileOps'
 import { useBarFold } from '@/components/layout/TopBar'
 import { FOLD } from '@/components/layout/topBarFold'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import { failureText } from '@/lib/failure'
-import { inDevicePlace, inLocalPlace, inShell, opensWindows, printsHere, sharesPdf } from '@/lib/shell'
-import { linkToSend } from '@/lib/pageAddress'
-import { usePublicOrigin } from '@/lib/publicAddress'
-import { canSendOut, pageAttachments, sendOut, sendsFiles, type Attachment } from '@/lib/sendOut'
-import { viewAsId } from '@/lib/viewAs'
-import { tso } from '@/i18n/sendOut'
-import { sendOutEn } from '@/i18n/sendOut/en-US'
-import { sendOutZhCN } from '@/i18n/sendOut/zh-CN'
+import { inDevicePlace, inShell, opensWindows } from '@/lib/shell'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { countCharacters, countWords } from '@/lib/wordCount'
 import { t, type Messages } from '@/i18n'
@@ -76,9 +57,7 @@ import type { PeekFrame } from './editorFrame'
 import { ReportDialog } from '@/components/moderation/ReportDialog'
 import { useReportableSpace } from '@/components/moderation/useReportAvailable'
 import { tmo } from '@/i18n/moderation'
-import { ExportDialog } from './ExportDialog'
 import { PageWidthDialog } from './PageWidthDialog'
-import { failureWords, SendDialog, textToSend, type Sending } from './SendDialog'
 
 // What the menu tells of the page, read when the menu opens (and not again while it is open): the size of the text,
 // and how long ago the file was written.
@@ -86,8 +65,6 @@ interface Facts {
   words: number
   characters: number
   now: number
-  // The files the page's text shows or links to, where they can be sent.
-  files: Attachment[]
 }
 
 // The label of an action in both languages, so that either is found whichever one the interface is in.
@@ -102,7 +79,6 @@ export function PageMenu({
   page,
   folder,
   title,
-  pageTitle,
   updated,
   created,
   readOnly,
@@ -111,7 +87,6 @@ export function PageMenu({
   backlinksOpen,
   peek,
   readText,
-  readMarkdown,
   cover,
   onCover,
   onRemoveCover,
@@ -129,8 +104,6 @@ export function PageMenu({
   folder: string
   // What the page is called, for the picker of its icon.
   title: string
-  // The page's own title, '' for none: what goes with it to another app.
-  pageTitle: string
   // When the file was last written, as the server says it.
   updated: string
   // The date the page's header gives, as it is written there.
@@ -144,8 +117,6 @@ export function PageMenu({
   peek: PeekFrame | null
   // The text of the page body as it is now, typed and not yet saved too.
   readText: () => string
-  // The same as Markdown, for what is sent to another app.
-  readMarkdown: () => string
   // Whether the page has a cover; choosing one opens its dialog, removing it saves at once.
   cover: boolean
   onCover: () => void
@@ -158,7 +129,7 @@ export function PageMenu({
   onBacklinks?: () => void
   // Opens the reminder picker; absent where a page has no to-dos (a peek, a server with no accounts, a view as a person).
   onRemind?: () => void
-  // Opens the Share dialog; absent where there is nothing to share with (a server without accounts, a view).
+  // Opens the Share dialog; absent where the access to the space went away.
   onShare?: () => void
   onSave: () => void
   onMove: () => void
@@ -189,46 +160,9 @@ export function PageMenu({
   const pinned = !!data?.pinned
   const fallback = useDefaultWidth()
   const [widthOpen, setWidthOpen] = useState(false)
-  const [exportOpen, setExportOpen] = useState(false)
-  const canExport = useCanExport()
   const navigate = useNavigate()
   const reportable = !!useReportableSpace(space)
   const [reporting, setReporting] = useState(false)
-  const origin = usePublicOrigin()
-  const own = origin === null || inLocalPlace() ? null : origin + urls.page(page)
-  const published = single ? publicUrl : undefined
-  const [sending, setSending] = useState<Sending | null>(null)
-  // The icon of the menu's button, to say where a sheet points.
-  const [more, setMore] = useState<SVGSVGElement | null>(null)
-  // What "Send to another app" has to choose from; with the text alone, the system's sheet opens at once.
-  const sendable: Sending | null = canSendOut()
-    ? {
-        space,
-        page,
-        title: pageTitle,
-        own,
-        published,
-        shared: !single && viewAsId() === null,
-        readMarkdown,
-        text: canExport,
-        asFile: sendsFiles(),
-        pdf: sharesPdf() && !peek,
-        unsaved: canSave,
-        files: facts?.files ?? [],
-      }
-    : null
-  const asks =
-    !!sendable &&
-    (linkToSend(undefined, own, published) !== null || (sendable.asFile && canExport) || sendable.files.length > 0)
-  const sendText = () => {
-    const made = textToSend({ title: pageTitle, readMarkdown })
-    if ('problem' in made) return void toast.error(made.problem)
-    const { x, y, width, height } = (more?.closest('button') ?? document.body).getBoundingClientRect()
-    void sendOut({ title: pageTitle, text: made.text, at: { x, y, width, height } }).then(
-      (failure) => failure && toast.error(failureWords(tso.failed, failure)),
-    )
-  }
-
   const actions: Record<string, ActionItem | false> = {
     openFull: !!peek && {
       id: 'openFull',
@@ -315,18 +249,11 @@ export function PageMenu({
     share: !!onShare && {
       id: 'share',
       label: tsh.share,
-      keywords: `${sharingEn.share} ${sharingZhCN.share} share 分享`,
+      // It is where a page is exported, printed and sent from: the words of those find it too.
+      keywords: `${sharingEn.share} ${sharingZhCN.share} share 分享 ${bothWords('export')} ${bothWords('print')} export print send copy pdf 导出 打印 发送 副本`,
       icon: <UserPlus />,
       onSelect: onShare,
     },
-    send: !!sendable &&
-      (asks || canExport) && {
-        id: 'send',
-        label: asks ? tso.menu : tso.menuNow,
-        keywords: `${sendOutEn.menuNow} ${sendOutZhCN.menuNow} send 发送`,
-        icon: <Send />,
-        onSelect: asks ? () => setSending(sendable) : sendText,
-      },
     pin: !readOnly &&
       !!data && {
         id: 'pin',
@@ -399,15 +326,6 @@ export function PageMenu({
       hint: widthName(width ?? fallback),
       onSelect: () => setWidthOpen(true),
     },
-    // (Nothing to choose from: no files, and a phone's app that does not print.)
-    export: !!data &&
-      (canExport || printsHere()) && {
-        id: 'export',
-        label: t.exporting.menu,
-        keywords: `${bothLabels((m) => m.exporting.menu)} ${bothWords('export')} ${printsHere() ? bothWords('print') : ''}`,
-        icon: <Download />,
-        onSelect: () => setExportOpen(true),
-      },
     move: !readOnly && {
       id: 'move',
       label: t.editor.move,
@@ -462,8 +380,7 @@ export function PageMenu({
 
   const read = () => {
     const text = readText()
-    const files = sendsFiles() ? pageAttachments(readMarkdown(), space, folder) : []
-    setFacts({ words: countWords(text), characters: countCharacters(text), now: Date.now(), files })
+    setFacts({ words: countWords(text), characters: countCharacters(text), now: Date.now() })
   }
   // Who last committed the page, when the server knows; the time then is the commit's. Otherwise only the time the
   // file was written.
@@ -481,7 +398,7 @@ export function PageMenu({
         resultsLabel={t.pageMenu.results}
         groups={groups}
         onOpen={read}
-        trigger={{ label: t.editor.more, className: topBarButton, children: <MoreHorizontal ref={setMore} /> }}
+        trigger={{ label: t.editor.more, className: topBarButton, children: <MoreHorizontal /> }}
         footer={(close) =>
           facts && (
             <dl className="flex flex-col">
@@ -547,26 +464,6 @@ export function PageMenu({
           )
         }
       />
-      {exportOpen && (
-        <ExportDialog
-          page={page}
-          onPrint={() => void navigate(urls.print(page))}
-          onClose={() => setExportOpen(false)}
-        />
-      )}
-      {sending && (
-        <SendDialog
-          what={sending}
-          onManage={
-            onShare &&
-            (() => {
-              setSending(null)
-              onShare()
-            })
-          }
-          onClose={() => setSending(null)}
-        />
-      )}
       {reporting && (
         <ReportDialog target={{ kind: 'page', space, page }} subject={title} onClose={() => setReporting(false)} />
       )}

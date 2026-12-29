@@ -7863,9 +7863,10 @@ space open to its organization is exported by them as by everyone there, so with
 way to export (`canExport` is false). In a view of a space they export nothing, whatever the value.
 
 The space object (`GET /api/spaces`, `GET /api/meta`) has `canExport`, true while the caller may export from it; it is
-the result of this setting and of the caller's role, never a permission a role is given. The web hides the download
-choices when it is false (print stays). The setting cannot stop a reader from printing, copying
-or saving what they can see in a browser; it controls what the server hands out as a file.
+the result of this setting and of the caller's role, never a permission a role is given. Where it is false, the web
+offers no copy of a page at all: no download, print view, PDF, or sending of its text or attachments, and a print of the
+app gives only a sentence saying why (docs/design/apps.md §7.11). The server enforces the files it hands out; the rest is
+the client's doing. A reader can still select and copy text, take a screenshot, and save an attachment that they open.
 
 A page that is opened by a link or shared by name has `canExport` in its own answer, with the value of a reader who does
 not manage the space (see "`GET /api/shared/{space}/{id}`"). The files that such a page shows are still served, as those
@@ -8157,7 +8158,8 @@ without the words about verifying again), and **Sign out**.
 
 #### The web
 
-The page menu's **Export…** dialog offers Markdown, HTML and Print or save as PDF. A folder's context menu has **Export
+A page's copies are in its **Share** dialog, under **Send a copy**: PDF or the print view, Markdown, HTML, and, where
+the device can send, text and attachments. A folder's context menu has **Export
 folder…** (a zip of Markdown, or an HTML site). Settings, **Import & export** is the one page for the rest: the import (for
 whoever may write the space); **Export space** (for whoever may read it and export from it), one button, **Export space…**,
 which opens a dialog with the two formats; and, for a signed-in person of the accounts server, **My exports**: every file

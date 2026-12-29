@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { Printer } from 'lucide-react'
 import { ApiError } from '@/api/client'
-import { pageReadAfter, pageReadMark, usePage, useTypes, useCanExport } from '@/api/hooks'
+import { pageReadAfter, pageReadMark, usePage, useTypes, useActiveSpace } from '@/api/hooks'
 import type { Page } from '@/api/types'
 import { PageFallback } from '@/components/common'
 import { coverOf } from '@/components/editor/coverOf'
@@ -21,6 +21,7 @@ import { usePageStyle } from '@/lib/icons/useStyles'
 import { pageWidthOf, type PageWidth } from '@/lib/pageWidth'
 import { showValue } from '@/lib/pageTypes'
 import { canPrint, forceLight, printReady } from '@/lib/printReady'
+import { noCopies, noCopiesWords } from '@/lib/sendOut'
 import { inPhoneApp, printPage } from '@/lib/shell'
 import { usePublicPageAddress } from '@/lib/publicAddress'
 import { spaceUrls } from '@/lib/urls'
@@ -104,7 +105,8 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
   const covered = useTitleBar().banner
   const [ready, setReady] = useState(false)
   const [printable] = useState(canPrint)
-  const canExport = useCanExport()
+  // Where no copy may leave, the view says so in place of the page, which is not drawn: there is nothing to print.
+  const forbidden = noCopies(useActiveSpace().spaces.find((s) => s.id === space))
   const title = typeof page.meta.title === 'string' && page.meta.title.trim() !== '' ? page.meta.title.trim() : ''
   const subtitle = typeof page.meta.subtitle === 'string' ? page.meta.subtitle.trim() : ''
   const width: PageWidth = pageWidthOf(page.meta) ?? 'standard'
@@ -193,30 +195,31 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
           </Button>
           {/* (A phone's web view prints nothing by itself: without its shell there is only the export, and no browser to
               open a copied link in.) */}
-          {(printable || !inPhoneApp()) && (
+          {!forbidden && (printable || !inPhoneApp()) && (
             <Button type="button" size="sm" onClick={() => void printPage()}>
               <Printer aria-hidden="true" />
               {t.exporting.printAction}
             </Button>
           )}
-          {!ready && printable && (
+          {!forbidden && !ready && printable && (
             <span role="status" className="text-xs text-muted-foreground">
               {t.exporting.preparing}
             </span>
           )}
-          {savedOnly && (
+          {forbidden && (
+            <p data-slot="print-forbidden" className="basis-full text-sm text-muted-foreground">
+              {noCopiesWords()}
+            </p>
+          )}
+          {!forbidden && savedOnly && (
             <span data-slot="print-saved" className="text-xs text-muted-foreground">
               {t.exporting.savedVersion}
             </span>
           )}
-          {!printable && (
+          {!forbidden && !printable && (
             <div className="flex basis-full flex-wrap items-center gap-2">
               <p data-slot="print-unavailable" className="text-xs text-muted-foreground">
-                {!inPhoneApp()
-                  ? t.exporting.unavailable
-                  : canExport
-                    ? t.exporting.unavailableInApp
-                    : t.exporting.unavailableInAppNoExport}
+                {inPhoneApp() ? t.exporting.unavailableInApp : t.exporting.unavailable}
               </p>
               {address !== null && !inPhoneApp() && (
                 <Button
@@ -237,20 +240,22 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
           )}
         </div>
       </div>
-      <div
-        ref={sheet}
-        data-slot="print-sheet"
-        className={`pb-print-sheet mx-auto w-full px-5 pt-8 pb-16 ${COLUMN[width]}`}
-      >
-        {cover && <Cover src={addressToUrl(space, page.folder, cover)} />}
-        <header className="pb-print-head">
-          <HeadIcon page={page} />
-          <h1 className="pb-title mt-1 [overflow-wrap:anywhere]">{title || t.editor.untitled}</h1>
-          {subtitle !== '' && <p className="pb-subtitle mt-1">{subtitle}</p>}
-          <Properties page={page} />
-        </header>
-        {editor && <EditorContent editor={editor} />}
-      </div>
+      {!forbidden && (
+        <div
+          ref={sheet}
+          data-slot="print-sheet"
+          className={`pb-print-sheet mx-auto w-full px-5 pt-8 pb-16 ${COLUMN[width]}`}
+        >
+          {cover && <Cover src={addressToUrl(space, page.folder, cover)} />}
+          <header className="pb-print-head">
+            <HeadIcon page={page} />
+            <h1 className="pb-title mt-1 [overflow-wrap:anywhere]">{title || t.editor.untitled}</h1>
+            {subtitle !== '' && <p className="pb-subtitle mt-1">{subtitle}</p>}
+            <Properties page={page} />
+          </header>
+          {editor && <EditorContent editor={editor} />}
+        </div>
+      )}
     </div>
   )
 }

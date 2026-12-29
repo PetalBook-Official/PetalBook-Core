@@ -73,21 +73,8 @@ html[data-palette="gruvbox"].dark {
     .bar-strip:not(.sticky, .relative) {
         position: relative;
     }
-    .bar-strip::after {
-        content: "";
-        position: absolute;
-        /* Over the strip's ground and under what stands in it: the shadow of a capsule falls on it. */
-        z-index: -1;
-        inset-inline: 0;
-        top: 100%;
-        height: 1.125rem;
-        background: linear-gradient(var(--background), transparent);
-        opacity: 0;
-        transition: opacity var(--transition-duration-base) ease-out;
-        pointer-events: none;
-    }
-    .bar-strip[data-scrolled]::after {
-        opacity: 1;
+    .bar-strip {
+        @apply pb-fade-under;
     }
     /* Where the page itself goes on under the bar, under its buttons and its title, it fades on the way: hidden at the
        system's status, nearly so behind the title, and clear a little below the bar. */
