@@ -1,6 +1,7 @@
 // What waits in the shell's outbox, as this person may see it (docs/design/apps.md §7.11): listed again when the shell
 // says so, and counted before somebody signs out. No React.
 
+import { actingPersonId } from './currentPerson'
 import { nameOf } from './sharedIn'
 import { readJournal, removeJournal, SHARED_KEY, writeJournal, type Journal } from './sharedSaver'
 import { doneShared, listShared, type SharedItem } from './shell'
@@ -55,11 +56,15 @@ function clearDone(listed: Set<string>, person: string | null) {
 
 // The last request wins: an answer that was on its way meanwhile says less.
 let asked = 0
-/** Asks the shell, and keeps what `person` may see. Null where it does not say: the list stays as it was. */
+/**
+ * Asks the shell, and keeps what `person` may see. Null where it does not say, or where another person is here by then:
+ * the list stays as it was, and nothing is claimed.
+ */
 export async function listFor(person: string | null): Promise<SharedItem[] | null> {
+  if (actingPersonId() !== person) return null
   const mine = ++asked
   const all = await listShared()
-  if (mine !== asked || all === null) return null
+  if (mine !== asked || all === null || actingPersonId() !== person) return null
   clearDone(new Set(all.map((x) => x.id)), person)
   const items = all.filter((item) => !anothers(readJournal(item.id), person))
   // An item that came while nobody was signed in belongs to whoever signs in next.
