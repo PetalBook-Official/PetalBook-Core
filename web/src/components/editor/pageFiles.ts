@@ -11,6 +11,7 @@
 // paragraph of its own, which splits the text where it goes: the editor shows a
 // picture as a block, and in Markdown it is one only alone in its paragraph.
 //
+// However a file was chosen (either picker, a paste, a drop), a picture goes in as a picture and any other as a link.
 // What counts as an image is what a browser can show (PNG, JPEG, GIF, WebP,
 // AVIF, SVG, BMP, ICO). A TIFF photo is a file: a link, not a broken picture.
 // A HEIC photo put in as a picture is made a JPEG (docs/api.md, "Which types
@@ -78,12 +79,6 @@ export interface PageFilesOptions {
   codec?: ImageCodec
 }
 
-// How the toolbar and the drop say what to make of a file:
-//   auto   a displayable image is an image, anything else a link (paste, drop)
-//   image  the same: the image button
-//   file   always a link, and never recompressed: "attach file"
-export type UploadMode = 'auto' | 'image' | 'file'
-
 interface Pending {
   id: number
   pos: number
@@ -126,7 +121,7 @@ function placeholder(name: string): HTMLElement {
 export function uploadFiles(
   editor: Editor,
   files: File[],
-  opts: { mode?: UploadMode; pos?: number; replaceSelection?: boolean } = {},
+  opts: { pos?: number; replaceSelection?: boolean } = {},
 ): void {
   const st = store(editor)
   const o = st.options
@@ -141,7 +136,7 @@ export function uploadFiles(
   const accepted: File[] = []
   const refused: { name: string; sent: string }[] = []
   for (const f of files) {
-    const sent = sentName(f, { asPicture: opts.mode !== 'file', original, rule })
+    const sent = sentName(f, { original, rule })
     if (!allows(rule, extOf(sent))) refused.push({ name: f.name, sent })
     else if (max !== undefined && f.size > max)
       o.notify(t.files.tooLarge(f.name, formatBytes(f.size), formatBytes(max)))
@@ -167,11 +162,10 @@ export function uploadFiles(
   const items: Pending[] = accepted.map((f, i) => ({ id: base + i + 1, pos: at, name: f.name, seq: base + i + 1 }))
   editor.view.dispatch(tr.setMeta(key, { add: items }))
 
-  const mode = opts.mode ?? 'auto'
-  st.tail = st.tail.then(() => runBatch(editor, accepted, items, mode))
+  st.tail = st.tail.then(() => runBatch(editor, accepted, items))
 }
 
-async function runBatch(editor: Editor, files: File[], items: Pending[], mode: UploadMode) {
+async function runBatch(editor: Editor, files: File[], items: Pending[]) {
   const o = store(editor).options
   let inserted = false
   for (let i = 0; i < files.length; i++) {
@@ -180,7 +174,7 @@ async function runBatch(editor: Editor, files: File[], items: Pending[], mode: U
     const rule = o.getTypes?.()
     const original = o.getOriginal()
     // A HEIC picture kept as it is goes in as a link; every other one is made a JPEG.
-    const asImage = mode !== 'file' && (isHeic(file) ? heicIsConverted(original, rule) : isImageFile(file))
+    const asImage = isHeic(file) ? heicIsConverted(original, rule) : isImageFile(file)
     try {
       // Only a picture inserted as a picture is made smaller, or a JPEG.
       const prepared = asImage

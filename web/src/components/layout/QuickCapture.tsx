@@ -255,7 +255,7 @@ function CaptureForm({
     const typed: { name: string; sent: string }[] = []
     for (const file of chosen) {
       // (The note shows its pictures, so a HEIC one is always made a JPEG.)
-      const sent = isPicture(file) ? sentName(file, { asPicture: true, original: false, rule }) : file.name
+      const sent = isPicture(file) ? sentName(file, { original: false, rule }) : file.name
       if (!allows(rule, extOf(sent))) typed.push({ name: file.name, sent })
       else if (max !== undefined && file.size > max)
         refused.push(t.files.tooLarge(file.name, formatBytes(file.size), formatBytes(max)))
