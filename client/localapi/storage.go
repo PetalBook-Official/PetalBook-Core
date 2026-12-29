@@ -25,6 +25,15 @@ type Storage struct {
 	// Attachments are those an account has fetched; not there in the local place.
 	Attachments *StorageAttachments `json:"attachments,omitempty"`
 	Spaces      []StorageSpace      `json:"spaces"`
+	// Others is what other accounts left on the device: there, also empty, for an
+	// account, and never in the local place.
+	Others []StorageOther `json:"others,omitzero"`
+}
+
+// StorageOther is the folder of another account. Nothing says whose it is.
+type StorageOther struct {
+	ID    string `json:"id"`
+	Bytes *int64 `json:"bytes,omitempty"` // not there while it is not known
 }
 
 // StorageAttachments are the fetched attachments of all spaces.

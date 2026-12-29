@@ -15266,7 +15266,7 @@ With the setting off: `{"enabled": false}`. Else:
 ## The room a device gives: `/device/api/storage`
 
 How much of the device the app takes, how much of it the downloaded attachments may take,
-and the one removal that is a route of its own. The engine of an app answers these, never a server (`404 not_found`). Sizes are bytes on the
+and the two removals that are routes of their own. The engine of an app answers these, never a server (`404 not_found`). Sizes are bytes on the
 disk, what is free again when it goes, and not the lengths of the files. The page is
 "Storage" in the settings of every app (`docs/design/apps.md` §9.5). It adds to the downloaded
 attachments the files opened in spaces that are not kept, which the web app keeps itself: the
@@ -15295,7 +15295,8 @@ The account place:
 {"measured": 1798300000000, "measuring": true, "base": 1200000,
  "device": {"total": 255000000000, "free": 84000000000},
  "attachments": {"bytes": 212000000, "removable": 198000000, "limit": 524288000, "keepDays": 0},
- "spaces": [{"space": "01JD3K8Q7Z", "bytes": 41000000, "attachments": 88000000, "onlyHere": 0}]}
+ "spaces": [{"space": "01JD3K8Q7Z", "bytes": 41000000, "attachments": 88000000, "onlyHere": 0}],
+ "others": [{"id": "9f2c4a1b0d3e5f67", "bytes": 214000000}]}
 ```
 
 A local place:
@@ -15326,6 +15327,9 @@ A local place:
 | `onlyHere` | Account place: files, records and texts that only this device has. There with `bytes`. It is about room; whether something is not sent is `unsent` in `/device/api/copies` |
 | `versions` | Local place: older versions and removed attachments; on a computer the space's Git repository. There with `bytes` |
 | `folder` | `true` for a space in a folder that the person chose on a computer. It is theirs and not the app's, so it has no sizes. Otherwise not there |
+| `others` | Account place only: what other accounts left on this device, one entry for each, also `[]`. Never in a local place. Without the field (an older engine) nothing is known of it. Nothing says whose an entry is |
+| `others.id` | 16 hex digits, for the `DELETE` below |
+| `others.bytes` | All that is kept of that account, what it has not sent included; none of it is in `base` or `spaces`. **Not there while it is not known** |
 
 `onlyHere` and `attachments` are apart from `bytes`: a space takes the sum of what is there.
 
@@ -15364,6 +15368,32 @@ done. No body, no network.
   may be removed; what is left goes with the next request. `500 internal`: not all of it
   could be removed. What could not be deleted is still in the sizes and can be opened, and
   the rest is gone. Read the sizes again after either.
+
+### `DELETE /device/api/storage/others/{id}?unsent=delete`
+
+Deletes all that is kept of one of the accounts in `others`, **with what it has not sent,
+which cannot be recovered**. The page asks the person first. No body, no network; nothing
+is asked of the server, and what is there stays.
+
+```json
+{"freed": 214000000}
+```
+
+- Without `unsent=delete`: `400 invalid`, and nothing is deleted.
+- `404 not_found` for an id that `others` would not give now; the account's own is never one.
+- `409 conflict` while the folder is in use.
+- `503 paused` in the background and while the account is being closed or signed out.
+- `500 internal`: it could not be removed. Read the sizes again: it is either still listed
+  and whole, or listed no longer, and then the next start finishes it.
+- It is `200` also when some files could not be deleted: they are no account's any more,
+  `freed` leaves them out, and the next start deletes them.
+- Once it has begun it goes on when the app is killed: the next start finishes it, and
+  the folder is never opened half deleted. Signing in as that account meanwhile waits
+  (`open`); afterwards it starts empty.
+- Closing the app, signing out or switching accounts does not wait for it. Before it has
+  begun, it is `503 paused` and nothing is deleted; after that it is `200` with what was
+  freed by then, and the next start deletes the rest.
+- On a large folder it may take longer than the page waits. Read the sizes again then.
 
 ### `PUT /device/api/storage/attachments`
 
