@@ -168,7 +168,7 @@ func (e *Engine) deleteOther(w http.ResponseWriter, r *http.Request) {
 		}
 		size.Bytes = n
 	}
-	if err := discard(root); err != nil {
+	if _, err := discard(root); err != nil {
 		if _, there := os.Lstat(root); !errors.Is(there, fs.ErrNotExist) {
 			e.opt.Logger.Error("what another account left could not be removed", "error", err)
 			localapi.WriteError(w, http.StatusInternalServerError, "internal", "This content could not be removed.")

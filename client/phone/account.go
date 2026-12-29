@@ -250,7 +250,10 @@ func Forget(ctx context.Context, dir, origin, person string, how copies.Leaving,
 	}
 	switch how {
 	case copies.DiscardThem:
-		if err := discard(root); err != nil {
+		if marked, err := discard(root); err != nil {
+			if !marked {
+				return err
+			}
 			return left(errors.Join(rest, err))
 		}
 		return left(rest)
@@ -272,13 +275,13 @@ func Forget(ctx context.Context, dir, origin, person string, how copies.Leaving,
 
 // discard deletes the folder of an account that the caller has claimed, with all
 // that is in it. Once it is marked it counts as gone.
-func discard(root string) error {
+func discard(root string) (marked bool, err error) {
 	step("chosen")
 	if err := mark(root); err != nil {
-		return err
+		return false, err
 	}
 	step("marked")
-	return removeAccount(root)
+	return true, removeAccount(root)
 }
 
 // left is ErrLeft with what kept the files, nil for nothing.

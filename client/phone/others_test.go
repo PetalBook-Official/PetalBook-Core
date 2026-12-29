@@ -521,3 +521,23 @@ func TestOthersWhilePaused(t *testing.T) {
 		t.Errorf("%+v", a)
 	}
 }
+
+// Where the mark cannot be written nothing has begun, and Forget does not say that
+// the rest is deleted later.
+func TestForgetThatCannotMark(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("no folder is closed to this process")
+	}
+	w := newWorld(t)
+	root := filepath.Join(w.dir, w.id("bo"))
+	put(t, filepath.Join(root, "x"), "x")
+	if err := os.Chmod(root, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(root, 0o700)
+	err := Forget(t.Context(), w.dir, w.srv.URL, "bo", copies.DiscardThem, "")
+	if err == nil || errors.Is(err, ErrLeft) {
+		t.Errorf("%v", err)
+	}
+}
