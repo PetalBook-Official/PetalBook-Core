@@ -2291,9 +2291,22 @@ not shown.
 - The page never learns what was chosen, nor whether anything was.
 - Rejects with: `denied` (payload, or the window is not in front), `offline`, `gone` (404), `too_large`, `disk_full`,
   `failed`.
-- Without it: the browser's `navigator.share` for text and address, where it can; else no item is shown. In a shell the
-  web never uses `navigator.share`. Files and PDF are offered in a shell only: a browser has "Export…", with its print
-  view for a PDF.
+- Without it: the browser's `navigator.share` for text and address, where it can; else nothing is sent. In a shell the
+  web never uses `navigator.share`. Files and PDF go to a sheet in a shell only: a browser downloads the files and has
+  the print view for a PDF.
+
+**Where it is in the interface.** One entry, "Share…" in the page's menu (and the Share button), opens one dialog with
+two parts: **Share a link** (people, general access, the link; **Send link** takes the place of Done where there is a
+sheet) and **Send a copy**. A way is chosen among the rows and the foot acts on it: **Send** (the sheet), **Download**
+(a plain link, beside Send for Markdown and HTML in a shell), or **Open print view**. Attachments are a second step.
+A server without accounts has the page's own address in the link part; where there is no address for others, and in a
+view as another person, the dialog has the copy alone. A page in a peek has no PDF of the shell (`pdf` would print the
+page under it): the print view is its way.
+
+**Where nothing may leave as a copy** (`canExport` false, or a view as another person) the copy part says only why. No
+PDF, print view, download, text or attachments, and a print of the interface (`page.print`, a desktop's own print) gets
+only that sentence from any page of the space. A page opened by a link or shared by name does the same by the
+`canExport` of its own answer, and there an absent value allows nothing. A shell adds no way of its own around this.
 
 **Receiving.** A shell lists all of `share.list`, `share.done` and the event `share.waiting`, or none.
 

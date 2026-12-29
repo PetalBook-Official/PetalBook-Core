@@ -634,7 +634,7 @@ export function useSpacePermissions(): SpacePermissions {
 export const useCan = (permission: Permission): boolean => useSpacePermissions()[permission]
 
 // Whether the caller may download an export of the space being shown: they can read it and the policy
-// (exports.members) lets them. Print is not an export and is not asked.
+// (exports.members) lets them. Printing and sending a copy of a page follow it too (lib/sendOut noCopies).
 export function useCanExport(): boolean {
   const { id, spaces } = useActiveSpace()
   const space = spaces.find((s) => s.id === id)

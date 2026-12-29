@@ -96,6 +96,25 @@ const save = () =>
 const access = () => space.pageSharing![PAGE].people![0]
 
 describe('a shared page that can be edited', () => {
+  it('puts only a sentence on paper while its space allows no copies, also for who edits it by the link', async () => {
+    const marked = () => 'noCopies' in document.documentElement.dataset
+    // Coming back to the window asks for the state, as the interval does.
+    const ask = () => act(async () => void window.dispatchEvent(new Event('visibilitychange')))
+    await show('edit', true)
+    await settle(() => !!document.querySelector('.ProseMirror[contenteditable="true"]'), 'the editor')
+    expect(marked()).toBe(false)
+    space.info.canExport = false
+    await add('New ')
+    await ask()
+    await settle(marked, 'the sentence')
+    expect(document.querySelector('body > [data-slot="no-copies-print"]')!.textContent).toBe(tps.reader.noCopies)
+    // What is typed stays, and the editor with it.
+    expect(document.querySelector('.ProseMirror')!.textContent).toContain('New Agenda')
+    space.info.canExport = true
+    await ask()
+    await settle(() => !marked(), 'the page again')
+  })
+
   it('saves what is typed on the routes of the page, and keeps the links it does not name', async () => {
     await show()
     await settle(() => !!document.querySelector('.ProseMirror[contenteditable="true"]'), 'the editor')

@@ -27,10 +27,12 @@ import { Steps } from '@/components/ui/motion'
 import { can } from '@/lib/permissions'
 import { settingsPreload } from '@/lib/preload'
 import { usePublicOrigin } from '@/lib/publicAddress'
+import { canSendOut, failureWords, rectOf, sendable, sendOut } from '@/lib/sendOut'
 import { useLastingNotice, type Notice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
+import { tso } from '@/i18n/sendOut'
 import { tsh } from '@/i18n/sharing'
 import type { Question } from './general'
 import { GeneralAccessField, useGeneralControl, type GeneralControl } from './GeneralAccess'
@@ -192,6 +194,10 @@ function removalQuestion(h: Holder, org?: string, space = ''): Question {
 }
 
 const ACTIONS = 'dialog-foot'
+
+// The foot of a step of a sheet or dialog that scrolls as a whole: in view at its bottom edge.
+export const STICKY_FOOT =
+  'sticky -bottom-4 z-10 -mx-4 -mb-4 grid min-w-0 border-t bg-popover px-(--foot-side) pt-3 pb-(--foot-under)'
 
 // A question of its own step. The focus is on the way back.
 export function Ask({
@@ -389,54 +395,74 @@ function Main({
           </section>
         </>
       )}
-      <SpaceFooter button={copy} onClose={onClose} />
+      <SpaceFooter title={space.name} button={copy} onClose={onClose} />
     </div>
   )
 }
 
 // The address of the space's home, at the address other people reach (lib/publicAddress).
-function SpaceFooter({ button, onClose }: { button: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+function SpaceFooter({
+  title,
+  button,
+  onClose,
+}: {
+  title: string
+  button: RefObject<HTMLButtonElement | null>
+  onClose: () => void
+}) {
   const origin = usePublicOrigin()
   const [path] = useState(() => window.location.pathname)
-  return <Footer url={origin === null ? null : origin + path} button={button} onClose={onClose} />
+  return <Footer url={origin === null ? null : origin + path} title={title} button={button} onClose={onClose} />
 }
 
-// Always in view at the bottom edge. Where there is no address to give, there is no link.
+// Always in view at the bottom edge. Where there is no address to give, there is no link. Where there is a sheet to send
+// it with, "Send link" takes the place of "Done" (the dialog is closed by its corner).
 export function Footer({
   url,
+  title,
+  off = false,
   button,
   onClose,
 }: {
   url: string | null
+  // What the sheet calls the link.
+  title?: string
+  // The address opens nothing now (a link that has ended).
+  off?: boolean
   button: RefObject<HTMLButtonElement | null>
   onClose: () => void
 }) {
   const [copied, setCopied] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [problem, setProblem] = useState('')
   useEffect(() => {
     if (!copied) return
     const later = setTimeout(() => setCopied(false), 2000)
     return () => clearTimeout(later)
   }, [copied])
   const copy = () => {
-    setFailed(false)
+    setProblem('')
     Promise.resolve()
       .then(() => navigator.clipboard.writeText(url ?? ''))
       .then(
         () => setCopied(true),
-        () => setFailed(true),
+        () => setProblem(tsh.copyFailed),
       )
+  }
+  const sends = url !== null && sendable(url) && canSendOut()
+  // Called from the press itself: a browser opens its sheet for nothing else.
+  const send = (at: HTMLElement) => {
+    setProblem('')
+    void sendOut({ title, url: url!, at: rectOf(at) }).then(
+      (failure) => failure && setProblem(failureWords(tso.failed, failure)),
+    )
   }
   const Icon = copied ? Check : Copy
   return (
-    <div
-      data-slot="share-dialog-footer"
-      className="sticky -bottom-4 -mx-4 -mb-4 grid min-w-0 border-t bg-popover px-(--foot-side) pt-3 pb-(--foot-under)"
-    >
-      <FormNotice className="mb-3">{failed ? tsh.copyFailed : ''}</FormNotice>
+    <div data-slot="share-dialog-footer" className={`${STICKY_FOOT} mt-auto`}>
+      <FormNotice className="mb-3">{problem}</FormNotice>
       <div className="dialog-foot">
         {url !== null && (
-          <Button ref={button} type="button" variant="outline" className="mr-auto" onClick={copy}>
+          <Button ref={button} type="button" variant="outline" className="mr-auto" disabled={off} onClick={copy}>
             <Icon key={String(copied)} aria-hidden="true" className="pb-fade" />
             {/* Both sets of words take the room of the longer: the button keeps its width. */}
             <span className="grid text-center *:[grid-area:1/1]">
@@ -445,9 +471,15 @@ export function Footer({
             </span>
           </Button>
         )}
-        <Button ref={url === null ? button : undefined} type="button" onClick={onClose}>
-          {tsh.done}
-        </Button>
+        {sends ? (
+          <Button type="button" disabled={off} onClick={(e) => send(e.currentTarget)}>
+            {tso.sendLink}
+          </Button>
+        ) : (
+          <Button ref={url === null ? button : undefined} type="button" onClick={onClose}>
+            {tsh.done}
+          </Button>
+        )}
       </div>
       <span role="status" className="sr-only">
         {copied ? tsh.linkCopied : ''}

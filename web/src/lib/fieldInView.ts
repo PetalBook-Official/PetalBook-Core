@@ -251,9 +251,11 @@ function show(still = false, again = true) {
   let gone = 0
   const need = (area: Span) => missing({ top: span.top - gone, bottom: span.bottom - gone }, area)
   for (const box of boxes) {
+    // (Under a head that sticks to the top nothing is seen: ui/layerHead says how far it reaches.)
+    const head = parseFloat(getComputedStyle(box).scrollPaddingTop) || 0
     const top = box.getBoundingClientRect().top + box.clientTop
     const from = box.scrollTop
-    const by = need({ top, bottom: top + box.clientHeight })
+    const by = need({ top: top + head, bottom: top + box.clientHeight })
     const to = Math.max(0, Math.min(from + by, box.scrollHeight - box.clientHeight))
     if (Math.abs(to - from) < 1) continue
     next.push({ box, from, to })

@@ -5243,6 +5243,7 @@
    "string"
   ],
   "body?": "string",
+  "canExport?": "boolean",
   "committed?": {
    "rev": "string",
    "textRev": "string",
@@ -5295,6 +5296,7 @@
  },
  "GET /api/shared/{}/{}/state 200": {
   "access": "string",
+  "canExport": "boolean",
   "pollAfter": "number",
   "rev": "string"
  },
@@ -10536,6 +10538,7 @@
    "string"
   ],
   "body": "string",
+  "canExport": "boolean",
   "committed": {
    "rev": "string",
    "textRev": "string",
@@ -13225,6 +13228,7 @@
    "string"
   ],
   "body": "string",
+  "canExport": "boolean",
   "committed?": {
    "rev": "string",
    "textRev": "string",
@@ -13266,6 +13270,7 @@
     "string"
    ],
    "body": "string",
+   "canExport": "boolean",
    "cover": "string",
    "editTitle": "boolean",
    "guest": "boolean",

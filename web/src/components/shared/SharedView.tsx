@@ -11,9 +11,11 @@ import { api, ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { SharedInvited, SharedPage, SharedRedirect } from '@/api/types'
 import { ErrorState } from '@/components/common'
+import { NoCopies } from '@/components/layout/NoCopies'
 import { CopyText } from '@/components/sharing/LostBar'
 import { PanelSkeleton } from '@/components/skeletons'
 import { chunk } from '@/lib/chunk'
+import { noCopies } from '@/lib/sendOut'
 import { tps } from '@/i18n/pageSharing'
 import { Invited } from './Invited'
 import { ShareNotice } from './Notice'
@@ -106,6 +108,10 @@ export function SharedView({
     // Only a new answer of the state says so: a page that is still the old one is not asked for again and again.
   }, [rev, access]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Whether copies may be made, as the newest of the two answers says it; one that does not say allows none.
+  const newest = known && state.dataUpdatedAt >= query.dataUpdatedAt ? known : data
+  const paper = noCopies({ canExport: newest?.canExport === true }) && <NoCopies words={tps.reader.noCopies} />
+
   const redirect =
     query.data && isRedirect(query.data) ? query.data : state.data && isRedirect(state.data) ? state.data : undefined
   if (redirect) return <Navigate to={inApp(redirect)} replace />
@@ -125,28 +131,32 @@ export function SharedView({
     )
   if (data && editing && user)
     return (
-      <SharedEditor
-        waiting={frame(data.title || tps.reader.untitled, WAITING)}
-        space={space}
-        userId={user}
-        initial={editing}
-        data={data}
-        rev={rev}
-        pageHref={pageHref}
-        titleRef={titleRef}
-        frame={frame}
-        after={after?.(data)}
-        onRefused={() => {
-          void state.refetch()
-          void refetch()
-        }}
-        unsavedRef={unsaved}
-      />
+      <>
+        {paper}
+        <SharedEditor
+          waiting={frame(data.title || tps.reader.untitled, WAITING)}
+          space={space}
+          userId={user}
+          initial={editing}
+          data={data}
+          rev={rev}
+          pageHref={pageHref}
+          titleRef={titleRef}
+          frame={frame}
+          after={after?.(data)}
+          onRefused={() => {
+            void state.refetch()
+            void refetch()
+          }}
+          unsavedRef={unsaved}
+        />
+      </>
     )
   if (data)
     return frame(
       data.title || tps.reader.untitled,
       <>
+        {paper}
         <SharedBody space={space} data={data} pageHref={pageHref} titleRef={titleRef} />
         {after?.(data)}
       </>,

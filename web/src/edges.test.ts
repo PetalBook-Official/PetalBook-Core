@@ -80,7 +80,7 @@ describe('the bars', () => {
   })
   it('have the close button and the foot of a panel at the right keep out of the round corners', () => {
     const panel = put(
-      '<div data-layer="sheet" data-side="right"><div data-slot="sheet-footer"></div><button data-slot="sheet-close"></button></div>',
+      '<div data-layer="sheet" data-side="right"><div data-slot="sheet-footer"></div><div data-slot="layer-corner"><button data-slot="sheet-close"></button></div></div>',
     )
     const clear = /max\(var\(--(?:press|foot)-side\), calc\(var\(--corner\) - var\(--safe-right\)\)\)/
     expect(said(panel.querySelector('[data-slot="sheet-close"]')!)).toMatch(clear)
@@ -258,7 +258,7 @@ describe('a layer lower or narrower than what is in it', () => {
   const classes = (path: string) => sources[`/src/${path}`]!
   it('has a dialog take its column no wider than itself, so that nothing scrolls sideways', () => {
     for (const path of ['components/ui/dialog.tsx', 'components/ui/alert-dialog.tsx'])
-      expect(classes(path), path).toMatch(/grid-cols-\[minmax\(0,1fr\)\] [^']*overflow-y-auto/)
+      expect(classes(path), path).toMatch(/flex flex-col [^']*\[&>\*\]:min-w-0 [^']*overflow-y-auto/)
   })
   it('has the search scroll as a whole, with room left for what it finds', () => {
     const search = classes('components/search/SearchDialog.tsx')

@@ -519,18 +519,15 @@ export const en: Messages = {
     current: (name: string, own: boolean) => (own ? `${name}, set for this page` : `${name}, your default`),
     saveFailed: 'The page width could not be saved',
   },
-  // Taking a page out of PetalBook: the dialog the page's menu opens, and the print view it leads to.
+  // Taking a copy out of PetalBook: the ways of a page (Share, “Send a copy”), a folder's and a space's export, and the
+  // print view.
   exporting: {
-    menu: 'Export…',
-    title: 'Export this page',
-    description: 'Choose how to take a copy of this page out of PetalBook.',
     choices: 'Export as',
     markdown: 'Markdown',
     markdownHint: 'The page as a text file',
     html: 'HTML',
     htmlHint: 'One web page you can open anywhere',
     print: 'Print or save as PDF',
-    printHint: 'Opens a print view. In the print dialog, choose “Save as PDF”.',
     folderMenu: 'Export folder…',
     folderTitle: (name) => `Export “${name}”`,
     folderDescription: 'Take a copy of this folder and every page in it out of PetalBook.',
@@ -558,9 +555,8 @@ export const en: Messages = {
     back: 'Back',
     preparing: 'Preparing the page…',
     unavailable: 'Printing is not available in this window. Open this page in Safari to print it or save it as a PDF.',
-    unavailableInAppNoExport: 'Printing is not available in the app yet.',
     unavailableInApp:
-      'Printing is not available in the app yet. Choose “Export…” in the page menu to save this page as Markdown or HTML.',
+      'Printing is not available in the app yet. In the page menu, choose “Share…”, then “Send a copy”.',
     loadFailed: 'The page could not be loaded for printing',
     savedVersion: 'Printing the saved version',
     copyLink: 'Copy link',

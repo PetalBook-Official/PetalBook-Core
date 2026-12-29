@@ -3832,7 +3832,7 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
 
 ```json
 {"id": "01JE5N7P3W", "space": null, "title": "Plan", "body": "…", "cover": "/assets/01JE5N7P3W/sea.jpg",
- "updated": "2026-12-23T09:12:44Z", "rev": "9f2c…", "access": "read", "guest": true, "openLinks": []}
+ "updated": "2026-12-23T09:12:44Z", "rev": "9f2c…", "access": "read", "guest": true, "openLinks": [], "canExport": true}
 ```
 
 - `access` is what the caller may do now. With `edit` there are also `editTitle` (only a person added by name may change
@@ -3845,6 +3845,11 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
 
 - It is the last commit, with its title, text, cover (`""` for none) and date. Nothing else of the header, not who edited
   it, not its folder, and no draft. `rev` is the page's.
+- `canExport` says whether the reader may take a copy of the page: the rule of its space (`exports.members`, see "Policy:
+  `exports.members`") as it is for one who can read the space and not manage it. So it is true at `readers` and false at
+  `managers` and `off`, for everybody here: a visitor without an account, and a person who may edit the page, too. While it
+  is false a client offers no copy, print or download of the page. No route hands the page out as a file to somebody who
+  has it by a link or by name only, whatever the value.
 - `space` is `{"id", "name"}` for a person who stands in its organization, with a session that has passed the
   organization's own verification, and `null` for everybody else.
 - `title` is `""` for a page without one; a client shows its own words for that.
@@ -3864,7 +3869,7 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
 
 | Route | Answer |
 |---|---|
-| `GET /api/shared/{space}/{id}/state` | `{"rev", "access", "pollAfter"}`: whether the page changed, for a client that shows it; ask again after `pollAfter` seconds. Or `redirect`, as above |
+| `GET /api/shared/{space}/{id}/state` | `{"rev", "access", "pollAfter", "canExport"}`: whether the page changed, or what the caller may do with it, for a client that shows it; ask again after `pollAfter` seconds. Or `redirect`, as above |
 | `GET /api/shared/{space}/{id}/files/{path}` | a file that the text or the cover of the last commit uses, with the headers of "Files". Every other path is `404`, also that of a file that exists |
 | `DELETE /api/shared/{space}/{id}/me` | takes the page out of the caller's "Shared with me": their name comes off the page, and what the link gave them ends; the link opens it again. Needs a session. `204`; `404` when there was nothing, and for a blocked person |
 | `GET /api/shared?cursor=` | needs a session: the pages the caller was added to by name or opened by a link and has now, newest first: `{"items": [{"kind": "page", "space", "page", "title", "at", "access", "by"}], "next": "", "invited": [{"space", "page", "by", "byId", "email", "access", "at"}]}`. `at` is when they were added or opened it, `title` the last known one, `by` the name of who added them, `""` for a link, and `byId` of an invitation the inviter's account, `""` when it is gone. `invited`, on the first page only: the invitations that wait for an address the caller holds verified, without a title, for pages they are not on by name. A page of the list can have fewer than 50 items, or none, and still have a `next` |
@@ -7858,9 +7863,15 @@ space open to its organization is exported by them as by everyone there, so with
 way to export (`canExport` is false). In a view of a space they export nothing, whatever the value.
 
 The space object (`GET /api/spaces`, `GET /api/meta`) has `canExport`, true while the caller may export from it; it is
-the result of this setting and of the caller's role, never a permission a role is given. The web hides the download
-choices when it is false (print stays). The setting cannot stop a reader from printing, copying
-or saving what they can see in a browser; it controls what the server hands out as a file.
+the result of this setting and of the caller's role, never a permission a role is given. Where it is false, the web
+offers no copy of a page at all: no download, print view, PDF, or sending of its text or attachments, and a print of the
+app gives only a sentence saying why (docs/design/apps.md §7.11). The server enforces the files it hands out; the rest is
+the client's doing. A reader can still select and copy text, take a screenshot, and save an attachment that they open.
+
+A page that is opened by a link or shared by name has `canExport` in its own answer, with the value of a reader who does
+not manage the space (see "`GET /api/shared/{space}/{id}`"). While that is false, or absent, a print of it gives only a
+sentence saying so, and a change shows on a page that is open. The files that such a page shows are still served, as
+those of a space are to its readers.
 
 #### Audit
 
@@ -8148,7 +8159,8 @@ without the words about verifying again), and **Sign out**.
 
 #### The web
 
-The page menu's **Export…** dialog offers Markdown, HTML and Print or save as PDF. A folder's context menu has **Export
+A page's copies are in its **Share** dialog, under **Send a copy**: PDF or the print view, Markdown, HTML, and, where
+the device can send, text and attachments. A folder's context menu has **Export
 folder…** (a zip of Markdown, or an HTML site). Settings, **Import & export** is the one page for the rest: the import (for
 whoever may write the space); **Export space** (for whoever may read it and export from it), one button, **Export space…**,
 which opens a dialog with the two formats; and, for a signed-in person of the accounts server, **My exports**: every file
@@ -18863,10 +18875,18 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
   the administrator who asked for the export, `[]` when they have none), and
   `REMOTE.txt` with the remote addresses (never credentials). **Other people's
   unsaved drafts are never in an export**: neither their text nor their names,
-  whoever makes it, and there is no option to include them. An attachment repository's files are fetched
+  whoever makes it, and there is no option to include them. An attachment that only
+  other people's unsaved drafts refer to is left out too, wherever the space keeps its
+  attachments, and is not listed as missing. One that a saved page, the space's
+  settings or a draft of the administrator who asked also refers to is in the export,
+  and so is one that nothing refers to, or of which the server cannot tell.
+  An attachment repository's files are fetched
   into the zip (an evicted space is restored for it first, from the remote).
   With `history: true` (site administrators only), a `git bundle` of the
-  space's repository instead of the files at the current commit.
+  space's repository (`history.bundle`) beside the files at the current commit.
+  **An export with history holds every file of the space's Git history**, also those
+  the folder leaves out: files deleted since, and attachments only a draft refers to.
+  The bundle is the repository as it is, and nothing is taken out of it.
 - **Any space may be exported** by an administrator who may see it (a site
   administrator: every space; a tenant administrator: their tenant's, from 3.6
   only while the tenant has the feature `features.adminView`, see "Viewing a

@@ -158,7 +158,8 @@ import { useMaxUpload } from '@/components/editor/useMaxUpload'
 import { useTypeRule } from '@/lib/refusedTypes'
 import { failureText } from '@/lib/failure'
 import { readAhead } from '@/lib/staleChunk'
-import { inShell } from '@/lib/shell'
+import { inShell, sharesPdf } from '@/lib/shell'
+import { pageAttachments, sendsFiles } from '@/lib/sendOut'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
 import { tp } from '@/i18n/pressure'
 import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
@@ -331,7 +332,8 @@ export function EditorSession({
   const [conflict, setConflict] = useState<ConflictInfo | null>(null)
   const [conflictOpen, setConflictOpen] = useState(false)
   const [moveOpen, setMoveOpen] = useState(false)
-  // The Share dialog, and the space as it is shared: not in a peek, which has the bar of a side panel.
+  // The Share dialog, and the space as it is shared. The button of the bar is an account's, and not in a peek, which has
+  // the bar of a side panel; the page's menu has "Share…" wherever the space is the person's.
   const [shareOpen, setShareOpen] = useState(false)
   const shared = useActiveSpace().spaces.find((s) => s.id === space)
   const lost = useContext(LostAccess)
@@ -1438,8 +1440,6 @@ export function EditorSession({
                     backlinksOpen={backlinksOpen}
                     peek={peek}
                     readText={readBodyText}
-                    readMarkdown={readMarkdown}
-                    pageTitle={fields.title.trim()}
                     cover={coverAddress !== ''}
                     onCover={openCover}
                     onRemoveCover={removeCover}
@@ -1448,7 +1448,7 @@ export function EditorSession({
                     onHistory={openHistory}
                     onBacklinks={peek ? undefined : toggleBacklinks}
                     onRemind={remindAvailable ? () => setRemindOpen(true) : undefined}
-                    onShare={canShare ? () => setShareOpen(true) : undefined}
+                    onShare={shared && !lost ? () => setShareOpen(true) : undefined}
                     onSave={() => void controller.commit()}
                     onMove={() => setMoveOpen(true)}
                     onDelete={() => setDeleteOpen(true)}
@@ -1810,8 +1810,18 @@ export function EditorSession({
           onUseTheirs={useTheirs}
         />
       )}
-      {canShare && shared && (
+      {shared && !lost && (
         <PageShareDialog
+          copy={() => ({
+            space,
+            page: initial.id,
+            title: fields.title.trim(),
+            readMarkdown,
+            unsaved: canSave,
+            files: sendsFiles() ? pageAttachments(readMarkdown(), space, page.folder) : [],
+            sheetPdf: sharesPdf() && !peek,
+            onPrint: () => void navigate(urls.print(page.id)),
+          })}
           open={shareOpen}
           onOpenChange={setShareOpen}
           space={shared}

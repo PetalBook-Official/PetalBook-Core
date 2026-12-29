@@ -216,9 +216,12 @@ function showField(field: Element) {
     const under = r.height + more + 2 * FIELD_GAP <= box.clientHeight ? Math.max(0, more) : 0
     const below = Math.max(under, listRoomOf(field))
     const at = { top: r.top, bottom: r.bottom + below, height: r.height + below }
-    const top = box.getBoundingClientRect().top + box.clientTop
-    const bottom = top + box.clientHeight
-    const tall = at.height + 2 * FIELD_GAP > box.clientHeight
+    // (Under a head that sticks to the top nothing is seen: ui/layerHead says how far it reaches.)
+    const head = parseFloat(getComputedStyle(box).scrollPaddingTop) || 0
+    const top = box.getBoundingClientRect().top + box.clientTop + head
+    const room = box.clientHeight - head
+    const bottom = top + room
+    const tall = at.height + 2 * FIELD_GAP > room
     // One taller than its room, and filling it, is in view.
     if (tall && at.top <= top && at.bottom >= bottom) continue
     if (tall || at.top < top + FIELD_GAP) box.scrollTop += at.top - top - FIELD_GAP

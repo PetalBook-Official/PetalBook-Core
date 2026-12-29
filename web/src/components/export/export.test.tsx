@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
-import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { EXPORT_DAYS, exportLimits, setExportBusy, setExportRoom } from '@/api/fixtures/routes/exports'
-import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
-import { ExportDialog } from '@/components/editor/ExportDialog'
+import type { FixtureServer } from '@/api/fixtures/server'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import SettingsRoute from '@/components/settings/SettingsRoute'
@@ -17,7 +15,8 @@ import type { MyExport } from '@/api/types'
 import { FolderList } from '@/pages/Lists'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 
-// Exports: a page from its dialog, a folder from its menu, the space from its settings. Each asks for the plan first,
+// Exports: a folder from its menu and the space from its settings (a page's copy is in the Share dialog,
+// components/sharing/pageCopy.test.tsx). Each asks for the plan first, a folder from its menu, the space from its settings. Each asks for the plan first,
 // says what is wrong in place, and offers the download as a plain link.
 
 beforeAll(installDomShims)
@@ -277,68 +276,5 @@ describe('the export of a folder, from its menu', () => {
     })
     await rightClick('f:随笔')
     expect(items().map((e) => e.textContent?.trim())).not.toContain(t.exporting.folderMenu)
-  })
-})
-
-describe('the export of a page, in its dialog', () => {
-  const dialog = <ExportDialog page="01PAGE" onPrint={() => {}} onClose={() => {}} />
-  it('offers Markdown, HTML and print', async () => {
-    m = await mount(dialog, { fixtures: true })
-    await settle(() => choice(t.exporting.markdown) !== null, 'the choices')
-    expect(choice(t.exporting.markdown)).not.toBeNull()
-    expect(choice(t.exporting.html)).not.toBeNull()
-    expect(choice(t.exporting.print)).not.toBeNull()
-  })
-
-  // `print` is a function in a phone app's web view too, and does nothing there.
-  it("offers print in a phone's app only where the shell prints", async () => {
-    const shell = installFakeShell({ platform: 'android', calls: [] })
-    let printing: FakeShell | undefined
-    try {
-      m = await mount(dialog, { fixtures: true })
-      await settle(() => choice(t.exporting.markdown) !== null, 'the choices')
-      expect(choice(t.exporting.print)).toBeNull()
-      await m.unmount()
-      m = undefined
-      shell.remove()
-      printing = installFakeShell({ platform: 'android', calls: ['page.print'] })
-      m = await mount(dialog, { fixtures: true })
-      await settle(() => choice(t.exporting.print) !== null, 'print')
-    } finally {
-      shell.remove()
-      printing?.remove()
-    }
-  })
-
-  it('never offers the background for a page: it says it is too large and stops', async () => {
-    // The fixture's ids are the same on every run: this server only says which page is the first.
-    const id = createFixtureServer({ mode: 'accounts' }).data.spaces[0].pages[0].id
-    m = await mount(<ExportDialog page={id} onPrint={() => {}} onClose={() => {}} />, {
-      fixtures: { mode: 'accounts' },
-      signIn: true,
-    })
-    await settle(() => choice(t.exporting.markdown) !== null, 'the choices')
-    exportLimits.files = 0
-    await click(choice(t.exporting.markdown))
-    await settle(() => status().includes(t.exporting.tooLarge(1)), 'the message')
-    expect(background()).toBeNull()
-    expect(link()).toBeNull()
-  })
-
-  it('shows only print when exports are not allowed', async () => {
-    m = await mount(dialog, { fixtures: true, entries: (fx) => ((fx.data.spaces[0].info.canExport = false), ['/']) })
-    await settle(() => choice(t.exporting.print) !== null, 'the choices')
-    expect(choice(t.exporting.markdown)).toBeNull()
-    expect(choice(t.exporting.html)).toBeNull()
-    expect(choice(t.exporting.print)).not.toBeNull()
-  })
-
-  it('shows what the plan call says went wrong, for a page that is not there', async () => {
-    m = await mount(dialog, { fixtures: true })
-    await settle(() => choice(t.exporting.markdown) !== null, 'the choices')
-    await click(choice(t.exporting.markdown))
-    await settle(() => status() !== '' && !status().includes(t.exporting.planning), 'the problem')
-    expect(link()).toBeNull()
-    expect(status()).toContain(t.exporting.failed)
   })
 })

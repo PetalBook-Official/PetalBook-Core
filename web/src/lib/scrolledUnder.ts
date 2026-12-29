@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
 
 // Whether something of the page has gone under a bar at its top: the bar says so in `data-scrolled`, and on a touch
 // screen what is under it fades into its ground (bars.css). Written straight to the element, and only when it changes:
@@ -39,5 +39,32 @@ export function useScrolledUnder(bar: RefObject<HTMLElement | null>, under: Unde
     // A scroll does not bubble, but it can be heard on its way down.
     document.addEventListener('scroll', seen, { capture: true, passive: true })
     return () => document.removeEventListener('scroll', seen, { capture: true })
+  }, [])
+}
+
+/**
+ * The same for a head that stays at the top of what scrolls and is not a bar: the title of a dialog, a search field over
+ * its list. Under it goes what a box around it scrolls, or the box right after it. Its class `pb-fade-under` (motion.css)
+ * draws the rest. Gives back what ends it.
+ */
+export function fadesUnder(head: HTMLElement): () => void {
+  const look = () => {
+    let under = (head.nextElementSibling?.scrollTop ?? 0) > 0
+    for (let box = head.parentElement; box && !under; box = box.parentElement) {
+      under = box.scrollTop > 0
+      if (box.hasAttribute('data-layer')) break
+    }
+    head.toggleAttribute('data-scrolled', under)
+  }
+  look()
+  document.addEventListener('scroll', look, { capture: true, passive: true })
+  return () => document.removeEventListener('scroll', look, { capture: true })
+}
+
+export function useFadeUnder() {
+  const stop = useRef<(() => void) | undefined>(undefined)
+  return useCallback((head: HTMLElement | null) => {
+    stop.current?.()
+    stop.current = head ? fadesUnder(head) : undefined
   }, [])
 }

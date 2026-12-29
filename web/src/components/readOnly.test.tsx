@@ -202,7 +202,6 @@ describe('the page editor', () => {
       t.icons.menu,
       t.cover.add,
       widthRow,
-      t.exporting.menu,
       t.editor.move,
       tmo.report.page,
       t.editor.delete,
@@ -233,7 +232,7 @@ describe('the page editor', () => {
     expect(document.body.textContent).toContain(t.permissions.readOnly)
     // Only the history is on the menu: looking at versions is reading.
     // (and taking a copy out: reading is all that needs.)
-    expect(await menuLabels()).toEqual([tsh.share, t.history.open, t.exporting.menu, tmo.report.page])
+    expect(await menuLabels()).toEqual([tsh.share, t.history.open, tmo.report.page])
     // Nothing was sent that changes the page: no draft, no save.
     expect(writes()).toEqual([])
   })

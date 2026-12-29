@@ -216,6 +216,7 @@ export const pageSharingEn: PageSharingMessages = {
     proofTitle: (org) => `${org} needs to verify you`,
     proofText: 'Complete the sign-in your organization asks for, then open the page again.',
     noTitle: 'Page not available',
+    noCopies: 'This page cannot be printed or exported.',
     content: 'Page text',
     home: 'Go to the start page',
     invitedTitle: (by) => (by ? `${by} shared a page with you` : 'A page was shared with you'),

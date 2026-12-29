@@ -307,5 +307,6 @@ export function sharedPageOf(d: FixtureData, s: SpaceData, p: StoredPage, readin
       : {}),
     guest: reading === 'guest',
     openLinks,
+    canExport: s.info.canExport !== false,
   }
 }
