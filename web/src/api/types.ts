@@ -352,13 +352,22 @@ export interface MetaResponse {
   spaces: SpaceInfo[]
 }
 
+// Something an import left out. `code`: why, as a word; `reason` says it in English and is not for the interface. `limit`:
+// how large it may be, in bytes, where it was too large. `page`: the page in the zip whose link to it stays as written.
+export interface ImportSkipped {
+  path: string
+  reason: string
+  code?: string
+  limit?: number
+  page?: string
+}
+
 // What an import did (docs/api.md, "Import"). `skipped` is at most 200 entries;
 // `skippedMore` counts the ones beyond that and is absent when there are none.
 export interface ImportReport {
   pages: number
   files: number
-  // `code`: why, as a word (`file_type_not_allowed`, `file_content_mismatch`).
-  skipped: { path: string; reason: string; code?: string }[]
+  skipped: ImportSkipped[]
   skippedMore?: number
   // How many files were left out for their type, by extension ("" for none).
   refusedTypes?: Record<string, number>

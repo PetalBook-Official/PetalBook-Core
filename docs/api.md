@@ -9867,20 +9867,40 @@ files and folders (a name starting with a dot, `__MACOSX`) are ignored.
 {
   "pages": 104,
   "files": 3,
-  "skipped": [{"path": "notes/draft.docx", "reason": "not a Markdown file and no page refers to it"}]
+  "skipped": [
+    {"path": "trip/map.png", "reason": "larger than 26214400 bytes, the most an attachment may be; trip/plan.md still refers to it as written", "code": "file_too_large", "limit": 26214400, "page": "trip/plan.md"},
+    {"path": "notes/draft.docx", "reason": "not a Markdown file and no page refers to it", "code": "not_referenced"}
+  ]
 }
 ```
 
 `files` counts attachments stored. `skipped` lists what was left out and
 why, for a person to check (at most 200 entries; `skippedMore` is how many
-further ones there were, absent when none).
+further ones there were, absent when none). `code` says why as a word, and a
+client says it in its own language; `reason` is the same in English, for logs
+and for clients that do not know the code. More codes may come: a client that
+does not know one says that the file could not be imported.
 
-A file left out because of its type has `"code": "file_type_not_allowed"` beside
-its `path` and `reason`; such entries come before those that no page refers to.
+| `code` | meaning |
+|---|---|
+| `file_type_not_allowed` | A file of a type that may not be attached in the space |
+| `file_content_mismatch` | The content is not what the file's extension says |
+| `file_too_large` | A file larger than an attachment may be, with `limit` in bytes |
+| `file_empty` | An empty file, which cannot be an attachment |
+| `not_referenced` | Not a Markdown file, and no page refers to it |
+| `page_too_large` | A Markdown file larger than a page may be, with `limit` in bytes |
+| `not_utf8` | A Markdown file that is not UTF-8 text |
+| `folder_not_valid` | A Markdown file in a folder that a space cannot have |
+| `path_twice` | The zip has this path twice; the first one was used |
+| `not_a_file` | Not a regular file, such as a symbolic link |
+
+The first four have `page` as well: the path in the zip of the page that refers
+to the file (the first, when there are several), whose link will not open.
+
+The entries of files left out because of their type come before those that no page refers to.
 `refusedTypes` counts all of them by extension, also those beyond the 200:
 `{"docx": 212, "xlsx": 3}`, `""` for files without one; absent when there are
-none. One whose content is not what its extension says has
-`"code": "file_content_mismatch"` and is not in `refusedTypes`. A file that several pages refer to is named and counted once. The pages are
+none; a `file_content_mismatch` is not in it. A file that several pages refer to is named and counted once. The pages are
 imported all the same, with the address as it was written.
 
 **Nobody can bring such files in past the rule.** An administrator who moves a
