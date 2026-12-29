@@ -15390,6 +15390,9 @@ is asked of the server, and what is there stays.
 - Once it has begun it goes on when the app is killed: the next start finishes it, and
   the folder is never opened half deleted. Signing in as that account meanwhile waits
   (`open`); afterwards it starts empty.
+- Closing the app, signing out or switching accounts does not wait for it. Before it has
+  begun, it is `503 paused` and nothing is deleted; after that it is `200` with what was
+  freed by then, and the next start deletes the rest.
 - On a large folder it may take longer than the page waits. Read the sizes again then.
 
 ### `PUT /device/api/storage/attachments`

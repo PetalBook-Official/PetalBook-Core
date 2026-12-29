@@ -51,6 +51,39 @@ func (e *Engine) otherAccounts() []string {
 	return out
 }
 
+// removeEntry is os.Remove, but for a test.
+var removeEntry = os.Remove
+
+// removeUntil removes the folder dir, one file at a time, and ends early with ctx.
+// freed is what those that went took. Whatever does not go by itself is left to
+// removeTree, which cannot be ended.
+func removeUntil(ctx context.Context, dir string) (freed int64, err error) {
+	var remove func(path string, isDir bool)
+	remove = func(path string, isDir bool) {
+		if isDir {
+			list, _ := os.ReadDir(path) // what cannot be read is removeTree's
+			for _, d := range list {
+				if ctx.Err() != nil {
+					return
+				}
+				remove(filepath.Join(path, d.Name()), d.IsDir())
+			}
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		n, _ := diskuse.Measure(context.WithoutCancel(ctx), []diskuse.Folder{{Path: path}})
+		if removeEntry(path) == nil {
+			freed += n
+		}
+	}
+	remove(dir, true)
+	if err := ctx.Err(); err != nil {
+		return freed, err
+	}
+	return freed, removeTree(dir)
+}
+
 // measuresOther, a test's, is told that a walk of another account's folder begins.
 var measuresOther = func(id string) {}
 
@@ -129,7 +162,9 @@ type FreedOther struct {
 }
 
 // deleteOther answers DELETE /api/storage/others/{id}. What that account has not
-// sent is lost, so the request has to say so.
+// sent is lost, so the request has to say so. A close of the engine does not wait
+// for it: before the folder is marked nothing is removed, and once it has its
+// other name what is left is the next open's.
 func (e *Engine) deleteOther(w http.ResponseWriter, r *http.Request) {
 	paused := func() {
 		localapi.WriteError(w, http.StatusServiceUnavailable, ReasonPaused, "The app is in the background or is being closed. Nothing is removed now.")
@@ -163,18 +198,23 @@ func (e *Engine) deleteOther(w http.ResponseWriter, r *http.Request) {
 	if !listed() { // signed out before it was claimed
 		return
 	}
+	// ctx ends with the engine too: the request itself does not at once (handle).
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	defer context.AfterFunc(e.stop, cancel)()
 	key := otherPrefix + id
 	e.room.Stop(key)
 	size, known := e.room.Look().Spaces[key]
 	if !known {
-		n, err := diskuse.Measure(r.Context(), []diskuse.Folder{{Path: root}})
-		if r.Context().Err() != nil {
-			paused()
-			return
-		} else if err != nil {
+		n, err := diskuse.Measure(ctx, []diskuse.Folder{{Path: root}})
+		if ctx.Err() == nil && err != nil {
 			e.opt.Logger.Warn("how much room another account takes could not be measured", "error", err)
 		}
 		size.Bytes = n
+	}
+	if ctx.Err() != nil || e.stop.Err() != nil {
+		paused()
+		return
 	}
 	failed := func(err error) {
 		e.opt.Logger.Error("what another account left could not be removed", "error", err)
@@ -193,20 +233,27 @@ func (e *Engine) deleteOther(w http.ResponseWriter, r *http.Request) {
 		failed(err)
 		return
 	}
+	freed := int64(0)
 	if err == nil {
-		err = removeTree(away)
+		freed, err = removeUntil(e.stop, away)
 	}
-	if err != nil {
+	switch {
+	case err == nil:
+		freed = size.Bytes
+	case e.stop.Err() != nil:
+		// Closing: what went was counted, and nothing is walked to know it.
+		freed = min(freed, size.Bytes)
+	default:
 		// Renamed, so it is nobody's, and the next open deletes the rest.
 		e.opt.Logger.Warn("not all files that another account left could be deleted; the next start tries again", "error", err)
 		rest, err := diskuse.Measure(context.WithoutCancel(r.Context()), []diskuse.Folder{{Path: away}})
 		if err != nil {
 			e.opt.Logger.Warn("how much is left of another account could not be measured", "error", err)
 		}
-		size.Bytes = max(size.Bytes-rest, 0)
+		freed = max(size.Bytes-rest, 0)
 	}
 	e.room.Forget(key)
-	localapi.WriteJSON(w, http.StatusOK, FreedOther{size.Bytes})
+	localapi.WriteJSON(w, http.StatusOK, FreedOther{freed})
 }
 
 // Freed is the answer to DELETE /api/storage/attachments.

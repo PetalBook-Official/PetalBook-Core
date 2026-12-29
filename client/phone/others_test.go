@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -283,23 +284,21 @@ func TestDeletingOthersIsKilled(t *testing.T) {
 		}
 		killed[name] = dir
 	}
-	defer func(was func(string) error) { step, removeTree = func(string) {}, was }(removeTree)
+	all, one := removeTree, removeEntry
+	defer func() { step, removeTree, removeEntry = func(string) {}, all, one }()
 	step = snap
-	all := removeTree
-	removeTree = func(path string) error {
-		// Some files are gone, not all: the database first.
-		for _, name := range []string{"local.db", markName, "unsent"} {
-			if err := os.RemoveAll(filepath.Join(path, name)); err != nil {
-				t.Error(err)
-			}
+	n := 0
+	removeEntry = func(path string) error {
+		// Some files are gone, not all.
+		if n++; n == 20 {
+			snap("half")
 		}
-		snap("half")
-		return all(path)
+		return one(path)
 	}
 	if a := deleteOther(t, kim, bo, discardUnsent); a.code != 200 {
 		t.Fatalf("%+v", a)
 	}
-	step, removeTree = func(string) {}, all
+	step, removeEntry = func(string) {}, one
 	if len(killed) != 5 {
 		t.Fatalf("%v", killed)
 	}
@@ -344,19 +343,28 @@ func TestDeletingOthersIsKilled(t *testing.T) {
 	}
 }
 
+// holdAFile stands in for a system that does not delete one of the databases,
+// until release is called.
+func holdAFile() (release func()) {
+	all, one := removeTree, removeEntry
+	held := errors.New("a file is held")
+	removeEntry = func(path string) error {
+		if filepath.Base(path) == "local.db" {
+			return held
+		}
+		return one(path)
+	}
+	removeTree = func(string) error { return held }
+	return func() { removeTree, removeEntry = all, one }
+}
+
 // What cannot be deleted stays as a folder that is nobody's, and the next open
 // deletes it.
 func TestSomethingOfAnotherStays(t *testing.T) {
 	w, kim := leftByBo(t)
 	listed := others(t, kim)
-	all := removeTree
-	defer func() { removeTree = all }()
-	removeTree = func(path string) error {
-		if err := os.RemoveAll(filepath.Join(path, "spaces")); err != nil {
-			t.Error(err)
-		}
-		return errors.New("a file is held")
-	}
+	release := holdAFile()
+	defer release()
 	a := deleteOther(t, kim, w.id("bo"), discardUnsent)
 	if a.code != 200 || a.Freed <= 0 || a.Freed >= *listed[0].Bytes {
 		t.Fatalf("%+v of %d", a, *listed[0].Bytes)
@@ -364,7 +372,7 @@ func TestSomethingOfAnotherStays(t *testing.T) {
 	if got := ids(others(t, kim)); len(got) != 0 {
 		t.Errorf("%v", got)
 	}
-	removeTree = all
+	release()
 	if err := kim.Close(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -549,14 +557,7 @@ func TestAnEarlierRestIsNotCounted(t *testing.T) {
 	w, kim := leftByBo(t)
 	put(t, filepath.Join(w.dir, removedPrefix+w.id("bo"), "big"), strings.Repeat("x", 4<<20))
 	listed := others(t, kim)
-	all := removeTree
-	defer func() { removeTree = all }()
-	removeTree = func(path string) error {
-		if err := os.RemoveAll(filepath.Join(path, "spaces")); err != nil {
-			t.Error(err)
-		}
-		return errors.New("a file is held")
-	}
+	defer holdAFile()()
 	if a := deleteOther(t, kim, w.id("bo"), discardUnsent); a.code != 200 || a.Freed <= 0 || a.Freed >= *listed[0].Bytes {
 		t.Errorf("%+v of %d", a, *listed[0].Bytes)
 	}
@@ -606,5 +607,59 @@ func TestTheMeterLetsGoBeforeTheRename(t *testing.T) {
 	}
 	if !held {
 		t.Error("not asked")
+	}
+}
+
+// A close of the app waits for no delete once the folder has its other name: what
+// is left of it is deleted by the next open.
+func TestCloseDoesNotWaitForADelete(t *testing.T) {
+	w, kim := leftByBo(t)
+	listed := others(t, kim)
+	all, one := removeTree, removeEntry
+	defer func() { removeTree, removeEntry = all, one }()
+	begun := make(chan struct{})
+	var once sync.Once
+	var n atomic.Int32
+	removeTree = func(path string) error {
+		once.Do(func() { close(begun) })
+		time.Sleep(5 * time.Second)
+		return all(path)
+	}
+	removeEntry = func(path string) error {
+		if n.Add(1) == 10 {
+			once.Do(func() { close(begun) })
+		}
+		time.Sleep(20 * time.Millisecond)
+		return one(path)
+	}
+	answer := make(chan answered)
+	go func() {
+		defer close(answer) // or a request without an answer is waited for for ever
+		answer <- deleteOther(t, kim, w.id("bo"), discardUnsent)
+	}()
+	<-begun
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	since := time.Now()
+	if err := kim.Close(ctx); err != nil {
+		t.Error(err)
+	}
+	if d := time.Since(since); d > 2*time.Second {
+		t.Errorf("closed after %s", d)
+	}
+	if a := <-answer; a.code != 200 || a.Freed <= 0 || a.Freed >= *listed[0].Bytes {
+		t.Errorf("%+v of %d", a, *listed[0].Bytes)
+	}
+	if _, err := os.Lstat(filepath.Join(w.dir, w.id("bo"))); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder has its name: %v", err)
+	}
+	rest := filepath.Join(w.dir, removedPrefix+w.id("bo"))
+	if len(names(t, rest)) == 0 {
+		t.Error("nothing was left to the next open")
+	}
+	removeTree, removeEntry = all, one
+	w.open(t, "kim")
+	if got := names(t, rest); len(got) != 0 {
+		t.Errorf("left: %q", got)
 	}
 }
