@@ -30,7 +30,6 @@ const ASKS = [
   'cover.add',
   'cover.change',
   'pageWidth.menu',
-  'exporting.menu',
   'exporting.folderMenu',
   'editor.move',
   'editor.delete',
@@ -46,7 +45,6 @@ const ASKS = [
   'copyPages:menu',
   'copyPages:menuTodos',
   'sharing:share',
-  'sendOut:menu',
   'sharing:removeRow',
   'pageSharing:people.removeAsk',
   'spaces.new',
@@ -166,7 +164,6 @@ const ACTS = [
   'pageSharing:people.withdraw',
   'pageSharing:people.resend',
   'kept:keep',
-  'sendOut:menuNow',
 ]
 
 const strings = (value: unknown, path: string, out: [string, string][] = []) => {

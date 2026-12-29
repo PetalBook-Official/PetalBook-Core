@@ -39,7 +39,6 @@ const IN_THE_MIDDLE: Record<string, number> = {
   'components/admin/TenantsPanel': 1, // a question: delete the organization
   'components/admin/users/EmergencyDialog': 1, // a question
   'components/calendar/CalendarView': 1, // a list of the day's pages
-  'components/editor/ExportDialog': 1, // a list of things to press
   'components/files/ExportFolderDialog': 1, // a list of things to press
   'components/layout/TenantVerify': 1, // a check that the service draws
   'components/onboarding/CopyAsk': 1, // a question

@@ -30,8 +30,9 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 | Space | space | 空间 |
 | Letting others open a space or a page | share | 分享 |
 | Giving a page, its text or its files to another app through the system | send | 发送 |
+| The page as a file or as text, without later changes (beside the link to it) | copy | 副本 |
 | What people beside the members may do in a space or a page | general access | 常规访问权限 |
-| Export file made in the background | export | 导出 |
+| A file or archive of a folder or a space, also one made in the background; the policy on taking copies | export | 导出 |
 | Which files may be added to a page (`attachments.types`) | allowed attachment types | 允许的附件类型 |
 | What a page can show by itself: pictures, audio, video, PDF, plain text | what a page can show | 页面可显示的类型 |
 | Recycle bin | recycle bin | 回收站 |

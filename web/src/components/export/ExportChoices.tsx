@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Download, Loader2, type LucideIcon } from 'lucide-react'
+import { ChevronRight, Download, Loader2, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, exportUrl } from '@/api/client'
 import { useSpaceApi, useSpaceId } from '@/api/hooks'
@@ -230,6 +230,7 @@ export function Choice({
   hint,
   selected,
   busy,
+  opens,
   onChoose,
 }: {
   icon: LucideIcon
@@ -237,6 +238,8 @@ export function Choice({
   hint: string
   selected?: boolean
   busy?: boolean
+  // It leads to a step of its own.
+  opens?: boolean
   // `at`: what was pressed, for what opens beside it.
   onChoose: (at: HTMLElement) => void
 }) {
@@ -258,6 +261,7 @@ export function Choice({
           <span className="text-sm font-medium">{label}</span>
           <span className="text-xs text-muted-foreground">{hint}</span>
         </span>
+        {opens && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
       </button>
     </li>
   )
