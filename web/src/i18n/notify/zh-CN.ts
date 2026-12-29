@@ -181,7 +181,9 @@ export const notifyZhCN = {
     quotaNear: {
       title: (what: string, scope: string) => (scope === 'tenant' ? `组织的${what}接近上限` : `你的${what}接近上限`),
       body: (used: string, limit: string, org: string) =>
-        `${org ? `${org}：` : ''}已用 ${used}，上限 ${limit}（80% 以上）。超过之后，计入它的空间会变成只读。`,
+        `${org ? `${org}：` : ''}已用 ${used}，上限 ${limit}。超过之后，计入它的空间会变成只读。`,
+      spacesTitle: (scope: string) => (scope === 'tenant' ? '组织的空间数已达上限' : '你的空间数已达上限'),
+      spaces: (limit: string, org: string) => `${org ? `${org}：` : ''}已有 ${limit} 个空间。如需新建，请先删除一个。`,
     },
     quotaOver: {
       title: (what: string, scope: string) =>
