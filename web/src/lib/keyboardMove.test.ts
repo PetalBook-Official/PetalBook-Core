@@ -7,7 +7,10 @@ import {
   KEYBOARD_MS,
   keyboardMove,
   keyboardTold,
+  moves,
   onKeyboardMove,
+  wayOf,
+  whenStill,
   withKeyboard,
 } from './keyboardMove'
 import { onKeyboard } from './shell'
@@ -396,7 +399,7 @@ describe('a field that is left for nothing', () => {
     fields[0]!.blur()
     await settled()
     expect(keyboardTold()).toBe(0)
-    expect(keyboardMove()).toEqual({ at: performance.now(), ms: 383, ease: easeOf([0.3, 0.54, 0.09, 0.99]) })
+    expect(keyboardMove()).toMatchObject({ at: performance.now(), ms: 383, ease: easeOf([0.3, 0.54, 0.09, 0.99]) })
     expect(heard).toHaveBeenCalledTimes(1)
   })
 
@@ -500,5 +503,69 @@ describe('what goes along by an animation of its own', () => {
     vi.advanceTimersByTime(200)
     expect(withKeyboard()).toBeNull()
     vi.unstubAllGlobals()
+  })
+})
+
+describe('a movement that the page began by itself', () => {
+  it('goes by the time of the keyboard once the shell says it', () => {
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(812)
+    Object.assign(view, { height: 812, scale: 1 })
+    listen()
+    const field = document.body.appendChild(document.createElement('input'))
+    field.focus()
+    shell!.emit('keyboard', { height: 336, duration: 383, curve: 'system' })
+    vi.advanceTimersByTime(1000)
+    field.blur()
+    // (What the page does after the task that took the focus away.)
+    return Promise.resolve().then(() => {
+      const move = keyboardMove()
+      const began = move.at
+      expect(keyboardTold()).toBe(0)
+      vi.advanceTimersByTime(40)
+      shell!.emit('keyboard', { height: 0, duration: 383, curve: 'system' })
+      expect(keyboardMove()).toBe(move)
+      expect(move.at - began).toBeCloseTo(40, 0)
+      expect(move.told).toBe(true)
+      field.remove()
+      vi.restoreAllMocks()
+    })
+  })
+})
+
+describe('what waits for the end of a movement', () => {
+  it('waits its time, and then for all that still moves', () => {
+    const [text, done, never] = [{}, vi.fn(), vi.fn()]
+    whenStill(done, 400)
+    const cancel = whenStill(never, 400)
+    moves(text, true)
+    vi.advanceTimersByTime(600)
+    expect(done).not.toHaveBeenCalled()
+    cancel()
+    moves(text, false)
+    vi.advanceTimersByTime(20)
+    expect(done).toHaveBeenCalledOnce()
+    whenStill(done, 400)
+    vi.advanceTimersByTime(399)
+    expect(done).toHaveBeenCalledOnce()
+    vi.advanceTimersByTime(1)
+    expect(done).toHaveBeenCalledTimes(2)
+    expect(never).not.toHaveBeenCalled()
+  })
+})
+
+describe('the curve for a script', () => {
+  it('is the one the stylesheet has', () => {
+    const ease = wayOf('cubic-bezier(0.25, 0.1, 0.25, 1)')
+    expect(ease(0)).toBeCloseTo(0, 3)
+    expect(ease(0.5)).toBeCloseTo(0.8024, 3)
+    expect(ease(1)).toBeCloseTo(1, 3)
+    expect(wayOf('cubic-bezier(0, 0, 1, 1)')(0.3)).toBeCloseTo(0.3, 3)
+  })
+
+  it('is the spring of iOS where that is drawn', () => {
+    const spring = wayOf('linear(0, 1)')
+    expect(spring(0)).toBe(0)
+    expect(spring(0.5)).toBeCloseTo(0.9396, 3)
+    expect(spring(1)).toBeGreaterThan(0.998)
   })
 })

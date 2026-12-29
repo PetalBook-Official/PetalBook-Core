@@ -68,6 +68,7 @@ function take(insets: Insets | null, whole: boolean) {
   set('--status-top', row && !controls ? row.top : null)
   set('--status-h', row && !controls ? row.height : null)
   set('--status-right', row && row.right)
+  const shared = root().hasAttribute('data-status-row')
   root().toggleAttribute('data-status-row', row !== null || controls !== null)
   set('--controls-top', controls && controls.top)
   set('--controls-h', controls && controls.height)
@@ -75,7 +76,9 @@ function take(insets: Insets | null, whole: boolean) {
   const corner = whole ? (insets?.corner ?? 0) : 0
   set('--corner', corner || null)
   root().toggleAttribute('data-corner', corner > 0)
-  scrolled()
+  // (Every scroll says so by itself. To ask here, after all that was written, has the whole page laid out for the answer: the
+  // insets come with each keyboard.)
+  if (shared !== root().hasAttribute('data-status-row')) scrolled()
   place(insets?.bar ?? 'bottom')
   pad(
     insets && whole

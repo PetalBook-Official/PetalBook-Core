@@ -2,7 +2,7 @@
 import { act, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useScrollCurrentIntoView } from './scroll-fade'
+import { useScrollCurrentIntoView, useScrollFade } from './scroll-fade'
 
 // A strip of tabs keeps its current tab in view while the page loads: an entry that appears before it pushes it off the
 // screen, on a phone the only thing that names the section.
@@ -121,5 +121,23 @@ describe('the current tab of a strip', () => {
     expect(watched.size).toBeGreaterThan(0)
     act(() => root.render(null))
     expect(watched.size).toBe(0)
+  })
+})
+
+describe('the faded edge of a strip', () => {
+  it('is worked out as the page is laid out, not each time the strip is drawn', () => {
+    const asked = vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(300)
+    function Fading() {
+      const ref = useRef<HTMLDivElement>(null)
+      useScrollFade(ref)
+      return <div ref={ref} />
+    }
+    act(() => root.render(<Fading />))
+    act(() => root.render(<Fading />))
+    expect(asked).not.toHaveBeenCalled()
+    const strip = host.firstElementChild as HTMLElement
+    grow(strip)
+    expect(strip.style.getPropertyValue('--fade-right')).toBe('24px')
+    asked.mockRestore()
   })
 })

@@ -290,6 +290,14 @@ describe('the name in the bar, in the real editor', () => {
   it('watches the big title under the bar and the tools', async () => {
     const real = globalThis.IntersectionObserver
     globalThis.IntersectionObserver = Seeing as unknown as typeof IntersectionObserver
+    // (As a browser's: it says the sizes once as it begins to watch.)
+    const sizes = globalThis.ResizeObserver
+    globalThis.ResizeObserver = class extends sizes {
+      constructor(say: ResizeObserverCallback) {
+        super(say)
+        queueMicrotask(() => say([], this))
+      }
+    }
     const before = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
       configurable: true,
@@ -313,6 +321,7 @@ describe('the name in the bar, in the real editor', () => {
       expect(document.querySelector('header [data-slot="bar-page-title"]')!.className).not.toContain('invisible')
     } finally {
       globalThis.IntersectionObserver = real
+      globalThis.ResizeObserver = sizes
       if (before) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', before)
       else delete (HTMLElement.prototype as { offsetHeight?: unknown }).offsetHeight
     }

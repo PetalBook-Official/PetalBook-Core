@@ -6582,6 +6582,19 @@ organization, two on the server; `copying` while it waits), and a stop of the
 server, or a crash, leaves it to go on at the next start. `503 unavailable`
 while the server is stopping: nothing is added.
 
+**Without a connection the move goes on by itself.** When the attachment
+repository cannot be reached, or the connection is lost while files are sent,
+the job is tried again after 30 seconds, and after two minutes once a second run
+in a row got nowhere. Three runs in a row that get nowhere end it: `failed`, with
+the `code` `stalled`. A run that got further starts the count again, and files
+that arrived are not sent again. A rate limit of the platform is waited out, a
+minute at least, and does not count. While it waits the job is `queued` and its
+`notBefore` says when it goes on, also after a restart of the server. The Remote
+object goes on saying `copying`, or `switching` where the switch may have
+arrived; it does not say that the move waits. What another try cannot change
+ends the move at once: a repository that refuses the credential or the push, a
+full disk. A move back (`…/move-back`) is not tried again; `POST` it once more.
+
 `409 busy` while the space itself is being connected to a repository or moved to
 another storage place, or waits for that. After a move of the attachments that
 ended well, in either direction, the next one is `409 move_cooldown` with

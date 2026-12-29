@@ -42,7 +42,7 @@ export function termsOf(d: FixtureData, layer: string): TermsLayer {
 
 // What the routes a person who has not agreed may still use: reading the account, agreeing, the session and the meta
 // reads, and signing out.
-const FREE = /^(GET \/api\/(account|session|meta)|POST \/api\/(account\/terms|logout))$/
+const FREE = /^(GET \/api\/(account|session|meta)|POST \/api\/(account\/terms|logout|app\/.+))$/
 
 const agreed = (d: FixtureData, user: string, layer: string) => d.auth.termsAgreed[user]?.[layer] ?? ''
 
@@ -66,16 +66,16 @@ export function termsRefusal(
     // A tenant that is not theirs: the route answers that.
   }
   for (const layer of layers) {
-    const t = termsOf(d, layer)
-    if (t.version !== '' && agreed(d, who, layer) !== t.version)
-      return new Refusal(403, 'terms_required', 'Agree to the terms first.', {
-        layer: t.layer,
-        termsUrl: t.termsUrl,
-        privacyUrl: t.privacyUrl,
-        version: t.version,
-      })
+    const due = termsDue(d, who, layer)
+    if (due) return new Refusal(403, 'terms_required', 'Agree to the terms first.', { ...due })
   }
   return null
+}
+
+// The terms of a layer that a person has not agreed to.
+export function termsDue(d: FixtureData, who: string, layer: string): TermsLayer | null {
+  const t = termsOf(d, layer)
+  return t.version !== '' && agreed(d, who, layer) !== t.version ? t : null
 }
 
 // The layer an administration request acts in: a tenant's scope, else the organization the request names, else the site.

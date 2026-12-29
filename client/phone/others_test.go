@@ -240,7 +240,8 @@ func TestContentOfAnotherIsDeleted(t *testing.T) {
 	if len(listed) != 1 || listed[0].Bytes == nil {
 		t.Fatalf("%+v", listed)
 	}
-	unsent := kim.State().Spaces[0].Unsent
+	// It is counted a moment after the writing.
+	unsent := until(t, kim, "counted", func(s State) bool { return s.Spaces[0].Unsent > 0 }).Spaces[0].Unsent
 	a := deleteOther(t, kim, w.id("bo"), discardUnsent)
 	if a.code != 200 || a.Freed != *listed[0].Bytes {
 		t.Fatalf("%+v, listed with %d", a, *listed[0].Bytes)

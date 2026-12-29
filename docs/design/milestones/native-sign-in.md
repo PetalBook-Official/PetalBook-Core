@@ -2041,7 +2041,7 @@ They are named here where one waits for the other.
 | **F1** | Desktop | apps.md §6.7 | The title bar work |
 | **A1** | Core | The contract: §9 in api.md, types and mock; the bridge calls of apps.md §7.2; ping and its header; what an app does on each refusal | D1, moderation, the fix for lost typing |
 | **V1** | Core (web) | The views of apps.md §6.8 (the switch of the first view is only drawn), `firstView`, words and looks as files, the one function that starts a provider, `/app/unsent`. For the browser too: no single sign-on button on the first step, `/login/sso` leads to `/login`, the single sign-on step of §4.4 | D1, moderation, the title bar work; final check after A1 |
-| **N1** | Core (web) | The connection rules of apps.md §9.6 with "Use Offline", the time limits, the misbehaving server; browsers too | The fix for lost typing; A1 for the ping |
+| **N1** | Core (web) | The connection rules of apps.md §9.6, the time limits, the misbehaving server; browsers too | The fix for lost typing; A1 for the ping |
 | | Core | **A Core release** | A1, V1, N1 |
 | **A2** | Server | App grants: the three clients, the association flags and files (§2.1), sign-in start, unfinished session, `finish`, refresh, revoke, grants for one organization only, the shared function that ends a device, all of §10 except what A8 needs. Works with MCP off | A1, moderation in the server |
 | **DS2** | Desktop | §12 without the browser path | F1, the Core release; built against a fake server |

@@ -28,6 +28,8 @@ export interface KeyboardMove {
   ease: string
   // The shell said when: `at` is the keyboard's own time. Else it is the page's, and may begin with the next frame.
   told?: boolean
+  // The page takes the keyboard to go, and the shell has not said so yet.
+  early?: boolean
 }
 
 // The system's curve on iOS, which has no name in CSS.
@@ -45,6 +47,23 @@ export function easeOf(curve: KeyboardCurve): string {
   if (curve === 'system') return SYSTEM
   const four = curve.join(', ')
   return four === NEAR_SPRING && knowsLinear() ? SPRING : `cubic-bezier(${four})`
+}
+// The same curve for a script: how much of the way (0 to 1) is gone after how much of the time.
+export function wayOf(ease: string): (time: number) => number {
+  const [x1, y1, x2, y2] = ease === SPRING ? [] : (ease.match(/-?[\d.]+/g) ?? []).map(Number)
+  if (x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined) return springAt
+  const at = (a: number, b: number, u: number) => 3 * (1 - u) ** 2 * u * a + 3 * (1 - u) * u * u * b + u ** 3
+  return (time) => {
+    let from = 0
+    let to = 1
+    // (To a 4000th of the way: less than what can be seen.)
+    for (let i = 0; i < 20; i++) {
+      const u = (from + to) / 2
+      if (at(x1, x2, u) < time) from = u
+      else to = u
+    }
+    return at(y1, y2, to)
+  }
 }
 // How long the bar takes where only the visual viewport tells.
 export const KEYBOARD_MS = 250
@@ -193,6 +212,7 @@ function guess() {
   timer = setTimeout(checkGuess, GUESS_MS)
   note()
   begin(last.ms, last.ease)
+  move.early = true
   unsaid = true
   tell()
 }
@@ -244,6 +264,20 @@ function stopWatching() {
 export const keyboardTold = () => held?.height ?? told?.height ?? null
 // The movement that is under way, or was the last.
 export const keyboardMove = () => move
+// What still moves with the keyboard may end after it, where the page was busy (editor/keyboardTravel). Whoever takes away
+// what is moved waits for that as well: `whenStill` calls back in `ms`, or once nothing moves any more.
+const movers = new Set<object>()
+export const moves = (who: object, on: boolean) => void (on ? movers.add(who) : movers.delete(who))
+const LOOK_AGAIN_MS = 16
+export function whenStill(then: () => void, ms: number): () => void {
+  let timer: ReturnType<typeof setTimeout>
+  const look = () => {
+    if (movers.size > 0) timer = setTimeout(look, LOOK_AGAIN_MS)
+    else then()
+  }
+  timer = setTimeout(look, ms)
+  return () => clearTimeout(timer)
+}
 // For what goes along with it by an animation of its own that begins now: null where nothing has just begun. The curve is
 // the one of four numbers, which a browser can draw apart from the page's own work; a curve of many points it may not.
 export function withKeyboard(): { ms: number; ease: string; delay: number } | null {
@@ -293,7 +327,10 @@ export function onKeyboardMove(listener: () => void): () => void {
       told = { height, until: now() + duration + LATE_MS }
       sized = false
       timer = setTimeout(rest, duration + LATE_MS)
-      if (goesOnHeld() || known) return
+      if (goesOnHeld()) return
+      // (The page began it by itself, and a little early: it goes by the keyboard's own time from here on. Written into the
+      // movement that everybody has, so that nobody has to be told, and the page laid out for each of them.)
+      if (known) return void Object.assign(move, { at: Math.max(move.at, now() - age), told: true, early: false })
       begin(duration, ease, height > was ? KEYBOARD_COMES_MS : -age)
       move.told = true
       tell()

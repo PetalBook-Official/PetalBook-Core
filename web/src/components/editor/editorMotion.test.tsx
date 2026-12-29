@@ -6,7 +6,7 @@ import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { MS, ROOM } from '@/lib/motion'
 import { comesIn } from '@/lib/brokenPicture'
 import { ChipInput } from './ChipInput'
-import { LinkPopover, SelectionBubble } from './BubbleToolbar'
+import { ImagePopover, LinkPopover, SelectionBubble } from './BubbleToolbar'
 import { actOnBlock } from './block/BlockHandle'
 import { blockAt } from './block/blockOps'
 import { insertRow } from './table/tableOps'
@@ -74,6 +74,7 @@ describe('the panels over the text', () => {
   it('one comes in as a popover, and goes out as a copy that nothing can press', async () => {
     const editor = pageEditor('正文 [链接](https://a.example)\n')
     await mount(editor, <LinkPopover editor={editor} />)
+    await act(async () => editor.view.focus())
     await act(async () => cursorIn(editor, '链接'))
     expect(panel()).not.toBeNull()
     expect(played.filter((p) => p.el === panel())).toMatchObject([
@@ -90,9 +91,33 @@ describe('the panels over the text', () => {
     expect(ghosts()).toEqual([])
   })
 
+  // The page is drawn anew three times as a keyboard comes; each time each panel changed the editor.
+  it('change nothing in the editor where the page around them is drawn anew', async () => {
+    const editor = pageEditor('正文 [链接](https://a.example)\n')
+    let again = () => {}
+    function Page() {
+      const [, set] = useState(0)
+      again = () => set((n) => n + 1)
+      return (
+        <>
+          <SelectionBubble editor={editor} bar={false} />
+          <LinkPopover editor={editor} />
+          <ImagePopover editor={editor} />
+        </>
+      )
+    }
+    await mount(editor, <Page />)
+    await act(async () => again())
+    const changed = vi.fn()
+    editor.on('transaction', changed)
+    await act(async () => again())
+    expect(changed).not.toHaveBeenCalled()
+  })
+
   it('one that comes back takes the place of its copy', async () => {
     const editor = pageEditor('正文 [链接](https://a.example)\n')
     await mount(editor, <LinkPopover editor={editor} />)
+    await act(async () => editor.view.focus())
     await act(async () => cursorIn(editor, '链接'))
     await act(async () => cursorIn(editor, '正文'))
     await act(async () => cursorIn(editor, '链接'))
@@ -104,6 +129,7 @@ describe('the panels over the text', () => {
     phone = true
     const editor = pageEditor('正文 [链接](https://a.example)\n')
     await mount(editor, <LinkPopover editor={editor} />)
+    await act(async () => editor.view.focus())
     await act(async () => cursorIn(editor, '链接'))
     expect(played.find((p) => p.el === panel())!.ms).toBe(MS.grow)
   })
@@ -112,6 +138,7 @@ describe('the panels over the text', () => {
     less = true
     const editor = pageEditor('正文 [链接](https://a.example)\n')
     await mount(editor, <LinkPopover editor={editor} />)
+    await act(async () => editor.view.focus())
     await act(async () => cursorIn(editor, '链接'))
     expect(panel()).not.toBeNull()
     await act(async () => cursorIn(editor, '正文'))
