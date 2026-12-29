@@ -174,6 +174,7 @@ A button without a ground, and a row, counts by what is seen of it: its tap area
 | A page that is opened (a link, a row, a search result), and Forward to it | slides in from the right, over the page before | fades in |
 | Back: the button at the top left, the system's, an app's; also where Back takes the page's place because none was before it | slides out to the right, from over the page that comes | fades in |
 | Between the places of the bar at the bottom, from the sidebar's drawer, between the sections and tabs of the administration, and back from there | fades in | fades in |
+| [From one space to another](#from-one-space-to-another), at the same depth | a copy of the page before fades off, 400 ms | the same, 200 ms |
 | Drawn by the browser (`hasUAVisualTransition`), or moved by an app with the finger (`lib/pageBack`) | nothing | nothing |
 | Into the administration, and out of it (Back, or the way back in its drawer) | as any page: opens, and goes back | the crossing below |
 | Inside the administration: a section from the home page, a person, an organization, its console, and Back from each | as any page | fades in |
@@ -197,6 +198,17 @@ A button without a ground, and a row, counts by what is seen of it: its tap area
 - Back and the name in the bar have no motion of their own while the page slides.
 - With less motion nothing moves: the page fades in.
 - **Scroll.** Nothing here waits for it or shifts it. A page that is come back to is put where it was, and again as it grows, until a second after its content is there (no placeholder on the screen, or none at all where the page is still too short). Meanwhile nothing is noted as the place it was left at. A page that was never scrolled was left at its top. It ends when somebody scrolls the page or writes. Who scrolled is not guessed from keys, presses or time: meanwhile the browser anchors nothing and the page gets no shorter before it was looked at, so a page that is not where it was put was scrolled, whether by a wheel, by find in page or by a selection that is dragged to the edge. A tap, a key or a finger that scrolls nothing ends nothing (`restoreScroll`). An address of a heading that is typed or followed is a new entry, and is gone to each time.
+
+### From one space to another
+
+Spaces are as deep as each other, and their homes look much alike, so a page that only faded in was hardly seen to change: the page before went in one frame, bars and all, and the new one came up from bare ground. One motion on every width (`BetweenSpaces`, around the organizations too, by `layout/SpaceCrossing`):
+
+- A copy of the whole page that was left, with the sidebar beside it, lies over the finished new one and fades off it (`components/ui/cover.ts`), and what is under the bar of the new page comes from 8 px below in the same time. The bars stand still; the icon and the name of the space change where they stand, in the capsule as in the sidebar. The bar at the bottom of a phone is not in the copy.
+- It takes the time of a page: narrower than 768 px `duration-page` with `ease-page`, so that most of it comes once the menu is out of the way; on a wider window `duration-base`. It begins with the new page, not after the menu.
+- The new page can be used from the first frame. The copy stays in full for 250 ms at most while the new page reads what it shows, and for 500 ms on the way to another organization, where the whole app is read anew. So a space that was not opened before comes finished where the answer is quick.
+- A space that is reached by a move that has its motion (a link that slides on a phone, a swipe that the browser drew) has that one alone. A page of more than 2,500 elements fades in. Another choice meanwhile starts from the finished page.
+- **A menu that is closing** as the page of its button goes leaves a copy that goes on from there (`useClosingCopy`, every `DropdownMenuContent`).
+- To the pages of this device and back is another place of the app, which draws its own start: this has no part in it.
 
 ### Back that follows the finger
 
