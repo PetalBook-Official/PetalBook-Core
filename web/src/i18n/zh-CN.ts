@@ -1657,6 +1657,8 @@ export const zhCN = {
     selected: '已选中',
     kind: { add: '创建', edit: '修改', move: '移动', rename: '改名', delete: '删除' },
     kindDetail: (from: string, to: string) => `${from} → ${to}`,
+    viaMcp: '通过 MCP',
+    viaApi: '通过 API',
     dayToday: '今天',
     dayYesterday: '昨天',
     dayOf: (date: string) => date,
