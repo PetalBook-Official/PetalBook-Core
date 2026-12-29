@@ -149,8 +149,8 @@ func bareRepo(t *testing.T) string {
 	return dir
 }
 
-// noAutoMaintenance keeps git's own maintenance out of a repository. A fetch, a merge and a push that is received
-// begin one in the background, which goes on after they have ended: with little to pack it only makes
+// noAutoMaintenance keeps git's own maintenance out of a repository. A commit, a fetch, a merge and a push that is
+// received begin one in the background, which goes on after they have ended: with little to pack it only makes
 // objects/maintenance.lock and removes it, under the eyes of a test that reads the folder (takeImage).
 func noAutoMaintenance(t *testing.T, dir string) {
 	t.Helper()

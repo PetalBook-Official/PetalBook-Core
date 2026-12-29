@@ -9,6 +9,7 @@ import { fixtureFetch } from '@/api/fixtures/fetch'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { onboardingKey } from '@/lib/onboarding'
 import { badWire } from '@/testing/badWire'
+import { endConnections, watchConnection } from '@/testing/endedConnection'
 import { fakeEngine, type FakeEngine } from '@/testing/fakeEngine'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { click, installDomShims, settle } from '@/testing/harness'
@@ -72,6 +73,7 @@ async function start(path = '/') {
   net.asked.length = 0
   const { pace } = await import('@/lib/connection')
   Object.assign(pace, { background: 0, between: 0 })
+  watchConnection((await import('@/api/exchange')).connection)
   const answers = await import('@/lib/lastAnswers')
   answers.useShelf(shelf)
   answers.pacing.settle = 20
@@ -90,8 +92,7 @@ async function stop() {
   ;(await import('@/lib/lastAnswers')).useShelf(null)
   // Nor does it find the server again: React Query is not loaded anew with the app, and its one focusManager would have
   // the next app read everything once more.
-  const { connection } = await import('@/api/exchange')
-  vi.spyOn(connection, 'heard').mockImplementation(() => undefined)
+  endConnections()
   host.remove()
   document.body.innerHTML = ''
   root = undefined
