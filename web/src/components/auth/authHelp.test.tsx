@@ -4,6 +4,7 @@ import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { HelpMenu } from '@/components/onboarding/HelpMenu'
 import LoginPage from '@/pages/auth/LoginPage'
+import { keepHelp, lastHelp } from '@/lib/lastHelp'
 import { forgetPlaces } from '@/lib/navPlaces'
 import { t } from '@/i18n'
 import { to } from '@/i18n/onboard'
@@ -35,13 +36,13 @@ const scene = (help: string, contact: string) => (d: FixtureData) => {
   setSite(d, 'legal.contact', contact)
 }
 
+const page = (
+  <Routes>
+    <Route path="/login" element={<LoginPage />} />
+  </Routes>
+)
 const signInPage = async (help: string, contact: string) => {
-  m = await mount(
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-    </Routes>,
-    { entries: ['/login'], fixtures: { mode: 'accounts', data: scene(help, contact) } },
-  )
+  m = await mount(page, { entries: ['/login'], fixtures: { mode: 'accounts', data: scene(help, contact) } })
   await settle(() => document.querySelector('[data-slot="auth-card"] input') !== null, 'the form')
 }
 const foot = () => document.querySelector<HTMLElement>('[data-slot="auth-shell"] footer')!
@@ -68,6 +69,34 @@ describe('the sign-in page', () => {
     await settle(() => helpLink() !== null, 'the help button')
     expect(helpLink()!.getAttribute('href')).toBe(`mailto:${CONTACT}`)
     expect(helpLink()!.hasAttribute('target')).toBe(false)
+  })
+
+  // It came late each time, and the two buttons beside it moved over for it.
+  it('has the "?" from the first frame once the device was told of it', async () => {
+    await signInPage(HELP, '')
+    await settle(() => helpLink() !== null, 'the help button')
+    await m!.unmount()
+    m = await mount(page, { entries: ['/login'], fixtures: { mode: 'accounts', data: scene(HELP, '') } })
+    expect(document.querySelector('[data-slot="auth-card"] input')).toBeNull()
+    expect(helpLink()?.getAttribute('href')).toBe(HELP)
+  })
+
+  it('goes by the answer once it is in: another address, or none', async () => {
+    keepHelp(undefined, { contact: '', helpUrl: HELP })
+    await signInPage('https://new.example.test/', '')
+    await settle(() => helpLink()?.getAttribute('href') === 'https://new.example.test/', 'the new address')
+    await m!.unmount()
+    await signInPage('', '')
+    await settle(() => helpLink() === null, 'no help button')
+    expect(lastHelp()).toEqual({ contact: '', helpUrl: '' })
+  })
+
+  it('has nothing of another organization, and no address that is not https', () => {
+    keepHelp('acme', { contact: CONTACT, helpUrl: HELP })
+    expect(lastHelp('acme')?.helpUrl).toBe(HELP)
+    expect(lastHelp()).toBeNull()
+    keepHelp(undefined, { contact: '', helpUrl: 'javascript:alert(1)' })
+    expect(lastHelp()).toBeNull()
   })
 
   it('has no "?" with neither', async () => {

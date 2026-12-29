@@ -71,7 +71,7 @@ export const setupZhCN = {
     },
     address: {
       title: '填写仓库地址和分支',
-      body: '将仓库地址粘贴到下方。SSH 地址格式为 git@host:owner/name.git；https 地址以 https:// 开头。分支留空则使用仓库的默认分支。',
+      body: '将仓库地址粘贴到下方。SSH 地址格式为 git@host:owner/name.git；https 地址以 https:// 开头。分支留空表示 main。',
       needed: '请先填写仓库地址。',
     },
     connect: {

@@ -665,7 +665,7 @@ function NewSpaceForm({
                           </div>
                         )}
                         <p className="text-xs text-muted-foreground">
-                          {chosen?.via === 'app' ? tg.newSpace.viaApp : tg.newSpace.viaUser}
+                          {chosen?.via === 'app' ? tg.newSpace.viaApp : tg.newSpace.viaUser(provider?.name ?? '')}
                         </p>
                         <Reveal open={!!chosen?.needsInstall}>
                           {chosen?.needsInstall && (
@@ -698,7 +698,7 @@ function NewSpaceForm({
                   </Arrive>
 
                   <Field
-                    label={tg.newSpace.repoName}
+                    label={tg.newSpace.repoName(provider?.name ?? '')}
                     help={tg.newSpace.repoNameHelp}
                     value={repo}
                     onChange={(e) => {
@@ -715,7 +715,9 @@ function NewSpaceForm({
                     <Checkbox className={CHECK_LINE} checked={priv} onChange={(e) => setPriv(e.target.checked)} />
                     <span className="min-w-0">
                       <span className="block font-medium">{tg.newSpace.private}</span>
-                      <span className="block text-xs text-muted-foreground">{tg.newSpace.privateHelp}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {tg.newSpace.privateHelp(provider?.name ?? '')}
+                      </span>
                     </span>
                   </label>
                   <div className="flex min-w-0 flex-col gap-1.5">

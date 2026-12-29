@@ -1701,6 +1701,8 @@ export const en: Messages = {
     selected: 'Selected',
     kind: { add: 'Created', edit: 'Edited', move: 'Moved', rename: 'Renamed', delete: 'Deleted' },
     kindDetail: (from, to) => `${from} → ${to}`,
+    viaMcp: 'Through MCP',
+    viaApi: 'Through the API',
     dayToday: 'Today',
     dayYesterday: 'Yesterday',
     dayOf: (date) => date,
