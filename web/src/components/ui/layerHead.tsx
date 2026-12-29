@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { give } from '@/lib/backing'
+import { fadesUnder } from '@/lib/scrolledUnder'
 
 // The head of a layer (dialog, question, sheet): its title and close button stay at the top while what it holds scrolls.
 
@@ -25,9 +26,9 @@ export function CornerRoom({ children }: { children: React.ReactNode }) {
 }
 
 // The ground of a head that lies inside its layer's padding: up to the edges, and a little below, so what scrolls under it
-// is not seen around it.
+// is not seen around it. Below that it fades (`pb-fade-under`, motion.css).
 export const headGround =
-  'sticky top-0 z-10 before:absolute before:-inset-x-4 before:-top-4 before:-bottom-2 before:-z-10 before:bg-popover'
+  'sticky top-0 z-10 before:absolute before:-inset-x-4 before:-top-4 before:-bottom-(--head-under,0.5rem) before:-z-10 before:bg-popover pb-fade-under [--fade-ground:var(--popover)] [--fade-gap:var(--head-under,0.5rem)] [--fade-side:1rem]'
 
 // How much of its layer's top the head covers, told to the layer (`scroll-padding-top`), so what is scrolled into view
 // (by the keyboard's focus, or lib/windowEdges) does not end under it. Where only the title stays (edges.css, a low
@@ -40,7 +41,10 @@ export function useHeadRoom(also?: React.Ref<HTMLDivElement>) {
       stop.current = undefined
       give(also, head)
       const layer = head?.closest<HTMLElement>('[data-layer]')
-      if (!head || !layer || typeof ResizeObserver !== 'function') return
+      if (!head || !layer) return
+      const faded = fadesUnder(head)
+      stop.current = faded
+      if (typeof ResizeObserver !== 'function') return
       const title = head.querySelector<HTMLElement>('[data-slot$="-title"]')
       const tell = () => {
         const covers = head.offsetHeight || title?.offsetHeight || 0
@@ -50,6 +54,7 @@ export function useHeadRoom(also?: React.Ref<HTMLDivElement>) {
       watch.observe(head)
       if (title) watch.observe(title)
       stop.current = () => {
+        faded()
         watch.disconnect()
         layer.style.scrollPaddingTop = ''
       }

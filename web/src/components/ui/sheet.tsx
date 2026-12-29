@@ -114,7 +114,10 @@ function SheetHeader({ className, ref, ...props }: React.ComponentProps<'div'>) 
     <div
       data-slot="sheet-header"
       ref={useHeadRoom(ref)}
-      className={cn('sticky top-0 z-10 flex shrink-0 flex-col gap-0.5 bg-popover p-4', className)}
+      className={cn(
+        'pb-fade-under sticky top-0 z-10 flex shrink-0 flex-col gap-0.5 bg-popover p-4 [--fade-ground:var(--popover)]',
+        className,
+      )}
       {...props}
     />
   )

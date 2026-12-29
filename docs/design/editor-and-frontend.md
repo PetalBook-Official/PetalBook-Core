@@ -679,8 +679,12 @@ stylesheet, `web/src/bars.css`.
   clear 18 px below the bar. So nothing is cut off at an edge. The settings do the same
   with a scroller of their own (`data-under-bar`, `bars.css`), which keeps the bar's height
   free above its contents. A row with nothing under it (another bar stands there) keeps
-  its ground and fades over 18 px below it. The fade is there only while something has
+  its ground and fades over 24 px below it. The fade is there only while something has
   scrolled under the bar, and comes and goes in 200 ms.
+  The same fade is under every other head that stays while something scrolls below it: the
+  title of a dialog, a question or a sheet, the search field over a list of actions, the tabs
+  in a dialog. It is written once (`pb-fade-under`, `motion.css`; `useFadeUnder`,
+  `lib/scrolledUnder`), and a new head takes it from there.
 - **Folding** is the same as anywhere (`topBarFold`), by the room the bar has and not by
   the device. First the words of the buttons go. Then the buttons used least go into the
   "…" menu: a document's links, reminder and history. Then the reading and editing

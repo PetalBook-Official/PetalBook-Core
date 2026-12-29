@@ -448,6 +448,32 @@ html:not([data-titlebar])
     }
 }
 
+/* The title alone as the head of a low window: its ground goes to the edges of the dialog, and what scrolls fades into it. */
+@utility pb-low-title {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding-right: 2rem;
+    background: var(--popover);
+    box-shadow:
+        0 -1rem var(--popover),
+        -1rem 0 var(--popover),
+        1rem 0 var(--popover),
+        -1rem -1rem var(--popover),
+        1rem -1rem var(--popover),
+        0 0.25rem var(--popover);
+    @apply pb-fade-under;
+    --fade-ground: var(--popover);
+    --fade-gap: 0.25rem;
+    --fade-side: 1rem;
+    [data-scrolled] &::after {
+        opacity: 1;
+    }
+}
+/* Beside a body that scrolls by itself, a head's ground reaches down to that. */
+[data-slot$="dialog-header"]:has(+ [data-slot="dialog-body"]) {
+    --head-under: 1rem;
+}
 /* The head of a layer sticks to its top (ui/layerHead). What a sticky thing sticks in is the box that holds it, and in a
    grid that is its row: what holds a head is a column. */
 [data-layer] :has(> [data-slot$="dialog-header"]):not([hidden]) {
@@ -461,43 +487,24 @@ html:not([data-titlebar])
 }
 /* (Its ground goes with the box: a pseudo-element of a box that is not there would cover the dialog.) */
 :is(html[data-keyboard] [data-layer="dialog"], [data-layer="dialog"][data-over-keyboard])
-    [data-slot$="dialog-header"]::before {
+    [data-slot$="dialog-header"]::before,
+:is(html[data-keyboard] [data-layer="dialog"], [data-layer="dialog"][data-over-keyboard])
+    [data-slot$="dialog-header"]::after {
     display: none;
 }
 :is(html[data-keyboard] [data-layer="dialog"], [data-layer="dialog"][data-over-keyboard]) [data-slot$="dialog-title"] {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    padding-right: 2rem;
-    background: var(--popover);
-    box-shadow:
-        0 -1rem var(--popover),
-        -1rem 0 var(--popover),
-        1rem 0 var(--popover),
-        -1rem -1rem var(--popover),
-        1rem -1rem var(--popover),
-        0 0.25rem var(--popover);
+    @apply pb-low-title;
 }
 @media (height < 30rem) {
     [data-layer="dialog"] [data-slot$="dialog-header"] {
         display: contents;
     }
-    [data-layer="dialog"] [data-slot$="dialog-header"]::before {
+    [data-layer="dialog"] [data-slot$="dialog-header"]::before,
+    [data-layer="dialog"] [data-slot$="dialog-header"]::after {
         display: none;
     }
     [data-layer="dialog"] [data-slot$="dialog-title"] {
-        position: sticky;
-        top: 0;
-        z-index: 10;
-        padding-right: 2rem;
-        background: var(--popover);
-        box-shadow:
-            0 -1rem var(--popover),
-            -1rem 0 var(--popover),
-            1rem 0 var(--popover),
-            -1rem -1rem var(--popover),
-            1rem -1rem var(--popover),
-            0 0.25rem var(--popover);
+        @apply pb-low-title;
     }
 }
 

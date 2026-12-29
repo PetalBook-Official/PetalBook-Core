@@ -85,8 +85,39 @@ describe('the head of a layer', () => {
 
   it('leaves only the title standing where the room is low', () => {
     // The ground of the head goes with its box, or it covers the dialog.
-    expect(edges.match(/\[data-slot\$="dialog-header"\]::before \{\s*display: none/g)).toHaveLength(2)
+    expect(edges.match(/dialog-header"\]::before,[^{]*dialog-header"\]::after \{\s*display: none/g)).toHaveLength(2)
     expect(edges).toMatch(/\(height < 30rem\)[\s\S]*dialog-header[\s\S]*display: contents/)
     expect(edges).toMatch(/data-keyboard[^{]*\[data-slot\$="dialog-header"\][^{]*\{\s*display: contents/)
+  })
+
+  it('fades what scrolls under it, once something is there, with the one fade there is', async () => {
+    await mount(
+      <Dialog open>
+        <DialogContent sheet>
+          <DialogHeader>
+            <DialogTitle>Head</DialogTitle>
+          </DialogHeader>
+          <textarea aria-label="field" />
+          <p>words</p>
+        </DialogContent>
+      </Dialog>,
+    )
+    const head = q('dialog-header')
+    const scroll = (el: Element, top: number) => {
+      el.scrollTop = top
+      el.dispatchEvent(new Event('scroll'))
+    }
+    expect(classes('dialog-header')).toContain('pb-fade-under')
+    expect(head.hasAttribute('data-scrolled')).toBe(false)
+    scroll(q('dialog-content'), 30)
+    expect(head.hasAttribute('data-scrolled')).toBe(true)
+    scroll(q('dialog-content'), 0)
+    expect(head.hasAttribute('data-scrolled')).toBe(false)
+    // The bars at the top and a low window's title draw the same one.
+    const bars = readFileSync('src/bars.css', 'utf8') as string
+    const motion = readFileSync('src/motion.css', 'utf8') as string
+    expect(motion.match(/@utility pb-fade-under \{/g)).toHaveLength(1)
+    expect(bars).toMatch(/\.bar-strip \{\s*@apply pb-fade-under;/)
+    expect(edges).toMatch(/@utility pb-low-title \{[^}]*@apply pb-fade-under;/)
   })
 })

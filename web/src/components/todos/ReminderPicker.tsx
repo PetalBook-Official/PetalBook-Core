@@ -1,3 +1,4 @@
+import { useFadeUnder } from '@/lib/scrolledUnder'
 import { memo, useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { X } from 'lucide-react'
@@ -254,6 +255,7 @@ const Held = memo(
 // picker closes, so each opening starts from the clock and the to-do as they are then.
 export function ReminderPicker({ open, onOpenChange, anchor, current, ...rest }: ReminderPickerProps): ReactNode {
   const phone = useIsMobile()
+  const head = useFadeUnder()
   const remembered = useTodoEmail()
   const [draft, setDraft] = useState<Draft | null>(null)
   if (open !== (draft !== null)) setDraft(open ? freshDraft(current, remembered) : null)
@@ -268,7 +270,10 @@ export function ReminderPicker({ open, onOpenChange, anchor, current, ...rest }:
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent side="bottom" showCloseButton={false} className="gap-0 overflow-y-auto rounded-t-xl p-0">
-          <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between bg-popover pr-0.5 pl-(--press-side)">
+          <div
+            ref={head}
+            className="pb-fade-under [--fade-ground:var(--popover)] sticky top-0 z-10 flex shrink-0 items-center justify-between bg-popover pr-0.5 pl-(--press-side)"
+          >
             <SheetTitle>{ttd.picker.title}</SheetTitle>
             <button
               type="button"
