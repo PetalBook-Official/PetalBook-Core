@@ -69,6 +69,8 @@ describe('the ways to the server', () => {
       '../lib/mcpEndpoint.ts',
       '../lib/openFile.ts',
       '../lib/openedFiles.ts',
+      // Reads a shared file from the shell's outbox (/device/share): no server.
+      '../lib/sharedSaver.ts',
       './deviceLocal.ts',
       './engine.ts',
       './exchange.ts',

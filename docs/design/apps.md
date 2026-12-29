@@ -2339,6 +2339,19 @@ interface ShareTargets {
 - `account.signOut` clears the targets of the account. Without `keep` it deletes the items of that person too.
 - Errors: `denied`, `failed`.
 
+**What the web does with an item.**
+
+- A checked item is saved by itself. Any other opens the box "Save shared content", once by itself, after whatever
+  dialog is open; from then on a row on Home leads to it. A change in the box holds the item until Save is pressed again.
+- "Save to" starts with the drop area for files and the person's own inbox for text, then with what was chosen last for
+  that kind. A part that does not fit its place is said at its row, with the other place where it fits there.
+- As a page: the page is made with the text, the files are attached and the lines for them saved; no folder is made for
+  it. In the drop area: each file and the text as they came, under the keys `<item>-<number>` and `<item>-t`.
+- Without an answer the part is looked up before anything else: by its key in the drop area; for a page by its write id,
+  later by its exact text in that folder, and else the person is asked. A page of files alone has no text to look for.
+- A refusal that waits (the network, `429`, `503`) is tried again, ever less often; any other opens the box.
+- While somebody signs out nothing is saved, and waiting items are counted with the texts that were not sent.
+
 **Keys.** `pb.shared.` is text that no server has: what was changed in an item, and how far its saving is.
 `pb.share-to.<person>` is the last choice for each kind: a preference of the person, as `pb.move-to.` is, and it goes at a
 sign-out. Each joins the table of §7.2 together with the code that writes it.

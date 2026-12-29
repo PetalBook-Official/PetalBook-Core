@@ -19263,7 +19263,7 @@ value. A list has no `restrict`.
 
 | Way in | Judged | |
 |---|---|---|
-| `POST …/pages/{id}/assets`: the editor, paste, drop, the picture of a quick note, a cover; also with an API token or an OAuth grant | yes | before the body is read |
+| `POST …/pages/{id}/assets`: the editor, paste, drop, a file of a quick note or of shared content, a cover; also with an API token or an OAuth grant | yes | before the body is read |
 | `POST /api/shared/{space}/{id}/assets`, somebody who edits one shared page | yes | the rule of the page's space |
 | `POST …/import` | yes | the file is left out, the import goes on (see "Import") |
 | `POST /api/drop/{id}/inbox` for a file | yes | before the page is made; the item stays in the drop area |
@@ -19314,7 +19314,7 @@ takes `allowed` for the space from then on and reads the space again.
 **The web app** uses it in all places alike:
 
 - **Choosing.** "Attach file" gives the picker the extensions and their media types as `accept`, nothing for `["*"]`.
-  A picker for pictures (editor, quick note, cover) gives the allowed picture types, JPEG first, and is not offered
+  The quick note takes any file and gives its picker the same. A picker for pictures (editor, cover) gives the allowed picture types, JPEG first, and is not offered
   when none is allowed. It never names `image/heic`: Safari then turns other pictures into HEIC. A picker lets a
   person choose other files all the same, so what was chosen is judged again.
 - **Dragging over.** A browser tells media types while a file is dragged, and no names. Only when every file has a type
