@@ -18,6 +18,7 @@ import { keepFocus } from './keepFocus'
 import { withShortcut } from './shortcuts'
 import { fitTools } from './toolbarFit'
 import { onButton } from '@/i18n/menuWords'
+import { whenSized } from '@/lib/sized'
 
 // A button of the bar above a phone's keyboard, or of one of its sheets.
 export function BarButton({
@@ -244,8 +245,8 @@ export function useToolFit(groups: Groups, { from = 0, pad = 0 }: { from?: numbe
 
   useLayoutEffect(() => {
     const el = row.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver((entries) => {
+    if (!el) return
+    return whenSized(el, (entries) => {
       const box = entries?.at(-1)?.contentRect
       const width = Math.floor(box?.width ?? innerWidth(el))
       const height = Math.round(box?.height ?? 0)
@@ -257,8 +258,6 @@ export function useToolFit(groups: Groups, { from = 0, pad = 0 }: { from?: numbe
       if ((height > 0 && was > 0 && height !== was) || (width > 0 && latest.current.sizes === 'none')) setStale(true)
       else recompute()
     })
-    ro.observe(el)
-    return () => ro.disconnect()
     // (`from` is a constant of the bar that asks.)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
