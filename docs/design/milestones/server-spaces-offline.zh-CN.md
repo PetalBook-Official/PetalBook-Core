@@ -972,11 +972,12 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
 | 名称 | 类型 | 参数 | 结果 | 没有时 |
 |---|---|---|---|---|
 | `copies.list` | 调用 | 无 | `[{space, state, unsent}]` | 隐藏 |
-| `copies.set` | 调用 | `{space, keep: bool, sure?: bool}` | 无；副本可能是某项更改的最后一份时，以 `code: 'unsent'` 拒绝，且不移除任何内容。带 `sure` 表示已告知用户。引擎返回 `disk_full`（docs/api.md）时，以 `code: 'disk_full'` 拒绝，页面据此提示腾出空间。其他代码一律视为 `failed` | 隐藏 |
+| `copies.set` | 调用 | `{space, keep: bool, sure?: bool}` | 无；副本可能是某项更改的最后一份时，以 `code: 'unsent'` 拒绝，且不移除任何内容。带 `sure` 表示已告知用户；如果此时的内容与用户看到的不同，同样拒绝（docs/api.md，"What a person has deleted"）。引擎返回 `disk_full`（docs/api.md）时，以 `code: 'disk_full'` 拒绝，页面据此提示腾出空间。其他代码一律视为 `failed` | 隐藏 |
 | `copies.changed` | 事件 | `{space, state}`，发给该账户的每个窗口；不带成员时与引擎本身有关：引擎已恢复，或一直没有恢复 | | |
 | `engine.request` | 调用 | `{method, path, headers, body}`：`/device/api` 下的一次写入 | `{status, headers, body}`，即引擎的回答 | 页面用 `fetch` 发送 |
 | `account.signOut.export` | 仅列出 | | 外壳接受 `account.signOut` 的 `changes: 'export'` | 不提供"保存为文件" |
 | `account.signOut.cancel` | 调用 | 无 | 无，立即返回。正在进行的 `account.signOut` 以 `code: 'canceled'` 结束，用户仍保持登录；如果已开始删除，则照常完成 | 外壳退出登录期间，“停止”不可用 |
+| `account.signOut.everything` | 仅列出 | | 外壳接受 `account.signOut` 的 `everything`（apps.md §7.2） | 数据库损坏的账户留在设备上 |
 | `engine.restart` | 调用 | 无 | 无；一直没有恢复的引擎重新可用后返回，未能恢复时拒绝 | 横条中没有“重新启动” |
 | `copies.export` | 调用 | `{space}` | 无；该空间未发送的更改和保留在空间之外的文字已保存为文件，位置由用户选择。用户没有选择时以 `code: 'canceled'` 拒绝，失败时以其他代码拒绝 | 页面不提示保留在空间之外的文字 |
 | `net.changed` | 事件 | `{online}` | | `navigator.onLine` |
@@ -988,7 +989,8 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
   `fetch`。
 - 使用引擎的页面在 `account.signOut` 中带 `changes`。`send`：没有剩余的更改，如果有，外壳
   以 `code: 'unsent'` 拒绝。`export`：外壳先把更改保存为文件，未完成时拒绝。`discard`：
-  用户选择删除它们。收到 `unsent` 后，页面会再次询问用户，即使它自己没有找到任何内容：App
+  用户选择删除它们；如果此时的内容与用户看到的不同，外壳以 `code: 'unsent'` 拒绝。每次收到
+  `unsent` 后，页面都会再次询问用户，即使它自己没有找到任何内容：App
   中可能有不在列表中的空间的文字。网络没有任何进展时，`send` 可能需要几分钟，因此用户可以
   结束它（`account.signOut.cancel`），与之前的发送一样。
 - 保留空间的更改无法在退出登录后留下，因为空间会随之移除。询问中会说明这一点，不再为它们显示

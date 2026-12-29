@@ -16,7 +16,16 @@ import { actingPersonId } from '@/lib/currentPerson'
 import { keepMadeFor } from '@/lib/currentTenant'
 import { signedOutHere, signingOut, stayedIn } from '@/lib/leftBehind'
 import { holdSharing, listFor } from '@/lib/sharedBox'
-import { copiedPage, deviceCopies, readCopies, sendCopy } from '@/lib/deviceCopies'
+import {
+  agree,
+  copiedPage,
+  deviceCopies,
+  readCopies,
+  restSeen,
+  seenOf,
+  sendCopy,
+  type ShownCopies,
+} from '@/lib/deviceCopies'
 import {
   exportsAtSignOut,
   keepsAtSignOut,
@@ -34,7 +43,7 @@ import { tk } from '@/i18n/kept'
 import { shownName, whyHeld } from '@/components/device/reasons'
 import { knownPages } from '@/components/editor/PageHead'
 import { appClients } from '@/lib/tenantClient'
-import { BESIDE, NAMED, signOutAsk } from './signOutAsk'
+import { BESIDE, NAMED, signOutAsk, UNCHECKED } from './signOutAsk'
 
 export interface SignOutOptions {
   // Aborted when the dialog it was begun in is gone, which takes back what is asked; what comes after the answer goes on.
@@ -137,10 +146,15 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
     await within(2000, syncedPrefs()?.flush(), stop)
   }
   if (!same() || signal.aborted) return stay()
-  const leave = ({ remove, changes }: Settled) => madeFor(() => api.logout(textsStay(remove), changes))
+  const leave = ({ remove, changes, everything }: Settled) =>
+    madeFor(() => api.logout(textsStay(remove), changes, everything))
+  // An app whose engine is broken would never let the person go. Only their answer deletes anything.
+  // Everything of theirs, whatever was said of it before: also what was to stay, and what this version cannot read.
+  const broken = async (): Promise<Settled | null> =>
+    (await askToDiscard(o)) ? { remove: textsNow(who!, true), changes: 'discard', everything: true } : null
   let idp: string | null
   if (asks) signingOut(who)
-  // The app has said that it has something which no list told of.
+  // The app has said that it has something which no list told of, or which is not what the person was shown.
   let others = false
   try {
     for (;;) {
@@ -150,17 +164,25 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
       } catch (e) {
         if (!asks || !(e instanceof ApiError) || !same() || signal.aborted) throw e
         let next: Settled | null
-        if (e.unsent && !others) {
-          // The person says what becomes of it, or nobody could ever sign out.
+        if (e.unsent) {
+          // They have answered the last question there is.
+          if (settled.everything) throw e
+          // The person says what becomes of it, as often as it is something else, or nobody could ever sign out.
           others = true
-          next = await settleTexts(qc, who, same, o, others)
-        } else if (e.refused === 'canceled' && settled.changes === 'export' && (await allNow(who, others)).length) {
+          // (They have answered to a list, and the app has none that it could be compared with.)
+          next =
+            settled.asked && !deviceCopies.get().answers
+              ? await broken()
+              : await settleTexts(qc, who, same, o, others, settled.asked)
+        } else if (
+          e.refused === 'canceled' &&
+          settled.changes === 'export' &&
+          (await allNow(who, others)).texts.length
+        ) {
           // The save window was closed: the question is there again.
           next = await settleTexts(qc, who, same, o, others)
         } else if (e.refused === 'failed' && keepsSpaces() && settled.changes !== 'discard') {
-          // An app whose engine is broken would never let the person go. Only their answer deletes anything.
-          // Everything of theirs, whatever was said of it before: also what was to stay, and what this version cannot read.
-          next = (await askToDiscard(o)) ? { remove: textsNow(who, true), changes: 'discard' } : null
+          next = await broken()
         } else throw e
         if (!next || !same()) return stay()
         settled = next
@@ -206,9 +228,9 @@ function textsNow(who: string, unread = !keepsAtSignOut()): UnsentText[] {
   return unsentOf(who, unread)
 }
 
-const beside = (space: string, name: string, raw: string): UnsentText => ({
+const beside = (space: string, name: string, raw: string, id = BESIDE): UnsentText => ({
   kind: 'device',
-  id: BESIDE + space,
+  id: id + space,
   ref: '',
   space,
   raw,
@@ -216,17 +238,50 @@ const beside = (space: string, name: string, raw: string): UnsentText => ({
   goes: 'stays',
 })
 
+interface Now {
+  texts: UnsentText[]
+  shown: ShownCopies
+}
+const sameNow = (a: Now, b: Now) =>
+  a.texts.length === b.texts.length &&
+  a.texts.every((x) => b.texts.some((y) => sameText(x, y))) &&
+  a.shown.rest === b.shown.rest &&
+  a.shown.copies.size === b.shown.copies.size &&
+  [...a.shown.copies].every(([space, seen]) => b.shown.copies.get(space) === seen)
+
 // And the changes in spaces an app keeps here: these go with the sign-out. (A page with a text above is there once.)
 // `others`: the app has said that there is something, also when nothing is found.
-async function allNow(who: string, others: boolean): Promise<UnsentText[]> {
+async function allNow(who: string, others: boolean): Promise<Now> {
   await readCopies()
   const texts = textsNow(who)
-  const { copies, changes } = deviceCopies.get()
+  const { copies, changes, unread } = deviceCopies.get()
+  const marks = new Map(copies.map((c) => [c.space, seenOf(c.space)]))
+  const rest = await restSeen()
+  const shown = { copies: new Map<string, string | null>(), rest }
   const { change } = tk.signOut
   // Pages without a title that no list has said the words of: the device is asked, for those that are named.
   const nameless: Promise<void>[] = []
   for (const c of copies) {
-    const items = changes.get(c.space)?.items ?? []
+    const seen = marks.get(c.space)
+    if (seen === null) {
+      // (One without a list, as while its first copy is made, hardly ever has anything: it is named once the app says that
+      // there is something.)
+      if (unread.has(c.space) || others) {
+        texts.push(beside(c.space, c.name, '', UNCHECKED))
+        shown.copies.set(c.space, null)
+      }
+      continue
+    }
+    if (seen !== undefined) shown.copies.set(c.space, seen)
+    const list = changes.get(c.space)
+    const items = list?.items ?? []
+    const kept = Math.max(c.aside ?? 0, list?.beside ?? 0)
+    // Before the changes, since only the first lines are named: what is kept beside a space, and all of a space.
+    if (kept) texts.unshift(beside(c.space, tk.signOut.aside(kept, c.name), String(kept)))
+    if (list?.gone && seen !== undefined) {
+      const all = list.gone === 'gone' ? tk.signOut.allGone : tk.signOut.allUnshared
+      texts.unshift(beside(`${c.space}/all`, all(c.name), list.gone))
+    }
     // (`raw` is what was done, by which it is told from another change; the name is only shown.)
     const more = (id: string, raw: string, name: string, goes: UnsentText['goes']) =>
       texts.push({ kind: 'device', id: `device:${c.space}/${id}`, ref: '', space: c.space, raw, name, goes })
@@ -251,17 +306,24 @@ async function allNow(who: string, others: boolean): Promise<UnsentText[]> {
     }
     // What it did not name.
     if (c.unsent > items.length) more('', '', c.name, 'send')
-    if (c.aside) texts.push(beside(c.space, tk.signOut.aside(c.aside, c.name), String(c.aside)))
+    // Whatever else has no line.
+    if (seen !== undefined && !list?.gone && items.length === 0 && c.unsent === 0 && !kept)
+      texts.push(beside(`${c.space}/all`, c.name, seen))
   }
-  if (others && !texts.some((x) => x.kind === 'device')) texts.push(beside('', tk.signOut.others, ''))
+  if (rest !== undefined || (others && !texts.some((x) => x.kind === 'device')))
+    texts.push(beside('', tk.signOut.others, rest ?? ''))
   await Promise.all(nameless)
-  return texts
+  return { texts, shown }
 }
 
 interface Settled {
   // To be deleted here.
   remove: UnsentText[]
   changes?: LeaveChanges
+  // What the person was shown when they had it deleted.
+  asked?: Now
+  // They were told that nothing can be shown, and have all of it deleted.
+  everything?: boolean
 }
 const NOTHING: Settled = { remove: [] }
 
@@ -282,8 +344,10 @@ async function settleTexts(
   same: () => boolean,
   { signal, held = false }: SignOutOptions,
   others = false,
+  before?: Now,
 ): Promise<Settled | null> {
-  let texts = await allNow(who, others)
+  let { texts, shown } = await allNow(who, others)
+  let changed = !!before && !sameNow(before, { texts, shown })
   let left: Map<string, Why> | undefined
   while (texts.length > 0) {
     if (!same()) return null
@@ -294,7 +358,7 @@ async function settleTexts(
     const withdraw = () => signOutAsk.answer(null)
     if (signal?.aborted) return null
     signal?.addEventListener('abort', withdraw, { once: true })
-    const answer = await signOutAsk.ask({ texts, left, held, keeps, exports })
+    const answer = await signOutAsk.ask({ texts, left, held, keeps, exports, changed })
     signal?.removeEventListener('abort', withdraw)
     if (answer === null || !same() || isSignedOut()) return null
     if (answer === 'keep') return NOTHING
@@ -302,18 +366,24 @@ async function settleTexts(
     if (answer === 'delete') {
       const asked = texts
       const now = await allNow(who, others)
-      const since = now.filter((x) => !asked.some((y) => sameText(x, y)))
-      if (since.length === 0 || (keeps && !since.some((x) => x.kind === 'device')))
-        return { remove: asked, changes: ofDevice ? 'discard' : undefined }
+      const since = now.texts.filter((x) => !asked.some((y) => sameText(x, y)))
+      if (since.length === 0 || (keeps && !since.some((x) => x.kind === 'device'))) {
+        if (!ofDevice) return { remove: asked }
+        // As it was shown, not as it is now: the app looks itself whether that is the same.
+        await agree(shown)
+        return { remove: asked, changes: 'discard', asked: { texts: asked, shown } }
+      }
       // An app that takes everything away would take these unseen.
-      texts = now
+      ;({ texts, shown } = now)
       left = undefined
+      changed = true
       continue
     }
     const stop = new AbortController()
     left = await send(qc, who, texts, stop)
     if (!same() || isSignedOut()) return null
-    texts = await allNow(who, others)
+    ;({ texts, shown } = await allNow(who, others))
+    changed = false
     if (stop.signal.aborted) {
       if (texts.length === 0) return null
       left = undefined
@@ -349,9 +419,10 @@ async function send(qc: QueryClient, who: string, texts: UnsentText[], stop: Abo
     })
     // The app sends its own, with what this window has just handed over to it.
     await readCopies()
-    for (const c of deviceCopies.get().copies) {
+    const { copies, changes } = deviceCopies.get()
+    for (const c of copies) {
       if (stop.signal.aborted) break
-      if (c.unsent === 0) continue
+      if (c.unsent === 0 && !changes.get(c.space)?.items.length) continue
       const why = await sendCopy(c.space, stop.signal)
       const said = why === 'offline' ? 'answer' : 'now'
       if (why !== null)

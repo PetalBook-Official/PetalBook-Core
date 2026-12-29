@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Unsent is what a copy without Git has to say of what was written in it.
@@ -17,6 +18,17 @@ type Unsent struct {
 	// person was not told of yet: the server was put back to an older state, and
 	// does not have them, or the space had no place for them (ShowedAside).
 	Aside int `json:"aside,omitempty"`
+	// Seen is a mark of all this, and of the drafts and what is kept beside the
+	// copy, for who has it deleted after they were shown it (Agree). "" when nothing
+	// would be lost with the copy; it may be there without Items, as for the last copy
+	// of a space.
+	Seen string `json:"seen,omitempty"`
+	// Gone is ReasonGone where the server does not have the space any more, so that all
+	// of the copy would be lost with it, and ReasonUnshared where the person has no
+	// access to it any more. Beside is how many texts and files are kept beside the
+	// copy, also those the person was told of.
+	Gone   string `json:"gone,omitempty"`
+	Beside int    `json:"beside,omitempty"`
 }
 
 // Item is one page, or another file, that has something here the server does not
@@ -65,30 +77,57 @@ type Conflict struct {
 
 // Unsent says what of a copy is not at the server, page by page, and what of the
 // sent could not be combined. It opens the space if it is not open, and reads no
-// file of it. A copy with Git is no such copy here (ErrNoCopy).
+// file of it. One that cannot be opened is looked at on the disk, as it is before it
+// is deleted (seen): so a person can be shown whatever they will be asked for. A copy with Git is no such copy here (ErrNoCopy).
 func (s *Service) Unsent(ctx context.Context, id string) (Unsent, error) {
 	r, ok := s.row(id)
 	if !ok || r.State == stateMaking || s.opt.Stores == nil {
 		return Unsent{}, ErrNoCopy
 	}
+	var st receiver
 	sp, release, err := s.opt.Manager.AcquireQuiet(ctx, id)
-	if err != nil {
+	if err == nil {
+		defer release()
+		st, ok = sp.Taker().(receiver)
+	} else if ctx.Err() != nil {
 		return Unsent{}, err
+	} else {
+		s.log.Warn("a space that does not open is looked at for what is not sent", "space", id, "error", err)
+		look, done := s.store(id)
+		defer done()
+		st, ok = look.(receiver)
 	}
-	defer release()
-	st, ok := sp.Taker().(receiver)
 	if !ok {
 		return Unsent{}, errNoReceiver
 	}
 	out := Unsent{Conflicts: []Conflict{}}
+	beside, err := s.besideMark(ctx, r)
+	if err != nil {
+		return Unsent{}, err
+	}
 	if out.Items, err = s.items(ctx, r, st); err != nil {
 		return Unsent{}, err
 	}
+	kept, err := s.keptFiles(id)
+	if err != nil {
+		return Unsent{}, err
+	}
+	out.Beside = len(kept)
+	switch {
+	case r.Gone.last():
+		out.Gone = ReasonGone
+	case r.Gone.held():
+		out.Gone = ReasonUnshared
+	}
+	if len(out.Items) > 0 || r.Gone.last() || out.Beside > 0 || s.onlyHere(ctx, r) != "" {
+		out.Seen = markOf(beside, out.Items)
+	}
+	s.Readable(ctx, id)
 	for i := range out.Items {
 		out.Items[i].blob = ""
 	}
 	if err := s.lookAside(ctx, id, nil, false); err != nil {
-		return Unsent{}, err
+		s.log.Warn("what is kept beside a copy could not be counted", "space", id, "error", err)
 	}
 	s.mu.Lock()
 	if c := s.copies[id]; c != nil {
@@ -104,7 +143,7 @@ func (s *Service) Unsent(ctx context.Context, id string) (Unsent, error) {
 }
 
 // Recount has the number of what is not sent (Status.Unsent) counted anew, beside:
-// something was written in the copy, or a draft of it. It opens no space. Many calls at a time are one
+// something was written in the copy, or a draft of it. It opens no space, but after a count that failed. Many calls at a time are one
 // count, and only another number is written down. Paused, it waits for Resume.
 func (s *Service) Recount(id string) {
 	if s.opt.Stores == nil || !s.opt.Writes {
@@ -140,7 +179,17 @@ func (s *Service) recount(id string, c *copyState) {
 		err = func() error {
 			sp, release, ok := s.opt.Manager.AcquireOpen(id)
 			if !ok {
-				return nil // it is counted as it is opened (Attach)
+				s.mu.Lock()
+				failed := c.countFails > 0
+				s.mu.Unlock()
+				if !failed {
+					return nil // it is counted as it is opened (Attach)
+				}
+				// Nobody may open it for a long time, and its number is a wrong one.
+				var err error
+				if sp, release, err = s.opt.Manager.AcquireQuiet(ctx, id); err != nil {
+					return err
+				}
 			}
 			defer release()
 			st, ok := sp.Taker().(receiver)
@@ -151,15 +200,53 @@ func (s *Service) recount(id string, c *copyState) {
 		}()
 		done()
 		if err != nil {
-			// The next write, sync or start counts again.
 			s.log.Info("what is not sent of a copy could not be counted", "space", id, "error", err)
 			s.mu.Lock()
 			c.counting = false
 			c.uncounted = c.uncounted || errors.Is(context.Cause(ctx), ErrPaused)
 			s.mu.Unlock()
+			if !errors.Is(err, ErrNoCopy) && !errors.Is(err, errNoReceiver) {
+				s.countLater(id, c)
+			}
 			return
 		}
+		s.mu.Lock()
+		c.countFails = 0
+		s.mu.Unlock()
 	}
+}
+
+// The first wait after a count that failed, and the longest.
+const countFirst, countLongest = time.Second, time.Minute
+
+// countLater has a copy counted again after a count that failed, also when nothing
+// is written in it any more: the number is not the true one until then. A write
+// does not wait for that. Paused, it is Resume that has it counted.
+func (s *Service) countLater(id string, c *copyState) {
+	s.mu.Lock()
+	c.uncounted = true
+	if c.countAgain {
+		s.mu.Unlock()
+		return
+	}
+	c.countAgain = true
+	wait := min(countFirst<<min(c.countFails, 10), countLongest)
+	c.countFails++
+	s.mu.Unlock()
+	s.spawn(func() {
+		select {
+		case <-s.stop.Done():
+			return
+		case <-time.After(wait):
+		}
+		s.mu.Lock()
+		c.countAgain = false
+		due := c.uncounted && s.copies[id] == c
+		s.mu.Unlock()
+		if due {
+			s.Recount(id)
+		}
+	})
 }
 
 // count notes how much of a copy is not sent, and what of that is held, with what

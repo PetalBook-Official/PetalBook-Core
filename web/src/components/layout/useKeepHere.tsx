@@ -4,6 +4,7 @@ import { useOpenSettings } from '@/components/settings/useSettings'
 import { useQuestion } from '@/components/ui/question'
 import { useCopies } from '@/hooks/use-copies'
 import { tk } from '@/i18n/kept'
+import { agree, deviceCopies, readCopies, seenOf } from '@/lib/deviceCopies'
 import { useFeature } from '@/lib/features'
 import { isOn } from '@/lib/known'
 import { sayNotKept } from '@/lib/keepAsked'
@@ -28,16 +29,25 @@ export function useKeepHere(
   if (!on || !space || !(kept || (isOn(allowed) && own))) return { action: null, question }
   const run = async () => {
     let done = await setCopy(space.id, !kept)
-    if (done === 'unsent') {
+    // The app looks itself, each time, whether what is there is what the person was told of.
+    let before: string | null | undefined
+    for (let again = false; done === 'unsent'; again = true) {
       const words = tk.remove
-      beforeAsk?.()
+      if (!again) beforeAsk?.()
+      await readCopies()
+      const seen = seenOf(space.id)
+      const gone = deviceCopies.get().changes.get(space.id)?.gone
+      const all = gone === 'gone' ? words.gone : words.unshared
+      const text = seen === null ? words.unknown : gone ? all : words.text
       const yes = await ask({
         title: words.title(space.name),
-        text: words.text,
+        text: again && seen !== before ? words.changed(text) : text,
         discard: words.confirm,
         keep: words.cancel,
       })
       if (!yes) return
+      if (seen !== undefined) await agree({ copies: new Map([[space.id, seen]]) })
+      before = seen
       done = await setCopy(space.id, false, true)
     }
     if (done !== 'done') sayNotKept(done, () => openSettings('storage'))

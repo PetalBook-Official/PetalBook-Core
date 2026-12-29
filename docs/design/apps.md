@@ -1216,7 +1216,7 @@ Calls (web to shell):
 | `signin.finish` | none | `{result: 'done'}`, or `{needs, …}` as the server's `409 signin_unfinished` says it, or `{result: 'failed', code?}` | The web's sign-in ends by itself |
 | `signin.external` | `{provider, address?, invite?, link?, native?}` | `{result: 'signedIn' \| 'canceled' \| 'failed', code?}` | The page goes to the provider, as today |
 | `passkey.get`, `passkey.create` | The server's options, the content of `publicKey` in the JSON form of WebAuthn | The credential in its JSON form; rejects with `code: 'canceled'` when the person closed the sheet. Used when both are listed | `navigator.credentials` |
-| `copies.list`, `copies.set`, `copies.export`, `account.signOut.export`, `account.signOut.cancel`, `engine.restart`, `engine.request` | server-spaces-offline.md §7 | | Hidden |
+| `copies.list`, `copies.set`, `copies.export`, `account.signOut.export`, `account.signOut.cancel`, `account.signOut.everything`, `engine.restart`, `engine.request` | server-spaces-offline.md §7 | | Hidden |
 
 Where a payload or a result is only described, slice A1 fixes its form.
 
@@ -1411,11 +1411,19 @@ an app". A shell that lists `signin.finish` does all of this:
   account's other windows see `pb.signedIn` emptied and go to the sign-in page, also when the session cannot be asked for.
 - A page that uses the engine adds `changes: 'send' | 'export' | 'discard'` to the payload, for the
   spaces kept there, which go with the sign-out (server-spaces-offline.md §7).
-- A rejection has a `code`. `unsent`: there is something that was not sent, and the page asks what becomes of it.
+- **`everything: true`** comes beside `changes: 'discard'`, to a shell that lists `account.signOut.everything`: the
+  person was told that nothing can be shown, and has all of it deleted. The shell gives it to its engine as
+  `how: "everything"` (docs/api.md, "The engine of an account"), which then deletes an account whose database is
+  damaged too. It is for this one call: the shell never notes it on the disk. A sign-out that goes on at the next
+  start, and every try the shell makes by itself, is `discard`, which has no exception.
+- A rejection has a `code`. `unsent`: there is something that was not sent, or that is not what the person was shown
+  before they had it deleted. Nothing was deleted, and the page asks what becomes of it, with the list of now, as often
+  as that is the answer. So the shell passes this word on also after `discard`, and leaves the person signed in.
   `canceled` (the person closed the window that saves the files) is a cancellation: the page says nothing, the person
   stays signed in, and the question is there again. `failed`, in an app that keeps spaces (its engine may be broken):
   the page asks whether to delete what is on this device and sign out all the same, or to stay signed in, and only that
-  answer calls again, with `changes: 'discard'`. Then every unsent text of this person is deleted, also one they had
+  answer calls again, with `changes: 'discard'` and `everything`. It asks the same after `unsent` when the person has
+  said "delete" and the engine answers nothing. Then every unsent text of this person is deleted, also one they had
   said is to stay, so `keep` is true only for the texts of somebody else. A first failure deletes nothing. When that call fails too, the page says
   that signing out failed.
 

@@ -100,6 +100,8 @@ type Options struct {
 	// they do not wait for it, so one call may still run when they return.
 	Changed func()
 	Logger  *slog.Logger
+
+	openState func(ctx context.Context, path string) (*localstate.State, error) // a test's, for localstate.Open
 }
 
 // Engine is an open account. It is safe for concurrent use.
@@ -192,7 +194,11 @@ func noRoom(o Options) bool {
 // is noted of a sign-in, and nothing begins.
 func open(ctx context.Context, o Options, root string, start bool) (_ *Engine, err error) {
 	e := &Engine{opt: o, account: filepath.Base(root), root: root, news: make(chan struct{}, 1), claims: 1, over: make(chan struct{})}
-	if e.state, err = localstate.Open(ctx, filepath.Join(e.root, "local.db")); err != nil {
+	openState := localstate.Open
+	if o.openState != nil {
+		openState = o.openState
+	}
+	if e.state, err = openState(ctx, filepath.Join(e.root, "local.db")); err != nil {
 		return nil, err
 	}
 	defer func() {
@@ -223,9 +229,7 @@ func open(ctx context.Context, o Options, root string, start bool) (_ *Engine, e
 		}
 		return sp, err
 	}})
-	beside := func(id string) []string {
-		return []string{filepath.Join(e.root, "unsent", id), filepath.Join(e.root, "kept", id)}
-	}
+	beside := besides(e.root)
 	e.room = e.meter(ctx, lay, beside)
 	co := copies.Options{DB: e.state, Registry: reg, Manager: e.mgr, Layout: lay, Inbox: locale.WordsFor("", "").Inbox, Device: o.Device, Client: o.Client, CacheLimit: o.CacheLimit, Writes: o.Writes, SameIDs: true, Metered: o.Metered, Transport: o.Transport, Logger: o.Logger,
 		Credentials: func(string, string) copies.Credential { return e.sign },
@@ -233,9 +237,7 @@ func open(ctx context.Context, o Options, root string, start bool) (_ *Engine, e
 		Watch:       copies.Watcher{Changed: e.room.Mark, Going: e.room.Stop, Gone: e.room.Forget},
 		IndexLimits: filestore.PhoneIndex,
 		Beside:      beside,
-		Stores: func(id, root, state string, look bool) gitstore.Store {
-			return filestore.New(filestore.Options{Root: root, State: state, Unsent: beside(id)[0], Kept: beside(id)[1], Space: id, Owner: o.Person, Look: look, Log: func(msg string, args ...any) { o.Logger.Warn(msg, args...) }})
-		}}
+		Stores:      storesOf(o, e.root)}
 	if o.FreeDisk != nil {
 		co.FreeDisk = func(string) (int64, error) { return o.FreeDisk() }
 	}
@@ -262,6 +264,21 @@ func open(ctx context.Context, o Options, root string, start bool) (_ *Engine, e
 		e.room.Start()
 	}
 	return e, nil
+}
+
+// besides are the folders of a space of an account besides its pages and its state.
+func besides(root string) func(id string) []string {
+	return func(id string) []string {
+		return []string{filepath.Join(root, "unsent", id), filepath.Join(root, "kept", id)}
+	}
+}
+
+// storesOf is what keeps the copies of the account in the folder account.
+func storesOf(o Options, account string) func(id, root, state string, look bool) gitstore.Store {
+	beside := besides(account)
+	return func(id, root, state string, look bool) gitstore.Store {
+		return filestore.New(filestore.Options{Root: root, State: state, Unsent: beside(id)[0], Kept: beside(id)[1], Space: id, Owner: o.Person, Look: look, Log: func(msg string, args ...any) { o.Logger.Warn(msg, args...) }})
+	}
 }
 
 // signIn is the app's sign-in as the copies use it. A token is used only once

@@ -21,11 +21,12 @@ import { tsi } from '@/i18n/sharedIn'
 import { ttd } from '@/i18n/todos'
 import { touchHit } from '@/lib/touch'
 import { cn } from '@/lib/utils'
-import { BESIDE, NAMED, signOutAsk, type Asks, type Shown } from './signOutAsk'
+import { BESIDE, NAMED, signOutAsk, UNCHECKED, type Asks, type Shown } from './signOutAsk'
 
 // The question before somebody signs out with texts on this device that the server does not have: send them first, keep
 // them here, or delete them. Closing it means that they do not sign out. It names three at most, so with a hundred it is as
-// small as with four, and changes of kept spaces only when asked. What each answer does is decided in useSignOut.
+// small as with four, and changes of kept spaces only when asked. The spaces that could not be looked at are all named, in
+// a list that scrolls by itself. What each answer does is decided in useSignOut.
 // The same question asks, of an app that could not sign out, whether to delete what is on this device and sign out.
 export function SignOutQuestion() {
   const shown = useSyncExternalStore(signOutAsk.subscribe, signOutAsk.shown)
@@ -70,10 +71,14 @@ function noSending({ held, texts, keeps }: Asks, away: boolean): string {
 function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }) {
   const words = t.unsent.signOut
   const away = useSyncExternalStore(connection.subscribe, () => connection.state() === 'away')
-  const { texts, left, keeps, held, exports, broken = false } = asks
+  const { left, keeps, held, exports, changed = false, broken = false } = asks
+  const unchecked = asks.texts.filter((x) => x.id.startsWith(UNCHECKED))
+  const texts = asks.texts.filter((x) => !x.id.startsWith(UNCHECKED))
   const n = texts.length
+  // Nothing is known of but them.
+  const blind = !broken && n === 0
   // Changes of kept spaces are among them.
-  const ofDevice = texts.some((x) => x.kind === 'device')
+  const ofDevice = asks.texts.some((x) => x.kind === 'device')
   const asking = phase.is === 'asking'
   const others = texts.some((x) => x.kind !== 'device')
   // The ones that failed are the news.
@@ -82,7 +87,7 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
     NAMED,
   )
   const stay = texts.filter((x) => x.goes === 'stays').length
-  const why = broken ? '' : noSending(asks, away)
+  const why = broken || blind ? '' : noSending({ ...asks, texts }, away)
   const maySend = !broken && !held && !away && stay < n
   const note = why || (stay > 0 ? words.someStay(stay, !!left) : '')
 
@@ -124,6 +129,20 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
     </Swap>
   )
 
+  const spaces = (
+    <ul
+      className="grid max-h-[min(14rem,35dvh)] w-full gap-1 overflow-y-auto overscroll-contain text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      data-slot="sign-out-unchecked"
+      tabIndex={unchecked.length > NAMED ? 0 : undefined}
+    >
+      {unchecked.map((x) => (
+        <li key={x.id} className="min-w-0 [overflow-wrap:anywhere]">
+          {x.name || t.editor.untitled}
+        </li>
+      ))}
+    </ul>
+  )
+
   const stopping = phase.is !== 'asking' && !!phase.stopping
   const decline = () => (asking ? signOutAsk.answer(null) : phase.stop?.())
   return (
@@ -143,16 +162,37 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
       <AlertDialogHeader className="pr-9">
         <AlertDialogTitle className="[overflow-wrap:anywhere]">
           <Swap on={`${broken} ${!!left} ${n}`}>
-            {broken ? tk.signOut.broken.title : left ? words.leftTitle(n) : (ofDevice ? tk.signOut : words).title(n)}
+            {broken
+              ? tk.signOut.broken.title
+              : blind
+                ? tk.signOut.unchecked.title
+                : left
+                  ? words.leftTitle(n)
+                  : (ofDevice ? tk.signOut : words).title(n)}
           </Swap>
         </AlertDialogTitle>
         <AlertDialogDescription>
-          <Swap on={`${broken} ${!!left}`}>
-            {broken ? tk.signOut.broken.help : left ? words.leftHelp : ofDevice ? tk.signOut.help : words.help(n)}
+          <Swap on={`${broken} ${blind} ${!!left}`}>
+            {broken
+              ? tk.signOut.broken.help
+              : blind
+                ? tk.signOut.unchecked.help
+                : left
+                  ? words.leftHelp
+                  : ofDevice
+                    ? tk.signOut.help
+                    : words.help(n)}
           </Swap>
         </AlertDialogDescription>
       </AlertDialogHeader>
-      {broken ? null : ofDevice && !left ? (
+      {changed && !broken && (
+        <p className="text-sm text-pretty" data-slot="sign-out-changed">
+          {tk.signOut.changed}
+        </p>
+      )}
+      {broken ? null : blind ? (
+        spaces
+      ) : ofDevice && !left ? (
         <Disclosure
           label={tk.signOut.view}
           className="grid justify-items-start gap-2"
@@ -163,7 +203,16 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
       ) : (
         list
       )}
-      {!broken && (
+      {!broken && !blind && unchecked.length > 0 && (
+        <Disclosure
+          label={tk.signOut.unchecked.more(unchecked.length)}
+          className="grid justify-items-start gap-2"
+          buttonClassName="text-sm text-pretty text-foreground"
+        >
+          {spaces}
+        </Disclosure>
+      )}
+      {!broken && !blind && (
         <div className="grid gap-1.5 text-xs text-pretty text-muted-foreground">
           <Reveal open={note !== ''}>
             <p id="sign-out-note" className="text-foreground">
@@ -212,7 +261,7 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
                   {broken ? tk.signOut.broken.stay : exports ? tk.signOut.export : words.keep}
                 </AlertDialogAction>
               ) : null}
-              {!broken && (
+              {!broken && !blind && (
                 <AlertDialogAction
                   ref={send}
                   type="button"

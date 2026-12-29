@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"testing"
 	"time"
 
 	"petalbook.app/core/client/spaces"
@@ -203,4 +204,32 @@ func (f fullDisk) Tx(ctx context.Context, lock string, fn func(userstate.Q) erro
 		return errors.New("database or disk is full")
 	}
 	return f.DB.Tx(ctx, lock, fn)
+}
+
+// AgreeNow is Agree of a person who was shown the copies as they are now.
+func (s *Service) AgreeNow(t testing.TB, ids ...string) {
+	t.Helper()
+	for _, id := range ids {
+		var seen Seen
+		if s.opt.Stores != nil {
+			if u, err := s.Unsent(t.Context(), id); err == nil {
+				seen.Mark = u.Seen
+			} else {
+				seen.Unknown = true
+			}
+		} else {
+			if err := s.opt.Manager.Retire(t.Context(), id); err != nil {
+				t.Fatal(err)
+			}
+			mark, err := s.contents(t.Context(), id)
+			s.opt.Manager.Restore(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			seen.Mark = mark
+		}
+		if err := s.Agree(t.Context(), id, seen); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

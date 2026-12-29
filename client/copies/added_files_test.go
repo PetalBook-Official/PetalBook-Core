@@ -369,6 +369,7 @@ func TestSigningOutWithAnAddedFile(t *testing.T) {
 			if how == copies.ExportFirst {
 				a.srv.Close()
 			}
+			a.d.svc.AgreeNow(t, a.id)
 			if err := a.d.svc.SignOut(t.Context(), acc, how, to); err != nil {
 				t.Fatal(err)
 			}

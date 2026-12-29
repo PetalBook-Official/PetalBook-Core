@@ -331,13 +331,19 @@ export const renewSession = () => account('account.renew')
 // one takes everything of the person away.
 // `changes`: what becomes of changes in the spaces kept here that the server does not have, for a shell that keeps spaces
 // (below). `send`: there are none, as the page has sent them; the shell refuses while there is one. `export`: it saves them
-// as files first, and rejects when that was not done. `discard`: the person deletes them.
+// as files first, and rejects when that was not done. `discard`: the person deletes them, as they were shown them.
+// `everything`: they were told that nothing can be shown, and have all of it deleted. Only a shell that says so is told; it
+// passes that on at once, and never notes it (docs/design/apps.md, §7.2).
 export type LeaveChanges = 'send' | 'export' | 'discard'
 export const signsOutByShell = () => has('account.signOut')
 export const keepsAtSignOut = () => !signsOutByShell() || has('account.signOut.keep')
 export const exportsAtSignOut = () => keepsSpaces() && has('account.signOut.export')
-export async function signOutByShell(keep: boolean, changes: LeaveChanges = 'send'): Promise<void> {
-  const said = { ...(has('account.signOut.keep') ? { keep } : {}), ...(keepsSpaces() ? { changes } : {}) }
+export async function signOutByShell(keep: boolean, changes: LeaveChanges = 'send', everything = false): Promise<void> {
+  const said = {
+    ...(has('account.signOut.keep') ? { keep } : {}),
+    ...(keepsSpaces() ? { changes } : {}),
+    ...(everything && keepsSpaces() && has('account.signOut.everything') ? { everything } : {}),
+  }
   await (Object.keys(said).length ? current()!.call('account.signOut', said) : current()!.call('account.signOut'))
 }
 

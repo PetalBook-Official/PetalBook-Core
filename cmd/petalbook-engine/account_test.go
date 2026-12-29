@@ -587,6 +587,13 @@ func TestAccountSignOutAndForget(t *testing.T) {
 	s.refuses("forget", map[string]any{"origin": d.srv.URL, "person": "bo", "how": "discard"}, "open")
 	s.call("close", nil)
 	s.refuses("forget", map[string]any{"origin": d.srv.URL, "person": "bo"}, "unsent")
+	s.refuses("forget", map[string]any{"origin": d.srv.URL, "person": "bo", "how": "discard"}, "unsent")
+	s.open()
+	_, unsent, _ := s.do("GET", "/device/api/copies/"+deskSpace+"/unsent", nil)
+	if code, out, _ := s.do("POST", "/device/api/copies/"+deskSpace+"/unsent/seen", map[string]any{"seen": unsent["seen"]}); code != 200 {
+		t.Fatalf("%d %v", code, out)
+	}
+	s.call("close", nil)
 	s.call("forget", map[string]any{"origin": d.srv.URL, "person": "bo", "how": "discard"})
 	if left := accountsIn(t, d.dir); len(left) > 0 {
 		t.Errorf("left: %v", left)
