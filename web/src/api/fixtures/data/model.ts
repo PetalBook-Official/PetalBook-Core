@@ -173,6 +173,43 @@ export interface ProviderRec {
   [extra: string]: unknown
 }
 
+// A sign-in that an app began, by its secret (routes/appSignIn.ts).
+export interface AppAttemptRec {
+  client: string
+  os: string
+  name: string
+  // The device the app had before, if any.
+  was: string
+  expires: number
+  // The person of the device that asked, where one is signed in.
+  who?: string
+  // It is for something of a device that is signed in already, and no sign-in is made in it.
+  proves: boolean
+  // The last session that was made in it.
+  session?: string
+  finishes: number
+  answer?: { at: number; body: object }
+}
+export interface AppDeviceRec {
+  id: string
+  name: string
+  user: string
+  client: string
+  access: string
+  accessUntil: number
+  refresh: string
+}
+export interface AppSignInRec {
+  attempts: Record<string, AppAttemptRec>
+  // When the last ones were begun.
+  begins: number[]
+  devices: AppDeviceRec[]
+  // The sessions of apps, by the value of their cookie.
+  sessions: Record<string, 'signin' | 'app'>
+  // How long an attempt holds, in milliseconds.
+  lifetime: number
+}
+
 export interface AuthData {
   mode: 'single' | 'accounts'
   // The engine of several local spaces (`serve --data`): the session says so, and the spaces say where they are kept.
@@ -186,6 +223,8 @@ export interface AuthData {
   hold: 'passkey' | 'password' | null
   // The session is that of an app's page, or of a sign-in in an app that is not finished.
   client?: 'app' | 'signin'
+  // The sign-ins of apps; absent until one is begun.
+  app?: AppSignInRec
   // The session is the restricted one of a disabled account (the person signed in to a disabled account).
   restricted?: boolean
   // The organization the session is for alone (a sign-in through its single sign-on by the domain rule).
