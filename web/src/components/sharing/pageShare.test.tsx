@@ -28,7 +28,25 @@ let space = ''
 function Shared() {
   const [open, setOpen] = useState(true)
   const s = useSpaces().data?.spaces.find((x) => x.id === space)
-  return s ? <PageShareDialog open={open} onOpenChange={setOpen} space={s} page={PAGE} title="Plan" /> : null
+  return s ? (
+    <PageShareDialog
+      open={open}
+      onOpenChange={setOpen}
+      space={s}
+      page={PAGE}
+      title="Plan"
+      copy={() => ({
+        space: s.id,
+        page: PAGE,
+        title: 'Plan',
+        readMarkdown: () => '',
+        unsaved: false,
+        files: [],
+        sheetPdf: false,
+        onPrint: () => {},
+      })}
+    />
+  ) : null
 }
 
 async function open(

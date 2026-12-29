@@ -8,6 +8,7 @@ import { t } from '@/i18n'
 import { useExitGhost, useExitOwner, type ExitOwner } from '@/components/ui/exitGhost'
 import { trapTab } from '@/components/ui/focusTrap'
 import { useSheetHeight } from '@/components/ui/sheetHeight'
+import { CornerRoom, useHeadRoom } from '@/components/ui/layerHead'
 import { useLayerEdges } from '@/lib/windowEdges'
 import { useLayerPart } from '@/lib/backing'
 import { useLayerRoot, type Asks } from '@/lib/layers'
@@ -93,21 +94,33 @@ function SheetContent({
       >
         {children}
         {showCloseButton && (
-          <SheetPrimitive.Close
-            data-slot="sheet-close"
-            render={<Button variant="ghost" className="absolute top-3 right-(--press-side)" size="icon-sm" />}
-          >
-            <XIcon />
-            <span className="sr-only">{t.common.close}</span>
-          </SheetPrimitive.Close>
+          <CornerRoom>
+            <SheetPrimitive.Close
+              data-slot="sheet-close"
+              render={<Button variant="ghost" className="absolute top-3 right-(--press-side)" size="icon-sm" />}
+            >
+              <XIcon />
+              <span className="sr-only">{t.common.close}</span>
+            </SheetPrimitive.Close>
+          </CornerRoom>
         )}
       </SheetPrimitive.Popup>
     </SheetPortal>
   )
 }
 
-function SheetHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="sheet-header" className={cn('flex flex-col gap-0.5 p-4', className)} {...props} />
+function SheetHeader({ className, ref, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot="sheet-header"
+      ref={useHeadRoom(ref)}
+      className={cn(
+        'pb-fade-under sticky top-0 z-10 flex shrink-0 flex-col gap-0.5 bg-popover p-4 [--fade-ground:var(--popover)]',
+        className,
+      )}
+      {...props}
+    />
+  )
 }
 
 function SheetFooter({ className, ...props }: React.ComponentProps<'div'>) {

@@ -1,3 +1,4 @@
+import { useFadeUnder } from '@/lib/scrolledUnder'
 import * as React from 'react'
 import { X } from 'lucide-react'
 import { cn } from 'cn'
@@ -161,10 +162,18 @@ export function ActionMenu({
     }
   }
 
+  const head = useFadeUnder()
   const rowHeight = phone ? 'min-h-11' : 'min-h-8 pointer-coarse:min-h-11'
   const body = (
     <div data-slot="action-menu" className="flex min-h-0 flex-1 flex-col">
-      <div data-slot="action-menu-search" className={cn('p-2 pb-1', phone && 'px-(--press-side)')}>
+      <div
+        ref={head}
+        data-slot="action-menu-search"
+        className={cn(
+          'pb-fade-under relative z-1 bg-popover p-2 pb-1 [--fade-ground:var(--popover)]',
+          phone && 'px-(--press-side)',
+        )}
+      >
         <input
           ref={inputRef}
           type="text"

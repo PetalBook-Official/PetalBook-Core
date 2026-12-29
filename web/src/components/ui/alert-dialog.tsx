@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { useExitGhost } from '@/components/ui/exitGhost'
 import { trapTab } from '@/components/ui/focusTrap'
 import { useSheetHeight } from '@/components/ui/sheetHeight'
+import { headGround, useHeadRoom } from '@/components/ui/layerHead'
 import { useLayerEdges } from '@/lib/windowEdges'
 import { useLayerPart } from '@/lib/backing'
 import { useLayerRoot, type Asks } from '@/lib/layers'
@@ -66,7 +67,7 @@ function AlertDialogContent({
         ref={popup}
         data-size={size}
         className={cn(
-          'group/alert-dialog-content group/depth @container/dialog fixed z-50 grid grid-cols-[minmax(0,1fr)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-popover-foreground shadow-2xl ring-1 ring-foreground/10 duration-base ease-enter data-closed:duration-fast data-closed:ease-out outline-none data-nested-dialog-open:brightness-75 data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 data-closed:zoom-out-95',
+          'group/alert-dialog-content group/depth @container/dialog fixed z-50 flex flex-col [&>*]:min-w-0 [&>*]:shrink-0 -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-popover-foreground shadow-2xl ring-1 ring-foreground/10 duration-base ease-enter data-closed:duration-fast data-closed:ease-out outline-none data-nested-dialog-open:brightness-75 data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 data-closed:zoom-out-95',
           sheet && 'max-sm:pb-rise max-sm:data-[size=default]:max-w-none max-sm:rounded-b-none',
           className,
         )}
@@ -82,13 +83,15 @@ function AlertDialogContent({
   )
 }
 
-function AlertDialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
+function AlertDialogHeader({ className, ref, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="alert-dialog-header"
+      ref={useHeadRoom(ref)}
       className={cn(
         // At the left on every window, as in every other dialog: its answers stand at the right.
         'grid grid-rows-[auto_1fr] place-items-start gap-1.5 text-left has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-4 sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr]',
+        headGround,
         className,
       )}
       {...props}

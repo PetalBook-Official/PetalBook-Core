@@ -1,4 +1,6 @@
-// The Share dialog of one page (docs/api.md, "Sharing one page, and links"): who has it through its space, the people
+// The Share dialog of one page, in two parts. "Share a link" (docs/api.md, "Sharing one page, and links") gives the page
+// itself, which the other person sees change; "Send a copy" (CopyPart) gives it as it is now. Both take the room of the
+// taller, so the dialog keeps its height from one to the other. The link part: who has the page through its space, the people
 // added by name, general access (who else may read or edit it), the link with its end date, the public site, and who opened the page by the link. Each
 // question before more people can see the page, the list of who opened it and the question before one of them is
 // blocked are second steps of the same dialog.
@@ -16,7 +18,7 @@ import {
   useSetLinkEnds,
   useSetPageSharing,
 } from '@/api/pageSharing'
-import { usePublishPage } from '@/api/hooks'
+import { usePage, usePublishPage, useSession } from '@/api/hooks'
 import type {
   GeneralAccess,
   GeneralWho,
@@ -39,23 +41,28 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input'
 import { Reveal, Rows, Steps, Swap } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Segmented } from '@/components/ui/segmented'
 import { Switch } from '@/components/ui/switch'
 import { failureText } from '@/lib/failure'
-import { isLinkStep, linkToCopy } from '@/lib/pageAddress'
+import { isLinkStep, linkToCopy, linkToSend } from '@/lib/pageAddress'
 import { can } from '@/lib/permissions'
 import { settingsPreload } from '@/lib/preload'
 import { usePublicOrigin } from '@/lib/publicAddress'
+import { inLocalPlace } from '@/lib/shell'
+import { viewAsId } from '@/lib/viewAs'
 import { shortDate } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { useLastingNotice, type Notice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tsh } from '@/i18n/sharing'
 import { tps } from '@/i18n/pageSharing'
+import { tso } from '@/i18n/sendOut'
 import { tfl } from '@/i18n/filter'
 import { allows, LEVELS, widens, type Question } from './general'
 import { ChoiceMenu, type Choice } from './GeneralSelect'
 import { AddPagePeople, PagePeople, type Candidate, type Leaving } from './PagePeople'
 import { SpaceMembersRow, useListView, type ListView } from './People'
+import { CopyFiles, CopyPart, type CopyFormat, type PageCopy } from './CopyPart'
 import { Ask, Footer } from './ShareDialog'
 
 const STEPS: readonly GeneralWho[] = ['members', 'organization', 'signedIn', 'anyone']
@@ -69,20 +76,181 @@ export function PageShareDialog({
   space,
   page,
   title,
+  copy,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   space: SpaceInfo
   page: string
   title: string
+  // What a copy is made from, read as the dialog opens.
+  copy: () => PageCopy
 }) {
-  const copy = useRef<HTMLButtonElement>(null)
+  const first = useRef<HTMLButtonElement>(null)
+  // A PDF is being made from what is shown: the dialog stays until it is done.
+  const [busy, setBusy] = useState(false)
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent sheet className="sm:max-w-lg" initialFocus={copy}>
-        <Body space={space} page={page} title={title} copy={copy} onClose={() => onOpenChange(false)} />
+    <Dialog open={open} busy={busy} onOpenChange={onOpenChange}>
+      <DialogContent sheet className="sm:max-w-lg" initialFocus={first}>
+        <Parts
+          space={space}
+          page={page}
+          title={title}
+          first={first}
+          copy={copy}
+          busy={busy}
+          onBusy={setBusy}
+          onClose={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
+  )
+}
+
+type Part = 'link' | 'copy'
+
+// Mounted only while open (and while it closes): it starts on the link each time.
+function Parts({
+  space,
+  page,
+  title,
+  first,
+  copy,
+  busy,
+  onBusy,
+  onClose,
+}: {
+  space: SpaceInfo
+  page: string
+  title: string
+  first: RefObject<HTMLButtonElement | null>
+  copy: () => PageCopy
+  busy: boolean
+  onBusy: (busy: boolean) => void
+  onClose: () => void
+}) {
+  const [what] = useState(copy)
+  // People and general access are an account's, not a view's as another person. Without accounts there is the page's own
+  // address, or its public one; on the device alone there is none to give, and no link part.
+  const mode = useSession().data?.mode
+  const people = mode === 'accounts' && viewAsId() === null
+  const origin = usePublicOrigin()
+  const published = usePage(space.id, page).data?.public?.url
+  const ownLink =
+    mode === 'accounts'
+      ? null
+      : linkToSend(
+          undefined,
+          origin === null || inLocalPlace() ? null : origin + spaceUrls(space.id).page(page),
+          published,
+        )
+  const linked = people || !!ownLink
+  const [chosen, setPart] = useState<Part>('link')
+  const part = linked ? chosen : 'copy'
+  // What is chosen of a copy stays while the other part is looked at, and over the step for files.
+  const [format, setFormat] = useState<CopyFormat>()
+  const [picked, setPicked] = useState<string[]>(what.files.length === 1 ? [what.files[0]!.path] : [])
+  const [files, setFiles] = useState<'' | 'open' | 'left'>('')
+  // The part out of sight counts for no more room than was seen of it.
+  const parts = useRef<HTMLDivElement>(null)
+  const [room, setRoom] = useState(0)
+  const show = (next: string) => {
+    const at = parts.current
+    const popup = at?.closest<HTMLElement>('[data-slot="dialog-content"]')
+    if (at && popup) {
+      const above = at.getBoundingClientRect().top - popup.getBoundingClientRect().top + popup.scrollTop
+      setRoom(popup.clientHeight - above - parseFloat(getComputedStyle(popup).paddingBottom || '0'))
+      popup.scrollTop = 0
+    }
+    setPart(next as Part)
+  }
+  const hidden = (of: Part) => ({
+    'data-part': of,
+    inert: part !== of,
+    style: part !== of && room > 0 ? { maxHeight: room, overflow: 'clip' } : undefined,
+    className: `flex min-w-0 flex-col ${part === of ? 'pb-fade' : 'invisible'}`,
+  })
+  // Both parts under the title, or the step for files: `linkPart` is what the link part holds.
+  const main = (linkPart: ReactNode) =>
+    files === 'open' ? (
+      <CopyFiles
+        key="files"
+        what={what}
+        picked={picked}
+        onPick={setPicked}
+        onBack={() => setFiles('left')}
+        onClose={onClose}
+      />
+    ) : (
+      <div key="main" className="flex min-w-0 flex-col gap-4">
+        <DialogHeader>
+          <DialogTitle className="line-clamp-2 pr-8 leading-snug break-words">{tsh.shareTitle(title)}</DialogTitle>
+        </DialogHeader>
+        {linked && (
+          <Segmented
+            label={tso.ways}
+            value={part}
+            disabled={busy}
+            onChange={show}
+            options={[
+              { value: 'link', label: tso.linkPart },
+              { value: 'copy', label: tso.copyPart },
+            ]}
+          />
+        )}
+        {/* One cell for both: the dialog has the height of the taller. */}
+        <div ref={parts} className="grid min-w-0 grid-cols-[minmax(0,1fr)] *:[grid-area:1/1]">
+          <div {...hidden('copy')}>
+            <CopyPart
+              what={what}
+              space={space}
+              format={format}
+              onFormat={setFormat}
+              picked={picked.length}
+              returned={files === 'left'}
+              onFiles={() => setFiles('open')}
+              busy={busy}
+              onBusy={onBusy}
+              onClose={onClose}
+            />
+          </div>
+          {linked && <div {...hidden('link')}>{linkPart}</div>}
+        </div>
+      </div>
+    )
+  const fileStep = files === 'open'
+  if (people)
+    return (
+      <Body space={space} page={page} title={title} copy={first} onClose={onClose} main={main} inFiles={fileStep} />
+    )
+  return (
+    <Steps step={fileStep ? 'files' : 'main'} depth={fileStep ? 1 : 0} className="flex min-w-0 flex-col gap-4">
+      {main(
+        ownLink && <OwnLink url={ownLink.url} published={!!published} title={title} copy={first} onClose={onClose} />,
+      )}
+    </Steps>
+  )
+}
+
+// The link of a page of a server without accounts: there is nothing to choose, only who it opens for.
+function OwnLink({
+  url,
+  published,
+  title,
+  copy,
+  onClose,
+}: {
+  url: string
+  published: boolean
+  title: string
+  copy: RefObject<HTMLButtonElement | null>
+  onClose: () => void
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-4">
+      <p className="text-sm text-muted-foreground">{published ? tso.reach.anyone : tso.reach.members}</p>
+      <Footer url={url} title={title} button={copy} onClose={onClose} />
+    </div>
   )
 }
 
@@ -99,12 +267,17 @@ function Body({
   title,
   copy,
   onClose,
+  main,
+  inFiles,
 }: {
   space: SpaceInfo
   page: string
   title: string
   copy: RefObject<HTMLButtonElement | null>
   onClose: () => void
+  // The first step, around what this holds of it; `inFiles` while that shows the step for files.
+  main: (linkPart: ReactNode) => ReactNode
+  inFiles: boolean
 }) {
   const query = usePageSharing(space.id, page)
   const set = useSetPageSharing(space.id, page)
@@ -214,9 +387,25 @@ function Body({
     )
 
   const step =
-    adding && v ? 'add' : removing ? 'remove' : asked ? 'confirm' : blocking ? 'block' : listed ? 'opened' : 'main'
+    adding && v
+      ? 'add'
+      : removing
+        ? 'remove'
+        : asked
+          ? 'confirm'
+          : blocking
+            ? 'block'
+            : listed
+              ? 'opened'
+              : inFiles
+                ? 'files'
+                : 'main'
   return (
-    <Steps step={step} depth={step === 'main' ? 0 : step === 'opened' ? 1 : 2} className="flex min-w-0 flex-col gap-4">
+    <Steps
+      step={step}
+      depth={step === 'main' ? 0 : step === 'opened' || step === 'files' ? 1 : 2}
+      className="flex min-w-0 flex-col gap-4"
+    >
       {step === 'add' ? (
         <AddPagePeople
           key="add"
@@ -317,49 +506,50 @@ function Body({
           }
         />
       ) : (
-        <Main
-          key="main"
-          space={space}
-          page={page}
-          title={title}
-          data={v}
-          error={query.error}
-          retry={() => void query.refetch()}
-          busy={busy}
-          copy={copy}
-          back={back}
-          notice={
-            <FormNotice attempt={notice.attempt} stale={notice.stale}>
-              {notice.text}
-            </FormNotice>
-          }
-          people={people}
-          view={view}
-          refused={refused}
-          checking={publish.isPending}
-          // Who may make pages public may ask for another check.
-          onCheck={can(space, 'manage') ? checkAgain : undefined}
-          onAdd={() => {
-            back.current = 'add'
-            people.say('')
-            setAdding({ first: null })
-          }}
-          onRemove={(x) => {
-            back.current = x.id
-            setRemoving(x)
-          }}
-          onWho={chooseWho}
-          onWhat={(access) => v && choose('page-what', { who: v.general.who, access })}
-          onSite={chooseSite}
-          onEnds={chooseEnds}
-          onRenew={askRenew}
-          onOpened={() => {
-            back.current = 'page-opened'
-            notice.say('')
-            setListed(true)
-          }}
-          onClose={onClose}
-        />
+        main(
+          <Main
+            space={space}
+            page={page}
+            title={title}
+            data={v}
+            error={query.error}
+            retry={() => void query.refetch()}
+            busy={busy}
+            copy={copy}
+            back={back}
+            notice={
+              <FormNotice attempt={notice.attempt} stale={notice.stale}>
+                {notice.text}
+              </FormNotice>
+            }
+            people={people}
+            view={view}
+            refused={refused}
+            checking={publish.isPending}
+            // Who may make pages public may ask for another check.
+            onCheck={can(space, 'manage') ? checkAgain : undefined}
+            onAdd={() => {
+              back.current = 'add'
+              people.say('')
+              setAdding({ first: null })
+            }}
+            onRemove={(x) => {
+              back.current = x.id
+              setRemoving(x)
+            }}
+            onWho={chooseWho}
+            onWhat={(access) => v && choose('page-what', { who: v.general.who, access })}
+            onSite={chooseSite}
+            onEnds={chooseEnds}
+            onRenew={askRenew}
+            onOpened={() => {
+              back.current = 'page-opened'
+              notice.say('')
+              setListed(true)
+            }}
+            onClose={onClose}
+          />,
+        )
       )}
     </Steps>
   )
@@ -447,13 +637,13 @@ function Main({
   }, [back, copy])
   const origin = usePublicOrigin()
   const own = origin === null ? null : origin + spaceUrls(space.id).page(page)
-  const url = v ? linkToCopy(v, own) : null
+  // Without a connection the sharing is not read: the page's own address can still be copied.
+  const url = v ? linkToCopy(v, own) : error ? own : null
+  // A link past its end opens nothing: it is neither copied nor sent, beside the end date in red.
+  const over = url !== null && url === v?.link?.url && ended(v.link.ends)
   const manage = can(space, 'members') && !space.personal
   return (
-    <div ref={root} className="flex min-w-0 flex-col gap-4">
-      <DialogHeader>
-        <DialogTitle className="line-clamp-2 pr-8 leading-snug break-words">{tsh.shareTitle(title)}</DialogTitle>
-      </DialogHeader>
+    <div ref={root} className="flex min-w-0 flex-1 flex-col gap-4">
       {/* As in the dialog of a space: it looks like the field it opens, which is on a step of its own. */}
       <Reveal open={!!v && v.can.people && !v.narrowOnly && v.adding.access.length + v.adding.outside.length > 0}>
         <button
@@ -528,7 +718,7 @@ function Main({
         </>
       )}
       {notice}
-      <Footer url={url} button={copy} onClose={onClose} />
+      <Footer url={url} title={title} off={over} button={copy} onClose={onClose} />
     </div>
   )
 }
