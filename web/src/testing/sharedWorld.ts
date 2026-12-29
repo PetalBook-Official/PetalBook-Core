@@ -143,12 +143,14 @@ export class World {
       prepare: async (file) => ({ blob: file, name: file.name.replace(/\.\w+$/, '.webp') }),
       dropByKeys: async (keys) => {
         this.server('dropByKeys')
-        return this.drop.filter((x) => keys.includes(x.key!)).map((x) => ({ key: x.key }) as DropItem)
+        return this.drop.filter((x) => keys.includes(x.key!)) as unknown as DropItem[]
       },
       dropAdd: async (input) => {
         this.server('dropAdd')
-        this.step(() => {
+        return this.step(() => {
+          // (With a key that is there: that item, whatever was sent.)
           if (!this.drop.some((x) => x.key === input.key)) this.drop.push(input)
+          return this.drop.find((x) => x.key === input.key) as unknown as DropItem
         })
       },
       dropUpload: async (file, name, key) => {

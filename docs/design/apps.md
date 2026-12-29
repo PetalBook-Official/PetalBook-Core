@@ -2347,9 +2347,14 @@ interface ShareTargets {
   that kind. A part that does not fit its place is said at its row, with the other place where it fits there.
 - As a page: the page is made with the text, the files are attached and the lines for them saved; no folder is made for
   it. In the drop area: each file and the text as they came, under the keys `<item>-<number>` and `<item>-t`.
+  A text that finds another one under its key (it was changed after it was sent without an answer) goes under
+  `<item>-t-2`, and so on.
 - Without an answer the part is looked up before anything else: by its key in the drop area; for a page by its write id,
   later by its exact text in that folder, and else the person is asked. A page of files alone has no text to look for.
+  Where the looking up is refused for good (no drop area any more, no access to the space), another place can still be
+  chosen: the person is asked first where the old one may have it.
 - A refusal that waits (the network, `429`, `503`) is tried again, ever less often; any other opens the box.
+  Where the device has no room for the journal, nothing is tried again before Save is pressed or the app starts.
 - While somebody signs out nothing is saved, and waiting items are counted with the texts that were not sent.
 
 **Keys.** `pb.shared.` is text that no server has: what was changed in an item, and how far its saving is.

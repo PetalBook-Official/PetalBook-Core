@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { gone, World } from '@/testing/sharedWorld'
+import { gone, space, World } from '@/testing/sharedWorld'
 import { madePages, pressSave, readJournal, saveShared, writeJournal, type Journal, type Outcome } from './sharedSaver'
 import type { SharedItem, ShareTo } from './shell'
 
@@ -381,5 +381,214 @@ describe('a page', () => {
     w.fail.savePage = [gone(409, 'conflict')]
     await save(w, forPage(w), inbox)
     onePage(w)
+  })
+})
+
+// It arrives, and the answer does not.
+const unanswered = (w: World, name: 'dropAdd' | 'createPage') => {
+  const deps = w.deps()
+  const send = deps[name] as (...a: unknown[]) => Promise<unknown>
+  deps[name] = (async (...a: unknown[]) => {
+    await send(...a)
+    throw gone(0, 'network', 'unknown')
+  }) as never
+  return deps
+}
+const press = (id: string, change: Partial<Journal> = {}) =>
+  writeJournal(id, pressSave({ ...readJournal(id), ...change }))
+const texts = (w: World) => w.drop.map((x) => (x as { text?: string }).text)
+
+describe('a text that was changed after it was sent to the drop area without an answer', () => {
+  const drop: ShareTo = { kind: 'drop' }
+  async function sentOld(w: World) {
+    const item = w.share({ id: 's', text: 'Old' })
+    press('s', { to: drop })
+    expect((await saveShared(item, unanswered(w, 'dropAdd'))).state).toBe('wait')
+    expect(texts(w)).toEqual(['Old'])
+    return item
+  }
+
+  it('arrives there too', async () => {
+    const w = new World()
+    const item = await sentOld(w)
+    press('s', { text: 'New' })
+    expect((await saveShared(item, w.deps())).state).toBe('done')
+    expect(texts(w)).toEqual(['Old', 'New'])
+    expect(w.outbox).toEqual([])
+  })
+
+  it('arrives in the inbox', async () => {
+    const w = new World()
+    const item = await sentOld(w)
+    press('s', { text: 'New', to: inbox })
+    await saveShared(item, w.deps())
+    expect(w.pages.map((p) => p.body)).toEqual(['New\n'])
+    expect(w.outbox).toEqual([])
+  })
+
+  it('arrives once, whichever step it is ended after', async () => {
+    for (let at = 0; at < 9; at++)
+      for (const after of [false, true]) {
+        localStorage.clear()
+        const w = new World()
+        const item = await sentOld(w)
+        press('s', { text: 'New' })
+        w.end = { at: w.steps + at, after }
+        await saveShared(item, w.deps())
+        w.restart()
+        if (w.outbox.length) await saveShared(item, w.deps())
+        expect(texts(w), `step ${at} ${after}`).toEqual(['Old', 'New'])
+        expect(w.outbox).toEqual([])
+      }
+  })
+
+  it('arrives where the old one comes only after it was looked up', async () => {
+    const w = new World()
+    const item = await sentOld(w)
+    press('s', { text: 'New' })
+    const deps = w.deps()
+    deps.dropByKeys = async () => []
+    await saveShared(item, deps)
+    expect(texts(w)).toEqual(['Old', 'New'])
+  })
+
+  it('is found again where it was changed back', async () => {
+    const w = new World()
+    const item = await sentOld(w)
+    press('s', { text: 'New' })
+    expect((await saveShared(item, unanswered(w, 'dropAdd'))).state).toBe('wait')
+    press('s', { text: 'Old' })
+    await saveShared(item, w.deps())
+    expect(texts(w)).toEqual(['Old', 'New'])
+    expect(w.outbox).toEqual([])
+  })
+})
+
+describe('where the first place has gone', () => {
+  const team: ShareTo = { kind: 'space', space: 'team' }
+  async function askedFor(w: World) {
+    const item = w.share({ id: 's', text: 'Words' })
+    press('s', { to: inbox })
+    expect((await saveShared(item, unanswered(w, 'createPage'))).state).toBe('wait')
+    press('s', { to: team })
+    return item
+  }
+
+  it('a deleted space: it is saved in another', async () => {
+    const w = new World()
+    const item = await askedFor(w)
+    w.spaces = [space('team', { personal: false })]
+    w.fail.pages = [gone(404, 'not_found')]
+    expect((await saveShared(item, w.deps())).state).toBe('done')
+    expect(w.pages.map((p) => p.space)).toEqual(['mine', 'team'])
+  })
+
+  it('a space that may not be read any more: asks once, then saves', async () => {
+    const w = new World()
+    const item = await askedFor(w)
+    w.fail.pages = [gone(403, 'forbidden'), gone(403, 'forbidden')]
+    expect(await saveShared(item, w.deps())).toMatchObject({ state: 'ask', why: { is: 'maybe', at: inbox } })
+    press('s')
+    expect((await saveShared(item, w.deps())).state).toBe('done')
+    expect(w.pages.map((p) => p.space)).toEqual(['mine', 'team'])
+  })
+
+  it('a refused drop area: asks once, then saves', async () => {
+    const w = new World()
+    const item = w.share({ id: 's', text: 'Words' })
+    press('s', { to: { kind: 'drop' } })
+    await saveShared(item, unanswered(w, 'dropAdd'))
+    w.fail.dropByKeys = [gone(403, 'forbidden'), gone(403, 'forbidden'), gone(403, 'forbidden')]
+    // The same place still: it cannot be used.
+    expect(await saveShared(item, w.deps())).toMatchObject({ state: 'ask', why: { is: 'no_drop' } })
+    press('s', { to: inbox })
+    expect(await saveShared(item, w.deps())).toMatchObject({ state: 'ask', why: { is: 'maybe', at: { kind: 'drop' } } })
+    press('s')
+    expect((await saveShared(item, w.deps())).state).toBe('done')
+    expect(w.pages).toHaveLength(1)
+  })
+
+  it('no network: it waits, and is looked up', async () => {
+    const w = new World()
+    const item = await askedFor(w)
+    w.fail.pages = [gone(0, 'network', 'read')]
+    expect((await saveShared(item, w.deps())).state).toBe('wait')
+    expect((await saveShared(item, w.deps())).state).toBe('done')
+    expect(w.pages.map((p) => p.space)).toEqual(['mine'])
+  })
+
+  it('a page that is deleted while it is looked for is not it', async () => {
+    const w = new World()
+    const item = await askedFor(w)
+    w.fail.getPage = [gone(404, 'not_found')]
+    expect((await saveShared(item, w.deps())).state).toBe('done')
+    expect(w.pages.map((p) => p.space)).toEqual(['mine', 'team'])
+  })
+})
+
+describe('nothing is let go too early', () => {
+  it('files that were in a page go again where it was deleted', async () => {
+    const w = new World()
+    const item = forPage(w)
+    const deps = w.deps()
+    const upload = deps.upload
+    deps.upload = async (...a) => {
+      if (a[3] === 'doc1.pdf') throw gone(413, 'too_large')
+      return upload(...a)
+    }
+    press(item.id, { to: inbox })
+    expect(await saveShared(item, deps)).toMatchObject({ state: 'ask', why: { is: 'too_large', el: '1' } })
+    expect(readJournal(item.id).gone).toEqual({ t: 'saved', '0': 'saved' })
+    w.pages = []
+    press(item.id)
+    expect(await saveShared(item, w.deps())).toMatchObject({ state: 'ask', why: { is: 'page_gone' } })
+    press(item.id)
+    await saveShared(item, w.deps())
+    onePage(w)
+    expect(w.outbox).toEqual([])
+  })
+
+  it('a text that another window changes meanwhile is not passed over', async () => {
+    const w = new World()
+    const item = w.share({ id: 's', text: 'Old', files: [file(0)] })
+    const deps = w.deps()
+    const upload = deps.dropUpload
+    deps.dropUpload = async (...a) => {
+      await upload(...a)
+      writeJournal('s', { ...readJournal('s'), text: 'New', go: false, why: { is: 'held' } })
+    }
+    press('s', { to: { kind: 'drop' } })
+    expect((await saveShared(item, deps)).state).toBe('stopped')
+    expect(w.outbox).toEqual([item])
+    press('s')
+    expect((await saveShared(item, w.deps())).state).toBe('done')
+    expect(w.drop.map((x) => x.key)).toEqual(['s-0', 's-t'])
+    expect(texts(w)[1]).toBe('New')
+  })
+
+  it('an item whose page cannot be noted stays, and says why', async () => {
+    const w = new World()
+    const item = w.share({ id: 's', text: 'Words' })
+    const deps = w.deps()
+    deps.noteMade = () => {
+      throw new DOMException('full', 'QuotaExceededError')
+    }
+    press('s', { to: inbox })
+    expect(await saveShared(item, deps)).toMatchObject({ state: 'ask', why: { is: 'storage' } })
+    expect(w.outbox).toEqual([item])
+    expect(madePages()).toEqual(['page-1'])
+  })
+
+  it('a checked item whose journal was lost is looked up also after a first try without a network', async () => {
+    const w = new World()
+    const item = w.share({ id: 's', checked: true, to: { kind: 'drop' }, files: [file(0)] })
+    w.drop.push({ kind: 'file', name: 'doc0.pdf', size: 30, text: '', key: 's-0' })
+    w.online = false
+    expect((await saveShared(item, w.deps())).state).toBe('wait')
+    w.online = true
+    press('s', { to: inbox })
+    await saveShared(item, w.deps())
+    expect(w.pages).toEqual([])
+    expect(w.outbox).toEqual([])
   })
 })

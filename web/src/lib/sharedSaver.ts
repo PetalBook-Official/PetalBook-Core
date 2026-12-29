@@ -17,7 +17,7 @@ import { lastingStorage } from './lastingStorage'
 import { preparePicture } from './preparePicture'
 import { allowedByRefusal } from './refusedTypes'
 import { available, fileMisfit, sameTo, textMisfit, type Places } from './shareTo'
-import { dropPiece, fileLine, isPicture, pageText } from './sharedIn'
+import { dropPiece, fileLine, isPicture, pageText, type DropPiece } from './sharedIn'
 import { doneShared, inDevicePlace, sharedFileAddress, type SharedFile, type SharedItem, type ShareTo } from './shell'
 import { tzOffset } from './templates'
 import { getUploadOriginal } from './uploadPrefs'
@@ -47,6 +47,8 @@ export interface Why {
   el?: string
   // The server's words, or a folder.
   said?: string
+  // Of `maybe`: where it may be.
+  at?: ShareTo
 }
 
 interface PageSave {
@@ -79,6 +81,8 @@ export interface Journal {
   gone?: Record<string, 'saved' | 'dropped'>
   // Parts of the drop area that were sent with no answer noted.
   sent?: Record<string, true>
+  // Under which key the text goes to the drop area: the next one for each text that finds another under its key.
+  nth?: number
   // Where the parts that arrived are.
   where?: Record<string, { to: ShareTo; page?: string }>
   pages?: Record<string, PageSave>
@@ -153,7 +157,7 @@ export const pendingOf = (item: SharedItem, j: Journal): string[] => partsOf(ite
 export const toOf = (item: SharedItem, j: Journal, el: string): ShareTo | undefined =>
   j.alt?.[el] ?? j.to ?? (item.checked ? item.to : undefined)
 const fileOf = (item: SharedItem, el: string) => item.files.find((f) => String(f.n) === el)!
-export const dropKey = (item: SharedItem, el: string) => `${item.id}-${el}`
+export const dropKey = (item: SharedItem, el: string, nth = 1) => `${item.id}-${el}${nth > 1 ? `-${nth}` : ''}`
 
 /** Why a part cannot go where it is meant to; null when nothing speaks against it. */
 export function misfitOf(item: SharedItem, j: Journal, el: string, places: Places): Why | null {
@@ -170,9 +174,15 @@ const dropPieceWords = (item: SharedItem, j: Journal) => {
 
 /** Save was pressed. After "this may already be saved" that is the word to make it again. */
 export function pressSave(journal: Journal): Journal {
-  const { why, pages, ...rest } = journal
-  const kept = Object.entries(pages ?? {}).filter(([, p]) => why?.is !== 'maybe' || !p.write)
-  return { ...rest, go: true, ...(pages && { pages: Object.fromEntries(kept) }) }
+  const { why, pages, sent, ...rest } = journal
+  const again = why?.is === 'maybe'
+  const kept = Object.entries(pages ?? {}).filter(([, p]) => !again || !p.write || (why.at && !sameTo(why.at, p.to)))
+  return {
+    ...rest,
+    go: true,
+    ...(pages && { pages: Object.fromEntries(kept) }),
+    ...(sent && !(again && why.at?.kind === 'drop') && { sent }),
+  }
 }
 
 /** Whether it goes by itself: seen by the person, and nothing speaks against it since. */
@@ -200,7 +210,8 @@ export interface SaveDeps {
   // A picture as it goes into a page: null or a throw where it cannot be made one.
   prepare: (file: File, rule: SpaceInfo['attachmentTypes']) => Promise<{ blob: Blob; name: string } | null>
   dropByKeys: (keys: string[], signal?: AbortSignal) => Promise<DropItem[]>
-  dropAdd: (input: DropInput, signal?: AbortSignal) => Promise<unknown>
+  // Answers the item that has the key, which may be one that was there.
+  dropAdd: (input: DropInput, signal?: AbortSignal) => Promise<DropItem>
   dropUpload: (
     file: Blob,
     name: string,
@@ -265,7 +276,8 @@ export async function saveShared(item: SharedItem, deps: SaveDeps, options: Save
           j.why = outcome.why
           delete j.seen
         })
-      } catch {
+      } catch (failed) {
+        if (failed instanceof Stopped) return { state: 'stopped' }
         return { state: 'ask', why: { is: 'storage' } }
       }
     }
@@ -281,9 +293,20 @@ function outcomeOf(e: unknown): Extract<Outcome, { state: 'wait' | 'ask' }> {
     return { state: 'wait', after: e.retryAfter ?? e.waits, files: e.code === 'temporarily_unavailable' }
   return { state: 'ask', why: { is: 'refused', said: failureText(e) } }
 }
+// Asked again it would say the same.
+const refusedForGood = (e: unknown): e is ApiError => e instanceof ApiError && outcomeOf(e).state === 'ask'
 // The server answered that nothing was made.
 const refusedOutright = (e: unknown) =>
   e instanceof ApiError && (e.lost === 'notSent' || (e.status >= 400 && e.status < 500 && e.code !== 'already_done'))
+
+// Whether an item of the drop area is this text or link. (Half a character arrives as U+FFFD.)
+const whole = (text = '') => text.replace(/\p{Surrogate}/gu, '\uFFFD')
+const isPiece = (piece: DropPiece | null, x: DropItem) =>
+  piece?.kind === x.kind &&
+  (piece.kind === 'text' ? whole(piece.text) === whole(x.text) : whole(piece.url) === whole(x.url))
+
+// What a person says of an item, which any window can change.
+const said = (j: Journal) => JSON.stringify([!!j.go, !!j.done, j.text, j.to, j.alt])
 
 class Run {
   private j: Journal
@@ -303,6 +326,8 @@ class Run {
     if (this.options.signal?.aborted || this.deps.stopped()) throw new Stopped()
   }
   keep(change: (j: Journal) => void) {
+    // Changed, held or deleted in another window: this run ends as if the app had, and what is said there stays.
+    if (said(this.deps.read(this.item.id)) !== said(this.j)) throw new Stopped()
     change(this.j)
     try {
       this.deps.write(this.item.id, this.j)
@@ -322,14 +347,18 @@ class Run {
     const { item, deps } = this
     if (this.j.done) return this.finish()
     if (!goesByItself(item, this.j)) return { state: 'ask', why: this.j.why ?? { is: 'held' } }
+    // Of an item that was checked nothing may be known: it is looked up like what was sent.
     const fresh = !this.j.started
+    const unknown =
+      fresh && item.checked ? pendingOf(item, this.j).filter((el) => toOf(item, this.j, el)?.kind === 'drop') : []
     if (fresh)
       this.keep((j) => {
         j.started = true
         j.go = true
         if (!j.to && item.checked) j.to = item.to
+        if (unknown.length) j.sent = { ...j.sent, ...Object.fromEntries(unknown.map((el) => [el, true as const])) }
       })
-    await this.sentBefore(fresh)
+    await this.sentBefore(unknown)
     await this.leftPages()
     const pending = pendingOf(item, this.j)
     if (pending.length === 0) {
@@ -368,7 +397,12 @@ class Run {
       j.done = true
     })
     const made = Object.values(this.j.pages ?? {}).flatMap((p) => (p.page ? [p.page] : []))
-    if (made.length) this.deps.noteMade(made)
+    try {
+      if (made.length) this.deps.noteMade(made)
+    } catch {
+      // Until it is noted the journal names them.
+      throw new NoStorage()
+    }
     this.live()
     if (await this.deps.done(this.item.id)) this.deps.remove(this.item.id)
     return { state: 'done', saved }
@@ -386,22 +420,43 @@ class Run {
 
   // A part that was sent without an answer is looked up before anything else is done with it, also before it goes
   // somewhere else. So is every part of an item that was checked and of which nothing is known.
-  private async sentBefore(fresh: boolean) {
+  private async sentBefore(unknown: string[]) {
     const { item } = this
-    const marked = Object.keys(this.j.sent ?? {}).filter((el) => !this.j.gone?.[el])
-    const unknown =
-      fresh && item.checked ? pendingOf(item, this.j).filter((el) => toOf(item, this.j, el)?.kind === 'drop') : []
-    const ask = [...new Set([...marked, ...unknown])]
-    for (let i = 0; i < ask.length; i += 25) {
-      const some = ask.slice(i, i + 25)
-      const found = await this.out(() =>
-        this.deps.dropByKeys(
-          some.map((el) => dropKey(item, el)),
-          this.options.signal,
-        ),
-      )
-      for (const el of some) if (found.some((x) => x.key === dropKey(item, el))) this.arrived(el, { kind: 'drop' })
+    const marked = pendingOf(item, this.j).filter((el) => this.j.sent?.[el])
+    const keysOf = (el: string) =>
+      Array.from({ length: el === 't' ? (this.j.nth ?? 1) : 1 }, (_, i) => dropKey(item, el, i + 1))
+    const keys = marked.flatMap(keysOf)
+    const found: DropItem[] = []
+    try {
+      for (let i = 0; i < keys.length; i += 25)
+        found.push(...(await this.out(() => this.deps.dropByKeys(keys.slice(i, i + 25), this.options.signal))))
+    } catch (e) {
+      this.live()
+      if (!refusedForGood(e)) throw e
+      // It will never say. What goes elsewhere may be there twice then, and what goes there is refused.
+      if (marked.some((el) => toOf(item, this.j, el)?.kind !== 'drop'))
+        throw new Ask({ is: 'maybe', at: { kind: 'drop' } })
+      if (unknown.length)
+        this.keep((j) => {
+          for (const el of unknown) delete j.sent![el]
+        })
+      throw e.status === 403 ? new Ask({ is: 'no_drop' }) : e
     }
+    for (const el of marked) {
+      const there = found.filter((x) => keysOf(el).includes(x.key ?? ''))
+      // (A text that was changed since is not there with the old one.)
+      if (el !== 't' || this.j.text === undefined ? there.length : there.some((x) => isPiece(this.piece(), x)))
+        this.arrived(el, { kind: 'drop' })
+      else if (there.some((x) => x.key === this.textKey())) this.nextKey()
+    }
+  }
+
+  private piece = () => dropPiece(this.item, this.j.text)
+  private textKey = () => dropKey(this.item, 't', this.j.nth)
+  private nextKey() {
+    this.keep((j) => {
+      j.nth = (j.nth ?? 1) + 1
+    })
   }
 
   private known(space: string, write: NonNullable<PageSave['write']>): boolean {
@@ -421,8 +476,12 @@ class Run {
       .filter((p) => p.untitled && !others.includes(p.id) && Date.parse(p.created ?? p.updated) >= since - CLOCKS_MS)
       .slice(0, 10)
     for (const summary of recent) {
-      const page = await this.out(() => this.deps.getPage(space, summary.id))
-      if (page.body.trimEnd() === body.trimEnd()) return page
+      const page = await this.out(() => this.deps.getPage(space, summary.id)).catch((e: unknown) => {
+        // Deleted since it was listed.
+        if (e instanceof ApiError && e.status === 404) return null
+        throw e
+      })
+      if (page?.body.trimEnd() === body.trimEnd()) return page
     }
     return null
   }
@@ -439,14 +498,23 @@ class Run {
 
   // A page that was asked for where nothing goes any more (the person chose another place since).
   private async leftPages() {
-    const { item } = this
+    const { item, deps } = this
     for (const [key, p] of Object.entries(this.j.pages ?? {})) {
       if (!p.write || pendingOf(item, this.j).some((el) => sameTo(toOf(item, this.j, el), p.to))) continue
-      await this.out(() => this.deps.reach(p.to.space))
-      const folder = p.write.input.folder ?? ''
-      const page = await this.lookFor(p.to.space, folder, p.write.input.body ?? '', p.write.at)
+      const { input, at } = p.write
+      let page: Page | null = null
+      try {
+        await this.out(() => deps.reach(p.to.space))
+        page = await this.lookFor(p.to.space, input.folder ?? '', input.body ?? '', at)
+      } catch (e) {
+        this.live()
+        if (!refusedForGood(e)) throw e
+        // A space that is gone took the page with it. Else it may be there, and nobody can look.
+        if (e.status !== 404 || deps.places().spaces.some((s) => s.id === p.to.space))
+          throw new Ask({ is: 'maybe', at: p.to })
+      }
       if (page) {
-        const made = p.write.input.body ?? ''
+        const made = input.body ?? ''
         this.found(key, page.id)
         // (A text that was changed since goes where the person chose.)
         if (made && made === textOf(item, this.j) && !this.j.gone?.t) this.arrived('t', p.to, page.id)
@@ -468,7 +536,7 @@ class Run {
     if (!p?.page && p?.write) {
       const there = await this.lookFor(to.space, folder, p.write.input.body ?? '', p.write.at)
       if (there) this.found(key, there.id)
-      else if (!this.known(to.space, p.write)) throw new Ask({ is: 'maybe' })
+      else if (!this.known(to.space, p.write)) throw new Ask({ is: 'maybe', at: to })
     }
     p = this.j.pages?.[key]
     if (!p?.page) {
@@ -546,7 +614,11 @@ class Run {
         // Made on this device, and the server does not have it yet: it is not gone.
         if (this.j.pages![key].device && !deps.onDevice(to.space)) throw new ApiError(0, 'network', e.message)
         this.keep((j) => {
-          if (j.pages![key].made && j.gone) delete j.gone.t
+          for (const [el, at] of Object.entries(j.where ?? {}))
+            if (at.page === page) {
+              delete j.where![el]
+              delete j.gone?.[el]
+            }
           delete j.pages![key]
         })
         throw new Ask({ is: 'page_gone' })
@@ -634,7 +706,6 @@ class Run {
 
   private async drop(el: string) {
     const { item, deps, options } = this
-    const key = dropKey(item, el)
     const file = el === 't' ? null : fileOf(item, el)
     const blob = file ? await this.read(file) : null
     this.keep((j) => {
@@ -643,11 +714,20 @@ class Run {
     try {
       if (file && blob)
         await this.out(() =>
-          deps.dropUpload(blob, file.name || 'file', key, options.signal, (loaded, total) =>
+          deps.dropUpload(blob, file.name || 'file', dropKey(item, el), options.signal, (loaded, total) =>
             options.onProgress?.(this.at, this.of, total ? loaded / total : 0),
           ),
         )
-      else await this.out(() => deps.dropAdd({ ...dropPiece(item, this.j.text)!, key }, options.signal))
+      else {
+        const piece = this.piece()!
+        // Another text of this item has the key, and was answered: this one was not added.
+        for (let tries = 0; ; tries++) {
+          const there = await this.out(() => deps.dropAdd({ ...piece, key: this.textKey() }, options.signal))
+          if (isPiece(piece, there)) break
+          if (tries >= 9) throw new Ask({ is: 'refused' })
+          this.nextKey()
+        }
+      }
     } catch (e) {
       if (!(e instanceof ApiError)) throw e
       // Refused: nothing was added, and nothing is to be looked up.
