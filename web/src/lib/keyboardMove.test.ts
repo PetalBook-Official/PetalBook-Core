@@ -8,6 +8,7 @@ import {
   keyboardMove,
   keyboardTold,
   onKeyboardMove,
+  wayOf,
   withKeyboard,
 } from './keyboardMove'
 import { onKeyboard } from './shell'
@@ -500,5 +501,22 @@ describe('what goes along by an animation of its own', () => {
     vi.advanceTimersByTime(200)
     expect(withKeyboard()).toBeNull()
     vi.unstubAllGlobals()
+  })
+})
+
+describe('the curve for a script', () => {
+  it('is the one the stylesheet has', () => {
+    const ease = wayOf('cubic-bezier(0.25, 0.1, 0.25, 1)')
+    expect(ease(0)).toBeCloseTo(0, 3)
+    expect(ease(0.5)).toBeCloseTo(0.8024, 3)
+    expect(ease(1)).toBeCloseTo(1, 3)
+    expect(wayOf('cubic-bezier(0, 0, 1, 1)')(0.3)).toBeCloseTo(0.3, 3)
+  })
+
+  it('is the spring of iOS where that is drawn', () => {
+    const spring = wayOf('linear(0, 1)')
+    expect(spring(0)).toBe(0)
+    expect(spring(0.5)).toBeCloseTo(0.9396, 3)
+    expect(spring(1)).toBeGreaterThan(0.998)
   })
 })

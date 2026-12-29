@@ -46,6 +46,23 @@ export function easeOf(curve: KeyboardCurve): string {
   const four = curve.join(', ')
   return four === NEAR_SPRING && knowsLinear() ? SPRING : `cubic-bezier(${four})`
 }
+// The same curve for a script: how much of the way (0 to 1) is gone after how much of the time.
+export function wayOf(ease: string): (time: number) => number {
+  const [x1, y1, x2, y2] = ease === SPRING ? [] : (ease.match(/-?[\d.]+/g) ?? []).map(Number)
+  if (x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined) return springAt
+  const at = (a: number, b: number, u: number) => 3 * (1 - u) ** 2 * u * a + 3 * (1 - u) * u * u * b + u ** 3
+  return (time) => {
+    let from = 0
+    let to = 1
+    // (To a 4000th of the way: less than what can be seen.)
+    for (let i = 0; i < 20; i++) {
+      const u = (from + to) / 2
+      if (at(x1, x2, u) < time) from = u
+      else to = u
+    }
+    return at(y1, y2, to)
+  }
+}
 // How long the bar takes where only the visual viewport tells.
 export const KEYBOARD_MS = 250
 // How much longer than the movement the layout waits before it takes its final form: nobody sees it wait.

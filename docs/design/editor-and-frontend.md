@@ -378,23 +378,39 @@ the shell does not need it.
 While the keyboard moves, nothing of the text is cut early (`lib/keyboardMove.ts`,
 `keyboardShell.ts`). The shell is laid out down to the window's end for so long, with
 the text going on under the bar and the keyboard, and takes its final height when the
-keyboard rests, in one step in which nothing on the screen changes place. The bar's
-row lies below the shell's end meanwhile, and one transform takes it up with the
-keyboard, from behind its upper edge, and down again. The line with the cursor is a
-part of that movement, and moves only where the keyboard would cover it. So there are
-two layouts for a movement and none within it. In an app the movement is known from the shell's event
+keyboard rests, in one step in which nothing on the screen changes place. The bar
+hangs below the shell's end meanwhile, beside the flow (`data-bar-out`), and one transform
+takes it up with the keyboard, from behind its upper edge, and down again. The line with
+the cursor is a part of that movement, and moves only where the keyboard would cover it, to
+8 px above the bar. So there are two layouts for a movement and none within it.
+
+**One owner, one end, one clock.** `go` in `keyboardShell.ts` alone says where the text and
+the bar will be. Whatever comes on the way (another height of the bar, which grows by the
+safe area as the keyboard goes; a cursor put elsewhere; a bar that was to stay and goes)
+only gives them another end, from where they are seen, on what is left of the same curve.
+`keyboardTravel.ts` takes them there: a script places them in each frame, with the
+keyboard's time and curve. An animation of the browser's is not used for it: its time runs on
+while the page is busy, and a phone's page is busy for 65 to 70 ms just as the keyboard begins to move, so the first
+frame after that was half of the way further. Here a pause counts as one frame, and the way
+goes on from what was drawn last. The bar and the text are then a little behind the keyboard,
+and there with it all the same, for the curve is as good as at its end long before. Where
+the pauses add up to more than 80 ms the clock runs that much faster. Nothing goes back, and
+but for that no frame takes more of the way than the curve has for its time.
+
+As the keyboard goes, the text stays where it is, and does not return to where it was
+before the keyboard came: the person may have written or scrolled since, and reads on
+there. Only a page at its end goes down, as far as there is text. In an app the movement is known from the shell's event
 `keyboard` as it begins ([apps.md §7.8](apps.md#78-the-edges-of-the-window)). A browser says one thing at
 some moment of it, the final height: the bar then takes 250 ms from there. As the
 focus goes to nothing, which is before the keyboard does, the room behind it is laid
 out already. With less motion the bar is at its place at once, and the text is still
 cut only at the end.
 
-A bar that goes with the keyboard lies below the shell's end on the way down, with a
-negative margin as high as itself. It is taken away when the keyboard is down, before the
+A bar that goes with the keyboard stays below the shell's end when it is down. It is taken away when the keyboard is down, before the
 shell or with it, and the box of the text must not grow by the bar for that moment: a page
 at its end was scrolled back by the bar's height in one step. Such a page goes that much
 further with the keyboard instead. Where the bar was to stay and the focus goes only on the
-way down, the text makes up the difference on the rest of the way. In an app with less motion the text stands
+way down, both go the rest of the way with it. In an app with less motion the text stands
 still until the keyboard is down, and goes in one step then.
 
 In an app a field that is left for nothing that is typed in (the bar's own button, or a
@@ -402,7 +418,7 @@ press beside the text; the focus may then be on the page's `<main>`) sets the ke
 going for the page at once: it is taken to go as it moved last, by the shell's word, and the message corrects that. Without a message or a resize
 within 300 ms, or with the focus in a field again, it is back. Where the system closes
 the keyboard, the page hears of it a frame or two late: under the bar there is ground of
-its color for 160 px, behind the keyboard, so none of the page shows between them; as
+its color for 320 px, behind the keyboard, so none of the page shows between them; as
 the keyboard comes up the ground is as deep as that will be. On the way up the bar begins
 50 ms after the message, because the keyboard does, and on the way down by the time in the
 message where the shell gives one. For another field of the page, as the title, the
@@ -419,9 +435,8 @@ size that is asked for after something was written on the root. So:
   second after the page was opened, or the last bar went, hidden and as wide as it will be,
   with its tools chosen. A new one is made for each keyboard. Not while a keyboard may be on
   its way.
-- Where a frame still comes late, the text goes on from where it was seen and makes up the
-  rest by the keyboard's end; it does not take the missed way in one step. The bars at the
-  top begin with the first frame.
+- Where a frame still comes late, everything goes on from where it was seen (above). The bars
+  at the top begin with the first frame, by the same clock.
 - The browser does not anchor the scroller where the bars at the top go (`overflow-anchor`
   in `bars.css`): it scrolled by the room that takes their place, in one step.
 
