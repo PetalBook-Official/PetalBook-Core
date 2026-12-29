@@ -51,6 +51,9 @@ func (e *Engine) otherAccounts() []string {
 	return out
 }
 
+// measuresOther, a test's, is told that a walk of another account's folder begins.
+var measuresOther = func(id string) {}
+
 // isAccountID says whether name has the form of copies.AccountID.
 func isAccountID(name string) bool {
 	return len(name) == 16 && strings.Trim(name, "0123456789abcdef") == ""
@@ -77,7 +80,12 @@ func (e *Engine) meter(ctx context.Context, lay spaces.Layout, beside func(id st
 		},
 		Parts: func(id string) diskuse.Parts {
 			if other, ok := strings.CutPrefix(id, otherPrefix); ok {
-				return diskuse.Parts{Bytes: []diskuse.Folder{{Path: filepath.Join(filepath.Dir(e.root), other)}}}
+				measuresOther(other)
+				dir := filepath.Join(filepath.Dir(e.root), other)
+				if _, err := os.Lstat(filepath.Join(dir, markName)); err == nil {
+					return diskuse.Parts{} // it is being deleted
+				}
+				return diskuse.Parts{Bytes: []diskuse.Folder{{Path: dir}}}
 			}
 			root := lay.Root(spaces.Entry{ID: id})
 			// In a copy without Git only an attachment that is not sent is in its folder.
@@ -176,6 +184,10 @@ func (e *Engine) deleteOther(w http.ResponseWriter, r *http.Request) {
 		failed(err)
 		return
 	}
+	// Again: a round that began before the mark may walk it, and on Windows what
+	// is open is not renamed. A later one finds the mark (meter).
+	e.room.Stop(key)
+	step("held")
 	away, err := setAside(root)
 	if away == "" {
 		failed(err)

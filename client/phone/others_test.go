@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -298,7 +300,7 @@ func TestDeletingOthersIsKilled(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 	step, removeTree = func(string) {}, all
-	if len(killed) != 4 {
+	if len(killed) != 5 {
 		t.Fatalf("%v", killed)
 	}
 	for name, at := range killed {
@@ -413,7 +415,7 @@ func TestOthersInUse(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 	step = func(string) {}
-	if steps != 3 {
+	if steps != 4 {
 		t.Errorf("%d steps", steps)
 	}
 	bo = w.open(t, "bo")
@@ -557,5 +559,52 @@ func TestAnEarlierRestIsNotCounted(t *testing.T) {
 	}
 	if a := deleteOther(t, kim, w.id("bo"), discardUnsent); a.code != 200 || a.Freed <= 0 || a.Freed >= *listed[0].Bytes {
 		t.Errorf("%+v of %d", a, *listed[0].Bytes)
+	}
+}
+
+// A walk of the meter's that began while the folder was still listed is ended
+// before the folder is renamed: on Windows what it has open would hold it.
+func TestTheMeterLetsGoBeforeTheRename(t *testing.T) {
+	w, kim := leftByBo(t)
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	defer func() { step, measuresOther = func(string) {}, func(string) {} }()
+	measuresOther = func(string) {
+		once.Do(func() {
+			close(entered)
+			<-release
+		})
+	}
+	wait := func(c <-chan struct{}) {
+		select {
+		case <-c:
+		case <-time.After(20 * time.Second):
+			t.Error("the meter does not come")
+		}
+	}
+	held := false
+	step = func(name string) {
+		switch name {
+		case "chosen":
+			wait(entered) // the walk is under way
+		case "held":
+			held = true
+			close(release)
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			if err := kim.room.Quiet(ctx); err != nil {
+				t.Error(err)
+			}
+			if size, ok := kim.room.Look().Spaces[otherPrefix+w.id("bo")]; ok {
+				t.Errorf("the folder was walked to the end: %+v", size)
+			}
+		}
+	}
+	// With no GET before it, so that the delete is what first asks the meter.
+	if a := deleteOther(t, kim, w.id("bo"), discardUnsent); a.code != 200 || a.Freed <= 0 {
+		t.Errorf("%+v", a)
+	}
+	if !held {
+		t.Error("not asked")
 	}
 }
