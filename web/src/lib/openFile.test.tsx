@@ -123,6 +123,7 @@ const ways: [string, () => Promise<void>][] = [
     async () => {
       const editor = pageEditor(true)
       await show(<LinkPopover editor={editor} />)
+      await act(async () => editor.view.focus())
       await act(async () => void editor.commands.setTextSelection(2))
       const button = () => document.querySelector(`a[aria-label="${t.link.open}"]`)
       await settle(() => button() !== null, 'the button')
