@@ -1,7 +1,7 @@
 // The box "Save shared content": the text, which can be changed, the link, a row for each file, "Save to", and what does
 // not fit. What is changed here is kept in the item's journal; nothing goes anywhere before Save.
 
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { FormMessage } from '@/components/auth/Field'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
@@ -62,6 +62,8 @@ export function SharedBoxDialog({
   const folders = choosing === item.id
   const [noRoom, setNoRoom] = useState(false)
   const { ask, question } = useQuestion()
+  // The box opens by itself: it takes the focus as a whole, so no keyboard comes up and no button looks pressed.
+  const rest = useCallback((el: HTMLDivElement | null) => el?.focus({ preventScroll: true }), [])
 
   const journal = readJournal(item.id)
   const to = journal.to ?? startsWith(item, person, places)
@@ -240,7 +242,7 @@ export function SharedBoxDialog({
       }
     >
       {question}
-      <div className="py-0.75" data-slot="shared-box">
+      <div ref={rest} tabIndex={-1} className="py-0.75 outline-none" data-slot="shared-box">
         <Steps step={folders ? 'folders' : item.id} depth={folders ? 1 : 0} className="flex min-w-0 flex-col">
           {folders ? (
             <div key="folders">

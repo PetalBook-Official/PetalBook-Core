@@ -94,7 +94,7 @@ function Receiving({ children }: { children: ReactNode }) {
   const relist = useCallback(() => void listFor(person), [person])
   // Items that wait for the connection, or for the time the server named.
   const [waiting, setWaiting] = useState<ReadonlySet<string>>(new Set())
-  const again = useRef({ timer: 0 as ReturnType<typeof setTimeout> | 0, wait: sharedPace.first })
+  const again = useRef({ timer: 0 as ReturnType<typeof setTimeout> | 0, wait: 0 })
   const retry = useCallback(() => {
     clearTimeout(again.current.timer)
     setWaiting(new Set())
@@ -172,7 +172,7 @@ function Receiving({ children }: { children: ReactNode }) {
             )
           : await work()
         if (outcome.state === 'done') {
-          again.current.wait = sharedPace.first
+          again.current.wait = 0
           for (const { to } of outcome.saved)
             if (to.kind === 'drop') void qc.invalidateQueries({ queryKey: keys.drop })
             else void invalidateListings(qc, to.space)
@@ -182,12 +182,13 @@ function Receiving({ children }: { children: ReactNode }) {
         if (outcome.state === 'wait') {
           setWaiting((ids) => new Set(ids).add(item.id))
           clearTimeout(again.current.timer)
+          const wait = again.current.wait || sharedPace.first
           again.current.timer = setTimeout(
             () => {
-              again.current.wait = Math.min(again.current.wait * 2, sharedPace.longest)
+              again.current.wait = Math.min(wait * 2, sharedPace.longest)
               retry()
             },
-            outcome.after !== undefined ? outcome.after * 1000 : again.current.wait,
+            outcome.after !== undefined ? outcome.after * 1000 : wait,
           )
         }
         return outcome

@@ -219,6 +219,33 @@ describe('something shared', () => {
     expect(made()).toHaveLength(0)
   })
 
+  it('waits where the server has no answer, and goes by itself later, once', async () => {
+    await boot([text('a')])
+    await opened()
+    const { sharedPace } = await import('./SharedNote')
+    sharedPace.first = 200
+    const behind = globalThis.fetch
+    let down = true
+    globalThis.fetch = async (input, init) => {
+      if (init?.method === 'POST' && String(input).includes('/pages') && down) throw new TypeError('down')
+      return behind(input, init)
+    }
+    await click(button(tsi.save))
+    await settle(() => document.body.textContent!.includes(tsi.offline), 'the words', 500)
+    expect(outbox()).toEqual(['a'])
+    down = false
+    await settle(() => outbox().length === 0, 'the second try')
+    expect(made()).toHaveLength(1)
+  })
+
+  it('tells a shell’s own sheet where it may save', async () => {
+    restoreXhr = installFakeXhr()
+    app = await bootApp({ shell: { platform: 'ios', shared: [], calls: ['share.targets'] } })
+    const told = () => app!.fake!.calls.filter((c) => c.name === 'share.targets')
+    await settle(() => told().length > 0, 'the targets')
+    expect(told().at(-1)!.payload).toMatchObject({ drop: {}, spaces: [{ id: 'default' }] })
+  })
+
   it('is said on the sign-in page to be kept', async () => {
     await boot([text('a')], { signIn: false, path: '/login' })
     await settle(() => document.body.textContent!.includes(tsi.signIn), 'the line')
