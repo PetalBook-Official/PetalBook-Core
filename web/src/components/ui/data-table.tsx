@@ -44,6 +44,7 @@ import {
 import { orderIds, PAGE_SIZES, useTablePrefs, type Density } from '@/lib/tablePrefs'
 import { CARD_EDGE } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
+import { whenSized } from '@/lib/sized'
 
 // A table of rows the server pages by cursor, for lists that grow to hundreds and thousands. What it does, so a list
 // does not have to:
@@ -291,10 +292,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     const el = box.current
     if (!el) return
     setBoxW(el.clientWidth)
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => setBoxW(el.clientWidth))
-    ro.observe(el)
-    return () => ro.disconnect()
+    return whenSized(el, () => setBoxW(el.clientWidth))
   }, [])
 
   // Whether rows scroll under the sticky column (more to the right than shows): only then is it shaded.

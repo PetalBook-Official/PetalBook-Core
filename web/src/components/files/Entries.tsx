@@ -26,6 +26,7 @@ import { DraftMark } from './DraftMark'
 import { PinMark } from './PinMark'
 import { PublicMark } from './PublicMark'
 import { UnsentMark } from './UnsentMark'
+import { whenSized } from '@/lib/sized'
 
 export interface Picked {
   shift: boolean
@@ -168,10 +169,7 @@ export function PageCard({
     if (!el) return
     const measure = () => setClipped(el.scrollHeight > el.clientHeight + 1)
     measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
+    return whenSized(el, measure)
   }, [page.excerpt])
 
   const empty = !page.excerpt && !titleLine
