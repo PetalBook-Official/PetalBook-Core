@@ -1334,7 +1334,7 @@ export const en: Messages = {
     attention: 'Needs attention',
     attentionHelp: 'Needs attention: the text is kept on this device. Open the page to review it',
     signOut: {
-      title: (n: number) => `Sign out with ${n} ${n === 1 ? 'text' : 'texts'} not sent?`,
+      title: (n: number) => `Sign out with ${n} ${n === 1 ? 'item' : 'items'} not sent?`,
       help: (n: number) =>
         n === 1
           ? 'It is only on this device. Choose what happens to it.'
@@ -1347,9 +1347,9 @@ export const en: Messages = {
       keep: 'Keep on this device',
       delete: 'Delete',
       about:
-        'Texts kept on this device are shown only to you, after you sign in here again. Deleted texts cannot be recovered.',
+        'Items kept on this device are shown only to you, after you sign in here again. Deleted items cannot be recovered.',
       // Of an app that cannot keep them.
-      keepsNot: 'This version of the app removes texts when you sign out. Deleted texts cannot be recovered.',
+      keepsNot: 'This version of the app removes these items when you sign out. Deleted items cannot be recovered.',
       someStay: (n: number, again: boolean) =>
         n === 1
           ? `1 of them cannot be sent from here. If you send ${again ? 'again' : 'first'}, it stays on this device.`
@@ -1359,12 +1359,12 @@ export const en: Messages = {
       held: 'Sending is not possible in the current state of the account.',
       allStay: (n: number) =>
         n === 1
-          ? 'This text cannot be sent from here. Open it to review it.'
-          : 'These texts cannot be sent from here. Open each one to review it.',
+          ? 'This item cannot be sent from here. Open it to review it.'
+          : 'These items cannot be sent from here. Open each one to review it.',
       sending: (i: number, n: number) => `Sending ${i} of ${n}…`,
       stop: 'Cancel',
       leaving: 'Signing out…',
-      leftTitle: (n: number) => `${n} ${n === 1 ? 'text' : 'texts'} could not be sent`,
+      leftTitle: (n: number) => `${n} ${n === 1 ? 'item' : 'items'} could not be sent`,
       leftHelp: 'You are still signed in, and nothing was lost.',
       why: {
         conflict: 'The page has changed. Open it to review the text.',

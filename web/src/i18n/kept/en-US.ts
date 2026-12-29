@@ -136,13 +136,13 @@ export const keptEn = {
     // Why they cannot be kept here, as other texts can.
     cannotStay: 'These changes cannot stay here, because spaces kept on this device are removed when you sign out.',
     // When they are saved as files.
-    othersStay: 'If you save as files, your other texts stay on this device.',
+    othersStay: 'If you save as files, your other items stay on this device.',
     gone: 'Deleted changes cannot be recovered.',
     // No changes: texts and files kept beside a space, and whatever else the app has that the page cannot name.
     aside: (n: number, space: string) => `${n} ${n === 1 ? 'text or file' : 'texts or files'} no longer in “${space}”`,
-    others: 'Other texts on this device',
+    others: 'Other items on this device',
     // Of these alone.
-    cannotSend: 'These texts cannot be sent.',
+    cannotSend: 'These items cannot be sent.',
     export: 'Save as files',
     unsent: 'This device could not be cleared, because changes were not sent. Try again.',
     // The app could not sign out.
