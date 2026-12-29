@@ -11,7 +11,7 @@ import {
   onKeyboardMove,
 } from '@/lib/keyboardMove'
 import { glide, listRoomOf, revealsFields } from '@/lib/listRoom'
-import { flow, motionOk } from '@/lib/motion'
+import { flow, motionOk, MS } from '@/lib/motion'
 import { typedIn } from '@/lib/typedIn'
 import { makeTravel, type Place } from './keyboardTravel'
 import { toolbarOf } from './toolbarOf'
@@ -65,6 +65,10 @@ const BAR_OUT_ATTR = 'data-bar-out'
 // The text goes on below the bar and behind the keyboard, which is about to go or goes: there is no ground of the bar's then
 // (index.css), so that what the keyboard leaves free is the page, also where the bar comes a little later.
 const TEXT_BELOW_ATTR = 'data-text-below'
+// How much of the bar's own ground is drawn, 0 to 1 (index.css), and how long it takes to fade: by the clock of the way.
+// (A transition of the browser's ran out in the frames that a phone did not draw as the keyboard began to go: it was a cut.)
+const FADE = '--bar-fade'
+const FADE_MS = MS.fast
 
 // What is placed against the text by others (the bubble over a selection, a link's and an image's popover) looks again
 // when the window scrolls. When the page scrolls in a scroller of its own and not in the window, they are told when
@@ -315,10 +319,23 @@ export function useKeyboardShell(
       texts = []
     }
     const px = (n: number) => `0 ${+n.toFixed(2)}px`
+    let ground = 1
+    const paint = (next: number) => {
+      if (next === ground) return
+      ground = next
+      if (ground === 1) slot?.style.removeProperty(FADE)
+      else slot?.style.setProperty(FADE, `${+ground.toFixed(3)}`)
+    }
+    // The bar's height as the keyboard was up last.
+    let upRow = 0
+    // Whether the bar stands at the bottom in the end: its ground is there again by then.
+    let lands = false
     const travel = makeTravel(
-      ({ text, bar }) => {
+      ({ text, bar }, counted, left) => {
         for (const el of texts) el.style.translate = px(text)
         if (slot) slot.style.translate = px(bar - end)
+        const by = counted / FADE_MS
+        paint(isUp() || (lands && left <= FADE_MS) ? Math.min(1, ground + by) : Math.max(0, ground - by))
       },
       (since) => onTime(since),
     )
@@ -360,6 +377,9 @@ export function useKeyboardShell(
       end = height
       const there = inPlace()
       layOut(!there)
+      // (Gone, it shows nothing of itself above the window's end until it is taken away.)
+      paint(there ? 1 : 0)
+      if (isUp()) upRow = bar
       // (Before the room below the text goes: with it the end of the text is known without the browser's own scrolling.)
       letGo()
       pad(null, 0)
@@ -415,7 +435,7 @@ export function useKeyboardShell(
       if (carries && texts.length === 0) texts = textOf(box)
       for (const el of slot ? [...texts, slot] : texts) el.style.willChange = 'transform'
       if (carries) shell.setAttribute(TEXT_MOVING_ATTR, '')
-      travel.aim(here, { text: 0, bar })
+      travel.aim(here, { text: 0, bar }, isUp() || lands ? 0 : upRow)
     }
     // From where everything is on the screen to the layout for the new height, also in the middle of a movement: the one place
     // that says where things go. `first`: the shell has just come. `bar`: only the bar has, and it was nowhere before.
@@ -452,11 +472,16 @@ export function useKeyboardShell(
       }
       clearTimeout(resting)
       const here = { ...travel.seen() }
-      if (first || bar) here.bar = end
+      if (first || bar) {
+        here.bar = end
+        paint(1)
+      }
       shell.setAttribute('data-moving', '')
       if (carries) shell.setAttribute(TEXT_MOVING_ATTR, '')
       const there = inPlace()
       const target = there ? height - row : height
+      lands = there
+      if (isUp()) upRow = row
       if (isUp()) way = held = null
       // (With less motion a browser's page has one step as it is: the shell goes as the writing ends.)
       else if (row && (moves || shell.hasAttribute('data-own-scroll')))
@@ -683,6 +708,7 @@ export function useKeyboardShell(
       shell.style.removeProperty('--kb-more')
       shell.removeAttribute(BAR_OUT_ATTR)
       shell.removeAttribute(TEXT_BELOW_ATTR)
+      paint(1)
       shell.removeAttribute(SHELL_ATTR)
       root.removeAttribute(SHELL_ATTR)
       root.style.removeProperty('--vvh')

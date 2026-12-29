@@ -399,7 +399,7 @@ describe('a field that is left for nothing', () => {
     fields[0]!.blur()
     await settled()
     expect(keyboardTold()).toBe(0)
-    expect(keyboardMove()).toEqual({ at: performance.now(), ms: 383, ease: easeOf([0.3, 0.54, 0.09, 0.99]) })
+    expect(keyboardMove()).toMatchObject({ at: performance.now(), ms: 383, ease: easeOf([0.3, 0.54, 0.09, 0.99]) })
     expect(heard).toHaveBeenCalledTimes(1)
   })
 
@@ -503,6 +503,32 @@ describe('what goes along by an animation of its own', () => {
     vi.advanceTimersByTime(200)
     expect(withKeyboard()).toBeNull()
     vi.unstubAllGlobals()
+  })
+})
+
+describe('a movement that the page began by itself', () => {
+  it('goes by the time of the keyboard once the shell says it', () => {
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(812)
+    Object.assign(view, { height: 812, scale: 1 })
+    listen()
+    const field = document.body.appendChild(document.createElement('input'))
+    field.focus()
+    shell!.emit('keyboard', { height: 336, duration: 383, curve: 'system' })
+    vi.advanceTimersByTime(1000)
+    field.blur()
+    // (What the page does after the task that took the focus away.)
+    return Promise.resolve().then(() => {
+      const move = keyboardMove()
+      const began = move.at
+      expect(keyboardTold()).toBe(0)
+      vi.advanceTimersByTime(40)
+      shell!.emit('keyboard', { height: 0, duration: 383, curve: 'system' })
+      expect(keyboardMove()).toBe(move)
+      expect(move.at - began).toBeCloseTo(40, 0)
+      expect(move.told).toBe(true)
+      field.remove()
+      vi.restoreAllMocks()
+    })
   })
 })
 

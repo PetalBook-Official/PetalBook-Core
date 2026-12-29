@@ -4,6 +4,7 @@ import { useIsMobile, useTouchPhone } from '@/hooks/use-mobile'
 import { keyboardSeen, useKeyboardOpen, useWindowTall } from '@/hooks/use-visual-viewport'
 import { KEYBOARD_REST_MS, keyboardMove, keyboardTold, onKeyboardMove, whenStill } from '@/lib/keyboardMove'
 import { hasEvent } from '@/lib/shell'
+import { useHardwareKeyboard } from '@/hooks/use-hardware-keyboard'
 import { motionOk } from '@/lib/motion'
 import { typedIn } from '@/lib/typedIn'
 
@@ -124,7 +125,7 @@ function useEditing(editor: Editor | null): boolean {
 const KEYBOARD_COMES_MS = 800
 // An app says when one comes, and is waited for: after its start the first took up to 1.9 s, and the bar was at the bottom
 // before it, over an empty page, and then went to the keyboard. There the bar comes without a keyboard where the app says
-// that nothing is covered, where a key is heard that is not on the screen, or after this long without a word.
+// that there is one on the desk (at once) or that nothing is covered, where a key is heard that is not on the screen, or after this long without a word.
 export const TOLD_MS = 4000
 // Less than this covered is no keyboard on the screen, but the row of keys of another.
 const KEYBOARD_MIN = 120
@@ -147,7 +148,9 @@ export function useBarPlace(
   const [settled, setSettled] = useState(false)
   // Writing that ends is over at once; the next time waits for the keyboard again.
   if (settled && !editing) setSettled(false)
-  if (!settled && editing && keyboard) setSettled(true)
+  // (With a keyboard on the desk none comes on the screen.)
+  const hardware = useHardwareKeyboard()
+  if (!settled && editing && (keyboard || hardware)) setSettled(true)
   useEffect(() => {
     if (!touch || !editing || settled) return
     const settle = () => setSettled(true)

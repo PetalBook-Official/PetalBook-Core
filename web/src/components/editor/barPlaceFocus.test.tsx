@@ -99,6 +99,31 @@ describe('until a keyboard is there', () => {
     expect(page.textContent).toBe('keyboard')
   })
 
+  it('an app that says that there is another keyboard has it there at once, each time', () => {
+    shell = installFakeShell({ platform: 'ios', place: 'account', events: ['keyboard', 'keyboard.hardware'] })
+    write()
+    wait(300)
+    expect(page.textContent).toBe('none')
+    act(() => shell!.emit('keyboard.hardware', { present: 'yes' }))
+    expect(page.textContent).toBe('none')
+    act(() => shell!.emit('keyboard.hardware', { present: true }))
+    expect(page.textContent).toBe('keyboard')
+    act(() => editor.view.dom.blur())
+    wait(1)
+    expect(page.textContent).toBe('none')
+    // (Also for a page that was opened since: the shell need not say it again.)
+    act(() => root.render(null))
+    write()
+    expect(page.textContent).toBe('keyboard')
+    // It was taken away: the one on the screen is waited for again.
+    act(() => editor.view.dom.blur())
+    wait(1)
+    act(() => shell!.emit('keyboard.hardware', { present: false }))
+    write()
+    wait(3000)
+    expect(page.textContent).toBe('none')
+  })
+
   it('an app that never says anything has it there in the end', () => {
     app()
     write()

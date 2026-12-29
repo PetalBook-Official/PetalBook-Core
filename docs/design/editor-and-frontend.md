@@ -403,8 +403,18 @@ drawn (`whenStill` in `lib/keyboardMove.ts`).
 keyboard goes, and draws late, so the bar cannot keep to its edge. What the keyboard leaves
 free is therefore the page itself: the text is laid out down to the window's end as the finger
 comes down on the bar's button, or as the focus goes, and at the latest with the message. The
-bar has no ground then (`data-text-below`): its fade goes in 150 ms, and the capsule glides
-down over the text. Below the last line there is the page's own ground.
+bar has no ground then (`data-text-below`): what it has of its own fades in 150 ms, and the
+capsule glides down over the text. The fade (`--bar-fade`) goes by the clock of the way: a
+transition of the browser's ran out in the frames that a phone did not draw, and was a cut.
+Below the last line there is the page's own ground.
+
+**The bar is never behind the keyboard as that goes.** It has further to go, by its own height,
+and on the same curve it was up to 38 px behind the keyboard's edge. So it rides on that edge until
+96 % of the keyboard's way is gone, and from there keeps the speed it has, for the last 70 px: it gets
+slower all the way, and neither stops nor starts anew. It is gone some 0.12 s after the keyboard.
+Nor does it begin before the keyboard: where the page knows first that this goes, the bar waits for
+the app's message, 100 ms at most. A bar that stays at the bottom has less far to go than the keyboard, and
+goes on the keyboard's curve.
 
 As the keyboard goes, the text stays where it is, and does not return to where it was
 before the keyboard came: the person may have written or scrolled since, and reads on
@@ -522,8 +532,9 @@ Where the editing bar is goes by the size of the window, not the kind of device
   the keyboard is there for as long as the page is written in. It comes with the
   keyboard. In a browser, where none comes within 0.8 s (the phone has a keyboard of its own), it
   comes up at the bottom. An app that lists the event `keyboard` is waited for instead, since the
-  first keyboard after its start may take 2 s: there the bar comes up at the bottom 0.8 s after the
-  app said that nothing is covered, at once with a key that is not on the screen, or after 4 s
+  first keyboard after its start may take 2 s: there the bar comes up at the bottom at once where the
+  app says that a keyboard is connected (`keyboard.hardware`), 0.8 s after it
+  said that nothing is covered, at once with a key that is not on the screen, or after 4 s
   without a word. It is over the safe area then, and stays there when
   the keyboard on the screen is put away; the shell is then as tall as the window.
 - A window of a computer made narrow has the format bar at the top.

@@ -1456,6 +1456,7 @@ them on desktop):
 |---|---|---|---|
 | `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
 | `keyboard` | event | `{height, duration, curve, began?}` (§7.8), as the system announces that the keyboard comes, goes or changes its height, before it moves | The page moves with the keyboard, and is told before `visualViewport` says anything. A shell that lists it needs no `keyboard.frame` |
+| `keyboard.hardware` | event | `{present}`: a boolean, once to a page that starts to listen and on every change (§7.8) | With a keyboard on the desk none comes on the screen, and nothing else says so: the bar with the tools of a page comes at once then, and not after 4 s |
 | `nav.bar` | call | `{active, visible, unread, canCreate, room?}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. On a document page `visible` is false for a bar at the bottom |
 | `menu.choose` | call | `{entry, choices: [{id, label, detail, icon: {ios, android}, disabled}]}`; answers `{id}`, null when it was closed without a choice (§7.6) | The system's own menu at that entry of the shell's bar, in the order given; `icon` is an SF Symbol and a Material Symbol, and one the app does not have is left out. Asked again while it is open, the first is answered null. Not listed: the web draws the menu |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
@@ -2126,10 +2127,23 @@ counts. While the movement lasts and 200 ms longer the web goes by the message; 
 by `visualViewport` again, and by the message where that has said nothing since. So
 the shell does not hold back what the web view says of itself. Where the focus goes from
 a field to nothing, or to what is not typed in (a button, the page itself), the web
-begins the way down before the message, as the keyboard moved last: the shell sends its message all the same, and the web follows it where it says
+begins the way down before the message, as the keyboard moved last (the bar above the keyboard
+waits up to 100 ms for the message, so as not to be behind the keyboard): the shell sends its message all the same, and the web follows it where it says
 something else. An event with a
 `height` that is no number of 0 or more is not used; without a `duration` or `curve`
 of this form 0 and `"system"` are taken.
+
+**A keyboard on the desk.** Where one is connected, the system shows none on the screen, and
+where it announces that at all the height did not change, so the shell has no `keyboard` to
+send. A shell that can tell lists the event `keyboard.hardware` and sends `{present: true}` or
+`{present: false}`: once to a page that starts to listen (the web listens once, and keeps the
+last word for as long as the page is there), and again each time one is connected or taken
+away. The web then shows the bar with the tools at the bottom as soon as the text has the focus.
+`present` says that such a keyboard is connected, not that something was typed. Where the
+system shows its own on the screen all the same, `keyboard` tells of that as ever, and the bar
+goes to it. A `present` that is no boolean is not used. A shell that does not list the event
+is waited for: the bar comes with the first key, 0.8 s after a `keyboard` with a height under 120,
+or after 4 s.
 
 **When the shell may hold its native scroll view at 0.** The system pans the page to
 show what is written in, and on some pages nothing else does. So the shell may keep the

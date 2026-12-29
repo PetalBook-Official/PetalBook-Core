@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 import type { Editor } from '@tiptap/core'
+import { wayOf } from '@/lib/keyboardMove'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { revealCaret, SHELL_ATTR, useCaretInView, useKeyboardShell } from './keyboardShell'
@@ -1099,7 +1100,7 @@ describe('the page while the keyboard moves', () => {
         await say(0)
         const seen = [barTop()]
         expect(seen).toEqual([476 - 60])
-        for (let t = 0; t < 400; t += 16) {
+        for (let t = 0; t < 530; t += 16) {
           if (t >= after && bar.height === 60) {
             await grows(94)
             expect(barTop()).toBe(seen.at(-1))
@@ -1141,9 +1142,9 @@ describe('the page while the keyboard moves', () => {
     ])('takes no step for a pause of %i ms %s', async (pause, _, first) => {
       await page(5990)
       box().scrollTop = 6000 - 812
-      const run = async (lines: number, bars: number) => {
+      const run = async (lines: number, bars: number, frames = 24) => {
         const seen = [{ line: line(), bar: barTop() }]
-        for (let i = 0; i < 24; i++) seen.push(await frame(i === first ? pause : 16))
+        for (let i = 0; i < frames; i++) seen.push(await frame(i === first ? pause : 16))
         smooth(
           seen.map((s) => s.line),
           lines,
@@ -1164,8 +1165,87 @@ describe('the page while the keyboard moves', () => {
       const up = box().scrollTop
       await say(0)
       // At its end: down with the keyboard, as far as there is text.
-      await run(up - (6000 - 812 - 60), 812 - 416)
+      // (The bar goes further than the keyboard, and takes longer for it.)
+      await run(up - (6000 - 812 - 60), 812 - 416, 34)
       expect(box().scrollTop).toBe(6000 - 812 - 60)
+    })
+
+    // The bar goes further than the keyboard does, by its own height. On the same curve it was up to 38 px behind it.
+    it.each([
+      [0, 60],
+      [225, 60],
+      [0, 94],
+    ])(
+      'is never behind the keyboard as that goes, and does not stop on the way (pause %i ms, row %i)',
+      async (pause, row) => {
+        await page(400)
+        await say(336)
+        for (let i = 0; i < 28; i++) await frame()
+        await wait(100)
+        await say(0)
+        const spring = wayOf('linear(')
+        const from = performance.now()
+        const edge = () => 476 + 336 * spring(Math.min(1, (performance.now() - from) / 383))
+        const seen = [barTop()]
+        for (let i = 0; i < 60 && seen.at(-1)! < 811.5; i++) {
+          if (i === 3) await grows(row)
+          seen.push((await frame(i === 2 ? pause || 16 : 16)).bar)
+          // (The capsule ends 6 px above the end of its row of 60.)
+          expect(Math.min(812, seen.at(-1)! + 54) - edge()).toBeLessThan(3)
+        }
+        expect(seen.at(-1)).toBeCloseTo(812, 0)
+        const steps = seen.slice(1).map((y, i) => y - seen[i]!)
+        const most = steps.indexOf(Math.max(...steps))
+        const end = seen.length - 1
+        // Slower and slower from its fastest on, and never as good as still before its end.
+        steps.slice(most + 1, end - 1).forEach((step, i) => {
+          expect(step).toBeLessThanOrEqual(steps[most + i]! + 0.2)
+          expect(step).toBeGreaterThan(2)
+        })
+      },
+    )
+
+    // The page knows it first, as the focus goes. The text under the bar is no hole, and a bar ahead of the keyboard is behind it.
+    it('waits for the word of the app that the keyboard goes', async () => {
+      const input = await page(400)
+      await say(336)
+      for (let i = 0; i < 28; i++) await frame()
+      await wait(100)
+      await act(async () => input.blur())
+      for (let i = 0; i < 4; i++) expect((await frame()).bar).toBe(416)
+      await say(0)
+      const first = (await frame()).bar - 416
+      expect(first).toBeGreaterThan(0)
+      expect(first).toBeLessThan(most(396, 17))
+    })
+
+    it.each([0, 225])('its ground fades in as many frames as it takes, after a pause of %i ms too', async (pause) => {
+      await page(400)
+      await say(336)
+      for (let i = 0; i < 28; i++) await frame()
+      await wait(100)
+      const fade = () => parseFloat(slot().style.getPropertyValue('--bar-fade') || '1')
+      expect(fade()).toBe(1)
+      await say(0)
+      const seen = [fade()]
+      for (let i = 0; i < 14; i++) {
+        await frame(i === 0 ? pause || 16 : 16)
+        seen.push(fade())
+      }
+      seen.slice(1).forEach((f, i) => {
+        expect(f).toBeLessThanOrEqual(seen[i]!)
+        expect(seen[i]! - f).toBeLessThan(0.12)
+      })
+      expect(seen.at(-1)).toBe(0)
+      // It comes back: so does the ground, in the same way.
+      await say(336)
+      const back = [fade()]
+      for (let i = 0; i < 14; i++) {
+        await frame()
+        back.push(fade())
+      }
+      back.slice(1).forEach((f, i) => expect(f - back[i]!).toBeLessThan(0.12))
+      expect(back.at(-1)).toBe(1)
     })
 
     it('the text is behind the bar and the keyboard before that goes, from the press on its button on', async () => {
@@ -1208,7 +1288,7 @@ describe('the page while the keyboard moves', () => {
       await say(0)
       expect({ line: line(), bar: barTop() }).toEqual(now)
       const seen = [now.bar]
-      for (let i = 0; i < 26; i++) seen.push((await frame()).bar)
+      for (let i = 0; i < 40 && seen.at(-1)! < 811; i++) seen.push((await frame()).bar)
       smooth(seen, 812 - 416)
       expect(seen.at(-1)).toBeCloseTo(812, 0)
     })

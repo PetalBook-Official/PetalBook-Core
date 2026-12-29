@@ -28,6 +28,8 @@ export interface KeyboardMove {
   ease: string
   // The shell said when: `at` is the keyboard's own time. Else it is the page's, and may begin with the next frame.
   told?: boolean
+  // The page takes the keyboard to go, and the shell has not said so yet.
+  early?: boolean
 }
 
 // The system's curve on iOS, which has no name in CSS.
@@ -210,6 +212,7 @@ function guess() {
   timer = setTimeout(checkGuess, GUESS_MS)
   note()
   begin(last.ms, last.ease)
+  move.early = true
   unsaid = true
   tell()
 }
@@ -324,7 +327,10 @@ export function onKeyboardMove(listener: () => void): () => void {
       told = { height, until: now() + duration + LATE_MS }
       sized = false
       timer = setTimeout(rest, duration + LATE_MS)
-      if (goesOnHeld() || known) return
+      if (goesOnHeld()) return
+      // (The page began it by itself, and a little early: it goes by the keyboard's own time from here on. Written into the
+      // movement that everybody has, so that nobody has to be told, and the page laid out for each of them.)
+      if (known) return void Object.assign(move, { at: Math.max(move.at, now() - age), told: true, early: false })
       begin(duration, ease, height > was ? KEYBOARD_COMES_MS : -age)
       move.told = true
       tell()

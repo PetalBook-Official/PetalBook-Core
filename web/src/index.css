@@ -2204,17 +2204,12 @@ html:has([data-own-scroll]) {
 [data-keyboard-shell][data-text-below] > [data-bar-slot] > [data-editor-bar]::after {
     content: none;
 }
-.bar-foot,
-.bar-foot::before {
-    transition:
-        background-color var(--transition-duration-fast),
-        opacity var(--transition-duration-fast);
+/* (By a script, frame by frame with the bar: keyboardShell.ts.) */
+[data-keyboard-shell] > [data-bar-slot] .bar-foot {
+    background-color: color-mix(in srgb, var(--background) calc(var(--bar-fade, 1) * 100%), transparent);
 }
-[data-keyboard-shell][data-moving][data-bars-back] .bar-foot {
-    background-color: transparent;
-}
-[data-keyboard-shell][data-moving][data-bars-back] .bar-foot::before {
-    opacity: 0;
+[data-keyboard-shell] > [data-bar-slot] .bar-foot::before {
+    opacity: var(--bar-fade, 1);
 }
 /* While a transform moves the text with the keyboard, the system goes on drawing its cursor where the text was: none is
    drawn until the text is in its place. */
