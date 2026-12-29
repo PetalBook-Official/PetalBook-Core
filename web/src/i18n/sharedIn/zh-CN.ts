@@ -7,7 +7,7 @@ export const sharedInZhCN = {
   addText: '添加文字…',
   saveTo: '保存到',
   drop: '中转站',
-  inbox: (space: string) => `${space} 的收件箱`,
+  inbox: (space: string) => `「${space}」的收件箱`,
   folder: (space: string, folder: string) => `${space} 中的 ${folder}`,
   chooseFolder: '选择文件夹…',
   folders: {
