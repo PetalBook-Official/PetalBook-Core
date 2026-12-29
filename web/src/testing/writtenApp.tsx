@@ -31,6 +31,8 @@ export const w = {
 }
 let root: Root | undefined
 let host: HTMLElement
+// What the app's connection has set to come later: the next ping while away, the limits of its requests.
+let later: ReturnType<typeof setTimeout>[] = []
 
 const TRIES = 750
 export const until = (check: () => boolean, what: string, tries = TRIES) => settle(check, what, tries)
@@ -100,6 +102,14 @@ export async function start(path = `/s/${main()}`) {
   window.history.pushState({}, '', path)
   const { pace } = await import('@/lib/connection')
   Object.assign(pace, { background: 0, between: 0 })
+  const { connection } = await import('@/api/exchange')
+  const set = connection.later.bind(connection)
+  later = []
+  vi.spyOn(connection, 'later').mockImplementation((fn, ms) => {
+    const timer = set(fn, ms)
+    later.push(timer)
+    return timer
+  })
   const lasting = await import('@/lib/lastingStorage')
   lasting.setChangeTable(w.changes)
   const answers = await import('@/lib/lastAnswers')
@@ -124,6 +134,9 @@ export async function end(kill = false) {
   ;(await import('@/lib/lastingStorage')).setChangeTable(null)
   const { connection } = await import('@/api/exchange')
   vi.spyOn(connection, 'heard').mockImplementation(() => undefined)
+  // Away, it asks again for ever: after the last test that is where there is no window any more.
+  later.forEach(clearTimeout)
+  vi.spyOn(connection, 'later').mockImplementation(() => undefined as never)
   host.remove()
   document.body.innerHTML = ''
   root = undefined
