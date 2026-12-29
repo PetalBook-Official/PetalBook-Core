@@ -665,7 +665,7 @@ export const tenantsEn: TenantsMessages = {
     },
     helps: {
       'attachments.types':
-        'Applies to files added from now on. Existing attachments stay usable. Files that arrive through a connected repository are not checked. The drop area is not affected. This keeps pages orderly. It is not a protection against harmful files: only the file name is checked.',
+        'Applies to files added from now on. Existing attachments stay usable. Files that arrive through a connected repository are not checked. The drop area is not affected. A file’s type is told by its extension. Unless all types are allowed, some files whose content clearly does not match their extension are refused as well. This keeps pages orderly. It is not a protection against harmful files.',
       'storage.moveCooldownHours':
         'The minimum time before a space may be moved again after a successful move. Notes and attachments are counted separately. Moves that failed or were canceled are not counted. Moves made by an administrator on behalf of others are not restricted. A value of 0 disables the restriction; the maximum is 720.',
       'storage.target.createsPerHour':

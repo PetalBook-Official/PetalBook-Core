@@ -24,7 +24,13 @@ const panel =
 // When each of them is shown. (The same function each time the page is drawn: another one is told to the editor in a
 // transaction, which everything that listens to the editor then looks at, as a keyboard comes.)
 type ShouldShow = NonNullable<BubbleMenuProps['shouldShow']>
-const linkShown: ShouldShow = ({ editor: e, state }) => e.isEditable && state.selection.empty && e.isActive('link')
+// (With the focus in the text or in the panel: a page that is opened has its cursor at its start, where nobody put it, and
+// that is in the link of a page that begins with one.)
+const linkShown: ShouldShow = ({ editor: e, element, view, state }) =>
+  e.isEditable &&
+  state.selection.empty &&
+  e.isActive('link') &&
+  (view.hasFocus() || element.contains(document.activeElement))
 const imageShown: ShouldShow = ({ editor: e, state }) =>
   e.isEditable && 'node' in state.selection && e.isActive('image')
 
