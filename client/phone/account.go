@@ -250,13 +250,10 @@ func Forget(ctx context.Context, dir, origin, person string, how copies.Leaving,
 	}
 	switch how {
 	case copies.DiscardThem:
-		if marked, err := discard(root); err != nil {
-			if !marked {
-				return err
-			}
-			return left(errors.Join(rest, err))
+		if err := markGone(root); err != nil {
+			return err
 		}
-		return left(rest)
+		return left(errors.Join(rest, removeAccount(root)))
 	case copies.SendFirst:
 		how = copies.NotAsked
 	}
@@ -273,15 +270,15 @@ func Forget(ctx context.Context, dir, origin, person string, how copies.Leaving,
 	return left(rest)
 }
 
-// discard deletes the folder of an account that the caller has claimed, with all
-// that is in it. Once it is marked it counts as gone.
-func discard(root string) (marked bool, err error) {
+// markGone marks the folder of an account that the caller has claimed, to be
+// deleted with all that is in it: from then on it counts as gone.
+func markGone(root string) error {
 	step("chosen")
 	if err := mark(root); err != nil {
-		return false, err
+		return err
 	}
 	step("marked")
-	return true, removeAccount(root)
+	return nil
 }
 
 // left is ErrLeft with what kept the files, nil for nothing.
@@ -307,25 +304,35 @@ func mark(root string) error {
 }
 
 func removeAccount(root string) error {
+	away, err := setAside(root)
+	if err != nil {
+		return err
+	}
+	return removeTree(away)
+}
+
+// setAside gives the folder of a marked account the name of one that is being
+// deleted. away is that name, "" when the folder still has its own.
+func setAside(root string) (away string, err error) {
 	dir := filepath.Dir(root)
 	name := removedPrefix + filepath.Base(root)
-	away := filepath.Join(dir, name)
+	away = filepath.Join(dir, name)
 	for n := 2; ; n++ { // a name that nothing is left of
 		if _, err := os.Lstat(away); errors.Is(err, fs.ErrNotExist) {
 			break
 		} else if err != nil {
-			return err
+			return "", err
 		}
 		away = filepath.Join(dir, fmt.Sprintf("%s-%d", name, n))
 	}
 	if err := osfile.Rename(root, away); err != nil {
-		return err
+		return "", err
 	}
 	if err := osfile.SyncDir(dir); err != nil {
-		return err
+		return away, err
 	}
 	step("renamed")
-	return removeTree(away)
+	return away, nil
 }
 
 // finishRemovals ends the sign-outs that were cut short, but for those of

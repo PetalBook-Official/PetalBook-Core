@@ -168,38 +168,33 @@ func (e *Engine) deleteOther(w http.ResponseWriter, r *http.Request) {
 		}
 		size.Bytes = n
 	}
-	if _, err := discard(root); err != nil {
-		if _, there := os.Lstat(root); !errors.Is(there, fs.ErrNotExist) {
-			e.opt.Logger.Error("what another account left could not be removed", "error", err)
-			localapi.WriteError(w, http.StatusInternalServerError, "internal", "This content could not be removed.")
-			return
-		}
+	failed := func(err error) {
+		e.opt.Logger.Error("what another account left could not be removed", "error", err)
+		localapi.WriteError(w, http.StatusInternalServerError, "internal", "This content could not be removed.")
+	}
+	if err := markGone(root); err != nil {
+		failed(err)
+		return
+	}
+	away, err := setAside(root)
+	if away == "" {
+		failed(err)
+		return
+	}
+	if err == nil {
+		err = removeTree(away)
+	}
+	if err != nil {
 		// Renamed, so it is nobody's, and the next open deletes the rest.
 		e.opt.Logger.Warn("not all files that another account left could be deleted; the next start tries again", "error", err)
-		size.Bytes = max(size.Bytes-e.remainder(r.Context(), id), 0)
+		rest, err := diskuse.Measure(context.WithoutCancel(r.Context()), []diskuse.Folder{{Path: away}})
+		if err != nil {
+			e.opt.Logger.Warn("how much is left of another account could not be measured", "error", err)
+		}
+		size.Bytes = max(size.Bytes-rest, 0)
 	}
 	e.room.Forget(key)
 	localapi.WriteJSON(w, http.StatusOK, FreedOther{size.Bytes})
-}
-
-// remainder is what is still there of the folder of id that was to be deleted.
-func (e *Engine) remainder(ctx context.Context, id string) int64 {
-	dir := filepath.Dir(e.root)
-	list, err := os.ReadDir(dir)
-	if err != nil {
-		return 0
-	}
-	var left []diskuse.Folder
-	for _, d := range list {
-		if strings.HasPrefix(d.Name(), removedPrefix+id) {
-			left = append(left, diskuse.Folder{Path: filepath.Join(dir, d.Name())})
-		}
-	}
-	n, err := diskuse.Measure(context.WithoutCancel(ctx), left)
-	if err != nil {
-		e.opt.Logger.Warn("how much is left of another account could not be measured", "error", err)
-	}
-	return n
 }
 
 // Freed is the answer to DELETE /api/storage/attachments.

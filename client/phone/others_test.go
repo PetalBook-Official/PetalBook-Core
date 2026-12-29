@@ -541,3 +541,21 @@ func TestForgetThatCannotMark(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// What an earlier delete could not finish is not taken off what this one freed.
+func TestAnEarlierRestIsNotCounted(t *testing.T) {
+	w, kim := leftByBo(t)
+	put(t, filepath.Join(w.dir, removedPrefix+w.id("bo"), "big"), strings.Repeat("x", 4<<20))
+	listed := others(t, kim)
+	all := removeTree
+	defer func() { removeTree = all }()
+	removeTree = func(path string) error {
+		if err := os.RemoveAll(filepath.Join(path, "spaces")); err != nil {
+			t.Error(err)
+		}
+		return errors.New("a file is held")
+	}
+	if a := deleteOther(t, kim, w.id("bo"), discardUnsent); a.code != 200 || a.Freed <= 0 || a.Freed >= *listed[0].Bytes {
+		t.Errorf("%+v of %d", a, *listed[0].Bytes)
+	}
+}
