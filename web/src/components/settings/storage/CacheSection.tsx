@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Eraser } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   AlertDialog,
@@ -82,6 +83,7 @@ export function CacheSection({
           data-slot="clear-cache"
           onClick={() => setOpen(true)}
         >
+          <Eraser aria-hidden="true" />
           {tds.clearCache}
           {size && (
             <span className="font-normal tabular-nums opacity-75">

@@ -124,6 +124,14 @@ export function fakeEngine(
     if (path.startsWith('/storage')) {
       if (room.status) return json({ error: 'internal' }, room.status)
       if (method === 'GET') return json(sizes())
+      const other = /^\/storage\/others\/([^/?]+)\?unsent=delete$/.exec(path)?.[1]
+      if (path.startsWith('/storage/others/')) {
+        const now = sizes()
+        const gone = now.others?.find((x) => x.id === other)
+        if (method !== 'DELETE' || !gone) return json({ error: other ? 'not_found' : 'invalid' }, other ? 404 : 400)
+        room.storage = { ...now, others: now.others!.filter((x) => x !== gone) }
+        return json({ freed: gone.bytes ?? 0 })
+      }
       const { bytes, removable } = sizes().attachments!
       if (method === 'PUT') {
         const a = { ...sizes().attachments!, ...(JSON.parse(body!) as object) }

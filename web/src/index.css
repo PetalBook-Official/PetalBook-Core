@@ -118,6 +118,7 @@ html[data-pointed]
     --color-storage-3: var(--storage-3);
     --color-storage-4: var(--storage-4);
     --color-storage-5: var(--storage-5);
+    --color-storage-6: var(--storage-6);
     --color-storage-ink: var(--storage-ink);
     --color-storage-mark: var(--storage-mark);
     --color-chart-5: var(--chart-5);
@@ -202,6 +203,7 @@ html[data-pointed]
     --storage-3: #00b894;
     --storage-4: #f2a600;
     --storage-5: #ee7fac;
+    --storage-6: #8b63d9;
     --storage-ink: #0b0b0b;
     --storage-mark: #ffffff;
     --radius: 0.625rem;
@@ -269,6 +271,7 @@ html[data-pointed]
     --storage-3: #00a888;
     --storage-4: #d28e05;
     --storage-5: #e24d8b;
+    --storage-6: #9a78e6;
     --brand: oklch(0.74 0.13 5);
     --success: oklch(0.72 0.17 150);
     --success-foreground: oklch(0.2 0.05 150);

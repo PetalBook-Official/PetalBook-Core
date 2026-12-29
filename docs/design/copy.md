@@ -54,6 +54,7 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 | Taking public pages offline | take down | 下线 |
 | What is kept of the reported content | copy | 副本 |
 | Typed text that is on this device and not on the server | not sent | 未发出 |
+| Anybody else who has signed in on this device, never said by name | other accounts | 其他账号 |
 | Having a whole space on this device, to use without a connection | keep on this device | 保存在此设备上 |
 
 ## Form

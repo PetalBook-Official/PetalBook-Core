@@ -53,7 +53,19 @@ export function mockDeviceEngine(n = 6) {
     ...deviceStorage([{ space: ids[0], bytes: 300 * 1024, attachments: 0, onlyHere: 0 }], { base: 48 * 1024 }),
     device: { total: 1920 * 1024 * MB, free: 800 * 1024 * MB },
   }
-  let storage = n === 1 ? one : deviceStorage(ids.map((id, i) => measuredSpace(id, i, i === 1 ? 12 * MB : 0)))
+  // With more than one space, two other accounts have left their folders too.
+  let storage =
+    n === 1
+      ? one
+      : deviceStorage(
+          ids.map((id, i) => measuredSpace(id, i, i === 1 ? 12 * MB : 0)),
+          {
+            others: [
+              { id: '9f2c4e1ab07d5c33', bytes: 200 * MB },
+              { id: '0b1d2f3a4c5e6f70', bytes: 14 * MB },
+            ],
+          },
+        )
   const items = ['周报', 'Ideas for the offsite', 'Budget'].map((title, i) => ({
     page: `01MOCKPAGE000${i}`,
     path: `${title}.md`,
@@ -67,6 +79,12 @@ export function mockDeviceEngine(n = 6) {
       return { limit: a.limit, keepDays: a.keepDays, freed: 0, kept: a.bytes }
     }
     if (path === '/storage' && method === 'GET') return storage
+    if (path.startsWith('/storage/others/') && method === 'DELETE') {
+      const gone = storage.others?.find((x) => path === `/storage/others/${x.id}`)
+      if (!gone) return null
+      storage = { ...storage, others: storage.others!.filter((x) => x !== gone) }
+      return { freed: gone.bytes ?? 0 }
+    }
     if (path === '/storage/attachments' && method === 'DELETE') {
       const a = storage.attachments!
       storage = { ...storage, attachments: { ...a, bytes: a.bytes - a.removable, removable: 0 } }

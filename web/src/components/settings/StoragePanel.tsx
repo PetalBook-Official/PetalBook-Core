@@ -37,6 +37,7 @@ import { CacheSection } from './storage/CacheSection'
 import { CloudPart } from './storage/CloudPart'
 import { Head, Total } from './storage/Head'
 import { KindRow } from './storage/KindRow'
+import { useOthersRow } from './storage/OthersRow'
 import { ATTACHMENTS, HUES, ONLY_HERE, PAGES } from './storage/kinds'
 import { Ring } from './storage/Ring'
 import { SpaceDialog } from './storage/SpaceDialog'
@@ -144,6 +145,8 @@ function DevicePart() {
   }, [local])
   const [unticked, setUnticked] = useState<ReadonlySet<Kind['id']>>(new Set())
   const data = here.data
+  const refetch = () => [here, opened, files].forEach((x) => x.refetch())
+  const others = useOthersRow(local ? undefined : (data ?? undefined), refetch)
   const kinds = local
     ? localKinds(here.waiting ? 'waiting' : data)
     : accountKinds(
@@ -151,14 +154,15 @@ function DevicePart() {
         opened.data?.bytes ?? 0,
         beside.waiting ? 'waiting' : asksLocal() ? beside.data : null,
         files.data,
+        others.amount,
       )
   // An unticked one leaves the ring and the total.
   const counts = kinds.filter((k) => !unticked.has(k.id))
   const sum = total(counts)
   const whole = typeof sum.size === 'number' ? sum.size : 0
   const cache = local ? [] : kinds.filter((k) => isCache(k.id))
-  const kept = local ? kinds : kinds.filter((k) => !isCache(k.id))
-  const refetch = () => [here, opened, files].forEach((x) => x.refetch())
+  const kept = local ? kinds : kinds.filter((k) => !isCache(k.id) && k.id !== 'others')
+  const left = kinds.find((k) => k.id === 'others')
   const tick = (id: Kind['id'], on: boolean) =>
     setUnticked((was) => new Set(on ? [...was].filter((x) => x !== id) : [...was, id]))
   return (
@@ -187,6 +191,18 @@ function DevicePart() {
           <Kinds kinds={kept} total={whole} />
         </SettingsSection>
       </Reveal>
+      <Reveal open={left !== undefined}>
+        {left && (
+          <SettingsSection title={tds.others.section}>
+            <div className="flex flex-col gap-3">
+              <ul>
+                <KindRow kind={left} total={whole} note={others.note} />
+              </ul>
+              {others.button}
+            </div>
+          </SettingsSection>
+        )}
+      </Reveal>
       {!local && data?.attachments?.keepDays !== undefined && (
         <AutoSections attachments={data.attachments} onPages={opened.refetch} />
       )}
@@ -195,6 +211,7 @@ function DevicePart() {
       ) : (
         <KeptSpaces waiting={here.waiting} storage={data} refetch={here.refetch} />
       )}
+      {others.dialog}
       <div className="flex flex-col gap-1 text-xs text-muted-foreground">
         <p>{tds.notCounted}</p>
         {local && <p>{tds.otherPlace}</p>}

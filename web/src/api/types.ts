@@ -5859,6 +5859,13 @@ export interface DeviceStorage {
   spaces: DeviceStorageSpace[]
   // The disk the app's folder is on; not there when the system does not say.
   device?: { total: number; free: number }
+  // The folders other accounts left on this device; not there from a local place, or an engine that does not list them.
+  others?: DeviceStorageOther[]
+}
+// `bytes` is left out while it is not known.
+export interface DeviceStorageOther {
+  id: string
+  bytes?: number
 }
 // What `PUT /device/api/storage/attachments` takes, each optional, and answers.
 export interface DeviceStorageKeeping {

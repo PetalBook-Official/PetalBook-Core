@@ -10,7 +10,7 @@ import { shareSpace } from '@/api/fixtures/data/scenes'
 import SettingsRoute from './SettingsRoute'
 
 // What the page keeps in the browser: all but the name of who is signed in (api/client).
-const kept = () => Object.keys(localStorage).filter((k) => k !== 'pb.signedIn')
+const kept = () => Object.keys(localStorage).filter((k) => k !== 'pb.signedIn' && k !== 'pb.last-in')
 
 // The templates section of a space's settings, against the fixture server.
 

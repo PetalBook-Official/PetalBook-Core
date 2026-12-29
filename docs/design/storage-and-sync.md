@@ -206,7 +206,10 @@ and nothing on the server remembers it. Nothing is lost by that.
 days, and earlier, oldest first, when the browser's storage is full. A text no
 server confirmed goes only when the server is found to have it, or when the
 person decides: neither its age nor the clock nor a full storage removes it, nor
-another person's use of the same browser. When such texts alone fill the storage,
+another person's use of the same browser. There is one exception: in an app, the
+person signed in can delete what other accounts left on the device, their unsent
+texts included, from the Storage page and after a question that says so
+([apps.md §9.5](apps.md#95-show-then-renew)). When such texts alone fill the storage,
 a new copy is refused; the editor then says that the text is on the open page
 only, and shows it to copy if the page is left before the server has it.
 

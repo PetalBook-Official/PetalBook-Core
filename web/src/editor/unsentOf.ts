@@ -6,7 +6,7 @@
 // sent. An app that takes the storage away as somebody signs out would take it too.
 
 import type { DocJSON } from '@/markdown'
-import { captureSpace, noteBody, takeCapture } from '@/lib/capture'
+import { captureSpace, noteBody, noteOwner, takeCapture } from '@/lib/capture'
 import { editOps, peopleWithOps, textOfOp, unsentOps } from '@/lib/todoOutbox'
 import { dismissRescued, rescuedTexts } from '@/lib/rescuedText'
 import { dropShared, sharedWaiting } from '@/lib/sharedBox'
@@ -257,4 +257,54 @@ function storedNow(list: UnsentText[]): UnsentText[] {
   const people = new Set(list.map((x) => decode(x.ref.split('/')[0])))
   const now = [...people].flatMap((p) => unsentOf(p))
   return now.filter((x) => x.token !== undefined && list.some((y) => sameText(y, x)))
+}
+
+// The user id that names nobody: what a place without accounts keeps (draftRef).
+const NOBODY = 'local'
+
+// Whose a text is, as its key says; null where that names nobody for certain. A shared item's journal is not asked: it
+// stays while the item is there, or the item could be saved twice.
+function ownerOf(x: UnsentText): string | null {
+  switch (x.kind) {
+    case 'page':
+    case 'aside':
+    case 'shared':
+    case 'unread': {
+      // (A draft of the first release has the page alone, and no person.)
+      const parts = x.id.slice(DRAFT_KEYS.length).split('/')
+      return parts.length < 3 ? null : decode(parts[0])
+    }
+    case 'template':
+      return decode(x.id.slice(TEMPLATE_KEYS.length).split('/')[0])
+    case 'source':
+      return decode(x.ref.split('/')[0])
+    case 'note':
+      return noteOwner(x.id)
+    case 'todo':
+      return x.id.split('\n')[0]
+    default:
+      return null
+  }
+}
+
+/**
+ * What accounts other than `me` typed on this device and did not send, as the Storage page deletes it. None where `me`
+ * names nobody: whose a text is could not be told from theirs then.
+ */
+export function unsentOfOthers(me: string): UnsentText[] {
+  if (me === '' || me === NOBODY) return []
+  return unsentOf(null, true).filter((x) => {
+    const who = ownerOf(x)
+    return !!who && who !== me && who !== NOBODY
+  })
+}
+
+/** What they take on the device: key and value, two bytes a character. */
+export function sizeOfTexts(list: UnsentText[]): number {
+  const storage = browserStorage()
+  return list.reduce((n, x) => {
+    // (The id of source text holds its key and the text, that of a to-do the person and its key.)
+    const value = x.kind === 'source' ? '' : (x.raw ?? storage?.getItem(x.id) ?? '')
+    return n + 2 * (x.id.length + value.length)
+  }, 0)
 }
