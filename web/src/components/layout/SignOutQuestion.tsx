@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Disclosure } from '@/components/ui/disclosure'
+import { CornerRoom } from '@/components/ui/layerHead'
 import { Reveal, Swap } from '@/components/ui/motion'
 import { QuestionFrame, takeTurn } from '@/components/ui/question'
 import type { UnsentText } from '@/editor/unsentOf'
@@ -250,16 +251,18 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
         </Swap>
       </AlertDialogFooter>
       {asking && (
-        <AlertDialogCancel
-          ref={close}
-          variant="ghost"
-          size="icon-sm"
-          className={`absolute top-2 right-(--press-side) ${touchHit}`}
-          data-answer="close"
-          aria-label={t.common.close}
-        >
-          <X />
-        </AlertDialogCancel>
+        <CornerRoom>
+          <AlertDialogCancel
+            ref={close}
+            variant="ghost"
+            size="icon-sm"
+            className={`absolute top-2 right-(--press-side) ${touchHit}`}
+            data-answer="close"
+            aria-label={t.common.close}
+          >
+            <X />
+          </AlertDialogCancel>
+        </CornerRoom>
       )}
     </QuestionFrame>
   )
