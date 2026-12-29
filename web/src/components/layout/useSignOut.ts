@@ -15,11 +15,13 @@ import { didNotLeave, mayLeave, withoutAsking } from '@/lib/leaving'
 import { actingPersonId } from '@/lib/currentPerson'
 import { keepMadeFor } from '@/lib/currentTenant'
 import { signedOutHere, signingOut, stayedIn } from '@/lib/leftBehind'
+import { holdSharing, listFor } from '@/lib/sharedBox'
 import { copiedPage, deviceCopies, readCopies, sendCopy } from '@/lib/deviceCopies'
 import {
   exportsAtSignOut,
   keepsAtSignOut,
   keepsSpaces,
+  receivesShared,
   signsOutByShell,
   stopSignOut,
   stopsSignOut,
@@ -69,9 +71,12 @@ export function useSignOutTo(): (options: SignOutOptions & { to: string }) => Pr
 async function alone(work: () => Promise<boolean>): Promise<boolean> {
   if (leaving) return false
   leaving = true
+  // What another app shared is not saved meanwhile.
+  const release = holdSharing()
   try {
     return await work()
   } finally {
+    release()
     signOutAsk.close()
     leaving = false
   }
@@ -109,6 +114,8 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
       .filter(losesText)
       .map((c) => [c, c.textMark]),
   )
+  // (What waits of what was shared is counted with the rest.)
+  if (who !== null && receivesShared()) await within(2000, listFor(who))
   // What is typed goes to the server first, if it will take it within a few seconds.
   await within(4000, Promise.all([flushAllSaves(), notesSaved()]))
   if (!same()) return stay()
@@ -333,7 +340,7 @@ async function send(qc: QueryClient, who: string, texts: UnsentText[], stop: Abo
   progress(1, texts.filter((x) => x.goes === 'send').length)
   try {
     const { sendNow } = await import('@/editor/draftSender')
-    const mine = texts.filter((x) => x.kind !== 'device')
+    const mine = texts.filter((x) => x.kind !== 'device' && x.kind !== 'share')
     const left = await sendNow(who, mine, {
       signal: stop.signal,
       onProgress: progress,
