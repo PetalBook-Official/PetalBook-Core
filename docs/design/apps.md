@@ -430,9 +430,9 @@ never sees: there is no ticket, cookie or fixed port. It holds the lock of its
 folder; no account is open until the shell's `open` call. docs/api.md, "The engine
 of an account", has the calls and the lines.
 
-**Start.** The main process spawns `petalbook-engine serve … --app-launch`
-(the app data directory in the multi-space form E2 decides) with stdin, stdout
-and stderr as pipes and `windowsHide`. `--app-launch` is a new hidden flag:
+**Start.** The main process spawns `petalbook-engine serve --data <folder> … --app-launch`
+with stdin, stdout and stderr as pipes and `windowsHide`. With `--app-launch`, a
+hidden flag, the engine does this:
 
 - read one line from stdin: the launch secret (32 random bytes, base64url),
   never on the command line (which other users can read) and never in the
@@ -472,8 +472,8 @@ shape.
 ### 6.4 How the window reaches the engine
 
 This is about this computer's pages. In the account's window the shell carries
-the requests to the engine itself (§6.9). Two ways, decided by measurement in the
-spike:
+the requests to the engine itself (§6.9). Two ways were weighed; the desktop has
+the first:
 
 1. **Loopback TCP with a per-launch secret.** The engine listens on
    `127.0.0.1` on a port the shell remembers in `app.json` (chosen once; a new
@@ -500,10 +500,7 @@ spike:
 
 The port in option 1 must be **stable**: `localStorage` belongs to the origin,
 which includes the port, and holds the theme, the home preferences and the
-quick-capture box's unsent text. Option 2 is preferred if the spike shows on
-all three systems that large uploads and downloads stream through
-`protocol.handle` without being held in memory (**to verify**); otherwise
-option 1.
+quick-capture box's unsent text.
 
 ### 6.5 What the shell owns, what the web owns
 
@@ -523,8 +520,8 @@ option 1.
 | Deep links and the single instance | Reacting to `nav.open` |
 
 Inside a shell the web hides the entry points of site and organization
-administration; an administration route opened there shows "The
-administration is on the web" with a button that calls `link.openExternal`.
+administration. An administration address opened there gets the page of an address
+that leads nowhere, and the server refuses its routes (`app_session_scope`).
 The person's own pages (account, security, sessions, tokens, spaces,
 preferences) stay.
 
@@ -591,7 +588,7 @@ and [server-spaces-offline.md §9](milestones/server-spaces-offline.md#9-slices-
 | **F1** | Core v0.3.0's interface at the server's address, carried by the rules of §6.9, in a development build. Today's sign-in page, unchanged; this computer's pages stay in the File menu | The title bar work |
 | **DS2** | The credential, the account's storage, unsent text, sign-out | F1, and the Core release with A1, V1 and N1. Built against a fake server |
 | **DS3** | Both places in one app, copying this computer's pages to the account (§6.8) | DS2 |
-| **DS4** | Server and copies in one window: the switch of the first view (§6.8), "Use Offline" (§9.6) | S2 of the offline work, E2b, E2c, N1, W1, DS3 |
+| **DS4** | Server and copies in one window: the switch in the introduction (§6.8), the change to a kept copy without a connection (§9.6) | S2 of the offline work, E2b, E2c, N1, W1, DS3 |
 
 - **F1 is the first build in which someone can sign in**: with username and
   password against a test server that fits Core v0.3.0. They edit a page, quit,
@@ -639,8 +636,11 @@ in `account.json` ([native-sign-in.md §12.3](milestones/native-sign-in.md#123-k
   in front; with only this computer's pages open the app starts there, with no sign-in page.
   Phones keep the same in their own way ("The places", below).
 
-**What opens.** One pure function in Core, `firstView(facts)`, decides it, with a
-table test. The shell only reports the facts.
+**What opens.** The app opens at once with what the device has: the session, the
+settings, the lists and the pages it showed last (§9.5), and the spaces kept here. It
+does not wait for the server, which is asked at the same time. The interface decides
+what is shown from what it reads (`App.tsx`, the sign-in pages, `lib/lastAnswers.ts`);
+the shell only says which place is open.
 
 | State | Shows | Ways on |
 |---|---|---|
@@ -649,20 +649,20 @@ table test. The shell only reports the facts.
 | New, no network | The same card; one line under Continue after pressing it | Try again; small link |
 | Going to a provider or single sign-on | Transition | Cancel |
 | Browser open | The same card: "Continue in your browser" | Cancel; Open Browser Again |
-| Signed in for the first time on this device | The first view after sign-in, below | Get Started |
+| Signed in for the first time on this device | The introduction, with the question about the personal space, below | Continue |
 | Signed in | The last page | |
-| Not connected, page open | **The page stays**; small label in the top row | |
-| Loading slowly, and the device holds the space | "This is taking longer than usual" (§9.6) | Use Offline; Try Again |
-| Not connected, nothing to show | Card with the cause (§9.6) | Try Again; other spaces kept here; this computer |
-| Sign-in ended elsewhere | "Sign in again" and the reason | Sign In; View Unsent Text; this computer |
-| Account disabled | The reason | Use Another Account; View Unsent Text; this computer |
+| Not connected, page open | **The page stays**; the bar "Not connected" at the top of the window | Try again |
+| Loading slowly | What the device has is on the screen already. Where it has nothing: "Loading is taking longer than usual." (§9.6) | Try again |
+| Not connected, and the session is not on the device either | The cause, over the whole screen (§9.6) | Try again; this computer |
+| Sign-in ended elsewhere | The sign-in page with the reason | Sign in; Use another account; this computer |
+| Account disabled | A page that says so | Download the account's data; Sign out |
 | Removal ordered, account deleted | Data is removed first, then the reason | Sign In; this computer |
 | One organization's single sign-on is due | Only that organization asks | Transition, then back |
 | Local only | This computer's pages | "Sign In…" in the switcher and File menu |
 | App too old | Update view; unsent text stays | Update; this computer |
 
 1. A choice appears only when it leads somewhere: "this computer" when `local` is
-   true, "View Unsent Text" when the count is above zero.
+   true.
 2. The network never covers a page that is open. Only an ended sign-in, a disabled
    account, a removal or an outdated app does.
 3. Both places are also in the native File menu.
@@ -687,39 +687,36 @@ and 2026-12-22).
 - **The other choices of the code step** (a password, another address, other ways to
   sign in) stand in one quiet row.
 
-**The first view after sign-in** (owner, 2026-12-21) is shown once per account and
-device.
+**The first view after sign-in** (owner, 2026-12-21) is a step of the introduction, in
+the apps only, on a computer as on a phone. Who did the introduction on another device
+sees the step alone (`KeepOffer.tsx`). It is asked once for each person and device.
 
-- It has the switch "Keep your personal space on this device", **on by default**,
-  with the size of the text. Attachments come when they are opened.
-- **Nothing is copied before the person leaves the view.** No first copy is made
-  when the disk is nearly full; the view says so.
-- The question about copying this computer's pages stands on the same view, as a
-  choice with "Keep on This Computer Only" selected, not on another step.
-- The switch is not shown where offline copies are forbidden, nor on phones until
-  they have an engine. When neither the switch nor the question applies, the view
-  is left out.
-- The same switch is in Settings. Turning it off sends unsent changes first, then
-  offers to remove the copy.
+- It has the switch "Keep your personal space on this device", **on by default**.
+  Attachments come when they are opened.
+- **Nothing is copied before the person goes on from the step.**
+- The question about copying the pages of this device is a step of its own after it,
+  with "Keep on This Device Only" selected.
+- The step is there only where the app keeps spaces and the person has a personal space
+  that is not kept yet.
+- The same switch is in the menu of the space, as for every other space. What turning it
+  off does with changes that are not sent is in
+  [server-spaces-offline.md](milestones/server-spaces-offline.md).
 - **The introduction speaks of what is there** (`Tour.tsx`): the bar at the bottom,
   tapping, and touching and holding on a phone layout; the sidebar without hovering or
   keys on a wider touch screen; the sidebar and the keys on a computer.
-- **On a phone it is one page of the introduction** that a new device shows after its
-  first sign-in, in the apps only, with one sentence on what it is good for (owner,
-  2026-12-24). Whoever turns it off there, or never came to that page, has only the pages
-  they opened (§9.5). Every other space is chosen in its own menu.
+- The step has one sentence on what it is good for (owner, 2026-12-24). Whoever turns
+  the switch off there, or never came to the step, has only the pages they opened (§9.5).
+  Every other space is chosen in its own menu.
   The page's own button is the answer: going back says nothing, and skipping the
-  introduction, there or before, or closing the page keeps nothing. Who did the
-  introduction on another device sees this page alone. It is asked once for each person
-  and device, and never again.
-- Phones, once they have copies: the first copy waits for Wi-Fi unless mobile
-  data is allowed. Attachments are fetched only when opened
+  introduction, there or before, or closing the page keeps nothing.
+- On a phone the first copy waits for Wi-Fi, on a computer it waits while the connection
+  is metered, unless the person allows it. Attachments are fetched only when opened
   ([server-spaces-offline.md §8](milestones/server-spaces-offline.md#8-phones-what-carries-over)).
 
 **Unsent text.** `unsent.changed {count}` (§7.2) reports the pages whose text
-exists only in this window's storage. The page `/app/unsent` is part of the
-interface on the device and needs no session and no network. "Save as Files…"
-makes a zip of Markdown. In an app, unsent text does not expire. What sign-out
+exists only in this window's storage. It has no page of its own: the lists mark such
+pages ("Not sent", "Needs attention"), and the page opens with its text, also without a
+connection. In an app, unsent text does not expire. What sign-out
 asks is in [native-sign-in.md §12.6](milestones/native-sign-in.md#126-sign-out-in-the-app).
 
 **Places and accounts.**
@@ -741,13 +738,12 @@ asks is in [native-sign-in.md §12.6](milestones/native-sign-in.md#126-sign-out-
   space there and one of the account may have the same name. Only the words differ (`web/src/i18n/byDevice.ts`). The interface asks whether it is a phone only for what a
   phone's shell, web view or engine alone has; `web/src/lib/phoneOnly.test.ts` lists every
   such place with its reason.
-- **A desktop has built** the two places, the small link, the page after it, the way back
-  and the start in the place used last. It has not built copying this computer's pages to
-  the account.
-- **A different person signs in:** the app names the earlier account and asks
-  whether to keep (default) or remove its data here.
-- **Copying this computer's pages to the account** is asked once per account, on
-  the first view after sign-in, and stays in the File menu. Per space:
+- **Copying this computer's pages to the account** is built in the interface, the same on
+  a computer as on a phone ("Copying to the account", below).
+- **A different person signs in:** what the earlier account left stays, and Settings,
+  Storage lists it as "Content left by other accounts" with a button that clears it (§9.5).
+- **Copying this computer's pages to the account** is asked once per account and
+  device, in the introduction. Per space:
   1. Export the saved pages; drafts and originals stay unchanged.
   2. Record the attempt, with the id of its request.
   3. Send it with `POST /api/spaces/{personal}/import`, to "From this
@@ -760,9 +756,9 @@ asks is in [native-sign-in.md §12.6](milestones/native-sign-in.md#126-sign-out-
 **Builds.** Which server a build signs in to, and what a development build is:
 [native-sign-in.md §2.1](milestones/native-sign-in.md#21-one-origin-everything-derived-from-it).
 
-**Texts.** They are written once, in Core (`app-strings.json`, native menus
-included), and follow [copy.md](copy.md). On phones "this computer" reads "this
-device", and 本机 reads 此设备. The code step keeps the words of the web's sign-in
+**Texts.** Those of the interface are written once, in Core (`web/src/i18n`), and follow
+[copy.md](copy.md). The native menus and the views a shell draws itself have theirs in
+each shell. On phones "this computer" reads "this device", and 本机 reads 此设备. The code step keeps the words of the web's sign-in
 page.
 
 *Welcome and sign-in*
@@ -783,30 +779,33 @@ page.
 | Unreachable | PetalBook cannot be reached right now. Try again later. | 目前无法连接 PetalBook。请稍后重试。 |
 | Completing | Signing in… | 正在登录…… |
 | Timed out | Sign-in was not completed in time. Try again. | 登录未在限定时间内完成。请重试。 |
-| Passkey canceled | The passkey was not confirmed. Try again. | 未完成通行密钥验证。请重试。 |
+| Passkey canceled | The passkey check was not completed. You can try again. | 未完成通行密钥验证。可以重试。 |
 | Passkey in browser | Passkeys are used in your browser on this system. | 在此系统上，通行密钥需在浏览器中使用。 |
-| Device limit | You are signed in on {n} devices, the most allowed. Sign out of one to continue. | 你已在 {n} 台设备上登录，达到上限。请先退出其中一台。 |
+| Device limit | The words of the error code `device_limit` | 同左 |
 | One organization | You are signed in for {organization} only. | 你当前仅登录了 {组织}。 |
 | | Sign In to Your Account | 登录你的账号 |
 
-*First view after sign-in*
+*The step of the introduction* (`i18n/kept`, `offer`)
 
 | Where | English | 简体中文 |
 |---|---|---|
-| Heading, line | Welcome to PetalBook / Signed in as {email} | 欢迎使用 PetalBook / 已登录 {邮箱} |
+| Title | Keep your pages at hand | 离线时也能使用 |
+| Text | Pages you have opened stay on this device. Your whole personal space can be kept here as well. | 打开过的页面会保留在此设备上，也可保存个人空间。 |
 | Switch | Keep your personal space on this device | 在此设备上保存个人空间 |
-| Its line | View and edit it without a connection. About {size}; pictures and attachments are downloaded when opened. | 没有网络时也可以查看和编辑。约 {大小}，图片和附件在打开时下载。 |
-| Button, note | Get Started / You can change this in Settings at any time. | 开始使用 / 可以随时在设置中更改 |
+| Its line, phones | View and edit it without a connection. The first copy waits for Wi‑Fi, and attachments are downloaded when opened. | 没有网络时也可以查看和编辑。首次保存会等待 Wi‑Fi，附件在打开时下载。 |
+| Its line, computers | View and edit it without a connection. The first copy waits while the connection is metered, and attachments are downloaded when opened. | 没有网络时也可以查看和编辑。使用按流量计费的网络时，首次保存会等待，附件在打开时下载。 |
+| Note | You can change this in the menu of the space at any time. | 可以随时在空间的菜单中更改。 |
+| Button | Continue | 继续 |
 
 *Transition and browser*
 
 | Where | English | 简体中文 |
 |---|---|---|
-| Organization | Taking you to {organization}'s sign-in page | 正在前往 {组织} 的登录页面 |
+| Organization or provider | Going to the sign-in page of {name} | 正在前往{名称}的登录页面 |
 | Line, desktop | {organization} uses single sign-on. The page opens in your browser. | {组织} 使用单点登录，登录页面将在浏览器中打开。 |
-| Line, phones | {organization} uses single sign-on. | {组织} 使用单点登录。 |
-| Name unknown | Taking you to your organization's sign-in page | 正在前往你所在组织的登录页面 |
-| Provider | Taking you to {provider} | 正在前往 {提供方} |
+| Line, organization | Your organization uses single sign-on. | 你的组织使用单点登录。 |
+| Line, provider | You come back to PetalBook once you are signed in. | 登录完成后会返回 PetalBook。 |
+| Button | Cancel | 取消 |
 | Line, desktop | The sign-in page opens in your browser. | 登录页面将在浏览器中打开。 |
 | Verifying | Taking you to {organization} to verify your identity | 正在前往 {组织} 验证身份 |
 | Linking (LK1) | Taking you to {provider} to connect your account | 正在前往 {提供方} 关联账号 |
@@ -814,72 +813,59 @@ page.
 | Waiting | Continue in your browser | 请在浏览器中继续 |
 | | Finish signing in there, then return to PetalBook. | 在浏览器中完成登录，然后返回 PetalBook。 |
 | | Cancel / Open Browser Again | 取消 / 重新打开浏览器 |
-| Before the provider, desktop, where the provider may not ask | Continue in PetalBook for desktop? | 在 PetalBook 桌面版中继续？ |
-| | PetalBook for desktop on “{device}” ({system}) asks to continue with {provider}. | “{设备}”（{系统}）上的 PetalBook 桌面版请求使用 {提供方} 继续。 |
-| | Continue only if you have just started this in the PetalBook app on this computer. Otherwise, select Cancel. | 仅当你刚刚在此电脑的 PetalBook 应用中发起此操作时，才选择“继续”；否则请选择“取消”。 |
+| Before the provider, where the provider may not ask (a page of the server) | Continue in PetalBook for desktop? | 在 PetalBook 桌面版中继续？ |
+| | PetalBook for desktop on “{device}” ({system}) asks to continue with {provider}. | PetalBook 桌面版请求在“{设备}”（{系统}）上使用 {提供方} 继续。 |
+| | Continue only if you have just started this in the PetalBook app on this device. Otherwise, select Cancel. | 仅当你刚刚在此设备的 PetalBook 应用中发起此操作时，才选择“继续”；否则请选择“取消”。 |
 | | Continue / Cancel | 继续 / 取消 |
 | End | Signed in. You can close this tab and return to PetalBook. | 已登录。你可以关闭此标签页并返回 PetalBook。 |
 
-*Connection*
+*Connection* (`i18n/connection`; when each is said: [connection.md](connection.md), "What is said")
 
 | Where | English | 简体中文 |
 |---|---|---|
 | No network | You are offline | 当前没有网络连接 |
-| | Your pages open again when the connection returns. | 网络恢复后，页面将重新打开。 |
+| | Check the network connection. The app keeps trying. | 请检查网络。应用会继续尝试连接。 |
 | Cannot reach | PetalBook cannot be reached | 无法连接 PetalBook |
 | | Check your network, VPN or proxy. The app keeps trying. | 请检查网络、VPN 或代理设置。应用会继续尝试连接。 |
 | Answer not ours | PetalBook cannot be reached through this network | 无法通过此网络连接 PetalBook |
-| | The network may require you to sign in, or it intercepts the connection. Complete the network's sign-in in your browser, or use another network. | 此网络可能需要先登录，或拦截了连接。请在浏览器中完成网络登录，或更换网络。 |
-| Clock | The date or time on this device may be incorrect | 此设备的日期或时间可能不正确 |
-| | A secure connection cannot be made. Check the date and time in the system settings. | 无法建立安全连接。请在系统设置中检查日期和时间。 |
+| | The network may require you to sign in, or it intercepts the connection. Complete the network's sign-in, or use another network. | 此网络可能需要先登录，或拦截了连接。请完成网络登录，或更换网络。 |
 | Server fault | PetalBook is temporarily unavailable | PetalBook 暂时不可用 |
 | | The app keeps trying. | 应用会继续尝试连接。 |
-| Buttons | Try Again / Open Pages on This Computer | 重试 / 打开本机页面 |
-| Slow, the space is kept | This is taking longer than usual | 加载时间较长 |
-| | The app keeps trying. You can use what is kept on this device now; changes are sent when the connection returns. | 应用仍在尝试连接。你可以先使用保存在此设备上的内容，网络恢复后将发送更改。 |
-| | Use Offline / Try Again | 离线使用 / 重试 |
-| Top row | Offline / Slow connection | 离线 / 网络较慢 |
-| Seen before | Showing the version from {time}. Updating… | 显示的是 {时间} 的内容，正在更新…… |
-| Not renewed | Showing the version from {time}. It can be edited when PetalBook can be reached. | 显示的是 {时间} 的内容。连接 PetalBook 后可以编辑。 |
-| Long wait, nothing kept | This is taking longer than usual… | 所需时间比平时长…… |
-| One part failed | This content could not be loaded. | 无法加载此内容。 |
-| Too many requests | Too many requests. The app tries again in {wait}. | 请求次数过多。应用将在 {时长} 后重试。 |
-| Change unconfirmed | It could not be confirmed that the change was saved. Check the list before you try again. | 无法确认更改是否已保存。重试前请先查看列表。 |
+| Buttons | Try again / Open Pages on This Computer | 重试 / 打开本机页面 |
+| Bar at the top | Not connected | 未连接 |
+| Label at the bottom | Slow connection / The connection is unstable. / Loading is taking longer than usual. | 网络较慢 / 网络连接不稳定。 / 加载时间比平时长。 |
+| Seen before | This is the version from {time} on this device. Updating… | 这是此设备上 {时间} 的版本。正在更新… |
+| Not renewed | This is the version from {time} on this device. You can edit it when the connection returns. | 这是此设备上 {时间} 的版本。恢复连接后可以编辑。 |
+| A page that is not on the device | This page cannot be opened right now. It opens by itself when the connection returns. | 暂时打不开这一页。恢复连接后会自动打开。 |
+| One part failed | This part could not be loaded. | 此部分无法加载。 |
+| Change not made | Not connected. The change was not made. | 未连接。更改未生效。 |
+| Change unconfirmed | It could not be confirmed that the change was made. Check the result before you try again. | 无法确认更改是否已生效。重试前请先查看结果。 |
 
-*Offline*
+*Offline* (`i18n/kept`)
 
 | Where | English | 简体中文 |
 |---|---|---|
-| Explanation | You can keep working in spaces kept on this device. Changes are sent when the connection returns. | 你可以继续使用保存在此设备上的空间。网络恢复后将发送更改。 |
-| Not kept | This space is not kept on this device | 此空间未保存在此设备上 |
-| | Connect to the internet to open it. To use it offline, turn on "Keep on this device" in the space's menu. | 请连接网络后打开。如需离线使用，请在空间菜单中开启「保存在此设备上」。 |
-| Online only | Available when you are online | 联网后可用 |
-| Sending | Sending changes… / All changes were sent. | 正在发送更改…… / 所有更改已发送。 |
-| Refused | Changes in "{space}" were not sent: {reason} | 「{空间}」的更改未发送：{原因} |
-| | Open Online Version / View Changes | 打开在线版本 / 查看更改 |
-| First copy | Saving "{space}" to this device… | 正在将「{空间}」保存到此设备…… |
+| Menu of a space | Keep on this device | 保存在此设备上 |
+| Online only | Available when you are online. | 联网后可用。 |
+| Saved | Saved on this device, {time}. It will be sent to the server automatically. | 已保存在此设备上，{时间}。将自动发送到服务器。 |
+| Changes on this device | Not yet sent to the server. / All changes were sent. | 尚未发送到服务器。 / 所有更改已发送。 |
+| Refused | Changes in “{space}” were not sent: {reason} | 「{空间}」的更改未发出：{原因} |
+| | View changes | 查看更改 |
+| Not kept | “{space}” could not be kept on this device: {reason} | 「{空间}」未能保存在此设备上：{原因} |
+| A file that is not here | This file is not on this device. A connection is required to open it. | 此文件不在此设备上，连接网络后才能打开。 |
 
 *Ended sign-in, unsent text, accounts*
 
 | Where | English | 简体中文 |
 |---|---|---|
-| Title | Sign in again | 请重新登录 |
-| Not used | You were signed out because the app was not used for {n} days. | 应用已有 {n} 天未使用，因此已退出登录。 |
-| Elsewhere | This device was signed out from another device or by an administrator. | 此设备已在其他设备上或由管理员退出登录。 |
-| Used twice | This device was signed out because its sign-in was used from two places. After signing in, review your devices. | 此设备的登录信息曾在两处使用，因此已退出登录。登录后请检查你的设备。 |
-| Disabled | This account is disabled | 此账号已停用 |
-| | Contact an administrator. You can still get your data on the web. | 请联系管理员。你仍可在网页版中获取自己的数据。 |
-| Deleted | This account was deleted | 此账号已删除 |
-| | Its data was removed from this computer. | 其数据已从本机移除。 |
-| Buttons | Sign In / Use Another Account / View Unsent Text | 登录 / 使用其他账号 / 查看未发送的内容 |
-| Unsent page | Unsent text | 未发送的内容 |
-| | This text is only on this computer. | 这些内容仅保存在本机。 |
-| | Open / Save as Files… | 打开 / 保存为文件… |
+| Expired | Your sign-in has expired. Please sign in again. | 登录已过期，请重新登录 |
+| Elsewhere | You were signed out on another device. | 你已在其他设备上退出登录 |
+| Password changed | Your password was changed. Sign in with the new password. | 密码已修改，请用新密码登录 |
+| Disabled | Your account has been disabled. Please contact an administrator. | 你的账号已被停用，请联系管理员 |
+| Button | Use another account | 使用其他账号 |
+| Unsent text, in the lists | Not sent / Needs attention | 未发出 / 需要处理 |
 | Signing out | The question of the page (`t.unsent.signOut`, [storage-and-sync.md](storage-and-sync.md), "Signing out") | 同左 |
-| Another account | Data of {name} ({email}) is on this computer | 本机存有 {name}（{email}）的数据 |
-| | You signed in with a different account. | 你登录了另一个账号。 |
-| | {n} pages have text that was not sent. Removing the data deletes it. | {n} 个页面有未发送的内容，移除数据时将一并删除。 |
-| | Keep Data / Remove Data | 保留数据 / 移除数据 |
+| Left by another account (Settings, Storage) | Content left by other accounts / Clear content | 其他账号留下的内容 / 清除内容 |
 | Linux, once | This system has no password store, so PetalBook asks you to sign in each time it starts. | 此系统没有可用的密码存储，因此每次启动 PetalBook 都需要登录。 |
 
 *Places, copying, updates, faults*
@@ -889,20 +875,10 @@ page.
 | Menu, switcher | Sign In… / This computer / Open in New Window | 登录… / 本机 / 在新窗口中打开 |
 | Label | Only on this computer | 仅保存在本机 |
 | Me and the account's menu, account place | Pages on This Computer | 本机页面 |
-| Copy question | Copy the pages on this computer to your account? | 将本机页面复制到你的账号？ |
-| | {n} pages in {spaces}. Copies are placed in your personal space. The originals stay here unchanged. History and space settings are not copied. | {spaces} 中共有 {n} 个页面。副本将放入你的个人空间，原页面保留在本机且不作更改。历史版本和空间设置不会复制。 |
-| | Copy to Account / Keep on This Computer Only | 复制到账号 / 仅保留在本机 |
-| File menu | Copy Pages to Your Account… | 将页面复制到账号… |
-| Folder | From this computer | 来自本机 |
-| Result | {n} pages were copied. | 已复制 {n} 个页面。 |
-| | {n} pages were copied. {m} items were not copied. | 已复制 {n} 个页面，{m} 个项目未复制。 |
-| | These pages have unsaved text that was not copied: | 以下页面有未保存的内容，未包含在副本中： |
-| Too large | "{space}" is larger than the {size} limit and was not copied. | 「{space}」超过 {size} 的限制，未复制。 |
-| Incomplete | Only some pages of "{space}" were copied. You can copy them again to a new folder. | 「{space}」仅复制了部分页面。你可以重新复制到新文件夹。 |
-| Failed | The pages could not be copied. The pages on this computer are unchanged. | 未能复制页面。本机页面未作更改。 |
+| Copying to the account | The texts are those of phones, below, on a computer too: it reads “this device” there | 同左 |
 | App too old | Update PetalBook to continue | 请更新 PetalBook 后继续 |
 | | This version can no longer open your account. | 此版本已无法打开你的账号。 |
-| Update ready | Restart to Update | 重新启动以更新 |
+| Update ready, the interface / the desktop's menu | Restart to update / Restart to Update | 重启以更新 / 重启更新 |
 | Required update | Updating PetalBook… | 正在更新 PetalBook…… |
 | Interface failed | PetalBook could not start. Restart the app, or install it again. Your pages are not affected. | PetalBook 无法启动。请重新启动或重新安装应用。你的页面不受影响。 |
 | Stopped while a page is open (`crashTitle`): a card in the middle of the window, over the dimmed page | PetalBook stopped unexpectedly | PetalBook 意外停止 |
@@ -1025,21 +1001,16 @@ is asked or copied after it.
 
 The question names the spaces, so on a shared phone a person sees whose pages they are.
 
-*The phone's backup* (**recommended**, the owner has not answered). The local pages are
-part of it, unlike the account's copies and unsent text, which stay out: these pages exist
-nowhere else. iOS excludes only `state/`. Android: a move to a new device takes all but
-`state/`; the cloud only when the backup is encrypted, and without `versions.db` (it takes
-25 MB for each app and nothing at all above that). The app promises no backup and never
-says that pages are backed up. Export (Settings, Import and export) is the way that always
-works, so Android has to save files from the engine too.
+*The phone's backup* (decided). The local pages are part of it: these pages exist nowhere
+else. The account's content and changes that are not sent stay out. `state/` is never in
+it. Android: a move to a new device takes all but `state/`; the cloud only when the backup
+is encrypted, and without `kept/`, the older versions and removed files (it takes 25 MB for
+each app and nothing at all above that). iOS is to exclude only `state/`. The app promises
+no backup and never says that pages are backed up. Export (Settings, Import and export) is
+the way that always works, so Android has to save files from the engine too.
 
-*Questions for the owner, with the recommended answers, which this document takes until
-answered:*
-
-1. Should pages that are only on the phone be in the phone's own backup? **Recommended: yes**
-   (above).
-2. After copying to the account, do the originals stay? **Recommended: yes**, until the
-   person removes the space. Pages then exist twice, which the question says.
+After copying to the account the originals stay, until the person removes the space. Pages
+then exist twice, which the question says.
 
 *Texts of phones.* "{n}", "{space}" and the like are filled in. Where a row of the tables
 below says "this computer" and none here replaces it, a phone reads "this device".
@@ -1164,9 +1135,8 @@ account", "Which engine a request reaches".
   ([WebKit bug 197237](https://bugs.webkit.org/show_bug.cgi?id=197237) is open).
 - Links built from the page's address use a new `publicUrl` in `GET /api/meta`.
 - Public pages open in the browser.
-- On Android, `shouldInterceptRequest` gives the shell no body of a request. How
-  writes reach the engine there is chosen by the trial of the phone engine, before
-  writing offline is built.
+- On Android, `shouldInterceptRequest` gives the shell no body of a request. What the page
+  asks of the engine goes over the bridge there (`engine.request`, `web/src/api/engine.ts`).
 - The carrier reports how a request failed; what that means is decided in Core
   (§9.6).
 
@@ -2470,34 +2440,34 @@ See [native-sign-in.md §9](milestones/native-sign-in.md#9-endpoints).
 
 - **A local space in single-user mode works fully offline**: repository,
   index, drafts, history, all on the machine.
-- **Nothing syncs.** Single-user mode refuses a remote; accounts mode's remote
-  is "the truth" (§4), so offline a write is refused (`UnavailableError`,
-  state `offline`).
-- **Designed, not built**: two devices on one repository with fetch, merge,
-  push, a three-way merge per page by its ID, conflict copies, and "a change
+- **A local space syncs with a repository of the person's own** (E2, §9.2): fetch, merge
+  and push, with a three-way merge per page by its ID, conflict copies, and "a change
   beats a deletion"
-  ([storage-and-sync.md §4.7](storage-and-sync.md#47-two-devices-using-the-same-repository-of-their-own-owner-2026-11-23));
-  the same merge for drafts on the server (the 4.2 item of its §4.6 that was never
-  done).
+  ([storage-and-sync.md §4.7](storage-and-sync.md#47-two-devices-using-the-same-repository-of-their-own-owner-2026-11-23)).
+  In accounts mode the remote of a space is "the truth" (§4), so the server refuses a write
+  while it cannot be reached (`UnavailableError`, state `offline`).
+- **An app keeps spaces of the account** (§9.3, §9.4; `client/copies`), and shows what it
+  read before (§9.5).
 - **Partial clone** (`--filter=blob:none`) and the attachment repository with a
   bounded cache exist on the server (3.1). The clone is engine code; the cache is
   server code.
 
-Gaps for a desktop client:
+What a desktop client lacked at first:
 
-| Gap | Why it matters | Where it is closed |
+| Gap | Why it matters | Where it was closed |
 |---|---|---|
 | A client-only engine | The client may not ship server code | E1 |
 | Several spaces in one engine | One process per space is not a release shape | E2 |
 | Sync for a local space (the mode of storage-and-sync §4.7), with the per-page three-way merge and conflict copies | Own-repository sync, and the base for server spaces offline; without the merge any sync either refuses or loses one side | E2 |
 | Drafts | A draft in the app's engine is local; it becomes a commit locally and syncs as a commit. Server drafts of the same person are not seen offline (correct: they are the other device's typing) | E1 (the draft engine moves down) |
-| Attachments | Offline only what is cached; the server's bounded cache is server code, so the engine gets its own | With server spaces offline (§9.3) |
+| Attachments | Offline only what is cached; the server's bounded cache is server code, so the engine has its own (`client/copies/cache.go`) | With server spaces offline (§9.3) |
 | Notifications | Server-only (`/api/notifications`); a local place has none | Not needed |
 | Search index | Already local per space | Nothing to add |
 
 ### 9.2 First: local spaces and the person's own repository (E2)
 
-Build the storage-and-sync §4.7 mode in the engine: a space whose repository follows a remote
+Built: the storage-and-sync §4.7 mode in the engine ([api.md](../api.md), "Your own
+repository"): a space whose repository follows a remote
 **later**, not at once. Each change is a local commit; sync is fetch, merge per
 page, push, at open, on a timer, after an edit and by hand; a rejected push
 fetches and merges again; never a forced push. It needs no server change and no
@@ -2515,8 +2485,8 @@ instead of a Git bundle, and both sides merge, with the server's version keeping
 the page. The device side is built on personal tokens; its server part follows
 sign-in (§4), and the app's own sign-in is accepted from the start.
 
-The app keeps the person's personal space, through a switch on the first view
-after sign-in that is on by default (§6.8), and the spaces they mark "Keep on this
+The app keeps the person's personal space, through a switch in the
+introduction that is on by default (§6.8), and the spaces they mark "Keep on this
 device", shown in the account's window, with a sync state per space. They are kept
 by the account's engine (§6.3), which is the phones' engine (§9.4): folders of
 files and no clones, so it reads with `changes` and not by Git, and an older
@@ -2597,8 +2567,8 @@ were to be native too).
   hold from the first submission. The native navigation, share sheet,
   notifications and quick capture are what guideline 4.2 (more than a
   repackaged website) is met with.
-- **Until phones have an engine**, pages opened before can be read and edited without a
-  connection (§9.5); nothing else can be done there.
+- **Without a connection** the spaces kept on the phone can be read and edited through its
+  engine, and so can pages that were opened before (§9.5).
 
 **Decided (owner, 2026-12-23): a phone holds the engine, without Git.** The engine
 is a library inside the app. A space on a phone is a folder of Markdown files and a
@@ -2858,70 +2828,54 @@ app counts the answers and files of this section itself. No shell has anything t
 
 ### 9.6 Connected, but nothing loads
 
-**What counts as an answer.** Only one that is really ours. Every API answer
-carries the header `PetalBook-API: 1`. A new route, `GET /api/ping`, needs no
-session and no database and returns the random value it was sent, so a stored or
-replaced page cannot imitate it. The system's "online" is never proof; its
-"offline" only speeds up the decision. A certificate error is never passed over,
-and there is no "continue anyway".
+The rules are one module in Core (`lib/connection.ts`, `api/exchange.ts`), for the apps and
+for browsers, and [connection.md](connection.md) describes them in full: what counts as an
+answer, the pings, when the app counts as not connected and as connected again, what is
+asked again, and what is said. In short: only an answer with `PetalBook-API: 1` is ours; the
+system's "online" is never proof; two failed pings mean "not connected", and any answer of the
+server ends it. `401` and `403` are answers. A certificate error is never passed over, and
+there is no "continue anyway".
 
-The rules are one module in Core. Browsers use it too, without copies and with
-less detail about causes.
-
-**Time limits**, measured by a clock that ignores changes of the date:
+**Time limits** (`api/limits.ts`), measured by a clock that ignores changes of the date:
 
 | Request | Limit |
 |---|---|
-| Ping | 5 s |
-| Reading | 15 s to the first byte (the server itself may wait 10 s for a sleeping space), then 10 s without a byte |
-| Saving, sign-in steps | 15 s |
-| Other changes | 30 s |
-| Upload | 30 s without progress; 60 s for the answer after the last byte |
-| Download | 30 s without a byte |
-| Import, export | 120 s |
-| Event stream | 60 s of silence (the server writes every 25 s) |
+| Ping | 5 s, the second 8 s |
+| Reading | 15 s to the first byte, 60 s for its one repeat, 10 s while not connected |
+| The rest of an answer | A reserve of 10 s that runs down, and that each KB received fills by a second |
+| Text of a page | 15 s, and a second more for each 8 KB, 120 s at most |
+| Sign-in steps | 30 s |
+| Signing out | 15 s |
+| Other changes | 60 s |
+| Upload | 30 s without a byte on its way out; 60 s for the answer after the last byte |
+| Import, export and other long work | 5 min |
 
-**Leaving and coming back:**
+**An app starts with what the device has** (owner). It does not wait for the server, there is no
+page to try again on in between, and no button that chooses the device:
 
-- **Suspicion.** A request fails, or has no first byte after 5 s: one ping, shared
-  by all requests.
-- **The ping succeeds.** The app stays connected. That request is tried once more
-  if it only reads; then its own part of the page says so, with Try Again.
-- **Not connected** when two pings, 2 s apart, fail. It is also so when three
-  requests in a minute fail and none succeeds although pings do. This takes under
-  3 s in clear cases and 17 s at most; content seen before is on screen meanwhile.
-- **Trying again:** after 5, 10, 20, 40, then every 60 s (15 s at most while somebody
-  looks and the server has not said that it is down), and at once on a network
-  change, waking, returning to the window, or Try Again.
-- **Coming back** needs a ping *and* a real read, twice, 3 s apart.
-- **No flapping.** If the connection is lost within 2 minutes of coming back, the
-  next return needs 30 s of good answers, then 2 minutes. Try Again skips this
-  wait.
-- `401` and `403` are answers and never mean "not connected". `429` waits as long
-  as the server says.
-
-**Use Offline** (owner, 2026-12-21):
-
-- When loading takes about 3 s (the number is **to verify** by measurement on slow
-  networks) and the device holds the space, the button "Use Offline" appears. The
-  app keeps trying behind it.
-- After the press the window works on the copy at once and the top row says
-  "Offline". Pressing that reconnects.
-- Without a press, the change comes by itself by the rules above.
-- The window stays, and a page with a server draft never moves to the copy. That
-  rule, and how a space returns to the server, never while someone types, are in
-  server-spaces-offline.md §4.3.
-- Where the space is not kept there is no such button: the reason, Try Again, and
-  the other spaces kept here. A browser has no copies and never shows it.
+- The session, the settings, the lists and the pages that were opened before are read from
+  the device, for half a second at most, and drawn at once. The server is asked at the same
+  time, and its answer takes their place (§9.5).
+- Without a connection every kept space whose copy can be opened goes to the device by itself
+  (`lib/deviceCopies.ts`). The bar at the top says "Not connected", with Try again.
+- When the connection is back the space goes back to the server by itself, never while
+  someone types. That rule, and that a page with a server draft never moves to the copy, are
+  in server-spaces-offline.md §4.3.
+- A page that is not on the device says so in its place and opens by itself when the
+  connection returns.
+- Only where the device has no session to show is there a screen with the cause and Try again,
+  and "Open Pages on This Device" once those were used. With nobody signed in it is the
+  sign-in page, without its form (§6.8).
+- A browser has no copies and keeps no answers.
 
 **Saving:**
 
 - **Page text** is on the device before each request. After a request without an
   answer, the app asks the server what it holds before sending again. The draft's
-  version makes a second store of the same text impossible. This exists; only the
-  time limit is new.
-- **Other changes** (new page, upload) are never repeated by the app itself.
-  What was typed stays, the list is read again, and the person decides.
+  version makes a second store of the same text impossible.
+- **Other changes** (new page, upload) whose answer was lost are sent once more, with the
+  same `PetalBook-Request`, when the same server answers again: it makes them once.
+  Otherwise the person is told that the result is not known, and decides.
 - **To-dos** are written to the device first and sent from there, each once (docs/api.md,
   "To-dos", "In an app").
 
@@ -2931,21 +2885,21 @@ Core and used by all platforms.
 | Case | What happens |
 |---|---|
 | Sign-in page of a hotel or campus network; wrong certificate | "PetalBook cannot be reached through this network" |
-| Certificate date error | "The date or time on this device may be incorrect" |
 | Name not found, connection refused | Not connected within 3 s |
 | Proxy or VPN that swallows requests | Not connected at the limit |
 | Very slow or lossy | Stays connected; "Slow connection"; text waits on the device |
-| Hangs after the headers | Ended after 10 s without a byte |
+| Hangs after the headers | Ended once the reserve of 10 s has run down |
 | Some requests work | Only the failed part says so |
-| 5xx from us or a proxy | Reads are tried twice more; a failing ping leads to "temporarily unavailable" |
+| 5xx from us or a proxy | A read is asked for once more; a failing ping leads to "temporarily unavailable" |
 | 429 | Waits as told; nothing is lost |
 | Answer to a save lost | Stored once |
 | Waking from sleep | Old requests are dropped and a ping is sent; no message for the first 5 s |
 | Wi-Fi to mobile and back | Old connections are closed; no message if the ping succeeds |
-| On and off every 10 s | One change of state, not many |
+| On and off every 10 s | The label stays, and the bar does not come and go each time |
 
-**No spinner without an end:** after 10 s the page says it takes longer than usual;
-at the limit there is a result or a reason with Try Again.
+**No spinner without an end:** after 10 s the page says that loading takes longer than usual,
+after 5 s where nothing else is on the screen; at the limit there is a result or a reason
+with Try again.
 
 ## 10. Updates and compatibility
 
@@ -3293,7 +3247,6 @@ Facts this design relies on that could not be checked from documentation:
   browser.
 - That every picture address follows the choice between `/api` and
   `/device/api`; the start time on a slow connection (F1).
-- After how many seconds "Use Offline" appears (§9.6), measured on slow networks.
 - iOS: storage under the custom scheme, downloads, password and code suggestions.
 - Before each store submission: Apple's and Google's texts on downloaded code
   (§10). Apple's developer agreement has not been read for it.

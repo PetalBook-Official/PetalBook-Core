@@ -869,12 +869,11 @@ these differences:
 
 The window does not change place. Connected, the page asks the server. Not
 connected, it asks the engine's **account view** under `/device/api`, which answers
-for kept spaces with the server's space ids. When the app counts as connected, and
-the button "Use Offline", which moves a slow space to its copy at once, are in
+for kept spaces with the server's space ids. When the app counts as connected is in
 apps.md §9.6.
 
 - **A page with a server draft, or with text typed since its last file version,
-  never moves to the copy**, also after "Use Offline". Its text stays in the
+  never moves to the copy**. Its text stays in the
   window's storage and goes to the server by the draft path, also after it was
   closed and opened again offline. Otherwise the server would commit the draft, the
   device would commit a longer one on the same base, and the person would get a
@@ -1403,8 +1402,8 @@ slices of the sign-in and of the window (A1, A4, A6b, N1, DS4) are in
 
 - **The device side is built on personal tokens and does not wait for sign-in.** On
   the server, S1 and S2 follow A4. Order there: A2, A3, B1, A4, S1, S2.
-- **The app's own use of this** comes with DS4: the switch of the first view,
-  "Use Offline", `copies.*` and `net.changed`, and server and copies in one window
+- **The app's own use of this** comes with DS4: the switch in the introduction,
+  `copies.*` and `net.changed`, and server and copies in one window
   (§4.3).
 - **The branches that share files with C1, W1, W2, S1 and S2 are merged**:
   deletion of one's own account and the address-first sign-in (Core #206, Server

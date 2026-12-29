@@ -344,6 +344,9 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    storage move (data/moves.ts, MOVE_SCENES), named by it; each stays as it is, but for a retry. An
 //                    address with "slow", "unreached", "expired" or "denied" in it plays the case as it runs
 //   MOCK_REMOTE=ok|offline|rewritten|error  the first space follows a remote repository in that state
+//   MOCK_APP_SIGNIN=refused|no-address|expired  how the sign-in of an app fails: the server allows no app; it has no public
+//                    address, so an app cannot sign in to it; or each sign-in has ended before the person is done.
+//                    Without it an app signs in to the end, but not with a provider
 //   MOCK_DISABLED=1  the administrator's account is disabled: signing in gives the restricted session, and the app its one
 //                    page (Download my account data, Sign out)
 //   MOCK_PUBLISH=1  the first space is published under "handbook" and its first three pages are public: the globe in the lists,
@@ -980,6 +983,11 @@ function seedAccounts(d: FixtureData) {
   d.area.connections.ownGithub = true
 
   // The administrator's account is disabled: signing in gives the restricted session, and the app its one page.
+  const appSignIn = process.env.MOCK_APP_SIGNIN
+  if (appSignIn === 'refused') d.admin.settings.find((s) => s.key === 'apps.access')!.site.value = 'refuse'
+  else if (appSignIn === 'no-address') d.auth.publicUrl = ''
+  else if (appSignIn === 'expired') d.auth.app = { attempts: {}, begins: [], devices: [], sessions: {}, lifetime: -1 }
+  else if (appSignIn) throw new Error('MOCK_APP_SIGNIN must be refused, no-address or expired')
   if (process.env.MOCK_DISABLED) d.auth.users[0].disabled = true
 
   if (process.env.MOCK_PUBLISH) {
@@ -1632,7 +1640,7 @@ export function mockApi(): Plugin {
           })
           return res.end(out.bytes ? Buffer.from(out.bytes) : JSON.stringify(out.body))
         }
-        if (!req.url || !/^\/(api\/|mcp(\?|$)|\.well-known\/)/.test(req.url)) return next()
+        if (!req.url || !/^\/(api\/|mcp(\?|$)|\.well-known\/|oauth\/(token|revoke)$)/.test(req.url)) return next()
         if (req.method === 'GET' && req.url.split('?')[0] === '/api/drop/events') {
           res.writeHead(200, {
             'Content-Type': 'text/event-stream',

@@ -134,6 +134,7 @@ function probes(fx: FixtureServer): Call[] {
   const sharedRev = () => fx.call('GET', SHARED).body.rev as string
   const meta = () => fx.call('GET', P).body.meta as Record<string, unknown>
   return [
+    ['POST', '/api/app/signin', { client: 'ios', os: 'ios', deviceName: 'A phone' }],
     ...adminProbes(fx),
     ['GET', '/api/session'],
     ['GET', '/api/meta'],
@@ -737,6 +738,9 @@ function probes(fx: FixtureServer): Call[] {
   ]
 }
 
+// These are nothing without what an earlier answer gave, sent as a header: appSignIn.test.ts asks them in their order.
+const IN_ORDER = ['POST /api/app/signin/finish', 'POST /api/app/session']
+
 // What the real server's answer is for a call that the contract suite cannot make (it needs a provider, a mail
 // server or an authorization client): nothing is recorded, so nothing is compared. Each says why.
 const UNRECORDED: Record<string, string> = {
@@ -774,6 +778,7 @@ const UNRECORDED: Record<string, string> = {
   'GET /api/oauth/consent 200': 'needs an authorization client',
   'POST /api/oauth/consent 200': 'needs an authorization client',
   'POST /api/setup 200': 'needs a server with no account',
+  'POST /api/app/signin 200': 'needs a server with a public address',
   'POST /api/account/deletion 200':
     'signs its account out everywhere and deletes it a week later: the suite keeps its accounts',
   ...ADMIN_UNRECORDED,
@@ -980,6 +985,7 @@ describe('the fixtures against the recorded shapes', () => {
       .filter(([, pattern]) => pattern.startsWith('/api/'))
       .filter(([m, pattern]) => !calls.some(([cm, path]) => cm === m && match(pattern, path.split('?')[0])))
       .map(([m, pattern]) => `${m} ${pattern}`)
+      .filter((route) => !IN_ORDER.includes(route))
     expect(unprobed).toEqual([])
   })
 })

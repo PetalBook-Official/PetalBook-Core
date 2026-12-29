@@ -9,6 +9,7 @@ import { memberInfo } from '../data/archive.ts'
 import { actingTenant, contactOf, currentTenantOf, helpUrlOf, HOME_ID, membershipsOf, tenantOfId } from '../places.ts'
 import { DEMO_ADMIN, DEMO_MEMBER, DEMO_VIEWER, type UserRec } from '../data/people.ts'
 import { add, newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
+import { deviceOf } from './appSignIn.ts'
 import { siteUsable } from '../data/siteStorage.ts'
 import { choicesOf, generalOf, inList, sharingRules } from '../data/sharing.ts'
 import { resolveAcceptLanguage } from '../../../i18n/languages.ts'
@@ -131,7 +132,9 @@ export const authRoutes: Route[] = [
     '/api/session',
     (c): SessionInfo => {
       const a = c.data.auth
-      const user = current(a)
+      // An app asks with its own token whose sign-in it is, which is of no session.
+      const device = deviceOf(c)
+      const user = device ? a.users.find((u) => u.id === device.user) : current(a)
       if (user) giveLanguage(user, c.headers)
       return {
         mode: a.mode,
@@ -141,7 +144,7 @@ export const authRoutes: Route[] = [
         setup: a.setup,
         hold: user ? a.hold : null,
         ...(user && a.restricted ? { restricted: true } : {}),
-        ...(user && a.client ? { client: a.client } : {}),
+        ...(user && a.client && !device ? { client: a.client } : {}),
         ...(a.ended && !user ? { endedReason: a.ended } : {}),
         ...(a.mode === 'accounts' ? { methods: { password: true } } : {}),
         ...(a.host ? { host: a.host } : {}),

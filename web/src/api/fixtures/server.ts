@@ -2,7 +2,8 @@
 //
 // It holds typed collections (data/) and a table of routes (routes/) that list, get, create, update and delete in
 // them. It has no rules: no permission check, no validation beyond reading JSON, no quota, rate limit, audit or
-// clock. The caller is the person the data says is signed in. What the real server refuses is the Go tests' to
+// clock, but for the sign-in of an app (routes/appSignIn.ts). The caller is the person the data says is signed in.
+// What the real server refuses is the Go tests' to
 // prove (and the contract suite's, which records the shapes in recorded/ that a test here checks the answers
 // against). A test that needs a refusal or an exact answer says so:
 //
@@ -23,6 +24,7 @@ import { adminRoutes } from './routes/admin.ts'
 import { hostRoutes } from './routes/hosts.ts'
 import { scimRoutes } from './routes/scim.ts'
 import { feedbackRoutes } from './routes/feedback.ts'
+import { afterSignIn, appSignInRoutes, signInRefusal } from './routes/appSignIn.ts'
 import { reportRoutes } from './routes/reports.ts'
 import { wordRoutes } from './routes/words.ts'
 import { welcomeRoutes } from './routes/welcome.ts'
@@ -110,6 +112,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
   const overrides: Override[] = []
   const routes: Route[] = [
     ...authRoutes,
+    ...appSignInRoutes,
     ...avatarRoutes,
     ...blockRoutes,
     ...reverifyRoutes,
@@ -177,6 +180,8 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
       return o.answer
     }
     if (method === 'GET' && path === '/api/ping') return answers.ping(search)
+    const over = signInRefusal(data, method, path, headers, now())
+    if (over) return fail(over.status, over.code, over.message, over.extra)
     // An organization the session has not proved itself to answers its own refusal, whatever the route.
     const gate = gateOfRequest(data, path, headers?.get('x-petalbook-tenant'))
     if (gate) return fail(gate.status, gate.code, gate.message, gate.extra)
@@ -237,7 +242,8 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
           headers,
           now,
         })
-        const answer: Reply = isReply(out) ? out : out === undefined ? { status: 204 } : { status: 200, body: out }
+        const said: Reply = isReply(out) ? out : out === undefined ? { status: 204 } : { status: 200, body: out }
+        const answer = afterSignIn(data, method, path, headers, now(), said)
         afterHighRisk(data, method, path, json, answer.status)
         return answer
       } catch (e) {
