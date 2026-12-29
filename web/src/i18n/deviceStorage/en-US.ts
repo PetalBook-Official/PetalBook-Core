@@ -20,9 +20,10 @@ export const deviceStorageEn = {
   deviceFree: (free: string, all: string) => `${free} of ${all} available on this device`,
   lessThan: (share: string) => `less than ${share}`,
   others: {
+    section: 'Other accounts',
     label: 'Content left by other accounts',
     note: 'May include changes that are not sent',
-    clear: 'Clear',
+    clear: 'Clear content',
     title: 'Clear content left by other accounts?',
     text: (size: string) =>
       `${size && `This frees about ${size}. `}Changes that these accounts have not sent are deleted and cannot be recovered. Content on the server is not affected.`,

@@ -37,7 +37,7 @@ import { CacheSection } from './storage/CacheSection'
 import { CloudPart } from './storage/CloudPart'
 import { Head, Total } from './storage/Head'
 import { KindRow } from './storage/KindRow'
-import { useOthersRow, type OthersRow } from './storage/OthersRow'
+import { useOthersRow } from './storage/OthersRow'
 import { ATTACHMENTS, HUES, ONLY_HERE, PAGES } from './storage/kinds'
 import { Ring } from './storage/Ring'
 import { SpaceDialog } from './storage/SpaceDialog'
@@ -161,7 +161,8 @@ function DevicePart() {
   const sum = total(counts)
   const whole = typeof sum.size === 'number' ? sum.size : 0
   const cache = local ? [] : kinds.filter((k) => isCache(k.id))
-  const kept = local ? kinds : kinds.filter((k) => !isCache(k.id))
+  const kept = local ? kinds : kinds.filter((k) => !isCache(k.id) && k.id !== 'others')
+  const left = kinds.find((k) => k.id === 'others')
   const tick = (id: Kind['id'], on: boolean) =>
     setUnticked((was) => new Set(on ? [...was].filter((x) => x !== id) : [...was, id]))
   return (
@@ -182,13 +183,25 @@ function DevicePart() {
         </Reveal>
         {/* With nothing to clear the rest is all there is to say beside the ring. */}
         <Reveal open={cache.length === 0 && kept.length > 0}>
-          <Kinds kinds={kept} total={whole} others={others} />
+          <Kinds kinds={kept} total={whole} />
         </Reveal>
       </Head>
       <Reveal open={cache.length > 0 && kept.length > 0}>
         <SettingsSection title={tds.keptHere}>
-          <Kinds kinds={kept} total={whole} others={others} />
+          <Kinds kinds={kept} total={whole} />
         </SettingsSection>
+      </Reveal>
+      <Reveal open={left !== undefined}>
+        {left && (
+          <SettingsSection title={tds.others.section}>
+            <div className="flex flex-col gap-3">
+              <ul>
+                <KindRow kind={left} total={whole} note={others.note} />
+              </ul>
+              {others.button}
+            </div>
+          </SettingsSection>
+        )}
       </Reveal>
       {!local && data?.attachments?.keepDays !== undefined && (
         <AutoSections attachments={data.attachments} onPages={opened.refetch} />
@@ -209,16 +222,11 @@ function DevicePart() {
   )
 }
 
-function Kinds({ kinds, total: whole, others }: { kinds: Kind[]; total: number; others: OthersRow }) {
+function Kinds({ kinds, total: whole }: { kinds: Kind[]; total: number }) {
   return (
     <Rows as="ul" className="flex flex-col empty:hidden">
       {kinds.map((k) => (
-        <KindRow
-          key={k.id}
-          kind={k}
-          total={whole}
-          {...(k.id === 'others' && { note: others.note, action: others.action })}
-        />
+        <KindRow key={k.id} kind={k} total={whole} />
       ))}
     </Rows>
   )

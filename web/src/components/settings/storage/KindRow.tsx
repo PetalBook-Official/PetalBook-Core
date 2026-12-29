@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Swap } from '@/components/ui/motion'
 import type { Kind } from '@/lib/deviceStorage'
@@ -13,7 +12,6 @@ export function KindRow({
   ticked,
   onTick,
   note = NOTES[kind.id]?.(),
-  action,
 }: {
   kind: Kind
   // Of what the ring shows; 0 where no part is said.
@@ -22,8 +20,6 @@ export function KindRow({
   onTick?: (on: boolean) => void
   // In the place of the kind's own.
   note?: string
-  // A button for this kind alone, after its size.
-  action?: ReactNode
 }) {
   const known = typeof kind.size === 'number'
   const part = known && total > 0 && ticked !== false ? percent(kind.size as number, total) : ''
@@ -54,7 +50,6 @@ export function KindRow({
           )}
         </span>
         <SizeText size={kind.size} />
-        {action}
       </Tag>
     </li>
   )

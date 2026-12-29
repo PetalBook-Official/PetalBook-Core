@@ -21,9 +21,10 @@ export const deviceStorageZhCN = {
   deviceFree: (free: string, all: string) => `此设备可用 ${free}，共 ${all}`,
   lessThan: (share: string) => `不到 ${share}`,
   others: {
+    section: '其他账号',
     label: '其他账号留下的内容',
     note: '可能包含未发出的更改',
-    clear: '清除',
+    clear: '清除内容',
     title: '清除其他账号留下的内容？',
     text: (size: string) =>
       `${size && `将释放约 ${size}。`}这些账号未发出的更改会被删除，且无法恢复。服务器上的内容不受影响。`,

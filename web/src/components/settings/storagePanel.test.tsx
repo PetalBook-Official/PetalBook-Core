@@ -541,7 +541,7 @@ describe('content left by other accounts', () => {
   const deletes = () => engine!.asked.filter((a) => a.method === 'DELETE').map((a) => a.path)
   const open = async () => {
     await settle(() => row() !== null, 'the row', 300)
-    await click(button(tds.others.clear, row()!)!)
+    await click($('[data-slot="clear-others"]')!)
     await settle(() => question() !== null, 'the question')
   }
   const confirm = () => click(button(tds.others.confirm, question()!)!)
@@ -582,7 +582,7 @@ describe('content left by other accounts', () => {
     expect(row()).toBeNull()
   })
 
-  it('is one row under what is kept here, with one size, and no name or id of anybody anywhere', async () => {
+  it('is one row in a section of its own, with one size, and no name or id of anybody anywhere', async () => {
     saveDraft(theirs, text())
     await start({ before: room(two), width: 1200 })
     await settle(() => row() !== null, 'the row', 300)
@@ -650,9 +650,9 @@ describe('content left by other accounts', () => {
     await open()
     saveDraft(theirs, text({ token: 'x2', mark: 'aaaaaaaa-2', bodyText: 'more\n' }))
     await confirm()
-    await said(tds.others.done)
+    await settle(() => !!row()?.textContent!.includes(tds.others.partly), 'the word', 300)
+    expect(document.body.textContent).not.toContain(tds.others.done)
     expect(loadDraft(theirs)?.bodyText).toBe('more\n')
-    expect(row()).not.toBeNull()
   })
 
   it('leaves the size out of the question while a size is not known', async () => {
@@ -701,6 +701,45 @@ describe('content left by other accounts', () => {
     await settle(() => question() === null, 'no question', 300)
     expect(deletes()).toEqual([])
     expect(loadDraft(theirs)).not.toBeNull()
+  })
+
+  it('deletes nothing once another window has signed somebody else in, before this one knows', async () => {
+    saveDraft(theirs, text())
+    await start({ before: room(two) })
+    await open()
+    localStorage.setItem('pb.signedIn', THEM)
+    await confirm()
+    await settle(() => question() === null, 'no question', 300)
+    expect(deletes()).toEqual([])
+    expect(loadDraft(theirs)).not.toBeNull()
+  })
+
+  it('does not ask, either', async () => {
+    saveDraft(theirs, text())
+    await start({ before: room(two) })
+    await settle(() => row() !== null, 'the row', 300)
+    localStorage.setItem('pb.signedIn', THEM)
+    await click($('[data-slot="clear-others"]')!)
+    expect(question()).toBeNull()
+  })
+
+  it('stops where somebody else comes while it deletes, and says nothing to them', async () => {
+    saveDraft(theirs, text())
+    await start({ before: room(two) })
+    await open()
+    answers(
+      A,
+      () => {
+        localStorage.setItem('pb.signedIn', THEM)
+        return new Response('{"freed":1}', { status: 200, headers: { 'PetalBook-API': '1' } })
+      },
+      true,
+    )
+    await confirm()
+    await settle(() => question() === null, 'no question', 300)
+    expect(deletes()).toEqual([`/storage/others/${A}?unsent=delete`])
+    expect(loadDraft(theirs)).not.toBeNull()
+    expect(document.body.textContent).not.toContain(tds.others.done)
   })
 
   it('has nothing of it in a browser', async () => {
