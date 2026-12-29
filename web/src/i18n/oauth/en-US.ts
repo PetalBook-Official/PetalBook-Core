@@ -39,7 +39,7 @@ export const oauthEn: OAuthMessages = {
     denying: 'Denying…',
     going: 'Going back to the app…',
     failed: 'Could not send your decision',
-    manage: 'You can see it later, and disconnect it, under Account settings → API tokens.',
+    manage: 'You can see it later, and disconnect it, under Settings → API tokens.',
   },
   yours: {
     title: 'Connected apps',

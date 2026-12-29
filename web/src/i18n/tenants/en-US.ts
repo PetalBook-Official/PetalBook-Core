@@ -837,7 +837,7 @@ export const tenantsEn: TenantsMessages = {
       'storage.assets':
         "Whether a new space synced to a platform keeps its attachments in its own repository or in a separate attachments repository (<name>-assets). Separate is the default. Order: the site's lock, the site's lock for one organization, the site's default, the organization's default, then the space's owner. A space with no remote keeps attachments in the space. “In the site's bucket” is offered only while the site has a bucket (Storage, Bucket). When an organization's limits table turns the attachments repository off, only the space is possible.",
       'storage.assets.ownStorageExempt':
-        "On (the default): a space whose owner stores it on their own storage is exempt from the site's rule for where attachments go, so its owner decides. Off: the site's default or lock applies to those spaces too. Storage targets of their own arrive with 3.6; until then the switch is only stored.",
+        "On (the default): in an organization that uses its own storage target, the site's default and lock for where attachments go do not apply to new spaces; the organization's own settings do. Off: they apply there too.",
       'storage.partial.unsupported':
         'What happens when a space is connected to a remote that cannot sync partially. Allow (the default): the space is cloned in full. Refuse: connecting it is refused; spaces already connected keep working. Refuse is the stricter. A host not found out yet is let through.',
       'mail.useSite':

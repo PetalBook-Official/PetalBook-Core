@@ -81,7 +81,7 @@ export const locationText = () => document.querySelector('[data-testid="location
 export const locationState = () =>
   JSON.parse(document.querySelector('[data-testid="location"]')?.getAttribute('data-state') ?? 'null')
 
-interface MountOptions {
+export interface MountOptions {
   // Where to start; a function is given the server, for a scene made first.
   entries?: InitialEntry[] | ((server: FixtureServer) => InitialEntry[])
   index?: number

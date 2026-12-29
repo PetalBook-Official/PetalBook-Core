@@ -1933,6 +1933,13 @@ export function useTransferSpace() {
     onSuccess: (_r, { id }) => changed(id),
   })
 }
+export function useTakeOverSpace() {
+  const changed = useAdminSpaceChanged()
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => adminApi.adminTakeOverSpace(id, reason),
+    onSuccess: (_r, { id }) => changed(id),
+  })
+}
 export function useSetSpaceDisabled() {
   const changed = useAdminSpaceChanged()
   return useMutation({

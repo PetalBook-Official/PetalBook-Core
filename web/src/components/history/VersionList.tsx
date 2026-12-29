@@ -133,6 +133,8 @@ export function VersionList({
               {g.rows.map(({ item, index }) => {
                 const { kind, detail } = describeVersion(item, items[index + 1])
                 const on = item.commit === selected
+                // How the change was made, when not in the app. One made offline has no words of its own.
+                const via = item.via === 'mcp' ? t.history.viaMcp : item.via === 'token' ? t.history.viaApi : undefined
                 return (
                   <li key={item.commit}>
                     <button
@@ -151,7 +153,13 @@ export function VersionList({
                         {on && <span className="sr-only">{t.history.selected}</span>}
                         <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{item.author}</span>
                       </span>
-                      {detail && <span className="truncate text-xs text-muted-foreground">{detail}</span>}
+                      {(detail || via) && (
+                        <span className="flex min-w-0 gap-x-1 text-xs text-muted-foreground">
+                          {detail && <span className="truncate">{detail}</span>}
+                          {detail && via && <span aria-hidden="true">·</span>}
+                          {via && <span className="shrink-0">{via}</span>}
+                        </span>
+                      )}
                     </button>
                   </li>
                 )
