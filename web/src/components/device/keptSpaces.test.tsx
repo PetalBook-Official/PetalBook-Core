@@ -1221,7 +1221,7 @@ describe('what is deleted is what was shown', () => {
     await says({ unread: false, gone: undefined, items: [], beside: 2, seen: 'beside' })
     await click(button(tk.remove.confirm)!)
     await settle(() => words() === tk.remove.changed(tk.remove.beside), 'the question of what is beside it', 750)
-    await click(button(tk.remove.confirm)!)
+    await click(button(tk.remove.confirmAll)!)
     await settle(() => sets().length === 6, 'the last word', 750)
     expect(engine!.agreed.get(space)).toEqual({ seen: 'beside' })
     expect(sets().at(-1)).toEqual({ space, keep: false, sure: true })

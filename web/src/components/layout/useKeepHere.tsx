@@ -50,7 +50,7 @@ export function useKeepHere(
       const yes = await ask({
         title: words.title(space.name),
         text: again && seen !== before ? words.changed(text) : text,
-        discard: list?.gone ? words.confirmAll : words.confirm,
+        discard: text === words.text || text === words.unknown ? words.confirm : words.confirmAll,
         keep: words.cancel,
       })
       if (!yes) return

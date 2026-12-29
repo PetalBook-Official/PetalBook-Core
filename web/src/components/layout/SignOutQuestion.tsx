@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Disclosure } from '@/components/ui/disclosure'
+import { CornerRoom } from '@/components/ui/layerHead'
 import { Reveal, Swap } from '@/components/ui/motion'
 import { QuestionFrame, takeTurn } from '@/components/ui/question'
 import { scrollFadeUpDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
@@ -188,7 +189,7 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
       initialFocus={first}
     >
       <AlertDialogHeader className="pr-9">
-        <AlertDialogTitle className="[overflow-wrap:anywhere]">
+        <AlertDialogTitle className="text-balance [overflow-wrap:anywhere]">
           <Swap on={`${broken} ${!!left} ${n}`}>
             {broken
               ? tk.signOut.broken.title
@@ -327,16 +328,18 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
         </Swap>
       </AlertDialogFooter>
       {asking && (
-        <AlertDialogCancel
-          ref={close}
-          variant="ghost"
-          size="icon-sm"
-          className={`absolute top-2 right-(--press-side) ${touchHit}`}
-          data-answer="close"
-          aria-label={t.common.close}
-        >
-          <X />
-        </AlertDialogCancel>
+        <CornerRoom>
+          <AlertDialogCancel
+            ref={close}
+            variant="ghost"
+            size="icon-sm"
+            className={`absolute top-2 right-(--press-side) ${touchHit}`}
+            data-answer="close"
+            aria-label={t.common.close}
+          >
+            <X />
+          </AlertDialogCancel>
+        </CornerRoom>
       )}
     </QuestionFrame>
   )
