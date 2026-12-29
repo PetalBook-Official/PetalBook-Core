@@ -1,0 +1,235 @@
+// @vitest-environment jsdom
+// The whole app with a shell that receives shared content: what opens, what goes by itself, and what never does.
+import { act } from 'react'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { FixtureData } from '@/api/fixtures/data/model'
+import { bootApp } from '@/testing/shellApp'
+import { installFakeXhr } from '@/testing/fakeXhr'
+import { byText, click, installDomShims, settle, type } from '@/testing/harness'
+import { tsi } from '@/i18n/sharedIn'
+import { onboardingKey } from '@/lib/onboarding'
+
+beforeAll(() => {
+  installDomShims()
+  window.scrollTo = () => {}
+})
+
+let app: Awaited<ReturnType<typeof bootApp>> | null = null
+let restoreXhr = () => {}
+let sent: { method: string; url: string; body?: string }[] = []
+
+afterEach(async () => {
+  await app?.stop()
+  app = null
+  restoreXhr()
+})
+
+const text = (id: string, more: Record<string, unknown> = {}) => ({
+  id,
+  at: 1,
+  checked: false,
+  text: `text of ${id}`,
+  files: [],
+  ...more,
+})
+const file = (n: number, name: string, size = 3, mime = 'application/pdf') => ({ n, name, type: mime, size })
+
+async function boot(
+  shared: unknown[],
+  options: { signIn?: boolean; path?: string; data?: (d: FixtureData) => void } = {},
+) {
+  restoreXhr = installFakeXhr()
+  // (The first-run tour is a dialog too: here the person has done it.)
+  localStorage.setItem(onboardingKey('01FXADMIN1'), JSON.stringify({ state: 'done', at: '2026-01-01T00:00:00Z' }))
+  app = await bootApp({ shell: { platform: 'ios', shared }, ...options })
+  sent = []
+  const fixtures = globalThis.fetch
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname + input.search : input.url
+    if (url.startsWith('/device/share/')) return new Response(new Blob(['abc']))
+    sent.push({ method: init?.method ?? 'GET', url, body: typeof init?.body === 'string' ? init.body : undefined })
+    return fixtures(input, init)
+  }
+  return app
+}
+
+const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
+const box = () => document.querySelector<HTMLElement>('[data-slot="shared-box"]')
+const button = (words: string) =>
+  byText('[role="dialog"] button, [role="alertdialog"] button', words) as HTMLButtonElement
+const field = () => box()!.querySelector<HTMLTextAreaElement>('textarea')!
+const saveTo = () => box()!.querySelector<HTMLSelectElement>('[data-slot="save-to"] select')!
+const chosen = () => saveTo().selectedOptions[0]?.textContent
+const made = () => sent.filter((r) => r.method === 'POST' && /\/pages$/.test(r.url.split('?')[0]))
+const rows = () => document.querySelector<HTMLElement>('[data-slot="home-shared"]')?.textContent ?? ''
+const outbox = () => app!.fake!.outbox().map((x) => (x as { id: string }).id)
+const opened = () => settle(() => box() !== null && !saveTo().disabled, 'the box')
+const closed = () => settle(() => box() === null, 'the box closing')
+const quickNotes = () =>
+  Object.keys(localStorage)
+    .filter((key) => key.startsWith('pb.capture'))
+    .map((key) => [key, localStorage.getItem(key)])
+
+describe('something shared', () => {
+  it('opens in its own box, goes nowhere by itself, and leaves the quick note alone', async () => {
+    localStorage.setItem('pb.capture.u-admin.s', 'typed before')
+    const before = quickNotes()
+    await boot([text('a')])
+    await opened()
+    expect(dialog()!.textContent).toContain(tsi.title)
+    expect(field().value).toBe('text of a')
+    await type(field(), 'changed')
+    await click(button(tsi.notNow))
+    await closed()
+    await settle(() => rows().includes(tsi.unsaved(1)), 'the row on Home')
+    expect(made()).toHaveLength(0)
+    expect(outbox()).toEqual(['a'])
+    expect(quickNotes()).toEqual(before)
+    await click(document.querySelector('[data-slot="home-shared"] button'))
+    await opened()
+    expect(field().value).toBe('changed')
+  })
+
+  it('is saved to the inbox once, and the outbox is told after it arrived', async () => {
+    await boot([text('a')])
+    await opened()
+    await click(button(tsi.save))
+    await settle(() => outbox().length === 0, 'the item leaving the outbox')
+    await closed()
+    expect(made()).toHaveLength(1)
+    expect(JSON.parse(made()[0].body!).body).toBe('text of a\n')
+    expect(localStorage.getItem('pb.shared.a')).toBeNull()
+    await settle(() => document.body.textContent!.includes(tsi.savedInbox), 'the toast')
+    expect(rows()).toBe('')
+  })
+
+  it('goes by itself where the person pressed Save before', async () => {
+    await boot([text('a', { checked: true, to: { kind: 'space', space: 'default' } })])
+    await settle(() => outbox().length === 0, 'the item leaving the outbox')
+    expect(made()).toHaveLength(1)
+    expect(box()).toBeNull()
+  })
+
+  it('shows the items one after the other', async () => {
+    await boot([text('a'), text('b')])
+    await opened()
+    expect(dialog()!.textContent).toContain(tsi.position(1, 2))
+    await click(button(tsi.notNow))
+    await settle(() => box() !== null && field().value === 'text of b', 'the second')
+    expect(dialog()!.textContent).toContain(tsi.position(2, 2))
+    await click(button(tsi.notNow))
+    await closed()
+    await settle(() => rows().includes(tsi.unsaved(2)), 'the row')
+  })
+
+  it('is deleted only after a second press', async () => {
+    await boot([text('a')])
+    await opened()
+    await click(button(tsi.delete))
+    await settle(
+      () => byText('[role="alertdialog"] p, [role="alertdialog"] h2', tsi.deleteQuestion.title) !== null,
+      'ask',
+    )
+    expect(outbox()).toEqual(['a'])
+    await click(byText('[role="alertdialog"] button', tsi.deleteQuestion.discard))
+    await settle(() => outbox().length === 0, 'deleted')
+    expect(made()).toHaveLength(0)
+    expect(localStorage.getItem('pb.shared.a')).toBeNull()
+  })
+
+  it('of another person is not shown, counted or sent', async () => {
+    localStorage.setItem('pb.shared.a', JSON.stringify({ who: 'someone-else' }))
+    await boot([text('a', { checked: true, to: { kind: 'space', space: 'default' } })])
+    await settle(() => document.querySelector('[data-slot="home"]') !== null, 'Home')
+    await act(async () => void (await new Promise((r) => setTimeout(r, 100))))
+    expect(box()).toBeNull()
+    expect(rows()).toBe('')
+    expect(made()).toHaveLength(0)
+    const { unsentOf } = await import('@/editor/unsentOf')
+    expect(unsentOf(null).filter((x) => x.kind === 'share')).toEqual([])
+  })
+
+  it('starts in the drop area for files, and in the inbox for text', async () => {
+    await boot([text('f', { text: undefined, files: [file(0, 'a.pdf')] }), text('a')])
+    await opened()
+    expect(chosen()).toBe(tsi.drop)
+    await click(button(tsi.notNow))
+    await settle(() => box() !== null && field() !== null, 'the text')
+    expect(chosen()).not.toBe(tsi.drop)
+  })
+
+  it('puts files in the drop area', async () => {
+    await boot([text('f', { text: undefined, files: [file(0, 'a.pdf'), file(1, 'b.pdf')] })])
+    await opened()
+    await click(button(tsi.save))
+    await settle(() => outbox().length === 0, 'both arriving')
+    expect(made()).toHaveLength(0)
+    await settle(() => document.body.textContent!.includes(tsi.added), 'the toast')
+  })
+
+  it('says which file is too large, and saves the rest once it is taken out', async () => {
+    const big = 500 * 1024 * 1024
+    await boot([text('f', { text: undefined, files: [file(0, 'big.pdf', big), file(1, 'b.pdf')] })])
+    await opened()
+    await settle(() => box()!.querySelector('[data-slot="shared-misfit"]') !== null, 'the message')
+    expect(button(tsi.save).disabled).toBe(true)
+    await click(box()!.querySelector(`[aria-label="${tsi.remove('big.pdf')}"]`))
+    await settle(() => !button(tsi.save).disabled, 'Save')
+  })
+
+  it('offers the folders of a space, searched, and keeps the item held', async () => {
+    await boot([text('a', { checked: false })], {
+      data: (d) => {
+        const space = d.spaces.find((s) => s.info.id === 'default')!
+        for (let i = 0; i < 100; i++) space.folders.push(`Folder ${String(i).padStart(3, '0')}`)
+      },
+    })
+    await opened()
+    await type(saveTo(), 'choose')
+    await settle(() => document.querySelector('[data-slot="folder-choice"] ul li') !== null, 'folders')
+    const search = () => document.querySelector<HTMLInputElement>('[data-slot="folder-choice"] input')!
+    await settle(() => search() !== null, 'the search')
+    await type(search(), 'Folder 077')
+    await settle(() => byText('[data-slot="folder-choice"] button', 'Folder 077') !== null, 'found')
+    await click(byText('[data-slot="folder-choice"] button', 'Folder 077'))
+    await settle(() => box() !== null && saveTo() !== null, 'back')
+    expect(chosen()).toContain('Folder 077')
+    await click(button(tsi.save))
+    await settle(() => outbox().length === 0, 'saved')
+    expect(JSON.parse(made()[0].body!).folder).toBe('Folder 077')
+  })
+
+  it('is counted before a sign-out', async () => {
+    await boot([text('a')])
+    await opened()
+    const { unsentOf } = await import('@/editor/unsentOf')
+    const { sharedBox } = await import('@/lib/sharedBox')
+    expect(unsentOf(sharedBox.get().person).filter((x) => x.kind === 'share')).toMatchObject([
+      { id: 'pb.shared.a', goes: 'stays' },
+    ])
+  })
+
+  it('goes with the texts when a person signs out and keeps nothing', async () => {
+    await boot([text('a')])
+    await opened()
+    const { unsentOf, deleteTexts } = await import('@/editor/unsentOf')
+    const { sharedBox } = await import('@/lib/sharedBox')
+    await act(async () => deleteTexts(unsentOf(sharedBox.get().person).filter((x) => x.kind === 'share')))
+    await settle(() => outbox().length === 0, 'the outbox told')
+    expect(made()).toHaveLength(0)
+  })
+
+  it('is said on the sign-in page to be kept', async () => {
+    await boot([text('a')], { signIn: false, path: '/login' })
+    await settle(() => document.body.textContent!.includes(tsi.signIn), 'the line')
+    expect(document.body.textContent).not.toContain('text of a')
+  })
+
+  it('asks nothing of a shell that receives nothing', async () => {
+    const share = vi.fn()
+    restoreXhr = installFakeXhr()
+    app = await bootApp({ shell: { platform: 'ios', answers: { 'share.list': share } } })
+    await settle(() => document.querySelector('[data-slot="home"]') !== null, 'Home')
+    expect(share).not.toHaveBeenCalled()
+  })
+})

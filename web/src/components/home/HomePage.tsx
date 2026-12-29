@@ -25,6 +25,7 @@ import { DailyBlock } from './DailyBlock'
 import { Greeting } from './Greeting'
 import { HomeFavorites } from './HomeFavorites'
 import { HomePlaces } from './HomePlaces'
+import { HomeShared } from './HomeShared'
 import { QuickNote } from './QuickNote'
 import { viewAsId } from '@/lib/viewAs'
 import { UnsentMark } from '@/components/files/UnsentMark'
@@ -171,6 +172,8 @@ export default function HomePage() {
         </header>
 
         <HomePlaces />
+
+        <HomeShared />
 
         {write && !!inbox && (
           <Block id="home-quick" title={th.quick.title}>
