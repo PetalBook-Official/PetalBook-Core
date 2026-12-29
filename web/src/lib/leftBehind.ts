@@ -27,6 +27,8 @@ export const TEXT_KEYS = [
 const LEAVING = 'pb.signing-out'
 // The id of who signed in last, for the next one: after a session that ended by itself all of theirs is still here.
 const LAST_IN = 'pb.last-in'
+// Who the use without an account is: no person who comes after another.
+const NOBODYS = 'local'
 
 /** What belongs to the device: the state of its storage, and choices that say nothing of a person's content. Whole keys. */
 export const DEVICE_KEYS: readonly string[] = [
@@ -124,6 +126,7 @@ export function somebodyIsIn(who: string): void {
   // The sign-out that was begun did not happen if it is the same person: they go on.
   if (before !== null && before !== who) clearLeft()
   // Nobody signed out: what the last one set and did not send waits for them, as their texts do.
+  if (who === NOBODYS) return void (before !== null && note(null))
   if (before === null && last !== null && last !== who) clearLeft((key) => key.startsWith(UNSENT_PREFS))
   if (before !== null) note(null)
   if (last !== who) note(who, LAST_IN)

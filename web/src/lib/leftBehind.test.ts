@@ -146,6 +146,15 @@ describe('a session that ended by itself', () => {
     somebodyIsIn('B')
     cleared()
   })
+  it('is not ended by the use without an account, after which it goes on', () => {
+    somebodyIsIn('local')
+    all()
+    somebodyIsIn('A')
+    all()
+    somebodyIsIn('local')
+    somebodyIsIn('B')
+    cleared()
+  })
   it('clears once: what the next person has stays', () => {
     somebodyIsIn('B')
     localStorage.setItem('pb.space', 'of B')
