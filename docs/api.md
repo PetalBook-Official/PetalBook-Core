@@ -18990,7 +18990,13 @@ login name (`git@…`).
   `storage.move` with `tenant.bulk.run`, `remote.connect` with `tenant.spaces.manage` (which
   does not admit to these routes by itself). The connection of a personal space is
   listed for site administrators only.
-  `next` is the cursor of the following page.
+  `next` is the cursor of the following page. `state` is one of the states, or
+  `trouble`: the jobs that `failed`, or are `done` with items in `failed`. The
+  list (not the route of one job) adds `subjectName`, the name of the space a
+  `storage.move` or `remote.connect` works on, left out when the space is gone or
+  not in the caller's scope, and for a personal space unless the caller holds
+  `site.spaces.personalMeta`; and, for a list across organizations, `tenant`
+  (`{"id", "name"}`), whose job it is.
 - Slots: a tenant runs at most `jobs.perTenant` (default 1) bulk actions and,
   apart from them, as many moves of spaces and of attachments; the server runs at
   most `jobs.maxRunning` (default 2) of all of them together. Exports are not
@@ -24610,6 +24616,67 @@ the records are gone, the files are left where they are, `trashed` is `""` and
 very next request answers `404 not_found`. `409 busy` when requests still use
 the space or its pending changes cannot be committed: nothing was changed, try
 again. `409 personal_space` for a personal space, which goes with its person.
+
+### The work of the server
+
+`GET /api/admin/status/work` (`site.status.read`; `403 forbidden` in an
+organization's scope, `404` in single-user mode): what waits in the server's
+queues, how the work it does by itself went, and what of the two needs a look.
+It reads memory, the jobs that have not ended and those that failed in a day,
+and nothing that grows with the spaces or the people, so a page may ask it every
+ten seconds. It changes nothing, and names no recipient, subject or content of
+a mail.
+
+```json
+{"at": "2026-12-28T10:00:00Z", "startedAt": "2026-12-27T08:00:00Z",
+ "attention": {"checked": ["restoreHeld", "storageCritical", "mailFailing", "queueSlow", "workFailed", "workLate", "serverJobsFailed", "jobsFailed"],
+               "items": [{"kind": "queueSlow", "key": "exports"}, {"kind": "jobsFailed", "count": 3}]},
+ "queues": [{"key": "exports", "running": 1, "waiting": 4, "later": 1, "waitSeconds": 25200,
+             "failed": 0, "failedHours": 24, "behind": "changes"}],
+ "periodic": [{"key": "tokens", "everySeconds": 3600, "state": "ok", "startedAt": "2026-12-28T09:12:00Z",
+               "tookMs": 12, "error": "", "nextAt": "2026-12-28T10:12:00Z", "late": false}],
+ "memory": {"used": 188743680, "budget": 1073741824}}
+```
+
+- `queues`, always all of them, in this order: `mail`, `connect` (connections
+  of spaces to repositories), `changes` (bulk actions, moves of spaces, of
+  attachments and between organizations, a rebuild of the site's storage),
+  `exports`, `recycle`, `other` (the server's own jobs, and any kind not named
+  here), `restores` (spaces fetched again to be opened) and `indexes` (indexes
+  built again). The revoking of Apple's tokens is counted in none.
+  `later` are those of `waiting` that wait for a time of their own (a retry).
+  `waitSeconds` is how long the one that could have begun for longest has
+  waited: `null` when none could, and always for `restores` and `indexes`, which
+  do not say. `mail` is the site's own sender only, in every number: what waits
+  for an organization's own server is not in it. `failed` counts the last
+  `failedHours` hours (mail: 1; jobs: 24, failed or done with items that failed,
+  and of the newest 1000 of them); `null` for the last two. `behind` names the queue this one waits for now.
+- `periodic`, by key: `state` is `never` (not since the server started),
+  `running`, `ok` or `failed` (then `error` says why: one line of at most 300
+  characters, an address in it without its password and query). `startedAt` and
+  `tookMs` are the last run's. `everySeconds` is `0` for work that runs when
+  something is due; `nextAt` is `null` when nothing is. `late`: it should have
+  run and has not. `samlMetadata` and `accountDeletions` fail when one of
+  the providers or accounts did. The record is memory only, except that of
+  `autoClean` (its last job that began, `failed` also when a space could not be
+  cleaned; it begins within the hour after `nextAt`) and of `addresses` (the database of places, whose `error` is a code,
+  see "Places of addresses"). The keys: `recycle`, `sizes`, `usage`, `pressure`,
+  `remoteHosts`, `sessions`, `samlMetadata`, `tokens`, `grants`,
+  `accountDeletions`, `domains`, `orgHosts`, `links`, `reminders`, `autoClean`,
+  `addresses`. Work the server's settings switch off is not listed, nor
+  is `recycle` until what a stop of the server left over is done.
+- `attention.items`: `restoreHeld` (`at`), `storageCritical`, `mailFailing`
+  (`at`, `count` of the last hour, and `message` for a caller with
+  `site.mail.manage`), `queueSlow` (`key`: something that could begin has waited
+  longer than 2 minutes for mail, 10 for a connection, 30 for the recycle bin, 2
+  hours for `changes` and `other`, 6 hours for an export; never while the server
+  is held after a restore), `workFailed` and `workLate` (`key`, `at`),
+  `serverJobsFailed` (`count`, and `message`, why the latest failed: of 24 hours
+  and of the kinds no list shows, apart from those `periodic` tells of), and
+  `jobsFailed` (`count`, `more`: of 24 hours and of the kinds the caller may
+  follow). `checked` are the kinds that were looked for.
+- A client shows a queue or a piece of work it does not know under its key, and
+  ignores a field it does not know.
 
 ### `GET /api/admin/status`
 

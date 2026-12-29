@@ -80,6 +80,7 @@ const OrgHosts = named(() => import('./OrgHosts'), 'OrgHosts')
 const OrgScim = named(() => import('./OrgScim'), 'OrgScim')
 const WelcomePanel = named(() => import('./WelcomePanel'), 'WelcomePanel')
 const SiteFeedback = named(() => import('./FeedbackPanel'), 'SiteFeedback')
+const JobsPanel = named(() => import('./JobsPanel'), 'JobsPanel')
 const OrgFeedback = named(() => import('./FeedbackPanel'), 'OrgFeedback')
 const AnnouncementsPanel = named(() => import('./announcements/AnnouncementsPanel'), 'AnnouncementsPanel')
 const ReportsPanel = named(() => import('./ReportsPanel'), 'ReportsPanel')
@@ -598,7 +599,16 @@ export const NAV: readonly NavSection[] = [
     group: 'oversight',
     Icon: Activity,
     siteOnly: true,
-    tabs: [{ key: 'status', label: tc.sections.status, render: () => <StatusPanel /> }],
+    tabs: [
+      { key: 'status', label: tc.tabs.status.status, wide: true, render: () => <StatusPanel /> },
+      {
+        key: 'jobs',
+        label: tc.tabs.status.jobs,
+        wide: true,
+        render: () => later(JobsPanel),
+        preload: JobsPanel.ahead,
+      },
+    ],
   },
 ]
 

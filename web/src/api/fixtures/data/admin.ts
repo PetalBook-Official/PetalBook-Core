@@ -19,6 +19,7 @@ import type {
   SecurityNotice,
   ExportRec,
   Job,
+  ServerWork,
   Group,
   GroupSpaceRef,
   Invite,
@@ -189,6 +190,8 @@ export interface AdminData {
   recycle: RecycleItem[]
   exports: ExportRec[]
   jobs: Job[]
+  // What GET /api/admin/status/work says other than the quiet server the route makes up.
+  work: Partial<ServerWork>
   tokens: AdminToken[]
   grants: AdminGrant[]
   daily: AdminDailyBody
@@ -364,6 +367,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     recycle: [],
     exports: [],
     jobs: [],
+    work: {},
     tokens: [],
     grants: [],
     daily: {

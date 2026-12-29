@@ -39,7 +39,7 @@ export const consoleEn: ConsoleMessages = {
     reports: 'Reports',
     announcements: 'Announcements',
     feedback: 'Feedback',
-    status: 'Server status',
+    status: 'System status',
   },
   groups: { people: 'People', content: 'Content', settings: 'Configuration', oversight: 'Oversight' },
   dashboard: {
@@ -242,7 +242,8 @@ export const consoleEn: ConsoleMessages = {
     'reports/words': 'Words that are refused, reported or always allowed in public text and names.',
     'announcements/announcements': 'Announcements to everyone: write, send and withdraw.',
     'feedback/feedback': 'What people sent to the administrators of this server, newest first.',
-    'status/status': 'How the server is running right now.',
+    'status/status': 'The queues and the scheduled work, updated every 10 seconds.',
+    'status/jobs': 'What the server works on in the background. Jobs that ended are kept for 30 days.',
     'tenants/plans': 'Capacity and feature rules for organizations, and the organizations that use each plan.',
     'tenants/domains': 'The email domains that organizations have claimed, and their transfer between organizations.',
     'storage/waits': "This organization's usage, and the spaces that are waiting.",
@@ -298,7 +299,7 @@ export const consoleEn: ConsoleMessages = {
     security: { signin: 'Sign-in', providers: 'Providers', access: 'Machine access' },
     daily: { settings: 'Settings', sources: 'Sources' },
     tenants: { tenants: 'Organizations', plans: 'Plans' },
-    status: { status: 'Status' },
+    status: { status: 'Status', jobs: 'Background jobs' },
   },
   // The filter chips above a list, and the "?" that holds a page's longer explanation.
   chips: {
