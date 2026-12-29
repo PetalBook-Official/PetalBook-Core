@@ -43,3 +43,6 @@ export const storageHere = (signal?: AbortSignal): Promise<DeviceStorage> =>
 export const deleteAttachments = () => toEngine<DeviceStorageFreed>('DELETE', '/storage/attachments')
 export const putAttachments = (how: DeviceStorageKeeping) =>
   toEngine<DeviceStorageKept>('PUT', '/storage/attachments', undefined, how)
+/** Another account's folder, with the changes it has not sent. Without the parameter the engine refuses. */
+export const deleteOther = (id: string) =>
+  toEngine<{ freed: number }>('DELETE', `/storage/others/${encodeURIComponent(id)}?unsent=delete`)

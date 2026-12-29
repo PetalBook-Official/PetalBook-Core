@@ -183,7 +183,15 @@ describe('deleting', () => {
 // page. It can be the only copy of it: nothing of theirs or of nobody may be among it.
 describe('the texts of other accounts', () => {
   const OTHER = 'BOB'
-  const todo = (key: string): TodoOp => ({ key, about: 'T', at: 1, name: 'Call', op: 'add', id: 'T', input: { title: 'Call' } })
+  const todo = (key: string): TodoOp => ({
+    key,
+    about: 'T',
+    at: 1,
+    name: 'Call',
+    op: 'add',
+    id: 'T',
+    input: { title: 'Call' },
+  })
   // One of each kind, of `who`.
   const typed = (who: string) => {
     const page = draftRef(who, 'work', 'P1')
@@ -198,7 +206,10 @@ describe('the texts of other accounts', () => {
     localStorage.setItem(`pb.draft.${draftRef(who, 'work', 'P9')}`, '{"v":2,"fields":{"title":"Later"}}')
   }
   const kinds = ['aside', 'note', 'page', 'shared', 'source', 'source', 'template', 'todo', 'unread']
-  const found = (me = ME) => unsentOfOthers(me).map((x) => x.kind).sort()
+  const found = (me = ME) =>
+    unsentOfOthers(me)
+      .map((x) => x.kind)
+      .sort()
 
   it('are every kind of text, also drafts this version does not read', () => {
     typed(OTHER)
@@ -270,7 +281,11 @@ describe('the texts of other accounts, in an app', () => {
 
   it('leave the journals of shared items, of theirs and of the person signed in', async () => {
     const items = [{ id: 'mine', at: 1, checked: false, text: 'x', files: [] }]
-    shell = installFakeShell({ platform: 'android', shared: [], answers: { 'share.list': () => Promise.resolve({ items }) } })
+    shell = installFakeShell({
+      platform: 'android',
+      shared: [],
+      answers: { 'share.list': () => Promise.resolve({ items }) },
+    })
     adoptCurrentPersonId(ME)
     localStorage.setItem('pb.shared.theirs', JSON.stringify({ who: 'BOB', text: 'theirs' }))
     // Also while the list at hand is that of another person than the one asking.
@@ -290,9 +305,7 @@ describe('the texts of other accounts, in an app', () => {
     const page = draftRef('BOB', 'work', 'P1')
     saveDraft(page, draft())
     saveCapture(captureKey('BOB', 'work'), 'note')
-    editOps('BOB', () => [
-      { key: 'k', about: 'T', at: 1, name: 'Call', op: 'add', id: 'T', input: { title: 'Call' } },
-    ])
+    editOps('BOB', () => [{ key: 'k', about: 'T', at: 1, name: 'Call', op: 'add', id: 'T', input: { title: 'Call' } }])
     localStorage.setItem(`pb.template-draft.BOB/work/a`, '{}')
     // What was on the disk when the app was killed had them.
     const disk = storageOnDisk()

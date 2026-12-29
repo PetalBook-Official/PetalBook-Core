@@ -37,6 +37,7 @@ import { CacheSection } from './storage/CacheSection'
 import { CloudPart } from './storage/CloudPart'
 import { Head, Total } from './storage/Head'
 import { KindRow } from './storage/KindRow'
+import { useOthersRow, type OthersRow } from './storage/OthersRow'
 import { ATTACHMENTS, HUES, ONLY_HERE, PAGES } from './storage/kinds'
 import { Ring } from './storage/Ring'
 import { SpaceDialog } from './storage/SpaceDialog'
@@ -144,6 +145,8 @@ function DevicePart() {
   }, [local])
   const [unticked, setUnticked] = useState<ReadonlySet<Kind['id']>>(new Set())
   const data = here.data
+  const refetch = () => [here, opened, files].forEach((x) => x.refetch())
+  const others = useOthersRow(local ? undefined : (data ?? undefined), refetch)
   const kinds = local
     ? localKinds(here.waiting ? 'waiting' : data)
     : accountKinds(
@@ -151,6 +154,7 @@ function DevicePart() {
         opened.data?.bytes ?? 0,
         beside.waiting ? 'waiting' : asksLocal() ? beside.data : null,
         files.data,
+        others.amount,
       )
   // An unticked one leaves the ring and the total.
   const counts = kinds.filter((k) => !unticked.has(k.id))
@@ -158,7 +162,6 @@ function DevicePart() {
   const whole = typeof sum.size === 'number' ? sum.size : 0
   const cache = local ? [] : kinds.filter((k) => isCache(k.id))
   const kept = local ? kinds : kinds.filter((k) => !isCache(k.id))
-  const refetch = () => [here, opened, files].forEach((x) => x.refetch())
   const tick = (id: Kind['id'], on: boolean) =>
     setUnticked((was) => new Set(on ? [...was].filter((x) => x !== id) : [...was, id]))
   return (
@@ -179,12 +182,12 @@ function DevicePart() {
         </Reveal>
         {/* With nothing to clear the rest is all there is to say beside the ring. */}
         <Reveal open={cache.length === 0 && kept.length > 0}>
-          <Kinds kinds={kept} total={whole} />
+          <Kinds kinds={kept} total={whole} others={others} />
         </Reveal>
       </Head>
       <Reveal open={cache.length > 0 && kept.length > 0}>
         <SettingsSection title={tds.keptHere}>
-          <Kinds kinds={kept} total={whole} />
+          <Kinds kinds={kept} total={whole} others={others} />
         </SettingsSection>
       </Reveal>
       {!local && data?.attachments?.keepDays !== undefined && (
@@ -195,6 +198,7 @@ function DevicePart() {
       ) : (
         <KeptSpaces waiting={here.waiting} storage={data} refetch={here.refetch} />
       )}
+      {others.dialog}
       <div className="flex flex-col gap-1 text-xs text-muted-foreground">
         <p>{tds.notCounted}</p>
         {local && <p>{tds.otherPlace}</p>}
@@ -205,11 +209,16 @@ function DevicePart() {
   )
 }
 
-function Kinds({ kinds, total: whole }: { kinds: Kind[]; total: number }) {
+function Kinds({ kinds, total: whole, others }: { kinds: Kind[]; total: number; others: OthersRow }) {
   return (
     <Rows as="ul" className="flex flex-col empty:hidden">
       {kinds.map((k) => (
-        <KindRow key={k.id} kind={k} total={whole} />
+        <KindRow
+          key={k.id}
+          kind={k}
+          total={whole}
+          {...(k.id === 'others' && { note: others.note, action: others.action })}
+        />
       ))}
     </Rows>
   )

@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deviceStorage, measuredSpace } from '@/api/fixtures/deviceStorage'
+import { draftRef, loadDraft, saveDraft, type DraftContent } from '@/editor/draftStore'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { DeviceStorage } from '@/api/types'
 import { tds } from '@/i18n/deviceStorage'
@@ -73,6 +74,7 @@ const hold = (what: RegExp) => {
   answered = new Promise<void>((r) => (answer = r))
 }
 const head = () => $('[data-slot="storage-ring"]')
+const piece = (kind: string) => Number($(`[data-piece="${kind}"]`)?.dataset.size ?? 0)
 const seen = () => $('[data-slot="page-gate"]')?.dataset.state === 'open' && head() !== null
 async function start({
   kept = 2,
@@ -358,7 +360,6 @@ describe('the account place', () => {
 
   const clear = () => $('[data-slot="clear-cache"]') as HTMLButtonElement
   const tick = (kind: string) => $(`[data-kind="${kind}"] input[type="checkbox"]`) as HTMLInputElement
-  const piece = (kind: string) => Number($(`[data-piece="${kind}"]`)?.dataset.size ?? 0)
   const asked = (method: string) => engine!.asked.filter((a) => a.method === method)
   const sized = (e: FakeEngine, more: Partial<DeviceStorage> = {}) => {
     e.room.storage = deviceStorage([measuredSpace(spaces[0], 0), measuredSpace(spaces[1], 1)], more)
@@ -500,6 +501,214 @@ describe('the account place', () => {
     await settle(() => dialog() !== null, 'its dialog')
     expect(dialog()!.textContent).toContain(long(199).trim())
   }, 60_000)
+})
+
+// What other accounts left: their engines' folders, and the texts they typed and did not send. It can be the only copy.
+describe('content left by other accounts', () => {
+  const MB = 1024 * 1024
+  const A = '9f2c4e1ab07d5c33'
+  const B = '0b1d2f3a4c5e6f70'
+  const THEM = 'OTHERPERSON01'
+  const theirs = draftRef(THEM, 'work', 'P1')
+  const text = (over: Partial<DraftContent> = {}): DraftContent => ({
+    baseRev: 'r',
+    fields: { title: 'Their secret plan', subtitle: '', source: [], tags: [] },
+    bodyText: 'words\n',
+    savedAt: Date.now(),
+    token: 'x1',
+    mark: 'aaaaaaaa-1',
+    ...over,
+  })
+  // (The app is loaded anew for each test: who is signed in is its module's to say.)
+  const person = () => import('@/lib/currentPerson')
+  let me = ''
+  const mine = () => draftRef(me, 'work', 'P1')
+  const signedIn = async () => {
+    me = (await person()).currentPersonId()!
+    expect(me).toBeTruthy()
+  }
+  const room =
+    (others: DeviceStorage['others'], more: Partial<DeviceStorage> = {}) =>
+    (e: FakeEngine) => {
+      e.room.storage = deviceStorage([measuredSpace(spaces[0], 0)], { others, ...more })
+    }
+  const two = [
+    { id: A, bytes: 200 * MB },
+    { id: B, bytes: 14 * MB },
+  ]
+  const row = () => $('[data-kind="others"]')
+  const question = () => $('[role="alertdialog"]')
+  const deletes = () => engine!.asked.filter((a) => a.method === 'DELETE').map((a) => a.path)
+  const open = async () => {
+    await settle(() => row() !== null, 'the row', 300)
+    await click(button(tds.others.clear, row()!)!)
+    await settle(() => question() !== null, 'the question')
+  }
+  const confirm = () => click(button(tds.others.confirm, question()!)!)
+  const said = (words: string) => settle(() => document.body.textContent!.includes(words), words, 300)
+  const gone = () => settle(() => row() === null, 'the row gone', 300)
+  // What the engine answers to the removal of `id`, in place of the stand-in; `after`: it has done it all the same.
+  const answers = (id: string, how: () => Response | Promise<Response>, after = false) => {
+    const through = globalThis.fetch
+    globalThis.fetch = async (input, init) => {
+      if (init?.method !== 'DELETE' || !String(input).includes(id)) return through(input, init)
+      if (after) await through(input, init)
+      return how()
+    }
+  }
+  const refused = () =>
+    new Response(JSON.stringify({ error: 'conflict' }), { status: 409, headers: { 'PetalBook-API': '1' } })
+
+  it('has no row without content', async () => {
+    await start({ before: room([]) })
+    expect(row()).toBeNull()
+    expect(document.body.textContent).not.toContain(tds.others.label)
+  })
+
+  it('has no row with an engine that does not list them, whatever texts are here', async () => {
+    saveDraft(theirs, text())
+    await start()
+    expect(row()).toBeNull()
+    expect(loadDraft(theirs)).not.toBeNull()
+  })
+
+  it('has no row of the texts of the person signed in alone', async () => {
+    await start({ before: room([]) })
+    await signedIn()
+    saveDraft(mine(), text())
+    await click($('nav a[href^="/settings/about"]')!)
+    await click($('nav a[href^="/settings/storage"]')!)
+    await settle(() => head() !== null, 'the page')
+    expect(row()).toBeNull()
+  })
+
+  it('is one row under what is kept here, with one size, and no name or id of anybody anywhere', async () => {
+    saveDraft(theirs, text())
+    await start({ before: room(two), width: 1200 })
+    await settle(() => row() !== null, 'the row', 300)
+    expect(all('[data-kind="others"]')).toHaveLength(1)
+    expect(row()!.textContent).toContain(tds.others.label)
+    expect(row()!.textContent).toContain(tds.others.note)
+    expect(row()!.textContent).toContain('214 MB')
+    expect(row()!.querySelector('input')).toBeNull()
+    expect(piece('others')).toBeGreaterThan(214 * MB)
+    await open()
+    const page = document.body.innerHTML
+    for (const secret of [A, B, THEM, 'Their secret plan']) expect(page).not.toContain(secret)
+    expect(question()!.textContent).toContain(tds.others.text('214 MB'))
+    expect(question()!.textContent).toContain(tds.others.yours)
+  })
+
+  it('deletes nothing when the question is answered no, which has the focus', async () => {
+    saveDraft(theirs, text())
+    await start({ before: room(two) })
+    await open()
+    await settle(() => document.activeElement === button(tds.cancel, question()!), 'the focus on Cancel')
+    await click(button(tds.cancel, question()!)!)
+    await settle(() => question() === null, 'no question', 300)
+    expect(deletes()).toEqual([])
+    expect(loadDraft(theirs)).not.toBeNull()
+    expect(row()).not.toBeNull()
+  })
+
+  it('clears everything that was asked about, and says so', async () => {
+    saveDraft(theirs, text())
+    saveDraft(draftRef('local', 'default', 'P1'), text({ token: 'n1' }))
+    await start({ before: room(two) })
+    await signedIn()
+    saveDraft(mine(), text({ token: 'm1' }))
+    const textThere: boolean[] = []
+    const through = globalThis.fetch
+    globalThis.fetch = (input, init) => {
+      if (init?.method === 'DELETE') textThere.push(loadDraft(theirs) !== null)
+      return through(input, init)
+    }
+    await open()
+    await confirm()
+    await said(tds.others.done)
+    await gone()
+    expect(deletes()).toEqual([`/storage/others/${A}?unsent=delete`, `/storage/others/${B}?unsent=delete`])
+    expect(textThere).toEqual([true, true])
+    expect(loadDraft(theirs)).toBeNull()
+    expect(loadDraft(mine())).not.toBeNull()
+    expect(loadDraft(draftRef('local', 'default', 'P1'))).not.toBeNull()
+  })
+
+  it('clears texts where no folder is left', async () => {
+    saveDraft(theirs, text())
+    await start({ before: room([]) })
+    await open()
+    await confirm()
+    await gone()
+    expect(deletes()).toEqual([])
+    expect(loadDraft(theirs)).toBeNull()
+  })
+
+  it('keeps a text that changed after the question was opened', async () => {
+    saveDraft(theirs, text())
+    await start({ before: room(two) })
+    await open()
+    saveDraft(theirs, text({ token: 'x2', mark: 'aaaaaaaa-2', bodyText: 'more\n' }))
+    await confirm()
+    await said(tds.others.done)
+    expect(loadDraft(theirs)?.bodyText).toBe('more\n')
+    expect(row()).not.toBeNull()
+  })
+
+  it('leaves the size out of the question while a size is not known', async () => {
+    await start({ before: room([{ id: A }, { id: B, bytes: MB }], { measuring: false }) })
+    await open()
+    expect(question()!.textContent).toContain(tds.others.text(''))
+    expect(question()!.textContent).not.toContain('MB')
+  })
+
+  it('has the row while a folder is being measured', async () => {
+    await start({ before: room([{ id: A }], { measuring: true, measured: 0 }) })
+    await settle(() => row() !== null, 'the row', 300)
+    expect(row()!.textContent).not.toContain('0B')
+    expect(row()!.textContent).not.toContain('0 B')
+  })
+
+  it('goes by the list where the answer is lost', async () => {
+    saveDraft(theirs, text())
+    await start({ before: room(two) })
+    answers(A, () => Promise.reject(new TypeError('lost')), true)
+    await open()
+    await confirm()
+    await said(tds.others.done)
+    await gone()
+    expect(loadDraft(theirs)).toBeNull()
+  })
+
+  it('keeps the texts where one of the folders stays, and the row says so', async () => {
+    saveDraft(theirs, text())
+    await start({ before: room(two) })
+    answers(A, refused)
+    await open()
+    await confirm()
+    await settle(() => row()!.textContent!.includes(tds.others.partly), 'the word', 300)
+    expect(deletes()).toEqual([`/storage/others/${B}?unsent=delete`])
+    expect(loadDraft(theirs)).not.toBeNull()
+  })
+
+  it('deletes nothing once another person is signed in than the one who was asked', async () => {
+    saveDraft(theirs, text())
+    await start({ before: room(two) })
+    await open()
+    const { adoptCurrentPersonId } = await person()
+    adoptCurrentPersonId(THEM)
+    await confirm()
+    await settle(() => question() === null, 'no question', 300)
+    expect(deletes()).toEqual([])
+    expect(loadDraft(theirs)).not.toBeNull()
+  })
+
+  it('has nothing of it in a browser', async () => {
+    saveDraft(theirs, text())
+    app = await openApp('/settings/storage')
+    await settle(() => $('[data-slot="storage"][data-part="cloud"]') !== null, 'the page')
+    expect(row()).toBeNull()
+  })
 })
 
 describe('a place on this computer', () => {

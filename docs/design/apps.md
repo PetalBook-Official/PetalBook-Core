@@ -2792,8 +2792,8 @@ app counts the answers and files of this section itself. No shell has anything t
 - The ring lies over what it says in a narrow column and at the left of it in a wide one, by
   the width of the column, so that the head fills it with one kind as with all of them.
 - What can be fetched again can be removed there: downloaded attachments, opened pages, a
-  kept space. **Nothing that is only on the device is removed from that page**; a space
-  with such changes shows them instead. Nor is one that the server does not give any more:
+  kept space. **Nothing of the person that is only on the device is removed from that page**; a
+  space with such changes shows them instead. Nor is one that the server does not give any more:
   the page says that it is no longer shared and until when it is kept.
 - **How many downloaded attachments are kept is chosen there**, for the account on this
   device: up to a size, or without a limit, and for how long after they were last opened.
@@ -2805,6 +2805,18 @@ app counts the answers and files of this section itself. No shell has anything t
   there is no limit. The engine is asked for both when a file is kept, at most every 10
   minutes, and when the limit is changed; until it answers, what it said last holds, and 200
   MB where it never did. Clearing removes both, whichever of them fails, and then says so.
+- **Content left by other accounts** is one row with one size, where the engine lists their
+  folders (`others`, [api.md](../api.md), "The room a device gives"): those folders, and the
+  texts those accounts typed on this device and did not send. It says neither whose nor what:
+  no name, address, id, count, title or date. It is not part of the cache. "Clear" asks first,
+  and says that changes those accounts have not sent are lost; nothing goes by itself, and
+  nothing of theirs can be viewed, saved or sent.
+  - Only what was there when the question was asked goes, and a text that changed since
+    stays. The folders go first; while one stays, the texts stay, and the row says that not
+    all could be cleared. Where an answer is lost, the engine's list says what is left.
+  - A text goes only where its key names another account: never one of the person signed
+    in, nor one that names nobody. What another app shared keeps its journal (`pb.shared.`)
+    while the item is there, or the item could be saved twice.
 - The sizes come with those of the device's disk, where the system says them.
 - The local place shows its sizes, and removes a space as its settings do. Its
   attachments are the only ones, so there is nothing to free.
