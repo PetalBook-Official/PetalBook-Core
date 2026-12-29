@@ -19359,6 +19359,8 @@ takes `allowed` for the space from then on and reads the space again.
 - **Several files at once**: the allowed ones go, and one message names the others.
 - **The name follows the content of a picture the browser converted.** iOS may hand over a JPEG that is still called
   `.heic`: it is sent as `.jpg`.
+- **A picture a page can show** goes into the text as a picture from whichever entry it was chosen ("Attach file"
+  too, where a phone offers its photos), pasted or dropped; any other file goes in as a link.
 - **A HEIC or HEIF picture** that is put in as a picture is made a JPEG where the browser can read it. Where it cannot,
   the message says to save it as JPEG first. With "upload originals" and `heic` allowed it is sent as it is, as a link.
 - **Making pictures smaller** writes WebP. Where `webp` is not allowed the picture is sent as it came.

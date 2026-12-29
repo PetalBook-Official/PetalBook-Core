@@ -183,7 +183,7 @@ describe('without a connection', () => {
     const id = await opened()
     await opens()
     const { uploadFiles } = await import('@/components/editor/pageFiles')
-    await act(async () => uploadFiles(prose()!.editor!, [new File(['x'], 'plan.pdf')], { mode: 'file' }))
+    await act(async () => uploadFiles(prose()!.editor!, [new File(['x'], 'plan.pdf')]))
     await until(() => text().includes(t.files.failed('plan.pdf', '').slice(0, 8)), 'the message')
     expect(prose()!.textContent).toBe('第一段第二段')
     expect(kept(id)).toBe('')

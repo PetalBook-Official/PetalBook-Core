@@ -45,7 +45,7 @@ describe('the pickers', () => {
 })
 
 describe('the name a file is sent under', () => {
-  const how = { asPicture: true, original: false, rule: SHOWN }
+  const how = { original: false, rule: SHOWN }
   it('a JPEG still called .heic is a .jpg', () => {
     expect(sentName(file('IMG_1.HEIC', 'image/jpeg'), how)).toBe('IMG_1.jpg')
   })
@@ -53,7 +53,6 @@ describe('the name a file is sent under', () => {
     expect(sentName(file('IMG_1.heic', 'image/heic'), how)).toBe('IMG_1.jpg')
     expect(sentName(file('IMG_1.heic', ''), { ...how, original: true })).toBe('IMG_1.jpg')
     expect(sentName(file('IMG_1.heic', ''), { ...how, original: true, rule: ALL })).toBe('IMG_1.heic')
-    expect(sentName(file('IMG_1.heic', ''), { ...how, asPicture: false })).toBe('IMG_1.heic')
   })
 })
 
