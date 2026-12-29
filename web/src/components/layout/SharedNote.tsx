@@ -10,7 +10,16 @@ import { connection } from '@/api/exchange'
 import { invalidateListings, keys, useSession, useSpaces } from '@/api/hooks'
 import { tsi } from '@/i18n/sharedIn'
 import { actingPersonId } from '@/lib/currentPerson'
-import { dropShared, forgetShared, listFor, onSharingHeld, setJournal, sharedBox, sharingHeld } from '@/lib/sharedBox'
+import {
+  dropShared,
+  forgetShared,
+  leftBox,
+  listFor,
+  onSharingHeld,
+  setJournal,
+  sharedBox,
+  sharingHeld,
+} from '@/lib/sharedBox'
 import { appDeps, goesByItself, readJournal, saveShared, type Outcome, type Saved } from '@/lib/sharedSaver'
 import { targetsFor, type Places } from '@/lib/shareTo'
 import {
@@ -196,6 +205,11 @@ function Receiving({ children }: { children: ReactNode }) {
           () => now.current!,
           () => actingPersonId() !== person || sharingHeld(),
         )
+        const { remove } = deps
+        deps.remove = (id) => {
+          remove(id)
+          leftBox(id)
+        }
         const work = async (): Promise<Outcome> => {
           // As it is now: another window may have finished it since it was listed.
           const listed = await listShared()

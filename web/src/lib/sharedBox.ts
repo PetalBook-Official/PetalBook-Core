@@ -88,6 +88,15 @@ export function forgetShared(): void {
   set({ person: null, items: [] })
 }
 
+/**
+ * The item is saved and the shell has taken the word. It leaves the list in the same step as its journal goes: listed
+ * without one it would pass for new. An answer that is on its way may still name it, so it counts no more.
+ */
+export function leftBox(id: string): void {
+  asked++
+  set({ items: box.items.filter((x) => x.id !== id) })
+}
+
 /** The person deleted the item, or all they wanted of it has arrived. */
 export async function dropShared(id: string): Promise<void> {
   try {

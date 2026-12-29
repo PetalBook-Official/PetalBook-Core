@@ -327,6 +327,69 @@ describe('something shared', () => {
     expect(rows()).toBe('')
   })
 
+  // A shell takes a moment over `share.list`, and what the page draws meanwhile counts too.
+  const slowList = () => ({
+    'share.list': () => new Promise((done) => setTimeout(() => done({ items: app?.fake?.outbox() ?? [] }), 300)),
+  })
+  // Every box that comes up, however briefly.
+  const watchBoxes = () => {
+    const seen: string[] = []
+    const watch = new MutationObserver(() => {
+      const value = box()?.querySelector('textarea')?.value
+      if (value !== undefined && !seen.includes(value)) seen.push(value)
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+    return { seen, stop: () => watch.disconnect() }
+  }
+
+  it('shows no box again, and leaves no journal, when saved once the connection is back', async () => {
+    await boot([text('a')], { answers: slowList() })
+    await opened()
+    const { sharedPace } = await import('./SharedNote')
+    sharedPace.first = 200
+    const behind = globalThis.fetch
+    let down = true
+    globalThis.fetch = async (input, init) => {
+      if (init?.method === 'POST' && String(input).includes('/pages') && down) throw new TypeError('down')
+      return behind(input, init)
+    }
+    await click(button(tsi.save))
+    await closed()
+    const boxes = watchBoxes()
+    down = false
+    // (Not `settle`: its long steps would draw only what is there at their end.)
+    await pass(1200)
+    boxes.stop()
+    expect(boxes.seen).toEqual([])
+    expect(localStorage.getItem('pb.shared.a')).toBeNull()
+    expect(made()).toHaveLength(1)
+  })
+
+  it('shows no box, and leaves no journal, when the app was ended during a save', async () => {
+    const to = { kind: 'space', space: 'default' }
+    localStorage.setItem('pb.shared.a', JSON.stringify({ who: '01FXADMIN1', seen: true, go: true, started: true, to }))
+    restoreXhr = installFakeXhr()
+    const boxes = watchBoxes()
+    await boot([text('a')], { answers: slowList() })
+    await settle(() => outbox().length === 0, 'the item leaving the outbox')
+    await pass(400)
+    boxes.stop()
+    expect(boxes.seen).toEqual([])
+    expect(localStorage.getItem('pb.shared.a')).toBeNull()
+    expect(made()).toHaveLength(1)
+  })
+
+  it('still opens the box for what arrived while another was saved', async () => {
+    await boot([text('a', { checked: true, to: { kind: 'space', space: 'default' } })], { answers: slowList() })
+    const behind = globalThis.fetch
+    globalThis.fetch = async (input, init) => {
+      if (init?.method === 'POST' && String(input).includes('/pages')) app!.fake!.share(text('b'))
+      return behind(input, init)
+    }
+    await settle(() => box() !== null && field().value === 'text of b', 'the new one', 500)
+    await settle(() => outbox().join() === 'b', 'the first leaving the outbox')
+  })
+
   it('tells a shell’s own sheet where it may save', async () => {
     restoreXhr = installFakeXhr()
     app = await bootApp({ shell: { platform: 'ios', shared: [], calls: ['share.targets'] } })
