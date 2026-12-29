@@ -121,8 +121,8 @@ describe('with a few spaces', () => {
       [...document.querySelectorAll('[role="menuitemradio"]')].find((r) => r.textContent?.includes(name))!
     expect(row('Old').textContent).toBe(`Old${t.spaces.disabledMark}`)
     expect(row('Plain').textContent).toBe('Plain')
-    // Every space has a mark: the logo where it has no icon of its own.
-    expect(row('Plain').querySelector('[data-slot="space-logo"]')).not.toBeNull()
+    // Every space has a mark: the plain book where it has no icon of its own.
+    expect(row('Plain').querySelector('[data-slot="space-plain"]')).not.toBeNull()
   })
 })
 
