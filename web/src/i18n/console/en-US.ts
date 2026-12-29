@@ -39,7 +39,7 @@ export const consoleEn: ConsoleMessages = {
     reports: 'Reports',
     announcements: 'Announcements',
     feedback: 'Feedback',
-    status: 'Server status',
+    status: 'System status',
   },
   groups: { people: 'People', content: 'Content', settings: 'Configuration', oversight: 'Oversight' },
   dashboard: {
@@ -298,7 +298,7 @@ export const consoleEn: ConsoleMessages = {
     security: { signin: 'Sign-in', providers: 'Providers', access: 'Machine access' },
     daily: { settings: 'Settings', sources: 'Sources' },
     tenants: { tenants: 'Organizations', plans: 'Plans' },
-    status: { status: 'Status' },
+    status: { status: 'Status', jobs: 'Background jobs' },
   },
   // The filter chips above a list, and the "?" that holds a page's longer explanation.
   chips: {

@@ -18,7 +18,7 @@ export const adminEn: AdminMessages = {
     settings: 'Settings',
     tenants: 'Organizations',
     usage: 'Usage',
-    status: 'Server status',
+    status: 'System status',
   },
   spaces: {
     title: 'All spaces',
@@ -327,7 +327,7 @@ export const adminEn: AdminMessages = {
         'A terms link has no terms version, so people who join by invitation or single sign-on are never asked to agree.',
       change: 'Change this in Settings → Legal',
     },
-    title: 'Server status',
+    title: 'System status',
     loadFailed: 'Could not load the server status',
     version: 'Version',
     started: 'Started',

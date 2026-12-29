@@ -36,7 +36,7 @@ export const consoleZhCN = {
     reports: '举报',
     announcements: '公告',
     feedback: '反馈',
-    status: '服务器状态',
+    status: '系统状态',
   },
   groups: { people: '人员', content: '内容', settings: '配置', oversight: '监督' },
   dashboard: {
@@ -294,7 +294,7 @@ export const consoleZhCN = {
     security: { signin: '登录', providers: '登录方式', access: '机器访问' },
     daily: { settings: '设置', sources: '来源' },
     tenants: { tenants: '组织', plans: '套餐' },
-    status: { status: '状态' },
+    status: { status: '状态', jobs: '后台任务' },
   },
   // The filter chips above a list, and the "?" that holds a page's longer explanation.
   chips: {

@@ -497,6 +497,7 @@ function suite(target: Target) {
         ['DELETE', `/api/spaces/${spaceId}/members/local`],
         ['GET', '/api/admin/spaces'],
         ['GET', '/api/admin/status'],
+        ['GET', '/api/admin/status/work'],
         ['GET', '/api/admin/dashboard'],
         ['GET', `/api/admin/spaces/${spaceId}`],
         ['POST', `/api/admin/spaces/${spaceId}/size`],
@@ -4458,6 +4459,7 @@ function suite(target: Target) {
         const adminPaths: [string, string, unknown?][] = [
           ['GET', '/api/admin/spaces'],
           ['GET', '/api/admin/status'],
+          ['GET', '/api/admin/status/work'],
           ['GET', '/api/admin/security'],
           ['PUT', '/api/admin/security', {}],
           ['GET', '/api/admin/providers'],
@@ -4746,6 +4748,23 @@ function suite(target: Target) {
           expect(await roleOf(guest.browser, sp.id)).toBeUndefined()
           expect((await listAll('to be deleted')).some((s) => s.id === sp.id)).toBe(false)
           expect((await call(admin, 'DELETE', `/api/admin/spaces/${sp.id}`)).status).toBe(404)
+        })
+
+        it('reports the queues and the work of the server', async () => {
+          const w = await as(admin, () => adminApi.serverWork())
+          expect(w.queues.map((q) => q.key)).toEqual([
+            'mail',
+            'connect',
+            'changes',
+            'exports',
+            'recycle',
+            'other',
+            'restores',
+            'indexes',
+          ])
+          expect(w.periodic.find((p) => p.key === 'sessions')).toMatchObject({ everySeconds: 3600, late: false })
+          expect(w.attention.checked).toContain('queueSlow')
+          expect(w.memory.used).toBeGreaterThanOrEqual(0)
         })
 
         it("reports the server's status", async () => {

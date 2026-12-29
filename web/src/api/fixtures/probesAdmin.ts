@@ -620,6 +620,8 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['POST', `${S}/view`, { reason: 'a report' }],
     ['DELETE', `${S}/view`],
     ['GET', '/api/admin/status'],
+    ['GET', '/api/admin/status/work'],
+    ['GET', '/api/admin/jobs?state=trouble'],
     ['GET', '/api/admin/dashboard'],
     ['GET', '/api/admin/permissions'],
     ['GET', '/api/admin/scopes'],

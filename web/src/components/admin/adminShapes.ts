@@ -38,7 +38,7 @@ export const SECTION_SHAPE: Record<AdminSection, AdminShape> = {
   reports: { tabs: true, content: 'table', wide: true, actions: false, detail: false },
   announcements: { tabs: false, content: 'table', wide: true, actions: true, detail: false },
   feedback: { tabs: false, content: 'table', wide: true, actions: false, detail: false },
-  status: { tabs: false, content: 'form', wide: false, actions: false, detail: false },
+  status: { tabs: true, content: 'form', wide: true, actions: false, detail: false },
 }
 
 // The page of one person or one tenant: its own header and tabs, then what it shows, in the readable width.
@@ -46,7 +46,11 @@ export const DETAIL_SHAPE: AdminShape = { tabs: true, content: 'cards', wide: fa
 
 // A page of a section that is not what its section's other pages are (the daily text's sources are a table, its settings
 // a form), by `section/page` in the address.
-const PAGE_CONTENT: Record<string, AdminShape['content']> = { 'daily/sources': 'table', 'audit/places': 'form' }
+const PAGE_CONTENT: Record<string, AdminShape['content']> = {
+  'daily/sources': 'table',
+  'audit/places': 'form',
+  'status/jobs': 'table',
+}
 
 // A section as the console draws it: the strip shows when it has more than one page, and the frame is as wide as its
 // widest page needs.
