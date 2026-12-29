@@ -35,7 +35,8 @@ import (
 //	                           in nobody's way
 //	all its files go
 //
-// Open and Forget finish what they find begun.
+// Open and Forget finish what they find begun. An account that is open may delete
+// the folder of another the same way (storage.go).
 
 const (
 	markName = "signed-out"
@@ -249,10 +250,10 @@ func Forget(ctx context.Context, dir, origin, person string, how copies.Leaving,
 	}
 	switch how {
 	case copies.DiscardThem:
-		if err := mark(root); err != nil {
-			return err
+		if err := discard(root); err != nil {
+			return left(errors.Join(rest, err))
 		}
-		return left(errors.Join(rest, removeAccount(root)))
+		return left(rest)
 	case copies.SendFirst:
 		how = copies.NotAsked
 	}
@@ -267,6 +268,17 @@ func Forget(ctx context.Context, dir, origin, person string, how copies.Leaving,
 		return errors.Join(err, e.Close(last))
 	}
 	return left(rest)
+}
+
+// discard deletes the folder of an account that the caller has claimed, with all
+// that is in it. Once it is marked it counts as gone.
+func discard(root string) error {
+	step("chosen")
+	if err := mark(root); err != nil {
+		return err
+	}
+	step("marked")
+	return removeAccount(root)
 }
 
 // left is ErrLeft with what kept the files, nil for nothing.
