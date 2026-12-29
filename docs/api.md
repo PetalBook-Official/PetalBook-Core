@@ -3832,7 +3832,7 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
 
 ```json
 {"id": "01JE5N7P3W", "space": null, "title": "Plan", "body": "…", "cover": "/assets/01JE5N7P3W/sea.jpg",
- "updated": "2026-12-23T09:12:44Z", "rev": "9f2c…", "access": "read", "guest": true, "openLinks": []}
+ "updated": "2026-12-23T09:12:44Z", "rev": "9f2c…", "access": "read", "guest": true, "openLinks": [], "canExport": true}
 ```
 
 - `access` is what the caller may do now. With `edit` there are also `editTitle` (only a person added by name may change
@@ -3845,6 +3845,11 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
 
 - It is the last commit, with its title, text, cover (`""` for none) and date. Nothing else of the header, not who edited
   it, not its folder, and no draft. `rev` is the page's.
+- `canExport` says whether the reader may take a copy of the page: the rule of its space (`exports.members`, see "Policy:
+  `exports.members`") as it is for one who can read the space and not manage it. So it is true at `readers` and false at
+  `managers` and `off`, for everybody here: a visitor without an account, and a person who may edit the page, too. While it
+  is false a client offers no copy, print or download of the page. No route hands the page out as a file to somebody who
+  has it by a link or by name only, whatever the value.
 - `space` is `{"id", "name"}` for a person who stands in its organization, with a session that has passed the
   organization's own verification, and `null` for everybody else.
 - `title` is `""` for a page without one; a client shows its own words for that.
@@ -3864,7 +3869,7 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
 
 | Route | Answer |
 |---|---|
-| `GET /api/shared/{space}/{id}/state` | `{"rev", "access", "pollAfter"}`: whether the page changed, for a client that shows it; ask again after `pollAfter` seconds. Or `redirect`, as above |
+| `GET /api/shared/{space}/{id}/state` | `{"rev", "access", "pollAfter", "canExport"}`: whether the page changed, or what the caller may do with it, for a client that shows it; ask again after `pollAfter` seconds. Or `redirect`, as above |
 | `GET /api/shared/{space}/{id}/files/{path}` | a file that the text or the cover of the last commit uses, with the headers of "Files". Every other path is `404`, also that of a file that exists |
 | `DELETE /api/shared/{space}/{id}/me` | takes the page out of the caller's "Shared with me": their name comes off the page, and what the link gave them ends; the link opens it again. Needs a session. `204`; `404` when there was nothing, and for a blocked person |
 | `GET /api/shared?cursor=` | needs a session: the pages the caller was added to by name or opened by a link and has now, newest first: `{"items": [{"kind": "page", "space", "page", "title", "at", "access", "by"}], "next": "", "invited": [{"space", "page", "by", "byId", "email", "access", "at"}]}`. `at` is when they were added or opened it, `title` the last known one, `by` the name of who added them, `""` for a link, and `byId` of an invitation the inviter's account, `""` when it is gone. `invited`, on the first page only: the invitations that wait for an address the caller holds verified, without a title, for pages they are not on by name. A page of the list can have fewer than 50 items, or none, and still have a `next` |
@@ -7861,6 +7866,10 @@ The space object (`GET /api/spaces`, `GET /api/meta`) has `canExport`, true whil
 the result of this setting and of the caller's role, never a permission a role is given. The web hides the download
 choices when it is false (print stays). The setting cannot stop a reader from printing, copying
 or saving what they can see in a browser; it controls what the server hands out as a file.
+
+A page that is opened by a link or shared by name has `canExport` in its own answer, with the value of a reader who does
+not manage the space (see "`GET /api/shared/{space}/{id}`"). The files that such a page shows are still served, as those
+of a space are to its readers.
 
 #### Audit
 
