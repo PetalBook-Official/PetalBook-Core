@@ -268,7 +268,7 @@ export function ReminderPicker({ open, onOpenChange, anchor, current, ...rest }:
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent side="bottom" showCloseButton={false} className="gap-0 overflow-y-auto rounded-t-xl p-0">
-          <div className="flex items-center justify-between pr-0.5 pl-(--press-side)">
+          <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between bg-popover pr-0.5 pl-(--press-side)">
             <SheetTitle>{ttd.picker.title}</SheetTitle>
             <button
               type="button"

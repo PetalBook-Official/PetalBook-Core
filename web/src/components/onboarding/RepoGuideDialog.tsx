@@ -9,7 +9,7 @@ export function RepoGuideDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent full data-slot="repo-guide" className="sm:max-w-lg">
         <div className="space-y-4 max-sm:pt-8 max-sm:in-data-window-controls:pt-0">
-          <DialogTitle data-layer-head="" className="flex items-center text-lg font-semibold">
+          <DialogTitle data-layer-head="" className="sticky top-0 z-10 flex items-center bg-popover text-lg font-semibold">
             {to.repo.title}
           </DialogTitle>
           <DialogDescription className="sr-only">{to.repo.title}</DialogDescription>
