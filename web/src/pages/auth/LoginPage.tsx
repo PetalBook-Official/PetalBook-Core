@@ -29,6 +29,7 @@ import { EmailCodeStep } from '@/components/auth/EmailCodeStep'
 import { Agreement } from '@/components/auth/Agreement'
 import { AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout, OrDivider } from '@/components/auth/AuthLayout'
+import { useSharedWaiting } from '@/components/auth/useSharedWaiting'
 import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
 import { Field, FormMessage, FormNotice } from '@/components/auth/Field'
 import { goingFrame, useGoing } from '@/components/auth/going'
@@ -77,6 +78,7 @@ import {
 } from '@/lib/lastAccount'
 import { lang, t } from '@/i18n'
 import { ts } from '@/i18n/signin'
+import { tsi } from '@/i18n/sharedIn'
 import { tm } from '@/i18n/mail'
 import { canUsePasskeys, nativeOf } from '@/lib/shell'
 import { useAuthTenant } from './authTenant'
@@ -282,6 +284,7 @@ function LoginForm({
   // The person the page speaks to, if their last way of signing in still works here; until they asked for a code (the
   // code step is the ordinary page's).
   const [leftReturning, setLeftReturning] = useState(false)
+  const shared = useSharedWaiting()
   // Back from an organization's single sign-on, after a failure or with the browser's Back: its step again, for the
   // address that led there. A new visit is the first step.
   const [back] = useState(() => {
@@ -855,6 +858,7 @@ function LoginForm({
         foot={<DeviceLink local={devicePlace} onShow={device.show} />}
       >
         {reason && <FormMessage tone="info">{ts.ended[reason]}</FormMessage>}
+        {shared && <FormMessage tone="info">{tsi.signIn}</FormMessage>}
         <FormNotice focusRef={messageRef} attempt={attempt} stale={notice.stale}>
           {waiting ? ts.login.rateLimited : error}
         </FormNotice>
@@ -947,6 +951,7 @@ function LoginForm({
       foot={<DeviceLink local={first ? devicePlace : undefined} onShow={device.show} />}
     >
       {reason && <FormMessage tone="info">{ts.ended[reason]}</FormMessage>}
+      {shared && <FormMessage tone="info">{tsi.signIn}</FormMessage>}
       <FormNotice focusRef={messageRef} attempt={attempt} stale={notice.stale}>
         {waiting ? ts.login.rateLimited : error}
       </FormNotice>

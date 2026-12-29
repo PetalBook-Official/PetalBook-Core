@@ -9,6 +9,8 @@ import type { DocJSON } from '@/markdown'
 import { captureSpace, noteBody, takeCapture } from '@/lib/capture'
 import { editOps, peopleWithOps, textOfOp, unsentOps } from '@/lib/todoOutbox'
 import { dismissRescued, rescuedTexts } from '@/lib/rescuedText'
+import { dropShared, sharedWaiting } from '@/lib/sharedBox'
+import { SHARED_KEY } from '@/lib/sharedSaver'
 import { TEMPLATE_KEYS } from '@/lib/templateDrafts'
 import { dropOldSource, loadRawSource, OLD_PREFIX, RAW_PREFIX, readOldSource } from '@/source/rawSources'
 import { browserStorage, clearHeld, DRAFT_KEYS, readDraft, sharedPageOf, type StoredDraft } from './draftStore'
@@ -17,9 +19,11 @@ import { letGo } from './letGo'
 // page: a page's own draft. aside: a second text of a page, from another window. shared: of a page that is shared on its
 // own. source: source text whose header does not read. note: a quick note. template: one that met a newer version.
 // todo: something done to a to-do in an app (lib/todoOutbox), by the key of it.
+// share: something another app shared, not saved yet (lib/sharedBox).
 // unread: a draft in a format this version does not read. device: a change in a space an app keeps on the device, which
 // is no text of this window (lib/deviceCopies has them; components/layout/useSignOut adds them).
-export type UnsentKind = 'page' | 'aside' | 'shared' | 'source' | 'note' | 'template' | 'todo' | 'unread' | 'device'
+export type UnsentKind =
+  'page' | 'aside' | 'shared' | 'source' | 'note' | 'template' | 'todo' | 'share' | 'unread' | 'device'
 
 export interface UnsentText {
   kind: UnsentKind
@@ -186,6 +190,9 @@ export function unsentOf(person: string | null, unread = false): UnsentText[] {
         name: cut(o.name),
         goes: 'send',
       })
+  // (Never sent from here: only the person saves what was shared.)
+  for (const x of sharedWaiting(person))
+    found.push({ kind: 'share', id: SHARED_KEY + x.id, ref: '', space: '', raw: x.raw, name: x.name, goes: 'stays' })
   // One that was put aside and is the page's own as well is one text.
   const own = new Set(found.filter((x) => x.kind !== 'aside').map((x) => x.token))
   // (The storage has no order. Those that have no time come before.)
@@ -229,6 +236,7 @@ export function deleteTexts(list: UnsentText[]): void {
   for (const x of list) {
     if (x.kind === 'source') dropOldSource(x.ref, { rev: '', text: x.raw! })
     else if (x.kind === 'note') takeCapture(x.id, x.raw!)
+    else if (x.kind === 'share') void dropShared(x.id.slice(SHARED_KEY.length))
     else if (x.kind === 'todo') {
       const [who, key] = x.id.split('\n')
       // (What was done since they were asked is not what they answered about.)

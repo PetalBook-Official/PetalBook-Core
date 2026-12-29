@@ -30,6 +30,7 @@ const PHONE: Record<string, [asks: number, why: string]> = {
   'lib/stillBehind.ts': [1, "a phone's keyboard, and the scroll view that its shell holds still"],
   'lib/stillPage.ts': [1, "a phone's keyboard, and the scroll view that its shell holds still"],
   'components/editor/ownScroll.ts': [1, "a phone's keyboard, and the scroll view that its shell holds still"],
+  'lib/sharedSaver.ts': [1, "a page made on a phone's own engine is not on the server until it is sent"],
   'lib/printReady.ts': [1, "`print` of a phone's web view does nothing: its shell prints"],
   'pages/PrintPage.tsx': [3, "`print` of a phone's web view does nothing: its shell prints"],
 }

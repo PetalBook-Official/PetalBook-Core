@@ -20,6 +20,7 @@ export const TEXT_KEYS = [
   'pb.note-sent.',
   'pb.template-draft.',
   'pb.todo-out.',
+  'pb.shared.',
 ] as const
 
 // The id of who is signing out; '' once they have.
