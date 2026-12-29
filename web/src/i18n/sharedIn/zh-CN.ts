@@ -24,6 +24,7 @@ export const sharedInZhCN = {
   members: '此空间的成员可以看到。',
   goesTo: (place: string) => `保存到：${place}`,
   remove: (name: string) => `移除 ${name}`,
+  removeToSave: (why: string) => `${why}移除后即可保存其余内容。`,
   save: '保存',
   notNow: '暂不保存',
   delete: '删除',

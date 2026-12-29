@@ -24,6 +24,7 @@ export const sharedInEn: SharedInMessages = {
   members: 'Members of this space can see it.',
   goesTo: (place) => `Goes to: ${place}`,
   remove: (name) => `Remove ${name}`,
+  removeToSave: (why) => `${why} Remove it to save the rest.`,
   save: 'Save',
   notNow: 'Not now',
   delete: 'Delete',

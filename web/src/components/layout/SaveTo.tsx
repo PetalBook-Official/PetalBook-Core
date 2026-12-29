@@ -139,19 +139,21 @@ export function FolderChoice({
           </NativeSelect>
         </div>
       )}
-      {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={tsi.folders.search} />}
+      {list.search && (
+        <ListSearch value={list.query} onChange={list.setQuery} label={tsi.folders.search} className="sm:max-w-none" />
+      )}
       {list.query === '' && current && (
         <ul className="flex min-w-0 flex-col">
           <li>
             <button type="button" className={ROW} onClick={() => onChoose(to())}>
               <Inbox aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 break-all">{tsi.inbox(current.name)}</span>
+              <span className="min-w-0 wrap-anywhere">{tsi.inbox(current.name)}</span>
             </button>
           </li>
           <li>
             <button type="button" className={ROW} onClick={() => onChoose(to(''))}>
               <Folder aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 break-all">{current.name}</span>
+              <span className="min-w-0 wrap-anywhere">{current.name}</span>
             </button>
           </li>
         </ul>
@@ -166,7 +168,7 @@ export function FolderChoice({
             <li key={path}>
               <button type="button" className={ROW} onClick={() => onChoose(to(path))}>
                 <Folder aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 break-all">{path}</span>
+                <span className="min-w-0 wrap-anywhere">{path}</span>
               </button>
             </li>
           ))}

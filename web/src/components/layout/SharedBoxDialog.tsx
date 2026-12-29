@@ -178,7 +178,8 @@ export function SharedBoxDialog({
     return (
       <div className="flex flex-col items-start gap-1.5 pt-1" data-slot="shared-misfit">
         <p className="text-xs text-destructive" role="alert">
-          {words(said)}
+          {/* (Where no other place takes it either, the way on is to leave it out.) */}
+          {!fits && file && pending.length > 1 ? tsi.removeToSave(words(said)) : words(said)}
         </p>
         {fits && (
           <Button
@@ -284,7 +285,7 @@ export function SharedBoxDialog({
               {link && (
                 <div className="min-w-0 rounded-lg bg-muted/50 px-3 py-2 text-sm" data-slot="shared-link">
                   {link.title && <p className="line-clamp-2 break-words">{link.title}</p>}
-                  <p className="line-clamp-2 text-xs break-all text-muted-foreground">{link.url}</p>
+                  <p className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground">{link.url}</p>
                 </div>
               )}
               <Reveal open={files.length > 0}>
