@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { give } from '@/lib/backing'
 
 // The head of a layer (dialog, question, sheet): its title and close button stay at the top while what it holds scrolls.
 
@@ -37,8 +38,7 @@ export function useHeadRoom(also?: React.Ref<HTMLDivElement>) {
     (head: HTMLDivElement | null) => {
       stop.current?.()
       stop.current = undefined
-      if (typeof also === 'function') also(head)
-      else if (also) also.current = head
+      give(also, head)
       const layer = head?.closest<HTMLElement>('[data-layer]')
       if (!head || !layer || typeof ResizeObserver !== 'function') return
       const title = head.querySelector<HTMLElement>('[data-slot$="-title"]')
