@@ -105,7 +105,7 @@ describe('the panels over the text', () => {
     const editor = pageEditor('正文 [链接](https://a.example)\n')
     await mount(editor, <LinkPopover editor={editor} />)
     await act(async () => cursorIn(editor, '链接'))
-    expect(played.find((p) => p.el === panel())!.ms).toBe(MS.rise)
+    expect(played.find((p) => p.el === panel())!.ms).toBe(MS.grow)
   })
 
   it('with less motion it is there, and gone', async () => {

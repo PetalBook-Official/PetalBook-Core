@@ -14,7 +14,7 @@ export function popIn(el: HTMLElement) {
   flow(
     el,
     { opacity: 0, transform: `scale(${small ? 0.6 : 0.95})` },
-    small ? { ms: MS.rise, ease: EASE.move } : { ms: MS.fast },
+    small ? { ms: MS.grow, ease: EASE.move } : { ms: MS.fast },
   )
 }
 

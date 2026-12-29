@@ -1,6 +1,8 @@
 // The sheets from the script's side (sheets.css says how they move): whether an element is one as the window stands now,
 // and where it is on its way.
 
+import { whenDrawn } from '@/lib/drawn'
+
 /** How much further than its own height a sheet goes down: its shadow stands above its top (--sunk, sheets.css). */
 export const SUNK = 16
 
@@ -44,6 +46,21 @@ export function comesUp(el: HTMLElement) {
   up.add(el)
   for (const a of el.getAnimations?.({ subtree: true }) ?? [])
     if (cssNamed(a) && targetOf(a) !== el && !endless(a) && !a.effect?.getComputedTiming().delay) a.finish()
+}
+
+/**
+ * Keeps a sheet under the window's edge until it was drawn there once, and lets it go from there. Its first layout and
+ * its first picture take a phone 100 ms and more, and the motion goes most of its way in that time: begun with them, the
+ * sheet stood still and was then nearly at its place. (Its ground does not wait: a press is answered at once.)
+ */
+export function holdsDown(el: HTMLElement): () => void {
+  el.style.translate = '0 var(--sunk)'
+  const go = () => el.style.removeProperty('translate')
+  const off = whenDrawn(go)
+  return () => {
+    off()
+    go()
+  }
 }
 
 // ---- a copy that goes on for the eye (ui/exitGhost, the editing bar) ----

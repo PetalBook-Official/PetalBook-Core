@@ -10,10 +10,13 @@
     --transition-duration-base: 200ms;
     /* Drawers and large surfaces only. */
     --transition-duration-slow: 250ms;
-    /* A sheet comes up from the bottom of the window, and goes back down (sheets.css); a whole page on a phone goes the
-       width of the screen in the first of the two, both ways (ui/slide). With --ease-move. A menu on a phone takes the first as well. */
-    --transition-duration-rise: 320ms;
-    --transition-duration-sink: 250ms;
+    /* A menu on a phone grows out of its button, and what stands on the window's edge gets another height. With --ease-move. */
+    --transition-duration-grow: 320ms;
+    /* A sheet comes up from the bottom of the window, and goes back down (sheets.css). With --ease-move, which goes most of
+       the way at the start: over the height of a window in less time each frame was a jump of 120 px. */
+    --transition-duration-rise: 450ms;
+    --transition-duration-sink: 300ms;
+    /* A whole page on a phone goes the width of the screen, both ways (ui/slide). With --ease-page. */
     --transition-duration-page: 400ms;
     --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-leave: cubic-bezier(0.4, 0, 1, 1);
@@ -42,8 +45,8 @@
             [data-slot="context-menu-content"]
         )[data-open]:not([data-bar-sheet] *) {
         --tw-enter-scale: 0.6;
-        --tw-animation-duration: var(--transition-duration-rise);
-        --tw-duration: var(--transition-duration-rise);
+        --tw-animation-duration: var(--transition-duration-grow);
+        --tw-duration: var(--transition-duration-grow);
         animation-timing-function: var(--ease-move);
     }
     :is(

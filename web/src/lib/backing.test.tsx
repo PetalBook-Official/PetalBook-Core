@@ -13,6 +13,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { installKeyboardAway } from './keyboardAway'
 import { installDomShims } from '@/testing/harness'
+import { MS } from './motion'
 import { useAsksToLeave, useLayer, useStepInPage } from './layers'
 import { createOrgRouter } from './orgAddress'
 import { underPicture } from './pageBack'
@@ -301,7 +302,7 @@ describe('a layer under the finger', () => {
     const [exit] = on(el)
     expect(at(exit)).toEqual(half)
     expect(at(exit, 1)).toEqual(end)
-    expect(exit!.options.duration).toBe(['bottom', 'low'].includes(name) ? 250 : 200)
+    expect(exit!.options.duration).toBe(['bottom', 'low'].includes(name) ? MS.sink : MS.base)
     expect(at(on(under)[0], 1).opacity).toBe(0)
   })
 
@@ -434,7 +435,7 @@ describe('a gesture that is given up', () => {
     const [spring] = on(el)
     expect(at(spring).y).toBe(100)
     expect(at(spring, 1)).toEqual(STILL)
-    expect(spring!.options.duration).toBe(250)
+    expect(spring!.options.duration).toBe(MS.sink)
     await act(async () => live().forEach((p) => p.finish()))
     expect(live()).toEqual([])
     expect(popup()).toBe(el)
