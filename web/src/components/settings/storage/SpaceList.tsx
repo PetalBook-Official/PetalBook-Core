@@ -1,8 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { MeRow } from '@/components/layout/MeRow'
-import { SpaceMark } from '@/components/spaces/SpaceMark'
-import { Logo } from '@/components/brand/Logo'
+import { PlainSpace, SpaceMark } from '@/components/spaces/SpaceMark'
 import type { SpaceIcon } from '@/api/types'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
@@ -84,11 +83,7 @@ function List({ rows, most, onPress }: { rows: SpaceRow[]; most: number; onPress
               <SpaceMark
                 icon={r.icon}
                 className="size-[1.125rem]"
-                fallback={
-                  <span aria-hidden="true" className="inline-flex opacity-45 grayscale">
-                    <Logo className="size-[1.125rem] rounded-[22%]" />
-                  </span>
-                }
+                fallback={<PlainSpace className="size-[1.125rem]" />}
               />
             }
             label={r.name}

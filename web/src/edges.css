@@ -493,6 +493,10 @@ html[data-keyboard] [data-slot="popover-content"] {
     max-height: min(32rem, var(--bar-room)) !important;
     overflow-y: auto;
 }
+/* The list in it is what scrolls, and has all the room there is. */
+[data-bar-room] > [data-menu="space"] {
+    max-height: var(--bar-room) !important;
+}
 [data-bar-sheet] {
     position: fixed !important;
     top: auto !important;

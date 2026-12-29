@@ -1690,7 +1690,7 @@ In an app the shell draws it natively; in a browser the web draws it
   has its big title over the page and its name in the capsule at the left once
   that has scrolled away. Nothing stands in the middle of the bar.
 - **A space's home**, on a window narrower than 768 px, has a capsule at the start
-  of its bar, there at any scroll: the space's own icon (the logo where it has none
+  of its bar, there at any scroll: the space's own icon (a plain book where it has none
   or the picture cannot be loaded), its name and, where there is something to switch
   to, a chevron; a tap opens the sidebar's space menu under it. It stands as far
   from the side as the buttons at the end of the bar, and takes the place of the

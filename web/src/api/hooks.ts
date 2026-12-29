@@ -18,6 +18,7 @@ import {
 import { remindersChanged } from '@/lib/reminders'
 import { makeNote } from '@/lib/capture'
 import { forgetKept } from '@/lib/kept'
+import { keepHelp, lastHelp } from '@/lib/lastHelp'
 import { isLost } from '@/lib/failure'
 import { keepsAnswers, pageOnDevice } from '@/lib/lastAnswers'
 import { asWritten } from '@/lib/ownTexts'
@@ -666,7 +667,8 @@ export function useAuthProviders(enabled = true, tenant?: string) {
 }
 
 // `legal.contact` and `legal.helpUrl` of the page's organization, for the pages before the app: read from the same
-// answer as the sign-in page's, and not again while it is fresh. '' while unknown or unset.
+// answer as the sign-in page's, and not again while it is fresh. Until it is in, what the device was told the last time
+// (lib/lastHelp); '' while unknown or unset.
 export function useAuthHelp(tenant?: string, enabled = true): { contact: string; helpUrl: string } {
   const data = useQuery({
     queryKey: tenant ? [...keys.providers, tenant] : keys.providers,
@@ -676,7 +678,13 @@ export function useAuthHelp(tenant?: string, enabled = true): { contact: string;
     retry: false,
     enabled,
   }).data
-  return { contact: data?.contact ?? '', helpUrl: data?.helpUrl ?? '' }
+  const contact = data?.contact ?? ''
+  const helpUrl = data?.helpUrl ?? ''
+  const answered = data !== undefined
+  useEffect(() => {
+    if (answered) keepHelp(tenant, { contact, helpUrl })
+  }, [answered, tenant, contact, helpUrl])
+  return (answered ? null : lastHelp(tenant)) ?? { contact, helpUrl }
 }
 
 export function useAuthContact(tenant?: string, enabled = true): string {
@@ -1402,6 +1410,16 @@ export function useDismissLeftover() {
   })
 }
 
+// A new space goes into the list in the order the server gives: personal first, then by name. The list may have been read
+// anew before the answer to the request came, and has it then.
+function spaceMade(qc: QueryClient, space: SpaceInfo) {
+  qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
+    spaces: [...(prev?.spaces ?? []).filter((s) => s.id !== space.id), space].sort(
+      (a, b) => Number(b.personal) - Number(a.personal) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+    ),
+  }))
+}
+
 export function useCreateSpace() {
   const qc = useQueryClient()
   return useMutation({
@@ -1409,13 +1427,8 @@ export function useCreateSpace() {
       typeof input === 'string'
         ? api.createSpace(input)
         : api.createSpace(input.name, input.inbox, input.sync, input.mode, input.general),
-    // Another space, in the same list order the server gives: personal first, then by name.
     onSuccess: (space, input) => {
-      qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
-        spaces: [...(prev?.spaces ?? []), space].sort(
-          (a, b) => Number(b.personal) - Number(a.personal) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
-        ),
-      }))
+      spaceMade(qc, space)
       // One more space of theirs.
       void qc.invalidateQueries({ queryKey: keys.accountUsage })
       // A space on a repository answers the reminders of that repository.
@@ -1463,11 +1476,7 @@ export function useCreateLocalSpace() {
   return useMutation({
     mutationFn: (input: { name?: string; inbox?: string; path?: string }) => api.createLocalSpace(input),
     onSuccess: (space) => {
-      qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
-        spaces: [...(prev?.spaces ?? []), space].sort(
-          (a, b) => Number(b.personal) - Number(a.personal) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
-        ),
-      }))
+      spaceMade(qc, space)
     },
   })
 }

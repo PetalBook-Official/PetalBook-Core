@@ -63,5 +63,7 @@ export function stepTo(type: 'PUSH' | 'POP' | 'REPLACE', top: boolean, idx: numb
   return way
 }
 
+/** Whether the browser has drawn the last step itself. */
+export const drawnMove = () => last === 'none'
 /** Whether the page on a phone's screen came by a step that the browser has drawn: then nothing brings it in again. */
-export const drawnPage = () => last === 'none' && window.matchMedia('(max-width: 767px)').matches
+export const drawnPage = () => drawnMove() && window.matchMedia('(max-width: 767px)').matches

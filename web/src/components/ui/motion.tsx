@@ -21,12 +21,14 @@ import {
   Waiting,
   type Spot,
 } from '@/components/ui/arrive'
-import { dropCover, liftCover, raisePageCover } from '@/components/ui/cover'
+import { dropCover, HOLD_MS, liftCover, raisePageCover } from '@/components/ui/cover'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
 import { PHONE, sliding } from '@/components/ui/slide'
 import { whenDrawn } from '@/lib/drawn'
 import { giveKeyboard, keepKeyboard } from '@/lib/keepKeyboard'
 import { EASE, flow, motionOk, MS, ROOM, SHIFT, typing } from '@/lib/motion'
+import { underPicture } from '@/lib/pageBack'
+import { drawnMove } from '@/lib/pageMotion'
 
 // The shared pieces of the app's motion (docs/design/motion.md). In every one of them React puts the finished page in
 // place first, and the motion is a layer over it: focus, values and what a screen reader finds are right in the first
@@ -849,13 +851,14 @@ export class Crossover extends Component<{
     // The sidebar's width is not animated through a crossing (motion.css).
     root.dataset.crossing = ''
     const out = realm === 'app'
-    const copied = raisePageCover(root, CROSS_HOLD_MS, (copy) => {
+    const leaving = (copy: HTMLElement) => {
       const left = copy.querySelector('[data-slot="sidebar-inset"]')
       if (out && left)
         flow(left, [{ transform: 'translateX(0)' }, { transform: `translateX(${SHIFT}px)` }], { ease: EASE.enter })
       // The administration's page arrives as the copy starts to go.
       if (prev.realm === 'app' && main?.isConnected) flow(main, { transform: `translateX(${SHIFT}px)` })
-    })
+    }
+    const copied = raisePageCover(root, CROSS_HOLD_MS, leaving, { by: this })
     return { into: prev.realm === 'app', big: !copied }
   }
 
@@ -875,8 +878,58 @@ export class Crossover extends Component<{
     requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.crossing))
   }
 
+  // (Not the copy of a space that is left with its organization, which takes this frame down.)
   componentWillUnmount() {
-    dropCover()
+    dropCover(this)
+  }
+
+  render() {
+    return this.props.children
+  }
+}
+
+// --- from one space to another ----------------------------------------------------------
+
+const FRAME = '[data-slot="sidebar-wrapper"]'
+
+// What of a page is under its bar: what stands from page to page stays out of it.
+function underBar(el: Element): Element[] {
+  if (el.hasAttribute('data-stands') || el.hasAttribute('hidden')) return []
+  const open = getComputedStyle(el).display === 'contents' || el.querySelector('[data-stands]')
+  return open ? [...el.children].flatMap(underBar) : [el]
+}
+
+// Spaces are level with each other, and their homes are alike in shape. So a copy of the page that was left, with the
+// sidebar beside it, fades off the finished new one, and what is under the bar of the new one comes from a little below,
+// so that a home much like the last one is seen to come. The bars stand still, the space's name changes in its place, and
+// the ground is never bare. It stands
+// around the organizations too (App), whose change takes the whole frame of the app down. `place` is the space whose
+// page is on the screen: '' on the way to one, null for a page of none. A page that slides, or that was drawn by the
+// browser or an app, has its motion already.
+export class BetweenSpaces extends Component<{ place: string | null; children: ReactNode }> {
+  getSnapshotBeforeUpdate(prev: { place: string | null }): boolean {
+    const { place } = this.props
+    if (prev.place === place || !prev.place || place === null) return false
+    const frame = document.querySelector<HTMLElement>(FRAME)
+    if (!frame || typing() || sliding() || drawnMove() || underPicture()) return false
+    const asPage = window.matchMedia(PHONE).matches
+    const time = asPage ? { ms: MS.page, ease: EASE.page } : {}
+    const comes = () => {
+      const main = document.querySelector(`${FRAME} main`)
+      for (const el of main ? underBar(main) : []) flow(el, { transform: `translateY(${SHIFT}px)` }, time)
+    }
+    return raisePageCover(frame, place === '' ? HOLD_MS : CROSS_HOLD_MS, comes, { by: this, asPage })
+  }
+
+  componentDidUpdate(_: unknown, __: unknown, copied: boolean) {
+    if (!copied) return
+    liftCover()
+    const frame = document.querySelector(FRAME)
+    if (motionOk() && frame) settleFades([frame])
+  }
+
+  componentWillUnmount() {
+    dropCover(this)
   }
 
   render() {

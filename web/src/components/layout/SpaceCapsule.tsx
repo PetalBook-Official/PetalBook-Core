@@ -3,9 +3,8 @@ import { matchPath, useLocation } from 'react-router'
 import { ChevronsUpDown } from 'lucide-react'
 import { useActiveSpace, useSession } from '@/api/hooks'
 import type { SpaceIcon } from '@/api/types'
-import { Logo } from '@/components/brand/Logo'
 import { ProblemDot } from '@/components/settings/ProblemDot'
-import { SpaceMark } from '@/components/spaces/SpaceMark'
+import { PlainSpace, SpaceMark } from '@/components/spaces/SpaceMark'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { goLevel } from '@/lib/pageMotion'
@@ -16,16 +15,17 @@ import { SpaceMenu } from './SpaceMenu'
 const MARK = 'size-[28px] shrink-0 rounded-[9px]'
 
 // The space's own icon in a square of 28 px: a picture fills it, an emoji or a drawn icon stands on a quiet ground in
-// it. A space with none, or whose picture cannot be loaded, has the logo there; never a letter.
+// it. A space with none, or whose picture cannot be loaded, has a book there; neither the logo nor a letter.
 function Mark({ icon }: { icon: SpaceIcon | null | undefined }) {
-  const logo = <Logo className={MARK} />
-  if (!icon) return logo
-  if ('url' in icon) return <SpaceMark icon={icon} className={MARK} fallback={logo} />
-  return (
+  const box = (mark: ReactNode) => (
     <span data-icon-box="" className={`flex items-center justify-center bg-muted text-[18px] ${MARK}`}>
-      <SpaceMark icon={icon} className="size-[18px]" />
+      {mark}
     </span>
   )
+  const plain = box(<PlainSpace className="size-[18px]" />)
+  if (!icon) return plain
+  if ('url' in icon) return <SpaceMark icon={icon} className={MARK} fallback={plain} />
+  return box(<SpaceMark icon={icon} className="size-[18px]" />)
 }
 
 // A space was chosen in the capsule's menu: the home it leads to is another page, and its capsule takes the focus. Not

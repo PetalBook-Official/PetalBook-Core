@@ -4,6 +4,7 @@ import { cn } from 'cn'
 import { gapFrom, TriggerContext, useEdgeRoom, useTriggerPlace, useTriggerRef, useUnderBar } from './floatingGap'
 import { ChevronRightIcon, CheckIcon } from 'lucide-react'
 import { useLayerPart } from '@/lib/backing'
+import { useClosingCopy } from '@/components/ui/exitGhost'
 import { useSheetHeight } from '@/components/ui/sheetHeight'
 import { useLayerRoot } from '@/lib/layers'
 import { SwitchMark } from './switch'
@@ -47,7 +48,15 @@ function DropdownMenuContent({
     MenuPrimitive.Positioner.Props,
     'align' | 'alignOffset' | 'side' | 'sideOffset' | 'collisionPadding' | 'anchor'
   >) {
-  const popup = useLayerPart('popup', useSheetHeight(ref))
+  const height = useLayerPart('popup', useSheetHeight(ref))
+  const closing = useClosingCopy()
+  const popup = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      closing(node)
+      height(node)
+    },
+    [closing, height],
+  )
   const place = React.useContext(TriggerContext)
   // A submenu has no trigger in the bar.
   const underBar = useUnderBar(() => (sideOffset === undefined ? (place?.get() ?? null) : null))

@@ -86,7 +86,7 @@ export function CoverDialog({
       return
     }
     // (A cover is shown, so a HEIC picture is always made a JPEG.)
-    const sent = sentName(file, { asPicture: true, original: false, rule })
+    const sent = sentName(file, { original: false, rule })
     if (!allows(rule, extOf(sent))) {
       setError(notAdded([{ name: file.name, sent }], rule))
       return

@@ -49,8 +49,8 @@ async function boot(scene: (d: FixtureData) => void, at = '/') {
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)
-const menu = () => $('[data-slot="space-menu"]')
-const action = (key: string) => $(`[data-slot="space-menu"] [data-action="${key}"]`)
+const menu = () => $('[data-menu="space"]')
+const action = (key: string) => $(`[data-menu="space"] [data-action="${key}"]`)
 const rows = () =>
   [...document.querySelectorAll('[data-slot="space-row"] [data-slot="menu-name"]')].map((e) => e.textContent)
 const head = () => $('[data-slot="space-head"]')?.textContent ?? ''
@@ -121,8 +121,8 @@ describe('with a few spaces', () => {
       [...document.querySelectorAll('[role="menuitemradio"]')].find((r) => r.textContent?.includes(name))!
     expect(row('Old').textContent).toBe(`Old${t.spaces.disabledMark}`)
     expect(row('Plain').textContent).toBe('Plain')
-    // Every space has a mark: the logo where it has no icon of its own.
-    expect(row('Plain').querySelector('[data-slot="space-logo"]')).not.toBeNull()
+    // Every space has a mark: the plain book where it has no icon of its own.
+    expect(row('Plain').querySelector('[data-slot="space-plain"]')).not.toBeNull()
   })
 })
 
