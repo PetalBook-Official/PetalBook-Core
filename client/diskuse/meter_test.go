@@ -241,13 +241,16 @@ func TestItIsMeasuredByItself(t *testing.T) {
 	r := newRig(t, "a")
 	r.open(20*time.Millisecond, 50*time.Millisecond)
 	until(t, "measured after the start", func() bool { return r.walks.Load() == 1 })
+	begun := time.Now()
 	for range 20 {
 		r.m.Mark("a")
 		time.Sleep(time.Millisecond)
 	}
+	// The writes took longer on a machine whose sleep is long: one walk more for each time that went by.
+	most := 3 + int64(time.Since(begun)/(50*time.Millisecond))
 	until(t, "measured after a write", func() bool { return r.walks.Load() >= 2 })
 	time.Sleep(150 * time.Millisecond)
-	if n := r.walks.Load(); n > 3 {
+	if n := int64(r.walks.Load()); n > most {
 		t.Errorf("%d walks", n)
 	}
 }
