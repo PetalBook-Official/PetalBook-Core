@@ -436,6 +436,7 @@ func localWith(t *testing.T, related, settings bool) *rfx {
 	if err := f.s.Flush(); err != nil {
 		t.Fatal(err)
 	}
+	noAutoMaintenance(t, f.root)
 	if !settings {
 		gitO(t, o.dir, "rm", "-q", ".petalbook/space.yml")
 		o.push("no settings")
