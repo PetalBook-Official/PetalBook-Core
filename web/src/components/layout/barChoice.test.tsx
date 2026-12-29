@@ -68,6 +68,17 @@ describe('the pill of a choice', () => {
     expect(host.querySelector('[role="group"]')!.getAttribute('aria-label')).toBe('Mode')
   })
 
+  // Asked as a keyboard comes, the answer costs a layout of the whole page.
+  it('asks the page nothing where only the page around it is drawn anew', () => {
+    draw('rich')
+    const asked = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+    asked.mockClear()
+    draw('rich', [...all])
+    expect(asked).not.toHaveBeenCalled()
+    draw('source')
+    expect(asked).toHaveBeenCalled()
+  })
+
   it('slides to another choice, turning on its way if that is picked again, and a redraw leaves it be', () => {
     draw('rich')
     draw('split')

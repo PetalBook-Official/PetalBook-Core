@@ -573,6 +573,15 @@ export function onKeyboard(handler: (message: KeyboardMessage) => void): (() => 
   })
 }
 
+// Whether a keyboard of its own is connected to the device, so that none comes on the screen (apps.md §7.8).
+export function onHardwareKeyboard(handler: (present: boolean) => void): (() => void) | null {
+  if (!hasEvent('keyboard.hardware')) return null
+  return current()!.on('keyboard.hardware', (payload) => {
+    const present = (payload as { present?: unknown } | null | undefined)?.present
+    if (typeof present === 'boolean') handler(present)
+  })
+}
+
 // A shell that lists both goes back itself while a layer is open (apps.md §7.6, lib/layers): it is told whether one
 // is, and sends `nav.back` for its own gesture, with when the finger came down (ms since 1970; not there for a gesture
 // without a finger), and a number of its own that the answer repeats (an older shell sends none).

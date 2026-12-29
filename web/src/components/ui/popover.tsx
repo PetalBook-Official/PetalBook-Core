@@ -19,6 +19,12 @@ function PopoverTrigger({ ref, ...props }: PopoverPrimitive.Trigger.Props) {
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" ref={useTriggerRef(ref)} {...props} />
 }
 
+// (Asked for the edges only while it is open. What is closed is drawn anew too as a keyboard comes, and the answer costs a
+// layout of the page.)
+function Positioner(props: PopoverPrimitive.Positioner.Props) {
+  return <PopoverPrimitive.Positioner collisionPadding={useEdgeRoom()} {...props} />
+}
+
 function PopoverContent({
   className,
   align = 'center',
@@ -41,7 +47,6 @@ function PopoverContent({
     contain?: boolean
   }) {
   const popup = useLayerPart('popup', useSheetHeight(ref))
-  const edges = useEdgeRoom()
   const place = React.useContext(TriggerContext)
   // Where it opens from: the element it is anchored to, or else its trigger.
   const from = () => {
@@ -52,13 +57,12 @@ function PopoverContent({
   const underBar = useUnderBar(() => place?.get() ?? from())
   return (
     <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Positioner
+      <Positioner
         ref={underBar}
         align={align}
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset ?? (({ side }) => gapFrom(from(), side))}
-        collisionPadding={edges}
         anchor={anchor}
         collisionAvoidance={collisionAvoidance}
         className="isolate z-50"
@@ -78,7 +82,7 @@ function PopoverContent({
           )}
           {...props}
         />
-      </PopoverPrimitive.Positioner>
+      </Positioner>
     </PopoverPrimitive.Portal>
   )
 }

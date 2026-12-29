@@ -14,7 +14,7 @@
 //   bare        how much of the window's lower end has neither text nor bar. The keyboard has to cover it already: what it
 //               does not is a blank strip. (`keyboardFrames.keyboard = () => y` tells where its upper edge is, where
 //               somebody knows: `blank` is then that strip.)
-//   gap         where that edge is known: how far below the format bar it is. Ground of the bar's color fills this (160 px).
+//   gap         where that edge is known: how far below the format bar it is. Ground of the bar's color fills this (320 px).
 //   line        the lower edge of the line with the cursor, or of the field that is written in
 //   hid         how much of it is below the upper edge of the bar, or of the keyboard where there is no bar. At rest: none,
 //               or the person cannot see what they write.

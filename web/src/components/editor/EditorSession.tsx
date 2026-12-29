@@ -1781,7 +1781,7 @@ export function EditorSession({
           ref={setBarSlot}
           data-bar-slot
           data-ahead={(barAhead && !keyboardBar) || undefined}
-          className="shrink-0 empty:hidden data-ahead:invisible data-ahead:h-0 data-ahead:overflow-clip data-ahead:[--view-under:0px] group-data-[moving]/shell:relative group-data-[moving]/shell:z-40"
+          className="shrink-0 empty:hidden data-ahead:invisible data-ahead:h-0 data-ahead:overflow-clip data-ahead:[--view-under:0px] group-data-[moving]/shell:z-40"
         />
       </div>
 

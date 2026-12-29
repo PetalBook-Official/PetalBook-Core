@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
@@ -20,6 +20,13 @@ import { removeLink } from '@/editor/removeLink'
 
 const panel =
   'flex items-center gap-0.5 rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10'
+
+// When each of them is shown. (The same function each time the page is drawn: another one is told to the editor in a
+// transaction, which everything that listens to the editor then looks at, as a keyboard comes.)
+type ShouldShow = NonNullable<BubbleMenuProps['shouldShow']>
+const linkShown: ShouldShow = ({ editor: e, state }) => e.isEditable && state.selection.empty && e.isActive('link')
+const imageShown: ShouldShow = ({ editor: e, state }) =>
+  e.isEditable && 'node' in state.selection && e.isActive('image')
 
 // A panel comes and goes as a popover does. What takes it off the page is the editor, not React, in the middle of a change:
 // a copy of it as it was goes out in its place.
@@ -136,6 +143,7 @@ const SELECTION_BUBBLE = 'selectionBubble'
 export function SelectionBubble({ editor, bar }: { editor: Editor; bar: boolean }) {
   const [linkMode, setLinkMode] = useState(false)
   const pop = usePop({ placement: 'top', offset: 8, shift: { padding: 8 } })
+  const shown = useCallback<ShouldShow>(({ editor: e }) => !bar && selectionShown(e), [bar])
   // The bar can come and go with the selection left as it is, which the menu does not look at by itself.
   const had = useRef(bar)
   useEffect(() => {
@@ -168,12 +176,7 @@ export function SelectionBubble({ editor, bar }: { editor: Editor; bar: boolean 
   }, [editor])
 
   return (
-    <BubbleMenu
-      editor={editor}
-      pluginKey={SELECTION_BUBBLE}
-      {...pop}
-      shouldShow={({ editor: e }) => !bar && selectionShown(e)}
-    >
+    <BubbleMenu editor={editor} pluginKey={SELECTION_BUBBLE} {...pop} shouldShow={shown}>
       <div className={cn(panel, 'origin-bottom')}>
         <Swap on={String(linkMode)} className="flex items-center gap-0.5">
           {linkMode ? (
@@ -230,12 +233,7 @@ export function LinkPopover({ editor }: { editor: Editor }) {
   // On a page shown without its space, a link into the space stands for something the page does not name.
   const hidden = href.startsWith('hidden:')
   return (
-    <BubbleMenu
-      editor={editor}
-      pluginKey="linkPopover"
-      {...pop}
-      shouldShow={({ editor: e, state }) => e.isEditable && state.selection.empty && e.isActive('link')}
-    >
+    <BubbleMenu editor={editor} pluginKey="linkPopover" {...pop} shouldShow={linkShown}>
       <div className={cn(panel, 'origin-top-left')}>
         {hidden ? (
           <span className="px-2 text-sm text-muted-foreground">{tps.editing.hiddenLink}</span>
@@ -383,12 +381,7 @@ export function ImagePopover({ editor }: { editor: Editor }) {
     }),
   })
   return (
-    <BubbleMenu
-      editor={editor}
-      pluginKey="imagePopover"
-      {...pop}
-      shouldShow={({ editor: e, state }) => e.isEditable && 'node' in state.selection && e.isActive('image')}
-    >
+    <BubbleMenu editor={editor} pluginKey="imagePopover" {...pop} shouldShow={imageShown}>
       <div className={cn(panel, 'origin-top-left items-start')}>
         {/* Another image starts from its own values. */}
         <ImageFields key={from} editor={editor} alt={alt} src={src} />

@@ -431,6 +431,7 @@ function MainRow({
       <BarButton
         editor={editor}
         label={t.keyboardBar.done}
+        data-keyboard-down
         className={cn(narrow && 'w-10', touchPlace)}
         onClick={() => editor.commands.blur()}
       >
