@@ -4,6 +4,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Mail } from 'lucide-react'
+import { whenSized } from '@/lib/sized'
 
 // What stays of the start where the domain is too long by itself.
 const START = 4
@@ -49,12 +50,11 @@ export function Address({ value, className = '' }: { value: string; className?: 
       setCut({ of: value, shown: fitAddress(value, el.clientWidth, (text) => draw.measureText(text).width) })
     }
     fit()
-    const sizes = new ResizeObserver(fit)
-    sizes.observe(el)
+    const stop = whenSized(el, fit)
     // The font may arrive after the row.
     document.fonts?.addEventListener('loadingdone', fit)
     return () => {
-      sizes.disconnect()
+      stop()
       document.fonts?.removeEventListener('loadingdone', fit)
     }
   }, [value])

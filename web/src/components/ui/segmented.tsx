@@ -1,5 +1,6 @@
 import { Fragment, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { NativeSelect } from './native-select'
+import { whenSized } from '@/lib/sized'
 
 export interface SegmentedOption {
   value: string
@@ -54,9 +55,7 @@ function useFits(count: number, words: string) {
       setFits(now)
     }
     measure()
-    const watch = new ResizeObserver(measure)
-    watch.observe(el)
-    watch.observe(place)
+    const stop = whenSized([el, place], measure)
     // Words measured before their font was there may be narrower in it.
     const again = () => {
       tooNarrow.current = 0
@@ -64,7 +63,7 @@ function useFits(count: number, words: string) {
     }
     document.fonts?.addEventListener?.('loadingdone', again)
     return () => {
-      watch.disconnect()
+      stop()
       document.fonts?.removeEventListener?.('loadingdone', again)
     }
   }, [count, words, fits])
