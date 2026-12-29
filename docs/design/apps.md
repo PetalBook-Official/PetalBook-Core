@@ -2108,8 +2108,8 @@ animation of the window's insets for the keyboard), before anything has moved:
 - `began`: when the system announced it, in milliseconds since 1970, by the clock the page
   has too (as in `nav.back`). It may be left out. The message takes some milliseconds to
   the page (3 to 38 on a simulator), and the keyboard does not wait: with `began` the web
-  knows by when a movement down has to be over. The bar does not leap to where the keyboard
-  is by then: ground of its color fills what is between them.
+  knows how far a movement down is. The bar does not leap to where the keyboard is by then:
+  between them is the text of the page.
   A time that lies ahead, or more than 300 ms back, is not used.
 
 The keyboard lies over the page, so what is behind its edge is not seen, and what is ahead

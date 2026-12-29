@@ -12,10 +12,18 @@ export const underWindow: Under = () => ({ window: true })
 
 export function useScrolledUnder(bar: RefObject<HTMLElement | null>, under: Under) {
   const latest = useRef(under)
-  const look = useRef(() => {
+  const was = useRef<{ window: boolean; box: Element | null } | null | undefined>(undefined)
+  // `anew`: the bar was drawn, and nothing scrolled.
+  const look = useRef((anew?: unknown) => {
     const el = bar.current
     if (!el) return
     const what = latest.current(el)
+    const [before, box] = [was.current, what?.box ?? null]
+    was.current = what && { window: what.window, box }
+    // (The same as before: a scroll says so by itself. To ask has the whole page laid out for the answer, and the bar is
+    // drawn anew as a keyboard comes.)
+    if (anew === true && before !== undefined && before?.window === what?.window && (before?.box ?? null) === box)
+      return
     el.toggleAttribute(
       'data-scrolled',
       !!what && ((what.window && window.scrollY > 0) || (what.box?.scrollTop ?? 0) > 0),
@@ -24,7 +32,7 @@ export function useScrolledUnder(bar: RefObject<HTMLElement | null>, under: Unde
   // What is under it may be another thing each time the bar is drawn (the source text, the history).
   useLayoutEffect(() => {
     latest.current = under
-    look.current()
+    look.current(true)
   })
   useLayoutEffect(() => {
     const seen = look.current

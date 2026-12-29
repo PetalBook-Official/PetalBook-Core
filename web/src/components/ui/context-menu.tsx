@@ -13,13 +13,18 @@ function ContextMenuTrigger({ ...props }: ContextMenuPrimitive.Trigger.Props) {
   return <ContextMenuPrimitive.Trigger data-slot="context-menu-trigger" {...props} />
 }
 
+// (Asked for the edges only while it is open. What is closed is drawn anew too as a keyboard comes, and the answer costs a
+// layout of the page.)
+function Positioner(props: ContextMenuPrimitive.Positioner.Props) {
+  return <ContextMenuPrimitive.Positioner collisionPadding={useEdgeRoom()} {...props} />
+}
+
 function ContextMenuContent({ className, ref, ...props }: ContextMenuPrimitive.Popup.Props) {
   // (On a phone it begins to move once it is drawn, as the other menus do.)
   const popup = useLayerPart('popup', useSheetHeight(ref))
-  const edges = useEdgeRoom()
   return (
     <ContextMenuPrimitive.Portal>
-      <ContextMenuPrimitive.Positioner collisionPadding={edges} className="isolate z-50 outline-none">
+      <Positioner className="isolate z-50 outline-none">
         <ContextMenuPrimitive.Popup
           data-slot="context-menu-content"
           ref={popup}
@@ -29,7 +34,7 @@ function ContextMenuContent({ className, ref, ...props }: ContextMenuPrimitive.P
           )}
           {...props}
         />
-      </ContextMenuPrimitive.Positioner>
+      </Positioner>
     </ContextMenuPrimitive.Portal>
   )
 }

@@ -29,10 +29,11 @@ export function useScrollFade(ref: RefObject<HTMLElement | null>) {
       el.style.setProperty('--fade-left', `${rtl ? after : before}px`)
       el.style.setProperty('--fade-right', `${rtl ? before : after}px`)
     }
-    update()
     el.addEventListener('scroll', update, { passive: true })
-    // (Where there is no ResizeObserver, a test environment say, the fade follows the scroll only.)
+    // (The observer says it first in this frame, when the page is laid out anyway. Asked here, each time the strip is drawn,
+    // the whole page would be laid out for the answer. Without one the fade follows the scroll only.)
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    if (!ro) update()
     ro?.observe(el)
     for (const c of Array.from(el.children)) ro?.observe(c)
     return () => {
@@ -129,9 +130,9 @@ export function useScrollFadeDown(ref: RefObject<HTMLElement | null>) {
       const below = el.scrollHeight - el.clientHeight - el.scrollTop
       el.style.setProperty('--fade-bottom', `${below > 1 ? FADE : 0}px`)
     }
-    update()
     el.addEventListener('scroll', update, { passive: true })
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    if (!ro) update()
     ro?.observe(el)
     for (const c of Array.from(el.children)) ro?.observe(c)
     return () => {

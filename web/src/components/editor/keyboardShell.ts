@@ -2,7 +2,14 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
 import { scrollerOf, viewOf } from '@/lib/keepPlace'
-import { KEYBOARD_MS, KEYBOARD_REST_MS, keyboardMove, keyboardTold, onKeyboardMove } from '@/lib/keyboardMove'
+import {
+  KEYBOARD_MS,
+  KEYBOARD_REST_MS,
+  keyboardMove,
+  keyboardTold,
+  moves as movesOn,
+  onKeyboardMove,
+} from '@/lib/keyboardMove'
 import { glide, listRoomOf, revealsFields } from '@/lib/listRoom'
 import { flow, motionOk } from '@/lib/motion'
 import { typedIn } from '@/lib/typedIn'
@@ -55,6 +62,9 @@ const BARS_BACK_ATTR = 'data-bars-back'
 const TEXT_MOVING_ATTR = 'data-text-moving'
 // The bar is beside the flow, below the end of the shell (index.css).
 const BAR_OUT_ATTR = 'data-bar-out'
+// The text goes on below the bar and behind the keyboard, which is about to go or goes: there is no ground of the bar's then
+// (index.css), so that what the keyboard leaves free is the page, also where the bar comes a little later.
+const TEXT_BELOW_ATTR = 'data-text-below'
 
 // What is placed against the text by others (the bubble over a selection, a link's and an image's popover) looks again
 // when the window scrolls. When the page scrolls in a scroller of its own and not in the window, they are told when
@@ -80,6 +90,9 @@ const KEYBOARD_MIN = 120
 
 // How long the keyboard may take to go once nothing has the focus.
 const AHEAD_MS = 400
+
+// How long a page that draws nothing is waited for before it takes its last layout all the same.
+const NO_FRAME_MS = 250
 
 // The editors on the page, and the pages that are moving with the keyboard now: `aim` brings the line with the cursor to
 // where the keyboard will not cover it, as a part of the movement.
@@ -256,6 +269,7 @@ export function useKeyboardShell(
     let resting: ReturnType<typeof setTimeout> | undefined
     let began = NaN
     const moving = () => resting !== undefined
+    const mover = {}
     // The box the text scrolls in: the page's, or beside a source view the pane's.
     const textBox = () => {
       if (!scroller.querySelector('[data-full-height]')) return scroller
@@ -335,9 +349,11 @@ export function useKeyboardShell(
     const rest = () => {
       clearTimeout(resting)
       resting = undefined
+      movesOn(mover, false)
       aims.delete(scroller)
       free()
       shell.removeAttribute(TEXT_MOVING_ATTR)
+      shell.removeAttribute(TEXT_BELOW_ATTR)
       // (Asked before anything is written. The height and the room below the text go in one: were the page laid out between
       // them, a text at its end would have nowhere to be scrolled to, and lose its place.)
       const bar = slot?.offsetHeight ?? 0
@@ -421,7 +437,7 @@ export function useKeyboardShell(
         motion = first && !opens && news.ms > 0 ? { ms: KEYBOARD_MS, ease: news.ease, at: performance.now() } : news
       began = news.at
       height = next
-      const late = (same ? travel.due() : motion.at + motion.ms) <= performance.now()
+      const late = !same && motion.at + motion.ms <= performance.now()
       // (The cursor's color goes to all of the text: with the other writes it costs nothing more.)
       const carries = !!first && !late && moves && !source && Math.abs(covered(box)) >= 0.5
 
@@ -450,6 +466,7 @@ export function useKeyboardShell(
       const holds = !!way && !moves && !source
       pad(box, holds ? Math.max(end - here.bar, padded?.px ?? 0) : end - target, own)
       layOut(true)
+      shell.toggleAttribute(TEXT_BELOW_ATTR, !isUp())
       if (slot && row) editBar(row)
 
       first?.show()
@@ -460,12 +477,22 @@ export function useKeyboardShell(
       if (source && moves) slide(box)
       else here.text += box.scrollTop - before + bring()
       if (way) way.at = box.scrollTop
-      if (!same) travel.start(motion, !motion.told && isUp())
+      if (!same) travel.start(motion)
       carry(box, here, target)
-      const left = () => (travel.on() ? travel.due() : motion.at + motion.ms + KEYBOARD_REST_MS) - performance.now()
-      const over = () => (left() > 1 ? wait() : settle())
-      const wait = () => void (resting = setTimeout(over, left()))
-      wait()
+      movesOn(mover, true)
+      // At rest once all of it has been drawn. (Behind a pause this comes before the next frame, which is waited for; a page
+      // that draws none is not.)
+      let asked = false
+      const over = () => {
+        const waits = performance.now() - travel.last() > NO_FRAME_MS
+        if (travel.over() || document.visibilityState === 'hidden' || (waits && asked)) return settle()
+        asked = waits
+        resting = setTimeout(over, waits ? NO_FRAME_MS : Math.max(1, travel.rest()))
+      }
+      resting = setTimeout(
+        over,
+        travel.on() ? travel.rest() : motion.at + motion.ms + KEYBOARD_REST_MS - performance.now(),
+      )
       // The cursor may be put somewhere else on the way.
       aims.set(scroller, () => {
         if (source) return
@@ -489,13 +516,22 @@ export function useKeyboardShell(
       const to = e.relatedTarget
       if (way) queueMicrotask(goesAfterAll)
       const bars = to instanceof Element && to.closest('[data-editor-bar], [data-editor-toolbar]')
-      if (typedIn(to) || bars || moving() || !isUp() || typedIn()) return
+      if (!typedIn(to) && !bars && !typedIn()) layOutBelow()
+    }
+    // (And before that, as a finger comes down on the button that puts it away: what is drawn by then is there as the
+    // keyboard leaves.)
+    const pressed = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest('[data-keyboard-down]')) layOutBelow()
+    }
+    const layOutBelow = () => {
+      if (moving() || !isUp()) return
       const box = textBox()
       const bar = slot?.offsetHeight ?? 0
       end = Math.max(end, whole)
       shell.setAttribute('data-moving', '')
       pad(box, end - height + bar)
       layOut(true)
+      shell.setAttribute(TEXT_BELOW_ATTR, '')
       travel.put({ text: 0, bar: height - bar })
       resting = setTimeout(rest, AHEAD_MS)
     }
@@ -603,6 +639,7 @@ export function useKeyboardShell(
     vv.addEventListener('scroll', onScroll)
     window.addEventListener('resize', onResize)
     shell.addEventListener('focusout', ahead)
+    shell.addEventListener('pointerdown', pressed)
     // What is written in may be another place by now (a browser puts the cursor where it was tapped a moment late).
     const elsewhere = () => aims.get(scroller)?.()
     // Another field, with the keyboard up and at rest. (For the text and the source their editors see to it.)
@@ -630,6 +667,8 @@ export function useKeyboardShell(
       vv.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onResize)
       shell.removeEventListener('focusout', ahead)
+      shell.removeEventListener('pointerdown', pressed)
+      movesOn(mover, false)
       shell.removeEventListener('focusin', toField)
       unreveal()
       document.removeEventListener('selectionchange', elsewhere)
@@ -643,6 +682,7 @@ export function useKeyboardShell(
       shell.removeAttribute(BARS_BACK_ATTR)
       shell.style.removeProperty('--kb-more')
       shell.removeAttribute(BAR_OUT_ATTR)
+      shell.removeAttribute(TEXT_BELOW_ATTR)
       shell.removeAttribute(SHELL_ATTR)
       root.removeAttribute(SHELL_ATTR)
       root.style.removeProperty('--vvh')

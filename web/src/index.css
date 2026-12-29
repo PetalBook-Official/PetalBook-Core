@@ -2199,6 +2199,23 @@ html:has([data-own-scroll]) {
     background: var(--background);
     pointer-events: none;
 }
+/* As the keyboard goes there is no such ground, and the bar's own fades: the page's text is behind the bar and the keyboard
+   already, and comes into sight below the capsule, which goes down over it a little after the keyboard. */
+[data-keyboard-shell][data-text-below] > [data-bar-slot] > [data-editor-bar]::after {
+    content: none;
+}
+.bar-foot,
+.bar-foot::before {
+    transition:
+        background-color var(--transition-duration-fast),
+        opacity var(--transition-duration-fast);
+}
+[data-keyboard-shell][data-moving][data-bars-back] .bar-foot {
+    background-color: transparent;
+}
+[data-keyboard-shell][data-moving][data-bars-back] .bar-foot::before {
+    opacity: 0;
+}
 /* While a transform moves the text with the keyboard, the system goes on drawing its cursor where the text was: none is
    drawn until the text is in its place. */
 [data-keyboard-shell][data-text-moving] :is(input, textarea, [contenteditable]) {

@@ -1,12 +1,12 @@
-import { KEYBOARD_REST_MS, wayOf, type KeyboardMove } from '@/lib/keyboardMove'
+import { KEYBOARD_MS, KEYBOARD_REST_MS, wayOf, type KeyboardMove } from '@/lib/keyboardMove'
 
 // The way of the text and of the bar with the keyboard, by one clock (keyboardShell.ts says where they go).
 //
 // They are placed anew in each frame, and by nothing else: what was drawn last is what the next step begins from. An
 // animation of the browser's runs on while the page is busy, and as the keyboard begins to move a phone's page is, for 70 ms
-// and more: the first frame after that was half of the way further. Here the clock counts such a pause as one frame, and
-// what it lies behind the keyboard by then is as good as gone by the end (a spring is nearly there long before). Where it
-// would not be there in time it goes that much faster.
+// and more: the first frame after that was half of the way further. Here a pause of any length counts as one ordinary
+// frame, and the way ends that much later. Nothing is made up for: a leap is seen, a bar that comes a little after the
+// keyboard is not. So whoever waits for the end asks `over`, and not a clock of their own.
 export interface Place {
   // How far below its place in the layout the text is drawn.
   text: number
@@ -14,9 +14,14 @@ export interface Place {
   bar: number
 }
 
-// A frame, and how long one may be to count as a whole.
+// An ordinary frame.
 const FRAME_MS = 17
-const LATE_FRAME_MS = 34
+// On a phone that draws fewer all the time, after so many slow ones in a row, a frame comes to count for as long as it
+// takes, up to two of the others: little by little, or that would be a leap too.
+const SLOW_MS = 25
+const SLOW_FRAMES = 2
+const LONGEST_MS = 34
+const FASTER = 1.25
 // With less than this of the way to go, a new end is not reached on what is left of the curve but on one of its own.
 const LITTLE = 0.1
 
@@ -28,33 +33,28 @@ export function makeTravel(draw: (at: Place) => void, began: (since: number) => 
   let from = at
   let move: KeyboardMove | null = null
   let way = wayOf('')
-  // How far along it is, when the last frame was, and how long that took.
+  // How far along it is, and when the last frame was.
   let gone = 0
   let last = 0
-  let took = 0
+  let slow = 0
+  let counts = FRAME_MS
   let said = false
-  let waits = false
   let frame = 0
 
   const left = () => (!move || gone >= move.ms ? 0 : gone <= 0 ? 1 : 1 - way(gone / move.ms))
-  const due = () => (move ? move.at + move.ms + KEYBOARD_REST_MS : -Infinity)
   const clock = (next: KeyboardMove) => {
     move = next
     way = wayOf(next.ease)
     last = performance.now()
     gone = Math.min(0, last - next.at)
-    took = 0
   }
   const tick = (now: number) => {
     frame = 0
     if (!move) return
     const long = Math.max(0, now - last)
-    const been = Math.max(0, gone)
-    const hurry = Math.max(1, (move.ms - been) / Math.max(1, due() - last))
-    const counts = Math.min(long, Math.max(FRAME_MS, took), LATE_FRAME_MS)
-    if (waits) move = { ...move, at: move.at + Math.max(0, long - counts) }
-    gone = Math.min(now - move.at, been + counts * hurry)
-    took = long
+    slow = long > SLOW_MS ? slow + 1 : 0
+    counts = slow > SLOW_FRAMES ? Math.min(LONGEST_MS, counts * FASTER) : FRAME_MS
+    gone = Math.min(now - move.at, Math.max(0, gone) + Math.min(long, counts))
     last = Math.max(last, now)
     const rest = left()
     at = { text: to.text + from.text * rest, bar: to.bar + from.bar * rest }
@@ -76,20 +76,23 @@ export function makeTravel(draw: (at: Place) => void, began: (since: number) => 
     // Where they were drawn last.
     seen: () => at,
     on: () => move !== null,
-    // By when it is over (performance.now()).
-    due,
-    // Another movement of the keyboard begins. `own`: the time is the page's, and no keyboard is there first: what a pause took
-    // is put to its end.
-    start(next: KeyboardMove, own = false) {
+    // How long it takes from here on if no frame is late, and the little that is waited after it.
+    rest: () => (move ? Math.max(0, move.ms - gone) + KEYBOARD_REST_MS + last - performance.now() : 0),
+    // When something was drawn last, or this began.
+    last: () => last,
+    // Whether all of it has been drawn.
+    over: () => !move || gone >= move.ms,
+    // Another movement of the keyboard begins.
+    start(next: KeyboardMove) {
       clock(next)
-      waits = own
+      slow = 0
+      counts = FRAME_MS
       said = false
     },
-    // The way goes to `end` from here on, beginning at `here`: with the same clock, so that it is there when the keyboard is.
+    // The way goes to `end` from here on, beginning at `here`, with the same clock.
     aim(here: Place, end: Place) {
       if (!move) return
-      const now = performance.now()
-      if (left() < LITTLE) clock({ ...move, at: now, ms: Math.max(FRAME_MS, due() - now) })
+      if (left() < LITTLE) clock({ ...move, at: performance.now(), ms: KEYBOARD_MS })
       const rest = left()
       at = here
       to = end

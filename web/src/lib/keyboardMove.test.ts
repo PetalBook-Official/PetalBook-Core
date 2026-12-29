@@ -7,8 +7,10 @@ import {
   KEYBOARD_MS,
   keyboardMove,
   keyboardTold,
+  moves,
   onKeyboardMove,
   wayOf,
+  whenStill,
   withKeyboard,
 } from './keyboardMove'
 import { onKeyboard } from './shell'
@@ -501,6 +503,27 @@ describe('what goes along by an animation of its own', () => {
     vi.advanceTimersByTime(200)
     expect(withKeyboard()).toBeNull()
     vi.unstubAllGlobals()
+  })
+})
+
+describe('what waits for the end of a movement', () => {
+  it('waits its time, and then for all that still moves', () => {
+    const [text, done, never] = [{}, vi.fn(), vi.fn()]
+    whenStill(done, 400)
+    const cancel = whenStill(never, 400)
+    moves(text, true)
+    vi.advanceTimersByTime(600)
+    expect(done).not.toHaveBeenCalled()
+    cancel()
+    moves(text, false)
+    vi.advanceTimersByTime(20)
+    expect(done).toHaveBeenCalledOnce()
+    whenStill(done, 400)
+    vi.advanceTimersByTime(399)
+    expect(done).toHaveBeenCalledOnce()
+    vi.advanceTimersByTime(1)
+    expect(done).toHaveBeenCalledTimes(2)
+    expect(never).not.toHaveBeenCalled()
   })
 })
 

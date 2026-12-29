@@ -261,6 +261,20 @@ function stopWatching() {
 export const keyboardTold = () => held?.height ?? told?.height ?? null
 // The movement that is under way, or was the last.
 export const keyboardMove = () => move
+// What still moves with the keyboard may end after it, where the page was busy (editor/keyboardTravel). Whoever takes away
+// what is moved waits for that as well: `whenStill` calls back in `ms`, or once nothing moves any more.
+const movers = new Set<object>()
+export const moves = (who: object, on: boolean) => void (on ? movers.add(who) : movers.delete(who))
+const LOOK_AGAIN_MS = 16
+export function whenStill(then: () => void, ms: number): () => void {
+  let timer: ReturnType<typeof setTimeout>
+  const look = () => {
+    if (movers.size > 0) timer = setTimeout(look, LOOK_AGAIN_MS)
+    else then()
+  }
+  timer = setTimeout(look, ms)
+  return () => clearTimeout(timer)
+}
 // For what goes along with it by an animation of its own that begins now: null where nothing has just begun. The curve is
 // the one of four numbers, which a browser can draw apart from the page's own work; a curve of many points it may not.
 export function withKeyboard(): { ms: number; ease: string; delay: number } | null {

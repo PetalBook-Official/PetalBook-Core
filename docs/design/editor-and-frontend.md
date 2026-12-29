@@ -390,12 +390,21 @@ safe area as the keyboard goes; a cursor put elsewhere; a bar that was to stay a
 only gives them another end, from where they are seen, on what is left of the same curve.
 `keyboardTravel.ts` takes them there: a script places them in each frame, with the
 keyboard's time and curve. An animation of the browser's is not used for it: its time runs on
-while the page is busy, and a phone's page is busy for 65 to 70 ms just as the keyboard begins to move, so the first
-frame after that was half of the way further. Here a pause counts as one frame, and the way
-goes on from what was drawn last. The bar and the text are then a little behind the keyboard,
-and there with it all the same, for the curve is as good as at its end long before. Where
-the pauses add up to more than 80 ms the clock runs that much faster. Nothing goes back, and
-but for that no frame takes more of the way than the curve has for its time.
+while the page is busy, and a phone's page is busy for 65 to 225 ms just as the keyboard begins to move, so the first
+frame after that was half of the way further. Here a pause of any length counts as one
+ordinary frame (17 ms), and the way goes on from what was drawn last and ends that much later.
+Nothing is made up for: a leap is seen, a bar that comes a little after the keyboard is not.
+Only where every frame is slow does a frame come to count for more, little by little and for
+34 ms at most. Nothing goes back, and no frame takes more of the way than the curve has for
+its time. Whoever takes the bar or the shell away at the end waits until all of the way was
+drawn (`whenStill` in `lib/keyboardMove.ts`).
+
+**The page is behind the bar and the keyboard before they go.** The page hears late that the
+keyboard goes, and draws late, so the bar cannot keep to its edge. What the keyboard leaves
+free is therefore the page itself: the text is laid out down to the window's end as the finger
+comes down on the bar's button, or as the focus goes, and at the latest with the message. The
+bar has no ground then (`data-text-below`): its fade goes in 150 ms, and the capsule glides
+down over the text. Below the last line there is the page's own ground.
 
 As the keyboard goes, the text stays where it is, and does not return to where it was
 before the keyboard came: the person may have written or scrolled since, and reads on
@@ -417,9 +426,9 @@ In an app a field that is left for nothing that is typed in (the bar's own butto
 press beside the text; the focus may then be on the page's `<main>`) sets the keyboard
 going for the page at once: it is taken to go as it moved last, by the shell's word, and the message corrects that. Without a message or a resize
 within 300 ms, or with the focus in a field again, it is back. Where the system closes
-the keyboard, the page hears of it a frame or two late: under the bar there is ground of
-its color for 320 px, behind the keyboard, so none of the page shows between them; as
-the keyboard comes up the ground is as deep as that will be. On the way up the bar begins
+the keyboard, the page hears of it a frame or two late, and what shows is the text under the
+bar (above). As the keyboard comes up, there is ground of the bar's color below it, as deep as
+the keyboard will be, and 320 px at least. On the way up the bar begins
 50 ms after the message, because the keyboard does, and on the way down by the time in the
 message where the shell gives one. For another field of the page, as the title, the
 keyboard stays, and the bar goes down behind it by itself.
@@ -431,6 +440,11 @@ size that is asked for after something was written on the root. So:
 - `go` in `keyboardShell.ts` reads all it needs, then writes everything at once, then reads
   where the line with the cursor has come to. The sizes of the window are read once for a
   message (`lib/keyboardMove.ts`).
+- What is drawn anew as a keyboard comes asks the page for no size: whether a bar is scrolled
+  under, how far a strip fades, where the pill of a choice lies and how far a popover keeps
+  from the edges are asked when that changes, or by an observer, which answers when the page is
+  laid out anyway. The panels over a selection, a link and an image give the editor the same
+  functions each time: a new one is a transaction for each panel and each time.
 - In an app the bar above the keyboard is made ahead (`useBarAhead` in `barPlace.ts`): one
   second after the page was opened, or the last bar went, hidden and as wide as it will be,
   with its tools chosen. A new one is made for each keyboard. Not while a keyboard may be on
@@ -506,8 +520,11 @@ Where the editing bar is goes by the size of the window, not the kind of device
   last row.
 - **A touch screen under 768 px** has no format bar at the top at all. The bar above
   the keyboard is there for as long as the page is written in. It comes with the
-  keyboard. Where none comes within 0.8 s (the phone has a keyboard of its own) it
-  comes up at the bottom of the page, over the safe area, and it stays there when
+  keyboard. In a browser, where none comes within 0.8 s (the phone has a keyboard of its own), it
+  comes up at the bottom. An app that lists the event `keyboard` is waited for instead, since the
+  first keyboard after its start may take 2 s: there the bar comes up at the bottom 0.8 s after the
+  app said that nothing is covered, at once with a key that is not on the screen, or after 4 s
+  without a word. It is over the safe area then, and stays there when
   the keyboard on the screen is put away; the shell is then as tall as the window.
 - A window of a computer made narrow has the format bar at the top.
 

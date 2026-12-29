@@ -2,7 +2,8 @@ import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useSt
 import type { Editor } from '@tiptap/core'
 import { useIsMobile, useTouchPhone } from '@/hooks/use-mobile'
 import { keyboardSeen, useKeyboardOpen, useWindowTall } from '@/hooks/use-visual-viewport'
-import { KEYBOARD_REST_MS, keyboardMove, onKeyboardMove } from '@/lib/keyboardMove'
+import { KEYBOARD_REST_MS, keyboardMove, keyboardTold, onKeyboardMove, whenStill } from '@/lib/keyboardMove'
+import { hasEvent } from '@/lib/shell'
 import { motionOk } from '@/lib/motion'
 import { typedIn } from '@/lib/typedIn'
 
@@ -69,18 +70,19 @@ function useEditing(editor: Editor | null): boolean {
       setEditing((written = now))
     }
     const waitForKeyboard = () => {
-      let over = setTimeout(() => settle(false), KEYBOARD_GOES_MS)
+      const end = () => settle(false)
+      let stop = whenStill(end, KEYBOARD_GOES_MS)
       const news = () => {
-        clearTimeout(over)
+        stop()
         const { at, ms } = keyboardMove()
         const left = keyboardSeen() ? KEYBOARD_GOES_MS : Math.max(0, at + ms + KEYBOARD_REST_MS - performance.now())
-        over = setTimeout(() => settle(false), left)
+        stop = whenStill(end, left)
       }
       if (!keyboardSeen()) news()
       const unhear = onKeyboardMove(news)
       window.visualViewport?.addEventListener('resize', news)
       stopWaiting = () => {
-        clearTimeout(over)
+        stop()
         unhear()
         window.visualViewport?.removeEventListener('resize', news)
       }
@@ -120,6 +122,12 @@ function useEditing(editor: Editor | null): boolean {
 // How long the keyboard on the screen may take to come up. Not there by then, it stays away: a phone with a keyboard of
 // its own. (Shown at once, the bar would be seen at the bottom first, and then jump up with the keyboard.)
 const KEYBOARD_COMES_MS = 800
+// An app says when one comes, and is waited for: after its start the first took up to 1.9 s, and the bar was at the bottom
+// before it, over an empty page, and then went to the keyboard. There the bar comes without a keyboard where the app says
+// that nothing is covered, where a key is heard that is not on the screen, or after this long without a word.
+export const TOLD_MS = 4000
+// Less than this covered is no keyboard on the screen, but the row of keys of another.
+const KEYBOARD_MIN = 120
 
 // The bar's place for this editor, and whether the page is laid out inside what the keyboard leaves (keyboardShell.ts):
 // it is while the page is written in under a keyboard, wherever the bar is, and while the bar is at the bottom. The bar
@@ -142,8 +150,24 @@ export function useBarPlace(
   if (!settled && editing && keyboard) setSettled(true)
   useEffect(() => {
     if (!touch || !editing || settled) return
-    const timer = setTimeout(() => setSettled(true), KEYBOARD_COMES_MS)
-    return () => clearTimeout(timer)
+    const settle = () => setSettled(true)
+    const says = hasEvent('keyboard')
+    let timer = setTimeout(settle, says ? TOLD_MS : KEYBOARD_COMES_MS)
+    const heard = () => {
+      if (!says || (keyboardTold() ?? Infinity) >= KEYBOARD_MIN) return
+      // (It may be the last word of a keyboard that went, with another on its way.)
+      clearTimeout(timer)
+      timer = setTimeout(settle, KEYBOARD_COMES_MS)
+    }
+    const unhear = onKeyboardMove(heard)
+    // (A keyboard on the screen has no codes, or is seen before it is typed on.)
+    const onKey = (e: KeyboardEvent) => e.code && e.code !== 'Unidentified' && settle()
+    document.addEventListener('keydown', onKey, true)
+    return () => {
+      clearTimeout(timer)
+      unhear()
+      document.removeEventListener('keydown', onKey, true)
+    }
   }, [touch, editing, settled])
 
   const writing = !!editor && editing && writable && editor.isEditable

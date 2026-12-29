@@ -1129,17 +1129,21 @@ describe('the page while the keyboard moves', () => {
       expect(barTop()).toBe(812 - 94)
     })
 
-    // Both ways: the page is busy as the keyboard begins to move, and draws nothing for 70 ms.
+    // Both ways: the page is busy as the keyboard begins to move, and draws nothing for that long. The way ends later then.
     it.each([
-      ['before its first frame', 0],
-      ['after its first frame', 1],
-      ['a little later', 3],
-    ])('takes no step for a pause of 70 ms %s', async (_, first) => {
+      [70, 'before its first frame', 0],
+      [70, 'after its first frame', 1],
+      [70, 'a little later', 3],
+      [225, 'before its first frame', 0],
+      [225, 'after its first frame', 1],
+      [225, 'halfway', 6],
+      [600, 'after its first frame', 1],
+    ])('takes no step for a pause of %i ms %s', async (pause, _, first) => {
       await page(5990)
       box().scrollTop = 6000 - 812
       const run = async (lines: number, bars: number) => {
         const seen = [{ line: line(), bar: barTop() }]
-        for (let i = 0; i < 24; i++) seen.push(await frame(i === first ? 70 : 16))
+        for (let i = 0; i < 24; i++) seen.push(await frame(i === first ? pause : 16))
         smooth(
           seen.map((s) => s.line),
           lines,
@@ -1148,7 +1152,7 @@ describe('the page while the keyboard moves', () => {
           seen.map((s) => s.bar),
           bars,
         )
-        // As good as there when the keyboard is.
+        // There, in as many frames as without it.
         expect(Math.abs(seen.at(-1)!.line - seen[0]!.line - lines)).toBeLessThan(1.5)
         expect(Math.abs(seen.at(-1)!.bar - seen[0]!.bar - bars)).toBeLessThan(1.5)
         await wait(100)
@@ -1162,6 +1166,38 @@ describe('the page while the keyboard moves', () => {
       // At its end: down with the keyboard, as far as there is text.
       await run(up - (6000 - 812 - 60), 812 - 416)
       expect(box().scrollTop).toBe(6000 - 812 - 60)
+    })
+
+    it('the text is behind the bar and the keyboard before that goes, from the press on its button on', async () => {
+      await page(400)
+      await say(336)
+      for (let i = 0; i < 28; i++) await frame()
+      await wait(100)
+      // (How far down the page is laid out, and whether the bar has no ground.)
+      const down = () => parseFloat(root.style.getPropertyValue('--vvh')) + (parseFloat(px('--kb-more')) || 0)
+      const below = () => [down(), shell().hasAttribute('data-text-below')]
+      expect(below()).toEqual([476, false])
+      const button = slot().appendChild(document.createElement('button'))
+      const press = () => act(async () => void button.dispatchEvent(new Event('pointerdown', { bubbles: true })))
+      await press()
+      expect(below()).toEqual([476, false])
+      button.setAttribute('data-keyboard-down', '')
+      const at = { line: line(), bar: barTop() }
+      await press()
+      expect(below()).toEqual([812, true])
+      expect({ line: line(), bar: barTop() }).toEqual(at)
+      // (Let go elsewhere, all is as it was.)
+      await wait(500)
+      expect(below()).toEqual([476, false])
+      expect({ line: line(), bar: barTop() }).toEqual(at)
+      await press()
+      await say(0)
+      expect(below()).toEqual([812, true])
+      expect(line()).toBe(at.line)
+      for (let i = 0; i < 10; i++) expect((await frame()).line).toBe(at.line)
+      // It comes back: the bar has its ground again.
+      await say(336)
+      expect(below()[1]).toBe(false)
     })
 
     it('turns back from where it is where the keyboard does', async () => {

@@ -49,9 +49,10 @@ export function BarPageTitle({
       )
       seen.observe(title)
     }
-    look()
-    // The heights are read, never assumed: the bar's and the tools' may change.
+    // The heights are read, never assumed: the bar's and the tools' may change. (An observer says them first with the next
+    // frame, when the page is laid out anyway. Asked now, it would be laid out once more, as a keyboard comes.)
     const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(look)
+    if (!sizes) look()
     sizes?.observe(bar)
     if (under) sizes?.observe(under)
     return () => {

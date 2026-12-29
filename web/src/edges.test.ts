@@ -330,7 +330,7 @@ describe('the sources', () => {
     for (const layer of ['dialog', 'alert-dialog', 'sheet'])
       has(`components/ui/${layer}.tsx`, /function \w*Overlay\([\s\S]{0,260}?useLayerEdges\(\)/)
     for (const menu of ['popover', 'tooltip', 'context-menu', 'dropdown-menu'])
-      has(`components/ui/${menu}.tsx`, /collisionPadding=\{(collisionPadding \?\? )?edges\}/)
+      has(`components/ui/${menu}.tsx`, /collisionPadding=\{(collisionPadding \?\? )?(edges|useEdgeRoom\(\))\}/)
     has('components/layout/topBarStyles.ts', /topBarFrame =[^;]*bar-line [^;]*pr-\[max\([^\]]*var\(--row-end\)/)
     has('components/admin/AdminLayout.tsx', /bar-line [^`]*var\(--row-end\)/)
   })

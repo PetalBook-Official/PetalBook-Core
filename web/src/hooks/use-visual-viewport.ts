@@ -5,6 +5,7 @@ import {
   keyboardTold,
   onKeyboardMove,
   pageHeight,
+  whenStill,
   widthInView,
 } from '@/lib/keyboardMove'
 
@@ -58,11 +59,10 @@ let open = false
 let low = false
 let turned = false
 let width = 0
-let gone: ReturnType<typeof setTimeout> | undefined
+let stopWaiting = () => {}
 
 function set(next: boolean) {
-  clearTimeout(gone)
-  gone = undefined
+  stopWaiting()
   turned = false
   const nowLow = next && lowSeen()
   if (next === open && nowLow === low) return
@@ -78,11 +78,11 @@ function look() {
     set(true)
   } else if (open) {
     turned ||= now !== width
-    clearTimeout(gone)
+    stopWaiting()
     // (Never before it is down: the page is laid out for it until then.)
     const { at, ms } = keyboardMove()
     const down = at + ms + KEYBOARD_REST_MS + 20 - performance.now()
-    gone = setTimeout(() => set(false), Math.max(down, turned ? KEYBOARD_TURN_MS : KEYBOARD_GONE_MS))
+    stopWaiting = whenStill(() => set(false), Math.max(down, turned ? KEYBOARD_TURN_MS : KEYBOARD_GONE_MS))
   }
 }
 
