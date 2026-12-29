@@ -3,8 +3,12 @@ package phone
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"net/http"
+	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/diskuse"
@@ -16,7 +20,41 @@ import (
 // How much room the kept spaces take (docs/api.md, "The room a device gives"), and the
 // removal of the attachments that were fetched. A space itself is removed by
 // Engine.Drop, which looks whether anything is only here; nothing of this file does
-// more than ask the cache to let go of what the server has too.
+// more than ask the cache to let go of what the server has too. The folders that
+// other accounts left beside this one are counted too, and one is deleted when the
+// person asks for it, with what was not sent.
+
+// otherPrefix begins the id under which the folder of another account is measured.
+// No space's id has a "/".
+const otherPrefix = "account/"
+
+// otherAccounts are the ids of the accounts that have a folder beside this one. A
+// folder that is marked is only to be deleted, and one that was renamed is no
+// account's: neither is listed. No file of theirs is opened.
+func (e *Engine) otherAccounts() []string {
+	out := []string{}
+	dir := filepath.Dir(e.root)
+	list, err := os.ReadDir(dir)
+	if err != nil {
+		e.opt.Logger.Warn("the folders of other accounts cannot be listed", "error", err)
+		return out
+	}
+	for _, d := range list {
+		// (A link is no folder here.)
+		if !d.IsDir() || d.Name() == e.account || !isAccountID(d.Name()) {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(dir, d.Name(), markName)); errors.Is(err, fs.ErrNotExist) {
+			out = append(out, d.Name())
+		}
+	}
+	return out
+}
+
+// isAccountID says whether name has the form of copies.AccountID.
+func isAccountID(name string) bool {
+	return len(name) == 16 && strings.Trim(name, "0123456789abcdef") == ""
+}
 
 // meter measures the kept spaces. beside are the folders with what is only here.
 func (e *Engine) meter(ctx context.Context, lay spaces.Layout, beside func(id string) []string) *diskuse.Meter {
@@ -32,9 +70,15 @@ func (e *Engine) meter(ctx context.Context, lay spaces.Layout, beside func(id st
 					ids = append(ids, c.ID)
 				}
 			}
+			for _, id := range e.otherAccounts() {
+				ids = append(ids, otherPrefix+id)
+			}
 			return ids
 		},
 		Parts: func(id string) diskuse.Parts {
+			if other, ok := strings.CutPrefix(id, otherPrefix); ok {
+				return diskuse.Parts{Bytes: []diskuse.Folder{{Path: filepath.Join(filepath.Dir(e.root), other)}}}
+			}
 			root := lay.Root(spaces.Entry{ID: id})
 			// In a copy without Git only an attachment that is not sent is in its folder.
 			only := []diskuse.Folder{{Path: filepath.Join(root, space.AssetsDir), FilesOnly: true}}
@@ -60,7 +104,102 @@ func (e *Engine) storage(w http.ResponseWriter, _ *http.Request) {
 		}
 		out.Add(sp, size.At)
 	}
+	out.Others = []localapi.StorageOther{}
+	for _, id := range e.otherAccounts() {
+		o := localapi.StorageOther{ID: id}
+		if size, ok := rep.Spaces[otherPrefix+id]; ok {
+			o.Bytes = &size.Bytes
+		}
+		out.Others = append(out.Others, o)
+	}
 	localapi.WriteJSON(w, http.StatusOK, out)
+}
+
+// FreedOther is the answer to DELETE /api/storage/others/{id}.
+type FreedOther struct {
+	Freed int64 `json:"freed"`
+}
+
+// deleteOther answers DELETE /api/storage/others/{id}. What that account has not
+// sent is lost, so the request has to say so.
+func (e *Engine) deleteOther(w http.ResponseWriter, r *http.Request) {
+	paused := func() {
+		localapi.WriteError(w, http.StatusServiceUnavailable, ReasonPaused, "The app is in the background or is being closed. Nothing is removed now.")
+	}
+	if r.URL.Query().Get("unsent") != "delete" {
+		localapi.WriteError(w, http.StatusBadRequest, "invalid", "Say that what is not sent is to be deleted.")
+		return
+	}
+	if e.copies.Paused() {
+		paused()
+		return
+	}
+	// Only an id that the list gives: no path, and never the own folder.
+	id := r.PathValue("id")
+	listed := func() bool {
+		if slices.Contains(e.otherAccounts(), id) {
+			return true
+		}
+		localapi.WriteError(w, http.StatusNotFound, "not_found", "No such content.")
+		return false
+	}
+	if !listed() {
+		return
+	}
+	root := filepath.Join(filepath.Dir(e.root), id)
+	if !claim(root) {
+		localapi.WriteError(w, http.StatusConflict, "conflict", "This content is in use.")
+		return
+	}
+	defer release(root)
+	if !listed() { // signed out before it was claimed
+		return
+	}
+	key := otherPrefix + id
+	e.room.Stop(key)
+	size, known := e.room.Look().Spaces[key]
+	if !known {
+		n, err := diskuse.Measure(r.Context(), []diskuse.Folder{{Path: root}})
+		if r.Context().Err() != nil {
+			paused()
+			return
+		} else if err != nil {
+			e.opt.Logger.Warn("how much room another account takes could not be measured", "error", err)
+		}
+		size.Bytes = n
+	}
+	if err := discard(root); err != nil {
+		if _, there := os.Lstat(root); !errors.Is(there, fs.ErrNotExist) {
+			e.opt.Logger.Error("what another account left could not be removed", "error", err)
+			localapi.WriteError(w, http.StatusInternalServerError, "internal", "This content could not be removed.")
+			return
+		}
+		// Renamed, so it is nobody's, and the next open deletes the rest.
+		e.opt.Logger.Warn("not all files that another account left could be deleted; the next start tries again", "error", err)
+		size.Bytes = max(size.Bytes-e.remainder(r.Context(), id), 0)
+	}
+	e.room.Forget(key)
+	localapi.WriteJSON(w, http.StatusOK, FreedOther{size.Bytes})
+}
+
+// remainder is what is still there of the folder of id that was to be deleted.
+func (e *Engine) remainder(ctx context.Context, id string) int64 {
+	dir := filepath.Dir(e.root)
+	list, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	var left []diskuse.Folder
+	for _, d := range list {
+		if strings.HasPrefix(d.Name(), removedPrefix+id) {
+			left = append(left, diskuse.Folder{Path: filepath.Join(dir, d.Name())})
+		}
+	}
+	n, err := diskuse.Measure(context.WithoutCancel(ctx), left)
+	if err != nil {
+		e.opt.Logger.Warn("how much is left of another account could not be measured", "error", err)
+	}
+	return n
 }
 
 // Freed is the answer to DELETE /api/storage/attachments.

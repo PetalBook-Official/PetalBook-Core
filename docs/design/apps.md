@@ -2625,6 +2625,9 @@ whatever the limits.
 - **It is cleared** on sign-out, when the server ends the sign-in, and on removal.
   A space's part goes when access is lost. Nothing is stored for organizations that
   forbid offline copies. Browsers keep nothing.
+- **What another account left** (what could not be sent when its sign-in ended) stays until
+  the person deletes it on the "Storage" page, after a question that says it is lost; the
+  page never says whose it is ([api.md](../api.md#the-room-a-device-gives-deviceapistorage)).
 
 **Built** (`web/src/lib/lastAnswers.ts`, `answerShelf.ts`). An app also starts from
 this store: the session, the settings, the list of spaces and the lists are read
