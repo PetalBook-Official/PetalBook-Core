@@ -123,6 +123,34 @@ describe('a sign-out', () => {
   })
 })
 
+describe('a session that ended by itself', () => {
+  it('leaves everything to the person who comes back', () => {
+    nobodyIsIn()
+    somebodyIsIn('A')
+    all()
+  })
+  it('clears what is the person’s when somebody else signs in, and no text that was not sent', () => {
+    nobodyIsIn()
+    somebodyIsIn('B')
+    cleared()
+  })
+  it('also where somebody else signs in without a word of its end', () => {
+    somebodyIsIn('B')
+    cleared()
+  })
+  it('clears once: what the next person has stays', () => {
+    somebodyIsIn('B')
+    localStorage.setItem('pb.space', 'of B')
+    somebodyIsIn('B')
+    expect(localStorage.getItem('pb.space')).toBe('of B')
+  })
+  it('is not kept in mind after a sign-out', () => {
+    signingOut('A')
+    signedOutHere()
+    expect(JSON.stringify({ ...localStorage })).not.toContain('"pb.last-in"')
+  })
+})
+
 describe('killed in between', () => {
   it('the next start clears the rest, once the server says that nobody is signed in', () => {
     signingOut('A')

@@ -1402,7 +1402,8 @@ an app". A shell that lists `signin.finish` does all of this:
     Where no answer came to a sign-out, or a 502, 503 or 504, the page asks at once whether they are.
   - Which text the person deleted at a sign-out stays noted for 30 days (`pb.letgo.`: ids and digests, no text), or a
     window that still shows it would write it once more.
-  - A session that ended by itself clears nothing.
+  - A session that ended by itself clears nothing, until somebody else signs in (`pb.last-in` names who was in last;
+    a sign-out removes it).
 - A shell that empties localStorage itself keeps the text that no server has, see below.
   A shell in which several accounts share one storage has to list `account.signOut.keep`. One that does not
   gets no payload and takes everything away; the page then does not offer to keep

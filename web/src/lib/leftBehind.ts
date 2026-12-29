@@ -5,7 +5,7 @@
 // Nothing goes before the sign-out is certain. That one was begun is noted before it is asked for, and the note stays until
 // somebody signs in: a window that was closed or killed in between leaves the rest to the next start, and any window that
 // learns that nobody is signed in, or writes a copy of the server's text as its editor goes, clears it away as well. A
-// session that ended by itself is no sign-out, and takes nothing away.
+// session that ended by itself is no sign-out, and takes nothing away until somebody else signs in.
 
 import { clearDraftIf, DRAFT_MAX_AGE_MS, onDraftChange } from '@/editor/draftStore'
 import { pruneLetGo } from '@/editor/letGo'
@@ -25,10 +25,12 @@ export const TEXT_KEYS = [
 
 // The id of who is signing out; '' once they have.
 const LEAVING = 'pb.signing-out'
+// The id of who signed in last, for the next one: after a session that ended by itself all of theirs is still here.
+const LAST_IN = 'pb.last-in'
 
 /** What belongs to the device: the state of its storage, and choices that say nothing of a person's content. Whole keys. */
 export const DEVICE_KEYS: readonly string[] = [
-  ...['pb.changes', 'pb.signedIn', LEAVING],
+  ...['pb.changes', 'pb.signedIn', LEAVING, LAST_IN],
   // (`pb.lang.of` says whose choice the language is, or the next person would get it for their own.)
   ...['pb.lang', 'pb.lang.default', 'pb.lang.of', 'pb.palette', 'theme'],
   ...['pb.page.width', 'pb.peek.width', 'pb.split.ratio', 'pb.sidebar.desktop', 'pb.sidebar.tablet'],
@@ -71,19 +73,19 @@ export const staysHere = (key: string, raw: string | null): boolean =>
     ? !isOnServer(key, raw)
     : isAskedOnce(key) || DEVICE_KEYS.includes(key) || key.startsWith(LET_GO_KEYS) || !/^(pb|petalbook)\./.test(key)
 
-function noted(): string | null {
+function noted(key = LEAVING): string | null {
   if (viewAsId() !== null) return null
   try {
-    return lastingStorage()?.getItem(LEAVING) ?? null
+    return lastingStorage()?.getItem(key) ?? null
   } catch {
     return null
   }
 }
-function note(who: string | null): void {
+function note(who: string | null, key = LEAVING): void {
   if (viewAsId() !== null) return
   try {
-    if (who === null) lastingStorage()?.removeItem(LEAVING)
-    else lastingStorage()?.setItem(LEAVING, who)
+    if (who === null) lastingStorage()?.removeItem(key)
+    else lastingStorage()?.setItem(key, who)
   } catch {
     // No room: a window that is killed now leaves its copies until the next sign-out.
   }
@@ -103,6 +105,7 @@ export function stayedIn(who: string): void {
 /** They are. */
 export function signedOutHere(): void {
   note('')
+  note(null, LAST_IN)
   nobodyIsIn()
 }
 /** Nobody is signed in, as the server or the device says. Clears what is left, if that is so by a sign-out. */
@@ -116,11 +119,12 @@ export function nobodyIsIn(): void {
 /** `who` is signed in, as the server says. */
 export function somebodyIsIn(who: string): void {
   const before = noted()
+  const last = noted(LAST_IN)
   over = false
-  if (before === null) return
   // The sign-out that was begun did not happen if it is the same person: they go on.
-  if (before !== who) clearLeft()
-  note(null)
+  if (before === null ? last !== null && last !== who : before !== who) clearLeft()
+  if (before !== null) note(null)
+  if (last !== who) note(who, LAST_IN)
 }
 
 function clearLeft(): void {
@@ -139,7 +143,7 @@ function clearLeft(): void {
     // The next start tries again.
   }
 }
-const STATE = ['pb.changes', 'pb.signedIn', LEAVING]
+const STATE = ['pb.changes', 'pb.signedIn', LEAVING, LAST_IN]
 function prefsCopied(mirror: string | null): string[] {
   try {
     const { keys } = JSON.parse(mirror ?? '{}') as { keys?: unknown }
