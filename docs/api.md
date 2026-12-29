@@ -18875,10 +18875,18 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
   the administrator who asked for the export, `[]` when they have none), and
   `REMOTE.txt` with the remote addresses (never credentials). **Other people's
   unsaved drafts are never in an export**: neither their text nor their names,
-  whoever makes it, and there is no option to include them. An attachment repository's files are fetched
+  whoever makes it, and there is no option to include them. An attachment that only
+  other people's unsaved drafts refer to is left out too, wherever the space keeps its
+  attachments, and is not listed as missing. One that a saved page, the space's
+  settings or a draft of the administrator who asked also refers to is in the export,
+  and so is one that nothing refers to, or of which the server cannot tell.
+  An attachment repository's files are fetched
   into the zip (an evicted space is restored for it first, from the remote).
   With `history: true` (site administrators only), a `git bundle` of the
-  space's repository instead of the files at the current commit.
+  space's repository (`history.bundle`) beside the files at the current commit.
+  **An export with history holds every file of the space's Git history**, also those
+  the folder leaves out: files deleted since, and attachments only a draft refers to.
+  The bundle is the repository as it is, and nothing is taken out of it.
 - **Any space may be exported** by an administrator who may see it (a site
   administrator: every space; a tenant administrator: their tenant's, from 3.6
   only while the tenant has the feature `features.adminView`, see "Viewing a
