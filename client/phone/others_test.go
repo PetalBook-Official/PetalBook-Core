@@ -271,6 +271,37 @@ func TestContentOfAnotherIsDeleted(t *testing.T) {
 	}
 }
 
+// copyInUse copies a folder whose databases are open, as a kill would leave it.
+// Without the -shm files: SQLite makes them again from the -wal, and Windows
+// refuses to read one while a connection holds a lock in it.
+func copyInUse(t *testing.T, to, from string) {
+	t.Helper()
+	err := filepath.WalkDir(from, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(from, path)
+		if err != nil {
+			return err
+		}
+		at := filepath.Join(to, rel)
+		if d.IsDir() {
+			return os.MkdirAll(at, 0o700)
+		}
+		if strings.HasSuffix(path, "-shm") {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(at, b, 0o600)
+	})
+	if err != nil {
+		t.Error(err)
+	}
+}
+
 // Killed at any step, the folder is as it was and listed, or it is only deleted:
 // it is never opened as an account's half deleted.
 func TestDeletingOthersIsKilled(t *testing.T) {
@@ -279,9 +310,7 @@ func TestDeletingOthersIsKilled(t *testing.T) {
 	killed := map[string]string{}
 	snap := func(name string) {
 		dir := filepath.Join(t.TempDir(), "killed")
-		if err := os.CopyFS(dir, os.DirFS(w.dir)); err != nil {
-			t.Error(err)
-		}
+		copyInUse(t, dir, w.dir)
 		killed[name] = dir
 	}
 	all, one := removeTree, removeEntry
@@ -629,7 +658,7 @@ func TestCloseDoesNotWaitForADelete(t *testing.T) {
 		if n.Add(1) == 10 {
 			once.Do(func() { close(begun) })
 		}
-		time.Sleep(20 * time.Millisecond)
+		time.Sleep(50 * time.Millisecond)
 		return one(path)
 	}
 	answer := make(chan answered)
@@ -638,14 +667,11 @@ func TestCloseDoesNotWaitForADelete(t *testing.T) {
 		answer <- deleteOther(t, kim, w.id("bo"), discardUnsent)
 	}()
 	<-begun
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	// Time enough for a slow computer. That the delete was ended, and not waited for, is seen from what it left.
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	since := time.Now()
 	if err := kim.Close(ctx); err != nil {
 		t.Error(err)
-	}
-	if d := time.Since(since); d > 2*time.Second {
-		t.Errorf("closed after %s", d)
 	}
 	if a := <-answer; a.code != 200 || a.Freed <= 0 || a.Freed >= *listed[0].Bytes {
 		t.Errorf("%+v of %d", a, *listed[0].Bytes)

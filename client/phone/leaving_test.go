@@ -144,9 +144,7 @@ func TestSignOutIsKilled(t *testing.T) {
 	to := filepath.Join(t.TempDir(), "export")
 	step = func(name string) {
 		dir := filepath.Join(t.TempDir(), "killed")
-		if err := os.CopyFS(dir, os.DirFS(w.dir)); err != nil {
-			t.Error(err)
-		}
+		copyInUse(t, dir, w.dir)
 		killed[name] = dir
 		if len(holding(t, to, mine)) != 1 {
 			t.Errorf("%s: not in the export", name)
