@@ -101,8 +101,8 @@ describe('a sheet whose height changes', () => {
 
   it('grows from where its top was, over a foot that stands', () => {
     becomes({ height: 400, inner: 366 })
-    expect(on(sheet)).toMatchObject({ from: 100, ms: MS.rise })
-    expect(on(foot)).toMatchObject({ from: -100, ms: MS.rise })
+    expect(on(sheet)).toMatchObject({ from: 100, ms: MS.grow })
+    expect(on(foot)).toMatchObject({ from: -100, ms: MS.grow })
     // Nothing shows under it: it needs no fill.
     expect(sheet.style.boxShadow).toBe('')
   })
@@ -154,7 +154,7 @@ describe('a sheet whose height changes', () => {
     becomes({ height: 602 })
     expect(on(sheet)!.ms).toBe(383)
     becomes({ height: 702, inner: 366 })
-    expect(on(sheet)!.ms).toBe(MS.rise)
+    expect(on(sheet)!.ms).toBe(MS.grow)
     vi.mocked(withKeyboard).mockReturnValue(null)
   })
 

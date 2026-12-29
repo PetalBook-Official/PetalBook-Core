@@ -2,7 +2,7 @@ import type { NotificationItem } from '@/api/types'
 import { ACCOUNT_DATA_PATH, CLOUD_STORAGE_PATH, MY_EXPORTS_PATH, settingsPath } from '@/components/settings/sections'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime, shortDate } from '@/lib/time'
-import { adminPath, spaceUrls } from '@/lib/urls'
+import { adminPath, ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
 import { whenText } from '@/lib/todoTime'
 import { exportErrorText } from '@/i18n/myExports'
 import { tan } from '@/i18n/announcements'
@@ -137,7 +137,7 @@ export function describeNotification(n: NotificationItem): Described {
         body: p.domain ? p2.joinApproved.byDomain(str(p.domain)) : p2.joinApproved.body(str(p.by)),
         to: '',
       }
-    // A usage row came to 80 % of a limit, or went over one: the person's own (scope person) or the organization's
+    // A usage row came close to a limit (for spaces: has all of them), or went over one: the person's own (scope person) or the organization's
     // total, told to its administrators (scope tenant).
     case 'quota_near':
     case 'quota_over': {
@@ -148,9 +148,16 @@ export function describeNotification(n: NotificationItem): Described {
       const used = fmt(num(p.used))
       const limit = fmt(num(p.limit))
       const org = str(p.tenant)
-      const to = scope === 'tenant' ? adminPath('storage', 'usage') : CLOUD_STORAGE_PATH
+      // Too many spaces: where they are, all of them. Too much in them: what takes the room.
+      const [own, all] =
+        quota === 'spaces'
+          ? [ALL_SPACES_PATH, adminPath('spaces')]
+          : [CLOUD_STORAGE_PATH, adminPath('storage', 'usage')]
+      const to = scope === 'tenant' ? all : own
       if (n.kind === 'quota_near')
-        return { title: p2.quotaNear.title(what, scope), body: p2.quotaNear.body(used, limit, org), to }
+        return quota === 'spaces'
+          ? { title: p2.quotaNear.spacesTitle(scope), body: p2.quotaNear.spaces(limit, org), to }
+          : { title: p2.quotaNear.title(what, scope), body: p2.quotaNear.body(used, limit, org), to }
       return {
         title: p2.quotaOver.title(what, scope),
         body: (quota === 'spaces' ? p2.quotaOver.spaces : p2.quotaOver.body)(used, limit, org),
