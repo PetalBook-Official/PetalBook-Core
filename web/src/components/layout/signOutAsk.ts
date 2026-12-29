@@ -9,6 +9,8 @@ export const NAMED = 3
 
 /** The `id` of texts nobody can send from here: those beside a kept space (with its id), and what only the app knows of. */
 export const BESIDE = 'beside:'
+/** The `id` of such a line for all of a kept space (with its id). These come first, and every one of them is named. */
+export const WHOLE = `${BESIDE}all:`
 /** The `id` of a kept space of which nobody knows whether something in it was not sent (with its id). Its name is the text's. */
 export const UNCHECKED = 'unchecked:'
 

@@ -43,7 +43,7 @@ import { tk } from '@/i18n/kept'
 import { shownName, whyHeld } from '@/components/device/reasons'
 import { knownPages } from '@/components/editor/PageHead'
 import { appClients } from '@/lib/tenantClient'
-import { BESIDE, NAMED, signOutAsk, UNCHECKED } from './signOutAsk'
+import { BESIDE, NAMED, signOutAsk, UNCHECKED, WHOLE } from './signOutAsk'
 
 export interface SignOutOptions {
   // Aborted when the dialog it was begun in is gone, which takes back what is asked; what comes after the answer goes on.
@@ -261,6 +261,8 @@ async function allNow(who: string, others: boolean): Promise<Now> {
   const { change } = tk.signOut
   // Pages without a title that no list has said the words of: the device is asked, for those that are named.
   const nameless: Promise<void>[] = []
+  // Before the changes, since only the first lines are named: all of a space, and what is kept beside one.
+  const first: UnsentText[] = []
   for (const c of copies) {
     const seen = marks.get(c.space)
     if (seen === null) {
@@ -276,12 +278,11 @@ async function allNow(who: string, others: boolean): Promise<Now> {
     const list = changes.get(c.space)
     const items = list?.items ?? []
     const kept = Math.max(c.aside ?? 0, list?.beside ?? 0)
-    // Before the changes, since only the first lines are named: what is kept beside a space, and all of a space.
-    if (kept) texts.unshift(beside(c.space, tk.signOut.aside(kept, c.name), String(kept)))
     if (list?.gone && seen !== undefined) {
       const all = list.gone === 'gone' ? tk.signOut.allGone : tk.signOut.allUnshared
-      texts.unshift(beside(`${c.space}/all`, all(c.name), list.gone))
+      first.push(beside(c.space, all(c.name), list.gone, WHOLE))
     }
+    if (kept) first.push(beside(c.space, tk.signOut.aside(kept, c.name), String(kept)))
     // (`raw` is what was done, by which it is told from another change; the name is only shown.)
     const more = (id: string, raw: string, name: string, goes: UnsentText['goes']) =>
       texts.push({ kind: 'device', id: `device:${c.space}/${id}`, ref: '', space: c.space, raw, name, goes })
@@ -310,6 +311,7 @@ async function allNow(who: string, others: boolean): Promise<Now> {
     if (seen !== undefined && !list?.gone && items.length === 0 && c.unsent === 0 && !kept)
       texts.push(beside(`${c.space}/all`, c.name, seen))
   }
+  texts.unshift(...first)
   if (rest !== undefined || (others && !texts.some((x) => x.kind === 'device')))
     texts.push(beside('', tk.signOut.others, rest ?? ''))
   await Promise.all(nameless)

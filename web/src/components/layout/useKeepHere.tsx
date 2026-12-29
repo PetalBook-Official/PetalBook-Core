@@ -36,13 +36,21 @@ export function useKeepHere(
       if (!again) beforeAsk?.()
       await readCopies()
       const seen = seenOf(space.id)
-      const gone = deviceCopies.get().changes.get(space.id)?.gone
-      const all = gone === 'gone' ? words.gone : words.unshared
-      const text = seen === null ? words.unknown : gone ? all : words.text
+      const list = seen === null ? undefined : deviceCopies.get().changes.get(space.id)
+      const text =
+        seen === null
+          ? words.unknown
+          : list?.gone
+            ? list.gone === 'gone'
+              ? words.gone
+              : words.unshared
+            : list?.beside && list.items.length === 0
+              ? words.beside
+              : words.text
       const yes = await ask({
         title: words.title(space.name),
         text: again && seen !== before ? words.changed(text) : text,
-        discard: words.confirm,
+        discard: list?.gone ? words.confirmAll : words.confirm,
         keep: words.cancel,
       })
       if (!yes) return

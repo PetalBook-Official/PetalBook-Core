@@ -14,9 +14,14 @@ export const keptEn = {
     gone: 'This space is no longer on the server. Everything kept of it on this device will be deleted and cannot be recovered.',
     unshared:
       'You no longer have access to this space. Everything kept of it on this device will be deleted and cannot be recovered.',
+    // And where there is no change, only what is kept beside the space.
+    beside:
+      'Texts or files of this space are kept separately on this device. They will be deleted and cannot be recovered.',
     // Asked once more, after one of those above.
-    changed: (text: string) => `${text} The list has changed. Please check it again.`,
+    changed: (text: string) => `${text} What is in this space has changed. Please check it again.`,
     confirm: 'Remove and delete changes',
+    // Of all of a space.
+    confirmAll: 'Remove and delete',
     cancel: 'Cancel',
   },
   // The step of the tour, also shown alone.

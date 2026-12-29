@@ -1095,6 +1095,48 @@ describe('what is deleted is what was shown', () => {
     expect($('[data-slot="sign-out-texts"]')!.children[0].textContent).toBe(words(name))
   })
 
+  it('names every space that goes as a whole, also after a round of sending', async () => {
+    const n = 5
+    await start({
+      kept: true,
+      path: () => '/me',
+      online: () => false,
+      shell: { calls },
+      before: (fx) => {
+        for (let i = 0; i < n; i++) {
+          const other = structuredClone(fx.data.spaces[0])
+          other.info.id = `GONE00000${i}`
+          other.info.name = `空间${i}`
+          fx.data.spaces.push(other)
+          engine!.keep(other.info.id)
+        }
+      },
+    })
+    await act(async () => {
+      for (let i = 0; i < n; i++) engine!.says(`GONE00000${i}`, { gone: 'gone', seen: `all of ${i}` })
+      engine!.says(space, { items: ['A', 'B', 'C', 'D'].map(changed) })
+    })
+    await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+    await click(button(t.userMenu.signOut)!)
+    await settle(() => answer('delete') !== null, 'the question', 750)
+    await click(button(tk.signOut.view)!)
+    const lines = () => [...$('[data-slot="sign-out-texts"]')!.children].map((x) => x.textContent!)
+    const whole = () => lines().filter((x) => /空间\d/.test(x))
+    const check = () => {
+      expect(whole()).toHaveLength(n)
+      expect(
+        lines()
+          .slice(0, n)
+          .map((x) => /空间\d/.exec(x)?.[0]),
+      ).toEqual([0, 1, 2, 3, 4].map((i) => `空间${i}`))
+      expect(lines().at(-1)).toBe(tk.signOut.more(1))
+    }
+    check()
+    await click(answer('send'))
+    await settle(() => title() === t.unsent.signOut.leftTitle(n + 4), 'the question after sending', 1500)
+    check()
+  })
+
   it('counts all that is kept beside a space, also what was told of', async () => {
     await begin({ beside: 2, seen: 'x' }, () => undefined)
     const { name } = app!.fx.data.spaces.find((s) => s.info.id === space)!.info
@@ -1152,7 +1194,7 @@ describe('what is deleted is what was shown', () => {
       kept: true,
       path: () => `/s/${space}/`,
       online: () => false,
-      shell: { answers: { 'copies.set': () => void (refusals++ < 4 && refuse('unsent')) } },
+      shell: { answers: { 'copies.set': () => void (refusals++ < 5 && refuse('unsent')) } },
     })
     const says = (what: Parameters<FakeEngine['says']>[1]) => act(async () => engine!.says(space, what))
     const words = () => $('[data-question] [data-slot="alert-dialog-description"]')?.textContent
@@ -1173,12 +1215,15 @@ describe('what is deleted is what was shown', () => {
     await settle(() => words() === tk.remove.changed(tk.remove.gone), 'the question of all of it', 750)
     expect(engine!.agreed.get(space)).toEqual(seen(changed('A'), changed('B')))
     await says({ unread: true })
-    await click(button(tk.remove.confirm)!)
+    await click(button(tk.remove.confirmAll)!)
     await settle(() => words() === tk.remove.changed(tk.remove.unknown), 'the last question', 750)
     expect(engine!.agreed.get(space)).toEqual({ seen: 'all of it' })
+    await says({ unread: false, gone: undefined, items: [], beside: 2, seen: 'beside' })
     await click(button(tk.remove.confirm)!)
-    await settle(() => sets().length === 5, 'the last word', 750)
-    expect(engine!.agreed.get(space)).toEqual({ unknown: true })
+    await settle(() => words() === tk.remove.changed(tk.remove.beside), 'the question of what is beside it', 750)
+    await click(button(tk.remove.confirm)!)
+    await settle(() => sets().length === 6, 'the last word', 750)
+    expect(engine!.agreed.get(space)).toEqual({ seen: 'beside' })
     expect(sets().at(-1)).toEqual({ space, keep: false, sure: true })
   })
 })

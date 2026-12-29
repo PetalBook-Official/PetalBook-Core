@@ -9,8 +9,10 @@ export const keptZhCN = {
     unknown: '无法确认此空间是否有未发出的更改。如果有，这些更改将被删除且无法恢复。',
     gone: '服务器上已没有此空间。此设备上保存的全部内容将被删除，且无法恢复。',
     unshared: '你已无法访问此空间。此设备上保存的全部内容将被删除，且无法恢复。',
-    changed: (text: string) => `${text}清单已有变化，请重新确认。`,
+    beside: '此设备上另外保留着此空间的文字或文件，移除后将被删除，且无法恢复。',
+    changed: (text: string) => `${text}此空间的内容已有变化，请重新确认。`,
     confirm: '移除并删除更改',
+    confirmAll: '移除并删除',
     cancel: '取消',
   },
   offer: {

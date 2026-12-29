@@ -122,12 +122,17 @@ export function useScrollCurrentIntoView(ref: RefObject<HTMLElement | null>) {
 export const scrollFadeDownClass =
   'overflow-y-auto [mask-image:linear-gradient(to_bottom,#000_calc(100%-var(--fade-bottom,0px)),transparent)]'
 
+// The same where the start fades out as well once the list was scrolled.
+export const scrollFadeUpDownClass =
+  'overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,#000_var(--fade-top,0px),#000_calc(100%-var(--fade-bottom,0px)),transparent)]'
+
 export function useScrollFadeDown(ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const el = ref.current
     if (!el) return
     const update = () => {
       const below = el.scrollHeight - el.clientHeight - el.scrollTop
+      el.style.setProperty('--fade-top', `${el.scrollTop > 1 ? FADE : 0}px`)
       el.style.setProperty('--fade-bottom', `${below > 1 ? FADE : 0}px`)
     }
     el.addEventListener('scroll', update, { passive: true })
