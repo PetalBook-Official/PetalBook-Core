@@ -7869,8 +7869,9 @@ app gives only a sentence saying why (docs/design/apps.md §7.11). The server en
 the client's doing. A reader can still select and copy text, take a screenshot, and save an attachment that they open.
 
 A page that is opened by a link or shared by name has `canExport` in its own answer, with the value of a reader who does
-not manage the space (see "`GET /api/shared/{space}/{id}`"). The files that such a page shows are still served, as those
-of a space are to its readers.
+not manage the space (see "`GET /api/shared/{space}/{id}`"). While that is false, or absent, a print of it gives only a
+sentence saying so, and a change shows on a page that is open. The files that such a page shows are still served, as
+those of a space are to its readers.
 
 #### Audit
 

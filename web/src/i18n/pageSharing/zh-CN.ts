@@ -203,6 +203,7 @@ export const pageSharingZhCN = {
     proofTitle: (org: string) => `需要通过 ${org} 的验证`,
     proofText: '请先完成组织要求的登录验证，然后再打开此页面。',
     noTitle: '页面不可用',
+    noCopies: '此页面不允许打印或导出。',
     content: '页面内容',
     home: '返回首页',
     invitedTitle: (by: string) => (by ? `${by} 与你分享了一个页面` : '有人与你分享了一个页面'),

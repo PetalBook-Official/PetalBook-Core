@@ -6,10 +6,11 @@ import { useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { noCopiesWords } from '@/lib/sendOut'
 
-export function NoCopies() {
+// `words`: in place of what is said in a space, for a reader who has only a page and may know nothing of its space.
+export function NoCopies({ words }: { words?: string }) {
   useLayoutEffect(() => {
     document.documentElement.dataset.noCopies = ''
     return () => void delete document.documentElement.dataset.noCopies
   }, [])
-  return createPortal(<p data-slot="no-copies-print">{noCopiesWords()}</p>, document.body)
+  return createPortal(<p data-slot="no-copies-print">{words ?? noCopiesWords()}</p>, document.body)
 }
