@@ -164,9 +164,10 @@ html[data-pointed]
     --topbar-h: calc(3.5rem + var(--app-top) + var(--bar-raise));
     /* The bars above the two panes of the split view (the source side's header toggle, the editor side's formatting
        toolbar) are this high, border not counted, so their bottom borders are on one line. It is the toolbar's own
-       content: its buttons (28 px and 4 px above and below; 36 px on a touch screen, where the strip of the capsule has the
-       room above and below: editorStrip). */
+       content: its buttons (28 px and 4 px above and below; 48 px on a wide touch screen, below). */
     --editor-bar-h: 2.25rem;
+    /* The list of text styles in it. */
+    --bar-style: 6.5rem;
     /* A popover with words or a button in it (ui/popover): the room inside it, and a corner that suits the button. A
        menu of rows keeps a tight padding of its own. */
     --popover-pad: 0.75rem;
@@ -230,6 +231,13 @@ html[data-pointed]
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
+}
+/* In a wide window under a finger the toolbar is as high as the one above a phone's keyboard, with its icons (bars.css). */
+@media (pointer: coarse) and (width >= 48rem) {
+    :root {
+        --editor-bar-h: 3rem;
+        --bar-style: 7.5rem;
+    }
 }
 
 .dark {

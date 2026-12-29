@@ -2,6 +2,8 @@ import type { KnownPage } from '@/components/editor/PageHead'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
 import { formatBytes } from '@/lib/bytes'
+import { extOf } from '@/lib/fileTypes'
+import { typeWords } from '@/lib/typeWords'
 import type { Copy, DeviceConflict, DeviceItem } from '@/lib/deviceCopies'
 
 type Why = keyof typeof tk.why
@@ -10,6 +12,7 @@ type Why = keyof typeof tk.why
 
 /** Why the server does not take a page or a file. */
 export const HELD: Readonly<Record<string, Why>> = {
+  content_mismatch: 'contentMismatch',
   copy_setting: 'copySetting',
   name: 'name',
   not_a_page: 'notAPage',
@@ -17,6 +20,7 @@ export const HELD: Readonly<Record<string, Why>> = {
   not_on_this_device: 'missing',
   refused: 'refused',
   too_large: 'tooLarge',
+  type_not_allowed: 'typeNotAllowed',
   with_a_held_file: 'withHeld',
 }
 /** Why nothing of a whole space goes, until somebody does something about it. */
@@ -59,11 +63,12 @@ const isWord = (table: object, code: string | undefined): code is string => !!co
 const isStuck = (x: DeviceItem) => !!x.held || x.kind === 'unreadable'
 
 /** Why the server does not have it, for an item that does not go by itself; '' for the others. */
-export function whyHeld({ held, kind, limit }: DeviceItem): string {
+export function whyHeld({ held, kind, limit, path, allowed }: DeviceItem): string {
   const { why } = tk
   if (kind === 'unreadable') return why.unreadable
   if (!held) return ''
   if (held === 'too_large') return limit ? why.tooLarge(formatBytes(limit)) : why.tooLargeUnknown
+  if (held === 'type_not_allowed') return why.typeNotAllowed(extOf(path ?? ''), typeWords(allowed ?? []))
   return isWord(HELD, held) ? (why[HELD[held]] as string) : why.refused
 }
 

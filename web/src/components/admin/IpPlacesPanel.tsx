@@ -92,7 +92,7 @@ function Form({ state }: { state: IpPlacesState }) {
 
 // The fields of the draft that a save sent.
 function taken(v: Values): (keyof Values)[] {
-  const out: (keyof Values)[] = ['source', 'automatic', 'on', 'provider', 'account']
+  const out: (keyof Values)[] = ['source', 'automatic', 'mail', 'on', 'provider', 'account']
   if (v.source === 'url') out.push('dbAddress', 'dbHeader', 'dbSent', 'dbCredit')
   if (v.source === 'own') out.push('dbCredit')
   if (v.provider === 'custom') out.push('address', 'header', 'sent', 'credit', 'fields')

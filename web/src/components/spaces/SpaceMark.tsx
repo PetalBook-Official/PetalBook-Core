@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { ownAddress } from '@/api/client'
 import type { SpaceIcon } from '@/api/types'
+import { Logo } from '@/components/brand/Logo'
 import { PageIcon } from '@/components/icons/PageIcon'
+import { iconColorVar } from '@/lib/icons/colors'
 import { cn } from 'cn'
 
 // A space's icon (docs/api.md, "A space's icon"): an emoji, a Lucide icon (in one of the eight colors, or the color of the text), or the image the space
@@ -41,6 +43,29 @@ export function SpaceMark({
   return (
     <span data-slot="space-icon" className="inline-flex shrink-0">
       <PageIcon icon={text} color={color} className={className} />
+    </span>
+  )
+}
+
+// A space's mark where every space has one, in the space menu: its icon on a ground tinted with the icon's color, its
+// picture filling the square, and the logo for a space with none. `large` is the one at the head of the menu.
+export function SpaceTile({ icon, large = false }: { icon: SpaceIcon | null | undefined; large?: boolean }) {
+  const box = large ? 'size-10 rounded-[11px]' : 'size-7 rounded-lg'
+  const logo = (
+    <span aria-hidden="true" data-slot="space-logo" className={cn('inline-flex shrink-0', box)}>
+      <Logo className="size-full rounded-[inherit]" />
+    </span>
+  )
+  if (!icon) return logo
+  if ('url' in icon) return <SpaceMark icon={icon} className={box} fallback={logo} />
+  const color = 'icon' in icon ? iconColorVar(icon.color) : undefined
+  return (
+    <span
+      data-slot="space-tile"
+      className={cn('flex shrink-0 items-center justify-center bg-muted', large ? 'text-xl' : 'text-base', box)}
+      style={color ? { background: `color-mix(in oklab, ${color} 14%, transparent)` } : undefined}
+    >
+      <SpaceMark icon={icon} className={large ? 'size-5' : 'size-4'} />
     </span>
   )
 }

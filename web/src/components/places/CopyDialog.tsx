@@ -38,7 +38,9 @@ import {
   type CopyOffer,
   type CopyRun,
 } from '@/lib/copyRun'
-import type { SpaceResult } from '@/lib/copyToAccount'
+import { notTaken, type SpaceResult } from '@/lib/copyToAccount'
+import { deviceLocal } from '@/api/deviceLocal'
+import { typeWords } from '@/lib/typeWords'
 import { CARD_EDGE } from '@/lib/density'
 import { fileTooLargeText } from '@/lib/fileTooLarge'
 import { joinList } from '@/lib/list'
@@ -98,6 +100,11 @@ function Choose({ who, onClose }: { who: string; onClose: () => void }) {
   const personal = usePersonalSpace(who)
   const offline = useCopyOffline()
   const own = personal.data
+  const [question, setQuestion] = useState<{
+    names: string[]
+    spaces: { id: string; name: string }[]
+    todos: boolean
+  } | null>(null)
   const target = canWrite(own ?? undefined) ? own!.id : null
   // What an interrupted copy came to is read before it is offered again.
   const [looked, setLooked] = useState(false)
@@ -132,6 +139,22 @@ function Choose({ who, onClose }: { who: string; onClose: () => void }) {
       </>
     )
   const waiting = !offer.data || looks || (!offline && personal.isPending)
+  const copy = (spaces: { id: string; name: string }[], todos: boolean) => startCopy(qc, who, target, { spaces, todos })
+  // Files the personal space does not take are named before anything is sent.
+  const ask = async (spaces: { id: string; name: string }[], todos: boolean) => {
+    const names = await notTaken(deviceLocal, spaces, own?.attachmentTypes)
+    if (names.length) setQuestion({ names, spaces, todos })
+    else copy(spaces, todos)
+  }
+  if (question)
+    return (
+      <NotTaken
+        names={question.names}
+        rule={own?.attachmentTypes ?? []}
+        onBack={() => setQuestion(null)}
+        onGoOn={() => copy(question.spaces, question.todos)}
+      />
+    )
   return (
     <Arrive
       waiting={
@@ -151,7 +174,7 @@ function Choose({ who, onClose }: { who: string; onClose: () => void }) {
           offline={offline}
           writable={target !== null || (offline && own === undefined)}
           onClose={onClose}
-          onCopy={(spaces, todos) => startCopy(qc, who, target, { spaces, todos })}
+          onCopy={ask}
         />
       )}
     </Arrive>
@@ -169,8 +192,9 @@ function Options({
   offline: boolean
   writable: boolean
   onClose: () => void
-  onCopy: (spaces: { id: string; name: string }[], todos: boolean) => void
+  onCopy: (spaces: { id: string; name: string }[], todos: boolean) => Promise<void>
 }) {
+  const [reading, setReading] = useState(false)
   const { record } = offer
   const doneBefore = (id: string) => record.spaces[id]?.state === 'done'
   const todosDone = record.todos?.state === 'done'
@@ -258,13 +282,14 @@ function Options({
           {tcp.cancel}
         </Button>
         <Button
-          disabled={none || offline}
-          onClick={() =>
-            onCopy(
+          disabled={none || offline || reading}
+          onClick={() => {
+            setReading(true)
+            void onCopy(
               chosen.map(({ id, name }) => ({ id, name })),
               todosOn,
-            )
-          }
+            ).finally(() => setReading(false))
+          }}
         >
           <SteadyLabel label={again ? tcp.again : tcp.copy} also={[tcp.again, tcp.copy]} />
         </Button>
@@ -306,6 +331,49 @@ function Row({
         </span>
       </label>
     </li>
+  )
+}
+
+// --- what is left out ----------------------------------------------------------------------
+
+function NotTaken({
+  names,
+  rule,
+  onBack,
+  onGoOn,
+}: {
+  names: string[]
+  rule: readonly string[]
+  onBack: () => void
+  onGoOn: () => void
+}) {
+  const list = useLongList(names, (n) => n, { first: ROWS })
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle className="pr-8 leading-snug">{tcp.notTaken(names.length)}</DialogTitle>
+        <DialogDescription className="text-pretty [overflow-wrap:anywhere]">
+          {tcp.notTakenText(typeWords(rule))}
+        </DialogDescription>
+      </DialogHeader>
+      <DialogBody>
+        {list.search && <ListSearch value={list.query} onChange={list.setQuery} label={tcp.notTakenSearch} />}
+        <ul className={BOX}>
+          {list.shown.map((n) => (
+            <li key={n} className={`px-3 py-2 break-all ${CARD_EDGE}`}>
+              {n}
+            </li>
+          ))}
+        </ul>
+        <ListEnd none={list.none} next={list.next} onMore={list.showMore} />
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="outline" onClick={onBack}>
+          {tcp.back}
+        </Button>
+        <Button onClick={onGoOn}>{tcp.goOn}</Button>
+      </DialogFooter>
+    </>
   )
 }
 

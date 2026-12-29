@@ -3,6 +3,8 @@
 // Retry-After until it is back. A restore here lasts the seconds it was given (RESTORE_SECONDS by default) on the
 // mock's clock; then the space is `full` again. The admin routes archive and restore (routes/admin.ts).
 
+import { attachmentTypesOf } from './attachmentTypes.ts'
+import { tenantOfSpace } from '../places.ts'
 import type { AdminSpace, RestoreNote, SpaceInfo } from '../../types.ts'
 import type { FixtureData } from './model.ts'
 import { withSharing } from './sharing.ts'
@@ -75,7 +77,11 @@ export function restoreGate(
 export function memberInfo(d: FixtureData, info: SpaceInfo, at: number): SpaceInfo {
   settleRestore(d, info.id, at)
   const space = d.spaces.find((s) => s.info === info)
-  if (space) info = withSharing(d, space, info)
+  if (space) {
+    info = withSharing(d, space, info)
+    const types = attachmentTypesOf(d, tenantOfSpace(space))
+    if (types) info = { ...info, attachmentTypes: types }
+  }
   const cache = cacheOf(d, info.id)
   if (cache !== 'archived' && cache !== 'restoring') return info
   const note = restoreNote(d, info.id, at)

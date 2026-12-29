@@ -370,6 +370,30 @@ export const tenantsZhCN = {
     saving: '保存中……',
     saved: '已保存',
     listHint: '每行一个域名',
+    types: {
+      cancel: '取消',
+      done: '完成',
+      all: '所有类型',
+      shown: '仅页面可显示的类型',
+      own: '自定义列表',
+      shownHelp: '图片、音频、视频、PDF 和纯文本（.txt）。',
+      edit: '编辑列表',
+      dialogHelp: '选择可作为页面附件添加的文件类型。',
+      everything: '页面可显示的所有类型',
+      groups: {
+        documents: '文档',
+        archives: '压缩文件',
+        photos: '相机和扫描图片',
+        media: '更多音视频格式',
+      },
+      others: '其他类型',
+      othersHelp: '填写扩展名，以空格或逗号分隔，例如：psd、dwg。',
+      wrong: (entry: string) => `「${entry}」不是扩展名。`,
+      useLast: (entry: string, last: string) => `「${entry}」不是扩展名，请填写 ${last}。`,
+      looser: (list: string) => `上级规则不允许：${list}。`,
+      none: '请至少选择一种类型。',
+      tooMany: (max: number) => `列表最多包含 ${max} 种类型。`,
+    },
     layers: { site: '全站', tenant: '组织', space: '空间', person: '个人' },
     groupsLabel: '分组',
     groups: {
@@ -453,6 +477,7 @@ export const tenantsZhCN = {
       other: '未能保存',
     },
     names: {
+      'attachments.types': '允许的附件类型',
       'registration.mode': '谁可以注册',
       'registration.domains': '注册允许的邮箱域名',
       'signin.social': '成员可以使用的社交登录',
@@ -610,6 +635,8 @@ export const tenantsZhCN = {
       'storage.moveCooldownHours': '空间迁移冷却时间（小时）',
     } as Record<string, string>,
     helps: {
+      'attachments.types':
+        '仅对此后添加的文件生效，已有附件仍可使用。通过已连接的仓库进入的文件不受检查，中转站不受影响。此设置用于保持内容整齐，不能防范有害文件：仅检查文件名。',
       'storage.moveCooldownHours':
         '空间成功迁移后，须经过该时长方可再次迁移。笔记与附件分别计算。失败或已取消的迁移不计入。管理员代他人执行的迁移不受此限制。设为 0 表示不限制，最大值为 720。',
       'storage.target.createsPerHour':

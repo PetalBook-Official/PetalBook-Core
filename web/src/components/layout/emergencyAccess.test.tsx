@@ -125,6 +125,8 @@ function withPasskey() {
 async function chooseGlobex() {
   await settle(() => switcher() !== null, 'the switcher')
   await click(switcher())
+  await settle(() => document.querySelector('[data-slot="space-org"]') !== null, 'the organization row')
+  await click(document.querySelector('[data-slot="space-org"]'))
   await settle(() => items().length === 3, 'the places')
   await click(items().find((e) => e.textContent?.includes('Globex')))
   await settle(() => text().includes(t.tenantVerify.ssoTitle('Globex')), 'the verification step')

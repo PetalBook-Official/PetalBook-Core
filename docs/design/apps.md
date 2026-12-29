@@ -732,11 +732,13 @@ asks is in [native-sign-in.md §12.6](milestones/native-sign-in.md#126-sign-out-
   other (`places.list` names it, `places.open` is there): the small link and the page after
   it, "Sign In" on Me and at the foot of the sidebar where there is no Me, "Pages on This
   Computer" on Me and in the account's menu. **The space menu has it too** (the switcher and
-  a phone's capsule), after the spaces and before what can be done with them: "Pages on This
-  Computer" in the account's pages, once the local place was used; in the local place the
-  account's name, or "Sign In". In the local place the menu, its button and the button's
-  accessible name also say "Only on this computer", as a space there and one of the account
-  may have the same name. Only the words differ (`web/src/i18n/byDevice.ts`). The interface asks whether it is a phone only for what a
+  a phone's capsule), after the spaces and "New space…": "Pages on This Computer" in the
+  account's pages, once the local place was used; in the local place the account's name, or
+  "Sign In". The menu starts with the space in use (its mark, its name, and whose it is or the
+  person's role there), "Settings" and "Invite…" or "Rename…" under it, and "Keep on this
+  device"; what removes or reports a space is its last rows. In the local place the menu's
+  head, its button and the button's accessible name also say "Only on this computer", as a
+  space there and one of the account may have the same name. Only the words differ (`web/src/i18n/byDevice.ts`). The interface asks whether it is a phone only for what a
   phone's shell, web view or engine alone has; `web/src/lib/phoneOnly.test.ts` lists every
   such place with its reason.
 - **A desktop has built** the two places, the small link, the page after it, the way back
@@ -1831,7 +1833,9 @@ In an app the shell draws it natively; in a browser the web draws it
       entry that was left while it was private stays so until it is told of again. A part
       of the web that draws such a secret says so with `usePrivate` (`web/src/lib/privateEntry.ts`).
     - `first: true` is there on a phone for Home, Activity and Me: the gesture from the edge of
-      the window goes to no page before them. The list of the settings is opened from Me, and the
+      the window goes to no page before them. In a wide window, the one with the sidebar, it is
+      there for every page, as that is used like a computer; not for a shell that lists
+      `nav.back.state`, whose system has a back of its own. The list of the settings is opened from Me, and the
       gesture leads back there. It is about the gesture alone:
       the way back in the page stays, an open layer is still closed by the gesture
       (`nav.back.state` says `web`).
@@ -2281,20 +2285,33 @@ not shown.
 | `share.list` | call | none | `{items: Item[]}`, oldest first |
 | `share.done` | call | `{id}` | none, once it is deleted. An id that is not there is no error |
 | `share.waiting` | event | `{count}` | |
-| `share.targets` | call | `{spaces: [{id, name}], chosen?, maxFile?}` | none. Listed only by a shell whose own sheet chooses the space |
+| `share.targets` | call | `{drop?, spaces, folders?, chosen?, maxFile?}`, below | none. Listed only by a shell whose own sheet chooses the destination |
 
 ```ts
+// Where shared content goes, always of this place.
+type ShareTo =
+  | { kind: 'drop' }                                    // the person's drop area
+  | { kind: 'space'; space: string; folder?: string }   // no folder: its inbox; '' is the root of the space
+
 interface Item {
   id: string              // of the shell's making: 1 to 64 of a-z, 0-9, -
   at: number              // when it was shared, ms since 1970
   checked: boolean        // the person has seen it and pressed Save
-  to?: string             // the space they chose, of this place; always there when checked
+  to?: ShareTo            // what they chose; always there when checked. Without checked: what the box starts with
   text?: string           // at most 200,000 characters
   html?: string           // only where there is no text; the same limit
   url?: string            // http or https
   title?: string          // of the link; at most 300
   files: { n: number; name: string; type: string; size: number }[]   // at most 20
   refused?: { name: string; why: 'too_large' | 'unreadable' | 'too_many' }[]
+}
+
+interface ShareTargets {
+  drop?: { maxFile: number; room?: number; days?: 0 | 1 | 7 | 30 }  // absent: there is none here. 0 days: never deleted
+  spaces: { id: string; name: string }[]                            // at most 50, each with an inbox
+  folders?: { space: string; folder: string }[]                     // at most 5 chosen lately, of the spaces above
+  chosen?: { files?: ShareTo; text?: ShareTo }                      // what each kind starts with
+  maxFile?: number                                                  // the largest file of a page
 }
 ```
 
@@ -2306,16 +2323,24 @@ interface Item {
   signed in; the others in either place.
 - `share.waiting` is sent when an item was added and when the app comes to the front with some there. It is a hint: the
   page also asks at its start, after a sign-in and after its connection is back. `share.done` sends none.
-- The page calls `share.done` only when the page and every file the person wanted are on the server or on the disk of
-  the engine, or when the person deleted the item.
+- The page calls `share.done` only when all the person wanted has arrived: in the drop area on the server, or as a page
+  with its files on the server or on the disk of the engine; or when the person deleted the item.
 - An item that is not `checked` is never saved without a press.
-- `share.targets`: at most 50 spaces with an inbox where the person may write, names at most 200 characters; the whole
-  list of this place, replacing the last. Sent at the start and when it changes. `maxFile` in bytes.
+- `share.targets` is the whole list of this place, replacing the last. Sent at the start and when it changes. Only spaces
+  where the person may write; names at most 200 characters, folders at most 1,024. Sizes in bytes. `room` is what was
+  free when it was sent: a sheet may warn by it and never refuses by it.
+- An item is of the kind `files` when it has a file, else `text`. A sheet starts with the destination of the newest item
+  of that kind that still waits, else with `chosen`, else with the drop area for `files` and the first space for `text`.
+- A sheet that lets the person choose in the app puts the item in place with `checked: false`.
+- A `to` that is not to be had here (no drop area, no such space or folder) makes the item one that is not checked. A
+  missing folder is never made for it.
+- A file is at most 100 MiB in the outbox, an item 250 MiB, all that waits 500 MiB and 50 items.
 - `account.signOut` clears the targets of the account. Without `keep` it deletes the items of that person too.
 - Errors: `denied`, `failed`.
 
-**Keys.** `pb.shared.` is text that no server has: what was changed in an item, and how far its saving is. It joins the
-table of §7.2 together with the code that writes it.
+**Keys.** `pb.shared.` is text that no server has: what was changed in an item, and how far its saving is.
+`pb.share-to.<person>` is the last choice for each kind: a preference of the person, as `pb.move-to.` is, and it goes at a
+sign-out. Each joins the table of §7.2 together with the code that writes it.
 
 ## 8. Sign-in for native clients
 

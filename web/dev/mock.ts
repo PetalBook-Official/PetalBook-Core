@@ -37,6 +37,7 @@ import {
   type PageSharingRec,
   type SpaceData,
 } from '../src/api/fixtures/data/model.ts'
+import type { IconColor } from '../src/api/types.ts'
 import { INVITE_TOKEN, MEMBER_PERMISSIONS, MOCK_ADMIN, SETUP_TOKEN } from '../src/api/fixtures/data/people.ts'
 import { seedSharedPage } from '../src/api/fixtures/data/history.ts'
 import { openWithSite } from '../src/api/fixtures/data/pageSharing.ts'
@@ -334,6 +335,8 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //   MOCK_MANY_SPACES=1  the administrator has 24 more spaces of their own (some pinned, some visited, a few with accents in
 //                    the name): the switcher has a search box, the pinned and the recent ones, and "All spaces"; most have pages that say
 //                    "notes", so a search of every space has several groups and goes on ("Search more spaces")
+//   MOCK_MENU=one|few|big  what the space menu holds: `one`: the person has one space only; `few` and `big` (with MOCK_ORGS): Acme
+//                    has three spaces with icons, or 236 of them (with MOCK_MANY_ORGS also the organizations' search)
 //   MOCK_MANY_FOLDERS=1  the first space has 40 more folders (the first with 15 subfolders, a few with accents in the name):
 //                    the sidebar lists twelve and "All folders", a page with a search
 //   MOCK_CONNECT=1   a space for each state of a connection to a repository (data/connect.ts, CONNECT_SCENES) and of a
@@ -1515,6 +1518,46 @@ function seedAccounts(d: FixtureData) {
     me.permissions = (me.permissions ?? []).filter((k) => !k.startsWith('site.'))
   }
   if (process.env.MOCK_BLOCKING) seedBlocking(d, process.env.MOCK_BLOCKING === 'many')
+  if (process.env.MOCK_MENU) seedMenu(d, process.env.MOCK_MENU)
+}
+
+// MOCK_MENU (see above).
+function seedMenu(d: FixtureData, how: string) {
+  if (how === 'one') {
+    d.spaces.splice(1)
+    d.spaces[0]!.info.name = 'My notes'
+    return
+  }
+  const acme = d.admin.tenants.find((tn) => tn.slug === 'acme')
+  if (!acme) throw new Error('MOCK_MENU=few and MOCK_MENU=big need MOCK_ORGS=1')
+  acme.name = 'Acme 设计'
+  d.spaces = d.spaces.filter((s) => s.tenant !== acme.id)
+  type Look = [string, string, IconColor]
+  const looks: Look[] = [
+    ['产品团队', 'users', 'blue'],
+    ['客户项目 2026', 'briefcase', 'green'],
+    ['品牌手册', 'book-open', 'orange'],
+    ['年会筹备', 'plane', 'orange'],
+    ['Acme roadmap with a rather long name', 'briefcase', 'purple'],
+    ['面试题库', 'book-open', 'teal'],
+    ['市场部周会', 'users', 'red'],
+    ['客户访谈记录', 'book-open', 'orange'],
+    ['大客户交付', 'briefcase', 'purple'],
+    ['老客户回访', 'book-open', 'teal'],
+  ]
+  const count = how === 'big' ? 236 : 3
+  const now = Date.now()
+  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
+  for (let i = 0; i < count; i++) {
+    const [name, icon, color] = how === 'few' && i === 2 ? looks[3]! : (looks[i] ?? [`项目 ${i}`, 'folder', 'amber'])
+    const s = sharedSpace(d, 'owner', name)
+    s.info.id = `01FMENU${String(i).padStart(3, '0')}`
+    s.tenant = acme.id
+    giveSpaceIcon(d, s.info.id, { icon, color })
+    if (how === 'big' && i < 3) Object.assign(s.info, { pinned: true, pinnedAt: ago(1000 - i) })
+    if (how === 'big' && i >= 3 && i < 12) s.info.visitedAt = ago(i)
+    if (how === 'few' && i === 2) s.info.storage = { cache: 'archived', assets: 'space', remote: null }
+  }
 }
 
 export function mockApi(): Plugin {

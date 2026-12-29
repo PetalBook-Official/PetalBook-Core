@@ -59,6 +59,8 @@ export interface DeviceItem {
   // Why the server does not take it.
   held?: string
   limit?: number
+  // With `type_not_allowed`: what the space takes.
+  allowed?: string[]
 }
 export interface DeviceConflict {
   kind: string

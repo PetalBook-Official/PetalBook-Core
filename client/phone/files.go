@@ -20,6 +20,7 @@ import (
 
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/localapi"
+	"petalbook.app/core/engine/filetypes"
 	"petalbook.app/core/engine/space"
 )
 
@@ -47,9 +48,10 @@ type parts struct {
 	// file is where the parts of an upload to a space are put together.
 	file func(space, upload string) string
 	// may says whether a file of size bytes may be added to a space, with toWrite
-	// still to be written for it, or answers the request. A space that is not here is
+	// still to be written for it, or answers the request. name is an attachment's,
+	// "" for another file or when it is not said yet. A space that is not here is
 	// refused by it, before anything is made of its name.
-	may func(ctx context.Context, w http.ResponseWriter, space string, size, toWrite int64) bool
+	may func(ctx context.Context, w http.ResponseWriter, space, name string, size, toWrite int64) bool
 	// added is told of the space a file was for (nil for nobody).
 	added func(space string)
 
@@ -76,19 +78,22 @@ type addedFile struct {
 }
 
 // mayAdd is copies.MayAdd for a space that is here, or answers the request.
-func (e *Engine) mayAdd(ctx context.Context, w http.ResponseWriter, id string, size, toWrite int64) bool {
+func (e *Engine) mayAdd(ctx context.Context, w http.ResponseWriter, id, name string, size, toWrite int64) bool {
 	if _, ok := e.mgr.Get(id); !ok {
 		localapi.WriteError(w, http.StatusNotFound, "not_found", "No such space.")
 		return false
 	}
-	err := e.copies.MayAdd(ctx, id, "", size, toWrite)
+	err := e.copies.MayAdd(ctx, id, name, size, toWrite)
 	var ro *copies.ReadOnlyError
 	var large *space.FileTooLargeError
+	var kind *filetypes.NotAllowedError
 	switch {
 	case err == nil:
 		return true
 	case errors.As(err, &ro):
 		localapi.WriteError(w, http.StatusForbidden, "no_permission", err.Error())
+	case errors.As(err, &kind):
+		localapi.TypeNotAllowed(w, kind)
 	case errors.As(err, &large):
 		localapi.TooLarge(w, large.Limit, size, "")
 	case errors.Is(err, copies.ErrDiskFull):
@@ -108,6 +113,9 @@ func (p *parts) take(w http.ResponseWriter, r *http.Request) {
 		At   int64  `json:"at"`
 		Size int64  `json:"size"`
 		Data []byte `json:"data"`
+		// Name is an attachment's, with its first part, so that a type that is
+		// not allowed is refused before the rest is sent.
+		Name string `json:"name"`
 	}
 	if !localapi.ReadJSON(w, r, &in, false, MaxPart*4/3+1<<10) {
 		return
@@ -120,7 +128,7 @@ func (p *parts) take(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	// The parts, and then the file.
-	if !p.may(r.Context(), w, r.PathValue("space"), in.Size, in.Size-in.At+in.Size) {
+	if !p.may(r.Context(), w, r.PathValue("space"), in.Name, in.Size, in.Size-in.At+in.Size) {
 		os.Remove(name)
 		return
 	}
@@ -200,13 +208,14 @@ func (p *parts) drop(dir string, start bool) {
 
 // addAsset answers POST /api/spaces/{space}/pages/{id}/assets?name=.
 func (p *parts) addAsset(w http.ResponseWriter, r *http.Request) {
-	p.add(w, r, r.PathValue("id")+"?"+r.URL.Query().Get("name"), "application/octet-stream")
+	p.add(w, r, r.PathValue("id")+"?"+r.URL.Query().Get("name"), "application/octet-stream", r.URL.Query().Get("name"))
 }
 
 // add answers a route that takes a file, whose body names the upload and says how long
 // the file is: the route gets the file, of this type. what says which request it is, for
 // the same one sent again.
-func (p *parts) add(w http.ResponseWriter, r *http.Request, what, as string) {
+// name is an attachment's, "" for another file.
+func (p *parts) add(w http.ResponseWriter, r *http.Request, what, as, name string) {
 	var in struct {
 		Upload string `json:"upload"`
 		Size   int64  `json:"size"`
@@ -215,23 +224,23 @@ func (p *parts) add(w http.ResponseWriter, r *http.Request, what, as string) {
 		return
 	}
 	id := r.PathValue("space")
-	name := p.upload(id, in.Upload)
-	if name == "" || in.Size <= 0 {
+	at := p.upload(id, in.Upload)
+	if at == "" || in.Size <= 0 {
 		localapi.WriteError(w, http.StatusBadRequest, "invalid", "Say which file it is, and how long.")
 		return
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	defer os.Remove(name)
+	defer os.Remove(at)
 	var was addedFile
-	if data, err := os.ReadFile(name + addedExt); err == nil && json.Unmarshal(data, &was) == nil && was.For == what {
+	if data, err := os.ReadFile(at + addedExt); err == nil && json.Unmarshal(data, &was) == nil && was.For == what {
 		localapi.WriteJSON(w, http.StatusOK, was.Answer)
 		return
 	}
-	if !p.may(r.Context(), w, id, in.Size, in.Size) {
+	if !p.may(r.Context(), w, id, name, in.Size, in.Size) {
 		return
 	}
-	f, err := os.Open(name)
+	f, err := os.Open(at)
 	if err == nil {
 		defer f.Close()
 		var fi fs.FileInfo
@@ -254,7 +263,7 @@ func (p *parts) add(w http.ResponseWriter, r *http.Request, what, as string) {
 	p.api.ServeHTTP(said, whole)
 	if said.status == http.StatusOK || said.status == http.StatusCreated {
 		if data, err := json.Marshal(addedFile{For: what, Answer: said.body.Bytes()}); err == nil {
-			err = os.WriteFile(name+addedExt, data, 0o600)
+			err = os.WriteFile(at+addedExt, data, 0o600)
 			if err != nil {
 				p.log.Warn("the answer to an upload could not be noted", "space", id, "error", err)
 			}
@@ -301,7 +310,7 @@ func (l *Local) putIcon(w http.ResponseWriter, r *http.Request) {
 		Upload *string `json:"upload"`
 	}
 	if json.Unmarshal(data, &in) == nil && in.Upload != nil {
-		l.files.add(w, r, "icon", "image/png") // what it is, its bytes say
+		l.files.add(w, r, "icon", "image/png", "") // what it is, its bytes say
 	} else {
 		l.api.ServeHTTP(w, r)
 	}

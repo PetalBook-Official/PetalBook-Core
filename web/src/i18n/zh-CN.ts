@@ -653,6 +653,17 @@ export const zhCN = {
       `「${name}」为 ${size}，超过 ${limit} 的上传上限，未上传。`,
     failed: (name: string, why: string) => `「${name}」上传失败${why ? `：${why}` : ''}`,
     noPage: '此页面暂不能上传文件。',
+    types: {
+      shown: '图片、音频、视频、PDF 和纯文本（.txt）',
+      sep: '、',
+      one: (name: string, ext: string, types: string) =>
+        `未添加「${name}」：此空间不允许 .${ext} 文件。允许的类型：${types}。`,
+      noExtension: (name: string) => `未添加「${name}」：此空间不允许没有扩展名的文件。`,
+      many: (n: number, names: string, types: string) => `未添加 ${n} 个文件：${names}。此空间允许的类型：${types}。`,
+      heic: '此照片为 HEIC 格式，无法在此显示。请另存为 JPEG 后重新添加。',
+      cannotDrop: (types: string) => `无法在此添加这些文件。此空间允许的类型：${types}。`,
+      refused: (types: string) => `此空间不允许这种类型的文件。允许的类型：${types}。`,
+    },
     broken: {
       missing: '未找到图片',
       forbidden: '无权查看图片',
@@ -975,10 +986,17 @@ export const zhCN = {
     unpinFailed: '取消置顶失败',
     pinLimit: (max: number) => `最多可置顶 ${max} 个空间，请先取消一个。`,
     pinnedNote: '置顶的空间排在切换器的最前面。',
+    // The space menu.
+    invite: '邀请…',
+    addPeople: '添加成员…',
+    personalSpace: '个人空间',
+    youAre: { owner: '你是所有者', editor: '你是编辑者', viewer: '你是查看者' },
+    keptNote: '已保存在此设备上',
+    recentHead: '最近打开',
+    searchCount: (n: number) => `搜索 ${n} 个空间`,
   },
   // The switcher of the organization the app acts in (the top of the sidebar).
   tenantSwitcher: {
-    manage: '管理组织',
     sectionTitle: '组织',
     title: '切换组织',
     home: '个人',
@@ -990,6 +1008,11 @@ export const zhCN = {
     notRemembered: '已切换，但未能保存此次选择。下次打开 PetalBook 时，可能会进入之前的组织。',
     handoffFailed: '无法在该组织自己的地址上打开',
     locked: '需要验证',
+    // The space menu.
+    kind: '组织',
+    youAdminister: '你是管理员',
+    manageNamed: (org: string) => `管理 ${org}`,
+    searchCount: (n: number) => `搜索 ${n} 个组织`,
   },
   // The bar of a session that holds an organization's emergency proof.
   emergency: {
@@ -1108,6 +1131,7 @@ export const zhCN = {
     failed: '保存失败',
     clear: '清空',
     undoClear: '撤销',
+    preparing: '正在处理…',
     addImage: '添加图片',
     imagesLabel: '图片',
     removeImage: (name: string) => `移除 ${name}`,
@@ -1944,6 +1968,19 @@ export const zhCN = {
     progressOne: '正在导入。文件较大时需要较长时间。',
     noFiles: '请先选择要导入的文件',
     notImportable: (names: string) => `这些文件不是 Markdown（.md、.markdown）或 .zip，已跳过：${names}`,
+    leftOut: {
+      title: (n: number) => `${n} 个文件不会导入`,
+      text: (types: string, has: string) =>
+        `此空间允许的类型：${types}。压缩包中另有 ${has}。页面照常导入，指向这些文件的链接将无法打开。`,
+      some: (n: number, ext: string) => (ext ? `${n} 个 .${ext} 文件` : `${n} 个无扩展名文件`),
+      show: '查看文件',
+      change: '修改允许的类型',
+      dialog: '不会导入的文件',
+      search: '搜索文件',
+      copy: '复制列表',
+      copied: '已复制',
+      start: '不含这些文件，继续导入',
+    },
     zipAlone: '.zip 需单独导入，不能与其他文件一起选择。',
     oneZip: '一次只能导入一个 .zip。',
     tooLarge: (name: string, size: string, limit: string) =>
@@ -1976,6 +2013,9 @@ export const zhCN = {
     pagesOnDevice: '此设备上的页面',
     openFailed: '无法打开。请重试。',
     deletedWithApp: '删除应用会同时删除这些页面。',
+    accountHead: '账号',
+    noAccount: '不属于任何账号',
+    toAccount: '切换到账号中的空间',
     computer: {
       thisDevice: '本机',
       onlyHere: '仅保存在本机',

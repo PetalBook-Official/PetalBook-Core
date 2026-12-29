@@ -65,6 +65,9 @@ export interface SpaceInfo {
   // How the space is open to its organization (docs/api.md, "Sharing: a space open to its organization"): the
   // organization's access is part of what the caller may do; the caller is no member and put it in their list; and what
   // the organization has now (null: not open). Absent from a server that does not say: not open.
+  // What may be attached: extensions or ["*"]; absent where there is no rule (docs/api.md, "Which types may be
+  // attached").
+  attachmentTypes?: string[]
   viaOrganization?: boolean
   added?: boolean
   openTo?: OpenTo
@@ -234,6 +237,7 @@ export interface SharedPage {
   editTitle?: boolean
   storeAfter?: number
   maxUpload?: number
+  attachmentTypes?: string[]
   draft?: SharedDraft
   committed?: CommittedDraft
   // In the answer to a save, as in `Page`.
@@ -348,8 +352,11 @@ export interface MetaResponse {
 export interface ImportReport {
   pages: number
   files: number
-  skipped: { path: string; reason: string }[]
+  // `code`: why, as a word (`file_type_not_allowed`, `file_content_mismatch`).
+  skipped: { path: string; reason: string; code?: string }[]
   skippedMore?: number
+  // How many files were left out for their type, by extension ("" for none).
+  refusedTypes?: Record<string, number>
 }
 
 // The answer to storing a file for a page: `path` is what goes into the page.
@@ -1686,6 +1693,8 @@ export type ErrorCode =
   | 'template_limit'
   | 'template_too_large'
   | 'file_too_large'
+  | 'file_type_not_allowed'
+  | 'file_content_mismatch'
   | 'drop_file_too_large'
   | 'drop_quota_exceeded'
   | 'drop_full'
@@ -3849,6 +3858,8 @@ export interface IpPlacesSettings {
     fields: Partial<Record<IpFieldName, string>>
   }
   maxmindAccount: string
+  // The mail about a sign-in on a new device says where its address is. Absent: a server from before there was a choice.
+  mail?: boolean
 }
 // GET /api/admin/ip-places: the settings, which secrets are set, and the state of the database.
 export interface IpPlacesState {
@@ -5269,6 +5280,8 @@ export interface DropItem {
   // When it is deleted (null for never, and always while pinned).
   expires: string | null
   created: string
+  // The sender's own name for it, when it gave one.
+  key?: string
 }
 export interface DropUsage {
   bytes: number
@@ -5286,7 +5299,10 @@ export interface DropList {
 }
 export type DropExpiryDays = 0 | 1 | 7 | 30
 // POST /api/drop: a text or a link.
-export type DropInput = { kind: 'text'; text: string } | { kind: 'link'; url: string; title?: string }
+// `key` (1 to 80 of a-z, 0-9, -) names what is sent: sent again, the item that is there is answered and nothing added.
+export type DropInput = ({ kind: 'text'; text: string } | { kind: 'link'; url: string; title?: string }) & {
+  key?: string
+}
 // POST /api/drop/{id}/inbox.
 export interface DropMoved {
   space: string

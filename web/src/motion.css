@@ -164,12 +164,6 @@
     }
 }
 
-/* Across the frame's two sides (the app and the administration) the sidebar is put at its width, not moved there: the
-   copy of the page that was left covers the change (components/ui/motion, Crossover). */
-[data-crossing] :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]) {
-    transition: none !important;
-}
-
 /* Nothing fades in on a page that slides (ui/slide): what is there, or comes meanwhile, stands at once. */
 [data-sliding] :is(.pb-fade, .pb-late, [data-placeholder]):not(.animate-pulse) {
     animation-duration: 0s;

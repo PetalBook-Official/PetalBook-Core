@@ -101,8 +101,8 @@ function Open({
   query: string
 }) {
   const storage = slashOf(editor)
-  const features = { files: Boolean(env.pickImage && env.pickFile), links: 'pageLinkPicker' in editor.storage }
-  const here = availableCommands(editor, features)
+  const features = { files: Boolean(env.pickFile), links: 'pageLinkPicker' in editor.storage }
+  const here = availableCommands(editor, features).filter((c) => c.id !== 'image' || env.pickImage)
   const items = matchCommands(query, here)
   const [active, setActive] = useState(0)
   const [prevQuery, setPrevQuery] = useState(query)

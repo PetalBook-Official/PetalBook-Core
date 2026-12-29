@@ -13,6 +13,8 @@ import { toast } from 'sonner'
 import { ApiError, currentUserId } from '@/api/client'
 import { invalidateListings, useActiveSpace, useSession, useSpaceApiOf, useSpaces } from '@/api/hooks'
 import { canWrite } from '@/lib/permissions'
+import { can } from '@/lib/access'
+import { LeftOut, useLeftOut } from '@/components/import/LeftOut'
 import type { ImportReport } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
@@ -100,6 +102,7 @@ export default function ImportPage() {
     </>
   )
 
+  const leftOut = useLeftOut(files, current?.attachmentTypes)
   if (!session || resolving) return asking(<RouteSkeleton kind="import" />)
   if (spaces.isError && !spaces.data)
     return asking(
@@ -291,6 +294,16 @@ export default function ImportPage() {
                 </div>
               </Reveal>
 
+              <Reveal open={leftOut.length > 0}>
+                {leftOut.length > 0 && (
+                  <LeftOut
+                    names={leftOut}
+                    rule={current.attachmentTypes!}
+                    mayChange={can(session.user, 'tenant.settings.write')}
+                  />
+                )}
+              </Reveal>
+
               <Field
                 label={t.import.folderLabel}
                 help={t.import.folderHelp}
@@ -323,7 +336,7 @@ export default function ImportPage() {
               </Reveal>
               <div>
                 <Button type="submit" busy={busy && t.import.running} disabled={files.length === 0}>
-                  {t.import.start}
+                  {leftOut.length > 0 ? t.import.leftOut.start : t.import.start}
                 </Button>
               </div>
             </form>

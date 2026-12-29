@@ -8538,6 +8538,42 @@ function suite(target: Target) {
     })
   })
 
+  describe.skipIf(!accounts)('the key of what is sent to the drop area', () => {
+    it('makes one item of what is sent twice, finds it by its key, and takes no other form', async () => {
+      const made = new Set<string>()
+      const key = `k-${Date.now().toString(36)}`
+      const bytes = { 'Content-Type': 'application/octet-stream' }
+      try {
+        const first = await call(admin, 'POST', '/api/drop', { kind: 'text', text: 'once', key })
+        expect([first.status, first.json.key], JSON.stringify(first.json)).toEqual([201, key])
+        made.add(first.json.id)
+        // Whatever else the second says.
+        const again = await call(admin, 'POST', '/api/drop', { kind: 'text', text: 'twice', key })
+        expect([again.status, again.json.id, again.json.text]).toEqual([200, first.json.id, 'once'])
+        const file = await call(admin, 'POST', `/api/drop/files?name=a.txt&key=${key}-0`, 'words', bytes)
+        expect([file.status, file.json.key], JSON.stringify(file.json)).toEqual([201, `${key}-0`])
+        made.add(file.json.id)
+        const sent = await call(admin, 'POST', `/api/drop/files?name=a.txt&key=${key}-0`, 'other words', bytes)
+        expect([sent.status, sent.json.id, sent.json.bytes]).toEqual([200, file.json.id, 5])
+        const found = await call(admin, 'GET', `/api/drop?keys=${key}-0,${key},${key}-none`)
+        expect(found.status, JSON.stringify(found.json)).toBe(200)
+        expect([found.json.items.map((i: any) => i.id), found.json.next]).toEqual([[file.json.id, first.json.id], null])
+        expect((await call(admin, 'GET', `/api/drop?keys=${key}&cursor=0:x`)).status).toBe(400)
+        expect((await call(admin, 'GET', '/api/drop?keys=Not-This')).status).toBe(400)
+        expect((await call(admin, 'POST', '/api/drop', { kind: 'text', text: 'x', key: 'a_b' })).status).toBe(400)
+        expect((await call(admin, 'POST', '/api/drop/files?name=a&key=', 'x', bytes)).status).toBe(400)
+        // A deleted item gives up its key.
+        expect((await call(admin, 'DELETE', `/api/drop/${first.json.id}`)).status).toBe(204)
+        made.delete(first.json.id)
+        const anew = await call(admin, 'POST', '/api/drop', { kind: 'text', text: 'anew', key })
+        expect([anew.status, anew.json.id === first.json.id]).toEqual([201, false])
+        made.add(anew.json.id)
+      } finally {
+        for (const id of made) await call(admin, 'DELETE', `/api/drop/${id}`)
+      }
+    })
+  })
+
   describe.skipIf(!accounts)("the to-dos (待办): a person's own list with reminders", () => {
     it('makes a to-do with no page and one on a page, lists them, changes and finishes them, and removes them', async () => {
       let pageId = ''
@@ -9888,11 +9924,11 @@ function suite(target: Target) {
       const { maxUpload } = await api.meta()
       // A server started with a huge limit would be sent too much to prove this.
       if (maxUpload > 64 * 1024 * 1024) return
-      const r = await post(page.id, `big${run}.bin`, new Uint8Array(maxUpload + 1))
+      const r = await post(page.id, `big${run}.txt`, new Uint8Array(maxUpload + 1))
       const refused = await r.json()
       expect([r.status, refused.error]).toEqual([413, 'file_too_large'])
       expect(refused.limit).toBe(maxUpload)
-      const exact = await post(page.id, `edge${run}.bin`, new Uint8Array(maxUpload).fill(7))
+      const exact = await post(page.id, `edge${run}.txt`, new Uint8Array(maxUpload).fill(7))
       expect(exact.status).toBe(201)
     })
 
@@ -9916,7 +9952,13 @@ function suite(target: Target) {
       const r = await get(png.path)
       expect(r.headers.get('Content-Type')).toBe('image/png')
       expect(r.headers.get('Content-Disposition')).toMatch(/^inline/)
-      const bin = await (await post(page.id, `blob${run}.xyz`, bytesOf(`xyz-${run}`))).json()
+      const unknown = await post(page.id, `blob${run}.xyz`, bytesOf(`xyz-${run}`))
+      // An accounts server takes what a page can show unless a setting says otherwise.
+      if (accounts) {
+        expect([unknown.status, (await unknown.json()).error]).toEqual([415, 'file_type_not_allowed'])
+        return
+      }
+      const bin = await unknown.json()
       const b = await get(bin.path)
       expect(b.headers.get('Content-Type')).toBe('application/octet-stream')
       expect(b.headers.get('Content-Disposition')).toMatch(/^attachment/)

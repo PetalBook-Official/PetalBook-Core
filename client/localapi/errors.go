@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"petalbook.app/core/client/drafts"
+	"petalbook.app/core/engine/filetypes"
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/images"
 	"petalbook.app/core/engine/index"
@@ -66,6 +67,8 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 		hoste *gitstore.HostError
 		ftl   *space.FileTooLargeError
 		nc    *space.NotCachedError
+		kind  *filetypes.NotAllowedError
+		other *filetypes.ContentError
 		coded *CodedError
 		dc    *drafts.Conflict
 		itl   images.ErrTooLarge
@@ -96,6 +99,10 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 			size = ftl.Size
 		}
 		TooLarge(w, ftl.Limit, size, ftl.Name)
+	case errors.As(err, &kind):
+		TypeNotAllowed(w, kind)
+	case errors.As(err, &other):
+		WriteJSON(w, http.StatusUnsupportedMediaType, ContentMismatchBody(other))
 	case errors.As(err, &nc):
 		retry := "60"
 		if nc.Fetching {

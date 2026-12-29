@@ -1,4 +1,4 @@
-import { isShownFile } from '@/lib/fileAddress'
+import { isShownName } from '@/lib/fileTypes'
 import { useState } from 'react'
 import { File, FileCode2, FileText, FileType2, Link2, Paperclip } from 'lucide-react'
 import { exportUrl, spaceApi } from '@/api/client'
@@ -85,8 +85,8 @@ export function SendDialog({
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
   const [picked, setPicked] = useState<string[]>(what.files.length === 1 ? [what.files[0]!.path] : [])
-  const shown = what.files.filter((f) => isShownFile(f.path))
-  const others = what.files.filter((f) => !isShownFile(f.path))
+  const shown = what.files.filter((f) => isShownName(f.path))
+  const others = what.files.filter((f) => !isShownName(f.path))
   // One search over both, there from ten files on.
   const from = what.files.length >= 10 ? 0 : Infinity
   const shownList = useLongList(shown, (f) => f.name, { first: 10, step: 50, from })

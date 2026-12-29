@@ -21,6 +21,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"petalbook.app/core/engine/filetypes"
 	"petalbook.app/core/engine/page"
 )
 
@@ -64,7 +65,16 @@ type Page struct {
 type Skipped struct {
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
+	// Code is file_type_not_allowed for a file left out because of its type, and
+	// file_content_mismatch for one whose content is not of its type.
+	Code string `json:"code,omitempty"`
 }
+
+// CodeType is Skipped.Code for a type that may not be attached.
+const CodeType = "file_type_not_allowed"
+
+// CodeContent is Skipped.Code for content that is not what the extension says.
+const CodeContent = "file_content_mismatch"
 
 // Plan is what an import will do.
 type Plan struct {
@@ -72,14 +82,19 @@ type Plan struct {
 	Skipped []Skipped
 	// SkippedMore counts skipped entries beyond MaxSkipped.
 	SkippedMore int
+	// RefusedTypes counts the files left out because of their type, by
+	// extension, also those beyond MaxSkipped.
+	RefusedTypes map[string]int
 }
 
-func (p *Plan) skip(path, reason string) {
+func (p *Plan) skip(path, reason string) { p.leave(Skipped{Path: path, Reason: reason}) }
+
+func (p *Plan) leave(s Skipped) {
 	if len(p.Skipped) >= MaxSkipped {
 		p.SkippedMore++
 		return
 	}
-	p.Skipped = append(p.Skipped, Skipped{path, reason})
+	p.Skipped = append(p.Skipped, s)
 }
 
 // Options bound an import.
@@ -89,6 +104,12 @@ type Options struct {
 	MaxPage int64
 	// MaxAsset is the largest attachment taken along, in bytes.
 	MaxAsset int64
+	// Allows says whether a file of this type (filetypes.Ext) may be attached;
+	// nil allows every type.
+	Allows func(ext string) bool
+	// Matches says whether a file's content may be what its name says; nil does
+	// not look.
+	Matches func(name string, data []byte) bool
 	// MaxTotal is the most the files read from a zip may come to, in bytes.
 	MaxTotal int64
 	// ValidFolder reports whether a folder path can exist in a space.
@@ -209,7 +230,13 @@ func Zip(data []byte, opt Options) (*Plan, error) {
 		return b, nil
 	}
 
-	referred := map[string]bool{}
+	// referred are the files a page refers to, left those of them not taken
+	// along: each is named once, however many pages refer to it.
+	referred, left := map[string]bool{}, map[string]bool{}
+	leaveOut := func(target string, s Skipped) {
+		plan.leave(s)
+		referred[target], left[target] = true, true
+	}
 	for _, f := range pages {
 		folder := path.Dir(f.path)
 		if folder == "." {
@@ -254,24 +281,37 @@ func Zip(data []byte, opt Options) (*Plan, error) {
 			if tok, seen := tokens[target]; seen {
 				return tok, true
 			}
+			if left[target] {
+				return "", false
+			}
+			if ext := filetypes.Ext(path.Base(target)); opt.Allows != nil && !opt.Allows(ext) {
+				if plan.RefusedTypes == nil {
+					plan.RefusedTypes = map[string]int{}
+				}
+				plan.RefusedTypes[ext]++
+				leaveOut(target, Skipped{Path: target, Code: CodeType, Reason: "files of this type cannot be attached here; " + f.path + " still refers to it as written"})
+				return "", false
+			}
+			tooLarge := Skipped{Path: target, Reason: fmt.Sprintf("larger than %d bytes, the most an attachment may be; %s still refers to it as written", opt.MaxAsset, f.path)}
 			if opt.MaxAsset > 0 && int64(tf.zf.UncompressedSize64) > opt.MaxAsset {
-				plan.skip(target, fmt.Sprintf("larger than %d bytes, the most an attachment may be; %s still refers to it as written", opt.MaxAsset, f.path))
-				referred[target] = true
+				leaveOut(target, tooLarge)
 				return "", false
 			}
 			b, rerr := read(tf, opt.MaxAsset)
 			if rerr != nil {
 				if errors.Is(rerr, errTooLarge) {
-					plan.skip(target, fmt.Sprintf("larger than %d bytes, the most an attachment may be", opt.MaxAsset))
-					referred[target] = true
+					leaveOut(target, tooLarge)
 				} else if err == nil {
 					err = rerr
 				}
 				return "", false
 			}
 			if len(b) == 0 {
-				plan.skip(target, "an empty file cannot be an attachment")
-				referred[target] = true
+				leaveOut(target, Skipped{Path: target, Reason: "an empty file cannot be an attachment"})
+				return "", false
+			}
+			if opt.Matches != nil && !opt.Matches(target, b) {
+				leaveOut(target, Skipped{Path: target, Code: CodeContent, Reason: "its content is not what its extension says; " + f.path + " still refers to it as written"})
 				return "", false
 			}
 			tok := fmt.Sprintf("%d", len(pg.Assets))

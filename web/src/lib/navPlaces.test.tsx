@@ -785,6 +785,18 @@ describe('a shell that keeps pictures of pages', () => {
       expect(await at(to), to).toBeUndefined()
   })
 
+  it('is told so of every page in a wide window, unless its system has a back of its own', async () => {
+    narrow = false
+    await start(['nav.layers', 'nav.page'])
+    for (const to of ['/s/a/p/1', '/settings', '/s/a/']) {
+      await go(to)
+      expect(pages().at(-1)!.first, to).toBe(true)
+    }
+    await start(all)
+    await go('/s/a/p/1')
+    expect(pages().at(-1)!.first).toBeUndefined()
+  })
+
   it("leads Android's back from Notifications and Me to Home, and from there out of the app", async () => {
     await act(async () => root.unmount())
     shell = installFakeShell({ platform: 'android', calls: all, events: ['nav.back'] })

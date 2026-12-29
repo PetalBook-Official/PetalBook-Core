@@ -107,6 +107,8 @@ describe('the organization switcher', () => {
     await settle(() => text().includes('Acme 手册'), "Acme's space")
     const globex = fx.data.admin.tenants.find((x) => x.slug === 'globex')!
     await click(switcher())
+    await settle(() => document.querySelector('[data-slot="space-org"]') !== null, 'the organization row')
+    await click(document.querySelector('[data-slot="space-org"]'))
     await settle(() => document.querySelectorAll('[data-place]').length === 3, 'the places')
     const labels = [...document.querySelectorAll('[data-place]')].map((e) => e.textContent)
     expect(labels[0]).toContain(t.tenantSwitcher.home)
@@ -129,6 +131,8 @@ describe('the organization switcher', () => {
     const fx = await boot(twoOrganizations)
     await settle(() => switcher() !== null, 'the switcher')
     await click(switcher())
+    await settle(() => document.querySelector('[data-slot="space-org"]') !== null, 'the organization row')
+    await click(document.querySelector('[data-slot="space-org"]'))
     await settle(() => document.querySelectorAll('[data-place]').length === 3, 'the places')
     await click(
       [...document.querySelectorAll('[data-place]')].find((e) => e.textContent?.includes(t.tenantSwitcher.home)),
@@ -164,6 +168,8 @@ describe('the list of places on a larger screen', () => {
     await boot(organizations(7))
     await settle(() => switcher() !== null, 'the switcher')
     await click(switcher())
+    await settle(() => document.querySelector('[data-slot="space-org"]') !== null, 'the organization row')
+    await click(document.querySelector('[data-slot="space-org"]'))
     await settle(() => document.querySelectorAll('[data-place]').length === 8, 'eight places')
     expect(document.querySelector('input[type="search"]')).toBeNull()
   })
@@ -172,11 +178,15 @@ describe('the list of places on a larger screen', () => {
     await boot(organizations(9))
     await settle(() => switcher() !== null, 'the switcher')
     await click(switcher())
+    await settle(() => document.querySelector('[data-slot="space-org"]') !== null, 'the organization row')
+    await click(document.querySelector('[data-slot="space-org"]'))
     await settle(() => document.querySelector('input[type="search"]') !== null, 'the search box')
     expect(document.querySelectorAll('[data-place]')).toHaveLength(10)
     const box = document.querySelector<HTMLInputElement>('[data-slot="place-search"]')!
     await type(box, 'organization 7')
-    expect([...document.querySelectorAll('[data-place]')].map((r) => r.textContent)).toEqual(['Organization 7'])
+    expect([...document.querySelectorAll('[data-place] [data-slot="menu-name"]')].map((r) => r.textContent)).toEqual([
+      'Organization 7',
+    ])
     await click(document.querySelector('[data-place]'))
     await settle(() => switcher()!.textContent!.includes('Organization 7'), 'the organization chosen')
     expect(window.location.pathname.startsWith('/o/org07/')).toBe(true)

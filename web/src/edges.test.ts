@@ -179,7 +179,8 @@ describe('what lies over the page', () => {
     const body = put('<div data-layer="dialog"><div data-slot="dialog-body"></div></div>').firstElementChild!
     expect(said(body)).not.toContain('min-height')
     root.setAttribute('data-keyboard', '')
-    expect(said(body)).toContain('min-height: 8rem')
+    // Only where the part in view is low: a dialog with one field would be stretched.
+    expect(said(body)).toMatch(/min-height: clamp\(0px, calc\(\(24rem - var\(--view-room\)\) \* 9999\), 8rem\)/)
     expect(said(body.parentElement!)).toContain('overflow-y: auto')
   })
   it('scrolls only as a whole on a phone on its side with a keyboard', () => {

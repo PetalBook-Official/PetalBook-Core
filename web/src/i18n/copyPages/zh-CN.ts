@@ -68,6 +68,12 @@ export const copyPagesZhCN: CopyPagesMessages = {
   unsure: (space) => `「${space}」的副本中可能缺少部分附件。请查看副本。`,
   doubled: (space, folder) =>
     `由于连接中断，「${space}」的页面在文件夹「${folder}」中保存了两份。你可以删除重复的页面。`,
+  notTaken: (n) => `${n} 个文件不会复制`,
+  notTakenText: (types) =>
+    `个人空间允许的类型：${types}。以下文件不会复制，仍保留在此设备上；副本中指向它们的链接将无法打开。`,
+  notTakenSearch: '搜索文件',
+  goOn: '不含这些文件，继续复制',
+  back: '返回',
   leftOut: (space) => `「${space}」中未复制的项目`,
   more: (n) => `另有 ${n} 个项目未复制。`,
   unsaved: (space) => `「${space}」中此页面的部分文字尚未保存，副本中不包含这些文字。请在此设备上打开该页面以保存。`,

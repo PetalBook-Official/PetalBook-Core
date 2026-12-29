@@ -18,6 +18,29 @@ export function fold(s: string): string {
   return s.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase()
 }
 
+// Where the query stands in the name as it is written, as [start, end) of the name, or null: what a search marks.
+export function matchRange(name: string, query: string): [number, number] | null {
+  const q = fold(query.trim())
+  if (q === '') return null
+  // Letter by letter: a letter may fold to more than one, or to none (an accent written apart).
+  let folded = ''
+  const from: number[] = []
+  const to: number[] = []
+  let at = 0
+  for (const letter of name) {
+    for (const f of fold(letter)) {
+      folded += f
+      for (let i = 0; i < f.length; i++) {
+        from.push(at)
+        to.push(at + letter.length)
+      }
+    }
+    at += letter.length
+  }
+  const i = folded.indexOf(q)
+  return i < 0 ? null : [from[i]!, to[i + q.length - 1]!]
+}
+
 // The spaces whose name holds the query; all of them for an empty one.
 export function searchSpaces(spaces: SpaceInfo[], query: string): SpaceInfo[] {
   const q = fold(query.trim())

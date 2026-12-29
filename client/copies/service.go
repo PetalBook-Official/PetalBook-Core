@@ -646,7 +646,7 @@ func sameRow(a, b row) bool {
 // key is a row without what cannot be compared.
 func (r row) key() rowKey {
 	return rowKey{r.ID, r.Account, r.Space, r.Credential, r.Name, r.Role, r.Branch, r.Assets, r.State, r.Reason, r.Shared, r.Looked, r.Removing,
-		r.Personal, r.Confirm, r.MaxFile, r.Unsent, r.Synced, r.Created, r.Gone}
+		r.Personal, r.Confirm, r.MaxFile, r.Unsent, r.Synced, r.Created, r.Gone, strings.Join(r.Types, " "), r.Rules}
 }
 
 type rowKey struct {
@@ -656,6 +656,7 @@ type rowKey struct {
 	unsent                                                                                              int
 	synced, created                                                                                     time.Time
 	gone                                                                                                goneCount
+	types, rules                                                                                        string
 }
 
 func (s *Service) row(id string) (row, bool) {
@@ -1060,7 +1061,7 @@ func (s *Service) takeUpOne(ctx context.Context, a *account, cred *credential, r
 	var in Info
 	var err error
 	if r.Credential == cred.ID && r.State == stateOK {
-		in.Role, in.MaxFile = r.Role, r.MaxFile
+		in.Role, in.MaxFile, in.AttachmentTypes = r.Role, r.MaxFile, r.Types
 		err = cred.up.Register(ctx, r.Space, a.install, s.opt.Device)
 	} else {
 		in, err = cred.up.Info(ctx, r.Space)
@@ -1089,7 +1090,7 @@ func (s *Service) takeUpOne(ctx context.Context, a *account, cred *credential, r
 		return err
 	}
 	return s.update(ctx, r.ID, func(r *row) {
-		r.Credential, r.Role, r.MaxFile = cred.ID, in.Role, in.MaxFile
+		r.Credential, r.Role, r.MaxFile, r.Types = cred.ID, in.Role, in.MaxFile, in.AttachmentTypes
 	}, nil)
 }
 
@@ -1965,6 +1966,9 @@ func (s *Service) heads(ctx context.Context, a *account, cred *credential, only 
 				continue
 			}
 			if r, err = s.heard(ctx, r, h); err != nil {
+				return jobs, err
+			}
+			if r, err = s.heardRules(ctx, cred, r, h); err != nil {
 				return jobs, err
 			}
 			part[i] = r

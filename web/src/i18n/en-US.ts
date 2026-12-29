@@ -656,6 +656,18 @@ export const en: Messages = {
     tooLarge: (name, size, limit) => `“${name}” is ${size}, over the upload limit of ${limit}. It was not uploaded.`,
     failed: (name, why) => `Could not upload “${name}”${why ? `: ${why}` : ''}`,
     noPage: 'Files cannot be uploaded to this page yet.',
+    // Which types may be attached (docs/api.md). `shown` names what a page can show; other types follow it as ".docx".
+    types: {
+      shown: 'pictures, audio, video, PDF, and plain text (.txt)',
+      sep: ', ',
+      one: (name, ext, types) =>
+        `“${name}” was not added: .${ext} files are not allowed in this space. Allowed: ${types}.`,
+      noExtension: (name) => `“${name}” was not added: files without an extension are not allowed in this space.`,
+      many: (n, names, types) => `${n} files were not added: ${names}. Allowed in this space: ${types}.`,
+      heic: 'This photo is in the HEIC format, which cannot be shown here. Save it as JPEG and add it again.',
+      cannotDrop: (types) => `These files cannot be added here. Allowed in this space: ${types}.`,
+      refused: (types) => `Files of this type are not allowed in this space. Allowed: ${types}.`,
+    },
     broken: {
       missing: 'Image not found',
       forbidden: 'No permission to view the image',
@@ -984,10 +996,17 @@ export const en: Messages = {
     unpinFailed: 'Could not unpin the space',
     pinLimit: (max: number) => `You can pin at most ${max} spaces. Unpin one first.`,
     pinnedNote: 'Pinned spaces come first in the switcher.',
+    // The space menu.
+    invite: 'Invite…',
+    addPeople: 'Add people…',
+    personalSpace: 'Personal space',
+    youAre: { owner: 'You are the owner', editor: 'You are an editor', viewer: 'You are a viewer' },
+    keptNote: 'Kept on this device',
+    recentHead: 'Recently opened',
+    searchCount: (n) => `Search ${plural(n, 'space', 'spaces')}`,
   },
   // The switcher of the organization the app acts in (the top of the sidebar).
   tenantSwitcher: {
-    manage: 'Manage organization',
     sectionTitle: 'Organizations',
     title: 'Switch organization',
     home: 'Personal',
@@ -1000,6 +1019,11 @@ export const en: Messages = {
       'Switched, but the choice could not be saved. The next time you open PetalBook, it may open in the previous organization.',
     handoffFailed: 'Could not open the organization at its own address',
     locked: 'Verification needed',
+    // The space menu.
+    kind: 'Organization',
+    youAdminister: 'You are an administrator',
+    manageNamed: (org) => `Manage ${org}`,
+    searchCount: (n) => `Search ${plural(n, 'organization', 'organizations')}`,
   },
   // The bar of a session that holds an organization's emergency proof.
   emergency: {
@@ -1122,6 +1146,7 @@ export const en: Messages = {
     failed: 'Could not save',
     clear: 'Clear',
     undoClear: 'Undo',
+    preparing: 'Preparing…',
     addImage: 'Add images',
     imagesLabel: 'Images',
     removeImage: (name) => `Remove ${name}`,
@@ -2009,6 +2034,19 @@ export const en: Messages = {
     progressOne: 'Importing. A large file takes longer.',
     noFiles: 'Choose the files to import first',
     notImportable: (names) => `These are not Markdown (.md, .markdown) or .zip files and were skipped: ${names}`,
+    leftOut: {
+      title: (n: number) => `${n} ${n === 1 ? 'file' : 'files'} will be left out`,
+      text: (types: string, has: string) =>
+        `This space allows ${types}. The zip also has ${has}. The pages are imported; links to these files will not open.`,
+      some: (n: number, ext: string) => (ext ? `${n} .${ext}` : `${n} without an extension`),
+      show: 'Show files',
+      change: 'Change allowed types',
+      dialog: 'Files that will be left out',
+      search: 'Search files',
+      copy: 'Copy list',
+      copied: 'Copied',
+      start: 'Import without these files',
+    },
     zipAlone: 'A .zip has to be imported on its own, not together with other files.',
     oneZip: 'Only one .zip can be imported at a time.',
     tooLarge: (name, size, limit) => `“${name}” is ${size}, over the import limit of ${limit}. It was not sent.`,
@@ -2041,6 +2079,9 @@ export const en: Messages = {
     pagesOnDevice: 'Pages on This Device',
     openFailed: 'This could not be opened. Try again.',
     deletedWithApp: 'Deleting the app deletes these pages.',
+    accountHead: 'Account',
+    noAccount: 'Not part of any account',
+    toAccount: 'Switch to the spaces in your account',
     computer: {
       thisDevice: 'This computer',
       onlyHere: 'Only on this computer',

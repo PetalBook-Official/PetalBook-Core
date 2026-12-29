@@ -6,6 +6,8 @@
 // server started again, is read from the folder it went to, but only once the server has said that the import has ended:
 // while it is at work, the folder has any number of the pages. A folder that was ever sent to is not sent to again.
 
+import { anyType } from './fileTypes.ts'
+import { refusedEntries } from './refusedEntries.ts'
 import { ApiError } from '@/api/client'
 import { pageLabel } from '@/api/pageLabel'
 import type {
@@ -126,6 +128,29 @@ export type CopyStep =
 
 const isoNow = (p: Pick<CopyPorts, 'now'>) => new Date(p.now()).toISOString().replace(/\.\d{3}Z$/, 'Z')
 const same = (s: string) => s.normalize('NFC').toLowerCase()
+
+/**
+ * The files of the chosen spaces that a space with this rule does not take, each with its space's name: read from what
+ * would be sent, before anything is.
+ */
+export async function notTaken(
+  device: Pick<FromDevice, 'export'>,
+  spaces: readonly { id: string; name: string }[],
+  rule: readonly string[] | undefined,
+): Promise<string[]> {
+  if (anyType(rule)) return []
+  const out: string[] = []
+  for (const { id, name } of spaces) {
+    // A space that cannot be read is for the copy itself to say something about.
+    const files = await device
+      .export(id)
+      .then(zipEntries)
+      .catch(() => null)
+    const names = (files ?? []).map((f) => f.name).filter((f) => f !== LACKING)
+    out.push(...refusedEntries(names, rule!).map((f) => `${name}/${f}`))
+  }
+  return out
+}
 
 /** How many pages are in the folder and below it; null where there is no such folder. */
 export function pagesIn(tree: TreeResponse, folder: string): number | null {

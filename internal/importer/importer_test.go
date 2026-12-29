@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
+	"fmt"
+	"maps"
 	"strings"
 	"testing"
 )
@@ -292,5 +294,54 @@ func TestOwnPageWithoutATitleStaysUntitled(t *testing.T) {
 		if err != nil || p.Pages[0].Meta.Title() != c[2] {
 			t.Errorf("%q: %+v %v", c, p, err)
 		}
+	}
+}
+
+func TestTypesThatAreNotAllowedAreLeftOut(t *testing.T) {
+	data := zipOf(t,
+		"a.md", "[r](report.docx) ![p](p.png) [n](Makefile)\n",
+		"b.md", "[again](report.docx) [big](big.xlsx)\n",
+		"report.docx", "doc",
+		"big.xlsx", strings.Repeat("x", 100),
+		"p.png", "png",
+		"Makefile", "all:",
+		"alone.docx", "nobody refers to it")
+	p, err := Zip(data, Options{MaxAsset: 10, Allows: func(ext string) bool { return ext == "png" }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Pages) != 2 || len(p.Pages[0].Assets) != 1 || p.Pages[1].Body != "[again](report.docx) [big](big.xlsx)\n" {
+		t.Fatalf("%+v", p.Pages)
+	}
+	// One entry a file, and the type is judged before the size; a file that no
+	// page refers to is not one that was left out for its type.
+	var got []string
+	for _, s := range p.Skipped {
+		got = append(got, s.Path+" "+s.Code)
+	}
+	want := "report.docx file_type_not_allowed, Makefile file_type_not_allowed, big.xlsx file_type_not_allowed, alone.docx "
+	if strings.Join(got, ", ") != want {
+		t.Errorf("skipped %q", got)
+	}
+	if !maps.Equal(p.RefusedTypes, map[string]int{"docx": 1, "xlsx": 1, "": 1}) {
+		t.Errorf("counts %v", p.RefusedTypes)
+	}
+}
+
+func TestRefusedTypesAreCountedBeyondTheList(t *testing.T) {
+	var body strings.Builder
+	files := []string{"a.md", ""}
+	for i := range MaxSkipped + 12 {
+		name := fmt.Sprintf("f%d.docx", i)
+		fmt.Fprintf(&body, "[x](%s)\n", name)
+		files = append(files, name, "x")
+	}
+	files[1] = body.String()
+	p, err := Zip(zipOf(t, files...), Options{Allows: func(string) bool { return false }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Skipped) != MaxSkipped || p.SkippedMore != 12 || p.RefusedTypes["docx"] != MaxSkipped+12 || len(p.Pages) != 1 {
+		t.Fatalf("%d %d %v", len(p.Skipped), p.SkippedMore, p.RefusedTypes)
 	}
 }

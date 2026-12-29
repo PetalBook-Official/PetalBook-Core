@@ -294,6 +294,29 @@ describe('the settings of the places', () => {
     expect(saveBar()).toBeNull()
   })
 
+  it('switches the place in the sign-in mail, which goes with the database', async () => {
+    await open('/admin/audit/places', () => {}, ready)
+    const mail = () => q('[data-setting-id="ipPlaces:mail"] [role="switch"]')
+    expect(mail()!.getAttribute('aria-checked')).toBe('true')
+    await click(mail())
+    await savePage()
+    expect(bodyOf().settings!.mail).toBe(false)
+    expect(bodyOf().settings!.database.source).toBe('dbip-city')
+    expect(saveBar()).toBeNull()
+    expect(mail()!.getAttribute('aria-checked')).toBe('false')
+    await type(database(), 'off')
+    await settle(() => mail() === null, 'no switch without a database')
+  })
+
+  it('has no switch for the mail with a server that does not know it, and saves the rest', async () => {
+    await open('/admin/audit/places', (d) => delete d.admin.ipPlaces.settings.mail, ready)
+    expect(q('[data-setting-id="ipPlaces:mail"]')).toBeNull()
+    await click(q('[data-setting-id="ipPlaces:database.automatic"] [role="switch"]'))
+    await savePage()
+    expect('mail' in bodyOf().settings!).toBe(false)
+    expect(saveBar()).toBeNull()
+  })
+
   it('has the field of a key that both use once', async () => {
     await open('/admin/audit/places', () => {}, ready)
     await type(database(), 'maxmind-city')

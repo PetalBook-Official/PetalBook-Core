@@ -88,6 +88,10 @@ type Host interface {
 	// history. Called only when something is written: the server notes a
 	// person's first write.
 	Author(c *Call) space.Author
+	// AttachmentTypes is what may be attached in the caller's space (see
+	// engine/filetypes), nil for no rule, which the engine has but for a copy of
+	// a server's space. name is the file that is asked about, "" for many.
+	AttachmentTypes(c *Call, name string) []string
 	// FileLimit is the largest file a write by the caller may create.
 	FileLimit(c *Call) int64
 	// Room says whether the caller's space may grow by extra bytes: an error

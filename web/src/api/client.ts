@@ -63,6 +63,7 @@ import { tk } from '@/i18n/kept'
 import { holdWork, connection, exchange, Lost, REQUEST_NUMBER_HEADER, waitOf, type Answer } from './exchange'
 import { byItself, kindOf, limits, sentAgain, type Kind, type Method } from './limits'
 import { fileToDevice } from './deviceFiles'
+import { typeWords } from '@/lib/typeWords'
 import { DEVICE_BASE, toDevice } from './engine'
 import { randomId, REQUEST_HEADER, writeIds, type WriteId } from './writeIds'
 
@@ -368,6 +369,8 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     used: quotaBytes ? bytes(b.used) : count(b.used),
     size: bytes(b.size),
     name: str(b.name),
+    type: typeof b.type === 'string' ? b.type : undefined,
+    types: Array.isArray(b.allowed) ? typeWords(b.allowed.filter((x) => typeof x === 'string')) : undefined,
     provider: str(b.provider),
     host: str(b.host),
     permission: str(b.permission),
@@ -1995,10 +1998,20 @@ export const api = {
   // The drop area (docs/api.md, "Drop area"). A file is sent as its bytes with its name; it is never part of a path.
   drop: (cursor?: string, signal?: AbortSignal) =>
     request<DropList>(`/drop${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, { signal }),
+  // Only the person's items with these keys (at most 25), in one page.
+  dropByKeys: (keys: string[], signal?: AbortSignal) =>
+    request<DropList>(`/drop?keys=${keys.map(encodeURIComponent).join(',')}`, { signal }),
   dropAdd: (input: DropInput, signal?: AbortSignal) =>
     request<DropItem>('/drop', { method: 'POST', body: input, signal }),
-  dropUpload: (file: Blob, name: string, signal?: AbortSignal, onProgress?: (loaded: number, total: number) => void) =>
-    request<DropItem>(`/drop/files?name=${encodeURIComponent(name)}`, {
+  // With a `key`, as `dropAdd` has it: a file sent again is answered with the item that is there.
+  dropUpload: (
+    file: Blob,
+    name: string,
+    signal?: AbortSignal,
+    onProgress?: (loaded: number, total: number) => void,
+    key?: string,
+  ) =>
+    request<DropItem>(`/drop/files?name=${encodeURIComponent(name)}${key ? `&key=${encodeURIComponent(key)}` : ''}`, {
       method: 'POST',
       blob: file,
       signal,

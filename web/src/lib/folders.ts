@@ -202,6 +202,9 @@ export function collapseCrumbs<T>(
   }
 }
 
+/** A page narrower than this shows the current folder alone. */
+export const TRAIL_NARROW = 640
+
 // What a path shows, from the most to the least: it takes the first of these that fits with every name whole (where none
 // does, it is not drawn). The levels in the middle go into "…" first, then all above the current folder. A narrow page
 // starts with the current folder alone.

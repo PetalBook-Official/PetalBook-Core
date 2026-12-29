@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/filetypes"
 	"petalbook.app/core/engine/space"
 )
 
@@ -49,8 +49,10 @@ func (s *Service) filesWaiting(account string) (n int64) {
 }
 
 // MayAdd says whether an attachment of size bytes may be added to a copy: nil, a
-// *ReadOnlyError, a *space.FileTooLargeError with the limit the server gave,
-// ErrDiskFull or ErrFilesFull. toWrite is how much is still to be written for it.
+// *ReadOnlyError, a *filetypes.NotAllowedError for a name of a type the space
+// does not take (not asked for ""), a *space.FileTooLargeError with the limit the
+// server gave, ErrDiskFull or ErrFilesFull. toWrite is how much is still to be
+// written for it.
 func (s *Service) MayAdd(ctx context.Context, id, name string, size, toWrite int64) error {
 	if err := s.MayWrite(id); err != nil {
 		return err
@@ -59,8 +61,14 @@ func (s *Service) MayAdd(ctx context.Context, id, name string, size, toWrite int
 	if !ok {
 		return ErrNoCopy
 	}
+	if name != "" {
+		if err := filetypes.Check(s.TypesFor(ctx, id, name), name); err != nil {
+			return err
+		}
+		r, _ = s.row(id)
+	}
 	if r.MaxFile > 0 && size > r.MaxFile {
-		r.MaxFile = s.limitNow(ctx, r)
+		r = s.rulesNow(ctx, r)
 	}
 	if r.MaxFile > 0 && size > r.MaxFile {
 		return &space.FileTooLargeError{Limit: r.MaxFile, Name: name}
@@ -103,7 +111,7 @@ func (s *Service) LetRefusedGo(ctx context.Context, id string, shown ...string) 
 	var held []string
 	for _, f := range files {
 		if f.From == "" && strings.HasPrefix(f.Path, space.AssetsDir+"/") && slices.ContainsFunc(r.Held, func(h Held) bool {
-			return h.Path == f.Path && h.Blob == f.Blob && (h.Reason == HeldRefused || h.Reason == HeldTooLarge || h.Reason == HeldMissing)
+			return h.Path == f.Path && h.Blob == f.Blob && (h.Reason == HeldRefused || h.Reason == HeldTooLarge || h.Reason == HeldType || h.Reason == HeldContent || h.Reason == HeldMissing)
 		}) {
 			held = append(held, f.Path)
 		}
@@ -146,23 +154,4 @@ func (s *Service) draftTexts(ctx context.Context, id string) (out []string, err 
 			return out, nil
 		}
 	}
-}
-
-// limitNow asks the server for its limit on a file, which may be another since it
-// said it. Without a network the one that is known holds.
-func (s *Service) limitNow(ctx context.Context, r row) int64 {
-	cred := s.credOf(r)
-	if cred == nil {
-		return r.MaxFile
-	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	in, err := cred.up.Info(ctx, r.Space)
-	if err != nil || in.MaxFile == r.MaxFile {
-		return r.MaxFile
-	}
-	if err := s.update(ctx, r.ID, func(r *row) { r.MaxFile = in.MaxFile }, nil); err != nil {
-		s.log.Warn("the server's limit on a file could not be noted", "error", err)
-	}
-	return in.MaxFile
 }

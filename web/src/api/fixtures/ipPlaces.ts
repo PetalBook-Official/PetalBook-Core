@@ -57,6 +57,7 @@ export const newIpPlaces = (): IpPlacesRec => ({
     database: { source: 'dbip-city', automatic: true, address: '', header: '', credit: '' },
     online: { on: false, provider: 'ipinfo', address: '', header: '', credit: '', fields: {} },
     maxmindAccount: '',
+    mail: true,
   },
   database: databaseOf('dbip-city', '2026-12-02T03:10:00Z'),
   automatic: 'on',

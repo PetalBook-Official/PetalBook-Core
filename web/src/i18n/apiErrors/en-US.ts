@@ -92,6 +92,16 @@ export const apiErrorsEn: ApiErrorTexts = {
   change_too_large: 'The change is too large to be sent at once. Send it in parts.',
   form_unknown: 'This server is older than the app and does not know this kind of change.',
   staging_full: 'Too many attachments are waiting to be used. Send the changes they belong to first.',
+  file_type_not_allowed: (p) =>
+    p.name && p.type === ''
+      ? `"${p.name}" was not added: files without an extension are not allowed in this space.`
+      : p.name && p.type
+        ? `"${p.name}" was not added: .${p.type} files are not allowed in this space. Allowed: ${p.types}.`
+        : 'Files of this type are not allowed in this space.',
+  file_content_mismatch: (p) =>
+    p.name && p.type
+      ? `"${p.name}" was not added: its content is not that of a .${p.type} file.`
+      : 'The content of the file does not match its extension.',
   file_too_large: (p) =>
     p.name && p.size
       ? `"${p.name}" (${p.size}) is over the limit for one file${p.limit ? ` of ${p.limit}` : ''}.`

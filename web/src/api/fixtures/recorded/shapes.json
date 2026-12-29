@@ -2405,6 +2405,7 @@
     "header": "string",
     "source": "string"
    },
+   "mail": "boolean",
    "maxmindAccount": "string",
    "online": {
     "address": "string",
@@ -4545,6 +4546,7 @@
     "created": "string",
     "expires": "null|string",
     "id": "string",
+    "key?": "string",
     "kind": "string",
     "name?": "string",
     "pinned": "boolean",
@@ -4562,6 +4564,11 @@
    "maxFileBytes": "number",
    "maxItems": "number"
   }
+ },
+ "GET /api/drop 400": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
  },
  "GET /api/drop 404": {
   "error": "string",
@@ -4733,6 +4740,9 @@
   "spaces": [
    {
     "added": "boolean",
+    "attachmentTypes?": [
+     "string"
+    ],
     "canExport": "boolean",
     "directRole": "string",
     "disabled": "boolean",
@@ -5169,6 +5179,9 @@
  },
  "GET /api/shared/{}/{} 200": {
   "access?": "string",
+  "attachmentTypes?": [
+   "string"
+  ],
   "body?": "string",
   "committed?": {
    "rev": "string",
@@ -5229,6 +5242,9 @@
   "spaces": [
    {
     "added": "boolean",
+    "attachmentTypes?": [
+     "string"
+    ],
     "canExport": "boolean",
     "directRole": "string",
     "directRoleName?": "string",
@@ -6091,6 +6107,9 @@
  "GET /api/spaces/{} 200": {
   "space": {
    "added": "boolean",
+   "attachmentTypes?": [
+    "string"
+   ],
    "canExport": "boolean",
    "directRole": "string",
    "directRoleName?": "string",
@@ -8248,6 +8267,9 @@
  },
  "PATCH /api/spaces/{} 200": {
   "added": "boolean",
+  "attachmentTypes?": [
+   "string"
+  ],
   "canExport": "boolean",
   "directRole": "string",
   "disabled": "boolean",
@@ -10095,11 +10117,22 @@
   "message": "string",
   "request?": "string"
  },
+ "POST /api/drop 200": {
+  "bytes": "number",
+  "created": "string",
+  "expires": "null|string",
+  "id": "string",
+  "key": "string",
+  "kind": "string",
+  "pinned": "boolean",
+  "text": "string"
+ },
  "POST /api/drop 201": {
   "bytes": "number",
   "created": "string",
   "expires": "null|string",
   "id": "string",
+  "key?": "string",
   "kind": "string",
   "name?": "string",
   "pinned": "boolean",
@@ -10107,17 +10140,34 @@
   "title?": "string",
   "type?": "string",
   "url?": "string"
+ },
+ "POST /api/drop 400": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/drop 404": {
   "error": "string",
   "message": "string",
   "request?": "string"
  },
+ "POST /api/drop/files 200": {
+  "bytes": "number",
+  "created": "string",
+  "expires": "null|string",
+  "id": "string",
+  "key": "string",
+  "kind": "string",
+  "name": "string",
+  "pinned": "boolean",
+  "type": "string"
+ },
  "POST /api/drop/files 201": {
   "bytes": "number",
   "created": "string",
   "expires": "null|string",
   "id": "string",
+  "key?": "string",
   "kind": "string",
   "name?": "string",
   "pinned": "boolean",
@@ -10125,6 +10175,11 @@
   "title?": "string",
   "type?": "string",
   "url?": "string"
+ },
+ "POST /api/drop/files 400": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
  },
  "POST /api/drop/{}/inbox 200": {
   "page": "string",
@@ -10417,6 +10472,9 @@
  },
  "POST /api/shared/{}/{}/commit 200": {
   "access": "string",
+  "attachmentTypes?": [
+   "string"
+  ],
   "body": "string",
   "committed": {
    "rev": "string",
@@ -10438,6 +10496,9 @@
  },
  "POST /api/spaces 201": {
   "added": "boolean",
+  "attachmentTypes?": [
+   "string"
+  ],
   "canExport": "boolean",
   "directRole": "string",
   "disabled": "boolean",
@@ -11605,9 +11666,14 @@
   "size": "number"
  },
  "POST /api/spaces/{}/pages/{}/assets 415": {
+  "allowed?": [
+   "string"
+  ],
   "error": "string",
   "message": "string",
-  "request?": "string"
+  "name?": "string",
+  "request?": "string",
+  "type?": "string"
  },
  "POST /api/spaces/{}/pages/{}/commit 200": {
   "body": "string",
@@ -12432,6 +12498,7 @@
     "header": "string",
     "source": "string"
    },
+   "mail": "boolean",
    "maxmindAccount": "string",
    "online": {
     "address": "string",
@@ -13094,6 +13161,9 @@
  },
  "PUT /api/shared/{}/{} 200": {
   "access": "string",
+  "attachmentTypes?": [
+   "string"
+  ],
   "body": "string",
   "committed?": {
    "rev": "string",
@@ -13132,6 +13202,9 @@
  "PUT /api/shared/{}/{}/draft 409": {
   "current": {
    "access": "string",
+   "attachmentTypes?": [
+    "string"
+   ],
    "body": "string",
    "cover": "string",
    "editTitle": "boolean",

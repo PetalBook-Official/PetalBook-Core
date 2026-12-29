@@ -90,7 +90,7 @@ const where = () => window.location.pathname.replace(/\/$/, '')
 const trigger = () => document.querySelector<HTMLElement>(`button[aria-label^="${t.spaces.switcher}"]`)
 const item = (label: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="menuitem"],[role="menuitemradio"]')].find((e) =>
-    e.textContent?.includes(label),
+    (e.getAttribute('aria-label') ?? e.textContent)?.includes(label),
   )
 const button = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === label)
