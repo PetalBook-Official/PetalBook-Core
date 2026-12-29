@@ -122,17 +122,20 @@ export function somebodyIsIn(who: string): void {
   const last = noted(LAST_IN)
   over = false
   // The sign-out that was begun did not happen if it is the same person: they go on.
-  if (before === null ? last !== null && last !== who : before !== who) clearLeft()
+  if (before !== null && before !== who) clearLeft()
+  // Nobody signed out: what the last one set and did not send waits for them, as their texts do.
+  if (before === null && last !== null && last !== who) clearLeft((key) => key.startsWith(UNSENT_PREFS))
   if (before !== null) note(null)
   if (last !== who) note(who, LAST_IN)
 }
 
-function clearLeft(): void {
+const UNSENT_PREFS = 'pb.prefs.unsent/'
+function clearLeft(waits: (key: string) => boolean = () => false): void {
   try {
     const storage = lastingStorage()
     if (!storage) return
     const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i) ?? '')
-    const doomed = keys.filter((key) => key !== '' && !staysHere(key, storage.getItem(key)))
+    const doomed = keys.filter((key) => key !== '' && !waits(key) && !staysHere(key, storage.getItem(key)))
     // What was copied from the person's file of preferences is theirs, whatever it is (lib/syncedPrefs).
     const copied = prefsCopied(storage.getItem('pb.prefs.mirror')).filter(
       (k) => !isText(k) && !isAskedOnce(k) && !STATE.includes(k),

@@ -134,6 +134,14 @@ describe('a session that ended by itself', () => {
     somebodyIsIn('B')
     cleared()
   })
+  it('leaves the preferences that were not sent, which a sign-out does not', () => {
+    localStorage.setItem('pb.prefs.unsent/A', '{"pb.table.x":1}')
+    somebodyIsIn('B')
+    expect(localStorage.getItem('pb.prefs.unsent/A')).not.toBeNull()
+    signingOut('B')
+    signedOutHere()
+    expect(localStorage.getItem('pb.prefs.unsent/A')).toBeNull()
+  })
   it('also where somebody else signs in without a word of its end', () => {
     somebodyIsIn('B')
     cleared()

@@ -45,8 +45,8 @@ const ELSEWHERE = [
   'petalbook.viewAs.back',
 ]
 
-// The theme has a name without a prefix, and the note of a sign-out is lib/leftBehind's own.
-const OWN = ['theme', 'pb.signing-out']
+// The theme has a name without a prefix, and the notes of a sign-out and of who was in last are lib/leftBehind's own.
+const OWN = ['theme', 'pb.signing-out', 'pb.last-in']
 
 const sources = import.meta.glob<string>(
   ['../**/*.{ts,tsx}', '!../**/*.test.*', '!../testing/**', '!./leftBehind.ts'],
