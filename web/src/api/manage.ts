@@ -382,7 +382,11 @@ export function useActiveJobs(params: Omit<JobsParams, 'state' | 'cursor' | 'lim
 }
 
 // Pages of jobs, newest first, read again while `poll` says so of them.
-export function useJobs(params: Omit<JobsParams, 'cursor' | 'limit'>, poll: (items: Job[]) => boolean) {
+export function useJobs(
+  params: Omit<JobsParams, 'cursor' | 'limit'>,
+  poll: (items: Job[]) => boolean,
+  every: () => number = () => pollMs.value,
+) {
   return useInfiniteQuery({
     queryKey: [...JOB_KEY, 'list', JSON.stringify(params)],
     initialPageParam: '',
@@ -391,9 +395,7 @@ export function useJobs(params: Omit<JobsParams, 'cursor' | 'limit'>, poll: (ite
     getNextPageParam: (last) => last.next || undefined,
     staleTime: 0,
     refetchInterval: (q) =>
-      !refused(q.state.error) && q.state.data && poll(q.state.data.pages.flatMap((p) => p.items))
-        ? pollMs.value
-        : false,
+      !refused(q.state.error) && q.state.data && poll(q.state.data.pages.flatMap((p) => p.items)) ? every() : false,
   })
 }
 

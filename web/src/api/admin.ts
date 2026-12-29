@@ -139,6 +139,7 @@ import type {
   LinesFormat,
   Role,
   ServerStatus,
+  ServerWork,
   SpaceSize,
   User,
   UsersPage,
@@ -426,6 +427,7 @@ export const adminApi = {
   adminDeleteSpace: (id: string, reason = '') =>
     request<RecycleItem>(`/admin/spaces/${enc(id)}`, { method: 'DELETE', body: reason ? { reason } : {} }),
   adminStatus: (signal?: AbortSignal) => request<ServerStatus>('/admin/status', { signal }),
+  serverWork: (signal?: AbortSignal) => request<ServerWork>('/admin/status/work', { signal }),
   dashboard: (signal?: AbortSignal) => request<Dashboard>('/admin/dashboard', { signal }),
 
   // --- usage (3.3): people by bytes, in the caller's scope; a site administrator may narrow to one tenant ---
@@ -1865,6 +1867,26 @@ export function useAdminStatus(enabled = true, staleTime = 5_000) {
     queryFn: ({ signal }) => adminApi.adminStatus(signal),
     enabled,
     staleTime,
+  })
+}
+
+// The queues and the work of the server, read again every ten seconds while the page is visible. A server from before it
+// answers 404: that is no error, there is nothing to show.
+export function useServerWork() {
+  return useQuery({
+    queryKey: keys.serverWork,
+    queryFn: ({ signal }) =>
+      adminApi.serverWork(signal).catch((e: unknown) => {
+        if (e instanceof ApiError && e.status === 404) return null
+        throw e
+      }),
+    staleTime: 5_000,
+    // Nor is it asked again of a server that says this person may not see it.
+    refetchInterval: (q) =>
+      q.state.data === null || (q.state.error instanceof ApiError && [401, 403].includes(q.state.error.status))
+        ? false
+        : 10_000,
+    refetchIntervalInBackground: false,
   })
 }
 

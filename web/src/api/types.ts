@@ -3277,6 +3277,62 @@ export interface ServerStatus {
   storage: StorageStatus
   legal: LegalStatus
 }
+// The work of the server (GET /api/admin/status/work): its queues, what it does by itself, and what needs a look. A key
+// or a kind this app does not know may come from a later server.
+export type WorkQueueKey = 'mail' | 'connect' | 'changes' | 'exports' | 'recycle' | 'other' | 'restores' | 'indexes'
+export interface WorkQueue {
+  key: WorkQueueKey
+  running: number
+  waiting: number
+  // Those of `waiting` that wait for a time of their own.
+  later: number
+  // How long the one that could have begun for longest has waited; null: none, or the queue does not say.
+  waitSeconds: number | null
+  // What failed in the last `failedHours`; null where nobody counts.
+  failed: number | null
+  failedHours?: number
+  // The queue this one waits for now.
+  behind?: WorkQueueKey
+}
+export type PeriodicState = 'never' | 'running' | 'ok' | 'failed'
+export interface PeriodicWork {
+  key: string
+  // 0: it runs when something is due.
+  everySeconds: number
+  state: PeriodicState
+  startedAt: string | null
+  tookMs: number | null
+  error: string
+  nextAt: string | null
+  late: boolean
+}
+export type WorkKind =
+  | 'restoreHeld'
+  | 'storageCritical'
+  | 'mailFailing'
+  | 'queueSlow'
+  | 'workFailed'
+  | 'workLate'
+  // Jobs of the server's own that no list shows; jobsFailed are those of the list.
+  | 'serverJobsFailed'
+  | 'jobsFailed'
+export interface WorkItem {
+  kind: WorkKind
+  // The queue or the piece of work.
+  key?: string
+  count?: number
+  more?: boolean
+  message?: string
+  at?: string
+}
+export interface ServerWork {
+  at: string
+  startedAt: string
+  attention: { checked: WorkKind[]; items: WorkItem[] }
+  queues: WorkQueue[]
+  periodic: PeriodicWork[]
+  memory: { used: number; budget: number }
+}
 // What the site's terms and contact address lack (docs/api.md, "Reports and content rules").
 export interface LegalStatus {
   // Anyone may register, and at least one space is served publicly: why a missing address or missing terms matter.
@@ -4580,6 +4636,9 @@ export interface Job {
   // Of a connection, for those who manage the space's remote: the repository it is for. Never with a password or token.
   address?: string
   branch?: string
+  // In the list only: the name of the space it works on, and, across organizations, whose job it is.
+  subjectName?: string
+  tenant?: { id: string; name: string }
 }
 // What connecting answers: the remote when it was done within a few seconds, else the job that goes on with it.
 export type ConnectAnswer = Remote | { job: Job }
@@ -4594,7 +4653,8 @@ export interface JobList {
 }
 export interface JobsParams {
   kind?: JobKind
-  state?: JobState
+  // `trouble`: failed, or done with items that failed.
+  state?: JobState | 'trouble'
   tenant?: string
   cursor?: string
   limit?: number

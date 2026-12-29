@@ -259,6 +259,7 @@ describe('403 forbidden', () => {
     await adminApi.adminEnableSpace('01SPACE0001').catch(() => undefined)
     await adminApi.adminDeleteSpace('01SPACE0001').catch(() => undefined)
     await adminApi.adminStatus().catch(() => undefined)
+    await adminApi.serverWork().catch(() => undefined)
     expect(calls.map((c) => `${c.method} ${c.url}${c.body ? ' ' + c.body : ''}`)).toEqual([
       'GET /api/spaces/01SPACE0001/members',
       'POST /api/spaces/01SPACE0001/members {"username":"tang","role":"viewer"}',
@@ -272,6 +273,7 @@ describe('403 forbidden', () => {
       'POST /api/admin/spaces/01SPACE0001/enable {}',
       'DELETE /api/admin/spaces/01SPACE0001 {}',
       'GET /api/admin/status',
+      'GET /api/admin/status/work',
     ])
   })
 

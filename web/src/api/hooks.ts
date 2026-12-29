@@ -141,6 +141,7 @@ export const keys = {
   adminSpaceList: (q: string, filter = '') => ['admin', 'spaces', 'list', q, filter] as const,
   adminStorage: ['admin', 'storage'] as const,
   adminStatus: ['admin', 'status'] as const,
+  serverWork: ['admin', 'status-work'] as const,
   adminDashboard: ['admin', 'dashboard'] as const,
   tenantCount: ['admin', 'tenant-count'] as const,
   plans: ['admin', 'plans'] as const,

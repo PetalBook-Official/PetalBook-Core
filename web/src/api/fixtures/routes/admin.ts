@@ -34,6 +34,10 @@ import type {
   IpSecretName,
   ExportRec,
   Job,
+  PeriodicWork,
+  ServerWork,
+  WorkQueue,
+  WorkQueueKey,
   PersonUsage,
   ProviderInput,
   RecycleItem,
@@ -272,6 +276,67 @@ function jobOf(c: Ctx, init: Pick<Job, 'kind'> & Partial<Job>): Job {
     madeBy: { id: me.id, username: me.username },
     ...init,
   })
+}
+
+// The work of a server with nothing to do: every queue empty, every piece of work done a while ago.
+function quietWork(c: Ctx): ServerWork {
+  const at = (ms: number) => rfc3339(c.now() + ms)
+  const queue = (key: WorkQueueKey, failedHours?: number): WorkQueue => ({
+    key,
+    running: 0,
+    waiting: 0,
+    later: 0,
+    waitSeconds: null,
+    failed: failedHours ? 0 : null,
+    ...(failedHours ? { failedHours } : {}),
+  })
+  const work = (key: string, everySeconds: number, ago: number, tookMs: number): PeriodicWork => ({
+    key,
+    everySeconds,
+    state: 'ok',
+    startedAt: at(-ago * 60_000),
+    tookMs,
+    error: '',
+    nextAt: everySeconds ? at(everySeconds * 1000 - ago * 60_000) : null,
+    late: false,
+  })
+  return {
+    at: now(c),
+    startedAt: at(-86_400_000),
+    attention: {
+      checked: [
+        'restoreHeld',
+        'storageCritical',
+        'mailFailing',
+        'queueSlow',
+        'workFailed',
+        'workLate',
+        'serverJobsFailed',
+        'jobsFailed',
+      ],
+      items: [],
+    },
+    queues: [
+      queue('mail', 1),
+      queue('connect', 24),
+      queue('changes', 24),
+      queue('exports', 24),
+      queue('recycle', 24),
+      queue('other', 24),
+      queue('restores'),
+      queue('indexes'),
+    ],
+    periodic: [
+      work('accountDeletions', 3600, 12, 4),
+      work('domains', 0, 50, 230),
+      work('recycle', 3600, 12, 1800),
+      work('reminders', 0, 3, 6),
+      work('sessions', 3600, 12, 35),
+      work('sizes', 60, 0, 90),
+      work('usage', 86_400, 700, 64_000),
+    ],
+    memory: { used: 180 * 1024 ** 2, budget: 1024 ** 3 },
+  }
 }
 
 // What the server tells of an export being made: its progress, and how it goes, only to a site administrator; anyone else
@@ -1502,6 +1567,7 @@ export const adminRoutes: Route[] = [
       legal: legalOf(c),
     }),
   ],
+  ['GET', '/api/admin/status/work', (c) => ({ ...quietWork(c), ...A(c).work })],
   ['GET', '/api/admin/permissions', () => ({ permissions: [] })],
   // Where the signed-in person may act: the site and the default organization for a site administrator, else their own
   // tenant, and every tenant they hold a role in besides (scopeTenants), the default organization first, then by name.
@@ -1875,7 +1941,11 @@ export const adminRoutes: Route[] = [
           .map((j) => jobFor(c, j))
           .reverse()
           .filter((j) => !c.query.get('kind') || j.kind === c.query.get('kind'))
-          .filter((j) => !c.query.get('state') || j.state === c.query.get('state')),
+          .filter((j) =>
+            c.query.get('state') === 'trouble'
+              ? j.state === 'failed' || (j.state === 'done' && j.failed.length > 0)
+              : !c.query.get('state') || j.state === c.query.get('state'),
+          ),
       ),
   ],
   [

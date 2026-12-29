@@ -2459,6 +2459,11 @@
     "started?": "string",
     "state": "string",
     "subject": "string",
+    "subjectName?": "string",
+    "tenant?": {
+     "id": "string",
+     "name": "string"
+    },
     "total": "number",
     "updated": "string"
    }
@@ -3371,6 +3376,61 @@
   "request?": "string"
  },
  "GET /api/admin/status 404": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
+ "GET /api/admin/status/work 200": {
+  "at": "string",
+  "attention": {
+   "checked": [
+    "string"
+   ],
+   "items": [
+    {
+     "at?": "string",
+     "count?": "number",
+     "key?": "string",
+     "kind": "string"
+    }
+   ]
+  },
+  "memory": {
+   "budget": "number",
+   "used": "number"
+  },
+  "periodic": [
+   {
+    "error": "string",
+    "everySeconds": "number",
+    "key": "string",
+    "late": "boolean",
+    "nextAt": "null|string",
+    "startedAt": "null|string",
+    "state": "string",
+    "tookMs": "null|number"
+   }
+  ],
+  "queues": [
+   {
+    "failed": "null|number",
+    "failedHours?": "number",
+    "key": "string",
+    "later": "number",
+    "running": "number",
+    "waitSeconds": "null|number",
+    "waiting": "number"
+   }
+  ],
+  "startedAt": "string"
+ },
+ "GET /api/admin/status/work 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string",
+  "request?": "string"
+ },
+ "GET /api/admin/status/work 404": {
   "error": "string",
   "message": "string",
   "request?": "string"
