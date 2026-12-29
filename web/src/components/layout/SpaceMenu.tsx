@@ -288,7 +288,7 @@ export function SpaceMenu({
         <DropdownMenuContent
           ref={popup}
           align="start"
-          data-slot="space-menu"
+          data-menu="space"
           className="flex w-[min(20rem,calc(100vw-1rem))] max-w-(--available-width) min-w-[min(18rem,calc(100vw-1rem))] flex-col *:shrink-0"
           onKeyDownCapture={intoSearch}
           // A space or an organization chosen (by a finger or by Enter, which clicks).

@@ -49,8 +49,8 @@ async function boot(scene: (d: FixtureData) => void, at = '/') {
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)
-const menu = () => $('[data-slot="space-menu"]')
-const action = (key: string) => $(`[data-slot="space-menu"] [data-action="${key}"]`)
+const menu = () => $('[data-menu="space"]')
+const action = (key: string) => $(`[data-menu="space"] [data-action="${key}"]`)
 const rows = () =>
   [...document.querySelectorAll('[data-slot="space-row"] [data-slot="menu-name"]')].map((e) => e.textContent)
 const head = () => $('[data-slot="space-head"]')?.textContent ?? ''
