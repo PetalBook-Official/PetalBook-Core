@@ -3,6 +3,7 @@ import doc from '../../../docs/design/apps.md?raw'
 import { DRAFT_KEYS } from '@/editor/draftStore'
 import { OLD_PREFIX, RAW_PREFIX } from '@/source/rawSources'
 import { captureKey } from './capture'
+import { SHARED_KEY } from './sharedSaver'
 import { ASKED_ONCE_KEYS, DEVICE_KEYS, isText, LET_GO_KEYS, staysHere, TEXT_KEYS } from './leftBehind'
 import { TEMPLATE_KEYS } from './templateDrafts'
 import { TODO_KEYS } from './todoOutbox'
@@ -24,7 +25,7 @@ const PERSONS = [
     'pb.icons.recent',
     'pb.known.',
   ],
-  ...['pb.move-to.', 'pb.notify.browser', 'pb.notify.details', 'pb.opened.rule'],
+  ...['pb.move-to.', 'pb.notify.browser', 'pb.notify.details', 'pb.opened.rule', 'pb.share-to.'],
   ...['pb.prefs.mirror', 'pb.prefs.unsent', 'pb.settingsNotice.', 'pb.space', 'pb.space.org', 'pb.storageNotice.'],
   ...['pb.table.', 'pb.todos.email', 'pb.view.', 'pb.viewid.', 'pb.${kind}-seen.', 'petalbook.lastAccount'],
 ]
@@ -68,7 +69,7 @@ const used = () =>
   )
 
 it('the list for the shells has every key that holds text no server has', () => {
-  const texts = [DRAFT_KEYS, RAW_PREFIX, OLD_PREFIX, captureKey('A', 'S'), TEMPLATE_KEYS, TODO_KEYS]
+  const texts = [DRAFT_KEYS, RAW_PREFIX, OLD_PREFIX, captureKey('A', 'S'), TEMPLATE_KEYS, TODO_KEYS, SHARED_KEY]
   expect(texts.filter((k) => !isText(k))).toEqual([])
   expect(listed()).toEqual([...TEXT_KEYS])
 })

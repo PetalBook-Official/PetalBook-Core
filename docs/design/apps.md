@@ -1420,6 +1420,7 @@ an app". A shell that lists `signin.finish` does all of this:
 | `pb.note-sent.` | What a quick note went out with, when no answer came: without it the note can become two pages |
 | `pb.template-draft.` | A template that met a newer version |
 | `pb.todo-out.` | What was done to to-dos and not sent |
+| `pb.shared.` | Of what another app shared (§7.11): what was changed in an item, and how far its saving is |
 
 - **Answers that are asked once** stay as well, of everybody who signed in here (§6.8). They hold a
   person's id and a mark. A shell that takes the rest away itself keeps the keys that begin so:
