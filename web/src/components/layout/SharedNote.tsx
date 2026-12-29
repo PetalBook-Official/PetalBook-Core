@@ -20,7 +20,7 @@ import {
   sharedBox,
   sharingHeld,
 } from '@/lib/sharedBox'
-import { appDeps, goesByItself, readJournal, saveShared, type Outcome, type Saved } from '@/lib/sharedSaver'
+import { appDeps, goesByItself, readJournal, saveShared, SHARED_KEY, type Outcome, type Saved } from '@/lib/sharedSaver'
 import { targetsFor, type Places } from '@/lib/shareTo'
 import {
   listShared,
@@ -136,7 +136,16 @@ function Receiving({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!active) return
     relist()
+    // A journal goes only once the shell has its item no longer. Where another window took it away, the item leaves the
+    // list here before anything reads it as new.
+    const gone = (e: StorageEvent) => {
+      if (e.newValue !== null || !e.key?.startsWith(SHARED_KEY)) return
+      leftBox(e.key.slice(SHARED_KEY.length))
+      relist()
+    }
+    window.addEventListener('storage', gone)
     const off = [
+      () => window.removeEventListener('storage', gone),
       onShareWaiting(() => {
         relist()
         retry()
@@ -376,12 +385,14 @@ function Receiving({ children }: { children: ReactNode }) {
             if (running.current) return
             setFull((ids) => new Set([...ids].filter((id) => id !== current.id)))
             const outcome = await run(current)
+            // The box may be at the next one already: an item that is saved leaves the list, and the box goes on.
+            const onward = () => setShown((s) => (s && s.queue[s.at] === current.id ? after(s) : s))
             if (outcome.state === 'done') {
               tell(outcome.saved)
-              advance()
+              onward()
             } else if (outcome.state === 'wait') {
               toast(outcome.files ? tsi.serverFiles : tsi.offline)
-              advance()
+              onward()
             }
           }}
           stop={() => hold(current.id)}

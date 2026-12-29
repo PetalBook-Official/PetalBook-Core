@@ -390,6 +390,54 @@ describe('something shared', () => {
     await settle(() => outbox().join() === 'b', 'the first leaving the outbox')
   })
 
+  // Three items, one of them dealt with from its box: the second is next, and stays.
+  const afterTheFirst = async (deal: () => Promise<void>) => {
+    await boot([text('a'), text('b'), text('c')], { answers: slowList() })
+    await opened()
+    await deal()
+    await settle(() => box() !== null && field().value !== 'text of a', 'the next one', 500)
+    await pass(600)
+    expect(field().value).toBe('text of b')
+    expect(dialog()!.textContent).toContain(tsi.position(2, 3))
+  }
+
+  it('goes on to the second item, not past it, after Save', async () => {
+    await afterTheFirst(() => click(button(tsi.save)))
+  })
+
+  it('goes on to the second item, not past it, after “Not now”', async () => {
+    await afterTheFirst(() => click(button(tsi.notNow)))
+  })
+
+  it('goes on to the second item, not past it, after the first is discarded', async () => {
+    await afterTheFirst(async () => {
+      await click(button(tsi.delete))
+      await settle(() => byText('[role="alertdialog"] button', tsi.deleteQuestion.discard) !== null, 'ask')
+      await click(byText('[role="alertdialog"] button', tsi.deleteQuestion.discard))
+    })
+  })
+
+  it('opens no box for an item that another window has finished', async () => {
+    const journal = JSON.stringify({ who: '01FXADMIN1', seen: true })
+    localStorage.setItem('pb.shared.a', journal)
+    await boot([text('a')], { answers: slowList() })
+    await settle(() => rows().includes(tsi.unsaved(1)), 'the row on Home', 500)
+    const boxes = watchBoxes()
+    // The other window: the shell takes its word, then the journal goes.
+    await finishedElsewhere()
+    await act(async () => {
+      localStorage.removeItem('pb.shared.a')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pb.shared.a', oldValue: journal, newValue: null }))
+    })
+    // Something draws this window again before it has the new list.
+    await act(async () => app!.fake!.emit('share.waiting', { count: 1 }))
+    await pass(900)
+    boxes.stop()
+    expect(boxes.seen).toEqual([])
+    expect(rows()).toBe('')
+    expect(localStorage.getItem('pb.shared.a')).toBeNull()
+  })
+
   it('tells a shell’s own sheet where it may save', async () => {
     restoreXhr = installFakeXhr()
     app = await bootApp({ shell: { platform: 'ios', shared: [], calls: ['share.targets'] } })
