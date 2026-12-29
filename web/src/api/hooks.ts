@@ -634,7 +634,7 @@ export function useSpacePermissions(): SpacePermissions {
 export const useCan = (permission: Permission): boolean => useSpacePermissions()[permission]
 
 // Whether the caller may download an export of the space being shown: they can read it and the policy
-// (exports.members) lets them. Print is not an export and is not asked.
+// (exports.members) lets them. Printing and sending a copy of a page follow it too (lib/sendOut noCopies).
 export function useCanExport(): boolean {
   const { id, spaces } = useActiveSpace()
   const space = spaces.find((s) => s.id === id)
@@ -1410,6 +1410,16 @@ export function useDismissLeftover() {
   })
 }
 
+// A new space goes into the list in the order the server gives: personal first, then by name. The list may have been read
+// anew before the answer to the request came, and has it then.
+function spaceMade(qc: QueryClient, space: SpaceInfo) {
+  qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
+    spaces: [...(prev?.spaces ?? []).filter((s) => s.id !== space.id), space].sort(
+      (a, b) => Number(b.personal) - Number(a.personal) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+    ),
+  }))
+}
+
 export function useCreateSpace() {
   const qc = useQueryClient()
   return useMutation({
@@ -1417,13 +1427,8 @@ export function useCreateSpace() {
       typeof input === 'string'
         ? api.createSpace(input)
         : api.createSpace(input.name, input.inbox, input.sync, input.mode, input.general),
-    // Another space, in the same list order the server gives: personal first, then by name.
     onSuccess: (space, input) => {
-      qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
-        spaces: [...(prev?.spaces ?? []), space].sort(
-          (a, b) => Number(b.personal) - Number(a.personal) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
-        ),
-      }))
+      spaceMade(qc, space)
       // One more space of theirs.
       void qc.invalidateQueries({ queryKey: keys.accountUsage })
       // A space on a repository answers the reminders of that repository.
@@ -1471,11 +1476,7 @@ export function useCreateLocalSpace() {
   return useMutation({
     mutationFn: (input: { name?: string; inbox?: string; path?: string }) => api.createLocalSpace(input),
     onSuccess: (space) => {
-      qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
-        spaces: [...(prev?.spaces ?? []), space].sort(
-          (a, b) => Number(b.personal) - Number(a.personal) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
-        ),
-      }))
+      spaceMade(qc, space)
     },
   })
 }

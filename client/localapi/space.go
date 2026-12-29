@@ -12,8 +12,8 @@ type Space struct {
 	// controls by these, never by the role's name.
 	Permissions []string `json:"permissions"`
 	// CanExport: the caller may download an export of the space (the layered
-	// setting exports.members, see "Exports and downloads"). The web hides the
-	// download choices when it is false; print stays.
+	// setting exports.members, see "Exports and downloads"). The web offers no
+	// copy of a page when it is false, printing included.
 	CanExport bool   `json:"canExport"`
 	Personal  bool   `json:"personal"`
 	Sync      string `json:"sync"`

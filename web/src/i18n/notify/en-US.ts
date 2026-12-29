@@ -182,7 +182,12 @@ export const notifyEn: NotifyMessages = {
       title: (what, scope) =>
         scope === 'tenant' ? `The organization's ${what} is nearly full` : `Your ${what} is nearly full`,
       body: (used, limit, org) =>
-        `${org ? `${org}: ` : ''}${used} used of ${limit} (80 % or more). Over the limit, the spaces that count toward it become read only.`,
+        `${org ? `${org}: ` : ''}${used} used of ${limit}. Over the limit, the spaces that count toward it become read only.`,
+      spacesTitle: (scope) =>
+        scope === 'tenant'
+          ? 'The organization has reached its limit of spaces'
+          : 'You have reached your limit of spaces',
+      spaces: (limit, org) => `${org ? `${org}: ` : ''}${limit} spaces. To make a new one, delete one first.`,
     },
     quotaOver: {
       title: (what, scope) =>

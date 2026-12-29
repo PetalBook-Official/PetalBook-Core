@@ -1,3 +1,4 @@
+import { useFadeUnder } from '@/lib/scrolledUnder'
 import { useId, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { useTenantSettings } from '@/api/admin'
@@ -60,6 +61,7 @@ export function RoleEditor({
   const hasTabs = role !== null && level === 'tenant'
   const [tab, setTab] = useState<EditorTab>(hasTabs ? initialTab : 'role')
   const tabsId = useId()
+  const fade = useFadeUnder()
   // The same read the holders tab makes (one cache entry), so the count in the tab follows a grant or a take back.
   const detail = useRoleDetail(tenant, role?.id ?? '', hasTabs)
   const holderCount = (detail.data?.role.people ?? role?.people ?? 0) + (detail.data?.role.groups ?? role?.groups ?? 0)
@@ -203,7 +205,10 @@ export function RoleEditor({
           {question}
           {hasTabs && (
             // The tabs stay at the top while the role's long list scrolls under them.
-            <div className="sticky top-0 z-10 -mx-1 bg-popover px-1 pb-1">
+            <div
+              ref={fade}
+              className="pb-fade-under [--fade-ground:var(--popover)] sticky top-0 z-10 -mx-1 bg-popover px-1 pb-1"
+            >
               <DialogTabs
                 idPrefix={tabsId}
                 value={tab}

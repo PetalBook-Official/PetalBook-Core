@@ -29,14 +29,15 @@ How the web app moves: which changes have a transition, how long it takes, and w
 | `duration-fast` | 150 ms | color, fades, everything that leaves |
 | `duration-base` | 200 ms | arriving, moving, height, steps |
 | `duration-slow` | 250 ms | drawers and large surfaces only |
-| `duration-rise`, `duration-sink` | 320 ms, 250 ms | a [sheet](#sheets) that comes and goes; the first also a menu on a phone |
+| `duration-grow` | 320 ms | a menu on a phone; a [sheet](#sheets) that gets another height |
+| `duration-rise`, `duration-sink` | 450 ms, 300 ms | a [sheet](#sheets) that comes and goes |
 | `duration-page` | 400 ms | a [whole page](#from-page-to-page) on a phone, and a [step](#steps) that is one |
 | `ease-enter` | `cubic-bezier(.22, 1, .36, 1)` | what arrives |
 | `ease-leave` | `cubic-bezier(.4, 0, 1, 1)` | what leaves the screen for good (a drawer) |
 | `ease-move` | `cubic-bezier(.32, .72, 0, 1)` | what goes from one place to another, height |
 | `ease-page` | `cubic-bezier(.4, 0, .2, 1)` | with `duration-page`: a whole screen in motion begins more gently, or half of the way is gone before the eye follows |
 
-Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a phone goes the width of the screen. Another duration or curve is added here first; a test keeps the stylesheet, the script and the 150–250 ms range (320 for a sheet, 400 for a page) together, and another (`motionGuard.test.ts`) finds every other duration, curve, animation or transition of everything in the sources, and names the few that have a reason.
+Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a phone goes the width of the screen. Another duration or curve is added here first; a test keeps the stylesheet, the script and the 150–250 ms range (320 for a menu on a phone, 450 and 300 for a sheet, 400 for a page) together, and another (`motionGuard.test.ts`) finds every other duration, curve, animation or transition of everything in the sources, and names the few that have a reason.
 
 ## Patterns
 
@@ -107,7 +108,7 @@ A change of theme or palette touches every element. A transition on each of them
 | Menu, popover, tooltip | 150 ms, `ease-enter`, from 95 % | 150 ms |
 | Panel at a link, a selection or a picture; suggestions of a field | as a popover | as a popover |
 | Menu and popover, and the menu of a folder or tag row, narrower than 768 px | 320 ms, `ease-move`, out of its button, from 60 % | 200 ms |
-| [Sheet](#sheets): whatever comes from the bottom of the window, its ground | 320 ms, `ease-move` | 250 ms, `ease-move` |
+| [Sheet](#sheets): whatever comes from the bottom of the window, its ground | 450 ms, `ease-move` | 300 ms, `ease-move` |
 | Drawer, panel at a side | 250 ms, `ease-move` | 200 ms, `ease-leave` |
 | What says where a dragged file can be dropped | 150 ms, a fade | 150 ms |
 | Floating bar | 200 ms, `ease-enter`; narrower than 768 px as a sheet | 150 ms; as a sheet |
@@ -146,6 +147,7 @@ Everything that comes from the bottom of the window moves in one way: a dialog t
 - **The foot** of a dialog that is a sheet has a ground of its own under a line, the tint of `bg-muted/50`, which sets the actions apart. It is opaque, since in the sharing dialogs content scrolls under it, and it goes on to the window's edge under the home indicator (`edges.css`). In a window that shares its edge with a column of the shell (`data-edges`) it has the ground of the dialog instead.
 - **A form is a sheet.** On a phone a dialog with something to fill in comes from the bottom (`sheet`, `scroll`, `ResponsiveDialog`); a question, something to read and a list of things to press stay in the middle. A test lists those (`surfaces.test.ts`).
 - **In one piece.** The whole sheet comes up from under the window's lower edge and goes back under it. It is never see-through, and nothing in it fades or moves by itself because the sheet does: what is in it from the start is there in its first frame (`comesUp`, `lib/rise`). Only what comes later fades in, and a placeholder that has waited. Only its ground fades, in the same time. The ground has no blur: it would be worked out anew in every frame.
+- **It begins once it was drawn.** The curve goes most of its way at the start, which is when a phone lays the new sheet out and draws it for the first time. So the sheet waits under the window's edge until frames follow each other, 200 ms at most (`holdsDown`, `lib/rise`). The ground does not wait: it answers the press.
 - **It turns round.** It is a transition of `translate`, so closing it on its way in goes back from where it is. A sheet that its owner takes off the page leaves a copy that goes on from there (`midway` and `movesOf`, `lib/rise`), also in the middle of a change of its height. No fade in the copy starts over. One that is drawn open from the start comes up too (`@starting-style`; a browser without it shows the sheet at once).
 - **Its height** changes at the bottom of the window, so its top would jump: when content comes late, a list gets shorter, or the keyboard comes or goes. `ui/sheetHeight` lays the sheet out once, at its new height, puts it back where it was by `transform`, and lets it go to its place in 320 ms. The foot stands at the bottom meanwhile, with its own ground down to the window's edge. A sheet that gets lower is above the window's edge for that time, and what would show under it is filled with the ground that is at its lower edge.
 - **While somebody types** the sheet is at its new height at once: what follows the words does not trail behind them. Only a change of the keyboard's room still moves it.
@@ -224,7 +226,7 @@ In an app that sends its back gesture (`nav.backing`, [apps.md §7.6](apps.md#76
 | A layer that would ask first or refuse, and one that is sending | 16 px, or to 98 %; its ground stays | back to its place in 150 ms, then the question |
 | Version history | nothing | narrower than 768 px it slides out [as a page](#from-page-to-page), else the editor fades in; as with its own button |
 
-- Letting go starts at once from where the layer is and takes 200 ms, `ease-enter`; a sheet takes 250 ms, `ease-move`, down as well as back. A sheet that is taken hold of on its way in is held where it is. Giving up, or a layer that is still open afterwards, goes back the same way. A finger that takes hold of it again on its way back does so where it is, also from the other edge.
+- Letting go starts at once from where the layer is and takes 200 ms, `ease-enter`; a sheet takes 300 ms, `ease-move`, down as well as back. A sheet that is taken hold of on its way in is held where it is. Giving up, or a layer that is still open afterwards, goes back the same way. A finger that takes hold of it again on its way back does so where it is, also from the other edge.
 - What moves is a held animation of `transform` and `opacity` (of a sheet: `translate`, the property it comes and goes by) that lies over the element's own transitions, so nothing trails behind the finger and nothing is left in the element. The copy of a layer that is unmounted at once goes on from the same place, scrolled as it was (`exits`, `exitGhost.ts`).
 - With less motion nothing follows the finger, and the layer goes at once when it lets go.
 - A layer from `components/ui` takes part by itself. One drawn by hand gives `useLayer`'s parts its element (`take`) and says which way it goes (`data-back-way`). A dialog whose `asks` is a function follows the finger while there is nothing to lose; `busy` says that it is sending. The question about a space's general access (`components/sharing/MembersAccess.tsx`) does not say so yet: while it is sending it follows the finger all the way, and comes back.

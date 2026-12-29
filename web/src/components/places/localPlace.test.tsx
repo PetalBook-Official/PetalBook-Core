@@ -273,15 +273,28 @@ describe('the menus of the local place', () => {
     const got = await menuOf(`${at}/p/${page.id}`, '更多操作', 0, width)
     expect(got).toEqual([
       ...first,
+      // No account here: what Share… opens has the copy alone.
+      '分享…',
       '历史版本',
       '置顶',
       '图标和颜色…',
       '添加封面…',
       '页面宽度…标准',
-      '导出…',
       '移动到…',
       '删除页面…',
     ])
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[role^="menuitem"], [role="option"]')].find(
+        (i) => i.textContent!.trim() === '分享…',
+      )!,
+    )
+    await waitFor(() =>
+      expect(document.querySelector('[data-slot="copy-rows"], [data-choice="Markdown"]')).toBeTruthy(),
+    )
+    expect(
+      document.querySelector('[data-slot="dialog-content"] [role="radiogroup"][aria-label]')?.textContent ?? '',
+    ).not.toContain('分享链接')
+    expect(document.querySelector('[data-slot="dialog-content"]')!.textContent).not.toContain('分享链接')
   })
   it('has these for a page in a list', async () => {
     expect(await menuOf(`${at}/recent`, '更多操作: ')).toEqual(PAGE)

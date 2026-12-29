@@ -448,6 +448,66 @@ html:not([data-titlebar])
     }
 }
 
+/* The title alone as the head of a low window: its ground goes to the edges of the dialog, and what scrolls fades into it. */
+@utility pb-low-title {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding-right: 2rem;
+    background: var(--popover);
+    box-shadow:
+        0 -1rem var(--popover),
+        -1rem 0 var(--popover),
+        1rem 0 var(--popover),
+        -1rem -1rem var(--popover),
+        1rem -1rem var(--popover),
+        0 0.25rem var(--popover);
+    @apply pb-fade-under;
+    --fade-ground: var(--popover);
+    --fade-gap: 0.25rem;
+    --fade-side: 1rem;
+    [data-scrolled] &::after {
+        opacity: 1;
+    }
+}
+/* Beside a body that scrolls by itself, a head's ground reaches down to that. */
+[data-slot$="dialog-header"]:has(+ [data-slot="dialog-body"]) {
+    --head-under: 1rem;
+}
+/* The head of a layer sticks to its top (ui/layerHead). What a sticky thing sticks in is the box that holds it, and in a
+   grid that is its row: what holds a head is a column. */
+[data-layer] :has(> [data-slot$="dialog-header"]):not([hidden]) {
+    display: flex;
+    flex-direction: column;
+}
+/* In a low window, and with the keyboard up, the head would take the room of what is typed in: only its title stays, and
+   what is said under it scrolls. (The head has no box then, so the title sticks in what holds the head.) */
+:is(html[data-keyboard] [data-layer="dialog"], [data-layer="dialog"][data-over-keyboard]) [data-slot$="dialog-header"] {
+    display: contents;
+}
+/* (Its ground goes with the box: a pseudo-element of a box that is not there would cover the dialog.) */
+:is(html[data-keyboard] [data-layer="dialog"], [data-layer="dialog"][data-over-keyboard])
+    [data-slot$="dialog-header"]::before,
+:is(html[data-keyboard] [data-layer="dialog"], [data-layer="dialog"][data-over-keyboard])
+    [data-slot$="dialog-header"]::after {
+    display: none;
+}
+:is(html[data-keyboard] [data-layer="dialog"], [data-layer="dialog"][data-over-keyboard]) [data-slot$="dialog-title"] {
+    @apply pb-low-title;
+}
+@media (height < 30rem) {
+    [data-layer="dialog"] [data-slot$="dialog-header"] {
+        display: contents;
+    }
+    [data-layer="dialog"] [data-slot$="dialog-header"]::before,
+    [data-layer="dialog"] [data-slot$="dialog-header"]::after {
+        display: none;
+    }
+    [data-layer="dialog"] [data-slot$="dialog-title"] {
+        @apply pb-low-title;
+    }
+}
+
 /* (`data-over-keyboard`: a copy that leaves, laid out as it was over a keyboard that may have gone; lib/rise.)
    Over a keyboard the head and the foot can take all the room. In a low part in view what is between them keeps some, and
    the whole dialog scrolls when that is too much. Where the part in view is higher there is room for all three, and a
@@ -576,7 +636,7 @@ html[data-keyboard] [data-slot="popover-content"] {
         -1px 0 0 var(--border),
         0 25px 50px -12px rgb(0 0 0 / 0.25);
 }
-[data-layer="sheet"][data-side="right"] > [data-slot="sheet-close"] {
+[data-layer="sheet"][data-side="right"] > [data-slot="layer-corner"] > [data-slot="sheet-close"] {
     right: max(var(--press-side), calc(var(--corner) - var(--safe-right)));
 }
 [data-layer="sheet"][data-side="right"] [data-slot="sheet-footer"] {
@@ -657,10 +717,6 @@ html[data-window-controls] {
         z-index: 1;
         background: var(--popover);
         padding-left: max(1rem, calc(var(--tb-l, 0px) - (100vw - 100cqw - var(--safe-right))));
-    }
-    & [data-layer="sheet"] > [data-slot="sheet-close"],
-    & [data-layer="dialog"][data-full] > [data-slot="dialog-close"] {
-        z-index: 2;
     }
     /* The pages around the app begin in that row too: nothing in it stands at its sides. Once they are scrolled it has a
        ground. */
