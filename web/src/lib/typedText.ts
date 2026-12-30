@@ -1,5 +1,5 @@
 // What the person has typed into a field of the page and may not have sent, for whoever is about to close the page on
-// their behalf (a restart of the desktop app, lib/appUpdate). The page editor sends and guards its own text, and a field
+// their behalf (a restart of the app, lib/appUpdate). The page editor sends and guards its own text, and a field
 // marked `data-kept` keeps its text by itself: neither is counted.
 
 type Field = HTMLInputElement | HTMLTextAreaElement

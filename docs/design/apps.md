@@ -1611,7 +1611,7 @@ them on desktop):
 | `keyboard.frame` | event | `{bottom, duration}` | Where `visualViewport` is not reliable inside a native webview; the keyboard shell uses it when present |
 | `keyboard` | event | `{height, duration, curve, began?}` (§7.8), as the system announces that the keyboard comes, goes or changes its height, before it moves | The page moves with the keyboard, and is told before `visualViewport` says anything. A shell that lists it needs no `keyboard.frame` |
 | `keyboard.hardware` | event | `{present}`: a boolean, once to a page that starts to listen and on every change (§7.8) | With a keyboard on the desk none comes on the screen, and nothing else says so: the bar with the tools of a page comes at once then, and not after 4 s |
-| `nav.bar` | call | `{active, visible, unread, canCreate, room?}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. On a document page `visible` is false for a bar at the bottom |
+| `nav.bar` | call | `{active, visible, unread, canCreate, room?, updateReady?}` (§7.6) | The shell draws the bar at the bottom of a phone; the web draws none where this is listed. On a document page `visible` is false for a bar at the bottom |
 | `menu.choose` | call | `{entry, choices: [{id, label, detail, icon: {ios, android}, disabled}]}`; answers `{id}`, null when it was closed without a choice (§7.6) | The system's own menu at that entry of the shell's bar, in the order given; `icon` is an SF Symbol and a Material Symbol, and one the app does not have is left out. Asked again while it is open, the first is answered null. Not listed: the web draws the menu |
 | `nav.select` | event | `{id}`: an entry of the bar, on every press, also of the entry that is on (§7.6) | The web goes where its own bar would go |
 | `statusbar.share` | call | `{on}` | The page takes the whole window, under the system's status too, and keeps its own contents clear of it (§7.8) |
@@ -1811,6 +1811,9 @@ In an app the shell draws it natively; in a browser the web draws it
   - `room` (optional): whether the page keeps the bar's height free. It is false
     on a document page, also with a dialog or the settings over it, and from
     768 px; it stays true on another page while a dialog only hides the bar.
+  - `updateReady` (optional): a new version of the app is ready and was not put
+    off (§7.9). The shell shows a small dot on "Me", as the web's own bar does;
+    one that does not know the field shows none.
 - **What the shell tells the web**: `nav.select` for every press, and `insets` with
   the height of its bar in `bottom`. Pages, notices and floating bars end above it.
   A bar that floats counts from the window's edge to 8 px above it. What scrolls
@@ -2348,16 +2351,21 @@ devices:
 
 ### 7.9 The app's own updates
 
-A desktop app that updates itself (PetalBook-Desktop, `docs/updates.md`, which
-fixes the state and its fields) does the looking, the download and the
-installation. The web shows it only where the shell's `platform` is `desktop`
-and it lists `update.state`, `update.check`, `update.download`,
-`update.restart` and `update.changed`, and nothing at all while the state's `mode` is `off`
-(`lib/appUpdate`).
+An app that updates itself does the looking, the download and the
+installation: the desktop app (PetalBook-Desktop, `docs/updates.md`, which
+fixes the state and its fields), and the build of the Android app that comes
+from the website (PetalBook-Android, `docs/updates.md`). The build for Google
+Play and the app for iOS have none of it: their store updates them. The web
+shows it wherever the shell lists `update.state`, `update.check`,
+`update.download`, `update.restart` and `update.changed`, whatever the
+`platform`, and nothing at all while the state's `mode` is `off`
+(`lib/appUpdate`). A shell may list `update.store` too, as the website's build
+does for an app that is too old (§10); the page then offers its own updates.
+A version got by hand comes from <https://petalbook.app/download/>.
 
 - No card and no dot while it looks or downloads. At `ready`: a card at the foot of the
   sidebar (on a narrow window, on "Me"), and a dot on the button that leads to it
-  while it is out of sight. It can be put off until the next start.
+  while it is out of sight (a shell's own bar is told by `nav.bar`, §7.6). It can be put off until the next start.
 - A restart first sends the editor's unsent text, then waits for uploads,
   imports, exports and saves that are under way, repeats included, and names
   them. Text typed into another field that nothing keeps is asked about before
@@ -3098,7 +3106,7 @@ The parts and their update paths:
 
 | Part | Updated by | Must match |
 |---|---|---|
-| The shell, the engine and the interface in the package | An app release | Each other: one Core release |
+| The shell, the engine and the interface in the package | An app release: the desktop app and the Android app from the website fetch it themselves (§7.9), the others get it from their store | Each other: one Core release |
 | A newer interface | A signed update, used at the next start | The shell and engine versions it names |
 | The server | A deploy | From version 1 on, every interface at or above the minimum |
 
@@ -3243,12 +3251,12 @@ holds one interface for each line of app versions that is still supported:
   only stops writing to the server.
   - The answer carries no download address. The app knows where its updates come from,
     and an address from a server would be a way to hand somebody a false app.
-  - The bar that says it has a button where the app can help: "Check for updates" in a
-    desktop app that updates itself (§7.9), and "Update" where the shell lists
-    `update.store`, as a phone's app does. That call has no payload: the shell opens
-    its own page in the store it came from, the page neither gives nor learns an
-    address, and nothing of an unsent text depends on it. An app that has neither
-    shows no button.
+  - The bar that says it has a button where the app can help: "Check for updates" in an
+    app that updates itself (§7.9), else "Update" where the shell lists
+    `update.store`, as an app from a store does. Where both are listed there is only
+    the first. `update.store` has no payload: the shell opens its own page in the
+    store it came from, the page neither gives nor learns an address, and nothing of
+    an unsent text depends on it. An app that has neither shows no button.
   - The session is still given. Without it an app that starts would not know whose
     device it is and would show the sign-in page in front of what is kept there.
   - What says that a copy has to be removed is still heard, so that an administrator's
