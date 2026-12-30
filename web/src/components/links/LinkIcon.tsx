@@ -1,6 +1,7 @@
-import { BookOpen, LifeBuoy, Link2 } from 'lucide-react'
+import { BookOpen, Icon, LifeBuoy, Link2 } from 'lucide-react'
 import type { SiteLink } from '@/api/types'
 import { PageIcon } from '@/components/icons/PageIcon'
+import { keptIcon } from '@/lib/linkIcons'
 
 const OF_KIND = { help: LifeBuoy, rules: BookOpen, own: Link2 }
 
@@ -13,6 +14,8 @@ export function LinkIcon({
   className?: string
 }) {
   const Usual = OF_KIND[link.kind]
+  const kept = keptIcon(link.icon)
+  if (kept) return <Icon iconNode={kept} data-icon={link.icon} aria-hidden="true" className={`shrink-0 ${className}`} />
   return (
     <PageIcon icon={link.icon} className={className} fallback={<Usual aria-hidden="true" className={className} />} />
   )

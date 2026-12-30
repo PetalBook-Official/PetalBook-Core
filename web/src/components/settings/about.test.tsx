@@ -136,8 +136,9 @@ describe('About', () => {
     await settle(() => entry() !== null, 'the settings')
     await click(entry())
     await settle(() => links().length === 3, 'the links')
-    expect(links().slice(0, 2)).toEqual(['https://example.com/terms', 'https://example.com/privacy'])
-    expect(links()[2]).toMatch(/^\/rules/)
+    // The site's links first: the terms come with another answer and move nothing above them.
+    expect(links()[0]).toMatch(/^\/rules/)
+    expect(links().slice(1)).toEqual(['https://example.com/terms', 'https://example.com/privacy'])
   })
 
   it('has no link to terms or privacy text where there is none', async () => {

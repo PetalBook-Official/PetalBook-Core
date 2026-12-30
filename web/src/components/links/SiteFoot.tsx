@@ -48,7 +48,6 @@ export function SiteFoot({
   )
   const icons = here.filter((l) => l.places[place] === 'icon')
   const fallback = contact && !links.some((l) => l.kind === 'help') ? contact : ''
-  if (lead.length === 0 && here.length === 0 && !fallback) return null
   return (
     <div data-slot="site-foot" className="flex flex-col items-center">
       <Rows
@@ -86,7 +85,7 @@ export function SiteFoot({
       {/* (Rows: a link fades in when its address is known, and the others move over for it.) */}
       <Rows
         as="div"
-        className="flex items-center justify-center gap-1 px-4 pt-2 pb-6 pointer-coarse:gap-3"
+        className="flex items-center justify-center gap-1 px-4 pt-2 pb-6 empty:hidden pointer-coarse:gap-3"
         data-slot="site-foot-icons"
       >
         {lead}

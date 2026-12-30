@@ -13,11 +13,14 @@ export interface Help {
   links: SiteLink[]
 }
 
-/** What was said last for this organization (none: the site's, or that of the address); null: nothing is known. */
-export function lastHelp(tenant = ''): Help | null {
+/**
+ * What was said last for this organization (none: the site's, or that of the address); null: nothing is known. `any`:
+ * whose page it is is not known yet, so what was said last on this address stands.
+ */
+export function lastHelp(tenant = '', any = false): Help | null {
   try {
     const kept = JSON.parse(lastingStorage()?.getItem(KEY) ?? 'null') as ({ tenant: string } & Help) | null
-    if (kept?.tenant !== tenant || typeof kept.contact !== 'string') return null
+    if (!kept || (!any && kept.tenant !== tenant) || typeof kept.contact !== 'string') return null
     const links = readLinks(kept.links)
     return links && { contact: kept.contact, links }
   } catch {

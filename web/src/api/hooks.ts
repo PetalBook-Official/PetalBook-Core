@@ -19,6 +19,7 @@ import { remindersChanged } from '@/lib/reminders'
 import { makeNote } from '@/lib/capture'
 import { forgetKept } from '@/lib/kept'
 import { keepHelp, lastHelp, type Help } from '@/lib/lastHelp'
+import { readyIcons } from '@/lib/linkIcons'
 import { isLost } from '@/lib/failure'
 import { keepsAnswers, pageOnDevice } from '@/lib/lastAnswers'
 import { asWritten } from '@/lib/ownTexts'
@@ -654,12 +655,19 @@ export function useUrls() {
   return useMemo(() => spaceUrls(space), [space])
 }
 
+// A link comes with its picture.
+async function readProviders(tenant: string | undefined, signal?: AbortSignal) {
+  const answer = await api.providers(signal, tenant)
+  await readyIcons(answer.links)
+  return answer
+}
+
 // What the sign-in pages draw: the enabled providers and what is available (read again each time a page opens).
 // With a tenant (the slug of `?tenant=`) the page is that organization's: its providers and its mode.
 export function useAuthProviders(enabled = true, tenant?: string) {
   return useQuery({
     queryKey: tenant ? [...keys.providers, tenant] : keys.providers,
-    queryFn: ({ signal }) => api.providers(signal, tenant),
+    queryFn: ({ signal }) => readProviders(tenant, signal),
     staleTime: 0,
     gcTime: 0,
     enabled,
@@ -673,7 +681,7 @@ const NO_LINKS: Help['links'] = []
 export function useAuthHelp(tenant?: string, enabled = true): Help {
   const data = useQuery({
     queryKey: tenant ? [...keys.providers, tenant] : keys.providers,
-    queryFn: ({ signal }) => api.providers(signal, tenant),
+    queryFn: ({ signal }) => readProviders(tenant, signal),
     staleTime: 60_000,
     gcTime: 0,
     retry: false,
@@ -685,7 +693,9 @@ export function useAuthHelp(tenant?: string, enabled = true): Help {
   useEffect(() => {
     if (answered) keepHelp(tenant, { contact, links })
   }, [answered, tenant, contact, links])
-  return (answered ? null : lastHelp(tenant)) ?? { contact, links }
+  // Until the session is known, neither is whose host this is.
+  const hostUnknown = useSession().data === undefined && tenant === undefined
+  return (answered ? null : lastHelp(tenant, hostUnknown)) ?? { contact, links }
 }
 
 export function useAuthContact(tenant?: string, enabled = true): string {

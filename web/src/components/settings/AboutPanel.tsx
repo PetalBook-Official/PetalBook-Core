@@ -148,16 +148,7 @@ export default function AboutPanel() {
 
       {signedIn && (
         <Rows className={`${ROW_LIST} ${ROW_LIST_OUT} empty:hidden`}>
-          {legal?.termsUrl && (
-            <li key="terms">
-              <MeRow Icon={FileText} label={ts.terms.termsLink} href={legal.termsUrl} />
-            </li>
-          )}
-          {legal?.privacyUrl && (
-            <li key="privacy">
-              <MeRow Icon={Lock} label={ts.terms.privacyLink} href={legal.privacyUrl} />
-            </li>
-          )}
+          {/* The site's links first: the terms come with another answer, under them. */}
           {first.map(({ key, link, label, href }) => (
             <li key={`link-${key}`}>
               <MeRow mark={<LinkIcon link={link} className={ROW_MARK} />} label={label} href={href} />
@@ -166,6 +157,16 @@ export default function AboutPanel() {
           {rest.length > 0 && (
             <li key="links">
               <MeRow Icon={Ellipsis} label={tnav.allLinks(links.length)} onClick={() => setAllLinks(true)} />
+            </li>
+          )}
+          {legal?.termsUrl && (
+            <li key="terms">
+              <MeRow Icon={FileText} label={ts.terms.termsLink} href={legal.termsUrl} />
+            </li>
+          )}
+          {legal?.privacyUrl && (
+            <li key="privacy">
+              <MeRow Icon={Lock} label={ts.terms.privacyLink} href={legal.privacyUrl} />
             </li>
           )}
         </Rows>

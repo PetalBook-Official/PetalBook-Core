@@ -1034,23 +1034,26 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
           ) : inLocalPlace() ? (
             <AccountPlaceButton />
           ) : null}
-          <div className="ml-auto flex items-center">
-            {/* With accounts, Settings is in the account menu; a single-user server has no such menu. */}
-            {!accounts && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t.nav.settings}
-                title={t.nav.settings}
-                onClick={openSettings}
-                {...settingsPreload}
-              >
-                <Settings className="size-4" />
-              </Button>
-            )}
-            <SidebarLinks />
-            <ThemeToggle />
-          </div>
+          <SidebarLinks
+            className="ml-auto flex items-center"
+            // With accounts, Settings is in the account menu; a single-user server has no such menu.
+            lead={
+              !accounts && (
+                <Button
+                  key="settings"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t.nav.settings}
+                  title={t.nav.settings}
+                  onClick={openSettings}
+                  {...settingsPreload}
+                >
+                  <Settings className="size-4" />
+                </Button>
+              )
+            }
+            end={<ThemeToggle key="theme" />}
+          />
         </SidebarFooter>
       )}
     </>

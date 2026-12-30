@@ -8,6 +8,7 @@ import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { FeatureKey, MySettings, SiteLink } from '@/api/types'
+import { readyIcons } from './linkIcons'
 import { keepLinks, lastLinks } from './siteLinks'
 import { isKnown, known, useOrgPlace, usePresence, type Known } from './known'
 
@@ -22,7 +23,12 @@ function useMySettings<T>(select: (s: MySettings) => T) {
     enabled: !!user,
     staleTime: 60_000,
     refetchOnWindowFocus: true,
-    queryFn: ({ signal }) => api.settings(undefined, signal),
+    queryFn: async ({ signal }) => {
+      const answer = await api.settings(undefined, signal)
+      // A link comes with its picture.
+      await readyIcons(answer.links)
+      return answer
+    },
     select,
   })
 }

@@ -2,7 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { featuresKey } from '@/lib/features'
-import { ApiError, request } from './client'
+import { keepHelp } from '@/lib/lastHelp'
+import { readyIcons } from '@/lib/linkIcons'
+import { appClients } from '@/lib/tenantClient'
+import { api, ApiError, request } from './client'
 import { keys } from './hooks'
 import type { AdminSiteLink, SiteLinks, SiteLinksInput } from './types'
 
@@ -39,9 +42,16 @@ export function useChangeLinks() {
     },
     onSuccess: (links) => {
       qc.setQueryData(siteLinksKey, links)
-      // The administrator's own menu has them too.
-      void qc.invalidateQueries({ queryKey: featuresKey })
+      // The administrator's own menus have them too: read at once, also where nothing shows them at this moment, so the
+      // old list is not drawn first when something does.
+      for (const c of new Set([qc, ...appClients()]))
+        void c.invalidateQueries({ queryKey: featuresKey, refetchType: 'all' })
       void qc.invalidateQueries({ queryKey: keys.providers })
+      // And the page a sign-out leads to.
+      void api.providers().then(async (now) => {
+        await readyIcons(now.links)
+        keepHelp(undefined, { contact: now.contact ?? '', links: now.links ?? [] })
+      })
     },
   })
 }

@@ -612,6 +612,7 @@ describe('administrators and tenants in the Users page and the navigation', () =
       tc.sections.security,
       tc.sections.mail,
       tc.sections.daily,
+      tc.sections.links,
       tc.sections.audit,
       tc.sections.reports,
       tc.sections.announcements,
