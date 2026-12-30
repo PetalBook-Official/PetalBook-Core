@@ -1,124 +1,199 @@
-import type { Dashboard, DashboardLimit, DashboardSeries, MeterState } from '@/api/types'
-import { tc } from '@/i18n/console'
-import { formatBytes } from '@/lib/bytes'
+import { Link } from 'react-router'
+import { ChevronRight } from 'lucide-react'
+import type { Dashboard, DashboardSeries, MeterState } from '@/api/types'
+import { useSession } from '@/api/hooks'
 import { HelpPopover } from '@/components/ui/list-toolbar'
+import { tc } from '@/i18n/console'
+import { can } from '@/lib/access'
+import { formatBytes } from '@/lib/bytes'
+import { useAdminPaths } from '../TenantScope'
+import { absoluteDay, monthOf } from './format'
+import { meterName, plain } from './marks'
 import { MeterBar, MeterStateBadge, stateBar, usedPercent } from './Meter'
+import { columns, HOME_GAP } from './tileColumns'
 
 const tn = tc.dashboard.numbers
-const ta = tc.dashboard.activity
-const plain = (n: number) => String(n)
 
+type TileSlot = 'people' | 'spaces' | 'storage' | 'active' | 'edits' | 'calls'
 interface Tile {
-  slot: string
+  slot: TileSlot
   label: string
   value: string
-  // One muted line under the value.
-  sub?: string
+  // The muted lines under the value: the period and the change, then the limit.
+  notes: string[]
   // A longer explanation, behind a "?".
   help?: string
   // A total against a limit: the bar and, when it is near or over, the words.
   meter?: { pct: number; state: MeterState }
 }
 
-const latest = (s: DashboardSeries | undefined): number | null => s?.findLast((v) => v !== null) ?? null
+const signed = (delta: number, fmt: (n: number) => string) => `${delta > 0 ? '+' : '−'}${fmt(Math.abs(delta))}`
 
-// A total that has a limit (read from the capacity limits) or only a history (the latest day of it).
-function total(
-  slot: string,
-  limits: DashboardLimit[],
-  key: string,
-  series: DashboardSeries | undefined,
-  fmt: (n: number) => string,
-): Tile | null {
-  const l = limits.find((x) => x.key === key)
-  const label = (tc.dashboard.capacity.meters as Record<string, string>)[key] ?? key
-  if (l) {
-    const pct = usedPercent(l.used, l.limit)
-    return {
-      slot,
-      label,
-      value: fmt(l.used),
-      sub: l.limit === null ? undefined : tn.ofLimit(fmt(l.limit)),
-      meter: pct === null ? undefined : { pct, state: l.state },
-    }
-  }
-  const v = latest(series)
-  return v === null ? null : { slot, label, value: fmt(v) }
+// How far a total moved over the period, from its first day with a value; '' with fewer than two.
+function moved(days: string[], s: DashboardSeries, fmt: (n: number) => string): string {
+  const from = s.findIndex((v) => v !== null)
+  const to = s.findLastIndex((v) => v !== null)
+  if (from < 0 || to === from) return ''
+  const delta = (s[to] as number) - (s[from] as number)
+  if (from === 0) return delta === 0 ? tn.monthSame : tn.month(signed(delta, fmt))
+  const day = absoluteDay(days[from])
+  return delta === 0 ? tn.sinceSame(day) : tn.since(day, signed(delta, fmt))
 }
 
-export { columns } from './tileColumns'
-import { columns } from './tileColumns'
+// A total: where it stands (among the limits, else the last day of its history), its change, and its limit if it has one.
+function total(d: Dashboard, slot: TileSlot, key: 'people' | 'spaces' | 'bytes'): Tile | null {
+  const c = d.capacity
+  const fmt = key === 'bytes' ? formatBytes : plain
+  const l = c?.limits.find((x) => x.key === key)
+  const series = c?.series
+  const used = l?.used ?? series?.[key].findLast((v) => v !== null)
+  if (used === undefined || used === null) return null
+  const pages = key === 'spaces' ? c?.limits.find((x) => x.key === 'pages') : undefined
+  const pct = l ? usedPercent(l.used, l.limit) : null
+  return {
+    slot,
+    label: meterName(key),
+    value: fmt(used),
+    notes: [
+      [pages ? tn.pages(plain(pages.used)) : '', series ? moved(series.days, series[key], fmt) : '']
+        .filter(Boolean)
+        .join(' · '),
+      [
+        l && l.limit !== null ? tn.ofLimit(fmt(l.limit)) : '',
+        c?.projection?.key === key ? tn.full(monthOf(c.projection.reachOn)) : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    ].filter(Boolean),
+    meter: l && pct !== null ? { pct, state: l.state } : undefined,
+  }
+}
 
 // The tiles the dashboard has the data for: a section the caller may not see gives none.
 export function tiles(d: Dashboard): Tile[] {
-  const out: (Tile | null)[] = []
-  const c = d.capacity
-  if (c) {
-    out.push(total('people', c.limits, 'people', c.series?.people, plain))
-    out.push(total('spaces', c.limits, 'spaces', c.series?.spaces, plain))
-    out.push(total('storage', c.limits, 'bytes', c.series?.bytes, formatBytes))
-  }
+  const out = [total(d, 'people', 'people'), total(d, 'spaces', 'spaces'), total(d, 'storage', 'bytes')]
   const a = d.activity
   if (a) {
-    const counted = a.activePeople.some((v) => v !== null) || a.edits.some((v) => v !== null)
     // The last full day is yesterday: the series ends with today, which is not over.
     const yesterday = a.activePeople.at(-2) ?? null
-    const week = a.edits.slice(-7).reduce<number>((n, v) => n + (v ?? 0), 0)
-    out.push({ slot: 'yesterday', label: ta.yesterday, value: yesterday === null ? '—' : String(yesterday) })
-    out.push({ slot: 'edits7', label: ta.last7, value: counted ? String(week) : '—', help: ta.editsHelp })
+    const lastWeek = a.activePeople.at(-9) ?? null
     out.push({
-      slot: 'apiMcp',
-      label: tn.apiAndMcp,
-      value: String(a.apiRequests7d + a.mcpRequests7d),
-      sub: tn.apiAndMcpSplit(String(a.apiRequests7d), String(a.mcpRequests7d)),
+      slot: 'active',
+      label: tn.active,
+      value: yesterday === null ? '—' : plain(yesterday),
+      notes: [
+        yesterday === null || lastWeek === null
+          ? tn.yesterday
+          : `${tn.yesterday} · ${yesterday === lastWeek ? tn.sameDaySame : tn.sameDay(signed(yesterday - lastWeek, plain))}`,
+      ],
+    })
+    const week = a.edits.slice(-7)
+    const before = a.edits.slice(-14, -7)
+    const sum = (s: DashboardSeries) => s.reduce<number>((n, v) => n + (v ?? 0), 0)
+    const delta = sum(week) - sum(before)
+    const comparable = before.length === 7 && !before.includes(null)
+    out.push({
+      slot: 'edits',
+      label: tn.edits,
+      value: a.edits.some((v) => v !== null) ? plain(sum(week)) : '—',
+      notes: [comparable ? `${tn.week} · ${delta === 0 ? tn.weekSame : tn.weekBefore(signed(delta, plain))}` : tn.week],
+      help: tn.editsHelp,
+    })
+    out.push({
+      slot: 'calls',
+      label: tn.calls,
+      value: plain(a.apiRequests7d + a.mcpRequests7d),
+      notes: [`${tn.week} · ${tn.callsSplit(plain(a.apiRequests7d), plain(a.mcpRequests7d))}`],
     })
   }
   return out.filter((t): t is Tile => t !== null)
 }
 
-function TileView({ t }: { t: Tile }) {
+// The page that has the details of a tile, for whom may open it. The saved changes have none.
+function usePages(site: boolean): Partial<Record<TileSlot, string>> {
+  const { path } = useAdminPaths()
+  const me = useSession().data?.user
+  return {
+    people: can(me, 'tenant.users.read') ? path('users', 'all') : undefined,
+    spaces: can(me, 'tenant.spaces.read') ? path('spaces', 'all') : undefined,
+    storage: can(me, 'tenant.storage.read')
+      ? path('storage', 'manage')
+      : can(me, 'tenant.usage.read')
+        ? path('storage', 'usage')
+        : undefined,
+    active: site && can(me, 'site.status.read') ? path('users', 'usage') : undefined,
+    calls: site && can(me, 'tenant.tokens.read') ? path('security', 'access') : undefined,
+  }
+}
+
+// The label, the number and the lines under it are rows of the grid around the tiles, so in a row of tiles the numbers
+// stand level whatever the length of a label. The whole tile is the target of its link.
+function TileView({ t, to }: { t: Tile; to?: string }) {
   return (
     <div
       data-slot="key-number"
       data-tile={t.slot}
       data-state={t.meter && t.meter.state !== 'ok' ? t.meter.state : undefined}
-      className={`flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-3 ${t.meter ? stateBar(t.meter.state) : ''}`}
+      className={`relative row-span-3 grid min-w-0 grid-rows-subgrid gap-y-1 rounded-lg border bg-card p-3 ${t.meter ? stateBar(t.meter.state) : ''} ${to ? 'hover:bg-accent/50' : ''}`}
     >
-      <div className="flex min-w-0 items-start justify-between gap-1">
-        <dt className="min-w-0 text-xs break-words text-muted-foreground">{t.label}</dt>
+      <dt className="flex min-w-0 items-start justify-between gap-1 text-xs text-muted-foreground">
+        {to ? (
+          <Link
+            to={to}
+            // Its tap box is the tile.
+            data-touch-free=""
+            className="min-w-0 break-words outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring/50"
+          >
+            {t.label}
+          </Link>
+        ) : (
+          <span className="min-w-0 break-words">{t.label}</span>
+        )}
+        {to && <ChevronRight className="size-4 shrink-0" aria-hidden="true" />}
         {t.help && (
-          <span className="-mt-3 -mr-3">
+          <span className="-my-2 -mr-2">
             <HelpPopover>
               <p>{t.help}</p>
             </HelpPopover>
           </span>
         )}
-      </div>
-      <dd className="m-0 flex min-w-0 flex-col gap-1">
-        <span className="text-xl leading-tight font-semibold tabular-nums">{t.value}</span>
-        {t.sub && <span className="text-xs break-words text-muted-foreground tabular-nums">{t.sub}</span>}
-        {t.meter && (
-          <>
-            <MeterBar label={`${tn.title}: ${t.label}`} pct={t.meter.pct} state={t.meter.state} />
-            <MeterStateBadge state={t.meter.state} />
-          </>
-        )}
+      </dt>
+      <dd className="m-0 row-span-2 grid min-w-0 grid-rows-subgrid gap-y-1">
+        <span
+          className="min-w-0 text-lg leading-tight font-semibold @min-[20rem]:text-xl break-words tabular-nums"
+          data-slot="tile-value"
+        >
+          {t.value}
+        </span>
+        <span className="flex min-w-0 flex-col items-start gap-1 text-xs break-words text-muted-foreground tabular-nums">
+          {t.notes.map((n) => (
+            <span key={n} className="max-w-full" data-slot="tile-note">
+              {n}
+            </span>
+          ))}
+          {t.meter && (
+            <>
+              <MeterBar label={`${tn.title}: ${t.label}`} pct={t.meter.pct} state={t.meter.state} />
+              <MeterStateBadge state={t.meter.state} />
+            </>
+          )}
+        </span>
       </dd>
     </div>
   )
 }
 
-// The numbers to read at a glance, across the top: how many people and spaces and how much storage (against its limit),
-// how the server was used. All of them are already on the dashboard, and only
-// the ones whose section the caller may see are here.
+// The numbers to read at a glance, in one row of equal tiles: how many people and spaces and how much storage, how the
+// server was used, each with its change. Only those of a section the caller may see are here.
 export function KeyNumbers({ data }: { data: Dashboard }) {
+  const pages = usePages(data.scope === 'site')
   const list = tiles(data)
   if (list.length === 0) return null
   return (
     <section aria-label={tn.title} data-slot="home-numbers" className="min-w-0">
-      <dl className={`m-0 grid min-w-0 gap-3 pointer-coarse:gap-2 ${columns(list.length)}`}>
+      <dl className={`m-0 grid min-w-0 ${HOME_GAP} ${columns(list.length)}`}>
         {list.map((t) => (
-          <TileView key={t.slot} t={t} />
+          <TileView key={t.slot} t={t} to={pages[t.slot]} />
         ))}
       </dl>
     </section>

@@ -4,7 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { sidebarOpenAt } from '@/lib/sidebarMemory'
 import { SECTION_SHAPE, type AdminShape } from '@/components/admin/adminShapes'
 import { useBackInBar } from '@/components/admin/listBack'
-import { columns } from '@/components/admin/home/tileColumns'
+import { CARD_PAIRS, columns, HOME_GAP } from '@/components/admin/home/tileColumns'
 import { PANEL } from '@/components/admin/Panel'
 import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from '@/components/admin/settings/rowLayout'
 import { t } from '@/i18n'
@@ -500,18 +500,18 @@ export function ListSkeleton({
   )
 }
 
-// A card of the overview (HomeCard): its header row of 48 px over a rule, then `rows` blocks of a title and a line under it.
+// A card of the overview (HomeCard): its header row of 48 px over a rule, then `rows` rows of a name and its facts.
 function CardSkeleton({ rows }: { rows: number }) {
   return (
     <div data-skeleton="card" className={`${PANEL} overflow-hidden`}>
       <div className="flex min-h-12 items-center border-b px-4 py-1">
         <Skeleton className="h-4 w-28" />
       </div>
-      <div className="grid gap-4 p-4">
+      <div className="grid gap-0.5 p-2">
         {Array.from({ length: rows }, (_, i) => (
-          <div key={i} className="grid gap-1">
-            <Line line="h-5" bar="h-4" w="w-2/5" />
-            <Line line="h-4" bar="h-3" w="w-3/5" />
+          <div key={i} className="flex h-11 items-center justify-between gap-4 px-2 pointer-fine:md:h-9">
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-3 w-1/4" />
           </div>
         ))}
       </div>
@@ -519,27 +519,34 @@ function CardSkeleton({ rows }: { rows: number }) {
   )
 }
 
-// The figures of a console page (the overview's) and the cards under them. The figures are in the columns the real ones
-// have (`columns`), in two rows of the real heights: a label over a number, and in the second row a line more; the cards
-// are the masonry's columns (one at least 28 rem wide each), the first card tall (what needs acting on), the others short.
+// The overview: the line of what needs acting on, the figures in the columns the real ones have (`columns`), each a label
+// over a number over a line, the chart of the days, and the pairs of cards of equal width (CARD_PAIRS).
 export function CardsSkeleton({ figures = 6 }: { figures?: number }) {
   return (
-    <Busy slot="cards" className="grid min-w-0 gap-6">
-      <div data-skeleton-row="" className={`grid min-w-0 gap-3 ${columns(figures)}`}>
+    <Busy slot="cards" className={`grid min-w-0 ${HOME_GAP}`}>
+      <div data-skeleton="line" className={`${PANEL} flex h-12 items-center px-4`}>
+        <Skeleton className="h-4 w-48 max-w-full" />
+      </div>
+      <div data-skeleton-row="" className={`grid min-w-0 ${HOME_GAP} ${columns(figures)}`}>
         {Array.from({ length: figures }, (_, i) => (
           <div key={i} className="grid content-start gap-1 rounded-lg border bg-card p-3">
             <Line line="h-4" bar="h-3" w="w-1/2" />
             <Line line="h-[1.5625rem]" bar="h-5" w="w-1/4" />
-            {i >= Math.ceil(figures / 2) && <Line line="h-4" bar="h-3" w="w-2/3" />}
+            <Line line="h-4" bar="h-3" w="w-2/3" />
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-1 items-start gap-x-6 gap-y-6 @min-[57.5rem]:grid-cols-2">
+      <div data-skeleton="chart" className={`${PANEL} p-4`}>
+        <Line line="h-10" bar="h-4" w="w-28" />
+        {/* The switch, and the way to the table, where they do not stand beside the title. */}
+        <Skeleton className="mt-2 h-9 w-full rounded-full @min-[66.5rem]:hidden" />
+        <Line line="mt-2 h-9 @min-[30rem]:hidden" bar="h-4" w="w-20" />
+        <Skeleton className="mt-3 h-[13.375rem] w-full" />
+        <Line line="mt-2 -mb-2 h-11 md:h-9" bar="h-4" w="w-40" />
+      </div>
+      <div className={`grid min-w-0 ${HOME_GAP} ${CARD_PAIRS}`}>
         <CardSkeleton rows={5} />
-        <div className="grid gap-6">
-          <CardSkeleton rows={3} />
-          <CardSkeleton rows={4} />
-        </div>
+        <CardSkeleton rows={5} />
       </div>
     </Busy>
   )
