@@ -12,7 +12,7 @@ import { CheckCircle2, FileText, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, currentUserId } from '@/api/client'
 import { invalidateListings, useActiveSpace, useSession, useSpaceApiOf, useSpaces } from '@/api/hooks'
-import { canWrite } from '@/lib/permissions'
+import { byLinkOnly, canWrite } from '@/lib/permissions'
 import { can } from '@/lib/access'
 import { LeftOut, useLeftOut } from '@/components/import/LeftOut'
 import { SkippedList } from '@/components/import/SkippedList'
@@ -122,7 +122,8 @@ export default function ImportPage() {
       />,
     )
   if (!current) return asking(<NotFoundPage message={t.editor.spaceMissing} />)
-  // An import makes pages.
+  // An import makes pages; who has the space by its link alone has no route for it.
+  if (byLinkOnly(current)) return asking(<NotFoundPage message={t.editor.spaceMissing} />)
   if (!canWrite(current)) return asking(<NotFoundPage message={t.permissions.readOnlyNote} />)
 
   const picked = classifyFiles(files)

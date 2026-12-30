@@ -124,7 +124,8 @@ export function PageMenu({
   // The width the page names in its header, null for none (the person's default then); choosing saves the header.
   width: PageWidth | null
   onWidth: (width: PageWidth | null) => void
-  onHistory: () => void
+  // Absent where the caller does not see the history.
+  onHistory?: () => void
   // Absent in a peek, which has no backlinks panel.
   onBacklinks?: () => void
   // Opens the reminder picker; absent where a page has no to-dos (a peek, a server with no accounts, a view as a person).
@@ -213,7 +214,7 @@ export function PageMenu({
       reason: capture.available ? undefined : tnav.readOnly,
       onSelect: capture.open,
     },
-    history: {
+    history: !!onHistory && {
       id: 'history',
       label: t.history.open,
       keywords: `${bothLabels((m) => m.history.open)} ${bothWords('history')}`,
@@ -415,25 +416,39 @@ export function PageMenu({
                     left it a few pixels short and even a short name was cut. */}
                   <dd className="min-w-0 flex-1">
                     {/* The name is the index's, read with the page: the menu asks for nothing. The history says what changed. */}
-                    <button
-                      type="button"
-                      title={absoluteTime(editedAt)}
-                      onClick={() => {
-                        close()
-                        onHistory()
-                      }}
-                      className="-mx-1 inline-flex min-h-6 max-w-full items-center rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y"
-                    >
-                      {editor ? (
-                        <>
-                          {/* A long name is cut with an ellipsis; the time after it stays. */}
-                          <span className="min-w-0 truncate">{t.pageMenu.editedBy(editor.name)}</span>
-                          <span className="shrink-0 whitespace-pre"> · {edited}</span>
-                        </>
-                      ) : (
-                        t.pageMenu.edited(edited)
-                      )}
-                    </button>
+                    {onHistory ? (
+                      <button
+                        type="button"
+                        title={absoluteTime(editedAt)}
+                        onClick={() => {
+                          close()
+                          onHistory()
+                        }}
+                        className="-mx-1 inline-flex min-h-6 max-w-full items-center rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y"
+                      >
+                        {editor ? (
+                          <>
+                            {/* A long name is cut with an ellipsis; the time after it stays. */}
+                            <span className="min-w-0 truncate">{t.pageMenu.editedBy(editor.name)}</span>
+                            <span className="shrink-0 whitespace-pre"> · {edited}</span>
+                          </>
+                        ) : (
+                          t.pageMenu.edited(edited)
+                        )}
+                      </button>
+                    ) : (
+                      <span title={absoluteTime(editedAt)} className="inline-flex min-h-6 max-w-full items-center">
+                        {editor ? (
+                          <>
+                            {/* A long name is cut with an ellipsis; the time after it stays. */}
+                            <span className="min-w-0 truncate">{t.pageMenu.editedBy(editor.name)}</span>
+                            <span className="shrink-0 whitespace-pre"> · {edited}</span>
+                          </>
+                        ) : (
+                          t.pageMenu.edited(edited)
+                        )}
+                      </span>
+                    )}
                   </dd>
                 </div>
               )}

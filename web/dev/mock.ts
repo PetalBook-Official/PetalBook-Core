@@ -234,6 +234,67 @@ function seedPageSharing(d: FixtureData) {
   }
 }
 
+// MOCK_SPACE_LINK (see above). The keys are written here, so that the log can print each address.
+const SPACE_LINKS = {
+  own: { id: '01FLSPACEOWN00', key: 'demoSpaceOwnKey0000000' },
+  read: { id: '01FLSPACEREAD0', key: 'demoSpaceReadKey000000' },
+  edit: { id: '01FLSPACEEDIT0', key: 'demoSpaceEditKey000000' },
+}
+const OUTSIDE_TENANT = '01TNOUTSIDE'
+function seedSpaceLink(d: FixtureData, tenant: string, own: SpaceData, how: string) {
+  if (!['1', 'closed', 'organization', 'limited'].includes(how))
+    throw new Error('MOCK_SPACE_LINK must be 1, closed, organization or limited')
+  const now = Date.now()
+  const hour = 3_600_000
+  const me = d.auth.users[0]!.id
+  const names = ['王小明', 'Sam Ortiz', '陈嘉', 'Margaret Alexandra O’Connor-Whitfield', '李雯', 'Priya Natarajan']
+  const people = names.map((name, i) => addPerson(d, `visitor${i}`, { name }))
+  const open = (s: SpaceData, access: SharingAccess, link: { id: string; key: string }, who: string[]) => {
+    s.access = access
+    s.sharing = {
+      link: { ...link, ends: null },
+      openers: who.map((user, i) => ({ user, at: now - (i + 1) * 3 * hour, link: link.id, blocked: false })),
+    }
+  }
+  // The administrator's own space of the organization, which they manage.
+  open(
+    own,
+    how === 'closed' ? 'none' : how === 'organization' ? 'read' : 'linkRead',
+    SPACE_LINKS.own,
+    people.map((u) => u.id),
+  )
+  if (how !== '1' && how !== 'limited') own.sharing = undefined
+  if (how === 'limited')
+    (d.admin.tenantRules[tenant] ??= {})['sharing.maxOpen'] = {
+      value: 'organization',
+      lower: { mode: 'tighten' },
+      inEffect: true,
+      siteLocked: false,
+    }
+  // Spaces of an organization the administrator is not in, which they opened by their links: one to read, one to edit.
+  d.admin.tenants.push({ ...d.admin.tenants[0]!, id: OUTSIDE_TENANT, slug: 'harbor', name: 'Harbor', default: false })
+  const other = (id: string, name: string, access: SharingAccess, link: { id: string; key: string }, emoji: string) => {
+    const s = emptySpace({ id, name, role: '', directRole: '', permissions: [] })
+    s.tenant = OUTSIDE_TENANT
+    d.spaces.push(s)
+    giveSpaceIcon(d, id, { emoji })
+    open(s, access, link, [me])
+    ;['项目计划', '会议纪要', '交付清单'].forEach((title, i) => {
+      const page = `${id}P${i}`
+      s.pages.push({
+        id: page,
+        folder: i === 2 ? '交付' : '',
+        file: `${title}.md`,
+        meta: { id: page, title, created: '2026-11-20', tags: ['项目'] },
+        body: `## ${title}\n\n这一页随整个空间分享。先看目录，再按需要查阅各节。\n\n- 目标\n- 做法\n- 负责人\n`,
+        updated: now - (i + 1) * 5 * hour,
+      })
+    })
+  }
+  other('01FDEMOLINKR', '海港改造项目', 'linkRead', SPACE_LINKS.read, '⚓')
+  other('01FDEMOLINKE', '联合发布筹备', 'linkEdit', SPACE_LINKS.edit, '🚀')
+}
+
 // MOCK_SHARING (see above).
 function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string) {
   if (!['1', 'limited', 'forced', 'many'].includes(how))
@@ -382,6 +443,11 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    "Acme 手册" open for reading; "Acme 草稿" is not open. `limited`: Acme lets nobody edit by it, so
 //                    the one chosen for editing is not in effect; `forced`: Acme opens every space for reading;
 //                    `many`: a hundred members, a hundred people to add and a hundred open spaces
+//   MOCK_SPACE_LINK=1|closed|organization|limited  with MOCK_ORGS: a whole space by its link. "Acme 手册", which the
+//                    administrator manages, is open to anyone signed in with its link (`closed`: to its members only,
+//                    `organization`: to Acme; `limited`: Acme allows no link any more). To look as an outsider: two spaces
+//                    of an organization the administrator is not in, one to read (/s/01FDEMOLINKR) and one to edit
+//                    (/s/01FDEMOLINKE), both in "Shared with me"; the log prints their links.
 //   MOCK_PAGE_SHARING=1  pages shared on their own (docs/api.md, "Sharing one page, and links"): the first space's "发布计划" is
 //                    open by a link a hundred people opened, its "周末徒步" had a link that ended; a hundred and two pages of
 //                    somebody else's space are in "Shared with me". The log prints the links to open as a stranger
@@ -1200,6 +1266,7 @@ function seedAccounts(d: FixtureData) {
         ]
       if (slug === 'acme' || slug === 'northwind') deepLinks[slug] = own.info.id
       if (slug === 'acme' && process.env.MOCK_SHARING) seedSharing(d, id, own, process.env.MOCK_SHARING)
+      if (slug === 'acme' && process.env.MOCK_SPACE_LINK) seedSpaceLink(d, id, own, process.env.MOCK_SPACE_LINK)
       if (slug === 'acme' && ['1', 'unusable', 'many'].includes(process.env.MOCK_MOVES ?? '')) {
         d.admin.storageEffective = { mode: 'tenant', target: 'tgt-acme', usable: process.env.MOCK_MOVES !== 'unusable' }
         for (const extra of ['Acme 研究笔记', 'Acme 会议记录']) sharedSpace(d, 'owner', extra).tenant = id
@@ -1633,6 +1700,9 @@ export function mockApi(): Plugin {
           if (process.env.MOCK_PAGE_SHARING === '1')
             for (const [who, link] of Object.entries(PAGE_LINKS))
               console.log(`[mock] a page's link (${who}): ${origin}/l/${link.id}#${link.key}`)
+          if (process.env.MOCK_SPACE_LINK)
+            for (const [who, link] of Object.entries(SPACE_LINKS))
+              console.log(`[mock] a space's link (${who}): ${origin}/l/${link.id}#${link.key}`)
           if (process.env.MOCK_OAUTH === '1') console.log(`[mock] consent page: ${origin}/oauth/consent?req=dev`)
           if (process.env.MOCK_ORGS === '1')
             console.log(

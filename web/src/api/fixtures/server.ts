@@ -19,6 +19,7 @@ import { createData, type FixtureData, type FixtureOptions } from './data/model.
 import { isReply, match, Refusal, type Route } from './kit.ts'
 import { gateOfRequest } from './places.ts'
 import { restoreGate } from './data/archive.ts'
+import { linkRefusal } from './data/sharing.ts'
 import type { Reply } from './kit.ts'
 import { adminRoutes } from './routes/admin.ts'
 import { hostRoutes } from './routes/hosts.ts'
@@ -192,6 +193,9 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     // Terms that changed since the person agreed (routes/terms.ts) are refused the same way.
     const terms = termsRefusal(data, method, path, headers?.get('x-petalbook-tenant'))
     if (terms) return fail(terms.status, terms.code, terms.message, terms.extra)
+    // A person who has a space by its link only reaches some of its routes (routes/sharing.ts).
+    const closed = linkRefusal(data, method, path)
+    if (closed) return fail(closed.status, closed.code, closed.message)
     // A space that is archived is restored when someone asks for it, and answers restoring until it is back.
     const away = restoreGate(data, path, now())
     if (away) return { status: away.status, body: away.body, headers: away.headers }

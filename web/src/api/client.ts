@@ -2493,6 +2493,19 @@ export const api = {
     request<void>(`${pageSharingPath(space, page)}/blocked/${enc(user)}`, { method: 'PUT' }),
   unblockPageOpener: (space: string, page: string, user: string) =>
     request<void>(`${pageSharingPath(space, page)}/blocked/${enc(user)}`, { method: 'DELETE' }),
+  // The link of a whole space (docs/api.md, "A whole space by its link"): as a page's.
+  setSpaceLinkEnds: (space: string, ends: string | null) =>
+    request<SpaceSharing>(`/spaces/${enc(space)}/sharing/link`, { method: 'PATCH', body: { ends } }),
+  renewSpaceLink: (space: string) =>
+    request<SpaceSharing>(`/spaces/${enc(space)}/sharing/link/renew`, { method: 'POST' }),
+  spaceOpeners: (space: string, cursor = '', signal?: AbortSignal) =>
+    request<PageOpeners>(`/spaces/${enc(space)}/sharing/opened${cursor ? `?cursor=${enc(cursor)}` : ''}`, { signal }),
+  blockSpaceOpener: (space: string, user: string) =>
+    request<void>(`/spaces/${enc(space)}/sharing/blocked/${enc(user)}`, { method: 'PUT' }),
+  unblockSpaceOpener: (space: string, user: string) =>
+    request<void>(`/spaces/${enc(space)}/sharing/blocked/${enc(user)}`, { method: 'DELETE' }),
+  // Gives up what the link of the space gave.
+  leaveSharedSpace: (space: string) => request<void>(`/shared/${enc(space)}/me`, { method: 'DELETE' }),
   findPagePeople: (space: string, page: string, q: string, signal?: AbortSignal) =>
     request<{ people: FoundPerson[] }>(`${pageSharingPath(space, page)}/find?q=${enc(q)}`, { signal }),
   addPagePeople: (space: string, page: string, people: PersonToAdd[], access: PageLevel) =>

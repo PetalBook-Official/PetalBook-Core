@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { ShareButton, useCanShare } from '@/components/sharing/ShareButton'
 import { ShareDialog } from '@/components/sharing/ShareDialog'
+import { byLinkOnly } from '@/lib/permissions'
 import { HOME_COLUMN } from '@/components/layout/frames'
 import { Link } from 'react-router'
 import { ArrowRight, FileText } from 'lucide-react'
@@ -125,7 +126,8 @@ export default function HomePage() {
   const { read, write } = useSpacePermissions()
   const session = useSession().data
   const urls = useUrls()
-  const canShare = useCanShare()
+  // Who has the space by its link alone has nothing to choose or hand on here.
+  const canShare = useCanShare() && !byLinkOnly(current)
   const [shareOpen, setShareOpen] = useState(false)
   useDocumentTitle(`${th.title} · ${current?.name ?? t.appName}`)
 

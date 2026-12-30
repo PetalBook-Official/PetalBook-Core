@@ -179,6 +179,54 @@ export function linkGives(d: FixtureData, s: SpaceData, now = Date.now()): Shari
   return a === 'linkEdit' && maxEditOf(d, tenantOfSpace(s)).value === 'signedIn' ? 'edit' : 'read'
 }
 
+// Whether the link is all the person has of the space: they are no member, administer nothing of it and do not stand in
+// its organization.
+export function onlyByLink(d: FixtureData, s: SpaceData): boolean {
+  return !isMember(s) && !s.info.permissions.includes('members') && linkGives(d, s) !== 'none'
+}
+
+// The routes of a space that are open to such a person (docs/api.md, "A whole space by its link"), as patterns of what
+// follows `/api/spaces/{space}`. Every other route answers as if there were no such space.
+const PAGE = '/pages/[^/]+'
+const BY_LINK: [string[], RegExp][] = [
+  [
+    ['GET'],
+    new RegExp(
+      `^(|/pages|/pages/groups|${PAGE}|${PAGE}/(backlinks|links|headings)|/tree|/tags|/types|/views|/appearance|/sources|/templates|/templates/[^/]+|/files/.+)$`,
+    ),
+  ],
+  [['PUT', 'DELETE'], /^\/(added|pin)$/],
+  [['GET', 'PUT', 'DELETE', 'POST', 'PATCH'], /^\/favorites(\/.*)?$/],
+  [['GET', 'PUT', 'DELETE'], new RegExp(`^${PAGE}/todo$`)],
+  [['DELETE'], new RegExp(`^${PAGE}/draft$`)],
+]
+const BY_LINK_EDIT: [string[], RegExp][] = [
+  [['POST'], /^\/pages$/],
+  [['PUT', 'DELETE'], new RegExp(`^${PAGE}$`)],
+  [['PUT'], new RegExp(`^${PAGE}/draft$`)],
+  [['POST'], new RegExp(`^${PAGE}/(commit|move|assets)$`)],
+  [['PATCH'], new RegExp(`^${PAGE}/props$`)],
+  [['POST', 'PATCH', 'PUT', 'DELETE'], /^\/folders(\/(move|pins|style))?$/],
+  [['POST'], /^\/pages\/batch$/],
+  [['PUT'], /^\/views$/],
+  [['PUT', 'DELETE'], /^\/tags(\/[^/]+)?$/],
+  [['POST'], /^\/tags\/rename$/],
+]
+const HISTORY = new RegExp(`^${PAGE}/(history|versions/[^/]+)$`)
+
+// What a request of a space answers a person who has only its link; null: the route answers it.
+export function linkRefusal(d: FixtureData, method: string, path: string) {
+  const [, id, rest = ''] = /^\/api\/spaces\/([^/]+)(\/.*)?$/.exec(path) ?? []
+  const s = id && [...d.spaces, ...d.admin.otherSpaces].find((x) => x.info.id === id)
+  if (!s || !onlyByLink(d, s)) return null
+  const edit = linkGives(d, s) === 'edit'
+  const open = (list: [string[], RegExp][]) => list.some(([m, re]) => m.includes(method) && re.test(rest))
+  if (open(BY_LINK) || (edit && open(BY_LINK_EDIT))) return null
+  if (method === 'GET' && HISTORY.test(rest))
+    return edit ? null : { status: 403, code: 'no_permission' as const, message: 'You need the write permission.' }
+  return { status: 404, code: 'not_found' as const, message: 'No such space.' }
+}
+
 // The Space with what its organization adds, or its link. For a person who is no member the role names what they hold.
 export function withSharing(d: FixtureData, s: SpaceData, info: SpaceInfo): SpaceInfo {
   const openTo = d.auth.local ? null : openToOf(d, s)

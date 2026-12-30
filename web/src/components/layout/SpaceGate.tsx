@@ -3,7 +3,7 @@ import { Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { rememberSpace, useActiveSpace, useSession, useSpaces } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
 import { LostAccess } from '@/components/sharing/lostAccess'
-import { OpenSpaceNotice, viaOrganizationOnly } from '@/components/sharing/OpenSpaceNotice'
+import { OpenSpaceNotice, viaSharingOnly } from '@/components/sharing/OpenSpaceNotice'
 import { DeviceNotice } from '@/components/device/DeviceNotice'
 import { ErrorState, PageFallback } from '@/components/common'
 import { TagColorsScope } from '@/components/TagChip'
@@ -43,11 +43,11 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
   const current = all.find((s) => s.id === space)
   const { pathname } = useLocation()
   const phone = useIsMobile()
-  // A space open to the organization that is being looked at, kept: if its access goes while a page of it is open, the
+  // A space open to the organization, or by its link, that is being looked at, kept: if its access goes while a page of it is open, the
   // page stays, with what was typed in it.
   const [held, setHeld] = useState<SpaceInfo | null>(null)
-  if (viaOrganizationOnly(current) && current !== held) setHeld(current!)
-  else if (current && !viaOrganizationOnly(current) && current.permissions.includes('read') && held?.id === space)
+  if (viaSharingOnly(current) && current !== held) setHeld(current!)
+  else if (current && !viaSharingOnly(current) && current.permissions.includes('read') && held?.id === space)
     setHeld(null)
   const kept = held?.id === space && /\/p\/[^/]+$/.test(pathname) ? held : null
   // Not known yet, or not to be known now (the question failed): neither open nor gone, and the page stays meanwhile.
@@ -117,8 +117,8 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
         <Reveal key={`view:${space}`} edge open={inOpenView(shown)}>
           {inOpenView(shown) && <AdminViewBanner space={shown} />}
         </Reveal>
-        <Reveal key={`open:${space}`} edge open={viaOrganizationOnly(current)}>
-          {current && viaOrganizationOnly(current) && <OpenSpaceNotice space={current} />}
+        <Reveal key={`open:${space}`} edge open={viaSharingOnly(current)}>
+          {current && viaSharingOnly(current) && <OpenSpaceNotice space={current} />}
         </Reveal>
         <Reveal key={`unsure:${space}`} edge open={!!kept && !!failed}>
           {kept && failed && <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />}
