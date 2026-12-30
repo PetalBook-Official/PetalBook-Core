@@ -1,3 +1,4 @@
+import { Segmented } from '@/components/ui/segmented'
 import { TILE_TEXT } from '@/components/auth/ProviderButtons'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
@@ -267,25 +268,15 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
       </Reveal>
       <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
         {joinOpen && orgOpen && (
-          <div role="radiogroup" aria-label={tm.register.choiceLabel} className="grid gap-2 sm:grid-cols-2">
-            {(
-              [
-                ['join', byDomainOnly ? tm.register.title : tm.register.join(info.tenant?.name ?? '')],
-                ['org', tm.register.createOrg],
-              ] as const
-            ).map(([value, text]) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={mode === value}
-                onClick={() => setMode(value)}
-                className={`min-h-11 rounded-lg border px-3 py-2 text-left text-sm font-medium pb-press focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${mode === value ? 'border-brand bg-brand/10 text-foreground' : 'border-input text-muted-foreground hover:bg-muted active:bg-muted'}`}
-              >
-                {text}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label={tm.register.choiceLabel}
+            value={mode}
+            options={[
+              { value: 'join', label: byDomainOnly ? tm.register.title : tm.register.join(info.tenant?.name ?? '') },
+              { value: 'org', label: tm.register.createOrg },
+            ]}
+            onChange={(v) => setMode(v as typeof mode)}
+          />
         )}
         <Reveal open={org}>
           {org && (

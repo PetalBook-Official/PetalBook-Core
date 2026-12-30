@@ -25,7 +25,7 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: 
   // another try for text whose save had failed.
   if (c.state !== 'storing' && c.state !== 'committing' && !c.held && !(c.state === 'error' && c.hasUnsaved())) {
     if (c.hasUnsaved() && rescue) rescue()
-    else if (c.state === 'conflict') toast.warning(t.editor.leftInConflict, { duration: 8000 })
+    else if (c.state === 'conflict' && !c.newer) toast.warning(t.editor.leftInConflict, { duration: 8000 })
     return
   }
   const toastId = `leave-${id}`
@@ -42,6 +42,11 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: 
       // here. A page of the device's is not the server's to save, and what refused it says why.
       const lost = err instanceof ApiError && err.lost !== undefined
       if (inShell() && lost && (onDevice || connection.state() === 'away')) return
+      // A newer version made the page meanwhile: that is said over the text (EditorSession), and again when it is opened.
+      if (c.newer && (c.keptHere || !c.hasUnsaved())) return
+      // An app that is too old: the same row says that too, and that what was written is on this device. Where it is not,
+      // it is said here.
+      if (err instanceof ApiError && err.status === 426 && (c.keptHere || !c.hasUnsaved())) return
       if (onDevice && !isUnauthenticated(err)) return void toast.error(failureText(err), said)
       // Text that never reached the server is in this browser; a draft that did
       // is the server's to write to the file.
@@ -51,7 +56,7 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: 
           said,
         )
       else if (!isUnauthenticated(err)) toast.warning(inPlace(t.editor.leaveDrafted, t.local.leaveDrafted), said)
-    } else if (c.state === 'conflict') toast.warning(t.editor.leftInConflict, said)
+    } else if (c.state === 'conflict' && !(c.newer && c.keptHere)) toast.warning(t.editor.leftInConflict, said)
   })
 }
 

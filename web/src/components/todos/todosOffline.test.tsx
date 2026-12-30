@@ -406,6 +406,22 @@ describe('each change stands for itself', () => {
     expect(ops()).toEqual([])
   }, 60_000)
 
+  it('keeps a tick while the app is too old for the server, and sends it once it no longer is', async () => {
+    await visited()
+    const old = { code: 'client_too_old', min: '2.0.0' }
+    fx.fail('PATCH', '/api/todos/T2', 426, old, { times: 1000 })
+    const { keptTodos } = await mod()
+    await act(async () => void keptTodos.change('T2', { done: true }, undefined, () => false))
+    await settle(() => writes().length > 0, 'the refusal', 1500)
+    await nap(300)
+    expect(ops()).toHaveLength(1)
+    expect(said()).not.toContain('改第一页')
+    fx.clear()
+    await act(async () => void keptTodos.change('T1', { done: true }, undefined, () => false))
+    await settle(() => !!titled('改第一页')[0]!.done, 'the tick', 1500)
+    expect(ops()).toEqual([])
+  }, 60_000)
+
   it('says that a tick was refused, late or with the page gone', async () => {
     await visited()
     fx.fail('PATCH', '/api/todos/T1', 404, { code: 'not_found' })

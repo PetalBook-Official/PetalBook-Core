@@ -1469,7 +1469,7 @@ export const en: Messages = {
     merged: (from, into, n) => `Merged “${from}” into “${into}” (${plural(n, 'page', 'pages')})`,
     deleted: (tag, n) => `Deleted “${tag}” (${plural(n, 'page', 'pages')})`,
     skipped: (n) =>
-      `${plural(n, 'page or template was', 'pages or templates were')} not changed: the header could not be read, or would not read after the change.`,
+      `${plural(n, 'page or template was', 'pages or templates were')} not changed: the header could not be read, or would not read after the change, or the page was made by a newer version of PetalBook.`,
   },
   tagColor: {
     label: 'Tag color',
@@ -1641,6 +1641,7 @@ export const en: Messages = {
   permissions: {
     readOnly: 'Read only',
     readOnlyNote: 'You can only read in this space; you cannot change it.',
+    newerFormat: 'This page was made by a newer version of PetalBook. This version can show it but not change it.',
   },
   // The members section of the space settings.
   members: {
@@ -1728,7 +1729,6 @@ export const en: Messages = {
     added: 'Added',
     removed: 'Removed',
     formatted: 'Formatting changed',
-    movedFrom: 'Moved away from here',
     movedTo: 'Moved here',
     legendMoved: 'Moved paragraphs',
     editorsLegend: 'Editors',
@@ -1750,7 +1750,6 @@ export const en: Messages = {
     srFormat: 'Formatting changed: ',
     srBlockAdded: 'Added content: ',
     srBlockRemoved: 'Removed content: ',
-    srMovedAway: 'Paragraph moved away: ',
     srMovedHere: 'Paragraph moved here: ',
     formattedWas: (old) => `Formatting changed (was: ${old})`,
     formattedWasBlock: (old) => `Formatting changed (was ${old})`,
@@ -1839,7 +1838,7 @@ export const en: Messages = {
     loadFailed: 'Could not read the remote settings',
     url: 'Repository address',
     urlHelp:
-      'Only https://host/path, or an SSH address (git@host:path, ssh://host/path), is accepted. The address cannot contain a password, and the administrator may allow only some hosts.',
+      'Only https://host/path, or an SSH address (git@host:path, ssh://host/path), is accepted. The address cannot contain a password.',
     urlPlaceholder: 'git@github.com:your-name/notes.git',
     urlRequired: 'Enter the repository address',
     branch: 'Branch',
@@ -1887,8 +1886,7 @@ export const en: Messages = {
     conflictAdvice:
       'What to do: create a new space and connect that one to this repository. It will get the repository’s content directly.',
     partialTitle: 'This host cannot be used for a space here, so nothing was connected',
-    partialAdvice:
-      'Nothing was changed. Use a repository on another host, or ask your administrators to allow hosts that cannot sync a part of a repository.',
+    partialAdvice: 'Nothing was changed. Use a repository on another host.',
     unreachableTitle: 'The remote could not be reached, so nothing was connected',
     unreachableAdvice:
       'Nothing was changed. Check the address, the network, and whether the token or deploy key has permission, then try again.',
@@ -2086,6 +2084,7 @@ export const en: Messages = {
       folder_not_valid: 'The folder name cannot be used',
       path_twice: 'Same path twice in the .zip; the first was used',
       not_a_file: 'Not a regular file',
+      newer_format: 'Made by a newer version of PetalBook',
       other: 'Could not be imported',
     },
     usedIn: (page) => `Referenced in “${page}”`,

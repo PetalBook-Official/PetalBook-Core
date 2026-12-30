@@ -9,18 +9,20 @@
 // order-preserving assignment), and a pair is compared inside; whatever has no
 // partner is a deletion or an insertion.
 
+import { isDiagramLanguage } from '@/components/editor/code/diagrams'
 import { editScript } from './lcs'
 import { diffTokens, MIN_KEPT, opsToNodes, replaceAll, tokenize } from './inline'
-import { canon, plainText, setDiff, type Node } from './doc'
+import { canon, DEL, INS, plainText, setDiff, type Node } from './doc'
 
-// Blocks that cannot be compared inside (code, raw HTML, a footnote text, a
-// rule) have no family: they are only ever the same, or replaced.
-type Family = 'text' | 'list' | 'quote' | 'item' | 'table' | 'row' | 'cell'
+// Blocks that cannot be compared inside (raw HTML, a footnote text, a rule) have no family: they are only ever the same, or replaced.
+type Family = 'text' | 'code' | 'list' | 'quote' | 'item' | 'table' | 'row' | 'cell'
 function family(n: Node): Family | null {
   switch (n.type) {
     case 'paragraph':
     case 'heading':
       return 'text'
+    case 'codeBlock':
+      return 'code'
     case 'bulletList':
     case 'orderedList':
     case 'taskList':
@@ -283,6 +285,8 @@ function mergePair(a: Node, b: Node): Node | null {
   switch (family(b)) {
     case 'text':
       return mergeText(a, b, false)
+    case 'code':
+      return mergeCode(a, b)
     case 'list':
       return mergeList(a, b)
     case 'quote':
@@ -314,6 +318,29 @@ function mergeText(a: Node, b: Node, force: boolean): Node | null {
   if (content.length) merged.content = content
   else delete merged.content
   return flagged(merged, a, b)
+}
+
+// Code by its lines, in one block. When no line stayed, or it is of another language, it is another block. So is
+// a diagram: each version has its own picture.
+function mergeCode(a: Node, b: Node): Node | null {
+  if (!sameAttrs(a, b) || isDiagramLanguage(b.attrs?.language)) return null
+  const la = plainText(a).split('\n')
+  const lb = plainText(b).split('\n')
+  const lines = editScript(la, lb, 2000)
+  // Each line has its own line break: before the first one that stayed it stands after the line, and from there on before
+  // it. So the text of each version is whole, and both together have one line for each of theirs.
+  const first = lines.findIndex((e) => e.op === 'eq' && lb[e.b].trim() !== '')
+  if (first < 0) return null
+  const content: Node[] = []
+  lines.forEach((e, i) => {
+    const mark = e.op === 'del' ? DEL : e.op === 'ins' ? INS : undefined
+    const line = e.op === 'del' ? la[e.a] : lb[e.b]
+    const text = i < first ? line + '\n' : i > first ? '\n' + line : line
+    const last = content.at(-1)
+    if (last && last.marks?.[0]?.type === mark) last.text += text
+    else content.push({ type: 'text', text, ...(mark ? { marks: [{ type: mark }] } : {}) })
+  })
+  return { ...b, content }
 }
 
 const itemTypeOf = (list: Node) => (list.type === 'taskList' ? 'taskItem' : 'listItem')

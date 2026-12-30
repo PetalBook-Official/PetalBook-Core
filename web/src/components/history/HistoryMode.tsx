@@ -8,12 +8,12 @@
 // save state is only read.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronDown, ChevronUp, History, ListTree, RotateCcw } from 'lucide-react'
+import { ArrowLeft, History, ListTree, RotateCcw } from 'lucide-react'
 import { useHistory, useMembers, useVersion } from '@/api/hooks'
 import type { HistoryItem } from '@/api/types'
 import { historyItems } from './historyItems'
 import type { SaveState } from '@/editor/saveController'
-import { diffLines, diffVersions, type DiffResult, type VersionContent } from '@/diff'
+import { diffLines, diffVersions, kindsOf, type DiffResult, type VersionContent } from '@/diff'
 import { tintDiff, type Tinted } from '@/diff/attribute'
 import { editorColors } from '@/diff/colors'
 import { MAX_RANGE } from '@/diff/range'
@@ -40,11 +40,13 @@ import { useMainBelow } from '@/hooks/use-main-width'
 import { absoluteTime, clockTime, shortDate } from '@/lib/time'
 import { t } from '@/i18n'
 import { errorText } from '@/lib/storageErrors'
-import { DiffView, changeStops } from './DiffView'
+import { DiffView } from './DiffView'
 import { whenText } from './diffExtension'
 import { CURRENT_EDITOR, stepsOf, useEditorAttribution } from './useEditorAttribution'
 import { HeaderChanges } from './HeaderChanges'
+import { Legend } from './Legend'
 import { RawDiff } from './RawDiff'
+import { StopButtons, useStops } from './stops'
 import { VersionList, describeVersion } from './VersionList'
 import { HISTORY_COLUMN } from '@/components/layout/frames'
 import { ScrollDown } from '@/components/ui/scroll-down'
@@ -235,32 +237,23 @@ export default function HistoryMode({
   const compared = useOpening<HTMLDivElement>(`${mode} ${view} ${rangeKey}`)
 
   // --- jumping between changes ---
-  const [stops, setStops] = useState<HTMLElement[][]>([])
-  const [at, setAt] = useState(-1)
+  const stops = useStops(editor)
   // The change last jumped to or tapped: who made it, and when.
   const [span, setSpan] = useState<{ kind: string; who: string; at: string } | null>(null)
   const onSpan = useCallback((el: HTMLElement | null) => {
     setSpan(el?.dataset.who ? { kind: el.dataset.diff ?? 'ins', who: el.dataset.who, at: el.dataset.at ?? '' } : null)
   }, [])
+  const { drawn } = stops
   const onRendered = useCallback(
     (root: HTMLElement | null) => {
-      setStops(root ? changeStops(root, editor) : [])
-      setAt(-1)
+      drawn(root)
       setSpan(null)
     },
-    [editor],
+    [drawn],
   )
   const goTo = (delta: 1 | -1) => {
-    if (stops.length === 0) return
-    const next = at < 0 ? (delta > 0 ? 0 : stops.length - 1) : (at + delta + stops.length) % stops.length
-    for (const group of stops) for (const el of group) el.classList.remove('pb-diff-current')
-    for (const el of stops[next]) el.classList.add('pb-diff-current')
-    stops[next][0].scrollIntoView({
-      block: 'center',
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-    })
-    setAt(next)
-    onSpan(stops[next][0])
+    const el = stops.goTo(delta)
+    if (el) onSpan(el)
   }
 
   // So does the phone's back.
@@ -304,6 +297,7 @@ export default function HistoryMode({
 
   // --- what is shown ---
   const counts = result?.stats
+  const kinds = useMemo(() => kindsOf(result?.doc ?? {}, result?.header), [result])
   const status = (() => {
     if (history.isPending) return 'loading'
     if (history.isError) return 'error'
@@ -360,29 +354,12 @@ export default function HistoryMode({
                 {selItem ? `${whenShort(selItem.time)} · ${selItem.author}` : t.history.open}
               </h1>
             </div>
-            {view === 'rendered' && result && stops.length > 0 && (
+            {view === 'rendered' && result && stops.count > 0 && (
               <div className="flex shrink-0 items-center gap-0.5">
                 <span className="mr-1 hidden text-xs text-muted-foreground tabular-nums @xl:inline" aria-live="polite">
-                  {at >= 0 ? t.history.changePosition(at + 1, stops.length) : ''}
+                  {stops.at >= 0 ? t.history.changePosition(stops.at + 1, stops.count) : ''}
                 </span>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => goTo(-1)}
-                  aria-label={t.history.prevChange}
-                  title={t.history.prevChange}
-                >
-                  <ChevronUp />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => goTo(1)}
-                  aria-label={t.history.nextChange}
-                  title={t.history.nextChange}
-                >
-                  <ChevronDown />
-                </Button>
+                <StopButtons onGo={goTo} />
               </div>
             )}
             {isMobile && (
@@ -500,7 +477,7 @@ export default function HistoryMode({
                   counts={counts}
                 />
                 <Reveal open={view === 'rendered'}>
-                  <Legend />
+                  <Legend kinds={kinds} />
                 </Reveal>
                 <Reveal open={view === 'rendered' && !!colored}>
                   {colored && (
@@ -725,26 +702,6 @@ function EditorsNote({ status, members }: { status: string; members: boolean }) 
       </p>
     )
   return null
-}
-
-// What the colors and lines mean, each shown the way it is drawn.
-function Legend() {
-  return (
-    <ul aria-label={t.history.legend} className="pb-diff-sample mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-      <li>
-        <ins>{t.history.added}</ins>
-      </li>
-      <li>
-        <del>{t.history.removed}</del>
-      </li>
-      <li>
-        <span className="pb-diff-fmt">{t.history.formatted}</span>
-      </li>
-      <li>
-        <span className="pb-diff-move">{t.history.legendMoved}</span>
-      </li>
-    </ul>
-  )
 }
 
 function RestoreDialog({

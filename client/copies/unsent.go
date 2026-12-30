@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"petalbook.app/core/engine/filestore"
 )
 
 // Unsent is what a copy without Git has to say of what was written in it.
@@ -294,19 +296,7 @@ func (s *Service) items(ctx context.Context, r row, st receiver) ([]Item, error)
 	}
 	out := make([]Item, 0, len(files)+len(drafts))
 	for _, f := range files {
-		it := Item{Page: f.Page, Path: cmp.Or(f.Path, f.From), Kind: ItemChanged, blob: f.Blob}
-		switch {
-		case f.Newer:
-			it.Kind = ItemNewer
-		case f.Record != "":
-			it.Kind = ItemUnreadable
-		case f.Path == "":
-			it.Kind = ItemDeleted
-		case f.From == "":
-			it.Kind = ItemNew
-		case f.From != f.Path:
-			it.Kind, it.From = ItemMoved, f.From
-		}
+		it := itemOf(f)
 		if h, ok := held[heldKey{it.Path, it.blob}]; ok && it.Path != "" {
 			it.Held, it.Limit = h.Reason, h.Limit
 			if h.Reason == HeldType {
@@ -323,6 +313,24 @@ func (s *Service) items(ctx context.Context, r row, st receiver) ([]Item, error)
 	}
 	slices.SortStableFunc(out[len(files):], func(a, b Item) int { return strings.Compare(a.Page, b.Page) })
 	return out, nil
+}
+
+// itemOf is the Item of a file, without what is held of it.
+func itemOf(f filestore.UnsentFile) Item {
+	it := Item{Page: f.Page, Path: cmp.Or(f.Path, f.From), Kind: ItemChanged, blob: f.Blob}
+	switch {
+	case f.Newer:
+		it.Kind = ItemNewer
+	case f.Record != "":
+		it.Kind = ItemUnreadable
+	case f.Path == "":
+		it.Kind = ItemDeleted
+	case f.From == "":
+		it.Kind = ItemNew
+	case f.From != f.Path:
+		it.Kind, it.From = ItemMoved, f.From
+	}
+	return it
 }
 
 // heldKey is what of a file is held: this content at this path.

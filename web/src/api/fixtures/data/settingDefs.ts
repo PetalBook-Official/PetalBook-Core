@@ -250,7 +250,7 @@ const DEFS: SiteSetting[] = [
     kind: 'choice',
     layers: ['site', 'tenant'],
     choices: ['allow', 'refuse'],
-    site: { value: 'allow', lower: { mode: 'allow' } },
+    site: { value: 'refuse', lower: { mode: 'allow' } },
   },
   {
     key: 'storage.moveCooldownHours',
@@ -566,6 +566,27 @@ const DEFS: SiteSetting[] = [
     kind: 'limit',
     layers: ['site', 'tenant'],
     site: { value: null, lower: { mode: 'tighten' } },
+  },
+  {
+    key: 'apps.minVersion.desktop',
+    kind: 'text',
+    layers: ['site'],
+    serverWide: 'the oldest app the server still understands is the same for all its organizations',
+    site: { value: '', lower: { mode: 'allow' } },
+  },
+  {
+    key: 'apps.minVersion.ios',
+    kind: 'text',
+    layers: ['site'],
+    serverWide: 'the oldest app the server still understands is the same for all its organizations',
+    site: { value: '', lower: { mode: 'allow' } },
+  },
+  {
+    key: 'apps.minVersion.android',
+    kind: 'text',
+    layers: ['site'],
+    serverWide: 'the oldest app the server still understands is the same for all its organizations',
+    site: { value: '', lower: { mode: 'allow' } },
   },
   {
     key: 'captcha.provider',

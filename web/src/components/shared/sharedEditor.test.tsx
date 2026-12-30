@@ -7,12 +7,14 @@ import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { foreignSpace } from '@/api/fixtures/data/scenes'
 import type { SpaceData } from '@/api/fixtures/data/model'
 import { setEditableQuietly } from '@/components/editor/editable'
+import { OfflineBar } from '@/components/OfflineBar'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import { TenantProvider } from '@/components/layout/TenantProvider'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tps } from '@/i18n/pageSharing'
 import { tsh } from '@/i18n/sharing'
 import { t } from '@/i18n'
+import { useOfflineBarPlace } from '@/lib/offlineBar'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { answer, question } from '@/testing/question'
 
@@ -33,11 +35,16 @@ afterEach(async () => {
   m = undefined
 })
 
+function Place() {
+  useOfflineBarPlace()
+  return null
+}
+
 const PAGE = '01FPLAN001'
 const OTHER = '01FPLAN002'
 let space: SpaceData
 
-async function show(access: 'read' | 'edit' = 'edit', byLink = false, maxUpload?: number, more = '') {
+async function show(access: 'read' | 'edit' = 'edit', byLink = false, maxUpload?: number, more = '', format?: number) {
   m = await mount(null, {
     signIn: true,
     routes: [
@@ -46,6 +53,8 @@ async function show(access: 'read' | 'edit' = 'edit', byLink = false, maxUpload?
         element: (
           <TenantProvider>
             <SidebarProvider>
+              <Place />
+              <OfflineBar />
               <SpaceGate />
               <Link to="/elsewhere">elsewhere</Link>
             </SidebarProvider>
@@ -66,7 +75,7 @@ async function show(access: 'read' | 'edit' = 'edit', byLink = false, maxUpload?
         ...page,
         id: PAGE,
         file: 'Plan.md',
-        meta: { title: 'Plan' },
+        meta: { title: 'Plan', ...(format && { petalbook_format: format }) },
         body: `Agenda [x](/p/${OTHER})${more}`,
       })
       space.pages.push({ ...page, id: OTHER, file: 'Other.md', meta: { title: 'Other' }, body: 'words' })
@@ -155,6 +164,28 @@ describe('a shared page that can be edited', () => {
     await m!.unmount()
     await show('read')
     expect(document.querySelector('[data-slot="shared-editor"]')).toBeNull()
+  })
+
+  it('of a newer version is only read, and the row at the top of the window alone says why', async () => {
+    await show('edit', false, undefined, '', 2)
+    const row = () => document.querySelector('[data-slot="offline-bar"]')
+    await settle(() => row() !== null, 'the row')
+    expect(row()!.textContent).toContain(t.permissions.newerFormat)
+    expect(document.querySelector('[data-slot="shared-page"]')!.textContent).not.toContain(t.permissions.newerFormat)
+    await click([...document.querySelectorAll('a')].find((a) => a.textContent === 'elsewhere')!)
+    await settle(() => row() === null, 'the row to go')
+  })
+
+  it('turned into one while it is edited: the row says why, and what was typed can still be copied', async () => {
+    await show()
+    space.pages.find((p) => p.id === PAGE)!.meta.petalbook_format = 2
+    await add('Mine ')
+    await save()
+    await settle(() => document.querySelector('[data-told="newer"]') !== null, 'the row', 750)
+    expect(text()).toContain('Mine Agenda')
+    expect(text()).toContain(tps.editing.toReadText)
+    expect(text()).toContain(tsh.copyText)
+    expect(body()).not.toContain('Mine')
   })
 
   it('stays with the text when the access becomes reading, and offers to copy it', async () => {

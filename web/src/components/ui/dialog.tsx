@@ -110,7 +110,13 @@ function DialogContent({
           <CornerRoom>
             <DialogPrimitive.Close
               data-slot="dialog-close"
-              render={<Button variant="ghost" className="absolute top-2 right-(--press-side)" size="icon-sm" />}
+              render={
+                <Button
+                  variant="ghost"
+                  className="absolute top-2.5 right-(--press-side) pointer-coarse:top-1.5"
+                  size="icon-sm"
+                />
+              }
             >
               <XIcon />
               <span className="sr-only">{t.common.close}</span>

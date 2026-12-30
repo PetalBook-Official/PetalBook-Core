@@ -174,6 +174,10 @@ func (h *Handlers) fail(w http.ResponseWriter, err error) {
 
 // --- meta, session and the list of spaces -----------------------------------
 
+// APINumber is the number of the interface between an app and a server. It rises when a
+// route that apps use changes so that an app written for the number before cannot use it.
+const APINumber = 1
+
 // Meta is GET /api/meta: the version, the limits of what may be sent, and the
 // caller's spaces (none for a visitor who is not signed in).
 func (h *Handlers) Meta(c *Call) {
@@ -190,11 +194,13 @@ func (h *Handlers) Meta(c *Call) {
 	}
 	WriteJSON(c.W, http.StatusOK, struct {
 		Version string `json:"version"`
+		// API is the number of the interface (APINumber).
+		API int `json:"api"`
 		// MaxUpload is the largest file for the caller, signed in or not.
 		MaxUpload int64   `json:"maxUpload"`
 		MaxImport int64   `json:"maxImport"`
 		Spaces    []Space `json:"spaces"`
-	}{h.opt.Version, h.host.FileLimit(c), h.opt.MaxImport, list})
+	}{h.opt.Version, APINumber, h.host.FileLimit(c), h.opt.MaxImport, list})
 }
 
 // Session is GET /api/session: who is asking, as the host knows them.

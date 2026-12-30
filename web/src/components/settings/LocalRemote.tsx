@@ -33,7 +33,9 @@ import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { SettingsNote, SettingsSection } from './SettingsParts'
 import { Notice, PublicKey, StateBadge } from './RemoteParts'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
-import { Radio } from '@/components/ui/radio'
+import { Segmented } from '@/components/ui/segmented'
+import { tgs } from '@/i18n/gitServices'
+import { WayServices } from './GitServices'
 import { useRefusal } from '@/components/layout/useSpaceState'
 import { Reveal, Swap, useOpening } from '@/components/ui/motion'
 
@@ -381,18 +383,23 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
     }
   }
 
+  // The device keeps the repository in full and asks nothing of the host but Git over HTTPS or SSH.
+  const anyService = <p className="text-xs text-muted-foreground">{tgs.device}</p>
   const urlField = (
-    <Field
-      label={t.localSync.url}
-      help={t.localSync.urlHelp}
-      value={url}
-      onChange={(e) => pickByAddress(e.target.value)}
-      placeholder={t.localSync.urlPlaceholder}
-      error={fieldError.url}
-      autoComplete="off"
-      spellCheck={false}
-      inputMode="url"
-    />
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Field
+        label={t.localSync.url}
+        help={t.localSync.urlHelp}
+        value={url}
+        onChange={(e) => pickByAddress(e.target.value)}
+        placeholder={t.localSync.urlPlaceholder}
+        error={fieldError.url}
+        autoComplete="off"
+        spellCheck={false}
+        inputMode="url"
+      />
+      {anyService}
+    </div>
   )
   const branchField = (
     <Field
@@ -408,24 +415,19 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
   const credentialPicker = (
     <fieldset className="grid min-w-0 gap-2">
       <legend className="mb-1 text-sm font-medium">{t.localSync.credential}</legend>
-      <div role="radiogroup" aria-label={t.localSync.credential} className="flex flex-wrap gap-2">
-        {(['ssh', 'token'] as const).map((k) => (
-          <label
-            key={k}
-            className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm pointer-coarse:min-h-11 keys:has-[:focus-visible]:ring-3 keys:has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''} ${CARD_EDGE}`}
-          >
-            <Radio
-              name={`credential-${space}`}
-              checked={kind === k}
-              onChange={() => {
-                setKind(k)
-                setChose(true)
-              }}
-            />
-            {k === 'ssh' ? t.localSync.ssh : t.localSync.token}
-          </label>
-        ))}
-      </div>
+      <Segmented
+        label={t.localSync.credential}
+        value={kind}
+        options={[
+          { value: 'ssh', label: t.localSync.ssh },
+          { value: 'token', label: t.localSync.token },
+        ]}
+        onChange={(k) => {
+          setKind(k as typeof kind)
+          setChose(true)
+        }}
+      />
+      <WayServices way={kind} />
     </fieldset>
   )
   const rotateDialog = (
@@ -550,6 +552,7 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       title: g.repo.title,
       outside: true,
       body: <p>{g.repo.body}</p>,
+      children: anyService,
       links: [{ label: g.repo.github, href: 'https://github.com/new' }],
     },
     {

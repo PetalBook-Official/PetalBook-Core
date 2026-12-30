@@ -79,7 +79,7 @@ import { Button } from '@/components/ui/button'
 import { te } from '@/i18n/entry'
 import { signedOutUrl } from '@/lib/auth'
 import { browserAddress, createOrgRouter } from '@/lib/orgAddress'
-import { MY_EXPORTS_PATH } from '@/components/settings/sections'
+import { MY_EXPORTS_PATH, settingsPath } from '@/components/settings/sections'
 import { isAdminPath } from '@/lib/realm'
 import { isSettingsPath } from '@/components/settings/useSettings'
 import { tcn } from '@/i18n/connection'
@@ -636,7 +636,7 @@ export default function App() {
           <RescuedTexts />
           <UnsentTexts />
           <SignOutQuestion />
-          <OfflineBar />
+          <OfflineBar onUpdate={() => void router.navigate(settingsPath('about'))} />
           <ConnectionLabel />
           <Toaster />
           <UpdateHost />

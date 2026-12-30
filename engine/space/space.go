@@ -241,6 +241,9 @@ var (
 	// ErrClosed: the space has been closed (the server is shutting down) and
 	// takes no more changes; nothing was written.
 	ErrClosed = errors.New("the space is closed")
+	// ErrNewerFormat: the page, or the text that was sent, is of a format above
+	// page.Format. Nothing was written.
+	ErrNewerFormat = errors.New("the page was made by a newer version of PetalBook and cannot be changed by this one")
 )
 
 // InvalidError is a request the space refuses because of its content.
