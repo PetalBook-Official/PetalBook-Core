@@ -6,6 +6,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { addSiteLink } from '@/api/fixtures/siteLinks'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
+import { to } from '@/i18n/onboard'
 import { tsl } from '@/i18n/siteLinks'
 import { linkName } from '@/lib/siteLinks'
 import {
@@ -71,16 +72,35 @@ describe('the links of the site', () => {
     expect(form()!.textContent).toContain(tsl.problems.address)
     await type(address, 'it@example.test')
     await save()
-    await settle(() => rows().length === 3, 'the new row')
-    expect(stored().links[2]).toMatchObject({ kind: 'own', url: 'mailto:it@example.test', on: true })
-    expect(stored().links[2].places).toEqual({ menu: 'label' })
-    expect(row(2).textContent).toContain('服务台')
+    await settle(() => rows().length === 4, 'the new row')
+    expect(stored().links[3]).toMatchObject({ kind: 'own', url: 'mailto:it@example.test', on: true })
+    expect(stored().links[3].places).toEqual({ menu: 'label' })
+    expect(row(3).textContent).toContain('服务台')
   })
 
-  it('offers no way to switch off or delete the built-in two', async () => {
+  it('offers no way to switch off or delete the built-in three', async () => {
     await open((d) => void addSiteLink(d.admin.links, { id: 'A' }))
-    for (const i of [0, 1]) expect(await menuOf(row(i))).toEqual([tsl.menu.edit, t.sort.up, t.sort.down])
-    expect(await menuOf(row(2))).toContain(tsl.menu.remove)
+    for (const i of [0, 1, 2]) expect(await menuOf(row(i))).toEqual([tsl.menu.edit, t.sort.up, t.sort.down])
+    expect(await menuOf(row(3))).toContain(tsl.menu.remove)
+  })
+
+  it('has the link to download the apps without an address at first, and takes an https page for it', async () => {
+    await open()
+    expect(row(2).textContent).toContain(to.help.apps)
+    expect(row(2).textContent).toContain(tsl.row.noAddress)
+    await pickFromMenu(row(2), tsl.menu.edit)
+    await settle(() => form() !== null, 'the dialog')
+    expect(dialog().textContent).toContain(tsl.form.appsText)
+    const [, , address] = fields()
+    await type(address, 'it@example.test')
+    await save()
+    expect(form()!.textContent).toContain(tsl.problems.page)
+    await type(address, 'https://get.example.test/download/')
+    await save()
+    await settle(() => stored().rev === 2, 'saved')
+    expect(stored().links[2]).toMatchObject({ kind: 'apps', url: 'https://get.example.test/download/', on: true })
+    expect(stored().links[2].places).toEqual({ menu: 'label', signIn: 'icon' })
+    await settle(() => row(2).textContent!.includes('get.example.test'), 'the row')
   })
 
   it('takes a name for a built-in one, and no mail address for the rules', async () => {
@@ -102,29 +122,29 @@ describe('the links of the site', () => {
 
   it('moves one by the arrow keys on its handle, and by the menu', async () => {
     await open((d) => void addSiteLink(d.admin.links, { id: 'A' }))
-    await press(row(2).querySelector('button')!, 'ArrowUp')
-    await settle(() => ids().join() === 'help,A,rules', 'moved')
+    await press(row(3).querySelector('button')!, 'ArrowUp')
+    await settle(() => ids().join() === 'help,rules,A,apps', 'moved')
     await settle(() => m!.qc.isMutating() === 0, 'done')
-    await pickFromMenu(row(1), t.sort.up)
-    await settle(() => ids().join() === 'A,help,rules', 'moved again')
+    await pickFromMenu(row(2), t.sort.up)
+    await settle(() => ids().join() === 'help,A,rules,apps', 'moved again')
   })
 
   it('switches one off and deletes it after a question', async () => {
     await open((d) => void addSiteLink(d.admin.links, { id: 'A' }))
-    await pickFromMenu(row(2), tsl.menu.off)
-    await settle(() => row(2).textContent!.includes(tsl.row.off), 'off')
-    await pickFromMenu(row(2), tsl.menu.remove)
+    await pickFromMenu(row(3), tsl.menu.off)
+    await settle(() => row(3).textContent!.includes(tsl.row.off), 'off')
+    await pickFromMenu(row(3), tsl.menu.remove)
     await settle(() => byText('button', tsl.remove.confirm) !== null, 'the question')
     expect(ids()).toContain('A')
     await click(byText('button', tsl.remove.confirm))
-    await settle(() => ids().join() === 'help,rules', 'deleted')
+    await settle(() => ids().join() === 'help,rules,apps', 'deleted')
   })
 
   it('takes no more than twenty, and says so', async () => {
     await open((d) => {
       for (let i = 0; i < 20; i++) addSiteLink(d.admin.links, { id: `L${i}` })
     })
-    expect(rows()).toHaveLength(22)
+    expect(rows()).toHaveLength(23)
     expect(add().getAttribute('aria-disabled')).toBe('true')
     expect(document.body.textContent).toContain(tsl.full(20))
   })
@@ -141,10 +161,10 @@ describe('the links of the site', () => {
     await save()
     await settle(() => form()?.textContent?.includes(tsl.problems.conflict) === true, 'what happened')
     expect(fields()[0].value).toBe('状态')
-    expect(ids()).toEqual(['help', 'rules', 'THEIRS'])
+    expect(ids()).toEqual(['help', 'rules', 'apps', 'THEIRS'])
     await save()
-    await settle(() => stored().links.length === 4, 'saved')
-    expect(ids().slice(0, 3)).toEqual(['help', 'rules', 'THEIRS'])
+    await settle(() => stored().links.length === 5, 'saved')
+    expect(ids().slice(0, 4)).toEqual(['help', 'rules', 'apps', 'THEIRS'])
   })
 
   const turnPlace = (name: string) => click(form()!.querySelector(`[aria-label="${name}"]`))
@@ -166,12 +186,12 @@ describe('the links of the site', () => {
     await type(zh, '状态')
     await type(address, 'https://status.example.test/')
     await save()
-    await settle(() => stored().links.length === 3, 'saved')
-    expect(stored().links[2].places).toEqual({ menu: 'label', signIn: 'icon' })
-    await settle(() => row(2)?.textContent?.includes(tsl.row.places.signIn) === true, 'where it is')
+    await settle(() => stored().links.length === 4, 'saved')
+    expect(stored().links[3].places).toEqual({ menu: 'label', signIn: 'icon' })
+    await settle(() => row(3)?.textContent?.includes(tsl.row.places.signIn) === true, 'where it is')
   })
 
-  it('lets the built-in two choose their places', async () => {
+  it('lets a built-in one have no place', async () => {
     await open()
     await pickFromMenu(row(1), tsl.menu.edit)
     await settle(() => form() !== null, 'the dialog')
@@ -194,7 +214,7 @@ describe('the links of the site', () => {
     await type(zh, '状态')
     await type(address, 'https://status.example.test/')
     await save()
-    await settle(() => stored().links.length === 3, 'saved')
-    expect(stored().links[2].places).toEqual({ menu: 'label', sidebar: 'icon' })
+    await settle(() => stored().links.length === 4, 'saved')
+    expect(stored().links[3].places).toEqual({ menu: 'label', sidebar: 'icon' })
   })
 })

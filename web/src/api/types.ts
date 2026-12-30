@@ -2363,7 +2363,7 @@ export interface PublicProvider {
 // The links of the site (docs/api.md, "Links"), as everybody gets them. `names` is by the language of the content; `''`
 // for one that was left out. `icon` is a Lucide name or an emoji, `''` for the default one. `url` is an https page or a
 // mailto: address; `''` is the built-in /rules, for the content rules only.
-export type SiteLinkKind = 'help' | 'rules' | 'own'
+export type SiteLinkKind = 'help' | 'rules' | 'apps' | 'own'
 // Where a link is shown: the account menu (on a phone "Me"), the foot of the sidebar, About, the foot of the sign-in
 // page, and the foot of a page opened by its link for somebody who is not signed in.
 export type SiteLinkPlace = 'menu' | 'sidebar' | 'about' | 'signIn' | 'shared'
@@ -2371,7 +2371,7 @@ export type SiteLinkPlace = 'menu' | 'sidebar' | 'about' | 'signIn' | 'shared'
 export type SiteLinkLook = 'label' | 'icon'
 export type SiteLinkPlaces = Partial<Record<SiteLinkPlace, SiteLinkLook>>
 export interface SiteLink {
-  // `help`, `rules`, or the id of one the administrators added.
+  // `help`, `rules`, `apps`, or the id of one the administrators added.
   id: string
   kind: SiteLinkKind
   names: Record<Content, string>
@@ -2414,7 +2414,7 @@ export interface AuthProviders {
   // `legal.contact` of the page's organization (the site's without one): an email address or an https page, '' for none.
   contact: string
   // The site's links an unauthenticated visitor may see, in their order: the help center where it has an address, the
-  // content rules, and the ones that stand at the foot of a page seen without signing in.
+  // content rules, and those that stand at the foot of a page seen without signing in.
   links: SiteLink[]
 }
 
@@ -4399,8 +4399,8 @@ export interface MySettings {
   settings: MySetting[]
   // `legal.contact` in effect for the organization the request acts in: an email address or an https page, '' for none.
   contact: string
-  // The site's links for the signed-in app, in their order: the help center where it has an address, the content rules,
-  // and the ones that stand in the account menu, at the foot of the sidebar or in About.
+  // The site's links for the signed-in app, in their order: the content rules, the help center and the link to the apps
+  // where they have an address, and the ones that stand in the account menu, at the foot of the sidebar or in About.
   links: SiteLink[]
 }
 // How far the administrators ask for repositories of people's own (`storage.remotes.scope`): `off` keeps every space in

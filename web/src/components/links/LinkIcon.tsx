@@ -1,9 +1,9 @@
-import { BookOpen, Icon, LifeBuoy, Link2 } from 'lucide-react'
+import { BookOpen, Icon, LifeBuoy, Link2, MonitorSmartphone } from 'lucide-react'
 import type { SiteLink } from '@/api/types'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { keptIcon } from '@/lib/linkIcons'
 
-const OF_KIND = { help: LifeBuoy, rules: BookOpen, own: Link2 }
+const OF_KIND = { help: LifeBuoy, rules: BookOpen, apps: MonitorSmartphone, own: Link2 }
 
 // The icon of a link of the site: the one it was given, else that of its kind. In the color of the words beside it.
 export function LinkIcon({

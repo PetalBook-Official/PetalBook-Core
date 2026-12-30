@@ -11,7 +11,7 @@ export const siteLinksEn: SiteLinksMessages = {
     edit: (name: string) => `Edit “${name}”`,
     actions: (name: string) => `More actions for “${name}”`,
     off: 'Off',
-    noHelp: 'No address, not shown',
+    noAddress: 'No address, not shown',
     builtInRules: 'Built-in page',
     places: {
       menu: 'Account menu',
@@ -33,6 +33,7 @@ export const siteLinksEn: SiteLinksMessages = {
     editTitle: 'Edit link',
     helpText: 'Leads to the help center of this site.',
     rulesText: 'The agreement at sign-up always names the content rules. This link cannot be deleted or turned off.',
+    appsText: 'Leads to where the apps can be downloaded. The apps themselves do not show this link.',
     ownText: 'The link opens separately, and the current page stays open.',
     zh: 'Chinese name',
     en: 'English name',
@@ -46,6 +47,7 @@ export const siteLinksEn: SiteLinksMessages = {
     addressHelp: 'An https address or an email address.',
     helpAddressHelp: 'An https address or an email address. Without one, the help center is not shown.',
     rulesAddressHelp: 'An https address. Without one, the built-in page of content rules is used.',
+    appsAddressHelp: 'An https address. Without one, the link is not shown.',
     places: 'Shown in',
     place: {
       menu: 'Account menu',

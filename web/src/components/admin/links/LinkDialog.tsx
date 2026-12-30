@@ -37,6 +37,12 @@ export function LinkDialog({
   const [picking, setPicking] = useState(false)
   const placesId = useId()
   const own = link.kind === 'own'
+  const said = {
+    help: [tf.helpText, tf.helpAddressHelp],
+    rules: [tf.rulesText, tf.rulesAddressHelp],
+    apps: [tf.appsText, tf.appsAddressHelp],
+    own: [tf.ownText, tf.addressHelp],
+  }[link.kind]
   const isNew = link.id === ''
   const wrong: Problems = tried ? problemsOf(form) : {}
   const edit = (part: Partial<AdminSiteLink>) => setForm((f) => ({ ...f, ...part }))
@@ -87,7 +93,7 @@ export function LinkDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={isNew ? tsl.add : own ? tf.editTitle : builtInName(link.kind)}
-      description={link.kind === 'help' ? tf.helpText : link.kind === 'rules' ? tf.rulesText : tf.ownText}
+      description={said[0]}
       cancel={tf.cancel}
       submit={isNew ? (change.isPending ? tf.adding : tf.add) : change.isPending ? tf.saving : tf.save}
       busy={change.isPending}
@@ -99,7 +105,7 @@ export function LinkDialog({
       {name('en-US', tf.en, wrong.en, own ? tf.namesHelp : tf.builtInNamesHelp)}
       <Field
         label={tf.address}
-        help={own ? tf.addressHelp : link.kind === 'help' ? tf.helpAddressHelp : tf.rulesAddressHelp}
+        help={said[1]}
         error={wrong.address}
         value={form.url}
         onChange={(e) => edit({ url: e.target.value })}

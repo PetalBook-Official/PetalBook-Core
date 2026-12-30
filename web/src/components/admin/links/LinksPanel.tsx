@@ -29,7 +29,7 @@ const tr = tsl.row
 const why = (e: unknown): string =>
   e instanceof LinkGone ? tsl.problems.gone : isLinksConflict(e) ? tsl.problems.conflict : failureText(e)
 
-// The links of the site (docs/api.md, "Links"): one list in the order the menus have, the built-in two among the
+// The links of the site (docs/api.md, "Links"): one list in the order the menus have, the built-in three among the
 // administrators' own. Every change is saved as it is made.
 export function LinksPanel() {
   const list = useSiteLinkList()
@@ -147,8 +147,9 @@ function LinkRow({
   const name = linkName(link)
   const at = sorting.ids.indexOf(id)
   // What is not shown to anybody stands back.
-  const hidden = !on || (kind === 'help' && url === '')
-  const where = url ? addressShown(url) : kind === 'help' ? tr.noHelp : tr.builtInRules
+  // (Without an address the content rules are the app's own page; the other built-in ones are nowhere.)
+  const hidden = !on || (url === '' && kind !== 'rules')
+  const where = url ? addressShown(url) : kind === 'rules' ? tr.builtInRules : tr.noAddress
   const shownIn =
     LINK_PLACES.filter((p) => places[p])
       .map((p) => tr.places[p])
