@@ -4,7 +4,7 @@ import type { Notice } from '@/lib/shell'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
-import { PreferencesPanel } from '@/components/settings/PreferencesPanel'
+import { NotificationSettings } from '@/components/notifications/NotificationSettings'
 import { BrowserNotifier } from '@/components/notifications/BrowserNotifier'
 import { browserNotifyState, disableBrowserNotify, enableBrowserNotify } from '@/lib/browserNotify'
 import { tn } from '@/i18n/notify'
@@ -76,42 +76,30 @@ describe('the state of the browser notifications', () => {
   })
 })
 
-describe('the opt-in in the preferences', () => {
+describe('the opt-in in the settings, where nothing is pushed', () => {
   const routes = (
     <Routes>
-      <Route path="*" element={<PreferencesPanel />} />
+      <Route path="*" element={<NotificationSettings />} />
     </Routes>
   )
-  // The second switch of the preferences (after the upload of originals).
-  const sw = () => document.querySelectorAll<HTMLElement>('[role="switch"]')[1]!
-  const stateText = () => document.querySelector('[data-slot="browser-notify-state"]')?.textContent
   const buttonNamed = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === name)
+  const text = () => document.body.textContent!
 
-  it('says why before the browser asks, and only then asks', async () => {
+  it('asks the browser only after the press, and turns off again', async () => {
     const f = fakeNotification('default')
     m = await mount(routes, { fixtures: { mode: 'single' } })
-    expect(stateText()).toBe(tn.browser.off)
-    await click(sw())
-    await settle(() => document.body.textContent!.includes(tn.browser.pre.title), 'the explanation')
+    await settle(() => !!buttonNamed(tn.push.enable), 'the section')
+    expect(text()).toContain(tn.push.off)
     expect(f.requests).toHaveLength(0)
-    await click(buttonNamed(tn.browser.pre.continue))
-    await settle(() => stateText() === tn.browser.on, 'on')
+    await click(buttonNamed(tn.push.enable))
+    await settle(() => !!buttonNamed(tn.push.disable), 'on')
     expect(f.requests).toHaveLength(1)
-    expect(sw().getAttribute('aria-checked')).toBe('true')
-    await click(sw())
-    await settle(() => stateText() === tn.browser.off, 'off again')
-    expect(localStorage.getItem('pb.notify.browser')).toBeNull()
-  })
-
-  it('"not now" asks nothing and changes nothing', async () => {
-    const f = fakeNotification('default')
-    m = await mount(routes, { fixtures: { mode: 'single' } })
-    await click(sw())
-    await settle(() => buttonNamed(tn.browser.pre.cancel) !== undefined, 'the explanation')
-    await click(buttonNamed(tn.browser.pre.cancel))
-    await settle(() => !document.body.textContent!.includes(tn.browser.pre.title), 'closed')
-    expect(f.requests).toHaveLength(0)
-    expect(stateText()).toBe(tn.browser.off)
+    expect(text()).toContain(tn.browser.onWhileOpen)
+    // Whether a notice says who and what is asked where it is shown.
+    expect(document.getElementById('pref-notify-details')).not.toBeNull()
+    await click(buttonNamed(tn.push.disable))
+    await settle(() => !!buttonNamed(tn.push.enable), 'off again')
+    expect(localStorage.getItem('pb.notify.browser')).toBe('false')
   })
 
   it('is not there in an app, where no notice can be shown', async () => {
@@ -119,28 +107,29 @@ describe('the opt-in in the preferences', () => {
     const shell = installFakeShell()
     try {
       m = await mount(routes, { fixtures: { mode: 'single' } })
-      expect(document.body.textContent).not.toContain(tn.browser.heading)
-      expect(document.body.textContent).not.toContain(tn.browser.denied)
+      await settle(() => m!.qc.getQueryData(['session']) !== undefined, 'the session')
+      expect(text()).not.toContain(tn.browser.heading)
+      expect(text()).not.toContain(tn.push.denied)
     } finally {
       shell.remove()
     }
   })
 
-  it('explains a refusal and a browser that has none, and cannot be switched on', async () => {
+  it('explains a refusal and a browser that has none, with nothing to press', async () => {
     fakeNotification('denied')
     m = await mount(routes, { fixtures: { mode: 'single' } })
-    expect(document.body.textContent).toContain(tn.browser.denied)
-    expect(sw().getAttribute('aria-disabled')).toBe('true')
+    await settle(() => text().includes(tn.push.denied), 'the refusal')
+    expect(buttonNamed(tn.push.enable)).toBeUndefined()
     await m.unmount()
     m = undefined
     vi.stubGlobal('Notification', undefined)
     delete (window as { Notification?: unknown }).Notification
     m = await mount(routes, { fixtures: { mode: 'single' } })
-    expect(document.body.textContent).toContain(tn.browser.unsupported)
+    await settle(() => text().includes(tn.browser.unsupported), 'the state')
   })
 })
 
-describe('the opt-in follows the person', () => {
+describe('the switching off follows the person', () => {
   it('is kept in the person’s preferences, not in this browser alone', async () => {
     fakeNotification('granted')
     const kept: Record<string, unknown> = {}
@@ -151,17 +140,27 @@ describe('the opt-in follows the person', () => {
     }
     setPrefsStore(store)
     try {
-      expect(await enableBrowserNotify()).toBe('on')
-      expect(kept['pb.notify.browser']).toBe(true)
+      expect(disableBrowserNotify()).toBe('off')
+      expect(kept['pb.notify.browser']).toBe(false)
       expect(localStorage.getItem('pb.notify.browser')).toBeNull()
-      // Another person signs in on this browser: their preferences say nothing, so it is off for them.
+      // Another person signs in on this browser: their preferences say nothing, so it is on for them.
       for (const k of Object.keys(kept)) delete kept[k]
-      expect(browserNotifyState()).toBe('off')
+      expect(browserNotifyState()).toBe('on')
     } finally {
       setPrefsStore(browserPrefs)
     }
   })
 })
+
+// The account says that a notice is not to name anybody.
+async function unnamed() {
+  m!.fx.data.push.prefs[m!.fx.data.auth.signedIn!] = { groups: {}, details: false }
+  await act(() => m!.qc.invalidateQueries({ queryKey: ['account', 'notifications'] }))
+  await settle(
+    () => m!.qc.getQueryData<{ details: boolean }>(['account', 'notifications'])?.details === false,
+    'unnamed',
+  )
+}
 
 describe('the notice itself', () => {
   const scene = async () => {
@@ -184,8 +183,9 @@ describe('the notice itself', () => {
     return f
   }
 
-  it('says only how many came, by default: no names of spaces or people on the screen', async () => {
+  it('says only how many came where the person wants no details', async () => {
     const f = await scene()
+    await unnamed()
     expect(f.shown).toHaveLength(0)
     invitedBy(m!.fx, 'sharer', 'editor', '团队')
     await m!.qc.invalidateQueries({ queryKey: ['notifications', 'unread'] })
@@ -284,6 +284,7 @@ describe('the notices of an app whose shell shows them', () => {
 
   it('are on without a question, say how many came, and name a to-do and its space', async () => {
     await open()
+    await unnamed()
     expect(watched()).toEqual({ on: true, unread: 0 })
     invitedBy(m!.fx, 'sharer', 'editor', '团队')
     await comes()
@@ -305,17 +306,18 @@ describe('the notices of an app whose shell shows them', () => {
   })
   it('leave out the to-dos where the shell shows their reminders itself', async () => {
     await open(['notify.show', 'notify.watch', 'reminders.set', 'reminders.settings'])
+    await unnamed()
     due('交房租')
     invitedBy(m!.fx, 'sharer', 'editor', '团队')
     await comes()
     expect(shown().map((n) => n.title)).toEqual([tn.browser.count(1)])
   })
-  it('are switched in the shell as soon as they are in the preferences', async () => {
+  it('are switched in the shell as soon as they are in the settings', async () => {
     shell = installFakeShell({ calls: ['notify.show', 'notify.watch'] })
     const both = (
       <>
         <BrowserNotifier />
-        <PreferencesPanel />
+        <NotificationSettings />
       </>
     )
     m = await mount(both, { signIn: true, fixtures: { mode: 'accounts' } })
@@ -325,15 +327,17 @@ describe('the notices of an app whose shell shows them', () => {
     await click(document.getElementById('pref-app-notify'))
     expect(watched()).toEqual({ on: true, unread: 0 })
   })
-  it('have a switch in the preferences', async () => {
+  it('have a switch in the settings', async () => {
     shell = installFakeShell({ calls: ['notify.show', 'notify.watch'] })
     const routes = (
       <Routes>
-        <Route path="*" element={<PreferencesPanel />} />
+        <Route path="*" element={<NotificationSettings />} />
       </Routes>
     )
     m = await mount(routes, { fixtures: { mode: 'single' } })
-    const sw = () => document.querySelectorAll<HTMLElement>('[role="switch"]')[1]!
+    await settle(() => !!document.getElementById('pref-app-notify'), 'the section')
+    const row = () => document.getElementById('pref-app-notify')!.closest('[data-slot="settings-row"]')!
+    const sw = () => row().querySelector<HTMLElement>('[role="switch"]')!
     expect(document.body.textContent).toContain(tn.app.heading)
     expect(sw().getAttribute('aria-checked')).toBe('true')
     await click(sw())

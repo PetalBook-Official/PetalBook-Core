@@ -47,15 +47,18 @@ export const DEVICE_KEYS: readonly string[] = [
     'pb.storage.pageDays',
   ],
   ...['pb.update.later', 'pb.update.news', 'pb.update.seen', 'pb.upload.original'],
+  // Whose the browser's push subscription is: the browser keeps that through a sign-out until it is ended.
+  'pb.push.owner',
   // A hash of the address that signed in last (lib/lastAccount), for the page a sign-out leads to.
   'petalbook.signinWay',
 ]
 
 /**
  * Answers that are asked once, by the person's id: what was asked here is never asked again, whoever signs out meanwhile
- * (docs/design/apps.md §6.8). They hold an id and a mark.
+ * (docs/design/apps.md §6.8). They hold an id and a mark. So do two of notifications (lib/pushSubscription): that the
+ * browser's question was put to them, and that they turned notifications off for this browser.
  */
-export const ASKED_ONCE_KEYS: readonly string[] = ['pb.keep-asked.', 'pb.onboarding.']
+export const ASKED_ONCE_KEYS: readonly string[] = ['pb.keep-asked.', 'pb.onboarding.', 'pb.push.off.', 'pb.push.asked.']
 export const isAskedOnce = (key: string): boolean => ASKED_ONCE_KEYS.some((k) => key.startsWith(k))
 
 /**

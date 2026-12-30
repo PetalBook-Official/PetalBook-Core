@@ -3,6 +3,7 @@ import { chunk } from '@/lib/chunk'
 import {
   Activity,
   BadgeCheck,
+  BellRing,
   Building2,
   ChartColumn,
   Database,
@@ -69,6 +70,7 @@ const SiteBucket = named(() => import('./SiteBucket'), 'SiteBucket')
 const SiteStorageTarget = named(() => import('./SiteStorageTarget'), 'SiteStorageTarget')
 const OrgStorageTarget = named(() => import('./OrgStorageTarget'), 'OrgStorageTarget')
 const MailPanel = named(() => import('./MailPanel'), 'MailPanel')
+const PushPanel = named(() => import('./PushPanel'), 'PushPanel')
 const OrgMail = named(() => import('./TenantMail'), 'OrgMail')
 const OrgCaptcha = named(() => import('./TenantCaptcha'), 'OrgCaptcha')
 const OrgDaily = named(() => import('./TenantDaily'), 'OrgDaily')
@@ -475,6 +477,23 @@ export const NAV: readonly NavSection[] = [
     Icon: Mail,
     siteOnly: true,
     tabs: [{ key: 'mail', label: tc.sections.mail, render: () => later(MailPanel), preload: MailPanel.ahead }],
+  },
+  // The services that carry notices to closed apps and browsers.
+  {
+    key: 'push',
+    label: tc.sections.push,
+    group: 'settings',
+    Icon: BellRing,
+    siteOnly: true,
+    tabs: [
+      {
+        key: 'push',
+        label: tc.sections.push,
+        needs: 'site.settings.manage',
+        render: () => later(PushPanel),
+        preload: PushPanel.ahead,
+      },
+    ],
   },
   {
     key: 'daily',

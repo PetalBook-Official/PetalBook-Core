@@ -279,17 +279,24 @@ export const notifyEn: NotifyMessages = {
   },
   app: {
     heading: 'System notifications',
-    help: 'While PetalBook is running, your system shows new updates and to-dos that are due, also when the window is hidden. The notification settings of your system apply too.',
-    detailsHelp:
-      'Off: a notice only says how many came, so names of spaces and people are not shown on the screen. A to-do always shows its name and its space.',
   },
   // Notices to a closed app or browser (docs/api.md, "Push").
   push: {
-    heading: 'Notifications while PetalBook is closed',
-    help: 'New updates reach this device also while PetalBook is closed. The notification settings of your system apply too.',
-    enable: 'Turn on notifications',
+    device: 'This device',
+    heading: 'Notifications when closed',
+    enable: 'Turn on',
+    disable: 'Turn off',
+    on: 'On',
+    off: 'Off',
+    denied: 'Blocked by the browser. Allow it in the site settings next to the address bar.',
+    refused: 'Off in system settings',
+    notOffered: 'This server only notifies while open',
+    homeScreen: 'Available after adding to the Home Screen',
     unavailable: 'This device cannot receive notifications while PetalBook is closed. Reminders still appear.',
     settings: 'Open system settings',
+    failed: 'Could not turn on notifications',
+    saveFailed: 'Could not save the notification settings',
+    gone: 'This notification no longer exists or is not available to you',
     groupsHeading: 'What to notify about',
     groupsHelp:
       'Applies to every device you are signed in on. To-do reminders off: your phones do not remind you either.',
@@ -302,27 +309,13 @@ export const notifyEn: NotifyMessages = {
     },
     details: 'Show details',
     detailsHelp:
-      'On: a notification says who and what it is about. Details are encrypted, so Apple and Google cannot read them. Whether they show on a locked screen depends on the settings of your device. Off: a notification only says what kind it is. A to-do always shows its name and its space.',
+      'Details are who and what. They are encrypted, so Apple and Google cannot read them. Whether they show on a locked screen depends on your device. A to-do always shows its name and space.',
   },
   browser: {
     heading: 'Browser notifications',
-    help: 'While a tab of PetalBook is open, your browser shows a notice when there is a new update in Activity. Nothing is shown when no tab is open (that needs a push service, which comes later).',
-    switch: 'Show notifications in this browser',
-    on: 'On',
-    off: 'Off',
-    denied:
-      'The browser refused notifications. Allow them in the site settings next to the address bar, then come back and switch this on.',
+    onWhileOpen: 'On, while open',
     unsupported: 'This browser does not support web notifications.',
     insecure: 'Web notifications only work on https or localhost.',
-    pre: {
-      title: 'Turn on browser notifications?',
-      body: 'After you press Continue, the browser asks whether PetalBook may show notifications. It only applies to this browser, and you can switch it off here at any time.',
-      continue: 'Continue',
-      cancel: 'Not now',
-    },
-    granted: 'Browser notifications are on',
     count: (n: number) => (n === 1 ? '1 new notification' : `${n} new notifications`),
-    details: 'Show what the update is about',
-    detailsHelp: 'Off: a notice only says how many came, so names of spaces and people are not shown on the screen.',
   },
 }
