@@ -145,6 +145,29 @@ describe('the users page', () => {
     expect(button(tc.users.create)).toBeDefined()
     expect(account()!.querySelector('input[type="checkbox"]')).toBeNull()
     expect(account()!.querySelector(`button[aria-label*="${tc.table.more}"]`)).toBeNull()
+    // When someone was last active and how they sign in are not told to this administrator: no column says "never".
+    const headers = [...document.querySelectorAll('thead th')].map((x) => x.textContent)
+    expect(headers.join()).toContain(tc.users.cols.role)
+    expect(headers.join()).not.toContain(tc.users.cols.lastActive)
+    expect(headers.join()).not.toContain(tc.users.cols.signIn)
+    expect(account()!.textContent).not.toContain(tc.users.never)
+  })
+
+  it('shows them no last activity on a phone either', async () => {
+    const real = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      ...real(query),
+      matches: query.includes('max-width: 639px'),
+    })) as typeof window.matchMedia
+    try {
+      await open(() => '/admin/users/all', asTenantAdmin)
+      await settle(() => account() !== null, 'the account')
+      expect(document.querySelector('table')).toBeNull()
+      expect(account()!.textContent).toContain(t.roles.member)
+      expect(account()!.textContent).not.toContain(tc.users.never)
+    } finally {
+      window.matchMedia = real
+    }
   })
 
   it('shows that administrator what a person’s page may read, and an export, with nothing to change', async () => {

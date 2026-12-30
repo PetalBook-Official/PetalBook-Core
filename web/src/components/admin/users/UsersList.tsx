@@ -48,6 +48,9 @@ import { useUserChange } from './useUserChange'
 
 const INACTIVE_DAYS = 90
 const ACTIVE_DAYS = 30
+// Across the whole site only: the organization is one value inside one, and the server tells an organization's console
+// neither when a person was last active nor how they sign in.
+const SITE_COLUMNS = ['tenant', 'lastActive', 'signIn']
 const SORTS: readonly UserSort[] = ['created', 'name', 'lastActive']
 const isSort = (v: string): v is UserSort => (SORTS as readonly string[]).includes(v)
 const ROLES = ['member', 'viewer', 'admin', 'site'] as const satisfies readonly NonNullable<UsersParams['role']>[]
@@ -236,8 +239,10 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
     ],
     [me?.id, adminUserPath, linked],
   )
-  // The tenant is the same for everyone in a single-tenant server: a column of one value is left to those who ask.
-  const shownColumns = useMemo(() => (site ? columns : columns.filter((c) => c.id !== 'tenant')), [columns, site])
+  const shownColumns = useMemo(
+    () => (site ? columns : columns.filter((c) => !SITE_COLUMNS.includes(c.id))),
+    [columns, site],
+  )
 
   const toggle = async (u: User) => {
     const done = await change(u, { disabled: !u.disabled })
@@ -364,8 +369,12 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
                 <DeletionDueMark due={u.deletionDue} cause={u.deletionCause} />
                 <span aria-hidden="true">·</span>
                 <span className="min-w-0 [overflow-wrap:anywhere]">{t.roles[u.role]}</span>
-                <span aria-hidden="true">·</span>
-                <span>{u.lastActive ? relativeTime(u.lastActive) : tc.users.never}</span>
+                {site && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{u.lastActive ? relativeTime(u.lastActive) : tc.users.never}</span>
+                  </>
+                )}
               </div>
             </>
           ),
