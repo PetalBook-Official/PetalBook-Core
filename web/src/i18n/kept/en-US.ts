@@ -113,7 +113,6 @@ export const keptEn = {
     conflictsHelp: 'Compare them, then delete the one you do not need.',
     original: 'Version on the server',
     copy: 'Version from this device',
-    more: (n: number) => `and ${n} more`,
   },
   save: {
     saved: (when: string) => `Saved on this device, ${when}. It will be sent to the server automatically.`,

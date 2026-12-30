@@ -1,10 +1,11 @@
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { CopyCheck, FilePen, FilePlus2, FolderInput, Trash2, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { knownPages } from '@/components/editor/PageHead'
 import { buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { ListEnd, useLongList } from '@/components/ui/long-list'
 import { Arrive, Rows, Swap } from '@/components/ui/motion'
 import { useCopies } from '@/hooks/use-copies'
 import { unsentOf } from '@/editor/unsentOf'
@@ -18,6 +19,7 @@ import { spaceUrls } from '@/lib/urls'
 import { cn } from '@/lib/utils'
 import { keptTwice, kindOf, shownName, whyHeld, type ShownName } from './reasons'
 
+// So many rows are drawn at a time.
 const STEP = 100
 const ICONS: Partial<Record<DeviceItem['kind'], LucideIcon>> = { new: FilePlus2, moved: FolderInput, deleted: Trash2 }
 const NONE: never[] = []
@@ -56,17 +58,20 @@ function Changes({ space, onLeave }: { space: string; onLeave: () => void }) {
   const waits = !got && (copies.find((c) => c.space === space)?.unsent ?? 0) > 0
   const all = got?.items ?? (NONE as DeviceItem[])
   const items = useMemo(() => [...all].sort((a, b) => Number(!!whyHeld(b)) - Number(!!whyHeld(a))), [all])
+  const more = useLongList(items, (x) => x.path ?? '', { first: STEP, from: Infinity })
+  const drawn = more.shown.length
+  const listed = useRef<HTMLDivElement>(null)
   const conflicts = useMemo(() => keptTwice(got?.conflicts), [got])
   // What the lists have read of these pages.
   const qc = useQueryClient()
   const known = useMemo(() => {
-    const ids = [...items.slice(0, STEP).map((x) => x.page), ...conflicts.flatMap((c) => [c.page, c.copyPage])]
+    const ids = [...items.slice(0, drawn).map((x) => x.page), ...conflicts.flatMap((c) => [c.page, c.copyPage])]
     return knownPages(
       qc,
       space,
       ids.filter((id) => id !== undefined),
     )
-  }, [qc, space, items, conflicts])
+  }, [qc, space, items, drawn, conflicts])
   const nameOf = (page?: string, path?: string) => shownName(page, path, page ? known.get(page) : undefined)
   // Texts of this window that the device did not take (`window`).
   const texts = stays.get(space) === 'window' ? unsentOf(currentPersonId()) : []
@@ -120,20 +125,26 @@ function Changes({ space, onLeave }: { space: string; onLeave: () => void }) {
       <DialogBody className="grid-cols-[minmax(0,1fr)]">
         <Arrive waiting={waits && <p className="text-muted-foreground">{list.loading}</p>}>
           {n > 0 && (
-            <Rows as="ul">
-              {mine.map((x) =>
-                row(
-                  x.page,
-                  x.page,
-                  { text: x.name || t.editor.untitled, untitled: !x.name },
-                  TriangleAlert,
-                  '',
-                  t.unsent.attention,
-                ),
-              )}
-              {items
-                .slice(0, STEP)
-                .map((x) =>
+            <div
+              ref={listed}
+              role="group"
+              tabIndex={-1}
+              aria-label={list.title}
+              data-slot="device-changes-list"
+              className="outline-none"
+            >
+              <Rows as="ul">
+                {mine.map((x) =>
+                  row(
+                    x.page,
+                    x.page,
+                    { text: x.name || t.editor.untitled, untitled: !x.name },
+                    TriangleAlert,
+                    '',
+                    t.unsent.attention,
+                  ),
+                )}
+                {more.shown.map((x) =>
                   row(
                     x.page ?? `/${x.path ?? ''}`,
                     x.kind === 'deleted' ? undefined : x.page,
@@ -143,12 +154,17 @@ function Changes({ space, onLeave }: { space: string; onLeave: () => void }) {
                     whyHeld(x),
                   ),
                 )}
-              {items.length > STEP && (
-                <li key="more" className="py-2 text-muted-foreground">
-                  {list.more(items.length - STEP)}
-                </li>
-              )}
-            </Rows>
+              </Rows>
+              <ListEnd
+                none={false}
+                next={more.next}
+                onMore={() => {
+                  // The button goes with the last step.
+                  if (items.length - drawn <= STEP) listed.current?.focus({ preventScroll: true })
+                  more.showMore()
+                }}
+              />
+            </div>
           )}
           {conflicts.length > 0 && (
             <section className="mt-3 grid gap-1 pb-fade">

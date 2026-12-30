@@ -14,6 +14,17 @@ export const WHOLE = `${BESIDE}all:`
 /** The `id` of a kept space of which nobody knows whether something in it was not sent (with its id). Its name is the text's. */
 export const UNCHECKED = 'unchecked:'
 
+/** A line for what nobody can send from here. */
+export const besideLine = (space: string, name: string, raw: string, id = BESIDE): UnsentText => ({
+  kind: 'device',
+  id: id + space,
+  ref: '',
+  space,
+  raw,
+  name,
+  goes: 'stays',
+})
+
 export interface Asks {
   texts: UnsentText[]
   // After a round of sending: why which text is still here, by its `id`.

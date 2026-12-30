@@ -36,6 +36,8 @@ export interface Question {
   /** What the buttons do, where it is not "Discard changes" and "Keep editing". */
   discard?: string
   keep?: string
+  /** Under the text: what it is about, one by one. The question has more room then, and is a sheet on a phone. */
+  details?: ReactNode
 }
 
 interface Asked {
@@ -169,11 +171,13 @@ export function useQuestion(stands = true): {
       onDecline={withdraw}
       onGone={() => setShown((s) => (s?.open ? s : null))}
       initialFocus={keep}
+      {...(shown.q.details ? { sheet: true, className: 'data-[size=default]:sm:max-w-md' } : {})}
     >
       <AlertDialogHeader>
         <AlertDialogTitle>{shown.q.title}</AlertDialogTitle>
         <AlertDialogDescription>{shown.q.text}</AlertDialogDescription>
       </AlertDialogHeader>
+      {shown.q.details}
       <AlertDialogFooter>
         <AlertDialogCancel ref={keep} data-answer="keep">
           {shown.q.keep ?? t.question.keep}

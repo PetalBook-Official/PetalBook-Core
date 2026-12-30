@@ -96,7 +96,6 @@ export const keptZhCN = {
     conflictsHelp: '比较后删除不需要的一个。',
     original: '服务器上的版本',
     copy: '此设备的版本',
-    more: (n: number) => `另有 ${n} 项`,
   },
   save: {
     saved: (when: string) => `已保存在此设备上，${when}。将自动发送到服务器。`,
