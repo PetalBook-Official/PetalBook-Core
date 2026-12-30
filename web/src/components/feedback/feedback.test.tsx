@@ -9,7 +9,7 @@ import { TenantProvider } from '@/components/layout/TenantProvider'
 import { UserMenu } from '@/components/layout/UserMenu'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { addTenant, setSite } from '@/testing/adminScene'
-import { click, installDomShims, mount, settle, type, type FxMounted, press } from '@/testing/harness'
+import { featuresAnswered, click, installDomShims, mount, settle, type, type FxMounted, press } from '@/testing/harness'
 import { t } from '@/i18n'
 import { tcn } from '@/i18n/connection'
 import { tfb } from '@/i18n/feedback'
@@ -73,6 +73,7 @@ async function boot(
     },
   })
   await settle(() => trigger() !== null, 'the account menu')
+  await featuresAnswered(m!.qc)
 }
 const trigger = () => document.querySelector<HTMLElement>('[aria-haspopup="menu"]')
 const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent?.trim())
