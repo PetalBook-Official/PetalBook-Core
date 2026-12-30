@@ -423,7 +423,7 @@ function Nav({
             <Search className="size-4 shrink-0" aria-hidden="true" />
           </button>
         ) : (
-          <div className="pt-1.5">
+          <div className="pt-2.5">
             <FindField ref={field} find={find} onChoose={picked} />
           </div>
         )}

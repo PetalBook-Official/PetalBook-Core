@@ -23,7 +23,7 @@ async function search(words: string) {
 describe('the search of the settings', () => {
   it('finds a setting by either language, opens its page and marks it, and gives the list back', async () => {
     await boot(() => {}, '/settings/profile')
-    await search('page width')
+    await search('页面宽度')
     await settle(() => hits().length > 0, 'the hits')
     expect(list().classList).toContain('invisible')
     expect(status()).toBe(tfd.count(hits().length))
@@ -83,7 +83,7 @@ describe('the search of the settings', () => {
     })) as typeof real
     try {
       await boot(() => {}, '/settings')
-      await search('page width')
+      await search('页面宽度')
       await settle(() => hits().length > 0, 'the hits')
       expect(document.querySelector('[data-slot="settings-list"] nav')!.classList).toContain('hidden')
       await click(hits()[0])
@@ -92,6 +92,15 @@ describe('the search of the settings', () => {
     } finally {
       window.matchMedia = real
     }
+  })
+
+  it('has one row with the ground: the one that was chosen', async () => {
+    await boot(() => {}, '/settings/profile')
+    await search('号')
+    await settle(() => hits().length > 2, 'the hits')
+    await click(hits()[2])
+    expect(hits().map((h) => h.getAttribute('aria-selected'))).toEqual(hits().map((_, i) => String(i === 2)))
+    expect(hits().filter((h) => h.classList.contains('bg-muted'))).toEqual([hits()[2]])
   })
 })
 

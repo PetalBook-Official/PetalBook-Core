@@ -468,7 +468,7 @@ export default function SettingsRoute() {
                   <nav
                     ref={navRef}
                     aria-label={t.settingsUi.nav}
-                    className={`flex-1 px-3 pt-1 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${scrollFadeUpDownClass} ${find.searching && find.ready ? 'invisible' : ''}`}
+                    className={`flex-1 px-3 pt-3 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${scrollFadeUpDownClass} ${find.searching && find.ready ? 'invisible' : ''}`}
                   >
                     <Rows as="div" className="flex flex-col gap-4">
                       {groupsOf(listed).map(({ group, sections }) => (
@@ -507,7 +507,7 @@ export default function SettingsRoute() {
                       ))}
                     </Rows>
                   </nav>
-                  <FindHits find={find} onChoose={choose} scrolls className="absolute inset-0 px-3 pt-1 pb-4" />
+                  <FindHits find={find} onChoose={choose} scrolls className="absolute inset-0 px-3 pt-3 pb-4" />
                 </div>
               </aside>
             )}

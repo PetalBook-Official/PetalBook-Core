@@ -1,7 +1,8 @@
-// The state of one search field and what it finds. The index (the texts of every page in both languages, and the rules
+// The state of one search field and what it finds. The index (the words of its pages in the language of the page, and the rules
 // of matching) is read at the first use; nothing is asked of the server while typing.
 
 import { useId, useState } from 'react'
+import { loadTexts } from './texts'
 import type { Entry, Index } from './types'
 
 export function useFind<C>(load: () => Promise<Index<C>>, context: () => C) {
@@ -14,8 +15,8 @@ export function useFind<C>(load: () => Promise<Index<C>>, context: () => C) {
     setUsed(true)
     // A read that failed is made again at the next letter.
     if (!index)
-      void load().then(
-        (read) => setIndex(() => read),
+      void Promise.all([load(), loadTexts()]).then(
+        ([read]) => setIndex(() => read),
         () => {},
       )
   }

@@ -1,5 +1,5 @@
 import type { Findable } from './match'
-import type { TextOf } from './words'
+import type { TextOf } from './texts.source'
 
 // Where a hit leads and what it looks for there: an element of its own (`selector`), else the one that says `text`.
 export interface Spot {

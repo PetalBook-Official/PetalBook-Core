@@ -5,6 +5,7 @@ import { useEffect, useRef, type KeyboardEvent, type Ref } from 'react'
 import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ROWS } from '@/components/layout/menuParts'
 import { scrollFadeUpDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
 import { tfd } from '@/i18n/find'
 import { ROW, ROW_SECOND, ROW_TITLE, ROW_TWO } from '@/lib/listRow'
@@ -114,7 +115,7 @@ export function FindHits({
       {find.hits.length === 0 ? (
         <p className="pb-fade px-2 py-2 text-sm text-muted-foreground">{tfd.none}</p>
       ) : (
-        <ul id={`${find.id}-list`} role="listbox" aria-label={tfd.results} className="flex flex-col gap-px">
+        <ul id={`${find.id}-list`} role="listbox" aria-label={tfd.results} className={ROWS}>
           {find.hits.map((hit, i) => (
             <li
               key={hit.id}
@@ -124,7 +125,12 @@ export function FindHits({
               data-find={hit.id}
               // The focus, and the keyboard of a phone, stay with the field until it is chosen.
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onChoose(hit)}
+              // One row has the ground: the one under the pointer is the one the keys are at, and the one chosen.
+              onPointerMove={() => find.setActive(i)}
+              onClick={() => {
+                find.setActive(i)
+                onChoose(hit)
+              }}
               className={`${ROW} ${ROW_TWO} py-1 ${i === find.active ? 'bg-muted' : ''}`}
             >
               <span className="min-w-0 flex-1">

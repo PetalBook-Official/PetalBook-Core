@@ -217,16 +217,31 @@
     }
 }
 
-/* The place a search of the settings leads to (components/find/spot): marked for a moment, then let go. */
+/* The place a search of the settings leads to (components/find/spot): marked for a moment, then let go. Only the ground
+   and its shadow change, so nothing moves. A row between lines (a list or a table) has exactly its own box, never a
+   line: its frame cuts the corners of the first and the last. What stands free has rounded ground, as far around its
+   content on every side. */
 [data-spot] {
-    border-radius: var(--radius-lg);
+    background-clip: padding-box;
     transition:
         background-color var(--transition-duration-slow) var(--ease-enter),
         box-shadow var(--transition-duration-slow) var(--ease-enter);
 }
 [data-spot="on"] {
-    background-color: color-mix(in oklab, var(--primary) 12%, transparent);
-    box-shadow: 0 0 0 6px color-mix(in oklab, var(--primary) 12%, transparent);
+    background-color: color-mix(in oklab, var(--primary) 10%, transparent);
+}
+[data-spot]:not(.divide-y > *) {
+    border-radius: var(--radius-lg);
+}
+[data-spot="on"]:not(.divide-y > *, [role="radio"]) {
+    box-shadow: 0 0 0 6px color-mix(in oklab, var(--primary) 10%, transparent);
+}
+/* A control in the marked place keeps its own ground, which is the page's. */
+[data-spot] :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"]):not(:disabled) {
+    background-color: var(--background);
+}
+.dark [data-spot] :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"]):not(:disabled) {
+    background-color: color-mix(in oklab, var(--input) 30%, var(--background));
 }
 @media (prefers-reduced-motion: reduce) {
     [data-spot] {

@@ -2,6 +2,7 @@
 // Every section and tab has something to be found by, and every anchor of the search leads to an element of its page.
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { compact } from '@/components/find/match'
 import { boot, closeApp, member } from '@/testing/appScene'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { findEn } from '@/i18n/find/en-US.ts'
@@ -23,6 +24,22 @@ describe('what a section or a tab is found by', () => {
     const keys = [...SECTIONS.map((s) => s.id), ...NAV.flatMap((s) => s.tabs.map((t) => `${s.key}/${t.key}`))]
     for (const words of [findEn.words, findZhCN.words] as Record<string, string>[])
       expect(keys.filter((k) => !words[k]?.trim())).toEqual([])
+  })
+
+  // A page of one language finds by the other's names through these lists alone.
+  it('lists the name of every section of the settings in each language', async () => {
+    const { SECTIONS } = await import('@/components/settings/sections')
+    const { en } = await import('@/i18n/en-US')
+    const { zhCN } = await import('@/i18n/zh-CN')
+    for (const [words, texts] of [
+      [findEn.words, en],
+      [findZhCN.words, zhCN],
+    ] as const)
+      expect(
+        SECTIONS.filter(
+          (s) => !compact((words as Record<string, string>)[s.id]!).includes(compact(texts.settingsUi.sections[s.id])),
+        ).map((s) => s.id),
+      ).toEqual([])
   })
 
   it('names no anchor of a tab that is not there', async () => {
@@ -78,6 +95,7 @@ describe('every anchor leads somewhere', () => {
     await boot(() => {}, '/settings/profile')
     const { SECTIONS } = await import('@/components/settings/sections')
     const { build } = await import('@/components/settings/findIndex')
+    await (await import('@/components/find/texts')).loadTexts()
     const space = (await (await fetch('/api/spaces')).json()).spaces[0]
     const entries = build({
       mode: 'accounts',
@@ -101,6 +119,7 @@ describe('every anchor leads somewhere', () => {
     await boot(() => {}, '/admin')
     const { navFor } = await import('@/components/admin/adminNav')
     const { build } = await import('@/components/admin/findIndex')
+    await (await import('@/components/find/texts')).loadTexts()
     const { adminPath } = await import('@/lib/urls')
     const { siteRows } = await import('@/components/admin/settings/rows')
     const settings = (await (await fetch('/api/admin/settings')).json()).settings
@@ -118,6 +137,7 @@ describe('every anchor leads somewhere', () => {
     await boot((d) => void member(d, 'acme', 'Acme', 'Acme space'), `/admin/t/${org}`)
     const { navFor } = await import('@/components/admin/adminNav')
     const { build } = await import('@/components/admin/findIndex')
+    await (await import('@/components/find/texts')).loadTexts()
     const { adminPath } = await import('@/lib/urls')
     const { tenantRows } = await import('@/components/admin/settings/rows')
     const settings = (await (await fetch(`/api/admin/tenants/${org}/settings`)).json()).settings

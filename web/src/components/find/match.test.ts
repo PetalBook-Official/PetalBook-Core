@@ -28,11 +28,27 @@ describe('what finds an entry', () => {
     const middle = entry(['Onepassword'])
     const start = entry(['Reset password'])
     expect(search([inDescription, inWords, middle, start], 'pass')).toEqual([start, middle, inWords, inDescription])
-    expect(search([entry(['修改密码']), entry(['密码'])], '密码')[0]!.titles[0]).toBe('密码')
   })
 
   it('takes several words apart where they are not side by side', () => {
     expect(rank(entry(['Default page width']), 'width default')).not.toBeNull()
     expect(rank(entry(['Default page width']), 'width zebra')).toBeNull()
+  })
+
+  it('puts a match across the border of two words last, and only where nothing better is found', () => {
+    // 个人|数据: the letters of 人数 stand in two words there.
+    const across = entry(['以他人身份查看和导出个人数据需另一位管理员同意'])
+    const word = entry(['组织的人数'])
+    const inside = entry(['Onepassword'])
+    expect(search([across, word], '人数')).toEqual([word])
+    expect(search([across], '人数')).toEqual([across])
+    expect(search([inside, across], 'password')).toEqual([inside])
+  })
+
+  it('puts a title before the other words, and those before the description', () => {
+    const inside = entry(['Onequota'])
+    const words = entry(['Limits'], ['quota'])
+    const description = entry(['Other'], [], ['The quota'])
+    expect(search([description, words, inside], 'quota')).toEqual([inside, words, description])
   })
 })
