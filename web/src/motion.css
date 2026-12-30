@@ -216,3 +216,20 @@
         }
     }
 }
+
+/* The place a search of the settings leads to (components/find/spot): marked for a moment, then let go. */
+[data-spot] {
+    border-radius: var(--radius-lg);
+    transition:
+        background-color var(--transition-duration-slow) var(--ease-enter),
+        box-shadow var(--transition-duration-slow) var(--ease-enter);
+}
+[data-spot="on"] {
+    background-color: color-mix(in oklab, var(--primary) 12%, transparent);
+    box-shadow: 0 0 0 6px color-mix(in oklab, var(--primary) 12%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-spot] {
+        transition: none;
+    }
+}

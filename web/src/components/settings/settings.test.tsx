@@ -56,6 +56,8 @@ const routes = (
 )
 
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
+// What the page shows (the list beside it has the search field).
+const page = () => dialog()!.querySelector<HTMLElement>('[data-slot="settings-page"]:not([data-motion-ghost])')!
 const navLinks = () => [...(dialog()?.querySelectorAll('nav a') ?? [])].map((a) => a.textContent)
 const heading = () => dialog()?.querySelector('header h2')?.textContent
 const panelText = () => dialog()?.textContent ?? ''
@@ -200,7 +202,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
   it('general: the space name and its inbox folder, both editable for the owner', async () => {
     await open('/settings/general')
     await settle(() => panelText().includes(t.inboxSetting.title), 'general')
-    const inputs = [...dialog()!.querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')]
+    const inputs = [...page().querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')]
     expect(inputs.map((i) => i.value)).toEqual(['我的笔记', expect.any(String)])
     expect(inputs.every((i) => !i.readOnly)).toBe(true)
   })
@@ -215,14 +217,14 @@ describe('the settings dialog, accounts mode, administrator', () => {
       },
     })
     await settle(() => panelText().includes(t.inboxSetting.title), 'general')
-    const inputs = [...dialog()!.querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')]
+    const inputs = [...page().querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')]
     expect(inputs.map((i) => i.readOnly)).toEqual([true, false])
   })
 
   it('general: renaming the space saves it', async () => {
     await open('/settings/general')
     await settle(() => panelText().includes(t.spaces.nameLabel), 'general')
-    const name = dialog()!.querySelector<HTMLInputElement>('input')!
+    const name = page().querySelector<HTMLInputElement>('input')!
     await type(name, '新名字')
     await click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === t.spaces.save))
     await settle(
@@ -405,7 +407,7 @@ describe('the settings dialog, single-user mode', () => {
     await open('/settings/general')
     await settle(() => panelText().includes(t.inboxSetting.title), 'general')
     // (the automatic cleanup's switch and days are the space's own settings and are editable here too)
-    const inputs = [...dialog()!.querySelectorAll<HTMLInputElement>('input:not([type="file"])')].filter(
+    const inputs = [...page().querySelectorAll<HTMLInputElement>('input:not([type="file"])')].filter(
       (i) => !i.closest('[aria-labelledby="auto-cleanup-title"]'),
     )
     expect(inputs).toHaveLength(2)
