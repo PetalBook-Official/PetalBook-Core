@@ -59,7 +59,7 @@ func TestTheDocumentSaysWhatTheEngineAnswers(t *testing.T) {
 	}
 	for _, s := range []string{
 		copies.StateMaking, copies.StateSyncing, copies.StateOK, copies.StateUnsent, copies.StateOffline, copies.StateReadOnly, copies.StateRemoving, copies.StateError,
-		copies.ItemNew, copies.ItemChanged, copies.ItemMoved, copies.ItemDeleted, copies.ItemDraft, copies.ItemUnreadable,
+		copies.ItemNew, copies.ItemChanged, copies.ItemMoved, copies.ItemDeleted, copies.ItemDraft, copies.ItemUnreadable, copies.ItemNewer,
 		copies.HeldTooLarge, copies.HeldRefused, copies.HeldName, copies.HeldPage, copies.HeldKind, copies.HeldWith, copies.HeldSetting, copies.HeldMissing, copies.ReasonServerFull, copies.ReasonWaitsForWifi,
 		ReasonOtherPerson, ReasonLocked, ReasonPaused, ReasonOffline, ReasonHeld, ReasonUnsent,
 	} {

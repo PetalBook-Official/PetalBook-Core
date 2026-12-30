@@ -166,6 +166,7 @@ export function saveLook({
       const big = fileTooLargeText(e)
       if (big) return failed('destructive', big, 'retry')
       // One that another try does not change: it is not sent again by itself, and no sentence may say it is.
+      if (code === 'newer') return failed('warning', t.fmt.note(draftSafe ? s.failedDrafted : s.newerKept, e!.message))
       if (fault) return failed('warning', draftSafe ? s.failedDrafted : s.faultKept, 'retry')
       const text = draftSafe ? s.failedDrafted : s.failed
       return failed('destructive', e?.message ? t.fmt.note(text, e.message) : text, 'retry')
