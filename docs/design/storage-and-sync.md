@@ -395,7 +395,8 @@ excerpts and has a covering index of its own (see §5.2 of the server's database
   downloaded in advance). A separate attachment repository is the default for
   a new space on a provider (the layered setting `storage.assets`: site lock >
   site lock for one tenant > site default > tenant default > the space's
-  owner); a space with no remote keeps its attachments in the space, and a
+  owner); a space with no remote keeps its attachments in the space (planned: on
+  the server's disk, §4.14), and a
   default that cannot get a second repository falls back to the space without
   an error. See "Where attachments go" in the server's phase 3 tenants milestone document.
   Network requests are kept to one per need: bringing the table of files up
@@ -1379,3 +1380,83 @@ Planned in one hold, with all rows read again after each save, it was 6.2 s and 
 first save waited 0.3 s and 0.6 s, and the memory was 45 MB and 73 MB. Where each call
 for a file takes 0.2 ms longer (20,000 pages), that first save waited 15.8 s, and now
 0.1 s; the longest wait is 0.8 to 0.9 s there. `TestMeasureAFirstCopy` prints these.
+
+### 4.14 Attachments on the server's disk (planned)
+
+**Planned, not built.** To be built before the first release (owner, 2026-12-29). The contract is
+`docs/api.md`, "Attachments on the server's disk".
+
+**Why.** In a space without a remote the attachments are in the Git history, so a file that is
+removed still takes its room, for ever. Kept beside the history it can be deleted, its bytes can be
+counted, and the history holds only text. Spaces that exist keep what they have: taking files out of
+a history would mean to rewrite it.
+
+**One record for each file, there before the file and gone after it.** The server's database has one
+row for each attachment on the disk or in the bucket, with one state:
+
+    writing → live ⇄ removed → deleting
+       └────────────────────────↑
+
+- `writing`: the file is being made and nobody may read it. `live`: the attachment at its path.
+  `removed`: taken away, to be brought back for 30 days. `deleting`: nobody can bring it back; the
+  file goes, then the row. A space that is purged takes all its rows there at once.
+- A step changes the row only from the state before it, so of two that come at once one does
+  nothing.
+- A stop at any point leaves a row that says what is to be done. A sweeper goes through the rows that
+  are due. Neither the disk nor the bucket is listed for it.
+- **A file has a random name that is never used again.** Its path in the space is only in the row. A
+  file that is removed and added again is another file, and a late delete cannot hit it.
+
+**The order.** *Adding*: the rows (`writing`), the files, each flushed, the folder flushed, the rows
+(`live`) in one transaction, then the page or the answer. An import puts all its files before its first
+page. *Removing*: the row only. *Deleting*: the row (`deleting`), the file, the row. What can be left
+over is a file no page names, which the cleanup lists after 7 days as ever. What cannot be is a page
+whose file is not there.
+
+**On the disk**: `DATA/attachments/<space>/<random name>`, folders 0700 and files 0600. A large upload
+is linked into its place and not copied. The folder has an id that the database knows too: a disk that
+is not mounted is not an empty store, and nothing is written or deleted then.
+
+**What is not known fails.** Where a space's attachments are is a value of the space without a default.
+When it cannot be read, the space does not open, and nothing is put or looked for elsewhere.
+
+**In the engine** (`engine/space`) the store is one more `AssetBackend` and `AssetCleaner`:
+
+- A backend that is `Direct()` takes uploads also in a space that follows no remote. Today that needs
+  a remote (`assets.go`, `assets_stream.go`), and `mutateLocal` never gives files to a backend.
+- In such a space a change is in the journal as it is made. So files go to the backend before
+  anything of the change is written: an upload writes nothing else, an import gives all its files first
+  (its pages' ids are known by then). A change that has both is refused as a fault of the program.
+- `Options.Assets` gives the backend when the space is opened, so the index never sees the space
+  without it.
+- `AssetFile` has the SHA-256 beside Git's id. `Put` may link the file it is given, which is not
+  written to again.
+- A removal in a space without a remote makes no commit.
+- **The engine on a device does not change**: it gives its own spaces no backend, and each changed line
+  asks for one. Its copies of a server's spaces get such attachments as they get those of an attachment
+  repository (`files`), and what it sends is stored before the pages that name it.
+
+**Cost.** A read is one lookup and one open file. The list of an open space's files is read when it is
+first needed (about 3 MB for 20,000) and let go with the space; a public page asks for one row. An
+upload is two small transactions and two flushes, however large the space is. Bytes are a sum of rows
+and no walk.
+
+**Wrong clocks.** The 30 days go by the server's clock. When it went back, or on by more than two days
+since the sweeper's last round, nothing is deleted for 24 hours, and the administration says so.
+
+**Backup.** The database's copy comes first, then the files its rows name. A file never changes, so
+uploads can go on; the sweeper waits. A later backup could leave out files the one before has, for the
+same reason. That is not planned yet.
+
+**Rejected**:
+
+- *The path, or the hash of the contents, as the name of the file*: both come back when the same file
+  is added again.
+- *Separate tables for what is there, what was removed and what is to be deleted*: a file moves between
+  them, and one forgotten step deletes a file that is in use.
+- *The file first, the row after it*: what a stop leaves is then found only by going through everything.
+- *A Git repository of its own for the attachments, or Git LFS*: the first keeps what is removed as well,
+  the second is one more store with the same questions.
+- *A copy in the cache*: the files are on the disk already.
+- *Moving them when a repository is connected*: comes after the release. The records have what it needs:
+  the paths, sizes and both hashes.

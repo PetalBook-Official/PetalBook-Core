@@ -3148,7 +3148,8 @@ From milestone 3.1 a space also has `storage` (see "Server storage"):
 
 `cache` is `local`, `full`, `partial`, `evicted`, `archived` or `restoring`; while it is `archived` or `restoring` the block also has `archivedAt` (RFC 3339) and, while a restore runs, `restore: {"phase", "eta"}`; `assets` is
 `space` (attachments are files of the space's repository) or `repository`
-(they are in an attachment repository). `remote` is `null` unless the storage
+(they are in an attachment repository), `bucket` (see "Attachments in an S3-compatible
+bucket") or, planned, `disk` (see "Attachments on the server's disk"). `remote` is `null` unless the storage
 policy requires something of this space that it does not have yet. `bytes` is
 the space's measured size on the server (what the administrators' list calls
 `sizeBytes`: the last stored measurement); it is there only for a caller with
@@ -4970,7 +4971,7 @@ of its own: the App and the user's GitHub authorization stay as they are.
 
 From milestone 3.1: `409 remote_required` while the storage policy requires a
 remote of this space (see "Server storage"), and `409 conflict` while the
-space has an attachment repository. A space whose clone is partial or evicted
+space has an attachment repository or keeps its attachments in the bucket. A space whose clone is partial or evicted
 is made whole first (everything is fetched, as for a pinned space), because a
 local space must be the complete copy; the answer waits for it like any
 restore, and `503 unavailable` when the remote cannot be reached leaves the
@@ -6394,7 +6395,8 @@ draft.
 ### The attachment cache
 
 The server keeps copies of small attachments from attachment repositories
-and buckets in `DATA/assetcache/<space>/<content id>`, one file each, named by
+and buckets (never of files on the server's own disk) in
+`DATA/assetcache/<space>/<content id>`, one file each, named by
 the content id Git gave it, so the same file is stored once however many
 times it is referred to. Large files are not stored: they are passed through
 from where they are to whoever reads them. All spaces share one budget,
@@ -6681,6 +6683,87 @@ connecting to it (`403 owner_not_allowed`, `409 repo_not_in_installation`,
 `repo` names the space's: make that repository on the platform (or drop
 `storage.sync.assets`) and send the request again.
 
+### Attachments on the server's disk
+
+**Planned, not built** (owner, 2026-12-29: before the first release). Until it is, a space
+without a remote keeps its attachments in its repository. The design is in
+[storage-and-sync.md §4.14](design/storage-and-sync.md#414-attachments-on-the-servers-disk-planned).
+
+A space made on the server without a remote keeps its attachments outside its Git history, as
+files on the server's disk: `storage.assets` of the space is `disk`. So a file that is removed
+is really deleted, 30 days later, and the history stays small. The other places stay:
+
+| `storage.assets` of a space | Attachments are | A removed file |
+|---|---|---|
+| `space` | files of the space's repository | stays in the history |
+| `repository` | in the attachment repository | stays in its history |
+| `bucket` | objects in the site's bucket | is deleted after 30 days |
+| `disk` | files on the server's disk | is deleted after 30 days |
+
+- **Which spaces.** Those made without a remote after this is built. A space that exists stays
+  as it is, with its history. A space made with a repository follows `storage.assets` (see "Where
+  attachments go"). The single-user mode and the engine on a device keep attachments in the
+  space.
+- **Links do not change**, nor do the routes: uploading, `GET …/files/assets/…`, the checks, the
+  cleanup and the export answer as for the other places. An upload, an import or a device's change
+  is answered once its files are safely on the disk, and a page never names a file that is not
+  there.
+- **Reading**: the headers, content types and ranges of `GET /api/spaces/{space}/files/{path}`,
+  `ETag` the content id, no `Last-Modified`. Nothing is fetched, so there is no `not_cached`.
+- **When a file cannot be had** (the disk with the files is not there, or a file is missing) the
+  answer is `503 unavailable`, never `404`: the space knows that it has the file. The same goes for
+  uploads and removals while the server cannot tell where a space's attachments are. It never puts
+  them somewhere else instead. Text is not affected. A missing file that is uploaded again under its
+  name with the same contents is there again.
+- **Old versions of a page** show the attachments that are there now. One that was removed is missing
+  in them too once its 30 days are over.
+- **Deleting the space** keeps the files as long as it is in the recycle bin. The purge deletes them.
+- **What counts**: the bytes of the attachments the space has, also while its text is in
+  a repository of its owner's or of the organization's, for these files are on the server. Removed
+  ones do not count during their 30 days.
+- **Eviction and archiving** leave the files where they are: they are no copy of anything.
+
+**Connecting a repository, and moving the space.** The attachments do not move in the first
+version, and this is never silent:
+
+- `PUT /api/spaces/{space}/remote`, and `POST /api/spaces/{space}/storage/move` to `tenant`, `site` or
+  `own`, take `"attachments": "stay"`. Without it a space that has attachments on the disk answers
+  `409 attachments_stay` with `files` and `bytes`, before anything is made or changed. With it the
+  text goes to the repository, the attachments stay, and `storage.assets` goes on saying `disk`. The
+  repository then has `/assets/` in its `.gitignore`. A space without attachments needs no such word,
+  and later ones are kept on the disk too.
+- A move of many spaces (`move_storage`) has the same field. Its plan says for each space how many
+  files and bytes stay; without the field such a space is skipped with this code.
+- `POST …/storage/move` to `server` and `DELETE …/remote` work, and the attachments are there as before.
+- `PUT …/remote/assets`, `POST …/remote/assets/move` and `…/move-back` are `409 conflict` and change
+  nothing. Moving the attachments to an attachment repository by itself after connecting comes after
+  the first release.
+
+**For the administration** (`site.storage.manage`). `GET /api/admin/storage/attachments`:
+
+```json
+{"state": "ok", "files": 18211, "bytes": 5368709120, "removedFiles": 41, "removedBytes": 90177536,
+ "owed": 3, "owedError": "", "holdUntil": null, "missing": 0, "missingFiles": []}
+```
+
+- `state` is `ok` or `unavailable`: the folder is not there, or belongs to another database. Then
+  nothing is read, written or deleted.
+- `files` and `bytes` are what spaces have on the disk, `removed…` what waits for the end of its 30
+  days, `owed` the deletes still to be made, with the last error.
+- `holdUntil` (RFC 3339): deletes wait, because the server's clock jumped or the server was off for
+  more than two days. Nobody has to do anything if the clock is right.
+- `missing` counts the files that were asked for and not found since the server started,
+  `missingFiles` names at most 100 of them, `{"space", "path"}`.
+
+`petalbook attachments check [--space ID] [--read] [--json]` compares every file with what the server
+knows of it, with `--read` also the contents, and lists files nobody knows. It changes nothing and may
+run beside the server. It ends with `0`, `3` when it found something, `1` when it could not look.
+
+**Backup and restore.** `petalbook backup create` holds these files, those in their 30 days too, and
+`backup verify` checks each by its SHA-256. The files belong to the moment of the database's copy, also
+while uploads go on, and no file is deleted while a backup runs. One that is missing is named and ends
+the backup with `3`. What is in a bucket is not in a backup.
+
 ### Administrators: per space
 
 Site administrators only, as `/api/admin/storage` (the pin keeps the server's
@@ -6757,6 +6840,7 @@ case.
 | `not_cached` | 503 | an old version or an attachment is not on the server and cannot be fetched now; `fetching` says whether a fetch is still running; `Retry-After` |
 | `restoring` | 503 | an evicted space is still being restored, or a space's index rebuilt, after the request's wait; `phase` (`waiting`, `fetching`, `checkout`, `light`, `indexing`, `rebuilding`), `eta` (seconds); `Retry-After` |
 | `space_full` | 507 | an upload or import would take a local space over `localSpaces.maxBytes` |
+| `attachments_stay` | 409 | planned: the space is to follow a repository and its attachments would stay on the server's disk; `files`, `bytes`. Sent again with `"attachments": "stay"` it goes on |
 | `unavailable` | 503 | as everywhere: the remote cannot be reached or refuses the credential; for an evicted space, it cannot be restored now (`Retry-After` while a failed restore is not tried again) |
 | `busy` | 409 | an eviction asked for while the space is in use or holds what its remote does not |
 | `conflict` | 409 | a second move; a change of the attachment repository during a move or after files went to it; `hosts` set by the flag; partial clones without Git 2.44 |
@@ -9691,6 +9775,10 @@ removal can be undone for 30 days either way.
   path that was not removed by this route in the last 30 days. Audited
   (`attachments_restored`: count, bytes, commit). After 30 days the
   files stay in the history but are no longer offered.
+- **Planned** with "Attachments on the server's disk": for a space whose attachments are on the disk or
+  in the bucket a removal and an undo make no commit, so `commit` is `null`, the list comes from the
+  server's records, and after the 30 days the files are deleted for good, from old versions of pages
+  too. A client says so before it removes them.
 - The local engine answers the same (its drafts are its own).
 - **Automatic cleanup** (owner, 2026-12-10): the setting
   `attachments.autoCleanup` (Bool, layers site, tenant and space, default
@@ -9712,7 +9800,8 @@ removal can be undone for 30 days either way.
   notification a run that removed something (`attachments_auto_removed`:
   `{"space", "count", "bytes"}`, `ref` the space). Removing files does not lower
   the space's bytes for its quota (the history keeps them; see "Quotas"); it
-  only keeps the working tree and the listing tidy.
+  only keeps the working tree and the listing tidy. Where the attachments are on the
+  disk or in the bucket it does, at once.
 - `GET /api/spaces/{space}/attachments/auto-cleanup` (needs `read`) and `PUT
   …/attachments/auto-cleanup` (needs `manage`) are the space layer of the two
   settings. The answer:
@@ -9795,7 +9884,9 @@ From milestone 3.1 a space may keep its attachments in an attachment
 repository (see "Server storage", "Attachment repository") or in a bucket.
 The paths and links stay the same; `assets/…` is then read from the
 attachment cache, fetched into it first, or, for a file the cache does not
-keep, passed through from where it is (see "The attachment cache").
+keep, passed through from where it is (see "The attachment cache"). Planned: a
+space may keep them on the server's disk, from where they are sent as they are
+(see "Attachments on the server's disk").
 
 Such a file carries `ETag` (the content id) and `Accept-Ranges: bytes`, and
 the headers above; `If-None-Match` with that tag answers `304`, without
@@ -14127,7 +14218,7 @@ What a device has to know before it keeps a space:
 | `state` | As in heads |
 | `branch` | For a device with Git |
 | `sizes` | `{"text", "attachments", "history"}` in bytes; left out when they are not measured yet |
-| `attachments` | `space` when they are files of the space's repository; any other word says that they are kept apart |
+| `attachments` | `space` when they are files of the space's repository; any other word (`repository`, `bucket`, planned `disk`) says that they are kept apart. `disk` comes also for a space that follows no remote |
 | `maxFileBytes` | The largest file the space takes |
 | `attachmentTypes` | What may be attached in the space, extensions or `["*"]` (see "Which types may be attached") |
 
@@ -17602,7 +17693,8 @@ Measured per person and per tenant: spaces owned, bytes, pages.
 - **Bytes** are what the server keeps for the space: its working tree, its
   history and its attachments (the attachment repository and its bucket
   objects; attachments in the person's own storage, `location` `own` or
-  `tenant`, are not counted). Git keeps one copy of the same file however many
+  `tenant`, are not counted). Planned: attachments on the server's disk count
+  wherever the text is, and one that was removed does not. Git keeps one copy of the same file however many
   pages use it, so an attachment put on several pages of a space counts once.
   Deleting a page does not lower the bytes (its history is kept); deleting a
   space does, at once (the usage rows lose it in the transaction that deletes
@@ -18305,7 +18397,8 @@ administrator deletes is gone at once. An item is kept for `recycle.days`
   copied as one JSON document into `recycle_items` and removed from the live
   tables in the same transaction; its directories (`DATA/spaces/<id>`, the
   index cache and journal) are moved to `DATA/recycle/<item>/`; its files in
-  3.1's attachment cache are dropped (they are on the attachment repository).
+  3.1's attachment cache are dropped (they are on the attachment repository). Files
+  on the server's disk (planned) stay where they are until the purge.
   So no query of the live tables can see a recycled space, and the permission
   caches of its members are invalidated as for a disabled space.
 - **The remote repositories are never touched**: not the space's, not its
@@ -18970,7 +19063,9 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
   space's repository (`history.bundle`) beside the files at the current commit.
   **An export with history holds every file of the space's Git history**, also those
   the folder leaves out: files deleted since, and attachments only a draft refers to.
-  The bundle is the repository as it is, and nothing is taken out of it.
+  The bundle is the repository as it is, and nothing is taken out of it. Attachments on the
+  server's disk (planned) are not in the Git history: the export has those of today beside
+  the texts, and none that were removed.
 - **Any space may be exported** by an administrator who may see it (a site
   administrator: every space; a tenant administrator: their tenant's, from 3.6
   only while the tenant has the feature `features.adminView`, see "Viewing a
@@ -20607,6 +20702,10 @@ repository): an S3-compatible bucket the site's administrators set up.
   `repository`, with the same layers, locks and `lower` options; `bucket` is
   available only while the site has a bucket (otherwise a request for it is
   `409 setting_restricted`, and the default falls back as for `repository`).
+- **Planned** with "Attachments on the server's disk", which shares its records with
+  the bucket: an object is `<prefix><space id>/<random id>`, never used again, so that a
+  late delete cannot hit a file that was added again under its name; and a purge deletes the
+  objects the server has records of, without listing the bucket. Until then:
 - **Layout**: an attachment is one object, `<prefix><space id>/<path under
   assets/>`, written once (a new version is a new name, as uploads already
   are); the space's repository keeps `/assets/` in `.gitignore` as with an
@@ -20641,7 +20740,7 @@ repository): an S3-compatible bucket the site's administrators set up.
 Attachments are separate by default: a new space made with a repository on a
 provider also gets `<name>-assets`. A space with no remote (a `server` space)
 has nowhere to put a second repository and keeps its attachments in the space,
-with no error. The layers apply in the owner's order, strongest first:
+with no error (planned: on the server's disk, see "Attachments on the server's disk"). The layers apply in the owner's order, strongest first:
 
 1. **The site's lock over everyone** (`PUT /api/admin/settings/storage.assets`
    with `lower: {"mode": "lock"}`): the site's value is the value, and what
@@ -20669,6 +20768,10 @@ Where the second repository cannot be had:
 
 - **A space with no remote** (a `server` space) has no second repository to make
   and keeps its attachments in the space, with no error, under any layer.
+  **Planned**: such a space keeps them on the server's disk, whatever the setting says,
+  `bucket` and a lock included: the setting is about spaces with a repository. `disk` is no
+  value of it. A space that connects a repository later keeps them there, and is not
+  moved by a rule.
 - **A space on a provider, under a default** that is not locked: the creation
   does not fail; the attachments stay in the space. This covers an existing
   repository with no `<name>-assets` beside it, a name that is taken, and a
@@ -22267,6 +22370,8 @@ removes a mode, or the tenant changes its target:
     connect.
   - to `site`: as to `tenant`, at the site's organization, after the quota
     check of "The site's storage organization".
+  - Attachments on the server's disk (planned) stay there, to be confirmed with
+    `"attachments": "stay"` (see "Attachments on the server's disk").
   - The old remote repositories are never touched, except a repository in the
     site's organization, which is deleted `recycle.days` after the move.
   - `GET /api/spaces/{space}/storage/move` (the same people): the space's
