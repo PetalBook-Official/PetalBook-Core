@@ -25,8 +25,6 @@ export const siteLinksEn: SiteLinksMessages = {
   },
   menu: {
     edit: 'Edit…',
-    up: 'Move up',
-    down: 'Move down',
     on: 'Turn on',
     off: 'Turn off',
     remove: 'Delete…',

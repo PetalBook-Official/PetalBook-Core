@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { moveKey } from '@/testing/drag'
 import { useState } from 'react'
 import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -186,7 +187,7 @@ describe('the table', () => {
   it('reorders the columns, and a saved order is read again when the page opens', async () => {
     m = await mount(<Probe />, { fixtures: true })
     await open()
-    await click(document.querySelector(`button[aria-label="${tc.table.moveUp('Seen')}"]`))
+    await click(moveKey(document.querySelector('[data-sort-id="seen"]')!, -1))
     expect(headers()).toEqual(['name', 'role', 'seen', 'mail'])
     expect(saved().order).toEqual(['name', 'role', 'seen', 'mail'])
     await m.unmount()

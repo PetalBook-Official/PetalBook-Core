@@ -186,8 +186,6 @@ export const adminZhCN = {
       all: '全部',
       allTypes: '全部类型',
       optionName: (key: string) => ({ categories: '类型', category: '分类' })[key] ?? key,
-      up: (name: string) => `将 ${name} 上移`,
-      down: (name: string) => `将 ${name} 下移`,
       remove: (name: string) => `移除 ${name}`,
     },
     discardInput: { title: '放弃此处输入的内容？', text: '这些内容尚未保存。' },
