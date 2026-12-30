@@ -24,7 +24,8 @@ import { HOME_TENANT, runInTenant, tenantOfRequest } from './currentTenant'
 import { copyOf, deviceCopies, opens } from './deviceCopies'
 import { isHere } from './deviceSides'
 import { keepOfPerson, keepsAnswers, ofPerson, readOfPerson, tenantsOfSpaces } from './lastAnswers'
-import { keepsSpaces } from './shell'
+import { nextRepeat, wallOf } from './repeat'
+import { keepsSpaces, remindsByShell } from './shell'
 import {
   aboutOf,
   addChange,
@@ -58,6 +59,10 @@ interface Kept {
   items: Todo[]
   // There are some of other spaces.
   others: boolean
+  // Of those the ones a phone is still to remind of (lib/reminders), soonest first.
+  far?: Todo[]
+  // The server's time of the last reading of all that are open.
+  asOf?: string
   // Undefined until the server said it.
   emailAllowed?: boolean
   emailOffBy?: TodoEmailOffBy
@@ -97,8 +102,28 @@ function isOfHere({ space }: Todo): boolean {
   return !space || isHere(space.id) || (!!c && opens(c))
 }
 
+const MOST_FAR = 100
+const FAR_PAST = 24 * 3_600_000
+// Of the to-dos `items` those of other spaces that a phone reminds of.
+function farOf(items: Todo[]): Todo[] {
+  if (!remindsByShell()) return []
+  const since = Date.now() - FAR_PAST
+  const at = (t: Todo) => Date.parse(t.remindAt!)
+  return items
+    .filter((t) => !isOfHere(t) && !t.done && t.access !== 'lost' && t.remindAt && (t.repeat || at(t) >= since))
+    .sort((a, b) => at(a) - at(b))
+    .slice(0, MOST_FAR)
+}
+// Those of `got` in place of what was known of them.
+function farWith(got: Todo[]): Todo[] {
+  const ids = new Set(got.map((t) => t.id))
+  return farOf([...(copy.far ?? []).filter((t) => !ids.has(t.id)), ...got])
+}
+
+const timedListeners = new Set<() => void>()
 function setCopy(next: Partial<Kept>) {
   copy = { ...copy, ...next }
+  timedListeners.forEach((fn) => fn())
   if (who) keepOfPerson(who, NAME, copy, copy.at)
 }
 // (`person`: whose it is. Somebody else may have signed in since it was asked for.)
@@ -108,12 +133,14 @@ function noteTodo(person: string, t: Todo) {
   // (A page has one.)
   const items = copy.items.filter((x) => x.id !== t.id && aboutOf(x) !== aboutOf(t))
   if (isOfHere(t)) setCopy({ items: [...items, t] })
-  else setCopy({ items, others: true })
+  else setCopy({ items, others: true, far: farWith([t]) })
 }
 const forgetTodo = (person: string, is: (t: Todo) => boolean) => {
   if (!isOf(person)) return
   version++
-  if (copy.items.some(is)) setCopy({ items: copy.items.filter((t) => !is(t)) })
+  const far = copy.far ?? []
+  if (copy.items.some(is) || far.some(is))
+    setCopy({ items: copy.items.filter((t) => !is(t)), far: far.filter((t) => !is(t)) })
 }
 const inState = (state: TodoState) => (t: Todo) => (t.done === null) === (state === 'open')
 
@@ -132,8 +159,9 @@ function noteList(state: TodoState, whole: boolean, first: boolean, got: TodoLis
       others: state === 'open' ? others : copy.others || others,
       emailAllowed,
       emailOffBy,
+      ...(state === 'open' ? { far: farOf(got.items), asOf: got.asOf } : {}),
     })
-  else setCopy({ items: [...rest, ...here], others: copy.others || others })
+  else setCopy({ items: [...rest, ...here], others: copy.others || others, far: farWith(got.items) })
   const items = withOps(got.items, readOps(who!), copy.items, first)
   return { ...got, items: items.filter(inState(state)) }
 }
@@ -143,10 +171,11 @@ function listHere(state: TodoState, tenant: string): TodoList {
   const shown = all.filter((t) => inState(state)(t) && (!tenant || (!!t.space && of.get(t.space.id) === tenant)))
   const items = shown.filter(isOfHere)
   if (state === 'done') items.sort((a, b) => (a.done! < b.done! ? 1 : -1))
-  const { emailAllowed, emailOffBy, others, at } = copy
+  const { emailAllowed, emailOffBy, others, at, asOf } = copy
   return {
     items,
     next: null,
+    asOf,
     emailAllowed,
     emailOffBy,
     here: { all: at > 0 && !others && items.length === shown.length },
@@ -184,17 +213,18 @@ async function readAll(): Promise<void> {
           const got: TodoList = await as(mine, () => api.todos(state, cursor || undefined))
           items.push(...got.items)
           cursor = got.next
-          if (state === 'open') list = got
+          if (state === 'open') list ??= got
         }
       }
       if (!isOf(mine)) return
       // (Something was sent or answered meanwhile, which these may not have.)
       if (version !== was && again < 2) continue
       const here = items.filter(isOfHere)
-      const { emailAllowed, emailOffBy } = list!
+      const { emailAllowed, emailOffBy, asOf } = list!
       // (There may be room again for what was refused.)
       if (items.filter(inState('open')).length < MOST_OPEN && refusals(mine)) tryRefused()
-      return setCopy({ at: Date.now(), items: here, others: here.length < items.length, emailAllowed, emailOffBy })
+      const others = here.length < items.length
+      return setCopy({ at: Date.now(), items: here, others, far: farOf(items), asOf, emailAllowed, emailOffBy })
     }
   } catch {
     // At the next occasion.
@@ -250,16 +280,21 @@ function refuse(person: string, o: TodoOp, why: string) {
   }
 }
 
-// A time that has passed while it waited is now: the reminder comes late, and comes.
-const timely = <T extends { remindAt?: string | null }>(c: T): T =>
-  c.remindAt && Date.parse(c.remindAt) < Date.now() ? { ...c, remindAt: new Date().toISOString() } : c
+// A time that has passed while it waited is now: the reminder comes late, and comes. One that repeats keeps its time, by
+// which the next ones go: it is overdue, and those come.
+function timely<T extends TodoChange>(c: T): T {
+  const { remindAt, tz, repeat } = c
+  if (!remindAt || c.passed || Date.parse(remindAt) >= Date.now()) return c
+  if (!repeat || !tz) return { ...c, remindAt: new Date().toISOString() }
+  return { ...c, passed: true, repeat: { ...repeat, from: repeat.from ?? wallOf(Date.parse(remindAt), tz) } }
+}
 // Of a new one that was given another time since, or is done, a time that has passed is none: it would fire at once.
 function inputOf(person: string, { id, input }: Extract<TodoOp, { op: 'add' }>): TodoCreate {
   const next = timely(input)
   const over = readOps(person).some(
     (x) => x.op === 'change' && x.id === id && (x.change.remindAt !== undefined || x.change.done),
   )
-  return next !== input && over ? { ...input, remindAt: undefined, tz: undefined } : next
+  return next !== input && !input.repeat && over ? { ...input, remindAt: undefined, tz: undefined } : next
 }
 
 const is404 = (e: unknown) => e instanceof ApiError && e.status === 404
@@ -545,7 +580,17 @@ export const keptTodos = {
     if (!keepsTodos()) return void (await api.todoChange(id, change))
     const t = here(id) ?? shown
     const page = pageOfId(id)
-    if (page) return keptTodos.putPage(page.space, page.page, nameOf(t), change as TodoPut, there)
+    if (page) {
+      // Such a change may go twice, so one that repeats is given the time it goes on to.
+      const { remindAt, tz, repeat } = t ?? {}
+      const next =
+        change.done && !t!.done && remindAt && tz && repeat
+          ? nextRepeat(repeat, tz, Math.max(Date.now(), Date.parse(remindAt)))
+          : null
+      const moved = next && { remindAt: new Date(next).toISOString(), tz, repeat, passed: true, done: false }
+      const input = moved ? { ...change, ...moved } : change
+      return keptTodos.putPage(page.space, page.page, nameOf(t), input as TodoPut, there)
+    }
     const [key, sending] = [newTodoId(), t ? { ...change, rev: t.rev } : change]
     const about = t ? aboutOf(t) : id
     await through(
@@ -610,6 +655,24 @@ export const onTodos = (fn: () => void): (() => void) => {
   listeners.add(fn)
   return () => void listeners.delete(fn)
 }
+/**
+ * What a phone reminds of: all open to-dos with a time, as far as this device knows them, and the server's time of that
+ * list. Null while they were never read. No request is made for it.
+ */
+export function timedTodos(): { items: Todo[]; asOf?: string } | null {
+  if (!who || copy.at === 0) return null
+  const known = [...copy.items, ...(copy.far ?? [])]
+  return { items: withOps(known, readOps(who), known, true).filter((t) => !t.done && t.remindAt), asOf: copy.asOf }
+}
+/** `fn` hears when that is another. */
+export function onTimedTodos(fn: () => void): () => void {
+  timedListeners.add(fn)
+  listeners.add(fn)
+  return () => {
+    timedListeners.delete(fn)
+    listeners.delete(fn)
+  }
+}
 export const unsentTodos = (): number => (who ? unsentOps(who).length : 0)
 
 /**
@@ -638,10 +701,18 @@ export function watchTodos(
   const refresh = async () => {
     if (known()) await readAll()
   }
-  let later = setTimeout(function look() {
+  const refreshOld = () => {
     if (document.visibilityState === 'visible' && Date.now() - copy.at > todoPace.old) void refresh()
+  }
+  let later = setTimeout(function look() {
+    refreshOld()
     later = setTimeout(look, todoPace.old)
   }, todoPace.first)
+  // (An app that was put away has no timers.)
+  const seen = () => {
+    say()
+    if (copy.at > 0) refreshOld()
+  }
   let was = connection.state() === 'away'
   // Another window did something, and has the answer in the copy. It is read once: when nothing is on its way any more, or
   // no answer came soon.
@@ -663,7 +734,7 @@ export function watchTodos(
     )
   }
   window.addEventListener('storage', onStorage)
-  document.addEventListener('visibilitychange', say)
+  document.addEventListener('visibilitychange', seen)
   const off = [
     connection.subscribe(() => {
       const away = connection.state() === 'away'
@@ -698,7 +769,7 @@ export function watchTodos(
     clearTimeout(telling)
     telling = undefined
     window.removeEventListener('storage', onStorage)
-    document.removeEventListener('visibilitychange', say)
+    document.removeEventListener('visibilitychange', seen)
     off.forEach((fn) => fn())
     listeners.delete(on.changed)
     who = null

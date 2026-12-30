@@ -5574,6 +5574,9 @@ export type TodoEmailOffBy = 'site' | 'organization'
 export interface TodoList {
   items: Todo[]
   next: string | null
+  // The server's time just before the list was read, in milliseconds. Missing only in a list of the device's own that was
+  // never read.
+  asOf?: string
   // `todos.email` in effect for the site: what a to-do with no page is judged by. Missing only in a list of the device's own
   // that the server never told it for.
   emailAllowed?: boolean

@@ -2,8 +2,8 @@
 
 import type { Todo, TodoRepeat, TodoRepeatRule } from '@/api/types'
 import { ttd } from '@/i18n/todos'
-import { repeatDraft, ruleOf, sameRule, type RepeatDraft } from './repeatText'
-import { wallOf } from './repeat'
+import { repeatDraft, ruleOf, type RepeatDraft } from './repeatText'
+import { sameRule, wallOf } from './repeat'
 import { browserZone, fromInputs, quickPicks, rfc3339, toInputs } from './todoTime'
 
 // A time with the zone it was chosen in, and the person's choice of email. `repeat` is there only where the rule begins anew

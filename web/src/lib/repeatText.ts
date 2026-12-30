@@ -3,11 +3,11 @@
 import type { TodoRepeat, TodoRepeatRule } from '@/api/types'
 import { lang } from '@/i18n'
 import { ttd } from '@/i18n/todos'
+import { sameDays } from './repeat'
 import { shortDayLabel, weekdayLabel, weekdayOf, type Day } from './dateViews'
 
 const words = ttd.repeat
 export const WEEKDAYS = [1, 2, 3, 4, 5]
-export const sameDays = (a: readonly number[] = [], b: readonly number[] = []) => a.join() === b.join()
 /** 1 Monday to 7 Sunday. */
 export const isoWeekday = (day: Day): number => weekdayOf(day) || 7
 
@@ -80,6 +80,3 @@ export function ruleOf(d: RepeatDraft, day: Day): TodoRepeatRule | null | { prob
   const days = d.days ?? [isoWeekday(day)]
   return days.length ? { unit: 'week', every, days, until } : { problem: words.needDay }
 }
-
-export const sameRule = (a: TodoRepeatRule | null | undefined, b: TodoRepeatRule | null | undefined): boolean =>
-  !a || !b ? !a && !b : a.unit === b.unit && a.every === b.every && a.until === b.until && sameDays(a.days, b.days)

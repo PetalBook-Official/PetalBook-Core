@@ -322,10 +322,12 @@ describe('reminders', () => {
     fake = installFakeShell({ calls, answers: { 'reminders.set': { notices: 'off', exact: false } } })
     await expect(setReminders([item])).resolves.toEqual({ notices: 'off', exact: false })
     await setReminders([], true)
+    await setReminders([], false, '2026-12-22T09:00:00.123Z')
     openReminderSettings('exact')
     expect(fake.calls).toEqual([
       { name: 'reminders.set', payload: { items: [item] } },
       { name: 'reminders.set', payload: { items: [], ask: true } },
+      { name: 'reminders.set', payload: { items: [], asOf: '2026-12-22T09:00:00.123Z' } },
       { name: 'reminders.settings', payload: { of: 'exact' } },
     ])
   })

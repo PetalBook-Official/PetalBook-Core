@@ -1,7 +1,7 @@
 // How a to-do comes again (docs/api.md, "Repeats"): the time after a given one, by the clock of the to-do's zone. The cases of
 // lib/repeatCases.json hold for every implementation of the rule. It imports nothing of the app, so the mock server can use it.
 
-import type { TodoRepeat } from '../api/types.ts'
+import type { TodoRepeat, TodoRepeatRule } from '../api/types.ts'
 import { DAY, dayKey, pad, partsOf, zonedInstant } from './zonedTime.ts'
 
 const dayNo = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d) / DAY
@@ -13,6 +13,11 @@ export function wallOf(ms: number, zone: string): string {
   const p = partsOf(ms, zone)
   return `${dayKey(ms, zone)}T${pad(p.h)}:${pad(p.min)}`
 }
+
+export const sameDays = (a: readonly number[] = [], b: readonly number[] = []) => a.join() === b.join()
+/** Whether two rules are one, wherever they began. */
+export const sameRule = (a: TodoRepeatRule | null | undefined, b: TodoRepeatRule | null | undefined): boolean =>
+  !a || !b ? !a && !b : a.unit === b.unit && a.every === b.every && a.until === b.until && sameDays(a.days, b.days)
 
 /** The first time of the rule after the moment `after`; null when there is none any more. */
 export function nextRepeat(rule: TodoRepeat, zone: string, after: number): number | null {

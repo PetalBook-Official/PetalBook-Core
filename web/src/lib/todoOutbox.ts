@@ -4,7 +4,7 @@
 
 import { randomId } from '@/api/writeIds'
 import { lastingStorage } from './lastingStorage'
-import { nextRepeat, wallOf } from './repeat'
+import { nextRepeat, sameRule, wallOf } from './repeat'
 import type { Todo, TodoChange, TodoCreate, TodoPut } from '@/api/types'
 
 export const TODO_KEYS = 'pb.todo-out.'
@@ -97,10 +97,21 @@ export function peopleWithOps(): string[] {
 
 // --- one more --------------------------------------------------------------------------------
 
+// A time alone moves this one time and leaves the rule, also one that is not sent yet: it still begins where it did. Without
+// a time there is no rule, and a time given after that has none.
+function ruleOfBoth(a: TodoChange, b: TodoChange): TodoChange {
+  if (b.remindAt === undefined || b.repeat !== undefined) return {}
+  if (b.remindAt === null) return { repeat: undefined, passed: undefined }
+  if (a.remindAt === null) return { repeat: null, passed: b.passed }
+  const { repeat, remindAt, tz } = a
+  if (!repeat || !remindAt || !tz) return { passed: b.passed }
+  return { repeat: { ...repeat, from: repeat.from ?? wallOf(Date.parse(remindAt), tz) }, passed: true }
+}
 // Two changes of one to-do as one. A time given to a done one opens it again, as the server does it.
 const both = (a: TodoChange, b: TodoChange): TodoChange => ({
   ...a,
   ...b,
+  ...ruleOfBoth(a, b),
   ...(b.remindAt && b.done === undefined && a.done ? { done: false } : {}),
 })
 
@@ -109,15 +120,15 @@ export const addChange =
   (ops: TodoOp[]): TodoOp[] => {
     const at = ops.findLastIndex((x) => x.op === 'change' && x.id === o.id && !x.sent)
     const x = ops[at]
-    if (x?.op === 'change') return ops.with(at, { ...x, change: both(x.change, o.change), was: { ...o.was, ...x.was } })
+    // (Finished again, one that repeats goes on once more.)
+    if (x?.op === 'change' && !(x.change.done && o.change.done))
+      return ops.with(at, { ...x, change: both(x.change, o.change), was: { ...o.was, ...x.was } })
     const add = ops.findIndex((y) => y.op === 'add' && y.id === o.id && !y.sent)
     const y = ops[add]
     if (y?.op !== 'add' || o.change.done !== undefined) return [...ops, { ...o, op: 'change' }]
-    const { remindAt, tz, repeat, ...rest } = { ...y.input, ...o.change, rev: undefined, done: undefined }
-    return ops.with(add, {
-      ...y,
-      input: { ...rest, ...(remindAt ? { remindAt, tz, ...(repeat ? { repeat } : {}) } : {}) },
-    })
+    const { remindAt, tz, repeat, passed, ...rest } = { ...both(y.input, o.change), rev: undefined, done: y.input.done }
+    const timed = remindAt ? { remindAt, tz, ...(repeat ? { repeat } : {}), ...(passed ? { passed } : {}) } : {}
+    return ops.with(add, { ...y, input: { title: y.input.title, ...rest, ...timed } })
   }
 export const addDelete =
   (o: Omit<Op<'delete'>, 'op'>) =>
@@ -145,19 +156,25 @@ export const addUnput =
 // --- two changes of one to-do ----------------------------------------------------------------
 
 const minute = (at: string | null | undefined) => (at ? Math.floor(Date.parse(at) / 60_000) : null)
-// A time that has passed goes out as the present minute, so it is any minute from then on.
-const sameTime = (now: string | null, wanted: string | null | undefined) => {
+// A time that has passed goes out as the present minute, so it is any minute from then on. (`exact`: not this one.)
+const sameTime = (now: string | null, wanted: string | null | undefined, exact = false) => {
   const [a, b, today] = [minute(now), minute(wanted), Math.floor(Date.now() / 60_000)]
-  return a === b || (a !== null && b !== null && b < today && a > b && a <= today)
+  return a === b || (!exact && a !== null && b !== null && b < today && a > b && a <= today)
 }
-const FIELDS = ['title', 'remindAt', 'email', 'done'] as const
-const is = (t: Todo, f: (typeof FIELDS)[number], c: TodoChange): boolean =>
-  f === 'remindAt' ? sameTime(t.remindAt, c.remindAt) : f === 'done' ? (t.done !== null) === c.done : t[f] === c[f]
+// The time and its rule go together: a rule begins at the time it is given with.
+const sameTimes = (t: Todo, c: TodoChange): boolean =>
+  (c.remindAt === undefined || sameTime(t.remindAt, c.remindAt, !!c.repeat || c.passed)) &&
+  (c.repeat === undefined || sameRule(t.repeat, c.repeat))
+// Done, or one that repeats and has gone on past the time the person saw.
+const isDone = (t: Todo, seen: string | null | undefined): boolean =>
+  t.done !== null || (!!t.repeat && !!seen && (minute(t.remindAt) ?? 0) > minute(seen)!)
 
 /** What the fields of `c` say in `t`. */
 export const wasOf = (t: Todo, c: TodoChange): TodoChange => ({
   ...(c.title === undefined ? {} : { title: t.title }),
-  ...(c.remindAt === undefined ? {} : { remindAt: t.remindAt }),
+  // (Where it is finished, the time says which one was.)
+  ...(c.remindAt === undefined && !c.done ? {} : { remindAt: t.remindAt }),
+  ...(c.repeat === undefined ? {} : { repeat: t.repeat }),
   ...(c.email === undefined ? {} : { email: t.email }),
   ...(c.done === undefined ? {} : { done: t.done !== null }),
 })
@@ -167,13 +184,27 @@ export const wasOf = (t: Todo, c: TodoChange): TodoChange => ({
  * which nobody can tell: it stays, and `lost` says so.
  */
 export function onto(now: Todo, o: Op<'change'>): { left: TodoChange | null; lost: boolean } {
+  const { change: c, was } = o
   const left: TodoChange = {}
   let lost = false
-  for (const f of FIELDS) {
-    if (o.change[f] === undefined || is(now, f, o.change)) continue
-    if (o.sent && !is(now, f, o.was)) lost = true
-    else Object.assign(left, { [f]: o.change[f] }, f === 'remindAt' ? { tz: o.change.tz } : {})
+  const look = (made: boolean, untouched: boolean, rest: TodoChange) => {
+    if (made) return
+    if (o.sent && !untouched) lost = true
+    else Object.assign(left, rest)
   }
+  if (c.title !== undefined) look(now.title === c.title, now.title === was.title, { title: c.title })
+  if (c.email !== undefined) look(now.email === c.email, now.email === was.email, { email: c.email })
+  // Finished at the time it was given, it has left that time already.
+  const over = !!c.done && isDone(now, c.remindAt === undefined ? was.remindAt : o.sent && c.remindAt)
+  if ((c.remindAt !== undefined || c.repeat !== undefined) && !over) {
+    const { remindAt, tz, repeat, passed } = c
+    look(sameTimes(now, c), sameTimes(now, { ...was, passed: true }), {
+      ...(remindAt === undefined ? {} : { remindAt, tz }),
+      ...(repeat === undefined ? {} : { repeat }),
+      ...(passed ? { passed } : {}),
+    })
+  }
+  if (c.done !== undefined) look(c.done ? over : now.done === null, (now.done !== null) === was.done, { done: c.done })
   return { left: Object.keys(left).length ? { ...left, rev: now.rev } : null, lost }
 }
 
@@ -192,8 +223,6 @@ function changed(t: Todo, c: TodoChange | TodoPut, at: number): Todo {
     return {
       ...changed(t, { ...c, done: undefined }, at),
       remindAt: new Date(again).toISOString(),
-      firedAt: null,
-      late: false,
     }
   return {
     ...t,

@@ -210,12 +210,16 @@ export interface Reminding {
 }
 export const remindsByShell = () => has('reminders.set') && has('reminders.settings')
 // `items` is the whole list of this place, soonest first, at most 100; [] clears it. `ask`: the person has just set a
-// time, so the system's question may be asked. Null: there is no such shell, or it failed, and nothing is known.
-export async function setReminders(items: ReminderItem[], ask?: boolean): Promise<Reminding | null> {
+// time, so the system's question may be asked. `asOf`: the server's time of the account's list, for the server's own notices
+// to a phone. Null: there is no such shell, or it failed, and nothing is known.
+export async function setReminders(items: ReminderItem[], ask?: boolean, asOf?: string): Promise<Reminding | null> {
   if (!remindsByShell()) return null
   try {
-    const a = (await current()!.call('reminders.set', ask ? { items, ask: true } : { items })) as
-      Partial<Reminding> | null | undefined
+    const a = (await current()!.call('reminders.set', {
+      items,
+      ...(ask ? { ask: true } : {}),
+      ...(asOf ? { asOf } : {}),
+    })) as Partial<Reminding> | null | undefined
     const notices = a?.notices
     if (notices !== 'on' && notices !== 'off' && notices !== 'unasked') return null
     return { notices, exact: a?.exact === true }

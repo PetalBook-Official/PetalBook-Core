@@ -765,6 +765,128 @@ describe('each change stands for itself', () => {
   }, 60_000)
 })
 
+describe('to-dos that repeat', () => {
+  const at = '2030-01-02T09:00:00Z'
+  const daily = { unit: 'day' as const, every: 1, until: null, from: '2030-01-02T09:00' }
+  const the = (id: string) => stored().find((r) => r.id === id)!
+  const mod = async () => (await import('@/lib/keptTodos')).keptTodos
+
+  it('go on once when the answer to finishing one is lost, and twice when it was finished twice', async () => {
+    Object.assign(the('T1'), { remindAt: at, repeat: daily })
+    await visited()
+    net.fault(/\/api\/todos\/T1$/, { kind: 'reset', deliver: true }, { method: 'PATCH' })
+    net.fault(/ping/, { kind: 'reset' })
+    await tick('买牛奶')
+    await settle(() => the('T1').remindAt === '2030-01-03T09:00:00Z', 'made')
+    await cut()
+    await returns()
+    await settle(() => outbox().length === 0, 'settled', 1500)
+    expect(the('T1')).toMatchObject({ remindAt: '2030-01-03T09:00:00Z', done: null })
+    await cut()
+    await act(async () => (await mod()).change('T1', { done: true }))
+    await act(async () => (await mod()).change('T1', { done: true }))
+    expect(row('买牛奶')).toBeDefined()
+    await returns()
+    await settle(() => outbox().length === 0, 'settled', 1500)
+    expect(the('T1')).toMatchObject({ remindAt: '2030-01-05T09:00:00Z', done: null, repeat: daily })
+  }, 60_000)
+
+  it('are made and changed without a connection, and one of a page is finished there', async () => {
+    await visited()
+    await cut()
+    const todos = await mod()
+    const rule = { unit: 'day' as const, every: 1, until: null }
+    await act(async () => todos.create({ title: '浇花', remindAt: at, tz: 'UTC', repeat: rule }))
+    await act(async () => todos.change('T1', { remindAt: at, tz: 'UTC', repeat: rule }))
+    await act(async () => todos.putPage(kept, page, '一页', { remindAt: at, tz: 'UTC', repeat: rule }))
+    await settle(() => !!row('浇花'), 'there')
+    await returns()
+    await settle(() => outbox().length === 0, 'settled', 1500)
+    for (const r of [titled('浇花')[0]!, the('T1'), the('T2')]) expect(r).toMatchObject({ remindAt: at, repeat: daily })
+  }, 60_000)
+
+  it('keep the time a rule goes by when it passed on the way', async () => {
+    await visited()
+    await cut()
+    const minute = (ms: number) => new Date(Math.floor(ms / 60_000) * 60_000).toISOString()
+    const soon = minute(Date.now() + 120_000)
+    const rule = { unit: 'day' as const, every: 1, until: null }
+    await act(async () => (await mod()).change('T1', { remindAt: soon, tz: 'UTC', repeat: rule }))
+    const real = Date.now
+    vi.spyOn(Date, 'now').mockImplementation(() => real() + 2 * 3_600_000)
+    await returns()
+    await settle(() => outbox().length === 0, 'settled', 1500)
+    expect(Date.parse(the('T1').remindAt!)).toBe(Date.parse(soon))
+    expect(the('T1').repeat).toMatchObject({ from: soon.slice(0, 16) })
+  }, 60_000)
+})
+
+describe('the reminders of an account on a phone', () => {
+  const at = '2030-01-02T09:00:00Z'
+  type Sent = {
+    items: { id: string; at: string; title: string; body: string; path: string }[]
+    asOf?: string
+    ask?: true
+  }
+  const sent = () => engine.shell.calls.filter((c) => c.name === 'reminders.set').map((c) => c.payload as Sent)
+  const titles = () =>
+    sent()
+      .at(-1)
+      ?.items.map((i) => i.title)
+  beforeEach(() => {
+    engine.remove()
+    engine = fakeEngine(fx, {
+      online: () => online,
+      shell: {
+        calls: ['account.signOut', 'account.signOut.keep', 'reminders.set', 'reminders.settings'],
+        events: ['app.state'],
+        answers: { 'reminders.set': { notices: 'on', exact: true } },
+      },
+    })
+    engine.keep(kept)
+    globalThis.fetch = engine.wire(net.wire)
+    for (const [i, id] of ['T1', 'T2', 'T3'].entries())
+      Object.assign(
+        stored().find((r) => r.id === id)!,
+        { remindAt: `2030-01-0${i + 2}T09:00:00Z` },
+      )
+  })
+
+  it('are those of all spaces, with the space’s name and the time the server read them', async () => {
+    await visited()
+    await settle(() => titles()?.length === 3, 'the list', 1000)
+    const { items, asOf, ask } = sent().at(-1)!
+    expect(items.map((i) => i.body)).toEqual(['', fx.data.spaces[0].info.name, '别的空间'])
+    expect(items[1]!.path).toContain(page)
+    expect(Date.parse(asOf!)).toBeGreaterThan(Date.now() - 60_000)
+    expect(ask).toBeUndefined()
+  }, 60_000)
+
+  it('follow each change without a connection too, ask once a time is set, and cost no request', async () => {
+    await visited()
+    await settle(() => titles()?.length === 3, 'the list', 1000)
+    await cut()
+    const { keptTodos } = await import('@/lib/keptTodos')
+    await tick('买牛奶')
+    await settle(() => titles()?.length === 2, 'one less')
+    // Those of a space that is not on the device are not lost.
+    expect(titles()).toEqual(['改第一页', '别处的事'])
+    await act(async () => keptTodos.create({ title: '浇花', remindAt: at, tz: 'UTC' }))
+    await settle(() => titles()?.[0] === '浇花', 'the new one')
+    net.asked.length = 0
+    const before = sent().length
+    await act(async () => engine.shell.emit('app.state', { active: true }))
+    await settle(() => sent().length > before, 'told again')
+    expect(net.asked.filter((a) => /todos/.test(a.path))).toEqual([])
+  }, 60_000)
+
+  it('are none when nobody is signed in', async () => {
+    await start('/')
+    await settle(() => sent().length > 0, 'told')
+    expect(sent().at(-1)).toEqual({ items: [] })
+  }, 60_000)
+})
+
 describe('a browser', () => {
   it('keeps no to-dos', async () => {
     engine.remove()

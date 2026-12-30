@@ -151,7 +151,7 @@ function apply(c: Ctx, r: TodoRec, body: Record<string, any>) {
     next.done && r.done === null && it.repeat && it.remindAt
       ? nextRepeat(it.repeat, it.tz, Math.max(c.now(), Date.parse(it.remindAt)))
       : null
-  if (again !== null) Object.assign(next, { done: null, remindAt: rfc3339(again), firedAt: null, late: false })
+  if (again !== null) Object.assign(next, { done: null, remindAt: rfc3339(again) })
   // Setting a time on a done one reopens it.
   if (next.remindAt && !('done' in body)) next.done = null
   if (next.done === null && r.done !== null) room(c)
@@ -194,6 +194,7 @@ export const todoRoutes: Route[] = [
       const items = rows.slice(from, from + limit)
       return {
         items: items.map((r) => view(c, r)),
+        asOf: new Date(c.now()).toISOString(),
         next: from + items.length < rows.length ? btoa(String(from + items.length)) : null,
         emailAllowed: allowed(c, null),
         ...offBy(c, null),
