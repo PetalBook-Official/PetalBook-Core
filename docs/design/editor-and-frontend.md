@@ -279,6 +279,10 @@ here). The UI supports Chinese and English from the first phase.
   and type properties, then the body.
 - The body has a limited width, with line height and letter spacing tuned for
   reading Chinese; two body fonts are offered, sans-serif and serif.
+- Code and raw HTML have the same space above and below their frame (0.9em of the text), on
+  a phone as on a wide window, and wherever a page is shown: editing, reading, a shared page
+  and the history. (One that ends a quote ends with it, and after a list within a task there is
+  the space between the tasks as well.)
 - The save state is one icon beside the page's title in the top bar: in the title's
   capsule on a phone, after the path on a wider window, at the start of a peek's
   actions, and there while the history is open. A cloud is a server, a laptop this
@@ -641,7 +645,9 @@ know Markdown can see at a glance what was changed.
   just adding bold, are shown with an underline of another color.
 - **Blocks that changed as a whole** (new, gone, moved, or of another kind such as a
   heading of another level) have a straight line beside them, all lines at one place left of
-  the text however deep the block stands (`components/history/ChangeBars`). What moved or
+  the text however deep the block stands (`components/history/ChangeBars`). Each line ends a
+  little before its block does, so that two blocks one under the other have two lines, and
+  the line of an outer block makes room for one further in. What moved or
   was of another kind also says so in small words under it.
 - **Code** is compared by lines inside its one frame: only the changed lines have a
   background. When no line stayed, or the language changed, the old block and the new one

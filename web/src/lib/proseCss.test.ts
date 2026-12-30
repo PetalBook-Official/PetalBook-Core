@@ -61,3 +61,56 @@ describe('the text of a task', () => {
     style.remove()
   })
 })
+
+// Read and edited they are other elements: the editor has a box around code.
+describe('the frame of code and raw HTML', () => {
+  const rules = css.slice(css.indexOf('/* Code and raw HTML stand in a frame'), css.indexOf('.pb-prose h1,'))
+  const read = '<div class="pb-code"><pre><code>x</code></pre></div>'
+  const edited = `<div class="react-renderer node-codeBlock">${read}</div>`
+  const raw = '<pre data-raw-block></pre>'
+  // The space above and below the first frame in this text, in its own em.
+  const spaces = (html: string) => {
+    document.head.innerHTML = `<style>${rules}</style>`
+    document.body.innerHTML = `<div class="pb-prose">${html}</div>`
+    const em = (el: Element, side: 'marginTop' | 'marginBottom') => {
+      const by = [...document.styleSheets[0].cssRules].filter((r) => el.matches((r as CSSStyleRule).selectorText))
+      expect(by.length).toBeGreaterThan(0)
+      return getComputedStyle(el)[side]
+    }
+    const el = document.querySelector('.node-codeBlock, .pb-code, pre[data-raw-block]')!
+    const inner = el.querySelector('.pb-code')
+    if (inner) expect([em(inner, 'marginTop'), em(inner, 'marginBottom')].map(parseFloat)).toEqual([0, 0])
+    return [em(el, 'marginTop'), em(el, 'marginBottom')]
+  }
+
+  it.each([
+    ['between paragraphs', (x: string) => `<p>a</p>${x}<p>b</p>`],
+    ['before a list', (x: string) => `<p>a</p>${x}<ul><li><p>b</p></li></ul>`],
+    ['in an item, before another list', (x: string) => `<ul><li><p>a</p>${x}<ul><li>b</li></ul></li><li>c</li></ul>`],
+    ['at the end of an item', (x: string) => `<ul><li><p>a</p>${x}</li><li><p>b</p></li></ul>`],
+    ['in a quote', (x: string) => `<blockquote><p>a</p>${x}<p>b</p></blockquote>`],
+  ])('has the same space above and below, read and edited: %s', (_, around) => {
+    for (const frame of [read, edited, raw]) {
+      const [above, below] = spaces(around(frame))
+      expect(parseFloat(above)).toBeGreaterThan(0)
+      expect(below).toBe(above)
+    }
+    expect(spaces(around(edited))).toEqual(spaces(around(read)))
+  })
+
+  // A task is a row, and keeps the margins of what is in it: it has that of a frame at its end itself, and nobody twice.
+  it('has it once at the end of a task, and of an item in a task', () => {
+    const below = (html: string) => {
+      const [, own] = spaces(html)
+      const li = document.querySelector('.node-codeBlock, .pb-code, pre[data-raw-block]')!.closest('li')!
+      return [parseFloat(own), parseFloat(getComputedStyle(li).marginBottom) || 0].map((x) => x > 0)
+    }
+    const task = (x: string) =>
+      `<ul data-type="taskList"><li><label><input type="checkbox" /></label><div><p>a</p>${x}</div></li></ul>`
+    for (const frame of [read, edited, raw]) {
+      expect(below(task(frame))).toEqual([false, true])
+      expect(below(task(`<ul><li><p>b</p>${frame}</li></ul>`))).toEqual([true, false])
+      expect(spaces(`<blockquote><p>a</p>${frame}</blockquote><p>b</p>`).map(parseFloat)[1]).toBe(0)
+    }
+  })
+})

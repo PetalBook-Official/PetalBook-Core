@@ -724,6 +724,34 @@ input.pb-check.pb-check-disc::before {
 .pb-prose p {
     margin: 0;
 }
+/* Code and raw HTML stand in a frame: the same space above and below it whatever comes there, on a phone as on a wide
+   screen, and in an item or a quote. (`pre` has smaller letters: 1em there is 0.9em of the text.) */
+.pb-prose :is(.node-codeBlock, .pb-code) {
+    margin-block: 0.9em;
+}
+.pb-prose pre[data-raw-block] {
+    margin-block: 1em;
+}
+.pb-prose :is(.node-codeBlock, .pb-code, pre[data-raw-block]):first-child,
+.pb-prose .node-codeBlock > .pb-code {
+    margin-top: 0;
+}
+.pb-prose .node-codeBlock > .pb-code {
+    margin-bottom: 0;
+}
+/* The bar of a quote ends with it. */
+.pb-prose blockquote > :is(.node-codeBlock, .pb-code, pre[data-raw-block]):last-child {
+    margin-bottom: 0;
+}
+/* (A task lies in a row, out of which no margin reaches: the task has it.) */
+.pb-prose li > label + div > :is(.node-codeBlock, .pb-code, pre[data-raw-block]):last-child {
+    margin-bottom: 0;
+}
+.pb-prose
+    ul[data-type="taskList"]
+    li:has(> label + div > :is(.node-codeBlock, .pb-code, pre[data-raw-block]):last-child) {
+    margin-bottom: 0.9em;
+}
 .pb-prose h1,
 .pb-prose h2,
 .pb-prose h3,
@@ -965,12 +993,19 @@ input.pb-check.pb-check-disc::before {
 .pb-prose .pb-block-dragging {
     opacity: 0.4;
 }
+/* It takes no room and lets the margins of the blocks beside it meet through it, so a page hardly moves while a block is dragged. */
 .pb-prose .pb-drop-line {
+    position: relative;
     list-style: none;
     height: 0;
-    margin: -1px 0;
-    border-top: 2px solid var(--brand);
+    margin: 0;
     pointer-events: none;
+}
+.pb-prose .pb-drop-line::before {
+    content: "";
+    position: absolute;
+    inset: -1px 0 auto;
+    border-top: 2px solid var(--brand);
 }
 .pb-prose .pb-block-active {
     border-radius: 0.375rem;
@@ -1086,6 +1121,8 @@ input.pb-check.pb-check-disc::before {
     left: -10px;
     /* (A border and not a ground: it stays where the system chooses the colors.) */
     border-left: 2px solid var(--diff-fmt-line);
+    /* Round ends. */
+    clip-path: inset(0 round 1px);
 }
 .pb-diff-bar[data-bar="ins"] {
     border-color: var(--diff-ins-line);
@@ -1099,9 +1136,12 @@ input.pb-check.pb-check-disc::before {
 .pb-diff-bar[class*="pb-ed-"] {
     border-color: var(--ed-fg);
 }
+/* (The ground is wider than the text, and no higher: two blocks one under the other would have a darker line between.) */
 .pb-diff [data-diff="ins"]:not(ins, del, span) {
     background: var(--ins-ground);
-    box-shadow: 0 0 0 4px var(--ins-ground);
+    box-shadow:
+        -4px 0 var(--ins-ground),
+        4px 0 var(--ins-ground);
     text-decoration: underline;
     text-decoration-color: var(--diff-ins-line);
     text-decoration-thickness: 1px;
@@ -1110,7 +1150,9 @@ input.pb-check.pb-check-disc::before {
 .pb-diff [data-diff="del"]:not(ins, del, span) {
     background: var(--del-ground);
     color: var(--diff-del-fg);
-    box-shadow: 0 0 0 4px var(--del-ground);
+    box-shadow:
+        -4px 0 var(--del-ground),
+        4px 0 var(--del-ground);
     text-decoration: line-through;
     text-decoration-color: var(--diff-del-line);
     text-decoration-thickness: 1px;
@@ -1441,12 +1483,16 @@ input.pb-check.pb-check-disc::before {
 }
 .pb-diff [data-diff="ins"].pb-ed:not(ins):not(del):not(span) {
     background: var(--ed-bg);
-    box-shadow: 0 0 0 4px var(--ed-bg);
+    box-shadow:
+        -4px 0 var(--ed-bg),
+        4px 0 var(--ed-bg);
 }
 .pb-diff [data-diff="del"].pb-ed:not(ins):not(del):not(span) {
     background: var(--ed-bg);
     color: var(--ed-fg);
-    box-shadow: 0 0 0 4px var(--ed-bg);
+    box-shadow:
+        -4px 0 var(--ed-bg),
+        4px 0 var(--ed-bg);
     text-decoration-color: var(--ed-fg);
 }
 .pb-diff :is(tr, hr, .pb-code, pre)[data-diff].pb-ed:not(ins):not(del):not(span) {
