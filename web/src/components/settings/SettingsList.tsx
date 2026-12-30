@@ -68,6 +68,8 @@ export function SettingsList({
   state,
   onBack,
   near,
+  search,
+  found,
 }: {
   ref: Ref<HTMLDivElement>
   // A page lies over it.
@@ -81,6 +83,9 @@ export function SettingsList({
   onBack: () => void
   // What an entry is given, to read its section as it is pointed at.
   near: (id: SectionId) => object
+  // The search field, over the list; `found` stands in the list's place while something is searched for.
+  search?: ReactNode
+  found?: ReactNode
 }) {
   const person = user && listed.some((s) => s.id === 'profile') ? user : null
   const rest = person ? listed.filter((s) => s.id !== 'profile') : listed
@@ -99,8 +104,10 @@ export function SettingsList({
         data-under-bar=""
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
+        {search && <div className="mx-auto w-full max-w-2xl px-4 pt-3">{search}</div>}
+        {found && <div className={NARROW_COLUMN}>{found}</div>}
         {ready ? (
-          <nav aria-label={t.settingsUi.nav} className={NARROW_COLUMN}>
+          <nav aria-label={t.settingsUi.nav} className={`${NARROW_COLUMN} ${found ? 'hidden' : ''}`}>
             <Rows as="div" className="flex flex-col gap-6">
               {person && (
                 <div key="person" className={ROW_LIST_OUT}>
