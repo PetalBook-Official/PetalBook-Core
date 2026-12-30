@@ -976,6 +976,11 @@
           "sensitive": false
         },
         {
+          "name": "links_changed",
+          "site": true,
+          "sensitive": false
+        },
+        {
           "name": "mail_not_sent",
           "site": false,
           "sensitive": false
@@ -1636,7 +1641,6 @@
     "legal.privacyUrl",
     "legal.version",
     "legal.contact",
-    "legal.helpUrl",
     "admin.viewAs.notify",
     "admin.viewAs.approval",
     "daily.own",

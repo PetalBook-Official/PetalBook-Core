@@ -13,4 +13,6 @@ export const navZhCN = {
   },
   places: '快捷入口',
   appearance: '外观',
+  moreLinks: '更多链接',
+  allLinks: (n: number) => `查看全部 ${n} 个链接`,
 }

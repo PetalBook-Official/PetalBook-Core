@@ -32,6 +32,7 @@ export interface Env {
   // Whether the pictures are compressed is the person's preference (their settings).
   pickImage?: () => void
   pickFile?: () => void
+  linkImage?: () => void
 }
 
 export interface SlashCommand {
@@ -153,6 +154,19 @@ export const COMMANDS: SlashCommand[] = [
     keywords: ['tupian', 'tp', 'image', 'picture', 'pic', 'photo', 'img'],
     allowed: inText,
     run: (editor, range, env) => pickImage(editor, range, env),
+  },
+  {
+    id: 'imageLink',
+    group: 'insert',
+    inline: true,
+    keywords: ['tupian', 'tp', 'lianjie', 'tplj', 'image', 'picture', 'img', 'link', 'url'],
+    allowed: inText,
+    run: (editor, range, env) => {
+      if (!env.linkImage) return false
+      editor.chain().focus().command(closeGroup).deleteRange(range).run()
+      env.linkImage()
+      return true
+    },
   },
   {
     id: 'file',

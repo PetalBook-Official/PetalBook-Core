@@ -27,6 +27,7 @@ import { feedbackRoutes } from './routes/feedback.ts'
 import { afterSignIn, appSignInRoutes, signInRefusal } from './routes/appSignIn.ts'
 import { reportRoutes } from './routes/reports.ts'
 import { wordRoutes } from './routes/words.ts'
+import { siteLinkRoutes } from './siteLinks.ts'
 import { welcomeRoutes } from './routes/welcome.ts'
 import { dropRoutes } from './routes/drop.ts'
 import { todoRoutes } from './routes/todos.ts'
@@ -138,6 +139,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...feedbackRoutes,
     ...reportRoutes,
     ...wordRoutes,
+    ...siteLinkRoutes,
     ...welcomeRoutes,
     ...dropRoutes,
     ...todoRoutes,

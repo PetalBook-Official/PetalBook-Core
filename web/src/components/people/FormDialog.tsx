@@ -41,6 +41,7 @@ export function FormDialog({
   onSubmit,
   error,
   slot,
+  finalFocus,
   children,
 }: {
   open: boolean
@@ -55,6 +56,8 @@ export function FormDialog({
   onSubmit: () => void
   error: string
   slot: string
+  // Where focus goes when it closes; without it, to what had it.
+  finalFocus?: ComponentProps<typeof ResponsiveDialog>['finalFocus']
   children: ReactNode
 }) {
   const id = useId()
@@ -62,6 +65,7 @@ export function FormDialog({
     <ResponsiveDialog
       open={open}
       busy={busy}
+      finalFocus={finalFocus}
       onOpenChange={(next) => {
         if (!busy) onOpenChange(next)
       }}

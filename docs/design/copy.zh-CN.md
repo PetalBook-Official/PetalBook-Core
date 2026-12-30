@@ -46,6 +46,8 @@
 | 待办到时间的通知 | reminder | 提醒 |
 | 向管理员反映内容或用户的问题 | report | 举报 |
 | 不得发布或共享的内容 | content rules | 内容规则 |
+| 站点管理员放在应用内菜单或页面底部的入口 | link | 链接 |
+| 侧边栏底部以用户姓名显示的菜单 | account menu | 账号菜单 |
 | 用户联系管理员的方式（`legal.contact`） | contact address | 联系方式 |
 | 管理员处理举报时采取的行动 | action（"take action"） | 措施（「采取措施」） |
 | 处理举报而未采取行动 | no action | 不采取措施 |

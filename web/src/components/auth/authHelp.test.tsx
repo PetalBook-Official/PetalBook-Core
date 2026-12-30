@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
+import { setLinkAddress } from '@/api/fixtures/siteLinks'
+import type { SiteLink } from '@/api/types'
 import type { FixtureData } from '@/api/fixtures/data/model'
-import { HelpMenu } from '@/components/onboarding/HelpMenu'
+import { SidebarLinks } from '@/components/links/SidebarLinks'
 import LoginPage from '@/pages/auth/LoginPage'
 import { keepHelp, lastHelp } from '@/lib/lastHelp'
 import { forgetPlaces } from '@/lib/navPlaces'
@@ -12,7 +14,7 @@ import { setSite } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { barShown, entry, openApp, type PhoneApp } from '@/testing/phoneApp'
 
-// The "?" at the foot of the pages before the app, and the help center's entry in the app's help (`legal.helpUrl`).
+// The help at the foot of the pages before the app, and the help center in the app (docs/api.md, "Links").
 
 beforeAll(installDomShims)
 beforeEach(() => {
@@ -31,8 +33,16 @@ afterEach(async () => {
 
 const HELP = 'https://help.example.test/'
 const CONTACT = 'ask@example.test'
+const center = (url: string): SiteLink => ({
+  id: 'help',
+  kind: 'help',
+  names: { 'zh-CN': '', 'en-US': '' },
+  icon: '',
+  url,
+  places: { signIn: 'icon' },
+})
 const scene = (help: string, contact: string) => (d: FixtureData) => {
-  setSite(d, 'legal.helpUrl', help)
+  setLinkAddress(d.admin.links, 'help', help)
   setSite(d, 'legal.contact', contact)
 }
 
@@ -46,7 +56,8 @@ const signInPage = async (help: string, contact: string) => {
   await settle(() => document.querySelector('[data-slot="auth-card"] input') !== null, 'the form')
 }
 const foot = () => document.querySelector<HTMLElement>('[data-slot="auth-shell"] footer')!
-const helpLink = () => foot().querySelector<HTMLAnchorElement>(`a[aria-label="${to.help.label}"]`)
+const helpLink = () =>
+  foot().querySelector<HTMLAnchorElement>(`a[aria-label="${to.help.center}"], a[aria-label="${to.help.label}"]`)
 
 describe('the sign-in page', () => {
   it('has a "?" beside the language and the theme that opens the help center, and no contact line', async () => {
@@ -82,20 +93,20 @@ describe('the sign-in page', () => {
   })
 
   it('goes by the answer once it is in: another address, or none', async () => {
-    keepHelp(undefined, { contact: '', helpUrl: HELP })
+    keepHelp(undefined, { contact: '', links: [center(HELP)] })
     await signInPage('https://new.example.test/', '')
     await settle(() => helpLink()?.getAttribute('href') === 'https://new.example.test/', 'the new address')
     await m!.unmount()
     await signInPage('', '')
     await settle(() => helpLink() === null, 'no help button')
-    expect(lastHelp()).toEqual({ contact: '', helpUrl: '' })
+    expect(lastHelp()).toMatchObject({ contact: '', links: [{ kind: 'rules', url: '' }] })
   })
 
   it('has nothing of another organization, and no address that is not https', () => {
-    keepHelp('acme', { contact: CONTACT, helpUrl: HELP })
-    expect(lastHelp('acme')?.helpUrl).toBe(HELP)
+    keepHelp('acme', { contact: CONTACT, links: [center(HELP)] })
+    expect(lastHelp('acme')?.links[0].url).toBe(HELP)
     expect(lastHelp()).toBeNull()
-    keepHelp(undefined, { contact: '', helpUrl: 'javascript:alert(1)' })
+    keepHelp(undefined, { contact: '', links: [center('javascript:alert(1)')] })
     expect(lastHelp()).toBeNull()
   })
 
@@ -106,25 +117,20 @@ describe('the sign-in page', () => {
   })
 })
 
-const helpCenterItem = () =>
-  [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent === to.help.center)
+const sidebarLink = () => document.querySelector<HTMLAnchorElement>(`a[aria-label="${to.help.center}"]`)
 
 describe('the help in the app', () => {
-  it('has the help center in the menu when its address is set', async () => {
-    m = await mount(<HelpMenu />, { signIn: true, fixtures: { mode: 'accounts', data: scene(HELP, '') } })
-    await settle(() => document.querySelector(`[aria-label="${to.help.label}"]`) !== null, 'the button')
-    await click(document.querySelector(`[aria-label="${to.help.label}"]`))
-    await settle(() => helpCenterItem() !== undefined, 'the help center')
-    expect(helpCenterItem()!.getAttribute('href')).toBe(HELP)
-    expect(helpCenterItem()!.getAttribute('target')).toBe('_blank')
+  it('has the help center at the foot of the sidebar when its address is set', async () => {
+    m = await mount(<SidebarLinks />, { signIn: true, fixtures: { mode: 'accounts', data: scene(HELP, '') } })
+    await settle(() => sidebarLink() !== null, 'the link')
+    expect(sidebarLink()!.getAttribute('href')).toBe(HELP)
+    expect(sidebarLink()!.getAttribute('target')).toBe('_blank')
   })
 
-  it('has no entry for it without an address', async () => {
-    m = await mount(<HelpMenu />, { signIn: true, fixtures: { mode: 'accounts', data: scene('', CONTACT) } })
-    await settle(() => document.querySelector(`[aria-label="${to.help.label}"]`) !== null, 'the button')
-    await click(document.querySelector(`[aria-label="${to.help.label}"]`))
-    await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the menu')
-    expect(helpCenterItem()).toBeUndefined()
+  it('has nothing for it without an address', async () => {
+    m = await mount(<SidebarLinks />, { signIn: true, fixtures: { mode: 'accounts', data: scene('', CONTACT) } })
+    await settle(() => !m!.qc.isFetching(), 'the settings')
+    expect(sidebarLink()).toBeNull()
   })
 
   it('has it in the help group of "Me"', async () => {

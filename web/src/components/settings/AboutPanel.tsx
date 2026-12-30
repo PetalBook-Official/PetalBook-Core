@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, Copy, FileText, Lock } from 'lucide-react'
+import { Copy, Ellipsis, FileText, Lock } from 'lucide-react'
 import { api } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import { Logo } from '@/components/brand/Logo'
@@ -10,14 +10,22 @@ import { useTenant } from '@/components/layout/TenantProvider'
 import { Button } from '@/components/ui/button'
 import { Rows } from '@/components/ui/motion'
 import { toast } from 'sonner'
+import { fewLinks } from '@/lib/fewLinks'
 import { browserOs, systemName, webBuild } from '@/lib/clientInfo'
-import { ROW_LIST, ROW_LIST_OUT, ROW_SECOND } from '@/lib/listRow'
-import { rulesHref } from '@/lib/rulesHref'
+import { ROW_LIST, ROW_LIST_OUT, ROW_MARK, ROW_SECOND } from '@/lib/listRow'
+import { LinkIcon } from '@/components/links/LinkIcon'
+import { useHelpItems } from '@/components/onboarding/useHelpItems'
+import { useSiteLinks } from '@/components/links/useSiteLinks'
+import { viewAsId } from '@/lib/viewAs'
+import { isOn, SITE_PLACE, usePresence } from '@/lib/known'
 import { shellIdentity, shellInfo, type ShellInfo } from '@/lib/shell'
 import { t } from '@/i18n'
 import { tab } from '@/i18n/about'
-import { tmo } from '@/i18n/moderation'
 import { ts } from '@/i18n/signin'
+import { tnav } from '@/i18n/nav'
+
+// The site's links before the entry that shows all of them.
+const LINKS_SHOWN = 5
 
 // Which version of PetalBook this is, and the lines to copy into a report of a fault: versions, system and window size,
 // never a name or an address.
@@ -39,10 +47,18 @@ export default function AboutPanel() {
   const shell = shellIdentity()
   const info = useShellInfo()
   // Told to a site's administrators and by the engine on this device only (docs/api.md, "Meta").
-  const server = useQuery({ queryKey: ['meta'], queryFn: ({ signal }) => api.meta(signal), staleTime: Infinity }).data
-    ?.version
+  const meta = useQuery({ queryKey: ['meta'], queryFn: ({ signal }) => api.meta(signal), staleTime: Infinity })
+  const server = meta.data?.version
+  // Whoever had the server's row the last time keeps its room while it is asked, so nothing under it moves.
+  const serverComes = isOn(usePresence('about.server', meta.data && !!server, SITE_PLACE)) && meta.isPending
   const { places, current } = useTenant()
   const slug = places.find((p) => p.id === current)?.slug
+  const links = useSiteLinks('about')
+  // Without an account menu (no accounts, or a view as another person) the tour and the guides are opened from here.
+  const help = useHelpItems()
+  const noMenu = session?.mode !== 'accounts' || viewAsId() !== null
+  const [allLinks, setAllLinks] = useState(false)
+  const { first, rest } = fewLinks(links, allLinks ? Infinity : LINKS_SHOWN)
   const legal = useQuery({
     queryKey: ['register', slug ?? ''],
     queryFn: ({ signal }) => api.registerInfo(slug, signal),
@@ -53,7 +69,8 @@ export default function AboutPanel() {
   const appVersion = info && (info.build ? tab.withBuild(info.app, info.build) : info.app)
   const channel =
     info?.channel === 'test' ? tab.testBuild : info?.channel === 'development' ? tab.developmentBuild : null
-  const serverRow = server ? [{ id: 'server', label: tab.server, note: tab.serverNote, value: server }] : []
+  const serverRow =
+    server || serverComes ? [{ id: 'server', label: tab.server, note: tab.serverNote, value: server ?? '\u00a0' }] : []
   const web = { id: 'web', label: tab.web, note: tab.webNote, value: webBuild }
   // Under the name stands the version of what this is, the app's in an app, and it has no row of its own.
   const rows = [...(shell ? [web] : []), ...serverRow]
@@ -63,7 +80,7 @@ export default function AboutPanel() {
       t.appName,
       ...(appVersion ? [t.fmt.labeled(tab.app, appVersion)] : []),
       ...(channel ? [channel] : []),
-      ...[web, ...serverRow].map((v) => t.fmt.labeled(v.label, v.value)),
+      ...[web, ...serverRow.filter(() => !!server)].map((v) => t.fmt.labeled(v.label, v.value)),
       t.fmt.labeled(tab.system, systemName(shell?.os ?? browserOs()) || tab.unknownSystem),
       t.fmt.labeled(tab.window, `${window.innerWidth} × ${window.innerHeight}`),
     ]
@@ -103,6 +120,16 @@ export default function AboutPanel() {
 
       <UpdateAbout />
 
+      {noMenu && (
+        <Rows className={`${ROW_LIST} ${ROW_LIST_OUT} empty:hidden`}>
+          {help.map(({ key, label, Icon, run }) => (
+            <li key={key}>
+              <MeRow Icon={Icon} label={label} onClick={run} />
+            </li>
+          ))}
+        </Rows>
+      )}
+
       <Rows className={`${ROW_LIST} ${ROW_LIST_OUT} empty:hidden`}>
         {rows.map((v) => (
           <li key={v.id} data-about={v.id} className="flex min-h-14 items-center gap-3 px-2 py-1">
@@ -110,7 +137,10 @@ export default function AboutPanel() {
               <span className="block text-sm/5 font-medium">{v.label}</span>
               <span className="block text-xs/4 text-muted-foreground">{v.note}</span>
             </span>
-            <span className="max-w-1/2 text-right text-sm break-words tabular-nums select-text">{v.value}</span>
+            {/* (A new element when the value comes: words that replace others are not seen to move.) */}
+            <span key={v.value} className="max-w-1/2 text-right text-sm break-words tabular-nums select-text">
+              {v.value}
+            </span>
           </li>
         ))}
       </Rows>
@@ -125,6 +155,17 @@ export default function AboutPanel() {
 
       {signedIn && (
         <Rows className={`${ROW_LIST} ${ROW_LIST_OUT} empty:hidden`}>
+          {/* The site's links first: the terms come with another answer, under them. */}
+          {first.map(({ key, link, label, href }) => (
+            <li key={`link-${key}`}>
+              <MeRow mark={<LinkIcon link={link} className={ROW_MARK} />} label={label} href={href} />
+            </li>
+          ))}
+          {rest.length > 0 && (
+            <li key="links">
+              <MeRow Icon={Ellipsis} label={tnav.allLinks(links.length)} onClick={() => setAllLinks(true)} />
+            </li>
+          )}
           {legal?.termsUrl && (
             <li key="terms">
               <MeRow Icon={FileText} label={ts.terms.termsLink} href={legal.termsUrl} />
@@ -135,9 +176,6 @@ export default function AboutPanel() {
               <MeRow Icon={Lock} label={ts.terms.privacyLink} href={legal.privacyUrl} />
             </li>
           )}
-          <li key="rules">
-            <MeRow Icon={BookOpen} label={tmo.rules.title} href={rulesHref(slug)} />
-          </li>
         </Rows>
       )}
     </div>

@@ -18,7 +18,7 @@ import { ttd } from '@/i18n/todos'
 import MePage from '@/pages/MePage'
 import { setWidth } from '@/testing/phoneApp'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
-import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, locationText, mount, settle, type FxMounted, openSubmenu } from '@/testing/harness'
 
 // Places whose parts depend on a switch, a role or an ability: nothing is there and then gone while the answer is out,
 // what was there the last time is there at once, and an address waits for the server (lib/known).
@@ -110,8 +110,15 @@ describe('the user menu', () => {
     )
     const trigger = () => document.querySelector<HTMLElement>('[aria-haspopup="menu"]')!
     await settle(() => trigger() !== null, 'the button')
-    await click(trigger())
-    await settle(() => items().length > 0, 'the menu')
+    // The feedback is in the menu's help.
+    const openHelp = async () => {
+      await click(trigger())
+      await settle(() => items().length > 0, 'the menu')
+      const n = items().length
+      await openSubmenu(document.querySelector('[data-slot="dropdown-menu-sub-trigger"]'))
+      await settle(() => items().length > n, 'the help')
+    }
+    await openHelp()
     expect(items()).not.toContain(tfb.menu)
     await act(async () => h.release())
     await settle(
@@ -122,8 +129,8 @@ describe('the user menu', () => {
     expect(items()).not.toContain(tfb.menu)
     await click(trigger())
     await settle(() => items().length === 0, 'it to close')
-    await click(trigger())
-    await settle(() => items().includes(tfb.menu), 'the item')
+    await openHelp()
+    expect(items()).toContain(tfb.menu)
   })
 })
 

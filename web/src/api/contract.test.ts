@@ -9430,16 +9430,39 @@ function suite(target: Target) {
       }
     })
 
-    it('says the help center address before and after signing in', async () => {
-      const help = async (b: Browser, path: string) => (await call(b, 'GET', path)).json.helpUrl
-      expect(await help(browser(), '/api/auth/providers')).toBe('')
-      expect((await putSite(admin, 'legal.helpUrl', 'help@example.test')).status).toBe(400)
-      expect((await putSite(admin, 'legal.helpUrl', 'https://help.example.test/')).status).toBe(200)
+    it("says the site's links before and after signing in, and lets site administrators change them", async () => {
+      const links = async (b: Browser, path: string) =>
+        (await call(b, 'GET', path)).json.links as { id: string; kind: string; url: string }[]
+      const was = (await call(admin, 'GET', '/api/admin/links')).json
+      expect(was.max).toBe(20)
+      expect(was.links.map((l: { kind: string }) => l.kind).sort()).toEqual(['help', 'rules'])
+      // The rules are always there, the help center only with an address.
+      expect((await links(browser(), '/api/auth/providers')).map((l) => l.kind)).toEqual(['rules'])
+      const put = (rev: number, list: unknown) => call(admin, 'PUT', '/api/admin/links', { rev, links: list })
+      const own = {
+        id: '',
+        kind: 'own',
+        names: { 'zh-CN': '', 'en-US': 'Status' },
+        icon: '',
+        url: 'https://status.example.test/',
+        on: true,
+        places: { menu: 'label', sidebar: 'icon' },
+      }
+      const help = was.links.map((l: { kind: string }) =>
+        l.kind === 'help' ? { ...l, url: 'https://help.example.test/' } : l,
+      )
+      const set = await put(was.rev, [...help, own])
+      expect(set.status).toBe(200)
       try {
-        expect(await help(browser(), '/api/auth/providers')).toBe('https://help.example.test/')
-        expect(await help(admin, '/api/settings')).toBe('https://help.example.test/')
+        expect((await links(browser(), '/api/auth/providers')).map((l) => l.kind)).toEqual(['help', 'rules'])
+        expect((await links(admin, '/api/settings')).map((l) => l.kind)).toEqual(['help', 'rules', 'own'])
+        expect((await put(was.rev, was.links)).status).toBe(409)
+        const bad = await put(set.json.rev, [...help, { ...own, url: 'https://me:secret@example.test/' }])
+        expect(bad.status).toBe(400)
+        expect(bad.json).toMatchObject({ error: 'invalid', field: 'links[2].url' })
+        expect((await put(set.json.rev, help.slice(0, 1))).status).toBe(400)
       } finally {
-        await putSite(admin, 'legal.helpUrl', '')
+        await put(set.json.rev, was.links)
       }
     })
   })

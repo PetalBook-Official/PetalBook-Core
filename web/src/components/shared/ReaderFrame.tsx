@@ -1,10 +1,11 @@
-// The frame of a shared page shown alone: its bar (ReaderBar) and the page. No sidebar, and nothing of any space.
+// The frame of a shared page shown alone: its bar (ReaderBar), the page, and the site's links under it (ReaderFoot). No sidebar, and nothing of any space.
 
 import type { ReactNode } from 'react'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { useOfflineBarPlace } from '@/lib/offlineBar'
 import { ReaderBar } from './ReaderBar'
+import { ReaderFoot } from './ReaderFoot'
 import { useStatusSlot } from './statusSlot'
 import { t } from '@/i18n'
 
@@ -33,6 +34,7 @@ export function ReaderFrame({
       <main className="flex min-w-0 flex-1 flex-col group-data-[keyboard-shell]/shell:min-h-0">
         <ErrorBoundary>{children}</ErrorBoundary>
       </main>
+      <ReaderFoot />
     </div>
   )
 }

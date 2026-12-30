@@ -12,10 +12,11 @@ import (
 // It is true, with an error that says why, whenever it cannot tell.
 //
 // On Linux it looks at the working directory of every process named git (git
-// goes to the top of the work tree before it takes a lock). On macOS and
-// Windows, which do not show another process's working directory cheaply,
-// any process named git counts, on macOS except the file system monitor.
-// Elsewhere it cannot tell.
+// goes to the top of the work tree before it takes a lock). One whose directory
+// it may not see, of another person, counts unless that person cannot write in
+// dirs. On macOS and Windows, which do not show another process's working
+// directory cheaply, any process named git counts, on macOS except the file
+// system monitor. Elsewhere it cannot tell.
 func GitWorkingIn(dirs []string) (bool, error) {
 	clean := make([]string, 0, len(dirs))
 	for _, d := range dirs {

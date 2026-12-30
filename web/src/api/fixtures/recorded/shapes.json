@@ -1244,7 +1244,7 @@
    "limit": "null",
    "used": "number"
   },
-  "measuredAt": "null",
+  "measuredAt": "null|string",
   "notices": [],
   "pages": {
    "limit": "null|number",
@@ -1447,6 +1447,12 @@
      "actions?": [
       "string"
      ],
+     "added?": [
+      {
+       "host": "string",
+       "name": "string"
+      }
+     ],
      "affected?": [],
      "audience?": "string",
      "before?": "string",
@@ -1455,6 +1461,15 @@
      "bytes?": "number",
      "category?": "string",
      "change?": "string",
+     "changed?": [
+      {
+       "fields": [
+        "string"
+       ],
+       "host": "string",
+       "name": "string"
+      }
+     ],
      "cleared?": [
       {
        "inEffect": "boolean",
@@ -1642,7 +1657,17 @@
       "string"
      ],
      "remoteExempt?": "boolean",
-     "removed?": "boolean",
+     "removed?": {
+      "$or": [
+       "boolean",
+       [
+        {
+         "host": "string",
+         "name": "string"
+        }
+       ]
+      ]
+     },
      "replacedWith?": "string",
      "restrictOrgs?": "boolean",
      "result?": "string",
@@ -2521,6 +2546,29 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "GET /api/admin/links 200": {
+  "links": [
+   {
+    "icon": "string",
+    "id": "string",
+    "kind": "string",
+    "names": {
+     "en-US": "string",
+     "zh-CN": "string"
+    },
+    "on": "boolean",
+    "places": {
+     "about?": "string",
+     "menu": "string",
+     "sidebar?": "string",
+     "signIn?": "string"
+    },
+    "url": "string"
+   }
+  ],
+  "max": "number",
+  "rev": "number"
  },
  "GET /api/admin/mail 200": {
   "enabled": "boolean",
@@ -3535,7 +3583,7 @@
     "graceSpaces": "number",
     "heldBytes": "number",
     "lastActive": "string",
-    "measuredAt": "null",
+    "measuredAt": "null|string",
     "overdueSpaces": "number",
     "pinnedSpaces": "number",
     "remoteSpaces": "number",
@@ -3631,7 +3679,7 @@
    }
   ],
   "lastActive": "string",
-  "measuredAt": "null",
+  "measuredAt": "null|string",
   "overdueSpaces": "number",
   "pinnedSpaces": "number",
   "remoteSpaces": "number",
@@ -3754,7 +3802,7 @@
   "updated": "string",
   "usage": {
    "bytes": "number",
-   "measuredAt": "null",
+   "measuredAt": "null|string",
    "over": [],
    "pages": "number",
    "people": "number",
@@ -4368,7 +4416,7 @@
      "pages": "null",
      "spaces": "number"
     },
-    "measuredAt": "null",
+    "measuredAt": "null|string",
     "near": [],
     "over": [],
     "own": {
@@ -4591,8 +4639,22 @@
   "contact": "string",
   "emailCode": "boolean",
   "forgot": "boolean",
-  "helpUrl": "string",
   "identifierFirst": "boolean",
+  "links": [
+   {
+    "icon": "string",
+    "id": "string",
+    "kind": "string",
+    "names": {
+     "en-US": "string",
+     "zh-CN": "string"
+    },
+    "places": {
+     "signIn?": "string"
+    },
+    "url": "string"
+   }
+  ],
   "local": "boolean",
   "loginMode": "string",
   "orgCreation": "boolean",
@@ -5247,7 +5309,23 @@
    "features.tokens": "boolean",
    "mail.ownSender": "boolean"
   },
-  "helpUrl": "string",
+  "links": [
+   {
+    "icon": "string",
+    "id": "string",
+    "kind": "string",
+    "names": {
+     "en-US": "string",
+     "zh-CN": "string"
+    },
+    "places": {
+     "about?": "string",
+     "menu": "string",
+     "sidebar?": "string"
+    },
+    "url": "string"
+   }
+  ],
   "settings": [
    {
     "allowed?": [
@@ -8191,7 +8269,7 @@
   "updated": "string",
   "usage": {
    "bytes": "number",
-   "measuredAt": "null",
+   "measuredAt": "null|string",
    "over": [],
    "pages": "number",
    "people": "number",
@@ -12766,6 +12844,61 @@
   "message": "string",
   "reason?": "string",
   "request?": "string"
+ },
+ "PUT /api/admin/links 200": {
+  "links": [
+   {
+    "icon": "string",
+    "id": "string",
+    "kind": "string",
+    "names": {
+     "en-US": "string",
+     "zh-CN": "string"
+    },
+    "on": "boolean",
+    "places": {
+     "about?": "string",
+     "menu": "string",
+     "sidebar?": "string",
+     "signIn?": "string"
+    },
+    "url": "string"
+   }
+  ],
+  "max": "number",
+  "rev": "number"
+ },
+ "PUT /api/admin/links 400": {
+  "error": "string",
+  "field": "string",
+  "message": "string"
+ },
+ "PUT /api/admin/links 409": {
+  "current": {
+   "links": [
+    {
+     "icon": "string",
+     "id": "string",
+     "kind": "string",
+     "names": {
+      "en-US": "string",
+      "zh-CN": "string"
+     },
+     "on": "boolean",
+     "places": {
+      "about?": "string",
+      "menu": "string",
+      "sidebar?": "string",
+      "signIn?": "string"
+     },
+     "url": "string"
+    }
+   ],
+   "max": "number",
+   "rev": "number"
+  },
+  "error": "string",
+  "message": "string"
  },
  "PUT /api/admin/mail 400": {
   "error": "string",

@@ -12,6 +12,7 @@ import {
   Layers,
   LayoutDashboard,
   LayoutGrid,
+  Link2,
   Mail,
   Megaphone,
   MessageSquareText,
@@ -85,6 +86,7 @@ const JobsPanel = named(() => import('./JobsPanel'), 'JobsPanel')
 const OrgFeedback = named(() => import('./FeedbackPanel'), 'OrgFeedback')
 const AnnouncementsPanel = named(() => import('./announcements/AnnouncementsPanel'), 'AnnouncementsPanel')
 const ReportsPanel = named(() => import('./ReportsPanel'), 'ReportsPanel')
+const LinksPanel = named(() => import('./links/LinksPanel'), 'LinksPanel')
 const WordsPanel = named(() => import('./WordsPanel'), 'WordsPanel')
 const SiteRequests = named(() => import('./SiteRequests'), 'SiteRequests')
 const ApprovalsPanel = named(() => import('./ApprovalsPanel'), 'ApprovalsPanel')
@@ -495,6 +497,24 @@ export const NAV: readonly NavSection[] = [
         wide: true,
         render: () => later(DailySources),
         preload: DailySources.ahead,
+      },
+    ],
+  },
+  // The links of the site (docs/api.md, "Links"): one list for the whole server, which organizations have no part in.
+  {
+    key: 'links',
+    label: tc.sections.links,
+    group: 'settings',
+    Icon: Link2,
+    siteOnly: true,
+    tabs: [
+      {
+        key: 'links',
+        label: tc.sections.links,
+        needs: 'site.settings.manage',
+        wide: true,
+        render: () => later(LinksPanel),
+        preload: LinksPanel.ahead,
       },
     ],
   },
