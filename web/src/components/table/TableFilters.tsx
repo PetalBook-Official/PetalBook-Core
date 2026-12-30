@@ -9,6 +9,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { filterOps } from '@/lib/pageTypes'
 import { tp } from '@/i18n/props'
 import { Rows } from '@/components/ui/motion'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // At most as many as the server takes.
 export const MAX_FILTERS = 10
@@ -127,6 +128,7 @@ function AddFilter({
   const numeric = field.kind === 'number'
   const said = (o: string) => (field.kind === 'checkbox' ? (o === 'true' ? tp.filter.yes : tp.filter.no) : o)
   const found = useLongList(options, said)
+  const Choices = found.search ? ScrollDown : 'div'
 
   const built = (): PropFilter | null => {
     switch (activeOp) {
@@ -194,11 +196,12 @@ function AddFilter({
       {activeOp === 'in' && (
         <div className={`grid min-w-0 gap-1.5 ${found.search ? 'w-full' : ''}`}>
           {found.search && <ListSearch value={found.query} onChange={found.setQuery} label={t.longList.options} />}
-          <div
+          <Choices
+            {...(found.search && { both: true })}
             role="group"
             aria-label={tp.filter.values}
             // Many choices are in a box that scrolls; the padding keeps their focus rings and tap areas uncut.
-            className={`flex min-w-0 flex-wrap items-center gap-1.5 ${found.search ? 'max-h-40 overflow-y-auto py-2' : ''}`}
+            className={`flex min-w-0 flex-wrap items-center gap-1.5 ${found.search ? 'max-h-40 py-2' : ''}`}
           >
             {found.shown.map((o) => {
               const on = chosen.includes(o)
@@ -215,7 +218,7 @@ function AddFilter({
                 </button>
               )
             })}
-          </div>
+          </Choices>
           <ListEnd none={found.none} next={0} onMore={found.showMore} />
         </div>
       )}

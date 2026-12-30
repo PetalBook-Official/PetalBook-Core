@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { act, useState } from 'react'
 import { Route, Routes } from 'react-router'
 import { seedTodos } from '@/api/fixtures/data/todos'
@@ -41,6 +42,8 @@ beforeEach(() => {
 afterEach(async () => {
   await m?.unmount()
   m = undefined
+  // One still going is shown again by the next page, whose Undo it would then take.
+  toast.dismiss()
   vi.restoreAllMocks()
 })
 

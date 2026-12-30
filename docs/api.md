@@ -10317,6 +10317,9 @@ they have not read. Every route here is the caller's own: rows are read by the
 caller's id and tenant, never by an id from the request, so another person's
 (in any tenant) cannot be listed or marked, and a token (`token_scope`) or an
 administrator's view of a space has no way in. Single-user mode has them too.
+A session has the person's own (those of the personal home) and those of the
+organization it acts in; a session for one organization only has that
+organization's alone, listed, counted and marked.
 Nothing is written as prose: a row says the kind, what it is about and the
 facts, and the web app writes the sentence in the person's language.
 
