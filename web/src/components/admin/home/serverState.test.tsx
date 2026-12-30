@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Dashboard, DashboardServer } from '@/api/types'
 import { tc } from '@/i18n/console'
@@ -38,7 +39,11 @@ const server = (over: Partial<DashboardServer> = {}): DashboardServer => ({
 const show = (s: DashboardServer) =>
   act(async () => {
     const d: Dashboard = { scope: 'site', at: '', attention: { checked: [], items: [] }, server: s }
-    root.render(<ServerState data={d} />)
+    root.render(
+      <MemoryRouter>
+        <ServerState data={d} />
+      </MemoryRouter>,
+    )
   })
 const fact = (slot: string) => host.querySelector(`[data-fact="${slot}"]`)!
 const tone = (slot: string) => fact(slot).querySelector('[data-slot="status-dot"]')?.getAttribute('data-tone') ?? null

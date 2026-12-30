@@ -1,4 +1,4 @@
-import { useId, useSyncExternalStore, type ReactNode } from 'react'
+import { useId, useSyncExternalStore } from 'react'
 import { Swap } from '@/components/ui/motion'
 import { absoluteDay } from './format'
 import { tc } from '@/i18n/console'
@@ -82,23 +82,6 @@ export function segments(days: string[], values: (number | null)[]): { flat: boo
 }
 
 const num = (n: number) => String(Math.round(n * 100) / 100)
-
-// The tiles of a card, side by side where the card has room for each to be at least 260 px wide (two from 34 rem of body,
-// three from 52 rem), one under another where it has not; it is the card's own width that decides, not the page's. Each
-// tile takes three rows of this grid (title, figures, drawing), so that in a row the three line up whatever the length of
-// a title or a figure; the space under a tile is its own padding, taken back at the foot of the card.
-export function TrendRow({ columns, children }: { columns: 2 | 3; children: ReactNode }) {
-  return (
-    <div
-      className={`-mb-5 grid min-w-0 grid-cols-1 gap-x-6 gap-y-0 @min-[34rem]/body:grid-cols-2 [&>figure]:pb-5 ${
-        columns === 3 ? '@min-[52rem]/body:grid-cols-3' : ''
-      }`}
-      data-slot="chart-row"
-    >
-      {children}
-    </div>
-  )
-}
 
 // One series over the period, as a tile: the title and the switch on one row; the latest value large, with the change
 // over the period and the lowest and highest as small text beside it; and under that a drawing across the full width of

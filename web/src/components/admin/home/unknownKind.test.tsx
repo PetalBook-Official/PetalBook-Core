@@ -64,6 +64,8 @@ describe('an attention kind that is not known', () => {
     ['alone', [later]],
   ])('is counted among what was checked, %s', async (_, checked) => {
     await open([], checked as DashboardKind[])
+    await act(async () => document.querySelector<HTMLElement>('[data-slot="help-popover"]')!.click())
+    await settle(() => document.querySelector('[data-slot="attention-checked"]') !== null, 'what was checked')
     const line = document.querySelector('[data-slot="attention-checked"]')!
     expect(line.textContent).toContain(tc.dashboard.attention.otherItems)
   })

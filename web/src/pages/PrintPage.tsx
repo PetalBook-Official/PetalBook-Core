@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { Printer } from 'lucide-react'
-import { ApiError } from '@/api/client'
+import { ApiError, isNewer } from '@/api/client'
 import { pageReadAfter, pageReadMark, usePage, useTypes, useActiveSpace } from '@/api/hooks'
 import type { Page } from '@/api/types'
 import { PageFallback } from '@/components/common'
@@ -86,7 +86,7 @@ function Failed({ space, id, error, onRetry }: { space: string; id: string; erro
         >
           {t.exporting.back}
         </Link>
-        {!refused && (
+        {!refused && !isNewer(error) && (
           <Button type="button" variant="outline" size="sm" onClick={onRetry}>
             {t.list.retry}
           </Button>
