@@ -24642,23 +24642,51 @@ inbox: Quick/Notes
 
 ## Links
 
-The links the site's administrators put in the account menu and on the sign-in
-page. There is one list for the whole site. It is not a layered setting:
+The links the site's administrators put in the menus of the app and at the foot
+of pages. There is one list for the whole site. It is not a layered setting:
 organizations neither see it in their administration nor have links of their own.
 Accounts mode only; in single-user mode the routes are `404 not_found`, and the
 answers below have no `links`.
 
-Two entries are built in and always in the list; their name, icon, address and
-place in the order can be changed:
+Two entries are built in and always in the list; their name, icon, address,
+places and place in the order can be changed:
 
-| `kind` | `id` | Address | Without an address | Shown |
+| `kind` | `id` | Address | Without an address | `places` at first |
 |---|---|---|---|---|
-| `help` (Help Center) | `help` | `https` or `mailto:` | not shown anywhere | the account menu, "Me", the help menu, the "?" of the pages before the app |
-| `rules` (content rules) | `rules` | `https` only, as `/rules` forwards to it | the page `/rules` of the app | the account menu, "Me", About, the box at sign-up |
-| `own` | made by the server | `https` or `mailto:` | refused | its `places` |
+| `help` (Help Center) | `help` | `https` or `mailto:` | not shown anywhere | `menu`, `help`, and `signIn` as an icon |
+| `rules` (content rules) | `rules` | `https` only, as `/rules` forwards to it | the page `/rules` of the app | `menu`, `about` |
+| `own` | made by the server | `https` or `mailto:` | refused | as sent; the web begins with `menu` |
 
-The content rules can be neither removed nor switched off: people agree to them at
-sign-up, so there is always a way to read them.
+The content rules can be neither removed nor switched off, and the agreement at
+sign-up names them whatever their places are: people agree to them there, so there
+is always a way to read them.
+
+### Places
+
+`places` says where a link is shown and how it looks there. It is an object: each
+key is a place, and its value is the look. A place that is not in it does not show
+the link.
+
+| Place | Where | Looks |
+|---|---|---|
+| `menu` | the account menu and, on a phone, "Me" | `label` |
+| `help` | the menu of the "Help" button and, on a phone, "Me" | `label` |
+| `about` | "About" in Settings | `label` |
+| `signIn` | the foot of the sign-in page; for the help center the foot of every page before the app | `label`, `icon` |
+| `shared` | the foot of a page opened by its link, for somebody who is not signed in | `label`, `icon` |
+
+- `label` is the icon with the name. `icon` is the icon alone, in one row of
+  buttons; its name is what the button is called and its tooltip. Only the two
+  places with such a row have it.
+- "Me" has a link once that is in both `menu` and `help`.
+- At the foot of the sign-in page the icons stand in the row of the language and
+  theme buttons. That row is never two: at most six buttons stand in it, and where
+  there would be more, the last one opens a menu of the rest.
+- While the help center has no address, the row of the pages before the app has a
+  "?" in its stead, which leads to the contact address (`legal.contact`) where
+  there is one.
+- A client leaves out a place it does not know, and shows a look it does not know
+  with the name. A new place is a new key: no other change of shape.
 
 ### `GET /api/admin/links`
 
@@ -24668,9 +24696,9 @@ sign-up, so there is always a way to read them.
 {"rev": 4,
  "max": 20,
  "links": [
-   {"id": "help", "kind": "help", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "https://help.example.com/", "on": true, "places": ["menu", "signIn"]},
-   {"id": "rules", "kind": "rules", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "", "on": true, "places": ["menu"]},
-   {"id": "01JD3K8Q7Z", "kind": "own", "names": {"zh-CN": "服务状态", "en-US": "Service status"}, "icon": "activity", "url": "https://status.example.com/", "on": true, "places": ["menu", "signIn"]}
+   {"id": "help", "kind": "help", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "https://help.example.com/", "on": true, "places": {"menu": "label", "help": "label", "signIn": "icon"}},
+   {"id": "rules", "kind": "rules", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "", "on": true, "places": {"menu": "label", "about": "label"}},
+   {"id": "01JD3K8Q7Z", "kind": "own", "names": {"zh-CN": "服务状态", "en-US": "Service status"}, "icon": "activity", "url": "https://status.example.com/", "on": true, "places": {"menu": "label", "signIn": "icon", "shared": "label"}}
  ]}
 ```
 
@@ -24683,8 +24711,8 @@ sign-up, so there is always a way to read them.
 - `url`: `""`, an `https` address or `mailto:` with one e-mail address and nothing
   after it; at most 500 characters.
 - `on`: an own link that is off is in no other answer.
-- `places`: `menu` (the account menu and, on a phone, "Me") and `signIn` (the
-  sign-in page).
+- `places`: see "Places". An own link has at least one; a built-in one may have
+  none.
 - `max`: how many own links there can be.
 
 ### `PUT /api/admin/links`
@@ -24702,12 +24730,13 @@ changes nothing and keeps it.
   - `links`: a built-in link is missing or there twice, an `id` is unknown, twice
     or of another `kind`, or there are more than `max` own links;
   - `links[2].names` (an own link without a name), `links[2].names.en-US` (too
-    long, or a control character), `links[2].icon`, `links[2].places` (none,
-    unknown or twice);
+    long, or a control character), `links[2].icon`, `links[2].places` (an unknown
+    place or look, `icon` for a place that has no such look, or none for an own
+    link);
   - `links[2].url`: neither of the two kinds of address, longer than 500
     characters, with a username or a password in it, or with a space, a control
     character or a backslash.
-- What is sent as `on` and `places` of a built-in link is ignored.
+- What is sent as `on` of a built-in link is ignored.
 - A request body is at most 64 KiB.
 - Audited as `links_changed` (category `admin`, a kind only the site's
   administrators see): `{"added": [{"name", "host"}], "removed": [{"name",
@@ -24718,14 +24747,16 @@ changes nothing and keeps it.
 ### Where they are read
 
 No client asks for them separately. They are in two answers it reads anyway, as
-`links`, each `{"id", "kind", "names", "icon", "url"}`:
+`links`, each `{"id", "kind", "names", "icon", "url", "places"}`, where `places`
+has only the places named for that answer:
 
 - `GET /api/auth/providers`, for anybody: the help center when it has an address,
-  the content rules, and the own links that are on and have `signIn`. What is only
-  in the menu, and that there is anything else, is not told to a visitor who is not
-  signed in.
-- `GET /api/settings`, for the person who is signed in: the same two, and the own
-  links that are on and have `menu`.
+  the content rules, and the own links that are on and have `signIn` or `shared`,
+  each with those two places at most. What is only in the app, and that there is
+  anything else, is not told to a visitor who is not signed in.
+- `GET /api/settings`, for the person who is signed in: the same two built-in
+  ones, and the own links that are on and have `menu`, `help` or `about`, each
+  with those three places at most.
 
 Every link opens in a new tab; an app opens it outside itself. The web shows
 nothing until it knows the links, and remembers the last ones on the device: those

@@ -230,7 +230,7 @@ export const consoleZhCN = {
     'security/providers': '允许人们用哪些外部账号登录。',
     'security/access': '供程序和脚本使用的访问令牌。',
     'mail/mail': '服务器发信所用的邮件服务。',
-    'links/links': '账号菜单和登录页面中的链接，对全站生效。',
+    'links/links': '应用内菜单、登录页面等处的链接，对全站生效。',
     'daily/settings': '空间能做什么、语言，以及服务器的默认。',
     'daily/sources': '每日文案的来源：内置接口、自定义文案和外部接口。',
     'settings/settings': '每个设置在全站、组织、空间各级如何生效，以及下级能否更改。',

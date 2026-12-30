@@ -39,6 +39,7 @@ const center = (url: string): SiteLink => ({
   names: { 'zh-CN': '', 'en-US': '' },
   icon: '',
   url,
+  places: { signIn: 'icon' },
 })
 const scene = (help: string, contact: string) => (d: FixtureData) => {
   setLinkAddress(d.admin.links, 'help', help)
@@ -55,7 +56,8 @@ const signInPage = async (help: string, contact: string) => {
   await settle(() => document.querySelector('[data-slot="auth-card"] input') !== null, 'the form')
 }
 const foot = () => document.querySelector<HTMLElement>('[data-slot="auth-shell"] footer')!
-const helpLink = () => foot().querySelector<HTMLAnchorElement>('a[data-slot="help-link"]')
+const helpLink = () =>
+  foot().querySelector<HTMLAnchorElement>(`a[aria-label="${to.help.center}"], a[aria-label="${to.help.label}"]`)
 
 describe('the sign-in page', () => {
   it('has a "?" beside the language and the theme that opens the help center, and no contact line', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AdminSiteLink, SiteLinks } from '../types'
+import type { AdminSiteLink, SiteLink, SiteLinks } from '../types'
 import { createFixtureServer } from './server'
 import { addSiteLink, OWN_LINKS_MAX } from './siteLinks'
 
@@ -12,7 +12,7 @@ const own = (part: Partial<AdminSiteLink> = {}): AdminSiteLink => ({
   icon: '',
   url: 'https://status.example.test/path?key=1',
   on: true,
-  places: ['menu'],
+  places: { menu: 'label' },
   ...part,
 })
 const start = () => {
@@ -39,14 +39,19 @@ describe('the links of the site', () => {
     put([
       own({ names: { 'zh-CN': 'a', 'en-US': '' } }),
       ...read().links,
-      own({ places: ['signIn'] }),
+      own({ places: { signIn: 'icon' } }),
+      own({ places: { shared: 'label' } }),
+      own({ places: { help: 'label' } }),
+      own({ places: { about: 'label' } }),
       own({ on: false }),
     ])
-    const of = (path: string) => fx.call('GET', path).body.links as { kind: string; places?: unknown; on?: unknown }[]
-    expect(of('/api/settings').map((l) => l.kind)).toEqual(['own', 'rules'])
-    expect(of('/api/auth/providers').map((l) => l.kind)).toEqual(['rules', 'own'])
-    // Where else a link is, and whether it is on, is the administrators' alone.
-    expect(Object.keys(of('/api/auth/providers')[0]).sort()).toEqual(['icon', 'id', 'kind', 'names', 'url'])
+    const of = (path: string) => fx.call('GET', path).body.links as (SiteLink & { on?: unknown })[]
+    expect(of('/api/settings').map((l) => l.kind)).toEqual(['own', 'rules', 'own', 'own'])
+    expect(of('/api/auth/providers').map((l) => l.kind)).toEqual(['rules', 'own', 'own'])
+    // Where else a link is, and whether it is on, is told to nobody who does not see it there.
+    expect(of('/api/auth/providers').map((l) => l.places)).toEqual([{}, { signIn: 'icon' }, { shared: 'label' }])
+    expect(of('/api/settings')[1].places).toEqual({ menu: 'label', about: 'label' })
+    expect(Object.keys(of('/api/auth/providers')[0]).sort()).toEqual(['icon', 'id', 'kind', 'names', 'places', 'url'])
   })
 
   it('keep the built-in two, whatever is sent', () => {
@@ -54,8 +59,17 @@ describe('the links of the site', () => {
     const [help, rules] = read().links
     expect(put([help]).status).toBe(400)
     expect(put([rules, rules]).status).toBe(400)
-    const r = put([{ ...rules, on: false, places: ['signIn'] }, help])
-    expect(r.body.links[0]).toMatchObject({ kind: 'rules', on: true, places: ['menu'] })
+    const r = put([{ ...rules, on: false, places: {} }, help])
+    expect(r.status).toBe(200)
+    expect(r.body.links[0]).toMatchObject({ kind: 'rules', on: true, places: {} })
+  })
+
+  it('take each place with its look, in one order, and an icon alone only at the foot of a page', () => {
+    const { read, put } = start()
+    const places = { shared: 'icon', signIn: 'label', about: 'label', help: 'label', menu: 'label' } as const
+    const r = put([...read().links, own({ places })])
+    expect(Object.keys(r.body.links[2].places)).toEqual(['menu', 'help', 'about', 'signIn', 'shared'])
+    expect(r.body.links[2].places).toEqual(places)
   })
 
   it.each([
@@ -64,7 +78,10 @@ describe('the links of the site', () => {
     ['url', own({ url: '' })],
     ['url', own({ url: 'http://example.test/' })],
     ['url', own({ url: 'https://me:secret@example.test/' })],
-    ['places', own({ places: [] })],
+    ['places', own({ places: {} })],
+    ['places', own({ places: { menu: 'icon' } })],
+    ['places', own({ places: { signIn: 'big' as 'icon' } })],
+    ['places', own({ places: { footer: 'label' } as AdminSiteLink['places'] })],
   ])('refuse a wrong %s and say where it is', (field, link) => {
     const { read, put } = start()
     const r = put([...read().links, link])

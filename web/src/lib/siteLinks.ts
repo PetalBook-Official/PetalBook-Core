@@ -1,13 +1,14 @@
 // The links of the site (docs/api.md, "Links"): what one is called in the language of the page, where it leads, and what
 // the device remembers of them until the server has answered.
 
-import type { SiteLink } from '@/api/types'
+import type { SiteLink, SiteLinkPlaces } from '@/api/types'
 import { content } from '@/i18n/current'
 import { tmo } from '@/i18n/moderation'
 import { to } from '@/i18n/onboard'
 import { lastingStorage } from './lastingStorage'
 import { isLeaving } from './leftBehind'
 import { isLinkAddress, isPage } from './linkAddress'
+import { isLook, LINK_PLACES } from './linkPlaces'
 import { rulesHref } from './rulesHref'
 import { viewAsId } from './viewAs'
 
@@ -36,7 +37,14 @@ export function readLinks(kept: unknown): SiteLink[] | null {
     const { id, kind, icon, url } = l
     if (kind !== 'help' && kind !== 'rules' && kind !== 'own') return null
     if (kind === 'rules' ? url !== '' && !isPage(url) : !isLinkAddress(url)) return null
-    out.push({ id, kind, names: names as SiteLink['names'], icon, url })
+    if (typeof l.places !== 'object' || l.places === null || Array.isArray(l.places)) return null
+    const places: SiteLinkPlaces = {}
+    // A look this build does not know is shown with the name.
+    for (const p of LINK_PLACES) {
+      const look = l.places[p]
+      if (look !== undefined) places[p] = isLook(p, look) ? look : 'label'
+    }
+    out.push({ id, kind, names: names as SiteLink['names'], icon, url, places })
   }
   return out
 }

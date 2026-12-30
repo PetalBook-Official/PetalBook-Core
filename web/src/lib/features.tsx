@@ -53,7 +53,14 @@ export function useMenuLinks(): readonly SiteLink[] {
 }
 const NONE: readonly SiteLink[] = []
 const BUILT_IN: readonly SiteLink[] = [
-  { id: 'rules', kind: 'rules', names: { 'zh-CN': '', 'en-US': '' }, icon: '', url: '' },
+  {
+    id: 'rules',
+    kind: 'rules',
+    names: { 'zh-CN': '', 'en-US': '' },
+    icon: '',
+    url: '',
+    places: { menu: 'label', about: 'label' },
+  },
 ]
 
 // Whether the contact address is still to come: there was one the last time, which is remembered (the address itself is

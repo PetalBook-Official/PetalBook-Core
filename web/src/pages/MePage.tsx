@@ -118,7 +118,7 @@ function Me() {
   const contact = contactHref(useContact())
   // The room of a row whose address is not in yet, where there was one the last time.
   const contactComes = useContactToCome()
-  const links = useSiteLinks()
+  const links = useSiteLinks('menu', 'help')
   const [allLinks, setAllLinks] = useState(false)
   const { first, rest } = fewLinks(links, allLinks ? Infinity : LINKS_SHOWN)
   const title = navLabel('me')

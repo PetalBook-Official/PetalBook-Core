@@ -1,22 +1,32 @@
 import { useState } from 'react'
-import { CircleHelp } from 'lucide-react'
+import { CircleHelp, Ellipsis } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { to } from '@/i18n/onboard'
 import { adminPreload, preloadAdmin } from '@/lib/preload'
 import { useItemsWhileClosed } from '@/lib/known'
-import { LinkIcon } from '@/components/links/LinkIcon'
+import { fewLinks } from '@/lib/fewLinks'
+import { tnav } from '@/i18n/nav'
+import { LinkMenuItems } from '@/components/links/LinkMenuItems'
 import { useSiteLinks } from '@/components/links/useSiteLinks'
 import { useHelpItems } from './useHelpItems'
 
-// The help menu: the help center where the site has one, where the tour is opened again, and the steps of connecting one's own repository.
+// The site's links that stand in the menu itself; the others are behind one entry.
+const LINKS_SHOWN = 5
+
+// The help menu: the site's links that are for it (the help center among them), where the tour is opened again, and the steps of connecting one's own repository.
 export function HelpMenu() {
   const [open, setOpen] = useState(false)
   const items = useItemsWhileClosed(open, useHelpItems())
-  const center = useItemsWhileClosed(
-    open,
-    useSiteLinks().filter((l) => l.link.kind === 'help'),
-  )
+  const links = fewLinks(useItemsWhileClosed(open, useSiteLinks('help')), LINKS_SHOWN)
   if (items.length === 0) return null
   return (
     <DropdownMenu
@@ -32,12 +42,18 @@ export function HelpMenu() {
         <CircleHelp className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" side="top" className="max-w-80 min-w-56">
-        {center.map(({ key, link, label, href }) => (
-          <DropdownMenuItem key={key} render={<a href={href} target="_blank" rel="noreferrer" />}>
-            <LinkIcon link={link} />
-            <span className="truncate">{label}</span>
-          </DropdownMenuItem>
-        ))}
+        <LinkMenuItems links={links.first} />
+        {links.rest.length > 0 && (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Ellipsis />
+              {tnav.moreLinks}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="max-w-80">
+              <LinkMenuItems links={links.rest} />
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
         {items.map(({ key, label, Icon, run }) => (
           <DropdownMenuItem key={key} onClick={run} {...(key === 'admin' ? adminPreload : {})}>
             <Icon />

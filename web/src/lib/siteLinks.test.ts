@@ -13,6 +13,7 @@ const link = (part: Partial<SiteLink> = {}): SiteLink => ({
   names: { 'zh-CN': '状态', 'en-US': 'Status' },
   icon: '',
   url: 'https://status.example.test/',
+  places: { menu: 'label' },
   ...part,
 })
 
@@ -45,10 +46,24 @@ describe('what the device remembers', () => {
   })
 
   it('is nothing at all where one entry is not a link the server would take', () => {
-    for (const bad of [{ url: 'javascript:alert(1)' }, { url: '' }, { kind: 'x' }, { names: {} }, { icon: 3 }])
+    for (const bad of [
+      { url: 'javascript:alert(1)' },
+      { url: '' },
+      { kind: 'x' },
+      { names: {} },
+      { icon: 3 },
+      { places: ['menu'] as unknown },
+      { places: undefined },
+    ])
       expect(readLinks([link(), { ...link(), ...bad }])).toBeNull()
     expect(readLinks('x')).toBeNull()
     expect(readLinks([null])).toBeNull()
+  })
+
+  // A later server may have places and looks this build does not know.
+  it('leaves out a place it does not know, and shows an unknown look with the name', () => {
+    const places = { menu: 'icon', signIn: 'icon', shared: 'big', footer: 'label' }
+    expect(readLinks([{ ...link(), places }])![0].places).toEqual({ menu: 'label', signIn: 'icon', shared: 'label' })
   })
 })
 

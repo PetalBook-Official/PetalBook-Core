@@ -27,7 +27,14 @@ const answers = vi.hoisted(() => {
 })
 const NONE: SiteLink[] = []
 const HELP: SiteLink[] = [
-  { id: 'help', kind: 'help', names: { 'zh-CN': '', 'en-US': '' }, icon: '', url: 'https://help.example.com' },
+  {
+    id: 'help',
+    kind: 'help',
+    names: { 'zh-CN': '', 'en-US': '' },
+    icon: '',
+    url: 'https://help.example.com',
+    places: { help: 'label' },
+  },
 ]
 vi.mock('@/lib/features', async (original) => ({
   ...(await original<typeof import('@/lib/features')>()),

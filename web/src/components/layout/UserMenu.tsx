@@ -25,8 +25,8 @@ import { settingsItem } from '@/i18n/menuWords'
 import { useContact } from '@/lib/features'
 import { useItemsWhileClosed, useWhileClosed } from '@/lib/known'
 import { fewLinks } from '@/lib/fewLinks'
-import { LinkIcon } from '@/components/links/LinkIcon'
-import { useSiteLinks, type LinkEntry } from '@/components/links/useSiteLinks'
+import { LinkMenuItems } from '@/components/links/LinkMenuItems'
+import { useSiteLinks } from '@/components/links/useSiteLinks'
 import { contactHref } from '@/components/moderation/ContactLink'
 import { adminPreload, preloadAdmin, settingsPreload } from '@/lib/preload'
 import { useSignOut } from './useSignOut'
@@ -36,13 +36,6 @@ import { showCopy } from '@/lib/copyRun'
 
 // The site's links that stand in the menu itself; the others are behind one entry.
 const LINKS_SHOWN = 5
-const linkItem = ({ key, link, label, href }: LinkEntry) => (
-  <DropdownMenuItem key={key} render={<a href={href} target="_blank" rel="noreferrer" />}>
-    <LinkIcon link={link} />
-    <span className="truncate">{label}</span>
-  </DropdownMenuItem>
-)
-
 // Accounts mode only: the person's name, and settings, users (administrators)
 // and sign out behind it. The language and theme live in Settings, Preferences.
 export function UserMenu() {
@@ -61,7 +54,7 @@ export function UserMenu() {
   const feedback = useWhileClosed(open, useFeedbackAvailable())
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const contact = useWhileClosed(open, contactHref(useContact()))
-  const links = fewLinks(useItemsWhileClosed(open, useSiteLinks()), LINKS_SHOWN)
+  const links = fewLinks(useItemsWhileClosed(open, useSiteLinks('menu')), LINKS_SHOWN)
   if (!user) return null
 
   return (
@@ -98,14 +91,16 @@ export function UserMenu() {
             </DropdownMenuItem>
           )}
           {/* In a new tab: the links and the contact lead out of the app. */}
-          {links.first.map(linkItem)}
+          <LinkMenuItems links={links.first} />
           {links.rest.length > 0 && (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <Ellipsis />
                 {tnav.moreLinks}
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="max-w-80">{links.rest.map(linkItem)}</DropdownMenuSubContent>
+              <DropdownMenuSubContent className="max-w-80">
+                <LinkMenuItems links={links.rest} />
+              </DropdownMenuSubContent>
             </DropdownMenuSub>
           )}
           {contact && (

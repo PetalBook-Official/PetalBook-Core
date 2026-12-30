@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Copy, FileText, Lock } from 'lucide-react'
+import { Copy, Ellipsis, FileText, Lock } from 'lucide-react'
 import { api } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import { Logo } from '@/components/brand/Logo'
@@ -10,6 +10,7 @@ import { useTenant } from '@/components/layout/TenantProvider'
 import { Button } from '@/components/ui/button'
 import { Rows } from '@/components/ui/motion'
 import { toast } from 'sonner'
+import { fewLinks } from '@/lib/fewLinks'
 import { browserOs, systemName, webBuild } from '@/lib/clientInfo'
 import { ROW_LIST, ROW_LIST_OUT, ROW_MARK, ROW_SECOND } from '@/lib/listRow'
 import { LinkIcon } from '@/components/links/LinkIcon'
@@ -18,6 +19,10 @@ import { shellIdentity, shellInfo, type ShellInfo } from '@/lib/shell'
 import { t } from '@/i18n'
 import { tab } from '@/i18n/about'
 import { ts } from '@/i18n/signin'
+import { tnav } from '@/i18n/nav'
+
+// The site's links before the entry that shows all of them.
+const LINKS_SHOWN = 5
 
 // Which version of PetalBook this is, and the lines to copy into a report of a fault: versions, system and window size,
 // never a name or an address.
@@ -43,7 +48,9 @@ export default function AboutPanel() {
     ?.version
   const { places, current } = useTenant()
   const slug = places.find((p) => p.id === current)?.slug
-  const rules = useSiteLinks().find((l) => l.link.kind === 'rules')
+  const links = useSiteLinks('about')
+  const [allLinks, setAllLinks] = useState(false)
+  const { first, rest } = fewLinks(links, allLinks ? Infinity : LINKS_SHOWN)
   const legal = useQuery({
     queryKey: ['register', slug ?? ''],
     queryFn: ({ signal }) => api.registerInfo(slug, signal),
@@ -136,9 +143,14 @@ export default function AboutPanel() {
               <MeRow Icon={Lock} label={ts.terms.privacyLink} href={legal.privacyUrl} />
             </li>
           )}
-          {rules && (
-            <li key="rules">
-              <MeRow mark={<LinkIcon link={rules.link} className={ROW_MARK} />} label={rules.label} href={rules.href} />
+          {first.map(({ key, link, label, href }) => (
+            <li key={`link-${key}`}>
+              <MeRow mark={<LinkIcon link={link} className={ROW_MARK} />} label={label} href={href} />
+            </li>
+          ))}
+          {rest.length > 0 && (
+            <li key="links">
+              <MeRow Icon={Ellipsis} label={tnav.allLinks(links.length)} onClick={() => setAllLinks(true)} />
             </li>
           )}
         </Rows>

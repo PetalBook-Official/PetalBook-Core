@@ -232,7 +232,7 @@ export const consoleEn: ConsoleMessages = {
     'security/providers': 'Which outside accounts people may sign in with.',
     'security/access': 'Access tokens for machines and scripts.',
     'mail/mail': 'The mail service the server sends from.',
-    'links/links': 'The links in the account menu and on the sign-in page, for the whole site.',
+    'links/links': 'Links in the menus of the app, on the sign-in page and elsewhere, for the whole site.',
     'daily/settings': 'What spaces may do, the languages, and the server default.',
     'daily/sources': 'The built-in interfaces, custom lines and the external interfaces the text comes from.',
     'settings/settings':

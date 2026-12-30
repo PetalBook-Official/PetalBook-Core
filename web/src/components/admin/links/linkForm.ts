@@ -13,7 +13,7 @@ export const newLink = (): AdminSiteLink => ({
   icon: '',
   url: '',
   on: true,
-  places: ['menu'],
+  places: { menu: 'label' },
 })
 
 /** The link with the address as it is typed. */
@@ -44,7 +44,7 @@ export function problemsOf(form: AdminSiteLink): Problems {
   if (url === '') out.address = kind === 'own' ? p.noAddress : undefined
   else if (kind === 'rules') out.address = isPage(url) ? undefined : p.page
   else out.address = isLinkAddress(url) ? undefined : p.address
-  if (kind === 'own' && places.length === 0) out.places = p.places
+  if (kind === 'own' && Object.keys(places).length === 0) out.places = p.places
   return out
 }
 

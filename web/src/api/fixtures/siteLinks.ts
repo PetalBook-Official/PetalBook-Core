@@ -1,7 +1,8 @@
 // The links of the site (docs/api.md, "Links"): one list, in which the help center and the content rules always are.
 
 import { addressTyped, isLinkAddress, isPage } from '../../lib/linkAddress.ts'
-import type { AdminSiteLink, SiteLink, SiteLinkPlace, SiteLinks, SiteLinksInput } from '../types.ts'
+import { isLook, LINK_PLACES, placesAmong } from '../../lib/linkPlaces.ts'
+import type { AdminSiteLink, SiteLink, SiteLinkPlace, SiteLinkPlaces, SiteLinks, SiteLinksInput } from '../types.ts'
 import { newId, Refusal, rfc3339, type Ctx, type Route } from './kit.ts'
 
 export const OWN_LINKS_MAX = 20
@@ -11,8 +12,24 @@ const ALL = { 'zh-CN': '', 'en-US': '' }
 export const newSiteLinks = (): SiteLinksInput => ({
   rev: 1,
   links: [
-    { id: 'help', kind: 'help', names: { ...ALL }, icon: '', url: '', on: true, places: ['menu', 'signIn'] },
-    { id: 'rules', kind: 'rules', names: { ...ALL }, icon: '', url: '', on: true, places: ['menu'] },
+    {
+      id: 'help',
+      kind: 'help',
+      names: { ...ALL },
+      icon: '',
+      url: '',
+      on: true,
+      places: { menu: 'label', help: 'label', signIn: 'icon' },
+    },
+    {
+      id: 'rules',
+      kind: 'rules',
+      names: { ...ALL },
+      icon: '',
+      url: '',
+      on: true,
+      places: { menu: 'label', about: 'label' },
+    },
   ],
 })
 
@@ -27,19 +44,20 @@ export function addSiteLink(s: SiteLinksInput, link: Partial<AdminSiteLink> & { 
     icon: '',
     url: `https://${link.id.toLowerCase()}.example.test/`,
     on: true,
-    places: ['menu'],
+    places: { menu: 'label' },
     ...link,
   }
   s.links.push(made)
   return made
 }
 
-const SAMPLES: [zh: string, en: string, icon: string, url: string, places: SiteLinkPlace[]][] = [
-  ['服务状态', 'Service status', 'activity', 'https://status.example.test/', ['menu', 'signIn']],
-  ['信息技术服务台', 'IT service desk', '🛠️', 'mailto:it@example.test', ['menu', 'signIn']],
-  ['员工手册', 'Staff handbook', 'notebook', 'https://handbook.example.test/', ['menu']],
-  ['申请访问权限与开通新系统账号的办理流程及常见问题', 'How to request access and have an account opened in a new system', 'key-round', 'https://intranet.example.test/services/accounts/requests/new-system-access?from=notes', ['menu', 'signIn']],
-  ['培训课程', 'Training', 'graduation-cap', 'https://learn.example.test/', ['menu']],
+const WIDE: SiteLinkPlaces = { menu: 'label', signIn: 'label' }
+const SAMPLES: [zh: string, en: string, icon: string, url: string, places: SiteLinkPlaces][] = [
+  ['服务状态', 'Service status', 'activity', 'https://status.example.test/', { menu: 'label', signIn: 'icon', shared: 'icon' }],
+  ['信息技术服务台', 'IT service desk', '🛠️', 'mailto:it@example.test', WIDE],
+  ['员工手册', 'Staff handbook', 'notebook', 'https://handbook.example.test/', { menu: 'label', about: 'label' }],
+  ['申请访问权限与开通新系统账号的办理流程及常见问题', 'How to request access and have an account opened in a new system', 'key-round', 'https://intranet.example.test/services/accounts/requests/new-system-access?from=notes', WIDE],
+  ['培训课程', 'Training', 'graduation-cap', 'https://learn.example.test/', { menu: 'label', help: 'label' }],
 ] // prettier-ignore
 
 /** `own` links beside the built-in two; the third is switched off once there are more than three. */
@@ -59,11 +77,26 @@ export function seedSiteLinks(s: SiteLinksInput, help: string, own: number): voi
   }
 }
 
-/** What everybody gets who sees the place: the signed-in app, or the pages before it. */
-export const linksFor = (c: Ctx, place: SiteLinkPlace): SiteLink[] =>
+/**
+ * What a reader gets who sees these places: the signed-in app, or the pages before it. The content rules are always
+ * among them, and the help center while it has an address; each is told with those of its places that the reader has.
+ */
+export const linksFor = (c: Ctx, seen: readonly SiteLinkPlace[]): SiteLink[] =>
   c.data.admin.links.links
-    .filter((l) => (l.kind === 'help' ? l.url !== '' : l.kind === 'rules' || (l.on && l.places.includes(place))))
-    .map(({ id, kind, names, icon, url }) => ({ id, kind, names: { ...names }, icon, url }))
+    .filter((l) =>
+      l.kind === 'help' ? l.url !== '' : l.kind === 'rules' || (l.on && seen.some((p) => l.places[p] !== undefined)),
+    )
+    .map(({ id, kind, names, icon, url, places }) => ({
+      id,
+      kind,
+      names: { ...names },
+      icon,
+      url,
+      places: placesAmong(places, seen),
+    }))
+
+export const APP_PLACES: readonly SiteLinkPlace[] = ['menu', 'help', 'about']
+export const PUBLIC_PLACES: readonly SiteLinkPlace[] = ['signIn', 'shared']
 
 const answer = (c: Ctx): SiteLinks => ({ ...structuredClone(c.data.admin.links), max: OWN_LINKS_MAX })
 
@@ -81,10 +114,14 @@ function checked(c: Ctx, l: AdminSiteLink, i: number): AdminSiteLink {
   const address =
     kind === 'own' ? isLinkAddress(url) : url === '' || (kind === 'help' ? isLinkAddress(url) : isPage(url))
   if (!address) throw invalid(`${at}.url`)
-  if (kind !== 'own') return { ...newSiteLinks().links.find((x) => x.kind === kind)!, names, icon, url }
+  const sent: Record<string, unknown> = l.places ?? {}
+  const places = placesAmong(sent as SiteLinkPlaces)
+  if (Object.entries(sent).some(([p, look]) => !LINK_PLACES.some((x) => x === p && isLook(x, look))))
+    throw invalid(`${at}.places`)
+  const { id: builtIn, on } = newSiteLinks().links.find((x) => x.kind === kind) ?? { id: '', on: true }
+  if (kind !== 'own') return { id: builtIn, kind, names, icon, url, on, places }
   if (!names['zh-CN'] && !names['en-US']) throw invalid(`${at}.names`)
-  const places = (['menu', 'signIn'] as const).filter((p) => l.places?.includes(p))
-  if (places.length === 0 || places.length !== l.places.length) throw invalid(`${at}.places`)
+  if (Object.keys(places).length === 0) throw invalid(`${at}.places`)
   return { id: l.id || newId(c.data, '01LK'), kind, names, icon, url, on: l.on === true, places }
 }
 

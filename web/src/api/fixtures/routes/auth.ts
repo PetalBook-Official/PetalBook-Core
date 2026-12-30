@@ -10,7 +10,7 @@ import { actingTenant, contactOf, currentTenantOf, HOME_ID, membershipsOf, tenan
 import { DEMO_ADMIN, DEMO_MEMBER, DEMO_VIEWER, type UserRec } from '../data/people.ts'
 import { add, newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { deviceOf } from './appSignIn.ts'
-import { linksFor } from '../siteLinks.ts'
+import { APP_PLACES, linksFor, PUBLIC_PLACES } from '../siteLinks.ts'
 import { siteUsable } from '../data/siteStorage.ts'
 import { choicesOf, generalOf, inList, sharingRules } from '../data/sharing.ts'
 import { resolveAcceptLanguage } from '../../../i18n/languages.ts'
@@ -275,7 +275,7 @@ export const authRoutes: Route[] = [
         ssoEntry: routed && a.loginMode !== 'local_only',
         emailCode: a.emailCode,
         contact: contactOf(c, c.data.admin.tenants.find((t) => t.slug === (c.query.get('tenant') ?? a.host?.slug))?.id),
-        links: linksFor(c, 'signIn'),
+        links: linksFor(c, PUBLIC_PLACES),
       }
     },
   ],
@@ -710,7 +710,7 @@ export const authRoutes: Route[] = [
           : []),
       ],
       contact: contactOf(c, actingTenant(c)),
-      links: linksFor(c, 'menu'),
+      links: linksFor(c, APP_PLACES),
     }),
   ],
 ]

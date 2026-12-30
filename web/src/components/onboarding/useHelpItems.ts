@@ -10,7 +10,7 @@ import { to } from '@/i18n/onboard'
 export type HelpItem = { key: string; label: string; Icon: LucideIcon; run: () => void }
 
 // What the app itself offers as help: in the sidebar's menu, and on a phone in "Me". The help center is one of the site's
-// links (components/links).
+// links (components/links), which have places of their own.
 export function useHelpItems(): HelpItem[] {
   const session = useSession().data
   const navigate = useNavigate()

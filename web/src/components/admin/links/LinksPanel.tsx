@@ -12,6 +12,7 @@ import { Reveal, Rows } from '@/components/ui/motion'
 import { SortHandle, SortLive, sortStateClass, useSortable, type Sorting } from '@/components/views/sortable'
 import { failureText } from '@/lib/failure'
 import { addressShown } from '@/lib/linkAddress'
+import { LINK_PLACES } from '@/lib/linkPlaces'
 import { ROW, ROW_ICON, ROW_LINK, ROW_LIST, ROW_LIST_OUT, ROW_SECOND, ROW_TITLE, ROW_TWO } from '@/lib/listRow'
 import { arrangeBy } from '@/lib/manualOrder'
 import { linkName } from '@/lib/siteLinks'
@@ -154,7 +155,10 @@ function LinkRow({
   // What is not shown to anybody stands back.
   const hidden = !on || (kind === 'help' && url === '')
   const where = url ? addressShown(url) : kind === 'help' ? tr.noHelp : tr.builtInRules
-  const shownIn = places.map((p) => tr.places[p]).join(' · ')
+  const shownIn =
+    LINK_PLACES.filter((p) => places[p])
+      .map((p) => tr.places[p])
+      .join(' · ') || (kind === 'rules' ? tr.signUpOnly : tr.nowhere)
   return (
     <li {...sorting.itemProps(id)} data-slot="site-link" className={`${ROW} ${ROW_TWO} ${sortStateClass}`}>
       <SortHandle sorting={sorting} id={id} name={name} />
@@ -179,7 +183,11 @@ function LinkRow({
           </span>
           <span className={`block ${ROW_SECOND}`}>{where}</span>
         </span>
-        {!hidden && <span className="hidden shrink-0 text-xs/4 text-muted-foreground @xl:block">{shownIn}</span>}
+        {!hidden && (
+          <span className="hidden max-w-1/2 truncate text-xs/4 text-muted-foreground @xl:block" title={shownIn}>
+            {shownIn}
+          </span>
+        )}
       </button>
       <RowActionsMenu
         label={tr.actions(name)}

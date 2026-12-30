@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { SmilePlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { isLinksConflict, LinkGone, useChangeLinks } from '@/api/siteLinks'
-import type { AdminSiteLink, SiteLinkPlace } from '@/api/types'
+import type { AdminSiteLink, SiteLinkLook, SiteLinkPlace } from '@/api/types'
 import { Field } from '@/components/auth/Field'
 import { IconPicker } from '@/components/icons/IconPicker'
 import { LinkIcon } from '@/components/links/LinkIcon'
@@ -10,8 +10,10 @@ import { FormDialog } from '@/components/people/FormDialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Reveal } from '@/components/ui/motion'
+import { Segmented } from '@/components/ui/segmented'
 import { SwitchField } from '@/components/ui/switch-field'
 import { failureText } from '@/lib/failure'
+import { hasLooks, LINK_PLACES, placesAmong } from '@/lib/linkPlaces'
 import { builtInName, linkName } from '@/lib/siteLinks'
 import { tsl } from '@/i18n/siteLinks'
 import { fromForm, isSound, problemsOf, toForm, type Problems } from './linkForm'
@@ -38,8 +40,10 @@ export function LinkDialog({
   const isNew = link.id === ''
   const wrong: Problems = tried ? problemsOf(form) : {}
   const edit = (part: Partial<AdminSiteLink>) => setForm((f) => ({ ...f, ...part }))
-  const show = (place: SiteLinkPlace, on: boolean) =>
-    edit({ places: (['menu', 'signIn'] as const).filter((p) => (p === place ? on : form.places.includes(p))) })
+  // A place is a key of `places`: there with a look, or not at all.
+  const show = (place: SiteLinkPlace, look: SiteLinkLook | undefined) =>
+    edit({ places: placesAmong({ ...form.places, [place]: look }) })
+  const atAFoot = LINK_PLACES.some((p) => hasLooks(p) && form.places[p])
 
   const submit = async () => {
     setTried(true)
@@ -134,30 +138,46 @@ export function LinkDialog({
           }}
         />
       </div>
-      {own && (
-        <div role="group" aria-labelledby={placesId} className="flex min-w-0 flex-col gap-3 pt-1">
-          <span id={placesId} className="text-sm font-medium">
-            {tf.places}
-          </span>
-          <SwitchField
-            label={tf.menu}
-            help={tf.menuHelp}
-            checked={form.places.includes('menu')}
-            onCheckedChange={(on) => show('menu', on)}
-          />
-          <SwitchField
-            label={tf.signIn}
-            help={tf.signInHelp}
-            checked={form.places.includes('signIn')}
-            onCheckedChange={(on) => show('signIn', on)}
-          />
-          <Reveal open={!!wrong.places}>
-            <p role="alert" className="text-xs text-destructive">
-              {wrong.places}
-            </p>
-          </Reveal>
-        </div>
-      )}
+      <div role="group" aria-labelledby={placesId} className="flex min-w-0 flex-col gap-3 pt-1">
+        <span id={placesId} className="text-sm font-medium">
+          {tf.places}
+        </span>
+        {LINK_PLACES.map((p) => (
+          <div key={p} className="flex min-w-0 flex-col">
+            <SwitchField
+              label={tf.place[p]}
+              help={tf.placeHelp[p]}
+              checked={!!form.places[p]}
+              onCheckedChange={(on) => show(p, on ? 'label' : undefined)}
+            />
+            {hasLooks(p) && (
+              <Reveal open={!!form.places[p]}>
+                <div className="flex min-w-0 pt-2 pl-11">
+                  <Segmented
+                    label={tf.lookAt(tf.place[p])}
+                    value={form.places[p] ?? 'label'}
+                    options={[
+                      { value: 'label', label: tf.look.label },
+                      { value: 'icon', label: tf.look.icon },
+                    ]}
+                    onChange={(look) => show(p, look as SiteLinkLook)}
+                  />
+                </div>
+              </Reveal>
+            )}
+          </div>
+        ))}
+        <Reveal open={atAFoot}>
+          <p className="text-xs text-muted-foreground" data-slot="link-icon-note">
+            {tf.iconNote}
+          </p>
+        </Reveal>
+        <Reveal open={!!wrong.places}>
+          <p role="alert" className="text-xs text-destructive">
+            {wrong.places}
+          </p>
+        </Reveal>
+      </div>
     </FormDialog>
   )
 }

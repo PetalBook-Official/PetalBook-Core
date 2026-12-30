@@ -9349,7 +9349,7 @@ function suite(target: Target) {
         icon: '',
         url: 'https://status.example.test/',
         on: true,
-        places: ['menu'],
+        places: { menu: 'label' },
       }
       const help = was.links.map((l: { kind: string }) =>
         l.kind === 'help' ? { ...l, url: 'https://help.example.test/' } : l,
