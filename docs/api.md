@@ -6753,7 +6753,8 @@ they stay on the server, which is never silent.
   repository may take its place, and `DELETE …/remote/assets` takes it away (`204`), but not while the
   move runs (`409 conflict`).
 - `POST /api/spaces/{space}/storage/move` to `tenant` or `site`: with `repository` as the effective
-  `storage.assets` the space gets an attachment repository at the target too and its attachments follow;
+  `storage.assets` the space gets an attachment repository at the target too and its attachments follow
+  (a space with none changes over with the move itself: no move of attachments comes after it);
   else they stay, and the request has to say `"attachments": "stay"`. To `own` nothing is made yet: the
   answer has `files` and `bytes` of what is on the disk, and the connection asks.
 - `move_storage` for many spaces has the same field in `POST /api/admin/confirm`. A line of its plan has
@@ -14325,7 +14326,7 @@ What a device has to know before it keeps a space:
 | `state` | As in heads |
 | `branch` | For a device with Git |
 | `sizes` | `{"text", "attachments", "history"}` in bytes; left out when they are not measured yet |
-| `attachments` | `space` when they are files of the space's repository; any other word (`repository`, `bucket`, planned `disk`) says that they are kept apart. `disk` comes also for a space that follows no remote |
+| `attachments` | `space` when they are files of the space's repository; any other word (`repository`, `bucket`, `disk`) says that they are kept apart. `disk` comes also for a space that follows no remote |
 | `maxFileBytes` | The largest file the space takes |
 | `attachmentTypes` | What may be attached in the space, extensions or `["*"]` (see "Which types may be attached") |
 

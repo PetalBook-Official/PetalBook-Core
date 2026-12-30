@@ -4970,7 +4970,7 @@ function suite(target: Target) {
             pinned: false,
             exempt: false,
             remote: null,
-            assets: 'space',
+            assets: 'disk',
           })
           const mine = (await call(owner.browser, 'GET', '/api/spaces')).json.spaces.find(
             (s: SpaceInfo) => s.id === sp.id,
