@@ -1,6 +1,7 @@
 // The number of a refused request on an error card, and what "Copy details" copies.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { ApiError } from '@/api/client'
 import { webBuild } from '@/lib/clientInfo'
 import { byText, click, installDomShims, mount, settle, type Mounted } from '@/testing/harness'
@@ -49,5 +50,19 @@ describe('an error card', () => {
       fixtures: true,
     })
     expect(document.querySelector('[data-slot="error-request"]')).toBeNull()
+  })
+
+  it('offers no other try of what a newer version of the app made', async () => {
+    const shown = (code: 'newer' | 'internal') => (
+      <ErrorState message="无法读取" error={new ApiError(503, code, '无法读取')} onRetry={() => undefined} />
+    )
+    page = await mount(shown('internal'), { fixtures: true })
+    expect(byText('button', '重试')).toBeTruthy()
+    await page.unmount()
+    page = await mount(shown('newer'), { fixtures: true })
+    expect(document.querySelector('[data-slot="error-state"]')!.textContent).toBe(
+      // Whatever the page says of a list that cannot be read, this says what helps.
+      apiErrorText('newer', {}),
+    )
   })
 })

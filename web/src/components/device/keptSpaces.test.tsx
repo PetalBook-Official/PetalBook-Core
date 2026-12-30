@@ -7,6 +7,7 @@ import { draftRef, loadDraft, saveDraft } from '@/editor/draftStore'
 import { tk } from '@/i18n/kept'
 import { to } from '@/i18n/onboard'
 import { t } from '@/i18n'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { forgetPlaces } from '@/lib/navPlaces'
 import { fakeEngine, type FakeEngine } from '@/testing/fakeEngine'
 import { click, installDomShims, settle } from '@/testing/harness'
@@ -1209,6 +1210,68 @@ describe('what is deleted is what was shown', () => {
     await click(answer('delete'))
     await settle(() => window.location.pathname === '/login', 'signed out', 750)
     expect(leaves()[1]).toEqual({ keep: false, changes: 'discard', ...told })
+  })
+
+  // What a newer version of the app made is whole, and an update opens it: no answer here deletes it.
+  describe('of a newer version of the app', () => {
+    const newer = tk.signOut.newer
+    const go = async (more: string[], does: (n: number) => void) => {
+      await start({
+        kept: true,
+        path: () => '/me',
+        online: () => false,
+        shell: { calls: [...calls, ...more], answers: { 'account.signOut': () => does(leaves().length) } },
+      })
+      engine!.dead = true
+      await settle(() => button(t.userMenu.signOut) !== undefined, 'the button', 750)
+      await click(button(t.userMenu.signOut)!)
+      await settle(() => title() === newer.title, 'the question', 750)
+      expect(question()!.textContent).toContain(apiErrorText('newer', {}))
+      expect(answer('delete')).toBeNull()
+      expect(answer('send')).toBeNull()
+    }
+
+    it('leaves it on the device and signs out, where the app can', async () => {
+      await go(['account.signOut.everything', 'account.signOut.leave'], (n) => void (n < 2 && refuse('newer')))
+      expect(question()!.textContent).toContain(newer.stays)
+      await click(answer('leave'))
+      await settle(() => window.location.pathname === '/login', 'signed out', 750)
+      expect(leaves()).toEqual([
+        { keep: false, changes: 'send' },
+        { keep: false, changes: 'leave' },
+      ])
+    })
+
+    it.each(['failed', 'unsent'])('never asks about deleting after it, also when the app answers %s', async (word) => {
+      await go(['account.signOut.everything', 'account.signOut.leave'], (n) => refuse(n < 2 ? 'newer' : word))
+      await click(answer('leave'))
+      await settle(() => document.querySelector('[data-sonner-toast]') !== null, 'that it failed', 750)
+      expect(question()).toBeNull()
+      expect(window.location.pathname).not.toBe('/login')
+      expect(leaves().map((x) => (x as { changes: string }).changes)).toEqual(['send', 'leave'])
+    })
+
+    it('leaves the person signed in, where the app cannot', async () => {
+      await go(['account.signOut.everything'], () => refuse('newer'))
+      expect(question()!.textContent).not.toContain(newer.stays)
+      expect(answer('leave')).toBeNull()
+      await click(answer('keep'))
+      await settle(() => question() === null, 'the question to go', 750)
+      expect(window.location.pathname).not.toBe('/login')
+      expect(leaves()).toHaveLength(1)
+      expect(document.querySelector('[data-sonner-toast]')).toBeNull()
+    })
+
+    it('is said also after the person had it deleted, and once only', async () => {
+      await begin({ items: [changed('A')] }, () => refuse('newer'), ['account.signOut.leave'])
+      await click(answer('delete'))
+      await settle(() => title() === newer.title, 'the question', 750)
+      expect(answer('delete')).toBeNull()
+      await click(answer('leave'))
+      await settle(() => question() === null, 'the question to go', 750)
+      expect(document.querySelector('[data-sonner-toast]')!.textContent).toBe(apiErrorText('newer', {}))
+      expect(leaves().map((x) => (x as { changes: string }).changes)).toEqual(['discard', 'leave'])
+    })
   })
 
   it('is so for a space that is removed from the device', async () => {

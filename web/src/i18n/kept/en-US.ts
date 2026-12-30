@@ -180,5 +180,12 @@ export const keptEn = {
       delete: 'Delete and sign out',
       stay: 'Stay signed in',
     },
+    // After "A newer version of the app saved what is on this device. …" (apiErrors).
+    newer: {
+      title: 'Update the app first',
+      stays: 'You can also sign out, and it stays on this device.',
+      between: ' ',
+      leave: 'Keep it and sign out',
+    },
   },
 }

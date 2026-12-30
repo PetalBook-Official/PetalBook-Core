@@ -149,5 +149,12 @@ export const keptZhCN = {
       delete: '删除并退出登录',
       stay: '保持登录',
     },
+    // 前面是“此设备上的内容由更新版本的应用保存。请更新应用后再打开。”（apiErrors）
+    newer: {
+      title: '请先更新应用',
+      stays: '也可以退出登录，这些内容会保留在此设备上。',
+      between: '',
+      leave: '保留内容并退出',
+    },
   },
 }

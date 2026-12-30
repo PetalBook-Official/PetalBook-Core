@@ -913,9 +913,10 @@ const (
 	// not (Agree): then nothing is signed out, and it is ErrUnsent.
 	DiscardThem
 	// Everything is DiscardThem from a person who was told that nothing can be shown:
-	// it also takes an account whose database is damaged, or of another version. An app
-	// passes it on at once and never notes it: they agreed to no list. (Only for
-	// phone.Engine.SignOut and phone.Forget.)
+	// it also takes an account whose database is damaged, or of a version that is not
+	// converted any more. One of a newer version stays. An app passes it on at once and
+	// never notes it: they agreed to no list. (Only for phone.Engine.SignOut and
+	// phone.Forget.)
 	Everything
 )
 

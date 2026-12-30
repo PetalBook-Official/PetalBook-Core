@@ -6,6 +6,7 @@ import { act } from 'react'
 import { rememberUser, markSignedIn } from '@/api/client'
 import { ts } from '@/i18n/signin'
 import { te } from '@/i18n/entry'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { click, installDomShims, settle, type } from '@/testing/harness'
 import { bootApp } from '@/testing/shellApp'
 
@@ -189,6 +190,20 @@ describe('the small link', () => {
     await click(button(te.continue))
     await settle(() => text().includes(te.failed), 'the word')
     expect(button(te.continue)).toBeDefined()
+  })
+
+  it('says to update the app, and nothing of trying again, where a newer version made what is there', async () => {
+    await start({
+      open: () => {
+        throw Object.assign(new Error('newer'), { code: 'newer' })
+      },
+    })
+    await settle(() => !!button(te.link), 'the link')
+    await click(button(te.link))
+    await settle(() => !!button(te.continue), 'the page')
+    await click(button(te.continue))
+    await settle(() => text().includes(apiErrorText('newer', {})!), 'the word')
+    expect(text()).not.toContain(te.failed)
   })
 
   it('stands on the first step only', async () => {

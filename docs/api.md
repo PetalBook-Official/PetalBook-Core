@@ -742,7 +742,7 @@ is for a sign-out of which the shell wants to hear the end.
 | `close` | none | Also when none is open |
 | `signOut` | `how`: `""`, `send`, `export`, `discard` or `everything`; `exportTo` for `export`, a new folder outside DIR | Deletes what is kept. `unsent` for `""` with something unsent, and for `discard` when that is not what the person was shown ("What a person has deleted", below). After `left` the account is gone too; after any other word nothing was deleted and it stays open. The engine asks for a token during the call. While it runs, pages can be read and saves are refused. With `send` it takes as long as the connection does, up to 5 minutes in which nothing moves |
 | `cancel` | none | Ends every `signOut` and `forget` that has deleted nothing yet: its own answer is then `canceled`, and all is as it was. One that is past that ends as it would have. Answers at once |
-| `forget` | `origin`, `person`, `how`, `exportTo`? | `signOut` of an account that is not open (`open` if it is). Tells and sends nothing. Also finishes a sign-out that was cut short. With `discard`, an account that does not open is read without writing and compared all the same; when that is not possible either, nothing is deleted: `unsent` when its database is damaged or of another version, and another word when it may pass (`disk_full`, `failed`; also for the database of an earlier version that there is no room to convert). `left` while files of this person's signed-out account remain |
+| `forget` | `origin`, `person`, `how`, `exportTo`? | `signOut` of an account that is not open (`open` if it is). Tells and sends nothing. Also finishes a sign-out that was cut short. With `discard`, an account that does not open is read without writing and compared all the same; when that is not possible either, nothing is deleted: `unsent` when its database is damaged or of a version too old to be converted, `newer` when a newer version of the app made it, and another word when it may pass (`disk_full`, `failed`; also for the database of an earlier version that there is no room to convert). `left` while files of this person's signed-out account remain |
 | `keep` | `space` | `{"id"}`, the space's |
 | `drop` | `space`, `sure`? | Also when there is no copy. `unsent` when it may be the last copy of a change, unless `sure`; with `sure` too, when that is not what the person was shown |
 | `export` | `space`, `dir`, a new folder outside DIR | Deletes nothing |
@@ -753,10 +753,19 @@ is for a sign-out of which the shell wants to hear the end.
 **`everything`** is the answer to one question alone, "Delete the data on this device and
 sign out?", which the page asks when the engine can show nothing (`account.signOut` with
 `everything`, `docs/design/apps.md` §7.2). It is `discard`, but it also deletes an account
-that will never open again, as its database is damaged or of a version this app does not
-read or convert. One that could not be converted stays, whatever the answer. Any other is
+that will never open again, as its database is damaged or of a version too old to be
+converted. One that could not be converted stays, whatever the answer. Any other is
 compared as always. A shell passes it on once, at that answer. It never notes it: what goes
 on at the next start, and whatever is tried again by itself, is `discard`.
+
+**An account that a newer version of the app made is deleted by no `how`**, not by
+`everything` either: `signOut` and `forget` answer `newer`, and all of it stays. An update
+of the app opens it. A shell can end the sign-in without the engine and leave the folder as
+it is (`changes: 'leave'` of `account.signOut`, `docs/design/apps.md` §7.2); who wants it
+gone deletes the app, or, signed in with another account, clears it under "Content left by other
+accounts" in Settings, Storage, which says first that what was not sent is lost.
+This is about the account's database (`local.db`). In an account that opens, a single change
+that a newer version wrote is listed as `unreadable`, and goes with what the person agreed to.
 
 `proxy` is what the system names for the server: `""` for the environment's,
 `direct` for none, or an `http`, `https`, `socks5` or `socks5h` address. With any
