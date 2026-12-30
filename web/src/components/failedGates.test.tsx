@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
+import { activeTenantClient } from '@/lib/tenantClient'
 import { githubApp, githubInstallations, githubProvider } from '@/api/fixtures/data/connections'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { AdminGate } from '@/components/admin/AdminGate'
@@ -47,8 +48,9 @@ async function openFailing(
   if (fail) m.fx.fail('GET', fail.path, fail.status, { code: 'internal' }, { times: 20 })
   return release
 }
+// (In the cache of the organization, where the page is in one.)
 const readFailed = () =>
-  m!.qc
+  (activeTenantClient() ?? m!.qc)
     .getQueryCache()
     .getAll()
     .some((q) => q.queryKey[1] === 'features' && q.state.error)
@@ -192,6 +194,7 @@ describe('the account menu, when the features cannot be read', () => {
       },
     )
     release()
+    await settle(readFailed, 'the refusal')
     await idle()
     await click(document.querySelector('[aria-haspopup="menu"]'))
     await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the items')
