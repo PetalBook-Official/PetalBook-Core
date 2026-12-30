@@ -70,8 +70,7 @@ describe('the to-dos on a touch screen', () => {
         expect(classes(item)).toContain('items-start')
         // 36 px (44 to a finger, by the label's own rule) beside a title of 8 + 20 + 8 (12 + 20 + 12).
         expect(classes(item.querySelector('label'))).toContain('size-9')
-        const title =
-          item.querySelector('a, [data-slot="todo-about"]')?.closest('a') ?? item.querySelector('span.block')
+        const title = item.querySelector('[data-slot="todo-open"]') ?? item.querySelector('span.block')
         expect(classes(title)).toEqual(expect.arrayContaining(['py-2', 'pointer-coarse:py-3']))
       }
     }

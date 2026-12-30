@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Bell } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
@@ -9,6 +9,7 @@ import { useOrgPlace, usePresence } from '@/lib/known'
 import { Button } from '@/components/ui/button'
 import { ttd } from '@/i18n/todos'
 import { onButton } from '@/i18n/menuWords'
+import { repeatText } from '@/lib/repeatText'
 import { whenText } from '@/lib/todoTime'
 import { ReminderPicker, type ReminderChoice } from './ReminderPicker'
 import { RemindersNotice } from './RemindersNotice'
@@ -16,24 +17,21 @@ import { useTodosAvailable } from './useTodosAvailable'
 import { Reveal } from '@/components/ui/motion'
 
 // The bell of a page's top bar: "Remind me". Where the bar has folded it away, the page's menu has the same action.
-export const ReminderBell = forwardRef<HTMLButtonElement, { onOpen: () => void; className?: string }>(
-  function ReminderBell({ onOpen, className }, ref) {
-    return (
-      <Button
-        ref={ref}
-        variant="ghost"
-        size="icon-sm"
-        className={className}
-        aria-label={onButton(ttd.page.action)}
-        title={onButton(ttd.page.action)}
-        onClick={onOpen}
-        data-slot="reminder-bell"
-      >
-        <Bell />
-      </Button>
-    )
-  },
-)
+export function ReminderBell({ onOpen, className }: { onOpen: () => void; className?: string }) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      className={className}
+      aria-label={onButton(ttd.page.action)}
+      title={onButton(ttd.page.action)}
+      onClick={onOpen}
+      data-slot="reminder-bell"
+    >
+      <Bell />
+    </Button>
+  )
+}
 
 // The date fields of the page's type, with the values the page has now.
 function useDateFields(typeName: string, values: PageMeta) {
@@ -54,14 +52,12 @@ export function PageReminder({
   values,
   open,
   onOpenChange,
-  anchor,
 }: {
   page: string
   typeName: string
   values: PageMeta
   open: boolean
   onOpenChange: (open: boolean) => void
-  anchor: () => HTMLElement | null
 }) {
   const available = useTodosAvailable()
   const space = useSpaceId()
@@ -77,7 +73,9 @@ export function PageReminder({
   }, [open])
   if (!available) return null
   const todo = read.data?.todo ?? null
-  const when = todo?.remindAt ? whenText(Date.parse(todo.remindAt)) : ''
+  const when = todo?.remindAt
+    ? [whenText(Date.parse(todo.remindAt)), todo.repeat && repeatText(todo.repeat)].filter(Boolean).join(' · ')
+    : ''
   const line = !todo
     ? ''
     : todo.remindAt === null
@@ -99,7 +97,10 @@ export function PageReminder({
   }
   const clear = () =>
     remove.mutate(undefined, {
-      onSuccess: () => toast.success(ttd.page.removed, { duration: 1500 }),
+      onSuccess: () => {
+        onOpenChange(false)
+        toast.success(ttd.page.removed, { duration: 1500 })
+      },
       onError: () => toast.error(ttd.page.failed),
     })
 
@@ -140,14 +141,14 @@ export function PageReminder({
           if (!o) setError('')
           onOpenChange(o)
         }}
-        anchor={anchor}
         dates={dates}
-        current={todo ? { remindAt: todo.remindAt, email: todo.email } : null}
+        current={todo}
         emailAllowed={email}
         emailOffBy={todo ? todo.emailOffBy : read.data?.emailOffBy}
         busy={put.isPending}
         error={error}
         onSubmit={submit}
+        onClear={clear}
       />
     </>
   )

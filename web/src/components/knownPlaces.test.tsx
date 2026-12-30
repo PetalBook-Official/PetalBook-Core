@@ -180,21 +180,11 @@ describe('the reminder of a page', () => {
   it('says nothing of e-mail before it is known whether there is any', async () => {
     const h = held()
     const page = '01HQ0000000000000000000000'
-    m = await mount(
-      <PageReminder
-        page={page}
-        typeName="note"
-        values={{}}
-        open
-        onOpenChange={() => {}}
-        anchor={() => document.body}
-      />,
-      {
-        signIn: true,
-        fixtures: { mode: 'accounts' },
-        delay: (_method, url) => (url.endsWith('/todo') ? h.gate : 0),
-      },
-    )
+    m = await mount(<PageReminder page={page} typeName="note" values={{}} open onOpenChange={() => {}} />, {
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+      delay: (_method, url) => (url.endsWith('/todo') ? h.gate : 0),
+    })
     await settle(() => document.querySelector('[data-slot="reminder-picker"]') !== null, 'the picker')
     expect(text()).not.toContain(ttd.picker.email)
     expect(document.querySelector('[data-slot="reminder-email-off"]')).toBeNull()
