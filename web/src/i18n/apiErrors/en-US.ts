@@ -194,7 +194,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   not_fixable: 'This kind of problem cannot be fixed here.',
   remote_required: 'This space needs a remote repository first.',
   partial_unsupported: (p) =>
-    `${p.host ?? 'This host'} cannot sync a part of a repository, and the administrators do not allow a space on a host that cannot.`,
+    `${p.host ?? 'This host'} cannot send file contents on demand, so it cannot be used for a space. An administrator can allow it.`,
   no_storage_target:
     'Your organization has no storage target yet. Ask its administrators to set one up, or pick another place.',
   no_site_storage:
@@ -214,7 +214,16 @@ export const apiErrorsEn: ApiErrorTexts = {
   connection_refused: 'The platform refused the connection.',
   connection_not_allowed: 'A rule of this server does not allow it.',
   both_have_content: 'The space and the repository each have content of their own.',
+  attachments_stay: 'The attachments of this space stay on the PetalBook server. Confirm this to go on.',
   attachments_differ: 'Some attachments in the space and at the other location do not match.',
+  attachments_not_allowed:
+    'The organization does not allow the place where the attachments are kept. Move the attachments first, or change the setting of the organization.',
+  attachments_unreachable:
+    'The attachments are in a repository that the space can only read where it is now. Move the space or its attachments to the PetalBook server first.',
+  attachment_too_large:
+    'The attachment repository refused a file because of its size. The attachments are still on the server.',
+  attachment_missing:
+    'An attachment is missing or damaged on the server. Upload it again under the same name or remove it, then start the move again.',
   may_follow_either:
     'The space may follow either of two repositories until an administrator restarts the server. Nothing is lost.',
   saved_here_only:

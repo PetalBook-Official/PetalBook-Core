@@ -20,6 +20,7 @@ const demoStorage = {
   cloneBytes: 0,
   indexBytes: 0,
   assetCacheBytes: 0,
+  removedBytes: 0,
   assets: 'space' as const,
   remote: null,
   mode: 'server' as const,

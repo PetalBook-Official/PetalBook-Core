@@ -3,6 +3,7 @@
 // progress says so with `fx.fail`, `fx.reply` or by changing the record in `data.area.remotes`.
 
 import type { AssetsRemote, Job, Remote, RemoteCredential, RemoteUpdates, SyncResult } from '../../types.ts'
+import { movingIn, stayRefusal } from '../data/apart.ts'
 import { newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { connectActive, connectJobOf, playOf } from '../data/connect.ts'
 import { isMoving } from '../data/moves.ts'
@@ -175,6 +176,8 @@ export const remoteRoutes: Route[] = [
     (c) => {
       const rec = recordOf(c)
       refuseWhileBusy(c)
+      const staying = stayRefusal(spaceOf(c), c.body)
+      if (staying) throw staying
       const next = remoteFrom(c)
       localOutcome(c, next.url)
       const play = c.data.auth.local ? null : playOf(next.url)
@@ -284,7 +287,8 @@ export const remoteRoutes: Route[] = [
     '/api/spaces/:space/remote/assets',
     (c): AssetsRemote => {
       const rec = recordOf(c)
-      rec.assets = { ...remoteFrom(c), move: null }
+      const space = spaceOf(c)
+      rec.assets = { ...remoteFrom(c), move: space.apart?.files ? movingIn(space) : null }
       return rec.assets
     },
   ],
@@ -301,6 +305,7 @@ export const remoteRoutes: Route[] = [
     (c): AssetsRemote => {
       // {"to": "repository" | "bucket"}: where the attachments go; the attachment repository when it says nothing.
       const to = (c.body as { to?: unknown } | undefined)?.to ?? 'repository'
+      if (to === 'bucket' && spaceOf(c).apart) throw new Refusal(409, 'conflict', 'the attachments are on the server')
       const rec = recordOf(c)
       if (to === 'bucket') {
         if (!c.data.admin.siteBucket.bucket)
@@ -318,7 +323,7 @@ export const remoteRoutes: Route[] = [
       if (!a) throw new Refusal(404, 'not_found', 'the space has no attachment repository')
       if (a.provider === 'bucket')
         throw new Refusal(409, 'conflict', 'The attachments are in the bucket; move them back into the space first.')
-      a.move = { direction: 'in', state: 'copying', files: 1, filesDone: 0, bytes: 3, bytesDone: 0, error: '' }
+      a.move = movingIn(spaceOf(c))
       return a
     },
   ],

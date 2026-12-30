@@ -324,14 +324,38 @@ export interface RemoteNotice {
   deadline: string
   overdue: boolean
 }
+// Where the attachments of a space are (docs/api.md, "Attachments on the server's disk"): files of its repository, an
+// attachment repository, the site's bucket, or files on the server's disk. A server may come to say another word, which
+// means that they are kept apart (lib/attachmentPlace).
+export type StorageAssets = 'space' | 'repository' | 'bucket' | 'disk'
+// What a request that connects or moves a space says once the person has agreed that its attachments on the server stay
+// there; without it, such a space is refused (409 attachments_stay).
+export type AttachmentsChoice = 'stay'
+// What GET /api/admin/storage/attachments answers: the files on the server's disk.
+export interface AttachmentStoreStatus {
+  state: 'ok' | 'unavailable'
+  files: number
+  bytes: number
+  // Removed by a cleanup, in their 30 days.
+  removedFiles: number
+  removedBytes: number
+  owed: number
+  owedError: string
+  holdUntil: string | null
+  missing: number
+  missingFiles: { space: string; path: string }[]
+}
 export interface SpaceStorage {
   cache: CacheState
-  assets: 'space' | 'repository'
+  assets: StorageAssets
   // null unless the policy asks something of this space that it does not have yet.
   remote: RemoteNotice | null
   // The space's measured size on the server. Only a caller with `manage` is told it, and not while the space was never
   // measured.
   bytes?: number | null
+  // What the attachments a cleanup removed still take until their 30 days end, in none of the sizes. Told like `bytes`,
+  // and absent when there are none.
+  removedBytes?: number
   // While the space is archived or restoring: when it was archived, and how far a restore that runs for it stands.
   archivedAt?: string | null
   restore?: RestoreNote
@@ -770,7 +794,8 @@ export interface RemovedAttachment {
   bytes: number
   removedAt: string
   removedBy: string
-  commit: string
+  // null where no commit was made: the files are on the server's disk or in the bucket.
+  commit: string | null
 }
 // The automatic cleanup of those files (docs/api.md, "Automatic cleanup"): the space's own values (null follows the
 // layers above) and what is in force. A layer above may lock a value (409 setting_locked) or cap the days.
@@ -1186,7 +1211,7 @@ export interface SyncResult {
 
 // How far moving the attachments of a space into its attachment repository has come.
 export type AssetMoveState = 'copying' | 'switching' | 'done' | 'failed'
-// `in` moves them into the attachment repository, `back` out of it into the space.
+// `in` moves them into the attachment repository, `back` out of it to the server's disk (from the bucket: into the space).
 export type AssetMoveDirection = 'in' | 'back'
 export interface AssetMove {
   direction: AssetMoveDirection
@@ -1196,8 +1221,12 @@ export interface AssetMove {
   bytes: number
   bytesDone: number
   error: string
-  // Why it failed.
+  // Why it failed, and the attachment it failed for when it was one.
   code?: ErrorCode
+  attachment?: { path: string; bytes: number }
+  // It could not go on, and is tried again by itself at `notBefore`.
+  waiting?: boolean
+  notBefore?: string
 }
 // The attachment repository of a space: a Remote, and the move.
 export interface AssetsRemote extends Remote {
@@ -1224,6 +1253,7 @@ export interface RemoteKey {
 }
 
 export interface ConnectRemoteInput {
+  attachments?: AttachmentsChoice
   url: string
   branch?: string
   // A token left out while the space already has one keeps it.
@@ -1266,6 +1296,13 @@ export interface ProviderCapabilities {
 }
 
 // A platform the server syncs spaces with, and the caller's connection to it.
+// A host the site takes repositories on (`*`: any). `partialSync` is told only when the host is known not to send
+// contents on demand.
+export interface RemoteHost {
+  host: string
+  partialSync?: 'no'
+}
+
 export interface Provider {
   id: string
   type: string
@@ -1691,6 +1728,9 @@ export interface ReasonCode {
 }
 
 export type ErrorCode =
+  | 'attachments_stay'
+  | 'attachments_not_allowed'
+  | 'attachments_unreachable'
   | 'ip_places_off'
   | 'ip_details_off'
   | 'ip_not_public'
@@ -1848,6 +1888,8 @@ export type ErrorCode =
   | 'connection_not_allowed'
   | 'both_have_content'
   | 'attachments_differ'
+  | 'attachment_missing'
+  | 'attachment_too_large'
   | 'may_follow_either'
   | 'saved_here_only'
   | 'remote_changed'
@@ -2373,7 +2415,7 @@ export interface PublicProvider {
 // The links of the site (docs/api.md, "Links"), as everybody gets them. `names` is by the language of the content; `''`
 // for one that was left out. `icon` is a Lucide name or an emoji, `''` for the default one. `url` is an https page or a
 // mailto: address; `''` is the built-in /rules, for the content rules only.
-export type SiteLinkKind = 'help' | 'rules' | 'own'
+export type SiteLinkKind = 'help' | 'rules' | 'apps' | 'own'
 // Where a link is shown: the account menu (on a phone "Me"), the foot of the sidebar, About, the foot of the sign-in
 // page, and the foot of a page opened by its link for somebody who is not signed in.
 export type SiteLinkPlace = 'menu' | 'sidebar' | 'about' | 'signIn' | 'shared'
@@ -2381,7 +2423,7 @@ export type SiteLinkPlace = 'menu' | 'sidebar' | 'about' | 'signIn' | 'shared'
 export type SiteLinkLook = 'label' | 'icon'
 export type SiteLinkPlaces = Partial<Record<SiteLinkPlace, SiteLinkLook>>
 export interface SiteLink {
-  // `help`, `rules`, or the id of one the administrators added.
+  // `help`, `rules`, `apps`, or the id of one the administrators added.
   id: string
   kind: SiteLinkKind
   names: Record<Content, string>
@@ -2424,7 +2466,7 @@ export interface AuthProviders {
   // `legal.contact` of the page's organization (the site's without one): an email address or an https page, '' for none.
   contact: string
   // The site's links an unauthenticated visitor may see, in their order: the help center where it has an address, the
-  // content rules, and the ones that stand at the foot of a page seen without signing in.
+  // content rules, and those that stand at the foot of a page seen without signing in.
   links: SiteLink[]
 }
 
@@ -3144,7 +3186,9 @@ export interface AdminSpaceStorage {
   cloneBytes: number
   indexBytes: number
   assetCacheBytes: number
-  assets: 'space' | 'repository'
+  // What removed attachments still take until their days are over; not counted in the usage.
+  removedBytes: number
+  assets: StorageAssets
   remote: RemoteNotice | null
   // Where the space is stored (docs/api.md, "Storage modes") and, for `tenant`, the storage target it is at ('' for the
   // others).
@@ -3208,7 +3252,15 @@ export interface StoragePressure {
   allocatedBytes: number
   overcommitted: boolean
   usedBytes: number
-  used: { clones: number; indexes: number; attachmentCache: number; recycle: number; exports: number; temp: number }
+  used: {
+    clones: number
+    indexes: number
+    attachments: number
+    attachmentCache: number
+    recycle: number
+    exports: number
+    temp: number
+  }
   diskFreeBytes: number
   reserveBytes: number
   attachmentCacheCapBytes: number
@@ -4409,8 +4461,8 @@ export interface MySettings {
   settings: MySetting[]
   // `legal.contact` in effect for the organization the request acts in: an email address or an https page, '' for none.
   contact: string
-  // The site's links for the signed-in app, in their order: the help center where it has an address, the content rules,
-  // and the ones that stand in the account menu, at the foot of the sidebar or in About.
+  // The site's links for the signed-in app, in their order: the content rules, the help center and the link to the apps
+  // where they have an address, and the ones that stand in the account menu, at the foot of the sidebar or in About.
   links: SiteLink[]
 }
 // How far the administrators ask for repositories of people's own (`storage.remotes.scope`): `off` keeps every space in
@@ -4592,6 +4644,8 @@ export interface ConfirmRequest {
   heir?: string
   // move_storage: where the spaces move to (`tenant` or `server`).
   mode?: Exclude<StorageMode, 'own'>
+  // move_storage: the spaces with attachments on the server move and those stay there; without it they are skipped.
+  attachments?: AttachmentsChoice
   transfers?: Record<string, string>
   key?: string
   tenant?: string
@@ -4680,7 +4734,8 @@ export interface Job {
   done: number
   bytesTotal: number
   bytesDone: number
-  failed: { id: string; error: string; code?: string }[]
+  // `path` and `bytes`: the file of the item it failed for, when it was one.
+  failed: { id: string; error: string; code?: string; path?: string; bytes?: number }[]
   error: string
   // A `storage.rebuild` job's, once it has made what it made.
   result?: SiteRebuildResult
@@ -5412,6 +5467,12 @@ export interface MoveSide {
   name: string
   personal?: boolean
 }
+// Where the attachments of a space are, and how many (null: nobody has counted them).
+export interface AttachmentsAt {
+  place: StorageAssets
+  files: number | null
+  bytes: number | null
+}
 export interface SpaceMovePlan {
   dryRun: true
   space: { id: string; name: string }
@@ -5426,6 +5487,9 @@ export interface SpaceMovePlan {
   // No owner of the space stays: one must be named.
   ownerRequired: boolean
   storage: { move: boolean; from: string; to: string; blocked: boolean; bytes: number }
+  // `blocked`: the organization does not allow that place, or could not read them there. Absent from a server that does
+  // not say.
+  attachments?: AttachmentsAt & { blocked: boolean }
   quota: { ok: true } | { ok: false; quota: string; scope: string; limit: number; used: number }
   publishing: { off: boolean; site: boolean; githubPages: boolean }
   // The general access the move ends (`members`: there is nothing to end). Absent from a server that does not say.
@@ -5448,6 +5512,10 @@ export interface TenantMergePlan {
   invitations: number
   requests: number
   quota: { ok: true } | { ok: false; quota: string; scope: string; limit: number; used: number }
+  // The first 200 spaces whose attachments keep the merge from being made, and how many there are. Absent from a server
+  // that does not say.
+  blockers?: (AttachmentsAt & { space: string; name: string; reason: string; message: string })[]
+  blockerCount?: number
   notCarried: {
     settings: string[]
     providers: { id: string; name: string }[]

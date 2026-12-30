@@ -123,6 +123,8 @@ export const checksEn: ChecksMessages = {
       title: 'Remove these files?',
       help: (n: number, size: string) =>
         `${n === 1 ? '1 file' : `${n} files`}, ${size}, will be removed from the space in one commit. For 30 days they can be restored from “Recently removed”.`,
+      helpGone: (n: number, size: string) =>
+        `${n === 1 ? '1 file' : `${n} files`}, ${size}, will be removed from the space. For 30 days they can be restored from “Recently removed”. After that they are deleted permanently and are missing from old versions of pages too.`,
       confirm: 'Remove',
       cancel: 'Cancel',
     },
@@ -141,6 +143,8 @@ export const checksEn: ChecksMessages = {
     removed: {
       title: 'Recently removed attachments',
       help: 'Attachments removed by a clean-up in the last 30 days can be restored. They come back where they were.',
+      helpGone:
+        'Attachments removed by a clean-up in the last 30 days can be restored to where they were. After that they are deleted permanently and are missing from old versions of pages too.',
       loading: 'Loading…',
       loadFailed: 'Could not read the list.',
       empty: 'No attachments were removed by a clean-up in the last 30 days.',

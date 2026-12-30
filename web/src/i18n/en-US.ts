@@ -1193,6 +1193,7 @@ export const en: Messages = {
       storage: 'Storage',
       profile: 'Profile',
       preferences: 'Preferences',
+      notifications: 'Notifications',
       security: 'Security',
       blocked: 'Blocked people',
       tokens: 'API tokens',
@@ -1250,6 +1251,8 @@ export const en: Messages = {
       title: 'Clean up attachments automatically',
       description:
         'Once a day, remove the attachments that no page or draft refers to and that are old enough. A cleanup is one commit, and can be undone for 30 days on the problems page.',
+      descriptionGone:
+        'Once a day, remove the attachments that no page or draft refers to and that are old enough. For 30 days they can be restored on the problems page; after that they are deleted permanently and are missing from old versions of pages too.',
       enabled: 'Clean up every day',
       enabledHelp:
         'Off, nothing is removed on its own. A space over a quota, archived, disabled or with a remote that needs attention is skipped.',
@@ -1837,7 +1840,7 @@ export const en: Messages = {
     loadFailed: 'Could not read the remote settings',
     url: 'Repository address',
     urlHelp:
-      'Only https://host/path, or an SSH address (git@host:path, ssh://host/path), is accepted. The address cannot contain a password, and the administrator may allow only some hosts.',
+      'Only https://host/path, or an SSH address (git@host:path, ssh://host/path), is accepted. The address cannot contain a password.',
     urlPlaceholder: 'git@github.com:your-name/notes.git',
     urlRequired: 'Enter the repository address',
     branch: 'Branch',
@@ -1885,8 +1888,7 @@ export const en: Messages = {
     conflictAdvice:
       'What to do: create a new space and connect that one to this repository. It will get the repository’s content directly.',
     partialTitle: 'This host cannot be used for a space here, so nothing was connected',
-    partialAdvice:
-      'Nothing was changed. Use a repository on another host, or ask your administrators to allow hosts that cannot sync a part of a repository.',
+    partialAdvice: 'Nothing was changed. Use a repository on another host.',
     unreachableTitle: 'The remote could not be reached, so nothing was connected',
     unreachableAdvice:
       'Nothing was changed. Check the address, the network, and whether the token or deploy key has permission, then try again.',

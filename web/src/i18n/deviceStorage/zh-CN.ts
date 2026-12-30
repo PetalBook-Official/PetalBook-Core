@@ -99,6 +99,8 @@ export const deviceStorageZhCN = {
     inHome: '仅统计不属于任何组织的空间。',
     ownRepository: '存放在你自己的仓库中，不占用云端存储空间',
     ownStorage: '存放在组织自己的存储中，不占用云端存储空间',
+    ownRepositoryAttachments: '页面存放在你自己的仓库中；只有附件占用云端存储空间',
+    ownStorageAttachments: '页面存放在组织自己的存储中；只有附件占用云端存储空间',
     notMeasured: '尚未统计',
     measuredAt: (when: string) => `大小和页面数由服务器定期统计。最近更新：${when}`,
     measuredNever: '大小和页面数由服务器定期统计，目前尚无数据。',

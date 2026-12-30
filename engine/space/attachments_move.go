@@ -216,6 +216,29 @@ func (s *Space) AssetsSwitched(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
+// AssetsIgnoredMessage is the message of the commit IgnoreAssets makes.
+const AssetsIgnoredMessage = "Keep the attachments out of this repository"
+
+// IgnoreAssets adds /assets/ to the .gitignore of the space, for one whose attachments
+// are kept somewhere else: a person who works in a clone of its repository does not
+// commit them there. A space that has the line is left as it is. Like any change it is
+// one commit, pushed when the space follows a remote.
+func (s *Space) IgnoreAssets(ctx context.Context) error {
+	_, err := mutateIn(ctx, s, Author{}, func(tx *txn) (struct{}, error) {
+		b, err := osfile.ReadFile(filepath.Join(s.root, ".gitignore"))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return struct{}{}, err
+		}
+		add, text := gitstore.EnsureLine(string(b), "/"+AssetsDir+"/")
+		if !add {
+			return struct{}{}, nil
+		}
+		tx.message = func([]gitstore.Change) string { return AssetsIgnoredMessage }
+		return struct{}{}, s.writeFileIn(tx, ".gitignore", []byte(text))
+	})
+	return err
+}
+
 // removeEmptyAssetDirs removes what is left of assets/ when it holds no file.
 // Files that are in it (untracked, now ignored) stay: nothing here deletes a
 // file nobody committed.

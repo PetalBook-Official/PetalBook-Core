@@ -159,3 +159,14 @@ describe('the links of the guide in an app', () => {
     }
   })
 })
+
+describe('the way to the guide and the way to the form', () => {
+  it('are a pair: at the end of their row, each with a mark', async () => {
+    show(<GuideSwitch initial="guide" guide={<Guide title="Set up" steps={steps} />} form={<p>plain</p>} />)
+    expect(button(tgd.advanced)!.querySelector('svg')).not.toBeNull()
+    await click(button(tgd.advanced)!)
+    const back = button(tgd.useGuide)!
+    expect(back.querySelector('svg')).not.toBeNull()
+    expect(back.parentElement!.className).toContain('justify-end')
+  })
+})

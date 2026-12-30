@@ -16,7 +16,7 @@ import { formatBytes } from '@/lib/bytes'
 import { spaceUrls } from '@/lib/urls'
 import { TrendChart } from '../home/TrendChart'
 import { Panel } from '../Panel'
-import { useAcrossSite, useAdminPaths, useMainClient } from '../TenantScope'
+import { useAcrossSite, useAdminPaths, useConsoleOrganization, useMainClient } from '../TenantScope'
 
 const tv = tg.visuals
 const td = tc.dashboard.capacity
@@ -25,16 +25,30 @@ const TOP = 10
 // A list the caller may not read is not drawn at all: the server answers 403, and the page says nothing of it.
 const forbidden = (q: UseQueryResult): boolean => q.isError && q.error instanceof ApiError && q.error.status === 403
 
+const item = 'grid min-w-0 gap-1 rounded-md px-2 py-1.5'
 const link =
   'grid min-w-0 gap-1 rounded-md px-2 py-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 max-md:min-h-11 pointer-coarse:min-h-11'
 
 interface Bar {
   key: string
   name: string
-  to: string
+  // Where it leads; an organization's console has no page of a person.
+  to?: string
   value: number
   // The organization, named in the site's console only.
   tenant?: string
+}
+
+function BarItem({ to, children }: { to?: string; children: ReactNode }) {
+  return to === undefined ? (
+    <div className={item} data-slot="bar-item">
+      {children}
+    </div>
+  ) : (
+    <Link to={to} className={link} data-slot="bar-item">
+      {children}
+    </Link>
+  )
 }
 
 // Horizontal bars, the longest being the first: the name, the size as text, and the bar as the picture of it. A name too
@@ -45,7 +59,7 @@ function BarList({ items, slot }: { items: Bar[]; slot: string }) {
     <ul className="-mx-2 grid min-w-0 gap-0.5" data-slot={slot}>
       {items.map((i) => (
         <li key={i.key} className="min-w-0">
-          <Link to={i.to} className={link} data-slot="bar-item">
+          <BarItem to={i.to}>
             <span className="flex min-w-0 items-baseline justify-between gap-3">
               <span className="min-w-0 truncate text-sm font-medium" title={i.name}>
                 {i.name}
@@ -63,7 +77,7 @@ function BarList({ items, slot }: { items: Bar[]; slot: string }) {
                 style={{ width: `${max > 0 ? Math.max(2, (i.value / max) * 100) : 0}%` }}
               />
             </span>
-          </Link>
+          </BarItem>
         </li>
       ))}
     </ul>
@@ -169,6 +183,7 @@ export function CacheStateBar({ spaces }: { spaces: StorageSummary['spaces'] }) 
 export function StorageVisuals() {
   const site = useAcrossSite()
   const { path, userPath } = useAdminPaths()
+  const accounts = useConsoleOrganization() === null
   const scopes = useQuery({ ...consoleScopesQuery, enabled: site }, useMainClient())
   const nameOf = (id: string | undefined): string | undefined =>
     site && id ? scopes.data?.find((s) => s.kind === 'tenant' && s.id === id)?.name : undefined
@@ -203,7 +218,7 @@ export function StorageVisuals() {
     .map((p) => ({
       key: p.user.id,
       name: p.user.name || p.user.username,
-      to: userPath(p.user.id),
+      to: accounts ? userPath(p.user.id) : undefined,
       value: p.heldBytes,
       tenant: nameOf(p.tenant),
     }))

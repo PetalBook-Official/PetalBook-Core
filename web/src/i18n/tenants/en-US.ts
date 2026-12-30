@@ -695,7 +695,8 @@ export const tenantsEn: TenantsMessages = {
         'Off by default: the server has only the default organization. Switching it off leaves the organizations that exist as they are; it only stops new ones. Organizations are kept apart by query conditions in one process and one database.',
       'storage.remotes.require':
         'Empty, "any", or the id of a connection such as "github". The sort of remote every space must follow.',
-      'storage.hosts': 'One host per line; * allows any. Read only when the server was started with --remote-host.',
+      'storage.hosts':
+        'One host per line; * allows any. A host that cannot send contents on demand (such as git.sr.ht; * allows such hosts too) is refused by default; see “Remotes that cannot sync partially”. Read only when the server was started with --remote-host.',
       'daily.languages': 'Full language tags, such as zh-CN and en-US.',
       'language.default':
         "The language of an account made with none, and the last resort when a text is looked up by language. A person's own language always wins. An organization may set its own default unless the site locks this one.",
@@ -842,11 +843,11 @@ export const tenantsEn: TenantsMessages = {
       'users.emailNonAscii':
         'Off by default: an address with characters outside ASCII (a Unicode name before the @, an internationalized domain) is refused. On: it is accepted and compared in one form (the domain as punycode, the name normalized and case folded), so it stays unique. Mail to such an address needs a mail relay that supports SMTPUTF8. Site administrators only.',
       'storage.assets':
-        "Whether a new space synced to a platform keeps its attachments in its own repository or in a separate attachments repository (<name>-assets). Separate is the default. Order: the site's lock, the site's lock for one organization, the site's default, the organization's default, then the space's owner. A space with no remote keeps attachments in the space. “In the site's bucket” is offered only while the site has a bucket (Storage, Bucket). When an organization's limits table turns the attachments repository off, only the space is possible.",
+        "Whether a new space synced to a platform keeps its attachments in its own repository or in a separate attachments repository (<name>-assets). Separate is the default. Order: the site's lock, the site's lock for one organization, the site's default, the organization's default, then the space's owner. A space with no remote keeps its attachments on the PetalBook server. “In the site's bucket” is offered only while the site has a bucket (Storage, Bucket). When an organization's limits table turns the attachments repository off, only the space is possible.",
       'storage.assets.ownStorageExempt':
         "On (the default): in an organization that uses its own storage target, the site's default and lock for where attachments go do not apply to new spaces; the organization's own settings do. Off: they apply there too.",
       'storage.partial.unsupported':
-        'What happens when a space is connected to a remote that cannot sync partially. Allow (the default): the space is cloned in full. Refuse: connecting it is refused; spaces already connected keep working. Refuse is the stricter. A host not found out yet is let through.',
+        'What happens when a space is connected to a remote that cannot sync partially. Refuse (the default): connecting it is refused, and a host not found out yet is asked as it is connected; spaces already connected keep working. Allow: the space is cloned in full, which takes more room. Refuse is the stricter.',
       'mail.useSite':
         "On (the default): an organization with no mail sender of its own sends through the site's, under the organization's name. Off: it sends nothing until it sets one up. To force it off, the site must lock it off (for all, or by a rule for one organization); an off that is not locked can be turned back on by the organization. An organization with a sender of its own always uses it.",
       'daily.useSiteApis':
@@ -873,6 +874,10 @@ export const tenantsEn: TenantsMessages = {
       'mail.password': 'Mail password (SMTP)',
       'captcha.secret': 'Captcha secret',
       'signin.appleKey': 'Sign in with Apple key (.p8)',
+      'push.apnsKey': 'Apple push key (production)',
+      'push.apnsSandboxKey': 'Apple push key (development)',
+      'push.fcmAccount': 'Google push service account key',
+      'push.vapidKey': 'Web push key',
       'maxmind.licenseKey': 'MaxMind license key',
       'ipinfo.token': 'IPinfo token',
       'ip2location.key': 'IP2Location.io key',
@@ -891,6 +896,7 @@ export const tenantsEn: TenantsMessages = {
     clearFor: (name: string) => `Clear: ${name}`,
     managedBy: 'Changed through the GitHub connection, which checks it.',
     managedByApple: 'Changed with the Apple sign-in provider (Security, Sign-in providers).',
+    managedByPush: 'Managed under Push.',
     managedByPlaces: 'Changed under Audit log, IP locations.',
     featureOff: 'This organization does not have the feature this secret belongs to, so it cannot be set.',
     replaceTitle: (name: string) => `Replace ${name}`,
