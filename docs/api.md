@@ -15246,6 +15246,44 @@ When the server was put back to an older state and does not have what an edit be
 that names the first one in `conflict_of` if it is another, and as the page itself if
 there is none.
 
+### `GET /device/api/copies/{space}/unsent/item`
+
+The difference of one entry of that list: the version the server had last, and the one on
+the device. `?page={id}` names an entry that has a `page`, `?path={path}` one that has none:
+exactly one of the two. An entry with neither, as of a damaged record, cannot be asked for. It needs no network, and a space that does not open is looked at on
+the disk, as for the list.
+
+```json
+{"kind": "moved", "path": "Moved/Page.md", "from": "Page.md",
+ "server": {"path": "Page.md", "size": 120, "meta": {"title": "Page"}, "body": "One.\n"},
+ "device": {"path": "Moved/Page.md", "size": 131, "meta": {"title": "Page"}, "body": "Two.\n", "draft": true}}
+```
+
+- `kind`, `path` and `from` mean what they mean in the list, so `path` is left out for
+  `draft`, `unreadable` and `newer`.
+- `server` is left out when the server does not have it, and `device` when it is deleted
+  here.
+- `meta` and `body` are as `GET /api/spaces/{space}/pages/{id}` gives them. A file that is
+  no page, as an attachment or a setting, has only `path` and `size`, the bytes of the file.
+- `draft` is `true` when the text is that of a draft, which is newer than the file. A page
+  with a draft shows the draft as `device`, and its `size` is the bytes of the draft's meta
+  and body as they are kept. For the kind `draft` the server's side is the page's file as it
+  is on the device, as nothing of the file is unsent. It is left out when there is no such
+  file, and then the draft has no `path`.
+- A side whose text cannot be given has `why` in place of `meta` and `body`: `too_large`
+  (over 2 MiB, which the size says before anything is read), `missing` (it is not on the
+  device or cannot be read, also the device's side of `unreadable` and `newer`) or `not_text` (it is
+  not valid UTF-8).
+
+`400 invalid` for neither or both of `page` and `path`. `404 not_found` for a space that is
+not kept or whose first copy is not whole, and when nothing of that page or file is unsent,
+as when it was sent meanwhile. An engine that does not have this route answers `404` as for
+any route it does not know: the page then says that the difference cannot be shown.
+
+**Looking at a difference is not agreeing to have it deleted.** It changes nothing: not the
+list, its count or its `seen`, and nothing that is kept of the space. What is to be deleted is agreed to
+as the next section says.
+
 ### What a person has deleted: `POST /device/api/copies/{space}/unsent/seen`
 
 **What is not sent is deleted only as the person was shown it.** After they have said so,

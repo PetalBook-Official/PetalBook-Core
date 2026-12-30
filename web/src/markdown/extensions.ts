@@ -114,10 +114,15 @@ const RawBlock = Node.create({
   atom: true,
   addAttributes: rawValue,
   parseHTML: rawFromHtml('pre[data-raw-block]', false),
-  // Definitions are marked: they are drawn quietly (index.css).
-  renderHTML: ({ node }) => [
+  // Definitions are marked: they are drawn quietly (index.css). (A comparison says with attributes what became of a block.)
+  renderHTML: ({ node, HTMLAttributes }) => [
     'pre',
-    { 'data-raw-block': '', ...(isDefinitions(node.attrs.value) ? { 'data-definitions': '' } : {}) },
+    {
+      ...HTMLAttributes,
+      value: null,
+      'data-raw-block': '',
+      ...(isDefinitions(node.attrs.value) ? { 'data-definitions': '' } : {}),
+    },
     node.attrs.value,
   ],
   addNodeView: rawView,

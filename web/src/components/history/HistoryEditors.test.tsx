@@ -86,7 +86,7 @@ describe('a comparison across versions by several people', () => {
     // Each says who and when, and what it is.
     for (const s of spans) {
       expect(s.dataset.who).toBeTruthy()
-      expect(s.getAttribute('title')).toContain(s.dataset.who!)
+      expect(s.dataset.tip).toContain(s.dataset.who!)
       expect(s.getAttribute('data-sr')).toContain(s.dataset.who!)
     }
     expect(new Set(spans.map((s) => s.dataset.who)).size).toBeGreaterThan(1)
