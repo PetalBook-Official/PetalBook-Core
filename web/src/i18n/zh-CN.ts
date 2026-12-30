@@ -1969,6 +1969,7 @@ export const zhCN = {
     folderPlaceholder: '根目录',
     start: '开始导入',
     running: '正在导入…',
+    cancel: '取消',
     progress: (i: number, n: number) => `正在导入第 ${i} 个文件，共 ${n} 个…`,
     progressOne: '正在导入。文件较大时需要较长时间。',
     noFiles: '请先选择要导入的文件',

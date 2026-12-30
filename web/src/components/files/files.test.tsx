@@ -31,6 +31,7 @@ let host: HTMLElement
 let root: Root
 let restoreFetch: typeof fetch
 let qc: QueryClient
+let fixtures: ReturnType<typeof createFixtureServer>
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -68,6 +69,7 @@ const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')].map(
 
 async function mount(initial: string, ui: (path: string) => React.ReactNode, options: FixtureOptions = {}) {
   const fx = createFixtureServer({ now: () => Date.now(), ...options })
+  fixtures = fx
   restoreFetch = globalThis.fetch
   globalThis.fetch = fixtureFetch(fx)
   markSignedIn()
@@ -438,6 +440,25 @@ describe('dragging in the listing', () => {
       () => document.querySelector(`[data-file-key="${page.getAttribute('data-file-key')}"]`) === null,
       'page gone from the root',
     )
+  })
+
+  it('a server that asks to wait gets the move again, and no error is shown', async () => {
+    await listing()
+    await settle(() => entry('f:随笔') !== null && entry('f:归档') !== null, 'listing')
+    fixtures.fail(
+      'POST',
+      '/api/spaces/:space/folders/move',
+      429,
+      { code: 'rate_limited' },
+      { headers: { 'Retry-After': '1' }, times: 1 },
+    )
+    await dragBy(
+      entry('f:随笔')!.querySelector('a')!,
+      { y: 60 },
+      { over: entry('f:归档')!.querySelector<HTMLElement>('a')! },
+    )
+    await settle(() => document.body.textContent!.includes(t.manage.moved(1, '归档')), 'moved toast')
+    expect(document.body.textContent).not.toContain('请稍后再试')
   })
 
   it('does not light up a folder dragged onto itself', async () => {

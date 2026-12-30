@@ -33,6 +33,11 @@ export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<unknown>[]>> 
     { at: (w) => w.security.passkeys.requireRoles },
     { at: (w) => w.security.captcha.title, help: (w) => w.security.captcha.help },
     { at: (w) => w.security.captcha.provider },
+    { at: (w) => w.security.lockout.title },
+    { at: (w) => w.security.limits.title, help: (w) => w.security.limits.help },
+    { at: (w) => w.security.limits.perMinute, help: (w) => w.security.limits.perMinuteHelp },
+    { at: (w) => w.security.limits.maxFailures, help: (w) => w.security.limits.maxFailuresHelp },
+    { at: (w) => w.security.limits.maxAddressFailures, help: (w) => w.security.limits.maxAddressFailuresHelp },
   ],
   'security/access': [
     { at: (w) => w.tokens.admin.title },

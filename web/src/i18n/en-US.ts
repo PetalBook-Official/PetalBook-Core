@@ -2035,6 +2035,7 @@ export const en: Messages = {
     folderPlaceholder: 'Top level',
     start: 'Start import',
     running: 'Importing…',
+    cancel: 'Cancel',
     progress: (i, n) => `Importing file ${i} of ${n}…`,
     progressOne: 'Importing. A large file takes longer.',
     noFiles: 'Choose the files to import first',

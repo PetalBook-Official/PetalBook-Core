@@ -45,6 +45,7 @@ import { typeWords } from '@/lib/typeWords'
 import { t } from '@/i18n'
 import { docToMarkdown, type DocJSON } from '@/markdown'
 import { clipboardMeansFiles, escapeLabel, imageMarkdown, isImageFile, isImagePath, stemOf } from '@/lib/imageFiles'
+import { patiently } from '@/lib/patiently'
 
 // Refusals whose text names the file, or is about no single one: said as they are.
 const SAID_WHOLE = new Set(['temporarily_unavailable', 'file_type_not_allowed', 'file_content_mismatch'])
@@ -187,7 +188,10 @@ async function runBatch(editor: Editor, files: File[], items: Pending[]) {
         o.notify(t.files.types.heic)
         continue
       }
-      const asset = await o.upload(prepared.blob, prepared.name)
+      const asset = await patiently(() => {
+        if (editor.isDestroyed) throw new DOMException('The page was closed.', 'AbortError')
+        return o.upload(prepared.blob, prepared.name)
+      })
       if (editor.isDestroyed) return
       insertUploaded(editor, items[i].id, asset, file.name, asImage, inserted)
       inserted = true
