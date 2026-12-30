@@ -27,7 +27,7 @@ import {
   Settings,
   Upload,
 } from 'lucide-react'
-import { useQueryClient } from '@tanstack/react-query'
+import { hashKey, useQueryClient } from '@tanstack/react-query'
 import {
   keys,
   useActiveSpace,
@@ -249,7 +249,14 @@ function useCurrentPage(): { id: string | null; page: CurrentPage | null } {
   const id = pathAfter(pathname, `${urls.base}/p`) || null
   const live = useEditorPage()
   const loaded = useSyncExternalStore(
-    (notify) => qc.getQueryCache().subscribe(notify),
+    // Told of this page alone: a folder that opens adds its own query to the cache while it is drawn, and the tree must
+    // not be drawn again from there.
+    (notify) => {
+      const hash = id && hashKey(keys.page(space, id))
+      return qc.getQueryCache().subscribe((event) => {
+        if (event.query.queryHash === hash) notify()
+      })
+    },
     () => (id ? qc.getQueryData<Page>(keys.page(space, id)) : undefined),
   )
   const page = useMemo((): CurrentPage | null => {
