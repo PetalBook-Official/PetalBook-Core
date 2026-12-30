@@ -282,6 +282,26 @@ describe('the account place', () => {
     expect(sets()).toEqual([])
   })
 
+  it.each([
+    ['newer', 'spaceNewer'],
+    ['unreadable', 'spaceUnreadable'],
+    ['newer unreadable', 'spaceUnreadable'],
+  ] as const)('does not say that what is never sent from here will be (%s)', async (kinds, says) => {
+    await start({
+      // (Held, as above.)
+      before: (e) =>
+        e.says(spaces[0], {
+          items: kinds.split(' ').map((kind) => ({ page: kind, path: `${kind}.md`, kind, held: 'name' })),
+        }),
+    })
+    await settle(() => text().includes(tds.notSent(kinds.split(' ').length)), 'the count', 300)
+    await press('Space 0')
+    await settle(() => dialog()!.textContent.includes(tds[says]), 'the words', 300)
+    expect(dialog()!.textContent).not.toContain(tds.spaceUnsent)
+    expect(button(tds.viewChanges, dialog()!)).toBeDefined()
+    expect(button(tds.remove, dialog()!)).toBeUndefined()
+  })
+
   it('removes nothing when something was written meanwhile, and then offers the changes', async () => {
     await start({ shell: { answers: { 'copies.set': () => Promise.reject({ code: 'unsent' }) } } })
     await settle(() => rows().length === 2, 'the spaces')

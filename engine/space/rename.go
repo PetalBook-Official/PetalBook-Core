@@ -31,6 +31,9 @@ type SkippedPage struct {
 	Reason string `json:"reason"`
 }
 
+// SkippedNewer is the Reason of a page of a format this version does not know.
+const SkippedNewer = "newer_format"
+
 // headerProblems are the problems of a file whose header cannot be read.
 var headerProblems = map[string]bool{"unterminated_header": true, "bad_yaml": true, "header_not_mapping": true, "no_id": true, "bad_id": true}
 
@@ -154,6 +157,10 @@ func (s *Space) RenameTypeField(by Author, typeName, baseRev, from, to string) (
 				}
 				if doc.Meta().ID() != it.ID {
 					continue // the index is behind: that file is not this page
+				}
+				if doc.Meta().Newer() {
+					res.Skipped = append(res.Skipped, SkippedPage{ID: it.ID, Path: it.Path, Reason: SkippedNewer})
+					continue
 				}
 				nd, ok, err := renameKey(doc, from, to)
 				switch {

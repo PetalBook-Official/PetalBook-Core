@@ -4,7 +4,7 @@ import { act } from 'react'
 import { forgetPlaces } from '@/lib/navPlaces'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
-import { badWire } from '@/testing/badWire'
+import { badWire, type Fault } from '@/testing/badWire'
 import { installFakeShell } from '@/testing/fakeShell'
 import { click, installDomShims, settle, type } from '@/testing/harness'
 import { openApp, type PhoneApp } from '@/testing/phoneApp'
@@ -46,7 +46,7 @@ const said = () =>
 const icon = () => document.querySelector('[data-slot="save-state"]')?.getAttribute('aria-label') ?? ''
 
 // A page opened from the list of recent ones; `typed` while the server is away, and the save has failed.
-async function away(typed: boolean) {
+async function away(typed: boolean, fault: Fault = { kind: 'reset' }) {
   app = await openApp((fx) => `${base(fx)}/recent`)
   await settle(() => document.querySelector('main a[href*="/p/"]') !== null, 'the list')
   await click(document.querySelector('main a[href*="/p/"]'))
@@ -54,7 +54,7 @@ async function away(typed: boolean) {
   page = at().split('/').at(-1)!
   net = badWire(globalThis.fetch)
   globalThis.fetch = net.wire
-  net.fault(/./, { kind: 'reset' })
+  net.fault(/./, fault)
   if (!typed) return
   const before = icon()
   await type(title(), '断网时写的')
@@ -273,5 +273,41 @@ describe('leaving a page while the server cannot be reached', () => {
       expect(answers()).toEqual(['asking'])
       expect(title().value).toBe('断网时写的')
     })
+  })
+
+  // The bar above the app says that it has to be updated, and that what was written is on this device.
+  describe('in an app that is too old for the server', () => {
+    const tooOld: Fault = {
+      kind: 'answer',
+      status: 426,
+      body: '{"error":"client_too_old","message":"x","min":"2.0.0"}',
+      headers: { 'Content-Type': 'application/json', 'PetalBook-API': '1' },
+    }
+    let shell: ReturnType<typeof installFakeShell>
+    beforeEach(() => {
+      shell = installFakeShell({ platform: 'ios' })
+    })
+    afterEach(() => shell.remove())
+    const waited = () => act(async () => void (await new Promise((r) => setTimeout(r, 1_000))))
+
+    it('nothing more is said of text that is on this device', async () => {
+      await away(true, tooOld)
+      expect(net.writes().length).toBeGreaterThan(0)
+      await back()
+      await arrived()
+      await waited()
+      expect(localStorage.getItem(drafts()[0]!)).toContain('断网时写的')
+      expect(document.querySelector('[data-told="old"]')).not.toBeNull()
+      for (const words of [t.editor.leaveFailed, t.editor.leaveDrafted]) expect(said()).not.toContain(words)
+    }, 30_000)
+
+    it('text that this device could not keep is asked about, and shown', async () => {
+      full()
+      await away(true, tooOld)
+      await back()
+      await answer(t.editor.leaveNotKept, 'discard')
+      await arrived()
+      await settle(() => document.body.textContent!.includes('断网时写的'), 'the text to copy', 400)
+    }, 30_000)
   })
 })

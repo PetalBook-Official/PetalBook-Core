@@ -7,8 +7,7 @@ code and against [native-sign-in.md](native-sign-in.md), for the owner's decisio
 that the app's interface is on the device and its window never changes place. The
 engine's part (slices E1a and E1b), the device's (`client/copies`) and most of the
 server's are built. Not built yet: the Git routes of §1.2 (a device with Git waits for
-them), `copies=remove` and `copies` in the routes for tokens (§5.2), `426
-client_too_old`, `device_wiped`, the metrics of §5.6, and the page for administrators
+them), `copies=remove` and `copies` in the routes for tokens (§5.2), `device_wiped`, the metrics of §5.6, and the page for administrators
 over `/api/admin/offline-copies`. This document turns
 [apps.md §9.3](../apps.md#93-then-server-spaces-offline-on-desktop)
 into a buildable plan. The device side is built now; the server side follows the

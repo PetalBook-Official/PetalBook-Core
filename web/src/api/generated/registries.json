@@ -668,6 +668,11 @@
           "sensitive": true
         },
         {
+          "name": "push_keys_changed",
+          "site": true,
+          "sensitive": false
+        },
+        {
           "name": "rate_limited",
           "site": true,
           "sensitive": false
@@ -1716,6 +1721,9 @@
     "apps.platforms",
     "apps.idleDays",
     "apps.maxDays",
+    "apps.minVersion.desktop",
+    "apps.minVersion.ios",
+    "apps.minVersion.android",
     "captcha.provider",
     "captcha.contexts",
     "storage.remotes.require",

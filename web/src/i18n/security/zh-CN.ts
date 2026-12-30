@@ -644,6 +644,7 @@ export const securityZhCN = {
       ip_details_viewed: '查看了 IP 详情',
       links_changed: '更改了链接',
       ip_places_changed: '更改了 IP 归属地设置',
+      push_keys_changed: '更改了推送服务的密钥',
       ip_places_tested: '测试了 IP 在线来源',
     } as Record<string, string>,
     at: '时间',

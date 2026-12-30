@@ -74,6 +74,8 @@ const HIGH_RISK: [string, RegExp, Ask][] = [
   ['DELETE', new RegExp(`^${T}/roles/[^/]+/holders/[^/]+/[^/]+$`), always],
   // What makes a way in for someone else: the site's mail, its providers and its security rules.
   ['PUT', /^\/api\/admin\/(mail|security)$/, always],
+  // The keys that speak for the app to everybody's phone.
+  ['PUT', /^\/api\/admin\/push$/, always],
   ['POST', /^\/api\/admin\/providers$/, always],
   ['PUT', /^\/api\/admin\/providers\/[^/]+$/, always],
   ['PATCH', /^\/api\/admin\/providers\/[^/]+$/, always],

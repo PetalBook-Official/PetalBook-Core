@@ -1146,6 +1146,24 @@
    }
   ]
  },
+ "GET /api/account/notifications 200": {
+  "details": "boolean",
+  "groups": {
+   "account": "boolean",
+   "announcements": "boolean",
+   "reminders": "boolean",
+   "results": "boolean",
+   "shares": "boolean"
+  },
+  "kinds": [
+   "string"
+  ]
+ },
+ "GET /api/account/notifications 404": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
  "GET /api/account/passkeys 403": {
   "error": "string",
   "message": "string",
@@ -2832,6 +2850,17 @@
   }
  },
  "GET /api/admin/publishing/traffic/{} 404": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
+ "GET /api/admin/push 403": {
+  "error": "string",
+  "message": "string",
+  "permission": "string",
+  "request": "string"
+ },
+ "GET /api/admin/push 404": {
   "error": "string",
   "message": "string",
   "request?": "string"
@@ -4861,6 +4890,7 @@
   "request?": "string"
  },
  "GET /api/meta 200": {
+  "api": "number",
   "maxImport": "number",
   "maxUpload": "number",
   "publicUrl?": "string",
@@ -4984,6 +5014,19 @@
   "message": "string",
   "request?": "string"
  },
+ "GET /api/notifications/nosuchnotice 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "GET /api/notifications/push 200": {
+  "key": "string"
+ },
+ "GET /api/notifications/push 404": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
  "GET /api/notifications/unread 200": {
   "bars?": [
    {
@@ -5002,6 +5045,25 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "GET /api/notifications/{} 200": {
+  "at": "string",
+  "id": "string",
+  "kind": "string",
+  "payload": {
+   "by": "string",
+   "byId": "string",
+   "invited": "boolean",
+   "role": "string",
+   "space": "string"
+  },
+  "read": "boolean",
+  "ref": "string"
+ },
+ "GET /api/notifications/{} 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "GET /api/oauth/consent 404": {
   "error": "string",
@@ -7866,6 +7928,24 @@
   "message": "string",
   "nextAt?": "string",
   "request?": "string"
+ },
+ "PATCH /api/account/notifications 200": {
+  "details": "boolean",
+  "groups": {
+   "account": "boolean",
+   "announcements": "boolean",
+   "reminders": "boolean",
+   "results": "boolean",
+   "shares": "boolean"
+  },
+  "kinds": [
+   "string"
+  ]
+ },
+ "PATCH /api/account/notifications 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "PATCH /api/admin/announcements/{}/bar 200": {
   "audience": "string",
@@ -13420,6 +13500,11 @@
   "error": "string",
   "message": "string"
  },
+ "PUT /api/app/push 401": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
  "PUT /api/drop/expiry 200": {
   "expiryDays": "number"
  },
@@ -13432,6 +13517,11 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "PUT /api/notifications/push 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "PUT /api/session/tenant 200": {
   "current": "string"

@@ -568,6 +568,27 @@ const DEFS: SiteSetting[] = [
     site: { value: null, lower: { mode: 'tighten' } },
   },
   {
+    key: 'apps.minVersion.desktop',
+    kind: 'text',
+    layers: ['site'],
+    serverWide: 'the oldest app the server still understands is the same for all its organizations',
+    site: { value: '', lower: { mode: 'allow' } },
+  },
+  {
+    key: 'apps.minVersion.ios',
+    kind: 'text',
+    layers: ['site'],
+    serverWide: 'the oldest app the server still understands is the same for all its organizations',
+    site: { value: '', lower: { mode: 'allow' } },
+  },
+  {
+    key: 'apps.minVersion.android',
+    kind: 'text',
+    layers: ['site'],
+    serverWide: 'the oldest app the server still understands is the same for all its organizations',
+    site: { value: '', lower: { mode: 'allow' } },
+  },
+  {
     key: 'captcha.provider',
     kind: 'choice',
     layers: ['site'],

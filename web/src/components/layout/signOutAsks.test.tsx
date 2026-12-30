@@ -90,7 +90,7 @@ async function signOut() {
 const asks = () => settle(() => signOutQuestion() !== null, 'the question')
 const isOut = () => settle(() => at() === '/login', 'the sign-in page')
 const title = () => signOutQuestion()!.querySelector('[data-slot="alert-dialog-title"]')!.textContent
-const rows = () => [...signOutQuestion()!.querySelectorAll('[data-slot="sign-out-texts"] li')].map((x) => x.textContent)
+const rows = () => [...signOutQuestion()!.querySelectorAll('[data-slot="unsent-texts"] li')].map((x) => x.textContent)
 const goTo = (path: string) =>
   act(async () => {
     const idx = ((window.history.state as { idx?: number } | null)?.idx ?? 0) + 1
@@ -163,11 +163,11 @@ describe('the question', () => {
     await asks()
     await click(all(1003)!)
     expect(rows()).toHaveLength(503)
-    const step = byText('[data-slot="sign-out-texts"] button', t.longList.showMore(500))!
+    const step = byText('[data-slot="unsent-texts"] button', t.longList.showMore(500))!
     step.focus()
     await click(step)
     expect(rows()).toHaveLength(1003)
-    expect(document.activeElement).toBe(document.querySelector('[data-slot="sign-out-texts"]'))
+    expect(document.activeElement).toBe(document.querySelector('[data-slot="unsent-texts"]'))
   })
 
   it('names every one that could not be sent, and why', async () => {

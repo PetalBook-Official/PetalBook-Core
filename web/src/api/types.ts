@@ -246,6 +246,8 @@ export interface SharedPage {
   // In the answer to a save, as in `Page`.
   textRev?: string
   merged?: true
+  // As in `Page`; `access` is then `read`.
+  newerFormat?: boolean
 }
 // A draft of a shared page: `PageDraft` with the title in place of the header.
 export type SharedDraft = Omit<PageDraft, 'meta'> & { title: string }
@@ -342,6 +344,10 @@ export interface RestoreNote {
 export interface MetaResponse {
   // The build's version: told to site administrators only (and in single-user mode); absent for everyone else.
   version?: string
+  // The number of the interface between an app and a server, 1 now; and the lowest version of each kind of app that the
+  // site talks to, where there is one (docs/api.md, "An app that is too old").
+  api?: number
+  clients?: Partial<Record<'desktop' | 'ios' | 'android', { min: string }>>
   // The largest file, in bytes, the server accepts as an upload.
   maxUpload: number
   // The largest body, in bytes, the server accepts for an import.
@@ -493,6 +499,8 @@ export interface Page {
   pinned?: boolean
   // Where anyone can read the page, null when it is not public (see "Public pages").
   public?: PublicRef | null
+  // Only when true: a newer version made the page, and the server changes nothing in it (lib/pageFormat).
+  newerFormat?: boolean
 }
 
 export interface DraftReceipt {
@@ -1001,11 +1009,11 @@ export interface FolderStyle {
 }
 // What renaming a field of a type did (docs/api.md): the type now, how many pages were rewritten, and the pages of
 // the type left as they were: `has_key` when one already has a value under the new key, `unreadable` when its header
-// cannot be read (such a file has no id).
+// cannot be read (such a file has no id), `newer_format` for a page that a newer version made.
 export interface FieldRename {
   type: PageType
   pages: number
-  skipped: { id?: string; path: string; reason: 'has_key' | 'unreadable' }[]
+  skipped: { id?: string; path: string; reason: 'has_key' | 'unreadable' | 'newer_format' }[]
 }
 
 export interface Appearance {
@@ -1884,6 +1892,8 @@ export type ErrorCode =
   | 'key_invalid'
   | 'app_rejected'
   | 'client_rejected'
+  | 'client_too_old'
+  | 'page_format_newer'
   | 'provider_in_use'
   | 'provider_host_mismatch'
   | 'rotation_in_progress'
@@ -5054,6 +5064,78 @@ export interface NotificationItem {
   at: string | null
   read: boolean
   derived?: boolean
+}
+
+// --- push (docs/api.md, "Push") ---
+
+// What a person turns on or off, in the order the settings list them (client/push).
+export const PUSH_GROUPS = ['shares', 'reminders', 'account', 'announcements', 'results'] as const
+export type PushGroup = (typeof PUSH_GROUPS)[number]
+// The services that carry a notice: Apple's, Apple's for apps built for testing, Google's, and those of browsers.
+export type PushKind = 'apns' | 'apns_sandbox' | 'fcm' | 'webpush'
+
+export interface PushPrefs {
+  groups: Record<PushGroup, boolean>
+  // Notices name who and what. Off: only the sentence of the group.
+  details: boolean
+  // What this server can send through now.
+  kinds: PushKind[]
+}
+export interface PushPrefsPatch {
+  groups?: Partial<Record<PushGroup, boolean>>
+  details?: boolean
+}
+// What `PushSubscription.toJSON()` gives, without `expirationTime`.
+export interface WebPushSubscription {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+}
+
+export interface ApnsService {
+  keyId: string
+  teamId: string
+  // The app's bundle id.
+  topic: string
+  setAt: string
+}
+export interface FcmService {
+  projectId: string
+  clientEmail: string
+  setAt: string
+}
+// No key is ever answered. Null: not set up.
+export interface PushServices {
+  apns: ApnsService | null
+  apns_sandbox: ApnsService | null
+  fcm: FcmService | null
+  // Browsers need nothing from anybody: the server makes its key itself.
+  webpush: { key: string }
+  devices: Record<PushKind, number>
+  // The addresses that urgent announcements did not reach in time, since the server started.
+  missed: number
+}
+// `key`: the text of Apple's .p8 file; without it the stored key stays.
+export interface ApnsInput {
+  key?: string
+  keyId: string
+  teamId: string
+  topic: string
+}
+// A service that is left out stays as it is; null removes it.
+export interface PushServicesInput {
+  apns?: ApnsInput | null
+  apns_sandbox?: ApnsInput | null
+  // `account`: the text of Google's service account file.
+  fcm?: { account: string } | null
+}
+export interface PushTestResult {
+  kind: PushKind
+  // The name of the device or browser.
+  device: string
+  ok: boolean
+  // What the service answered, 0 when it was not reached, and its own word for why.
+  status: number
+  reason: string
 }
 export interface NotificationList {
   items: NotificationItem[]

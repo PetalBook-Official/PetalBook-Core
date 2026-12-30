@@ -20,6 +20,8 @@ type Said = {
   seen?: string
   gone?: string
   beside?: number
+  // Of a change, by its page or path: what `unsent/item` says of it beside what the list does.
+  versions?: Record<string, object>
 }
 export interface FakeEngine {
   shell: FakeShell
@@ -188,6 +190,28 @@ export function fakeEngine(
       return json({})
     }
     if (path === '/unsent') return engine.rest ? json(engine.rest) : json({ error: 'internal' }, 500)
+    // Both versions of one change (`says` gives those of what it made up).
+    const one = /^\/copies\/([^/]+)\/unsent\/item\?(.*)$/.exec(path)
+    if (one) {
+      const at = decodeURIComponent(one[1]!)
+      const q = new URLSearchParams(one[2])
+      const [page, file] = [q.get('page'), q.get('path')]
+      const item = find(device, at) && listOf(at).find((x) => (page ? x.page === page : !x.page && x.path === file))
+      if (!item) return json({ error: 'not_found' }, 404)
+      const given = said.get(at)?.versions?.[page ?? file ?? '']
+      if (given) return json({ ...item, ...(given as object) })
+      const now = find(device, at)!
+      const side = (p?: StoredPage, draft?: { meta: object; body: string }) =>
+        p && { path: pathOf(p), size: p.body.length, meta: draft?.meta ?? p.meta, body: draft?.body ?? p.body }
+      return json({
+        ...item,
+        server: side(synced.get(at)!.pages.find((p) => p.id === page)),
+        device: side(
+          now.pages.find((p) => p.id === page),
+          now.drafts[page ?? ''] as never,
+        ),
+      })
+    }
     const [, id, what] = /^\/copies\/([^/]+)\/(unsent|settle|aside|saved)$/.exec(path) ?? []
     const space = decodeURIComponent(id ?? /^\/spaces\/([^/?]+)/.exec(path)?.[1] ?? '')
     if (!find(device, space)) return json({ error: 'not_found' }, 404)

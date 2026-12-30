@@ -434,6 +434,26 @@ describe('blocks that are only the same or replaced', () => {
     const r = compare('```js\nlet a = 1\n```\n', '```js\nlet a = 2\n```\n')
     expect(kinds(r)).toEqual(['codeBlock:del', 'codeBlock:ins'])
   })
+  const code = (s: string) => '```js\n' + s + '\n```\n'
+  const lines = (r: ReturnType<typeof compare>) =>
+    (blocks(r)[0].content ?? []).map((n) => `${n.marks?.[0]?.type ?? 'eq'}:${n.text}`)
+  it('changed lines of code are marked in the one block', () => {
+    const r = compare(code('let a = 1\nlet b = 2\nlet c = 3'), code('let a = 1\nlet b = 4\nlet c = 3'))
+    expect(kinds(r)).toEqual(['codeBlock:eq'])
+    expect(lines(r)).toEqual(['eq:let a = 1', `${DEL}:\nlet b = 2`, `${INS}:\nlet b = 4`, 'eq:\nlet c = 3'])
+  })
+  it('a line after the last one is added, and one gone at the end removed, without the line before', () => {
+    expect(lines(compare(code('a'), code('a\nb')))).toEqual(['eq:a', `${INS}:\nb`])
+    expect(lines(compare(code('a\nb'), code('a')))).toEqual(['eq:a', `${DEL}:\nb`])
+  })
+  it('a diagram is never both versions in one', () => {
+    const r = compare('```mermaid\ngraph TD\nA-->B\n```\n', '```mermaid\ngraph TD\nA-->C\n```\n')
+    expect(kinds(r)).toEqual(['codeBlock:del', 'codeBlock:ins'])
+  })
+  it('code in another language, or with only empty lines in common, is another block', () => {
+    expect(kinds(compare(code('a\nb'), '```py\na\nb\n```\n'))).toEqual(['codeBlock:del', 'codeBlock:ins'])
+    expect(kinds(compare(code('a\n\nb'), code('c\n\nd')))).toEqual(['codeBlock:del', 'codeBlock:ins'])
+  })
   it('an image replaced shows the old and the new one', () => {
     const r = compare('![封面](a.png)\n', '![封面](b.png)\n')
     expect(kinds(r)).toEqual(['paragraph:del', 'paragraph:ins'])

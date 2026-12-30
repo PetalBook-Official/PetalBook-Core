@@ -10,7 +10,7 @@
 //   - Without the engine, or with one that does not write yet, nothing here does anything.
 
 import { onEngineBack, toDevice, type ToDevice } from '@/api/engine'
-import type { Page, PageList, PageSummary } from '@/api/types'
+import type { Page, PageList, PageMeta, PageSummary } from '@/api/types'
 import { connection } from '@/api/exchange'
 import { storedDraftsOf } from '@/editor/draftStore'
 import { editorsOf, savesOf, type SaveController } from '@/editor/saveController'
@@ -146,6 +146,40 @@ export const copiedPage = (space: string, page: string): Promise<Page | null> =>
   ask<Page>({ method: 'GET', path: `/spaces/${encodeURIComponent(space)}/pages/${encodeURIComponent(page)}` }).catch(
     () => null,
   )
+
+/** A page or file as one side has it. `why` in place of the text: `too_large`, `missing` or `not_text`. */
+export interface ItemSide {
+  path?: string
+  size?: number
+  meta?: PageMeta
+  body?: string
+  why?: string
+}
+/** A change with both versions: the one the server had last (none: it does not have it), and the one here (none: deleted). */
+export interface ItemVersions {
+  kind: string
+  path?: string
+  from?: string
+  server?: ItemSide
+  device?: ItemSide
+}
+/** What one entry of the list of changes is; null where nothing of it is unsent any more. It is only looked at. */
+export async function changedItem(
+  space: string,
+  item: Pick<DeviceItem, 'page' | 'path'>,
+  signal?: AbortSignal,
+): Promise<ItemVersions | null> {
+  const q = new URLSearchParams(item.page ? { page: item.page } : { path: item.path ?? '' })
+  const { status, text } = await toDevice({
+    method: 'GET',
+    path: `${at(space, 'unsent/item')}?${q}`,
+    headers: { Accept: 'application/json' },
+    signal,
+  })
+  if (status === 404) return null
+  if (status !== 200) throw new Error(`the engine answered ${status}`)
+  return JSON.parse(text) as ItemVersions
+}
 
 /** The pages of a folder as the device has them, the first 200. */
 export const copiedPages = (space: string, folder: string, recursive: boolean): Promise<PageSummary[]> => {

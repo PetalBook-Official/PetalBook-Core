@@ -8,6 +8,8 @@ export interface PetalbookShell {
   bridge: 1
   platform: 'desktop' | 'ios' | 'android'
   os: 'windows' | 'macos' | 'linux' | 'ios' | 'android'
+  // The app's version: 1 to 4 numbers, with a pre-release or without (`1.4.0`, `1.4.0-beta.2`). An older shell has none.
+  version?: string
   place: 'local' | 'account'
   calls: string[]
   events: string[]
@@ -30,9 +32,9 @@ function current(): PetalbookShell | null {
 }
 
 // What the shell is and runs on, without asking it: null in a browser.
-export function shellIdentity(): { platform: string; os: string; bridge: number } | null {
+export function shellIdentity(): { platform: string; os: string; bridge: number; version?: unknown } | null {
   const s = current()
-  return s && { platform: s.platform, os: s.os, bridge: s.bridge }
+  return s && { platform: s.platform, os: s.os, bridge: s.bridge, version: s.version }
 }
 
 // `shell.info` (apps.md §7.2): null in a browser, where the shell does not list it, and where it fails.
@@ -241,6 +243,35 @@ export const noticesByShell = () => has('notify.show')
 export const showNotice = (notice: Notice) => call('notify.show', notice)
 // Whether the person wants notices, and what the bell says: while no window of the place is open, the shell looks itself.
 export const watchNotices = (on: boolean, unread: number) => call('notify.watch', { on, unread })
+
+// --- notices to a closed app (apps.md §7.2, "Push") ---
+//
+// The app registers itself with the server; the page only says when, and shows how it stands. `unasked`: the system's
+// question was never answered; `unavailable`: the device has no service that brings notices, or the server none for it.
+const PUSH_STATES = ['on', 'off', 'unasked', 'unavailable'] as const
+export type PushState = (typeof PUSH_STATES)[number]
+export const pushesByShell = () => has('push.state') && has('push.enable')
+// Null: there is no such shell, or it failed, and nothing is known.
+async function pushAnswer(name: 'push.state' | 'push.enable'): Promise<PushState | null> {
+  if (!pushesByShell()) return null
+  try {
+    const a = (await current()!.call(name)) as { state?: unknown } | null | undefined
+    return PUSH_STATES.find((s) => s === a?.state) ?? null
+  } catch {
+    return null
+  }
+}
+export const pushState = () => pushAnswer('push.state')
+// Asks the system's one question where it was never answered, and registers.
+export const enablePush = () => pushAnswer('push.enable')
+// The notices still unread: the app takes the others off the screen.
+export const keepNotices = (unread: string[]) => {
+  if (has('notices.keep')) void call('notices.keep', { unread })
+}
+// A notice arrived while the page is up: the bell is read again.
+export function onNoticesChanged(handler: () => void): (() => void) | null {
+  return hasEvent('notices.changed') ? current()!.on('notices.changed', () => handler()) : null
+}
 
 // The system's page for the app's notices, or Android's for exact times.
 export const openReminderSettings = (of: 'notices' | 'exact') => void call('reminders.settings', { of })
@@ -891,5 +922,14 @@ export async function updateCall(name: 'update.state' | 'update.check' | 'update
     return null
   }
 }
+// A phone's app is updated by its store: the shell opens its own page there. It knows which; the page never does.
+export const opensStore = () => has('update.store')
+export const openStore = (): Promise<boolean> =>
+  current()!
+    .call('update.store')
+    .then(
+      () => true,
+      () => false,
+    )
 // Restarts into the version that is ready. The answer may not come, as the page is closed; a refusal is thrown.
 export const restartToUpdate = () => current()!.call('update.restart')

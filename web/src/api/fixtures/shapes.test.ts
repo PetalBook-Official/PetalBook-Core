@@ -646,6 +646,12 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/todos/email', { email: false }],
     ['PATCH', '/api/todos/01FTODO003', { done: true }],
     ['DELETE', '/api/todos/01FTODO004'],
+    ['GET', '/api/account/notifications'],
+    ['PATCH', '/api/account/notifications', { groups: { results: true } }],
+    ['GET', '/api/notifications/push'],
+    ['GET', '/api/admin/push'],
+    ['PUT', '/api/admin/push', { fcm: null }],
+    ['POST', '/api/admin/push/test'],
     ['GET', `/api/spaces/default/pages/${fx.data.spaces[0].pages[0].id}/todo`],
     ['PUT', `/api/spaces/default/pages/${fx.data.spaces[0].pages[0].id}/todo`, { email: false }],
     ['DELETE', `/api/spaces/default/pages/${fx.data.spaces[0].pages[0].id}/todo`],
@@ -739,7 +745,15 @@ function probes(fx: FixtureServer): Call[] {
 }
 
 // These are nothing without what an earlier answer gave, sent as a header: appSignIn.test.ts asks them in their order.
-const IN_ORDER = ['POST /api/app/signin/finish', 'POST /api/app/session']
+const IN_ORDER = [
+  'POST /api/app/signin/finish',
+  'POST /api/app/session',
+  // Answered without a body, and with a condition: push.test.ts.
+  'PUT /api/app/push',
+  'DELETE /api/app/push',
+  'PUT /api/notifications/push',
+  'DELETE /api/notifications/push',
+]
 
 // What the real server's answer is for a call that the contract suite cannot make (it needs a provider, a mail
 // server or an authorization client): nothing is recorded, so nothing is compared. Each says why.
@@ -782,6 +796,9 @@ const UNRECORDED: Record<string, string> = {
   'POST /api/account/deletion 200':
     'signs its account out everywhere and deletes it a week later: the suite keeps its accounts',
   ...ADMIN_UNRECORDED,
+  'GET /api/admin/push 200': 'the contract suite keeps no keys of the push services',
+  'PUT /api/admin/push 200': 'the contract suite keeps no keys of the push services',
+  'POST /api/admin/push/test 200': 'the contract suite keeps no keys of the push services',
   'PATCH /api/account/passkeys/{} 200': 'needs a passkey',
   'POST /api/account/emails 202': 'needs mail',
   'POST /api/account/emails/verify 200': 'needs mail',

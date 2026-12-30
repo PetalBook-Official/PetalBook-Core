@@ -26,7 +26,9 @@ export function browserOs(ua = navigator.userAgent, touchPoints = navigator.maxT
 // The system this client runs on: what the app says, else what the browser says.
 export const clientOs = (): string => shellIdentity()?.os ?? browserOs()
 
-// The app's version is the shell's to tell, and it answers after the first requests are out.
+// The app's version is in what the shell is. One that says none there, or none that can be compared, is asked (shell.info),
+// and answers after the page has begun.
+const VERSION = /^\d+(\.\d+){0,3}(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/
 let asked: object | null = null
 let appVersion = ''
 let coming: Promise<boolean> | null = null
@@ -34,7 +36,14 @@ function learnVersion() {
   const shell = shellNow()
   if (shell === asked) return
   asked = shell
+  held = null
   appVersion = ''
+  coming = null
+  const own = shellIdentity()?.version
+  if (typeof own === 'string' && VERSION.test(own) && VALUE.test(own)) {
+    appVersion = own
+    return
+  }
   coming = shellInfo().then((info) => {
     if (asked !== shell) return false
     coming = null
@@ -50,6 +59,14 @@ export function versionToCome(): Promise<boolean> | null {
   if (!shellIdentity()) return null
   learnVersion()
   return coming
+}
+
+// Until then nothing is asked of a server; but a shell that never answers holds nothing up for longer than this.
+export const VERSION_WAIT_MS = 2_000
+let held: Promise<unknown> | null = null
+export function versionSettled(): Promise<unknown> | null {
+  const waits = versionToCome()
+  return waits && (held ??= Promise.race([waits, new Promise((r) => setTimeout(r, VERSION_WAIT_MS))]))
 }
 
 export function clientHeader(): string {

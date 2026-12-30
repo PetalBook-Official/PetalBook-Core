@@ -60,6 +60,7 @@ func (e *Engine) routes() http.Handler {
 		localapi.WriteJSON(w, http.StatusOK, e.State().View())
 	})
 	mux.HandleFunc("GET /api/copies/{space}/unsent", e.unsent)
+	mux.HandleFunc("GET /api/copies/{space}/unsent/item", e.difference)
 	mux.HandleFunc("POST /api/copies/{space}/unsent/seen", e.seen)
 	mux.HandleFunc("GET /api/unsent", e.rest)
 	mux.HandleFunc("POST /api/unsent/seen", e.seen)
@@ -112,6 +113,28 @@ func (e *Engine) onlineOnly(w http.ResponseWriter, r *http.Request) {
 func (e *Engine) unsent(w http.ResponseWriter, r *http.Request) {
 	if u, ok := e.left(w, r); ok {
 		localapi.WriteJSON(w, http.StatusOK, u)
+	}
+}
+
+// difference answers GET /api/copies/{space}/unsent/item. It only looks.
+func (e *Engine) difference(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	page, path := q.Get("page"), q.Get("path")
+	if len(q["page"])+len(q["path"]) != 1 || page+path == "" {
+		localapi.WriteError(w, http.StatusBadRequest, "invalid", "Name either a page or a path.")
+		return
+	}
+	d, err := e.copies.Difference(r.Context(), r.PathValue("space"), page, path)
+	switch {
+	case errors.Is(err, copies.ErrNoCopy):
+		localapi.WriteError(w, http.StatusNotFound, "not_found", "No such space.")
+	case errors.Is(err, copies.ErrNotUnsent):
+		localapi.WriteError(w, http.StatusNotFound, "not_found", "Nothing of it is unsent.")
+	case err != nil:
+		e.opt.Logger.Error("a difference of what is not sent cannot be read", "space", r.PathValue("space"), "error", err)
+		localapi.WriteError(w, http.StatusInternalServerError, "internal", "What is not sent cannot be read.")
+	default:
+		localapi.WriteJSON(w, http.StatusOK, d)
 	}
 }
 
