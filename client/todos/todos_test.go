@@ -1,17 +1,23 @@
 package todos
 
 import (
+	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"petalbook.app/core/client/localstate"
+	"petalbook.app/core/engine/filestore"
+	"petalbook.app/core/internal/convert"
+	"petalbook.app/core/internal/convert/converttest"
 )
 
 func open(t *testing.T, path string) *Store {
@@ -125,6 +131,30 @@ func TestAMissingSpaceIsForgottenAfterThirtyDays(t *testing.T) {
 	}
 }
 
+// Every version of the file that was ever on a device is kept, and is converted.
+func TestForms(t *testing.T) {
+	converttest.Kept(t, converttest.Database{
+		Name: "todos", Steps: steps,
+		Fill: func(t *testing.T, db *sql.DB) {
+			if _, err := db.Exec(`INSERT INTO todos(id, title, rev, sort_key, created, updated) VALUES ('0198f3a1b2c2a1b2c2', 'Call Bo', 1, 'a', 1, 1)`); err != nil {
+				t.Fatal(err)
+			}
+		},
+		Reads: func(t *testing.T, path string) {
+			s, now := open(t, path), time.UnixMilli(1796083200000).UTC()
+			a, b, c := todo(1, now), todo(2, now), todo(3, now)
+			a.Title, a.RemindAt, a.TZ = "浇花", now.Add(time.Hour), "America/Los_Angeles"
+			b.Space, b.Page, b.PageTitle, b.Title = "0A0A0A0A0A", "0C0C0C0C0C", "河边", ""
+			c.Title, c.DoneAt = "Call Bo", now.Add(time.Minute)
+			for _, want := range []Todo{a, b, c} {
+				if got, err := s.Get(t.Context(), want.ID); err != nil || got != want {
+					t.Errorf("%+v, not %+v (%v)", got, want, err)
+				}
+			}
+		},
+	})
+}
+
 // An update of the app converts the file, or leaves it as it was.
 func TestAnUpdateConvertsTheFile(t *testing.T) {
 	t.Parallel()
@@ -136,24 +166,38 @@ func TestAnUpdateConvertsTheFile(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	try := func(versions ...string) error {
-		db, err := openFile(context.Background(), path, versions)
+	try := func(sql ...string) error {
+		db, err := openFile(context.Background(), path, convert.Steps{First: 1, SQL: append(slices.Clone(steps.SQL), sql...)})
 		if err != nil {
 			return err
 		}
 		return db.Close()
 	}
-	add := `ALTER TABLE todos ADD COLUMN mark TEXT NOT NULL DEFAULT 'red'`
-	if err := try(versions[0], add, `INSERT INTO nowhere VALUES (1)`); err == nil || localstate.Damaged(err) {
-		t.Errorf("a conversion that fails: %v", err)
-	}
-	if err := try(versions...); err != nil {
-		t.Fatalf("half converted: %v", err)
-	}
-	if err := try(versions[0], add); err != nil {
+	was, err := os.ReadFile(path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := openFile(t.Context(), path, []string{versions[0], add})
+	fails, full := converttest.Fails(steps)
+	for name, s := range map[string]convert.Steps{"a step that fails": fails, "no room": full} {
+		db, err := openFile(t.Context(), path, s)
+		if err == nil {
+			db.Close()
+		}
+		if err == nil || localstate.Damaged(err) || filestore.NoRoom(err) != (name == "no room") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now, was) {
+			t.Errorf("%s: it is another file: %v", name, err)
+		}
+	}
+	if err := try(); err != nil {
+		t.Fatalf("half converted: %v", err)
+	}
+	add := `ALTER TABLE todos ADD COLUMN mark TEXT NOT NULL DEFAULT 'red'`
+	if err := try(add); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openFile(t.Context(), path, convert.Steps{First: 1, SQL: append(slices.Clone(steps.SQL), add)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,10 +208,10 @@ func TestAnUpdateConvertsTheFile(t *testing.T) {
 	db.Close()
 	// The app before it reads it no more, and leaves it alone.
 	old := New(path, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err := old.Open(t.Context()); err == nil || localstate.Damaged(err) {
+	if err := old.Open(t.Context()); !errors.Is(err, convert.ErrNewer) || localstate.Damaged(err) {
 		t.Errorf("a file of a later version: %v", err)
 	}
-	if err := try(versions[0], add); err != nil {
+	if err := try(add); err != nil {
 		t.Error(err)
 	}
 	if _, err := os.Stat(path + ".damaged-1"); err == nil {

@@ -190,7 +190,7 @@ func (l *Local) open(ctx context.Context) (err error) {
 				}
 			}
 			if filestore.Newer(err) {
-				err = &space.UnavailableError{Msg: "A newer version of the app has used this space. Update the app to open it.", Err: err}
+				err = &space.UnavailableError{Msg: localapi.NewerMessage, Err: err} // answered as "newer"
 			}
 			return sp, err
 		}

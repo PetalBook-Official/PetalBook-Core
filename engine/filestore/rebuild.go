@@ -15,6 +15,7 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -132,7 +133,7 @@ func NoRoom(err error) bool {
 
 // Newer says whether an error is that a later version of the app made a database that
 // cannot be made again. It is whole, and that version reads it.
-func Newer(err error) bool { return errors.Is(err, errNewerLayout) }
+func Newer(err error) bool { return errors.Is(err, convert.ErrNewer) }
 
 // fillFromFolder takes every file that has no record for what the server has,
 // with its commit not confirmed. Of one that has a record the server's side is

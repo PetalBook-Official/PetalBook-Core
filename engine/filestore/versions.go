@@ -21,6 +21,7 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -29,7 +30,12 @@ import (
 // and a change of its form has to convert it, never to begin anew.
 const versionsFile = "versions.db"
 
-const versionsLayout = 1
+// versionsSteps are the versions of the file. Another one is another step at the end,
+// with a sample of it (forms_test.go): what is here is never changed.
+var versionsSteps = convert.Steps{First: 1, SQL: []string{versionsSchema}}
+
+// versionsTables are those of the last version.
+var versionsTables = []string{"change", "version", "text"}
 
 // versionsSchema:
 //
@@ -127,7 +133,7 @@ func (s *Store) versionsPath() string { return filepath.Join(s.opt.Kept, version
 // versions begin with the pages as they are. Hold mu.
 func (s *Store) openVersions(ctx context.Context) error {
 	s.own.damaged.Store(false)
-	db, _, err := openFile(ctx, s.versionsPath(), versionsLayout, versionsSchema, "change", "version", "text")
+	db, _, err := openFile(ctx, s.versionsPath(), versionsSteps, versionsTables...)
 	if damagedVersions(err) {
 		var aside string
 		if aside, err = s.versionsAside(err); err != nil {
@@ -135,7 +141,7 @@ func (s *Store) openVersions(ctx context.Context) error {
 		}
 		s.opt.Log("the older versions of the space cannot be used; they are kept, and new ones begin with the pages as they are", "file", aside)
 		s.own.behind.Store(true)
-		db, _, err = openFile(ctx, s.versionsPath(), versionsLayout, versionsSchema, "change", "version", "text")
+		db, _, err = openFile(ctx, s.versionsPath(), versionsSteps, versionsTables...)
 	}
 	if err != nil {
 		return &versionsError{err}

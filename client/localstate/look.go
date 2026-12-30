@@ -17,8 +17,14 @@ import (
 	"petalbook.app/core/internal/sqlitefile"
 )
 
-// ErrVersion: another version of the engine made the file.
-var ErrVersion = errors.New("the file is of another schema version")
+var (
+	// ErrVersion: the file is of a version that this engine does not read, and does not
+	// convert either. It is convert.ErrNewer too when a later one made it.
+	ErrVersion = errors.New("the file is of another schema version")
+	// errUnconverted: Look found a file that Open would convert. That is no lasting
+	// error: there was no room for it, say.
+	errUnconverted = errors.New("the file is of an earlier version and could not be converted yet")
+)
 
 // Busy says whether an error is that another program has the file.
 func Busy(err error) bool {
@@ -75,9 +81,11 @@ func Look(ctx context.Context, path string) (*State, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	var v int
-	if err = db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err == nil && v != Version {
-		err = fmt.Errorf("%w: it is of version %d, this engine reads version %d", ErrVersion, v, Version)
+	v, err := steps.Check(ctx, db)
+	if err = refused(err); err == nil && v == 0 {
+		err = fmt.Errorf("%w: it is empty", ErrVersion)
+	} else if err == nil && v != Version {
+		err = fmt.Errorf("%w: it is of version %d", errUnconverted, v)
 	}
 	if err != nil {
 		db.Close()

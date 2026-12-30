@@ -25,6 +25,7 @@ import (
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/todos"
 	"petalbook.app/core/client/todos/todostest"
+	"petalbook.app/core/internal/convert"
 )
 
 // own is a device with pages of its own.
@@ -843,6 +844,8 @@ func TestANewerListIsLeftAlone(t *testing.T) {
 	if err := o.open(); err == nil {
 		o.l.Close(t.Context())
 		t.Fatal("it was opened")
+	} else if !errors.Is(err, convert.ErrNewer) {
+		t.Errorf("%v", err)
 	}
 	if now, err := os.ReadFile(filepath.Join(o.dir, "local.db")); err != nil || !bytes.Equal(was, now) {
 		t.Errorf("it is another file: %v", err)
@@ -964,8 +967,11 @@ func TestTheRecordOfACopy(t *testing.T) {
 	if err := os.WriteFile(file, []byte(`{"form":2}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	o.refused(t, "GET", at, nil, http.StatusInternalServerError, "internal")
-	o.refused(t, "PUT", at, doc, http.StatusInternalServerError, "internal")
+	o.refused(t, "GET", at, nil, http.StatusServiceUnavailable, "newer")
+	o.refused(t, "PUT", at, doc, http.StatusServiceUnavailable, "newer")
+	if b, err := os.ReadFile(file); err != nil || string(b) != `{"form":2}` {
+		t.Errorf("%q %v", b, err)
+	}
 
 	// The account's engine has none of it.
 	w := newWriter(t)

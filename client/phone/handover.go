@@ -18,6 +18,7 @@ import (
 
 	"petalbook.app/core/client/localapi"
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -219,7 +220,7 @@ func (h *handover) read() (all handoverFile, err error) {
 	bad := json.Unmarshal(data, &all)
 	switch {
 	case bad == nil && all.Form > handoverForm:
-		return none, fmt.Errorf("the record of what was copied has form %d, of a newer version", all.Form)
+		return none, fmt.Errorf("the record of what was copied has form %d: %w", all.Form, convert.ErrNewer)
 	case bad == nil && all.Form == handoverForm && all.Accounts != nil && !slices.Contains(slices.Collect(maps.Values(all.Accounts)), nil):
 		return all, nil
 	}

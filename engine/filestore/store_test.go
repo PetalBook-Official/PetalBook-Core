@@ -14,6 +14,7 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/testguard/notemp"
 )
 
@@ -208,8 +209,8 @@ func TestARecordOfANewerVersionIsKept(t *testing.T) {
 	}
 	want := d.files()
 	d.open()
-	if err := update(d, idA, body("by the lake\n")); err == nil {
-		t.Fatal("the page was changed")
+	if err := update(d, idA, body("by the lake\n")); !errors.Is(err, convert.ErrNewer) {
+		t.Fatalf("the page was changed, or it is not said why: %v", err)
 	}
 	mustUpdate(t, d, idB, "goes on\n")
 	want["Birch.md"] = d.files()["Birch.md"]
