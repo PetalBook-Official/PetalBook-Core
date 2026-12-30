@@ -23,6 +23,7 @@ import (
 	"petalbook.app/core/engine/locale"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -190,7 +191,7 @@ func (l *Local) open(ctx context.Context) (err error) {
 				}
 			}
 			if filestore.Newer(err) {
-				err = &space.UnavailableError{Msg: "A newer version of the app has used this space. Update the app to open it.", Err: err}
+				err = &space.UnavailableError{Msg: localapi.NewerMessage, Err: err} // answered as "newer"
 			}
 			return sp, err
 		}
@@ -379,7 +380,7 @@ func (l *Local) fold(ctx context.Context) error {
 	ids, err := l.drafted(ctx)
 	errs := []error{err}
 	for _, id := range ids {
-		errs = append(errs, l.api.CommitDrafts(ctx, id))
+		errs = append(errs, butNewer(l.api.CommitDrafts(ctx, id)))
 	}
 	// A space that is closed has folded its own.
 	l.mgr.EachOpen(func(s spaces.Entry, _ *space.Space) {
@@ -387,7 +388,16 @@ func (l *Local) fold(ctx context.Context) error {
 			errs = append(errs, store.(*filestore.Own).Fold(ctx))
 		}
 	})
-	return errors.Join(append(errs, l.todos.Fold(ctx), l.state.Fold(ctx))...)
+	return errors.Join(append(errs, butNewer(l.todos.Fold(ctx)), l.state.Fold(ctx))...)
+}
+
+// butNewer is the error of one space or of the to-dos, but nil for one of a newer version:
+// nothing of this run is in it to be folded, and the whole place is not to seem newer.
+func butNewer(err error) error {
+	if errors.Is(err, convert.ErrNewer) {
+		return nil
+	}
+	return err
 }
 
 // drafted are the spaces that have a draft.

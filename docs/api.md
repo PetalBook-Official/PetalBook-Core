@@ -738,11 +738,11 @@ is for a sign-out of which the shell wants to hear the end.
 
 | Call | Body | Answer and notes |
 |---|---|---|
-| `open` | `origin`, `person`, `name`, `device`, `version`, `bridge`, `writes`, `metered`?, `proxy`?, `cacheLimit`? | Asks no server. `open` while an account is open. `disk_full` without room for the database, also to read. `left` when this account was signed out and its folder is still held by another program; no other account is stopped by that. `cacheLimit` 0 is 1 GiB |
+| `open` | `origin`, `person`, `name`, `device`, `version`, `bridge`, `writes`, `metered`?, `proxy`?, `cacheLimit`? | Asks no server. `open` while an account is open. `disk_full` without room for the database, also to read, and to convert one of an earlier version of the app, which is then as it was. `newer` when a newer version of the app made the database: nothing is changed, and only an update of the app opens it. `left` when this account was signed out and its folder is still held by another program; no other account is stopped by that. `cacheLimit` 0 is 1 GiB |
 | `close` | none | Also when none is open |
 | `signOut` | `how`: `""`, `send`, `export`, `discard` or `everything`; `exportTo` for `export`, a new folder outside DIR | Deletes what is kept. `unsent` for `""` with something unsent, and for `discard` when that is not what the person was shown ("What a person has deleted", below). After `left` the account is gone too; after any other word nothing was deleted and it stays open. The engine asks for a token during the call. While it runs, pages can be read and saves are refused. With `send` it takes as long as the connection does, up to 5 minutes in which nothing moves |
 | `cancel` | none | Ends every `signOut` and `forget` that has deleted nothing yet: its own answer is then `canceled`, and all is as it was. One that is past that ends as it would have. Answers at once |
-| `forget` | `origin`, `person`, `how`, `exportTo`? | `signOut` of an account that is not open (`open` if it is). Tells and sends nothing. Also finishes a sign-out that was cut short. With `discard`, an account that does not open is read without writing and compared all the same; when that is not possible either, nothing is deleted: `unsent` when its database is damaged or of another version, and another word when it may pass (`disk_full`, `failed`). `left` while files of this person's signed-out account remain |
+| `forget` | `origin`, `person`, `how`, `exportTo`? | `signOut` of an account that is not open (`open` if it is). Tells and sends nothing. Also finishes a sign-out that was cut short. With `discard`, an account that does not open is read without writing and compared all the same; when that is not possible either, nothing is deleted: `unsent` when its database is damaged or of another version, and another word when it may pass (`disk_full`, `failed`; also for the database of an earlier version that there is no room to convert). `left` while files of this person's signed-out account remain |
 | `keep` | `space` | `{"id"}`, the space's |
 | `drop` | `space`, `sure`? | Also when there is no copy. `unsent` when it may be the last copy of a change, unless `sure`; with `sure` too, when that is not what the person was shown |
 | `export` | `space`, `dir`, a new folder outside DIR | Deletes nothing |
@@ -753,7 +753,8 @@ is for a sign-out of which the shell wants to hear the end.
 **`everything`** is the answer to one question alone, "Delete the data on this device and
 sign out?", which the page asks when the engine can show nothing (`account.signOut` with
 `everything`, `docs/design/apps.md` §7.2). It is `discard`, but it also deletes an account
-that will never open again, as its database is damaged or of another version. Any other is
+that will never open again, as its database is damaged or of a version this app does not
+read or convert. One that could not be converted stays, whatever the answer. Any other is
 compared as always. A shell passes it on once, at that answer. It never notes it: what goes
 on at the next start, and whatever is tried again by itself, is `discard`.
 
@@ -763,11 +764,12 @@ other the account works as without a network, until an `event` names one that ca
 used. A loopback server is never reached through one.
 
 **The words**: `not_now`, `other_person`, `open`, `closed`, `paused`, `left`,
-`unsent`, `no_copy`, `disk_full`, `ended`, `refused`, `offline`, `canceled`,
+`unsent`, `no_copy`, `newer`, `disk_full`, `ended`, `refused`, `offline`, `canceled`,
 `failed`. The bindings of the phones have the same (`client/phone/wire`).
 `canceled` is only for a call that the shell or the end of the process ended, or
 that found another one under way; a network that does not answer in time is
-`offline`. After `left` the files that remain are in nobody's way: every later `open`
+`offline`. `newer`: a newer version of the app made what is on this device, and this one
+leaves it as it is. After `left` the files that remain are in nobody's way: every later `open`
 and `forget` tries to delete them.
 
 **Lines on standard output** after the ready line, one JSON object each:
@@ -15060,7 +15062,7 @@ What differs:
 | The Space | No `path`; `managed` is `true` |
 | `DELETE /api/spaces/{space}` | The files are always deleted, with `?files=delete` and without: there is no folder a person could find them in. The page sends `?files=delete`. The space's to-dos go with it. A removal that was cut short is finished at the next start |
 | History, a version, deleted pages, attachments that were removed | Answered as on a server. A `commit` is the version's id, 40 hexadecimal digits; `author` is `""`, and the page shows no name; `via` is absent. Every save is a version of its own, and a new title two: the text, then the file's new name |
-| A space that a newer version of the app has used | `503 unavailable` on every route that opens it, with a sentence that says to update the app; nothing in it is changed, and the other spaces open |
+| A space that a newer version of the app has used | `503 newer` on every route that opens it, with a sentence that says to update the app; nothing in it is changed, and the other spaces open. The same answer for the to-dos, for the record of what was copied, and for a change to a page that has an unsent change of a newer version |
 | Drafts | Written to the page after 2 minutes without changes, 10 at most, on "Save version", and at `Pause` |
 | A file | In parts, below |
 | The type of a file | Every type is taken: there is no organization, so `attachmentTypes` is absent and `415 file_type_not_allowed` does not occur |
