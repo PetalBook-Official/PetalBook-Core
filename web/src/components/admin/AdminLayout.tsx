@@ -1,3 +1,4 @@
+import { OverList } from '@/components/ui/layerHead'
 import {
   useCallback,
   useContext,
@@ -22,7 +23,6 @@ import { underWindow, useScrolledUnder } from '@/lib/scrolledUnder'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { FindField, FindHits } from '@/components/find/Find'
-import { scrollFadeUpDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
 import { tfd } from '@/i18n/find'
 import { RowMenuButton } from '@/components/layout/AppMenuButton'
 import { AdminWindowButtons } from '@/components/layout/WindowButtons'
@@ -48,6 +48,7 @@ import { VersionBadge } from './VersionBadge'
 import { useAdminFind } from './useAdminFind'
 import { useAdminPaths, useScope } from './TenantScope'
 import { ScopeSelector, useCurrentScope } from './ScopeSelector'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // A row of the rail: 32 px with a mouse, 44 px on a touch screen and in the phone's drawer. Collapsed, a row is a
 // square centered in the rail, so the icon is on the rail's center line and the highlight is a square round it; open,
@@ -338,7 +339,6 @@ function Nav({
   // In the order they stand. None comes at or above the one under the pointer.
   const all = [undefined, ...NAV_GROUPS.map((g) => g.key)].flatMap((g) => sections.filter((s) => s.group === g))
   const nav = useRef<HTMLElement>(null)
-  useScrollFadeDown(nav)
   const { find, choose } = useAdminFind(sections)
   const picked = (hit: Parameters<typeof choose>[0]) => {
     choose(hit)
@@ -387,7 +387,7 @@ function Nav({
   }
   return (
     <>
-      <div className={`shrink-0 px-2 pb-1 ${head ? '' : 'pt-2'}`}>
+      <OverList className={`px-2 pb-1 [--fade-ground:var(--sidebar)] ${head ? '' : 'pt-2'}`}>
         <div
           data-slot="admin-brand"
           {...head}
@@ -427,13 +427,14 @@ function Nav({
             <FindField ref={field} find={find} onChoose={picked} />
           </div>
         )}
-      </div>
+      </OverList>
       {/* The list keeps its place under what is found. */}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <nav
+        <ScrollDown
+          as="nav"
           ref={nav}
           aria-label={tc.nav}
-          className={`scroll-gutter scroll-thin min-h-0 flex-1 py-1.5 pr-2 pl-2 ${scrollFadeUpDownClass} ${hidden ? 'invisible' : ''}`}
+          className={`scroll-gutter scroll-thin min-h-0 flex-1 py-1.5 pr-2 pl-2 ${hidden ? 'invisible' : ''}`}
         >
           <Rows className="grid gap-0.5 pointer-coarse:gap-0">
             {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose
@@ -462,7 +463,7 @@ function Nav({
               </li>
             ))}
           </Rows>
-        </nav>
+        </ScrollDown>
         {!collapsed && <FindHits find={find} onChoose={picked} scrolls className="absolute inset-0 px-2 py-1.5" />}
       </div>
       <div data-slot="admin-foot" className="grid shrink-0 gap-0.5 border-t p-2">
