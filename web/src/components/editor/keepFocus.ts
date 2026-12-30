@@ -34,3 +34,14 @@ export function keepTextFocus(e: MouseEvent) {
   if (e.currentTarget.contains(at) && !at.closest('input, textarea, select, [contenteditable="true"]'))
     e.preventDefault()
 }
+
+// What a menu of the bar is given while the keyboard is on the screen (`held`): it takes no focus, neither as it
+// opens nor at a press, so the keyboard stays up and the text keeps the cursor. With a mouse or keys a menu takes the
+// focus as ever. (`initialFocus` is read by Base UI's menu but is not in its types.)
+export function menuProps(editor: Editor, held: boolean): { root: object; content: object } {
+  if (!held) return { root: {}, content: {} }
+  return {
+    root: { modal: false, highlightItemOnHover: false },
+    content: { ...keepFocus(editor), initialFocus: false, finalFocus: false, 'data-editor-bar': '' },
+  }
+}

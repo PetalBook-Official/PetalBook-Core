@@ -7,8 +7,11 @@
 //
 //   strong  an ATX heading (`# 标题`), a fenced code block that is closed, a table
 //           (a header row over a `| --- |` row), a task item (`- [ ] x`), two
-//           or more list items, two or more quote lines, a link or image
-//           `[text](address)`, bold `**x**`, strike `~~x~~`
+//           or more list items, two or more quote lines, a link `[text](address)`,
+//           an image (with or without a description), links by reference whose
+//           definitions are all there and used, a footnote with its note, a
+//           closed formula block (`$$` on lines of their own), bold `**x**`,
+//           strike `~~x~~`
 //   weak    italic `*x*` / `_x_`, bold `__x__` (Python's `__init__`), inline code `x`, one list item, one quote
 //           line, a rule (`---`)
 //
@@ -18,7 +21,7 @@
 // `def`, `const`, `$ `...) is never Markdown, unless it contains a closed fence:
 // a `# comment` in a script is not a heading.
 //
-// Lines inside a fenced block are not looked at for anything else.
+// Lines inside a fenced block or a formula block are not looked at for anything else.
 
 export interface Detection {
   markdown: boolean
@@ -33,7 +36,17 @@ const TASK = /^ {0,}[-*+][ \t]+\[[ xX]\][ \t]+\S/
 const QUOTE = /^ {0,3}>[ \t]?\S/
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 const TABLE_DELIMITER = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/
-const LINK = /!?\[[^\]\n]+\]\([^)\s]+(?:[ \t]+"[^"\n]*")?\)/
+// What a link leads to (in `<>` it may have spaces), and the title after it, in any of its three quotes.
+const ADDRESS = String.raw`(?:<[^<>\n]+>|[^)\s<][^)\s]*)`
+const TITLE = String.raw`(?:[ \t]+(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\((?:\\.|[^()\\\n])*\)))?`
+const LABEL = String.raw`(?:\\.|[^\]\\\n])`
+// A link has to show a text; a picture needs none.
+const LINK = new RegExp(String.raw`(?:!\[${LABEL}*\]|\[${LABEL}+\])\(${ADDRESS}${TITLE}\)`)
+// `[name]: address`, on a line of its own, and the two forms that can only mean such a name: `[text][name]`, `[name][]`.
+const DEFINITION = new RegExp(String.raw`^ {0,3}\[(?!\^)(${LABEL}+)\]:[ \t]+${ADDRESS}${TITLE}[ \t]*$`)
+const REFERENCE = new RegExp(String.raw`\[(${LABEL}*)\]\[(${LABEL}*)\]`, 'g')
+const NOTE = /^ {0,3}\[\^([^\]\s]+)\]:/
+const MATH_FENCE = /^ {0,3}\$\$[ \t]*$/
 const BOLD = /(?<![*\\])\*\*(?=[^\s*])[^*\n]*[^\s*\\]\*\*(?!\*)/
 // Double underscores are a Python habit as much as bold (`__init__.py`).
 const BOLD_UNDERSCORE = /(?<![\p{L}\p{N}_\\])__(?=[^\s_])[^_\n]*[^\s_\\]__(?![\p{L}\p{N}_])/u
@@ -56,9 +69,19 @@ export function detectMarkdown(text: string): Detection {
   let nonEmpty = 0
   let closedFence = false
 
-  // First pass: fences, so that what is inside never counts.
+  // First pass: fences and formula blocks, so that what is inside never counts.
   const inside = new Array<boolean>(lines.length).fill(false)
   for (let i = 0; i < lines.length; i++) {
+    if (MATH_FENCE.test(lines[i])) {
+      let end = i + 1
+      while (end < lines.length && !MATH_FENCE.test(lines[end])) end++
+      if (end < lines.length && lines.slice(i + 1, end).some((l) => l.trim() !== '')) {
+        strong.add('math')
+        inside.fill(true, i, end + 1)
+        i = end
+      }
+      continue
+    }
     const open = FENCE.exec(lines[i])
     if (!open) continue
     const marker = open[1]
@@ -115,11 +138,36 @@ export function detectMarkdown(text: string): Detection {
   if (quoteLines >= 2) strong.add('quote')
   else if (quoteLines === 1) weak.add('quote line')
 
+  const outside = lines.filter((_, i) => !inside[i])
+  if (referencesResolve(outside)) strong.add('reference')
+  if (hasFootnote(outside)) strong.add('footnote')
+
   const signals = [...strong, ...weak]
   // Code first: a script with comments is not a document, however many `#` it has.
   const looksLikeCode = codeLines >= 2 || (nonEmpty > 0 && codeLines * 3 >= nonEmpty && codeLines > 0 && nonEmpty > 2)
   if (looksLikeCode && !closedFence) return { markdown: false, signals }
   return { markdown: strong.size > 0 || weak.size >= 2, signals }
+}
+
+// Names are matched as Markdown matches them.
+const named = (label: string) => label.trim().replace(/\s+/g, ' ').toLowerCase()
+
+// Whether there are definitions and every one of them is referred to. One that nothing refers to is not shown by
+// Markdown, so the text would lose it in being converted.
+function referencesResolve(lines: string[]): boolean {
+  const defined = new Set<string>()
+  const used = new Set<string>()
+  for (const line of lines) {
+    const definition = DEFINITION.exec(line)
+    if (definition) defined.add(named(definition[1]))
+    else for (const m of line.matchAll(REFERENCE)) used.add(named(m[2] || m[1]))
+  }
+  return defined.size > 0 && [...defined].every((name) => used.has(name))
+}
+
+function hasFootnote(lines: string[]): boolean {
+  const notes = lines.map((line) => NOTE.exec(line)?.[1]).filter((name) => name !== undefined)
+  return notes.some((name) => lines.some((line) => line.replace(NOTE, '').includes(`[^${name}]`)))
 }
 
 export const looksLikeMarkdown = (text: string): boolean => detectMarkdown(text).markdown

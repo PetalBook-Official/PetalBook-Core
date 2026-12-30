@@ -184,3 +184,16 @@ describe('hardBreaksInParagraphs', () => {
     })
   })
 })
+
+describe('a picture pasted as plain text', () => {
+  it('is a picture also without a description, or by reference', () => {
+    for (const text of ['![](https://example.com/a.png)', '![][p]\n\n[p]: https://example.com/a.png']) {
+      fresh()
+      paste(editor, { text })
+      expect(body(), text).toEqual([
+        p({ type: 'image', attrs: expect.objectContaining({ src: 'https://example.com/a.png' }) }),
+      ])
+      editor.destroy()
+    }
+  })
+})

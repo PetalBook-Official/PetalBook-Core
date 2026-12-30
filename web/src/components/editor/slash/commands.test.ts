@@ -73,7 +73,15 @@ describe('what is offered where', () => {
   it('in a table cell offers only inline items', () => {
     const editor = pageEditor('| 甲 | 乙 |\n| - | - |\n| 1 | 2 |\n')
     cursorIn(editor, '1')
-    expect(ids(availableCommands(editor)).sort()).toEqual(['date', 'file', 'footnote', 'image', 'math', 'page'])
+    expect(ids(availableCommands(editor)).sort()).toEqual([
+      'date',
+      'file',
+      'footnote',
+      'image',
+      'imageLink',
+      'math',
+      'page',
+    ])
   })
 
   it('in a list item does not offer headings, nor the list it already is in', () => {
@@ -167,8 +175,9 @@ describe('what an item does', () => {
       expect(editor.state.doc.textContent).toBe('甲')
       expect(env[id === 'file' ? 'pickFile' : 'pickImage']).toHaveBeenCalledOnce()
     }
-    // One item for a picture: whether it is compressed is the person's preference, not a second item.
-    expect(ids(matchCommands('图片'))).toEqual(['image'])
+    // One item for uploading and one for an address: whether a picture is compressed is the person's preference,
+    // not a further item.
+    expect(ids(matchCommands('图片'))).toEqual(['image', 'imageLink'])
     // Nothing to open them with: nothing is done.
     const { editor, range } = typed('i')
     expect(runCommand(editor, command('image'), range, {})).toBe(false)

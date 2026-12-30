@@ -679,6 +679,15 @@ export const en: Messages = {
     addressPlaceholder: '/assets/… or a full URL',
     addressRequired: 'The address cannot be empty; the previous one was kept.',
     removeImage: 'Remove image',
+    // Inserting a picture: by upload or by its address.
+    upload: 'Upload…',
+    link: 'Link…',
+    linkTitle: 'Image from link',
+    linkCancel: 'Cancel',
+    linkInsert: 'Insert',
+    linkAddressNeeded: 'Enter the address of the image.',
+    addressRefused: 'This address cannot be used. Enter one that starts with http:// or https://.',
+    linkOptional: 'Optional',
   },
   slash: {
     label: 'Insert',
@@ -703,6 +712,7 @@ export const en: Messages = {
       table: 'Table',
       rule: 'Divider',
       image: 'Image…',
+      imageLink: 'Image from link…',
       file: 'File…',
       page: 'Link to a page…',
       footnote: 'Footnote',

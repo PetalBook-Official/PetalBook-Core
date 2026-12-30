@@ -674,6 +674,15 @@ export const zhCN = {
     addressPlaceholder: '/assets/…或完整网址',
     addressRequired: '地址不能为空，已恢复为原地址。',
     removeImage: '删除图片',
+    // Inserting a picture: by upload or by its address.
+    upload: '上传…',
+    link: '链接…',
+    linkTitle: '图片链接',
+    linkCancel: '取消',
+    linkInsert: '插入',
+    linkAddressNeeded: '请输入图片地址。',
+    addressRefused: '无法使用此地址。请输入以 http:// 或 https:// 开头的地址。',
+    linkOptional: '可不填',
   },
   // The `/` menu of the page editor: what it lists and says.
   slash: {
@@ -699,6 +708,7 @@ export const zhCN = {
       table: '表格',
       rule: '分割线',
       image: '图片…',
+      imageLink: '图片链接…',
       file: '附件…',
       page: '链接到页面…',
       footnote: '脚注',

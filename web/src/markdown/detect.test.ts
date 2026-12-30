@@ -100,3 +100,43 @@ describe('details', () => {
   it('line endings do not matter', () => expect(looksLikeMarkdown('# a\r\n\r\ntext\r\n')).toBe(true))
   it('reports what it found', () => expect(detectMarkdown('# a\n\n- x\n- y').signals).toEqual(['heading', 'list']))
 })
+
+describe('pictures and links in every form Markdown has', () => {
+  it('a picture without a description, and any address Markdown takes', () => {
+    yes('![](https://example.com/a.png)')
+    yes('![](a.png "标题")')
+    yes('![](assets/花.png)')
+    yes('![](<my pic.png>)')
+    yes('![图](<https://example.com/my pic.png>)')
+    yes('![](data:image/png;base64,iVBORw0KGgo=)')
+    yes('![a \\[b\\]](u.png)')
+    yes("[a](u 'T')")
+    yes('[a](u (T))')
+    yes('![](u "say \\"hi\\"")')
+  })
+  it('a reference to a definition that is there', () => {
+    yes('![a][p]\n\n[p]: https://example.com/a.png')
+    yes('见 [文档][d]。\n\n[d]: <my file.md> "T"')
+    yes('[文档][]\n\n[文档]: https://example.com')
+  })
+  it('a footnote with its note, and a formula block', () => {
+    yes('说明。[^1]\n\n[^1]: 文字')
+    yes('$$\n\\sum x\n$$')
+  })
+  it('but not their lookalikes in ordinary text', () => {
+    no('![] 空的')
+    no('好![](开心 了)')
+    no('[](u)')
+    no('[INFO]: started\n[INFO] ready')
+    no('数组 a[i][j] 和 b[0][]')
+    no('[1]: 见下文说明 谢谢')
+    no('见 [a][b]，没有定义')
+    // A definition nothing refers to would be gone from what is pasted.
+    no('[a]: https://example.com')
+    no('[x][a]\n\n[a]: https://example.com\n[b]: https://example.com')
+    no('脚注写作 [^1]')
+    no('[^1]: 只有说明')
+    no('价格 $$ 很高\n$$')
+    no('$$\nnever closed')
+  })
+})
