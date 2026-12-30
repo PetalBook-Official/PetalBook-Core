@@ -81,7 +81,7 @@ export function ChangeView({
             type="button"
             variant="ghost"
             size="icon-sm"
-            className={cn('-my-1.5 -ml-1.5 shrink-0', touchHit)}
+            className={cn('-my-1.5 -ml-1.5 shrink-0 pointer-coarse:-my-2.5', touchHit)}
             onClick={onBack}
             aria-label={back}
             title={back}
@@ -89,7 +89,7 @@ export function ChangeView({
             <ArrowLeft />
           </Button>
           {/* (The window keeps its name, which is the title of what this stands in the place of.) */}
-          <h2 className="truncate font-heading text-base leading-normal font-medium">
+          <h2 className="-my-1 truncate py-1 font-heading text-base leading-none font-medium">
             {change.name || t.editor.untitled}
           </h2>
         </div>
@@ -121,13 +121,13 @@ export function ChangeView({
           {v && (isPage ? <Text change={change} v={v} bar={bar} /> : <File space={change.space} v={v} />)}
         </Arrive>
       </DialogBody>
-      <DialogFooter className="flex items-center gap-2 not-has-[a,button]:hidden">
+      <DialogFooter className="flex items-center not-has-[a,button]:hidden">
         <div ref={setBar} className="flex min-w-0 grow items-center gap-1" />
         {opens && (
           <Link
             to={spaceUrls(change.space).page(page)}
             onClick={onLeave}
-            className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), touchHit)}
+            className={cn('ml-2', buttonVariants({ variant: 'outline', size: 'sm' }), touchHit)}
           >
             {words.open}
           </Link>

@@ -4,6 +4,7 @@ import { createExtensions, type DocJSON } from '@/markdown'
 import { addressOnDevice, addressToUrl } from '@/lib/fileAddress'
 import { CodeBlockWithView } from '@/components/editor/code/codeBlock'
 import { MathBlockWithView, MathInlineWithView } from '@/components/editor/math/mathExtensions'
+import { ChangeBars } from './ChangeBars'
 import { diffExtensions } from './diffExtension'
 import { Folds } from './folds'
 
@@ -31,7 +32,14 @@ const pageExtensions = (where: Where) => [
       const url = addressToUrl(where.space, where.folder, src)
       return where.onDevice ? addressOnDevice(url) : url
     },
-    codeBlock: CodeBlockWithView,
+    // Lines of code are marked too.
+    codeBlock: CodeBlockWithView.extend({
+      marks: 'diffIns diffDel',
+      // (Said again: an extension that only inherits it adds the plugins twice.)
+      addProseMirrorPlugins() {
+        return this.parent?.() ?? []
+      },
+    }),
     mathInline: MathInlineWithView,
     mathBlock: MathBlockWithView,
   }),
@@ -114,8 +122,16 @@ export function DiffView({
   useEffect(() => {
     const el = root.current
     if (!el) return
-    for (const x of el.querySelectorAll<HTMLElement>('.pb-ed'))
-      x.toggleAttribute('data-dim', only !== null && x.dataset.editor !== String(only))
+    const dim = () => {
+      for (const x of el.querySelectorAll<HTMLElement>('[data-editor]'))
+        x.toggleAttribute('data-dim', only !== null && x.dataset.editor !== String(only))
+    }
+    dim()
+    if (only === null) return
+    // A block with a view of its own (code) is drawn a moment later.
+    const later = new MutationObserver(dim)
+    later.observe(el, { childList: true, subtree: true })
+    return () => later.disconnect()
   }, [only, doc, ed])
 
   useEffect(() => {
@@ -127,5 +143,10 @@ export function DiffView({
     return () => el.removeEventListener('click', click)
   }, [onSpan])
 
-  return <div ref={root}>{ed && <EditorContent editor={ed} />}</div>
+  return (
+    <div ref={root} className="relative">
+      {ed && <EditorContent editor={ed} />}
+      <ChangeBars root={root} doc={doc} only={only} />
+    </div>
+  )
 }

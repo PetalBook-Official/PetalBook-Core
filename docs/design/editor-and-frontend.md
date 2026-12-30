@@ -638,8 +638,14 @@ know Markdown can see at a glance what was changed.
   comparison is by word and character. Chinese word segmentation uses the
   browser's built-in `Intl.Segmenter`.
 - **Format changes are marked too**: modifications with no text change, such as
-  just adding bold or changing the heading level, are shown with an underline of
-  another color.
+  just adding bold, are shown with an underline of another color.
+- **Blocks that changed as a whole** (new, gone, moved, or of another kind such as a
+  heading of another level) have a straight line beside them, all lines at one place left of
+  the text however deep the block stands (`components/history/ChangeBars`). What moved or
+  was of another kind also says so in small words under it.
+- **Code** is compared by lines inside its one frame: only the changed lines have a
+  background. When no line stayed, or the language changed, the old block and the new one
+  are shown, each with its background. Raw HTML stands in the same frame.
 - **Changes to header fields** (title, subtitle, tags, status) are listed
   separately above the body.
 - **Images and tables**: when an image is replaced, the old and the new are shown

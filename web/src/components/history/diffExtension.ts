@@ -8,6 +8,9 @@
 // in `data-sr` is read out where the change starts.
 
 import { Extension, Mark } from '@tiptap/core'
+import { Plugin } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { changedLines } from '@/components/editor/code/changedLines'
 import { t } from '@/i18n'
 import { absoluteTime } from '@/lib/time'
 
@@ -222,8 +225,10 @@ export const DiffBlocks = Extension.create({
               ? {
                   'aria-description': saidOf(a),
                   // For its first cell, which draws it.
-                  ...(a.diffMove && a.diff === 'ins'
-                    ? { style: `--diff-said: ${JSON.stringify(t.history.movedTo)}` }
+                  ...(a.diffMove
+                    ? {
+                        style: `--diff-said: ${JSON.stringify(a.diff === 'del' ? t.history.movedFrom : t.history.movedTo)}`,
+                      }
                     : {}),
                 }
               : {},
@@ -233,4 +238,40 @@ export const DiffBlocks = Extension.create({
   ],
 })
 
-export const diffExtensions = [DiffIns, DiffDel, DiffFmt, DiffBlocks]
+// The ground of each changed line of code: a box of its own behind the line, from one edge of the frame to the other. It
+// takes no room, so the text stands as it is.
+const DiffCode = Extension.create({
+  name: 'diffCode',
+  addProseMirrorPlugins: () => [
+    new Plugin({
+      props: {
+        decorations: ({ doc }) => {
+          const grounds: Decoration[] = []
+          doc.descendants((node, pos) => {
+            if (node.type.name !== 'codeBlock') return
+            for (const { at, mark } of changedLines(node))
+              grounds.push(
+                Decoration.widget(
+                  pos + 1 + at,
+                  () => {
+                    const el = document.createElement('span')
+                    const { who, color, editor } = mark.attrs
+                    el.className = who != null ? `pb-diff-line pb-ed pb-ed-${color}` : 'pb-diff-line'
+                    if (who != null) el.dataset.editor = String(editor)
+                    el.dataset.line = mark.type.name === 'diffIns' ? 'ins' : 'del'
+                    el.setAttribute('aria-hidden', 'true')
+                    return el
+                  },
+                  { side: 1 },
+                ),
+              )
+            return false
+          })
+          return DecorationSet.create(doc, grounds)
+        },
+      },
+    }),
+  ],
+})
+
+export const diffExtensions = [DiffIns, DiffDel, DiffFmt, DiffBlocks, DiffCode]
