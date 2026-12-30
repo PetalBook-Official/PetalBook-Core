@@ -1,3 +1,4 @@
+import { OverList } from '@/components/ui/layerHead'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Calendar, Check, ChevronDown, Folder, Tag as TagIcon, Type, X } from 'lucide-react'
 import { useTags, useTree } from '@/api/hooks'
@@ -94,14 +95,16 @@ function FilterInput({
   placeholder: string
 }) {
   return (
-    <input
-      type="search"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      aria-label={placeholder}
-      className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
-    />
+    <OverList>
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+      />
+    </OverList>
   )
 }
 

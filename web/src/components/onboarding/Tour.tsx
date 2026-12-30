@@ -1,3 +1,4 @@
+import { OverList } from '@/components/ui/layerHead'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import {
@@ -169,7 +170,9 @@ export function Tour({
             <DialogTitle className="text-lg font-semibold">{text.title}</DialogTitle>
             {id === 'repo' ? (
               <>
-                <DialogDescription>{to.tour.steps.repo.bodyAsked}</DialogDescription>
+                <OverList>
+                  <DialogDescription>{to.tour.steps.repo.bodyAsked}</DialogDescription>
+                </OverList>
                 <div className="max-h-[50svh] overflow-y-auto overscroll-contain">
                   <RepoSteps onNavigate={() => onClose(false)} />
                 </div>

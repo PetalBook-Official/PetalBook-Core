@@ -1,3 +1,4 @@
+import { OverList } from '@/components/ui/layerHead'
 import { useCallback, useEffect, useLayoutEffect, type ReactNode, type RefObject, useRef } from 'react'
 import { SETTINGS_BODY, SETTINGS_DIALOG_SIZE, SETTINGS_HEAD, SETTINGS_NAV_WIDTH } from '@/components/layout/frames'
 import { useScrollCurrentIntoView } from '@/components/ui/scroll-fade'
@@ -427,9 +428,9 @@ export default function SettingsRoute() {
                 key="nav"
                 className={`flex shrink-0 flex-col ${SETTINGS_NAV_WIDTH} border-r bg-sidebar text-sidebar-foreground`}
               >
-                <div className="flex h-12 shrink-0 items-center gap-1 px-5">
+                <OverList className="flex h-12 items-center gap-1 px-5 [--fade-ground:var(--sidebar)]">
                   <DialogTitle className="text-base font-semibold">{t.settingsUi.title}</DialogTitle>
-                </div>
+                </OverList>
                 <nav
                   ref={navRef}
                   aria-label={t.settingsUi.nav}

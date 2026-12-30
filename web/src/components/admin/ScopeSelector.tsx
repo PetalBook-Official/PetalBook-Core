@@ -1,3 +1,4 @@
+import { OverList } from '@/components/ui/layerHead'
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
@@ -428,23 +429,25 @@ function ScopePanel({
   return (
     <div data-slot="scope-panel" className="grid min-w-0 gap-1" onKeyDown={onKey}>
       {search && (
-        <Input
-          role="combobox"
-          aria-label={tt.scope.selector.search}
-          aria-autocomplete="list"
-          aria-expanded="true"
-          aria-controls={listId}
-          aria-activedescendant={at >= 0 ? optionId(at) : undefined}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={tt.scope.selector.search}
-          value={typed}
-          className="h-10 pointer-coarse:h-11 lg:h-8"
-          onChange={(e) => {
-            setTyped(e.target.value)
-            setMoved(null)
-          }}
-        />
+        <OverList>
+          <Input
+            role="combobox"
+            aria-label={tt.scope.selector.search}
+            aria-autocomplete="list"
+            aria-expanded="true"
+            aria-controls={listId}
+            aria-activedescendant={at >= 0 ? optionId(at) : undefined}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={tt.scope.selector.search}
+            value={typed}
+            className="h-10 pointer-coarse:h-11 lg:h-8"
+            onChange={(e) => {
+              setTyped(e.target.value)
+              setMoved(null)
+            }}
+          />
+        </OverList>
       )}
       {list}
       <Arrive

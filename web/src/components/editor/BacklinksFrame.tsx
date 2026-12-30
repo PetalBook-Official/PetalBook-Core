@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { PanelHead } from '@/components/ui/layerHead'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { standsNow } from '@/lib/backing'
@@ -76,7 +77,7 @@ export function BacklinksFrame({
         inert={leaving}
         className={`fixed top-(--topbar-h) right-0 bottom-0 z-30 flex w-[calc(20rem+var(--safe-right))] max-w-[calc(100%-3rem)] flex-col border-l bg-background pr-(--safe-right) pb-(--bottom-inset) shadow-lg outline-none lg:shadow-none ${leaving ? 'duration-base ease-leave animate-out fill-mode-forwards slide-out-to-right-8 fade-out-0 max-md:slide-out-to-right max-md:fade-out-100' : 'duration-slow ease-move animate-in slide-in-from-right-8 fade-in-0 max-md:slide-in-from-right max-md:fade-in-100'}`}
       >
-        <header className="flex shrink-0 items-center gap-2 border-b px-3 py-2">
+        <PanelHead className="px-3 [--fade-ground:var(--background)]">
           <h2 className="flex-1 text-sm font-medium">{t.pageLinks.backlinks}</h2>
           <Button
             type="button"
@@ -88,7 +89,7 @@ export function BacklinksFrame({
           >
             <X />
           </Button>
-        </header>
+        </PanelHead>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">{children}</div>
       </aside>
     </>

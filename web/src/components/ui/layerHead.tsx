@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { give } from '@/lib/backing'
-import { fadesUnder } from '@/lib/scrolledUnder'
+import { fadesUnder, useFadeUnder } from '@/lib/scrolledUnder'
+import { cn } from 'cn'
 
 // The head of a layer (dialog, question, sheet): its title and close button stay at the top while what it holds scrolls.
 
@@ -60,5 +61,34 @@ export function useHeadRoom(also?: React.Ref<HTMLDivElement>) {
       }
     },
     [also],
+  )
+}
+
+// What stays over a list that scrolls right under it: the search field of a popover, the words of a step.
+// `--fade-ground` where the ground is not a popover's.
+export function OverList({ className, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot="over-list"
+      ref={useFadeUnder()}
+      className={cn('pb-fade-under relative z-10 shrink-0 [--fade-ground:var(--popover)]', className)}
+      {...props}
+    />
+  )
+}
+
+// The head of a panel that is no window (the notifications of the bell, the backlinks beside a page): its title and what
+// stands beside it, over what scrolls right under it. `--fade-ground` where the panel's ground is not a popover's.
+export function PanelHead({ className, ...props }: React.ComponentProps<'header'>) {
+  return (
+    <header
+      data-slot="panel-head"
+      ref={useFadeUnder()}
+      className={cn(
+        'pb-fade-under relative z-10 flex shrink-0 items-center gap-2 py-2 [--fade-ground:var(--popover)]',
+        className,
+      )}
+      {...props}
+    />
   )
 }

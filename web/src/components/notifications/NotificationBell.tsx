@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { Bell } from 'lucide-react'
+import { PanelHead } from '@/components/ui/layerHead'
 import { useMarkAllNotificationsRead, useNotificationList, useSession, useUnreadCount } from '@/api/hooks'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Arrive, Rows } from '@/components/ui/motion'
@@ -57,7 +58,7 @@ function BellPanel({ close }: { close: () => void }) {
   const unread = list.data?.pages[0]?.unread ?? 0
   return (
     <section aria-label={tn.title} data-slot="bell-panel">
-      <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+      <PanelHead className="justify-between px-4">
         <h2 className="text-[0.9375rem] font-semibold">{tn.title}</h2>
         <button
           type="button"
@@ -67,7 +68,7 @@ function BellPanel({ close }: { close: () => void }) {
         >
           {tn.markAll}
         </button>
-      </div>
+      </PanelHead>
       <div className="max-h-[min(26rem,60vh)] overflow-y-auto overscroll-contain">
         {list.isPending && <Arrive waiting={<p className="px-4 py-6 text-sm text-muted-foreground">{tn.loading}</p>} />}
         {list.isError && (

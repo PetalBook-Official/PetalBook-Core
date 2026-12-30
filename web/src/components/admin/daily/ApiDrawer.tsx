@@ -110,7 +110,7 @@ export function ApiDrawer({
         data-slot="api-drawer"
         className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
       >
-        <SheetHeader className="gap-1 border-b p-4 pr-14">
+        <SheetHeader className="gap-1 p-4 pr-14">
           <SheetTitle className="text-base leading-snug break-words">{api ? api.name : d.addApi}</SheetTitle>
           <SheetDescription>{api ? api.id : d.list.apiDrawerNew}</SheetDescription>
         </SheetHeader>

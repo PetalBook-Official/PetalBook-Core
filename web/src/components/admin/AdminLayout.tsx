@@ -1,3 +1,4 @@
+import { OverList } from '@/components/ui/layerHead'
 import {
   useCallback,
   useContext,
@@ -361,7 +362,7 @@ function Nav({
   }
   return (
     <>
-      <div className={`shrink-0 px-2 pb-1 ${head ? '' : 'pt-2'}`}>
+      <OverList className={`px-2 pb-1 [--fade-ground:var(--sidebar)] ${head ? '' : 'pt-2'}`}>
         <div
           data-slot="admin-brand"
           {...head}
@@ -382,7 +383,7 @@ function Nav({
           )}
         </div>
         {scopeControl}
-      </div>
+      </OverList>
       <nav
         ref={nav}
         aria-label={tc.nav}

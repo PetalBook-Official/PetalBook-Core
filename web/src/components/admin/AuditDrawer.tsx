@@ -135,7 +135,7 @@ export function AuditDrawer({
       >
         {r && (
           <>
-            <SheetHeader className="gap-1 border-b p-4 pr-14">
+            <SheetHeader className="gap-1 p-4 pr-14">
               <SheetTitle className="text-base leading-snug">{kindLabel(r.kind)}</SheetTitle>
               <SheetDescription>{td.description}</SheetDescription>
               <div className="flex flex-wrap items-center gap-1.5 pt-1">

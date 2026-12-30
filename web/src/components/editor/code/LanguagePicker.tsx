@@ -1,3 +1,4 @@
+import { OverList } from '@/components/ui/layerHead'
 import { useId, useMemo, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -75,22 +76,24 @@ export function LanguagePicker({
         <ChevronDown className="size-3" aria-hidden />
       </PopoverTrigger>
       <PopoverContent align="end" className="w-52 gap-1.5 rounded-lg p-1.5">
-        <input
-          autoFocus
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setActive(0)
-          }}
-          onKeyDown={onKeyDown}
-          placeholder={t.code.search}
-          aria-label={t.code.search}
-          role="combobox"
-          aria-expanded
-          aria-controls={listId}
-          aria-activedescendant={choices[active] ? `${listId}-${active}` : undefined}
-          className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
-        />
+        <OverList>
+          <input
+            autoFocus
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setActive(0)
+            }}
+            onKeyDown={onKeyDown}
+            placeholder={t.code.search}
+            aria-label={t.code.search}
+            role="combobox"
+            aria-expanded
+            aria-controls={listId}
+            aria-activedescendant={choices[active] ? `${listId}-${active}` : undefined}
+            className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+          />
+        </OverList>
         <div id={listId} role="listbox" aria-label={t.code.language} className="max-h-56 overflow-y-auto">
           {choices.length === 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">{t.code.noMatch}</p>}
           {choices.map((choice, i) => {

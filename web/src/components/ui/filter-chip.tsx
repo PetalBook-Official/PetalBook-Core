@@ -1,3 +1,4 @@
+import { OverList } from '@/components/ui/layerHead'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -346,15 +347,17 @@ export function SearchFilterChip({
         <PopoverContent align="start" className="w-64 gap-1 rounded-lg p-1">
           <div onKeyDown={onKey} className="flex min-w-0 flex-col gap-1">
             {options.length >= 10 && (
-              <Input
-                type="search"
-                aria-label={searchLabel}
-                placeholder={searchLabel}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-              />
+              <OverList>
+                <Input
+                  type="search"
+                  aria-label={searchLabel}
+                  placeholder={searchLabel}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </OverList>
             )}
             <div role="listbox" aria-label={label} className="max-h-64 overflow-y-auto">
               {choices.map((o) => (

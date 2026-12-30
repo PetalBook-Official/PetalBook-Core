@@ -87,7 +87,7 @@ export function LinesDrawer({
         data-slot="lines-drawer"
         className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
       >
-        <SheetHeader className="gap-1 border-b p-4 pr-14">
+        <SheetHeader className="gap-1 p-4 pr-14">
           <SheetTitle className="text-base leading-snug">{d.linesTitle}</SheetTitle>
           <SheetDescription>{d.linesTotal(data.lines.total, data.lines.max)}</SheetDescription>
         </SheetHeader>

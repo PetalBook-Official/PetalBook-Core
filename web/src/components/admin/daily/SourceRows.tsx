@@ -165,7 +165,7 @@ export function SourceRows({
             data-lang={editing}
             className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
           >
-            <SheetHeader className="gap-1 border-b p-4 pr-14">
+            <SheetHeader className="gap-1 p-4 pr-14">
               <SheetTitle className="text-base leading-snug">
                 {d.sourcePanelTitle(editing === '' ? d.defaultApiRest : `${labelOfLang(editing)} ${editing}`.trim())}
               </SheetTitle>

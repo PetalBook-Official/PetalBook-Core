@@ -728,8 +728,12 @@ stylesheet, `web/src/bars.css`.
   scrolled under the bar, and comes and goes in 200 ms.
   The same fade is under every other head that stays while something scrolls below it: the
   title of a dialog, a question or a sheet, the search field over a list of actions, the tabs
-  in a dialog. It is written once (`pb-fade-under`, `motion.css`; `useFadeUnder`,
-  `lib/scrolledUnder`), and a new head takes it from there.
+  in a dialog, and for a mouse the row at the top of the history. It begins where what
+  scrolls begins: a search field, a line of help or a form may stand between the two. What
+  has an edge of its own (a text field, a framed list, one column of two) has no fade. It is
+  written once (`pb-fade-under`, `motion.css`; `useFadeUnder`, `lib/scrolledUnder`): a
+  window has it from its `DialogHeader`, `SheetHeader` or `PanelHead`, and a field or some
+  words that stay over a list from an `OverList`. A test finds a window with none of them.
 - **Folding** is the same as anywhere (`topBarFold`), by the room the bar has and not by
   the device. First the words of the buttons go. Then the buttons used least go into the
   "…" menu: a document's links, reminder and history. Then the reading and editing

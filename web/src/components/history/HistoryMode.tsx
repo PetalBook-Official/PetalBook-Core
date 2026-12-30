@@ -342,8 +342,12 @@ export default function HistoryMode({
   return (
     <div className="flex min-h-0 flex-1">
       <div className="min-w-0 flex-1">
-        {/* Only this row stays in view: on a phone there is no room for more. */}
-        <BarStrip under={underWindow} className="bar-clear sticky top-(--topbar-h) z-20 bg-background/95 backdrop-blur">
+        {/* Only this row stays in view: on a phone there is no room for more. What goes under it (the choices right below it
+            first) fades for a mouse as well, in place of the line. */}
+        <BarStrip
+          under={underWindow}
+          className="bar-clear pb-fade-under sticky top-(--topbar-h) z-20 border-b-transparent bg-background"
+        >
           <div className={`${HISTORY_COLUMN} flex items-center gap-2 py-2`}>
             <Button variant="outline" size="sm" onClick={onClose}>
               <ArrowLeft />
@@ -587,7 +591,7 @@ export default function HistoryMode({
             showCloseButton
             className="w-full data-[side=right]:w-full data-[side=right]:sm:max-w-none"
           >
-            <SheetHeader className="border-b">
+            <SheetHeader>
               <SheetTitle>{t.history.list}</SheetTitle>
             </SheetHeader>
             <div className="min-h-0 flex-1 overflow-y-auto">{versionList(false)}</div>
