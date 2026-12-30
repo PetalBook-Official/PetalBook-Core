@@ -170,7 +170,7 @@ export default function HomePage() {
             wroteKey={wroteKey(user?.id, space ?? '')}
             variety={variety}
           />
-          <DailyBlock now={now} />
+          {!byLinkOnly(current) && <DailyBlock now={now} />}
         </header>
 
         <HomePlaces />

@@ -28,6 +28,10 @@ export interface Step {
   question?: (access: GeneralLevel, space: string, org: string) => Question
 }
 
+// With, in an organization, who else may open it: no space after a full stop that has its own.
+export const andEveryone = (text: string, org: string | undefined): string =>
+  org ? [text, tps.ask.everyone(org)].join(text.endsWith('。') ? '' : ' ') : text
+
 export const STEPS: readonly Step[] = [
   {
     who: 'members',
@@ -60,10 +64,9 @@ export const STEPS: readonly Step[] = [
     levels: ['read', 'edit'],
     sentence: (access) => (access === 'edit' ? tsh.linkEdit : tsh.linkRead),
     question: (access, space, org) => {
-      const everyone = org ? ` ${tps.ask.everyone(org)}` : ''
       return access === 'edit'
-        ? { title: tps.ask.signedInEdit.title, text: tsh.linkEditText(space) + everyone, confirm: tsh.allow }
-        : { title: tsh.linkTitle, text: tsh.linkText(space) + everyone, confirm: tps.ask.signedIn.confirm }
+        ? { title: tps.ask.signedInEdit.title, text: andEveryone(tsh.linkEditText(space), org), confirm: tsh.allow }
+        : { title: tsh.linkTitle, text: andEveryone(tsh.linkText(space), org), confirm: tps.ask.signedIn.confirm }
     },
   },
 ]

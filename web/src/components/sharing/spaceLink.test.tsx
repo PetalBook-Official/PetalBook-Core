@@ -7,6 +7,8 @@ import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { foreignSpace } from '@/api/fixtures/data/scenes'
 import type { SharingAccess } from '@/api/fixtures/data/sharing'
 import type { FixtureServer } from '@/api/fixtures/server'
+import type { SpaceInfo } from '@/api/types'
+import { storePace } from '@/editor/saveController'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import { TenantProvider } from '@/components/layout/TenantProvider'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -160,15 +162,23 @@ describe('the Share dialog of a space', () => {
   })
 })
 
-let seen = { history: false, copies: false }
 function Inside() {
   const lost = useContext(LostAccess)
-  seen = { history: useSeesHistory(), copies: useCanExport() }
+  const history = useSeesHistory()
+  const copies = useCanExport()
   useChecks('')
   useDaily('2026-12-30', 0, 0, 'en-US')
-  return <p data-slot="inside">{lost ? 'lost' : 'here'}</p>
+  return (
+    <p data-slot="inside" data-history={history} data-copies={copies}>
+      {lost ? 'lost' : 'here'}
+    </p>
+  )
 }
 const inside = () => document.querySelector('[data-slot="inside"]')?.textContent
+const seen = () => {
+  const at = document.querySelector<HTMLElement>('[data-slot="inside"]')!.dataset
+  return { history: at.history === 'true', copies: at.copies === 'true' }
+}
 const notice = () => document.querySelector('[data-slot="open-space-notice"]')
 
 async function visit(access: SharingAccess, path = '') {
@@ -197,14 +207,21 @@ describe('a space the person has by its link', () => {
   it('shows a reader no history, no copy where none is made, and asks nothing that is not theirs', async () => {
     await visit('linkRead')
     expect(notice()!.textContent).toContain(tsh.byLinkRead)
-    expect(seen).toEqual({ history: false, copies: false })
+    expect(seen()).toEqual({ history: false, copies: false })
     expect(m!.requests.filter((r) => /\/(checks|daily)\b/.test(r.url))).toEqual([])
   })
 
   it('lets an editor see the history', async () => {
     await visit('linkEdit')
     expect(notice()!.textContent).toContain(tsh.byLinkEdit)
-    expect(seen.history).toBe(true)
+    expect(seen().history).toBe(true)
+  })
+
+  it('is told how long an editor waits between two stores', async () => {
+    await visit('linkEdit')
+    const space = m!.fx.call('GET', `/api/spaces/${id}`).body as { space: SpaceInfo }
+    expect(space.space.storeAfter).toBe(6)
+    expect(storePace(6)).toEqual({ debounceMs: 6000, maxWaitMs: 12000 })
   })
 
   it('keeps the page that is open when the link is replaced', async () => {

@@ -44,7 +44,14 @@ import { offer, offerOthers } from '@/editor/keptDrafts'
 import { LateBound } from '@/editor/lateBound'
 import { keepHere, losesText } from '@/editor/leaveRule'
 import { LiveDraft } from '@/editor/liveDraft'
-import { fieldsOf, SaveController, type ConflictInfo, type Fields, type Merge } from '@/editor/saveController'
+import {
+  fieldsOf,
+  SaveController,
+  storePace,
+  type ConflictInfo,
+  type Fields,
+  type Merge,
+} from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
 import { useTouchPhone } from '@/hooks/use-mobile'
 import { useLowView } from '@/hooks/use-visual-viewport'
@@ -177,8 +184,7 @@ export default function SharedEditor({
         api: sharedDrafts(space, now.mayTitle),
         normalizeBody: (md) => docToMarkdown(markdownToDoc(md)),
         // The server says how long to wait between two stores.
-        debounceMs: (initial.storeAfter ?? 2) * 1000,
-        maxWaitMs: Math.max(5, (initial.storeAfter ?? 2) * 2) * 1000,
+        ...storePace(initial.storeAfter ?? 2),
         drafts,
         readDraft: live.readStorable,
         onConflict: (info) => {

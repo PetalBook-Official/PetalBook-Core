@@ -65,6 +65,7 @@ import {
   fieldsOf,
   othersOf,
   SaveController,
+  storePace,
   sameData,
   waitForSaves,
   type ConflictInfo,
@@ -339,7 +340,7 @@ export function EditorSession({
   const shared = useActiveSpace().spaces.find((s) => s.id === space)
   const lost = useContext(LostAccess)
   // Who only reads a space by its link is not shown what was taken out of a page before.
-  const history = seesHistory(shared)
+  const history = !lost && seesHistory(shared)
   // By the link alone the dialog has only the copy of the page: nothing to open where no copy may be made.
   const sharable = !!shared && !lost && !(byLinkOnly(shared) && shared.canExport === false)
   const canShare = useCanShare() && !peek && sharable
@@ -404,6 +405,8 @@ export function EditorSession({
         draft: initial.draft,
         seed: restore.seed,
         draftToken: restore.kind === 'file' ? undefined : restore.token,
+        // Who writes by the space's link is told how long to wait between two stores.
+        ...(shared?.storeAfter ? storePace(shared.storeAfter) : {}),
         unread: unread && {
           error: unread.error,
           copy: unread.copy,

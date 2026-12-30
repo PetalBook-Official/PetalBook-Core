@@ -218,13 +218,18 @@ const HISTORY = new RegExp(`^${PAGE}/(history|versions/[^/]+)$`)
 export function linkRefusal(d: FixtureData, method: string, path: string) {
   const [, id, rest = ''] = /^\/api\/spaces\/([^/]+)(\/.*)?$/.exec(path) ?? []
   const s = id && [...d.spaces, ...d.admin.otherSpaces].find((x) => x.info.id === id)
-  if (!s || !onlyByLink(d, s)) return null
+  if (!s) return null
+  const gone = { status: 404, code: 'not_found' as const, message: 'No such space.' }
+  // The link was all of it, and no longer is anything: replaced, ended, given up or blocked.
+  if (s.sharing?.link && !isMember(s) && withSharing(d, s, s.info).permissions.length === 0)
+    return rest === '' ? null : gone
+  if (!onlyByLink(d, s)) return null
   const edit = linkGives(d, s) === 'edit'
   const open = (list: [string[], RegExp][]) => list.some(([m, re]) => m.includes(method) && re.test(rest))
   if (open(BY_LINK) || (edit && open(BY_LINK_EDIT))) return null
   if (method === 'GET' && HISTORY.test(rest))
     return edit ? null : { status: 403, code: 'no_permission' as const, message: 'You need the write permission.' }
-  return { status: 404, code: 'not_found' as const, message: 'No such space.' }
+  return gone
 }
 
 // The Space with what its organization adds, or its link. For a person who is no member the role names what they hold.

@@ -46,7 +46,7 @@ import { tps } from '@/i18n/pageSharing'
 import { tp } from '@/i18n/people'
 import { tso } from '@/i18n/sendOut'
 import { tsh } from '@/i18n/sharing'
-import type { Question } from './general'
+import { andEveryone, type Question } from './general'
 import { GeneralAccessField, useGeneralControl, type GeneralControl } from './GeneralAccess'
 import { LinkRows, Opened, OpenedRow, ended } from './LinkParts'
 import { PeopleList, useListView, useSpaceMembers, type Holder, type ListView } from './People'
@@ -259,7 +259,7 @@ function useSpaceLink(space: SpaceInfo, control: GeneralControl) {
       setAsked({
         question: {
           title: tps.ask.revive.title,
-          text: org ? `${text} ${tps.ask.everyone(org)}` : text,
+          text: andEveryone(text, org),
           confirm: tps.ask.revive.confirm,
         },
         run: () => saveEnds(ends),
