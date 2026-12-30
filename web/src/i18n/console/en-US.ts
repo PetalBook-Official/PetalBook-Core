@@ -318,9 +318,7 @@ export const consoleEn: ConsoleMessages = {
   table: {
     settings: 'Table settings',
     columns: 'Visible columns',
-    columnsHelp: 'Tick the columns to show. Drag a header, or use the arrows, to change their order.',
-    moveUp: (c) => `Move "${c}" earlier`,
-    moveDown: (c) => `Move "${c}" later`,
+    columnsHelp: 'Tick the columns to show. Drag a header, or a column here, to change their order.',
     density: 'Row height',
     compact: 'Compact',
     comfortable: 'Comfortable',
