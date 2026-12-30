@@ -4,7 +4,7 @@
 import type { Why } from '@/editor/draftSender'
 import type { UnsentText } from '@/editor/unsentOf'
 
-/** So many texts are named; the others are counted. */
+/** So many texts are named at first; the others once the person asks for them. */
 export const NAMED = 3
 
 /** The `id` of texts nobody can send from here: those beside a kept space (with its id), and what only the app knows of. */
@@ -25,6 +25,8 @@ export interface Asks {
   // There are changes in spaces the app keeps here, which go with the sign-out: it can save them as files first. The other
   // texts stay on this device then.
   exports?: boolean
+  // Looks up the names that are missing, of texts further down (`signOutAsk.named`): called once the person looks at them.
+  name?: () => void
   // It was asked before, and something else is there by now.
   changed?: boolean
   // The app could not sign out: the only way on is to delete what is on this device. No texts are named.
@@ -85,6 +87,16 @@ export const signOutAsk = {
     set({ open: true, asks, phase: { is: 'asking' } })
     return new Promise((done) => (reply = done))
   },
+  // Names of some of the texts, by their `id`.
+  named: (names: ReadonlyMap<string, string>) =>
+    shown &&
+    set({
+      ...shown,
+      asks: {
+        ...shown.asks,
+        texts: shown.asks.texts.map((x) => (names.has(x.id) ? { ...x, name: names.get(x.id)! } : x)),
+      },
+    }),
   phase: (phase: Phase) => shown && set({ ...shown, phase }),
   close: () => {
     signOutAsk.answer(null)

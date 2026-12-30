@@ -549,6 +549,26 @@ describe('signing out with changes in a kept space', () => {
     expect($('[data-slot="sign-out-texts"]')!.textContent).toBe(tk.signOut.change.new(t.editor.untitled))
   })
 
+  it('names every change once they are looked at, also those of pages without a title', async () => {
+    const bare: string[] = []
+    const before = (fx: FixtureServer) => {
+      for (let i = 0; i < 12; i++)
+        bare.push((fx.on(space)('POST', '/pages', { folder: '', meta: {}, body: `第 ${i} 件事\n` }).body as Page).id)
+      engine!.keep(space)
+    }
+    await signOut({ before }, () => [
+      ...Array.from({ length: 40 }, (_, i) => ({ page: `UNKNOWN${100 + i}`, path: `题 ${i}.md`, kind: 'deleted' })),
+      ...bare.map((page) => ({ page, path: `2026-11-21-${page.slice(-4).toLowerCase()}.md`, kind: 'changed' })),
+    ])
+    const { change } = tk.signOut
+    await click(button(tk.signOut.view)!)
+    const lines = () => [...document.querySelectorAll('[data-slot="sign-out-texts"] li')].map((x) => x.textContent!)
+    expect(lines()).toHaveLength(52)
+    expect(lines().slice(0, 40)).toEqual(Array.from({ length: 40 }, (_, i) => change.deleted(`题 ${i}`)))
+    await settle(() => !lines().includes(change.changed(t.editor.untitled)), 'the names', 750)
+    expect(lines().slice(40)).toEqual(bare.map((_, i) => change.changed(`第 ${i} 件事`)))
+  })
+
   it('has them saved as files by an app that can', async () => {
     await signOut({ shell: { calls: ['account.signOut', 'account.signOut.keep', 'account.signOut.export'] } })
     await click(answer('export'))
@@ -1092,7 +1112,7 @@ describe('what is deleted is what was shown', () => {
     await begin({ items: ['A', 'B', 'C', 'D'].map(changed), gone, beside: 2 }, () => undefined)
     const { name } = app!.fx.data.spaces.find((s) => s.info.id === space)!.info
     await click(button(tk.signOut.view)!)
-    expect($('[data-slot="sign-out-texts"]')!.children[0].textContent).toBe(words(name))
+    expect($('[data-slot="sign-out-texts"] li')!.textContent).toBe(words(name))
   })
 
   it('names every space that goes as a whole, also after a round of sending', async () => {
@@ -1120,7 +1140,7 @@ describe('what is deleted is what was shown', () => {
     await click(button(t.userMenu.signOut)!)
     await settle(() => answer('delete') !== null, 'the question', 750)
     await click(button(tk.signOut.view)!)
-    const lines = () => [...$('[data-slot="sign-out-texts"]')!.children].map((x) => x.textContent!)
+    const lines = () => [...document.querySelectorAll('[data-slot="sign-out-texts"] li')].map((x) => x.textContent!)
     const whole = () => lines().filter((x) => /空间\d/.test(x))
     const check = () => {
       expect(whole()).toHaveLength(n)
@@ -1129,12 +1149,15 @@ describe('what is deleted is what was shown', () => {
           .slice(0, n)
           .map((x) => /空间\d/.exec(x)?.[0]),
       ).toEqual([0, 1, 2, 3, 4].map((i) => `空间${i}`))
-      expect(lines().at(-1)).toBe(tk.signOut.more(1))
     }
     check()
+    expect(lines()).toHaveLength(n + 4)
     await click(answer('send'))
     await settle(() => title() === t.unsent.signOut.leftTitle(n + 4), 'the question after sending', 1500)
     check()
+    expect(lines()).toHaveLength(n + 3)
+    await click(button(t.unsent.signOut.all(n + 4))!)
+    expect(lines()).toHaveLength(n + 4)
   })
 
   it('counts all that is kept beside a space, also what was told of', async () => {

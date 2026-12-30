@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { X } from 'lucide-react'
 import { onNextPerson, onSignedOut } from '@/api/client'
 import { connection } from '@/api/exchange'
@@ -11,8 +11,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
 import { Disclosure } from '@/components/ui/disclosure'
 import { CornerRoom } from '@/components/ui/layerHead'
+import { ListEnd, useLongList } from '@/components/ui/long-list'
 import { Reveal, Swap } from '@/components/ui/motion'
 import { QuestionFrame, takeTurn } from '@/components/ui/question'
 import { scrollFadeUpDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
@@ -26,9 +28,9 @@ import { cn } from '@/lib/utils'
 import { BESIDE, NAMED, signOutAsk, UNCHECKED, WHOLE, type Asks, type Shown } from './signOutAsk'
 
 // The question before somebody signs out with texts on this device that the server does not have: send them first, keep
-// them here, or delete them. Closing it means that they do not sign out. It names three at most, so with a hundred it is as
-// small as with four, and changes of kept spaces only when asked. The spaces that go as a whole, and those that could not be
-// looked at, are all named, in lists that scroll by themselves. What each answer does is decided in useSignOut.
+// them here, or delete them. Closing it means that they do not sign out. It names three first, so with a hundred it is as
+// small as with four, and changes of kept spaces only when asked: then every one, since an answer may delete them all. The
+// spaces that go as a whole, and those that could not be looked at, are all named at once. Long lists scroll by themselves. What each answer does is decided in useSignOut.
 // The same question asks, of an app that could not sign out, whether to delete what is on this device and sign out.
 export function SignOutQuestion() {
   const shown = useSyncExternalStore(signOutAsk.subscribe, signOutAsk.shown)
@@ -70,23 +72,116 @@ function noSending({ held, texts, keeps }: Asks, away: boolean): string {
   return !keeps && stay > 0 ? words.someCannot(stay) : ''
 }
 
-// A list that scrolls by itself, so that the title and the answers stay on the screen.
-function Scrolling({ className, ...props }: ComponentProps<'ul'>) {
-  const list = useRef<HTMLUListElement>(null)
-  useScrollFadeDown(list)
-  // (The ring is outside of the list, whose edges fade.)
+// A box that scrolls by itself, so that the title and the answers stay on the screen. `stop`: the keyboard stops at it, as
+// there is more in it than fits. `two`: it is one of two.
+function Scrolling({ stop, two, ...props }: { stop: boolean; two: boolean } & ComponentProps<'div'>) {
+  const own = useRef<HTMLDivElement>(null)
+  useScrollFadeDown(own)
+  // (The ring is outside of the box, whose edges fade.)
   return (
-    <div className="w-full rounded-sm has-focus-visible:ring-2 has-focus-visible:ring-ring/50">
-      <ul
-        ref={list}
-        tabIndex={0}
+    <div className="w-full rounded-sm keys:has-[>:focus-visible]:ring-2 keys:has-[>:focus-visible]:ring-ring/50">
+      <div
+        ref={own}
+        role="group"
+        tabIndex={stop ? 0 : undefined}
         className={cn(
-          'grid max-h-[min(14rem,35dvh)] gap-1 overscroll-contain text-sm outline-none',
+          'overscroll-contain text-sm outline-none',
+          two ? 'max-h-[min(14rem,25dvh)]' : 'max-h-[min(14rem,35dvh)]',
           scrollFadeUpDownClass,
-          className,
         )}
         {...props}
       />
+    </div>
+  )
+}
+
+// So many rows are drawn at a time.
+const STEP = 500
+
+// The texts, those of `first` before the others. `folded`: the others only when they are asked for.
+function Texts({
+  first,
+  others,
+  label,
+  folded,
+  two,
+  left,
+  onAll,
+}: {
+  first: UnsentText[]
+  others: UnsentText[]
+  label: string
+  folded: boolean
+  // Another list may be open under it.
+  two: boolean
+  left: Asks['left']
+  onAll?: () => void
+}) {
+  const words = t.unsent.signOut
+  const [asked, setAsked] = useState(false)
+  const open = asked || !folded
+  const more = useLongList(others, nameOf, { first: STEP, from: Infinity })
+  const id = useId()
+  useEffect(() => {
+    if (open) onAll?.()
+  }, [open, onAll])
+  const gap = left ? 'gap-2' : 'gap-1'
+  const row = (x: UnsentText) => (
+    <li key={x.id} className="min-w-0">
+      {/* (Of all of a space the end says why it goes.) */}
+      <p
+        className={cn(
+          '[overflow-wrap:anywhere]',
+          !x.id.startsWith(WHOLE) && 'line-clamp-2',
+          !left && 'text-muted-foreground',
+        )}
+        title={nameOf(x)}
+      >
+        {nameOf(x)}
+      </p>
+      {left && (
+        <p className="text-xs text-muted-foreground">
+          {words.why[x.goes === 'stays' ? 'stays' : (left.get(x.id) ?? 'now')]}
+        </p>
+      )}
+    </li>
+  )
+  return (
+    <div className="grid w-full min-w-0 justify-items-start gap-1">
+      <Scrolling
+        id={id}
+        two={two}
+        aria-label={label}
+        stop={first.length > NAMED || (open && others.length > 0)}
+        data-slot="sign-out-texts"
+      >
+        <ul className={cn('grid', gap)}>{first.map(row)}</ul>
+        <Reveal open={open && others.length > 0} edge>
+          <ul className={cn('grid', gap, left ? 'pt-2' : 'pt-1')}>{more.shown.map(row)}</ul>
+          <ListEnd
+            none={false}
+            next={more.next}
+            onMore={() => {
+              // The button goes with the last step.
+              if (others.length - more.shown.length <= STEP) document.getElementById(id)?.focus()
+              more.showMore()
+            }}
+          />
+        </Reveal>
+      </Scrolling>
+      {folded && others.length > 0 && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className={cn('-ml-2.5', touchHit)}
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setAsked(!asked)}
+        >
+          {open ? words.fewer : words.all(first.length + others.length)}
+        </Button>
+      )}
     </div>
   )
 }
@@ -109,6 +204,13 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
   const single = texts.filter((x) => !x.id.startsWith(WHOLE))
   if (left) single.sort((a, b) => Number(b.goes === 'send') - Number(a.goes === 'send'))
   const named = [...whole, ...single.slice(0, NAMED)]
+  const title = broken
+    ? tk.signOut.broken.title
+    : blind
+      ? tk.signOut.unchecked.title
+      : left
+        ? words.leftTitle(n)
+        : (ofDevice ? tk.signOut : words).title(n)
   const stay = texts.filter((x) => x.goes === 'stays').length
   const why = broken || blind ? '' : noSending({ ...asks, texts }, away)
   const maySend = !broken && !held && !away && stay < n
@@ -132,44 +234,36 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
     if (open && (!here || (at as HTMLButtonElement).disabled)) first()?.focus()
   }, [state, open])
 
-  const List = whole.length > NAMED ? Scrolling : 'ul'
   const list = (
     <Swap on={`${!!left} ${named.map((x) => x.id).join('\n')}`}>
-      <List className={cn('grid text-sm', left ? 'gap-2' : 'gap-1')} data-slot="sign-out-texts">
-        {named.map((x) => (
-          <li key={x.id} className="min-w-0">
-            {/* (Of all of a space the end says why it goes.) */}
-            <p
-              className={cn(
-                x.id.startsWith(WHOLE) ? '[overflow-wrap:anywhere]' : 'truncate',
-                !left && 'text-muted-foreground',
-              )}
-            >
-              {nameOf(x)}
-            </p>
-            {left && (
-              <p className="text-xs text-muted-foreground">
-                {words.why[x.goes === 'stays' ? 'stays' : (left.get(x.id) ?? 'now')]}
-              </p>
-            )}
-          </li>
-        ))}
-        {n > named.length && (
-          <li className="text-muted-foreground">{(ofDevice ? tk.signOut : words).more(n - named.length)}</li>
-        )}
-      </List>
+      <Texts
+        key={`${!!left}`}
+        first={named}
+        others={single.slice(NAMED)}
+        label={title}
+        // (Under "View changes" they have been asked for.)
+        folded={!ofDevice || !!left}
+        two={unchecked.length > 0}
+        left={left}
+        onAll={asks.name}
+      />
     </Swap>
   )
-
-  const Spaces = unchecked.length > NAMED ? Scrolling : 'ul'
   const spaces = (
-    <Spaces className="grid w-full gap-1 text-sm text-muted-foreground" data-slot="sign-out-unchecked">
-      {unchecked.map((x) => (
-        <li key={x.id} className="min-w-0 [overflow-wrap:anywhere]">
-          {x.name || t.editor.untitled}
-        </li>
-      ))}
-    </Spaces>
+    <Scrolling
+      stop={unchecked.length > NAMED}
+      two={!blind}
+      aria-label={blind ? title : tk.signOut.unchecked.more(unchecked.length)}
+      data-slot="sign-out-unchecked"
+    >
+      <ul className="grid gap-1 text-muted-foreground">
+        {unchecked.map((x) => (
+          <li key={x.id} className="min-w-0 [overflow-wrap:anywhere]">
+            {x.name || t.editor.untitled}
+          </li>
+        ))}
+      </ul>
+    </Scrolling>
   )
 
   const stopping = phase.is !== 'asking' && !!phase.stopping
@@ -190,15 +284,7 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
     >
       <AlertDialogHeader className="pr-9">
         <AlertDialogTitle className="text-balance [overflow-wrap:anywhere]">
-          <Swap on={`${broken} ${!!left} ${n}`}>
-            {broken
-              ? tk.signOut.broken.title
-              : blind
-                ? tk.signOut.unchecked.title
-                : left
-                  ? words.leftTitle(n)
-                  : (ofDevice ? tk.signOut : words).title(n)}
-          </Swap>
+          <Swap on={`${broken} ${!!left} ${n}`}>{title}</Swap>
         </AlertDialogTitle>
         <AlertDialogDescription>
           <Swap on={`${broken} ${blind} ${!!left}`}>
