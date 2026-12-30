@@ -1,3 +1,4 @@
+import { Segmented } from './segmented'
 import {
   cloneElement,
   createContext,
@@ -1234,19 +1235,12 @@ function TableSettings<T>({
         </div>
         <fieldset className="grid gap-1">
           <legend className="mb-1 text-sm font-medium">{tc.table.density}</legend>
-          <div className="flex gap-1">
-            {(['compact', 'comfortable'] as const).map((d) => (
-              <button
-                key={d}
-                type="button"
-                aria-pressed={density === d}
-                onClick={() => onDensity(d)}
-                className={`h-8 pointer-coarse:h-9 flex-1 rounded-md border text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${density === d ? 'border-primary bg-primary/10 font-medium' : 'hover:bg-muted'}`}
-              >
-                {tc.table[d]}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label={tc.table.density}
+            value={density}
+            options={(['compact', 'comfortable'] as const).map((d) => ({ value: d, label: tc.table[d] }))}
+            onChange={(d) => onDensity(d as typeof density)}
+          />
         </fieldset>
         <label className="grid gap-1 text-sm font-medium">
           {tc.table.pageSize}
