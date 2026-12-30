@@ -283,7 +283,6 @@ const FREE: Record<string, string> = {
   'components/editor/PageLinkPicker.tsx': 'placed at the caret',
   'components/editor/slash/SlashMenu.tsx': 'placed at the caret',
   'components/ui/data-table.tsx': 'follows the pointer',
-  'components/editor/HandleLayer.tsx': 'an empty sheet for handles placed at a block or a table',
   'components/editor/ToolRow.tsx': 'invisible, for measuring',
   'components/editor/KeyboardBar.tsx': 'an empty sheet that takes the press outside',
   'components/editor/EditorSession.tsx': 'the page itself, whose bars clear the edges',
