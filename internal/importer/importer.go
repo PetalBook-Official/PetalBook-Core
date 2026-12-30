@@ -65,9 +65,13 @@ type Page struct {
 type Skipped struct {
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
-	// Code is file_type_not_allowed for a file left out because of its type, and
-	// file_content_mismatch for one whose content is not of its type.
+	// Code is Reason as a word: CodeType, CodeContent or one of the Skip constants.
 	Code string `json:"code,omitempty"`
+	// Limit is how large it may be, in bytes, where it was too large.
+	Limit int64 `json:"limit,omitempty"`
+	// Page is the page that refers to the file (the first of them), by its path in
+	// the zip: its link stays as written and does not open.
+	Page string `json:"page,omitempty"`
 }
 
 // CodeType is Skipped.Code for a type that may not be attached.
@@ -75,6 +79,19 @@ const CodeType = "file_type_not_allowed"
 
 // CodeContent is Skipped.Code for content that is not what the extension says.
 const CodeContent = "file_content_mismatch"
+
+// The other values of Skipped.Code. They are words of the report and not error
+// codes of the API, whose list is made of the constants named Code.
+const (
+	SkipNotReferenced = "not_referenced"
+	SkipPageTooLarge  = "page_too_large"
+	SkipFileTooLarge  = "file_too_large"
+	SkipFileEmpty     = "file_empty"
+	SkipNotUTF8       = "not_utf8"
+	SkipFolder        = "folder_not_valid"
+	SkipTwice         = "path_twice"
+	SkipNotAFile      = "not_a_file"
+)
 
 // Plan is what an import will do.
 type Plan struct {
@@ -87,7 +104,9 @@ type Plan struct {
 	RefusedTypes map[string]int
 }
 
-func (p *Plan) skip(path, reason string) { p.leave(Skipped{Path: path, Reason: reason}) }
+func (p *Plan) skip(path, code, reason string) {
+	p.leave(Skipped{Path: path, Code: code, Reason: reason})
+}
 
 func (p *Plan) leave(s Skipped) {
 	if len(p.Skipped) >= MaxSkipped {
@@ -178,11 +197,11 @@ func Zip(data []byte, opt Options) (*Plan, error) {
 			continue // hidden, or not a path inside the zip
 		}
 		if !zf.Mode().IsRegular() {
-			plan.skip(p, "not a regular file")
+			plan.skip(p, SkipNotAFile, "not a regular file")
 			continue
 		}
 		if _, dup := files[p]; dup {
-			plan.skip(p, "the zip has this path twice; the first one was used")
+			plan.skip(p, SkipTwice, "the zip has this path twice; the first one was used")
 			continue
 		}
 		f := &file{path: p, zf: zf}
@@ -244,24 +263,26 @@ func Zip(data []byte, opt Options) (*Plan, error) {
 		}
 		if folder != "" && opt.ValidFolder != nil {
 			if err := opt.ValidFolder(folder); err != nil {
-				plan.skip(f.path, "its folder cannot be a folder of a space: "+err.Error())
+				plan.skip(f.path, SkipFolder, "its folder cannot be a folder of a space: "+err.Error())
 				continue
 			}
 		}
+		pageTooLarge := Skipped{Path: f.path, Code: SkipPageTooLarge, Limit: opt.MaxPage,
+			Reason: fmt.Sprintf("larger than %d bytes, the most a page may be", opt.MaxPage)}
 		if opt.MaxPage > 0 && int64(f.zf.UncompressedSize64) > opt.MaxPage {
-			plan.skip(f.path, fmt.Sprintf("larger than %d bytes, the most a page may be", opt.MaxPage))
+			plan.leave(pageTooLarge)
 			continue
 		}
 		data, err := read(f, opt.MaxPage)
 		if errors.Is(err, errTooLarge) {
-			plan.skip(f.path, fmt.Sprintf("larger than %d bytes, the most a page may be", opt.MaxPage))
+			plan.leave(pageTooLarge)
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
 		if !utf8.Valid(data) {
-			plan.skip(f.path, "not UTF-8 text")
+			plan.skip(f.path, SkipNotUTF8, "not UTF-8 text")
 			continue
 		}
 		pg := pageOf(path.Base(f.path), folder, data)
@@ -289,10 +310,10 @@ func Zip(data []byte, opt Options) (*Plan, error) {
 					plan.RefusedTypes = map[string]int{}
 				}
 				plan.RefusedTypes[ext]++
-				leaveOut(target, Skipped{Path: target, Code: CodeType, Reason: "files of this type cannot be attached here; " + f.path + " still refers to it as written"})
+				leaveOut(target, Skipped{Path: target, Page: f.path, Code: CodeType, Reason: "files of this type cannot be attached here; " + f.path + " still refers to it as written"})
 				return "", false
 			}
-			tooLarge := Skipped{Path: target, Reason: fmt.Sprintf("larger than %d bytes, the most an attachment may be; %s still refers to it as written", opt.MaxAsset, f.path)}
+			tooLarge := Skipped{Path: target, Page: f.path, Code: SkipFileTooLarge, Limit: opt.MaxAsset, Reason: fmt.Sprintf("larger than %d bytes, the most an attachment may be; %s still refers to it as written", opt.MaxAsset, f.path)}
 			if opt.MaxAsset > 0 && int64(tf.zf.UncompressedSize64) > opt.MaxAsset {
 				leaveOut(target, tooLarge)
 				return "", false
@@ -307,11 +328,11 @@ func Zip(data []byte, opt Options) (*Plan, error) {
 				return "", false
 			}
 			if len(b) == 0 {
-				leaveOut(target, Skipped{Path: target, Reason: "an empty file cannot be an attachment"})
+				leaveOut(target, Skipped{Path: target, Page: f.path, Code: SkipFileEmpty, Reason: "an empty file cannot be an attachment"})
 				return "", false
 			}
 			if opt.Matches != nil && !opt.Matches(target, b) {
-				leaveOut(target, Skipped{Path: target, Code: CodeContent, Reason: "its content is not what its extension says; " + f.path + " still refers to it as written"})
+				leaveOut(target, Skipped{Path: target, Page: f.path, Code: CodeContent, Reason: "its content is not what its extension says; " + f.path + " still refers to it as written"})
 				return "", false
 			}
 			tok := fmt.Sprintf("%d", len(pg.Assets))
@@ -334,7 +355,7 @@ func Zip(data []byte, opt Options) (*Plan, error) {
 	}
 	sort.Strings(rest)
 	for _, p := range rest {
-		plan.skip(p, "not a Markdown file and no page refers to it")
+		plan.skip(p, SkipNotReferenced, "not a Markdown file and no page refers to it")
 	}
 	if len(plan.Pages) == 0 {
 		return nil, errf("none of the Markdown files in the zip could be imported")

@@ -48,6 +48,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ApiError, api, fileUrl, markSignedIn, request, spaceApi, type SpaceApi } from './client'
 import { adminApi } from './admin'
 import { manageApi } from './manage'
+import { makeZip } from './fixtures/zip'
 import { join, misfits, routeOf, shapeOf, type Shape } from './contractShapes'
 import type { AdminSpace, ListParams, Member, Page, PageSummary, Problem, ProblemKind, SpaceInfo, User } from './types'
 
@@ -10235,6 +10236,22 @@ function suite(target: Target) {
       expect(page.meta.title).toBe('From the header')
       expect(page.meta.author).toBe('Ada')
       expect(page.body).toContain('Body text.')
+    })
+
+    it('a zip: what is left out is named with a code, and with the page whose link will not open', async () => {
+      const folder = fresh()
+      const zip = makeZip({
+        'trip/plan.md': '# Plan\n\n![map](map.png)\n',
+        'trip/map.png': '',
+        'trip/alone.png': 'x',
+      })
+      const report = await S.importMarkdown(await new Response(zip).blob(), { folder, name: 'trip.zip' })
+      expect(report.pages).toBe(1)
+      expect(report.files).toBe(0)
+      expect(report.skipped).toEqual([
+        { path: 'trip/map.png', code: 'file_empty', page: 'trip/plan.md', reason: expect.any(String) },
+        { path: 'trip/alone.png', code: 'not_referenced', reason: expect.any(String) },
+      ])
     })
 
     it('importing the same file twice does not replace the first page', async () => {

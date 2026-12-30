@@ -10827,7 +10827,14 @@
  "POST /api/spaces/default/import 200": {
   "files": "number",
   "pages": "number",
-  "skipped": []
+  "skipped": [
+   {
+    "code": "string",
+    "page?": "string",
+    "path": "string",
+    "reason": "string"
+   }
+  ]
  },
  "POST /api/spaces/default/import 400": {
   "error": "string",
@@ -11499,7 +11506,14 @@
  "POST /api/spaces/{}/import 200": {
   "files": "number",
   "pages": "number",
-  "skipped": []
+  "skipped": [
+   {
+    "code": "string",
+    "page?": "string",
+    "path": "string",
+    "reason": "string"
+   }
+  ]
  },
  "POST /api/spaces/{}/import 400": {
   "error": "string",

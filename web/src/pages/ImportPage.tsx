@@ -15,6 +15,7 @@ import { invalidateListings, useActiveSpace, useSession, useSpaceApiOf, useSpace
 import { canWrite } from '@/lib/permissions'
 import { can } from '@/lib/access'
 import { LeftOut, useLeftOut } from '@/components/import/LeftOut'
+import { SkippedList } from '@/components/import/SkippedList'
 import type { ImportReport } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
@@ -344,28 +345,6 @@ export default function ImportPage() {
         </Swap>
       </div>
     </>,
-  )
-}
-
-// What an import left out, and why.
-function SkippedList({ report }: { report: ImportReport }) {
-  const listed = report.skipped.length
-  if (listed === 0) return null
-  return (
-    <div className="grid gap-1.5">
-      <h3 className="text-sm font-medium">{t.import.skippedTitle(listed + (report.skippedMore ?? 0))}</h3>
-      <ul tabIndex={0} className="max-h-64 divide-y divide-border/60 overflow-y-auto rounded-md border text-sm">
-        {report.skipped.map((s, i) => (
-          <li key={`${s.path}:${i}`} className={`grid gap-0.5 px-3 py-2 ${CARD_EDGE}`}>
-            <span className="break-all">{s.path}</span>
-            <span className="text-xs text-muted-foreground">{s.reason}</span>
-          </li>
-        ))}
-      </ul>
-      {report.skippedMore ? (
-        <p className="text-xs text-muted-foreground">{t.import.skippedMore(report.skippedMore)}</p>
-      ) : null}
-    </div>
   )
 }
 
