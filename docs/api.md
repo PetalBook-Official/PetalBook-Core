@@ -13539,7 +13539,7 @@ whole organizations, and the safeguards of administrators' views.
   place, and there are any, `blocked` is `true` and the move is `409 attachments_not_allowed` with `place`,
   `files`, `bytes` and `spaces` (how many spaces, 1 here). It is `409 attachments_unreachable`
   when they are in a repository that is read through the old organization's installation or storage target,
-  or as a person who loses their place in the space. Move the attachments first (`…/remote/assets/move-back`,
+  or as a person who would not manage the space there. Move the attachments first (`…/remote/assets/move-back`,
   or the space to `server`), then the space. A space that is on the server without a remote is never
   blocked: `storage.assets` is about spaces that have one. The job looks again when it starts.
 - **Publishing is turned off** on every move to another organization (decided
