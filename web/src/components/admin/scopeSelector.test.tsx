@@ -3,6 +3,7 @@ import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
+import { keys } from '@/api/hooks'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { tenantsEn } from '@/i18n/tenants/en-US'
@@ -377,6 +378,11 @@ describe("the console's scope selector", () => {
       })
     }
     const userButton = () => document.querySelector<HTMLElement>('[data-slot="dropdown-menu-trigger"]')
+    const scopesAnswered = () =>
+      settle(
+        () => m!.qc.getQueriesData({ queryKey: keys.consoleScopes }).some(([, data]) => data !== undefined),
+        'the scope list answered',
+      )
 
     it('opens the console in the first tenant they administer, and only that one', async () => {
       await open(
@@ -491,11 +497,12 @@ describe("the console's scope selector", () => {
         d.admin.scopeTenants.push(ids.acme)
       })
       await settle(() => userButton() !== null, 'the user menu')
+      await scopesAnswered() // an open menu takes nothing in
       await click(userButton())
       await settle(() => adminItem() !== undefined, 'the console item')
 
       await openMenu('/admin', memberOf)
-      await settle(() => m!.requests.some((r) => r.url === '/api/admin/scopes'), 'the scope list asked')
+      await scopesAnswered()
       await settle(() => userButton() !== null, 'the user menu')
       await click(userButton())
       await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the menu')

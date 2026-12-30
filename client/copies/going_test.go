@@ -73,8 +73,15 @@ func TestNobodyWritesInACopyThatIsGoing(t *testing.T) {
 		if s := o.d.status(o.id); s.State == copies.StateRemoving || o.d.svc.MayWrite(o.id) != nil {
 			t.Fatalf("%+v", s)
 		}
-		ctx, cancel = context.WithTimeout(t.Context(), 100*time.Millisecond)
+		// It waits for the space once it is noted: given up only then, however long the noting takes.
+		ctx, cancel = context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
+		go func() {
+			for ctx.Err() == nil && o.d.status(o.id).State != copies.StateRemoving {
+				time.Sleep(time.Millisecond)
+			}
+			cancel()
+		}()
 		if err := o.d.svc.Unkeep(ctx, o.id, false); err == nil {
 			t.Error("it is said to be gone")
 		}
