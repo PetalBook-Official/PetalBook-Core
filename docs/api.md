@@ -10405,7 +10405,9 @@ Notifications API: an open tab shows a notice when the unread count goes up
 while nobody is looking. By default the notice only says how many came ("You
 have N new notifications"), so no space or person is named on a screen others
 may see; with the preference `pb.notify.details` it says what the newest event
-is (not a problem of a space that was there before). There is
+is (not a problem of a space that was there before). An app whose shell shows notices uses
+those instead (`docs/design/apps.md` §7.2, "Notices"): on unless the preference
+`pb.notify.app` is `false`. There is
 no push server yet. **Reserved:** Web Push with a VAPID key would reach a
 browser with no tab open: a `GET /api/notifications/push` that gives the public
 key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; phone push
@@ -11244,10 +11246,11 @@ The window keeps them (`web/src/lib/keptTodos.ts`), and no page is read for it.
   sign-out. All are read shortly after a start, when the connection is back,
   when a space is kept or let go, and every 15 minutes in a window somebody looks
   at; between those, every answer is put into the copy. Of other spaces only that
-  there are some is noted, and the list says that they are missing.
+  there are some is noted, and the list says that they are missing. In an app that shows
+  reminders the next 100 of theirs with a time are kept too, for those alone.
 - **The changes.** Each is written to the device first (`localStorage`,
   `pb.todo-out.<person>`) and sent from there by one window. Several changes of one
-  to-do that was not sent yet are one. A change whose answer does not come within 3
+  to-do that was not sent yet are one; finishing one that repeats twice are two. A change whose answer does not come within 3
   seconds counts as made on the device. Where the device has no room for it, it goes
   straight to the server; without a connection the person is told.
 - **Once.** A new to-do has its `id` from the device, the same in every window, and is
@@ -11270,7 +11273,8 @@ The window keeps them (`web/src/lib/keptTodos.ts`), and no page is read for it.
   its id is asked in the personal home, so that it does not depend on an organization
   the person may have left.
 - **What passed meanwhile.** A time that has passed goes out as the present minute,
-  so the reminder comes late, and comes. A new to-do that was given another time or
+  so the reminder comes late, and comes. One that repeats keeps its time, with `passed`:
+  its rule goes by it, and the next one comes. A new to-do that was given another time or
   finished since goes without the old time. A to-do of a page the server does not have
   yet waits for the page.
 - **Refused** (`todos_full` and the like): always said, where it was asked for if that is

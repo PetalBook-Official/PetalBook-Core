@@ -227,6 +227,20 @@ export async function setReminders(items: ReminderItem[], ask?: boolean, asOf?: 
     return null
   }
 }
+// --- notices of the system (apps.md §7.2, "Notices") ---
+export interface Notice {
+  // The shell shows each once, whichever window it hears of it from.
+  id: string
+  title: string
+  body: string
+  // Where a click leads.
+  path: string
+}
+export const noticesByShell = () => has('notify.show')
+export const showNotice = (notice: Notice) => call('notify.show', notice)
+// Whether the person wants notices, and what the bell says: while no window of the place is open, the shell looks itself.
+export const watchNotices = (on: boolean, unread: number) => call('notify.watch', { on, unread })
+
 // The system's page for the app's notices, or Android's for exact times.
 export const openReminderSettings = (of: 'notices' | 'exact') => void call('reminders.settings', { of })
 // A tapped notice, or a link, leads to `path` in the page that is up.
