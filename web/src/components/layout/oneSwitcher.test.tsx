@@ -11,6 +11,7 @@ import { t } from '@/i18n'
 import { click, installDomShims, press, settle, type } from '@/testing/harness'
 import { giveLogo } from '@/api/fixtures/data/avatars'
 import { addTenant, asTenantAdmin } from '@/testing/adminScene'
+import { onboardingKey } from '@/lib/onboarding'
 
 // The one switcher at the top of the sidebar: the space in use, with the organization above its name, and one menu with
 // the organizations and the spaces.
@@ -35,6 +36,9 @@ afterEach(async () => {
 async function boot(scene?: (d: FixtureData) => void, path = '/'): Promise<FixtureServer> {
   const fx = createFixtureServer({ now: () => Date.now(), mode: 'accounts', data: (d) => void scene?.(d) })
   globalThis.fetch = fixtureFetch(fx)
+  // The tour of a first sign-in would open over the menu and take the focus.
+  for (const u of fx.data.auth.users)
+    localStorage.setItem(onboardingKey(u.id), JSON.stringify({ state: 'done', at: '2026-01-01T00:00:00Z' }))
   const login = await globalThis.fetch('/api/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
