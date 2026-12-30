@@ -75,8 +75,9 @@ function writeUnsent(local: PrefsStore, user: string, set: Record<string, unknow
   else local.write(unsentKey(user), set)
 }
 
-// A refusal that will not change by trying again: the server said no to this write.
-const refusedForGood = (e: unknown) => e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401
+// A refusal that will not change by trying again: the server said no to this write. (426: once the app is updated.)
+const refusedForGood = (e: unknown) =>
+  e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 426
 
 function localKeys(): string[] {
   try {

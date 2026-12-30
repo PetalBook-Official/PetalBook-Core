@@ -71,6 +71,24 @@ status: 定稿
   not allow removed. With no title, it uses the date plus a short ID. A
   duplicate name gets a suffix. Changing the title renames the file; `id` does
   not change.
+- **The format** is `petalbook_format`, a whole number. No page has it now: a page
+  without it is format 1, which is what this document describes, and nothing writes the
+  key. A later version that writes text this one would misread or damage puts a higher
+  number there. It is raised only for that; a new kind of block that older versions show
+  as plain Markdown does not need it.
+  - A version that finds a higher number than it knows shows the page read-only and says
+    why. It never writes its text, its properties or its links, never merges it, and never
+    makes a new page out of it. The file as a whole can be moved, deleted, exported and
+    copied ([api.md](../api.md), "Pages of a newer format").
+  - A page nobody can judge is not judged: while a space has such a page, the cleanup of
+    attachments finds nothing unused in it, as the page may refer to them in a way not
+    known here.
+  - A newer format is a whole number above 1, or in quotes digits alone (spaces around them
+    do not count) that make one. Anything else is no format, and the page is format 1:
+    `1.5`, `"1.5"`, `[2]`, `"0x10"`, `"1e3"`, `"+2"`. The engine and the web app are tested
+    with the same cases (`engine/page/testdata/formats.json`). A person
+    who writes the key by hand locks nobody out of anything but that page, and takes it
+    out again in the file.
 - **`《title》｜subtitle`** is only the display template of the daily text type.
   It is not written into the text.
 

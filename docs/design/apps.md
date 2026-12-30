@@ -1226,6 +1226,7 @@ interface PetalbookShell {
   bridge: 1                          // the major version of this contract
   platform: 'desktop' | 'ios' | 'android'
   os: 'windows' | 'macos' | 'linux' | 'ios' | 'android'
+  version: string                    // the app's version, as `app` of `shell.info`
   place: 'local' | 'account'         // which content this window shows, fixed for the life of the page
   calls: string[]                    // the calls this shell implements
   events: string[]                   // the events it may send
@@ -1233,6 +1234,13 @@ interface PetalbookShell {
   on(name: string, handler: (payload: unknown) => void): () => void
 }
 ```
+
+`version` is required. It is 1 to 4 numbers separated by dots, with a pre-release after `-`
+or without (`1.4.0`, `1.4.0-beta.2`), at most 32 characters, and there before the page's
+first script runs: every request names it, and a server that has a lowest version refuses an
+app that does not say its own (§10). Where it is missing or malformed the web asks
+`shell.info` and holds its requests to the server until that has answered, for 2 seconds at
+the most; after that they go out with `unknown`.
 
 A call that fails rejects with `{code, message}`, where `code` is
 `unsupported`, `denied` (the origin or the arguments were refused) or
@@ -1276,6 +1284,7 @@ Calls (web to shell):
 | `downloads.show` | `{x, y, width, height}`: the icon's rectangle, CSS px of the page | none | No icon is shown (§7.7) |
 | `update.state`, `update.check`, `update.download` | none | The state of the app's updates (§7.9): `update.check` answers when the look is over, not the download; `update.download` at once | Nothing of updates is shown |
 | `update.restart` | none; `denied` when no version is ready or the window is not in front | none; the answer may not arrive | Nothing of updates is shown |
+| `update.store` | none | none, once the app's own page in its store is open; rejects when it could not be opened | No button (§10) |
 | `places.list` | none | `[{id, kind: 'local' \| 'account', name, used}]` ("Places", below) | One place, this one |
 | `places.open` | `{id, path?}` | none | Nothing (the entry is hidden) |
 | `reminders.set` | `{items: [{id, at, title, body, path}], ask?: true, asOf?}` ("Reminders", below) | `{notices: 'on' \| 'off' \| 'unasked', exact: bool}` | No reminders: in the local place to-dos have no times |
@@ -3207,20 +3216,36 @@ holds one interface for each line of app versions that is still supported:
   and the web interface sends the same header with `web <build>` (docs/api.md,
   "What a client says it is, and request numbers"). It says what to show and
   count, and is never used for a permission.
-- `GET /api/meta` gains `api` (an integer that rises when a route used by apps
-  changes incompatibly) and `clients`:
-  `{"desktop": {"min": "0.4.0", "latest": "0.5.2"}}`, read from the site's
-  settings, so raising the minimum needs no deploy. It also gains the lowest
-  interface version, which is not built yet.
+- `GET /api/meta` has `api` (an integer that rises when a route used by apps
+  changes incompatibly, now 1) and `clients`: `{"desktop": {"min": "0.4.0"}}`, read
+  from the site's settings (`apps.minVersion.*`), so raising the minimum needs no
+  deploy. The newest version is not in it: an app learns that from its own update
+  source, and a second place could only disagree. The lowest interface version is not
+  built yet; its answer is reserved: `426 interface_too_old`. The web keeps every text, does
+  not sign out, and says that the app has to be restarted to update.
 - **From version 1 on, the server only adds to its API** for apps at or above the
   minimum. Core's contract tests then run from the oldest supported version before a
   release; this is not a new CI job.
-- **An app below the minimum** gets `426 client_too_old` (and the download
-  address), when it asks for a session and when it syncs. The app shows "Update
-  PetalBook to continue", and only the way to the server is closed until
-  the update. Copies kept on the device and the local place stay readable and
-  writable, and unsynced changes are kept for after the update or can be exported
-  before it: an old app never loses data, it only stops writing to the server.
+- **An app below the minimum** gets `426 client_too_old` for whatever it asks of the
+  server, before anything is read or written; the exceptions are in
+  [api.md](../api.md), "An app that is too old". The app shows that it has to be
+  updated, and only the way to the server is closed until then. Copies kept on the
+  device and the local place stay readable and writable, and unsynced changes are kept
+  for after the update or can be exported before it: an old app never loses data, it
+  only stops writing to the server.
+  - The answer carries no download address. The app knows where its updates come from,
+    and an address from a server would be a way to hand somebody a false app.
+  - The bar that says it has a button where the app can help: "Check for updates" in a
+    desktop app that updates itself (§7.9), and "Update" where the shell lists
+    `update.store`, as a phone's app does. That call has no payload: the shell opens
+    its own page in the store it came from, the page neither gives nor learns an
+    address, and nothing of an unsent text depends on it. An app that has neither
+    shows no button.
+  - The session is still given. Without it an app that starts would not know whose
+    device it is and would show the sign-in page in front of what is kept there.
+  - What says that a copy has to be removed is still heard, so that an administrator's
+    removal does not wait for an update.
+  - A minimum is a site's setting, never an organization's: all of them share the server.
 - **An app newer than the server** reads `api` and hides what the server lacks
   (for example "Keep on this device" without §9.3). It never blocks.
 - **What an app sends has a number of its form** (`form` in `apply`), and the server

@@ -67,6 +67,15 @@ describe('the pages around the app', () => {
   it('move with the row', () => {
     expect(below()).toContain(document.querySelector('[data-slot="auth-shell"]'))
   })
+  it('move by what is under their bar, where that is inside them (the shell of an editor)', () => {
+    const inset = document.querySelector('[data-slot="sidebar-inset"]')!
+    inset.innerHTML =
+      '<div id="shell"><header class="bar-strip"></header><div id="text"></div>' +
+      '<div style="overflow-y: auto"><p id="scrolled"></p></div></div>'
+    const ids = below().map((el) => el.id)
+    expect(ids).toEqual(expect.arrayContaining(['text', 'scrolled']))
+    expect(ids).not.toContain('shell')
+  })
   it('begin under it', () => {
     const css: string = readFileSync('src/edges.css', 'utf8')
     const tops = [...css.matchAll(/([^{}]*\[data-slot="auth-shell"\][^{}]*)\{[^{}]*border-top-width: ([^;]+);/g)]

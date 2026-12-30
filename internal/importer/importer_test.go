@@ -419,3 +419,21 @@ func TestRefusedTypesAreCountedBeyondTheList(t *testing.T) {
 		t.Fatalf("%d %d %v", len(p.Skipped), p.SkippedMore, p.RefusedTypes)
 	}
 }
+
+// A page of a newer format is left out and named; it does not make the zip one that
+// cannot be read.
+func TestANewerFormatIsLeftOut(t *testing.T) {
+	const later = "---\ntitle: L\npetalbook_format: 2\n---\nx\n"
+	check := func(p *Plan, err error, pages int) {
+		t.Helper()
+		if err != nil || len(p.Pages) != pages || len(p.Skipped) != 1 || p.Skipped[0].Code != SkipNewerFormat {
+			t.Fatalf("%+v %v", p, err)
+		}
+	}
+	p, err := Single("later.md", []byte(later), 0)
+	check(p, err, 0)
+	p, err = Zip(zipOf(t, "later.md", later), Options{})
+	check(p, err, 0)
+	p, err = Zip(zipOf(t, "later.md", later, "a.md", "a\n"), Options{})
+	check(p, err, 1)
+}

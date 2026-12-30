@@ -26,6 +26,8 @@ export function installFakeShell(
     events?: string[]
     controls?: Controls
     bridge?: number
+    // The app's version, in what the shell is (none: an older shell).
+    version?: string
     reject?: boolean
     // What a call answers with, by its name (none: nothing). A function is asked at each call, with the payload.
     answers?: Record<string, unknown>
@@ -77,6 +79,7 @@ export function installFakeShell(
   Object.defineProperty(navigator, 'windowControlsOverlay', { configurable: true, value: overlay })
   ;(window as { petalbookShell?: unknown }).petalbookShell = {
     bridge: options.bridge ?? 1,
+    ...(options.version === undefined ? {} : { version: options.version }),
     platform: options.platform ?? 'desktop',
     os: options.platform && options.platform !== 'desktop' ? options.platform : 'linux',
     place: options.place ?? (options.platform && options.platform !== 'desktop' ? 'account' : 'local'),

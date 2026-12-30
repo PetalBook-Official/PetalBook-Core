@@ -10,10 +10,11 @@ export function LostBar({ text, says = tsh.lost }: { text: (() => string) | null
     <div
       role="status"
       data-slot="lost-access-bar"
-      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm"
+      // In a narrow window a card of one row, in line with the bar's buttons above it.
+      className="flex min-w-0 items-center gap-x-3 bg-warning/10 px-4 py-2 text-sm max-md:mx-4 max-md:my-2 max-md:rounded-2xl max-md:px-3 md:border-b md:border-warning/30"
     >
       <Lock aria-hidden="true" className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1 basis-48 font-medium">{says}</span>
+      <span className="min-w-0 flex-1 font-medium wrap-anywhere">{says}</span>
       {text && <CopyText text={text} size="sm" />}
     </div>
   )
