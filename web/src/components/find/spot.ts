@@ -53,6 +53,60 @@ function whole(el: HTMLElement): HTMLElement {
   return el
 }
 
+// How far the ground reaches out from what is marked (motion.css): the same on every side, less where the window's or
+// the sheet's edge, a frame or a neighbor stands closer, and never up to it. A row between lines reaches sideways only,
+// so what is above and below it does not count.
+const REACH = 12
+const REACH_NARROW = 8
+const CLEAR = 2
+
+export function reachOf(el: HTMLElement): number {
+  const at = el.getBoundingClientRect()
+  const lined = !!el.parentElement?.classList.contains('divide-y')
+  let reach = window.innerWidth < 768 ? REACH_NARROW : REACH
+  const within = (room: number) => (reach = Math.max(0, Math.min(reach, room - CLEAR)))
+  within(at.left)
+  within((document.documentElement.clientWidth || window.innerWidth) - at.right)
+  for (let node: HTMLElement = el; node.parentElement; node = node.parentElement) {
+    for (const other of node.parentElement.children) {
+      if (other === node) continue
+      const r = other.getBoundingClientRect()
+      if (!r.width || !r.height) continue
+      const beside = Math.max(r.left - at.right, at.left - r.right)
+      const apart = Math.max(beside, r.top - at.bottom, at.top - r.bottom)
+      // (What lies over it, a bar held above the page, is no neighbor.)
+      if (apart >= 0 && (!lined || beside >= 0)) within(apart)
+    }
+    const box = node.parentElement
+    const style = getComputedStyle(box)
+    const framed = parseFloat(style.borderLeftWidth) > 0
+    if (framed || /auto|scroll|hidden|clip/.test(style.overflowX)) {
+      const edge = box.getBoundingClientRect()
+      if (edge.width) {
+        within(at.left - edge.left - (parseFloat(style.borderLeftWidth) || 0))
+        within(edge.right - at.right - (parseFloat(style.borderRightWidth) || 0))
+      }
+    }
+    if (box === document.body) break
+  }
+  return reach
+}
+
+// Marks it: the ground comes in from nothing.
+export function mark(el: HTMLElement) {
+  // (The ground is measured from inside the element's own border.)
+  const border = parseFloat(getComputedStyle(el).borderLeftWidth) || 0
+  el.style.setProperty('--spot-reach', `${reachOf(el) + border}px`)
+  el.dataset.spot = 'off'
+  void el.offsetWidth
+  el.dataset.spot = 'on'
+}
+
+function unmark(el: HTMLElement) {
+  delete el.dataset.spot
+  el.style.removeProperty('--spot-reach')
+}
+
 let stop: (() => void) | null = null
 
 export function showSpot(spot: Spot, path: string) {
@@ -75,8 +129,8 @@ export function showSpot(spot: Spot, path: string) {
     const found = locate(spot)
     if (!found) return
     marked = found
-    found.dataset.spot = 'on'
     show()
+    mark(found)
     if (found.parentElement) grown?.observe(found.parentElement)
     const root = found.closest(ROOTS)
     for (const c of root ? [root, ...root.children] : []) grown?.observe(c)
@@ -84,7 +138,7 @@ export function showSpot(spot: Spot, path: string) {
       window.setTimeout(() => {
         found.dataset.spot = 'off'
         settle()
-        timers.push(window.setTimeout(() => delete found.dataset.spot, GONE_MS))
+        timers.push(window.setTimeout(() => unmark(found), GONE_MS))
       }, SPOT_MS),
     )
   }
@@ -96,7 +150,7 @@ export function showSpot(spot: Spot, path: string) {
     settle()
     timers.forEach(window.clearTimeout)
     for (const e of own) document.removeEventListener(e, moved, true)
-    if (marked) delete marked.dataset.spot
+    if (marked) unmark(marked)
     stop = null
   }
   watch.observe(document.body, { childList: true, subtree: true })

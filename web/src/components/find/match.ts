@@ -3,6 +3,8 @@
 // Chinese puts no space between words, so their borders are asked of the platform: letters that stand across one
 // (个人|数据 holds 人数) are the last resort.
 
+import { TERMS } from '@/i18n/find/terms'
+
 export interface Findable {
   titles: readonly string[]
   words: readonly string[]
@@ -95,11 +97,19 @@ export function rank(entry: Findable, query: string): number | null {
   return across ? ACROSS : null
 }
 
+// The other names of a term that is all that was typed, one or several of it.
+function named(query: string): string[] {
+  const q = compact(query)
+  return TERMS.filter((line) => line.some((term) => [compact(term), `${compact(term)}s`].includes(q))).flat()
+}
+
 export function search<E extends Findable>(entries: readonly E[], query: string): E[] {
+  const asked = [query, ...named(query)]
+  const best = (e: E) => asked.reduce((at, q) => Math.min(at, rank(e, q) ?? Infinity), Infinity)
   const found = entries
-    .map((e, i) => ({ e, i, at: rank(e, query) }))
-    .filter((x) => x.at !== null)
-    .sort((a, b) => a.at! - b.at! || a.i - b.i)
-  const better = found.filter((x) => x.at! < ACROSS)
+    .map((e, i) => ({ e, i, at: best(e) }))
+    .filter((x) => x.at < Infinity)
+    .sort((a, b) => a.at - b.at || a.i - b.i)
+  const better = found.filter((x) => x.at < ACROSS)
   return (better.length ? better : found).map((x) => x.e)
 }
