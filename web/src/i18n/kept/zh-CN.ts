@@ -138,6 +138,7 @@ export const keptZhCN = {
     allGone: (space: string) => `「${space}」的全部内容（服务器上已没有此空间）`,
     allUnshared: (space: string) => `「${space}」的全部内容（你已无法访问此空间）`,
     aside: (n: number, space: string) => `「${space}」中已没有的 ${n} 份文字或文件`,
+    otherChanges: '其他更改',
     others: '此设备上的其他内容',
     cannotSend: '这些内容无法发送。',
     export: '保存为文件',

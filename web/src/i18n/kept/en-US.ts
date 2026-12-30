@@ -167,6 +167,7 @@ export const keptEn = {
     allUnshared: (space: string) => `Everything in “${space}” (you no longer have access)`,
     // No changes: texts and files kept beside a space, and whatever else the app has that the page cannot name.
     aside: (n: number, space: string) => `${n} ${n === 1 ? 'text or file' : 'texts or files'} no longer in “${space}”`,
+    otherChanges: 'Other changes',
     others: 'Other items on this device',
     // Of these alone.
     cannotSend: 'These items cannot be sent.',

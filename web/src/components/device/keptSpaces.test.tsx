@@ -597,6 +597,21 @@ describe('signing out with changes in a kept space', () => {
     expect(lines().slice(40)).toEqual(bare.map((_, i) => change.changed(`第 ${i} 件事`)))
   })
 
+  it('says that there are others, where the app counts more than it names', async () => {
+    await signOut(
+      {
+        before: () => {
+          engine!.keep(space)
+          engine!.says(space, { copy: { unsent: 3 } })
+        },
+      },
+      () => [{ page: 'A', path: 'A.md', kind: 'changed' }],
+    )
+    await click(button(tk.signOut.view)!)
+    const lines = [...document.querySelectorAll('[data-slot="unsent-texts"] li')].map((x) => x.textContent)
+    expect(lines).toEqual([tk.signOut.change.changed('A'), tk.signOut.otherChanges])
+  })
+
   it('has them saved as files by an app that can', async () => {
     await signOut({ shell: { calls: ['account.signOut', 'account.signOut.keep', 'account.signOut.export'] } })
     await click(answer('export'))
@@ -1300,6 +1315,12 @@ describe('what is deleted is what was shown', () => {
       await click(view()!)
       expect(lines()).toEqual(all)
       expect(looks()).toBe(asked)
+    })
+
+    it('and says that there are others, where the app counts more than it names', async () => {
+      await remove({ items: [changed('A')], copy: { unsent: 3 } })
+      await click(view()!)
+      expect(lines()).toEqual([tk.signOut.change.changed('A'), tk.signOut.otherChanges])
     })
 
     it('as they are when it is asked again', async () => {

@@ -118,7 +118,7 @@ function Lost({
   const texts = [
     ...(beside > 0 ? [besideLine(space.id, tk.signOut.aside(beside, space.name), `${beside}`)] : []),
     ...lines.map((x) => x.text),
-    ...(unsent > lines.length ? [unnamedLine(space.id, space.name)] : []),
+    ...(unsent > lines.length ? [unnamedLine(space.id)] : []),
   ]
   return <UnsentList first={texts.slice(0, NAMED)} others={texts.slice(NAMED)} label={tk.list.title} folded={false} />
 }
