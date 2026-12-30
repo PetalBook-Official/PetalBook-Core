@@ -295,8 +295,8 @@ list (`web/src/i18n/languages.ts`) differs from that file.
 | `zh-CN` | 简体中文 | Chinese (Simplified) | — | yes |
 | `en-GB` | English (UK) | English (UK) | `en-US` | no |
 | `zh-SG` | 简体中文（新加坡） | Chinese (Singapore) | `zh-CN` | no |
-| `zh-TW` | 繁體中文（台灣） | Chinese (Taiwan) | `zh-CN` | no |
-| `zh-HK` | 繁體中文（香港） | Chinese (Hong Kong) | `zh-CN` | no |
+| `zh-TW` | 繁體中文 | Chinese (Traditional) | — (`next`: `zh-CN`) | yes |
+| `zh-HK` | 繁體中文（香港） | Chinese (Hong Kong) | `zh-TW` | no |
 
 - A tag **with content** (no `contentOf`) has its own texts: the web app's
   dictionaries, the mail templates, the server's few words (below). Only these
@@ -304,14 +304,16 @@ list (`web/src/i18n/languages.ts`) differs from that file.
   be found by someone who cannot read the current one.
 - A tag **with `contentOf`** is a language of its own (it is stored and returned
   as itself) whose texts are those of the named tag. `contentOf` is one step,
-  never a chain, and always names a tag with content. `zh-TW` and `zh-HK` read
-  the Simplified Chinese texts for now: they are more use to such a reader than
-  English. When Traditional Chinese texts are written, `zh-TW` loses its
-  `contentOf` and `zh-HK` names `zh-TW`; nothing stored changes.
+  never a chain, and always names a tag with content.
+- A tag with content may have a **`next`**: the tag with content that is read
+  where a text is missing in it. `zh-TW` has `zh-CN`, which is more use to such a
+  reader than English. The Traditional Chinese texts are written from the
+  Simplified ones by a tool ([how](design/traditional-chinese.md)).
 - **Content fallback.** Where a text is looked for by language (the
   dictionaries, mail templates, the welcome folders, the default names), the
-  order is: the tag; its `contentOf`; the **default language** in effect
-  (below) and its `contentOf`; `en-US`. The first that has the text wins.
+  order is: the tag; its `contentOf`; the `next` of that; the **default
+  language** in effect (below), its `contentOf` and `next`; `en-US`. The first
+  that has the text wins.
 - **The default language** is the setting `language.default` (S, T): one tag
   of the registry, `en-US` to begin with. It is an ordinary layered setting
   ("Settings by layer"): the site's value is everyone's default, an
@@ -322,9 +324,10 @@ list (`web/src/i18n/languages.ts`) differs from that file.
   fallback above. Single-user mode has no setting: its default is `en-US`.
 
 The server's few words of its own are in the registry, by tag with content:
-the name of a new personal space (`My notes`, `我的笔记`), its inbox (`Inbox`,
-`收件箱`), the welcome folder (`Getting started`, `开始使用`) and the built-in
-welcome space (`Welcome pages`, `欢迎页`). Everything a person reads in the web
+the name of a new personal space (`My notes`, `我的笔记`, `我的筆記`), its inbox
+(`Inbox`, `收件箱`, `收件匣`), the welcome folder (`Getting started`, `开始使用`,
+`開始使用`) and the built-in welcome space (`Welcome pages`, `欢迎页`, `歡迎頁`).
+Everything a person reads in the web
 app is in the web app's dictionaries.
 
 ### Reading a language
@@ -473,8 +476,9 @@ read, so they keep working until they are written again.
 
 ### Adding a language
 
-One entry in `engine/locale` (its tag, names, `contentOf` or none, and the
-server's few words), the regenerated `languages.json`, and the tag in
+One entry in `engine/locale` (its tag, names, `contentOf` or none, `next` where
+another is read before the default language, and the server's
+few words), the regenerated `languages.json`, and the tag in
 `web/src/i18n/languages.ts`. The web app's types then require a dictionary
 file for the tag in every area, and the mail test a template for every kind;
 nothing else names languages. A language added with `contentOf` (a new region
@@ -11049,7 +11053,7 @@ every request and answer:
 |---|---|
 | `platforms` | a device on one of these: `ios`, `android`, `windows`, `macos`, `linux` or `web`, each at most once; with `from`, a version not older than it, with `below`, one older than it, with both, one in between. `web` has no versions, so neither may be set for it |
 | `role` | `org_admin`: a person whose role in an organization is administrator, by an active membership; the personal home is no organization, and a site administrator is not one by that alone |
-| `langs` | a person who reads one of these languages (of those offered): their language or its `contentOf` is in the list |
+| `langs` | a person who reads one of these languages (of those offered): their language, its `contentOf` or the `next` of that is in the list, so `zh-CN` alone reaches readers of Traditional Chinese too |
 
 **The entries of `platforms` join with OR, as do those of `langs`; the three
 kinds join with AND.** An empty list, `""`, or a key a request leaves out is no
@@ -11083,8 +11087,9 @@ something that is no version number is `400 invalid`.
 
 A title (at most 80 characters) and a body (at most 5,000) for each language.
 A person is given the text of their language, else of the language whose
-content theirs reads (`contentOf`), else of the announcement's default
-language `lang`, which must have one. In the app the language is the account's,
+content theirs reads (`contentOf`), else of the `next` of that (Simplified for
+Traditional Chinese), else of the announcement's default language `lang`, which
+must have one. In the app the language is the account's,
 else the request's.
 
 The body is a small part of Markdown: paragraphs, line breaks, headings of two
@@ -12813,8 +12818,9 @@ one of the request that starts its first session, before the job is queued).
   and nothing else of the template (pages at its top or in other folders are
   for its editors, and are counted in the status as `outside`).
 - The folder is chosen by the content fallback of "Languages": the person's
-  tag, its `contentOf`, the default language in effect for the account's
-  organization and its `contentOf`, `en-US`; the first that is a language folder
+  tag, its `contentOf` and `next`, the default language in effect for the
+  account's organization and its `contentOf` and `next`, `en-US`;
+  the first that is a language folder
   holding at least one page wins. None: **nothing is given** (`reason`
   `no_language`; the account is marked, as for an empty template).
 - The welcome folder is named in the language of the folder chosen: a person
@@ -25440,7 +25446,9 @@ the link.
 ```
 
 - The order of `links` is the order everywhere.
-- `names`: a name for each language of the product, at most 60 characters. An own
+- `names`: a name for each language of the product, at most 60 characters:
+  `zh-CN` and `en-US`, always there, and `zh-TW`, which a request and an answer may
+  leave out; where it is missing or empty the `zh-CN` one is shown. An own
   link needs one of them, and goes by the other where one is empty. A built-in
   link with an empty name goes by its usual one in that language.
 - `icon`: a name from the app's icon set or one emoji, by the rules of a page's

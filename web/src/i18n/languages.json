@@ -27,16 +27,16 @@
   },
   {
     "tag": "zh-TW",
-    "name": "繁體中文（台灣）",
-    "english": "Chinese (Taiwan)",
-    "contentOf": "zh-CN",
-    "offered": false
+    "name": "繁體中文",
+    "english": "Chinese (Traditional)",
+    "next": "zh-CN",
+    "offered": true
   },
   {
     "tag": "zh-HK",
     "name": "繁體中文（香港）",
     "english": "Chinese (Hong Kong)",
-    "contentOf": "zh-CN",
+    "contentOf": "zh-TW",
     "offered": false
   }
 ]

@@ -1,0 +1,60 @@
+// Written from zh-CN.ts by web/dev/zhTw of PetalBook Core: change that file or words.txt there, and run it again.
+
+// 管理后台的「反馈」列表（docs/api.md，「Feedback」）：成员发给组织或站点的反馈、未处理与已关闭的、单条详情，以及关闭并可附一句回复。
+
+export const feedbackAdminZhTW = {
+  tab: '意見回饋',
+  title: '意見回饋',
+  helpOrg: '這個組織的成員發給管理員的意見回饋，保留 365 天。',
+  helpSite: '使用者傳送給這台伺服器管理員的意見回饋，保留 365 天。',
+  loadFailed: '無法載入意見回饋',
+  filter: {
+    label: '顯示',
+    open: '未處理',
+    closed: '已關閉',
+  },
+  empty: { open: '沒有未處理的意見回饋。', closed: '還沒有已關閉的意見回饋。' },
+  more: '載入更多',
+  kinds: { problem: '問題', idea: '想法', question: '疑問' },
+  row: {
+    from: (name: string) => `來自 ${name}`,
+    screenshot: '帶有螢幕擷取畫面',
+    replied: '已回覆',
+    open: (kind: string, name: string) => `開啟 ${name} 的${kind}`,
+  },
+  detail: {
+    loadFailed: '無法載入這則意見回饋',
+    state: { open: '未處理', closed: '已關閉' },
+    sender: '傳送人',
+    sent: '傳送時間',
+    page: '頁面',
+    text: '內容',
+    diagnostics: '診斷資訊',
+    diag: {
+      version: '應用程式版本',
+      userAgent: '用戶端',
+      build: '介面版本',
+      screen: '螢幕尺寸',
+      language: '語言',
+    },
+    noDiagnostics: '沒有附診斷資訊。',
+    screenshot: '螢幕擷取畫面',
+    screenshotAlt: '傳送人附上的螢幕擷取畫面',
+    reply: '回覆',
+    noReply: '關閉時沒有回覆。',
+    closedBy: (name: string, when: string) => `${name} 於 ${when} 關閉`,
+  },
+  close: {
+    button: '關閉',
+    title: '關閉這則意見回饋',
+    help: '回覆為可選項。填寫回覆後，傳送人會收到一則通知。',
+    replyLabel: '回覆傳送人（選填）',
+    counter: (n: number, max: number) => `${n} / ${max}`,
+    tooLong: (max: number) => `最多 ${max} 個字元。`,
+    submit: '關閉',
+    cancel: '取消',
+    done: '意見回饋已關閉。',
+    already: '這則意見回饋已關閉。',
+    failed: '無法關閉這則意見回饋。',
+  },
+}

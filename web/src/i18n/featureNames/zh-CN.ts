@@ -1,0 +1,25 @@
+import type { FeatureKey } from '@/api/types.ts'
+
+export const featureNamesZhCN: Record<FeatureKey, string> = {
+  'features.tokens': '访问令牌',
+  'features.mcp': 'MCP',
+  'features.tenancy': '多个组织',
+  'features.passkeys': '通行密钥',
+  'features.adminView': '管理员查看空间内容',
+  'features.auditDownload': '审计日志下载',
+  'features.tenantAudit': '组织的审计日志',
+  'features.ownSso': '组织自己的单点登录',
+  'features.domains': '认领邮箱域名',
+  'features.idpAdmins': '由身份提供方指定管理员',
+  'features.ownCaptcha': '组织自己的验证码',
+  'features.ownConnections': '组织自己的代码托管连接',
+  'features.ownDaily': '组织自己的每日一句',
+  'features.githubConnect': '连接 GitHub',
+  'features.customRoles': '组织自己的角色',
+  'features.scim': 'SCIM 自动同步',
+  'features.feedback': '站内反馈',
+  'features.offline': '离线副本',
+  'mail.ownSender': '组织自己的发信服务器',
+  'accounts.multipleEmails': '一个账号多个邮箱',
+  'features.orgCreation': '自己创建组织',
+}

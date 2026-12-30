@@ -6,14 +6,15 @@ import { apiErrorsEn } from './apiErrors/en-US.ts'
 import { apiErrorsZhCN } from './apiErrors/zh-CN.ts'
 import type { ApiErrorTexts, ErrorParams } from './apiErrorsTypes.ts'
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 import { t } from './index.ts'
 import { inPlace } from '../lib/place.ts'
 
 export type { ApiErrorTexts, ErrorParams }
-const texts: ApiErrorTexts = pick({ 'en-US': apiErrorsEn, 'zh-CN': apiErrorsZhCN })
+const texts: ApiErrorTexts = pick({ 'en-US': apiErrorsEn, 'zh-CN': apiErrorsZhCN, 'zh-TW': zhTW.apiErrorsZhTW })
 
 // Codes whose server sentence says what exactly is wrong with a request ("limit is a number from 1 to 200"): the
-// client cannot list those. The English page shows the sentence; the Chinese page shows the text of the code and
+// client cannot list those. The English page shows the sentence; a Chinese page shows the text of the code and
 // the sentence after it, so the detail is not lost.
 export const DETAIL_CODES: ReadonlySet<string> = new Set([
   'invalid',
@@ -27,9 +28,11 @@ export const DETAIL_CODES: ReadonlySet<string> = new Set([
   'quota_exceeded',
 ])
 
+const inBrackets = (own: string, detail: string) => `${own}（${detail}）`
 const withDetail = pick<(own: string, detail: string) => string>({
   'en-US': (_own, detail) => detail,
-  'zh-CN': (own, detail) => `${own}（${detail}）`,
+  'zh-CN': inBrackets,
+  'zh-TW': inBrackets,
 })
 
 // What to tell a person about an error of this code, or undefined when the client has no text for it (the caller then

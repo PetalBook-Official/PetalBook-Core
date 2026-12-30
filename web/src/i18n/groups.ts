@@ -5,6 +5,7 @@ import { groupsEn } from './groups/en-US.ts'
 import { groupsZhCN } from './groups/zh-CN.ts'
 import type { GroupsMessages } from './groupsTypes.ts'
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 
 export type { GroupsMessages }
-export const tg: GroupsMessages = pick({ 'en-US': groupsEn, 'zh-CN': groupsZhCN })
+export const tg: GroupsMessages = pick({ 'en-US': groupsEn, 'zh-CN': groupsZhCN, 'zh-TW': zhTW.groupsZhTW })

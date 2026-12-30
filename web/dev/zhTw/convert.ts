@@ -89,7 +89,7 @@ const longest = Math.max(...[...mainland.keys()].map((w) => w.length))
 
 export interface Leftover {
   word: string
-  // What OpenCC would say, which is often a programmer's word and not an interface's.
+  // What OpenCC would say, which is often the word of a developer and not of an interface.
   taiwan: string
 }
 

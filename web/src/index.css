@@ -87,10 +87,8 @@ html[data-pointed]
     --spacing-section: 1.5rem;
     --spacing-page-y: 0.75rem;
     --font-heading: var(--font-sans);
-    --font-sans:
-        "Geist Variable", ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
-        "Noto Sans CJK SC", sans-serif;
-    --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", monospace;
+    --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, var(--han-fonts), sans-serif;
+    --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, var(--han-fonts), monospace;
     --color-brand: var(--brand);
     --color-success: var(--success);
     --color-success-foreground: var(--success-foreground);
@@ -154,6 +152,9 @@ html[data-pointed]
 }
 
 :root {
+    /* The same character is drawn in another form in Taiwan, so a page in Traditional Chinese asks for those fonts first
+       (below). */
+    --han-fonts: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC";
     /* What is above the app: the safe area (the notch, or the status bar of an installed app), and in a tab that views
        the app as a person the banner of the view, which sits in it (components/viewas/Banner.tsx). Under a banner may
        stand a second row, that there is no connection (components/OfflineBar.tsx). */
@@ -233,6 +234,13 @@ html[data-pointed]
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
+}
+
+/* The Simplified ones stay behind for what these lack: people write in both. */
+:root:lang(zh-TW) {
+    --han-fonts:
+        "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans TC", "PingFang SC", "Microsoft YaHei",
+        "Noto Sans CJK SC";
 }
 /* In a wide window under a finger the toolbar is as high as the one above a phone's keyboard, with its icons (bars.css). */
 @media (pointer: coarse) and (width >= 48rem) {

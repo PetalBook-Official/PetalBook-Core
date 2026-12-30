@@ -2426,7 +2426,8 @@ export interface SiteLink {
   // `help`, `rules`, `apps`, or the id of one the administrators added.
   id: string
   kind: SiteLinkKind
-  names: Record<Content, string>
+  // A name for each language of the site; one it has none for in Traditional Chinese goes by the Simplified one.
+  names: Record<Exclude<Content, 'zh-TW'>, string> & { 'zh-TW'?: string }
   icon: string
   url: string
   // In an answer about where links are read: only the places its reader can see.

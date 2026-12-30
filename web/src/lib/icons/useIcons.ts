@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CORE_ICONS } from './coreIcons'
 import { isIconName } from './check'
+import { content } from '@/i18n/current'
 
 export { firstGrapheme, isIconName, isTextIcon, MAX_ICON_BYTES } from './check'
 
@@ -10,7 +11,14 @@ let loading: Promise<All> | null = null
 
 // The whole set, loaded once as a chunk of its own, from this server.
 export function loadAllIcons(): Promise<All> {
-  loading ??= import('./lucideAll').then((m) => (loaded = m))
+  loading ??= Promise.all([
+    import('./lucideAll'),
+    // The words it is searched by there. Without them the icons are as good.
+    content === 'zh-TW' ? import('./zhAliases/zh-TW').catch(() => null) : null,
+  ]).then(([all, words]) => {
+    if (words) all.addAliases(words.aliasesZhTW)
+    return (loaded = all)
+  })
   return loading
 }
 

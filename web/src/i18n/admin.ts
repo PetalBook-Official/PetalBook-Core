@@ -5,6 +5,7 @@ import { adminEn } from './admin/en-US.ts'
 import { adminZhCN } from './admin/zh-CN.ts'
 import type { AdminMessages } from './adminTypes.ts'
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 
 export type { AdminMessages }
-export const ta: AdminMessages = pick({ 'en-US': adminEn, 'zh-CN': adminZhCN })
+export const ta: AdminMessages = pick({ 'en-US': adminEn, 'zh-CN': adminZhCN, 'zh-TW': zhTW.adminZhTW })

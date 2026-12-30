@@ -3,6 +3,7 @@ import path from 'node:path'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type PluginOption } from 'vite'
+import { bootPreload } from './dev/bootPreload.ts'
 import { findTexts } from './dev/findTexts.ts'
 import { thirdPartyLicenses } from './dev/licenses.ts'
 
@@ -28,6 +29,7 @@ export default defineConfig(async ({ mode }) => {
     katexWoff2Only(),
     thirdPartyLicenses(),
     findTexts(import.meta.dirname),
+    bootPreload(),
   ]
   // The in-memory API only exists in `npm run dev:mock`; a build never imports it.
   if (mode === 'mock') {

@@ -384,7 +384,9 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     permission: str(b.permission),
     header: str(b.header),
     field: str(b.field),
-    words: Array.isArray(b.words) ? str(b.words.join(pick({ 'en-US': ', ', 'zh-CN': '、' }))) : undefined,
+    words: Array.isArray(b.words)
+      ? str(b.words.join(pick({ 'en-US': ', ', 'zh-CN': '、', 'zh-TW': '、' })))
+      : undefined,
     quota: str(b.quota),
     scope: str(b.scope),
     feature: featureName(str(b.feature)),

@@ -1,0 +1,257 @@
+// Written from zh-CN.ts by web/dev/zhTw of PetalBook Core: change that file or words.txt there, and run it again.
+
+// Where a space is stored (3.6): the card in its settings, with the dialog that changes it, and the list of what is to
+// move in the administration.
+
+export const movesZhTW = {
+  title: '待移轉',
+  intro:
+    '新空間依組織目前的規則存放，已有的空間不會自動移轉。移轉不會變更筆記、草稿、連結和收藏，原來的儲存庫也保持不變。',
+  loadFailed: '無法讀取待移轉的空間',
+  empty: '沒有需要移轉的空間：所有空間都在目前的存放位置。',
+  unusable: '目標暫不可用：組織的儲存目標不存在或出現故障。請先在「儲存目標」中設定，才能移轉。',
+  // Within a sentence: “迁移到…”.
+  to: {
+    server: '本伺服器',
+    own: '自己的儲存庫',
+    tenant: '組織的儲存',
+    site: '網站儲存',
+  },
+  // The same, standing alone.
+  places: {
+    server: '本伺服器',
+    own: '自己的儲存庫',
+    tenant: '組織的儲存',
+    site: '網站儲存',
+  },
+  // The administrators' card: where all of them go, and how far they are.
+  list: {
+    moveTo: (to: string) => `移轉到${to}`,
+    done: (done: number, total: number) => `已完成 ${done} 個，共 ${total} 個`,
+    left: (n: number) => `待移轉 ${n} 個`,
+    leftSome: (n: number) => `待移轉 ${n} 個以上`,
+    progressLabel: '全部移轉的進度',
+    viewAll: (n: number) => `檢視全部 ${n} 個`,
+    allTitle: '待移轉的空間',
+    search: '搜尋空間',
+    failed: '移轉失敗',
+    until: (when: string) => `${when} 繼續`,
+    soon: '稍後繼續',
+  },
+  move: '移轉',
+  moveFor: (name: string) => `移轉「${name}」`,
+  retryFor: (name: string) => `重試移轉「${name}」`,
+  moveAll: '全部移轉',
+  moveShown: (n: number) => `移轉前 ${n} 個`,
+  loadMore: '顯示更多',
+  disabledSpace: '已停用',
+  ownByOwner: '由各空間的擁有者在空間設定中連接自己的儲存庫。',
+  moveFailed: '無法開始移轉',
+  bulkLabel: '移轉',
+  blockers: {
+    busy: '正在移轉，或有其他工作在修改其存放位置。',
+    conflict: '目前無法移轉到該位置。',
+    no_storage_target: '組織尚無可用的儲存目標。',
+    no_site_storage: '網站尚無可用的儲存組織。',
+    setting_restricted: '管理員不允許這種存放位置。',
+    space_full: '伺服器空間不足，無法容納該空間。',
+    quota_exceeded: '移轉後將超出配額。',
+    forbidden: '沒有移轉該空間的權限。',
+    not_found: '找不到該空間。',
+    attachments_stay: '附件將繼續儲存在 PetalBook 伺服器上，需確認後才能移轉。',
+    move_cooldown: '該空間近期已移轉過，暫時不能再次移轉。',
+  },
+  cooldownUntil: (when: string) => `該空間近期已移轉過，請在 ${when} 之後再行移轉。`,
+  // A bulk move only queues the moves: each space has a job of its own.
+  bulk: {
+    queuing: '正在加入移轉佇列',
+    queued: '已加入移轉佇列',
+    queuedAll: (n: number) => `${n} 個空間已加入佇列，將在後台逐個移轉，進度顯示在清單中。`,
+    queuedSome: (ok: number, bad: number) => `${ok} 個已加入佇列，${bad} 個未加入。各空間的移轉進度顯示在清單中。`,
+    notQueued: '未加入佇列的空間',
+  },
+  planWillNot: '以下空間目前無法移轉，將被跳過',
+  planLine: (from: string, to: string) => `${from} → ${to}`,
+  // Where the space is stored, in its settings.
+  card: {
+    title: '存放位置',
+    now: {
+      server: '筆記儲存在 PetalBook 的伺服器上',
+      own: '筆記與此儲存庫保持同步',
+      tenant: '筆記儲存在組織的儲存庫中',
+      site: '筆記儲存在網站的儲存庫中',
+    },
+    change: '變更',
+    manage: '管理',
+    synced: (when: string) => `${when}同步`,
+    today: (time: string) => `今天 ${time}`,
+    yesterday: (time: string) => `昨天 ${time}`,
+    tomorrow: (time: string) => `明天 ${time}`,
+    day: (day: string) => day,
+    moved: (when: string) => `${when} 移轉完成`,
+    movedUntil: (when: string, again: string) => `${when} 移轉完成，${again} 後可再次變更`,
+    until: (again: string) => `${again} 後可再次變更`,
+    movingTo: (to: string) => `正在移轉到${to}`,
+    moving: '正在移轉',
+    connectingTo: (name: string) => `正在連線 ${name}`,
+    connecting: '正在連接儲存庫',
+    leave: '可以離開此頁面，期間照常編輯；最後切換時，儲存會短暫暫停',
+    switching: '正在切換，儲存會短暫暫停，隨後自動恢復',
+    step: (n: number, total: number) => `第 ${n} 步，共 ${total} 步`,
+    moveProgress: '移轉進度',
+    connectProgress: '連線進度',
+    moveFailedTo: (to: string) => `未能移轉到${to}`,
+    moveFailed: '移轉未完成',
+    connectFailed: '未能連接儲存庫',
+    still: (where: string) => `筆記仍在${where}，沒有遺失`,
+    stillAt: (name: string) => `筆記仍在 ${name}，沒有遺失`,
+    retry: '重試',
+    retrying: '正在重試…',
+    close: '關閉',
+  },
+  // The dialog that changes it.
+  change: {
+    title: '變更存放位置',
+    recommended: '推薦',
+    back: '返回',
+    places: {
+      server: '儲存在 PetalBook 的伺服器上',
+      own: 'GitHub、GitLab、Gitea 等，依步驟連線',
+      tenant: '自動完成，不需要設定',
+      site: '自動完成，不需要設定',
+    },
+    assetsFirst: '附件單獨存放，請先將附件遷回空間',
+    serverFirst: '需先移轉到本伺服器，再連接自己的儲存庫',
+    wait: (when: string) => `近期已移轉過，${when} 後可再次移轉`,
+    moveTo: (to: string) => `移轉到${to}`,
+    // By where the space is now: what becomes of the repository it leaves.
+    keeps: {
+      server: '筆記、草稿、連結和收藏保持不變。',
+      own: '筆記、草稿、連結和收藏保持不變，原來的儲存庫也不會變更。',
+      tenant: '筆記、草稿、連結和收藏保持不變，原來的儲存庫也不會變更。',
+      site: '筆記、草稿、連結和收藏保持不變。網站儲存中原來的儲存庫會在保留期滿後刪除。',
+    },
+    cooldown: (hours: number) => `移轉完成後，${hours} 小時內不能再次移轉。`,
+    start: '移轉',
+    starting: '正在開始移轉…',
+  },
+  // The dialog of a connected repository.
+  manage: {
+    title: '管理儲存庫',
+  },
+  cooldown: (when: string) => `該空間近期已移轉過，請在 ${when} 之後再行移轉。`,
+  // Why a move of a space or of its attachments failed, by the code the server gives it.
+  failures: {
+    remote_unavailable: '無法存取儲存庫。',
+    stalled: '多次嘗試後仍無進展。',
+    history_incomplete: '部分檔案的舊版本不在伺服器上，且無法取回。',
+    repo_in_use: '另一個空間正在使用該儲存庫。',
+    forbidden: '發起移轉的使用者已無權執行此操作。',
+    space_gone: '該空間已被刪除或停用。',
+    space_changed: '移轉期間，空間或其儲存庫設定發生了變化。',
+    remote_changed: '新儲存庫中有該空間沒有的變更，這些變更已保留。刪除該儲存庫前請先檢視。',
+    remote_refused: '儲存庫拒絕了認證或上傳。',
+    connection_refused: '平台拒絕了連線。請檢查帳號或 App 的權限。',
+    connection_not_allowed: '本伺服器的規則不允許此次移轉。',
+    both_have_content: '空間與儲存庫各有內容。',
+    attachments_differ: '空間與另一位置的部分附件不一致。',
+    attachment_too_large: '附件儲存庫因檔案過大拒絕接收。附件仍儲存在伺服器上。',
+    attachment_missing: '伺服器上有附件缺少或損壞。請以相同名稱重新上傳或將其移除，然後重新開始移轉。',
+    insufficient_storage: '伺服器空間不足，無法容納附件。附件仍儲存在原處。',
+    attachments_not_allowed: '目標組織不允許附件儲存在目前位置。',
+    attachments_unreachable: '附件所在的儲存庫在目標組織中無法存取。',
+    conflict: '目前無法移轉到該位置。',
+    quota_exceeded: '移轉後將超出配額。',
+    space_full: '伺服器空間不足，無法容納。',
+    rate_limited: '每小時可新增的儲存庫數上限不允許此次移轉。',
+    move_cooldown: '近期已移轉過，暫時不能再次移轉。',
+    no_storage_target: '組織已沒有儲存目標。',
+    no_site_storage: '網站已沒有儲存組織。',
+    setting_restricted: '管理員已不再允許該存放位置。',
+    internal: '伺服器未能完成移轉。',
+  },
+  // What is said of a move that ended without moving, when the server gave no code for it.
+  // The attachment a move failed for, after the reason.
+  withFile: (reason: string, name: string, size: string) => `${reason}附件：${name}${size ? `（${size}）` : ''}。`,
+  ended: {
+    interrupted: '伺服器在移轉期間停止。',
+    canceled: '移轉已取消。',
+    unsettled:
+      '空間未能還原到原來的儲存庫。在管理員重新啟動伺服器之前，它可能跟隨其中任一儲存庫。內容沒有遺失，請聯絡管理員。',
+    // It was on its way to the server, and the old connection could not be made again.
+    unsent:
+      '空間未能重新連接到原來的儲存庫。在管理員重新啟動伺服器之前，空間僅儲存在本伺服器上，不會向儲存庫傳送任何內容。內容沒有遺失，請聯絡管理員。',
+  },
+  // How a connection or a move stands (components/settings/jobView).
+  job: {
+    waiting: (when: string) => `平台限制了存取頻率，或暫時無法存取儲存庫，將於 ${when} 自動繼續`,
+    waitingSoon: '平台限制了存取頻率，或暫時無法存取儲存庫，稍後自動繼續',
+    inQueue: '排隊中',
+    queued: '正在排隊，輪到後自動開始，可以離開此頁面',
+    queuedAgain: '正在排隊，輪到後自動繼續，可以離開此頁面',
+    bytes: (done: string, total: string) => `${done} / ${total}`,
+    connectSteps: {
+      check: '檢查儲存庫',
+      history: '補齊歷史記錄',
+      upload: '上傳版本記錄',
+      confirm: '核對已上傳的內容',
+      switch: '切換到儲存庫',
+    },
+    moveSteps: {
+      history: '補齊歷史記錄',
+      create: '建立儲存庫',
+      attachments: '複製附件',
+      upload: '上傳版本記錄',
+      switch: '切換',
+      verify: '核對結果',
+    },
+  },
+  connect: {
+    busy: '空間正在連接儲存庫，結束之前無法變更附件的存放位置。',
+    moving: '空間正在移轉，結束之前無法變更附件的存放位置。',
+    interrupted: '伺服器在連線期間停止。',
+    canceled: '連線已取消。',
+    noRight: '發起此次連線的使用者已無權連接該空間。',
+    // What the person can do about a refusal.
+    refused: {
+      content:
+        '空間與儲存庫各有內容，PetalBook 不會合併這兩份歷史記錄。請改用空儲存庫，或新增一個空間並連接到此儲存庫。',
+      credential: '儲存庫拒絕了認證或上傳。請確認認證有效、具有寫入權限，且儲存庫規則未禁止寫入。',
+      platform: '平台拒絕了此次連線。請檢查帳號或 App 的權限。',
+      rule: '本伺服器的規則不允許此次連線，請聯絡管理員。',
+    },
+    // A retry that did not begin; what the server adds may be the text of Git or of the platform.
+    notReached: '重試未能開始：無法存取儲存庫或平台。請稍後再試。',
+    again: '重新連線',
+    startedBy: (name: string) => `此次連線由 ${name} 發起，僅該使用者可以重試。`,
+    enterToken: '輸入權杖',
+    tokenTitle: '需要重新輸入權杖',
+    tokenBody: '此次連線的權杖已不再儲存。請輸入權杖並重新連線，已上傳的部分不會重複上傳。',
+  },
+  // The attachments on the server stay there when a space goes to a repository and none is set up for them.
+  stay: {
+    connect: (files: number, size: string) =>
+      `頁面將存放到所連線的儲存庫；此空間的附件（${files} 個，${size}）繼續儲存在 PetalBook 伺服器上。連線附件儲存庫後，附件將自動移轉至該儲存庫。`,
+    connectConfirm: '確認並連線',
+    move: (to: string, files: number, size: string) =>
+      `頁面將移轉到${to}；此空間的附件（${files} 個，${size}）繼續儲存在 PetalBook 伺服器上。連線附件儲存庫後，附件將自動移轉至該儲存庫。`,
+    moveTitle: (name: string) => `移轉「${name}」？`,
+    moveConfirm: '確認並移轉',
+    cancel: '取消',
+    planLine: (files: number, size: string) => `附件 ${files} 個（${size}）保留在 PetalBook 伺服器上`,
+    planLineMove: (files: number, size: string) => `附件 ${files} 個（${size}）隨空間一併移轉`,
+    bulk: (spaces: number, files: number, size: string) =>
+      `頁面將移轉；其中 ${spaces} 個空間的附件（共 ${files} 個，${size}）繼續儲存在 PetalBook 伺服器上。`,
+  },
+  errors: {
+    no_storage_target: '組織尚無可用的儲存目標。請聯絡組織管理員先行設定。',
+    no_site_storage: '網站尚無可用的儲存組織。請聯絡網站管理員先行設定。',
+    setting_restricted: '管理員不允許把空間存放在那裡。',
+    space_full: '伺服器空間不足，無法容納此空間。請先釋放空間，或選擇其他存放位置。',
+    quota_exceeded: '移轉後將超出配額，未移轉。',
+    busy: (why: string) => `此空間目前無法移轉，請稍後重試${why ? `（${why}）` : ''}。`,
+    conflict: (why: string) => `此空間不能移轉到該位置${why ? `（${why}）` : ''}。`,
+    forbidden: '只有空間的擁有者和組織管理員可以移轉空間。',
+    not_found: '找不到該空間。',
+  },
+}

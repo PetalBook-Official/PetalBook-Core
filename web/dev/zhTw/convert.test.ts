@@ -21,7 +21,7 @@ describe('the word list', () => {
     // Where OpenCC has another form: the list writes 台, 游標, 儀表板, 獲准, 公布 and 分布.
     const same = (s: string) =>
       [...'臺台遊游錶表準准佈布'].reduce((t, c, i, all) => (i % 2 ? t : t.replaceAll(c, all[i + 1]!)), s)
-    for (const to of words.values()) expect(same(traditional(to))).toBe(same(to))
+    for (const [from, to] of words) if (from !== '简体中文') expect(same(traditional(to))).toBe(same(to))
   })
 })
 
@@ -65,7 +65,7 @@ describe('the wording of Taiwan', () => {
       ['这台设备，平台', '這台裝置，平台'],
       ['复制，回复，恢复正常', '複製，回覆，恢復正常'],
       ['系统，关系，联系', '系統，關係，聯絡'],
-      ['日历，历史', '行事曆，歷史記錄'],
+      ['日历，远端的历史', '行事曆，遠端的歷史記錄'],
       ['标志，日志', '標誌，日誌'],
       ['一周，周围', '一週，周圍'],
       ['准备，批准', '準備，核准'],
