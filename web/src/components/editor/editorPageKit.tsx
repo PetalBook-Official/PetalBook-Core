@@ -29,6 +29,8 @@ export async function openEditorPage(
   committed?: { name: string; agoMs: number },
   // Changes the space before the page is made (what the layers above allow, how it is published).
   prepare?: (space: ReturnType<typeof sharedSpace>) => void,
+  // Changes it after the page is made (what the person may no longer write).
+  after?: (space: ReturnType<typeof sharedSpace>, fx: FxMounted['fx']) => void,
 ) {
   mounted = await mount(null, {
     signIn: true,
@@ -44,6 +46,7 @@ export async function openEditorPage(
       if (committed) {
         shared.pages.find((p) => p.id === page.id)!.editor = { name: committed.name, at: Date.now() - committed.agoMs }
       }
+      after?.(shared, fx)
       return [`/s/${space}/p/${page.id}`]
     },
     routes: [

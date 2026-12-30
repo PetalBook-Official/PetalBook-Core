@@ -9,12 +9,16 @@ import type { SharingAccess } from '@/api/fixtures/data/sharing'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { SpaceInfo } from '@/api/types'
 import { storePace } from '@/editor/saveController'
+import { FileOpsProvider } from '@/components/files/FileOps'
+import HomePage from '@/components/home/HomePage'
+import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import { TenantProvider } from '@/components/layout/TenantProvider'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { onButton } from '@/i18n/menuWords'
 import { tps } from '@/i18n/pageSharing'
 import { tsh } from '@/i18n/sharing'
+import { tu } from '@/i18n/usage'
 import LinkPage from '@/pages/shared/LinkPage'
 import SharedWithMePage from '@/pages/SharedWithMePage'
 import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
@@ -181,7 +185,7 @@ const seen = () => {
 }
 const notice = () => document.querySelector('[data-slot="open-space-notice"]')
 
-async function visit(access: SharingAccess, path = '') {
+async function visit(access: SharingAccess, path = '', change: (info: SpaceInfo) => void = () => {}) {
   m = await mount(
     <SidebarProvider>
       <Routes>
@@ -195,7 +199,7 @@ async function visit(access: SharingAccess, path = '') {
       signIn: true,
       fixtures: { mode: 'accounts' },
       entries: (fx) => {
-        linked(fx, access)
+        change(linked(fx, access).info)
         return [`/s/${id}${path}`]
       },
     },
@@ -209,6 +213,18 @@ describe('a space the person has by its link', () => {
     expect(notice()!.textContent).toContain(tsh.byLinkRead)
     expect(seen()).toEqual({ history: false, copies: false })
     expect(m!.requests.filter((r) => /\/(checks|daily)\b/.test(r.url))).toEqual([])
+  })
+
+  it('says it is over a quota in one line, with no numbers and no second line', async () => {
+    await visit('linkEdit', '', (info) => {
+      info.readOnly = { quota: 'bytes', scope: 'tenant', limit: 0, used: 0 }
+    })
+    await settle(() => document.querySelector('[data-slot="readonly-bar"]') !== null, 'the bar')
+    const bar = document.querySelector('[data-slot="readonly-bar"]')!
+    expect(bar.textContent).toBe(tu.readOnly.title('bytes', 'tenant'))
+    // The mark, and the words' box with the title alone.
+    expect(bar.children).toHaveLength(2)
+    expect(bar.lastElementChild!.children).toHaveLength(1)
   })
 
   it('lets an editor see the history', async () => {
@@ -230,6 +246,38 @@ describe('a space the person has by its link', () => {
     // The next request of the page is refused.
     await act(async () => void refreshSpaceAccess(m!.qc, id, false))
     await settle(() => inside() === 'lost', 'without access')
+  })
+})
+
+describe('the home of a space', () => {
+  async function home(access: SharingAccess, mine: boolean) {
+    m = await mount(
+      <SidebarProvider>
+        <QuickCaptureProvider>
+          <FileOpsProvider>
+            <Routes>
+              <Route path="/s/:space" element={<HomePage />} />
+            </Routes>
+          </FileOpsProvider>
+        </QuickCaptureProvider>
+      </SidebarProvider>,
+      {
+        signIn: true,
+        fixtures: { mode: 'accounts' },
+        entries: (fx) => [`/s/${mine ? ownSpace(fx, access) : linked(fx, access).info.id}`],
+      },
+    )
+    await settle(() => document.querySelector('h1') !== null, 'the home')
+  }
+  const share = () => button(onButton(tsh.share))
+
+  it('offers Share to a member, and not to who has the link only', async () => {
+    await home('none', true)
+    await settle(() => share() !== undefined, 'the button')
+    await m!.unmount()
+    await home('linkEdit', false)
+    await act(async () => new Promise((r) => setTimeout(r, 200)))
+    expect(share()).toBeUndefined()
   })
 })
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { rememberSpace, useActiveSpace, useSession, useSpaces } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
@@ -11,6 +11,8 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
 import { inOpenView } from '@/lib/adminView'
 import { addressSlug } from '@/lib/orgAddress'
 import { viewAsId } from '@/lib/viewAs'
+import { HOME_TENANT } from '@/lib/currentTenant'
+import { byLinkOnly } from '@/lib/permissions'
 import { noCopies } from '@/lib/sendOut'
 import { NoCopies } from './NoCopies'
 import { chunk } from '@/lib/chunk'
@@ -64,6 +66,13 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
   useEffect(() => {
     if (other.tenant) adopt(other.tenant)
   }, [other.tenant, adopt])
+  // A space that is the person's by its link alone is no organization's they stand in: the tab goes to the personal
+  // home, where such a space is listed once added, before another organization's name is seen over it.
+  const linked = byLinkOnly(current)
+  const inOrg = places.some((p) => p.id === tab && !p.home)
+  useLayoutEffect(() => {
+    if (linked && inOrg) adopt(HOME_TENANT)
+  }, [linked, inOrg, adopt])
   // The space is in the organization the tab is in: its address says so (a plain link to it is written again, in
   // place, with the organization on it, so that a reload and back and forward keep it).
   const navigate = useNavigate()
