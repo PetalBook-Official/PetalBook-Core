@@ -37,7 +37,15 @@ export const DEVICE_KEYS: readonly string[] = [
   ...['pb.lang', 'pb.lang.default', 'pb.lang.of', 'pb.palette', 'theme'],
   ...['pb.page.width', 'pb.peek.width', 'pb.split.ratio', 'pb.sidebar.desktop', 'pb.sidebar.tablet'],
   ...['pb.admin.chartsAsTable', 'pb.backlinks', 'pb.bar.swipe', 'pb.editor.mode', 'pb.favorites.open'],
-  ...['pb.files.details', 'pb.files.mixed', 'pb.help', 'pb.home.variety', 'pb.peek.click', 'pb.storage.pageDays'],
+  ...[
+    'pb.files.details',
+    'pb.files.mixed',
+    'pb.help',
+    'pb.home.variety',
+    'pb.linkIcons',
+    'pb.peek.click',
+    'pb.storage.pageDays',
+  ],
   ...['pb.update.later', 'pb.update.news', 'pb.update.seen', 'pb.upload.original'],
   // A hash of the address that signed in last (lib/lastAccount), for the page a sign-out leads to.
   'petalbook.signinWay',

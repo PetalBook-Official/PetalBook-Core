@@ -1,7 +1,7 @@
 import { BookMarked, Building, Database, Server, type LucideIcon } from 'lucide-react'
 import type { StorageMode } from '@/api/types'
 
-// A repository of the person's own, wherever the app shows one: the settings' entry for syncing, the tour, the help menu
+// A repository of the person's own, wherever the app shows one: the settings' entry for syncing, the tour, the help
 // and the place a space is stored at.
 export const RepositoryIcon: LucideIcon = BookMarked
 
