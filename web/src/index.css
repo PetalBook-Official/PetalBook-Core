@@ -2780,3 +2780,11 @@ html[data-bottom-bar="away"] {
             repeating-linear-gradient(90deg, transparent 0 3px, var(--color-card) 3px 4px);
     }
 }
+/* A list that scrolls by itself keeps the wheel from the page behind it. With `contain` a Mac also lets it be pulled past
+   its ends, and Firefox does so even where all of it is shown: it moves although there is nothing to scroll. With a
+   pointer it therefore stands still at its ends; under a finger the system's own give stays. */
+@media (pointer: fine) {
+    .overscroll-contain {
+        overscroll-behavior: none;
+    }
+}
