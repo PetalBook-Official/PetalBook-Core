@@ -354,6 +354,10 @@ html[data-palette="gruvbox"].dark {
 /* With the system's own colors there is no shadow and no fade: lines come back, and what is on is said by the system's
    color for it. */
 @media (pointer: coarse) and (forced-colors: active) {
+    /* No fade is drawn: what goes under a row at the top is hidden by its ground. */
+    .bar-strip:is(.sticky, :has(+ [data-under-bar]))[data-scrolled] {
+        background-color: var(--background);
+    }
     .bar-strip::after {
         content: none;
     }

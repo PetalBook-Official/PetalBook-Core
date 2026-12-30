@@ -47,6 +47,7 @@ import { ownTenantOf } from '@/lib/access'
 import { CARD_EDGE } from '@/lib/density'
 import { Arrive, Reveal, Rows } from '@/components/ui/motion'
 import { PageShown } from '@/components/ui/page-shown'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // The installations of the site's GitHub App that belong to one owner (docs/api.md, "The GitHub provider",
 // "Installations"): the person's own, in their settings, and the organization's, in its console. Both offer "Install
@@ -519,13 +520,13 @@ function Disconnect({
             ) : (
               <>
                 <p>{c.disconnectSpaces(spaces.data?.total ?? 0)}</p>
-                <ul className="max-h-48 list-disc overflow-y-auto ps-5" data-testid="affected-spaces">
+                <ScrollDown as="ul" className="max-h-48 list-disc ps-5" data-testid="affected-spaces">
                   {shown.map((s) => (
                     <li key={s.id} className="break-all">
                       {s.name}
                     </li>
                   ))}
-                </ul>
+                </ScrollDown>
                 {more > 0 && <p className="text-muted-foreground">{c.disconnectMore(more)}</p>}
                 <p className="text-xs text-muted-foreground">{c.disconnectGrace}</p>
               </>

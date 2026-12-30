@@ -9,6 +9,7 @@ import { filterableFields, filterCount, noFilters, type TableFilters } from '@/l
 import { t } from '@/i18n'
 import { Reveal, Rows } from '@/components/ui/motion'
 import { LIST_TOOL_ICON, listTool } from './listTool'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const sorts = [
   ['-updated', () => t.list.sorts['-updated']],
@@ -106,7 +107,7 @@ export function FilterBar({
     values.length === 0 ? (
       <p className="text-xs text-muted-foreground">{t.ftable.noOptions}</p>
     ) : (
-      <ul className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto pb-fade">
+      <ScrollDown as="ul" both className="flex max-h-40 flex-wrap gap-1.5 pb-fade">
         {values.map((v) => (
           <li key={v} className="max-w-full min-w-0">
             <button
@@ -120,7 +121,7 @@ export function FilterBar({
             </button>
           </li>
         ))}
-      </ul>
+      </ScrollDown>
     )
   const dates = (name: 'created' | 'updated', title: string) =>
     section(

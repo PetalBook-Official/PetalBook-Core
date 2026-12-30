@@ -1,3 +1,4 @@
+import { OverList } from '@/components/ui/layerHead'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Calendar, Check, ChevronDown, Folder, Tag as TagIcon, Type, X } from 'lucide-react'
 import { useTags, useTree } from '@/api/hooks'
@@ -9,6 +10,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
 import { FORCED_FOCUS, ON, ON_PART, QUIET } from './capsule'
 import { type DateFilter, type DatePreset, type SearchFilters } from './searchModel'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // The row of chips under the search box. Each one either toggles (title only)
 // or opens a small panel to choose from; a chip with a value says it and has
@@ -94,14 +96,16 @@ function FilterInput({
   placeholder: string
 }) {
   return (
-    <input
-      type="search"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      aria-label={placeholder}
-      className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
-    />
+    <OverList>
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+      />
+    </OverList>
   )
 }
 
@@ -115,7 +119,7 @@ function FolderPicker({ value, onPick }: { value: string | null; onPick: (path: 
   return (
     <>
       <FilterInput value={filter} onChange={setFilter} placeholder={t.search.filterFolders} />
-      <div role="listbox" aria-label={t.search.chips.folder} className="max-h-60 overflow-y-auto overscroll-contain">
+      <ScrollDown role="listbox" aria-label={t.search.chips.folder} className="max-h-60 overscroll-contain">
         {isPending ? (
           <p className="px-2 py-3 text-xs text-muted-foreground">{t.search.loading}</p>
         ) : isError ? (
@@ -143,7 +147,7 @@ function FolderPicker({ value, onPick }: { value: string | null; onPick: (path: 
             )
           })
         )}
-      </div>
+      </ScrollDown>
     </>
   )
 }
@@ -158,11 +162,11 @@ function TagPicker({ value, onToggle }: { value: string[]; onToggle: (tag: strin
   return (
     <>
       <FilterInput value={filter} onChange={setFilter} placeholder={t.search.filterTags} />
-      <div
+      <ScrollDown
         role="listbox"
         aria-multiselectable="true"
         aria-label={t.search.chips.tags}
-        className="max-h-60 overflow-y-auto overscroll-contain"
+        className="max-h-60 overscroll-contain"
       >
         {isPending ? (
           <p className="px-2 py-3 text-xs text-muted-foreground">{t.search.loading}</p>
@@ -186,7 +190,7 @@ function TagPicker({ value, onToggle }: { value: string[]; onToggle: (tag: strin
             </button>
           ))
         )}
-      </div>
+      </ScrollDown>
     </>
   )
 }

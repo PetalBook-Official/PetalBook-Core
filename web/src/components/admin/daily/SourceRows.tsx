@@ -16,6 +16,7 @@ import { LanguagePicker } from './LanguagePicker'
 import { OptionMulti, optionSummary } from './OptionMulti'
 import { d } from './words'
 import { CARD_EDGE } from '@/lib/density'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const keyOf = (l: string) => l || 'rest'
 
@@ -168,13 +169,13 @@ export function SourceRows({
             data-lang={editing}
             className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
           >
-            <SheetHeader className="gap-1 border-b p-4 pr-14">
+            <SheetHeader className="gap-1 p-4 pr-14">
               <SheetTitle className="text-base leading-snug">
                 {d.sourcePanelTitle(editing === '' ? d.defaultApiRest : `${labelOfLang(editing)} ${editing}`.trim())}
               </SheetTitle>
               <SheetDescription>{d.sourcePanelHelp}</SheetDescription>
             </SheetHeader>
-            <div className="scroll-gutter grid min-h-0 min-w-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto overscroll-contain p-4">
+            <ScrollDown className="scroll-gutter grid min-h-0 min-w-0 flex-1 grid-cols-1 content-start gap-3 overscroll-contain p-4">
               <SourcePanel
                 l={editing}
                 items={apis[editing] ?? []}
@@ -188,7 +189,7 @@ export function SourceRows({
                 itemLabel={itemLabel}
                 nameOf={nameOf}
               />
-            </div>
+            </ScrollDown>
           </SheetContent>
         </Sheet>
       )}

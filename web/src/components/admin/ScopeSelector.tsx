@@ -1,3 +1,4 @@
+import { OverList } from '@/components/ui/layerHead'
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
@@ -25,6 +26,7 @@ import { useDebounced } from '@/lib/useDebounced'
 import { forgetScopes, rememberScope, useRecentScopes } from './recentScopes'
 import { useIsSiteAdministrator, useMainClient, useScope } from './TenantScope'
 import { CARD_EDGE } from '@/lib/density'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // The console's scope selector (the server's docs/design/3-6-c.md section 7): where the console acts, the whole site or one of the
 // tenants the person administers. A choice is an address (`/admin/...` or `/admin/t/<id>/...`), so a reload, a link and
@@ -390,14 +392,15 @@ function ScopePanel({
       ? tt.settings.pickLoading
       : tt.settings.pickResults(options.length)
   const list = (
-    <ul
+    <ScrollDown
+      as="ul"
       id={listId}
       role="listbox"
       aria-label={tt.scope.selector.label}
       aria-activedescendant={!search && at >= 0 ? optionId(at) : undefined}
       tabIndex={search ? -1 : 0}
       data-slot="scope-list"
-      className="max-h-64 overflow-y-auto rounded-md py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="max-h-64 rounded-md py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       {options.map((c, i) => (
         <li
@@ -423,28 +426,31 @@ function ScopePanel({
           </span>
         </li>
       ))}
-    </ul>
+    </ScrollDown>
   )
   return (
-    <div data-slot="scope-panel" className="grid min-w-0 gap-1" onKeyDown={onKey}>
+    // (No box of its own: in a low window the list gets shorter, and the field stays.)
+    <div data-slot="scope-panel" className="contents" onKeyDown={onKey}>
       {search && (
-        <Input
-          role="combobox"
-          aria-label={tt.scope.selector.search}
-          aria-autocomplete="list"
-          aria-expanded="true"
-          aria-controls={listId}
-          aria-activedescendant={at >= 0 ? optionId(at) : undefined}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={tt.scope.selector.search}
-          value={typed}
-          className="h-10 pointer-coarse:h-11 lg:h-8"
-          onChange={(e) => {
-            setTyped(e.target.value)
-            setMoved(null)
-          }}
-        />
+        <OverList>
+          <Input
+            role="combobox"
+            aria-label={tt.scope.selector.search}
+            aria-autocomplete="list"
+            aria-expanded="true"
+            aria-controls={listId}
+            aria-activedescendant={at >= 0 ? optionId(at) : undefined}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={tt.scope.selector.search}
+            value={typed}
+            className="h-10 pointer-coarse:h-11 lg:h-8"
+            onChange={(e) => {
+              setTyped(e.target.value)
+              setMoved(null)
+            }}
+          />
+        </OverList>
       )}
       {list}
       <Arrive

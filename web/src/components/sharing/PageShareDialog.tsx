@@ -64,6 +64,7 @@ import { AddPagePeople, PagePeople, type Candidate, type Leaving } from './PageP
 import { SpaceMembersRow, useListView, type ListView } from './People'
 import { CopyFiles, CopyPart, type CopyFormat, type PageCopy } from './CopyPart'
 import { Ask, Footer } from './ShareDialog'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const STEPS: readonly GeneralWho[] = ['members', 'organization', 'signedIn', 'anyone']
 const LEVEL: readonly PageLevel[] = ['read', 'edit']
@@ -1063,7 +1064,7 @@ function Opened({
       ) : people.length === 0 && !list.hasNextPage ? (
         <p className="text-sm text-muted-foreground">{tps.openedEmpty}</p>
       ) : (
-        <div className="max-h-[min(20rem,45dvh)] min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain">
+        <ScrollDown className="max-h-[min(20rem,45dvh)] min-w-0 overflow-x-hidden overscroll-contain">
           <Rows as="ul" className="flex flex-col gap-px">
             {people.map((p) => (
               <li key={p.id} className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -1125,7 +1126,7 @@ function Opened({
               {tps.showMore}
             </Button>
           )}
-        </div>
+        </ScrollDown>
       )}
       {notice}
       <div className="dialog-foot">
