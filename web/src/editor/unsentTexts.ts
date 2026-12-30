@@ -102,7 +102,7 @@ function look() {
 }
 
 function deviceMark({ kind, held }: { kind: string; held?: string }): Unsent {
-  if (held || kind === 'unreadable') return 'held'
+  if (held || kind === 'unreadable' || kind === 'newer') return 'held'
   return kind === 'new' || kind === 'moved' || kind === 'deleted' ? kind : 'waiting'
 }
 /** What the engine has that the server does not, by space (lib/deviceCopies). */

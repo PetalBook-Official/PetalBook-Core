@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { touchDense } from '@/lib/touch'
 import { cn } from 'cn'
 import { normalizeUrl } from '@/lib/url'
+import { pictureAddress } from '@/lib/pictureAddress'
 import { t } from '@/i18n'
 import { tps } from '@/i18n/pageSharing'
 import { onButton } from '@/i18n/menuWords'
@@ -294,7 +295,9 @@ const imageField =
 export function ImageFields({ editor, alt, src }: { editor: Editor; alt: string; src: string }) {
   const [draftAlt, setDraftAlt] = useState<string | null>(null)
   const [draftSrc, setDraftSrc] = useState<string | null>(null)
-  const [refused, setRefused] = useState(false)
+  // Why the address typed last was not taken.
+  const [why, setWhy] = useState<'empty' | 'refused' | null>(null)
+  const refused = why !== null
 
   // Compared with the document at the moment of applying, not with what was drawn
   // last: leaving a field right after Enter must not apply twice.
@@ -309,12 +312,15 @@ export function ImageFields({ editor, alt, src }: { editor: Editor; alt: string;
     if (draftSrc === null) return true
     const next = draftSrc.trim()
     setDraftSrc(null)
-    if (!next) {
-      setRefused(true)
+    // What the page has already is left as it is, whatever it is.
+    if (next && next === editor.getAttributes('image').src) return true
+    const read = pictureAddress(next)
+    if (read.why) {
+      setWhy(read.why)
       return false
     }
-    setRefused(false)
-    if (next !== editor.getAttributes('image').src) editor.chain().updateAttributes('image', { src: next }).run()
+    setWhy(null)
+    editor.chain().updateAttributes('image', { src: read.value }).run()
     return true
   }
   const keys = (apply: () => boolean | void, revert: () => void) => (e: KeyboardEvent<HTMLInputElement>) => {
@@ -348,13 +354,13 @@ export function ImageFields({ editor, alt, src }: { editor: Editor; alt: string;
         <input
           value={draftSrc ?? src}
           onChange={(e) => {
-            setRefused(false)
+            setWhy(null)
             setDraftSrc(e.target.value)
           }}
           onBlur={() => void applySrc()}
           onKeyDown={keys(applySrc, () => {
             setDraftSrc(null)
-            setRefused(false)
+            setWhy(null)
           })}
           placeholder={t.files.addressPlaceholder}
           aria-label={t.files.addressLabel}
@@ -363,9 +369,9 @@ export function ImageFields({ editor, alt, src }: { editor: Editor; alt: string;
           className={`${imageField} font-mono text-xs`}
         />
       </label>
-      <Reveal open={!!refused}>
+      <Reveal open={refused}>
         <p role="alert" className="pl-12 text-xs text-destructive">
-          {t.files.addressRequired}
+          {why === 'refused' ? t.files.addressRefused : t.files.addressRequired}
         </p>
       </Reveal>
     </div>

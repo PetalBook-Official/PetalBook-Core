@@ -2,7 +2,7 @@
 import { act, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
-import { useScrolledUnder } from './scrolledUnder'
+import { fadesUnder, useScrolledUnder } from './scrolledUnder'
 
 it('asks how far a page is scrolled when it scrolls or is another one, not each time the bar is drawn', () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -33,4 +33,20 @@ it('asks how far a page is scrolled when it scrolls or is another one, not each 
   expect(boxes[1]!.asked).toHaveBeenCalledTimes(2)
   act(() => root.unmount())
   host.remove()
+})
+
+it('says nothing is under the search field of a menu while only the page behind the menu is scrolled', () => {
+  const page = document.documentElement
+  Object.defineProperty(page, 'scrollTop', { value: 300, configurable: true })
+  const menu = document.body.appendChild(document.createElement('div'))
+  menu.innerHTML = '<div><div class="head"></div><div class="list"></div></div>'
+  const [head, list] = ['.head', '.list'].map((s) => menu.querySelector<HTMLElement>(s)!)
+  const stop = fadesUnder(head!)
+  expect(head!.hasAttribute('data-scrolled')).toBe(false)
+  list!.scrollTop = 8
+  list!.dispatchEvent(new Event('scroll'))
+  expect(head!.hasAttribute('data-scrolled')).toBe(true)
+  stop()
+  menu.remove()
+  Reflect.deleteProperty(page, 'scrollTop')
 })

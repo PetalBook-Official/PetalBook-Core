@@ -10,6 +10,7 @@ import {
   Heading3,
   Heading4,
   ImagePlus,
+  Link2,
   List,
   ListChecks,
   ListOrdered,
@@ -52,6 +53,7 @@ export const COMMAND_ICONS: Record<CommandId, LucideIcon> = {
   table: Table2,
   rule: Minus,
   image: ImagePlus,
+  imageLink: Link2,
   file: Paperclip,
   page: FileText,
   footnote: Superscript,
@@ -102,7 +104,9 @@ function Open({
 }) {
   const storage = slashOf(editor)
   const features = { files: Boolean(env.pickFile), links: 'pageLinkPicker' in editor.storage }
-  const here = availableCommands(editor, features).filter((c) => c.id !== 'image' || env.pickImage)
+  const here = availableCommands(editor, features).filter(
+    (c) => (c.id !== 'image' || env.pickImage) && (c.id !== 'imageLink' || env.linkImage),
+  )
   const items = matchCommands(query, here)
   const [active, setActive] = useState(0)
   const [prevQuery, setPrevQuery] = useState(query)

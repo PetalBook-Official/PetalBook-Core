@@ -167,6 +167,17 @@ func TestALaterFileThatCannotBeReadIsNotDamaged(t *testing.T) {
 	if _, err := os.Stat(path + ".damaged-1"); err == nil {
 		t.Error("it was set aside")
 	}
+	// Nor is one that a later SQLite wrote in a format that this one does not know.
+	unknown := converttest.Sample(t, "todos", 1)
+	converttest.LaterFormat(t, unknown)
+	s2 := New(unknown, slog.New(slog.DiscardHandler))
+	defer s2.Close()
+	if err := s2.Open(t.Context()); !errors.Is(err, convert.ErrNewer) || localstate.Damaged(err) {
+		t.Error(err)
+	}
+	if _, err := os.Stat(unknown + ".damaged-1"); err == nil {
+		t.Error("it was set aside")
+	}
 	// Also when whoever asked is gone.
 	ctx, stop := context.WithCancel(t.Context())
 	_, cause := openRaw(t, path)

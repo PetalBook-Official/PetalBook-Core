@@ -22,6 +22,7 @@ import { Extension } from '@tiptap/core'
 import { Fragment, Slice, type Node as PMNode, type ResolvedPos, type Schema, type Mark } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { detectMarkdown } from '@/markdown/detect'
+import { isUnseen } from '@/markdown/kept'
 import { markdownToDoc, type DocJSON } from '@/markdown'
 
 // Paragraphs of lines. Blank (or whitespace-only) lines separate paragraphs, and
@@ -117,6 +118,7 @@ export function markdownSlice(schema: Schema, text: string): Slice | null {
     if (!blocks.childCount) return null
     // Only definitions, say: nothing visible. Paste the text as it is.
     if (blocks.childCount === 1 && blocks.firstChild!.isTextblock && blocks.firstChild!.childCount === 0) return null
+    if (blocks.content.every((node) => isUnseen(node.type.name, node.attrs.value))) return null
     blocks.forEach((node) => markdownBlocks.add(node))
     return new Slice(blocks, 0, 0)
   } catch {

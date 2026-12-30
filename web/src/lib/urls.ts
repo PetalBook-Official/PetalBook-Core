@@ -37,6 +37,7 @@ export const ALL_SPACES_PATH = '/spaces'
 // page of their own, `/admin/user/<id>/<tab>`.
 export const ADMIN_SECTIONS = [
   'home',
+  'statistics',
   'users',
   'groups',
   'roles',
