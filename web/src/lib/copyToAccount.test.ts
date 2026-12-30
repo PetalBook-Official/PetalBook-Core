@@ -780,6 +780,25 @@ describe('to-dos', () => {
     ])
   })
 
+  it('keep how they repeat, also from a time that has passed', async () => {
+    const repeat = {
+      unit: 'month' as const,
+      every: 1,
+      until: null,
+      from: '2026-10-31T09:00',
+      moved: '2026-11-30T09:00',
+    }
+    w.localTodos = [
+      todo('1', { remindAt: '2026-12-26T08:00:00Z', tz: 'UTC', repeat }),
+      onPage('2', 'A.md', { remindAt: '2026-12-31T09:00:00Z', tz: 'UTC', repeat }),
+    ]
+    await run({ todos: true })
+    expect(w.todos).toMatchObject([
+      { remindAt: '2026-12-26T08:00:00Z', repeat, passed: true },
+      { remindAt: '2026-12-31T09:00:00Z', repeat, passed: true },
+    ])
+  })
+
   it('stop at a full list, and are named', async () => {
     w.localTodos = [todo('1'), todo('2'), todo('3')]
     w.fail.todoMade = () => {
