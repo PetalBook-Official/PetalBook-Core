@@ -77,7 +77,8 @@ export const assetsApart = (v: AssetsRemote | null | undefined): boolean => {
 
 // Where the attachments of a space are (docs/api.md, "Server storage"), as one row under the place of the space, with the
 // progress of a move of them; pressed, it opens what can be done: a second repository or the site's bucket for the files
-// of assets/, and the way there and back. `held`: why nothing of it can be changed now.
+// of assets/, and the way there and back. Where nothing can be done, the row only names the place. `held`: why nothing of
+// it can be changed now.
 export function AssetsRow({ space, held }: { space: string; held: string }) {
   const a = ts.assets
   const remote = useRemote(space)
@@ -122,25 +123,38 @@ export function AssetsRow({ space, held }: { space: string; held: string }) {
                   : a.where.space
               : a.where.space)
   const bad = failed || !!trouble || (changeable && assets.isError)
+  const told = (
+    <>
+      <Paperclip aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <span className="shrink-0">{a.title}</span>
+      <Swap
+        on={value}
+        className={`ml-auto min-w-0 text-right break-words ${bad ? 'text-destructive' : 'text-muted-foreground'}`}
+      >
+        {value}
+      </Swap>
+    </>
+  )
   return (
     <div className="min-w-0" data-slot="assets-row">
-      <button
-        ref={row}
-        type="button"
-        aria-haspopup="dialog"
-        className="pb-press flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-4 py-2 text-left text-sm outline-none hover:bg-muted/70 focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted"
-        onClick={() => setOpen(true)}
-      >
-        <Paperclip aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        <span className="shrink-0">{a.title}</span>
-        <Swap
-          on={value}
-          className={`ml-auto min-w-0 text-right break-words ${bad ? 'text-destructive' : 'text-muted-foreground'}`}
+      {apart ? (
+        <div className="flex min-h-11 w-full min-w-0 items-center gap-3 px-4 py-2 text-sm">
+          {told}
+          {/* The room of the arrow, so that the value stands where those of the rows around it do. */}
+          <span aria-hidden="true" className="size-4 shrink-0" />
+        </div>
+      ) : (
+        <button
+          ref={row}
+          type="button"
+          aria-haspopup="dialog"
+          className="pb-press flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-4 py-2 text-left text-sm outline-none hover:bg-muted/70 focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted"
+          onClick={() => setOpen(true)}
         >
-          {value}
-        </Swap>
-        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-      </button>
+          {told}
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        </button>
+      )}
       <Reveal open={moving}>
         {moving && v?.move && (
           <div className="px-4 pt-1 pb-2">
@@ -164,11 +178,7 @@ export function AssetsRow({ space, held }: { space: string; held: string }) {
             </p>
           </Reveal>
           <fieldset className="contents" disabled={!!held}>
-            {apart ? (
-              <p className="text-sm text-muted-foreground">
-                {kept === 'other' ? a.elsewhere : followed ? a.onDiskConnected : a.onDisk}
-              </p>
-            ) : !followed ? (
+            {!followed ? (
               <p className="text-sm text-muted-foreground">{a.onServer}</p>
             ) : assets.isPending ? (
               <PanelSkeleton />

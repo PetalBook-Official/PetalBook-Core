@@ -175,10 +175,6 @@ export const storageEn = {
       repository: 'Separate repository',
       bucket: "Site's bucket",
     },
-    onDisk: 'Attachments are stored on the PetalBook server.',
-    onDiskConnected:
-      'Attachments are stored on the PetalBook server, and pages in the connected repository. The attachments cannot be moved elsewhere yet.',
-    elsewhere: "This space's attachments are stored separately and cannot be changed here yet.",
     removed: 'Restorable attachments',
     removedSize: (files: number, size: string) => `${files === 1 ? '1 file' : `${files} files`}, ${size}`,
     notCounted: 'Not counted in the usage',

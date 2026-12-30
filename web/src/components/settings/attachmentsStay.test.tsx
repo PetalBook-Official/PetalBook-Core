@@ -148,19 +148,24 @@ describe('moving it to the organization', () => {
 describe('where the attachments are, in the settings', () => {
   const row = () => document.querySelector<HTMLElement>('[data-slot="assets-row"]')
 
-  it('names the server, and offers no other place', async () => {
+  // Nothing to choose: the row only tells the value, with no window behind it.
+  const plain = () => {
+    expect(row()!.querySelector('button')).toBeNull()
+    expect(row()!.querySelector('svg.lucide-chevron-right')).toBeNull()
+    expect(document.querySelector('[data-slot="assets-dialog"]')).toBeNull()
+  }
+
+  it('names the server in a plain row', async () => {
     await open()
     await settle(() => row()?.textContent?.includes(ts.assets.where.disk) === true, 'the name of the place')
-    await click(row()!.querySelector('button'))
-    await settle(() => document.querySelector('[data-slot="assets-dialog"]') !== null, 'its dialog')
-    const panel = document.querySelector('[data-slot="assets-dialog"]')!
-    expect(panel.textContent).toBe(ts.assets.onDisk)
-    expect(panel.querySelector('input, button')).toBeNull()
+    expect(row()!.textContent).toBe(ts.assets.title + ts.assets.where.disk)
+    plain()
   })
 
   it('says of a word it does not know only that they are kept apart', async () => {
     await open(false, 'tape')
     await settle(() => row()?.textContent?.includes(ts.assets.where.other) === true, 'the neutral word')
+    plain()
   })
 
   it('shows apart what was removed and can be brought back', async () => {
