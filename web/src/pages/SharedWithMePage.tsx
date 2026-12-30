@@ -74,7 +74,7 @@ export default function SharedWithMePage() {
   }
   return (
     <>
-      <TopBar ownBack>
+      <TopBar>
         <BarTitle icon={PAGE_ICONS.shared} of={heading}>
           {words.title}
         </BarTitle>

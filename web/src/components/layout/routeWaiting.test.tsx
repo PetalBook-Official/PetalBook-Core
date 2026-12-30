@@ -36,7 +36,7 @@ describe('a page whose code is being read', () => {
   it('has its bar with its name, the button of the sidebar and the bell, and its placeholder below', async () => {
     m = await mount(
       <SidebarProvider>
-        <RouteWaiting kind="narrow" title={() => 'To-dos'} icon={PAGE_ICONS.todos} back above={<OverTodos />} />
+        <RouteWaiting kind="narrow" title={() => 'To-dos'} icon={PAGE_ICONS.todos} above={<OverTodos />} />
       </SidebarProvider>,
       { signIn: true, fixtures: { mode: 'accounts' } },
     )
@@ -58,9 +58,9 @@ describe('a page whose code is being read', () => {
     })
     m = await mount(
       <SidebarProvider>
-        <RouteWaiting kind="narrow" title={() => 'To-dos'} icon={PAGE_ICONS.todos} back />
+        <RouteWaiting kind="narrow" title={() => 'To-dos'} icon={PAGE_ICONS.todos} />
       </SidebarProvider>,
-      { signIn: true, fixtures: { mode: 'accounts' } },
+      { signIn: true, entries: ['/todos'], fixtures: { mode: 'accounts' } },
     )
     expect(inBar('[data-slot="bar-back"]')?.getAttribute('aria-label')).toBe(t.nav.backTo)
     // The name is where the page will have it, over the list, and not in the bar.
