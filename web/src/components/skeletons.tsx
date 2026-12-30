@@ -537,10 +537,9 @@ export function CardsSkeleton({ figures = 6 }: { figures?: number }) {
         ))}
       </div>
       <div data-skeleton="chart" className={`${PANEL} p-4`}>
-        <Line line="h-10" bar="h-4" w="w-28" />
-        {/* The switch, and the way to the table, where they do not stand beside the title. */}
+        <Line line="h-14 @min-[30rem]:h-10" bar="h-4" w="w-28" />
+        {/* The switch, where it does not stand beside the title. */}
         <Skeleton className="mt-2 h-9 w-full rounded-full @min-[66.5rem]:hidden" />
-        <Line line="mt-2 h-9 @min-[30rem]:hidden" bar="h-4" w="w-20" />
         <Skeleton className="mt-3 h-[13.375rem] w-full" />
         <Line line="mt-2 -mb-2 h-11 md:h-9" bar="h-4" w="w-40" />
       </div>

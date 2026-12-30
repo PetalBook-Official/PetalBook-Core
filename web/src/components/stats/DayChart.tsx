@@ -144,10 +144,15 @@ export function DayChart<D extends { day: string }>({
   const missed = missing !== undefined && series.some((d) => missing.is(d, metric.id))
   const at = active === null ? null : ((active + 0.5) / series.length) * 100
 
+  // The switch stands beside the title where there is room for all the choices, else on a line of its own under the title
+  // and the way to the table. Those two are moved before it, not it after them: as a picker it takes no class.
+  const beside = metrics.length > 3 ? '@5xl/chart:order-none' : '@md/chart:order-none'
+
   return (
     <section data-slot={slot} aria-labelledby={`${id}-title`} className={`@container/chart ${PANEL} p-4 ${className}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="mr-auto min-w-0">
+        {/* In a narrow card its words wrap, so that the way to the table stays in its line. */}
+        <div className={`-order-2 mr-auto min-w-0 flex-1 @md/chart:flex-initial ${beside}`}>
           <h2 id={`${id}-title`} className="text-sm font-medium">
             {words.title}
           </h2>
@@ -159,15 +164,15 @@ export function DayChart<D extends { day: string }>({
             value={metric.id}
             onChange={setChosen}
             options={metrics.map((m) => ({ value: m.id, label: m.label }))}
-            // Beside the title where there is room for all the choices.
-            className={`order-last w-full ${metrics.length > 3 ? '@5xl/chart:order-none @5xl/chart:w-auto' : '@md/chart:order-none @md/chart:w-56'}`}
+            className={`w-full ${metrics.length > 3 ? '@5xl/chart:w-auto' : '@md/chart:w-56'}`}
           />
         )}
         <button
           type="button"
           aria-pressed={asTable}
           onClick={() => setAsTable(!asTable)}
-          className="inline-flex h-8 shrink-0 touch-hit items-center rounded-md px-2 text-xs whitespace-nowrap text-muted-foreground underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:h-9"
+          // Its words end on the edge of the card's content.
+          className={`-order-1 -mr-2 inline-flex h-8 shrink-0 touch-hit items-center rounded-md px-2 text-xs whitespace-nowrap text-muted-foreground underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:h-9 ${beside}`}
         >
           {asTable ? tch.showChart : tch.showTable}
         </button>

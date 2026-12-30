@@ -151,7 +151,8 @@ function TileView({ t, to }: { t: Tile; to?: string }) {
         )}
         {to && <ChevronRight className="size-4 shrink-0" aria-hidden="true" />}
         {t.help && (
-          <span className="-my-2 -mr-2">
+          // The room of the arrow the other tiles have: the button is 32 px, 36 for a finger, around the same 16.
+          <span className="-my-2 -mr-2 pointer-coarse:-my-2.5 pointer-coarse:-mr-2.5">
             <HelpPopover>
               <p>{t.help}</p>
             </HelpPopover>
