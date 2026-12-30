@@ -15,9 +15,8 @@ import { ttd } from '@/i18n/todos'
 import { acrossSite } from '@/lib/access'
 import { dayLabel, shortDayLabel, weekdayLabel, weekdayOrder } from '@/lib/dateViews'
 import { isOn, type Known } from '@/lib/known'
-import type { ReminderDraft, ReminderNow } from '@/lib/reminderDraft'
-import { sameRule } from '@/lib/repeat'
-import { isoWeekday, REPEAT_KINDS, ruleOf, type RepeatDraft, type RepeatKind } from '@/lib/repeatText'
+import { movesOnce, repeatDay, type ReminderDraft, type ReminderNow } from '@/lib/reminderDraft'
+import { isoWeekday, REPEAT_KINDS, type RepeatDraft, type RepeatKind } from '@/lib/repeatText'
 import { inLocalPlace } from '@/lib/shell'
 import { browserZone, clockOf, quickPicks, toInputs, zoneName } from '@/lib/todoTime'
 import { adminPath } from '@/lib/urls'
@@ -213,9 +212,7 @@ export function ReminderFields({
 }: ReminderFieldsProps) {
   const id = useId()
   const device = inLocalPlace()
-  const { now, zone, day, time, email, repeat, quick } = draft
-  const rule = ruleOf(repeat, day)
-  const kept = !!current?.repeat && !(rule && 'problem' in rule) && sameRule(rule, current.repeat)
+  const { now, zone, day, time, email, repeat } = draft
   const mine = browserZone()
   const picks = quickPicks(now, dates ?? [], zone)
   return (
@@ -282,8 +279,8 @@ export function ReminderFields({
             onChange={(e) => onDraft({ time: e.target.value, quick: false })}
           />
         </Line>
-        <RepeatFields value={repeat} day={day} onChange={(next) => onDraft({ repeat: next, quick: false })} />
-        <Reveal open={quick && kept}>
+        <RepeatFields value={repeat} day={repeatDay(draft, current)} onChange={(next) => onDraft({ repeat: next })} />
+        <Reveal open={movesOnce(draft, current)}>
           <p className="text-xs text-muted-foreground">{ttd.picker.onlyThis}</p>
         </Reveal>
         <Reveal open={zone !== mine}>

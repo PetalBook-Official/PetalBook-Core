@@ -52,7 +52,7 @@ function Picker({
   const submit = (d: ReminderDraft) => {
     const choice = choiceOf(d, current)
     if ('problem' in choice) return setProblem(choice.problem)
-    if (hasPassed(choice.remindAt)) return setProblem(ttd.picker.pastTime)
+    if (hasPassed(choice)) return setProblem(ttd.picker.pastTime)
     setProblem('')
     onSubmit(withEmail(choice, emailAllowed))
   }

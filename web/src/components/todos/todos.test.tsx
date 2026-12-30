@@ -133,7 +133,7 @@ describe('the list', () => {
     await boot()
     await click(row('01FTODO002').querySelector('input[type="checkbox"]'))
     await settle(() => requests('PATCH', '/api/todos/01FTODO002').length === 1, 'the change')
-    expect(JSON.parse(requests('PATCH', '/api/todos/01FTODO002')[0].body!)).toEqual({ done: true })
+    expect(JSON.parse(requests('PATCH', '/api/todos/01FTODO002')[0].body!)).toEqual({ done: true, rev: 1 })
     await settle(() => !ids('today').includes('01FTODO002'), 'the row leaving Today')
   })
 
@@ -274,7 +274,7 @@ describe('the list', () => {
     ])
     await click(document.querySelector('[data-put-off="tomorrow"]'))
     await settle(() => ids('upcoming').includes('01FTODO001'), 'the row under Upcoming')
-    expect(patches('01FTODO001')).toEqual([{ remindAt: '2026-12-22T09:00:00+08:00', tz: 'Asia/Shanghai' }])
+    expect(patches('01FTODO001')).toEqual([{ remindAt: '2026-12-22T09:00:00+08:00', tz: 'Asia/Shanghai', rev: 1 }])
     await undo()
     await settle(() => ids('overdue').includes('01FTODO001'), 'the row under Overdue again')
   })
@@ -313,6 +313,46 @@ describe('the list', () => {
       every: 1,
       until: null,
       from: '2026-12-01T09:00',
+    })
+  })
+
+  it('does not finish the next time with a tick from a list that is old, and reads the list again', async () => {
+    await boot((d) => {
+      Object.assign(
+        d.todos.rows.find((r) => r.id === '01FTODO001')!,
+        {
+          repeat: { unit: 'day', every: 1, until: null, from: '2026-12-01T09:00' },
+        },
+      )
+    })
+    const now = m!.fx.data.todos.rows.find((r) => r.id === '01FTODO001')!
+    // Finished on another device.
+    Object.assign(now, { remindAt: '2026-12-22T01:00:00Z', rev: 2 })
+    await click(row('01FTODO001').querySelector('input[type="checkbox"]'))
+    await settle(() => ids('upcoming').includes('01FTODO001'), 'the list read again')
+    expect(now).toMatchObject({ remindAt: '2026-12-22T01:00:00Z', rev: 2 })
+  })
+
+  it('changes only the end or the interval of a rule, which goes on from where it began', async () => {
+    await boot((d) => {
+      Object.assign(
+        d.todos.rows.find((r) => r.id === '01FTODO003')!,
+        {
+          remindAt: '2027-02-28T01:00:00Z',
+          repeat: { unit: 'month', every: 1, until: null, from: '2026-12-31T09:00' },
+        },
+      )
+    })
+    const selects = () => [...form()!.querySelectorAll<HTMLSelectElement>('[data-slot="reminder-repeat"] select')]
+    await openForm('01FTODO003')
+    await click(form()!.querySelector('[data-slot="todo-reminder"]'))
+    await settle(() => selects().length > 0, 'the picker in the form')
+    await type(selects().at(-1)!, 'date')
+    await save()
+    await settle(() => patches('01FTODO003').length === 1, 'the change')
+    expect(patches('01FTODO003')[0]).toMatchObject({
+      repeat: { unit: 'month', every: 1, until: '2027-03-28', from: '2026-12-31T09:00' },
+      passed: true,
     })
   })
 
