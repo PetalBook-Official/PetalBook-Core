@@ -56,6 +56,7 @@ export const movesEn: MovesMessages = {
     quota_exceeded: 'Moving it would exceed a quota.',
     forbidden: 'You do not have permission to move it.',
     not_found: 'Space not found.',
+    attachments_stay: 'Its attachments stay on the PetalBook server, which has to be confirmed first.',
     move_cooldown: 'It was moved recently and cannot be moved again yet.',
   },
   cooldownUntil: (when: string) => `It was moved recently. It may be moved again after ${when}.`,
@@ -229,6 +230,21 @@ export const movesEn: MovesMessages = {
     tokenTitle: 'The token is needed again',
     tokenBody:
       'The token of this connection is no longer kept. Enter it and connect again. Parts already uploaded are not uploaded again.',
+  },
+  // The attachments on the server stay there when a space goes to a repository.
+  stay: {
+    connect: (files: number, size: string) =>
+      `Pages go to the repository you connect. This space's ${files === 1 ? 'attachment' : `${files} attachments`} (${size}) ${files === 1 ? 'stays' : 'stay'} on the PetalBook server for now.`,
+    connectConfirm: 'Confirm and connect',
+    move: (to: string, files: number, size: string) =>
+      `Pages move to ${to}. This space's ${files === 1 ? 'attachment' : `${files} attachments`} (${size}) ${files === 1 ? 'stays' : 'stay'} on the PetalBook server for now.`,
+    moveTitle: (name: string) => `Move “${name}”?`,
+    moveConfirm: 'Confirm and move',
+    cancel: 'Cancel',
+    planLine: (files: number, size: string) =>
+      `${files === 1 ? '1 attachment' : `${files} attachments`} (${size}) not moved`,
+    bulk: (spaces: number, files: number, size: string) =>
+      `Pages move. The attachments of ${spaces === 1 ? '1 space' : `${spaces} spaces`} (${files === 1 ? '1 file' : `${files} files`}, ${size}) stay on the PetalBook server for now.`,
   },
   errors: {
     no_storage_target: 'The organization has no usable storage target. Ask its administrators to set one up.',

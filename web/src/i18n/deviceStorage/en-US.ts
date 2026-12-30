@@ -99,6 +99,8 @@ export const deviceStorageEn = {
     inHome: 'Only spaces that belong to no organization are counted.',
     ownRepository: 'Stored in your own repository, takes no cloud storage',
     ownStorage: "Stored in the organization's own storage, takes no cloud storage",
+    ownRepositoryAttachments: 'Pages are in your own repository; only the attachments take up cloud storage',
+    ownStorageAttachments: "Pages are in your organization's storage; only the attachments take up cloud storage",
     notMeasured: 'Not measured yet',
     measuredAt: (when: string) => `The server measures sizes and pages at intervals. Last updated: ${when}`,
     measuredNever: 'The server measures sizes and pages at intervals. There are no figures yet.',

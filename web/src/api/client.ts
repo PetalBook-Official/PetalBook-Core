@@ -122,6 +122,7 @@ import type {
   BatchPagesInput,
   BatchAnswer,
   AssetsPlace,
+  AttachmentsChoice,
   AssetsRemote,
   ConnectAnswer,
   ConnectAssetsInput,
@@ -1850,8 +1851,11 @@ export function spaceApi(space: string, tenant?: string) {
     syncRemote: () => request<Remote>(base('/remote/sync'), { method: 'POST' }),
     // Moves the space to another storage mode (docs/api.md, "When the mode changes"): its owners, its organization's
     // administrators. 202 with the job for `tenant` and `server`; for `own`, 200 with where the owner connects.
-    moveStorage: (mode: StorageMode) =>
-      request<StorageMoveAnswer>(base('/storage/move'), { method: 'POST', body: { mode } }),
+    moveStorage: (mode: StorageMode, attachments?: AttachmentsChoice) =>
+      request<StorageMoveAnswer>(base('/storage/move'), {
+        method: 'POST',
+        body: { mode, ...(attachments ? { attachments } : {}) },
+      }),
     // The latest move of the space, for those who may move it (its owners cannot read the administration's jobs);
     // 404 no_move when there is none.
     storageMove: (signal?: AbortSignal) => request<SpaceMove>(base('/storage/move'), { signal }),

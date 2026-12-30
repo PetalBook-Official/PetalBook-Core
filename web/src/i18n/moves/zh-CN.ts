@@ -56,6 +56,7 @@ export const movesZhCN = {
     quota_exceeded: '迁移后将超出配额。',
     forbidden: '没有迁移该空间的权限。',
     not_found: '找不到该空间。',
+    attachments_stay: '附件保存在 PetalBook 服务器上，需确认后才能迁移。',
     move_cooldown: '该空间近期已迁移过，暂时不能再次迁移。',
   },
   cooldownUntil: (when: string) => `该空间近期已迁移过，请在 ${when} 之后再行迁移。`,
@@ -221,6 +222,20 @@ export const movesZhCN = {
     enterToken: '输入令牌',
     tokenTitle: '需要重新输入令牌',
     tokenBody: '此次连接的令牌已不再保存。请输入令牌并重新连接，已上传的部分不会重复上传。',
+  },
+  // The attachments on the server stay there when a space goes to a repository.
+  stay: {
+    connect: (files: number, size: string) =>
+      `页面将存放到所连接的仓库；此空间的附件（${files} 个，${size}）暂时仍保存在 PetalBook 服务器上。`,
+    connectConfirm: '确认并连接',
+    move: (to: string, files: number, size: string) =>
+      `页面将迁移到${to}；此空间的附件（${files} 个，${size}）暂时仍保存在 PetalBook 服务器上。`,
+    moveTitle: (name: string) => `迁移「${name}」？`,
+    moveConfirm: '确认并迁移',
+    cancel: '取消',
+    planLine: (files: number, size: string) => `附件 ${files} 个（${size}）不迁移`,
+    bulk: (spaces: number, files: number, size: string) =>
+      `页面将迁移；其中 ${spaces} 个空间的附件（共 ${files} 个，${size}）暂时仍保存在 PetalBook 服务器上。`,
   },
   errors: {
     no_storage_target: '组织尚无可用的存储目标。请联系组织管理员先行设置。',

@@ -86,6 +86,7 @@ export const storageZhCN: StorageMessages = {
     lastUsed: (when) => `最近使用 ${when}`,
     neverUsed: '从未使用',
     sizes: (clone, index) => `克隆 ${clone}，索引 ${index}`,
+    assetsOnDisk: '附件保存在 PetalBook 服务器上',
     assetsIn: (cached) => `附件存放在独立仓库中，已缓存 ${cached}`,
     pinned: '常驻',
     exempt: '例外',
@@ -154,7 +155,16 @@ export const storageZhCN: StorageMessages = {
   assets: {
     title: '附件',
     // Where they are, in the row of the settings.
-    where: { space: '随笔记存放', repository: '单独的仓库', bucket: '站点的存储桶' },
+    where: {
+      space: '随笔记存放',
+      repository: '单独的仓库',
+      bucket: '站点的存储桶',
+      disk: 'PetalBook 服务器',
+      other: '单独存放',
+    },
+    removed: '可恢复的附件',
+    removedSize: (files: number, size: string) => `${files} 个，${size}`,
+    notCounted: '不计入用量',
     moving: '正在迁移',
     unread: '无法读取',
     progressLabel: '附件迁移进度',

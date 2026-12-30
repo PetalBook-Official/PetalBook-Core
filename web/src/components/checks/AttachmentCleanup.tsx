@@ -11,6 +11,7 @@ import {
   useCleanupAttachments,
   useRemovedAttachments,
   useRestoreAttachments,
+  useSpaceStorage,
 } from '@/api/hooks'
 import type { CleanupAttachmentsResult, Problem } from '@/api/types'
 import { ErrorState } from '@/components/common'
@@ -33,6 +34,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { keptInHistory } from '@/lib/attachmentPlace'
 import { formatBytes } from '@/lib/bytes'
 import { daysSince, relativeTime } from '@/lib/time'
 import { ct } from '@/i18n/checks'
@@ -70,6 +72,7 @@ export function CleanupDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
   const checks = useChecks(KIND)
   const cleanup = useCleanupAttachments()
+  const inHistory = keptInHistory(useSpaceStorage()?.assets)
   const [phase, setPhase] = useState<Phase>('pick')
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [preview, setPreview] = useState<CleanupAttachmentsResult | null>(null)
@@ -304,7 +307,12 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
           <AlertDialogHeader>
             <AlertDialogTitle>{ct.attachments.confirm.title}</AlertDialogTitle>
             <AlertDialogDescription>
-              {preview ? ct.attachments.confirm.help(preview.removed.length, formatBytes(sum(preview.removed))) : ''}
+              {preview
+                ? ct.attachments.confirm[inHistory ? 'help' : 'helpGone'](
+                    preview.removed.length,
+                    formatBytes(sum(preview.removed)),
+                  )
+                : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -357,6 +365,7 @@ export function RemovedDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
   const removed = useRemovedAttachments(true)
   const restore = useRestoreAttachments()
+  const inHistory = keptInHistory(useSpaceStorage()?.assets)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [error, setError] = useState('')
 
@@ -399,7 +408,7 @@ function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
       <DialogContent sheet className="sm:max-w-xl" data-testid="removed-dialog">
         <DialogHeader>
           <DialogTitle>{ct.attachments.removed.title}</DialogTitle>
-          <DialogDescription>{ct.attachments.removed.help}</DialogDescription>
+          <DialogDescription>{ct.attachments.removed[inHistory ? 'help' : 'helpGone']}</DialogDescription>
         </DialogHeader>
         <Arrive
           waiting={

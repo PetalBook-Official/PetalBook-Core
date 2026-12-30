@@ -52,6 +52,8 @@ import type {
   AccountUsage,
   UsageSpaces,
   AssetsPlace,
+  AttachmentsChoice,
+  SpaceStorage,
   AssetsRemote,
   ConnectAssetsInput,
   MembersResponse,
@@ -646,6 +648,12 @@ export { can }
 // still on its way (their queries wait for it).
 export function useSpaceId(): string {
   return useActiveSpace().id ?? ''
+}
+
+// Where the space being shown is kept, as the list of spaces says it; a server that says nothing keeps all in the space.
+export function useSpaceStorage(): SpaceStorage | undefined {
+  const { id, spaces } = useActiveSpace()
+  return spaces.find((s) => s.id === id)?.storage
 }
 
 // Addresses of the space being shown.
@@ -1773,7 +1781,8 @@ export function useEffectiveStorageMode(enabled = true) {
 export function useMoveStorage(space: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (mode: StorageMode) => spaceApi(space).moveStorage(mode),
+    mutationFn: ({ mode, attachments }: { mode: StorageMode; attachments?: AttachmentsChoice }) =>
+      spaceApi(space).moveStorage(mode, attachments),
     onSuccess: async (r) => {
       if ('job' in r) {
         const move: SpaceMove = { job: r.job }
