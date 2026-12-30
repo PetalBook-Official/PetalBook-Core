@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { dragBy, layOut, moveKey } from '@/testing/drag'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useEffect, type ReactNode } from 'react'
 import { useNavigate, type NavigateFunction } from 'react-router'
@@ -288,15 +289,15 @@ describe('tabs', () => {
     expect(new Set(ids).size).toBe(3)
     // move it to the front
     // (the button is off while a move is being written: the second click waits for the first to settle)
-    await click(button(t.views.moveLeft))
-    await settle(
-      () => tabNames()[1] === t.views.copyName('所有页面') && !button(t.views.moveLeft)!.disabled,
-      'moved once',
-    )
-    await click(button(t.views.moveLeft))
+    const left = () => moveKey(document.body, -1)
+    expect(left().textContent).toBe(t.sort.left)
+    await click(left())
+    await settle(() => tabNames()[1] === t.views.copyName('所有页面') && puts().length === 3, 'moved once')
+    await settle(() => m!.fx !== null && !document.querySelector('[aria-busy="true"]'), 'at rest')
+    await click(left())
     await settle(() => tabNames()[0] === t.views.copyName('所有页面'), 'moved')
     expect((await saved()).views.map((v) => v.name)).toEqual([t.views.copyName('所有页面'), '所有页面', '看板'])
-    expect(button(t.views.moveLeft)!.disabled).toBe(true)
+    expect(left().getAttribute('aria-disabled')).toBe('true')
     // delete it, after being asked
     await click(button(t.views.remove))
     expect(document.body.textContent).toContain(t.views.deleteTitle(t.views.copyName('所有页面')))
@@ -319,16 +320,8 @@ describe('tabs', () => {
       ]),
     )
     await settle(() => tabs().length === 3, 'the tabs')
-    const dt = { setData() {}, effectAllowed: '' }
-    const fire = (el: Element, type: string) =>
-      act(async () => {
-        const e = new Event(type, { bubbles: true, cancelable: true })
-        Object.assign(e, { dataTransfer: dt })
-        el.dispatchEvent(e)
-      })
-    await fire(tab('丙'), 'dragstart')
-    await fire(tab('甲'), 'dragover')
-    await fire(tab('甲'), 'drop')
+    layOut(tabs(), { across: true })
+    await dragBy(tab('丙'), { x: -400 })
     await settle(() => tabNames().join() === '丙,甲,乙', 'reordered')
     expect((await saved()).views.map((v) => v.name)).toEqual(['丙', '甲', '乙'])
   })
@@ -773,16 +766,8 @@ describe('a view written by hand', () => {
       { name: '乙', layout: 'list' },
     ])
   const dragOnto = async (from: string, to: string) => {
-    const dt = { setData() {}, effectAllowed: '' }
-    const fire = (el: Element, type: string) =>
-      act(async () => {
-        const e = new Event(type, { bubbles: true, cancelable: true })
-        Object.assign(e, { dataTransfer: dt })
-        el.dispatchEvent(e)
-      })
-    await fire(tab(from), 'dragstart')
-    await fire(tab(to), 'dragover')
-    await fire(tab(to), 'drop')
+    layOut(tabs(), { across: true })
+    await dragBy(tab(from), { x: 200 * (tabNames().indexOf(to) - tabNames().indexOf(from)) })
   }
 
   it('stays the view shown when it is saved: the write gives it a new id and the tab, the memory and the page follow', async () => {
@@ -1013,7 +998,7 @@ describe('a view written by hand while another person changes the list', () => {
         { name: '丙', layout: 'list' },
       ]),
     )
-    await click(button(t.views.moveLeft))
+    await click(moveKey(document.body, -1))
     await settle(
       () =>
         puts().length === 1 &&

@@ -32,6 +32,7 @@ export const boardsZhCN = {
     conflict: (name: string) => `「${name}」刚被他人修改，已刷新这张卡片，未移动。`,
     partial: '这个值在列表中不完整，请打开页面后再修改',
     moved: (name: string, column: string) => `已将「${name}」移到「${column}」`,
+    move: (name: string) => `移动「${name}」`,
     moveTo: (name: string) => `将「${name}」移到…`,
     dropOther: '「其他值」不是具体的值，不能将卡片拖入',
     valuesReadOnly: '这些列是页面现有的值，不能拖动卡片；请在页面中修改该属性，或改用单选字段分组',

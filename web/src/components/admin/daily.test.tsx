@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { moveKey } from '@/testing/drag'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -431,7 +432,7 @@ describe("the administrators' daily text page", () => {
     await type(panelSelect('zh-CN'), 'hitokoto')
     expect(panelItems()).toEqual(['quotes', 'hitokoto'])
     // Moved up, it goes first.
-    await click(panel()!.querySelector('[data-api-item="hitokoto"] [data-action="up"]'))
+    await click(moveKey(panel()!.querySelector('[data-api-item="hitokoto"]')!, -1))
     expect(panelItems()).toEqual(['hitokoto', 'quotes'])
     // Categories: one dropdown that says All until some are chosen; two are sent in the order they are declared.
     const trigger = () => panel()!.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-slot="option-multi"]')!
@@ -535,7 +536,7 @@ describe("the administrators' daily text page", () => {
     // The lines can be in the list once.
     expect([...add('rest').querySelectorAll('option')].some((o) => o.value === '@list')).toBe(false)
     expect(panelItems()).toEqual(['quotes', 'list'])
-    await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
+    await click(moveKey(panel()!.querySelector('[data-source-kind="list"]')!, -1))
     expect(panelItems()).toEqual(['list', 'quotes'])
     expect(chipsOf('')).toEqual([d.sourceLines, '语录'])
     await closePanel()
@@ -602,7 +603,7 @@ describe("the administrators' daily text page", () => {
       expect(saveBar()).toBeNull()
       await editRow('zh-CN')
       expect(panelItems()).toEqual(['hitokoto', 'list'])
-      await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
+      await click(moveKey(panel()!.querySelector('[data-source-kind="list"]')!, -1))
       expect(chipsOf('zh-CN')).toEqual([d.sourceLines, d.sourceChip('一言', d.choice.allTypes)])
       await settle(() => saveBar()?.textContent?.includes(tt.settings.unsaved(1)) === true, 'one change')
       // Added, then removed again: back to what the server has, so no change is left.
@@ -656,7 +657,7 @@ describe("the administrators' daily text page", () => {
       await open(seed)
       await editRow('zh-CN')
       // A change to send along: the lines go first.
-      await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
+      await click(moveKey(panel()!.querySelector('[data-source-kind="list"]')!, -1))
       const trigger = panel()!.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-slot="option-multi"]')!
       await click(trigger)
       await settle(() => document.querySelector('[role="menuitemcheckbox"][data-value="a"]') !== null, 'the menu')
@@ -681,7 +682,7 @@ describe("the administrators' daily text page", () => {
       await open(seed)
       await editRow('zh-CN')
       // A change to send along: the lines go first.
-      await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
+      await click(moveKey(panel()!.querySelector('[data-source-kind="list"]')!, -1))
       const trigger = panel()!.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-slot="option-multi"]')!
       await click(trigger)
       const item = (v: string) => document.querySelector<HTMLElement>(`[role="menuitemcheckbox"][data-value="${v}"]`)!

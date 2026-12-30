@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { ArrowDown, ArrowUp, Pin } from 'lucide-react'
+import { Pin } from 'lucide-react'
 import { useSpacePermissions } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
 import { ROW_LIST } from '@/lib/listRow'
@@ -10,15 +10,11 @@ import { PageCard, pageItem, type EntryState } from './Entries'
 import { EntryRows } from './EntryRows'
 import { usePinList } from './usePinList'
 import { Rows } from '@/components/ui/motion'
-
-// A 32 px button that is 44 px on a phone and on a touch screen. It shows when its row is hovered or has the keyboard,
-// and always where there is no hover.
-const btn =
-  'flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-30 touch-hit md:opacity-0 md:group-focus-within/pin:opacity-100 md:group-hover/pin:opacity-100 pointer-coarse:opacity-100'
+import { SortLive } from '@/components/ui/sortable'
 
 // The pages a folder shows first, ahead of its listing, in the order the folder's editors gave them. Anyone who can
-// write puts them in order: by dragging a row onto another, by Alt+Up and Alt+Down on a row, or by the buttons at its
-// end, which are what a touch screen and the keyboard use.
+// write puts them in order: by dragging a row to its place, by Alt and an arrow on it, or from its menu
+// (components/ui/sortable). A row that is dragged out of the section is moved to the folder it is let go on.
 export function PinnedSection({
   folder,
   pinned,
@@ -38,7 +34,8 @@ export function PinnedSection({
   narrow?: boolean
 }) {
   const { write } = useSpacePermissions()
-  const list = usePinList(folder, pinned, rev)
+  const sorting = usePinList(folder, pinned, rev, write)
+  const byId = new Map(pinned.map((p) => [p.id, p]))
   const heading = useId()
   return (
     <section data-slot="pinned-section" aria-labelledby={heading} className="mb-6">
@@ -47,6 +44,7 @@ export function PinnedSection({
         {t.pins.heading}
       </h2>
       <Rows
+        still={sorting.still}
         aria-label={t.pins.section}
         className={
           cards
@@ -54,62 +52,30 @@ export function PinnedSection({
             : ROW_LIST
         }
       >
-        {pinned.map((p, i) => {
-          const name = p.label || t.list.blankPage
-          const controls = write && (
-            <div role="group" aria-label={name} className={`flex shrink-0 items-center ${cards ? 'justify-end' : ''}`}>
-              <button
-                type="button"
-                data-pin-action="up"
-                aria-label={t.pins.moveUpLabel(name)}
-                title={t.pins.moveUp}
-                disabled={i === 0 || list.busy}
-                onClick={() => list.moveBy(p.id, -1)}
-                className={btn}
-              >
-                <ArrowUp className="size-4" />
-              </button>
-              <button
-                type="button"
-                data-pin-action="down"
-                aria-label={t.pins.moveDownLabel(name)}
-                title={t.pins.moveDown}
-                disabled={i === pinned.length - 1 || list.busy}
-                onClick={() => list.moveBy(p.id, 1)}
-                className={btn}
-              >
-                <ArrowDown className="size-4" />
-              </button>
-            </div>
-          )
+        {sorting.ids.flatMap((id) => {
+          const p = byId.get(id)
+          if (!p) return []
           return (
-            <li
-              key={p.id}
-              data-pin={p.id}
-              className={`group/pin min-w-0 ${cards ? 'flex flex-col' : 'flex items-center gap-1'}`}
-              {...(write ? { ...list.dragProps(p.id), ...list.keyProps(p.id) } : {})}
-            >
-              {/* The row or card is its own list item; it sits in a list of its own beside the buttons. */}
+            <li key={id} data-pin={id} className={`min-w-0 ${cards ? 'flex flex-col' : ''}`} {...sorting.itemProps(id)}>
+              {/* The row or card is its own list item, in a list of its own. */}
               {cards ? (
                 <ul className="min-w-0 flex-1">
                   <PageCard page={p} urls={urls} state={stateOf(pageItem(p))} marked={false} />
                 </ul>
               ) : (
-                <div className="min-w-0 flex-1">
-                  <EntryRows
-                    rows={[{ kind: 'page', page: p }]}
-                    spansFolders={false}
-                    stateOf={() => stateOf(pageItem(p))}
-                    tapPicks={narrow}
-                    pins={false}
-                  />
-                </div>
+                <EntryRows
+                  rows={[{ kind: 'page', page: p }]}
+                  spansFolders={false}
+                  stateOf={() => stateOf(pageItem(p))}
+                  tapPicks={narrow}
+                  pins={false}
+                />
               )}
-              {controls}
             </li>
           )
         })}
       </Rows>
+      <SortLive sorting={sorting} />
     </section>
   )
 }
