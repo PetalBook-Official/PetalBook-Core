@@ -1462,5 +1462,26 @@ same reason. That is not planned yet.
 - *A Git repository of its own for the attachments, or Git LFS*: the first keeps what is removed as well,
   the second is one more store with the same questions.
 - *A copy in the cache*: the files are on the disk already.
-- *Moving them when a repository is connected*: comes after the release. The records have what it needs:
-  the paths, sizes and both hashes.
+
+**Moving into an attachment repository.** A space on the disk whose record names an attachment
+repository is one that is to move there. The server starts the move as soon as it is so, and at its start
+looks for spaces where nothing was started.
+
+- The disk stays the place of the attachments until the end. Reading, adding, removing and undoing do not
+  know of the move, so a move that fails or waits for days costs nobody anything.
+- What lets the files on the disk go is the remote itself: its branch is fetched after the last push
+  and compared, name by name and by the hash of the contents, with the records. One transaction then checks
+  that the records are still those that were compared, changes the space's place, and marks the files
+  `deleting`. If it is not known whether that transaction was made, the database is asked, never guessed.
+- Uploads wait from the last push to that transaction; a removal does not, and makes the comparison start
+  again.
+- The files are deleted a minute after it, for a reader that had just looked one up.
+- Files in their 30 days of undo stay on the disk. Putting them into the repository would keep them for
+  ever, which is what a removal is not to do.
+- A file is read from the disk by Git as it is pushed. Contents that are not those of the record end the
+  move before anything is sent.
+- The server takes out of the repository only what it put there itself. A repository with other files is
+  refused at the start.
+
+*Rejected: moving the attachments into the space's `assets/` first and from there as before.* They would be
+in the history of the notes for ever.

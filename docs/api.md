@@ -4860,7 +4860,8 @@ pair replaces the old one (only while the space is local).
  "credential": {"type": "token", "username": "x-access-token", "token": "…"}}
 ```
 
-`branch` defaults to `main`. For `ssh` the credential is `{"type": "ssh"}`
+`attachments` says what becomes of attachments that are on the server's disk (see
+"Attachments on the server's disk"). `branch` defaults to `main`. For `ssh` the credential is `{"type": "ssh"}`
 (the key from `…/remote/key`). Leaving `credential.token` out while the space
 already has a token keeps it. For a connection it is `{"type": "connection", "provider": "github", "via": "app"}`
 or `{"type": "connection", "provider": "github", "via": "user"}` (see "The GitHub
@@ -6600,7 +6601,7 @@ that arrived are not sent again. A rate limit of the platform is waited out, a
 minute at least, and does not count. While it waits the job is `queued` and its
 `notBefore` says when it goes on, also after a restart of the server. The Remote
 object goes on saying `copying`, or `switching` where the switch may have
-arrived; it does not say that the move waits. What another try cannot change
+arrived, with `waiting` and `notBefore` while the move waits. What another try cannot change
 ends the move at once: a repository that refuses the credential or the push, a
 full disk. A move back (`…/move-back`) is not tried again; `POST` it once more.
 
@@ -6723,21 +6724,76 @@ is really deleted, 30 days later, and the history stays small. The other places 
   ones do not count during their 30 days.
 - **Eviction and archiving** leave the files where they are: they are no copy of anything.
 
-**Connecting a repository, and moving the space.** The attachments do not move in the first
-version, and this is never silent:
+**Connecting a repository, and moving the space.** The text goes first. When the space gets an
+attachment repository too, the server then moves the attachments there by itself; when it gets none
+they stay on the server, which is never silent.
 
-- `PUT /api/spaces/{space}/remote`, and `POST /api/spaces/{space}/storage/move` to `tenant`, `site` or
-  `own`, take `"attachments": "stay"`. Without it a space that has attachments on the disk answers
-  `409 attachments_stay` with `files` and `bytes`, before anything is made or changed. With it the
-  text goes to the repository, the attachments stay, and `storage.assets` goes on saying `disk`. The
-  repository then has `/assets/` in its `.gitignore`. A space without attachments needs no such word,
-  and later ones are kept on the disk too.
-- A move of many spaces (`move_storage`) has the same field. Its plan says for each space how many
-  files and bytes stay; without the field such a space is skipped with this code.
-- `POST …/storage/move` to `server` and `DELETE …/remote` work, and the attachments are there as before.
-- `PUT …/remote/assets`, `POST …/remote/assets/move` and `…/move-back` are `409 conflict` and change
-  nothing. Moving the attachments to an attachment repository by itself after connecting comes after
-  the first release.
+- `PUT /api/spaces/{space}/remote` takes `attachments`, for a space whose attachments are on the disk
+  and that follows no remote yet:
+
+  | `attachments` | What happens |
+  |---|---|
+  | absent | with a `connection` credential, and `repository` as the effective `storage.assets`: as `"repository"`, and where that cannot be had, as without one. Else, with attachments: `409 attachments_stay` |
+  | `"repository"` | a repository `<name>-assets` of the same owner, visibility and credential is made, or used when it is there and has no file but the space's |
+  | `{"name": "…"}` | the same with this name |
+  | `{"url": "…", "branch": "main"}` | a repository that is there, with the credential of the request; for a token or a key on the same host |
+  | `"stay"` | none; the attachments stay on the server |
+
+  A space without attachments needs no word: later ones are kept on the disk too. A repository that
+  was asked for and cannot be had ends the request with its error. Everything is looked at before
+  anything of the space is changed; a repository that was made for a request that then failed is
+  remembered as a leftover (see "Leftover repositories"), and the same request sent again uses it.
+  When `storage.assets` is locked, a request the lock does not allow is refused as everywhere.
+- `PUT /api/spaces/{space}/remote/assets` gives a connected space its attachment repository later. For
+  a space on the disk this starts the move at once. While the attachments are not there yet, another
+  repository may take its place, and `DELETE …/remote/assets` takes it away (`204`), but not while the
+  move runs (`409 conflict`).
+- `POST /api/spaces/{space}/storage/move` to `tenant` or `site`: with `repository` as the effective
+  `storage.assets` the space gets an attachment repository at the target too and its attachments follow;
+  else they stay, and the request has to say `"attachments": "stay"`. To `own` nothing is made yet: the
+  answer has `files` and `bytes` of what is on the disk, and the connection asks.
+- `move_storage` for many spaces has the same field in `POST /api/admin/confirm`. A line of its plan has
+  `attachments` (`"move"` or `"stay"`), `files` and `bytes` when the space has any on the disk. Without
+  `"stay"` a space whose attachments would stay is among the `blockers` (`reason: "attachments_stay"`,
+  with `files` and `bytes`) and is skipped; the others go.
+- `409 attachments_stay` has `files` and `bytes`, and comes before anything is made or changed.
+- `POST …/storage/move` to `server` and `DELETE …/remote` work, and attachments on the disk are there as
+  before; a repository they were to go to is let go (`409 conflict` while they are moving).
+- A space whose attachments are in an attachment repository gets them back as in `…/move-back`: into
+  `assets/` of the space, not to the disk. `…/move-back` of a space on the disk, and a move between the
+  disk and the bucket, are `409 conflict` and change nothing.
+- The space's own repository never gets the attachments. `/assets/` is in its `.gitignore`.
+
+**The move.** `move` of the Remote object (`GET …/remote/assets`) says how far it is, as for the
+other moves, and `storage.assets` of the space says `disk` until it has ended:
+
+1. **Copying.** The files are pushed from the disk in commits of at most 500 MB and 1000 files.
+   The space stays as it is: uploads, removals and undos go on, on the disk.
+2. **Switching.** New uploads wait, at most half a minute (`503 unavailable` then). What came meanwhile is pushed, what was removed meanwhile is taken
+   out, and the branch is fetched from the remote and compared with the space's files. Only when every
+   file is there with the right contents, one change says that the space's attachments are in the
+   repository.
+3. The files are deleted from the disk about a minute later. **Files removed in the last 30 days stay on
+   the disk** until their days are over, do not go to the repository, and can be brought back all that
+   time; one that is brought back after the move is put into the repository, and leaves the disk.
+
+A failure before the switch changes nothing in the space. Without a connection the move waits and goes on
+by itself with the same times as a move of attachments (above), and after a restart of the server. The
+job is one of the kind `assets.move`; while it waits its `state` is `queued` and `notBefore` says when it
+goes on. For its people the Remote object has the same in `move`:
+
+```json
+"move": {"direction": "in", "state": "copying", "files": 420, "filesDone": 130, "bytes": 734003200, "bytesDone": 209715200, "error": "", "waiting": true, "notBefore": "2026-12-29T10:00:30Z"}
+```
+
+`waiting` and `notBefore` are there only while a move, of any kind, waits to be tried again. One that failed is
+started again with `POST …/remote/assets/move`. Its `code` is one of those of the other moves, or
+
+| `code` | What happened |
+|---|---|
+| `file_too_large` | the repository's host refused a file for its size; `error` names the largest one sent |
+| `attachment_missing` | a file is missing or damaged on the server's disk; `error` names it. Upload it again under its name or remove it, and start the move again |
+| `attachments_differ` | the repository has another file under the name of one of the space's |
 
 **For the administration** (`site.storage.manage`). `GET /api/admin/storage/attachments`:
 
@@ -6840,7 +6896,7 @@ case.
 | `not_cached` | 503 | an old version or an attachment is not on the server and cannot be fetched now; `fetching` says whether a fetch is still running; `Retry-After` |
 | `restoring` | 503 | an evicted space is still being restored, or a space's index rebuilt, after the request's wait; `phase` (`waiting`, `fetching`, `checkout`, `light`, `indexing`, `rebuilding`), `eta` (seconds); `Retry-After` |
 | `space_full` | 507 | an upload or import would take a local space over `localSpaces.maxBytes` |
-| `attachments_stay` | 409 | planned: the space is to follow a repository and its attachments would stay on the server's disk; `files`, `bytes`. Sent again with `"attachments": "stay"` it goes on |
+| `attachments_stay` | 409 | the space is to follow a repository and its attachments would stay on the server's disk; `files`, `bytes`. Sent again with `"attachments": "stay"` it goes on |
 | `unavailable` | 503 | as everywhere: the remote cannot be reached or refuses the credential; for an evicted space, it cannot be restored now (`Retry-After` while a failed restore is not tried again) |
 | `busy` | 409 | an eviction asked for while the space is in use or holds what its remote does not |
 | `conflict` | 409 | a second move; a change of the attachment repository during a move or after files went to it; `hosts` set by the flag; partial clones without Git 2.44 |
@@ -22370,8 +22426,8 @@ removes a mode, or the tenant changes its target:
     connect.
   - to `site`: as to `tenant`, at the site's organization, after the quota
     check of "The site's storage organization".
-  - Attachments on the server's disk (planned) stay there, to be confirmed with
-    `"attachments": "stay"` (see "Attachments on the server's disk").
+  - Attachments on the server's disk follow into an attachment repository at the target, or
+    stay, to be confirmed with `"attachments": "stay"` (see "Attachments on the server's disk").
   - The old remote repositories are never touched, except a repository in the
     site's organization, which is deleted `recycle.days` after the move.
   - `GET /api/spaces/{space}/storage/move` (the same people): the space's
