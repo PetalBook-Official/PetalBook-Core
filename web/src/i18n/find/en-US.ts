@@ -68,7 +68,7 @@ export const findEn: FindMessages = {
     'settings/captcha': 'Captcha human verification bot',
     'settings/daily': 'Daily text quote of the day',
     'settings/welcome': 'Welcome pages onboarding starter pages',
-    'security/signin': 'Sign-in login passkey captcha 2FA MFA two-factor single sign-on',
+    'security/signin': 'Sign-in login passkey captcha 2FA MFA two-factor single sign-on rate limit lockout brute force',
     'security/providers': 'Providers single sign-on SSO SAML OIDC OAuth social login',
     'security/access': 'Machine access API tokens connected apps MCP',
     'push/push': 'Push notifications Apple Google key APNs Firebase FCM web test',

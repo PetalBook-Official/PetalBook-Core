@@ -17,7 +17,14 @@ import type {
 } from '@/api/types'
 
 export const CONTEXTS: readonly CaptchaContext[] = ['login', 'invite', 'setup', 'forgot', 'register']
-export const LIMIT_FIELDS = ['perMinute', 'maxFailures', 'windowMinutes', 'sessionIdleDays', 'sessionMaxDays'] as const
+export const LIMIT_FIELDS = [
+  'perMinute',
+  'maxFailures',
+  'maxAddressFailures',
+  'windowMinutes',
+  'sessionIdleDays',
+  'sessionMaxDays',
+] as const
 export type RoleChoice = 'none' | 'admins' | 'everyone'
 
 export interface Draft {
@@ -124,6 +131,7 @@ export function buildSteps(server: SecuritySettings, d: Draft): SecurityStep[] {
   const limits: [string, number, number][] = [
     [K.perMinute, num(d.limits.perMinute), server.limits.perMinute],
     [K.maxFailures, num(d.limits.maxFailures), server.limits.maxFailures],
+    [K.maxAddressFailures, num(d.limits.maxAddressFailures), server.limits.maxAddressFailures],
     [K.windowMinutes, num(d.limits.windowMinutes), server.limits.windowMinutes],
   ]
   for (const [key, now, was] of limits) if (now !== was) put(key, now)
@@ -159,7 +167,8 @@ const PARTS: Record<string, Part> = {
 const partOfKey = (key: string): Part | undefined => {
   if (key.startsWith('captcha.')) return 'captcha'
   if (key.startsWith('signin.lockout.')) return 'lockout'
-  if (key === 'signin.perMinute' || key === 'signin.maxFailures' || key === 'signin.windowMinutes') return 'limits'
+  const limits: string[] = [K.perMinute, K.maxFailures, K.maxAddressFailures, K.windowMinutes]
+  if (limits.includes(key)) return 'limits'
   if (key.startsWith('sessions.')) return 'limits'
   if (key === 'signin.mode' || key === 'signin.ssoOnly') return 'login'
   if (key === 'features.passkeys' || key === 'signin.passkeyRoles') return 'passkeys'

@@ -3652,6 +3652,7 @@ export interface SecuritySettings {
   limits: {
     perMinute: number
     maxFailures: number
+    maxAddressFailures: number
     windowMinutes: number
     sessionIdleDays: number
     sessionMaxDays: number

@@ -1291,8 +1291,8 @@ order, and stops at the first refusal:
 2. The captcha, when the `login` context requires one for this address or this
    username: `400 captcha_failed`. Nothing is counted against the password.
 3. The address's failures: `429 rate_limited`.
-4. With lockout on, the key the lockout scope names (see "Lockout"):
-   `429 rate_limited`.
+4. With lockout on, the key the lockout scope names (see "Lockout"), and always
+   the pair's failures: `429 rate_limited`.
 5. The password, against the stored hash (or a dummy hash for a username nobody
    has, so both take as long).
 6. A wrong password (or no such user, or a user with no password) counts one
@@ -1312,8 +1312,8 @@ order, and stops at the first refusal:
    `hold: "passkey"`.
 
 So the password is checked before anything that depends on the username, and a
-person who types their password right is not stopped by someone else's
-failures against their name, unless the administrators chose the lockout scope
+person who types their password right is not stopped by failures against their name
+from another address, unless the administrators chose the lockout scope
 `account`.
 
 ### Signing in with a mailed code
@@ -1417,7 +1417,7 @@ Spaces in `code` are ignored. Checked in this order:
 1. The address's requests this minute, `409 mail_not_configured`,
    `403 email_code_off`, `400 invalid`, as `begin`.
 2. The address's failures, shared with the password sign-in
-   (`signin.maxFailures` in `signin.windowMinutes`): `429 rate_limited`.
+   (`signin.maxAddressFailures` in `signin.windowMinutes`): `429 rate_limited`.
 3. The wrong codes given for this address, over all its codes: at most ten in
    fifteen minutes, then `429 rate_limited` with `Retry-After`.
 4. The code, for the address it was asked for: `email` must be that address
@@ -2020,7 +2020,7 @@ seen longest ago first (a key under lockout goes only when every other key is
 locked too), so made-up addresses and names cannot grow memory. Addresses are
 those of "Conventions" (`--trusted-proxy`; an IPv6 address counts by its /64).
 
-**Requests per minute, per address** (`limits.perMinute`, 10 by default). One
+**Requests per minute, per address** (`signin.perMinute`, 60 by default). One
 allowance per address shared by `POST /api/login`, `POST /api/setup`,
 `POST /api/invites/check`, `POST /api/invites/code/begin`, `POST /api/invites/code/finish`,
 `POST /api/invites/accept`, `GET /api/captcha`,
@@ -2029,19 +2029,25 @@ allowance per address shared by `POST /api/login`, `POST /api/setup`,
 `Retry-After` (for the ACS, a redirect to `/login?sso_error=rate_limited`). The
 starts of single sign-on keep their own allowance (30 a minute per address).
 
-**Failure caps** (`limits.maxFailures`, 10 by default, in a window of
-`limits.windowMinutes`, 15 by default). Failures are counted three ways: by
-address, by the identifier as typed, and by the pair. The identifier is
+**Failure caps** (in a window of `signin.windowMinutes`, 15 by default). Failures
+are counted three ways: by address (`signin.maxAddressFailures`, 50 by default, for
+everybody behind it together), by the identifier as typed, and by the pair
+(`signin.maxFailures`, 10 by default, for each of the two). The identifier is
 trimmed, lower-cased and without the `@` before a username; an address is
 compared as addresses are. It is counted **as typed and never under the account
 it finds**: a wrong password for somebody's address does not count for their
 username, nor the other way round, because a refusal of one after failures
 with the other would tell that the two are one person. So an account with an
 address and a username has two counts. A window starts at a key's first failure
-and ends `windowMinutes` later. The address's count is checked before any hash
-or token is looked at; the identifier's and the pair's only after the password
-turned out wrong. Over a cap: `429 rate_limited`, `Retry-After` until the
-window ends. Wrong setup and invite tokens count against the address.
+and ends `windowMinutes` later. The address's count and the pair's are checked
+before any hash or token is looked at, so past either no password is tried; the
+identifier's only after the password turned out wrong, so the right one from elsewhere
+still signs in. Over a cap: `429 rate_limited`, `Retry-After` until the
+window ends (a few seconds while it is only sign-ins still being checked that fill it). Wrong setup and invite tokens count against the address.
+
+**Passwords checked at once.** Checking a password (and making the hash of a new one)
+is dear on purpose, so the server runs few at a time and lets a bounded number wait.
+Past that it answers `429 rate_limited` with `Retry-After` before anything is checked, and counts no failure.
 
 **Lockout** (`lockout.enabled`, off by default). When a key reaches the cap it
 is locked for `lockout.minutes` (15 by default, 1 to 10,080), however the window
@@ -3970,7 +3976,7 @@ space stays as their role has it.
 
 Every answer is `Cache-Control: no-store` (files: `private, no-cache`) with `Referrer-Policy: no-referrer` and
 `X-Robots-Tag: noindex, nofollow, noarchive`. Requests without a full session are limited for each address, IPv6 by its
-/64: 600 a minute, and 8 files at a time (`429 rate_limited`, `Retry-After`).
+/64: 3,000 a minute, and 8 files at a time (`429 rate_limited`, `Retry-After`).
 
 ### Leaving the organization
 
@@ -14981,7 +14987,9 @@ site keeps the app out. An organization's rules count for its spaces alone.
 and `client_id`, which is `<origin>/oauth/clients/` and the platform. It does not depend
 on MCP being switched on. Each answer has a new refresh token; the one before stays good
 until the new one is presented, as an answer can be lost. One that is older ends the
-sign-in. A device may refresh 10 times a minute (`429 temporarily_unavailable`).
+sign-in. A device may refresh 10 times a minute, and one refresh token is looked
+up at most 60 times a minute, whatever comes of it (`429 temporarily_unavailable`;
+`rate_limited` where a route of the app takes the token).
 
 When the server knows the token, a refusal is `400 invalid_grant` with more than OAuth's
 members:
@@ -16067,11 +16075,13 @@ is not open to tokens. So:
 token is bound to has switched tokens off (see "Machine access" under
 "Administration"; from 3.7 a token is bound to one tenant, whichever the person
 is acting in); the tokens are kept. After 10
-failed tokens (`token_invalid`, `token_expired`, `token_revoked`) from one
-client address in a minute, further token requests from it answer
-`429 rate_limited` with `Retry-After`, as sign-in does. OAuth access tokens on
+tokens this server never issued (`token_invalid`) from one client address in a
+minute, further ones from it answer `429 rate_limited` with `Retry-After`, as
+sign-in does. A token that expired or was revoked does not count. An address over
+that limit is still answered for an API token the server has in memory (one in
+use); any other API token waits with it. OAuth access tokens on
 `/mcp` are counted on their own, so one address may try up to 10 of each in a
-minute.
+minute, and one whose signature is good is always looked at.
 
 A token is checked once, when a request arrives: revoking it, or demoting its
 owner, while a request is already being handled lets that request finish (at
@@ -16446,7 +16456,10 @@ refused and changes nothing. Clients treat the token as opaque.
 `invalid_grant` for a bad, used or ended code or refresh token, a verifier that
 does not match, and when the owner is disabled or the grant was revoked (the
 client must authorize again). A disabled owner does not end the grant: it works
-again when the account does.
+again when the account does. A grant is refreshed at most 10 times a minute, and one
+refresh token is looked up at most 60 times a minute whatever comes of it: over
+that `429` with `error: "temporarily_unavailable"` and `Retry-After`, and the refresh
+token that was sent stays the grant's.
 
 ### Grants
 
@@ -18159,7 +18172,7 @@ the user, whose `quota` is the person's own limits as they are now.
 
 ### Abuse basics
 
-- **Per-address allowance** (2.8's `limits.perMinute`, 10 by default): shared
+- **Per-address allowance** (`signin.perMinute`, 60 by default): shared
   with sign-in by `GET /api/register`, `POST /api/register`,
   `POST /api/register/confirm`, `POST /api/password/forgot`,
   `POST /api/password/reset/check`, `POST /api/password/reset`,
@@ -18189,6 +18202,24 @@ the user, whose `quota` is the person's own limits as they are now.
   ones are counted approximately, in a fixed 1 MiB, erring only toward refusing
   early. The messages only the holder of an account can cause are counted in a
   table of their own, which strangers cannot fill.
+- **The routes that cost the most** have an allowance of each person, however they
+  ask (a session, the app, a token), on top of any other limit. Over it:
+  `429 rate_limited` with `Retry-After`. It is spent before the body is read and
+  before the space is opened, so a request that is then refused for something else
+  has spent one too. Not in single-user mode.
+
+  | Allowance | A minute | At once | Routes |
+  |---|---|---|---|
+  | searches | 240 | 60 | `GET /api/search`; `GET /api/spaces/{space}/pages` and `…/pages/groups` with `q` |
+  | uploads | 600 | 2,000 | `POST …/pages/{id}/assets`, `POST …/import` |
+  | work on a whole space | 120 | 300 | `POST …/pages/batch`, `…/folders/move`, `…/tags/rename`, `…/types/{name}/rename-field`, `…/reindex`, `…/attachments/cleanup`, `…/attachments/restore`, `…/remote/sync`, `…/remote/accept`, `…/remote/job/retry`, `…/storage/move`, `…/remote/assets/move`, `…/remote/assets/move-back`, `…/publishing/github-pages/publish`; `DELETE …/folders`, `…/tags` |
+
+  The tools of `/mcp` spend them too: `pages_search` and `pages_search_all` a search,
+  `tag_rename` and `tag_merge` work on a whole space. Over it the tool answers the
+  error `rate_limited` with `details.retryAfter`, in seconds.
+- **Where the counts are**: in the memory of the server process, unless a section
+  says otherwise. A restart starts them again, and of several processes on one
+  database each counts for itself.
 - **Domains**: `registration.domains` limits who may register by address.
 - Tokens are 32 random bytes, sent only in the link's fragment (never a query:
   not in logs or `Referer`), stored only as a SHA-256 hash, single use.
@@ -25363,7 +25394,7 @@ before any tenant is known). Written with `PUT /api/admin/settings/{key}` and re
 | `captcha.provider` | choice | `image` | `image`, `turnstile`, `recaptcha` or `hcaptcha` |
 | `captcha.contexts` | document | all off | `{"login", "invite", "setup", "forgot", "register": {"on", "when": "always"\|"after_failures", "failures": 1–100}}`; a partial document is merged over the current one, and the answer is the whole |
 | `signin.lockout.enabled`, `.minutes`, `.scope` | boolean, 1–10080, choice | `false`, 15, `ip_account` | `ip_account`, `ip` or `account` |
-| `signin.perMinute`, `signin.maxFailures`, `signin.windowMinutes` | limits | 10, 10, 15 | as in "Rate limit, failure caps and lockout" |
+| `signin.perMinute`, `signin.maxFailures`, `signin.maxAddressFailures`, `signin.windowMinutes` | limits | 60, 10, 50, 15 | as in "Rate limit, failure caps and lockout" |
 | `sessions.idleDays`, `sessions.maxDays` | limits | 30, 90 (the `--session-*` flags) | 1–365 and 1–3650, `maxDays` at least `idleDays` |
 
 The server works the policy out from them once for each set of their values (a
@@ -26118,7 +26149,7 @@ organization decides inside what the site allows, with the lower modes of
 `PUT /api/admin/tenants/{tenant}/settings/{key}` (its administrators, or a site
 administrator), and listed in `GET /api/settings`. What takes the server-wide
 decisions before any tenant is known stays the site's alone: `signin.lockout.*`,
-`signin.perMinute`, `.maxFailures`, `.windowMinutes` (a stricter value of a
+`signin.perMinute`, `.maxFailures`, `.maxAddressFailures`, `.windowMinutes` (a stricter value of a
 tenant would tell which tenant a username is in), `captcha.provider` and its
 keys, and `features.passkeys`.
 

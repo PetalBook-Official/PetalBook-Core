@@ -105,8 +105,11 @@ export const securityEn: SecurityMessages = {
     help: 'Request rates, failure caps and session length. A value out of range is refused, never adjusted.',
     perMinute: 'Requests per minute, per address',
     perMinuteHelp: 'Sign-in, setup, invites, the captcha and passkeys share this allowance.',
-    maxFailures: 'Failure cap',
-    maxFailuresHelp: 'An address, a username or the pair is refused once its failures reach this.',
+    maxFailures: 'Failures per username',
+    maxFailuresHelp: 'Past this, the address they came from cannot try that username again until the window ends.',
+    maxAddressFailures: 'Failures per address',
+    maxAddressFailuresHelp:
+      'Counted for everyone at the address together. Past this, nobody there can sign in with a password or a mailed code until the window ends.',
     windowMinutes: 'Window of the failures (minutes)',
     sessionIdleDays: 'Days idle before a session ends',
     sessionMaxDays: 'Longest a session lasts (days)',

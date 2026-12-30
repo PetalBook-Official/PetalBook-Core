@@ -32,6 +32,7 @@ import {
   type FileItem,
   type FolderIndex,
 } from '@/lib/folders'
+import { calledOff, patiently } from '@/lib/patiently'
 import { t } from '@/i18n'
 import { DeleteItemsDialog } from './DeleteItemsDialog'
 import { MoveItemsDialog } from './MoveItemsDialog'
@@ -149,7 +150,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
   const refresh = () => invalidateListings(qc, space)
 
   const moveFolderNow = async (from: string, to: string) => {
-    await api.moveFolder(from, to)
+    await patiently(() => api.moveFolder(from, to))
     follow(from, to)
   }
 
@@ -169,11 +170,12 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
     let moved = 0
     try {
       if (pages.length > 0) {
-        await api.batchPages({ op: 'move', ids: pages.map((p) => p.id), folder: target })
+        await patiently(() => api.batchPages({ op: 'move', ids: pages.map((p) => p.id), folder: target }))
         moved += pages.length
         const from = new Map<string, string[]>()
         for (const p of pages) from.set(p.folder, [...(from.get(p.folder) ?? []), p.id])
-        for (const [folder, ids] of from) undo.unshift(() => api.batchPages({ op: 'move', ids, folder }))
+        for (const [folder, ids] of from)
+          undo.unshift(() => patiently(() => api.batchPages({ op: 'move', ids, folder })))
       }
       for (const f of folders) {
         const to = joinPath(target, baseName(f.path))
@@ -182,7 +184,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
         undo.unshift(() => moveFolderNow(to, f.path))
       }
     } catch (e) {
-      toast.error(t.fmt.labeled(t.manage.moveFailed, failureText(e)))
+      if (!calledOff(e)) toast.error(t.fmt.labeled(t.manage.moveFailed, failureText(e)))
     }
     await refresh()
     if (moved === 0) return false
@@ -195,7 +197,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
               for (const step of undo) await step()
               toast.success(t.manage.undone)
             } catch (e) {
-              toast.error(t.fmt.labeled(t.manage.moveFailed, failureText(e)))
+              if (!calledOff(e)) toast.error(t.fmt.labeled(t.manage.moveFailed, failureText(e)))
             }
             await refresh()
           })()
@@ -211,12 +213,12 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
     let done = 0
     try {
       if (pages.length > 0) {
-        await api.batchPages({ op: 'delete', ids: pages.map((p) => (p as { id: string }).id) })
+        await patiently(() => api.batchPages({ op: 'delete', ids: pages.map((p) => (p as { id: string }).id) }))
         done += pages.length
       }
       for (const f of folders) {
         // The pages in it go with it; the dialog said so.
-        await api.deleteFolder(f.path, true)
+        await patiently(() => api.deleteFolder(f.path, true))
         done += 1
         const seen = viewing()
         if (seen !== null && seen !== '' && isSameOrUnder(seen, f.path))
@@ -224,6 +226,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
       }
       toast.success(t.manage.deleted(done))
     } catch (e) {
+      if (calledOff(e)) return
       // What went before the failure is gone already, and the person is told.
       const text = t.fmt.labeled(t.manage.deleteFailed, failureText(e))
       toast.error(done > 0 ? `${text} ${t.manage.deletedBefore(done)}` : text)
