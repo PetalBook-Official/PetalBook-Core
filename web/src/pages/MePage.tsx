@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { syncOf, useActiveSpace, useSession } from '@/api/hooks'
 import { useConsolePath } from '@/components/admin/useConsolePath'
+import { ErrorState } from '@/components/common'
 import { UpdateCard } from '@/components/update/UpdateCard'
 import { FeedbackDialog, useFeedbackAvailable } from '@/components/feedback/FeedbackDialog'
 import { NARROW_COLUMN } from '@/components/layout/frames'
@@ -39,8 +40,10 @@ import { DeviceGroup, DevicePagesRow } from '@/components/places/PlaceRows'
 import { ProblemDot } from '@/components/settings/ProblemDot'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
+import { usePlaceholder, Waiting } from '@/components/ui/arrive'
 import { Button } from '@/components/ui/button'
 import { Rows } from '@/components/ui/motion'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -53,7 +56,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useAddressToCome, useContact, useRulesUrl } from '@/lib/features'
 import { isOn, useItemsWhileClosed } from '@/lib/known'
 import { useSpaceRights } from '@/lib/spaceRights'
-import { ROW_LIST, ROW_LIST_OUT, ROW_MARK } from '@/lib/listRow'
+import { ROW_LIST, ROW_LIST_OUT, ROW_MARK, ROW_ONE } from '@/lib/listRow'
 import { navLabel } from '@/lib/navEntries'
 import { adminPreload, preloadAdminWhenIdle, settingsPreload } from '@/lib/preload'
 import { rulesHref } from '@/lib/rulesHref'
@@ -218,8 +221,20 @@ function Organizations() {
 
 const Here = () => <Check aria-hidden="true" className="size-4 shrink-0 text-brand" />
 
+// The row of a space while the list is on its way.
+function SpaceWaiting() {
+  return (
+    <div aria-busy="true" className={`flex items-center gap-2.5 px-2 ${ROW_ONE}`} {...usePlaceholder()}>
+      <Waiting.Provider value>
+        <Skeleton className="size-6" />
+        <Skeleton className="h-4 w-32" />
+      </Waiting.Provider>
+    </div>
+  )
+}
+
 function Spaces() {
-  const { id, spaces } = useActiveSpace()
+  const { id, spaces, resolving, failed } = useActiveSpace()
   const { actions, dialogs } = useSpaceActions()
   const current = spaces.find((s) => s.id === id)
   // Those of the switcher: the pinned and the last visited first, then the others.
@@ -230,6 +245,17 @@ function Spaces() {
     open,
     actions.filter((a) => a.key !== 'new'),
   )
+  // No list, so not known to be none: the section says that it waits, or why it could not be read.
+  if (spaces.length === 0 && (resolving || failed))
+    return (
+      <Group title={t.spaces.section}>
+        {failed ? (
+          <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />
+        ) : (
+          <SpaceWaiting />
+        )}
+      </Group>
+    )
   if (spaces.length === 0 && !make) return null
   return (
     <div className="pb-fade">
