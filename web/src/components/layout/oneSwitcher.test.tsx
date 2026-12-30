@@ -83,6 +83,8 @@ async function open() {
   await settle(() => trigger() !== null, 'the switcher')
   await click(trigger())
   await settle(() => entries().length > 0, 'the menu')
+  // It takes the focus a frame later. A step taken before that would lose its own to it.
+  await settle(() => document.activeElement?.closest('[data-menu="space"]') != null, 'the focus in the menu')
 }
 
 const places = () => [...document.querySelectorAll<HTMLElement>('[data-place]')]
