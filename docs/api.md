@@ -740,15 +740,22 @@ is for a sign-out of which the shell wants to hear the end.
 |---|---|---|
 | `open` | `origin`, `person`, `name`, `device`, `version`, `bridge`, `writes`, `metered`?, `proxy`?, `cacheLimit`? | Asks no server. `open` while an account is open. `disk_full` without room for the database, also to read. `left` when this account was signed out and its folder is still held by another program; no other account is stopped by that. `cacheLimit` 0 is 1 GiB |
 | `close` | none | Also when none is open |
-| `signOut` | `how`: `""`, `send`, `export` or `discard`; `exportTo` for `export`, a new folder outside DIR | Deletes what is kept. `unsent` for `""` with something unsent. After `left` the account is gone too; after any other word nothing was deleted and it stays open. The engine asks for a token during the call. While it runs, pages can be read and saves are refused. With `send` it takes as long as the connection does, up to 5 minutes in which nothing moves |
+| `signOut` | `how`: `""`, `send`, `export`, `discard` or `everything`; `exportTo` for `export`, a new folder outside DIR | Deletes what is kept. `unsent` for `""` with something unsent, and for `discard` when that is not what the person was shown ("What a person has deleted", below). After `left` the account is gone too; after any other word nothing was deleted and it stays open. The engine asks for a token during the call. While it runs, pages can be read and saves are refused. With `send` it takes as long as the connection does, up to 5 minutes in which nothing moves |
 | `cancel` | none | Ends every `signOut` and `forget` that has deleted nothing yet: its own answer is then `canceled`, and all is as it was. One that is past that ends as it would have. Answers at once |
-| `forget` | `origin`, `person`, `how`, `exportTo`? | `signOut` of an account that is not open (`open` if it is). Tells and sends nothing. Also finishes a sign-out that was cut short. `left` while files of this person's signed-out account remain |
+| `forget` | `origin`, `person`, `how`, `exportTo`? | `signOut` of an account that is not open (`open` if it is). Tells and sends nothing. Also finishes a sign-out that was cut short. With `discard`, an account that does not open is read without writing and compared all the same; when that is not possible either, nothing is deleted: `unsent` when its database is damaged or of another version, and another word when it may pass (`disk_full`, `failed`). `left` while files of this person's signed-out account remain |
 | `keep` | `space` | `{"id"}`, the space's |
-| `drop` | `space`, `sure`? | Also when there is no copy. `unsent` unless `sure`, when it may be the last copy of a change |
+| `drop` | `space`, `sure`? | Also when there is no copy. `unsent` when it may be the last copy of a change, unless `sure`; with `sure` too, when that is not what the person was shown |
 | `export` | `space`, `dir`, a new folder outside DIR | Deletes nothing |
 | `state` | | The body of `GET /device/api/copies` |
 | `event` | `event`: `inFront`, `networkBack`, `signedInAgain`, `unlocked`, `metered` with `on`, `proxy` with `proxy` | `inFront` asks the server now; `networkBack` after being offline. There is no pause |
 | `token` | `ask`, and `token`, `notNow`, `ended` (`code`, `message`, `copies`, `remove`) or none of them | The answer to a line below. Also for an ask nobody waits for |
+
+**`everything`** is the answer to one question alone, "Delete the data on this device and
+sign out?", which the page asks when the engine can show nothing (`account.signOut` with
+`everything`, `docs/design/apps.md` §7.2). It is `discard`, but it also deletes an account
+that will never open again, as its database is damaged or of another version. Any other is
+compared as always. A shell passes it on once, at that answer. It never notes it: what goes
+on at the next start, and whatever is tried again by itself, is `discard`.
 
 `proxy` is what the system names for the server: `""` for the environment's,
 `direct` for none, or an `http`, `https`, `socks5` or `socks5h` address. With any
@@ -14785,7 +14792,7 @@ first copy is not whole.
   {"page": "01JD3K8Q81", "path": "Moved/Page.md", "from": "Page.md", "kind": "moved"},
   {"page": "01JD3K8Q82", "path": "Long.md", "kind": "changed", "held": "too_large", "limit": 5242880},
   {"page": "01JD3K8Q83", "kind": "draft"}],
- "conflicts": [{"kind": "body", "page": "01JD3K8Q7Z", "path": "Tang/暮雪.md", "copyPage": "01JD3K8Q84", "copyPath": "Tang/暮雪 (conflict copy).md"}]}
+ "seen": "9f2c41d07b", "conflicts": [{"kind": "body", "page": "01JD3K8Q7Z", "path": "Tang/暮雪.md", "copyPage": "01JD3K8Q84", "copyPath": "Tang/暮雪 (conflict copy).md"}]}
 ```
 
 - **`items` has one entry for each page or file**, as many as `unsent` says. A window that
@@ -14816,6 +14823,16 @@ first copy is not whole.
   the server's limit is another one, when the space takes its type by now, and with a sync that the person asks for. One that
   is held keeps nothing else from going.
 - `aside` is as in `copies`, and left out when it is 0.
+- `seen` stands for all of this, for a person who has it deleted: see the next section. It
+  is another one when anything of it is, also a word in a page that was in the list before,
+  and means nothing else. It is left out when nothing would be lost with the copy, and
+  there without any `items` when something would. The page then names the space.
+- `gone` is `gone` when the server does not have the space any more, and `unshared` when the
+  person has no access to it any more: all that is kept of the space goes with the copy. It
+  does not depend on `reason`, which may say something else just then. `beside` is how many
+  texts and files are kept beside the copy, also those the person was told of. The page says
+  both before it asks. Each is left out otherwise.
+- A space that does not open is looked at on the disk, so its list is there all the same.
 - `conflicts` are as in the answer of `apply` (see "Offline copies: the routes of a
   device"), and a kind that is not known is passed over.
 
@@ -14846,6 +14863,38 @@ When the server was put back to an older state and does not have what an edit be
 (`409 base_unknown`), the edit goes as it is if the page is the same there, as a new page
 that names the first one in `conflict_of` if it is another, and as the page itself if
 there is none.
+
+### What a person has deleted: `POST /device/api/copies/{space}/unsent/seen`
+
+**What is not sent is deleted only as the person was shown it.** After they have said so,
+and before the shell is asked to sign out with `discard` or to remove the space with
+`sure`, the page sends the `seen` that came with the list they were shown,
+`{"seen": "9f2c41d07b"}`, or `{"unknown": true}` when the list could not be read, or there
+is none yet, and they were told that. **It sends nothing for a space that it showed nothing
+of.** It answers `{}`, and deletes nothing. `400 invalid` for neither or both,
+`404 not_found` for a space that is not kept.
+
+Then the engine closes the space, so that nobody writes in it, and reads what is unsent
+once more, whatever the last count was:
+
+- Nothing: the space goes, and no `seen` is needed.
+- The same `seen`: it goes. `unknown` holds only while what is unsent cannot be read, and
+  ends with the next list that is answered.
+- Anything else, also when no `seen` came: `unsent`. Nothing is deleted, the `seen` holds no
+  more, and the page asks again with the list of now. At a sign-out one such space keeps
+  all of them.
+
+The `seen` is kept on the disk until the space is gone. A sign-out that the end of the app
+cut short goes on at the next start by the same rule, without a question while all is the
+same. Of two answers the last one holds.
+
+What an organization has removed from the device, or the server's word that ends an
+account, asks nobody and is not held up by this.
+
+`GET /device/api/unsent` answers `{"files": 2, "seen": "4b1d90ee32"}`: files that were not
+sent, or are kept, of spaces that are in no list, as after the database of the account was
+lost. `files` is 0 when there are none. `POST /device/api/unsent/seen` is the same answer
+about them; only a sign-out deletes them.
 
 ### `POST /device/api/copies/{space}/aside`
 
@@ -15405,6 +15454,8 @@ is asked of the server, and what is there stays.
 ```
 
 - Without `unsent=delete`: `400 invalid`, and nothing is deleted.
+- There is no `seen` for it: the page has no list of what is unsent in another account, and
+  the question always says that it is deleted.
 - `404 not_found` for an id that `others` would not give now; the account's own is never one.
 - `409 conflict` while the folder is in use.
 - `503 paused` in the background and while the account is being closed or signed out.

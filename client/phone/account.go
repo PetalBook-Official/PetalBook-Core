@@ -2,6 +2,8 @@ package phone
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"petalbook.app/core/client/copies"
+	"petalbook.app/core/client/localstate"
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/internal/osfile"
 )
@@ -76,7 +79,8 @@ func release(root string) {
 // SignOut deletes everything that is kept of the account on this device, and
 // closes the engine. how is what the person chose for what is not sent
 // (copies.Leaving); to be sent, drafts are written to their pages first. Without a choice, and whenever something is left that the
-// choice does not cover, it is copies.ErrUnsent: then, as after any error but one
+// choice does not cover, it is copies.ErrUnsent, also what the person was not shown
+// before they had it deleted (copies.Agree): then, as after any error but one
 // of the deleting itself, nothing was deleted and the engine goes on. exportTo is
 // for copies.ExportFirst: a new folder outside of Options.Dir that the person can
 // get at, since all else is deleted right after; it gets a folder for each space.
@@ -98,6 +102,9 @@ func (e *Engine) SignOut(ctx context.Context, how copies.Leaving, exportTo strin
 	e.claims++
 	e.mu.Unlock()
 	defer e.letGo()
+	if how == copies.Everything { // it can be looked at
+		how = copies.DiscardThem
+	}
 	if err := e.leave(ctx, how, exportTo); err != nil {
 		e.mu.Lock()
 		e.leaving = false
@@ -129,10 +136,11 @@ func (e *Engine) leave(ctx context.Context, how copies.Leaving, exportTo string)
 			return err
 		}
 	}
-	if how != copies.DiscardThem {
-		if err := e.unlisted(); err != nil {
-			return err
-		}
+	if n, seen, err := unlisted(e.root, e.copies); err != nil && how != copies.DiscardThem {
+		return err
+	} else if (n > 0 || err != nil) && (how != copies.DiscardThem || !e.copies.Agreed(ctx, copies.Rest, seen, err)) {
+		e.copies.Disagree(ctx)
+		return fmt.Errorf("%w: there is something of a space that is not known any more", copies.ErrUnsent)
 	}
 	if how == copies.SendFirst {
 		for _, c := range e.copies.List() {
@@ -145,6 +153,9 @@ func (e *Engine) leave(ctx context.Context, how copies.Leaving, exportTo string)
 	if errors.Is(err, copies.ErrNoAccount) && len(e.copies.List()) == 0 {
 		stay, err = func() {}, nil // cut off before it was noted: nothing is kept
 	} else if err != nil {
+		if errors.Is(err, copies.ErrUnsent) {
+			e.copies.Disagree(ctx) // whatever the person was shown is not what is there
+		}
 		return err
 	}
 	step("settled")
@@ -185,42 +196,62 @@ func (e *Engine) outside(dir string) error {
 	return nil
 }
 
-// unlisted is copies.ErrUnsent when there is something unsent, or kept, of a
-// space that is in no list any more, as when local.db was lost.
-func (e *Engine) unlisted() error {
+// unlisted is how many files there are of what is unsent, or kept, of a space that
+// is in no list any more, as when local.db was lost, and their mark (copies.Seen).
+func unlisted(root string, all *copies.Service) (n int, seen string, err error) {
 	known := map[string]bool{}
-	for _, c := range e.copies.List() {
+	for _, c := range all.List() {
 		known[c.ID] = true
 	}
+	h := sha256.New()
 	for _, name := range []string{"unsent", "kept"} {
-		dir := filepath.Join(e.root, name)
+		dir := filepath.Join(root, name)
 		list, err := os.ReadDir(dir)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+			return 0, "", err
 		}
 		for _, d := range list {
 			if known[d.Name()] {
 				continue
 			}
-			if err := filepath.WalkDir(filepath.Join(dir, d.Name()), func(_ string, f fs.DirEntry, err error) error {
-				if err == nil && !f.IsDir() {
-					err = fmt.Errorf("%w: there is something of a space that is not known any more", copies.ErrUnsent)
+			if err := filepath.WalkDir(filepath.Join(dir, d.Name()), func(p string, f fs.DirEntry, err error) error {
+				if err != nil || f.IsDir() {
+					return err
 				}
+				info, err := f.Info()
+				if err != nil {
+					return err
+				}
+				n++
+				rel, err := filepath.Rel(root, p)
+				fmt.Fprintf(h, "%q %d %d\n", rel, info.Size(), info.ModTime().UnixNano())
 				return err
 			}); err != nil {
-				return err
+				return 0, "", err
 			}
 		}
 	}
-	return nil
+	return n, hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // Forget is SignOut for an account that is not open. The server is not told, and
 // nothing can be sent: copies.SendFirst is as no choice. What cannot be looked at
-// counts as unsent, so that only copies.DiscardThem deletes a damaged account. It
-// is ErrLeft while anything of a signed-out account of this person remains.
+// counts as unsent.
+//
+// Where the account cannot be opened, on a full disk say, copies.DiscardThem looks at
+// it without writing: it goes when all is as the person was shown it, or nothing is
+// unsent. When that fails too nothing is deleted, and the error says why. Only
+// copies.Everything deletes an account whose database is damaged or of another version:
+// no engine can show anything of it, and the person could never sign out.
+//
+// It is ErrLeft while anything of a signed-out account of this person remains.
 func Forget(ctx context.Context, dir, origin, person string, how copies.Leaving, exportTo string) error {
-	origin, err := copies.ParseOrigin(origin, false)
+	return forget(ctx, Options{Dir: dir, Origin: origin, Person: person, Host: nobody{}, CacheLimit: DefaultCacheLimit, Logger: slog.New(slog.DiscardHandler)}, how, exportTo)
+}
+
+func forget(ctx context.Context, o Options, how copies.Leaving, exportTo string) error {
+	dir := o.Dir
+	origin, err := copies.ParseOrigin(o.Origin, false)
 	if err != nil {
 		return err
 	}
@@ -229,7 +260,7 @@ func Forget(ctx context.Context, dir, origin, person string, how copies.Leaving,
 	} else if err != nil {
 		return err
 	}
-	root := filepath.Join(dir, copies.AccountID(origin, person))
+	root := filepath.Join(dir, copies.AccountID(origin, o.Person))
 	if !claim(root) {
 		return ErrOpen
 	}
@@ -239,7 +270,7 @@ func Forget(ctx context.Context, dir, origin, person string, how copies.Leaving,
 			release(root)
 		}
 	}()
-	rest, err := finishRemovals(dir, root, slog.New(slog.DiscardHandler))
+	rest, err := finishRemovals(dir, root, o.Logger)
 	if err != nil {
 		return err
 	}
@@ -248,26 +279,101 @@ func Forget(ctx context.Context, dir, origin, person string, how copies.Leaving,
 	} else if err != nil {
 		return err
 	}
-	switch how {
-	case copies.DiscardThem:
+	if how == copies.SendFirst {
+		how = copies.NotAsked
+	}
+	o.Dir, o.Origin = dir, origin
+	e, err := open(ctx, o, root, false)
+	if err != nil && (how == copies.DiscardThem || how == copies.Everything) {
+		if err := unopened(ctx, o, root, how, err); err != nil {
+			return err
+		}
 		if err := markGone(root); err != nil {
 			return err
 		}
 		return left(errors.Join(rest, removeAccount(root)))
-	case copies.SendFirst:
-		how = copies.NotAsked
-	}
-	e, err := open(ctx, Options{Dir: dir, Origin: origin, Person: person, Host: nobody{}, CacheLimit: DefaultCacheLimit, Logger: slog.New(slog.DiscardHandler)}, root, false)
-	if err != nil {
+	} else if err != nil {
 		return fmt.Errorf("%w, as far as can be said: %w", copies.ErrUnsent, err)
 	}
 	held = false // the engine gives it up
+	if how == copies.Everything {
+		// The app's own open notes the sign-in as well. Where that will always fail, no
+		// engine will ever show anything of the account.
+		name := ""
+		for _, a := range e.copies.Accounts() {
+			if a.ID == e.account {
+				name = a.Name
+			}
+		}
+		if _, err := e.copies.ConnectWith(ctx, origin, o.Person, name); localstate.Lasting(err) {
+			e.mu.Lock()
+			e.claims++ // nobody opens it before it is deleted
+			e.mu.Unlock()
+			defer e.letGo()
+			last, stop := context.WithTimeout(context.WithoutCancel(ctx), farewell)
+			defer stop()
+			if err := markGone(root); err != nil {
+				return errors.Join(err, e.Close(last))
+			}
+			if err := e.Close(last); err != nil {
+				o.Logger.Warn("an account that is damaged did not close in order", "error", err)
+			}
+			return left(errors.Join(rest, removeAccount(root)))
+		}
+	}
 	if err := e.SignOut(ctx, how, exportTo); err != nil {
 		last, stop := context.WithTimeout(context.WithoutCancel(ctx), farewell)
 		defer stop()
 		return errors.Join(err, e.Close(last))
 	}
 	return left(rest)
+}
+
+// unopened says whether an account that failed to open may be deleted: nil, or why not.
+func unopened(ctx context.Context, o Options, root string, how copies.Leaving, failed error) error {
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case localstate.Busy(failed): // whoever has it may write in it
+		return failed
+	case how == copies.Everything && localstate.Lasting(failed):
+		return nil // no engine will ever show anything of it, whatever can still be read
+	}
+	err := look(ctx, o, root)
+	switch {
+	case err == nil, errors.Is(err, copies.ErrUnsent):
+		return err
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case !localstate.Lasting(err):
+		// It may pass.
+		if noRoom(o) {
+			return fmt.Errorf("%w: %w", copies.ErrDiskFull, failed)
+		}
+		return errors.Join(failed, err)
+	case how == copies.Everything:
+		return nil
+	}
+	return fmt.Errorf("%w, as far as can be said: %w", copies.ErrUnsent, err)
+}
+
+// look compares what is unsent in an account that is not open with what the person was
+// shown, and writes nothing: nil when it may go, copies.ErrUnsent when not. Any other
+// error is of the database.
+func look(ctx context.Context, o Options, root string) error {
+	state, err := localstate.Look(ctx, filepath.Join(root, "local.db"))
+	if err != nil {
+		return err
+	}
+	defer state.Close()
+	all, err := copies.Look(ctx, copies.Options{DB: state, Layout: spaces.Layout{Dir: root}, Beside: besides(root), Stores: storesOf(o, root), Logger: o.Logger})
+	if err != nil {
+		return err
+	}
+	if n, seen, err := unlisted(root, all); (n > 0 || err != nil) && !all.Agreed(ctx, copies.Rest, seen, err) {
+		return fmt.Errorf("%w: there is something of a space that is not known any more", copies.ErrUnsent)
+	}
+	return all.MayGo(ctx)
 }
 
 // markGone marks the folder of an account that the caller has claimed, to be

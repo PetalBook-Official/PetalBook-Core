@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { X } from 'lucide-react'
 import { onNextPerson, onSignedOut } from '@/api/client'
 import { connection } from '@/api/exchange'
@@ -15,6 +15,7 @@ import { Disclosure } from '@/components/ui/disclosure'
 import { CornerRoom } from '@/components/ui/layerHead'
 import { Reveal, Swap } from '@/components/ui/motion'
 import { QuestionFrame, takeTurn } from '@/components/ui/question'
+import { scrollFadeUpDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
 import type { UnsentText } from '@/editor/unsentOf'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
@@ -22,11 +23,12 @@ import { tsi } from '@/i18n/sharedIn'
 import { ttd } from '@/i18n/todos'
 import { touchHit } from '@/lib/touch'
 import { cn } from '@/lib/utils'
-import { BESIDE, NAMED, signOutAsk, type Asks, type Shown } from './signOutAsk'
+import { BESIDE, NAMED, signOutAsk, UNCHECKED, WHOLE, type Asks, type Shown } from './signOutAsk'
 
 // The question before somebody signs out with texts on this device that the server does not have: send them first, keep
 // them here, or delete them. Closing it means that they do not sign out. It names three at most, so with a hundred it is as
-// small as with four, and changes of kept spaces only when asked. What each answer does is decided in useSignOut.
+// small as with four, and changes of kept spaces only when asked. The spaces that go as a whole, and those that could not be
+// looked at, are all named, in lists that scroll by themselves. What each answer does is decided in useSignOut.
 // The same question asks, of an app that could not sign out, whether to delete what is on this device and sign out.
 export function SignOutQuestion() {
   const shown = useSyncExternalStore(signOutAsk.subscribe, signOutAsk.shown)
@@ -68,22 +70,47 @@ function noSending({ held, texts, keeps }: Asks, away: boolean): string {
   return !keeps && stay > 0 ? words.someCannot(stay) : ''
 }
 
+// A list that scrolls by itself, so that the title and the answers stay on the screen.
+function Scrolling({ className, ...props }: ComponentProps<'ul'>) {
+  const list = useRef<HTMLUListElement>(null)
+  useScrollFadeDown(list)
+  // (The ring is outside of the list, whose edges fade.)
+  return (
+    <div className="w-full rounded-sm has-focus-visible:ring-2 has-focus-visible:ring-ring/50">
+      <ul
+        ref={list}
+        tabIndex={0}
+        className={cn(
+          'grid max-h-[min(14rem,35dvh)] gap-1 overscroll-contain text-sm outline-none',
+          scrollFadeUpDownClass,
+          className,
+        )}
+        {...props}
+      />
+    </div>
+  )
+}
+
 function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }) {
   const words = t.unsent.signOut
   const away = useSyncExternalStore(connection.subscribe, () => connection.state() === 'away')
-  const { texts, left, keeps, held, exports, broken = false } = asks
+  const { left, keeps, held, exports, changed = false, broken = false } = asks
+  const unchecked = asks.texts.filter((x) => x.id.startsWith(UNCHECKED))
+  const texts = asks.texts.filter((x) => !x.id.startsWith(UNCHECKED))
   const n = texts.length
+  // Nothing is known of but them.
+  const blind = !broken && n === 0
   // Changes of kept spaces are among them.
-  const ofDevice = texts.some((x) => x.kind === 'device')
+  const ofDevice = asks.texts.some((x) => x.kind === 'device')
   const asking = phase.is === 'asking'
   const others = texts.some((x) => x.kind !== 'device')
-  // The ones that failed are the news.
-  const named = (left ? [...texts].sort((a, b) => Number(b.goes === 'send') - Number(a.goes === 'send')) : texts).slice(
-    0,
-    NAMED,
-  )
+  // All of a space is more than any change. Then the ones that failed, which are the news.
+  const whole = texts.filter((x) => x.id.startsWith(WHOLE))
+  const single = texts.filter((x) => !x.id.startsWith(WHOLE))
+  if (left) single.sort((a, b) => Number(b.goes === 'send') - Number(a.goes === 'send'))
+  const named = [...whole, ...single.slice(0, NAMED)]
   const stay = texts.filter((x) => x.goes === 'stays').length
-  const why = broken ? '' : noSending(asks, away)
+  const why = broken || blind ? '' : noSending({ ...asks, texts }, away)
   const maySend = !broken && !held && !away && stay < n
   const note = why || (stay > 0 ? words.someStay(stay, !!left) : '')
 
@@ -105,12 +132,21 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
     if (open && (!here || (at as HTMLButtonElement).disabled)) first()?.focus()
   }, [state, open])
 
+  const List = whole.length > NAMED ? Scrolling : 'ul'
   const list = (
     <Swap on={`${!!left} ${named.map((x) => x.id).join('\n')}`}>
-      <ul className={cn('grid text-sm', left ? 'gap-2' : 'gap-1')} data-slot="sign-out-texts">
+      <List className={cn('grid text-sm', left ? 'gap-2' : 'gap-1')} data-slot="sign-out-texts">
         {named.map((x) => (
           <li key={x.id} className="min-w-0">
-            <p className={cn('truncate', !left && 'text-muted-foreground')}>{nameOf(x)}</p>
+            {/* (Of all of a space the end says why it goes.) */}
+            <p
+              className={cn(
+                x.id.startsWith(WHOLE) ? '[overflow-wrap:anywhere]' : 'truncate',
+                !left && 'text-muted-foreground',
+              )}
+            >
+              {nameOf(x)}
+            </p>
             {left && (
               <p className="text-xs text-muted-foreground">
                 {words.why[x.goes === 'stays' ? 'stays' : (left.get(x.id) ?? 'now')]}
@@ -121,8 +157,19 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
         {n > named.length && (
           <li className="text-muted-foreground">{(ofDevice ? tk.signOut : words).more(n - named.length)}</li>
         )}
-      </ul>
+      </List>
     </Swap>
+  )
+
+  const Spaces = unchecked.length > NAMED ? Scrolling : 'ul'
+  const spaces = (
+    <Spaces className="grid w-full gap-1 text-sm text-muted-foreground" data-slot="sign-out-unchecked">
+      {unchecked.map((x) => (
+        <li key={x.id} className="min-w-0 [overflow-wrap:anywhere]">
+          {x.name || t.editor.untitled}
+        </li>
+      ))}
+    </Spaces>
   )
 
   const stopping = phase.is !== 'asking' && !!phase.stopping
@@ -142,18 +189,39 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
       initialFocus={first}
     >
       <AlertDialogHeader className="pr-9">
-        <AlertDialogTitle className="[overflow-wrap:anywhere]">
+        <AlertDialogTitle className="text-balance [overflow-wrap:anywhere]">
           <Swap on={`${broken} ${!!left} ${n}`}>
-            {broken ? tk.signOut.broken.title : left ? words.leftTitle(n) : (ofDevice ? tk.signOut : words).title(n)}
+            {broken
+              ? tk.signOut.broken.title
+              : blind
+                ? tk.signOut.unchecked.title
+                : left
+                  ? words.leftTitle(n)
+                  : (ofDevice ? tk.signOut : words).title(n)}
           </Swap>
         </AlertDialogTitle>
         <AlertDialogDescription>
-          <Swap on={`${broken} ${!!left}`}>
-            {broken ? tk.signOut.broken.help : left ? words.leftHelp : ofDevice ? tk.signOut.help : words.help(n)}
+          <Swap on={`${broken} ${blind} ${!!left}`}>
+            {broken
+              ? tk.signOut.broken.help
+              : blind
+                ? tk.signOut.unchecked.help
+                : left
+                  ? words.leftHelp
+                  : ofDevice
+                    ? tk.signOut.help
+                    : words.help(n)}
           </Swap>
         </AlertDialogDescription>
       </AlertDialogHeader>
-      {broken ? null : ofDevice && !left ? (
+      {changed && !broken && (
+        <p className="text-sm text-pretty" data-slot="sign-out-changed">
+          {tk.signOut.changed}
+        </p>
+      )}
+      {broken ? null : blind ? (
+        spaces
+      ) : ofDevice && !left ? (
         <Disclosure
           label={tk.signOut.view}
           className="grid justify-items-start gap-2"
@@ -164,7 +232,16 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
       ) : (
         list
       )}
-      {!broken && (
+      {!broken && !blind && unchecked.length > 0 && (
+        <Disclosure
+          label={tk.signOut.unchecked.more(unchecked.length)}
+          className="grid justify-items-start gap-2"
+          buttonClassName="text-sm text-pretty text-foreground"
+        >
+          {spaces}
+        </Disclosure>
+      )}
+      {!broken && !blind && (
         <div className="grid gap-1.5 text-xs text-pretty text-muted-foreground">
           <Reveal open={note !== ''}>
             <p id="sign-out-note" className="text-foreground">
@@ -213,7 +290,7 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
                   {broken ? tk.signOut.broken.stay : exports ? tk.signOut.export : words.keep}
                 </AlertDialogAction>
               ) : null}
-              {!broken && (
+              {!broken && !blind && (
                 <AlertDialogAction
                   ref={send}
                   type="button"

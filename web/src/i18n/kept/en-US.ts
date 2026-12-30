@@ -7,7 +7,21 @@ export const keptEn = {
   remove: {
     title: (space: string) => `Remove “${space}” from this device?`,
     text: 'Some changes in this space are only on this device. They will be deleted and cannot be recovered.',
+    // It cannot be said whether there are any.
+    unknown:
+      'This space could not be checked for changes that were not sent. Any such changes will be deleted and cannot be recovered.',
+    // In place of `text`, where all of the space goes.
+    gone: 'This space is no longer on the server. Everything kept of it on this device will be deleted and cannot be recovered.',
+    unshared:
+      'You no longer have access to this space. Everything kept of it on this device will be deleted and cannot be recovered.',
+    // And where there is no change, only what is kept beside the space.
+    beside:
+      'Texts or files of this space are kept separately on this device. They will be deleted and cannot be recovered.',
+    // Asked once more, after one of those above.
+    changed: (text: string) => `${text} What is in this space has changed. Please check it again.`,
     confirm: 'Remove and delete changes',
+    // Of all of a space.
+    confirmAll: 'Remove and delete',
     cancel: 'Cancel',
   },
   // The step of the tour, also shown alone.
@@ -127,6 +141,18 @@ export const keptEn = {
     help: 'Only on this device. Deleted changes cannot be recovered.',
     view: 'View changes',
     more: (n: number) => `and ${n} more`,
+    // Of the spaces below nobody can say whether something was not sent.
+    unchecked: {
+      title: 'Sign out without knowing whether all changes were sent?',
+      help: 'These spaces could not be checked. Any changes in them that were not sent cannot be recovered once deleted.',
+      // Beside changes that are known.
+      more: (n: number) =>
+        n === 1
+          ? '1 more space could not be checked for changes that were not sent.'
+          : `${n} more spaces could not be checked for changes that were not sent.`,
+    },
+    // Asked once more, as something else is there by now.
+    changed: 'The list has changed. Please check it again.',
     change: {
       new: (name: string) => `New: ${name}`,
       changed: (name: string) => `Changed: ${name}`,
@@ -138,6 +164,9 @@ export const keptEn = {
     // When they are saved as files.
     othersStay: 'If you save as files, your other items stay on this device.',
     gone: 'Deleted changes cannot be recovered.',
+    // Lines of their own, for a space that goes as a whole.
+    allGone: (space: string) => `Everything in “${space}” (no longer on the server)`,
+    allUnshared: (space: string) => `Everything in “${space}” (you no longer have access)`,
     // No changes: texts and files kept beside a space, and whatever else the app has that the page cannot name.
     aside: (n: number, space: string) => `${n} ${n === 1 ? 'text or file' : 'texts or files'} no longer in “${space}”`,
     others: 'Other items on this device',

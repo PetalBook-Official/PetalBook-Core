@@ -243,8 +243,10 @@ type copyState struct {
 	cancel   context.CancelFunc
 	stopping int
 	// uncounted: something was written since the last count of what is not sent;
-	// counting: one is under way, or about to be (Recount).
-	uncounted, counting bool
+	// counting: one is under way, or about to be (Recount). countAgain: one failed,
+	// and another try waits its time; countFails is how many failed in a row.
+	uncounted, counting, countAgain bool
+	countFails                      int
 	// exported is what the copy held when it was exported to be signed out.
 	exported string
 	// savedDue is when the server is asked about this copy because the window saved
@@ -277,6 +279,7 @@ type Service struct {
 	// left are the signed-out accounts of which files are still there: they were
 	// in use. They are tried again at leftDue, after leftFails failures.
 	left      map[string]bool
+	agreed    map[string]string // by copy: the mark a person was shown (seen.go), "" for none
 	leftDue   time.Time
 	leftFails int
 	clearing  bool
@@ -376,7 +379,7 @@ func New(ctx context.Context, opt Options) (*Service, error) {
 	if opt.disk.rename == nil {
 		opt.disk = disk{rename: osfile.Rename, remove: spaces.RemoveAll}
 	}
-	s := &Service{opt: opt, now: opt.Now, log: opt.Logger, accounts: map[string]*account{}, copies: map[string]*copyState{}, left: map[string]bool{}, wake: make(chan struct{}, 1), partFiles: maxPartFiles,
+	s := &Service{opt: opt, now: opt.Now, log: opt.Logger, accounts: map[string]*account{}, copies: map[string]*copyState{}, left: map[string]bool{}, agreed: map[string]string{}, wake: make(chan struct{}, 1), partFiles: maxPartFiles,
 		system: runtime.GOOS, disk: opt.disk}
 	s.stop, s.end = context.WithCancel(context.Background())
 	s.run, s.halt = context.WithCancelCause(s.stop)
@@ -1202,6 +1205,7 @@ func (s *Service) Attach(ctx context.Context, e spaces.Entry, sp *space.Space) {
 			if st, ok := sp.Taker().(receiver); !ok {
 			} else if err := s.count(ctx, id, st, func(*row) {}); err != nil {
 				s.log.Warn("what is not sent of a copy could not be counted", "space", id, "error", err)
+				s.countLater(id, c)
 			}
 		}
 		return // what the server has comes by TakeIn

@@ -2,7 +2,7 @@
 import { act, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useScrollCurrentIntoView, useScrollFade } from './scroll-fade'
+import { useScrollCurrentIntoView, useScrollFade, useScrollFadeDown } from './scroll-fade'
 
 // A strip of tabs keeps its current tab in view while the page loads: an entry that appears before it pushes it off the
 // screen, on a phone the only thing that names the section.
@@ -139,5 +139,31 @@ describe('the faded edge of a strip', () => {
     grow(strip)
     expect(strip.style.getPropertyValue('--fade-right')).toBe('24px')
     asked.mockRestore()
+  })
+})
+
+describe('a list that scrolls down', () => {
+  const List = () => {
+    const ref = useRef<HTMLUListElement>(null)
+    useScrollFadeDown(ref)
+    return <ul ref={ref} />
+  }
+
+  it('fades at each end where there is more, and at neither when all is shown', async () => {
+    await act(() => root.render(<List />))
+    const el = host.querySelector('ul')!
+    const at = (scrollTop: number, scrollHeight = 500) => {
+      Object.defineProperties(el, {
+        scrollHeight: { configurable: true, value: scrollHeight },
+        clientHeight: { configurable: true, value: 200 },
+        scrollTop: { configurable: true, value: scrollTop },
+      })
+      el.dispatchEvent(new Event('scroll'))
+      return ['--fade-top', '--fade-bottom'].map((x) => el.style.getPropertyValue(x))
+    }
+    expect(at(0)).toEqual(['0px', '24px'])
+    expect(at(150)).toEqual(['24px', '24px'])
+    expect(at(300)).toEqual(['24px', '0px'])
+    expect(at(0, 200)).toEqual(['0px', '0px'])
   })
 })

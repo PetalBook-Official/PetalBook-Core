@@ -1241,11 +1241,12 @@ From the server, or from a device:
 | Name | Kind | Payload | Result | Without it |
 |---|---|---|---|---|
 | `copies.list` | call | none | `[{space, state, unsent}]` | Hidden |
-| `copies.set` | call | `{space, keep: bool, sure?: bool}` | none; rejects with `code: 'unsent'`, and removes nothing, when the copy may be the last one of a change. With `sure` the person was told. Rejects with `code: 'disk_full'` when the engine says so (docs/api.md): the page then asks to free up space. Any other code reads as `failed` | Hidden |
+| `copies.set` | call | `{space, keep: bool, sure?: bool}` | none; rejects with `code: 'unsent'`, and removes nothing, when the copy may be the last one of a change. With `sure` the person was told, and it rejects the same way when something else is there by now (docs/api.md, "What a person has deleted"). Rejects with `code: 'disk_full'` when the engine says so (docs/api.md): the page then asks to free up space. Any other code reads as `failed` | Hidden |
 | `copies.changed` | event | `{space, state}`, to every window of the account; without members when it is about the engine itself: it is there again, or stays stopped | | |
 | `engine.request` | call | `{method, path, headers, body}`: a write below `/device/api` | `{status, headers, body}`, as the engine answered | The page sends it with `fetch` |
 | `account.signOut.export` | listed only | | The shell takes `changes: 'export'` of `account.signOut` | "Save as files" is not offered |
 | `account.signOut.cancel` | call | none | none, at once. The `account.signOut` that is under way ends with `code: 'canceled'` and the person stays signed in, or as it would have when something was deleted already | Stop cannot be pressed while the shell signs out |
+| `account.signOut.everything` | listed only | | The shell takes `everything` of `account.signOut` (apps.md §7.2) | An account whose database is damaged stays on the device |
 | `engine.restart` | call | none | none, once the engine that stayed stopped is there again; rejects when it is not | The row has no Restart |
 | `copies.export` | call | `{space}` | none, once the changes of that space that were not sent, and the texts kept beside it, are saved as files where the person chose; rejects with `code: 'canceled'` when they chose nothing, and with another when it failed | The page says nothing of texts kept beside a space |
 | `net.changed` | event | `{online}` | | `navigator.onLine` |
@@ -1258,7 +1259,8 @@ From the server, or from a device:
 - `account.signOut` gets `changes` from a page that uses the engine. `send`: nothing is
   left, and the shell rejects with `code: 'unsent'` when something is. `export`: the shell
   saves the changes as files first, and rejects when that was not done. `discard`: the
-  person chose to delete them. After `unsent` the page asks the person again, also when it
+  person chose to delete them, and the shell rejects with `code: 'unsent'` when something else is
+  there by now. After `unsent` the page asks the person again, each time, also when it
   found nothing itself: the app may have texts of a space that is on no list. With a network
   on which nothing moves `send` can take minutes, so the person can end it
   (`account.signOut.cancel`), as they can the sending before it.

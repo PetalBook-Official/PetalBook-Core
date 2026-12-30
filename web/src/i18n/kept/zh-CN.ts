@@ -6,7 +6,13 @@ export const keptZhCN = {
   remove: {
     title: (space: string) => `从此设备上移除「${space}」？`,
     text: '此空间有部分更改仅保存在此设备上，移除后这些更改将被删除，且无法恢复。',
+    unknown: '无法确认此空间是否有未发出的更改。如果有，这些更改将被删除且无法恢复。',
+    gone: '服务器上已没有此空间。此设备上保存的全部内容将被删除，且无法恢复。',
+    unshared: '你已无法访问此空间。此设备上保存的全部内容将被删除，且无法恢复。',
+    beside: '此设备上另外保留着此空间的文字或文件，移除后将被删除，且无法恢复。',
+    changed: (text: string) => `${text}此空间的内容已有变化，请重新确认。`,
     confirm: '移除并删除更改',
+    confirmAll: '移除并删除',
     cancel: '取消',
   },
   offer: {
@@ -113,6 +119,12 @@ export const keptZhCN = {
   },
   signOut: {
     title: (n: number) => `有 ${n} 项更改未发出，是否退出登录？`,
+    unchecked: {
+      title: '无法确认是否有未发出的更改，是否退出登录？',
+      help: '未能检查以下空间。其中如有未发出的更改，删除后无法恢复。',
+      more: (n: number) => `另有 ${n} 个空间无法确认是否有未发出的更改。`,
+    },
+    changed: '清单已有变化，请重新确认。',
     help: '这些更改仅保存在此设备上，删除后无法恢复。',
     view: '查看更改',
     more: (n: number) => `另有 ${n} 项`,
@@ -125,6 +137,8 @@ export const keptZhCN = {
     cannotStay: '退出登录会移除保存在此设备上的空间，因此这些更改无法留在此设备。',
     othersStay: '选择「保存为文件」时，其他内容留在此设备上。',
     gone: '更改删除后无法恢复。',
+    allGone: (space: string) => `「${space}」的全部内容（服务器上已没有此空间）`,
+    allUnshared: (space: string) => `「${space}」的全部内容（你已无法访问此空间）`,
     aside: (n: number, space: string) => `「${space}」中已没有的 ${n} 份文字或文件`,
     others: '此设备上的其他内容',
     cannotSend: '这些内容无法发送。',

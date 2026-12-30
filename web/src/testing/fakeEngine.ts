@@ -12,6 +12,15 @@ import { installFakeShell, type FakeShell } from './fakeShell'
 import { ours } from './ours'
 
 type Item = Record<string, unknown>
+type Said = {
+  copy?: Item
+  items?: Item[]
+  conflicts?: Item[]
+  unread?: boolean
+  seen?: string
+  gone?: string
+  beside?: number
+}
 export interface FakeEngine {
   shell: FakeShell
   // What the device holds.
@@ -22,7 +31,14 @@ export interface FakeEngine {
   wire: (through: typeof fetch) => typeof fetch
   keep: (space: string) => void
   // What the device says of a copy, in place of what it finds.
-  says: (space: string, what: { copy?: Item; items?: Item[]; conflicts?: Item[] }) => void
+  // `unread`: the list of its changes cannot be read. `seen`: something would be lost with the copy, also without items.
+  says: (space: string, what: Said) => void
+  // What it was told that the person was shown and wants deleted, by space ('' for what is of none).
+  agreed: Map<string, unknown>
+  // What is unsent of spaces that are in no list. Null: that cannot be read.
+  rest: { files: number; seen: string } | null
+  // It answers nothing any more.
+  dead: boolean
   changed: () => void
   // What it says of the room it takes (`GET /storage`), in place of what it makes up. `local`: what the local place beside
   // it says, null where that was never opened.
@@ -49,8 +65,9 @@ export function fakeEngine(
   Object.assign(device.data, copyOf(server.data), { spaces: [] })
   const synced = new Map<string, SpaceData>()
   const fetchedAt = new Map<string, number>()
-  const said = new Map<string, { copy?: Item; items?: Item[]; conflicts?: Item[] }>()
+  const said = new Map<string, Said>()
   const asked: FakeEngine['asked'] = []
+  const agreed: FakeEngine['agreed'] = new Map()
   const room: FakeEngine['room'] = {}
   const sizes = () => room.storage ?? deviceStorage(device.data.spaces.map((s, i) => measuredSpace(s.info.id, i)))
   const find = (d: FixtureServer, id: string) => d.data.spaces.find((s) => s.info.id === id)
@@ -78,6 +95,10 @@ export function fakeEngine(
     return items
   }
   const listOf = (id: string) => said.get(id)?.items ?? itemsOf(id)
+  const seenOf = (id: string) => {
+    const { seen, copy } = said.get(id) ?? {}
+    return seen ?? (listOf(id).length || copy?.aside ? `seen:${JSON.stringify(listOf(id))}` : undefined)
+  }
   const conflictsOf = (id: string) => said.get(id)?.conflicts ?? []
   const changed = () => shell.emit('copies.changed', {})
 
@@ -120,6 +141,7 @@ export function fakeEngine(
     const path = url.slice('/device/api'.length)
     const body = typeof init?.body === 'string' ? init.body : undefined
     asked.push({ method, path, body })
+    if (engine.dead) throw new TypeError('the engine is not there')
     if (o.readOnly && (method !== 'GET' || path.startsWith('/copies'))) return json({ error: 'no_permission' }, 403)
     if (path.startsWith('/storage')) {
       if (room.status) return json({ error: 'internal' }, room.status)
@@ -160,10 +182,24 @@ export function fakeEngine(
           }
         }),
       })
+    const answered = /^(?:\/copies\/([^/]+))?\/unsent\/seen$/.exec(path)
+    if (answered) {
+      agreed.set(decodeURIComponent(answered[1] ?? ''), JSON.parse(body ?? '{}'))
+      return json({})
+    }
+    if (path === '/unsent') return engine.rest ? json(engine.rest) : json({ error: 'internal' }, 500)
     const [, id, what] = /^\/copies\/([^/]+)\/(unsent|settle|aside|saved)$/.exec(path) ?? []
     const space = decodeURIComponent(id ?? /^\/spaces\/([^/?]+)/.exec(path)?.[1] ?? '')
     if (!find(device, space)) return json({ error: 'not_found' }, 404)
-    if (what === 'unsent') return json({ items: listOf(space), conflicts: conflictsOf(space) })
+    if (what === 'unsent' && said.get(space)?.unread) return json({ error: 'internal' }, 500)
+    if (what === 'unsent')
+      return json({
+        items: listOf(space),
+        conflicts: conflictsOf(space),
+        seen: seenOf(space),
+        gone: said.get(space)?.gone,
+        beside: said.get(space)?.beside,
+      })
     if (what === 'settle') return json(settle(space))
     // The real one fetches a moment later; one with changes of its own is not written over.
     if (what === 'saved') {
@@ -201,7 +237,7 @@ export function fakeEngine(
       ...o.shell?.answers,
     },
   })
-  return {
+  const engine: FakeEngine = {
     shell,
     device,
     asked,
@@ -213,6 +249,10 @@ export function fakeEngine(
       changed()
     },
     changed,
+    agreed,
+    rest: { files: 0, seen: '' },
+    dead: false,
     remove: shell.remove,
   }
+  return engine
 }

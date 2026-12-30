@@ -2144,9 +2144,10 @@ export const api = {
   // go on to sign out there (a signed request): that address, else null.
   // In an app it is the app's sign-in that ends, and this session with it. `keep`: texts that are on no server stay on this
   // device, whoever typed them (editor/unsentOf, `textsStay`). `changes`: what becomes of those in the spaces kept there.
-  logout: async (keep: boolean, changes?: LeaveChanges): Promise<string | null> => {
+  // `everything`: the person has all of it deleted, of which nothing can be shown.
+  logout: async (keep: boolean, changes?: LeaveChanges, everything?: boolean): Promise<string | null> => {
     if (signsOutByShell()) {
-      await signOutByShell(keep, changes).catch((e: { code?: unknown } | null) => {
+      await signOutByShell(keep, changes, everything).catch((e: { code?: unknown } | null) => {
         const unsent = e?.code === 'unsent'
         const refused = typeof e?.code === 'string' ? e.code : undefined
         throw Object.assign(new ApiError(0, 'unknown', unsent ? tk.signOut.unsent : t.auth.failed), { unsent, refused })

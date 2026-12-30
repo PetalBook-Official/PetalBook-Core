@@ -9,6 +9,10 @@ export const NAMED = 3
 
 /** The `id` of texts nobody can send from here: those beside a kept space (with its id), and what only the app knows of. */
 export const BESIDE = 'beside:'
+/** The `id` of such a line for all of a kept space (with its id). These come first, and every one of them is named. */
+export const WHOLE = `${BESIDE}all:`
+/** The `id` of a kept space of which nobody knows whether something in it was not sent (with its id). Its name is the text's. */
+export const UNCHECKED = 'unchecked:'
 
 export interface Asks {
   texts: UnsentText[]
@@ -21,6 +25,8 @@ export interface Asks {
   // There are changes in spaces the app keeps here, which go with the sign-out: it can save them as files first. The other
   // texts stay on this device then.
   exports?: boolean
+  // It was asked before, and something else is there by now.
+  changed?: boolean
   // The app could not sign out: the only way on is to delete what is on this device. No texts are named.
   broken?: boolean
 }
