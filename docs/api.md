@@ -6791,7 +6791,7 @@ started again with `POST …/remote/assets/move`. Its `code` is one of those of 
 
 | `code` | What happened |
 |---|---|
-| `file_too_large` | the repository's host refused a file for its size; `error` names the largest one sent |
+| `attachment_too_large` | the repository's host refused a file for its size; `error` names the largest one sent |
 | `attachment_missing` | a file is missing or damaged on the server's disk; `error` names it. Upload it again under its name or remove it, and start the move again |
 | `attachments_differ` | the repository has another file under the name of one of the space's |
 

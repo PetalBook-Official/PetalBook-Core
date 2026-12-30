@@ -152,6 +152,8 @@ export const movesZhCN = {
     connection_not_allowed: '本服务器的规则不允许此次迁移。',
     both_have_content: '空间与仓库各有内容。',
     attachments_differ: '空间与另一位置的部分附件不一致。',
+    attachment_too_large: '附件仓库因文件过大拒绝接收。附件仍保存在服务器上。',
+    attachment_missing: '服务器上有附件缺失或损坏。请以相同名称重新上传或将其移除，然后重新开始迁移。',
     conflict: '当前无法迁移到该位置。',
     quota_exceeded: '迁移后将超出配额。',
     space_full: '服务器空间不足，无法容纳。',
