@@ -46,6 +46,11 @@ const titled = (title: string) => stored().filter((r) => r.title === title)
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-todo]')]
 const names = () => rows().map((r) => r.querySelector('.line-clamp-2')!.textContent)
 const row = (name: string) => rows().find((r) => r.textContent!.includes(name))
+const removeRow = async (name: string) => {
+  await click(row(name)!.querySelector('[data-slot="dropdown-menu-trigger"]'))
+  await settle(() => !!document.querySelector('[data-do="remove"]'), 'the menu')
+  await click(document.querySelector('[data-do="remove"]'))
+}
 const said = () => [...document.querySelectorAll('[data-sonner-toast]')].map((e) => e.textContent).join('\n')
 const writes = () => net.writes().filter((a) => /\/todo(s|$)/.test(a.path))
 const outbox = () => Object.keys(localStorage).filter((k) => k.startsWith('pb.todo-out.'))
@@ -229,7 +234,7 @@ describe('the to-dos without a connection', () => {
     await settle(() => !!row('新的又做完'), 'the second')
     await tick('新的又做完')
     await settle(() => row('新的又做完')?.dataset.done === 'true', 'done')
-    await click(row('不要了')!.querySelector(`button[title="${ttd.row.remove}"]`))
+    await removeRow('不要了')
     await settle(() => !row('不要了'), 'removed')
     expect(titled('新的一件')).toEqual([])
     // The app is closed, and opened again without a connection.
@@ -539,7 +544,7 @@ describe('each change stands for itself', () => {
       await nap(200)
       await cut()
       await settle(() => !!row('买牛肉'), 'there')
-      await click(row('买牛肉')!.querySelector(`button[title="${ttd.row.remove}"]`))
+      await removeRow('买牛肉')
       await settle(() => !row('买牛肉'), 'removed')
       fx.data.todos.rows.push(rec({ id: 'PHONE', title: '买牛肉' }))
       // (Whether it could be made does not matter any more.)

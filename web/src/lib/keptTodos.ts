@@ -20,7 +20,7 @@ import { writeIds } from '@/api/writeIds'
 import { alone } from '@/editor/pageLock'
 import { ttd } from '@/i18n/todos'
 import { currentPersonId, runAs } from './currentPerson'
-import { currentTenantId, HOME_TENANT, runInTenant } from './currentTenant'
+import { HOME_TENANT, runInTenant, tenantOfRequest } from './currentTenant'
 import { copyOf, deviceCopies, opens } from './deviceCopies'
 import { isHere } from './deviceSides'
 import { keepOfPerson, keepsAnswers, ofPerson, readOfPerson, tenantsOfSpaces } from './lastAnswers'
@@ -570,7 +570,7 @@ export const keptTodos = {
   async putPage(space: string, page: string, title: string, input: TodoPut, there = yes): Promise<void> {
     if (!keepsTodos()) return void (await api.pageTodoPut(space, page, input))
     const key = newTodoId()
-    const o = { key, about: pageId(space, page), at: Date.now(), name: title, tenant: currentTenantId() ?? undefined }
+    const o = { key, about: pageId(space, page), at: Date.now(), name: title, tenant: tenantOfRequest() ?? undefined }
     await through(
       key,
       addPut({ ...o, space, spaceName: copyOf(space)?.name ?? '', page, input }),
@@ -586,7 +586,7 @@ export const keptTodos = {
     const id = copy.items.find((t) => aboutOf(t) === about)?.id
     const [o, of] = [
       { key, about, at: Date.now(), name: '' },
-      { space, page, tenant: currentTenantId() ?? undefined },
+      { space, page, tenant: tenantOfRequest() ?? undefined },
     ]
     await through(
       key,
