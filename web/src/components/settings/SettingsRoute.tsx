@@ -434,7 +434,8 @@ export default function SettingsRoute() {
             initialFocus={() => {
               const dialog = document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
               const first = narrow ? '[data-slot="settings-back"]' : 'nav a[aria-current="page"]'
-              return dialog?.querySelector<HTMLElement>(first) ?? dialog?.querySelector<HTMLElement>('nav a') ?? dialog
+              // (An entry that is not listed yet takes the focus from the dialog when it comes, below.)
+              return dialog?.querySelector<HTMLElement>(first) ?? dialog
             }}
             onKeyDown={trapTab}
             onKeyDownCapture={() => (acted.current = true)}
@@ -500,6 +501,14 @@ export default function SettingsRoute() {
                                     back()
                                   }}
                                   aria-current={s.id === section ? 'page' : undefined}
+                                  ref={(a) => {
+                                    if (
+                                      s.id === section &&
+                                      !acted.current &&
+                                      document.activeElement?.getAttribute('data-slot') === 'settings-dialog'
+                                    )
+                                      a?.focus()
+                                  }}
                                   className={`flex h-8 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
                                 >
                                   <SectionIcon id={s.id} name={session?.user?.name} />
