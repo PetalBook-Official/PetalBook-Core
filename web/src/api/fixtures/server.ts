@@ -30,6 +30,7 @@ import { wordRoutes } from './routes/words.ts'
 import { welcomeRoutes } from './routes/welcome.ts'
 import { dropRoutes } from './routes/drop.ts'
 import { todoRoutes } from './routes/todos.ts'
+import { pushRoutes } from './routes/push.ts'
 import { groupAdminRoutes } from './routes/groupAdmin.ts'
 import { avatarRoutes } from './routes/avatars.ts'
 import { blockRoutes } from './routes/blocks.ts'
@@ -113,6 +114,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
   const routes: Route[] = [
     ...authRoutes,
     ...appSignInRoutes,
+    ...pushRoutes,
     ...avatarRoutes,
     ...blockRoutes,
     ...reverifyRoutes,

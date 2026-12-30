@@ -484,6 +484,10 @@ function suite(target: Target) {
         ['GET', '/api/todos/due?before=2099-01-01T00:00:00Z'],
         ['POST', '/api/todos', { title: 'x' }],
         ['POST', '/api/todos/email', { email: false }],
+        // What reaches a closed app is of an account too.
+        ['GET', '/api/account/notifications'],
+        ['GET', '/api/notifications/push'],
+        ['GET', '/api/admin/push'],
         ['GET', '/api/oauth/consent?req=x'],
         ['POST', '/api/oauth/consent', { req: 'x', approve: false }],
         ['GET', '/api/admin/grants'],
@@ -4406,6 +4410,73 @@ function suite(target: Target) {
           expect((await notes(guest.browser, '?kind=invite')).items).toHaveLength(3)
           expect((await notes(guest.browser, '?kind=sync')).items).toEqual([])
           expect((await notes(guest.browser, '?kind=mention')).items).toEqual([])
+        })
+
+        it('gives one notice to its person alone', async () => {
+          const owner = await newMember(uniq('go'))
+          const guest = await newMember(uniq('gg'))
+          const sp = await ownedSpace(owner, 'One')
+          await addMember(owner, sp.id, guest, 'viewer')
+          const [item] = (await notes(guest.browser)).items
+          const one = await call(guest.browser, 'GET', `/api/notifications/${item.id}`)
+          expect([one.status, one.json]).toEqual([200, item])
+          for (const [b, id] of [
+            [owner.browser, item.id],
+            [guest.browser, 'nosuchnotice'],
+          ] as const) {
+            const r = await call(b, 'GET', `/api/notifications/${id}`)
+            expect([r.status, r.json.error]).toEqual([404, 'not_found'])
+          }
+        })
+
+        it('keeps which groups reach a closed app, and whether they say who and what', async () => {
+          const m = await newMember(uniq('pp'))
+          const path = '/api/account/notifications'
+          const first = await call(m.browser, 'GET', path)
+          expect(first.status).toBe(200)
+          expect(first.json).toMatchObject({
+            groups: { shares: true, reminders: true, account: true, announcements: true, results: false },
+            details: true,
+          })
+          expect(first.json.kinds).toContain('webpush')
+          const next = await call(m.browser, 'PATCH', path, { groups: { shares: false }, details: false })
+          expect([next.status, next.json]).toEqual([
+            200,
+            { ...first.json, groups: { ...first.json.groups, shares: false }, details: false },
+          ])
+          expect((await call(m.browser, 'GET', path)).json).toEqual(next.json)
+          for (const body of [{ groups: { other: true } }, { groups: { shares: 'no' } }, { details: 1 }]) {
+            const r = await call(m.browser, 'PATCH', path, body)
+            expect([r.status, r.json.error]).toEqual([400, 'invalid'])
+          }
+        })
+
+        it('takes the subscription of a browser, only at a push service', async () => {
+          const m = await newMember(uniq('ps'))
+          const path = '/api/notifications/push'
+          const { key } = (await call(m.browser, 'GET', path)).json
+          expect(key).toMatch(/^B[A-Za-z0-9_-]{86}$/)
+          const keys = { p256dh: key, auth: 'BTBZMqHH6r4Tts7J_aSIgg' }
+          const endpoint = `https://updates.push.services.mozilla.com/wpush/v2/${uniq('contract')}`
+          for (const body of [
+            { endpoint: 'https://127.0.0.1/x', keys },
+            { endpoint: 'https://example.test/x', keys },
+            { endpoint: endpoint.replace('https', 'http'), keys },
+            { endpoint, keys: { ...keys, auth: 'short' } },
+            { endpoint, keys: { ...keys, p256dh: `B${'A'.repeat(86)}` } },
+            { endpoint },
+          ]) {
+            const r = await call(m.browser, 'PUT', path, body)
+            expect([r.status, r.json?.error], JSON.stringify(body)).toEqual([400, 'invalid'])
+          }
+          expect((await call(m.browser, 'PUT', path, { endpoint, keys })).status).toBe(204)
+          for (let i = 0; i < 2; i++) expect((await call(m.browser, 'DELETE', path)).status).toBe(204)
+          // An app's address needs the app's own credential: a page's session is not enough.
+          const app = await call(m.browser, 'PUT', '/api/app/push', { kind: 'fcm', address: 'x', key, auth: keys.auth })
+          expect([app.status, app.json.error]).toEqual([401, 'unauthenticated'])
+          // The keys of the services are the site administrators'.
+          const admins = await call(m.browser, 'GET', '/api/admin/push')
+          expect([403, 404]).toContain(admins.status)
         })
 
         it('refuses what it should, and a stranger has nothing', async () => {
