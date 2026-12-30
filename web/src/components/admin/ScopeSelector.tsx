@@ -429,7 +429,8 @@ function ScopePanel({
     </ScrollDown>
   )
   return (
-    <div data-slot="scope-panel" className="grid min-w-0 gap-1" onKeyDown={onKey}>
+    // (No box of its own: in a low window the list gets shorter, and the field stays.)
+    <div data-slot="scope-panel" className="contents" onKeyDown={onKey}>
       {search && (
         <OverList>
           <Input

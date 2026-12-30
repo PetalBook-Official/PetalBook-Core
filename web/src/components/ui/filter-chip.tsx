@@ -346,7 +346,8 @@ export function SearchFilterChip({
           )}
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 gap-1 rounded-lg p-1">
-          <div onKeyDown={onKey} className="flex min-w-0 flex-col gap-1">
+          {/* (No box of its own: in a low window the list gets shorter, and the search stays.) */}
+          <div onKeyDown={onKey} className="contents">
             {options.length >= 10 && (
               <OverList>
                 <Input

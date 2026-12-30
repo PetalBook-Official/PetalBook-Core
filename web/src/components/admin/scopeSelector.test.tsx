@@ -8,6 +8,7 @@ import { tt } from '@/i18n/tenants'
 import { tenantsEn } from '@/i18n/tenants/en-US'
 import { tenantsZhCN } from '@/i18n/tenants/zh-CN'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { keepsHeight } from '@/testing/listShrinks'
 import { addPerson, addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 import { UserMenu } from '@/components/layout/UserMenu'
@@ -215,6 +216,8 @@ describe("the console's scope selector", () => {
     await settle(() => items().length === 4, 'the places')
     expect(items().map(label)).toEqual([tt.scope.selector.site, 'Default', 'Acme', 'Beta Labs'])
     expect(document.querySelector('[data-slot="scope-panel"] [role="combobox"]')).not.toBeNull()
+    // In a low window the list gets shorter, and the field stays.
+    expect(keepsHeight(document.querySelector('[data-slot="scope-list"]')!)).toEqual([])
     expect(document.querySelector('[data-slot="scope-hint"]')?.textContent).toBe(tt.scope.selector.searchHint)
     await click(document.body)
     // Entered from a tenant's page: the way back is in the menu.

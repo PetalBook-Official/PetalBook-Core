@@ -56,8 +56,14 @@ export function PickOrType({
     dropKept(keep)
     onPick(v)
   }
+  // In a low window the list gets shorter, and all else stays: down to two rows, and the one below them.
+  const shrinks = !typing && options.length > 2
   return (
-    <Steps step={typing ? 'type' : 'list'} depth={typing ? 1 : 0} className="flex min-w-0 flex-col">
+    <Steps
+      step={typing ? 'type' : 'list'}
+      depth={typing ? 1 : 0}
+      className={`flex min-w-0 flex-col ${shrinks ? 'min-h-27 pointer-coarse:min-h-33' : 'shrink-0'}`}
+    >
       {typing ? (
         <form
           key="type"
@@ -106,8 +112,13 @@ export function PickOrType({
           </div>
         </form>
       ) : (
-        <div key="list" className="grid min-w-0">
-          <ScrollDown both role="group" aria-label={label} className="grid max-h-60 min-w-0 overscroll-contain">
+        <div key="list" className={`flex min-w-0 flex-col ${shrinks ? 'min-h-0 shrink!' : ''}`}>
+          <ScrollDown
+            both
+            role="group"
+            aria-label={label}
+            className={`grid max-h-60 min-w-0 overscroll-contain ${shrinks ? '' : 'shrink-0'}`}
+          >
             {options.map((o) => (
               <button
                 key={o.value}
@@ -124,7 +135,13 @@ export function PickOrType({
             ))}
           </ScrollDown>
           {empty}
-          <button ref={other} type="button" data-pick-type="" onClick={() => setTyping(true)} className={ITEM}>
+          <button
+            ref={other}
+            type="button"
+            data-pick-type=""
+            onClick={() => setTyping(true)}
+            className={`${ITEM} shrink-0`}
+          >
             <span className="size-4 shrink-0" />
             <span className="text-muted-foreground">{type}</span>
           </button>
