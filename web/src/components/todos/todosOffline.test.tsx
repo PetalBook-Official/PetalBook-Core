@@ -825,6 +825,22 @@ describe('to-dos that repeat', () => {
     }
   }, 60_000)
 
+  it('are finished on a page the server knows no to-do of, also when the answer is lost', async () => {
+    fx.data.todos.rows = fx.data.todos.rows.filter((r) => r.id !== 'T2')
+    await visited()
+    await cut()
+    const todos = await mod()
+    const rule = { unit: 'day' as const, every: 1, until: null }
+    await act(async () => todos.putPage(kept, page, '一页', { remindAt: at, tz: 'UTC', repeat: rule }))
+    const shown = (await todos.page(kept, page)).todo!
+    await act(async () => todos.change(shown.id, { done: true, rev: shown.rev }, shown))
+    net.fault(/\/todo$/, { kind: 'reset', deliver: true }, { method: 'PUT' })
+    await returns()
+    await settle(() => outbox().length === 0, 'settled', 1500)
+    expect(stored().find((r) => r.page === page)).toMatchObject({ remindAt: '2030-01-03T09:00:00Z', done: null })
+    expect(writes().every((a) => !String(a.body).includes('"rev"'))).toBe(true)
+  }, 60_000)
+
   it('are not finished twice by a tick from a screen that is old', async () => {
     Object.assign(the('T1'), { remindAt: at, repeat: daily })
     await visited()

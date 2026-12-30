@@ -589,7 +589,9 @@ export const keptTodos = {
     }
     const page = pageOfId(id)
     if (page) {
-      const input = t ? finished(wasOf(t, change), change, Date.now()) : change
+      // (The server has none that a revision could be of, and it may go twice.)
+      const { rev: _rev, ...input } = t ? finished(wasOf(t, change), change, Date.now()) : change
+      void _rev
       return keptTodos.putPage(page.space, page.page, nameOf(t), input as TodoPut, there)
     }
     const [key, sending] = [newTodoId(), t ? { ...change, rev: t.rev } : change]
