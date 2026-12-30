@@ -11,8 +11,8 @@ for the local engine, Git sync in native apps. Facts were checked on
 spike** (listed in §14, with later points) or **not verified** (§2).
 
 Update, 2026-12-05: the repository split (R, §4) is done and this document now
-lives in PetalBook-Core. §3 and §5 were written when the engine and the server
-shared one repository, so their paths are the old ones: `internal/localapi`,
+lives in PetalBook-Core. §5 was written when the engine and the server
+shared one repository, so its paths are the old ones: `internal/localapi`,
 `internal/localstate`, `internal/userstate`, `internal/drafts` and
 `internal/webui` are now under `client/`, and `internal/space`,
 `internal/gitstore`, `internal/index` and `internal/page` under `engine/`.
@@ -24,20 +24,24 @@ owner decided that an app signs in inside its own window, that its interface is
 on the device for server spaces too, and that it opens as a client of the
 official server. §1, §4, §6 to §11, §13 and §14 are revised for that.
 
+Update, 2026-12-29: §1, §3, §4, §7.1, §7.2, §12 and §14 say what the code does now. What is
+not built is marked as planned. §5 stays as it was written for E1, with the paths of then.
+
 ## 1. Scope and decisions
 
 What the owner decided, stated here as decided:
 
 - **The engine first, the split early, then the desktop as a client.** E1, R, E2
-  and the desktop's local mode are built. Sign-in for apps (N) and the shell's
-  account window (S) come next; offline copies (O) continue beside them on the
-  device and follow on the server (§4). This replaces the order O, N, S of
-  2026-12-20 (owner, 2026-12-21).
+  and the desktop's local mode are built, and so is most of sign-in for apps (N) and
+  of the offline copies (O), in Core and on the server. The desktop shell's account
+  window (S) is still to come. How far each step is, is in §4. This replaces the
+  order O, N, S of 2026-12-20 (owner, 2026-12-21).
 - **Five repositories, named alike so that every platform is treated alike**
   (§12): `PetalBook-Server`, `PetalBook-Core` (engine, the whole web app,
   bridge contract; public, AGPL-3.0, the CLA kept), `PetalBook-Desktop`,
-  `PetalBook-iOS`, `PetalBook-Android`. Platforms consume Core's release
-  artifacts, never its sources; the server depends on Core too.
+  `PetalBook-iOS`, `PetalBook-Android`. The desktop takes Core's release
+  artifacts. The phone apps are built from a commit of Core for now, and are to take
+  its releases too (planned, §12). The server depends on Core as well.
 - **The client never ships server code.** A release of any app carries the
   client-only engine (§5), never the `petalbook` server binary. Running the full
   binary in single-user mode behind a shell is acceptable for an internal spike
@@ -71,10 +75,12 @@ What the owner decided, stated here as decided:
   An app has the person's own management only: account, security,
   preferences, their spaces. Administration stays on the web.
 
-Not in scope: mobile storage and the engine on phones (§9.4 records what
-peers do and what is open); the native phone screens' design; mobile store
-listings; real-time collaboration; a server address setting in the official
-build.
+- **A phone holds the engine, without Git** (owner, 2026-12-23; §9.4). It is
+  `client/phone`, a library inside the app. PetalBook-Android has it, in its builds for
+  testing; in PetalBook-iOS it is planned.
+
+Not in scope: the native phone screens' design; mobile store listings; real-time
+collaboration; a server address setting in the official build.
 
 ## 2. What comparable products do
 
@@ -145,31 +151,39 @@ Sources (checked 2026-12-03):
 
 ## 3. What the code gives today
 
+Paths are Core's, unless they are said to be the server's.
+
 | Area | What exists | Where |
 |---|---|---|
-| Commands | Two binaries. `cmd/petalbook`: `serve`, `user`, `security`, `draft`, `token`, `version`. `cmd/petalbook-engine`: `serve` and `version`, the client-only engine (§5). Every flag of both also from `PETALBOOK_<FLAG>` | `cmd/petalbook/root.go`, `cmd/petalbook-engine/root.go` |
-| Single-user mode | `serve --space DIR`: one space, nobody signs in, loopback only unless `--insecure-no-auth`; `--state-dir` (default `<space>/.git/petalbook-state`), `--mcp` (default on, with an API token), `--inbox` | `cmd/petalbook/serve.go` |
-| What single-user mode is built from | `petalbook serve --space` is still built from server packages: `api` (which imports `auth`, `oauth`, `mail`, `quota`, `store`, `tokens` and about twenty more), `store` (the whole state database), `spaces`. It runs the shared handlers of `internal/localapi` for all 65 routes it serves (of the 348 in the route table), so it answers exactly as the engine does. Switching it to the engine's host waits for MCP (§5, out of scope) | `cmd/petalbook/serve.go`, `internal/api/routes.go` (`accountsOnly`), `internal/api/host.go` |
-| The client-only engine | `petalbook-engine serve --space`: the same 65 routes from `localapi` behind the engine's own host (one person who owns one space, no roles), the drafts (`internal/drafts`, on a database and the spaces they are given), the person's own state in a SQLite file of its own (`internal/userstate` holds the statements, `internal/localstate` the file), the web app. No `/mcp`, no tokens | `cmd/petalbook-engine`, `internal/localapi`, `internal/localstate`, `internal/userstate` |
-| The boundary | `internal/boundary/boundary_test.go`: the engine set (`space`, `gitstore`, `index`, `page`, `links`, and the leaf helpers `langtag`, `sentence`, `icons`, `yamlfile`) may not reach any other internal package, nor `net/http`, `net/smtp`, `net/rpc`, `pgx`, `lib/pq`. The client set (the engine command, `localapi`, `userstate`, `localstate`, `drafts`, `importer`, `webui`, `webdist`, `cmdenv`) may reach the engine set, itself and `net/http`, and none of the server's libraries (SAML, WebAuthn, JOSE, OAuth, the MCP SDK). No known exceptions | [boundary.md](boundary.md) |
-| Accounts mode | `serve --data DIR`: sign-in, many spaces, remotes, `--public-url` (needed for providers and for the authorization server) | `cmd/petalbook/serve.go` |
-| Remotes in single-user mode | Refused: `--pull-interval`, `--remote-host` and `--remote-timeout` are for accounts mode, "a single-user space stays local" | `cmd/petalbook/serve.go` (`serveConfig.check`) |
-| Loopback guard | `RestrictHost`: a request whose `Host` is not a loopback name is refused (DNS rebinding); loopback origins on the request's port count as the server's own; cross-site checks on every non-GET | `internal/api/api.go` |
-| Stop | `SIGINT`/`SIGTERM` stop the server; the background committer commits on the way out | `cmd/petalbook/serve.go` |
-| Ready | `onReady` is a test hook only; the listening address is printed in a text log line, not in a form a program should parse | `cmd/petalbook/serve.go` |
-| Web UI | Embedded by `make release` into `internal/webdist/dist` (`webdist` holds only the embed; `webui` takes the file system as an argument and imports no internal package); served as a single-page app with a strict CSP (`script-src 'self'`, `connect-src 'self'`, `frame-ancestors 'none'`) | `internal/webdist/webdist.go`, `internal/webui/webui.go`, `Makefile` |
-| Mode and version for the web | `GET /api/meta` gives `version`, `maxUpload`, `maxImport`, `spaces`; `GET /api/session` gives `mode` (`single` or `accounts`) and the user; `GET /api/settings` gives the `features` map | `internal/api/accounts.go`, `internal/api/settings.go`, docs/api.md "Meta" |
-| Contract tests | The server's `make contract` runs Core's `scripts/contract.sh ./petalbook` from the tree of the pinned Core version (`.core/<version>`, made by `make core-tree`): the suite `web/src/api/contract.test.ts` once against `serve --space` (single-user, selected when no contract user is set) and once against `serve --data`; every JSON answer is checked against `web/src/api/fixtures/recorded/shapes.json`. Core's own `make contract` runs the single-user half against `./petalbook-engine` | `Makefile`; Core's `scripts/contract.sh` |
-| Git | The engine runs the `git` program (looked up on `PATH`; on macOS the real git behind the Xcode shim). There is no flag to name it | `internal/gitstore/runner.go` |
-| Builds | `CGO_ENABLED=0` cross-compiles both commands for Windows, macOS and Linux; `make cross-compile` builds them. Sizes in §5 (the server 44.6 MB and the engine 19.2 MB before the web is embedded). SQLite is pure Go (`modernc.org/sqlite`). CI runs the tests on Linux only; the binaries have never been run on Windows or macOS | `go.mod`, `.github/workflows/ci.yml`, `Makefile` |
+| Commands | Two binaries. The server's `petalbook`: `serve`, `user`, `security`, `draft`, `token`, `backup`, `version`. Core's `petalbook-engine`: `serve`, `account` (the engine of an account, for a desktop app), `version` and `licenses`. Every flag of both also from `PETALBOOK_<FLAG>` | The server's `cmd/petalbook/root.go`; `cmd/petalbook-engine/root.go` |
+| Single-user mode | `petalbook serve --space DIR`: one space, nobody signs in, loopback only unless `--insecure-no-auth`; `--state-dir` (default `<space>/.git/petalbook-state`), `--mcp` (default on, with an API token), `--inbox` | The server's `cmd/petalbook/serve.go` |
+| What single-user mode is built from | `petalbook serve --space` is still built from server packages. It runs the shared handlers of `client/localapi`, so there it answers as the engine does: 80 of its 91 routes are the engine's (which has `POST /api/spaces` besides, for `--data`). The other 11 are the routes of a device, which the engine does not have. Switching it to the engine's host waits for MCP (§5, out of scope) | The server's `cmd/petalbook/serve.go` and `internal/api/routes.go` (`accountsOnly`) |
+| The client-only engine | `petalbook-engine serve --space` for one space, `serve --data` for several, each of which may follow a repository of the person's own ([local-spaces.md](local-spaces.md)). One person who owns the spaces, no roles. Drafts are in `client/drafts`, the person's own state in a SQLite file (`client/userstate` holds the statements, `client/localstate` the file). It serves the web app too. No `/mcp`, no tokens | `cmd/petalbook-engine`, `client/localapi`, `client/spaces` |
+| The engine of an account | Keeps chosen spaces of a server on the device, to read and to write without a network. On a computer it runs as `petalbook-engine account`, on a phone it is a library (§9.4) | `client/phone`, `client/copies`; docs/api.md, "The engine of an account" |
+| The boundary | The engine set may reach no other internal package, nor `net/http`, mail or a server's database. The client set, from which the command and the phone library are built, may reach the engine set, itself and `net/http`, and none of the server's libraries (SAML, WebAuthn, JOSE, OAuth, the MCP SDK). Neither may reach the server's module. No known exceptions | `internal/boundary/boundary_test.go`, which lists both sets; [boundary.md](boundary.md) |
+| Accounts mode | `petalbook serve --data DIR`: sign-in, many spaces, remotes, `--public-url` (needed for providers, for the authorization server and for the sign-in of the apps) | The server's `cmd/petalbook/serve.go` |
+| Remotes in single-user mode | Refused by the server: `--pull-interval`, `--remote-host` and `--remote-timeout` are for accounts mode, "a single-user space stays local". The engine syncs with `--data` | The server's `cmd/petalbook/serve.go` (`serveConfig.check`); `client/spaces` |
+| Loopback guard | `RestrictHost`: a request whose `Host` is not a loopback name is refused (DNS rebinding); loopback origins on the request's port count as the server's own; cross-site checks on every non-GET | `client/localapi/guard.go` |
+| Start and stop | `--app-launch`: the shell's secret on standard input, one ready line that a program can read on standard output, and the stop when standard input ends. `SIGINT` and `SIGTERM` stop both programs too, and pending commits are made on the way out | docs/api.md, "Started by a desktop shell"; `cmd/petalbook-engine/launch.go` |
+| Web UI | Embedded by `make release-engine` into `internal/webdist/dist`, and by the server's `make release` into its own package; served as a single-page app with a strict policy (`default-src` and `script-src` `'self'`, `frame-ancestors 'none'`) | `internal/webdist/webdist.go`, `client/webui/webui.go`, `Makefile` |
+| Mode and version for the web | `GET /api/meta` gives `maxUpload`, `maxImport`, `publicUrl` and `spaces`, and `version` in single-user mode, from the engine and to a site administrator (`publicUrl` only with `--public-url`); `GET /api/session` gives `mode` (`single` or `accounts`) and the user; `GET /api/settings` gives the `features` map | docs/api.md, "Meta" |
+| Contract tests | The server's `make contract` runs Core's `scripts/contract.sh ./petalbook` from the tree of the pinned Core version (`.core/<version>`, made by `make core-tree`): the suite `web/src/api/contract.test.ts` once against `serve --space` (single-user, selected when no contract user is set) and once against `serve --data`; every JSON answer is checked against `web/src/api/fixtures/recorded/shapes.json`. Core's own `make contract` runs the single-user half against `./petalbook-engine` | Both `Makefile`s; `scripts/contract.sh` |
+| Git | `petalbook-engine serve` runs the `git` program: the one `--git` names, else the one on `PATH` (on macOS the real git behind the Xcode shim). The engine of an account needs none, on a computer or a phone | `engine/gitstore/runner.go`, `engine/filestore` |
+| Builds | `CGO_ENABLED=0` cross-compiles the engine for Windows, macOS and Linux (`make cross-compile`). SQLite is pure Go (`modernc.org/sqlite`). Core's CI runs the tests on Linux and on Windows, a release on macOS too | `go.mod`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `Makefile` |
 
 What the server has for clients that are not a browser:
 
 - **Sessions** are cookies, made by the sign-in routes; each records a proof
   (how the person signed in) that the organizations' sign-in rules and the
   step-up read (`store.Proof`, the server's docs/design/step-up.md).
-- **API tokens** (`internal/tokens`) are bound to spaces, reach only the space
-  routes plus meta, session and the space list, and are never fresh for the
+- **The sign-in of an app** (§8): `POST /api/app/signin`, `…/code`, `…/apple` and `…/finish`, a
+  refresh token for each device, and `POST /api/app/session` for the session of its
+  page (docs/api.md, "The sign-in of an app").
+- **The routes of a device** that keeps copies of spaces (docs/api.md, "Offline copies:
+  the routes of a device"), with an app's sign-in or an API token.
+- **API tokens** (`internal/tokens`) are bound to spaces, reach only
+  routes of a space that read or write (not its drafts, its sharing or its to-dos), those
+  of a device, meta, session, the space list and the search, and are never fresh for the
   step-up.
 - **The authorization server** (`internal/oauth`): OAuth 2.1, public clients,
   PKCE S256 only, resource indicators, `iss`, client ID metadata documents
@@ -177,15 +191,17 @@ What the server has for clients that are not a browser:
   minutes, idle expiry 90 days). Redirects may be https, loopback http with
   any port (RFC 8252 §7.3, `internal/oauth/flow.go`) or a private-use scheme
   (`internal/oauth/cimd.go`); consent is a web page (`/oauth/consent`). It
-  exists only in accounts mode with a public URL and only while MCP is on
-  (`Config.Machine`). Its tokens are for `/mcp` only (`/api` answers
-  `403 token_scope`). A grant has one tenant and chosen spaces; `gateGrant`
-  refuses it when its organization now asks for single sign-on it was made
-  without. There is no revocation endpoint (RFC 7009); a person revokes a
-  grant from a session (`DELETE /api/account/grants/{id}`).
+  exists only in accounts mode with a public URL. The tokens of an MCP client are for
+  `/mcp` only (`/api` answers `403 token_scope`), and it gets none where MCP is off. A
+  grant has one tenant and chosen spaces; `gateGrant` refuses it when its organization
+  now asks for single sign-on it was made without. The apps have a resource of their own
+  ([native-sign-in.md §2](milestones/native-sign-in.md)). `POST /oauth/revoke` (RFC 7009)
+  ends an app's sign-in and an MCP client's grant; a person revokes a grant from a
+  session as well (`DELETE /api/account/grants/{id}`).
 - **Sign-in providers**: password, passkey, OIDC, OAuth 2.0, SAML, GitHub; an
-  organization may be single-sign-on only (`signin.ssoOnly`). All start with a
-  full-page navigation from the web (`LoginPage.tsx`).
+  organization may be single-sign-on only (`signin.ssoOnly`). In a browser a provider
+  starts with a full-page navigation (`LoginPage.tsx`), in an app with
+  `signin.external` (§7.2).
 - **Step-up** (the server's docs/design/step-up.md): a session is fresh for ten minutes after
   sign-in or re-verification; an organization's own sensitive acts also count
   its single sign-on within ten minutes. Changing the password asks every time, for a
@@ -195,45 +211,41 @@ The web's seams a shell meets:
 
 | Seam | Today | File |
 |---|---|---|
-| Routing | A browser history with `/o/{slug}` put on and taken off at the edge; addresses `/s/{space}`, `/s/{space}/p/{id}`, `/f/…`, `/t/…` | `web/src/lib/orgAddress.ts`, `web/src/App.tsx`, `internal/webui/webui.go` (`clientRoutes`) |
-| New tabs | `window.open(url, '_blank', 'noopener')` for a page or folder | `web/src/components/files/FileOps.tsx`, `web/src/components/search/SearchDialog.tsx` |
-| Full-page navigation | Provider sign-in, consent, re-verification by a provider, view-as | `LoginPage.tsx`, `ConsentPage.tsx`, `ReverifyDialog.tsx`, `viewas/Banner.tsx` |
+| Routing | A browser history with `/o/{slug}` put on and taken off at the edge; addresses `/s/{space}`, `/s/{space}/p/{id}`, `/f/…`, `/t/…` | `web/src/lib/orgAddress.ts`, `web/src/App.tsx`, `client/webui/webui.go` (`clientRoutes`) |
+| New tabs | `window.open(url, '_blank', 'noopener')` for a page or folder; offered in an app only where the shell lists `window.open` | `web/src/components/files/FileOps.tsx`, `web/src/components/search/SearchDialog.tsx` |
+| Full-page navigation | Provider sign-in and re-verification by a provider (in an app the shell's calls take their place, §7.2), consent, view-as | `LoginPage.tsx`, `ConsentPage.tsx`, `ReverifyDialog.tsx`, `viewas/Banner.tsx` |
 | Files | `<input type="file">` pickers | `web/src/components/editor/useFilePickers.tsx` |
 | Notifications | The bell polls `GET /api/notifications/unread` every 60 s; `BrowserNotifier` shows a browser notice when the count rises and the page is hidden | `web/src/api/hooks.ts` (`UNREAD_POLL_MS`), `web/src/components/notifications/BrowserNotifier.tsx` |
 | Theme | `theme-init.js` reads `localStorage.theme` and `prefers-color-scheme` before first paint | `web/public/theme-init.js` |
-| Per-device state | `localStorage`: theme, the quick-capture box's unsent text, home preferences, the last account | `web/src/lib/capture.ts`, `homePrefs.ts`, `lastAccount.ts` |
+| Per-device state | `localStorage`: the look, texts that were not sent, home preferences, the last account and more. Which of it is a person's and which the device's, and what a sign-out leaves, is one list (§7.2) | `web/src/lib/leftBehind.ts`, `textKeys.test.ts` |
 | Keyboard on phones | While the keyboard is up the page is laid out inside what it leaves in view (`keyboardShell.ts`, sized from `visualViewport`). The editing bar is the last row of that shell (`KeyboardBar.tsx`) in a window under 768 px wide or 600 px tall, and at the top of the page in a larger one (`barPlace.ts`), so a tablet, a split screen and a folding phone get the one that fits their window | `web/src/components/editor/barPlace.ts`, `web/src/components/editor/keyboardShell.ts`, `web/src/hooks/use-visual-viewport.ts`, `web/src/components/editor/KeyboardBar.tsx` |
-| Passkeys | `navigator.credentials` | `web/src/lib/webauthn.ts` |
+| Passkeys | `navigator.credentials`, or the shell's calls where it lists both | `web/src/lib/webauthn.ts`, `shell.ts` |
 
 ## 4. The order of work
 
-| Step | What | Starts when | Done when |
+| Step | What | State | Done when |
 |---|---|---|---|
-| **E1** | The client-only engine binary, `cmd/petalbook-engine`, in this repository (§5) | Built; see §5 | It serves one local space from engine and client packages only, and the single-user contract run passes against it |
-| **R** | The engine and client packages, the web and the bridge contract move into PetalBook-Core; this repository becomes PetalBook-Server and depends on Core (§12) | Done (2026-12-05) in three steps: R1, Core is a nested module, `core/`, with the engine, the client layer and the web at their final paths (server #187); R2, the server depends on Core v0.1.0 as a module and no longer holds `core/` (server #190); R3, the client-side design documents move to Core, this directory | The server builds and passes `make check` and `make contract` against a pinned Core version; Core builds the engine and passes its own tests and the engine's contract run; nothing in Core imports the server. petalbook.app does not serve Core's `go-import` meta yet, so the `replace` fallback of §12 is in place |
+| **E1** | The client-only engine binary, `cmd/petalbook-engine`, now in Core (§5) | Built; see §5 | It serves one local space from engine and client packages only, and the single-user contract run passes against it |
+| **R** | The engine and client packages, the web and the bridge contract move into PetalBook-Core; the repository they were in becomes PetalBook-Server and depends on Core (§12) | Done (2026-12-05) in three steps: R1, Core is a nested module, `core/`, with the engine, the client layer and the web at their final paths (server #187); R2, the server depends on Core v0.1.0 as a module and no longer holds `core/` (server #190); R3, the client-side design documents move to Core, this directory | The server builds and passes `make check` and `make contract` against a pinned Core version; Core builds the engine and passes its own tests and the engine's contract run; nothing in Core imports the server. petalbook.app does not serve Core's `go-import` meta yet, so the `replace` fallback of §12 is in place |
 | **E2** | In Core: the engine serving several local spaces; sync between two devices on one repository (the merge of [storage-and-sync.md §4.7](storage-and-sync.md#47-two-devices-using-the-same-repository-of-their-own-owner-2026-11-23); §9.2). Its design note is [local-spaces.md](local-spaces.md) | Built | Several spaces in one process; a space follows a remote later, not at once, with the per-page three-way merge and conflict copies, tested with two clones |
-| **N** | Sign-in for apps, server and web (§8) | Now | [native-sign-in.md §15](milestones/native-sign-in.md#15-milestones-pull-requests-and-parallel-work) |
-| **S** | The desktop shell (§6). Its local mode is built; next F1, DS2, DS3 and DS4 | F1 now | §6.7 |
-| **O** | Offline copies (§9.3) | The device side now; the server side after A4 of N | [server-spaces-offline.md §9](milestones/server-spaces-offline.md#9-slices-and-pull-requests) |
-| **Phones** | PetalBook-iOS and PetalBook-Android (§9.4) | Now for iOS: the interface carried by the app (§6.9), then the native navigation. It joins sign-in after A3 of N; an engine on the phone has its own design (§9.4) | Each platform's own design |
+| **N** | Sign-in for apps, server and web (§8) | Built for the most part, on the server and in Core; the head of [native-sign-in.md](milestones/native-sign-in.md) lists what is not | [native-sign-in.md §15](milestones/native-sign-in.md#15-milestones-pull-requests-and-parallel-work) |
+| **S** | The desktop shell (§6) | Its local mode is built, F1 for development builds, and an updater that waits for its address and key. DS2, DS3, DS4 and the signing of S3 are planned | §6.7 |
+| **O** | Offline copies (§9.3) | The device's side and most of the server's are built; the head of [server-spaces-offline.md](milestones/server-spaces-offline.md) lists what is not | [server-spaces-offline.md §9](milestones/server-spaces-offline.md#9-slices-and-pull-requests) |
+| **Phones** | PetalBook-iOS and PetalBook-Android (§9.4) | Both carry the interface (§6.9), draw the bar and sign in. Android has sharing, and in its builds for testing the engine, use without an account and reminders. The same on iOS, and the first store versions, are planned | Each platform's own design |
 
-**What the early split costs.** The server's storage rounds still to come
-(partial-sync detection, archive and restore, storage pressure, attachment
-cleanup) change engine internals, so each now spans two repositories: a Core
-pull request and release, then a server pull request raising the pinned
-version. Pinning keeps it small: the server names one exact Core version
+**What the early split costs.** Work of the server that changes engine internals
+spans two repositories: a Core pull request, then a server pull request raising
+the pinned version. Pinning keeps it small: the server names one exact Core version
 (§12), so Core never changes under it; a local `go.work` builds and tests both
 sides together before either merges; Core is in v0, so its Go API changes need
-no shims. What remains is a release step and a second review per engine
-change, the price of two repositories that change separately.
+no shims. What remains is a second review per engine change, the price of two
+repositories that change separately.
 
-Single-user mode today holds one space and refuses a remote. E2 does not
-borrow the server's code for either: the server's remote mode is "the remote
-is the truth" (a write is pushed before it is answered,
-`internal/space/remote.go`), the opposite of what an offline client needs, and
-its multi-space manager (`spaces`) carries tenants, connections and
-permissions. Both are written in the engine and client packages, by then in
-Core; the server takes the shared merge from Core later.
+E2 did not borrow the server's code for several spaces or for a remote: the server's
+remote mode is "the remote is the truth" (a write is pushed before it is answered,
+`engine/space/remote.go`), the opposite of what an offline client needs, and
+its multi-space manager (the server's `internal/spaces`) carries tenants, connections
+and permissions. The engine's own are `client/spaces` and `engine/space/sync.go`.
 
 ## 5. E1, the client-only engine
 
@@ -447,7 +459,7 @@ hidden flag, the engine does this:
   there (Anytype writes a `shutdown` line to stdin on Windows for the same
   reason, §2).
 
-**Quit.** The shell sends `app.quitting` to the web (§7.2), waits up to two
+**Quit.** (The two messages of the bridge are planned, §7.2.) The shell sends `app.quitting` to the web (§7.2), waits up to two
 seconds for `app.readyToQuit` (the page's unsaved typing reaches the engine),
 closes the engine's stdin, waits up to fifteen seconds for it to exit, then
 kills it. A kill at that point loses nothing that was stored: drafts are in the
@@ -1153,8 +1165,8 @@ initialization script over its IPC. The web never imports a framework's
 package: it reads only this object, through one module, `web/src/lib/shell.ts`.
 Without the object the web is in a browser and behaves exactly as today. The
 contract is Core's: the interface below and the lists of calls and events are
-published with each Core release (§12), and every shell implements the
-version of the release it pins.
+in this section, and every shell implements the version of the Core it is built with. A
+declaration of it as a file of each Core release is planned (§12).
 
 ```ts
 interface PetalbookShell {
@@ -1180,6 +1192,16 @@ The server should also know, for naming sessions: an app session is made by
 user-agent sniffing.
 
 ### 7.2 Calls and events, version 1
+
+**What is not in use yet.** What a shell can do is always what it lists.
+
+- Planned on both sides, as described: `notify.show`, `badge.set`, `app.quitting`,
+  `app.readyToQuit`, `keyboard.accessory` and `net.changed`.
+- The web uses these, and no shell lists them yet: `passkey.get`, `passkey.create`,
+  `page.print`, `menu.command`, `engine.restart`, `account.signOut.cancel`,
+  `account.signOut.everything` and `keyboard.frame`.
+- A shell has these, and the web does not call them: `link.openExternal` (a shell sends a link to
+  another site to the browser by itself), `nav.changed`, and `copies.list` (the web asks the engine).
 
 Calls (web to shell):
 
@@ -1209,7 +1231,6 @@ Calls (web to shell):
 | `account.reauthenticate` | `{provider, tenant?, native?}`: slugs, and `native` as below | As `signin.external` | The page goes to the provider, as today |
 | `account.signOut` | none; `{keep}` for a shell that lists `account.signOut.keep` as well | none, once this device holds nothing of the person any more (with `keep: true`: but the window's localStorage, which the page clears itself), without a network too; rejects when that failed | `POST /api/logout` as today |
 | `app.readyToQuit` | none | none | Not needed |
-| `app.facts` (not built; `app.state` is the event) | none | The facts for `firstView` (§6.8) | Not needed |
 | `app.ready` | none, after the first screen (§10) | none | Not needed |
 | `app.shown` | none, once: the page has something to show (§7.10) | none | Not needed |
 | `unsent.changed` | `{count}` (§6.8) | none | Nothing |
@@ -1449,7 +1470,7 @@ them on desktop):
 | `nav.back.gone` | event | `{n}`: of the `nav.back` whose picture, or the plain ground in place of one, is off the page (§7.6) | The page scrolls and moves by itself again at once |
 | `keyboard.accessory` | call | `{hidden: true}` | iOS: hide the system's input accessory bar over our own bar |
 | `page.print` | call | none | Prints the page shown, through the system's print dialog, where it can also be saved as a PDF; ends when the dialog is open. `window.print` does nothing in a phone app's web view, so the web offers printing in an app on iOS or Android only where this is listed. **To be made by the apps**: none lists it yet. A desktop's window prints with `window.print`, as a browser does |
-| `app.state` | event | `{active}` | Foreground and background; the web refetches when active. The call `app.state` above has the same name and another meaning; A1 renames one of them |
+| `app.state` | event | `{active}` | Foreground and background; the web refetches when active |
 
 App lock and biometrics have no call at all: the shell covers the window and
 unlocks it; the web neither knows nor can bypass it.
@@ -2490,8 +2511,8 @@ The build design is
 [milestones/server-spaces-offline.md](milestones/server-spaces-offline.md). It
 keeps choice C and makes two changes, both included below: a write sends files
 instead of a Git bundle, and both sides merge, with the server's version keeping
-the page. The device side is built on personal tokens; its server part follows
-sign-in (§4), and the app's own sign-in is accepted from the start.
+the page. The device side is built, and most of the server's (§4). It takes personal
+tokens and the app's own sign-in.
 
 The app keeps the person's personal space, through a switch in the
 introduction that is on by default (§6.8), and the spaces they mark "Keep on this
@@ -3141,30 +3162,40 @@ holds one interface for each line of app versions that is still supported:
 
 | Repository | Holds | Visibility |
 |---|---|---|
-| `PetalBook-Server` | The server-only code: accounts, organizations, the administration's server logic, providers, quotas, mail, the authorization server, the state database, `cmd/petalbook` | Separate repository, not public |
+| `PetalBook-Server` | The server-only code: accounts, organizations, the administration's server logic, providers, quotas, mail, the authorization server, the state database, `cmd/petalbook` | Public |
 | `PetalBook-Core` | The engine and client packages, `cmd/petalbook-engine`, the whole web app (the administration screens too, for now), the bridge contract (§7) | Public, AGPL-3.0, the CLA kept |
-| `PetalBook-Desktop` | The Electron shell only: main process, preload, packaging, build script | Open, like the rest of the client |
+| `PetalBook-Desktop` | The Electron shell only: main process, preload, packaging, build script | Public |
 | `PetalBook-iOS` | The native app for iPhone and iPad (§9.4) | Public |
-| `PetalBook-Android` | The native app for Android (§9.4) | Created when that work starts |
+| `PetalBook-Android` | The native app for Android (§9.4) | Public |
 
 **A Core release** is a tag `vX.Y.Z` with: the engine with the web embedded
 (`CGO_ENABLED=0`; Windows, macOS, Linux; amd64 and arm64); the web bundle on
-its own, for the server, the phone apps and the interface updates (§10); the
-bridge contract (its major version and the TypeScript declaration of calls and
-events); from V1 on, the words and the looks as files for the native parts
-(`app-strings.json`, `app-tokens.json`); later, once
-§9.4 is designed, the engine as a phone library; and a checksums file
-(SHA-256 of each artifact). The tag is also the Go module version.
+its own; and a checksums file (`SHA256SUMS`, the SHA-256 of each artifact). The tag
+is also the Go module version. Planned, each a file of the release once it exists:
 
-**A platform repository pins Core** in one file: the Core version and the
-SHA-256 of each artifact it takes. Its build downloads them, refuses a hash
-that differs and a bridge major the shell does not implement; raising the
-version is a pull request changing that file. No platform builds Core from
-source or reads its tree by path. PetalBook-Desktop's build fetches the engine
-for the target, places it and the git build outside the asar archive (an
-executable cannot run from inside it), and runs the packager. The shell
-depends on no Go package and no web source; the only links are the
-`--app-launch` protocol (§6.3) and the bridge (§7).
+- the bridge contract (its major version and the TypeScript declaration of calls and
+  events), against which a shell's build checks itself;
+- the engine as a phone library (§9.4). Until then the app that has it builds it
+  from Core.
+
+The words and the looks are not files of a release. The words of the interface are in
+`web/src/i18n`, those that a shell draws itself in each shell (§6.8), and the colors come
+over the bridge (`theme.colors`, §7.2).
+
+**A platform repository says which Core it takes**, the desktop and Android in one file, `core.json`:
+
+- **PetalBook-Desktop** names a Core release and the SHA-256 of each artifact it takes.
+  Its build downloads them and refuses a hash that differs; raising the version is a pull
+  request changing that file. It builds nothing of Core from source. It places the engine,
+  and on macOS and Windows the git build that `git.json` pins, outside the asar archive (an
+  executable cannot run from inside it), and runs the packager. The shell depends on no Go package and no web source; the only links are the
+  `--app-launch` protocol (§6.3) and the bridge (§7).
+- **PetalBook-Android** names a commit of Core and builds the interface and the engine from
+  it (`scripts/web.sh`, `scripts/engine.sh`).
+- **PetalBook-iOS** has no such file yet: its `scripts/web.sh` builds the interface from the
+  copy of Core it is given.
+- **Planned:** the phone apps take a Core release as the desktop does, and every build
+  refuses a bridge major that its shell does not implement.
 
 **The server depends on Core** as Go code and embeds its web app. Go refuses
 imports of another module's `internal/` packages, so what the server imports is
@@ -3189,11 +3220,11 @@ read-only, and the suite installs its packages beside itself); the web app is
 built from that copy and embedded in a small package of the server's own, and
 the server's contract run takes its suite from the same copy.
 
-**CI.** Jobs move rather than multiply: Core runs the Go and web jobs (engine,
-client layer, `--app-launch`, `--git`, `shell.ts`); the server its Go job and
-contract run against the pinned Core; PetalBook-Desktop the shell's tests, and
-its three-system builds on a tag and by manual dispatch. A per-pull-request
-desktop build is asked first. The engine's contract run is Core's `make contract`, in
+**CI.** Core runs the Go and web jobs (engine, client layer, `--app-launch`, `--git`,
+`shell.ts`), the Go tests on Windows too; the server its Go job and contract run against
+the pinned Core; PetalBook-Android its build and tests; PetalBook-Desktop its
+three-system builds on a tag and by manual dispatch, and nothing on a pull request.
+PetalBook-iOS has none yet. A per-pull-request desktop build is asked first. The engine's contract run is Core's `make contract`, in
 Core's CI; the server's postgres job runs Core's suite from the tree of the
 pinned version against the server (`make contract`).
 
@@ -3239,8 +3270,8 @@ The repositories, the early split and the phones are decided in §1.
 
 Facts this design relies on that could not be checked from documentation:
 
-- The engine on Windows and macOS: it cross-compiles, but CI tests only Linux
-  and it has not been run on either.
+- The engine on macOS, by hand: its tests run there with each release. On Windows they run
+  with each pull request that changes the code, and the desktop app has run on Windows 11 (a virtual machine).
 - Electron's custom scheme through `protocol.handle`: streaming of large
   request bodies and of downloads, cookies and `localStorage` under the
   privileged `standard` scheme, and the origin the engine sees.
