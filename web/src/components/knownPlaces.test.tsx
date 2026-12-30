@@ -96,6 +96,16 @@ describe('on a phone', () => {
 })
 
 describe('the user menu', () => {
+  const trigger = () => document.querySelector<HTMLElement>('[aria-haspopup="menu"]')!
+  // The feedback is in the menu's help.
+  const openHelp = async () => {
+    await click(trigger())
+    await settle(() => items().length > 0, 'the menu')
+    const n = items().length
+    await openSubmenu(document.querySelector('[data-slot="dropdown-menu-sub-trigger"]'))
+    await settle(() => items().length > n, 'the help')
+  }
+
   it('gets nothing new while it is open', async () => {
     const h = held()
     m = await mount(
@@ -108,16 +118,7 @@ describe('the user menu', () => {
         delay: (_method, url) => (url.startsWith('/api/settings') ? h.gate : 0),
       },
     )
-    const trigger = () => document.querySelector<HTMLElement>('[aria-haspopup="menu"]')!
     await settle(() => trigger() !== null, 'the button')
-    // The feedback is in the menu's help.
-    const openHelp = async () => {
-      await click(trigger())
-      await settle(() => items().length > 0, 'the menu')
-      const n = items().length
-      await openSubmenu(document.querySelector('[data-slot="dropdown-menu-sub-trigger"]'))
-      await settle(() => items().length > n, 'the help')
-    }
     await openHelp()
     expect(items()).not.toContain(tfb.menu)
     await act(async () => h.release())
@@ -140,7 +141,6 @@ describe('the user menu', () => {
       </SidebarProvider>
     )
     const scene = { mode: 'accounts' as const, data: (d: FixtureData) => void (d.features['features.feedback'] = true) }
-    const trigger = () => document.querySelector<HTMLElement>('[aria-haspopup="menu"]')!
     m = await mount(menu, { signIn: true, fixtures: scene })
     await settle(
       () => m!.qc.getQueriesData({ queryKey: ['settings', 'features'] }).some(([, data]) => data !== undefined),
@@ -154,8 +154,7 @@ describe('the user menu', () => {
       delay: (_method, url) => (url.startsWith('/api/settings') ? Infinity : 0),
     })
     await settle(() => trigger() !== null, 'the button')
-    await click(trigger())
-    await settle(() => items().length > 0, 'the menu')
+    await openHelp()
     expect(items()).toContain(tfb.menu)
   })
 })
