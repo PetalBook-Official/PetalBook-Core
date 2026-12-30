@@ -978,6 +978,7 @@ BitLocker、LUKS；手机上是系统的文件保护，§10）。离线设置页
 | `account.signOut.export` | 仅列出 | | 外壳接受 `account.signOut` 的 `changes: 'export'` | 不提供"保存为文件" |
 | `account.signOut.cancel` | 调用 | 无 | 无，立即返回。正在进行的 `account.signOut` 以 `code: 'canceled'` 结束，用户仍保持登录；如果已开始删除，则照常完成 | 外壳退出登录期间，“停止”不可用 |
 | `account.signOut.everything` | 仅列出 | | 外壳接受 `account.signOut` 的 `everything`（apps.md §7.2） | 数据库损坏的账户留在设备上 |
+| `account.signOut.leave` | 仅列出 | | 外壳接受 `account.signOut` 的 `changes: 'leave'`（apps.md §7.2） | 设备上有更新版本应用的内容时，更新应用之前不能退出登录 |
 | `engine.restart` | 调用 | 无 | 无；一直没有恢复的引擎重新可用后返回，未能恢复时拒绝 | 横条中没有“重新启动” |
 | `copies.export` | 调用 | `{space}` | 无；该空间未发送的更改和保留在空间之外的文字已保存为文件，位置由用户选择。用户没有选择时以 `code: 'canceled'` 拒绝，失败时以其他代码拒绝 | 页面不提示保留在空间之外的文字 |
 | `net.changed` | 事件 | `{online}` | | `navigator.onLine` |

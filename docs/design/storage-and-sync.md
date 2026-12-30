@@ -1222,7 +1222,9 @@ rollback of an unpushed change.
   add -p`). The same old locks are removed only when no git is seen working there
   (`Options.ClearStaleGitLocksIfNoGit`, `gitstore.GitWorkingIn`), and only looked for when
   there is one: on Linux, no process named `git` whose working directory is in the work tree
-  or its Git directories (one whose directory cannot be read counts); on macOS and Windows,
+  or its Git directories (one whose directory cannot be read counts, unless its owner,
+  groups and capabilities show that it cannot write where a lock may be; on a file system of
+  another computer, or an unknown one, that is never shown); on macOS and Windows,
   no process named `git` at all; elsewhere the locks are left. Left locks are logged.
 - **Known issues.**
   - On macOS and the BSDs a git can outlive a crashed server; a lock it holds is removed

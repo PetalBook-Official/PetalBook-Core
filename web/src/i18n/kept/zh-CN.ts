@@ -63,6 +63,7 @@ export const keptZhCN = {
     copySetting: '空间的设置只能联网更改。',
     missing: '此设备和服务器上都没有它的内容。',
     unreadable: '无法在此设备上读取。',
+    newer: '由更新版本的应用保存。请更新应用后再打开。',
     several: (n: number) => `有 ${n} 个文件无法发送。`,
     readonly: '你已无法编辑此空间。',
     unshared: '此空间已不再与你分享。',
@@ -91,6 +92,7 @@ export const keptZhCN = {
       deleted: '已删除',
       draft: '草稿',
       unreadable: '无法读取',
+      newer: '由更新版本的应用保存',
     },
     conflicts: '保留了两个版本',
     conflictsHelp: '比较后删除不需要的一个。',
@@ -148,6 +150,13 @@ export const keptZhCN = {
       help: '未能在此设备上完成退出登录。删除设备上的数据即可退出，尚未发出的更改将丢失。',
       delete: '删除并退出登录',
       stay: '保持登录',
+    },
+    // 前面是“此设备上的内容由更新版本的应用保存。请更新应用后再打开。”（apiErrors）
+    newer: {
+      title: '请先更新应用',
+      stays: '也可以退出登录，这些内容会保留在此设备上。',
+      between: '',
+      leave: '保留内容并退出',
     },
   },
 }

@@ -453,3 +453,18 @@ func query(t *testing.T, db *sql.DB, q string, args ...any) (all [][]string) {
 	}
 	return all
 }
+
+// LaterFormat makes the file at path one of version 99 that a later SQLite wrote, in a format
+// that this one does not read at all.
+func LaterFormat(t testing.TB, path string) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, format := f.WriteAt([]byte{3, 3}, 18)
+	_, version := f.WriteAt([]byte{0, 0, 0, 99}, 60)
+	if err := errors.Join(format, version, f.Close()); err != nil {
+		t.Fatal(err)
+	}
+}
