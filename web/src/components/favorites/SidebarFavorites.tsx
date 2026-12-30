@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { NavLink, useLocation } from 'react-router'
-import { ChevronRight, FileText, Folder, Star, Table2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileText, Folder, Star, Table2 } from 'lucide-react'
 import { favoriteKey, useCanFavorite, useUrls } from '@/api/hooks'
 import type { Favorite } from '@/api/types'
 import { Reveal } from '@/components/ui/motion'
+import { SortKeys, SortLive, type Sorting } from '@/components/ui/sortable'
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -14,12 +15,15 @@ import {
 } from '@/components/ui/sidebar'
 import { favoriteHref, favoriteName, knownKind } from '@/lib/favorites'
 import { t } from '@/i18n'
-import { FavoriteActions } from './FavoriteActions'
+import { ClearFavorite } from './ClearFavorite'
 import { useFavoriteList } from './useFavoriteList'
 
 const OPEN_KEY = 'pb.favorites.open'
 
 export const KIND_ICON = { page: FileText, folder: Folder, view: Table2 } as const
+
+// How many are shown until the rest is asked for; one more is simply there, for the row that would say so.
+const FIRST = 8
 
 function loadOpen(): boolean {
   try {
@@ -29,15 +33,20 @@ function loadOpen(): boolean {
   }
 }
 
-// The sidebar's "Favorites": the same list as the home page's block, in the person's own order. Drag a row, or use
-// Alt+Up and Alt+Down (or the buttons that appear on it) to move it; one that is gone says so and has a clear button.
-// Nothing is drawn until there is a favorite, and the group folds away.
+// The sidebar's "Favorites": the same list as the home page's block, in the person's own order. A row is dragged to its
+// place, or moved with Alt and an arrow (components/ui/sortable); one that is gone says so and has a clear button.
+// Nothing is drawn until there is a favorite, and the group folds away. It has no scroll of its own, the sidebar has one:
+// of many the first few are shown, and the one of the page that is open, until all of them are asked for.
 export function SidebarFavorites() {
   const allowed = useCanFavorite()
   const [open, setOpen] = useState(loadOpen)
+  const [whole, setWhole] = useState(false)
   const urls = useUrls()
   const { pathname, search } = useLocation()
-  const { items, moveBy, clear, dragProps, keyProps } = useFavoriteList(allowed)
+  const isActive = (f: Favorite) => favoriteHref(f, urls) === pathname + search
+  const { items, shown, sorting, clear } = useFavoriteList(allowed, (items) =>
+    whole || items.length <= FIRST + 1 ? items : items.filter((f, i) => i < FIRST || isActive(f)),
+  )
   const toggle = () =>
     setOpen((o) => {
       try {
@@ -49,7 +58,7 @@ export function SidebarFavorites() {
     })
   // It comes once it is read, or with the first star, and takes its room then.
   return (
-    <Reveal open={allowed && items.length > 0} className="shrink-0">
+    <Reveal edge open={allowed && items.length > 0} className="shrink-0">
       <SidebarGroup data-slot="sidebar-favorites">
         <SidebarGroupLabel
           render={
@@ -69,23 +78,31 @@ export function SidebarFavorites() {
           />
         </SidebarGroupLabel>
         <Reveal open={open}>
-          <SidebarGroupContent className="max-h-[min(16rem,35vh)] overflow-y-auto overscroll-contain">
-            <SidebarMenu aria-label={t.fav.section}>
-              {items.map((f, i) => (
+          <SidebarGroupContent>
+            <SidebarMenu aria-label={t.fav.section} still={sorting.still}>
+              {shown.map((f) => (
                 <Row
                   key={favoriteKey(f)}
                   f={f}
-                  index={i}
-                  count={items.length}
                   href={favoriteHref(f, urls)}
-                  active={favoriteHref(f, urls) === pathname + search}
-                  moveBy={moveBy}
+                  active={isActive(f)}
+                  sorting={sorting}
                   clear={clear}
-                  drag={dragProps(favoriteKey(f))}
-                  keys={keyProps(favoriteKey(f))}
                 />
               ))}
             </SidebarMenu>
+            {items.length > FIRST + 1 && (
+              <SidebarMenuButton
+                data-slot="favorites-all"
+                aria-expanded={whole}
+                onClick={() => setWhole((w) => !w)}
+                className="mt-1 text-muted-foreground pointer-coarse:mt-0"
+              >
+                <ChevronDown className={`transition-transform duration-base ease-move ${whole ? 'rotate-180' : ''}`} />
+                <span className="truncate">{whole ? t.fav.showFewer : t.fav.showAll(items.length)}</span>
+              </SidebarMenuButton>
+            )}
+            <SortLive sorting={sorting} />
           </SidebarGroupContent>
         </Reveal>
       </SidebarGroup>
@@ -95,50 +112,42 @@ export function SidebarFavorites() {
 
 function Row({
   f,
-  index,
-  count,
   href,
   active,
-  moveBy,
+  sorting,
   clear,
-  drag,
-  keys,
 }: {
   f: Favorite
-  index: number
-  count: number
   href: string | null
   active: boolean
-  moveBy: (key: string, delta: number) => void
+  sorting: Sorting
   clear: (f: Favorite) => void
-  drag: object
-  keys: object
 }) {
   const Icon = knownKind(f) ? KIND_ICON[f.kind] : Star
   const plain = href === null && !f.missing
   const name = favoriteName(f)
-  // Room for the buttons at the end, which are 44 px wide each on a touch screen; as tall as the links around it.
-  const room = href ? 'pr-[4.5rem] pointer-coarse:pr-24' : 'pr-[4.5rem] pointer-coarse:h-11 pointer-coarse:pr-[8.75rem]'
+  const key = favoriteKey(f)
+  // Room for the button at the end, which is 44 px wide on a touch screen; as tall as the links around it.
+  const room = 'pr-8 pointer-coarse:h-11 pointer-coarse:pr-12'
   return (
-    <SidebarMenuItem className="group/fav" data-favorite={favoriteKey(f)} {...drag}>
+    <SidebarMenuItem data-favorite={key} {...sorting.itemProps(key)}>
       {href ? (
         <SidebarMenuButton
           isActive={active}
-          render={<NavLink to={href} {...keys} />}
+          render={<NavLink to={href} />}
           title={f.kind === 'view' && f.of ? t.fav.view(f.of) : name}
-          className={room}
         >
           <Icon />
           <span className="truncate">{name}</span>
         </SidebarMenuButton>
       ) : plain ? (
-        <SidebarMenuButton render={<span tabIndex={0} {...keys} />} title={name} className={room}>
+        <SidebarMenuButton render={<span tabIndex={0} />} title={name} className={room}>
           <Icon />
           <span className="truncate">{name}</span>
         </SidebarMenuButton>
       ) : (
         <SidebarMenuButton
-          render={<span role="link" aria-disabled="true" tabIndex={0} {...keys} />}
+          render={<span role="link" aria-disabled="true" tabIndex={0} />}
           title={t.fav.missingHelp}
           className={`${room} text-muted-foreground`}
         >
@@ -147,9 +156,12 @@ function Row({
           <span className="shrink-0 rounded bg-muted px-1 text-[0.65rem]">{t.fav.missing}</span>
         </SidebarMenuButton>
       )}
-      <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center">
-        <FavoriteActions favorite={f} nowhere={plain} index={index} count={count} onMove={moveBy} onClear={clear} />
-      </div>
+      <SortKeys sorting={sorting} id={key} />
+      {!href && (
+        <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center">
+          <ClearFavorite favorite={f} onClear={clear} />
+        </div>
+      )}
     </SidebarMenuItem>
   )
 }

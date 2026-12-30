@@ -1,38 +1,38 @@
-import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useOrderPins } from '@/api/hooks'
 import type { FolderPins, PageSummary } from '@/api/types'
-import { movedAt, useOrderedList } from '@/lib/useOrderedList'
+import { useSortable } from '@/components/ui/sortable'
+import { shift } from '@/lib/manualOrder'
 import { t } from '@/i18n'
 
-// What a folder's pinned section needs to put its pages in order: moving one by a place (the buttons, Alt+arrows) or
-// onto another (dragging) sends the new order, based on the rev of the pins that were shown. When somebody changed
-// the pins in the meantime (409 `conflict`, which says how they are now) the same move is made once more on the
-// pins as they are; if it no longer makes sense there (the page is gone, or the place) the person is told.
-export function usePinList(folder: string, pinned: readonly PageSummary[], rev: string) {
+// Puts the pages of a folder's pinned section in order: the new order is sent, based on the rev of the pins that were
+// shown. When somebody changed the pins in the meantime (409 `conflict`, which says how they are now) the same move is
+// made once more on the pins as they are; if it no longer makes sense there (the page is gone, or the one whose place
+// it took) the person is told.
+export function usePinList(folder: string, pinned: readonly PageSummary[], rev: string, enabled: boolean) {
   const order = useOrderPins()
-  const ids = useMemo(() => pinned.map((p) => p.id), [pinned])
+  const ids = pinned.map((p) => p.id)
+  const names = new Map(pinned.map((p) => [p.id, p.label || t.list.blankPage]))
 
-  const fail = () => void toast.error(t.pins.reorderFailed)
-  const reorder = (from: number, to: number) => {
-    const next = movedAt(ids, from, to)
-    if (!next) return
-    const id = ids[from]
-    const target = ids[to]
-    order.mutate(
-      { folder, baseRev: rev, pins: next },
-      {
-        onError: (e) => {
-          const current =
-            e instanceof ApiError && e.code === 'conflict' ? (e.body as { current?: FolderPins })?.current : undefined
-          const again = current && movedAt(current.pins, current.pins.indexOf(id), current.pins.indexOf(target))
-          if (!current || !again) return fail()
-          order.mutate({ folder, baseRev: current.rev, pins: again }, { onError: fail })
-        },
-      },
-    )
+  const reorder = async (pins: string[], id: string) => {
+    const target = ids[pins.indexOf(id)]!
+    try {
+      await order.mutateAsync({ folder, baseRev: rev, pins })
+    } catch (e) {
+      const now =
+        e instanceof ApiError && e.code === 'conflict' ? (e.body as { current?: FolderPins })?.current : undefined
+      const [from, to] = [now?.pins.indexOf(id) ?? -1, now?.pins.indexOf(target) ?? -1]
+      if (!now || from < 0 || to < 0 || from === to) return void toast.error(t.pins.reorderFailed)
+      await order
+        .mutateAsync({ folder, baseRev: now.rev, pins: shift(now.pins, id, to - from) })
+        .catch(() => toast.error(t.pins.reorderFailed))
+    }
   }
-  const list = useOrderedList(ids, reorder, 'application/x-petalbook-pin')
-  return { ...list, busy: order.isPending }
+  return useSortable({
+    ids,
+    enabled,
+    nameOf: (id) => names.get(id) ?? '',
+    onChange: (seq, id) => (order.isPending ? false : reorder(seq, id)),
+  })
 }
