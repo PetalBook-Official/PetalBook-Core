@@ -62,6 +62,7 @@ export const deviceStorageZhCN = {
     `将释放约 ${size}。全部页面和附件仍保留在服务器上。没有网络时，将无法在此设备上打开此空间。`,
   spaceTextUnknown: '全部页面和附件仍保留在服务器上。没有网络时，将无法在此设备上打开此空间。',
   spaceUnsent: '部分更改仅保存在此设备上。发送完成后才能移除此空间。',
+  spaceUnreadable: '部分更改无法在此设备上读取，因此无法发送。',
   // A newer version of the app wrote some of them, which this one cannot send.
   spaceNewer: '部分更改仅保存在此设备上，由更新版本的应用保存。更新应用后才能移除。',
   lastCopy: '服务器已不再提供此空间，这可能是最后一份副本。',

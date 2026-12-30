@@ -282,15 +282,23 @@ describe('the account place', () => {
     expect(sets()).toEqual([])
   })
 
-  it('says to update the app for a space with something of a newer version, which is never sent from here', async () => {
+  it.each([
+    ['newer', 'spaceNewer'],
+    ['unreadable', 'spaceUnreadable'],
+    ['newer unreadable', 'spaceUnreadable'],
+  ] as const)('does not say that what is never sent from here will be (%s)', async (kinds, says) => {
     await start({
       // (Held, as above.)
-      before: (e) => e.says(spaces[0], { items: [{ page: 'a', path: 'a.md', kind: 'newer', held: 'name' }] }),
+      before: (e) =>
+        e.says(spaces[0], {
+          items: kinds.split(' ').map((kind) => ({ page: kind, path: `${kind}.md`, kind, held: 'name' })),
+        }),
     })
-    await settle(() => text().includes(tds.notSent(1)), 'the count', 300)
+    await settle(() => text().includes(tds.notSent(kinds.split(' ').length)), 'the count', 300)
     await press('Space 0')
-    await settle(() => dialog()!.textContent.includes(tds.spaceNewer), 'the words', 300)
+    await settle(() => dialog()!.textContent.includes(tds[says]), 'the words', 300)
     expect(dialog()!.textContent).not.toContain(tds.spaceUnsent)
+    expect(button(tds.viewChanges, dialog()!)).toBeDefined()
     expect(button(tds.remove, dialog()!)).toBeUndefined()
   })
 
