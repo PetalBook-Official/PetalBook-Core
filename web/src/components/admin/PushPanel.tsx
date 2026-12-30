@@ -312,8 +312,9 @@ function Test() {
           {tpa.sendTest}
         </Button>
       </SettingsRow>
-      <Reveal open={!!results || test.isError}>
-        <div role="status" className="-mt-2 pb-3 text-xs text-muted-foreground" data-slot="push-test">
+      {/* The answer stands under the row's small text; the pull is on the whole of it, which cuts at its own edge. */}
+      <Reveal open={!!results || test.isError} className="-mt-2">
+        <div role="status" className="pb-3 text-xs text-muted-foreground" data-slot="push-test">
           {test.isError && <p className="text-destructive">{said(test.error)}</p>}
           {results?.length === 0 && <p>{tpa.noDevices}</p>}
           <ul className="flex flex-col gap-2">
