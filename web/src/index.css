@@ -1324,11 +1324,6 @@ input.pb-check.pb-check-disc::before {
     background: var(--code-bg) !important;
     opacity: 1;
 }
-@media print {
-    .pb-diff .pb-code-bar {
-        display: none !important;
-    }
-}
 /* A rule has nothing but its line. */
 .pb-diff hr[data-diff]:not(ins, del, span) {
     background: transparent;
@@ -2808,6 +2803,10 @@ html[data-floating-bar] .pb-connection {
         --banner-h: 0px !important;
         --offline-h: 0px !important;
         --app-top: var(--safe-top) !important;
+    }
+    /* The changes of a page show the bar of a code block without a pointer: not on paper. */
+    .pb-diff .pb-code-bar {
+        display: none !important;
     }
     /* A picture on its way is printed with what there is of it. */
     img[data-coming] {
