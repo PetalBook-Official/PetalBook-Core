@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { addSiteLink } from '@/api/fixtures/siteLinks'
 import { SidebarProvider } from '@/components/ui/sidebar'
+import { t } from '@/i18n'
 import { tsl } from '@/i18n/siteLinks'
 import { linkName } from '@/lib/siteLinks'
 import {
@@ -78,7 +79,7 @@ describe('the links of the site', () => {
 
   it('offers no way to switch off or delete the built-in two', async () => {
     await open((d) => void addSiteLink(d.admin.links, { id: 'A' }))
-    for (const i of [0, 1]) expect(await menuOf(row(i))).toEqual([tsl.menu.edit, tsl.menu.up, tsl.menu.down])
+    for (const i of [0, 1]) expect(await menuOf(row(i))).toEqual([tsl.menu.edit, t.sort.up, t.sort.down])
     expect(await menuOf(row(2))).toContain(tsl.menu.remove)
   })
 
@@ -104,7 +105,7 @@ describe('the links of the site', () => {
     await press(row(2).querySelector('button')!, 'ArrowUp')
     await settle(() => ids().join() === 'help,A,rules', 'moved')
     await settle(() => m!.qc.isMutating() === 0, 'done')
-    await pickFromMenu(row(1), tsl.menu.up)
+    await pickFromMenu(row(1), t.sort.up)
     await settle(() => ids().join() === 'A,help,rules', 'moved again')
   })
 

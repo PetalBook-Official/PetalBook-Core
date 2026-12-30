@@ -217,6 +217,33 @@
     }
 }
 
+/* Something is picked up to be put elsewhere (lib/pickUp). It is held by the finger or the pointer itself: the system neither
+   shows a picture of its link nor selects its words. */
+[data-pick],
+[data-pick] a {
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+html[data-picking],
+html[data-picking] * {
+    cursor: grabbing !important;
+    -webkit-user-select: none;
+    user-select: none;
+}
+/* What is held: over the others, on a ground of its own so that nothing shows through, a little raised. */
+[data-lifted] {
+    position: relative;
+    z-index: 30;
+    background-color: var(--lifted-ground, var(--background));
+    background-image: var(--lifted-own, none);
+    box-shadow:
+        0 0 0 1px color-mix(in oklab, var(--foreground) 9%, transparent),
+        0 6px 16px -4px rgb(0 0 0 / 0.22),
+        0 2px 5px -2px rgb(0 0 0 / 0.16);
+}
+
 /* The place a search of the settings leads to (components/find/spot): marked for a moment, then let go. Only grounds
    change, so nothing moves and no scroll range appears.
    A row of a framed table has padding of its own: the ground is its box between the lines, and the frame cuts the
