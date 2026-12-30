@@ -61,7 +61,8 @@ export const SAID_ELSEWHERE: readonly string[] = [
 const isWord = (table: object, code: string | undefined): code is string => !!code && Object.hasOwn(table, code)
 
 /** Only that it is there is known of it, and `whyHeld` says why: not what was done to it. */
-export const isClosed = ({ kind }: DeviceItem) => kind === 'unreadable' || kind === 'newer'
+export const isClosedKind = (kind: string | undefined) => kind === 'unreadable' || kind === 'newer'
+export const isClosed = ({ kind }: DeviceItem) => isClosedKind(kind)
 const isStuck = (x: DeviceItem) => !!x.held || isClosed(x)
 
 /** Why the server does not have it, for an item that does not go by itself; '' for the others. */

@@ -861,6 +861,9 @@ page.
 | Online only | Available when you are online. | 联网后可用。 |
 | Saved | Saved on this device, {time}. It will be sent to the server automatically. | 已保存在此设备上，{时间}。将自动发送到服务器。 |
 | Changes on this device | Not yet sent to the server. / All changes were sent. | 尚未发送到服务器。 / 所有更改已发送。 |
+| One of them | Back to the changes / Open page / Loading the change… / The change could not be loaded | 返回更改列表 / 打开页面 / 正在读取更改… / 无法读取更改 |
+| | Not on the server. Everything is new. | 服务器上没有，全部为新增。 |
+| | ⋯ {n} unchanged paragraphs / ⋯ {n} unchanged items / ⋯ {n} unchanged lines | ⋯ {n} 段未更改 / ⋯ {n} 项未更改 / ⋯ {n} 行未更改 |
 | Refused | Changes in “{space}” were not sent: {reason} | 「{空间}」的更改未发出：{原因} |
 | | View changes | 查看更改 |
 | Not kept | “{space}” could not be kept on this device: {reason} | 「{空间}」未能保存在此设备上：{原因} |
@@ -1253,7 +1256,7 @@ user-agent sniffing.
 
 **What is not in use yet.** What a shell can do is always what it lists.
 
-- Planned on both sides, as described: `badge.set`, `app.quitting`,
+- Planned on both sides, as described: `push.state`, `push.enable`, `notices.keep`, `notices.changed`, `badge.set`, `app.quitting`,
   `app.readyToQuit`, `keyboard.accessory` and `net.changed`.
 - The web uses these, and no shell lists them yet: `passkey.get`, `passkey.create`,
   `page.print`, `menu.command`, `engine.restart`, `account.signOut.cancel`,
@@ -1286,6 +1289,9 @@ Calls (web to shell):
 | `places.open` | `{id, path?}` | none | Nothing (the entry is hidden) |
 | `reminders.set` | `{items: [{id, at, title, body, path}], ask?: true, asOf?}` ("Reminders", below) | `{notices: 'on' \| 'off' \| 'unasked', exact: bool}` | No reminders: in the local place to-dos have no times |
 | `reminders.settings` | `{of: 'notices' \| 'exact'}` | none: the system's page is opened | Nothing |
+| `push.state` | none | `{state: 'on' \| 'off' \| 'unasked' \| 'unavailable'}` ("Push", below) | Nothing is offered; notices come while the app runs |
+| `push.enable` | none | the same, after asking | Nothing |
+| `notices.keep` | `{unread: [id]}` ("Push", below) | none | Nothing |
 | `account.signIn` | `{again?}` | `{result: 'ok' \| 'ended' \| 'offline'}`, or `{result: 'refused', code}`: a sign-in is begun, or the one that is open goes on ("Signing in", below) | The page signs in by itself |
 | `account.renew` | none | `{result: 'ok' \| 'ended' \| 'offline'}` | The web's sign-in page |
 | `account.reauthenticate` | `{provider, tenant?, native?}`: slugs, and `native` as below | As `signin.external` | The page goes to the provider, as today |
@@ -1346,7 +1352,8 @@ grown and nobody looks at the window, it reads what came and calls `notify.show`
   window of the place forward and leads it to `path` by `nav.open`, which a shell with this
   call lists; without a window it opens one there. What was shown goes at the sign-out.
 - **What it says.** A to-do its name and its space's, as a phone's reminder does. Of
-  everything else how many came, or, where the person asked for details, what the only one is.
+  everything else how many came, or, where the person wants details, what the only one is (the preference `pb.notify.details`, off at first;
+  for an account its `details`, on at first, once push is built).
 - **`notify.watch {on, unread}`** says whether the person wants notices, and what the bell
   counts now. While the app runs with no window of the place (macOS keeps it in the Dock),
   the shell asks for the count once a minute and shows what came: to-dos by name, of the
@@ -1403,8 +1410,8 @@ nothing. A shell lists `reminders.set` and `reminders.settings` together, with t
   list; nothing of an account clears the local one.
 - A notice is shown with the app in front too. It says the to-do's name and its space's,
   also on a locked screen, unless the person's phone hides details there: then it says only
-  that it is a reminder. Android: private visibility, with a public version of that one word;
-  iOS: a category whose placeholder for hidden previews is that word. An organization has no
+  "To-do reminder" (待办提醒). Android: private visibility, with a public version that says this;
+  iOS: a category whose placeholder for hidden previews is the same ("Push", below). An organization has no
   setting for it, and the server's notices to a phone do the same.
 - **iOS** schedules the 60 soonest that are still to come, by the calendar in UTC.
 - **Android** sets one alarm, for the next due; what is due then is all posted and the next
@@ -1417,11 +1424,48 @@ nothing. A shell lists `reminders.set` and `reminders.settings` together, with t
   start or from the other place, it loads the place at `path`. So a page listens to
   `nav.open` before it says `app.shown`.
 
+**Push** ([api.md](../api.md), "Push"). The server's notices to a phone whose app is closed. Planned: no
+shell lists these yet. A shell lists `push.state` and `push.enable` together, with `notices.keep`, `notices.changed` and
+`nav.open`, in the account place only. The page never sees an address or a key.
+
+- **The app registers itself** with `PUT /api/app/push`: after the sign-in when the system allows notices, at each start, and
+  when the address, its keys or what `reminders.set` handed it changed. It makes the keys at the sign-in and destroys them
+  at the sign-out, where it also gives up its address with the system, so that it is quiet at once without a connection too.
+- **`push.state`**: `on`, the system allows notices and the server has the address, or will at the next
+  connection; `off`, the person refused them or turned them off; `unasked`, the question was never answered; `unavailable`, the device has
+  no Google services, or the server no key for its service. With `unavailable` nothing is asked for push; reminders go on as they are.
+- **`push.enable`** only after the person pressed a button that says so. It asks the system's question where it was never
+  answered, and registers. It is the same question as that of `reminders.set {ask}`: a permission given there
+  registers for push too. The first question asks for everything the app will ever show (on iOS alerts, sounds and the badge), as a later one is not shown.
+- **`notices.keep {unread}`**: the ids of all that is unread, as `GET /api/notifications?unread=1&limit=100` lists them; the page asks for it when it
+  starts or comes back to the front, and after something was read. The app takes away each pushed notice that is not among them and was shown more than a minute ago
+  (one that came while the page was asking is not known to it yet); one without an id goes when the list is empty. Reminders of the phone itself are not touched.
+- **With the app in front** no notice is shown for a push; the page is told by `notices.changed`.
+- **A tap** leads to `/notifications/{n}`, as `nav.open` or the start, by the rules of a reminder's tap; without `n` to `/notifications`.
+- **No to-do comes twice.** The server pushes only what the phone cannot know of, by `asOf` and `until` ([api.md](../api.md), "Push"). `asOf` is handed on with
+  each `reminders.set`, and the app works out `until`. After a change of a to-do was answered the page reads the list again and hands it over anew.
+- **`reminders` turned off** by the person: the page sends `reminders.set` with `[]`.
+
+**What a locked screen shows.** The app gives the system both: who and what, and the sentence of the group for where contents are hidden. One rule for
+reminders and pushed notices; which one is shown is the system's to say.
+
+- **iPhone and iPad.** The setting is the person's: Settings, Notifications, Show Previews: Always, When
+  Unlocked or Never, for all apps or for this one. With When Unlocked the sentence stands there until the phone recognizes its owner, and
+  then the details. The app registers one category for each group (`shares`, `reminders`, `account`, `announcements`, `results`), with the
+  sentence as `hiddenPreviewsBodyPlaceholder`; a scheduled reminder has the category `reminders`. The details are put in by a notification service
+  extension, which reads the device's keys from a keychain group that the app shares with it alone. That group holds these keys only, never the credential.
+- **Android.** Every channel is made with `lockscreenVisibility = VISIBILITY_PRIVATE`, and every notice has
+  `VISIBILITY_PRIVATE` with a public version that says the sentence. The visibility of the notice alone is not enough: Android shows
+  contents on a locked screen unless the person or the channel says otherwise. A channel keeps what it was made with, so each has to be right
+  in the first release. The person can change it for a channel in the system's settings. The channels are the groups.
+- **Browsers** have no second text for a notice. The system decides, by its settings for the browser or the site.
+
 Events (shell to web):
 
 | Name | Payload | When |
 |---|---|---|
 | `nav.open` | `{path}` | A deep link, a notice clicked, a menu item that opens a page |
+| `notices.changed` | none | A pushed notice arrived while the page is up: the web reads the bell again |
 | `menu.command` | `{id}`: `preferences`; later `newPage`, `search`, `quickCapture` | A menu item or its shortcut. `preferences` opens the settings, as the item "Settings" ("Settings…" on a Mac) with Command or Ctrl and the comma; nothing happens while they are open. A page that can open them listens to this event, and one that cannot (the sign-in page) does not: the desktop's item is off while nobody listens |
 | `app.quitting` | none | Before quit or update; the web saves what is pending, then calls `app.readyToQuit` |
 | `downloads.changed` | `{state: 'none' \| 'idle' \| 'active' \| 'paused' \| 'attention' \| 'done', progress: 0..1 or null}` | What the download icon shows changed (§7.7) |

@@ -157,6 +157,6 @@ describe('the room of what can be pressed', () => {
 
   it('is what the close button has', () => {
     for (const path of ['dialog', 'sheet'])
-      expect(sources[`/src/components/ui/${path}.tsx`], path).toMatch(/absolute top-\d right-\(--press-side\)/)
+      expect(sources[`/src/components/ui/${path}.tsx`], path).toMatch(/absolute top-[\d.]+ right-\(--press-side\)/)
   })
 })

@@ -279,6 +279,11 @@ here). The UI supports Chinese and English from the first phase.
   and type properties, then the body.
 - The body has a limited width, with line height and letter spacing tuned for
   reading Chinese; two body fonts are offered, sans-serif and serif.
+- What stands apart from the text (code, raw HTML, a table, a formula, a diagram, a quote, a
+  paragraph with a picture) has the same space above and below it (0.9em of the text), on a
+  phone as on a wide window, and wherever a page is shown: editing, reading, a shared page,
+  the history and in print. (A quote and a cell end with what stands last in them, and after a
+  list within a task there is the space between the tasks as well.)
 - The save state is one icon beside the page's title in the top bar: in the title's
   capsule on a phone, after the path on a wider window, at the start of a peek's
   actions, and there while the history is open. A cloud is a server, a laptop this
@@ -638,8 +643,18 @@ know Markdown can see at a glance what was changed.
   comparison is by word and character. Chinese word segmentation uses the
   browser's built-in `Intl.Segmenter`.
 - **Format changes are marked too**: modifications with no text change, such as
-  just adding bold or changing the heading level, are shown with an underline of
-  another color.
+  just adding bold, are shown with an underline of another color.
+- **Blocks that changed as a whole** (new, gone, moved, or of another kind such as a
+  heading of another level) have a straight line beside them, all lines at one place left of
+  the text however deep the block stands (`components/history/ChangeBars`). Each line ends a
+  little before its block does, so that two blocks one under the other have two lines, and
+  the line of an outer block makes room for one further in. What moved
+  stands only where it is now and is one change. What a block was before is said where the
+  mouse rests on it or on its line, and to a screen reader, never in words on the page. One
+  line above names the kinds of changes that are there.
+- **Code** is compared by lines inside its one frame: only the changed lines have a
+  background. When no line stayed, or the language changed, the old block and the new one
+  are shown, each with its background. Raw HTML stands in the same frame.
 - **Changes to header fields** (title, subtitle, tags, status) are listed
   separately above the body.
 - **Images and tables**: when an image is replaced, the old and the new are shown
@@ -647,6 +662,16 @@ know Markdown can see at a glance what was changed.
 - By default it compares with the previous version, and any two versions can also
   be chosen. It can be switched to a line-by-line comparison of the raw Markdown,
   for people used to reading text.
+- **What has not been sent from a device** is compared in the same way with the last known
+  version of the server, in the window that lists it and in the questions that would delete
+  it (`components/device/ChangeView`, `GET /device/api/copies/{space}/unsent/item`). It is
+  for a short look, so it says less than the history: whole words are marked and not letters,
+  with a green background or struck through in red alone, and only the lines for another
+  format and for what moved are named above. Only the
+  blocks next to a change are shown, the others are one line that opens them. There is no
+  legend, the raw Markdown is a quiet button at the foot, and the buttons to the next change
+  are there only when there is more than is seen at once. A page that is all new or deleted
+  is shown as it is, with a line that says so.
 - **Restoring** to a version produces a new commit and does not rewrite history.
 - **In shared spaces, a different color per editor.** When the versions from the
   earlier one (exclusive) up to the later one (inclusive) were made by more than

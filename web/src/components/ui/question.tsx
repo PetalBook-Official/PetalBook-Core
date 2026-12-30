@@ -1,4 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import {
+  createContext,
+  Fragment,
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -10,6 +23,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { t } from '@/i18n'
+import { cn } from '@/lib/utils'
 
 // The app's own question before something is lost, in place of `window.confirm`: that one shows the address of the
 // server on Android, is answered "no" by itself in the iPhone app, and looks like neither. All of them are opened here.
@@ -36,6 +50,11 @@ export interface Question {
   /** What the buttons do, where it is not "Discard changes" and "Keep editing". */
   discard?: string
   keep?: string
+  /** Under the text: what it is about, one by one. The question has more room then, and is a sheet on a phone. */
+  details?: ReactNode
+  /** Around all of it, for one whose details can be looked at in its place (device/WithChange). */
+  around?: ComponentType<{ children: ReactNode }>
+  className?: string
 }
 
 interface Asked {
@@ -67,6 +86,18 @@ function justDeclined() {
   setTimeout(() => (declined = false))
 }
 
+// What is shown in the place of a question, and how it is closed: Escape goes back to the question then.
+export const InnerStep = createContext<RefObject<(() => void) | null> | null>(null)
+/** Says that something in the question is shown in its place (null: nothing is), and what goes back. */
+export function useInnerStep(back: (() => void) | null) {
+  const innerRef = use(InnerStep)
+  useLayoutEffect(() => {
+    if (!innerRef || !back) return
+    innerRef.current = back
+    return () => void (innerRef.current = null)
+  }, [innerRef, back])
+}
+
 /** The dialog of a question: it is closed by `onDecline` alone (Escape, the back of a phone, a part that closes it). */
 export function QuestionFrame({
   open,
@@ -86,8 +117,10 @@ export function QuestionFrame({
   // Escape is the question's alone, whatever it lies over: a dialog that is not around it in the tree (the settings over
   // a page that asks) would hear it too. The key that opened the question, still held down, does not answer it.
   const decline = useRef(onDecline)
+  const inner = useRef<(() => void) | null>(null)
   useLayoutEffect(() => {
     decline.current = () => {
+      if (inner.current) return inner.current()
       if (busy) return
       justDeclined()
       onDecline()
@@ -112,7 +145,7 @@ export function QuestionFrame({
       onOpenChangeComplete={(o) => !o && onGone()}
     >
       <AlertDialogContent data-question="" {...props}>
-        {children}
+        <InnerStep value={inner}>{children}</InnerStep>
       </AlertDialogContent>
     </AlertDialog>
   )
@@ -163,25 +196,30 @@ export function useQuestion(stands = true): {
     if (!stands) withdraw()
   }, [stands, withdraw])
 
+  const Around = shown?.q.around ?? Fragment
   const question = shown && (
     <QuestionFrame
       open={shown.open}
       onDecline={withdraw}
       onGone={() => setShown((s) => (s?.open ? s : null))}
       initialFocus={keep}
+      {...(shown.q.details ? { sheet: true, className: cn('data-[size=default]:sm:max-w-md', shown.q.className) } : {})}
     >
-      <AlertDialogHeader>
-        <AlertDialogTitle>{shown.q.title}</AlertDialogTitle>
-        <AlertDialogDescription>{shown.q.text}</AlertDialogDescription>
-      </AlertDialogHeader>
-      <AlertDialogFooter>
-        <AlertDialogCancel ref={keep} data-answer="keep">
-          {shown.q.keep ?? t.question.keep}
-        </AlertDialogCancel>
-        <AlertDialogAction type="button" variant="destructive" data-answer="discard" onClick={() => end(true)}>
-          {shown.q.discard ?? t.question.discard}
-        </AlertDialogAction>
-      </AlertDialogFooter>
+      <Around>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{shown.q.title}</AlertDialogTitle>
+          <AlertDialogDescription>{shown.q.text}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {shown.q.details}
+        <AlertDialogFooter>
+          <AlertDialogCancel ref={keep} data-answer="keep">
+            {shown.q.keep ?? t.question.keep}
+          </AlertDialogCancel>
+          <AlertDialogAction type="button" variant="destructive" data-answer="discard" onClick={() => end(true)}>
+            {shown.q.discard ?? t.question.discard}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </Around>
     </QuestionFrame>
   )
   return { ask, withdraw, asking, question }
