@@ -195,8 +195,6 @@ export const homeEn: HomeMessages = {
     choice: {
       all: 'All',
       optionName: (key: string) => ({ categories: 'Categories', category: 'Category' })[key] ?? key,
-      up: (name: string) => `Move ${name} up`,
-      down: (name: string) => `Move ${name} down`,
       remove: (name: string) => `Remove ${name}`,
     },
     apiFor: (name: string, lang: string) => (lang ? `${name} (${lang})` : `${name} (all languages)`),
