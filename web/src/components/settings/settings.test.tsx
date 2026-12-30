@@ -12,8 +12,8 @@ import { t } from '@/i18n'
 import { tm } from '@/i18n/moves'
 import { tsg } from '@/i18n/setup'
 import { ts as tst } from '@/i18n/storage'
-import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
+import { to } from '@/i18n/onboard'
 import { tp } from '@/i18n/people'
 import { ts } from '@/i18n/signin'
 import {
@@ -502,7 +502,7 @@ describe('where settings are opened from', () => {
     const items = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].map((e) =>
       e.textContent?.trim(),
     )
-    expect(items).toEqual([t.userMenu.settings, t.userMenu.admin, tfb.menu, tmo.rules.title, t.userMenu.signOut])
+    expect(items).toEqual([t.userMenu.settings, t.userMenu.admin, tmo.rules.title, to.help.label, t.userMenu.signOut])
     await click(byLabelText(t.userMenu.admin))
     await settle(() => locationText() === '/admin', 'administration')
   })

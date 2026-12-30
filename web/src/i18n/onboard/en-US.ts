@@ -15,11 +15,12 @@ export const onboardEn: OnboardMessages = {
     back: 'Back',
     skip: 'Skip',
     finish: 'Start using it',
-    skipHelp: 'You can skip it at any time, and open it again from Help.',
+    skipHelp: 'You can skip it at any time, and open it again later.',
+    doneAlone: 'To see it again, open About in Settings. Happy writing.',
     steps: {
       welcome: {
         title: 'Welcome to PetalBook',
-        body: 'A minute to see how to write your first page and find it again. Press Skip if you would rather not; Help opens this again.',
+        body: 'A minute to see how to write your first page and find it again. Press Skip if you would rather not.',
       },
       page: {
         title: 'Create a page',
@@ -55,12 +56,11 @@ export const onboardEn: OnboardMessages = {
       },
       done: {
         title: 'That is all',
-        body: 'To see it again, open Help: at the bottom of the sidebar, or under Me on a phone. Happy writing.',
+        body: 'To see it again, open the account menu at the bottom of the sidebar and choose Help; on a phone it is under Me. Happy writing.',
       },
     },
     phone: {
-      welcome:
-        'A minute to see how to write your first page and find it again. Tap Skip if you would rather not; Help opens this again.',
+      welcome: 'A minute to see how to write your first page and find it again. Tap Skip if you would rather not.',
       page: 'Tap New at the bottom of the screen to create a page or a quick note. A page created while a folder is open is saved in that folder. Every page is a plain Markdown file in the space’s repository: nothing is locked inside the app.',
       editor:
         'It saves as you type. The formatting tools are in the bar above the keyboard; the button at the top right switches to source mode; tags, sources and the other facts of a page are changed in its properties panel, which only lets you change values, so the header cannot be broken.',
@@ -70,8 +70,7 @@ export const onboardEn: OnboardMessages = {
       done: 'To see it again, tap Me at the bottom of the screen, then open Help. Happy writing.',
     },
     tablet: {
-      welcome:
-        'A minute to see how to write your first page and find it again. Tap Skip if you would rather not; Help opens this again.',
+      welcome: 'A minute to see how to write your first page and find it again. Tap Skip if you would rather not.',
       page: 'Tap Quick note in the sidebar to jot something down; inside a folder, tap New to add a page to it. Every page is a plain Markdown file in the space’s repository: nothing is locked inside the app.',
       editor:
         'It saves as you type. The formatting tools are in the bar at the top of the page; the button at the top right switches to source mode; tags, sources and the other facts of a page are changed in its properties panel, which only lets you change values, so the header cannot be broken.',
@@ -79,7 +78,7 @@ export const onboardEn: OnboardMessages = {
         'Tap the star at the top right of a page to make it a favorite. In a list, touch and hold a page or a folder, then choose Favorite. Your favorites are listed at the top of the sidebar.',
       search:
         'Tap the search box at the top of the sidebar. Search by title, text, tag and source, and narrow by date.',
-      done: 'To see it again, open Help at the bottom of the sidebar. Happy writing.',
+      done: 'To see it again, open the account menu at the bottom of the sidebar and choose Help. Happy writing.',
     },
   },
   repo: {
