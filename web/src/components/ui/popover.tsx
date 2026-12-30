@@ -1,7 +1,15 @@
 import * as React from 'react'
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import { cn } from 'cn'
-import { gapFrom, TriggerContext, useEdgeRoom, useTriggerPlace, useTriggerRef, useUnderBar } from './floatingGap'
+import {
+  gapFrom,
+  TriggerContext,
+  placedBy,
+  useEdgeRoom,
+  useTriggerPlace,
+  useTriggerRef,
+  useUnderBar,
+} from './floatingGap'
 import { useLayerPart } from '@/lib/backing'
 import { useSheetHeight } from '@/components/ui/sheetHeight'
 import { useLayerRoot } from '@/lib/layers'
@@ -21,8 +29,9 @@ function PopoverTrigger({ ref, ...props }: PopoverPrimitive.Trigger.Props) {
 
 // (Asked for the edges only while it is open. What is closed is drawn anew too as a keyboard comes, and the answer costs a
 // layout of the page.)
-function Positioner(props: PopoverPrimitive.Positioner.Props) {
-  return <PopoverPrimitive.Positioner collisionPadding={useEdgeRoom()} {...props} />
+function Positioner({ from, ...props }: PopoverPrimitive.Positioner.Props & { from: () => Element | null }) {
+  const [method] = React.useState(() => placedBy(from()))
+  return <PopoverPrimitive.Positioner collisionPadding={useEdgeRoom()} positionMethod={method} {...props} />
 }
 
 function PopoverContent({
@@ -59,6 +68,7 @@ function PopoverContent({
     <PopoverPrimitive.Portal>
       <Positioner
         ref={underBar}
+        from={from}
         align={align}
         alignOffset={alignOffset}
         side={side}

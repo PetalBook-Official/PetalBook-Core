@@ -15,7 +15,7 @@ import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ArrowRight, ChevronDown, FileText, Loader2, Search, X } from 'lucide-react'
 import { keys, useSpaceId, useSpaces, useUrls } from '@/api/hooks'
-import { spaceApi } from '@/api/client'
+import { isNewer, spaceApi } from '@/api/client'
 import { useSpaceState } from '@/components/layout/useSpaceState'
 import type { PageSummary } from '@/api/types'
 import { TagChip, TagColorsScope } from '@/components/TagChip'
@@ -332,13 +332,15 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
                     <p className="text-sm text-muted-foreground">
                       {t.fmt.labeled(t.search.failed, (scope === 'all' ? all.query.error : query.error)?.message ?? '')}
                     </p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void (scope === 'all' ? all.query.refetch() : query.refetch())}
-                    >
-                      {t.list.retry}
-                    </Button>
+                    {!isNewer(scope === 'all' ? all.query.error : query.error) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void (scope === 'all' ? all.query.refetch() : query.refetch())}
+                      >
+                        {t.list.retry}
+                      </Button>
+                    )}
                   </div>
                 ) : (
                   <Arrive
