@@ -778,6 +778,8 @@ input.pb-check.pb-check-disc::before {
     padding-left: 0.2em;
 }
 .pb-prose ul[data-type="taskList"] li {
+    /* The space between two items is outside of them: inside, over the text only, it would push the text under its box. */
+    margin-top: calc(var(--prose-item, 0.15em) + 0.3em);
     display: flex;
     gap: 0.55em;
     align-items: flex-start;
@@ -803,6 +805,7 @@ input.pb-check.pb-check-disc::before {
     }
 }
 .pb-prose ul[data-type="taskList"] li > div {
+    margin-top: 0;
     flex: 1;
     min-width: 0;
 }
