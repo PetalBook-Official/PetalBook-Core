@@ -27,7 +27,7 @@ export { isLanguage as isLang } from './languages.ts'
 export type { Messages }
 
 // Every language's texts, for the few places that write in a language that is not the page's. Those of zh-TW are there
-// only on a page of theirs.
-export const dictionaries: Record<Content, Messages> = { 'en-US': en, 'zh-CN': zhCN, 'zh-TW': zhTW.zhTW }
+// only on a page of theirs; on any other the Simplified ones stand in.
+export const dictionaries: Record<Content, Messages> = { 'en-US': en, 'zh-CN': zhCN, 'zh-TW': zhTW.zhTW ?? zhCN }
 
 export const t: Messages = pick(dictionaries)

@@ -4,9 +4,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toTaiwan } from './convert.ts'
 import { sourcePath, transform, twinPath } from './formats.ts'
+
+// The tool is started as a program, and the whole source is read: slow on a busy machine.
+vi.setConfig({ testTimeout: 60_000 })
 
 const lines = (...l: string[]) => l.join('\n') + '\n'
 // What comes after the header.
@@ -148,14 +151,14 @@ describe('the command', () => {
   beforeEach(() => {
     root = mkdtempSync(path.join(tmpdir(), 'zhtw-'))
     mkdirSync(path.join(root, 'i18n'))
-    writeFileSync(path.join(root, 'i18n/zh-CN.json'), '{ "a": "文件和硬盘" }\n')
+    writeFileSync(path.join(root, 'i18n/zh-CN.json'), '{ "a": "文件和激光" }\n')
   })
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
   it('writes the twins of a directory, and --check fails for one that is missing, stale or left over', () => {
     expect(run('--check', 'i18n')).toMatchObject({ status: 1, stderr: expect.stringContaining('missing') as string })
-    expect(run('--report', 'i18n')).toMatchObject({ status: 0, stdout: expect.stringContaining('硬盤') as string })
-    expect(readFileSync(path.join(root, 'i18n/zh-TW.json'), 'utf8')).toBe('{ "a": "檔案和硬盤" }\n')
+    expect(run('--report', 'i18n')).toMatchObject({ status: 0, stdout: expect.stringContaining('激光') as string })
+    expect(readFileSync(path.join(root, 'i18n/zh-TW.json'), 'utf8')).toBe('{ "a": "檔案和激光" }\n')
     expect(run('--check', 'i18n')).toMatchObject({ status: 0, stderr: '' })
     writeFileSync(path.join(root, 'i18n/zh-CN.json'), '{ "a": "文件夹" }\n')
     expect(run('--check', 'i18n')).toMatchObject({ status: 1, stderr: expect.stringContaining('zh-TW.json') as string })

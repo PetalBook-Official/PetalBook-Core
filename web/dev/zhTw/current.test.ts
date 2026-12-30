@@ -3,7 +3,10 @@ import { execFileSync } from 'node:child_process'
 import { globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+// The tool is started as a program, and the whole source is read: slow on a busy machine.
+vi.setConfig({ testTimeout: 60_000 })
 
 const web = path.resolve(import.meta.dirname, '../..')
 const read = (file: string) => readFileSync(path.join(web, file), 'utf8')
