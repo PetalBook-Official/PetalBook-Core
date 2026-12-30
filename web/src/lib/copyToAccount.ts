@@ -524,8 +524,16 @@ export async function copyToAccount(
           copied++
           continue
         }
+        // (One that repeats keeps a time that has passed too: its next ones go by it.)
         const time =
-          t.remindAt && Date.parse(t.remindAt) > p.now() ? { remindAt: t.remindAt, tz: t.tz, email: p.email } : {}
+          t.remindAt && (t.repeat || Date.parse(t.remindAt) > p.now())
+            ? {
+                remindAt: t.remindAt,
+                tz: t.tz,
+                email: p.email,
+                ...(t.repeat ? { repeat: t.repeat, passed: true as const } : {}),
+              }
+            : {}
         const page = await copyOf(t)
         if (page !== null && onPages.has(page)) {
           await isMade(t, onPages.get(page)!)

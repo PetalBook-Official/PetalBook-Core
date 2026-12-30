@@ -4,6 +4,7 @@ import { formatBytes } from '@/lib/bytes'
 import { absoluteTime, shortDate } from '@/lib/time'
 import { adminPath, ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
 import { whenText } from '@/lib/todoTime'
+import type { Notice } from '@/lib/shell'
 import { exportErrorText } from '@/i18n/myExports'
 import { tan } from '@/i18n/announcements'
 import { tbl } from '@/i18n/blocking'
@@ -42,6 +43,33 @@ const PROBLEM_ORDER = [
 // Where a notice of an export made in the background leads.
 const exportTarget = (p: { admin?: unknown; format?: unknown }): string =>
   p.admin === true ? adminPath('exports') : p.format === 'account' ? ACCOUNT_DATA_PATH : MY_EXPORTS_PATH
+
+// What the notices of the system say of `items`, the newest events that came: each to-do by its name and its space, as a
+// phone's reminder does; of the rest how many, or with `details` what the only one is.
+const MOST_TODOS = 5
+// `unread`: all there are, which names a notice of nothing in `items`.
+export function noticesOf(items: NotificationItem[], count: number, unread: number, details: boolean): Notice[] {
+  const todos = items.filter((n) => n.kind === 'todo').slice(0, MOST_TODOS)
+  const others = items.filter((n) => !todos.includes(n))
+  const left = count - todos.length
+  const out = todos.map((n): Notice => {
+    const gone = n.payload.pageGone === true
+    return {
+      id: n.id,
+      title: str(n.payload.title) || tn.items.unknown,
+      body: gone ? '' : str(n.payload.space),
+      path: describeNotification(n).to,
+    }
+  })
+  if (left <= 0) return out
+  const only = details && left === 1 ? others[0] : undefined
+  const d = only && describeNotification(only)
+  const id = others[0]?.id ?? `unread-${unread}`
+  return [
+    ...out,
+    { id, title: d?.title ?? tn.browser.count(left), body: d?.body ?? '', path: d?.to || '/notifications' },
+  ]
+}
 
 export function describeNotification(n: NotificationItem): Described {
   const p = n.payload

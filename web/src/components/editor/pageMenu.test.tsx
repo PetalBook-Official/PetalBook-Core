@@ -466,7 +466,7 @@ describe('the page menu, when the bar is narrow', () => {
     // The picker is a dialog too: the menu is gone when its search field is.
     await settle(() => field() === null, 'the menu closed')
     await settle(() => q('[data-slot="reminder-picker"]') !== null, 'the reminder picker')
-    expect(q('[data-slot="popover-content"] [data-slot="reminder-picker"]')).not.toBeNull()
+    expect(q('[data-slot="dialog-content"] [data-slot="reminder-picker"]')).not.toBeNull()
   })
 
   it('has one entry for sharing, sending and exporting, found by the words of each', async () => {

@@ -688,7 +688,8 @@ describe('no bar of a page’s own', () => {
 
 describe('a placeholder that comes late', () => {
   it('goes on with its delay when it is drawn anew or after a moment of nothing, and starts one for the next wait', async () => {
-    let now = 100_000
+    // Well after whatever the tests before drew, however long they took.
+    let now = Math.ceil(performance.now()) + 100_000
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
     const delay = (el: HTMLElement) =>
       el.querySelector<HTMLElement>('[data-placeholder]')!.style.getPropertyValue('--pb-late')

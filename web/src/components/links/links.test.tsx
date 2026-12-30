@@ -215,7 +215,7 @@ describe('a shared page opened by its link', () => {
 
   it('has at its foot those that are for it, for somebody who is not signed in', async () => {
     await at(scene, false)
-    await settle(() => slot('site-foot') !== null, 'the foot')
+    await settle(() => slot('site-foot') !== null && named().length > 0 && icons().length > 0, 'the foot')
     expect(named()).toEqual(['Desk'])
     expect(icons()).toEqual([to.help.center])
     expect(foot().textContent).not.toContain('Door')
