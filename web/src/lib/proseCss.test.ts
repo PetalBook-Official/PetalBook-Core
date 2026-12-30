@@ -61,3 +61,19 @@ describe('the text of a task', () => {
     style.remove()
   })
 })
+
+// The editor puts an image and a line break of no size beside it for the caret. Beside a block each has a line of its own,
+// and the text below goes down by two lines as soon as the page is edited.
+describe('a formula on a line of its own', () => {
+  it('is a box in its line, drawn or being written, and not a block', () => {
+    for (const part of ['view', 'inline-editor']) {
+      const own = css.match(
+        new RegExp(`^\\.pb-prose \\.pb-math-inline\\[data-display\\] \\.pb-math-${part} \\{([^}]*)\\}`, 'm'),
+      )![1]
+      const both = css.match(new RegExp(`^\\.pb-prose \\.pb-math-${part} \\{([^}]*)\\}`, 'm'))![1]
+      expect((own.match(/display: ([^;]*);/) ?? both.match(/display: ([^;]*);/))![1], part).toBe('inline-block')
+      expect(own, part).toContain('width: 100%;')
+      expect(own, part).toContain('vertical-align: bottom;')
+    }
+  })
+})

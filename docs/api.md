@@ -1133,6 +1133,24 @@ Whether password sign-in is refused (`ssoOnly`) is never in this answer, nor
 anything about a particular account: neither may help someone choose which
 accounts to guess.
 
+**The same answer in the page.** So that a first visit shows the ways in and the
+links in its first frame, a server may write what this route answers to a visitor
+without a session into the app's page (`client/webui`, `WithPublicData`), as
+data that is not run, with `<`, `>`, `&` and U+2028/9 escaped:
+
+```html
+<script type="application/json" id="pb-public">{"tenant":"","hosted":false,"answer":{…}}</script>
+```
+
+`answer` is this route's answer and nothing more. `tenant` is the `?tenant=` of
+the address the page was asked for (`""` without one), and `hosted` says that
+the address is an organization's own host, whose answer it then is. A request
+that carries a session cookie gets the page without it, and so does a server that
+nothing signs in to (single-user mode, or before the first account). The page's
+`ETag` covers it. The web draws what it finds there, else what the server said
+last, else, in an official app, its built-in defaults, and the answer of this
+route takes their place (`docs/design/apps.md`, "Before the first answer").
+
 #### The sign-in page
 
 What the page draws comes only from the answer above:

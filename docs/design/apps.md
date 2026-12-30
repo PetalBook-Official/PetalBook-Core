@@ -3187,6 +3187,26 @@ holds one interface for each line of app versions that is still supported:
 - The minimum is raised only for a security or data reason. A Chromium
   security fix is a reason for an app release of its own.
 
+### Before the first answer
+
+What everybody may see before signing in (the site's links, the contact address,
+the ways to sign in) is drawn in the first frame, and the answer of `GET
+/api/auth/providers` then takes its place. From the first of these that there is:
+
+1. what the server wrote into the page (docs/api.md, "`GET
+   /api/auth/providers`"); a packaged interface has none;
+2. what the server said last, kept on the device;
+3. in an official app, the official server's defaults, so that also a first start
+   that never reached a server shows them.
+
+The defaults are in one file, `web/src/lib/officialDefaults.ts`, and are
+compiled in **only when the interface is built with
+`VITE_PETALBOOK_OFFICIAL=1`** (off otherwise: a build for another server has
+none). The official builds of the shells set it for `npm run build`, and whoever
+builds an interface update for the official apps sets it for
+`go run ./scripts/interface build`, which passes it on. A change of the file
+needs no release to reach people whose app has heard from the server.
+
 ## 11. Security review points
 
 - **The client carries no server code** (§1, §5), so a flaw in accounts,
