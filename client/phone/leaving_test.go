@@ -122,6 +122,7 @@ func TestSignOutAsks(t *testing.T) {
 			if len(e.State().Spaces) != 1 {
 				t.Fatalf("%+v", e.State())
 			}
+			agree(t, e)
 			if err := e.SignOut(t.Context(), copies.DiscardThem, ""); err != nil {
 				t.Fatal(err)
 			}
@@ -227,7 +228,21 @@ func TestADamagedAccountIsNotForgotten(t *testing.T) {
 			if len(holding(t, w.dir, mine)) == 0 {
 				t.Fatal("the text is gone")
 			}
-			if err := Forget(t.Context(), w.dir, w.srv.URL, "bo", copies.DiscardThem, ""); err != nil {
+			if name == "lost" {
+				// It can be opened, and the person asked: nothing goes that they were not shown.
+				if err := Forget(t.Context(), w.dir, w.srv.URL, "bo", copies.DiscardThem, ""); !errors.Is(err, copies.ErrUnsent) {
+					t.Fatalf("%v", err)
+				}
+				if len(holding(t, w.dir, mine)) == 0 {
+					t.Fatal("the text is gone")
+				}
+				e = w.open(t, "bo")
+				agree(t, e)
+				if err := e.Close(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := Forget(t.Context(), w.dir, w.srv.URL, "bo", copies.Everything, ""); err != nil {
 				t.Fatal(err)
 			}
 			if got := holding(t, w.dir, ""); len(got) != 0 {
@@ -262,6 +277,7 @@ func TestAMembershipEndsWithSomethingUnsent(t *testing.T) {
 	if len(holding(t, to, mine)) != 1 {
 		t.Error("the text is not in the export")
 	}
+	agree(t, e)
 	if err := e.Drop(t.Context(), w.bo.ID, true); err != nil {
 		t.Fatal(err)
 	}
@@ -295,6 +311,7 @@ func TestFilesThatStayAreInNobodysWay(t *testing.T) {
 	defer func() { removeTree = spaces.RemoveAll }()
 	removeTree = func(string) error { return errors.New("a file is in use") }
 	for range 2 { // what stays of the first time does not stop the second
+		agree(t, e)
 		if err := e.SignOut(t.Context(), copies.DiscardThem, ""); !errors.Is(err, ErrLeft) {
 			t.Fatalf("%v", err)
 		}
@@ -372,6 +389,7 @@ func TestASignOutThatIsGivenUp(t *testing.T) {
 			cancel()
 		}
 	}
+	agree(t, e)
 	if err := e.SignOut(ctx, copies.DiscardThem, ""); !errors.Is(err, context.Canceled) {
 		t.Fatalf("%v", err)
 	}

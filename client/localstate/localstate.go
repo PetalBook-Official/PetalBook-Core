@@ -287,7 +287,7 @@ func (s *State) prepare(ctx context.Context) error {
 		case v == Version:
 			return nil
 		case v != 0:
-			return fmt.Errorf("the file is of schema version %d; this engine reads version %d", v, Version)
+			return fmt.Errorf("%w: it is of version %d, this engine reads version %d", ErrVersion, v, Version)
 		}
 		var tables int
 		if err := q.QueryRow(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'`).Scan(&tables); err != nil {

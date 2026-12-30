@@ -105,6 +105,7 @@ func TestKeptAgainWithSomethingUnsent(t *testing.T) {
 			t.Fatal(err)
 		}
 		a.e.SyncNow(t.Context())
+		agree(t, a.e)
 		if err := a.e.Drop(t.Context(), a.bo.ID, true); err != nil {
 			t.Fatal(err)
 		}

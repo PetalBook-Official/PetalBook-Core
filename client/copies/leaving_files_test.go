@@ -299,6 +299,7 @@ func TestAccessIsLostWithSomethingUnsent(t *testing.T) {
 			if err := k.d.svc.Unkeep(t.Context(), k.id, false); !errors.Is(err, copies.ErrUnsent) {
 				t.Fatalf("turned off: %v", err)
 			}
+			k.d.svc.AgreeNow(t, k.id)
 			if err := k.d.svc.Unkeep(t.Context(), k.id, true); err != nil {
 				t.Fatal(err)
 			}

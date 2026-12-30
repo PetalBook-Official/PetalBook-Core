@@ -58,7 +58,9 @@ func TestHalfOfACopyIsNeverKept(t *testing.T) {
 }
 
 // A removal that could not begin, as somebody had the space for too long, goes on
-// later. What is written in between would go with the copy: it is refused.
+// later when nothing is unsent. What is written in between would go with the copy: it
+// is refused. One that takes what is unsent along does not begin: what is there then
+// is not known.
 func TestNobodyWritesInACopyThatIsGoing(t *testing.T) {
 	t.Parallel()
 	o := newSolo(t)
@@ -66,6 +68,14 @@ func TestNobodyWritesInACopyThatIsGoing(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 		defer cancel()
 		if err := o.d.svc.Unkeep(ctx, o.id, true); err == nil {
+			t.Error("it is said to be gone")
+		}
+		if s := o.d.status(o.id); s.State == copies.StateRemoving || o.d.svc.MayWrite(o.id) != nil {
+			t.Fatalf("%+v", s)
+		}
+		ctx, cancel = context.WithTimeout(t.Context(), 100*time.Millisecond)
+		defer cancel()
+		if err := o.d.svc.Unkeep(ctx, o.id, false); err == nil {
 			t.Error("it is said to be gone")
 		}
 		if s := o.d.status(o.id); s.State != copies.StateRemoving {

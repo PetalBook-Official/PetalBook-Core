@@ -165,10 +165,11 @@ type State = phone.Copies
 // StateOf is the State of an engine.
 func StateOf(e *phone.Engine) State { return e.State().View() }
 
-var ways = map[string]copies.Leaving{"": copies.NotAsked, "send": copies.SendFirst, "export": copies.ExportFirst, "discard": copies.DiscardThem}
+var ways = map[string]copies.Leaving{"": copies.NotAsked, "send": copies.SendFirst, "export": copies.ExportFirst, "discard": copies.DiscardThem, "everything": copies.Everything}
 
 // Leaving is what the person chose at a sign-out for what is not sent: "" (not
-// asked), "send", "export" or "discard".
+// asked), "send", "export", "discard", or "everything", which is "discard" from who was
+// told that nothing can be shown (copies.Everything).
 func Leaving(how string) (copies.Leaving, error) {
 	way, ok := ways[how]
 	if !ok {
