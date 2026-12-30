@@ -7,7 +7,7 @@ import { useCaretInView } from './keyboardShell'
 import { LinkBox } from './LinkBox'
 import { blockHandleOf } from './block/BlockHandle'
 import { SlashMenu } from './slash/SlashMenu'
-import type { useFilePickers } from './useFilePickers'
+import type { Pickers } from './useFilePickers'
 
 // What a screen reader is told about what a block action did ("Moved up"), in a region that is always there.
 function Announcer({ editor }: { editor: Editor }) {
@@ -42,17 +42,20 @@ export function EditorTools({
   bar: HTMLElement | null
   ahead?: boolean
   shell: boolean
-  pickers: Pick<ReturnType<typeof useFilePickers>, 'pickImage' | 'pickFile'>
+  pickers: Pickers
 }) {
   useCaretInView(editor, shell)
-  const { pickImage, pickFile } = pickers
+  const { pickImage, pickFile, linkImage } = pickers
   const [dock, setDock] = useState<HTMLElement | null>(null)
   const up = !!bar && !ahead
   return (
     <>
-      <SlashMenu editor={editor} env={{ pickImage, pickFile }} dock={up ? dock : null} />
+      <SlashMenu editor={editor} env={{ pickImage, pickFile, linkImage }} dock={up ? dock : null} />
       {bar &&
-        createPortal(<KeyboardBar editor={editor} pickers={{ pickImage, pickFile }} up={up} onDock={setDock} />, bar)}
+        createPortal(
+          <KeyboardBar editor={editor} pickers={{ pickImage, pickFile, linkImage }} up={up} onDock={setDock} />,
+          bar,
+        )}
       <LinkBox editor={editor} />
       <BlockHandleLayer editor={editor} bar={up} />
       <Announcer editor={editor} />

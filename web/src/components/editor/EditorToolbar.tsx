@@ -22,13 +22,13 @@ import { actOnBlock, type BlockAction } from './block/BlockHandle'
 import { selectedBlock } from './block/blockOps'
 import { GROUPS, useEditTools, wordOf, type ToolId, type ToolItem } from './editTools'
 import { shortcutText } from './shortcuts'
-import { keepFocus, keepTextFocus } from './keepFocus'
+import { keepTextFocus, menuProps } from './keepFocus'
 import { useExclusiveMenu } from './table/exclusiveMenu'
 import { ColumnItems, RowItems, TableItems } from './table/TableMenus'
 import { cellAtSelection, type CellRef } from './table/tableOps'
 import { ToolButton, ToolRow, useToolFit } from './ToolRow'
 import { onToolbarKeyDown, useRovingToolbar } from './toolbarRoving'
-import type { useFilePickers } from './useFilePickers'
+import type { Pickers } from './useFilePickers'
 
 // The levels the menu offers. Markdown has six, and a page that uses 5 or 6
 // shows and keeps them; they are just not offered for new text.
@@ -55,17 +55,6 @@ function HeadingLines({ editor, level, disabled }: { editor: Editor; level: numb
       ))}
     </DropdownMenuRadioGroup>
   )
-}
-
-// What a menu of the bar is given while the keyboard is on the screen (`held`): it takes no focus, neither as it
-// opens nor at a press, so the keyboard stays up and the text keeps the cursor. With a mouse or keys a menu takes the
-// focus as ever. (`initialFocus` is read by Base UI's menu but is not in its types.)
-function menuProps(editor: Editor, held: boolean): { root: object; content: object } {
-  if (!held) return { root: {}, content: {} }
-  return {
-    root: { modal: false, highlightItemOnHover: false },
-    content: { ...keepFocus(editor), initialFocus: false, finalFocus: false, 'data-editor-bar': '' },
-  }
 }
 
 export function HeadingMenu({
@@ -203,7 +192,7 @@ export function EditorToolbar({
 }: {
   editor: Editor
   // The file inputs, which outlast this bar: one is still there when a file has been chosen.
-  pickers: Pick<ReturnType<typeof useFilePickers>, 'pickImage' | 'pickFile'>
+  pickers: Pickers
   held?: boolean
   // The tools are above the keyboard, and this bar is out of sight: nothing of it stays open.
   away?: boolean
@@ -227,7 +216,8 @@ export function EditorToolbar({
       )
     if (id === 'table' && cell && !measure)
       return <TableMenu editor={editor} cell={cell} disabled={s.codeBlock} word={words} held={held} away={away} />
-    return <ToolButton editor={editor} item={tools.items[id]} word={words} />
+    // (The measuring pass has the button alone.)
+    return <ToolButton editor={editor} item={tools.items[id]} word={words} away={away} />
   }
 
   const gone = fit.groups.map((ids) => ids.filter((id) => !fit.shown(id))).filter((ids) => ids.length > 0)
@@ -235,7 +225,13 @@ export function EditorToolbar({
     if (id === 'style')
       return <HeadingLines key={id} editor={editor} level={s.level} disabled={s.table || s.codeBlock} />
     if (id === 'table' && cell) return <CellItems key={id} editor={editor} cell={cell} />
-    return <MoreLine key={id} item={tools.items[id]} />
+    const item = tools.items[id]
+    // A tool with more than one way has a line for each.
+    return item.choices ? (
+      item.choices.map((c) => <MoreLine key={c.id} item={{ ...item, label: c.label, icon: c.icon, run: c.run }} />)
+    ) : (
+      <MoreLine key={id} item={item} />
+    )
   }
   const moreMenu = menuProps(editor, held)
   // A line that works on the block leaves the focus in the text, not on "…" as a closing menu would (a key pressed
