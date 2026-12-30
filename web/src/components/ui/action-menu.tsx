@@ -304,7 +304,8 @@ export function ActionMenu({
     )
   }
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    // As with every menu, the page behind it stands still while it is open.
+    <Popover open={open} onOpenChange={onOpenChange} modal>
       <PopoverTrigger
         aria-label={trigger.label}
         title={trigger.label}
