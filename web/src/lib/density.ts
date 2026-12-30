@@ -10,6 +10,8 @@ export const CARD_EDGE = 'max-md:card-edge'
 // Between the sections of a page: 32 px, 24 on a phone.
 export const SECTION_STACK = 'gap-8 phone:gap-section'
 export const SECTION_STACK_Y = 'space-y-8 phone:space-y-section'
+// Between the blocks of the administration's overview, and between its tiles: 12 px in place of 16.
+export const BLOCK_GAP = 'phone:gap-3'
 // A small pill that is a link or a button: 28 px drawn, its tap box 44 above and below; 16 between lines of them.
 export const PILL = 'pointer-coarse:h-7 touch-hit-y'
 export const PILL_GROUP = 'pointer-coarse:gap-x-2 pointer-coarse:gap-y-4'

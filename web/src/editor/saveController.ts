@@ -866,6 +866,7 @@ export class SaveController {
   private worthTrying(e: Error): e is ApiError {
     if (!(e instanceof ApiError)) return false
     if (e.code === 'unavailable' && !this.owes()) return false
+    if (e.code === 'newer') return false // until the app is updated
     return (
       e.code === 'network' ||
       e.code === 'timeout' ||

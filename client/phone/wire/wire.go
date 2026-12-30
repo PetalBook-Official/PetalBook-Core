@@ -16,6 +16,7 @@ import (
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/phone"
 	"petalbook.app/core/engine/filestore"
+	"petalbook.app/core/internal/convert"
 )
 
 // Options are the options of an open. Where the folder is, and so Dir, is the
@@ -66,7 +67,7 @@ func (o LocalOptions) Phone() phone.LocalOptions {
 var ErrCanceled = errors.New("the call was canceled")
 
 // Words are all the words that FaultOf has.
-var Words = []string{"not_now", "other_person", "open", "closed", "paused", "left", "unsent", "no_copy", "disk_full", "ended", "refused", "offline", "canceled", "failed"}
+var Words = []string{"not_now", "other_person", "open", "closed", "paused", "left", "unsent", "no_copy", "newer", "disk_full", "ended", "refused", "offline", "canceled", "failed"}
 
 // Fault is an error as a shell gets it. Message is for a log, never for a
 // person: it may name files and addresses.
@@ -101,6 +102,9 @@ func FaultOf(ctx context.Context, err error) Fault {
 		f.Word = "unsent"
 	case errors.Is(err, copies.ErrNoCopy):
 		f.Word = "no_copy"
+	// Before a full disk, which would pass: only an update of the app helps.
+	case errors.Is(err, convert.ErrNewer):
+		f.Word = "newer"
 	case errors.Is(err, copies.ErrDiskFull), filestore.NoRoom(err):
 		f.Word = "disk_full"
 	case errors.As(err, &ended):

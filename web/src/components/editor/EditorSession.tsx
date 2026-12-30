@@ -1751,7 +1751,7 @@ export function EditorSession({
                     <>
                       {/* What Tiptap floats over the text (the bubble over a selection, a link's and an image's popover)
                           is a child of this box: placed in it, it scrolls with the text whatever it is that scrolls. */}
-                      <div data-stands="same" data-same={textKey(initial)}>
+                      <div data-stands="same" data-same={textKey(initial)} className="relative">
                         <PageText editor={editor} className="relative" />
                       </div>
                       {!readOnly && (
