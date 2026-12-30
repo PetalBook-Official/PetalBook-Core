@@ -119,13 +119,13 @@ describe('a size in the settings page', () => {
 
   it('has the limit it caps as a size too: the maximum of a restriction is a number and a unit', async () => {
     await open()
-    await pickRule(row('drop.maxBytes'), 'restrict')
-    const max = row('drop.maxBytes').querySelector<HTMLInputElement>(
-      `input[aria-label="${ts.names['drop.maxBytes']}: ${ts.canChange}: ${ts.maxLabel}"]`,
+    await pickRule(row('files.maxBytes'), 'restrict')
+    const max = row('files.maxBytes').querySelector<HTMLInputElement>(
+      `input[aria-label="${ts.names['files.maxBytes']}: ${ts.canChange}: ${ts.maxLabel}"]`,
     )!
     expect(max).not.toBeNull()
-    const maxUnit = row('drop.maxBytes').querySelector<HTMLSelectElement>(
-      `select[aria-label="${ts.sizeUnit(`${ts.names['drop.maxBytes']}: ${ts.canChange}: ${ts.maxLabel}`)}"]`,
+    const maxUnit = row('files.maxBytes').querySelector<HTMLSelectElement>(
+      `select[aria-label="${ts.sizeUnit(`${ts.names['files.maxBytes']}: ${ts.canChange}: ${ts.maxLabel}`)}"]`,
     )!
     expect(maxUnit.value).toBe('GB')
     await type(max, '2')
@@ -170,16 +170,16 @@ describe('a size in the settings page', () => {
 
   it('refuses to save a text that is no size, in the maximum of a restriction', async () => {
     await open()
-    await pickRule(row('drop.maxBytes'), 'restrict')
+    await pickRule(row('files.maxBytes'), 'restrict')
     const max = () =>
-      row('drop.maxBytes').querySelector<HTMLInputElement>(
-        `input[aria-label="${ts.names['drop.maxBytes']}: ${ts.canChange}: ${ts.maxLabel}"]`,
+      row('files.maxBytes').querySelector<HTMLInputElement>(
+        `input[aria-label="${ts.names['files.maxBytes']}: ${ts.canChange}: ${ts.maxLabel}"]`,
       )!
     await type(max(), '1,5')
     expect(max().getAttribute('aria-invalid')).toBe('true')
     await savePage()
     expect(puts()).toHaveLength(0)
-    expect(row('drop.maxBytes').textContent).toContain(ts.invalidSize)
+    expect(row('files.maxBytes').textContent).toContain(ts.invalidSize)
   })
 })
 

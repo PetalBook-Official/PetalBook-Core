@@ -246,6 +246,8 @@ export interface SharedPage {
   // In the answer to a save, as in `Page`.
   textRev?: string
   merged?: true
+  // As in `Page`; `access` is then `read`.
+  newerFormat?: boolean
 }
 // A draft of a shared page: `PageDraft` with the title in place of the header.
 export type SharedDraft = Omit<PageDraft, 'meta'> & { title: string }
@@ -342,6 +344,10 @@ export interface RestoreNote {
 export interface MetaResponse {
   // The build's version: told to site administrators only (and in single-user mode); absent for everyone else.
   version?: string
+  // The number of the interface between an app and a server, 1 now; and the lowest version of each kind of app that the
+  // site talks to, where there is one (docs/api.md, "An app that is too old").
+  api?: number
+  clients?: Partial<Record<'desktop' | 'ios' | 'android', { min: string }>>
   // The largest file, in bytes, the server accepts as an upload.
   maxUpload: number
   // The largest body, in bytes, the server accepts for an import.
@@ -493,6 +499,8 @@ export interface Page {
   pinned?: boolean
   // Where anyone can read the page, null when it is not public (see "Public pages").
   public?: PublicRef | null
+  // Only when true: a newer version made the page, and the server changes nothing in it (lib/pageFormat).
+  newerFormat?: boolean
 }
 
 export interface DraftReceipt {
@@ -1001,11 +1009,11 @@ export interface FolderStyle {
 }
 // What renaming a field of a type did (docs/api.md): the type now, how many pages were rewritten, and the pages of
 // the type left as they were: `has_key` when one already has a value under the new key, `unreadable` when its header
-// cannot be read (such a file has no id).
+// cannot be read (such a file has no id), `newer_format` for a page that a newer version made.
 export interface FieldRename {
   type: PageType
   pages: number
-  skipped: { id?: string; path: string; reason: 'has_key' | 'unreadable' }[]
+  skipped: { id?: string; path: string; reason: 'has_key' | 'unreadable' | 'newer_format' }[]
 }
 
 export interface Appearance {
@@ -1877,6 +1885,8 @@ export type ErrorCode =
   | 'key_invalid'
   | 'app_rejected'
   | 'client_rejected'
+  | 'client_too_old'
+  | 'page_format_newer'
   | 'provider_in_use'
   | 'provider_host_mismatch'
   | 'rotation_in_progress'

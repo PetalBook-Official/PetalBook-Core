@@ -91,6 +91,8 @@ const (
 	SkipFolder        = "folder_not_valid"
 	SkipTwice         = "path_twice"
 	SkipNotAFile      = "not_a_file"
+	// SkipNewerFormat: a page of a format this version does not know.
+	SkipNewerFormat = "newer_format"
 )
 
 // Plan is what an import will do.
@@ -166,6 +168,10 @@ func Single(name string, data []byte, maxPage int64) (*Plan, error) {
 		return nil, errf("%q is not UTF-8 text", base)
 	}
 	plan := &Plan{}
+	if page.Newer(data) {
+		plan.skip(base, SkipNewerFormat, "made by a newer version of PetalBook")
+		return plan, nil
+	}
 	plan.Pages = append(plan.Pages, pageOf(base, "", data))
 	return plan, nil
 }
@@ -285,6 +291,10 @@ func Zip(data []byte, opt Options) (*Plan, error) {
 			plan.skip(f.path, SkipNotUTF8, "not UTF-8 text")
 			continue
 		}
+		if page.Newer(data) {
+			plan.skip(f.path, SkipNewerFormat, "made by a newer version of PetalBook")
+			continue
+		}
 		pg := pageOf(path.Base(f.path), folder, data)
 		pg.Source = f.path
 
@@ -357,7 +367,7 @@ func Zip(data []byte, opt Options) (*Plan, error) {
 	for _, p := range rest {
 		plan.skip(p, SkipNotReferenced, "not a Markdown file and no page refers to it")
 	}
-	if len(plan.Pages) == 0 {
+	if len(plan.Pages) == 0 && !slices.ContainsFunc(plan.Skipped, func(s Skipped) bool { return s.Code == SkipNewerFormat }) {
 		return nil, errf("none of the Markdown files in the zip could be imported")
 	}
 	return plan, nil

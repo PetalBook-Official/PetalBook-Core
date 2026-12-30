@@ -177,6 +177,10 @@ func (s *Space) changeTag(tx *txn, ch TagChange) (TagResult, error) {
 			if doc.Meta().ID() != it.ID {
 				continue // the index is behind: that file is not this page
 			}
+			if doc.Meta().Newer() {
+				res.Skipped = append(res.Skipped, SkippedPage{ID: it.ID, Path: it.Path, Reason: SkippedNewer})
+				continue
+			}
 			nd, changed, broke := retagData(data, ch.From, ch.To)
 			if broke {
 				res.Skipped = append(res.Skipped, SkippedPage{ID: it.ID, Path: it.Path, Reason: "unreadable"})
@@ -324,6 +328,9 @@ func (s *Space) changeTag(tx *txn, ch TagChange) (TagResult, error) {
 // left as it is.
 func retagData(data []byte, from, to string) (out []byte, changed, broke bool) {
 	doc := page.Parse(data)
+	if doc.Meta().Newer() {
+		return data, false, false
+	}
 	had := map[string]bool{}
 	for _, p := range doc.Problems() {
 		had[p.Code] = true

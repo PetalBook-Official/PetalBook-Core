@@ -40,7 +40,7 @@ const maxDepth = 32
 // The header is merged by field; its order is for the caller to settle.
 func Save(base, ours, theirs *page.Doc) (meta page.Meta, body string, ok bool) {
 	for _, d := range []*page.Doc{base, ours, theirs} {
-		if len(d.Problems()) > 0 || len(d.Body) > MaxText {
+		if len(d.Problems()) > 0 || len(d.Body) > MaxText || d.Meta().Newer() {
 			return nil, "", false
 		}
 	}

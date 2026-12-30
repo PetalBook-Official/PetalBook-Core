@@ -356,6 +356,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   app_missing_permission: (p) => `应用缺少权限${p.permission ? `「${p.permission}」` : ''}，请在平台上更新应用的权限。`,
   app_rejected: '平台不接受这个应用的信息，请检查后重试。',
   client_rejected: '平台拒绝了这次授权。',
+  client_too_old: '此版本的应用已不受支持。请更新应用。',
+  page_format_newer: '此页面由较新版本的 PetalBook 创建，当前版本不能修改。',
   key_invalid: '这不是有效的私钥。',
   connection_expired: '你与这个平台的连接已失效，请重新连接。',
   connection_missing: '这个连接已不存在。',

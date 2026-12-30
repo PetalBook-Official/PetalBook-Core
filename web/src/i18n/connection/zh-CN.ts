@@ -60,6 +60,34 @@ export const connectionZhCN = {
     asking: '正在更新…',
     later: '恢复连接后可以编辑。',
   },
+  // 服务器不再支持此版本的应用（lib/appTooOld）：顶部提示条，以及设备上保存的页面。
+  old: {
+    title: '应用版本过旧，请更新应用',
+    kept: '已写的内容保存在此设备上，更新后会自动发送。',
+    // With the title and a button it has two lines of 320 px.
+    keptBrief: '内容保存在此设备上，更新后发送。',
+    keptShort: '内容保存在此设备上',
+    later: '更新应用后可以编辑。',
+    // Opens the app's page in its store.
+    update: '更新',
+    updateFailed: '无法打开应用商店。请在应用商店中更新此应用。',
+    // Only the interface in the app is too old: the app gets it by itself, and uses it from its next start.
+    interface: { title: '当前版本过旧，请重启应用以更新', later: '重启应用后可以编辑。' },
+  },
+  // A newer version made the page that is open (lib/newerPage). With a button it has two lines of 320 px, `short` one.
+  newer: {
+    update: '此页面由较新版本的应用创建，当前版本只能查看。请更新应用后编辑。',
+    updateBrief: '由较新版本创建，更新后可编辑。',
+    view: '此页面由较新版本的 PetalBook 创建，当前版本只能查看，不能修改。',
+    short: '此页面只能查看',
+    // 其上有尚未保存的文字，可以复制。
+    kept: '此页面由较新版本创建，当前版本只能查看。你尚未保存的文字已保留。',
+    keptBrief: '由较新版本创建，文字已保留。',
+    keptShort: '未保存的文字已保留',
+    copy: '复制',
+    copied: '已复制',
+    copyFailed: '无法复制。',
+  },
   tryAgain: '重试',
   // Starts what of the app has stopped.
   restart: '重新启动',
