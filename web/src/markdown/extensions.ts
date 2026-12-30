@@ -6,6 +6,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { CodeBlock } from '@tiptap/extension-code-block'
 import { TableCell, TableHeader, TableKit } from '@tiptap/extension-table'
 import { TaskList, TaskItem } from '@tiptap/extension-list'
+import { isDefinitions, isEmptyLink } from './kept'
 import { MappedImage, type ResolveSrc } from './imageView'
 import { CjkBold, CjkCode, CjkItalic, CjkStrike } from './inputRules'
 import { blockParser } from './processors'
@@ -66,11 +67,13 @@ export function isHtml(value: string, inline: boolean): boolean {
   return rest < 0 || !/[^ \t\n]/.test(text.slice(rest))
 }
 
-// Raw HTML is kept verbatim and shown as an opaque chip/block.
+// Raw HTML is kept verbatim and shown as an opaque chip/block; so is what kept.ts names.
 // A copied chip is read back with its HTML, ahead of the plain `pre` and `code` rules; what is not HTML is left to
 // those.
+const isRaw = (value: string, inline: boolean) =>
+  isHtml(value, inline) || (inline ? isEmptyLink(value) : isDefinitions(value))
 const rawFromHtml = (tag: string, inline: boolean) => () => [
-  { tag, priority: 100, getAttrs: (el: HTMLElement) => (isHtml(el.textContent ?? '', inline) ? null : false) },
+  { tag, priority: 100, getAttrs: (el: HTMLElement) => (isRaw(el.textContent ?? '', inline) ? null : false) },
 ]
 // From the text only: an attribute named `value` is not the HTML.
 const rawValue = () => ({ value: { default: '', parseHTML: (el: HTMLElement) => el.textContent ?? '' } })
@@ -80,7 +83,12 @@ const RawBlock = Node.create({
   atom: true,
   addAttributes: rawValue,
   parseHTML: rawFromHtml('pre[data-raw-block]', false),
-  renderHTML: ({ node }) => ['pre', { 'data-raw-block': '' }, node.attrs.value],
+  // Definitions are marked: they are drawn quietly (index.css).
+  renderHTML: ({ node }) => [
+    'pre',
+    { 'data-raw-block': '', ...(isDefinitions(node.attrs.value) ? { 'data-definitions': '' } : {}) },
+    node.attrs.value,
+  ],
 })
 const RawInline = Node.create({
   name: 'rawInline',
@@ -106,6 +114,20 @@ export const CodeBlockInfo = CodeBlock.extend({
     }
   },
 })
+// A task list that was numbered keeps its number, to be written with it.
+const NumberedTaskList = TaskList.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      start: {
+        default: null,
+        parseHTML: (el) => (el.hasAttribute('data-start') ? Number(el.getAttribute('data-start')) : null),
+        renderHTML: (attrs) => (attrs.start === null ? {} : { 'data-start': attrs.start }),
+      },
+    }
+  },
+})
+
 // Math notation, kept as written (see math.ts). The formula is an attribute, not text, so that nothing in the
 // editor can reformat it; the page editor draws it with KaTeX and edits it as source. `display` is the `$$...$$`
 // form inside a line of text.
@@ -243,7 +265,7 @@ export function createExtensions({
     TableKit.configure({ tableCell: false, tableHeader: false }),
     InlineTableCell,
     InlineTableHeader,
-    TaskList,
+    NumberedTaskList,
     TaskItem.configure({ nested: true }),
     MappedImage.configure({ inline: true, resolveSrc: resolveImageSrc }),
     RawBlock,

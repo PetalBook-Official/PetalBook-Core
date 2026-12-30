@@ -2,12 +2,26 @@
 //
 // Constructs the editor has no form for are rewritten on load, once:
 //   - reference-style links and images become inline ones, and the
-//     definitions they pointed to are dropped;
-//   - a task item in a numbered list becomes a task item in a bullet list.
+//     definitions they pointed to are dropped (one that nothing refers to is
+//     kept as it is written, see kept.ts);
+//   - a task list and a plain one that were one list are two.
 
 import type { DocJSON, MdNode } from './types'
 import { EMPTY_PARAGRAPH } from './toMdast'
 import { withoutLastLines } from './openHtml'
+import { definitionsSource, isBare, unusedDefinitions } from './kept'
+import { printer } from './processors'
+
+// What is read along with the tree: its text, and the definitions that stay in the page.
+export interface Source {
+  text: string
+  unused: Set<MdNode>
+}
+export const sourceOf = (tree: MdNode, markdown: string): Source => ({
+  // (The parser counts from after a byte order mark.)
+  text: markdown.replace(/^\uFEFF/, ''),
+  unused: unusedDefinitions(tree),
+})
 
 // Link definitions of the document being loaded, by normalized identifier.
 type Definitions = Map<string, MdNode>
@@ -22,13 +36,25 @@ export function collectDefinitions(node: MdNode, into: Definitions = new Map()):
 function inlineFromMdast(
   nodes: MdNode[] = [],
   defs: Definitions,
+  source: Source,
   marks: Mark[] = [],
   { inCell = false } = {},
 ): DocJSON[] {
   const out: DocJSON[] = []
   const push = (node: DocJSON) => out.push(marks.length ? { ...node, marks: [...(node.marks ?? []), ...marks] } : node)
   const nested = (children: MdNode[] | undefined, extra: Mark[]) =>
-    out.push(...inlineFromMdast(children, defs, [...marks, ...extra], { inCell }))
+    out.push(...inlineFromMdast(children, defs, source, [...marks, ...extra], { inCell }))
+  // A link with no text has nothing to carry its address: it is kept as it is written.
+  const bare = (node: MdNode, url: string, title: string | null) => {
+    const { start, end } = node.position!
+    let value = source.text.slice(start.offset, end.offset)
+    // Over more than one line, or by reference: written anew, as one line.
+    if (node.type !== 'link' || /[\r\n]/.test(value)) {
+      const link = { type: 'link', url, title, children: node.children }
+      value = printer.stringify({ type: 'root', children: [{ type: 'paragraph', children: [link] }] } as any).trim()
+    } else if (inCell) value = unescapeCell(value)
+    push({ type: 'rawInline', attrs: { value } })
+  }
   for (const node of nodes) {
     switch (node.type) {
       case 'text':
@@ -50,7 +76,8 @@ function inlineFromMdast(
         nested(node.children, [{ type: 'strike' }])
         break
       case 'link':
-        nested(node.children, [{ type: 'link', attrs: { href: node.url, title: node.title ?? null } }])
+        if (isBare(node)) bare(node, node.url, node.title ?? null)
+        else nested(node.children, [{ type: 'link', attrs: { href: node.url, title: node.title ?? null } }])
         break
       case 'image':
         // Keeps the marks it sits in, so an image inside a link stays linked.
@@ -58,7 +85,8 @@ function inlineFromMdast(
         break
       case 'linkReference': {
         const def = defs.get(node.identifier)
-        if (def) nested(node.children, [{ type: 'link', attrs: { href: def.url, title: def.title ?? null } }])
+        if (def && isBare({ ...node, url: def.url, title: def.title })) bare(node, def.url, def.title ?? null)
+        else if (def) nested(node.children, [{ type: 'link', attrs: { href: def.url, title: def.title ?? null } }])
         else {
           // No such definition: Markdown shows the brackets as written.
           push({ type: 'text', text: '[' })
@@ -91,9 +119,7 @@ function inlineFromMdast(
         if (inCell && /^<br\s*\/?>$/i.test(node.value)) push({ type: 'hardBreak' })
         else {
           // A pipe inside a table cell is written `\|`; the cell holds the pipe.
-          const value = inCell
-            ? node.value.replace(/\\([\\|])/g, (m: string, c: string) => (c === '|' ? c : m))
-            : node.value
+          const value = inCell ? unescapeCell(node.value) : node.value
           push({ type: 'rawInline', attrs: { value } })
         }
         break
@@ -107,32 +133,44 @@ function inlineFromMdast(
   return out
 }
 
+const unescapeCell = (value: string) => value.replace(/\\([\\|])/g, (m, c) => (c === '|' ? c : m))
+
 const withContent = (node: DocJSON, content: DocJSON[]): DocJSON => (content.length ? { ...node, content } : node)
 
-// `inside`: the blocks stand in a list item or a note, at any depth.
-export function blocksFromMdast(nodes: MdNode[] = [], defs: Definitions, inside = false): DocJSON[] {
+// `inside`: the blocks stand in a list item or a note, at any depth. `nested`: in any of those or in a quote.
+export function blocksFromMdast(
+  nodes: MdNode[] = [],
+  defs: Definitions,
+  source: Source,
+  inside = false,
+  nested = false,
+): DocJSON[] {
   const out: DocJSON[] = []
-  for (const node of nodes) {
+  for (let index = 0; index < nodes.length; index++) {
+    const node = nodes[index]
     switch (node.type) {
       case 'paragraph':
-        out.push(withContent({ type: 'paragraph' }, inlineFromMdast(node.children, defs)))
+        out.push(withContent({ type: 'paragraph' }, inlineFromMdast(node.children, defs, source)))
         break
       case 'heading':
-        out.push(withContent({ type: 'heading', attrs: { level: node.depth } }, inlineFromMdast(node.children, defs)))
+        out.push(
+          withContent({ type: 'heading', attrs: { level: node.depth } }, inlineFromMdast(node.children, defs, source)),
+        )
         break
       case 'list': {
         // The editor has separate task and bullet lists; a Markdown list may
         // mix both, so split it into runs.
         let run: DocJSON | null = null
-        for (const item of node.children!) {
+        for (const [at, item] of node.children!.entries()) {
           const isTask = typeof item.checked === 'boolean'
           const kind = isTask ? 'taskList' : node.ordered ? 'orderedList' : 'bulletList'
           if (!run || run.type !== kind) {
             run = { type: kind, content: [] }
-            if (kind === 'orderedList') run.attrs = { start: node.start ?? 1 }
+            // Its number goes on from the one of the item, also after a run of the other kind.
+            if (node.ordered) run.attrs = { start: (node.start ?? 1) + at }
             out.push(run)
           }
-          let content = blocksFromMdast(item.children, defs, true)
+          let content = blocksFromMdast(item.children, defs, source, true, true)
           if (!content.length || content[0].type !== 'paragraph') content = [{ type: 'paragraph' }, ...content]
           run.content!.push(
             isTask ? { type: 'taskItem', attrs: { checked: item.checked }, content } : { type: 'listItem', content },
@@ -141,7 +179,7 @@ export function blocksFromMdast(nodes: MdNode[] = [], defs: Definitions, inside 
         break
       }
       case 'blockquote':
-        out.push({ type: 'blockquote', content: blocksFromMdast(node.children, defs, inside) })
+        out.push({ type: 'blockquote', content: blocksFromMdast(node.children, defs, source, inside, true) })
         break
       case 'code':
         out.push(
@@ -173,7 +211,7 @@ export function blocksFromMdast(nodes: MdNode[] = [], defs: Definitions, inside 
                 content: [
                   withContent(
                     { type: 'paragraph' },
-                    cell ? inlineFromMdast(cell.children, defs, [], { inCell: true }) : [],
+                    cell ? inlineFromMdast(cell.children, defs, source, [], { inCell: true }) : [],
                   ),
                 ],
               }
@@ -193,12 +231,22 @@ export function blocksFromMdast(nodes: MdNode[] = [], defs: Definitions, inside 
         out.push({
           type: 'footnoteDef',
           attrs: { id: node.identifier },
-          content: blocksFromMdast(node.children, defs, true),
+          content: blocksFromMdast(node.children, defs, source, true, true),
         })
         break
-      case 'definition':
-        // Its links were made inline above; on its own it shows nothing.
+      case 'definition': {
+        // One in use went into its links, and on its own shows nothing.
+        if (!source.unused.has(node)) break
+        // Those on the lines right after it stay with it: written apart, an empty line would come between them.
+        let last = node
+        while (
+          source.unused.has(nodes[index + 1]) &&
+          nodes[index + 1].position!.start.line === last.position!.end.line + 1
+        )
+          last = nodes[++index]
+        out.push({ type: 'rawBlock', attrs: { value: definitionsSource(source.text, node, last, nested) } })
         break
+      }
       default:
         throw new Error(`unhandled block mdast node "${node.type}"`)
     }

@@ -119,6 +119,12 @@ describe('pictures and links in every form Markdown has', () => {
     yes('见 [文档][d]。\n\n[d]: <my file.md> "T"')
     yes('[文档][]\n\n[文档]: https://example.com')
   })
+  it('definitions alone, and a link without a text', () => {
+    yes('[a]: https://example.com "T"')
+    yes('[a]: <http://example.com>\n[b]: https://example.com')
+    yes('[x][a]\n\n[a]: https://example.com\n[b]: https://example.com')
+    yes('[](https://example.com)')
+  })
   it('a footnote with its note, and a formula block', () => {
     yes('说明。[^1]\n\n[^1]: 文字')
     yes('$$\n\\sum x\n$$')
@@ -131,9 +137,8 @@ describe('pictures and links in every form Markdown has', () => {
     no('数组 a[i][j] 和 b[0][]')
     no('[1]: 见下文说明 谢谢')
     no('见 [a][b]，没有定义')
-    // A definition nothing refers to would be gone from what is pasted.
-    no('[a]: https://example.com')
-    no('[x][a]\n\n[a]: https://example.com\n[b]: https://example.com')
+    no('[注意]: 明天开会')
+    no('[a]: https://example.com\n只是一句话')
     no('脚注写作 [^1]')
     no('[^1]: 只有说明')
     no('价格 $$ 很高\n$$')

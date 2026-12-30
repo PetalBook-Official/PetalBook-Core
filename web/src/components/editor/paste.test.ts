@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Editor } from '@tiptap/core'
-import { createExtensions } from '@/markdown'
+import { createExtensions, docToMarkdown } from '@/markdown'
 import { makeEditor, paste } from '@/markdown/testTyping'
 import { hardBreaksInParagraphs, PlainTextPaste, splitPlainText } from './paste'
 
@@ -193,6 +193,21 @@ describe('a picture pasted as plain text', () => {
       expect(body(), text).toEqual([
         p({ type: 'image', attrs: expect.objectContaining({ src: 'https://example.com/a.png' }) }),
       ])
+      editor.destroy()
+    }
+  })
+})
+
+describe('what a page only keeps, pasted as plain text', () => {
+  it('is written as it was', () => {
+    for (const text of [
+      '[r]: https://example.com/?a=1&b=2 "title"',
+      '[](https://example.com)',
+      '**a**\n\n[r]: https://example.com "title"',
+    ]) {
+      fresh()
+      paste(editor, { text })
+      expect(docToMarkdown(editor.getJSON()), text).toBe(`${text}\n`)
       editor.destroy()
     }
   })

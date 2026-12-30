@@ -8,8 +8,9 @@
 //   strong  an ATX heading (`# 标题`), a fenced code block that is closed, a table
 //           (a header row over a `| --- |` row), a task item (`- [ ] x`), two
 //           or more list items, two or more quote lines, a link `[text](address)`,
-//           an image (with or without a description), links by reference whose
-//           definitions are all there and used, a footnote with its note, a
+//           an image (with or without a description), links by reference with
+//           their definitions, a text of nothing but definitions of web
+//           addresses, a link without a text to one, a footnote with its note, a
 //           closed formula block (`$$` on lines of their own), bold `**x**`,
 //           strike `~~x~~`
 //   weak    italic `*x*` / `_x_`, bold `__x__` (Python's `__init__`), inline code `x`, one list item, one quote
@@ -45,6 +46,8 @@ const LINK = new RegExp(String.raw`(?:!\[${LABEL}*\]|\[${LABEL}+\])\(${ADDRESS}$
 // `[name]: address`, on a line of its own, and the two forms that can only mean such a name: `[text][name]`, `[name][]`.
 const DEFINITION = new RegExp(String.raw`^ {0,3}\[(?!\^)(${LABEL}+)\]:[ \t]+${ADDRESS}${TITLE}[ \t]*$`)
 const REFERENCE = new RegExp(String.raw`\[(${LABEL}*)\]\[(${LABEL}*)\]`, 'g')
+const WEB_DEFINITION = /\]:[ \t]+<?https?:\/\//
+const EMPTY_LINK = /(?<!!)\[\]\(<?https?:\/\/[^)\s]+>?\)/
 const NOTE = /^ {0,3}\[\^([^\]\s]+)\]:/
 const MATH_FENCE = /^ {0,3}\$\$[ \t]*$/
 const BOLD = /(?<![*\\])\*\*(?=[^\s*])[^*\n]*[^\s*\\]\*\*(?!\*)/
@@ -122,7 +125,7 @@ export function detectMarkdown(text: string): Detection {
     if (TASK.test(line)) strong.add('task')
     if (LIST_ITEM.test(line)) listItems++
     if (QUOTE.test(line)) quoteLines++
-    if (LINK.test(line)) strong.add('link')
+    if (LINK.test(line) || EMPTY_LINK.test(line)) strong.add('link')
     if (BOLD.test(line)) strong.add('bold')
     if (BOLD_UNDERSCORE.test(line)) weak.add('bold underscore')
     if (STRIKE.test(line)) strong.add('strike')
@@ -140,6 +143,9 @@ export function detectMarkdown(text: string): Detection {
 
   const outside = lines.filter((_, i) => !inside[i])
   if (referencesResolve(outside)) strong.add('reference')
+  // Nothing but definitions: only with addresses that cannot be words ("[note]: tomorrow" reads as a definition too).
+  const said = outside.filter((line) => line.trim() !== '')
+  if (said.length && said.every((line) => DEFINITION.test(line) && WEB_DEFINITION.test(line))) strong.add('definition')
   if (hasFootnote(outside)) strong.add('footnote')
 
   const signals = [...strong, ...weak]
@@ -152,8 +158,7 @@ export function detectMarkdown(text: string): Detection {
 // Names are matched as Markdown matches them.
 const named = (label: string) => label.trim().replace(/\s+/g, ' ').toLowerCase()
 
-// Whether there are definitions and every one of them is referred to. One that nothing refers to is not shown by
-// Markdown, so the text would lose it in being converted.
+// Whether a definition is there and referred to.
 function referencesResolve(lines: string[]): boolean {
   const defined = new Set<string>()
   const used = new Set<string>()
@@ -162,7 +167,7 @@ function referencesResolve(lines: string[]): boolean {
     if (definition) defined.add(named(definition[1]))
     else for (const m of line.matchAll(REFERENCE)) used.add(named(m[2] || m[1]))
   }
-  return defined.size > 0 && [...defined].every((name) => used.has(name))
+  return [...defined].some((name) => used.has(name))
 }
 
 function hasFootnote(lines: string[]): boolean {

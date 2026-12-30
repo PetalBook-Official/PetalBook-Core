@@ -9,6 +9,7 @@ import remarkStringify from 'remark-stringify'
 import remarkGfm from 'remark-gfm'
 import remarkCjkFriendly from 'remark-cjk-friendly'
 import remarkCjkFriendlyStrike from 'remark-cjk-friendly-gfm-strikethrough'
+import { defaultHandlers } from 'mdast-util-to-markdown'
 import { gfmFootnoteToMarkdown } from 'mdast-util-gfm-footnote'
 import { gfmTableToMarkdown } from 'mdast-util-gfm-table'
 import { gfmTaskListItemToMarkdown } from 'mdast-util-gfm-task-list-item'
@@ -96,6 +97,50 @@ function remarkTableBars(this: Processor) {
   toMarkdownExtensions(this).push(codeInCellsToMarkdown)
 }
 
+// An address with its backslashes taken out where Markdown reads it the same without: before an `&` that no
+// character reference follows, and before parentheses that are in pairs. `written` is the address as the writer has
+// it, and `url` what it stands for.
+function plainAddress(written: string, url: string): string {
+  // (Three deep is what every reader of Markdown has to follow.)
+  let depth = 0
+  let deepest = 0
+  for (const c of url) {
+    if (c === '(') deepest = Math.max(deepest, ++depth)
+    else if (c === ')' && --depth < 0) break
+  }
+  const paired = depth === 0 && deepest <= 3
+  return written.replace(/\\([\s\S])/g, (escape, c: string, at: number) => {
+    if (c === '(' || c === ')') return paired ? c : escape
+    const reference = /^(?:#\d{1,7}|#[xX][\da-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{0,31});/
+    return c === '&' && !reference.test(written.slice(at + 2)) ? c : escape
+  })
+}
+
+// The writer's own link and picture, with the address written plainly.
+function plainly(handle: any) {
+  const handler = (node: any, parent: any, state: any, info: any) => {
+    const safe = state.safe
+    state.safe = (input: string, config: any) => {
+      const written = safe.call(state, input, config)
+      const address = input === node.url && (config.after === ')' || config.after === ' ' || config.after === '>')
+      return address && /[(<]$/.test(config.before) ? plainAddress(written, input) : written
+    }
+    try {
+      return handle(node, parent, state, info)
+    } finally {
+      state.safe = safe
+    }
+  }
+  handler.peek = handle.peek
+  return handler
+}
+
+function remarkPlainAddresses(this: Processor) {
+  toMarkdownExtensions(this).push({
+    handlers: { link: plainly(defaultHandlers.link), image: plainly(defaultHandlers.image) },
+  })
+}
+
 export const parser = unified()
   .use(remarkParse)
   .use(remarkGfm, { singleTilde: false })
@@ -162,6 +207,7 @@ export const printer = unified()
       },
     })
   })
+  .use(remarkPlainAddresses)
   // See addresses.ts.
   .use(function bareAddresses(this: Processor) {
     const bareAddress = (node: any) => node.value

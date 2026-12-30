@@ -928,6 +928,12 @@ input.pb-check.pb-check-disc::before {
     background: transparent;
     color: var(--muted-foreground);
 }
+/* Link definitions that nothing uses: there to be kept or deleted, and said quietly. */
+.pb-prose pre[data-definitions] {
+    border: none;
+    padding-block: 0;
+    font-size: 0.8em;
+}
 .pb-prose code[data-raw-inline] {
     border: 1px dashed var(--border);
     background: transparent;

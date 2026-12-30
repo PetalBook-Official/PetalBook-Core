@@ -276,8 +276,9 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
         })
         out.push({
           type: 'list',
-          ordered: node.type === 'orderedList',
-          start: node.type === 'orderedList' ? (node.attrs?.start ?? 1) : null,
+          // A task list has a number where it was read from a numbered one.
+          ordered: node.type === 'orderedList' || node.attrs?.start != null,
+          start: node.type === 'orderedList' ? (node.attrs?.start ?? 1) : (node.attrs?.start ?? null),
           spread: items.some((it) => it.spread),
           children: items,
         })
