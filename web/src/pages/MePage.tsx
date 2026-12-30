@@ -55,7 +55,8 @@ import {
 import { exitViewAs } from '@/components/viewas/Banner'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useContact, useContactToCome } from '@/lib/features'
-import { isOn, useItemsWhileClosed } from '@/lib/known'
+import { isOn, useItemsWhileClosed, useOrgPlace, usePresence } from '@/lib/known'
+import { keepSpaceRows, lastSpaceRows } from '@/lib/spaceRows'
 import { useSpaceRights } from '@/lib/spaceRights'
 import { ROW_LIST, ROW_LIST_OUT, ROW_MARK, ROW_ONE } from '@/lib/listRow'
 import { navLabel } from '@/lib/navEntries'
@@ -112,6 +113,10 @@ function Me() {
   const offered = !!user && !!consolePath
   useEffect(() => (offered ? preloadAdminWhenIdle() : undefined), [offered])
   const help = useHelpItems()
+  // Whether "Import" is there waits for the list of spaces; until then it keeps the room it had the last time.
+  const listed = useActiveSpace().spaces.length > 0
+  const importable = space && isOn(rights.write) ? space : null
+  const importComes = isOn(usePresence('me.import', listed ? !!importable : undefined, useOrgPlace())) && !listed
   const feedback = useFeedbackAvailable()
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const signOut = useSignOut()
@@ -152,8 +157,12 @@ function Me() {
         <Spaces />
         <Group>
           <MeRow Icon={Settings} label={t.userMenu.settings} onClick={() => openSettings()} {...settingsPreload} />
-          {space && isOn(rights.write) && (
-            <MeRow Icon={Upload} label={onButton(t.nav.import)} to={spaceUrls(space).import()} />
+          {(importable || importComes) && (
+            <MeRow
+              Icon={Upload}
+              label={onButton(t.nav.import)}
+              to={importable ? spaceUrls(importable).import() : undefined}
+            />
           )}
           {!inLocalPlace() && <DevicePagesRow />}
           <CopyPagesRow />
@@ -233,7 +242,7 @@ function Organizations() {
 
 const Here = () => <Check aria-hidden="true" className="size-4 shrink-0 text-brand" />
 
-// The row of a space while the list is on its way.
+// A row of a space while the list is on its way.
 function SpaceWaiting() {
   return (
     <div aria-busy="true" className={`flex items-center gap-2.5 px-2 ${ROW_ONE}`} {...usePlaceholder()}>
@@ -257,6 +266,16 @@ function Spaces() {
     open,
     actions.filter((a) => a.key !== 'new'),
   )
+  // The rows the list draws; the next time it keeps their room while it is read.
+  const who = useSession().data?.user?.id ?? ''
+  const place = useOrgPlace()
+  const drawn =
+    spaces.length === 0
+      ? 0
+      : (current ? 1 : 0) + Math.min(ranked.length, OTHERS_SHOWN) + (spaces.length > 1 ? 1 : 0) + (make ? 1 : 0)
+  useEffect(() => {
+    if (drawn > 0) keepSpaceRows(who, place, drawn)
+  }, [who, place, drawn])
   // No list, so not known to be none: the section says that it waits, or why it could not be read.
   if (spaces.length === 0 && (resolving || failed))
     return (
@@ -264,7 +283,7 @@ function Spaces() {
         {failed ? (
           <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />
         ) : (
-          <SpaceWaiting />
+          Array.from({ length: lastSpaceRows(who, place) }, (_, i) => <SpaceWaiting key={i} />)
         )}
       </Group>
     )

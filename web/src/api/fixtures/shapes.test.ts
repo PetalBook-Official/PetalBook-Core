@@ -89,8 +89,6 @@ AHEAD.push(/\/sharing[\w/{}]* 200: \$\.invited\[\d+\]\.resend: string, recorded 
 AHEAD.push(/^GET \/api\/admin\/jobs 200: \$\.items\[\d+\]\.(step|started|code|retryable): a new key$/)
 // The places of addresses (docs/api.md), until the server's own contract run records them.
 AHEAD.push(/^GET \/api\/admin\/audit 200: \$\.(items\[\d+\]\.place|places): a new key$/)
-// The links of the site in place of the help center's address (docs/api.md, "Links").
-AHEAD.push(/^GET \/api\/(auth\/providers|settings) 200: \$\.(links: a new key|helpUrl: missing)$/)
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
 
 const OPEN_ORG = '01TNOPEN01'

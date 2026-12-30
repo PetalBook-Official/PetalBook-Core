@@ -16,6 +16,9 @@ import MePage from '@/pages/MePage'
 import { keys } from '@/api/hooks'
 import { featuresKey } from '@/lib/features'
 import { keepHelp, lastHelp } from '@/lib/lastHelp'
+import { staysHere } from '@/lib/leftBehind'
+import { t } from '@/i18n'
+import { onButton } from '@/i18n/menuWords'
 import { forgetPlaces } from '@/lib/navPlaces'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { setWidth } from '@/testing/phoneApp'
@@ -218,5 +221,88 @@ describe('after an administrator saves', () => {
     const read = m!.qc.getQueriesData<{ links: { id: string }[] }>({ queryKey: featuresKey }).flatMap((q) => q[1] ?? [])
     expect(read.flatMap((d) => d.links.map((l) => l.id))).not.toContain(NAME)
     await settle(() => lastHelp()?.links.every((l) => l.id !== NAME) === true, 'the sign-in page`s')
+  })
+})
+
+// What stands above the help of "Me", and under the links of About, keeps its room while it is read again.
+describe('what would push the links', () => {
+  const rows = () => {
+    const title = [...document.querySelectorAll('[data-slot="me-page"] h2')].find(
+      (h) => h.textContent === t.spaces.section,
+    )
+    return title?.parentElement?.querySelector(':scope > div')?.children.length ?? 0
+  }
+  const page = (
+    <SidebarProvider>
+      <MePage />
+    </SidebarProvider>
+  )
+
+  it('"Me" keeps the room of as many spaces as it drew last, and keeps nothing else of them', async () => {
+    wide = narrow()
+    const fixtures = { mode: 'accounts' as const, data: scene }
+    m = await mount(page, { signIn: true, fixtures })
+    await settle(() => localStorage.getItem('pb.spaceRows') !== null, 'remembered')
+    await settle(() => !m!.qc.isFetching(), 'the answers')
+    const drawnBefore = rows()
+    const kept = localStorage.getItem('pb.spaceRows')!
+    for (const space of m.fx.data.spaces) {
+      expect(kept).not.toContain(space.info.name)
+      expect(kept).not.toContain(space.info.id)
+    }
+    expect(staysHere('pb.spaceRows', kept)).toBe(false)
+    const imports = () => document.querySelector('[data-slot="me-page"]')!.textContent!.includes(onButton(t.nav.import))
+    expect(imports()).toBe(true)
+    await m.unmount()
+    // A page opened anew: which space the tab was in is not known.
+    sessionStorage.clear()
+    const h = held()
+    m = await mount(page, {
+      signIn: true,
+      fixtures,
+      delay: (_method, url) => (url.startsWith('/api/spaces') ? h.gate : 0),
+    })
+    await person()
+    expect(imports()).toBe(true)
+    expect(drawnBefore).toBeGreaterThan(1)
+    expect(rows()).toBe(drawnBefore)
+    await act(async () => h.release())
+    await settle(() => !m!.qc.isFetching(), 'the spaces')
+    await drawn()
+    expect(rows()).toBe(drawnBefore)
+  })
+
+  it('"Me" keeps the room of a few spaces on a first visit', async () => {
+    wide = narrow()
+    const h = held()
+    m = await mount(page, {
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+      delay: (_method, url) => (url.startsWith('/api/spaces') ? h.gate : 0),
+    })
+    await person()
+    expect(rows()).toBe(3)
+    h.release()
+  })
+
+  it('About keeps the row of the server`s version for whoever saw it last', async () => {
+    const fixtures = { mode: 'accounts' as const }
+    const row = () => document.querySelector('[data-about="server"]')
+    m = await mount(<AboutPanel />, { signIn: true, fixtures })
+    await settle(() => !!row() && !m!.qc.isFetching(), 'the version')
+    await m.unmount()
+    const h = held()
+    m = await mount(<AboutPanel />, {
+      signIn: true,
+      fixtures,
+      delay: (_method, url) => (url.startsWith('/api/meta') ? h.gate : 0),
+    })
+    await person()
+    const before = row()
+    expect(before).not.toBeNull()
+    await act(async () => h.release())
+    await settle(() => !m!.qc.isFetching(), 'the version')
+    await drawn()
+    expect(row()).toBe(before)
   })
 })

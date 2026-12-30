@@ -17,6 +17,7 @@ import { LinkIcon } from '@/components/links/LinkIcon'
 import { useHelpItems } from '@/components/onboarding/useHelpItems'
 import { useSiteLinks } from '@/components/links/useSiteLinks'
 import { viewAsId } from '@/lib/viewAs'
+import { isOn, SITE_PLACE, usePresence } from '@/lib/known'
 import { shellIdentity, shellInfo, type ShellInfo } from '@/lib/shell'
 import { t } from '@/i18n'
 import { tab } from '@/i18n/about'
@@ -46,8 +47,10 @@ export default function AboutPanel() {
   const shell = shellIdentity()
   const info = useShellInfo()
   // Told to a site's administrators and by the engine on this device only (docs/api.md, "Meta").
-  const server = useQuery({ queryKey: ['meta'], queryFn: ({ signal }) => api.meta(signal), staleTime: Infinity }).data
-    ?.version
+  const meta = useQuery({ queryKey: ['meta'], queryFn: ({ signal }) => api.meta(signal), staleTime: Infinity })
+  const server = meta.data?.version
+  // Whoever had the server's row the last time keeps its room while it is asked, so nothing under it moves.
+  const serverComes = isOn(usePresence('about.server', meta.data && !!server, SITE_PLACE)) && meta.isPending
   const { places, current } = useTenant()
   const slug = places.find((p) => p.id === current)?.slug
   const links = useSiteLinks('about')
@@ -66,7 +69,8 @@ export default function AboutPanel() {
   const appVersion = info && (info.build ? tab.withBuild(info.app, info.build) : info.app)
   const channel =
     info?.channel === 'test' ? tab.testBuild : info?.channel === 'development' ? tab.developmentBuild : null
-  const serverRow = server ? [{ id: 'server', label: tab.server, note: tab.serverNote, value: server }] : []
+  const serverRow =
+    server || serverComes ? [{ id: 'server', label: tab.server, note: tab.serverNote, value: server ?? '\u00a0' }] : []
   const web = { id: 'web', label: tab.web, note: tab.webNote, value: webBuild }
   // Under the name stands the version of what this is, the app's in an app, and it has no row of its own.
   const rows = [...(shell ? [web] : []), ...serverRow]
@@ -76,7 +80,7 @@ export default function AboutPanel() {
       t.appName,
       ...(appVersion ? [t.fmt.labeled(tab.app, appVersion)] : []),
       ...(channel ? [channel] : []),
-      ...[web, ...serverRow].map((v) => t.fmt.labeled(v.label, v.value)),
+      ...[web, ...serverRow.filter(() => !!server)].map((v) => t.fmt.labeled(v.label, v.value)),
       t.fmt.labeled(tab.system, systemName(shell?.os ?? browserOs()) || tab.unknownSystem),
       t.fmt.labeled(tab.window, `${window.innerWidth} × ${window.innerHeight}`),
     ]
@@ -133,7 +137,10 @@ export default function AboutPanel() {
               <span className="block text-sm/5 font-medium">{v.label}</span>
               <span className="block text-xs/4 text-muted-foreground">{v.note}</span>
             </span>
-            <span className="max-w-1/2 text-right text-sm break-words tabular-nums select-text">{v.value}</span>
+            {/* (A new element when the value comes: words that replace others are not seen to move.) */}
+            <span key={v.value} className="max-w-1/2 text-right text-sm break-words tabular-nums select-text">
+              {v.value}
+            </span>
           </li>
         ))}
       </Rows>

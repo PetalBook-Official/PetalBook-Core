@@ -971,6 +971,11 @@
           "sensitive": false
         },
         {
+          "name": "links_changed",
+          "site": true,
+          "sensitive": false
+        },
+        {
           "name": "mail_not_sent",
           "site": false,
           "sensitive": false
@@ -998,11 +1003,6 @@
         {
           "name": "members_batch",
           "site": false,
-          "sensitive": false
-        },
-        {
-          "name": "links_changed",
-          "site": true,
           "sensitive": false
         },
         {
