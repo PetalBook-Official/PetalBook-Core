@@ -77,7 +77,7 @@ import { buildFolderTree, ancestorsOf, isSameOrUnder, pathAfter, type FileItem, 
 import { t } from '@/i18n'
 import { SidebarFavorites } from '@/components/favorites/SidebarFavorites'
 import { SidebarTodos } from '@/components/todos/SidebarTodos'
-import { HelpMenu } from '@/components/onboarding/HelpMenu'
+import { SidebarLinks } from '@/components/links/SidebarLinks'
 import { useQuickCapture } from './QuickCapture'
 import { SidebarToggle } from './SidebarToggle'
 import { AppMenuButton } from './AppMenuButton'
@@ -1034,23 +1034,26 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
           ) : inLocalPlace() ? (
             <AccountPlaceButton />
           ) : null}
-          <div className="ml-auto flex items-center">
-            {/* With accounts, Settings is in the account menu; a single-user server has no such menu. */}
-            {!accounts && (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t.nav.settings}
-                title={t.nav.settings}
-                onClick={openSettings}
-                {...settingsPreload}
-              >
-                <Settings className="size-4" />
-              </Button>
-            )}
-            <HelpMenu />
-            <ThemeToggle />
-          </div>
+          <SidebarLinks
+            className="ml-auto flex items-center"
+            // With accounts, Settings is in the account menu; a single-user server has no such menu.
+            lead={
+              !accounts && (
+                <Button
+                  key="settings"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t.nav.settings}
+                  title={t.nav.settings}
+                  onClick={openSettings}
+                  {...settingsPreload}
+                >
+                  <Settings className="size-4" />
+                </Button>
+              )
+            }
+            end={<ThemeToggle key="theme" />}
+          />
         </SidebarFooter>
       )}
     </>
