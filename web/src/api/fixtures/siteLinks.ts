@@ -1,0 +1,151 @@
+// The links of the site (docs/api.md, "Links"): one list, in which the help center and the content rules always are.
+
+import { addressTyped, isLinkAddress, isPage } from '../../lib/linkAddress.ts'
+import type { AdminSiteLink, SiteLink, SiteLinkPlace, SiteLinks, SiteLinksInput } from '../types.ts'
+import { newId, Refusal, rfc3339, type Ctx, type Route } from './kit.ts'
+
+export const OWN_LINKS_MAX = 20
+export const LINK_NAME_MAX = 60
+const ALL = { 'zh-CN': '', 'en-US': '' }
+
+export const newSiteLinks = (): SiteLinksInput => ({
+  rev: 1,
+  links: [
+    { id: 'help', kind: 'help', names: { ...ALL }, icon: '', url: '', on: true, places: ['menu', 'signIn'] },
+    { id: 'rules', kind: 'rules', names: { ...ALL }, icon: '', url: '', on: true, places: ['menu'] },
+  ],
+})
+
+// Scenes: the address of a built-in link, and a link of the administrators' own.
+export const setLinkAddress = (s: SiteLinksInput, id: 'help' | 'rules', url: string): void => {
+  s.links.find((l) => l.id === id)!.url = addressTyped(url)
+}
+export function addSiteLink(s: SiteLinksInput, link: Partial<AdminSiteLink> & { id: string }): AdminSiteLink {
+  const made: AdminSiteLink = {
+    kind: 'own',
+    names: { 'zh-CN': link.id, 'en-US': '' },
+    icon: '',
+    url: `https://${link.id.toLowerCase()}.example.test/`,
+    on: true,
+    places: ['menu'],
+    ...link,
+  }
+  s.links.push(made)
+  return made
+}
+
+const SAMPLES: [zh: string, en: string, icon: string, url: string, places: SiteLinkPlace[]][] = [
+  ['服务状态', 'Service status', 'activity', 'https://status.example.test/', ['menu', 'signIn']],
+  ['信息技术服务台', 'IT service desk', '🛠️', 'mailto:it@example.test', ['menu', 'signIn']],
+  ['员工手册', 'Staff handbook', 'notebook', 'https://handbook.example.test/', ['menu']],
+  ['申请访问权限与开通新系统账号的办理流程及常见问题', 'How to request access and have an account opened in a new system', 'key-round', 'https://intranet.example.test/services/accounts/requests/new-system-access?from=notes', ['menu', 'signIn']],
+  ['培训课程', 'Training', 'graduation-cap', 'https://learn.example.test/', ['menu']],
+] // prettier-ignore
+
+/** `own` links beside the built-in two; the third is switched off once there are more than three. */
+export function seedSiteLinks(s: SiteLinksInput, help: string, own: number): void {
+  setLinkAddress(s, 'help', help)
+  for (let i = 0; i < own; i++) {
+    const [zh, en, icon, url, places] = SAMPLES[i % SAMPLES.length]!
+    const again = i >= SAMPLES.length ? ` ${Math.floor(i / SAMPLES.length) + 1}` : ''
+    addSiteLink(s, {
+      id: `01LKSAMPLE${String(i + 1).padStart(2, '0')}`,
+      names: { 'zh-CN': `${zh}${again}`, 'en-US': `${en}${again}` },
+      icon,
+      url,
+      places,
+      on: own <= 3 || i !== 2,
+    })
+  }
+}
+
+/** What everybody gets who sees the place: the signed-in app, or the pages before it. */
+export const linksFor = (c: Ctx, place: SiteLinkPlace): SiteLink[] =>
+  c.data.admin.links.links
+    .filter((l) => (l.kind === 'help' ? l.url !== '' : l.kind === 'rules' || (l.on && l.places.includes(place))))
+    .map(({ id, kind, names, icon, url }) => ({ id, kind, names: { ...names }, icon, url }))
+
+const answer = (c: Ctx): SiteLinks => ({ ...structuredClone(c.data.admin.links), max: OWN_LINKS_MAX })
+
+const invalid = (field: string) => new Refusal(400, 'invalid', `${field} is not valid.`, { field })
+
+function checked(c: Ctx, l: AdminSiteLink, i: number): AdminSiteLink {
+  const at = `links[${i}]`
+  const names = { 'zh-CN': '', 'en-US': '' }
+  for (const tag of ['zh-CN', 'en-US'] as const) {
+    names[tag] = String(l.names?.[tag] ?? '').trim()
+    if ([...names[tag]].length > LINK_NAME_MAX) throw invalid(`${at}.names.${tag}`)
+  }
+  const { kind, icon = '', url = '' } = l
+  if (icon.length > 64) throw invalid(`${at}.icon`)
+  const address =
+    kind === 'own' ? isLinkAddress(url) : url === '' || (kind === 'help' ? isLinkAddress(url) : isPage(url))
+  if (!address) throw invalid(`${at}.url`)
+  if (kind !== 'own') return { ...newSiteLinks().links.find((x) => x.kind === kind)!, names, icon, url }
+  if (!names['zh-CN'] && !names['en-US']) throw invalid(`${at}.names`)
+  const places = (['menu', 'signIn'] as const).filter((p) => l.places?.includes(p))
+  if (places.length === 0 || places.length !== l.places.length) throw invalid(`${at}.places`)
+  return { id: l.id || newId(c.data, '01LK'), kind, names, icon, url, on: l.on === true, places }
+}
+
+function put(c: Ctx): SiteLinks {
+  const now = c.data.admin.links
+  const { rev, links } = c.body as SiteLinksInput
+  if (rev !== now.rev) throw new Refusal(409, 'conflict', 'It was changed.', { current: answer(c) })
+  if (!Array.isArray(links)) throw invalid('links')
+  const ids = links.map((l) => l.id).filter((id) => id !== '')
+  const known = links.every((l) =>
+    l.id === '' ? l.kind === 'own' : now.links.some((x) => x.id === l.id && x.kind === l.kind),
+  )
+  const whole = ids.includes('help') && ids.includes('rules') && new Set(ids).size === ids.length
+  if (!known || !whole || links.length > OWN_LINKS_MAX + 2) throw invalid('links')
+  const next = links.map((l, i) => checked(c, l, i))
+  if (JSON.stringify(next) === JSON.stringify(now.links)) return answer(c)
+  c.data.admin.audit.unshift({
+    id: newId(c.data, '01AU'),
+    at: rfc3339(c.now()),
+    kind: 'links_changed',
+    category: 'admin',
+    capacity: 'site_admin',
+    actor: c.data.auth.signedIn,
+    user: null,
+    username: null,
+    ip: '203.0.113.7',
+    sensitive: false,
+    detail: changesOf(now.links, next),
+  })
+  c.data.admin.links = { rev: now.rev + 1, links: next }
+  return answer(c)
+}
+
+const nameIn = (l: AdminSiteLink) => l.names['en-US'] || l.names['zh-CN'] || l.kind
+const hostOf = (l: AdminSiteLink) =>
+  l.url === '' ? '' : l.url.startsWith('mailto:') ? addressHost(l.url) : new URL(l.url).host
+const addressHost = (url: string) => url.slice(url.lastIndexOf('@') + 1)
+
+// What the audit log says: names and hosts, never a whole address.
+function changesOf(before: AdminSiteLink[], after: AdminSiteLink[]): Record<string, unknown> {
+  const said = (l: AdminSiteLink) => ({ name: nameIn(l), host: hostOf(l) })
+  const added = after.filter((l) => !before.some((x) => x.id === l.id)).map(said)
+  const removed = before.filter((l) => !after.some((x) => x.id === l.id)).map(said)
+  const changed = after.flatMap((l) => {
+    const old = before.find((x) => x.id === l.id)
+    const fields = (['names', 'icon', 'url', 'on', 'places'] as const).filter(
+      (k) => old && JSON.stringify(old[k]) !== JSON.stringify(l[k]),
+    )
+    return fields.length ? [{ ...said(l), fields }] : []
+  })
+  const order = (xs: AdminSiteLink[], ys: AdminSiteLink[]) =>
+    xs.filter((l) => ys.some((y) => y.id === l.id)).map((l) => l.id).join() // prettier-ignore
+  return {
+    ...(added.length ? { added } : {}),
+    ...(removed.length ? { removed } : {}),
+    ...(changed.length ? { changed } : {}),
+    ...(order(before, after) !== order(after, before) ? { moved: true } : {}),
+  }
+}
+
+export const siteLinkRoutes: Route[] = [
+  ['GET', '/api/admin/links', answer],
+  ['PUT', '/api/admin/links', put],
+]

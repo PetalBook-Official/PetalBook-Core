@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, Copy, FileText, Lock } from 'lucide-react'
+import { Copy, FileText, Lock } from 'lucide-react'
 import { api } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import { Logo } from '@/components/brand/Logo'
@@ -11,12 +11,12 @@ import { Button } from '@/components/ui/button'
 import { Rows } from '@/components/ui/motion'
 import { toast } from 'sonner'
 import { browserOs, systemName, webBuild } from '@/lib/clientInfo'
-import { ROW_LIST, ROW_LIST_OUT, ROW_SECOND } from '@/lib/listRow'
-import { rulesHref } from '@/lib/rulesHref'
+import { ROW_LIST, ROW_LIST_OUT, ROW_MARK, ROW_SECOND } from '@/lib/listRow'
+import { LinkIcon } from '@/components/links/LinkIcon'
+import { useSiteLinks } from '@/components/links/useSiteLinks'
 import { shellIdentity, shellInfo, type ShellInfo } from '@/lib/shell'
 import { t } from '@/i18n'
 import { tab } from '@/i18n/about'
-import { tmo } from '@/i18n/moderation'
 import { ts } from '@/i18n/signin'
 
 // Which version of PetalBook this is, and the lines to copy into a report of a fault: versions, system and window size,
@@ -43,6 +43,7 @@ export default function AboutPanel() {
     ?.version
   const { places, current } = useTenant()
   const slug = places.find((p) => p.id === current)?.slug
+  const rules = useSiteLinks().find((l) => l.link.kind === 'rules')
   const legal = useQuery({
     queryKey: ['register', slug ?? ''],
     queryFn: ({ signal }) => api.registerInfo(slug, signal),
@@ -135,9 +136,11 @@ export default function AboutPanel() {
               <MeRow Icon={Lock} label={ts.terms.privacyLink} href={legal.privacyUrl} />
             </li>
           )}
-          <li key="rules">
-            <MeRow Icon={BookOpen} label={tmo.rules.title} href={rulesHref(slug)} />
-          </li>
+          {rules && (
+            <li key="rules">
+              <MeRow mark={<LinkIcon link={rules.link} className={ROW_MARK} />} label={rules.label} href={rules.href} />
+            </li>
+          )}
         </Rows>
       )}
     </div>

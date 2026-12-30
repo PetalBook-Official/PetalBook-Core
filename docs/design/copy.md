@@ -46,6 +46,8 @@ One word for one thing, the same in every screen. The terms below are fixed; a n
 | Reminder of a to-do | reminder | 提醒 |
 | Telling the administrators about content or a person | report | 举报 |
 | What may not be published or shared | content rules | 内容规则 |
+| An entry the site's administrators put in the account menu or on the sign-in page | link | 链接 |
+| The menu with a person's name at the foot of the sidebar | account menu | 账号菜单 |
 | Where people reach the administrators (`legal.contact`) | contact address | 联系方式 |
 | What an administrator does when closing a report | action ("take action") | 措施（「采取措施」） |
 | Closing a report without an action | no action | 不采取措施 |

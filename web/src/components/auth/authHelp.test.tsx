@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
+import { setLinkAddress } from '@/api/fixtures/siteLinks'
+import type { SiteLink } from '@/api/types'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { HelpMenu } from '@/components/onboarding/HelpMenu'
 import LoginPage from '@/pages/auth/LoginPage'
@@ -12,7 +14,7 @@ import { setSite } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { barShown, entry, openApp, type PhoneApp } from '@/testing/phoneApp'
 
-// The "?" at the foot of the pages before the app, and the help center's entry in the app's help (`legal.helpUrl`).
+// The "?" at the foot of the pages before the app, and the help center's entry in the app's help (docs/api.md, "Links").
 
 beforeAll(installDomShims)
 beforeEach(() => {
@@ -31,8 +33,15 @@ afterEach(async () => {
 
 const HELP = 'https://help.example.test/'
 const CONTACT = 'ask@example.test'
+const center = (url: string): SiteLink => ({
+  id: 'help',
+  kind: 'help',
+  names: { 'zh-CN': '', 'en-US': '' },
+  icon: '',
+  url,
+})
 const scene = (help: string, contact: string) => (d: FixtureData) => {
-  setSite(d, 'legal.helpUrl', help)
+  setLinkAddress(d.admin.links, 'help', help)
   setSite(d, 'legal.contact', contact)
 }
 
@@ -46,7 +55,7 @@ const signInPage = async (help: string, contact: string) => {
   await settle(() => document.querySelector('[data-slot="auth-card"] input') !== null, 'the form')
 }
 const foot = () => document.querySelector<HTMLElement>('[data-slot="auth-shell"] footer')!
-const helpLink = () => foot().querySelector<HTMLAnchorElement>(`a[aria-label="${to.help.label}"]`)
+const helpLink = () => foot().querySelector<HTMLAnchorElement>('a[data-slot="help-link"]')
 
 describe('the sign-in page', () => {
   it('has a "?" beside the language and the theme that opens the help center, and no contact line', async () => {
@@ -82,20 +91,20 @@ describe('the sign-in page', () => {
   })
 
   it('goes by the answer once it is in: another address, or none', async () => {
-    keepHelp(undefined, { contact: '', helpUrl: HELP })
+    keepHelp(undefined, { contact: '', links: [center(HELP)] })
     await signInPage('https://new.example.test/', '')
     await settle(() => helpLink()?.getAttribute('href') === 'https://new.example.test/', 'the new address')
     await m!.unmount()
     await signInPage('', '')
     await settle(() => helpLink() === null, 'no help button')
-    expect(lastHelp()).toEqual({ contact: '', helpUrl: '' })
+    expect(lastHelp()).toMatchObject({ contact: '', links: [{ kind: 'rules', url: '' }] })
   })
 
   it('has nothing of another organization, and no address that is not https', () => {
-    keepHelp('acme', { contact: CONTACT, helpUrl: HELP })
-    expect(lastHelp('acme')?.helpUrl).toBe(HELP)
+    keepHelp('acme', { contact: CONTACT, links: [center(HELP)] })
+    expect(lastHelp('acme')?.links[0].url).toBe(HELP)
     expect(lastHelp()).toBeNull()
-    keepHelp(undefined, { contact: '', helpUrl: 'javascript:alert(1)' })
+    keepHelp(undefined, { contact: '', links: [center('javascript:alert(1)')] })
     expect(lastHelp()).toBeNull()
   })
 

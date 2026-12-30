@@ -1001,6 +1001,11 @@
           "sensitive": false
         },
         {
+          "name": "links_changed",
+          "site": true,
+          "sensitive": false
+        },
+        {
           "name": "moderation_words_changed",
           "site": false,
           "sensitive": false
@@ -1631,7 +1636,6 @@
     "legal.privacyUrl",
     "legal.version",
     "legal.contact",
-    "legal.helpUrl",
     "admin.viewAs.notify",
     "admin.viewAs.approval",
     "daily.own",

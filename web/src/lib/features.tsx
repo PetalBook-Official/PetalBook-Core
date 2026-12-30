@@ -3,11 +3,12 @@
 // does nothing is a lie), and the server refuses it anyway (403 feature_off). The answer carries the version of the
 // tenant's settings as its ETag, so reading it again costs the browser a 304 unless something changed.
 
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
-import type { FeatureKey, MySettings } from '@/api/types'
+import type { FeatureKey, MySettings, SiteLink } from '@/api/types'
+import { keepLinks, lastLinks } from './siteLinks'
 import { isKnown, known, useOrgPlace, usePresence, type Known } from './known'
 
 export const featuresKey = ['settings', 'features'] as const
@@ -41,16 +42,25 @@ export function useContact(): string {
   return useMySettings((s) => s.contact).data ?? ''
 }
 
-// `legal.helpUrl` in effect for the same organization; '' while unknown or unset.
-export function useHelpUrl(): string {
-  return useMySettings((s) => s.helpUrl).data ?? ''
+// The site's links for the app, from the same answer and in their order. Until it is in, those of the last time; none while
+// nothing is known. Where they could not be read and never were, the built-in content rules are there all the same.
+export function useMenuLinks(): readonly SiteLink[] {
+  const { data, isError } = useMySettings((s) => s.links)
+  useEffect(() => {
+    if (data) keepLinks(data)
+  }, [data])
+  return data ?? lastLinks() ?? (isError ? BUILT_IN : NONE)
 }
+const NONE: readonly SiteLink[] = []
+const BUILT_IN: readonly SiteLink[] = [
+  { id: 'rules', kind: 'rules', names: { 'zh-CN': '', 'en-US': '' }, icon: '', url: '' },
+]
 
-// Whether such an address is still to come: there was one the last time, which is remembered (the address itself is not),
-// and the server's answer is not in. A list keeps the room of its row until then.
-export function useAddressToCome(which: 'contact' | 'helpUrl'): boolean {
-  const set = useMySettings((s) => !!s[which]).data
-  return usePresence(which, set, useOrgPlace()) === 'on' && set === undefined
+// Whether the contact address is still to come: there was one the last time, which is remembered (the address itself is
+// not), and the server's answer is not in. A list keeps the room of its row until then.
+export function useContactToCome(): boolean {
+  const set = useMySettings((s) => !!s.contact).data
+  return usePresence('contact', set, useOrgPlace()) === 'on' && set === undefined
 }
 
 // Whether the tenant has a feature, as far as it is known now: the server's answer, else the one of last time. A feature

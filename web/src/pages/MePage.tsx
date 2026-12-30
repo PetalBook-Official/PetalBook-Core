@@ -2,8 +2,8 @@ import { useId, useState, type ReactNode, useEffect } from 'react'
 import { Navigate } from 'react-router'
 import {
   Book,
-  BookOpen,
   Check,
+  Ellipsis,
   Layers,
   LogOut,
   Mail,
@@ -13,7 +13,6 @@ import {
   Settings,
   ShieldCheck,
   Upload,
-  LifeBuoy,
 } from 'lucide-react'
 import { syncOf, useActiveSpace, useSession } from '@/api/hooks'
 import { useConsolePath } from '@/components/admin/useConsolePath'
@@ -33,6 +32,8 @@ import { TopBar } from '@/components/layout/TopBar'
 import { useSignOut } from '@/components/layout/useSignOut'
 import { useSpaceActions } from '@/components/layout/useSpaceActions'
 import { contactHref } from '@/components/moderation/ContactLink'
+import { LinkIcon } from '@/components/links/LinkIcon'
+import { useSiteLinks } from '@/components/links/useSiteLinks'
 import { useHelpItems } from '@/components/onboarding/useHelpItems'
 import { Avatar } from '@/components/people/Avatar'
 import { CopyPagesRow } from '@/components/places/CopyPagesRow'
@@ -53,13 +54,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { exitViewAs } from '@/components/viewas/Banner'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { useAddressToCome, useContact } from '@/lib/features'
+import { useContact, useContactToCome } from '@/lib/features'
 import { isOn, useItemsWhileClosed } from '@/lib/known'
 import { useSpaceRights } from '@/lib/spaceRights'
 import { ROW_LIST, ROW_LIST_OUT, ROW_MARK, ROW_ONE } from '@/lib/listRow'
 import { navLabel } from '@/lib/navEntries'
 import { adminPreload, preloadAdminWhenIdle, settingsPreload } from '@/lib/preload'
-import { rulesHref } from '@/lib/rulesHref'
+import { fewLinks } from '@/lib/fewLinks'
 import { inLocalPlace } from '@/lib/shell'
 import { switcherSpaces } from '@/lib/spaceList'
 import { ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
@@ -74,6 +75,8 @@ import { onButton } from '@/i18n/menuWords'
 
 // Beside the space in use: the first of the switcher's, and the page of all of them has the rest.
 const OTHERS_SHOWN = 5
+// The site's links before the entry that shows all of them.
+const LINKS_SHOWN = 5
 
 function Group({ title, children }: { title?: string; children: ReactNode }) {
   const id = useId()
@@ -114,10 +117,10 @@ function Me() {
   const signOut = useSignOut()
   const contact = contactHref(useContact())
   // The room of a row whose address is not in yet, where there was one the last time.
-  const contactComes = useAddressToCome('contact')
-  const centerComes = useAddressToCome('helpUrl')
-  const { places, current } = useTenant()
-  const slug = places.find((p) => p.id === current)?.slug
+  const contactComes = useContactToCome()
+  const links = useSiteLinks()
+  const [allLinks, setAllLinks] = useState(false)
+  const { first, rest } = fewLinks(links, allLinks ? Infinity : LINKS_SHOWN)
   const title = navLabel('me')
   const named = useNamedBelow()
   useDocumentTitle(`${title} · ${t.appName}`)
@@ -159,11 +162,21 @@ function Me() {
           )}
         </Group>
         <Group title={help.length > 0 || user ? to.help.label : undefined}>
-          {user && centerComes && <MeRow Icon={LifeBuoy} label={to.help.center} />}
-          {help.map(({ key, label, Icon, run, href }) => (
-            <MeRow key={key} Icon={Icon} label={label} onClick={run} href={href} />
+          {user &&
+            first.map(({ key, link, label, href }) => (
+              <MeRow
+                key={`link-${key}`}
+                mark={<LinkIcon link={link} className={ROW_MARK} />}
+                label={label}
+                href={href}
+              />
+            ))}
+          {user && rest.length > 0 && (
+            <MeRow key="links" Icon={Ellipsis} label={tnav.allLinks(links.length)} onClick={() => setAllLinks(true)} />
+          )}
+          {help.map(({ key, label, Icon, run }) => (
+            <MeRow key={key} Icon={Icon} label={label} onClick={run} />
           ))}
-          {user && <MeRow Icon={BookOpen} label={tmo.rules.title} href={rulesHref(slug)} />}
           {user && contact && <MeRow Icon={Mail} label={tmo.contact.label} href={contact} />}
           {user && contactComes && <MeRow Icon={Mail} label={tmo.contact.label} />}
           {feedback && (

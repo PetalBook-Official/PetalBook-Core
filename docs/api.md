@@ -1063,7 +1063,10 @@ memory, without a database query.
   "passkey": true,
   "emailCode": true,
   "contact": "help@example.com",
-  "helpUrl": "https://help.example.com/"
+  "links": [
+    {"id": "help", "kind": "help", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "https://help.example.com/"},
+    {"id": "rules", "kind": "rules", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": ""}
+  ]
 }
 ```
 
@@ -1087,8 +1090,8 @@ memory, without a database query.
   and whenever no provider is enabled).
 - `contact`: `legal.contact` of the page's organization (`?tenant=`; the site's
   without one), `""` for none; see "Reports and content rules".
-- `helpUrl`: `legal.helpUrl` of the same organization, the help center's `https`
-  address, `""` for none.
+- `links`: the site's links for the pages before the app, the same for every
+  organization; see "Links".
 - `passkey`: whether passkey sign-in is available (passkeys are switched on and
   the server has a public URL they can work with, see "Passkeys").
 - From 3.3, `register` and `forgot`: whether the page links to registration and
@@ -11402,19 +11405,18 @@ person `403 view_as_read_only`. The wire says `organisation` as feedback does.
   shows it in the account menu, on "Me", on `/rules` and on `/report`; notices
   about a report carry it. An address is shown as a `mailto:` link, a page as a
   link that opens in a new tab.
-- **`legal.helpUrl`** (Text, S, T, empty, rule below `allow`): the help center,
-  an `https` page (at most 500 characters); `400 invalid` for anything else.
-  `GET /api/auth/providers` and `GET /api/settings` carry it as `helpUrl`, by the
-  same rules as `contact`. The web opens it from the "?" at the foot of the pages
-  before the app and from the help in the app ("Help Center"). Without it the "?"
-  opens the contact, and with neither there is no "?".
 - **`/rules`** is a page of the web app, signed in or not: the content rules, the
   same on every server, in the language of the page, with the contact address.
-  It asks the server for nothing but `GET /api/auth/providers`.
+  It asks the server for nothing but `GET /api/auth/providers`. Where the site's
+  administrators gave the content rules an address (see "Links"), it forwards
+  there instead, without adding a history entry, so older links and links from
+  other sites lead to the same page. It goes by the server's answer, and shows the
+  built-in rules where the server cannot be reached.
 - **Agreeing at sign-up.** Making an account by `POST /api/register` (with an
   organization of one's own too) or `POST /api/auth/email/signup` always needs
   `acceptTerms: true`, else `400 terms_required`. With no `legal.termsUrl` in
-  force the box names the content rules (`/rules`) in place of the terms, beside
+  force the box names the content rules (their address under "Links", or `/rules`)
+  in place of the terms, beside
   the privacy policy when there is one. The acceptance is recorded as before; with
   nothing set it is the row of the layer `site` with an empty version and empty
   addresses, which stands for the content rules and asks for nothing later (a
@@ -16807,7 +16809,7 @@ The settings of 3.3 (others join this table as they are made):
 | `registration.mode` | choice: `open`, `invite`, `closed` | site, tenant | `invite` | `allow` |
 | `registration.domains` | list of domains (`[]`: any) | site, tenant | `[]` | `allow` |
 | `registration.perHour` | limit, 1 to 10,000 | site, tenant | 50 | `restrict`, `max` 50 |
-| `legal.termsUrl`, `legal.privacyUrl`, `legal.helpUrl` | an `https` address or `""` | site, tenant | `""` | `allow` |
+| `legal.termsUrl`, `legal.privacyUrl` | an `https` address or `""` | site, tenant | `""` | `allow` |
 | `quota.spacesPerPerson` | limit, 0 (none) to 10,000 | site, tenant, person | 3 (`--max-spaces`) | `allow` |
 | `quota.bytesPerPerson` | limit in bytes, or `null` | site, tenant, person | `null` | `allow` |
 | `quota.pagesPerPerson` | limit, or `null` | site, tenant, person | `null` | `allow` |
@@ -16954,10 +16956,11 @@ or restored.
 {"features": {"features.tokens": true, "features.mcp": false},
  "settings": [{"key": "daily.own", "effective": false, "space": {"canChange": false, "inEffect": false, "source": "tenant"}}],
  "contact": "help@example.com",
- "helpUrl": "https://help.example.com/"}
+ "links": [{"id": "rules", "kind": "rules", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": ""}]}
 ```
 
-`helpUrl` is `legal.helpUrl` in effect for that organization, `""` for none.
+`links` are the site's links for the app, the same for every organization (see
+"Links").
 `contact` is `legal.contact` in effect for the organization the request acts in,
 `""` for none (see "Reports and content rules").
 
@@ -16965,8 +16968,9 @@ The answer carries the version of the tenant's settings as its `ETag`
 (`Cache-Control: private, no-cache`): a request with that `If-None-Match` is
 `304` with no body, and costs one read of the settings' cache. The version
 changes when the tenant's settings are computed again (a write by the tenant or
-the site, a rule's window starting or ending, a change by another process), and
-is never one another tenant or another run of the server answers.
+the site, a rule's window starting or ending, a change by another process) and
+when the site's links are changed, and is never one another tenant or another run
+of the server answers.
 
 `source` is the layer (`site` or `tenant`) whose lock, or whose value that
 switches it off, keeps the layer from changing it; absent when nothing does.
@@ -17840,6 +17844,7 @@ the site's own kinds):
 | `tenant_created`, `tenant_changed`, `tenant_deleted` | a tenant was made, changed or deleted | `tenant`, `slug`, the changed fields |
 | `tenant_console_opened` | a site administrator entered a tenant's scope (see "Acting scope"; at most once an hour per session and tenant) | `tenant`, `slug`, `name` (the organization's id, slug and name when it was entered) |
 | `setting_changed` | a site or tenant setting changed | `key`, `layer`, `from`, `to` |
+| `links_changed` | the site's links changed (see "Links") | `added`, `removed`, `changed` (name and host), `moved` |
 | `mail_changed`, `mail_test` | the mail settings changed; a test was sent | the changed fields (password as `"changed"`); `to`, `ok` |
 | `tenant_mail_changed`, `tenant_mail_test` | a tenant's own sender changed or was removed (`removed: true`); a test was sent through it | as `mail_changed`, for the tenant; never the password |
 | `mail_not_sent` | a message of a tenant could not be sent because no sender is open to it: no sender of its own, and the site's not for it (`mail.useSite` off). At most once a day for the tenant | `reason` (`no_sender`) |
@@ -20505,7 +20510,6 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
 | `features.offline` | boolean (default on): whether devices may take in changes of the organization's spaces; what they wrote before is still accepted | S, T (see "Offline copies: the routes of a device") |
 | `legal.contact` | text: an email address or an `https` page, or empty (default) | S, T (see "Reports and content rules") |
-| `legal.helpUrl` | text: an `https` page, or empty (default): the help center | S, T (see "Reports and content rules") |
 | `groups.adminsAppoint` | boolean, default off | S, T (see "Group administrators") |
 | `welcome.space` | text: a space id, or empty (default); `lower` allow or lock only | S, T (see "Welcome pages") |
 | `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organization follow-ups") |
@@ -22745,6 +22749,7 @@ own organization**.
 | `POST /api/admin/spaces/{space}/view`, `/api/admin/exports…` (3.5) | their tenant's organization spaces, with `features.adminView` | every space |
 | `GET /api/admin/audit/download` | their tenant's rows, with `features.tenantAudit` and `features.auditDownload` | every row |
 | `POST /api/admin/audit/purge` (`site.audit.purge`) | `403 forbidden` | yes |
+| `GET` and `PUT /api/admin/links` (`site.settings.manage`) | `403 forbidden` | yes |
 | `POST /api/admin/audit/{id}/ip-details`, `GET` and `PUT /api/admin/ip-places`, `POST /api/admin/ip-places/update`, `POST /api/admin/ip-places/test` | `403 forbidden` | yes |
 | `POST /api/spaces/{space}/storage/move` | their tenant's spaces (and owners their own) | every space |
 | `POST /api/admin/spaces/{space}/move-tenant` | their tenant's spaces, to an organization they administer too | every space, to any organization or the personal home |
@@ -24632,6 +24637,113 @@ inbox: Quick/Notes
 
 `avatar_changed` (`user`), `space_icon_changed` (`space`, `kind`),
 `tenant_logo_changed` (`tenant`).
+
+## Links
+
+The links the site's administrators put in the account menu and on the sign-in
+page. There is one list for the whole site. It is not a layered setting:
+organizations neither see it in their administration nor have links of their own.
+Accounts mode only; in single-user mode the routes are `404 not_found`, and the
+answers below have no `links`.
+
+Two entries are built in and always in the list; their name, icon, address and
+place in the order can be changed:
+
+| `kind` | `id` | Address | Without an address | Shown |
+|---|---|---|---|---|
+| `help` (Help Center) | `help` | `https` or `mailto:` | not shown anywhere | the account menu, "Me", the help menu, the "?" of the pages before the app |
+| `rules` (content rules) | `rules` | `https` only, as `/rules` forwards to it | the page `/rules` of the app | the account menu, "Me", About, the box at sign-up |
+| `own` | made by the server | `https` or `mailto:` | refused | its `places` |
+
+The content rules can be neither removed nor switched off: people agree to them at
+sign-up, so there is always a way to read them.
+
+### `GET /api/admin/links`
+
+`site.settings.manage`.
+
+```json
+{"rev": 4,
+ "max": 20,
+ "links": [
+   {"id": "help", "kind": "help", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "https://help.example.com/", "on": true, "places": ["menu", "signIn"]},
+   {"id": "rules", "kind": "rules", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "", "on": true, "places": ["menu"]},
+   {"id": "01JD3K8Q7Z", "kind": "own", "names": {"zh-CN": "服务状态", "en-US": "Service status"}, "icon": "activity", "url": "https://status.example.com/", "on": true, "places": ["menu", "signIn"]}
+ ]}
+```
+
+- The order of `links` is the order everywhere.
+- `names`: a name for each language of the product, at most 60 characters. An own
+  link needs one of them, and goes by the other where one is empty. A built-in
+  link with an empty name goes by its usual one in that language.
+- `icon`: a name from the app's icon set or one emoji, by the rules of a page's
+  icon, or `""` for the usual one of its kind. It has no color.
+- `url`: `""`, an `https` address or `mailto:` with one e-mail address and nothing
+  after it; at most 500 characters.
+- `on`: an own link that is off is in no other answer.
+- `places`: `menu` (the account menu and, on a phone, "Me") and `signIn` (the
+  sign-in page).
+- `max`: how many own links there can be.
+
+### `PUT /api/admin/links`
+
+`site.settings.manage`. The body is `{"rev", "links"}`: the whole list as it is to
+be, with the `rev` that was read. A new link has the `id` `""`. It answers the
+document as `GET` does, with the next `rev`; a list that is the same as before
+changes nothing and keeps it.
+
+- `409 conflict` with the document as `current` when `rev` is not the current one:
+  another administrator wrote in between, and nothing is stored. The web reads the
+  list again, keeps what was typed, and applies the one change to the new list when
+  it is saved again.
+- `400 invalid` with `field`, the first thing that is wrong:
+  - `links`: a built-in link is missing or there twice, an `id` is unknown, twice
+    or of another `kind`, or there are more than `max` own links;
+  - `links[2].names` (an own link without a name), `links[2].names.en-US` (too
+    long, or a control character), `links[2].icon`, `links[2].places` (none,
+    unknown or twice);
+  - `links[2].url`: neither of the two kinds of address, longer than 500
+    characters, with a username or a password in it, or with a space, a control
+    character or a backslash.
+- What is sent as `on` and `places` of a built-in link is ignored.
+- A request body is at most 64 KiB.
+- Audited as `links_changed` (category `admin`, a kind only the site's
+  administrators see): `{"added": [{"name", "host"}], "removed": [{"name",
+  "host"}], "changed": [{"name", "host", "fields": ["url"]}], "moved": true}`, each
+  only when there is something in it. The host alone is kept, never the whole
+  address, which may carry a key.
+
+### Where they are read
+
+No client asks for them separately. They are in two answers it reads anyway, as
+`links`, each `{"id", "kind", "names", "icon", "url"}`:
+
+- `GET /api/auth/providers`, for anybody: the help center when it has an address,
+  the content rules, and the own links that are on and have `signIn`. What is only
+  in the menu, and that there is anything else, is not told to a visitor who is not
+  signed in.
+- `GET /api/settings`, for the person who is signed in: the same two, and the own
+  links that are on and have `menu`.
+
+Every link opens in a new tab; an app opens it outside itself. The web shows
+nothing until it knows the links, and remembers the last ones on the device: those
+of the sign-in page for everybody, those of the app until the person signs out.
+Before a remembered address is used it is checked by the rules above.
+
+### Storage
+
+One row: the value of the key `links` in `site_records`, the server's table for
+site-wide values, as JSON (`{"rev", "links"}`). There are at most 22 entries, they
+are always read and written whole, and their order is the order of the array. Rows
+of their own would need an order column, several writes for one move and a
+transaction to compare `rev`, and nothing asks for a single one. No row means the
+two built-in links without an address.
+
+A write replaces the value only while it is still the one that was read, and moves
+the revision of the settings in the same transaction. The two lists above are kept
+in memory with the settings of the site, made when these are read, so a request
+costs no query; another process learns of a write the way it learns of a changed
+setting, and the `ETag` of `GET /api/settings` changes with it.
 
 ## Administration
 

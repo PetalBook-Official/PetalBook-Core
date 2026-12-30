@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react'
 import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SiteLink } from '@/api/types'
 import { HelpMenu } from '@/components/onboarding/HelpMenu'
 import { to } from '@/i18n/onboard'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
@@ -24,10 +25,14 @@ const answers = vi.hoisted(() => {
     subscribe: (l: () => void) => (listeners.add(l), () => void listeners.delete(l)),
   }
 })
+const NONE: SiteLink[] = []
+const HELP: SiteLink[] = [
+  { id: 'help', kind: 'help', names: { 'zh-CN': '', 'en-US': '' }, icon: '', url: 'https://help.example.com' },
+]
 vi.mock('@/lib/features', async (original) => ({
   ...(await original<typeof import('@/lib/features')>()),
   useContact: () => useSyncExternalStore(answers.subscribe, () => answers.get().contact),
-  useHelpUrl: () => useSyncExternalStore(answers.subscribe, () => answers.get().help),
+  useMenuLinks: () => useSyncExternalStore(answers.subscribe, () => (answers.get().help ? HELP : NONE)),
 }))
 
 beforeAll(installDomShims)

@@ -12,6 +12,7 @@ import { mockDeviceEngine } from '../src/api/fixtures/deviceStorage.ts'
 import { announcement, seedCrowd, sentAnnouncement } from '../src/api/fixtures/data/announcements.ts'
 import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
+import { seedSiteLinks } from '../src/api/fixtures/siteLinks.ts'
 import { CONNECT_SCENES, sceneOfConnect } from '../src/api/fixtures/data/connect.ts'
 import { MOVE_SCENES, sceneOfMove } from '../src/api/fixtures/data/moves.ts'
 import { seedTodos } from '../src/api/fixtures/data/todos.ts'
@@ -937,9 +938,14 @@ function seedAccounts(d: FixtureData) {
   const written = process.env.MOCK_CONTACT ?? 'help@notes.example.test'
   if (contact && written !== 'none') contact.site.value = written
   // The help center (MOCK_HELP_URL, an https page; `none` for none).
-  const helpUrl = d.admin.settings.find((s) => s.key === 'legal.helpUrl')
   const centerAt = process.env.MOCK_HELP_URL ?? 'https://help.example.test/'
-  if (helpUrl && centerAt !== 'none') helpUrl.site.value = centerAt
+  // The site's own links (MOCK_LINKS): three as it comes, `none`, or `many` for as many as there may be, some with long names.
+  const ownLinks = process.env.MOCK_LINKS ?? 'few'
+  seedSiteLinks(
+    d.admin.links,
+    centerAt === 'none' ? '' : centerAt,
+    ownLinks === 'none' ? 0 : ownLinks === 'many' ? 20 : 3,
+  )
   const band = process.env.MOCK_PRESSURE
   if (band !== undefined) {
     if (!isBand(band)) throw new Error(`MOCK_PRESSURE must be normal, elevated, high or critical, not ${band}`)

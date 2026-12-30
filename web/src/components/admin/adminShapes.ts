@@ -32,6 +32,7 @@ export const SECTION_SHAPE: Record<AdminSection, AdminShape> = {
   security: { tabs: true, content: 'form', wide: false, actions: false, detail: false },
   mail: { tabs: false, content: 'steps', wide: false, actions: false, detail: false },
   daily: { tabs: true, content: 'form', wide: true, actions: false, detail: false },
+  links: { tabs: false, content: 'table', wide: false, actions: true, detail: false },
   settings: { tabs: true, content: 'settings', wide: true, actions: false, detail: false },
   tenants: { tabs: true, content: 'table', wide: true, actions: true, detail: false },
   audit: { tabs: true, content: 'table', wide: true, actions: true, detail: false },

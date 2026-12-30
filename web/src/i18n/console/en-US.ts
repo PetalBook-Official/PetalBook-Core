@@ -33,6 +33,7 @@ export const consoleEn: ConsoleMessages = {
     security: 'Sign-in & security',
     mail: 'Mail',
     daily: 'Daily text',
+    links: 'Links',
     settings: 'Settings',
     tenants: 'Organizations',
     audit: 'Audit log',
@@ -231,6 +232,7 @@ export const consoleEn: ConsoleMessages = {
     'security/providers': 'Which outside accounts people may sign in with.',
     'security/access': 'Access tokens for machines and scripts.',
     'mail/mail': 'The mail service the server sends from.',
+    'links/links': 'The links in the account menu and on the sign-in page, for the whole site.',
     'daily/settings': 'What spaces may do, the languages, and the server default.',
     'daily/sources': 'The built-in interfaces, custom lines and the external interfaces the text comes from.',
     'settings/settings':

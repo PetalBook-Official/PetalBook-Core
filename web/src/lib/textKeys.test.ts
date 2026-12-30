@@ -24,6 +24,7 @@ const PERSONS = [
     'pb.home.wrote.',
     'pb.icons.recent',
     'pb.known.',
+    'pb.links',
   ],
   ...['pb.move-to.', 'pb.notify.browser', 'pb.notify.details', 'pb.opened.rule', 'pb.share-to.'],
   ...['pb.prefs.mirror', 'pb.prefs.unsent', 'pb.settingsNotice.', 'pb.space', 'pb.space.org', 'pb.storageNotice.'],

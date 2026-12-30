@@ -2062,6 +2062,7 @@ export const ENDED_REASONS: readonly EndedReason[] = ['expired', 'signed_out_els
 
 // A permission key (docs/api.md, "Permission keys"): what a route outside spaces needs. The type is generated from the
 // server's registry, so a renamed or removed key fails the typecheck.
+import type { Content } from '../i18n/languages.ts'
 import type { PermissionKey } from './generated/permissionKeys.ts'
 export type { PermissionKey }
 
@@ -2357,6 +2358,33 @@ export interface PublicProvider {
   // The server can also take the answer of the system's own sheet for this provider (an app for iOS shows it).
   native?: 'apple'
 }
+// The links of the site (docs/api.md, "Links"), as everybody gets them. `names` is by the language of the content; `''`
+// for one that was left out. `icon` is a Lucide name or an emoji, `''` for the default one. `url` is an https page or a
+// mailto: address; `''` is the built-in /rules, for the content rules only.
+export type SiteLinkKind = 'help' | 'rules' | 'own'
+export type SiteLinkPlace = 'menu' | 'signIn'
+export interface SiteLink {
+  // `help`, `rules`, or the id of one the administrators added.
+  id: string
+  kind: SiteLinkKind
+  names: Record<Content, string>
+  icon: string
+  url: string
+}
+// GET and PUT /api/admin/links. A new link is sent with the id `''`.
+export interface AdminSiteLink extends SiteLink {
+  on: boolean
+  places: SiteLinkPlace[]
+}
+export interface SiteLinksInput {
+  rev: number
+  links: AdminSiteLink[]
+}
+export interface SiteLinks extends SiteLinksInput {
+  // The most links of the administrators' own.
+  max: number
+}
+
 export interface AuthProviders {
   providers: PublicProvider[]
   loginMode: LoginMode
@@ -2377,8 +2405,9 @@ export interface AuthProviders {
   emailCode?: boolean
   // `legal.contact` of the page's organization (the site's without one): an email address or an https page, '' for none.
   contact: string
-  // `legal.helpUrl` of the page's organization (the site's without one): the help center, an https page, '' for none.
-  helpUrl: string
+  // The site's links an unauthenticated visitor may see, in their order: the help center where it has an address, the
+  // content rules, and the ones that stand on the sign-in page.
+  links: SiteLink[]
 }
 
 // What the callbacks of a new sign-in provider are built on, as the server will build them: `site` is the public address
@@ -4361,8 +4390,9 @@ export interface MySettings {
   settings: MySetting[]
   // `legal.contact` in effect for the organization the request acts in: an email address or an https page, '' for none.
   contact: string
-  // `legal.helpUrl` in effect for the same organization: the help center, an https page, '' for none.
-  helpUrl: string
+  // The site's links for the signed-in app, in their order: the help center where it has an address, the content rules,
+  // and the ones that stand in the account menu.
+  links: SiteLink[]
 }
 // How far the administrators ask for repositories of people's own (`storage.remotes.scope`): `off` keeps every space in
 // one place, `suggest` leaves the choice to each person, `new` and `all` ask for one.

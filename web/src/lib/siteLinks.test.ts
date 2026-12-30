@@ -1,0 +1,58 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { SiteLink } from '@/api/types'
+import { content } from '@/i18n/current'
+import { tmo } from '@/i18n/moderation'
+import { fewLinks } from './fewLinks'
+import { keepLinks, lastLinks, linkHref, linkName, readLinks } from './siteLinks'
+
+const other = content === 'zh-CN' ? 'en-US' : 'zh-CN'
+const link = (part: Partial<SiteLink> = {}): SiteLink => ({
+  id: 'A',
+  kind: 'own',
+  names: { 'zh-CN': '状态', 'en-US': 'Status' },
+  icon: '',
+  url: 'https://status.example.test/',
+  ...part,
+})
+
+beforeEach(() => localStorage.clear())
+
+describe('a link of the site', () => {
+  it('goes by its name in the language of the page, else by the other one', () => {
+    expect(linkName(link())).toBe(link().names[content])
+    const one = { [content]: '', [other]: 'X' } as SiteLink['names']
+    expect(linkName(link({ names: one }))).toBe('X')
+  })
+
+  it('goes, built in, by its usual name rather than by one in the other language', () => {
+    const one = { [content]: '', [other]: 'X' } as SiteLink['names']
+    expect(linkName(link({ kind: 'rules', names: one }))).toBe(tmo.rules.title)
+    expect(linkName(link({ kind: 'rules' }))).toBe(link().names[content])
+  })
+
+  it('leads, for the rules without an address, to the page the app brings', () => {
+    expect(linkHref(link({ kind: 'rules', url: '' }), 'acme')).toBe('/rules?tenant=acme')
+    expect(linkHref(link({ kind: 'rules' }), 'acme')).toBe('https://status.example.test/')
+  })
+})
+
+describe('what the device remembers', () => {
+  it('is what was kept', () => {
+    expect(lastLinks()).toBeNull()
+    keepLinks([link(), link({ id: 'rules', kind: 'rules', url: '' })])
+    expect(lastLinks()).toHaveLength(2)
+  })
+
+  it('is nothing at all where one entry is not a link the server would take', () => {
+    for (const bad of [{ url: 'javascript:alert(1)' }, { url: '' }, { kind: 'x' }, { names: {} }, { icon: 3 }])
+      expect(readLinks([link(), { ...link(), ...bad }])).toBeNull()
+    expect(readLinks('x')).toBeNull()
+    expect(readLinks([null])).toBeNull()
+  })
+})
+
+it('one link more than fits is shown rather than put behind an entry of its own', () => {
+  expect(fewLinks([1, 2, 3, 4], 3).rest).toEqual([])
+  expect(fewLinks([1, 2, 3, 4, 5], 3)).toEqual({ first: [1, 2, 3], rest: [4, 5] })
+})

@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { BookOpen, CopyPlus, HardDrive, LogOut, Mail, MessageSquareText, Settings, ShieldCheck } from 'lucide-react'
+import { CopyPlus, Ellipsis, HardDrive, LogOut, Mail, MessageSquareText, Settings, ShieldCheck } from 'lucide-react'
 import { useSession } from '@/api/hooks'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Avatar } from '@/components/people/Avatar'
@@ -14,20 +17,31 @@ import { FeedbackDialog, useFeedbackAvailable } from '@/components/feedback/Feed
 import { useOpenSettingsFront } from '@/components/settings/useSettings'
 import { useConsolePath } from '@/components/admin/useConsolePath'
 import { t } from '@/i18n'
+import { tnav } from '@/i18n/nav'
 import { tpl } from '@/i18n/places'
 import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { settingsItem } from '@/i18n/menuWords'
 import { useContact } from '@/lib/features'
-import { useWhileClosed } from '@/lib/known'
-import { rulesHref } from '@/lib/rulesHref'
+import { useItemsWhileClosed, useWhileClosed } from '@/lib/known'
+import { fewLinks } from '@/lib/fewLinks'
+import { LinkIcon } from '@/components/links/LinkIcon'
+import { useSiteLinks, type LinkEntry } from '@/components/links/useSiteLinks'
 import { contactHref } from '@/components/moderation/ContactLink'
 import { adminPreload, preloadAdmin, settingsPreload } from '@/lib/preload'
-import { useTenant } from './TenantProvider'
 import { useSignOut } from './useSignOut'
 import { useCopyEntry } from '@/components/places/CopyPagesRow'
 import { goToPlace, useOtherPlace } from '@/components/places/usePlaces'
 import { showCopy } from '@/lib/copyRun'
+
+// The site's links that stand in the menu itself; the others are behind one entry.
+const LINKS_SHOWN = 5
+const linkItem = ({ key, link, label, href }: LinkEntry) => (
+  <DropdownMenuItem key={key} render={<a href={href} target="_blank" rel="noreferrer" />}>
+    <LinkIcon link={link} />
+    <span className="truncate">{label}</span>
+  </DropdownMenuItem>
+)
 
 // Accounts mode only: the person's name, and settings, users (administrators)
 // and sign out behind it. The language and theme live in Settings, Preferences.
@@ -47,8 +61,7 @@ export function UserMenu() {
   const feedback = useWhileClosed(open, useFeedbackAvailable())
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const contact = useWhileClosed(open, contactHref(useContact()))
-  const { places, current } = useTenant()
-  const slug = places.find((p) => p.id === current)?.slug
+  const links = fewLinks(useItemsWhileClosed(open, useSiteLinks()), LINKS_SHOWN)
   if (!user) return null
 
   return (
@@ -67,7 +80,7 @@ export function UserMenu() {
           <Avatar id={user.id} name={user.name} username={user.username} avatar={user.avatar} size={24} />
           <span className="truncate">{user.name}</span>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" side="top" className="min-w-48">
+        <DropdownMenuContent align="start" side="top" className="max-w-80 min-w-48">
           <DropdownMenuItem onClick={openSettings} {...settingsPreload}>
             <Settings />
             {settingsItem()}
@@ -84,11 +97,17 @@ export function UserMenu() {
               {tfb.menu}
             </DropdownMenuItem>
           )}
-          {/* In a new tab: both lead out of the app. */}
-          <DropdownMenuItem render={<a href={rulesHref(slug)} target="_blank" rel="noreferrer" />}>
-            <BookOpen />
-            {tmo.rules.title}
-          </DropdownMenuItem>
+          {/* In a new tab: the links and the contact lead out of the app. */}
+          {links.first.map(linkItem)}
+          {links.rest.length > 0 && (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Ellipsis />
+                {tnav.moreLinks}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="max-w-80">{links.rest.map(linkItem)}</DropdownMenuSubContent>
+            </DropdownMenuSub>
+          )}
           {contact && (
             <DropdownMenuItem render={<a href={contact} target="_blank" rel="noreferrer" />}>
               <Mail />
