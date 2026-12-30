@@ -126,8 +126,11 @@ describe('the one switcher', () => {
     // The step has the organizations alone, and the way back.
     expect(entry(t.spaces.new)).toBeUndefined()
     await click(document.querySelector('[data-slot="org-back"]'))
-    expect(places()).toHaveLength(0)
-    expect(document.activeElement).toBe(document.querySelector('[data-slot="space-org"]'))
+    await settle(() => places().length === 0, 'the first step')
+    await settle(
+      () => document.activeElement === document.querySelector('[data-slot="space-org"]'),
+      'the focus on its row',
+    )
   })
 
   it('goes back a step with Escape, and closes with the next', async () => {

@@ -2308,11 +2308,14 @@ html:has([data-own-scroll]) {
 .pb-prose .pb-math-view {
     cursor: pointer;
 }
+/* A display formula takes a line of its own. It is a box as wide as the line and no block: what the editor puts beside it
+   for the caret would be a line above a block and one below it, which the page has not while it is read. */
 .pb-prose .pb-math-inline[data-display] .pb-math-view {
-    display: block;
-    max-width: 100%;
+    display: inline-block;
+    width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
+    vertical-align: bottom;
 }
 /* A formula wider than the line scrolls inside its own box instead of widening the page. A box that scrolls cannot sit
    on the text's baseline, so it hangs from the line's bottom: a short formula keeps its place and its line's height. */
@@ -2465,8 +2468,8 @@ html:has([data-own-scroll]) {
 /* A display formula's field is the page's width and wraps, growing with the formula (MathViews); its preview sits under
    it in the flow, so it does not cover the next block. */
 .pb-prose .pb-math-inline[data-display] .pb-math-inline-editor {
-    display: block;
     width: 100%;
+    vertical-align: bottom;
 }
 .pb-prose .pb-math-input-display {
     resize: none;
