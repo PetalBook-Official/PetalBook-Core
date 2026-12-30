@@ -168,6 +168,7 @@ export const keptEn = {
     // No changes: texts and files kept beside a space, and whatever else the app has that the page cannot name.
     aside: (n: number, space: string) => `${n} ${n === 1 ? 'text or file' : 'texts or files'} no longer in “${space}”`,
     otherChanges: 'Other changes',
+    otherChangesIn: (space: string) => `Other changes in “${space}”`,
     others: 'Other items on this device',
     // Of these alone.
     cannotSend: 'These items cannot be sent.',

@@ -47,9 +47,12 @@ const changeLine = (space: string, id: string, name: string, o: Pick<UnsentText,
   name,
   ...o,
 })
-/** What of a space the list of its changes does not name. */
-export const unnamedLine = (space: string): UnsentText =>
-  changeLine(space, '', tk.signOut.otherChanges, { raw: '', goes: 'send' })
+/** What of a space the list of its changes does not name. (`name`: the space's, where the question is not about it alone.) */
+export const unnamedLine = (space: string, name?: string): UnsentText =>
+  changeLine(space, '', name === undefined ? tk.signOut.otherChanges : tk.signOut.otherChangesIn(name), {
+    raw: '',
+    goes: 'send',
+  })
 
 // So many at a time are asked of the device.
 const AT_ONCE = 8

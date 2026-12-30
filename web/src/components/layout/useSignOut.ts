@@ -287,7 +287,7 @@ async function allNow(who: string, others: boolean): Promise<Now> {
       else atOnce.push(look().then((words) => void (text.name = words || text.name)))
     }
     // What it did not name.
-    if (c.unsent > items.length) texts.push(unnamedLine(c.space))
+    if (c.unsent > items.length) texts.push(unnamedLine(c.space, c.name))
     // Whatever else has no line.
     if (seen !== undefined && !list?.gone && items.length === 0 && c.unsent === 0 && !kept)
       texts.push(besideLine(`${c.space}/all`, c.name, seen))

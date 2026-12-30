@@ -639,7 +639,9 @@ describe('signing out with changes in a kept space', () => {
     )
     await click(button(tk.signOut.view)!)
     const lines = [...document.querySelectorAll('[data-slot="unsent-texts"] li')].map((x) => x.textContent)
-    expect(lines).toEqual([tk.signOut.change.changed('A'), tk.signOut.otherChanges])
+    const { name } = app!.fx.data.spaces.find((s) => s.info.id === space)!.info
+    // Of which space, as there may be several.
+    expect(lines).toEqual([tk.signOut.change.changed('A'), tk.signOut.otherChangesIn(name)])
   })
 
   it('has them saved as files by an app that can', async () => {
