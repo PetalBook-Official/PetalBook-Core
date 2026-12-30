@@ -9,13 +9,13 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
 import { tm } from '@/i18n/moves'
-import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
+import { to } from '@/i18n/onboard'
 import { oa } from '@/i18n/oauth'
 import { keys } from '@/api/hooks'
 import { tcn } from '@/i18n/connection'
 import { tg } from '@/i18n/manage'
-import { click, installDomShims, settle, startView } from '@/testing/harness'
+import { appFeaturesAnswered, click, installDomShims, settle, startView } from '@/testing/harness'
 import { addPage, addPerson, addSpace } from '@/testing/adminScene'
 
 // The real route table, in the real app shell: where the addresses go, who gets
@@ -166,6 +166,7 @@ describe('the page an MCP client sends a person to', () => {
 describe('the way into the administration', () => {
   const openUserMenu = async () => {
     await settle(() => document.querySelector(`[aria-label^="${t.userMenu.label}"]`) !== null, 'the user menu')
+    await appFeaturesAnswered()
     await click(document.querySelector(`[aria-label^="${t.userMenu.label}"]`))
     await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the menu')
     return [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent?.trim())
@@ -182,8 +183,8 @@ describe('the way into the administration', () => {
     expect(await openUserMenu()).toEqual([
       t.userMenu.settings,
       t.userMenu.admin,
-      tfb.menu,
       tmo.rules.title,
+      to.help.label,
       t.userMenu.signOut,
     ])
     await click(
@@ -194,7 +195,7 @@ describe('the way into the administration', () => {
 
   it('a member does not have the item', async () => {
     await boot('/s/x/recent', { mode: 'accounts', as: 'dora', scene: (d) => void addPerson(d, 'dora') })
-    expect(await openUserMenu()).toEqual([t.userMenu.settings, tfb.menu, tmo.rules.title, t.userMenu.signOut])
+    expect(await openUserMenu()).toEqual([t.userMenu.settings, tmo.rules.title, to.help.label, t.userMenu.signOut])
   })
 
   it('an accounts server keeps Settings in the account menu: no second button for it in the sidebar footer', async () => {

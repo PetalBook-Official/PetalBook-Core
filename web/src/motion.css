@@ -249,3 +249,57 @@
         }
     }
 }
+
+/* The place a search of the settings leads to (components/find/spot): marked for a moment, then let go. Only grounds
+   change, so nothing moves and no scroll range appears.
+   A row of a framed table has padding of its own: the ground is its box between the lines, and the frame cuts the
+   corners of the first and the last.
+   Everything else has a ground of its own behind its content, --spot-reach (spot.ts: 12 px, 8 on a narrow window, less
+   where something stands closer) out from it: a row of a list with lines at its sides only, staying 2 px clear of the
+   lines; what stands free on every side. */
+[data-spot][data-slot="setting-row"] {
+    background-clip: padding-box;
+    transition: background-color var(--transition-duration-slow) var(--ease-enter);
+}
+[data-spot="on"][data-slot="setting-row"] {
+    background-color: color-mix(in oklab, var(--primary) 10%, transparent);
+}
+[data-spot]:not([data-slot="setting-row"]) {
+    isolation: isolate;
+}
+[data-spot]:not([data-slot="setting-row"], .absolute, .fixed, .sticky) {
+    position: relative;
+}
+/* (A row with a change has its bar in ::before.) */
+[data-spot]:not([data-slot="setting-row"], [data-changed])::before,
+[data-spot][data-changed]:not([data-slot="setting-row"])::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--spot-reach, 0px));
+    border-radius: var(--radius-md);
+    pointer-events: none;
+    transition: background-color var(--transition-duration-slow) var(--ease-enter);
+}
+.divide-y > [data-spot]:not([data-slot="setting-row"], [data-changed])::before,
+.divide-y > [data-spot][data-changed]:not([data-slot="setting-row"])::after {
+    inset: 2px calc(-1 * var(--spot-reach, 0px));
+}
+[data-spot="on"]:not([data-slot="setting-row"], [data-changed])::before,
+[data-spot="on"][data-changed]:not([data-slot="setting-row"])::after {
+    background-color: color-mix(in oklab, var(--primary) 10%, transparent);
+}
+/* A control in the marked place keeps its own ground, which is the page's. */
+[data-spot] :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"]):not(:disabled) {
+    background-color: var(--background);
+}
+.dark [data-spot] :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"]):not(:disabled) {
+    background-color: color-mix(in oklab, var(--input) 30%, var(--background));
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-spot],
+    [data-spot]::before,
+    [data-spot]::after {
+        transition: none;
+    }
+}

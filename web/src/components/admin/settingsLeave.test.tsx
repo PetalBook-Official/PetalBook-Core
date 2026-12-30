@@ -64,3 +64,32 @@ describe('changing the tab of a section', () => {
     expect(saveBar()).toBeNull()
   })
 })
+
+describe('a hit of the search that leads away', () => {
+  it('asks the same question while the page has changes', async () => {
+    m = await mount(null, {
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+      entries: ['/admin/security'],
+      routes: [
+        {
+          path: '/admin/*',
+          element: (
+            <SidebarProvider>
+              <AdminGate />
+            </SidebarProvider>
+          ),
+        },
+      ],
+    })
+    await settle(() => document.querySelector('#security-limit-maxFailures') !== null, 'the security form')
+    await type(document.querySelector<HTMLInputElement>('#security-limit-maxFailures')!, '12')
+    await type(document.querySelector<HTMLInputElement>('[data-slot="find-field"] input')!, tc.tabs.security.access)
+    const hit = () => document.querySelector('[data-find="security/access"]')
+    await settle(() => hit() !== null, 'the hit')
+    await click(hit())
+    await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'keep')
+    expect(locationText()).toBe('/admin/security')
+    expect(document.querySelector<HTMLInputElement>('#security-limit-maxFailures')!.value).toBe('12')
+  })
+})

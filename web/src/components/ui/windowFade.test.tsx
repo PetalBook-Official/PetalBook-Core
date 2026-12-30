@@ -123,6 +123,12 @@ describe('what scrolls in a window', () => {
     at('one').checkVisibility = () => true
     await scroll(at('two'), 0)
     expect(fades()).toBe(true)
+    // (A list keeps its place, and is not seen, under what a search found.)
+    at('one').checkVisibility = (o) => !o?.visibilityProperty
+    await scroll(at('two'), 0)
+    expect(fades()).toBe(false)
+    at('one').checkVisibility = () => true
+    await scroll(at('two'), 0)
     // Of two that are scrolled the upper one has it, in whatever order they were.
     lay([
       [head(), { top: 0, bottom: 60 }],
@@ -356,7 +362,7 @@ describe('a window', () => {
     '/src/components/shared/SharedEditor.tsx': [1, 'the page'],
     '/src/source/SourceEditor.tsx': [1, 'the source of the page'],
     '/src/components/settings/SettingsList.tsx': [1, 'the page'],
-    '/src/components/settings/SettingsRoute.tsx': [2, 'the page, and the list beside it'],
+    '/src/components/settings/SettingsRoute.tsx': [1, 'the page'],
     '/src/components/search/SearchDialog.tsx': [2, 'has bars with a line, as a page'],
     // A text field, and a few lines that hardly ever scroll.
     '/src/components/admin/AttachmentTypes.tsx': [1, 'a text field'],

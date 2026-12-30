@@ -118,7 +118,8 @@ const barOf = (head: HTMLElement) =>
 const topOf = (el: Element) => el.getBoundingClientRect().top
 // (A window grows a little as it opens. By its width: `offsetWidth` is a whole number, and the larger one is off by less.)
 const scaleOf = (el: HTMLElement) => el.getBoundingClientRect().width / el.offsetWidth || 1
-const isShown = (el: Element) => typeof el.checkVisibility !== 'function' || el.checkVisibility()
+const isShown = (el: Element) =>
+  typeof el.checkVisibility !== 'function' || el.checkVisibility({ visibilityProperty: true })
 
 // What stands over the box, back to the head.
 function between(head: Element, box: Element): Element[] {

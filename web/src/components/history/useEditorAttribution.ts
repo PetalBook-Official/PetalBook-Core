@@ -8,6 +8,7 @@ import { spaceApi } from '@/api/client'
 import { keys } from '@/api/hooks'
 import type { HistoryItem } from '@/api/types'
 import { markdownToDoc } from '@/markdown'
+import { forReading } from '@/markdown/kept'
 import type { VersionContent } from '@/diff'
 import type { Node } from '@/diff/doc'
 import { attributeRange, MAX_RANGE, type RangeResult, type RangeStep } from '@/diff/range'
@@ -66,7 +67,7 @@ export function useEditorAttribution(a: AttributionInput): AttributionState {
     const parse = (id: string, content: VersionContent | null): Node => {
       let d = cache.get(id)
       if (!d) {
-        d = content ? markdownToDoc(content.body) : EMPTY
+        d = content ? forReading(markdownToDoc(content.body)) : EMPTY
         cache.set(id, d)
       }
       return d

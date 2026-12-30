@@ -940,6 +940,8 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['DELETE', '/api/admin/providers/other'],
     ['GET', '/api/admin/audit'],
     ['GET', '/api/admin/audit/kinds'],
+    ['GET', '/api/admin/links'],
+    ['PUT', '/api/admin/links', { rev: fx.data.admin.links.rev, links: fx.data.admin.links.links }],
     ['GET', '/api/admin/ip-places'],
     // Saved as they are: nothing changes and nothing is fetched.
     ['PUT', '/api/admin/ip-places', { settings: fx.data.admin.ipPlaces.settings }],

@@ -1,6 +1,11 @@
 import { OverList } from '@/components/ui/layerHead'
 import { useCallback, useEffect, useLayoutEffect, type ReactNode, type RefObject, useRef } from 'react'
 import { SETTINGS_BODY, SETTINGS_DIALOG_SIZE, SETTINGS_HEAD, SETTINGS_NAV_WIDTH } from '@/components/layout/frames'
+import { FindField, FindHits } from '@/components/find/Find'
+import type { Entry } from '@/components/find/types'
+import { useFind } from '@/components/find/useFind'
+import { useFeature } from '@/lib/features'
+import { ScrollDown } from '@/components/ui/scroll-down'
 import { useScrollCurrentIntoView } from '@/components/ui/scroll-fade'
 import { Link, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
@@ -237,6 +242,7 @@ export default function SettingsRoute() {
   }, [hash, drawn, section, location.key, bodyRef])
 
   const inside = useSettingsLink()
+  const multipleEmails = isOn(useFeature('accounts.multipleEmails'))
   const opened = location.state as SettingsState | null
   const { from, list: overList, section: overSection } = opened ?? {}
   const out = outOfSettings(opened)
@@ -296,6 +302,23 @@ export default function SettingsRoute() {
       ownStep()
       navigate(-1)
     } else navigate(below ? settingsPath(section) : '/settings', { replace: true, state: inside.state })
+  }
+
+  const find = useFind(
+    () => import('./findIndex'),
+    () => ({
+      ...visibility,
+      multipleEmails,
+      listed: known,
+      space: listedSpace ?? undefined,
+      spaceName: current?.name,
+    }),
+  )
+  // As a press on the section in the list, and then to the place in it.
+  const choose = (hit: Entry) => {
+    const state = narrow ? { ...inside.state, list: true, steps: (inside.state.steps ?? 0) + 1 } : inside.state
+    navigate(hit.to, { replace: !narrow, state })
+    find.show(hit)
   }
 
   // The dialog stays as the address changes: what is listed already does not go and come again.
@@ -403,6 +426,11 @@ export default function SettingsRoute() {
             data-slot="settings-dialog"
             data-layer="window"
             ref={popup}
+            // The first entry, not the field: a phone's keyboard does not come up by itself.
+            initialFocus={() => {
+              const dialog = document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
+              return dialog?.querySelector<HTMLElement>(narrow ? '[data-slot="settings-back"]' : 'nav a') ?? dialog
+            }}
             onKeyDown={trapTab}
             onKeyDownCapture={() => (acted.current = true)}
             onPointerDownCapture={() => (acted.current = true)}
@@ -422,57 +450,69 @@ export default function SettingsRoute() {
                 state={inside.state}
                 onBack={close}
                 near={near}
+                search={<FindField find={find} onChoose={choose} />}
+                found={find.searching && find.ready ? <FindHits find={find} onChoose={choose} /> : null}
               />
             ) : (
               <aside
                 key="nav"
                 className={`flex shrink-0 flex-col ${SETTINGS_NAV_WIDTH} border-r bg-sidebar text-sidebar-foreground`}
               >
-                <OverList className="flex h-12 items-center gap-1 px-5 [--fade-ground:var(--sidebar)]">
-                  <DialogTitle className="text-base font-semibold">{t.settingsUi.title}</DialogTitle>
+                <OverList className="[--fade-ground:var(--sidebar)]">
+                  <div className="flex h-12 items-center gap-1 px-5">
+                    <DialogTitle className="text-base font-semibold">{t.settingsUi.title}</DialogTitle>
+                  </div>
+                  <div className="px-3 pb-1">
+                    <FindField find={find} onChoose={choose} />
+                  </div>
                 </OverList>
-                <nav
-                  ref={navRef}
-                  aria-label={t.settingsUi.nav}
-                  className="flex-1 overflow-y-auto px-3 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                >
-                  <Rows as="div" className="flex flex-col gap-4">
-                    {groupsOf(listed).map(({ group, sections }) => (
-                      <div key={group} role="group" aria-label={groupTitle(group)}>
-                        <div className="px-2 pb-1 text-xs font-medium text-muted-foreground">
-                          {groupTitle(group)}
-                          {group === 'space' && current && <span className="ml-1 font-normal">· {current.name}</span>}
+                {/* The list keeps its place under what is found. */}
+                <div className="relative flex min-h-0 flex-1 flex-col">
+                  <ScrollDown
+                    as="nav"
+                    ref={navRef}
+                    aria-label={t.settingsUi.nav}
+                    className={`flex-1 px-3 pt-3 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${find.searching && find.ready ? 'invisible' : ''}`}
+                  >
+                    <Rows as="div" className="flex flex-col gap-4">
+                      {groupsOf(listed).map(({ group, sections }) => (
+                        <div key={group} role="group" aria-label={groupTitle(group)}>
+                          <div className="px-2 pb-1 text-xs font-medium text-muted-foreground">
+                            {groupTitle(group)}
+                            {group === 'space' && current && <span className="ml-1 font-normal">· {current.name}</span>}
+                          </div>
+                          <Rows className="flex flex-col gap-0.5">
+                            {sections.map((s) => (
+                              <li key={s.id} data-listed={s.id}>
+                                <Link
+                                  {...near(s.id)}
+                                  // A section of the space names it: a new tab has not this one's state.
+                                  to={settingsPath(s.id, group === 'space' ? (listedSpace ?? undefined) : undefined)}
+                                  replace
+                                  state={inside.state}
+                                  // From a page below it the section is a step back.
+                                  onClick={(e) => {
+                                    if (!below || s.id !== section || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+                                      return
+                                    e.preventDefault()
+                                    back()
+                                  }}
+                                  aria-current={s.id === section ? 'page' : undefined}
+                                  className={`flex h-8 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
+                                >
+                                  <SectionIcon id={s.id} name={session?.user?.name} />
+                                  {t.settingsUi.sections[s.id]}
+                                  {s.id === 'general' && <ProblemDot />}
+                                </Link>
+                              </li>
+                            ))}
+                          </Rows>
                         </div>
-                        <Rows className="flex flex-col gap-0.5">
-                          {sections.map((s) => (
-                            <li key={s.id} data-listed={s.id}>
-                              <Link
-                                {...near(s.id)}
-                                // A section of the space names it: a new tab has not this one's state.
-                                to={settingsPath(s.id, group === 'space' ? (listedSpace ?? undefined) : undefined)}
-                                replace
-                                state={inside.state}
-                                // From a page below it the section is a step back.
-                                onClick={(e) => {
-                                  if (!below || s.id !== section || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
-                                    return
-                                  e.preventDefault()
-                                  back()
-                                }}
-                                aria-current={s.id === section ? 'page' : undefined}
-                                className={`flex h-8 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
-                              >
-                                <SectionIcon id={s.id} name={session?.user?.name} />
-                                {t.settingsUi.sections[s.id]}
-                                {s.id === 'general' && <ProblemDot />}
-                              </Link>
-                            </li>
-                          ))}
-                        </Rows>
-                      </div>
-                    ))}
-                  </Rows>
-                </nav>
+                      ))}
+                    </Rows>
+                  </ScrollDown>
+                  <FindHits find={find} onChoose={choose} scrolls className="absolute inset-0 px-3 pt-3 pb-4" />
+                </div>
               </aside>
             )}
             {!listShown && (
