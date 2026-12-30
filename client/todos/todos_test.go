@@ -167,6 +167,24 @@ func TestALaterFileThatCannotBeReadIsNotDamaged(t *testing.T) {
 	if _, err := os.Stat(path + ".damaged-1"); err == nil {
 		t.Error("it was set aside")
 	}
+	// Also when whoever asked is gone.
+	ctx, stop := context.WithCancel(t.Context())
+	_, cause := openRaw(t, path)
+	stop()
+	if err := steps.Refused(ctx, path, cause); !errors.Is(err, convert.ErrNewer) {
+		t.Errorf("%v", err)
+	}
+}
+
+// openRaw reads a table of a file, and gives SQLite's own error.
+func openRaw(t *testing.T, path string) (n int, err error) {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	return n, db.QueryRow(`SELECT count(*) FROM todos`).Scan(&n)
 }
 
 // An update of the app converts the file, or leaves it as it was.

@@ -14,6 +14,10 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"petalbook.app/core/internal/sqlitefile"
 )
@@ -77,7 +81,8 @@ func (s Steps) Check(ctx context.Context, q Queryer) (v int, err error) {
 // the file is damaged, as its tables are written in a way that it does not know yet. So
 // ask this before a file is taken for damaged. The file is closed by now.
 func (s Steps) Refused(ctx context.Context, path string, err error) error {
-	if err == nil || errors.Is(err, ErrNewer) {
+	var se *sqlite.Error
+	if !errors.As(err, &se) || se.Code()&0xff != sqlite3.SQLITE_CORRUPT {
 		return err
 	}
 	// Nothing is set on this connection: that reads the tables, and this alone does not.
@@ -90,8 +95,14 @@ func (s Steps) Refused(ctx context.Context, path string, err error) error {
 		return err
 	}
 	defer db.Close()
+	// Whoever asked may be gone by now: that is not to decide it.
+	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer stop()
 	var v int
-	if db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v) != nil || v <= s.Version() {
+	if qerr := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); qerr != nil {
+		return fmt.Errorf("%w (asked for the version after: %v)", qerr, err) // it is no damage unless this is
+	}
+	if v <= s.Version() {
 		return err
 	}
 	return fmt.Errorf("%w: it is of version %d, this app reads up to %d (%v)", ErrNewer, v, s.Version(), err)

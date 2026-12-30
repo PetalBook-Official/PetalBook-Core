@@ -133,6 +133,15 @@ func TestAConversionThatFailsKeepsTheLog(t *testing.T) {
 // deletes what cannot be read does not delete it.
 func TestALookAtAnEarlierVersion(t *testing.T) {
 	path := converttest.Sample(t, "local", steps.First)
+	was, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now, was) {
+			t.Errorf("a look changed it: %v", err)
+		}
+	}()
 	if s, err := Look(context.Background(), path); err == nil {
 		s.Close()
 		t.Fatal("it was opened")

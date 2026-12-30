@@ -380,7 +380,7 @@ func (l *Local) fold(ctx context.Context) error {
 	ids, err := l.drafted(ctx)
 	errs := []error{err}
 	for _, id := range ids {
-		errs = append(errs, l.api.CommitDrafts(ctx, id))
+		errs = append(errs, butNewer(l.api.CommitDrafts(ctx, id)))
 	}
 	// A space that is closed has folded its own.
 	l.mgr.EachOpen(func(s spaces.Entry, _ *space.Space) {
@@ -388,11 +388,16 @@ func (l *Local) fold(ctx context.Context) error {
 			errs = append(errs, store.(*filestore.Own).Fold(ctx))
 		}
 	})
-	todo := l.todos.Fold(ctx)
-	if errors.Is(todo, convert.ErrNewer) {
-		todo = nil // nothing was written to them, and the pages are not to seem of a newer version
+	return errors.Join(append(errs, butNewer(l.todos.Fold(ctx)), l.state.Fold(ctx))...)
+}
+
+// butNewer is the error of one space or of the to-dos, but nil for one of a newer version:
+// nothing of this run is in it to be folded, and the whole place is not to seem newer.
+func butNewer(err error) error {
+	if errors.Is(err, convert.ErrNewer) {
+		return nil
 	}
-	return errors.Join(append(errs, todo, l.state.Fold(ctx))...)
+	return err
 }
 
 // drafted are the spaces that have a draft.

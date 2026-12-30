@@ -410,7 +410,7 @@ func values(t *testing.T, db *sql.DB, of map[string]content) map[string]content 
 			}
 		}
 		if c.rows == nil {
-			for _, r := range query(t, db, `SELECT `+strings.Join(c.cols, ", ")+` FROM "`+name+`"`) {
+			for _, r := range query(t, db, `SELECT quote(`+strings.Join(c.cols, "), quote(")+`) FROM "`+name+`"`) {
 				c.rows = append(c.rows, fmt.Sprintf("%q", r))
 			}
 			slices.Sort(c.rows)

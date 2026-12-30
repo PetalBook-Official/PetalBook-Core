@@ -181,3 +181,34 @@ func TestHandoverForms(t *testing.T) {
 		}
 	}
 }
+
+// A text that is not saved in a space of a newer version stays, and does not make leaving
+// the app fail for the whole place.
+func TestADraftInANewerSpace(t *testing.T) {
+	t.Parallel()
+	o := newOwn(t)
+	at := o.first(t)
+	id := o.make(t, at, "Marigold", "old\n")
+	was := o.ok(t, "GET", at+"/pages/"+id, nil)
+	o.ok(t, "PUT", at+"/pages/"+id+"/draft", obj{"prev": "", "baseRev": was["rev"], "meta": was["meta"], "body": "typed\n"})
+	stopped := &own{dir: t.TempDir()}
+	if err := os.CopyFS(stopped.dir, os.DirFS(o.dir)); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(stopped.dir, "kept", filepath.Base(at), "versions.db"))
+	if err == nil {
+		_, err = db.Exec(`PRAGMA user_version = 99`)
+	}
+	if err := errors.Join(err, db.Close()); err != nil {
+		t.Fatal(err)
+	}
+	stopped.start(t)
+	stopped.refused(t, "GET", at+"/pages/"+id, nil, http.StatusServiceUnavailable, "newer")
+	if err := stopped.l.Pause(t.Context()); err != nil {
+		t.Error(err)
+	}
+	var n int
+	if err := stopped.l.state.Q().QueryRow(t.Context(), `SELECT count(*) FROM drafts WHERE body = 'typed' || char(10)`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("%d drafts, %v", n, err)
+	}
+}
