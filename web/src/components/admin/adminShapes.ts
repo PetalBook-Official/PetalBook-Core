@@ -23,6 +23,7 @@ export interface AdminShape {
 
 export const SECTION_SHAPE: Record<AdminSection, AdminShape> = {
   home: { tabs: false, content: 'cards', wide: true, actions: false, detail: false },
+  statistics: { tabs: true, content: 'table', wide: true, actions: false, detail: false },
   users: { tabs: true, content: 'table', wide: true, actions: true, detail: false },
   groups: { tabs: false, content: 'table', wide: true, actions: true, detail: false },
   roles: { tabs: false, content: 'table', wide: false, actions: false, detail: false },
