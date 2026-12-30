@@ -7118,7 +7118,17 @@
        "string"
       ]
      },
-     "repeat": "null",
+     "repeat": {
+      "$or": [
+       "null",
+       {
+        "every": "number",
+        "from": "string",
+        "unit": "string",
+        "until": "null|string"
+       }
+      ]
+     },
      "rev": "number",
      "space": {
       "$or": [
@@ -7517,6 +7527,7 @@
   "request?": "string"
  },
  "GET /api/todos 200": {
+  "asOf": "string",
   "emailAllowed": "boolean",
   "items": [
    {
@@ -7531,7 +7542,17 @@
     "page": "null|string",
     "pageTitle": "null|string",
     "remindAt": "null|string",
-    "repeat": "null",
+    "repeat": {
+     "$or": [
+      "null",
+      {
+       "every": "number",
+       "from": "string",
+       "unit": "string",
+       "until": "null|string"
+      }
+     ]
+    },
     "rev": "number",
     "space": {
      "$or": [
@@ -8752,7 +8773,17 @@
   "page": "null|string",
   "pageTitle": "null|string",
   "remindAt": "null|string",
-  "repeat": "null",
+  "repeat": {
+   "$or": [
+    "null",
+    {
+     "every": "number",
+     "from": "string",
+     "unit": "string",
+     "until": "null|string"
+    }
+   ]
+  },
   "rev": "number",
   "space": {
    "$or": [
@@ -8766,6 +8797,11 @@
   "title": "string",
   "tz": "string",
   "updated": "string"
+ },
+ "PATCH /api/todos/{} 400": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
  },
  "PATCH /api/todos/{} 409": {
   "error": "string",
@@ -8783,7 +8819,17 @@
    "page": "null|string",
    "pageTitle": "null|string",
    "remindAt": "null|string",
-   "repeat": "null",
+   "repeat": {
+    "$or": [
+     "null",
+     {
+      "every": "number",
+      "from": "string",
+      "unit": "string",
+      "until": "null|string"
+     }
+    ]
+   },
    "rev": "number",
    "space": {
     "$or": [
@@ -12197,7 +12243,17 @@
   "page": "null|string",
   "pageTitle": "null|string",
   "remindAt": "null|string",
-  "repeat": "null",
+  "repeat": {
+   "$or": [
+    "null",
+    {
+     "every": "number",
+     "from": "string",
+     "unit": "string",
+     "until": "null|string"
+    }
+   ]
+  },
   "rev": "number",
   "space": {
    "$or": [
@@ -12224,7 +12280,17 @@
   "page": "null|string",
   "pageTitle": "null|string",
   "remindAt": "null|string",
-  "repeat": "null",
+  "repeat": {
+   "$or": [
+    "null",
+    {
+     "every": "number",
+     "from": "string",
+     "unit": "string",
+     "until": "null|string"
+    }
+   ]
+  },
   "rev": "number",
   "space": {
    "$or": [
@@ -14576,7 +14642,17 @@
   "page": "null|string",
   "pageTitle": "null|string",
   "remindAt": "null|string",
-  "repeat": "null",
+  "repeat": {
+   "$or": [
+    "null",
+    {
+     "every": "number",
+     "from": "string",
+     "unit": "string",
+     "until": "null|string"
+    }
+   ]
+  },
   "rev": "number",
   "space": {
    "$or": [
