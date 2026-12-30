@@ -217,7 +217,9 @@ known), or `null` when nothing is known.
 
 The site can name the lowest version of each kind of app that it still talks to:
 `apps.minVersion.desktop`, `apps.minVersion.ios` and `apps.minVersion.android`
-(empty by default: no version is refused). A request whose `PetalBook-Client` names
+(empty by default: no version is refused). They are the site's alone, as all
+organizations share the server: none has such a setting, and none can be given a
+value or a rule for it (`404`). A request whose `PetalBook-Client` names
 that kind of app with a lower version is answered
 
 `426` `{"error": "client_too_old", "message": "…", "min": "0.4.0"}`

@@ -1262,6 +1262,7 @@ Calls (web to shell):
 | `downloads.show` | `{x, y, width, height}`: the icon's rectangle, CSS px of the page | none | No icon is shown (§7.7) |
 | `update.state`, `update.check`, `update.download` | none | The state of the app's updates (§7.9): `update.check` answers when the look is over, not the download; `update.download` at once | Nothing of updates is shown |
 | `update.restart` | none; `denied` when no version is ready or the window is not in front | none; the answer may not arrive | Nothing of updates is shown |
+| `update.store` | none | none, once the app's own page in its store is open; rejects when it could not be opened | No button (§10) |
 | `places.list` | none | `[{id, kind: 'local' \| 'account', name, used}]` ("Places", below) | One place, this one |
 | `places.open` | `{id, path?}` | none | Nothing (the entry is hidden) |
 | `reminders.set` | `{items: [{id, at, title, body, path}], ask?: true}` ("Reminders", below) | `{notices: 'on' \| 'off' \| 'unasked', exact: bool}` | No reminders: in the local place to-dos have no times |
@@ -3127,6 +3128,12 @@ holds one interface for each line of app versions that is still supported:
   only stops writing to the server.
   - The answer carries no download address. The app knows where its updates come from,
     and an address from a server would be a way to hand somebody a false app.
+  - The bar that says it has a button where the app can help: "Check for updates" in a
+    desktop app that updates itself (§7.9), and "Update" where the shell lists
+    `update.store`, as a phone's app does. That call has no payload: the shell opens
+    its own page in the store it came from, the page neither gives nor learns an
+    address, and nothing of an unsent text depends on it. An app that has neither
+    shows no button.
   - The session is still given. Without it an app that starts would not know whose
     device it is and would show the sign-in page in front of what is kept there.
   - What says that a copy has to be removed is still heard, so that an administrator's

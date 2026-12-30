@@ -10,6 +10,7 @@ import type { DraftStore, StoredDraft } from '@/editor/draftStore'
 import { markLetGo } from '@/editor/letGo'
 import type { LiveDraft } from '@/editor/liveDraft'
 import type { SaveController, SaveSnapshot } from '@/editor/saveController'
+import { TOO_OLD } from '@/lib/appTooOld'
 import { failureText } from '@/lib/failure'
 import { inPlace } from '@/lib/place'
 import { inShell } from '@/lib/shell'
@@ -42,6 +43,9 @@ function watchLeave(done: Promise<void>, c: SaveController, id: string, rescue: 
       // here. A page of the device's is not the server's to save, and what refused it says why.
       const lost = err instanceof ApiError && err.lost !== undefined
       if (inShell() && lost && (onDevice || connection.state() === 'away')) return
+      // An app that is too old: the same row says that too, and that what was written is on this device. Where it is not,
+      // it is said here.
+      if (err instanceof ApiError && err.code === TOO_OLD && (c.keptHere || !c.hasUnsaved())) return
       if (onDevice && !isUnauthenticated(err)) return void toast.error(failureText(err), said)
       // Text that never reached the server is in this browser; a draft that did
       // is the server's to write to the file.

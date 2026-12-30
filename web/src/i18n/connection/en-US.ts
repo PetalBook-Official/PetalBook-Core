@@ -52,11 +52,15 @@ export const connectionEn: ConnectionMessages = {
   },
   // The server no longer talks to this version of the app (lib/appTooOld): the bar at the top, and a page kept here.
   old: {
-    title: 'This version of the app is too old. Update the app',
+    title: 'This app is out of date. Update it',
     kept: 'What you wrote is kept on this device and is sent after the update.',
-    keptBrief: 'What you wrote is kept here and is sent after the update.',
+    // With the title and a button it has two lines of 320 px.
+    keptBrief: 'Your text is kept and sent later.',
     keptShort: 'Your text is kept on this device',
     later: 'You can edit it after you update the app.',
+    // Opens the app's page in its store.
+    update: 'Update',
+    updateFailed: 'Could not open the app store. Update this app in the store.',
   },
   tryAgain: 'Try again',
   // Starts what of the app has stopped.

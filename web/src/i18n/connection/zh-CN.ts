@@ -64,9 +64,13 @@ export const connectionZhCN = {
   old: {
     title: '应用版本过旧，请更新应用',
     kept: '已写的内容保存在此设备上，更新后会自动发送。',
-    keptBrief: '已写的内容保存在此设备上，更新后会自动发送。',
+    // With the title and a button it has two lines of 320 px.
+    keptBrief: '内容保存在此设备上，更新后发送。',
     keptShort: '内容保存在此设备上',
     later: '更新应用后可以编辑。',
+    // Opens the app's page in its store.
+    update: '更新',
+    updateFailed: '无法打开应用商店。请在应用商店中更新此应用。',
   },
   tryAgain: '重试',
   // Starts what of the app has stopped.

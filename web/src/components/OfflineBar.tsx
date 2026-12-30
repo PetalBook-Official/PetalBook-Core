@@ -4,7 +4,8 @@
 // its own engine stays stopped, in the words of this computer's pages, and starts it again; and that this version of it is
 // too old for the server (lib/appTooOld).
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
-import { CircleArrowUp, CircleCheck, CloudOff, RotateCw } from 'lucide-react'
+import { CircleArrowUp, CircleCheck, CloudOff, ExternalLink, RotateCw } from 'lucide-react'
+import { toast } from 'sonner'
 import { connection } from '@/api/exchange'
 import { HAIR_LINE, ON_PALE } from '@/components/announcements/levels'
 import { RowButton, TopRow } from '@/components/layout/TopRow'
@@ -18,7 +19,7 @@ import { tcn, tcnHere } from '@/i18n/connection'
 import { tup } from '@/i18n/update'
 import { checkForUpdate } from '@/lib/appUpdate'
 import { typing } from '@/lib/motion'
-import { hasUpdates, restartsEngine } from '@/lib/shell'
+import { hasUpdates, opensStore, openStore, restartsEngine } from '@/lib/shell'
 import { tryAgain, tryEngine, useTrying, useTryingEngine } from '@/lib/tryAgain'
 import { cn } from '@/lib/utils'
 import { useOfflineBar, type Told } from '@/lib/offlineBar'
@@ -154,32 +155,46 @@ export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
         )
       }
       actions={
-        next.old
-          ? // A desktop app updates itself; a phone's comes from its store.
-            hasUpdates() &&
-            onUpdate && (
+        next.old ? (
+          // A desktop app updates itself; a phone's comes from its store, which the app opens.
+          hasUpdates() && onUpdate ? (
+            <RowButton
+              icon={RotateCw}
+              label={tup.check}
+              onClick={() => {
+                onUpdate()
+                void checkForUpdate()
+              }}
+              className={cn(LOOK.button, under ? LOW : LOW_WINDOW)}
+            />
+          ) : (
+            opensStore() && (
               <RowButton
-                icon={RotateCw}
-                label={tup.check}
-                onClick={() => {
-                  onUpdate()
-                  void checkForUpdate()
-                }}
+                icon={ExternalLink}
+                label={tcn.old.update}
+                onClick={() =>
+                  void openStore().then((opened) => {
+                    if (!opened) toast.error(tcn.old.updateFailed, { id: 'update-store' })
+                  })
+                }
                 className={cn(LOOK.button, under ? LOW : LOW_WINDOW)}
               />
             )
-          : !next.back &&
-            (!next.engine || restartsEngine()) && (
-              <RowButton
-                icon={RotateCw}
-                label={next.engine ? words.restart : words.tryAgain}
-                // The icon before the words turns, and the words say it.
-                disabled={busy}
-                focusableWhenDisabled
-                onClick={() => void (next.engine ? tryEngine() : tryAgain())}
-                className={cn(LOOK.button, under ? LOW : LOW_WINDOW, busy && 'opacity-50')}
-              />
-            )
+          )
+        ) : (
+          !next.back &&
+          (!next.engine || restartsEngine()) && (
+            <RowButton
+              icon={RotateCw}
+              label={next.engine ? words.restart : words.tryAgain}
+              // The icon before the words turns, and the words say it.
+              disabled={busy}
+              focusableWhenDisabled
+              onClick={() => void (next.engine ? tryEngine() : tryAgain())}
+              className={cn(LOOK.button, under ? LOW : LOW_WINDOW, busy && 'opacity-50')}
+            />
+          )
+        )
       }
     />
   )

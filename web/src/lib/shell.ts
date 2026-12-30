@@ -869,5 +869,14 @@ export async function updateCall(name: 'update.state' | 'update.check' | 'update
     return null
   }
 }
+// A phone's app is updated by its store: the shell opens its own page there. It knows which; the page never does.
+export const opensStore = () => has('update.store')
+export const openStore = (): Promise<boolean> =>
+  current()!
+    .call('update.store')
+    .then(
+      () => true,
+      () => false,
+    )
 // Restarts into the version that is ready. The answer may not come, as the page is closed; a refusal is thrown.
 export const restartToUpdate = () => current()!.call('update.restart')

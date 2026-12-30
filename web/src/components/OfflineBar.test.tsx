@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { connection } from '@/api/exchange'
 import { draftRef, saveDraft } from '@/editor/draftStore'
@@ -9,11 +10,14 @@ import { tcn } from '@/i18n/connection'
 import { useOfflineBarPlace } from '@/lib/offlineBar'
 import { noteAnswer } from '@/lib/appTooOld'
 import { tryPace } from '@/lib/tryAgain'
+import { installFakeShell } from '@/testing/fakeShell'
 import { ErrorState } from './common'
 import { ConnectionLabel } from './ConnectionLabel'
 import { OfflineBar } from './OfflineBar'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const failed = vi.spyOn(toast, 'error').mockReturnValue(1)
 
 let host: HTMLElement
 let root: Root
@@ -45,6 +49,7 @@ async function goAway() {
 }
 
 beforeEach(() => {
+  failed.mockClear()
   vi.useFakeTimers()
   connection.heard('one', 10)
   vi.stubGlobal('fetch', () => answer())
@@ -235,5 +240,38 @@ describe('an app that is too old for the server', () => {
     await pass(2_000)
     expect(bar()).toBeNull()
     stop()
+  })
+
+  // What the button of the bar says, and what the shell hears when it is pressed.
+  async function pressed(options: Parameters<typeof installFakeShell>[0]) {
+    const shell = installFakeShell(options)
+    try {
+      await show(<Frame />)
+      await act(async () => noteAnswer('/spaces', performance.now(), 'client_too_old'))
+      await pass(200)
+      const button = bar()!.querySelector('button')
+      await act(async () => button?.click())
+      await pass(100)
+      return { says: button?.textContent, asked: shell.calls.filter((c) => c.name.startsWith('update.')) }
+    } finally {
+      shell.remove()
+    }
+  }
+
+  it.each(['ios', 'android'] as const)('%s: opens its page in the store where the shell can', async (platform) => {
+    const { says, asked } = await pressed({ platform, calls: ['update.store'] })
+    expect(says).toBe(tcn.old.update)
+    // No address: the shell knows its own.
+    expect(asked).toEqual([{ name: 'update.store', payload: undefined }])
+    expect(failed).not.toHaveBeenCalled()
+  })
+
+  it('has no button where the shell cannot', async () => {
+    expect((await pressed({ platform: 'ios', calls: ['theme.set'] })).says).toBeUndefined()
+  })
+
+  it('says so when the store does not open', async () => {
+    await pressed({ platform: 'ios', calls: ['update.store'], reject: true })
+    expect(failed).toHaveBeenCalledWith(tcn.old.updateFailed, expect.anything())
   })
 })
