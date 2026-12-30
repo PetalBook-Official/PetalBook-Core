@@ -1109,6 +1109,13 @@ input.pb-check.pb-check-disc::before {
 .pb-diff [data-diff="del"][data-diff-move]:not(ins):not(del):not(span) {
     opacity: 0.6;
 }
+/* A rule has nothing but its line. */
+.pb-diff hr[data-diff="ins"]:not(ins) {
+    border-top: 3px solid var(--diff-ins-line);
+}
+.pb-diff hr[data-diff="del"]:not(del) {
+    border-top: 3px dashed var(--diff-del-line);
+}
 /* Inside a block that is changed as a whole, the text inside is not marked again. */
 .pb-diff [data-diff="del"] ins,
 .pb-diff [data-diff="ins"] del {
@@ -1144,6 +1151,10 @@ input.pb-check.pb-check-disc::before {
     clip: rect(0 0 0 0);
     white-space: nowrap;
 }
+/* (In a row it would take the place of a cell; `aria-description` says it there.) */
+.pb-diff tr[data-sr]::before {
+    content: none;
+}
 .pb-diff aside[data-sr]::before {
     content: "[^" attr(data-footnote-def) "]";
     position: static;
@@ -1168,6 +1179,130 @@ input.pb-check.pb-check-disc::before {
     outline: 2px solid var(--brand);
     outline-offset: 3px;
     border-radius: 0.3em;
+}
+
+/* For a short look (components/device/ChangeText): green behind what is new and red letters struck through for what is
+   gone, and nothing else. A block that has no text to mark has a thin line beside it. */
+.pb-diff-quiet ins,
+.pb-diff-quiet .pb-diff-sample ins {
+    background: color-mix(in oklab, var(--diff-ins-bg) 65%, transparent);
+    text-decoration: none;
+    border-radius: 0.2em;
+    padding: 0.05em 0;
+}
+.pb-diff-quiet del,
+.pb-diff-quiet .pb-diff-sample del {
+    background: transparent;
+    color: var(--diff-del-line);
+    text-decoration: line-through;
+    text-decoration-thickness: 1px;
+    padding: 0;
+}
+.pb-diff-quiet .pb-diff-fmt {
+    background: transparent;
+    text-decoration: underline dotted var(--diff-fmt-line);
+    text-decoration-thickness: 1.5px;
+}
+.pb-diff-quiet.pb-diff [data-diff]:not(ins):not(del):not(span):not(tr):not(td):not(th) {
+    background: transparent;
+    color: inherit;
+    outline: none;
+    opacity: 1;
+    text-decoration: none;
+    box-shadow: -2px 0 0 var(--diff-fmt-line);
+}
+.pb-diff-quiet.pb-diff [data-diff="ins"]:not(ins):not(del):not(span):not(tr):not(td):not(th) {
+    background: color-mix(in oklab, var(--diff-ins-bg) 65%, transparent);
+    box-shadow: -2px 0 0 var(--diff-ins-line);
+}
+.pb-diff-quiet.pb-diff [data-diff="del"]:not(ins):not(del):not(span):not(tr):not(td):not(th) {
+    box-shadow: -2px 0 0 var(--diff-del-line);
+    text-decoration: line-through;
+    text-decoration-color: var(--diff-del-line);
+}
+.pb-diff-quiet.pb-diff [data-diff-move]:not(ins):not(del):not(span):not(tr):not(td):not(th) {
+    background: transparent;
+    box-shadow: -2px 0 0 var(--diff-move-line);
+}
+/* What a line alone does not say: that it moved, or what it was. */
+.pb-diff-quiet [data-diff="fmt"][title]:not(ins):not(del):not(span):not(tr):not(td):not(th):not(aside)::after,
+.pb-diff-quiet [data-diff-move][title]:not(ins):not(del):not(span):not(tr):not(td):not(th):not(aside)::after {
+    content: attr(title);
+    content: attr(title) / "";
+    display: block;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 400;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+}
+.pb-diff-quiet.pb-diff :is(p, h1, h2, h3, h4, h5, h6)[data-diff] {
+    margin-left: -0.6rem;
+    padding-left: 0.6rem;
+}
+.pb-diff-quiet.pb-diff tr[data-diff]:not(ins):not(del):not(span) {
+    background: transparent;
+    box-shadow: none;
+    text-decoration: none;
+}
+.pb-diff-quiet tr[data-diff="ins"]:not([data-diff-move]) > :is(td, th) {
+    background: color-mix(in oklab, var(--diff-ins-bg) 65%, transparent);
+}
+.pb-diff-quiet tr[data-diff="del"] > :is(td, th) {
+    background: transparent;
+    color: var(--diff-del-line);
+    text-decoration: line-through;
+}
+.pb-diff-quiet.pb-diff tr[data-diff-move] > :is(td, th) {
+    background: transparent;
+}
+.pb-diff-quiet.pb-diff tr[data-diff-move]:not(ins):not(del):not(span) {
+    outline: none;
+}
+.pb-diff-quiet tr[data-diff-move] > :first-child {
+    box-shadow: inset 2px 0 0 var(--diff-move-line);
+}
+.pb-diff-quiet tr[data-diff-move] > :first-child::after {
+    content: var(--diff-said, "");
+    content: var(--diff-said, "") / "";
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--muted-foreground);
+}
+/* A to-do stands in a row with its box: what is said of it is a line of its own. */
+.pb-diff-quiet.pb-diff ul[data-type="taskList"] li[data-diff][title] {
+    flex-wrap: wrap;
+}
+.pb-diff-quiet.pb-diff ul[data-type="taskList"] li[data-diff][title]::after {
+    flex-basis: 100%;
+}
+@media (forced-colors: active) {
+    .pb-diff-quiet ins,
+    .pb-diff-quiet .pb-diff-sample ins {
+        text-decoration: underline;
+    }
+}
+.pb-folded {
+    display: none !important;
+}
+.pb-prose .pb-fold,
+.pb-fold {
+    margin-block: 0.25rem;
+    list-style: none;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+}
+.pb-fold button {
+    padding: 0.35rem 0;
+    cursor: pointer;
+}
+.pb-fold button:hover {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
 }
 
 /* ---- who made a change ----
@@ -1339,6 +1474,23 @@ input.pb-check.pb-check-disc::before {
     .pb-rawdiff .pb-line {
         grid-template-columns: 2.2rem 2.2rem 1.2rem minmax(0, 1fr);
     }
+}
+
+/* For a short look: the signs and the colors, without the numbers. */
+.pb-rawdiff-quiet .pb-line {
+    grid-template-columns: 1.6rem minmax(0, 1fr);
+}
+.pb-rawdiff-quiet .pb-no {
+    display: none;
+}
+.pb-rawdiff-quiet .pb-line[data-op="ins"] {
+    background: color-mix(in oklab, var(--diff-ins-bg) 55%, transparent);
+}
+.pb-rawdiff-quiet .pb-line[data-op="del"] {
+    background: color-mix(in oklab, var(--diff-del-bg) 45%, transparent);
+}
+.pb-rawdiff-quiet .pb-line[data-op="del"] .pb-text {
+    text-decoration: none;
 }
 
 /* ---- images and attachments ---- */

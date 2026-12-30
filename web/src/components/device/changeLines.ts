@@ -26,6 +26,7 @@ export function changeLines(space: string, items: readonly DeviceItem[]): Change
     const text = changeLine(space, x.page ?? `/${x.path ?? ''}`, say(shown.text), {
       raw: `${x.kind} ${x.path ?? ''}`,
       goes: whyHeld(x) ? 'stays' : 'send',
+      item: { page: x.page, path: x.path, kind: x.kind },
     })
     const id = x.page
     if (!id || !shown.untitled || page || x.kind === 'deleted') return { text }
@@ -39,7 +40,12 @@ export function changeLines(space: string, items: readonly DeviceItem[]): Change
   })
 }
 
-const changeLine = (space: string, id: string, name: string, o: Pick<UnsentText, 'raw' | 'goes'>): UnsentText => ({
+const changeLine = (
+  space: string,
+  id: string,
+  name: string,
+  o: Pick<UnsentText, 'raw' | 'goes' | 'item'>,
+): UnsentText => ({
   kind: 'device',
   id: `device:${space}/${id}`,
   ref: '',

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { SpaceInfo } from '@/api/types'
 import { changeLines, lookUpNames, unnamedLine, type ChangeLine } from '@/components/device/changeLines'
+import { WithChange, withChangeWide } from '@/components/device/WithChange'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { Disclosure } from '@/components/ui/disclosure'
 import { useQuestion } from '@/components/ui/question'
@@ -56,6 +57,8 @@ export function useKeepHere(
         text: again && seen !== before ? words.changed(text) : text,
         discard: text === words.text || text === words.unknown ? words.confirm : words.confirmAll,
         keep: words.cancel,
+        around: Around,
+        className: withChangeWide,
         details: seen !== null && list && list.items.length > 0 && (
           <Disclosure
             label={tk.signOut.view}
@@ -90,6 +93,9 @@ export function useKeepHere(
     question,
   }
 }
+
+// (Outside of the hook, so that it is the same one each time it is drawn.)
+const Around = ({ children }: { children: ReactNode }) => <WithChange back={tk.diff.leave}>{children}</WithChange>
 
 // Every change that would be deleted, once the person asks, as at the sign-out. It is what the question was asked about:
 // what comes meanwhile is asked about again.

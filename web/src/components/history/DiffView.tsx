@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { createExtensions, type DocJSON } from '@/markdown'
-import { addressToUrl } from '@/lib/fileAddress'
+import { addressOnDevice, addressToUrl } from '@/lib/fileAddress'
 import { CodeBlockWithView } from '@/components/editor/code/codeBlock'
 import { MathBlockWithView, MathInlineWithView } from '@/components/editor/math/mathExtensions'
 import { diffExtensions } from './diffExtension'
+import { Folds } from './folds'
 
 // The page's own extensions and typography, read-only, plus what draws changes.
 // Images are drawn from the same mapped addresses as in the editor (see
@@ -12,9 +13,11 @@ import { diffExtensions } from './diffExtension'
 class Where {
   space: string
   folder: string
-  constructor(space: string, folder: string) {
+  onDevice: boolean
+  constructor(space: string, folder: string, onDevice: boolean) {
     this.space = space
     this.folder = folder
+    this.onDevice = onDevice
   }
   set(space: string, folder: string) {
     this.space = space
@@ -24,7 +27,10 @@ class Where {
 const pageExtensions = (where: Where) => [
   ...createExtensions({
     linkOpensOnClick: false,
-    resolveImageSrc: (src) => addressToUrl(where.space, where.folder, src),
+    resolveImageSrc: (src) => {
+      const url = addressToUrl(where.space, where.folder, src)
+      return where.onDevice ? addressOnDevice(url) : url
+    },
     codeBlock: CodeBlockWithView,
     mathInline: MathInlineWithView,
     mathBlock: MathBlockWithView,
@@ -59,6 +65,8 @@ export function DiffView({
   editor: only = null,
   space = '',
   folder = '',
+  onDevice = false,
+  fold,
 }: {
   doc: DocJSON
   label: string
@@ -69,11 +77,15 @@ export function DiffView({
   editor?: number | null
   space?: string
   folder?: string
+  // The pictures are those the device has, whoever the space is asked of now.
+  onDevice?: boolean
+  // For a short look: marked lightly, and what did not change in lines that open it, which this names.
+  fold?: (blocks: number, inList: boolean) => string
 }) {
   // Read when a picture is drawn, so the one editor of the view follows the page.
-  const [where] = useState(() => new Where(space, folder))
+  const [where] = useState(() => new Where(space, folder, onDevice))
   useEffect(() => where.set(space, folder), [where, space, folder])
-  const [extensions] = useState(() => pageExtensions(where))
+  const [extensions] = useState(() => [...pageExtensions(where), ...(fold ? [Folds.configure({ label: fold })] : [])])
   const root = useRef<HTMLDivElement>(null)
   const shown = useRef<DocJSON>(doc)
   const ed = useEditor({
@@ -81,7 +93,12 @@ export function DiffView({
     content: doc,
     editable: false,
     editorProps: {
-      attributes: { class: 'pb-prose pb-diff', role: 'document', 'aria-label': label, 'aria-readonly': 'true' },
+      attributes: {
+        class: `pb-prose pb-diff ${fold ? 'pb-diff-quiet' : ''}`,
+        role: 'document',
+        'aria-label': label,
+        'aria-readonly': 'true',
+      },
     },
   })
 

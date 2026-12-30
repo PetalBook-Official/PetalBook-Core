@@ -3,6 +3,8 @@ import { Button } from '@/components/ui/button'
 import { ListEnd, useLongList } from '@/components/ui/long-list'
 import { Reveal } from '@/components/ui/motion'
 import { scrollFadeUpDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
+import { changeOf } from '@/components/device/changeVersions'
+import { useLook } from '@/components/device/WithChange'
 import type { UnsentText } from '@/editor/unsentOf'
 import { t } from '@/i18n'
 import { tsi } from '@/i18n/sharedIn'
@@ -75,27 +77,44 @@ export function UnsentList({
   useEffect(() => {
     if (open) onAll?.()
   }, [open, onAll])
+  const look = useLook()
   const gap = left ? 'gap-2' : 'gap-1'
-  const row = (x: UnsentText) => (
-    <li key={x.id} className="min-w-0">
-      {/* (Of all of a space the end says why it goes.) */}
-      <p
-        className={cn(
-          '[overflow-wrap:anywhere]',
-          !x.id.startsWith(WHOLE) && 'line-clamp-2',
-          !left && 'text-muted-foreground',
+  const row = (x: UnsentText) => {
+    const name = nameOf(x)
+    // (Of all of a space the end says why it goes.)
+    const face = cn(
+      '[overflow-wrap:anywhere]',
+      !x.id.startsWith(WHOLE) && 'line-clamp-2',
+      !left && 'text-muted-foreground',
+    )
+    const change = look && changeOf(x)
+    return (
+      <li key={x.id} className="min-w-0">
+        {change ? (
+          <button
+            type="button"
+            title={name}
+            onClick={(e) => look(change, e.currentTarget)}
+            className={cn(
+              face,
+              'touch-hit-y rounded-sm text-left underline decoration-muted-foreground/40 underline-offset-3 outline-none hover:text-foreground hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring/50',
+            )}
+          >
+            {name}
+          </button>
+        ) : (
+          <p className={face} title={name}>
+            {name}
+          </p>
         )}
-        title={nameOf(x)}
-      >
-        {nameOf(x)}
-      </p>
-      {left && (
-        <p className="text-xs text-muted-foreground">
-          {words.why[x.goes === 'stays' ? 'stays' : (left.get(x.id) ?? 'now')]}
-        </p>
-      )}
-    </li>
-  )
+        {left && (
+          <p className="text-xs text-muted-foreground">
+            {words.why[x.goes === 'stays' ? 'stays' : (left.get(x.id) ?? 'now')]}
+          </p>
+        )}
+      </li>
+    )
+  }
   return (
     <div className="grid w-full min-w-0 justify-items-start gap-1">
       <Scrolling

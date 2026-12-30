@@ -50,7 +50,7 @@ func TestTheDocumentSaysWhatTheEngineAnswers(t *testing.T) {
 		t.Fatal("the section is gone")
 	}
 	doc, _, _ = strings.Cut(doc, "\n## ")
-	for _, v := range []any{Copies{}, Copy{}, copies.Unsent{}, copies.Item{}, Settled{}} {
+	for _, v := range []any{Copies{}, Copy{}, copies.Unsent{}, copies.Item{}, copies.Difference{}, copies.Side{}, Settled{}} {
 		for i := range reflect.TypeOf(v).NumField() {
 			if f, _, _ := strings.Cut(reflect.TypeOf(v).Field(i).Tag.Get("json"), ","); !strings.Contains(doc, "`"+f+"`") {
 				t.Errorf("the field %s of %T is not described", f, v)
@@ -60,6 +60,7 @@ func TestTheDocumentSaysWhatTheEngineAnswers(t *testing.T) {
 	for _, s := range []string{
 		copies.StateMaking, copies.StateSyncing, copies.StateOK, copies.StateUnsent, copies.StateOffline, copies.StateReadOnly, copies.StateRemoving, copies.StateError,
 		copies.ItemNew, copies.ItemChanged, copies.ItemMoved, copies.ItemDeleted, copies.ItemDraft, copies.ItemUnreadable,
+		copies.WhyTooLarge, copies.WhyMissing, copies.WhyNotText,
 		copies.HeldTooLarge, copies.HeldRefused, copies.HeldName, copies.HeldPage, copies.HeldKind, copies.HeldWith, copies.HeldSetting, copies.HeldMissing, copies.ReasonServerFull, copies.ReasonWaitsForWifi,
 		ReasonOtherPerson, ReasonLocked, ReasonPaused, ReasonOffline, ReasonHeld, ReasonUnsent,
 	} {
@@ -71,7 +72,7 @@ func TestTheDocumentSaysWhatTheEngineAnswers(t *testing.T) {
 		t.Error("the refusal is not described")
 	}
 	examples := regexp.MustCompile("(?s)\n```json\n(.*?)\n```\n").FindAllStringSubmatch(doc, -1)
-	answers := []any{&Copies{}, &copies.Unsent{}, &Settled{}}
+	answers := []any{&Copies{}, &copies.Unsent{}, &copies.Difference{}, &Settled{}}
 	if len(examples) != len(answers) {
 		t.Fatalf("%d examples", len(examples))
 	}

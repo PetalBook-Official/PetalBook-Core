@@ -164,6 +164,16 @@ const byOf = (json: unknown): WhoAttrs | null => {
   }
 }
 
+// What a screen reader is told of a block.
+const saidOf = (a: Record<string, unknown>): string => {
+  const by = byOf(a.diffBy)
+  if (a.diffMove) return a.diff === 'del' ? t.history.srMovedAway : t.history.srMovedHere
+  if (by) return (a.diff === 'ins' ? t.history.srBlockAddedBy : t.history.srBlockRemovedBy)(by.name)
+  if (a.diff === 'ins') return t.history.srBlockAdded
+  if (a.diff === 'del') return t.history.srBlockRemoved
+  return t.history.srFormatWas(describeBlock(a.diffOld))
+}
+
 export const DiffBlocks = Extension.create({
   name: 'diffBlocks',
   addGlobalAttributes: () => [
@@ -177,18 +187,7 @@ export const DiffBlocks = Extension.create({
             if (!a.diff) return {}
             const moved = Boolean(a.diffMove)
             const by = byOf(a.diffBy)
-            const sr =
-              by && !moved
-                ? (a.diff === 'ins' ? t.history.srBlockAddedBy : t.history.srBlockRemovedBy)(by.name)
-                : moved
-                  ? a.diff === 'del'
-                    ? t.history.srMovedAway
-                    : t.history.srMovedHere
-                  : a.diff === 'ins'
-                    ? t.history.srBlockAdded
-                    : a.diff === 'del'
-                      ? t.history.srBlockRemoved
-                      : t.history.srFormatWas(describeBlock(a.diffOld))
+            const sr = saidOf(a)
             const title = moved
               ? a.diff === 'del'
                 ? t.history.movedFrom
@@ -210,6 +209,25 @@ export const DiffBlocks = Extension.create({
         diffOld: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
         diffMove: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
         diffBy: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
+      },
+    },
+    {
+      types: ['tableRow'],
+      attributes: {
+        diffSaid: {
+          default: null,
+          parseHTML: () => null,
+          renderHTML: (a) =>
+            a.diff
+              ? {
+                  'aria-description': saidOf(a),
+                  // For its first cell, which draws it.
+                  ...(a.diffMove && a.diff === 'ins'
+                    ? { style: `--diff-said: ${JSON.stringify(t.history.movedTo)}` }
+                    : {}),
+                }
+              : {},
+        },
       },
     },
   ],

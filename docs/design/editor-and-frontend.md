@@ -647,6 +647,16 @@ know Markdown can see at a glance what was changed.
 - By default it compares with the previous version, and any two versions can also
   be chosen. It can be switched to a line-by-line comparison of the raw Markdown,
   for people used to reading text.
+- **What has not been sent from a device** is compared in the same way with the last known
+  version of the server, in the window that lists it and in the questions that would delete
+  it (`components/device/ChangeView`, `GET /device/api/copies/{space}/unsent/item`). It is
+  for a short look, so it says less than the history: whole words are marked and not letters,
+  with a green background or struck through in red alone; a passage that moved stands only
+  where it is now, and what a line cannot say is written under it ("Moved here"). Only the
+  blocks next to a change are shown, the others are one line that opens them. There is no
+  legend, the raw Markdown is a quiet button at the foot, and the buttons to the next change
+  are there only when there is more than is seen at once. A page that is all new or deleted
+  is shown as it is, with a line that says so.
 - **Restoring** to a version produces a new commit and does not rewrite history.
 - **In shared spaces, a different color per editor.** When the versions from the
   earlier one (exclusive) up to the later one (inclusive) were made by more than

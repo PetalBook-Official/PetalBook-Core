@@ -11,6 +11,7 @@ import { diffText } from './inline'
 
 export { diffLines, type LineDiff, type LineOp } from './lines'
 export { projectDoc } from './project'
+export { quietDoc } from './quiet'
 export { diffHeader, type HeaderChange, type Meta } from './header'
 export type { DiffStats } from './stats'
 export type { TextPart } from './inline'

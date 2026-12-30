@@ -280,8 +280,8 @@ describe('what was not sent, and pages kept twice', () => {
     await settle(() => $('[data-slot="device-changes"]') !== null, 'the list')
     const rows = [...document.querySelectorAll('[data-slot="device-changes"] li')]
     expect(rows.map((r) => r.querySelector('p')!.textContent)).toEqual(['一页', '新', '旧'])
-    expect(rows[0].querySelector('a')!.getAttribute('href')).toContain(id)
-    expect(rows[2].querySelector('a')).toBeNull()
+    // Each can be looked at, also what was deleted (changeView.test).
+    expect(rows.map((r) => r.querySelectorAll('button').length)).toEqual([1, 1, 1])
   })
 
   it.each([

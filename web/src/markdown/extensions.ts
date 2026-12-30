@@ -80,7 +80,12 @@ const RawBlock = Node.create({
   atom: true,
   addAttributes: rawValue,
   parseHTML: rawFromHtml('pre[data-raw-block]', false),
-  renderHTML: ({ node }) => ['pre', { 'data-raw-block': '' }, node.attrs.value],
+  // (A comparison says with attributes what became of it.)
+  renderHTML: ({ node, HTMLAttributes }) => [
+    'pre',
+    { ...HTMLAttributes, value: null, 'data-raw-block': '' },
+    node.attrs.value,
+  ],
 })
 const RawInline = Node.create({
   name: 'rawInline',

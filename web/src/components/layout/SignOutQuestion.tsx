@@ -11,6 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { WithChange, withChangeWide } from '@/components/device/WithChange'
 import { Disclosure } from '@/components/ui/disclosure'
 import { CornerRoom } from '@/components/ui/layerHead'
 import { Reveal, Swap } from '@/components/ui/motion'
@@ -18,6 +19,7 @@ import { QuestionFrame, takeTurn } from '@/components/ui/question'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
 import { touchHit } from '@/lib/touch'
+import { cn } from '@/lib/utils'
 import { BESIDE, NAMED, signOutAsk, UNCHECKED, WHOLE, type Asks, type Shown } from './signOutAsk'
 import { Scrolling, UnsentList } from './UnsentList'
 
@@ -151,140 +153,142 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
       busy={phase.is === 'leaving' && !phase.stop}
       sheet
       data-slot="sign-out-question"
-      className="data-[size=default]:sm:max-w-md"
+      className={cn('data-[size=default]:sm:max-w-md', withChangeWide)}
       initialFocus={first}
     >
-      <AlertDialogHeader className="pr-9">
-        <AlertDialogTitle className="text-balance [overflow-wrap:anywhere]">
-          <Swap on={`${broken} ${!!left} ${n}`}>{title}</Swap>
-        </AlertDialogTitle>
-        <AlertDialogDescription>
-          <Swap on={`${broken} ${blind} ${!!left}`}>
-            {broken
-              ? tk.signOut.broken.help
-              : blind
-                ? tk.signOut.unchecked.help
-                : left
-                  ? words.leftHelp
-                  : ofDevice
-                    ? tk.signOut.help
-                    : words.help(n)}
-          </Swap>
-        </AlertDialogDescription>
-      </AlertDialogHeader>
-      {changed && !broken && (
-        <p className="text-sm text-pretty" data-slot="sign-out-changed">
-          {tk.signOut.changed}
-        </p>
-      )}
-      {broken ? null : blind ? (
-        spaces
-      ) : ofDevice && !left ? (
-        <Disclosure
-          label={tk.signOut.view}
-          className="grid justify-items-start gap-2"
-          buttonClassName="text-sm text-muted-foreground"
-        >
-          {list}
-        </Disclosure>
-      ) : (
-        list
-      )}
-      {!broken && !blind && unchecked.length > 0 && (
-        <Disclosure
-          label={tk.signOut.unchecked.more(unchecked.length)}
-          className="grid justify-items-start gap-2"
-          buttonClassName="text-sm text-pretty text-foreground"
-        >
-          {spaces}
-        </Disclosure>
-      )}
-      {!broken && !blind && (
-        <div className="grid gap-1.5 text-xs text-pretty text-muted-foreground">
-          <Reveal open={note !== ''}>
-            <p id="sign-out-note" className="text-foreground">
-              {note}
-            </p>
-          </Reveal>
-          {ofDevice ? (
-            <>
-              <p>{tk.signOut.cannotStay}</p>
-              {exports && others && <p>{tk.signOut.othersStay}</p>}
-              {/* (Before a round of sending the line under the title says it.) */}
-              {left && <p>{tk.signOut.gone}</p>}
-            </>
-          ) : (
-            <p>{keeps ? words.about : words.keepsNot}</p>
-          )}
-        </div>
-      )}
-      <AlertDialogFooter>
-        <Swap on={phase.is} className="flex min-w-full flex-wrap items-center justify-end gap-(--press-gap)">
-          {asking ? (
-            <Fragment key="answers">
-              <AlertDialogAction
-                type="button"
-                variant="destructive"
-                className={touchHit}
-                data-answer="delete"
-                onClick={() => signOutAsk.answer('delete')}
-              >
-                {broken ? tk.signOut.broken.delete : words.delete}
-              </AlertDialogAction>
-              {broken || exports || !ofDevice ? (
+      <WithChange back={tk.diff.leave}>
+        <AlertDialogHeader className="pr-9">
+          <AlertDialogTitle className="text-balance [overflow-wrap:anywhere]">
+            <Swap on={`${broken} ${!!left} ${n}`}>{title}</Swap>
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            <Swap on={`${broken} ${blind} ${!!left}`}>
+              {broken
+                ? tk.signOut.broken.help
+                : blind
+                  ? tk.signOut.unchecked.help
+                  : left
+                    ? words.leftHelp
+                    : ofDevice
+                      ? tk.signOut.help
+                      : words.help(n)}
+            </Swap>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {changed && !broken && (
+          <p className="text-sm text-pretty" data-slot="sign-out-changed">
+            {tk.signOut.changed}
+          </p>
+        )}
+        {broken ? null : blind ? (
+          spaces
+        ) : ofDevice && !left ? (
+          <Disclosure
+            label={tk.signOut.view}
+            className="grid justify-items-start gap-2"
+            buttonClassName="text-sm text-muted-foreground"
+          >
+            {list}
+          </Disclosure>
+        ) : (
+          list
+        )}
+        {!broken && !blind && unchecked.length > 0 && (
+          <Disclosure
+            label={tk.signOut.unchecked.more(unchecked.length)}
+            className="grid justify-items-start gap-2"
+            buttonClassName="text-sm text-pretty text-foreground"
+          >
+            {spaces}
+          </Disclosure>
+        )}
+        {!broken && !blind && (
+          <div className="grid gap-1.5 text-xs text-pretty text-muted-foreground">
+            <Reveal open={note !== ''}>
+              <p id="sign-out-note" className="text-foreground">
+                {note}
+              </p>
+            </Reveal>
+            {ofDevice ? (
+              <>
+                <p>{tk.signOut.cannotStay}</p>
+                {exports && others && <p>{tk.signOut.othersStay}</p>}
+                {/* (Before a round of sending the line under the title says it.) */}
+                {left && <p>{tk.signOut.gone}</p>}
+              </>
+            ) : (
+              <p>{keeps ? words.about : words.keepsNot}</p>
+            )}
+          </div>
+        )}
+        <AlertDialogFooter>
+          <Swap on={phase.is} className="flex min-w-full flex-wrap items-center justify-end gap-(--press-gap)">
+            {asking ? (
+              <Fragment key="answers">
                 <AlertDialogAction
-                  ref={keep}
+                  type="button"
+                  variant="destructive"
+                  className={touchHit}
+                  data-answer="delete"
+                  onClick={() => signOutAsk.answer('delete')}
+                >
+                  {broken ? tk.signOut.broken.delete : words.delete}
+                </AlertDialogAction>
+                {broken || exports || !ofDevice ? (
+                  <AlertDialogAction
+                    ref={keep}
+                    type="button"
+                    variant="outline"
+                    className={touchHit}
+                    data-answer={exports ? 'export' : 'keep'}
+                    disabled={!broken && !keeps && !exports}
+                    onClick={() => {
+                      if (!broken) return signOutAsk.answer(exports ? 'export' : 'keep')
+                      signOutAsk.answer(null)
+                      signOutAsk.close()
+                    }}
+                  >
+                    {broken ? tk.signOut.broken.stay : exports ? tk.signOut.export : words.keep}
+                  </AlertDialogAction>
+                ) : null}
+                {!broken && !blind && (
+                  <AlertDialogAction
+                    ref={send}
+                    type="button"
+                    className={touchHit}
+                    data-answer="send"
+                    disabled={!maySend}
+                    aria-describedby={note ? 'sign-out-note' : undefined}
+                    onClick={() => signOutAsk.answer('send')}
+                  >
+                    {left ? words.sendAgain : words.send}
+                  </AlertDialogAction>
+                )}
+              </Fragment>
+            ) : (
+              <Fragment key="working">
+                <span role="status" className="mr-auto flex items-center gap-2 text-sm text-muted-foreground">
+                  <Spinner />
+                  {phase.is === 'sending' ? words.sending(phase.at, phase.of) : words.leaving}
+                </span>
+                {/* (It stays where it cannot be pressed, so that the foot keeps its height.) */}
+                <AlertDialogAction
+                  ref={stop}
                   type="button"
                   variant="outline"
                   className={touchHit}
-                  data-answer={exports ? 'export' : 'keep'}
-                  disabled={!broken && !keeps && !exports}
-                  onClick={() => {
-                    if (!broken) return signOutAsk.answer(exports ? 'export' : 'keep')
-                    signOutAsk.answer(null)
-                    signOutAsk.close()
-                  }}
+                  data-answer="stop"
+                  busy={stopping && words.stop}
+                  disabled={!asking && !phase.stop}
+                  onClick={() => !asking && phase.stop?.()}
                 >
-                  {broken ? tk.signOut.broken.stay : exports ? tk.signOut.export : words.keep}
+                  {words.stop}
                 </AlertDialogAction>
-              ) : null}
-              {!broken && !blind && (
-                <AlertDialogAction
-                  ref={send}
-                  type="button"
-                  className={touchHit}
-                  data-answer="send"
-                  disabled={!maySend}
-                  aria-describedby={note ? 'sign-out-note' : undefined}
-                  onClick={() => signOutAsk.answer('send')}
-                >
-                  {left ? words.sendAgain : words.send}
-                </AlertDialogAction>
-              )}
-            </Fragment>
-          ) : (
-            <Fragment key="working">
-              <span role="status" className="mr-auto flex items-center gap-2 text-sm text-muted-foreground">
-                <Spinner />
-                {phase.is === 'sending' ? words.sending(phase.at, phase.of) : words.leaving}
-              </span>
-              {/* (It stays where it cannot be pressed, so that the foot keeps its height.) */}
-              <AlertDialogAction
-                ref={stop}
-                type="button"
-                variant="outline"
-                className={touchHit}
-                data-answer="stop"
-                busy={stopping && words.stop}
-                disabled={!asking && !phase.stop}
-                onClick={() => !asking && phase.stop?.()}
-              >
-                {words.stop}
-              </AlertDialogAction>
-            </Fragment>
-          )}
-        </Swap>
-      </AlertDialogFooter>
+              </Fragment>
+            )}
+          </Swap>
+        </AlertDialogFooter>
+      </WithChange>
       {asking && (
         <CornerRoom>
           <AlertDialogCancel

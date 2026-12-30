@@ -14,10 +14,13 @@ import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
 import { currentPersonId } from '@/lib/currentPerson'
 import { readCopies, type DeviceItem } from '@/lib/deviceCopies'
+import { InnerStep } from '@/components/ui/question'
 import { ROW_ICON, ROW_ONE } from '@/lib/listRow'
 import { touchHit } from '@/lib/touch'
 import { spaceUrls } from '@/lib/urls'
 import { cn } from '@/lib/utils'
+import type { Change } from './changeVersions'
+import { useLook, WithChange, withChangeWide } from './WithChange'
 import { keptTwice, kindOf, shownName, whyHeld, type ShownName } from './reasons'
 
 // So many rows are drawn at a time.
@@ -36,11 +39,24 @@ export function DeviceChanges({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const back = useRef<(() => void) | null>(null)
+  const leave = () => onOpenChange(false)
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent scroll data-slot="device-changes" className="sm:max-w-md">
-        {/* (Drawn, and its pages looked up, only while the dialog is there.) */}
-        <Changes space={space} onLeave={() => onOpenChange(false)} />
+    <Dialog
+      open={open}
+      onOpenChange={(next, details) => {
+        if (next || details.reason !== 'escape-key' || !back.current) return onOpenChange(next)
+        details.cancel()
+        back.current()
+      }}
+    >
+      <DialogContent scroll data-slot="device-changes" className={cn('sm:max-w-md', withChangeWide)}>
+        <InnerStep value={back}>
+          <WithChange className="min-h-0 flex-1" onLeave={leave}>
+            {/* (Drawn, and its pages looked up, only while the dialog is there.) */}
+            <Changes space={space} onLeave={leave} />
+          </WithChange>
+        </InnerStep>
       </DialogContent>
     </Dialog>
   )
@@ -76,13 +92,21 @@ function Changes({ space, onLeave }: { space: string; onLeave: () => void }) {
   const texts = stays.get(space) === 'window' ? unsentOf(currentPersonId()) : []
   const mine = texts
     .filter((x) => x.kind === 'page' && x.space === space)
-    .map((x) => ({ name: x.name, page: decodeURIComponent(x.ref.split('/')[2]) }))
+    .map((x) => ({ name: x.name, page: decodeURIComponent(x.ref.split('/')[2]), text: x }))
     .filter((x) => !items.some((y) => y.page === x.page))
   const n = items.length + mine.length
   const urls = spaceUrls(space)
   // One line for each: what it is, by its icon and a word at the end. What is written in a page is quiet here. Only what
   // does not go by itself has a second line.
-  const row = (key: string, page: string | undefined, name: ShownName, Icon: LucideIcon, what: string, why = '') => {
+  const look = useLook()!
+  const row = (
+    key: string,
+    change: Omit<Change, 'name' | 'space'>,
+    name: ShownName,
+    Icon: LucideIcon,
+    what: string,
+    why = '',
+  ) => {
     const content = (
       <>
         <span className={cn(ROW_ICON, why && 'text-warning-text')}>
@@ -95,23 +119,19 @@ function Changes({ space, onLeave }: { space: string; onLeave: () => void }) {
         {what && <p className="max-w-[45%] shrink-0 truncate text-xs/4 text-muted-foreground">{what}</p>}
       </>
     )
-    const face = cn('flex items-center gap-2 py-1.5', ROW_ONE)
     return (
       <li key={key} className="min-w-0">
-        {page ? (
-          <Link
-            to={urls.page(page)}
-            onClick={onLeave}
-            className={cn(
-              face,
-              '-mx-2 rounded-lg px-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50',
-            )}
-          >
-            {content}
-          </Link>
-        ) : (
-          <div className={face}>{content}</div>
-        )}
+        <button
+          type="button"
+          onClick={(e) => look({ name: name.text, space, ...change }, e.currentTarget)}
+          className={cn(
+            'flex items-center gap-2 py-1.5',
+            ROW_ONE,
+            '-mx-2 w-[calc(100%+1rem)] rounded-lg px-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50',
+          )}
+        >
+          {content}
+        </button>
       </li>
     )
   }
@@ -125,7 +145,7 @@ function Changes({ space, onLeave }: { space: string; onLeave: () => void }) {
           <Swap on={says}>{says}</Swap>
         </DialogDescription>
       </DialogHeader>
-      <DialogBody ref={body} className={cn('grid-cols-[minmax(0,1fr)]', scrollFadeDownClass)}>
+      <DialogBody ref={body} className={cn('shrink! grid-cols-[minmax(0,1fr)]', scrollFadeDownClass)}>
         <Arrive waiting={waits && <p className="text-muted-foreground">{list.loading}</p>}>
           {n > 0 && (
             <div
@@ -140,7 +160,7 @@ function Changes({ space, onLeave }: { space: string; onLeave: () => void }) {
                 {mine.map((x) =>
                   row(
                     x.page,
-                    x.page,
+                    { text: x.text },
                     { text: x.name || t.editor.untitled, untitled: !x.name },
                     TriangleAlert,
                     '',
@@ -150,7 +170,7 @@ function Changes({ space, onLeave }: { space: string; onLeave: () => void }) {
                 {more.shown.map((x) =>
                   row(
                     x.page ?? `/${x.path ?? ''}`,
-                    x.kind === 'deleted' ? undefined : x.page,
+                    { item: { page: x.page, path: x.path, kind: x.kind } },
                     nameOf(x.page, x.path),
                     whyHeld(x) ? TriangleAlert : (ICONS[x.kind] ?? FilePen),
                     x.kind === 'unreadable' ? '' : kindOf(x),
