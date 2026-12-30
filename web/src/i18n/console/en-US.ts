@@ -34,6 +34,7 @@ export const consoleEn: ConsoleMessages = {
     security: 'Sign-in & security',
     mail: 'Mail',
     daily: 'Daily text',
+    links: 'Links',
     settings: 'Settings',
     tenants: 'Organizations',
     audit: 'Audit log',
@@ -234,6 +235,7 @@ export const consoleEn: ConsoleMessages = {
     'security/providers': 'Which outside accounts people may sign in with.',
     'security/access': 'Access tokens for machines and scripts.',
     'mail/mail': 'The mail service the server sends from.',
+    'links/links': 'Links in the menus of the app, on the sign-in page and elsewhere, for the whole site.',
     'daily/settings': 'What spaces may do, the languages, and the server default.',
     'daily/sources': 'The built-in interfaces, custom lines and the external interfaces the text comes from.',
     'settings/settings':
@@ -316,9 +318,7 @@ export const consoleEn: ConsoleMessages = {
   table: {
     settings: 'Table settings',
     columns: 'Visible columns',
-    columnsHelp: 'Tick the columns to show. Drag a header, or use the arrows, to change their order.',
-    moveUp: (c) => `Move "${c}" earlier`,
-    moveDown: (c) => `Move "${c}" later`,
+    columnsHelp: 'Tick the columns to show. Drag a header, or a column here, to change their order.',
     density: 'Row height',
     compact: 'Compact',
     comfortable: 'Comfortable',

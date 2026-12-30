@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { prefsStore } from './prefsStore'
 
-// The first-sign-in tour: whether this person has done it or skipped it, and the requests to open it (the help menu,
+// The first-sign-in tour: whether this person has done it or skipped it, and the requests to open it ("Help",
 // the notice about their repository). The state is a preference of the person: it goes through the prefs store, so it is
 // in their personal space when they have one and in this browser when they do not, never in the database.
 

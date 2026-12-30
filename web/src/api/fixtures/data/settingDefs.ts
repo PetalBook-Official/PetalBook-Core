@@ -43,7 +43,6 @@ const DEFS: SiteSetting[] = [
   { key: 'legal.version', kind: 'text', layers: ['site', 'tenant'], site: { value: '', lower: { mode: 'allow' } } },
   // Where people reach the administrators: an email address or an https page (docs/api.md, "Reports and content rules").
   { key: 'legal.contact', kind: 'text', layers: ['site', 'tenant'], site: { value: '', lower: { mode: 'allow' } } },
-  { key: 'legal.helpUrl', kind: 'text', layers: ['site', 'tenant'], site: { value: '', lower: { mode: 'allow' } } },
   {
     key: 'admin.viewAs.notify',
     kind: 'choice',
@@ -721,7 +720,6 @@ export const TENANT_KEYS: string[] = [
   'legal.privacyUrl',
   'legal.version',
   'legal.contact',
-  'legal.helpUrl',
   'moderation.respondHours',
   'moderation.keepDays',
   'moderation.filter',

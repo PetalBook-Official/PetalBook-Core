@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import AboutPanel from '@/components/settings/AboutPanel'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { AppShell } from '@/components/layout/AppShell'
@@ -6,8 +7,9 @@ import { SpaceGate } from '@/components/layout/SpaceGate'
 import { onboardingKey, readOnboarding, tourSteps, writeOnboarding } from '@/lib/onboarding'
 import { githubProvider } from '@/api/fixtures/data/connections'
 import type { FixtureData } from '@/api/fixtures/data/model'
+import { t } from '@/i18n'
 import { to } from '@/i18n/onboard'
-import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, locationText, mount, settle, type FxMounted, openSubmenu } from '@/testing/harness'
 import { setWidth } from '@/testing/phoneApp'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { createSyncedPrefs } from '@/lib/syncedPrefs'
@@ -54,6 +56,16 @@ async function openApp(scene?: (fx: FixtureServer) => void, accounts = true) {
   })
 }
 const userId = () => (m!.qc.getQueryData(['session']) as { user: { id: string } } | undefined)?.user.id ?? ''
+
+// The help of the account menu; a server without accounts has no such menu.
+async function pickHelp(words: string) {
+  await click(document.querySelector(`[aria-label^="${t.userMenu.label}"]`))
+  const item = (w: string) => [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === w)
+  await settle(() => item(to.help.label) !== undefined, 'the menu')
+  await openSubmenu(item(to.help.label))
+  await settle(() => item(words) !== undefined, 'the help')
+  await click(item(words))
+}
 
 describe('the steps of the tour', () => {
   it('are the basics for everyone, the repository step only when one is asked for, and the administrators’ only for them', () => {
@@ -191,15 +203,13 @@ describe('the tour on a first sign-in', () => {
     }
   })
 
-  it('is reopened from the help menu, and closing it again does not overwrite what was remembered', async () => {
+  it('is reopened from the help of the account menu, and closing it again does not overwrite what was remembered', async () => {
     await openApp()
     await settle(() => tour() !== null, 'the tour')
     await click(buttonNamed(to.tour.skip))
     await settle(() => tour() === null, 'closed')
     const before = localStorage.getItem(onboardingKey(userId()))
-    await click(document.querySelector(`[aria-label="${to.help.label}"]`))
-    await settle(() => document.body.textContent!.includes(to.help.tour), 'the menu')
-    await click([...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === to.help.tour))
+    await pickHelp(to.help.tour)
     await settle(() => tour() !== null, 'the tour again')
     expect(title()).toBe(to.tour.steps.welcome.title)
     await click(buttonNamed(to.tour.skip))
@@ -324,22 +334,27 @@ describe('connecting one’s own repository', () => {
     await openApp()
     await settle(() => tour() !== null, 'the tour')
     await click(buttonNamed(to.tour.skip))
-    await click(document.querySelector(`[aria-label="${to.help.label}"]`))
-    await settle(() => document.body.textContent!.includes(to.help.repo), 'the menu')
-    await click([...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === to.help.repo))
+    await pickHelp(to.help.repo)
     await settle(() => guide() !== null, 'the guide')
     expect(guide()!.textContent).toContain(to.repo.nothing)
   })
 })
 
 describe('single-user mode', () => {
-  it('has the tour and the help menu, and nothing about repositories', async () => {
+  it('has the tour, opened again from About, and nothing about repositories', async () => {
     await openApp(undefined, false)
     await settle(() => tour() !== null, 'the tour')
     expect(progress()).toBe(to.tour.step(1, 7))
-    await click(buttonNamed(to.tour.skip))
-    await click(document.querySelector(`[aria-label="${to.help.label}"]`))
-    await settle(() => document.body.textContent!.includes(to.help.tour), 'the menu')
+    for (let i = 0; i < 6; i++) await click(buttonNamed(to.tour.next))
+    await settle(() => title() === to.tour.steps.done.title, 'the last step')
+    // It says where the tour is: there is no account menu here.
+    expect(tour()!.textContent).toContain(to.tour.doneAlone)
+    await click(buttonNamed(to.tour.finish))
+    await settle(() => tour() === null, 'closed')
+    await m!.unmount()
+    m = await mount(<AboutPanel />, { fixtures: { mode: 'single' } })
+    const row = () => [...document.querySelectorAll('button')].find((b) => b.textContent === to.help.tour)
+    await settle(() => row() !== undefined, 'the row')
     expect(document.body.textContent).not.toContain(to.help.repo)
   })
 })

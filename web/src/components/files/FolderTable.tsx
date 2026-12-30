@@ -11,7 +11,7 @@ import { useTablePrefs } from '@/lib/tablePrefs'
 import { fromHeaderSort, rowKey, toHeaderSort, type TableRow } from '@/lib/folderTable'
 import { useFolderStyle, usePageStyle } from '@/lib/icons/useStyles'
 import { absoluteTime, relativeTime } from '@/lib/time'
-import { useDropTarget } from './useDropTarget'
+import { DROP_GROUND, useDropTarget } from './useDropTarget'
 import { ExcerptText } from './ExcerptText'
 import { MoreButton } from './FileContextMenu'
 import { OpenBesideButton, peekClick, useEntryPeek } from '@/components/peek/PeekProvider'
@@ -128,7 +128,7 @@ function TitleCell({ row, state }: { row: TableRow; state: EntryState }) {
       onClick={(e) => peekClick(e, peek)}
       {...drag.props}
       {...(row.kind === 'folder' ? drop.props : {})}
-      className={`flex min-w-0 items-center gap-2.5 rounded-md py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${drop.over && row.kind === 'folder' ? 'bg-primary/15 ring-2 ring-primary/40' : ''} ${drag.dragging ? 'opacity-50' : ''}`}
+      className={`flex min-w-0 items-center gap-2.5 rounded-md py-1 outline-none in-data-[slot=carried]:px-2 focus-visible:ring-2 focus-visible:ring-ring/50 ${drop.over && row.kind === 'folder' ? DROP_GROUND : ''} ${drag.dragging ? 'opacity-50' : ''}`}
     >
       <PageIcon
         icon={style.icon}

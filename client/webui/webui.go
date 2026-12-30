@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"io/fs"
 	"mime"
@@ -30,6 +31,17 @@ type Option func(*handler)
 // only): the policies themselves are built once per set of providers.
 func WithCaptcha(provider func(*http.Request) []string) Option {
 	return func(h *handler) { h.captcha = provider }
+}
+
+// WithPublicData puts into the page what everybody may see before signing in, so
+// that the app has it in its first frame: data returns a small JSON value for the
+// request (its host or organization), nil for none. It is written into the page
+// as <script type="application/json" id="pb-public">, which the browser does not
+// run, with <, >, & and U+2028/9 escaped. It is called once per page served and
+// must be cheap (memory only): the page is built once per value, and its ETag is
+// of what is sent. Nothing private may be in it.
+func WithPublicData(data func(*http.Request) []byte) Option {
+	return func(h *handler) { h.data = data }
 }
 
 // Built reports whether fsys holds a built web app (an index.html).
@@ -122,10 +134,20 @@ type handler struct {
 	fsys fs.FS // nil or without index.html: not built
 
 	captcha func(*http.Request) []string
+	data    func(*http.Request) []byte
 
 	mu    sync.Mutex
 	etags map[string]string
+	pages map[string]builtPage // the page with each value of data in it
 }
+
+type builtPage struct {
+	body []byte
+	etag string
+}
+
+// maxPages bounds the pages kept; past it they are built again as asked for.
+const maxPages = 256
 
 // New returns a handler that serves fsys as a single-page app: files as
 // themselves, other extension-less paths as index.html. A nil fsys, or one
@@ -134,7 +156,7 @@ func New(fsys fs.FS, opts ...Option) http.Handler {
 	if !Built(fsys) {
 		fsys = nil
 	}
-	h := &handler{fsys: fsys, etags: map[string]string{}}
+	h := &handler{fsys: fsys, etags: map[string]string{}, pages: map[string]builtPage{}}
 	for _, o := range opts {
 		o(h)
 	}
@@ -241,6 +263,17 @@ func (h *handler) serveFile(w http.ResponseWriter, r *http.Request, name string,
 		}
 		rs = bytes.NewReader(b)
 	}
+	var etag string
+	if name == indexName && h.data != nil {
+		if data := h.data(r); len(data) > 0 {
+			p, err := h.page(data, rs)
+			if err != nil {
+				http.Error(w, "internal error", http.StatusInternalServerError)
+				return
+			}
+			rs, etag = bytes.NewReader(p.body), p.etag
+		}
+	}
 	hd := w.Header()
 	hd.Set("Content-Type", contentType(name))
 	switch {
@@ -253,10 +286,49 @@ func (h *handler) serveFile(w http.ResponseWriter, r *http.Request, name string,
 	if name == indexName {
 		hd.Set("Content-Security-Policy", h.csp(r))
 	}
-	if tag, err := h.etag(name, rs); err == nil {
+	if etag != "" {
+		hd.Set("ETag", etag)
+	} else if tag, err := h.etag(name, rs); err == nil {
 		hd.Set("ETag", tag)
 	}
 	http.ServeContent(w, r, name, time.Time{}, rs)
+}
+
+// page is index with data in it, before the end of its head.
+func (h *handler) page(data []byte, index io.Reader) (builtPage, error) {
+	h.mu.Lock()
+	p, ok := h.pages[string(data)]
+	h.mu.Unlock()
+	if ok {
+		return p, nil
+	}
+	html, err := io.ReadAll(index)
+	if err != nil {
+		return builtPage{}, err
+	}
+	at := bytes.Index(html, []byte("</head>"))
+	if at < 0 {
+		at = len(html)
+	}
+	var b bytes.Buffer
+	b.Write(html[:at])
+	b.WriteString(`<script type="application/json" id="pb-public">`)
+	json.HTMLEscape(&b, data)
+	b.WriteString("</script>")
+	b.Write(html[at:])
+	p = builtPage{body: b.Bytes(), etag: tagOf(b.Bytes())}
+	h.mu.Lock()
+	if len(h.pages) >= maxPages {
+		clear(h.pages)
+	}
+	h.pages[string(data)] = p
+	h.mu.Unlock()
+	return p, nil
+}
+
+func tagOf(b []byte) string {
+	sum := sha256.Sum256(b)
+	return `"` + hex.EncodeToString(sum[:12]) + `"`
 }
 
 // etag is a strong validator from the content, computed once per file.

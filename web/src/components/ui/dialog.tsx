@@ -12,6 +12,7 @@ import { CornerRoom, headGround, useHeadRoom } from '@/components/ui/layerHead'
 import { useLayerEdges } from '@/lib/windowEdges'
 import { useLayerPart } from '@/lib/backing'
 import { useLayerRoot, type Asks } from '@/lib/layers'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props & Asks) {
   return <DialogPrimitive.Root data-slot="dialog" {...useLayerRoot(props)} />
@@ -135,9 +136,9 @@ function DialogHeader({ className, ref, ...props }: React.ComponentProps<'div'>)
 // The part of a `scroll` dialog that scrolls: the header above it and the footer below it stay where they are.
 function DialogBody({ className, ...props }: React.ComponentProps<'div'>) {
   return (
-    <div
+    <ScrollDown
       data-slot="dialog-body"
-      className={cn('-mx-4 grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-4', className)}
+      className={cn('-mx-4 grid min-h-0 flex-1 content-start gap-4 overscroll-contain px-4', className)}
       {...props}
     />
   )

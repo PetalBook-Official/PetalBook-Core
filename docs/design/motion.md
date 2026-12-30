@@ -100,6 +100,27 @@ A change of theme or palette touches every element. A transition on each of them
 - Nothing is measured unless the keys or `on` change. Rows that follow typing stay still by themselves; `still` is for a list under a hand that drags.
 - In a table the rows move, and what is gone goes at once: a table has no place for a copy.
 
+### Picked up
+
+Every list that is put in order by hand (`useSortable` in `components/ui/sortable`), every page or folder that is moved by dragging (`components/files/dnd`) and the cards of a board go through one gesture, `lib/pickUp`. It goes by the pointer, never by the platform.
+
+| | Picks up | Without that |
+| --- | --- | --- |
+| A mouse, a pen | 4 px with the button down, anywhere on the row | a click |
+| A finger | 300 ms at rest | the page scrolls; let go where it rested, the row's menu opens |
+| A handle | at once | |
+
+- **In a list** the row itself is raised (`data-lifted`: its own look, a solid ground, a shadow) and follows the pointer along the list, without delay. The others make way in 200 ms, `ease-move`. Let go, it settles in the same way; Escape, a second finger or a window that is left puts it back.
+- **To a folder** a copy of the row stands beside the pointer, or above the finger, so that the folder can be read; several are a stack with their number. The folder has the ground `DROP_GROUND` and no ring, and opens after 700 ms. Taken, the copy fades in 150 ms; otherwise it goes back in 200 ms.
+- **On a board** the copy is held where it was taken, the card stands dimmed where it would go, and the column under it makes room.
+- **Only transforms** change while something is held. The list is measured once, when it is picked up, and a row is never made anew to be moved. A board's column that is entered or left changes its height once.
+- **What scrolls** does so within 56 px of its edge, faster the nearer it is, and only as far as the list has more to show.
+- **The new order** is there at once and stays while it is saved. When that fails the row goes back, with the message.
+- **A handle** is only for rows full of fields or whose press does something else (the fields of a type, the columns of a table, the sources of the daily text): `SortHandle`, at the start of the row.
+- **By the keyboard** Alt with an arrow moves the row that has the focus. A row with a menu has "Move up" and "Move down" there; one without has them as words that show while the focus is on them (`SortKeys`). A moved row is announced (`SortLive`). There are no arrow buttons.
+
+The system's own drag is left for files that come from outside and for a block of the text.
+
 ### What is laid over the page
 
 | What | Comes | Goes |
@@ -121,7 +142,7 @@ A change of theme or palette touches every element. A transition on each of them
 
 A choice of one in a menu (`DropdownMenuRadioItem`) closes the menu. The sidebar's list of spaces says `closeOnClick={false}` and stays.
 
-What a menu offers does not change while it is open: an entry that is learned of meanwhile waits for the next opening (`useWhileClosed`, the account and help menus), so nothing moves under the pointer.
+What a menu offers does not change while it is open: an entry that is learned of meanwhile waits for the next opening (`useWhileClosed`, the account menu and the links' "…" menu), so nothing moves under the pointer.
 
 A drawer or a panel at a side (the sidebar, the administration's and its records' drawers, the history's list, backlinks, a peek) goes its whole width on a window narrower than 768 px, in one piece and never see-through; only the ground fades. On a wider window it slides a little and fades. A peek closed beside its listing goes on as a copy; nothing waits for it.
 

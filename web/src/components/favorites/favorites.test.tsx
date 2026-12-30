@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { dragBy, layOut, moveKey } from '@/testing/drag'
 import { act } from 'react'
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { Route, Routes } from 'react-router'
 import { adminOf, foreignSpace, shareSpace } from '@/api/fixtures/data/scenes'
 import { AppSidebar } from '@/components/layout/AppSidebar'
@@ -144,10 +146,10 @@ describe('favorites in the sidebar and on the home page', () => {
     await settle(() => document.body.textContent!.includes(th.favorites.empty), 'the empty note')
   })
 
-  it('moves one with the buttons, sends the whole order and keeps it', async () => {
+  it('moves one with the words the keyboard finds, sends the whole order and keeps it', async () => {
     m = await open(seed)
     await settle(() => sideRows().length === 3, 'rows')
-    await click(sideRows()[2].querySelector(`[aria-label="${t.fav.moveUpLabel('按作者')}"]`))
+    await click(moveKey(sideRows()[2], -1))
     await settle(() => names(sideRows()).join() === '暮雪,按作者,诗', 'moved')
     expect(names(homeRows())).toEqual(['暮雪', '按作者', '诗'])
     const put = m.requests.find((r) => r.method === 'PUT' && r.url.endsWith('/favorites/order'))!
@@ -157,23 +159,17 @@ describe('favorites in the sidebar and on the home page', () => {
     // (a fresh mount starts a fresh server, so ask the one just used)
   })
 
-  it('has a hit area of 44 px on a phone or a touch screen for the arrows, and looks the same on a desktop', async () => {
+  it('shows no arrows: what moves a row for the keyboard shows only while it is on it', async () => {
     m = await open(seed)
     await settle(() => sideRows().length === 3, 'rows')
-    for (const a of sideRows()[1].querySelectorAll<HTMLElement>('[data-fav-action]')) {
-      // 24 px wide and high for the mouse; 44 wide by layout and 44 high by a box around it on a coarse pointer.
-      expect(a.className).toContain('size-6')
-      expect(a.className).toContain('pointer-coarse:w-11')
-      expect(a.className).toContain('touch-hit-y')
-    }
-  })
-
-  it('the first can not go up and the last can not go down', async () => {
-    m = await open(seed)
-    await settle(() => sideRows().length === 3, 'rows')
-    expect(sideRows()[0].querySelector<HTMLButtonElement>('[data-fav-action="up"]')!.disabled).toBe(true)
-    expect(sideRows()[2].querySelector<HTMLButtonElement>('[data-fav-action="down"]')!.disabled).toBe(true)
-    expect(sideRows()[1].querySelector<HTMLButtonElement>('[data-fav-action="down"]')!.disabled).toBe(false)
+    const keys = sideRows()[1].querySelector('[data-slot="sort-keys"]')!
+    expect(keys.className).toContain('opacity-0')
+    expect(keys.className).toContain('focus-within:opacity-100')
+    expect(moveKey(sideRows()[1], -1).getAttribute('aria-label')).toBe(t.sort.of(t.sort.up, '诗'))
+    // The first cannot go up and the last cannot go down.
+    expect(moveKey(sideRows()[0], -1).getAttribute('aria-disabled')).toBe('true')
+    expect(moveKey(sideRows()[2], 1).getAttribute('aria-disabled')).toBe('true')
+    expect(moveKey(sideRows()[1], 1).getAttribute('aria-disabled')).toBeNull()
   })
 
   it('Alt+Down and Alt+Up on a row move it, plain arrows do not', async () => {
@@ -188,16 +184,64 @@ describe('favorites in the sidebar and on the home page', () => {
     expect(favRequests().filter((r) => r.startsWith('PUT'))).toHaveLength(2)
   })
 
-  it('dragging a row onto another puts it there', async () => {
+  it('dragging a row to a place puts it there, and says where', async () => {
     m = await open(seed)
     await settle(() => sideRows().length === 3, 'rows')
-    const dt = { setData() {}, effectAllowed: '' }
-    const ev = (type: string) =>
-      Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer: dt })
-    await act(async () => void sideRows()[2].dispatchEvent(ev('dragstart')))
-    await act(async () => void sideRows()[0].dispatchEvent(ev('dragover')))
-    await act(async () => void sideRows()[0].dispatchEvent(ev('drop')))
+    layOut(sideRows())
+    await dragBy(sideRows()[2].querySelector('a')!, { y: -80 }, {})
     await settle(() => names(sideRows()).join() === '按作者,暮雪,诗', 'dropped')
+    const said = document.querySelector('[data-slot="sidebar-favorites"] [data-slot="sort-live"]')!
+    expect(said.textContent).toBe(t.sort.moved('按作者', 1, 3))
+  })
+
+  it('goes back when the order cannot be kept, with the usual message', async () => {
+    const err = vi.spyOn(toast, 'error')
+    m = await open(seed)
+    await settle(() => sideRows().length === 3, 'rows')
+    const real = globalThis.fetch
+    globalThis.fetch = async (input, init) =>
+      init?.method === 'PUT' ? new Response('{"error":"internal"}', { status: 500 }) : real(input, init)
+    layOut(sideRows())
+    await dragBy(sideRows()[2].querySelector('a')!, { y: -80 })
+    await settle(() => err.mock.calls.length > 0, 'the message')
+    expect(err).toHaveBeenCalledWith(t.fav.reorderFailed)
+    await settle(() => names(sideRows()).join() === '暮雪,诗,按作者', 'as before')
+    globalThis.fetch = real
+  })
+
+  it('of many shows the first eight and the one that is open; the rest on request, in the same list', async () => {
+    const ids: string[] = []
+    m = await open((send) => {
+      for (let i = 0; i < 12; i++) {
+        const { id } = send('POST', '/pages', { folder: '', meta: { title: `页${i}` }, body: '' }).body as {
+          id: string
+        }
+        ids.push(id)
+        send('POST', '/favorites', { kind: 'page', target: id })
+      }
+    })
+    await settle(() => sideRows().length > 0, 'rows')
+    expect(names(sideRows())).toHaveLength(8)
+    expect(group()!.querySelector('[class*="overflow-y"]')).toBeNull()
+    const all = () => document.querySelector<HTMLElement>('[data-slot="favorites-all"]')!
+    expect(all().textContent).toBe(t.fav.showAll(12))
+    // One moved among those shown keeps the others in their places.
+    layOut(sideRows())
+    await dragBy(sideRows()[0].querySelector('a')!, { y: 40 })
+    await settle(() => favRequests().some((r) => r.startsWith('PUT')), 'the order')
+    const put = m.requests.find((r) => r.method === 'PUT' && r.url.endsWith('/favorites/order'))!
+    expect(JSON.parse(put.body!).items).toHaveLength(12)
+    await click(all())
+    expect(sideRows()).toHaveLength(12)
+    expect(all().textContent).toBe(t.fav.showFewer)
+    await click(all())
+    expect(sideRows()).toHaveLength(8)
+    // The one that is open is among them wherever it stands.
+    await click(all())
+    await click(sideRows()[11].querySelector('a'))
+    await click(all())
+    await settle(() => sideRows().length === 9, 'the open one stays')
+    expect(sideRows()[8].querySelector('[data-active="true"], [data-active]')).not.toBeNull()
   })
 
   it('a page that is gone is shown as unavailable, cannot be opened, and can be cleared', async () => {

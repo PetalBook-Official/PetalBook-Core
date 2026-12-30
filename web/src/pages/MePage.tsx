@@ -2,8 +2,8 @@ import { useId, useState, type ReactNode, useEffect } from 'react'
 import { Navigate } from 'react-router'
 import {
   Book,
-  BookOpen,
   Check,
+  Ellipsis,
   Layers,
   LogOut,
   Mail,
@@ -13,10 +13,10 @@ import {
   Settings,
   ShieldCheck,
   Upload,
-  LifeBuoy,
 } from 'lucide-react'
 import { syncOf, useActiveSpace, useSession } from '@/api/hooks'
 import { useConsolePath } from '@/components/admin/useConsolePath'
+import { ErrorState } from '@/components/common'
 import { UpdateCard } from '@/components/update/UpdateCard'
 import { FeedbackDialog, useFeedbackAvailable } from '@/components/feedback/FeedbackDialog'
 import { NARROW_COLUMN } from '@/components/layout/frames'
@@ -32,6 +32,8 @@ import { TopBar } from '@/components/layout/TopBar'
 import { useSignOut } from '@/components/layout/useSignOut'
 import { useSpaceActions } from '@/components/layout/useSpaceActions'
 import { contactHref } from '@/components/moderation/ContactLink'
+import { LinkIcon } from '@/components/links/LinkIcon'
+import { useSiteLinks } from '@/components/links/useSiteLinks'
 import { useHelpItems } from '@/components/onboarding/useHelpItems'
 import { Avatar } from '@/components/people/Avatar'
 import { CopyPagesRow } from '@/components/places/CopyPagesRow'
@@ -39,8 +41,10 @@ import { DeviceGroup, DevicePagesRow } from '@/components/places/PlaceRows'
 import { ProblemDot } from '@/components/settings/ProblemDot'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
+import { usePlaceholder, Waiting } from '@/components/ui/arrive'
 import { Button } from '@/components/ui/button'
 import { Rows } from '@/components/ui/motion'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -50,13 +54,14 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { exitViewAs } from '@/components/viewas/Banner'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { useAddressToCome, useContact } from '@/lib/features'
-import { isOn, useItemsWhileClosed } from '@/lib/known'
+import { useContact, useContactToCome } from '@/lib/features'
+import { isOn, useItemsWhileClosed, useOrgPlace, usePresence } from '@/lib/known'
+import { keepSpaceRows, lastSpaceRows } from '@/lib/spaceRows'
 import { useSpaceRights } from '@/lib/spaceRights'
-import { ROW_LIST, ROW_LIST_OUT, ROW_MARK } from '@/lib/listRow'
+import { ROW_LIST, ROW_LIST_OUT, ROW_MARK, ROW_ONE } from '@/lib/listRow'
 import { navLabel } from '@/lib/navEntries'
 import { adminPreload, preloadAdminWhenIdle, settingsPreload } from '@/lib/preload'
-import { rulesHref } from '@/lib/rulesHref'
+import { fewLinks } from '@/lib/fewLinks'
 import { inLocalPlace } from '@/lib/shell'
 import { switcherSpaces } from '@/lib/spaceList'
 import { ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
@@ -71,6 +76,8 @@ import { onButton } from '@/i18n/menuWords'
 
 // Beside the space in use: the first of the switcher's, and the page of all of them has the rest.
 const OTHERS_SHOWN = 5
+// The site's links before the entry that shows all of them.
+const LINKS_SHOWN = 5
 
 function Group({ title, children }: { title?: string; children: ReactNode }) {
   const id = useId()
@@ -106,15 +113,19 @@ function Me() {
   const offered = !!user && !!consolePath
   useEffect(() => (offered ? preloadAdminWhenIdle() : undefined), [offered])
   const help = useHelpItems()
+  // Whether "Import" is there waits for the list of spaces; until then it keeps the room it had the last time.
+  const listed = useActiveSpace().spaces.length > 0
+  const importable = space && isOn(rights.write) ? space : null
+  const importComes = isOn(usePresence('me.import', listed ? !!importable : undefined, useOrgPlace())) && !listed
   const feedback = useFeedbackAvailable()
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const signOut = useSignOut()
   const contact = contactHref(useContact())
   // The room of a row whose address is not in yet, where there was one the last time.
-  const contactComes = useAddressToCome('contact')
-  const centerComes = useAddressToCome('helpUrl')
-  const { places, current } = useTenant()
-  const slug = places.find((p) => p.id === current)?.slug
+  const contactComes = useContactToCome()
+  const links = useSiteLinks('menu', 'sidebar')
+  const [allLinks, setAllLinks] = useState(false)
+  const { first, rest } = fewLinks(links, allLinks ? Infinity : LINKS_SHOWN)
   const title = navLabel('me')
   const named = useNamedBelow()
   useDocumentTitle(`${title} · ${t.appName}`)
@@ -146,8 +157,12 @@ function Me() {
         <Spaces />
         <Group>
           <MeRow Icon={Settings} label={t.userMenu.settings} onClick={() => openSettings()} {...settingsPreload} />
-          {space && isOn(rights.write) && (
-            <MeRow Icon={Upload} label={onButton(t.nav.import)} to={spaceUrls(space).import()} />
+          {(importable || importComes) && (
+            <MeRow
+              Icon={Upload}
+              label={onButton(t.nav.import)}
+              to={importable ? spaceUrls(importable).import() : undefined}
+            />
           )}
           {!inLocalPlace() && <DevicePagesRow />}
           <CopyPagesRow />
@@ -156,11 +171,21 @@ function Me() {
           )}
         </Group>
         <Group title={help.length > 0 || user ? to.help.label : undefined}>
-          {user && centerComes && <MeRow Icon={LifeBuoy} label={to.help.center} />}
-          {help.map(({ key, label, Icon, run, href }) => (
-            <MeRow key={key} Icon={Icon} label={label} onClick={run} href={href} />
+          {user &&
+            first.map(({ key, link, label, href }) => (
+              <MeRow
+                key={`link-${key}`}
+                mark={<LinkIcon link={link} className={ROW_MARK} />}
+                label={label}
+                href={href}
+              />
+            ))}
+          {user && rest.length > 0 && (
+            <MeRow key="links" Icon={Ellipsis} label={tnav.allLinks(links.length)} onClick={() => setAllLinks(true)} />
+          )}
+          {help.map(({ key, label, Icon, run }) => (
+            <MeRow key={key} Icon={Icon} label={label} onClick={run} />
           ))}
-          {user && <MeRow Icon={BookOpen} label={tmo.rules.title} href={rulesHref(slug)} />}
           {user && contact && <MeRow Icon={Mail} label={tmo.contact.label} href={contact} />}
           {user && contactComes && <MeRow Icon={Mail} label={tmo.contact.label} />}
           {feedback && (
@@ -217,8 +242,20 @@ function Organizations() {
 
 const Here = () => <Check aria-hidden="true" className="size-4 shrink-0 text-brand" />
 
+// A row of a space while the list is on its way.
+function SpaceWaiting() {
+  return (
+    <div aria-busy="true" className={`flex items-center gap-2.5 px-2 ${ROW_ONE}`} {...usePlaceholder()}>
+      <Waiting.Provider value>
+        <Skeleton className="size-6" />
+        <Skeleton className="h-4 w-32" />
+      </Waiting.Provider>
+    </div>
+  )
+}
+
 function Spaces() {
-  const { id, spaces } = useActiveSpace()
+  const { id, spaces, resolving, failed } = useActiveSpace()
   const { actions, dialogs } = useSpaceActions()
   const current = spaces.find((s) => s.id === id)
   // Those of the switcher: the pinned and the last visited first, then the others.
@@ -229,6 +266,27 @@ function Spaces() {
     open,
     actions.filter((a) => a.key !== 'new'),
   )
+  // The rows the list draws; the next time it keeps their room while it is read.
+  const who = useSession().data?.user?.id ?? ''
+  const place = useOrgPlace()
+  const drawn =
+    spaces.length === 0
+      ? 0
+      : (current ? 1 : 0) + Math.min(ranked.length, OTHERS_SHOWN) + (spaces.length > 1 ? 1 : 0) + (make ? 1 : 0)
+  useEffect(() => {
+    if (drawn > 0) keepSpaceRows(who, place, drawn)
+  }, [who, place, drawn])
+  // No list, so not known to be none: the section says that it waits, or why it could not be read.
+  if (spaces.length === 0 && (resolving || failed))
+    return (
+      <Group title={t.spaces.section}>
+        {failed ? (
+          <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />
+        ) : (
+          Array.from({ length: lastSpaceRows(who, place) }, (_, i) => <SpaceWaiting key={i} />)
+        )}
+      </Group>
+    )
   if (spaces.length === 0 && !make) return null
   return (
     <div className="pb-fade">

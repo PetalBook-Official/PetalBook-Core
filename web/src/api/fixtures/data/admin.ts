@@ -4,6 +4,7 @@
 
 import registries from '../../generated/registries.json' with { type: 'json' }
 import { newIpPlaces, type IpPlacesRec } from '../ipPlaces.ts'
+import { newSiteLinks } from '../siteLinks.ts'
 import type {
   Role,
   JoinRequest,
@@ -38,6 +39,7 @@ import type {
   TenantDomain,
   TenantHost,
   ScimToken,
+  SiteLinksInput,
   SiteSetting,
   Tenant,
   TenantSetting,
@@ -187,6 +189,8 @@ export interface AdminData {
   // The database of places, and the addresses whose details were asked (an answer is kept).
   ipPlaces: IpPlacesRec
   ipAsked: string[]
+  // The links of the site, the built-in two among them, in their order.
+  links: SiteLinksInput
   recycle: RecycleItem[]
   exports: ExportRec[]
   jobs: Job[]
@@ -367,6 +371,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     ],
     ipPlaces: newIpPlaces(),
     ipAsked: [],
+    links: newSiteLinks(),
     recycle: [],
     exports: [],
     jobs: [],

@@ -7,6 +7,8 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/s
 import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
+import { ScrollDown } from '@/components/ui/scroll-down'
+import { bringRow } from '@/components/ui/scroll-fade'
 
 // A list of actions that can be searched, behind a button. It is not a menu (Base UI's menu moves the focus to its
 // items and finds items by the first letter typed, which is what a text field cannot live with): it is the combobox
@@ -125,7 +127,7 @@ export function ActionMenu({
   }
 
   React.useEffect(() => {
-    if (open && active) document.getElementById(optionId(active.id))?.scrollIntoView({ block: 'nearest' })
+    if (open && active) bringRow(document.getElementById(optionId(active.id)))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the id is made from baseId, which never changes
   }, [open, active?.id])
 
@@ -200,12 +202,12 @@ export function ActionMenu({
           )}
         />
       </div>
-      <div
+      <ScrollDown
         id={listId}
         role="listbox"
         aria-label={label}
         // In the sheet the icons stand 16 px in, the highlight of a row 8.
-        className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1', phone ? 'px-2' : 'px-1')}
+        className={cn('min-h-0 flex-1 overscroll-contain pb-1', phone ? 'px-2' : 'px-1')}
       >
         {shown.map((g, gi) => (
           <div key={g.id} role="group" className={cn(gi > 0 && 'mt-1 border-t pt-1')}>
@@ -240,7 +242,7 @@ export function ActionMenu({
             ))}
           </div>
         ))}
-      </div>
+      </ScrollDown>
       {/* Present before there is anything to say, so that it is announced when there is. */}
       <div
         role="status"

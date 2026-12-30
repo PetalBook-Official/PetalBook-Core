@@ -38,6 +38,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { usePrivate } from '@/lib/privateEntry'
 import { Reveal, Rows } from '@/components/ui/motion'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const EXPIRY_CHOICES = [30, 90, 365, 0] as const
 
@@ -262,16 +263,18 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
             {spaceList.search && (
               <ListSearch value={spaceList.query} onChange={spaceList.setQuery} label={t.spaces.searchSpaces} />
             )}
-            <Rows className="grid max-h-60 min-w-0 gap-1.5 overflow-y-auto">
-              {spaceList.shown.map((s) => (
-                <li key={s.id} className="min-w-0">
-                  <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
-                    <Checkbox className={CHECK_LINE} checked={chosen.has(s.id)} onChange={() => toggle(s.id)} />
-                    <span className="min-w-0 break-words">{s.name}</span>
-                  </label>
-                </li>
-              ))}
-            </Rows>
+            <ScrollDown both className="max-h-60 min-w-0">
+              <Rows className="grid min-w-0 gap-1.5">
+                {spaceList.shown.map((s) => (
+                  <li key={s.id} className="min-w-0">
+                    <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
+                      <Checkbox className={CHECK_LINE} checked={chosen.has(s.id)} onChange={() => toggle(s.id)} />
+                      <span className="min-w-0 break-words">{s.name}</span>
+                    </label>
+                  </li>
+                ))}
+              </Rows>
+            </ScrollDown>
             <ListEnd none={spaceList.none} next={0} onMore={spaceList.showMore} />
           </>
         )}

@@ -5,6 +5,7 @@ import { joinFirstFormula, joinFormulas, markDollars, mathSpanEnd, texOnOneLine 
 import { writeAddresses } from './addresses'
 import { ended, opensToTheEnd } from './openHtml'
 import { isDefinitions, writeDefinitions } from './kept'
+import { blockParser } from './processors'
 
 // An empty paragraph has no Markdown form of its own; a line holding only this
 // HTML tag stands for it, and fromMdast.ts turns it back.
@@ -238,6 +239,31 @@ function keepReferences(children: MdNode[]): MdNode[] {
   })
 }
 
+// Whether HTML at the start of a line ends the text before it. The name of the tag, with what follows it, tells.
+const ending = new Map<string, boolean>()
+function endsText(html: string): boolean {
+  const tag = /^<(?:[!?]|\/?[^\s/>]{0,20}\/?)/.exec(html)?.[0] ?? ''
+  let ends = ending.get(tag)
+  if (ends === undefined) {
+    ends = (blockParser.parse(`a\n${/^.*/.exec(html)![0]}`) as MdNode).children!.length > 1
+    ending.set(tag, ends)
+  }
+  return ends
+}
+
+// Marks HTML that is to be written as part of the text (`htmlInText` in processors.ts): what starts a further line and
+// would there be a block of its own, and what has further lines that start with a space.
+function keepInText(children: MdNode[]): MdNode[] {
+  return children.map((node, i) => {
+    if (node.children) return { ...node, children: keepInText(node.children) }
+    const before = children[i - 1]
+    const starts = before?.type === 'break' || (before?.type === 'text' && /[\r\n]$/.test(before.value))
+    if (node.type !== 'html') return node
+    const ends = starts && endsText(node.value)
+    return ends || /[\r\n][ \t]/.test(node.value) ? { ...node, type: 'lineHtml', ends } : node
+  })
+}
+
 // `nested`: the blocks stand in a list item, a quote or a note.
 export function blocksToMdast(
   nodes: DocJSON[] = [],
@@ -256,7 +282,7 @@ export function blocksToMdast(
           if (children[0]?.type === 'html' && opensToTheEnd(children[0].value))
             children.unshift({ type: 'link', url: '', children: [] })
         } else if (children[0]?.type === 'inlineMath') children[0].afterBox = true
-        if (children.length) out.push({ type: 'paragraph', children: markDollars(children) })
+        if (children.length) out.push({ type: 'paragraph', children: markDollars(keepInText(children)) })
         // The editor requires a list item to start with a paragraph. When
         // that paragraph is empty and a non-paragraph follows, the item really
         // starts with that block ("- > quote"); alone, it is an empty item.
@@ -268,8 +294,9 @@ export function blocksToMdast(
       case 'heading': {
         // Only the first two levels have a form that holds more than one line.
         const content = trimTrailingBreaks(inlineToMdast(node.content))
-        const children = node.attrs!.level > 2 ? joinFormulas(content) : joinFirstFormula(content, true)
-        out.push({ type: 'heading', depth: node.attrs!.level, children: markDollars(children) })
+        const { level } = node.attrs!
+        const children = level > 2 ? joinFormulas(content) : joinFirstFormula(content, true)
+        out.push({ type: 'heading', depth: level, children: markDollars(level > 2 ? children : keepInText(children)) })
         break
       }
       case 'bulletList':
