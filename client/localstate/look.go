@@ -14,11 +14,18 @@ import (
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
+	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/internal/sqlitefile"
 )
 
-// ErrVersion: another version of the engine made the file.
-var ErrVersion = errors.New("the file is of another schema version")
+var (
+	// ErrVersion: the file is of a version that this engine does not read, and does not
+	// convert either. It is convert.ErrNewer too when a later one made it.
+	ErrVersion = errors.New("the file is of another schema version")
+	// errUnconverted: Look found a file that Open would convert. That is no lasting
+	// error: there was no room for it, say.
+	errUnconverted = errors.New("the file is of an earlier version and could not be converted yet")
+)
 
 // Busy says whether an error is that another program has the file.
 func Busy(err error) bool {
@@ -32,10 +39,13 @@ func Busy(err error) bool {
 
 // Lasting says whether an error, of Open or of what reads the file afterwards, will be
 // the same however often it is tried: Damaged, ErrVersion, a table that is missing, or a
-// value that is none.
+// value that is none. A conversion that failed is none of it: what is in the file is whole.
 func Lasting(err error) bool {
 	if Damaged(err) || errors.Is(err, ErrVersion) || errors.As(err, new(*json.SyntaxError)) || errors.As(err, new(*json.UnmarshalTypeError)) {
 		return true
+	}
+	if errors.Is(err, convert.ErrFailed) {
+		return false
 	}
 	// (What database/sql says of a value of another type has no type of its own.)
 	if err != nil && strings.Contains(err.Error(), "sql: Scan error") {
@@ -75,13 +85,15 @@ func Look(ctx context.Context, path string) (*State, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	var v int
-	if err = db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err == nil && v != Version {
-		err = fmt.Errorf("%w: it is of version %d, this engine reads version %d", ErrVersion, v, Version)
+	v, err := steps.Check(ctx, db)
+	if err = refused(err); err == nil && v == 0 {
+		err = fmt.Errorf("%w: it is empty", ErrVersion)
+	} else if err == nil && v != Version {
+		err = fmt.Errorf("%w: it is of version %d", errUnconverted, v)
 	}
 	if err != nil {
 		db.Close()
-		return nil, fmt.Errorf("localstate: %s: %w", abs, err)
+		return nil, fmt.Errorf("localstate: %s: %w", abs, refused(steps.Refused(ctx, abs, err)))
 	}
 	return &State{db: db}, nil
 }

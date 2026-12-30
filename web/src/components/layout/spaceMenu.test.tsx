@@ -126,6 +126,16 @@ describe('with a few spaces', () => {
   })
 })
 
+describe('the rows', () => {
+  it('have a gap between them, so the one in use and the one under the pointer are two', async () => {
+    await boot((d) => void addSpaces(d, 3))
+    await open()
+    const last = $('[data-slot="space-row"]:last-child')!
+    expect(last.parentElement!.className.split(' ')).toContain('gap-0.5')
+    expect(action('new')!.parentElement!.className.split(' ')).toContain('gap-0.5')
+  })
+})
+
 describe('with many spaces', () => {
   it('has the pinned and the recently opened under their headings, a search that marks what it found', async () => {
     await boot((d) => addSpaces(d, 14, { pinned: [1], visits: [null, null, 5] }))

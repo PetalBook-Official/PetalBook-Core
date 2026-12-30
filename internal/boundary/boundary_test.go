@@ -43,7 +43,7 @@ var enginePackages = []string{
 	// Exports: a page, a folder or a space as files (Markdown, HTML, a static site), streamed as a zip.
 	"engine/export",
 	// Leaf helpers the engine uses; they carry no server concept either.
-	"engine/langtag", "engine/locale", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile",
+	"engine/langtag", "engine/locale", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile", "internal/convert",
 	"internal/osfile",
 	// Files for the person's account alone (the key ssh reads): the standard library, x/sys and osfile.
 	"internal/secretfile",
@@ -71,7 +71,7 @@ var knownExceptions = map[string]string{}
 // testSupportPackages are packages only tests of the engine and client sets
 // may import. They move out with those sets, so a test using one still needs
 // nothing of the server.
-var testSupportPackages = []string{"testguard", "testguard/notemp", "client/userstate/userstatetest", "client/todos/todostest", "internal/testlink", "client/ghpages/ghtest", "client/copies/copiestest", "client/unreliable"}
+var testSupportPackages = []string{"testguard", "testguard/notemp", "client/userstate/userstatetest", "client/todos/todostest", "internal/testlink", "client/ghpages/ghtest", "client/copies/copiestest", "client/unreliable", "internal/convert/converttest"}
 
 // testExternalOK are the standard-library paths the tests of the engine set
 // may import although the engine itself may not: the git storage's tests serve

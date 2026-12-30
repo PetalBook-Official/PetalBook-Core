@@ -177,6 +177,7 @@
   "name_taken",
   "needs_mail",
   "needs_tenancy",
+  "newer",
   "no_connect",
   "no_move",
   "no_organization",

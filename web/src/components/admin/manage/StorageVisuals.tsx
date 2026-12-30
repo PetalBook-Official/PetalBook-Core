@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { tg } from '@/i18n/manage'
+import { tc } from '@/i18n/console'
 import { ts } from '@/i18n/storage'
 import { formatBytes } from '@/lib/bytes'
 import { spaceUrls } from '@/lib/urls'
@@ -18,6 +19,7 @@ import { Panel } from '../Panel'
 import { useAcrossSite, useAdminPaths, useMainClient } from '../TenantScope'
 
 const tv = tg.visuals
+const td = tc.dashboard.capacity
 const TOP = 10
 
 // A list the caller may not read is not drawn at all: the server answers 403, and the page says nothing of it.
@@ -177,6 +179,8 @@ export function StorageVisuals() {
   const dash = useAdminDashboard()
 
   const series = dash.data?.capacity?.series
+  // What an organization's pinned spaces keep on the disk, against its limit.
+  const pinned = dash.data?.capacity?.pinned
   const hidden = {
     where: forbidden(summary) || (summary.isSuccess && !summary.data.summary),
     spaces: forbidden(spaces),
@@ -250,7 +254,17 @@ export function StorageVisuals() {
             ) : summary.isError || !summary.data.summary ? (
               <Failed retry={() => void summary.refetch()} />
             ) : (
-              <CacheStateBar spaces={summary.data.summary.spaces} />
+              <>
+                <CacheStateBar spaces={summary.data.summary.spaces} />
+                {pinned && (
+                  <p className="text-sm break-words" data-slot="pinned">
+                    {td.pinned}{' '}
+                    <span className="text-muted-foreground tabular-nums">
+                      {td.pinnedValue(formatBytes(pinned.used ?? 0), formatBytes(pinned.limit))}
+                    </span>
+                  </p>
+                )}
+              </>
             )}
           </Card>
         )}

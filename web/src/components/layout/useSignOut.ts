@@ -238,11 +238,34 @@ const beside = (space: string, name: string, raw: string, id = BESIDE): UnsentTe
   goes: 'stays',
 })
 
-interface Now {
+interface Seen {
   texts: UnsentText[]
   shown: ShownCopies
 }
-const sameNow = (a: Now, b: Now) =>
+interface Now extends Seen {
+  // Pages without a title further down, whose names are looked up when they are looked at.
+  nameless: Nameless[]
+}
+interface Nameless {
+  id: string
+  name: () => Promise<string>
+}
+// So many at a time are asked of the device.
+const AT_ONCE = 8
+// Once: the list may be opened again.
+function namesOf(nameless: Nameless[]) {
+  let begun = false
+  return async () => {
+    if (begun) return
+    begun = true
+    for (let i = 0; i < nameless.length && signOutAsk.shown()?.open; i += AT_ONCE) {
+      const some = nameless.slice(i, i + AT_ONCE)
+      const names = await Promise.all(some.map(async (x) => [x.id, await x.name()] as const))
+      signOutAsk.named(new Map(names.filter(([, name]) => name)))
+    }
+  }
+}
+const sameNow = (a: Seen, b: Seen) =>
   a.texts.length === b.texts.length &&
   a.texts.every((x) => b.texts.some((y) => sameText(x, y))) &&
   a.shown.rest === b.shown.rest &&
@@ -259,8 +282,9 @@ async function allNow(who: string, others: boolean): Promise<Now> {
   const rest = await restSeen()
   const shown = { copies: new Map<string, string | null>(), rest }
   const { change } = tk.signOut
-  // Pages without a title that no list has said the words of: the device is asked, for those that are named.
-  const nameless: Promise<void>[] = []
+  // Pages without a title that no list has said the words of: the device is asked, first for those that are named at once.
+  const atOnce: Promise<void>[] = []
+  const nameless: Nameless[] = []
   // Before the changes, since only the first lines are named: all of a space, and what is kept beside one.
   const first: UnsentText[] = []
   for (const c of copies) {
@@ -295,14 +319,17 @@ async function allNow(who: string, others: boolean): Promise<Now> {
       const page = x.page ? known.map((k) => k.get(x.page!)).find((k) => k?.title !== undefined) : undefined
       const shown = shownName(x.page, x.path, page)
       more(x.page ?? `/${x.path ?? ''}`, `${x.kind} ${x.path ?? ''}`, say(shown.text), whyHeld(x) ? 'stays' : 'send')
-      if (x.page && shown.untitled && !page && x.kind !== 'deleted' && texts.length <= NAMED) {
+      if (x.page && shown.untitled && !page && x.kind !== 'deleted') {
         const it = texts.at(-1)!
-        const read = copiedPage(c.space, x.page).then((p) => {
+        const id = x.page
+        const name = async () => {
+          const p = await copiedPage(c.space, id)
           const as = p?.draft ?? p
           const words = as ? nameOfText(as.meta.title, as.body) : ''
-          if (words) it.name = say(words)
-        })
-        nameless.push(read)
+          return words && say(words)
+        }
+        if (texts.length > NAMED) nameless.push({ id: it.id, name })
+        else atOnce.push(name().then((words) => void (it.name = words || it.name)))
       }
     }
     // What it did not name.
@@ -314,8 +341,8 @@ async function allNow(who: string, others: boolean): Promise<Now> {
   texts.unshift(...first)
   if (rest !== undefined || (others && !texts.some((x) => x.kind === 'device')))
     texts.push(beside('', tk.signOut.others, rest ?? ''))
-  await Promise.all(nameless)
-  return { texts, shown }
+  await Promise.all(atOnce)
+  return { texts, shown, nameless }
 }
 
 interface Settled {
@@ -323,7 +350,7 @@ interface Settled {
   remove: UnsentText[]
   changes?: LeaveChanges
   // What the person was shown when they had it deleted.
-  asked?: Now
+  asked?: Seen
   // They were told that nothing can be shown, and have all of it deleted.
   everything?: boolean
 }
@@ -346,9 +373,9 @@ async function settleTexts(
   same: () => boolean,
   { signal, held = false }: SignOutOptions,
   others = false,
-  before?: Now,
+  before?: Seen,
 ): Promise<Settled | null> {
-  let { texts, shown } = await allNow(who, others)
+  let { texts, shown, nameless } = await allNow(who, others)
   let changed = !!before && !sameNow(before, { texts, shown })
   let left: Map<string, Why> | undefined
   while (texts.length > 0) {
@@ -360,7 +387,8 @@ async function settleTexts(
     const withdraw = () => signOutAsk.answer(null)
     if (signal?.aborted) return null
     signal?.addEventListener('abort', withdraw, { once: true })
-    const answer = await signOutAsk.ask({ texts, left, held, keeps, exports, changed })
+    const names = namesOf(nameless)
+    const answer = await signOutAsk.ask({ texts, left, held, keeps, exports, changed, name: () => void names() })
     signal?.removeEventListener('abort', withdraw)
     if (answer === null || !same() || isSignedOut()) return null
     if (answer === 'keep') return NOTHING
@@ -376,7 +404,7 @@ async function settleTexts(
         return { remove: asked, changes: 'discard', asked: { texts: asked, shown } }
       }
       // An app that takes everything away would take these unseen.
-      ;({ texts, shown } = now)
+      ;({ texts, shown, nameless } = now)
       left = undefined
       changed = true
       continue
@@ -384,7 +412,7 @@ async function settleTexts(
     const stop = new AbortController()
     left = await send(qc, who, texts, stop)
     if (!same() || isSignedOut()) return null
-    ;({ texts, shown } = await allNow(who, others))
+    ;({ texts, shown, nameless } = await allNow(who, others))
     changed = false
     if (stop.signal.aborted) {
       if (texts.length === 0) return null
