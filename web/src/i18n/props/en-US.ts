@@ -89,8 +89,6 @@ export const propsEn: PropsMessages = {
     keyTwice: 'This key is used twice',
     noOptions: 'Write at least one option',
     dupOptions: 'Options must be different',
-    moveUp: (label) => `Move “${label}” up`,
-    moveDown: (label) => `Move “${label}” down`,
     removeField: (label) => `Remove the field “${label}”`,
     otherHelp: 'The kind of this field cannot be changed here. Pages show it as raw YAML.',
     save: 'Save',

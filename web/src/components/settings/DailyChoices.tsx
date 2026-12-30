@@ -13,8 +13,6 @@ export interface ChoiceWords {
   all: string
   // The name of an option (`categories`); the key itself when the words do not know it.
   optionName: (key: string) => string
-  up: (name: string) => string
-  down: (name: string) => string
   remove: (name: string) => string
 }
 
@@ -112,72 +110,29 @@ export function OptionChoices({
   )
 }
 
-// Move up, move down and remove, for one chosen interface of a list.
-export function ListButtons({
+// Takes one chosen source out of its list.
+export function RemoveSource({
   name,
-  first,
-  last,
-  onUp,
-  onDown,
-  onRemove,
   words,
   disabled,
+  onRemove,
 }: {
   name: string
-  first: boolean
-  last: boolean
-  onUp: () => void
-  onDown: () => void
-  onRemove?: () => void
   words: ChoiceWords
   disabled?: boolean
+  onRemove: () => void
 }) {
   return (
-    <span className="flex shrink-0 items-center gap-1" data-slot="api-order">
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        data-action="up"
-        aria-label={words.up(name)}
-        disabled={disabled || first}
-        onClick={onUp}
-      >
-        ↑
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        data-action="down"
-        aria-label={words.down(name)}
-        disabled={disabled || last}
-        onClick={onDown}
-      >
-        ↓
-      </Button>
-      {onRemove && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          data-action="remove"
-          aria-label={words.remove(name)}
-          disabled={disabled}
-          onClick={onRemove}
-        >
-          ×
-        </Button>
-      )}
-    </span>
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      data-action="remove"
+      aria-label={words.remove(name)}
+      disabled={disabled}
+      onClick={onRemove}
+    >
+      ×
+    </Button>
   )
-}
-
-// A list with the item at index i moved by one place (a copy; the same list at an edge).
-export function moved<T>(list: readonly T[], i: number, by: -1 | 1): T[] {
-  const j = i + by
-  if (j < 0 || j >= list.length) return [...list]
-  const out = [...list]
-  ;[out[i], out[j]] = [out[j], out[i]]
-  return out
 }

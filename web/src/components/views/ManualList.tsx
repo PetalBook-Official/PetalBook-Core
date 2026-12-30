@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Link } from 'react-router'
 import { FileText } from 'lucide-react'
 import { useSpaceId, useTagColors } from '@/api/hooks'
@@ -8,19 +7,18 @@ import { UnsentMark } from '@/components/files/UnsentMark'
 import { ExcerptText } from '@/components/files/ExcerptText'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { TagChip } from '@/components/TagChip'
-import { SortHandle, SortLive, SortMoves, sortStateClass, useSortable, type Sorting } from './sortable'
 import { detailsFor, useListDetails } from '@/lib/listDetails'
 import { ROW, ROW_DATE, ROW_ICON, ROW_LINK, ROW_LIST, ROW_ONE, ROW_TITLE, ROW_TWO, ROW_UNTITLED } from '@/lib/listRow'
 import { cardTitleLine } from '@/lib/listView'
-import { arrangeBy } from '@/lib/manualOrder'
 import { usePageStyle } from '@/lib/icons/useStyles'
 import type { SpaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { Rows } from '@/components/ui/motion'
+import { SortKeys, SortLive, useSortable, type Sorting } from '@/components/ui/sortable'
 
-// The pages of a view that is sorted by hand, as rows or as cards, each with a handle to drag it by and a "move up" and
-// "move down" for the keyboard. A move shows at once; `commit` writes it (and says whether it was written), and what
-// was on screen is let go of when that is settled, the listing having been read again.
+// The pages of a view that is sorted by hand, as rows or as cards, each dragged to its place (components/ui/sortable). A
+// move shows at once; `commit` writes it, and what was on screen is let go of when that is settled, the listing having
+// been read again.
 export function ManualList({
   items,
   cards,
@@ -39,32 +37,31 @@ export function ManualList({
   urls: SpaceUrls
   showFolder: boolean
 }) {
-  const [pending, setPending] = useState<string[] | null>(null)
-  const shown = arrangeBy(items, pending)
-  const names = new Map(shown.map((p) => [p.id, p.label || t.list.blankPage]))
+  const byId = new Map(items.map((p) => [p.id, p]))
   const sorting = useSortable({
-    ids: shown.map((p) => p.id),
+    ids: items.map((p) => p.id),
     enabled,
-    nameOf: (id) => names.get(id) ?? '',
-    onChange: (seq) => {
-      if (locked || pending !== null) return
-      setPending(seq)
-      void commit(seq).finally(() => setPending(null))
-    },
+    nameOf: (id) => byId.get(id)?.label || t.list.blankPage,
+    onChange: (seq) => (locked ? false : commit(seq)),
   })
   return (
     <>
       <Rows
-        still={sorting.dragging !== null}
+        still={sorting.still}
         aria-label={t.list.manual.list}
         data-slot="manual-list"
         className={cards ? 'grid grid-cols-1 gap-3 @xl/main:grid-cols-2 @min-[62rem]/main:grid-cols-3' : ROW_LIST}
       >
-        {shown.map((p) => (
-          <Item key={p.id} page={p} cards={cards} sorting={sorting} urls={urls} showFolder={showFolder} />
-        ))}
+        {sorting.ids.flatMap((id) => {
+          const page = byId.get(id)
+          return page ? (
+            <Item key={id} page={page} cards={cards} sorting={sorting} urls={urls} showFolder={showFolder} />
+          ) : (
+            []
+          )
+        })}
       </Rows>
-      <SortLive text={sorting.said} />
+      <SortLive sorting={sorting} />
     </>
   )
 }
@@ -94,13 +91,8 @@ function Item({
     const two = detailsFor(showFolder).some((d) => details.has(d))
     const place = showFolder && !details.has('folder') ? page.folder : ''
     return (
-      <li
-        {...sorting.itemProps(page.id)}
-        data-slot="manual-item"
-        className={`group/sort ${ROW} ${two ? ROW_TWO : ROW_ONE} ${sortStateClass}`}
-      >
-        <SortHandle sorting={sorting} id={page.id} name={name} />
-        <Link to={urls.page(page.id)} draggable={false} className={ROW_LINK}>
+      <li {...sorting.itemProps(page.id)} data-slot="manual-item" className={`${ROW} ${two ? ROW_TWO : ROW_ONE}`}>
+        <Link to={urls.page(page.id)} className={ROW_LINK}>
           <span className={ROW_ICON}>{icon}</span>
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-center gap-1.5">
@@ -115,7 +107,7 @@ function Item({
             </span>
           )}
         </Link>
-        <SortMoves sorting={sorting} id={page.id} name={name} />
+        <SortKeys sorting={sorting} id={page.id} />
       </li>
     )
   }
@@ -124,13 +116,12 @@ function Item({
     <li
       {...sorting.itemProps(page.id)}
       data-slot="manual-item"
-      className={`group/sort relative flex gap-1 rounded-xl border bg-card p-1.5 shadow-xs transition-shadow ${sortStateClass}`}
+      className="relative flex rounded-xl border bg-card p-1.5 shadow-xs"
     >
-      <SortHandle sorting={sorting} id={page.id} name={name} />
       <Link
         to={urls.page(page.id)}
-        draggable={false}
-        className="flex min-w-0 flex-1 gap-3 rounded-lg py-2 pr-1 pl-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+
+        className="flex min-w-0 flex-1 gap-3 rounded-lg p-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <span className="flex h-5 items-center">{icon}</span>
         <div className="min-w-0 flex-1">
@@ -155,7 +146,7 @@ function Item({
           )}
         </div>
       </Link>
-      <SortMoves sorting={sorting} id={page.id} name={name} />
+      <SortKeys sorting={sorting} id={page.id} />
     </li>
   )
 }
