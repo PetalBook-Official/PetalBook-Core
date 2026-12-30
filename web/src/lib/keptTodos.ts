@@ -25,7 +25,7 @@ import { copyOf, deviceCopies, opens } from './deviceCopies'
 import { isHere } from './deviceSides'
 import { keepOfPerson, keepsAnswers, ofPerson, readOfPerson, tenantsOfSpaces } from './lastAnswers'
 import { wallOf } from './repeat'
-import { keepsSpaces, remindsByShell } from './shell'
+import { keepsSpaces, remindsByShell, pushesByShell } from './shell'
 import {
   aboutOf,
   addChange,
@@ -483,6 +483,8 @@ async function round(person: string): Promise<void> {
   if (any && isOf(person)) {
     say()
     tell()
+    // A phone is pushed what changed since the list it reminds from was read: the server's time of it is read again.
+    if (pushesByShell()) void readAll()
   }
 }
 

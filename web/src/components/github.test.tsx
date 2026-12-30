@@ -12,6 +12,7 @@ import { t } from '@/i18n'
 import { tm } from '@/i18n/moves'
 import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/github'
+import { tgs } from '@/i18n/gitServices'
 import { tgd } from '@/i18n/guide'
 import { tsg } from '@/i18n/setup'
 import { ts } from '@/i18n/storage'
@@ -833,7 +834,7 @@ describe('the sync settings of a space', () => {
     // A space with no remote starts with the guide; these tests use the plain form.
     await click(button(tgd.advanced, panel()))
     await settle(
-      () => [...panel().querySelectorAll('label')].some((l) => l.textContent?.includes(tg.sync.github)),
+      () => [...panel().querySelectorAll('[role="radio"]')].some((b) => b.textContent === tgs.github),
       'the GitHub choice',
     )
   }
@@ -850,10 +851,11 @@ describe('the sync settings of a space', () => {
     await toForm()
   }
   const stepNow = () => panel().querySelector('li[aria-current="step"]')!
-  const guideRadio = (label: string) =>
-    [...stepNow().querySelectorAll('label')]
-      .find((l) => l.textContent?.includes(label))!
-      .querySelector<HTMLInputElement>('input[type="radio"]')!
+  // The ways of connecting are the shared Segmented.
+  const way = (label: string) =>
+    [...panel().querySelectorAll<HTMLElement>('[data-slot="segmented"] [role="radio"]')].find(
+      (b) => b.textContent === label,
+    )!
   // The server answers the next reads of the remote with `remote`.
   const follow = async (remote: Remote) => {
     m!.fx.clear()
@@ -909,7 +911,7 @@ describe('the sync settings of a space', () => {
     await openSyncGuide()
     m!.fx.reply('PUT', remotePath, appRemote())
     await click(button(tgd.next, panel()))
-    await click(guideRadio(tg.sync.github))
+    await click(way(tgs.github))
     await click(button(tgd.next, panel()))
     expect(stepNow().textContent).toContain(tsg.remote.github.title)
     await type(stepNow().querySelector<HTMLInputElement>('input[inputmode="url"]')!, 'kazuhahub/wiki')
@@ -926,7 +928,7 @@ describe('the sync settings of a space', () => {
   it('can switch to the App: only the address and which access, and the PUT carries no secret', async () => {
     await openSync()
     m!.fx.reply('PUT', remotePath, appRemote())
-    await click(radio(tg.sync.github))
+    await click(way(tgs.github))
     await settle(() => panel().textContent!.includes(tg.sync.viaApp), 'the choices')
     const url = panel().querySelector<HTMLInputElement>('input[inputmode="url"]')!
     await type(url, 'kazuhahub/wiki')
@@ -968,7 +970,7 @@ describe('the sync settings of a space', () => {
   it('says why a host that cannot sync partially was refused, and what to do', async () => {
     await openSync()
     m!.fx.fail('PUT', remotePath, 409, { code: 'partial_unsupported', host: 'git.example.test' })
-    await click(radio(tg.sync.github))
+    await click(way(tgs.github))
     await settle(() => panel().textContent!.includes(tg.sync.viaApp), 'the choices')
     await type(panel().querySelector<HTMLInputElement>('input[inputmode="url"]')!, 'kazuhahub/wiki')
     await click(button(t.remote.connect, panel()))
@@ -981,7 +983,7 @@ describe('the sync settings of a space', () => {
   it("can switch to the user's own connection, and chooses a repository from a list", async () => {
     await openSync()
     m!.fx.reply('PUT', remotePath, appRemote())
-    await click(radio(tg.sync.github))
+    await click(way(tgs.github))
     await settle(() => panel().textContent!.includes(tg.sync.viaUser), 'the choices')
     await click(radio(tg.sync.viaUser))
     await click(button(tg.sync.showPicker, panel()))

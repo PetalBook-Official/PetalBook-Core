@@ -35,6 +35,8 @@ const PERSONS = [
 const ELSEWHERE = [
   ...[
     'pb.answers',
+    // The note of the push subscription's owner for the service worker, and the lock of its tabs.
+    'pb.push',
     'pb.opened',
     'pb.copies',
     'pb.link',

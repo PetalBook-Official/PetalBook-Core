@@ -12,6 +12,7 @@ import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { CLIENT_HEADER, clientHeader, versionSettled } from '@/lib/clientInfo'
 import { lastingStorage } from '@/lib/lastingStorage'
 import { isLeaving, nobodyIsIn, somebodyIsIn } from '@/lib/leftBehind'
+import { endBrowserPush, pushBelongsTo } from '@/lib/pushSubscription'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { filesFirst, filesGone, noteFileOfPage } from '@/lib/filesShown'
 import { inFolder, noteSince, placeOf, sinceOf, takenNow, type Change } from '@/lib/sinceDevice'
@@ -138,6 +139,7 @@ import type {
   CursorPage,
   NewSync,
   Provider,
+  RemoteHost,
   EndedReason,
   ErrorCode,
   DropExpiryDays,
@@ -686,6 +688,8 @@ function markSignedOut(reason: EndedReason | undefined) {
   nobodyIsIn()
   signedOutListeners.forEach((fn) => fn(reason))
   nobodyIsIn()
+  // A session that ended takes this browser's subscription with it: another person may be next.
+  void endBrowserPush()
 }
 
 // --- a session held until a passkey is registered ---------------------------------------
@@ -2071,6 +2075,8 @@ export const api = {
     rememberDefaultLanguage(s.defaultLanguage)
     notePlace(s)
     accountsServer = s.mode === 'accounts'
+    // (Said before this answer itself is learned from.)
+    const latest = learned === known
     // An answer asked for before someone signed in here says nothing of who is signed in now.
     if (s.user && currentPersonId() === before) {
       if (before !== null && s.user.id !== before && viewAsId() === null) personChanged({ ...s, user: s.user })
@@ -2084,6 +2090,8 @@ export const api = {
     // itself says that nobody is: a page that needs no sign-in goes on.)
     if (!s.user && adopted && learned === known && viewAsId() === null) markSignedOut(s.endedReason)
     adopted = false
+    // This browser's subscription is one person's: a session of another ends it, on whichever page it is read.
+    if (s.mode === 'accounts' && !s.viewAs && latest) void pushBelongsTo(s.user?.id ?? null)
     return s
   },
   // The session's current organization, which a request that names none falls back to (the switcher sets it).
@@ -2436,7 +2444,8 @@ export const api = {
     request<void>(`/spaces/${enc(id)}${deleteFiles ? '?files=delete' : ''}`, { method: 'DELETE' }),
 
   // --- repositories at a provider (accounts mode; docs/api.md, "Linked accounts") ---
-  connections: (signal?: AbortSignal) => request<{ providers: Provider[] }>('/account/links', { signal }),
+  connections: (signal?: AbortSignal) =>
+    request<{ providers: Provider[]; remoteHosts?: RemoteHost[] }>('/account/links', { signal }),
   // The address to send the browser to; the platform sends it back to `return` (a path of this site).
   // `install` sends them to the App's installation page, which authorizes them in the same flow; without it, to the authorization page alone.
   connectionStart: (provider: string, ret?: string, install?: boolean) =>

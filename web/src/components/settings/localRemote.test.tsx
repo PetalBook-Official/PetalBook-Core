@@ -81,9 +81,7 @@ const field = (label: string) => {
   return (l ? document.getElementById(l.htmlFor) : undefined) as HTMLInputElement
 }
 const radio = (label: string) =>
-  [...(panel()?.querySelectorAll<HTMLLabelElement>('label') ?? [])]
-    .find((l) => l.textContent === label)
-    ?.querySelector<HTMLInputElement>('input[type="radio"]')
+  [...(panel()?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])].find((b) => b.textContent === label)
 const calls = (fx: FixtureServer, method: string) =>
   fx.requests.filter((r) => r.method === method && /\/remote/.test(r.url))
 // A space with no remote starts with the guide: most of these tests use the plain form under "Advanced".
@@ -164,7 +162,10 @@ describe('connecting', () => {
     const fx = await boot()
     await ready()
     await type(field(t.localSync.url), 'https://example.com/me/notes.git')
-    await settle(() => radio(t.localSync.token)?.checked === true, 'the token way chosen by the address')
+    await settle(
+      () => radio(t.localSync.token)?.getAttribute('aria-checked') === 'true',
+      'the token way chosen by the address',
+    )
     await click(radio(t.localSync.ssh))
     await click(button(t.localSync.connect))
     await settle(() => text().includes(t.localSync.mismatchSsh), 'the refusal')

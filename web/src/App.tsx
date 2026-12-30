@@ -156,6 +156,7 @@ const AllSpacesPage = chunk(() => import('@/components/spaces/AllSpacesPage'))
 // What the last entry of a phone's bar opens: the person, the spaces, the settings, the help.
 const MePage = chunk(() => import('@/pages/MePage'))
 const NotificationsPage = chunk(() => import('@/components/notifications/NotificationsPage'))
+const NoticePage = chunk(() => import('@/components/notifications/NoticePage'))
 // The drop area: the person's own place for what to take to another device (not in a space).
 const DropPage = chunk(() => import('@/components/drop/DropPage'))
 // The person's own to-dos with reminders, across every organization.
@@ -406,6 +407,11 @@ const pages: RouteObject[] = [
       below: true,
       above: <OverNotifications />,
     }),
+  },
+  // Where a press on a pushed notice leads: it goes on by itself.
+  {
+    path: 'notifications/:id',
+    element: later(NoticePage, 'narrow', () => tn.title, PAGE_ICONS.notifications, { below: true }),
   },
   { path: ME_PATH.slice(1), element: later(MePage, 'narrow', () => navLabel('me'), PAGE_ICONS.me, { below: true }) },
   // The exports made in the background were a page of their own: they are in the settings now (Import & export).

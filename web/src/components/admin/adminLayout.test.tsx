@@ -400,7 +400,14 @@ describe('the sidebar in groups', () => {
       { label: tc.groups.content, items: [tc.sections.spaces, tc.sections.storage, tc.sections.exports] },
       {
         label: tc.groups.settings,
-        items: [tc.sections.settings, tc.sections.security, tc.sections.mail, tc.sections.daily, tc.sections.links],
+        items: [
+          tc.sections.settings,
+          tc.sections.security,
+          tc.sections.mail,
+          tc.sections.push,
+          tc.sections.daily,
+          tc.sections.links,
+        ],
       },
       {
         label: tc.groups.oversight,

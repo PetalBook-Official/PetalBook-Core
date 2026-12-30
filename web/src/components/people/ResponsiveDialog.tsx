@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import { useRef, useState, type ComponentProps, type ReactNode, type Ref } from 'react'
 import { cn } from 'cn'
 import type { Asks } from '@/lib/layers'
 import {
@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { scrollFadeDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
 import { SegmentedIndicator } from '@/components/ui/segmented'
 
 // A dialog on a computer, a sheet that rises from the bottom on a phone. The body scrolls inside it; the
@@ -22,6 +23,8 @@ export function ResponsiveDialog({
   description,
   children,
   footer,
+  footRef,
+  fade = false,
   asks,
   finalFocus,
   busy,
@@ -36,6 +39,10 @@ export function ResponsiveDialog({
   description?: string
   children: ReactNode
   footer?: ReactNode
+  // The foot itself, for a form inside that puts its button there (`form=`). Given, the foot is there.
+  footRef?: Ref<HTMLDivElement>
+  // Where there is more below, the end of the body fades out.
+  fade?: boolean
   // Where focus goes when it closes; without it, to what had it.
   finalFocus?: ComponentProps<typeof DialogContent>['finalFocus']
 }) {
@@ -46,10 +53,24 @@ export function ResponsiveDialog({
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        <DialogBody className="block sm:max-h-[min(60vh,32rem)]">{children}</DialogBody>
-        {footer && <DialogFooter>{footer}</DialogFooter>}
+        <Body fade={fade}>{children}</Body>
+        {(footer || footRef) && <DialogFooter ref={footRef}>{footer}</DialogFooter>}
       </DialogContent>
     </Dialog>
+  )
+}
+
+// (A component of its own: the body is there only once the dialog is.)
+function Body({ fade, children }: { fade: boolean; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useScrollFadeDown(box)
+  return (
+    <DialogBody
+      ref={fade ? box : undefined}
+      className={cn('block sm:max-h-[min(60vh,32rem)]', fade && scrollFadeDownClass)}
+    >
+      {children}
+    </DialogBody>
   )
 }
 

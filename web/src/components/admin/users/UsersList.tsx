@@ -23,8 +23,7 @@ import { BulkBar } from '@/components/admin/manage/BulkBar'
 import { BulkDialog } from '@/components/admin/manage/BulkDialog'
 import { DeletePersonDialog } from '@/components/admin/manage/DeletePersonDialog'
 import { absoluteTime, relativeTime, shortDate } from '@/lib/time'
-import { useAcrossSite, useAdminPaths, useIsSiteAdministrator, useScope } from '../TenantScope'
-import { HOME_TENANT } from '@/lib/currentTenant'
+import { useAcrossSite, useAdminPaths, useConsoleOrganization, useIsSiteAdministrator, useScope } from '../TenantScope'
 import { adminUserPath as userPathIn } from '@/lib/urls'
 import { adminKindOf, can, isAdminAccount } from '@/lib/access'
 import { useTablePrefs } from '@/lib/tablePrefs'
@@ -47,13 +46,14 @@ const isSort = (v: string): v is UserSort => (SORTS as readonly string[]).includ
 const ROLES = ['member', 'viewer', 'admin', 'site'] as const satisfies readonly NonNullable<UsersParams['role']>[]
 const STATES = ['enabled', 'disabled'] as const satisfies readonly NonNullable<UsersParams['state']>[]
 
-// The console's people. In an organization's scope (3.7) they are its members, whose memberships its administrators
+// The console's people. In an organization's console (3.7) they are its members, whose memberships its administrators
 // manage; across the site they are the accounts, which only the site's administrators act on. The default organization
 // (the server's own) has no memberships: its people are the accounts of no other organization, listed in its scope and
 // acted on from the whole site's console, where each one's page is.
 export function UsersList() {
   const scope = useScope()
-  return scope && scope !== HOME_TENANT ? <MembersList tenant={scope} /> : <AccountsList inDefault={scope !== null} />
+  const organization = useConsoleOrganization()
+  return organization ? <MembersList tenant={organization} /> : <AccountsList inDefault={scope !== null} />
 }
 
 // Everyone the administrator may see, a page at a time: the server searches, filters, sorts and cuts the page, and the

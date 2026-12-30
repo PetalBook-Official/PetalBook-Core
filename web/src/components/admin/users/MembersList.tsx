@@ -10,6 +10,7 @@ import {
   TriangleAlert,
   UserMinus,
   UserPlus,
+  UserRoundPlus,
   BadgeCheck,
 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -18,6 +19,7 @@ import { adminApi, useJoinRequests, useOrgMembersPage } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import { keys, useSession } from '@/api/hooks'
 import type { MemberState, OrgMember, OrgMembersParams, Role } from '@/api/types'
+import { useTenant as usePlace } from '@/components/layout/TenantProvider'
 import { FormNotice } from '@/components/auth/Field'
 import { TakeOutDialog } from '@/components/organizations/TakeOutDialog'
 import { Badge } from '@/components/ui/badge'
@@ -46,9 +48,10 @@ import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { AdminPageActions } from '../AdminPageHeader'
 import { useListAddress, useListPages, useListWords, usePageRefused } from '../listAddress'
-import { useAdminPaths } from '../TenantScope'
+import { useAdminPaths, useIsSiteAdministrator } from '../TenantScope'
 import { Avatar } from '@/components/people/Avatar'
 import { StatusDot } from '../StatusDot'
+import { CreateAccountDialog } from './CreateAccountDialog'
 import { EmergencyDialog } from './EmergencyDialog'
 import { PersonRolesDialog } from '../roles/SubjectRoles'
 import { useRolesAccess } from '../roles/useRolesAccess'
@@ -74,6 +77,12 @@ export function MembersList({ tenant }: { tenant: string }) {
   // What the person holds in this organization: who may only read is not offered the writes.
   const canManage = can(me, 'tenant.users.manage')
   const canInvite = can(me, 'tenant.invites.manage')
+  // The organization's own administrators may also make an account that joins it; the site's make accounts from the
+  // whole site's console, and a session that holds the organization by its emergency proof makes none.
+  const ofSite = useIsSiteAdministrator()
+  const holding = usePlace().emergency !== null
+  const canCreate = canManage && !ofSite && !holding
+  const [creating, setCreating] = useState(false)
   // Designating an emergency account changes how the organization is entered: its settings' key.
   const canSettings = can(me, 'tenant.settings.write')
   const { path: adminPath } = useAdminPaths()
@@ -309,14 +318,23 @@ export function MembersList({ tenant }: { tenant: string }) {
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {canInvite && (
+      {(canInvite || canCreate) && (
         <AdminPageActions>
-          <Button render={<Link to={adminPath('users', 'invites')} />} nativeButton={false}>
-            <UserPlus aria-hidden="true" />
-            {tc.users.invite}
-          </Button>
+          {canCreate && (
+            <Button variant="outline" onClick={() => setCreating(true)}>
+              <UserRoundPlus aria-hidden="true" />
+              {tc.users.create}
+            </Button>
+          )}
+          {canInvite && (
+            <Button render={<Link to={adminPath('users', 'invites')} />} nativeButton={false}>
+              <UserPlus aria-hidden="true" />
+              {tc.users.invite}
+            </Button>
+          )}
         </AdminPageActions>
       )}
+      {creating && <CreateAccountDialog across={false} organization={tenant} onClose={() => setCreating(false)} />}
       <FormNotice>{error}</FormNotice>
       <Reveal open={waitingCount > 0}>
         {waitingCount > 0 && (

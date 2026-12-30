@@ -165,7 +165,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   tenant_not_empty: '这个组织中仍有用户、空间、组、邀请或回收站中的内容，不能直接移除。',
   not_fixable: '这类问题不能在此处修复。',
   remote_required: '这个空间需要先连接远程仓库。',
-  partial_unsupported: (p) => `${p.host ?? '这个主机'}不支持仅同步仓库的一部分，管理员不允许空间存放在这样的主机上。`,
+  partial_unsupported: (p) => `${p.host ?? '这个主机'}不支持按需获取文件内容，不能用于存放空间。管理员可以允许。`,
   storage_target_error: '组织的存储位置无法创建仓库，未保留任何内容。请重试，或联系组织管理员。',
   move_cooldown: (p) =>
     p.when ? `该空间近期已迁移过，请在 ${p.when} 之后再行迁移。` : '该空间近期已迁移过。请在所示时间之后再行迁移。',

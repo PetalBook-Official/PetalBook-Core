@@ -84,6 +84,7 @@ describe('who can reach the administration', () => {
       tc.sections.settings,
       tc.sections.security,
       tc.sections.mail,
+      tc.sections.push,
       tc.sections.daily,
       tc.sections.links,
       tc.sections.audit,

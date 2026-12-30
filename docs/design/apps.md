@@ -1393,10 +1393,10 @@ nothing. A shell lists `reminders.set` and `reminders.settings` together, with t
   name or `""` (at most 200); `path` its page, or `/todos`, an address as for
   `places.open`, at most 500 characters. The page cuts longer names. A payload that is not
   so is `denied`, and the list stays as it was.
-- `ask: true` only right after the person set a time. It is the one question the app has about
-  notices, for these and for those the server sends to a phone: where the system's question about
-  notices was never answered, the shell asks it and answers afterwards. It never asks
-  otherwise. `notices` says how it stands; `exact`, whether reminders come at the minute
+- `ask: true` only right after the person set a time. The app has one question about
+  notices, for these and for those the server sends to a phone, and asks it here or after the first sign-in
+  ("Push", below): where the system's question about notices was never answered, the shell asks it and answers
+  afterwards. `notices` says how it stands; `exact`, whether reminders come at the minute
   (always `true` on iOS, and on an Android that needs no permission for it). Calls are
   taken in the order they come.
 - `reminders.settings` opens the system's page: `notices`, the app's notifications;
@@ -1428,6 +1428,10 @@ nothing. A shell lists `reminders.set` and `reminders.settings` together, with t
 shell lists these yet. A shell lists `push.state` and `push.enable` together, with `notices.keep`, `notices.changed` and
 `nav.open`, in the account place only. The page never sees an address or a key.
 
+- **On by default.** After the first sign-in on a device the app asks the system's question about notices once, by
+  itself, where it was never answered; the page asks for nothing then. Closed or refused, it is not asked again:
+  `push.enable` and the system's settings remain. What the page hands the shell is on unless the person switched it off
+  (`notify.watch {on}`, `reminders.set` with the list). A desktop asks nothing.
 - **The app registers itself** with `PUT /api/app/push`: after the sign-in when the system allows notices, at each start, and
   when the address, its keys or what `reminders.set` handed it changed. It makes the keys at the sign-in and destroys them
   at the sign-out, where it also gives up its address with the system, so that it is quiet at once without a connection too.
@@ -1559,6 +1563,10 @@ an app". A shell that lists `signin.finish` does all of this:
 
   - `pb.keep-asked.`: whether they were asked to keep their personal space here
   - `pb.onboarding.`: whether they did or skipped the introduction
+  - `pb.push.off.`: that they turned notifications off for this browser; without it they are on wherever the browser
+    allows them
+  - `pb.push.asked.`: that the browser's question about notifications was put to them, at their first press on the
+    bell or in the settings
 
 - `account.signOut` ends the device (`POST /oauth/revoke`) and removes the cookies. Without a network
   it signs out all the same: the refresh token is kept, marked for revocation and used for nothing

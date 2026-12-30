@@ -2,13 +2,14 @@
 // the rules (which sections a person sees, how an old address maps to one) are
 // tested without rendering anything.
 
-import { inLocalPlace, inShell } from '@/lib/shell'
+import { inLocalPlace, inShell, noticesByShell } from '@/lib/shell'
 import { t } from '@/i18n'
 import { tpl } from '@/i18n/places'
 
 export type SectionId =
   | 'profile'
   | 'preferences'
+  | 'notifications'
   | 'security'
   | 'blocked'
   | 'tokens'
@@ -36,6 +37,7 @@ export interface SectionDef {
 export const SECTIONS: readonly SectionDef[] = [
   { id: 'profile', group: 'account' },
   { id: 'preferences', group: 'account' },
+  { id: 'notifications', group: 'account' },
   { id: 'security', group: 'account' },
   { id: 'blocked', group: 'account' },
   { id: 'tokens', group: 'account' },
@@ -130,6 +132,9 @@ export function visibleSections(v: Visibility): SectionDef[] {
       case 'preferences':
       case 'about':
         return true
+      // With an account there is what the server tells of; without one, the notices of this window, where it has any.
+      case 'notifications':
+        return (v.mode === 'accounts' && v.signedIn) || !inShell() || noticesByShell()
       case 'storage':
         return hasStorageParts(v).device || hasStorageParts(v).cloud
       case 'general':

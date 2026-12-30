@@ -254,7 +254,15 @@ export const accountRoutes: Route[] = [
       a.links = a.links.filter((l) => l.id !== c.params.id)
     },
   ],
-  ['GET', '/api/account/links', (c) => ({ links: linksOf(c), providers: c.data.area.connections.providers })],
+  [
+    'GET',
+    '/api/account/links',
+    (c) => ({
+      links: linksOf(c),
+      providers: c.data.area.connections.providers,
+      remoteHosts: c.data.area.connections.remoteHosts,
+    }),
+  ],
   [
     'POST',
     '/api/account/links/:provider/start',

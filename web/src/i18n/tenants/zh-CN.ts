@@ -663,7 +663,8 @@ export const tenantsZhCN = {
       'features.tenancy':
         '默认关闭：服务器只有默认组织。关闭不会影响已有的组织，只是不能再新建。组织之间依靠同一进程、同一数据库中的查询条件隔离。',
       'storage.remotes.require': '留空、"any"，或某个连接的 id（如 "github"）。每个空间都必须使用的远端类型。',
-      'storage.hosts': '每行一个主机；* 表示任何主机。服务器使用 --remote-host 启动时，此项只读。',
+      'storage.hosts':
+        '每行一个主机；* 表示任何主机。不支持按需获取的主机（如 git.sr.ht，* 也包括这类主机）默认不能连接，见「不支持部分同步的远端」。服务器使用 --remote-host 启动时，此项只读。',
       'daily.languages': '标准语言标签，例如 zh-CN 和 en-US。',
       'language.default':
         '没有指定语言的账号所用的语言，也是按语言查找文案时最后的退路。个人自己选的语言始终优先。除非全站锁定，组织可以设置自己的默认语言。',
@@ -804,7 +805,7 @@ export const tenantsZhCN = {
       'storage.assets.ownStorageExempt':
         '开启（默认）：使用自有存储位置的组织新建空间时，全站对附件位置的默认值和锁定不生效，以组织自己的设置为准。关闭：全站的默认值和锁定同样有效。',
       'storage.partial.unsupported':
-        '将空间连接到不支持部分同步的远端时的处理方式。允许（默认）：完整克隆。拒绝：不允许连接；已连接的空间照常工作。拒绝更严格。尚未探测过的主机照常放行。',
+        '将空间连接到不支持部分同步的远端时的处理方式。拒绝（默认）：不允许连接，尚未探测过的主机在连接时先行探测；已连接的空间照常工作。允许：完整克隆，占用更多空间。拒绝更严格。',
       'mail.useSite':
         '开启（默认）：没有自己发信设置的组织使用全站的发信设置，并显示组织的名称。关闭：在设置好自己的发信设置之前不发信。要强制关闭，全站必须将其锁定为关（对所有组织，或通过规则只对某个组织）；未锁定的「关」，组织可以自行改回开。组织设置了自己的发信服务器时，始终使用自己的。',
       'daily.useSiteApis':
@@ -830,6 +831,10 @@ export const tenantsZhCN = {
       'mail.password': '邮件密码（SMTP）',
       'captcha.secret': '验证码密钥',
       'signin.appleKey': '通过 Apple 登录的密钥（.p8）',
+      'push.apnsKey': '苹果推送密钥（生产环境）',
+      'push.apnsSandboxKey': '苹果推送密钥（开发环境）',
+      'push.fcmAccount': '谷歌推送服务账号密钥',
+      'push.vapidKey': '网页推送密钥',
       'maxmind.licenseKey': 'MaxMind 许可证密钥',
       'ipinfo.token': 'IPinfo 令牌',
       'ip2location.key': 'IP2Location.io 密钥',
@@ -848,6 +853,7 @@ export const tenantsZhCN = {
     clearFor: (name: string) => `清除：${name}`,
     managedBy: '请通过 GitHub 连接修改，那里会先进行检查。',
     managedByApple: '在 Apple 登录方式里修改（安全 · 登录方式）。',
+    managedByPush: '在“推送”中管理。',
     managedByPlaces: '在“审计日志”的“IP 归属地”中修改。',
     featureOff: '这个组织没有该密钥所属的功能，因此不能设置。',
     replaceTitle: (name: string) => `替换${name}`,
