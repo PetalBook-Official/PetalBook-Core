@@ -42,6 +42,8 @@ function useSetServices() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (input: PushServicesInput) => pushApi.setServices(input),
+    // What was sent holds a key: it is not kept once the dialog is gone.
+    gcTime: 0,
     onSuccess: (now) => qc.setQueryData(pushKeys.services, now),
   })
 }

@@ -2,6 +2,7 @@
 // @ts-expect-error: a test runs in Node, whose types the app does not load
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
+import { fakeIdb } from '@/testing/fakeIdb'
 
 // public/push-worker.js, run against what a service worker is given.
 const code: string = readFileSync('public/push-worker.js', 'utf8')
@@ -13,7 +14,7 @@ interface Shown {
   data: { n: string; c: string }
   close: () => void
 }
-function worker(pages: { answers: boolean; focused?: boolean }[] = []) {
+function worker(pages: { answers: boolean; focused?: boolean }[] = [], extra: object = {}) {
   const on: Record<string, (e: unknown) => void> = {}
   const shown: Shown[] = []
   const posted: unknown[] = []
@@ -23,7 +24,7 @@ function worker(pages: { answers: boolean; focused?: boolean }[] = []) {
     visibilityState: p.focused ? 'visible' : 'hidden',
     focus: vi.fn(async () => void focused.push(i)),
     postMessage: (m: unknown, ports?: MessagePort[]) => {
-      posted.push(m)
+      posted.push([i, m])
       if (p.answers) ports?.[0]?.postMessage(true)
     },
   }))
@@ -42,7 +43,8 @@ function worker(pages: { answers: boolean; focused?: boolean }[] = []) {
       },
     },
   }
-  new Function('self', code)(self)
+  Object.assign(self, extra)
+  new Function('self', 'fetch', code)(self, (self as { fetch?: unknown }).fetch)
   const run = async (type: string, event: object) => {
     let work: Promise<unknown> = Promise.resolve()
     on[type]!({ ...event, waitUntil: (p: Promise<unknown>) => (work = p) })
@@ -50,12 +52,13 @@ function worker(pages: { answers: boolean; focused?: boolean }[] = []) {
   }
   const push = (m: unknown) => run('push', { data: { json: () => (typeof m === 'string' ? JSON.parse(m) : m) } })
   const press = (n: string) => run('notificationclick', { notification: { close: () => undefined, data: { n } } })
-  return { on, shown, posted, focused, openWindow, push, press }
+  const change = () => run('pushsubscriptionchange', {})
+  return { registration: self.registration, on, shown, posted, focused, openWindow, push, press, change }
 }
 
 describe('the service worker', () => {
   it('serves nothing: no fetch handler and no cache', () => {
-    expect(Object.keys(worker().on).sort()).toEqual(['install', 'notificationclick', 'push'])
+    expect(Object.keys(worker().on).sort()).toEqual(['install', 'notificationclick', 'push', 'pushsubscriptionchange'])
     expect(code).not.toMatch(/caches\b/)
   })
 
@@ -81,7 +84,8 @@ describe('the service worker', () => {
   it('takes a press to an open window that answers, the one in front first', async () => {
     const w = worker([{ answers: true }, { answers: true, focused: true }])
     await w.press('announcement:7')
-    expect(w.posted).toEqual([{ type: 'pb:open', path: '/notifications/announcement%3A7' }])
+    const open = { type: 'pb:open', path: '/notifications/announcement%3A7' }
+    expect(w.posted.filter((p) => (p as [number, { type: string }])[1].type === 'pb:open')).toEqual([[1, open]])
     expect(w.focused).toEqual([1])
     expect(w.openWindow).not.toHaveBeenCalled()
   })
@@ -91,5 +95,68 @@ describe('the service worker', () => {
     await w.press('')
     expect(w.openWindow).toHaveBeenCalledWith('/notifications')
     expect(w.focused).toEqual([])
+  })
+
+  it('opens a window within the second a browser allows, whatever tabs are open', async () => {
+    const w = worker([{ answers: false }, { answers: false }, { answers: false }])
+    const began = Date.now()
+    await w.press('1')
+    expect(w.openWindow).toHaveBeenCalled()
+    expect(Date.now() - began).toBeLessThan(1000)
+  })
+})
+
+describe('a subscription the browser dropped', () => {
+  function scene(owner: string | null, person: string | null, pages: { answers: boolean }[] = [], ok = true) {
+    const idb = fakeIdb(new Map(owner ? [['owner', owner]] : []))
+    const unsubscribe = vi.fn(async () => true)
+    const subscribe = vi.fn(async () => ({
+      unsubscribe,
+      toJSON: () => ({ endpoint: 'https://push.test/1', keys: { p256dh: 'p', auth: 'a' } }),
+    }))
+    const sent: RequestInit[] = []
+    const fetch = vi.fn(async (url: string, init: RequestInit) => {
+      if (init.method === 'PUT') return (sent.push(init), { ok })
+      const body = url === '/api/session' ? { user: person && { id: person } } : { key: 'AQI' }
+      return { ok: true, json: async () => body }
+    })
+    const w = worker(pages, { indexedDB: idb.indexedDB, fetch, navigator: {} })
+    Object.assign(w.registration, { pushManager: { subscribe } })
+    return { w, subscribe, unsubscribe, sent }
+  }
+
+  it('is made again by an open page', async () => {
+    const { w, subscribe } = scene('a', 'a', [{ answers: true }])
+    await w.change()
+    expect(w.posted).toEqual([[0, { type: 'pb:resubscribe' }]])
+    expect(subscribe).not.toHaveBeenCalled()
+  })
+
+  it('is made again by the worker with none open, for its owner, as the API asks', async () => {
+    const { w, sent } = scene('a', 'a')
+    await w.change()
+    expect(sent).toMatchObject([{ headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' }])
+    expect(JSON.parse(sent[0]!.body as string)).toEqual({
+      endpoint: 'https://push.test/1',
+      keys: { p256dh: 'p', auth: 'a' },
+    })
+  })
+
+  it('is not made again for another person, for nobody, or without an owner', async () => {
+    for (const [owner, person] of [
+      ['a', 'b'],
+      ['a', null],
+      [null, 'a'],
+    ] as const) {
+      const { w, subscribe } = scene(owner, person)
+      await w.change()
+      expect(subscribe).not.toHaveBeenCalled()
+    }
+  })
+
+  it('does not stay where the server does not take it', async () => {
+    const { w, unsubscribe } = scene('a', 'a', [], false)
+    await w.change()
+    expect(unsubscribe).toHaveBeenCalled()
   })
 })

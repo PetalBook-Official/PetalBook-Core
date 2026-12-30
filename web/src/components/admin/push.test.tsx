@@ -54,6 +54,15 @@ describe('the administration of push', () => {
     expect(services().apns).toMatchObject({ keyId: 'ABCDE12345', teamId: 'TEAM123456' })
     expect(text()).toContain('ABCDE12345')
     expect(text()).not.toContain('PRIVATE KEY')
+    // Nothing keeps what was sent.
+    const sent = () =>
+      JSON.stringify(
+        m!.qc
+          .getMutationCache()
+          .getAll()
+          .map((x) => x.state.variables ?? null),
+      )
+    await settle(() => !sent().includes('PRIVATE KEY'), 'forgotten')
     // Replacing: the key may stay empty, and nothing of it is there.
     await click(named(tpa.replaceFor(tpa.apple)))
     await settle(() => !!field(tpa.key), 'the dialog')

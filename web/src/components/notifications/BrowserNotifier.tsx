@@ -16,7 +16,7 @@ import {
 } from '@/lib/shell'
 import { canPush } from '@/lib/pushSubscription'
 import { remindersChanged } from '@/lib/reminders'
-import { syncBrowserPush } from '@/lib/webPush'
+import { browserPushState, syncBrowserPush } from '@/lib/webPush'
 import { usePushPrefs } from './usePushPrefs'
 import { tn } from '@/i18n/notify'
 import { describeNotification, noticesOf } from './notifyText'
@@ -35,7 +35,7 @@ export function BrowserNotifier() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const push = usePushPrefs()
-  // A browser that is pushed to, or could be, gets the service worker's notices: the open page raises none.
+  // A browser that could be pushed to has its subscription brought up to date.
   const pushed = canPush() === 'yes' && push.offered.webpush === 'on'
   const details = push.details ?? browserNoticeDetails()
   useBrowserPush(push.who, pushed)
@@ -53,7 +53,10 @@ export function BrowserNotifier() {
     if (was === null || count <= was) return
     void qc.invalidateQueries({ queryKey: keys.spaces })
     const byShell = noticesByShell()
-    if (byShell ? !appNotifyOn() : pushed || browserNotifyState() !== 'on') return
+    // A browser that is pushed to gets the service worker's notices: the open page raises none. One where that is
+    // only possible keeps its own.
+    const registered = !!push.who && canPush() === 'yes' && browserPushState(push.who) === 'on'
+    if (byShell ? !appNotifyOn() : registered || browserNotifyState() !== 'on') return
     if (document.visibilityState === 'visible' && document.hasFocus()) return
     const n = count - was
     if (byShell) {
@@ -100,16 +103,18 @@ function useBrowserPush(who: string | null, pushed: boolean) {
     if (!worker) return
     const heard = (e: MessageEvent) => {
       const m = e.data as { type?: unknown; path?: unknown } | null
+      // The worker asks every window first, and then one of those that answered to go there.
+      if (m?.type === 'pb:ping') e.ports[0]?.postMessage(true)
       if (m?.type === 'pb:notices') readAgain(qc)
+      // The browser dropped the subscription: it is made again.
+      if (m?.type === 'pb:resubscribe' && who) void syncBrowserPush(who)
       if (m?.type !== 'pb:open' || typeof m.path !== 'string' || !/^\/notifications(\/|$)/.test(m.path)) return
-      // The worker opens a new window where none answers.
-      e.ports[0]?.postMessage(true)
       void navigate(m.path)
     }
     worker.addEventListener('message', heard)
     worker.startMessages?.()
     return () => worker.removeEventListener('message', heard)
-  }, [navigate, qc])
+  }, [navigate, qc, who])
 }
 
 const readAgain = (qc: QueryClient) => void qc.invalidateQueries({ queryKey: ['notifications'] })

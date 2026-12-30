@@ -10643,7 +10643,11 @@ below `notify.windows.com`; anything else is `400 invalid`. In the page of an ap
   Where the server's `key` is not the one the browser subscribed with, it subscribes anew first.
 - **A subscription is one person's.** Its keys outlive a sign-out, so a message still on its way would open for whoever signs in next.
   The page calls `unsubscribe()` at the sign-out and when it finds the session ended, and keeps with the subscription whose it is: for another
-  person it unsubscribes and subscribes anew before it sends anything.
+  person it unsubscribes and subscribes anew before it sends anything. Any session that names another person ends it, also
+  one for one organization, on whichever page it is read; such a session learns from `GET /api/notifications/push`, not
+  from the account's choices, that it can register.
+- **A subscription the browser drops** (`pushsubscriptionchange`) is made again by an open page; with none open, by the service
+  worker, only while `GET /api/session` still names its owner.
 
 **`DELETE /api/notifications/push`**: `204`, for the browser of this session.
 

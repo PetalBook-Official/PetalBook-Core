@@ -23,10 +23,11 @@ import (
 const indexName = "index.html"
 
 // The service worker of Web Push (web/public/push-worker.js): at a path of its own, so that its scope is the whole
-// app, asked for again each time, and allowed to load nothing but the app's own icon.
+// app, asked for again each time, and allowed the app's own icon and
+// requests to its own server (a subscription the browser dropped is registered again).
 const (
 	workerName = "push-worker.js"
-	workerCSP  = "default-src 'none'; img-src 'self'"
+	workerCSP  = "default-src 'none'; img-src 'self'; connect-src 'self'"
 )
 
 // Option changes how New serves the app.

@@ -81,7 +81,7 @@ func TestThePushWorker(t *testing.T) {
 	rec := do(h, "GET", "/push-worker.js")
 	hd := rec.Header()
 	if rec.Code != 200 || hd.Get("Content-Type") != "text/javascript; charset=utf-8" || hd.Get("Cache-Control") != "no-cache" ||
-		hd.Get("Content-Security-Policy") != "default-src 'none'; img-src 'self'" {
+		hd.Get("Content-Security-Policy") != "default-src 'none'; img-src 'self'; connect-src 'self'" {
 		t.Errorf("worker: %d %v", rec.Code, hd)
 	}
 	if page := do(h, "GET", "/").Header().Get("Content-Security-Policy"); !strings.Contains(page, "default-src 'self'") || strings.Contains(page, "worker-src") {

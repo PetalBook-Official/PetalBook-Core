@@ -3,7 +3,9 @@
 
 import { pushApi } from '@/api/push'
 import {
+  browserSubscription,
   canPush,
+  locked,
   ownerOfPush,
   pushEndings,
   setOwnerOfPush,
@@ -32,19 +34,21 @@ function sameKey(key: ArrayBuffer | null | undefined, now: Uint8Array): boolean 
   return was.length === now.length && was.every((b, i) => b === now[i])
 }
 
-// One at a time: two would subscribe and unsubscribe under each other.
+// One at a time, in this tab and among the tabs: two would subscribe and unsubscribe under each other.
 let queue: Promise<unknown> = Promise.resolve()
 function inTurn<T>(work: () => Promise<T>): Promise<T> {
-  const done = queue.then(work, work)
+  const turn = () => locked(work)
+  const done = queue.then(turn, turn)
   queue = done.catch(() => undefined)
   return done
 }
 
 async function bring(who: string): Promise<void> {
   if (!wished(who) || Notification.permission !== 'granted') {
-    if (ownerOfPush() === null) return
-    setOwnerOfPush(null)
+    // What the browser really holds decides, whatever was noted of it.
+    if ((await browserSubscription()) === null && ownerOfPush() === null) return
     await unsubscribeBrowser()
+    setOwnerOfPush(null)
     if (wished(who)) await pushApi.removeBrowser()
     return
   }
@@ -55,6 +59,7 @@ async function bring(who: string): Promise<void> {
   let subscription = await pushManager.getSubscription()
   if (subscription && (ownerOfPush() !== who || !sameKey(subscription.options.applicationServerKey, key))) {
     await subscription.unsubscribe()
+    setOwnerOfPush(null)
     subscription = null
   }
   subscription ??= await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
@@ -89,8 +94,12 @@ export async function enableBrowserPush(who: string): Promise<BrowserPushState> 
 export async function disableBrowserPush(who: string): Promise<void> {
   store(WISH + who, null)
   await inTurn(async () => {
-    setOwnerOfPush(null)
-    await unsubscribeBrowser()
-    await pushApi.removeBrowser()
+    try {
+      await unsubscribeBrowser()
+      setOwnerOfPush(null)
+    } finally {
+      // The server stops sending also where the browser could not end it.
+      await pushApi.removeBrowser()
+    }
   })
 }

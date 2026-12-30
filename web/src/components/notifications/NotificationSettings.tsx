@@ -66,7 +66,8 @@ function DeviceNotices({
   else if (noticesByShell()) row = <AppNotices onChange={onOpenNotices} />
   else if (inShell()) return null
   else if (push.who !== null && here === 'homeScreen') row = <HomeScreen />
-  else if (push.who !== null && here === 'yes' && push.offered.webpush === 'on') row = <BrowserPush who={push.who} />
+  else if (push.who !== null && here === 'yes' && push.offered.webpush === 'on')
+    row = <BrowserPush who={push.who} onChange={onOpenNotices} />
   else row = <PageNotices notOffered={here === 'yes' && push.offered.webpush === 'off'} onChange={onOpenNotices} />
   return (
     <SettingsSection title={tn.push.device}>
@@ -88,48 +89,66 @@ function HomeScreen() {
   )
 }
 
-// This browser, pushed to also while the app is closed.
-function BrowserPush({ who }: { who: string }) {
+// This browser, pushed to also while the app is closed. Where it is not, and notices of an open page are on or are
+// all that is left (subscribing was refused), those have their own row below: nobody loses them unsaid.
+function BrowserPush({ who, onChange }: { who: string; onChange: (on: boolean) => void }) {
   const [state, setState] = useState(() => browserPushState(who))
   const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState(false)
   const run = (work: Promise<unknown>) => {
     setBusy(true)
+    setRefused(false)
     void work
-      .catch(() => toast.error(tn.push.failed))
+      .catch(() => {
+        setRefused(true)
+        toast.error(tn.push.failed)
+      })
       .finally(() => {
         setState(browserPushState(who))
         setBusy(false)
       })
   }
   const on = state === 'on'
+  const page = !on && (refused || browserNotifyState() === 'on')
   return (
-    <SettingsRow
-      inline
-      title={tn.push.heading}
-      help={on ? tn.push.on : state === 'denied' ? tn.push.denied : tn.push.off}
-    >
-      {state !== 'denied' && (
-        <Button
-          id={ID}
-          type="button"
-          variant={on ? 'outline' : 'default'}
-          busy={busy && (on ? tn.push.disable : tn.push.enable)}
-          onClick={() => {
-            if (on) {
-              disableBrowserNotify()
-              run(disableBrowserPush(who))
-            } else run(enableBrowserPush(who))
-          }}
-        >
-          {on ? tn.push.disable : tn.push.enable}
-        </Button>
-      )}
-    </SettingsRow>
+    <>
+      <SettingsRow
+        inline
+        title={tn.push.heading}
+        help={on ? tn.push.on : state === 'denied' ? tn.push.denied : tn.push.off}
+      >
+        {state !== 'denied' && (
+          <Button
+            id={ID}
+            type="button"
+            variant={on ? 'outline' : 'default'}
+            busy={busy && (on ? tn.push.disable : tn.push.enable)}
+            onClick={() => {
+              if (on) {
+                disableBrowserNotify()
+                run(disableBrowserPush(who))
+              } else run(enableBrowserPush(who))
+            }}
+          >
+            {on ? tn.push.disable : tn.push.enable}
+          </Button>
+        )}
+      </SettingsRow>
+      {page && <PageNotices id="pref-page-notices" notOffered={false} onChange={onChange} />}
+    </>
   )
 }
 
 // A browser without push, or a server that offers none: notices while a page is open.
-function PageNotices({ notOffered, onChange }: { notOffered: boolean; onChange: (on: boolean) => void }) {
+function PageNotices({
+  notOffered,
+  onChange,
+  id = ID,
+}: {
+  notOffered: boolean
+  onChange: (on: boolean) => void
+  id?: string
+}) {
   const [state, setState] = useState(browserNotifyState)
   const on = state === 'on'
   const help = {
@@ -147,7 +166,7 @@ function PageNotices({ notOffered, onChange }: { notOffered: boolean; onChange: 
     <SettingsRow inline title={tn.browser.heading} help={help}>
       {(state === 'on' || state === 'off') && (
         <Button
-          id={ID}
+          id={id}
           type="button"
           variant={on ? 'outline' : 'default'}
           onClick={() => (on ? to(disableBrowserNotify()) : void enableBrowserNotify().then(to))}

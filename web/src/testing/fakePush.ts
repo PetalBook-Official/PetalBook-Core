@@ -34,7 +34,25 @@ export function fakePushBrowser(
     made.push(sub)
     return (current = sub)
   }
-  const registration = { pushManager: { getSubscription: async () => current, subscribe } }
+  // What the worker has on the screen.
+  const shown: { close: () => void }[] = []
+  const registration = {
+    pushManager: { getSubscription: async () => current, subscribe },
+    getNotifications: async () => [...shown],
+  }
+  // Web Locks, which jsdom lacks: one holder of a name at a time.
+  const held = new Map<string, Promise<unknown>>()
+  const locks = {
+    request: (name: string, work: () => Promise<unknown>) => {
+      const done = (held.get(name) ?? Promise.resolve()).then(work)
+      held.set(
+        name,
+        done.catch(() => undefined),
+      )
+      return done
+    },
+  }
+  Object.defineProperty(navigator, 'locks', { value: locks, configurable: true })
   const serviceWorker = {
     register: async (url: string) => (registered.push(url), registration),
     ready: Promise.resolve(registration),
@@ -53,6 +71,7 @@ export function fakePushBrowser(
   return {
     made,
     registered,
+    shown,
     Notification: FakeNotification,
     subscription: () => current,
     // What the worker posts, with whether the page answered on the port.
@@ -64,6 +83,7 @@ export function fakePushBrowser(
     },
     remove: () => {
       delete (navigator as { serviceWorker?: unknown }).serviceWorker
+      delete (navigator as { locks?: unknown }).locks
       vi.unstubAllGlobals()
     },
   }

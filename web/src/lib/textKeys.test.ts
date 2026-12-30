@@ -26,15 +26,7 @@ const PERSONS = [
     'pb.known.',
     'pb.links',
   ],
-  ...[
-    'pb.move-to.',
-    'pb.notify.app',
-    'pb.notify.browser',
-    'pb.notify.details',
-    'pb.opened.rule',
-    'pb.push.owner',
-    'pb.share-to.',
-  ],
+  ...['pb.move-to.', 'pb.notify.app', 'pb.notify.browser', 'pb.notify.details', 'pb.opened.rule', 'pb.share-to.'],
   ...['pb.spaceRows'],
   ...['pb.prefs.mirror', 'pb.prefs.unsent', 'pb.settingsNotice.', 'pb.space', 'pb.space.org', 'pb.storageNotice.'],
   ...['pb.table.', 'pb.todos.email', 'pb.view.', 'pb.viewid.', 'pb.${kind}-seen.', 'petalbook.lastAccount'],
@@ -43,6 +35,8 @@ const PERSONS = [
 const ELSEWHERE = [
   ...[
     'pb.answers',
+    // The note of the push subscription's owner for the service worker, and the lock of its tabs.
+    'pb.push',
     'pb.opened',
     'pb.copies',
     'pb.link',

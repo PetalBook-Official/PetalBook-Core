@@ -3,6 +3,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { ApiError } from '@/api/client'
 import { pushApi, pushKeys } from '@/api/push'
 import { useSession } from '@/api/hooks'
 import { PUSH_GROUPS, type PushGroup, type PushKind, type PushPrefs, type PushPrefsPatch } from '@/api/types'
@@ -38,18 +39,28 @@ export function usePushPrefs(): PushHeld {
     retry: false,
   })
   const data = who === null ? undefined : q.data
-  // A server that refuses the question offers none of it.
+  // A server that refuses the question offers none of it. A session for one organization is refused the account's
+  // choices and may register all the same (docs/api.md, "Push"): there the browser's key says whether it can.
   const none = who !== null && q.isError && !isLost(q.error)
+  const scoped = none && q.error instanceof ApiError && q.error.code === 'session_scoped'
+  const key = useQuery({
+    queryKey: ['account', 'push-key'],
+    queryFn: ({ signal }) => pushApi.browserKey(signal),
+    enabled: scoped,
+    staleTime: 5 * 60_000,
+    retry: false,
+  })
   const answers: Record<string, boolean | undefined> = {}
   for (const g of PUSH_GROUPS) answers[`push.${g}`] = data?.groups[g]
   answers['push.details'] = data?.details
   for (const k of KINDS) answers[`push.kind.${k}`] = data ? data.kinds.includes(k) : none ? false : undefined
+  if (scoped) answers['push.kind.webpush'] = key.data ? true : key.isError && !isLost(key.error) ? false : undefined
   const last = usePresences(answers, who === null ? null : SITE_PLACE)
   const is = (name: string) => (who === null ? 'unknown' : last[name]!)
   const all = PUSH_GROUPS.every((g) => is(`push.${g}`) !== 'unknown')
   return {
     who,
-    pending: who !== null && q.isPending && !all,
+    pending: who !== null && ((q.isPending && !all) || (scoped && key.isPending)),
     groups:
       all && !none
         ? (Object.fromEntries(PUSH_GROUPS.map((g) => [g, is(`push.${g}`) === 'on'])) as Record<PushGroup, boolean>)

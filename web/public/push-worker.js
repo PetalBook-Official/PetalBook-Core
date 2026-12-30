@@ -45,17 +45,19 @@ self.addEventListener('notificationclick', (event) => {
 })
 
 // An open window of the app goes there itself, keeping what is typed in it; with none that answers, a new one opens.
+// All are asked at once, under one limit: a browser lets a press open a window for about a second only.
 async function open(path) {
   const pages = await windows()
   const rank = (page) => (page.focused ? 0 : page.visibilityState === 'visible' ? 1 : 2)
   pages.sort((a, b) => rank(a) - rank(b))
-  for (const page of pages) {
-    if (await asked(page, path)) return page.focus()
-  }
-  return self.clients.openWindow(path)
+  const answered = await Promise.all(pages.map(asked))
+  const best = pages.find((_, i) => answered[i])
+  if (!best) return self.clients.openWindow(path)
+  best.postMessage({ type: 'pb:open', path })
+  return best.focus()
 }
 
-function asked(page, path) {
+function asked(page) {
   return new Promise((resolve) => {
     const channel = new MessageChannel()
     const late = setTimeout(() => resolve(false), WAIT_MS)
@@ -63,6 +65,59 @@ function asked(page, path) {
       clearTimeout(late)
       resolve(true)
     }
-    page.postMessage({ type: 'pb:open', path }, [channel.port2])
+    page.postMessage({ type: 'pb:ping' }, [channel.port2])
+  })
+}
+
+// The browser dropped or replaced the subscription. An open page makes it again itself; with none open the worker does,
+// for the owner of the old one and nobody else.
+self.addEventListener('pushsubscriptionchange', (event) => event.waitUntil(renew()))
+
+async function renew() {
+  const pages = await windows()
+  if (pages.length) return pages.forEach((page) => page.postMessage({ type: 'pb:resubscribe' }))
+  const work = async () => {
+    const owner = await ownerKept()
+    if (!owner) return
+    const session = await ask('/api/session')
+    if (session.viewAs || !session.user || session.user.id !== owner) return
+    const { key } = await ask('/api/notifications/push')
+    const subscription = await self.registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: bytes(key),
+    })
+    const { endpoint, keys } = subscription.toJSON()
+    const answer = await fetch('/api/notifications/push', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }),
+    })
+    if (!answer.ok) await subscription.unsubscribe()
+  }
+  return self.navigator.locks ? self.navigator.locks.request('pb.push', work) : work()
+}
+
+async function ask(path) {
+  const answer = await fetch(path, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+  if (!answer.ok) throw new Error(String(answer.status))
+  return answer.json()
+}
+
+const bytes = (base64url) =>
+  Uint8Array.from(atob(base64url.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
+
+// Whose the subscription is, as the page noted it (src/lib/pushSubscription.ts).
+function ownerKept() {
+  return new Promise((resolve) => {
+    const opening = self.indexedDB.open('pb.push', 1)
+    opening.onupgradeneeded = () => opening.result.createObjectStore('kept')
+    opening.onerror = () => resolve(null)
+    opening.onsuccess = () => {
+      const db = opening.result
+      const read = db.transaction('kept').objectStore('kept').get('owner')
+      read.onsuccess = () => (db.close(), resolve(read.result || null))
+      read.onerror = () => (db.close(), resolve(null))
+    }
   })
 }
