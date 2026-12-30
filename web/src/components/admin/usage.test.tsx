@@ -237,6 +237,10 @@ describe('the Usage page', () => {
     await settle(() => people().length > 0, 'the people')
     expect(document.querySelector('[data-slot="tenant-usage"]')).toBeNull()
     expect(document.querySelector('#usage-tenant')).toBeNull()
+    // A person's own limits are the site's administrators' to change.
+    expect(document.querySelectorAll('[data-slot="people-usage"] button')).toHaveLength(0)
+    expect(text()).toContain(tu.admin.peopleHelp)
+    expect(text()).not.toContain(tu.admin.peopleHelpEdit)
   })
 })
 
@@ -283,13 +287,8 @@ describe('limits on a user, and the usage of a tenant', () => {
     expect(users.users.find((u) => u.username === 'amy')!.quota.bytes).toBe(exact)
   })
 
-  it('says what a refusal means: only a site administrator goes above the tenant', async () => {
-    await open('users', (d) => {
-      const amy = addPerson(d, 'amy')
-      asTenantAdmin(d)
-      return `/admin/user/${amy.id}`
-    })
-    // The server refuses a limit above the tenant's to a tenant administrator.
+  it('says what a refusal means', async () => {
+    await open('users', (d) => `/admin/user/${addPerson(d, 'amy').id}`)
     m!.fx.fail('PATCH', '/api/users/:id', 403, { code: 'forbidden' })
     await settle(() => document.querySelector('[data-slot="own-limits"]') !== null, 'the limits form')
     await type(document.querySelectorAll<HTMLInputElement>('[data-slot="own-limits"] input')[0], '9')

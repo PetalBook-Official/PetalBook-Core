@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Pencil } from 'lucide-react'
 import { useAdminUsage, useTenants } from '@/api/admin'
-import { useAcrossSite, useScope } from './TenantScope'
+import { useAccountActs, useAcrossSite, useScope } from './TenantScope'
 import { useSession } from '@/api/hooks'
 import { UsageExport } from './UsageExport'
 import type { PersonUsage, Tenant, TenantQuotaKey } from '@/api/types'
@@ -154,9 +154,19 @@ function PeopleUsage({
 }) {
   const list = useAdminUsage({ tenant, over: overOnly, near: nearOnly })
   const [editing, setEditing] = useState<PersonUsage | null>(null)
+  const canEdit = useAccountActs().change
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
   return (
-    <SettingsSection title={tu.admin.people} id="usage-people-heading" description={tu.admin.peopleHelp}>
+    <SettingsSection
+      title={tu.admin.people}
+      id="usage-people-heading"
+      description={
+        <>
+          {tu.admin.peopleHelp}
+          {canEdit && <span className="block">{tu.admin.peopleHelpEdit}</span>}
+        </>
+      }
+    >
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         {tenants.length > 1 && (
           <div className="grid gap-1.5">
@@ -187,7 +197,7 @@ function PeopleUsage({
       ) : (
         <ul className="divide-y divide-border/60 rounded-lg border" data-slot="people-usage">
           {items.map((p) => (
-            <PersonRow key={p.user.id} person={p} onEdit={() => setEditing(p)} />
+            <PersonRow key={p.user.id} person={p} onEdit={canEdit ? () => setEditing(p) : undefined} />
           ))}
         </ul>
       )}
@@ -218,7 +228,7 @@ function PeopleUsage({
   )
 }
 
-function PersonRow({ person: p, onEdit }: { person: PersonUsage; onEdit: () => void }) {
+function PersonRow({ person: p, onEdit }: { person: PersonUsage; onEdit?: () => void }) {
   return (
     <li
       className={`flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5 ${USAGE_ROW} ${CARD_EDGE}`}
@@ -262,17 +272,19 @@ function PersonRow({ person: p, onEdit }: { person: PersonUsage; onEdit: () => v
       <span className="text-xs text-muted-foreground phone:order-2">
         {p.measuredAt ? absoluteTime(p.measuredAt) : tu.neverMeasured}
       </span>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="pointer-coarse:-my-2"
-        aria-label={tu.admin.editLimitsFor(p.user.name)}
-        onClick={onEdit}
-      >
-        <Pencil aria-hidden="true" />
-        {tu.admin.editLimits}
-      </Button>
+      {onEdit && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="pointer-coarse:-my-2"
+          aria-label={tu.admin.editLimitsFor(p.user.name)}
+          onClick={onEdit}
+        >
+          <Pencil aria-hidden="true" />
+          {tu.admin.editLimits}
+        </Button>
+      )}
     </li>
   )
 }

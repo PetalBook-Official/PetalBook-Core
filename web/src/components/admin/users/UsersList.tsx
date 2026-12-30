@@ -23,7 +23,14 @@ import { BulkBar } from '@/components/admin/manage/BulkBar'
 import { BulkDialog } from '@/components/admin/manage/BulkDialog'
 import { DeletePersonDialog } from '@/components/admin/manage/DeletePersonDialog'
 import { absoluteTime, relativeTime, shortDate } from '@/lib/time'
-import { useAcrossSite, useAdminPaths, useConsoleOrganization, useIsSiteAdministrator, useScope } from '../TenantScope'
+import {
+  useAcrossSite,
+  useAccountActs,
+  useAdminPaths,
+  useConsoleOrganization,
+  useIsSiteAdministrator,
+  useScope,
+} from '../TenantScope'
 import { adminUserPath as userPathIn } from '@/lib/urls'
 import { adminKindOf, can, isAdminAccount } from '@/lib/access'
 import { useTablePrefs } from '@/lib/tablePrefs'
@@ -71,8 +78,10 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
   const siteAdministrator = useIsSiteAdministrator()
   const linked = !inDefault || siteAdministrator
   // What the person holds in the scope the console is in (a tenant's, inside it): who may only read is not offered the
-  // writes. An account is acted on from the whole site only, so the default organization's scope offers none.
-  const canManage = !inDefault && can(me, 'tenant.users.manage')
+  // writes. The administrators of the default organization alone may make an account in it, and act on none.
+  const canCreate = !inDefault && can(me, 'tenant.users.manage')
+  const acts = useAccountActs()
+  const canAct = acts.change || acts.remove
   const canInvite = can(me, 'tenant.invites.manage')
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -246,11 +255,13 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
           <Eye />
           {tc.table.view}
         </DropdownMenuItem>
-        <DropdownMenuItem className="min-h-10" disabled={busy === u.id} onClick={() => void toggle(u)}>
-          {u.disabled ? <CircleCheck /> : <Ban />}
-          {u.disabled ? tc.users.enable : tc.users.disable}
-        </DropdownMenuItem>
-        {u.id !== me?.id && (
+        {acts.change && (
+          <DropdownMenuItem className="min-h-10" disabled={busy === u.id} onClick={() => void toggle(u)}>
+            {u.disabled ? <CircleCheck /> : <Ban />}
+            {u.disabled ? tc.users.enable : tc.users.disable}
+          </DropdownMenuItem>
+        )}
+        {acts.remove && u.id !== me?.id && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="min-h-10 text-danger-text" onClick={() => setDeleting(u)}>
@@ -265,9 +276,9 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {(canInvite || canManage) && (
+      {(canInvite || canCreate) && (
         <AdminPageActions>
-          {canManage && (
+          {canCreate && (
             <Button variant="outline" onClick={() => setCreating(true)}>
               <UserRoundPlus aria-hidden="true" />
               {tc.users.create}
@@ -358,7 +369,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
               </div>
             </>
           ),
-          actions: canManage ? (u) => userMenu(u) : undefined,
+          actions: canAct ? (u) => userMenu(u) : undefined,
         }}
         prefs={prefs}
         columns={shownColumns}
@@ -380,12 +391,12 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
         }}
         sort={sort}
         onSort={(s) => isSort(s.key) && address.set({ sort: s.key, order: s.order })}
-        selection={canManage ? { selected: picked, onChange: setPicked } : undefined}
+        selection={acts.change ? { selected: picked, onChange: setPicked } : undefined}
         bulk={
-          canManage ? (
+          acts.change ? (
             <BulkBar
               count={picked.size}
-              actions={['delete_users', 'disable_users', 'enable_users']}
+              actions={[...(acts.remove ? (['delete_users'] as const) : []), 'disable_users', 'enable_users']}
               onAction={setBulk}
               onClear={() => setPicked(new Set())}
             />
@@ -402,7 +413,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
                 render={<Link to={adminUserPath(u.id)} />}
               />
             )}
-            {canManage && userMenu(u)}
+            {canAct && userMenu(u)}
           </>
         )}
       />

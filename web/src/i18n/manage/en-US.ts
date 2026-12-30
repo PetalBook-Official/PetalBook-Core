@@ -416,6 +416,7 @@ export const manageEn = {
     dialogHelpPerson:
       'A zip with their personal space and the spaces they own is generated in the background. Download it from the Exports page when it is ready.',
     otherDrafts: 'Other people’s unsaved drafts are not included.',
+    noneToExport: 'This person has no spaces to export, or more than 500. Spaces shared with others are not included.',
     history2: 'Include the full history (a git bundle)',
     history2Help: 'Only site administrators can include the history.',
     start: 'Start the export',

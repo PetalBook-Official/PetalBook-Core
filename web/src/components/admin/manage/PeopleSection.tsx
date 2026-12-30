@@ -9,7 +9,7 @@ import { FilterChip } from '@/components/ui/filter-chip'
 import { ListToolbar } from '@/components/ui/list-toolbar'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
-import { useAdminPaths, useConsoleOrganization } from '../TenantScope'
+import { useAccountActs, useAdminPaths, useConsoleOrganization } from '../TenantScope'
 import { RowActionsMenu } from '../RowActionsMenu'
 import { StatusDot } from '../StatusDot'
 import { useCursorPages } from '@/lib/useCursorPages'
@@ -61,6 +61,7 @@ export function PeopleSection() {
   const { userPath: adminUserPath } = useAdminPaths()
   // An organization's console has no page of a person and does not act on their account: it lists what they hold.
   const accounts = useConsoleOrganization() === null
+  const acts = useAccountActs()
   const prefs = useTablePrefs('storage-people')
   const [text, setText] = useState('')
   const q = useDebounced(text.trim(), 300)
@@ -231,7 +232,7 @@ export function PeopleSection() {
               </div>
             </>
           ),
-          actions: accounts ? menu : undefined,
+          actions: acts.remove ? menu : undefined,
         }}
         prefs={prefs}
         columns={columns}
@@ -253,12 +254,12 @@ export function PeopleSection() {
         }}
         sort={sort}
         onSort={(s) => isSort(s.key) && setSort({ key: s.key, order: s.order })}
-        selection={accounts ? { selected: picked, onChange: setPicked } : undefined}
+        selection={acts.change ? { selected: picked, onChange: setPicked } : undefined}
         bulk={
-          accounts ? (
+          acts.change ? (
             <BulkBar
               count={picked.size}
-              actions={['delete_users', 'disable_users', 'enable_users']}
+              actions={[...(acts.remove ? (['delete_users'] as const) : []), 'disable_users', 'enable_users']}
               onAction={setBulk}
               onClear={() => setPicked(new Set())}
             />
@@ -269,7 +270,7 @@ export function PeopleSection() {
             ? (p) => (
                 <>
                   {view(p)}
-                  {menu(p)}
+                  {acts.remove && menu(p)}
                 </>
               )
             : undefined

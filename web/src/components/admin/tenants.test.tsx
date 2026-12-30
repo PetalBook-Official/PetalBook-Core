@@ -651,7 +651,8 @@ describe('administrators and tenants in the Users page and the navigation', () =
       asTenantAdmin(d)
       return `/admin/user/${second}/security`
     })
-    await settle(() => document.querySelector('[data-slot="person-security"]') !== null, 'the page')
+    // How a person signs in is not theirs to see: the address leads to the profile.
+    await settle(() => document.querySelector('[data-slot="person-profile"]') !== null, 'the page')
     expect(m!.requests.filter((r) => r.url.startsWith('/api/admin/security'))).toEqual([])
     await m!.unmount()
     // A site administrator's does: it holds the roles a passkey is required of.
