@@ -1828,6 +1828,24 @@ function suite(target: Target) {
               const made = await call(admin, 'POST', `${at}/pages`, { folder: '', meta: { title: 'Two' }, body: 'y' })
               expect(made.status, JSON.stringify(made.json)).toBe(201)
 
+              // Where it is kept is not told, and what never fits the budget is not for later.
+              expect(seen.sync).toBe('local')
+              const ids = Array.from({ length: 61 }, (_, i) => `ZZZZZZZZ${10 + i}`)
+              const never = await call(admin, 'POST', `${at}/pages/batch`, { op: 'set', ids, key: 'a', value: 'b' })
+              expect(words(never)).toEqual([409, 'link_pages_limit'])
+              expect(never.json.current).toEqual({ max: 60 })
+              // Somebody else deletes a page: its author has what they had not saved, and who deletes is told nothing.
+              const two = `${at}/pages/${made.json.id}`
+              const typed = { baseRev: made.json.rev, meta: { title: 'Two' }, body: 'not saved' }
+              expect((await call(admin, 'PUT', `${two}/draft`, typed)).status).toBe(200)
+              expect((await call(owner, 'DELETE', two)).status).toBe(204)
+              const gone = await call(admin, 'GET', two)
+              expect(words(gone)).toEqual([404, 'not_found'])
+              expect(gone.json.draft).toMatchObject({ body: 'not saved', stale: true })
+              expect((await call(owner, 'GET', two)).json.draft).toBeUndefined()
+              expect((await call(admin, 'DELETE', `${two}/draft?version=${gone.json.draft.version}`)).status).toBe(204)
+              expect((await call(admin, 'GET', two)).json.draft).toBeUndefined()
+
               // In nobody's list; the organization's people open it by its address.
               expect((await call(mate, 'GET', '/api/spaces/open')).json.spaces).toEqual([])
               expect((await call(mate, 'GET', at)).json.space).toMatchObject({ viaOrganization: true, viaLink: false })

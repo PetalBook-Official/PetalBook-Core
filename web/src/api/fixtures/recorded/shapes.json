@@ -7038,6 +7038,18 @@
   "request?": "string"
  },
  "GET /api/spaces/{}/pages/{} 404": {
+  "draft?": {
+   "baseRev": "string",
+   "body": "string",
+   "meta": {
+    "created?": "string",
+    "id?": "string",
+    "title": "string"
+   },
+   "stale": "boolean",
+   "updated": "string",
+   "version": "string"
+  },
   "error": "string",
   "message": "string",
   "request?": "string"
@@ -11998,6 +12010,14 @@
   "request?": "string"
  },
  "POST /api/spaces/{}/pages/batch 404": {
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
+ "POST /api/spaces/{}/pages/batch 409": {
+  "current": {
+   "max": "number"
+  },
   "error": "string",
   "message": "string",
   "request?": "string"
