@@ -64,6 +64,65 @@ it('an import that is never answered is not said to have failed, and asks to loo
   expect(net.writes()).toHaveLength(2)
 })
 
+describe('a server that asks to wait', () => {
+  const later = (seconds: string, once = true) =>
+    m!.fx.fail(
+      'POST',
+      '/api/spaces/:space/import',
+      429,
+      { code: 'rate_limited' },
+      { headers: { 'Retry-After': seconds }, ...(once ? { times: 1 } : {}) },
+    )
+  const open = async (names: string[]) => {
+    m = await mount(null, {
+      routes: [
+        {
+          path: '/s/:space/import',
+          element: (
+            <SidebarProvider>
+              <ImportPage />
+            </SidebarProvider>
+          ),
+        },
+      ],
+      entries: ['/s/default/import'],
+      fixtures: { mode: 'single' },
+    })
+    const picker = () => document.querySelector<HTMLInputElement>('input[type="file"]')
+    await settle(() => picker() !== null, 'the page')
+    Object.defineProperty(picker()!, 'files', { value: names.map((n) => new File([`# ${n}`], n)) })
+    picker()!.dispatchEvent(new Event('change', { bubbles: true }))
+    const send = () => document.querySelector<HTMLButtonElement>('form button[type="submit"]')
+    await settle(() => send()?.disabled === false && document.body.textContent!.includes(names[0]!), 'the files')
+    return () => send()!.click()
+  }
+  const text = () => document.body.textContent!
+
+  it('goes on by itself: no error, the progress as before, every file once', async () => {
+    const send = await open(['one.md', 'two.md'])
+    later('1')
+    send()
+    await settle(() => text().includes(t.import.progress(1, 2)), 'the progress')
+    expect(text()).not.toContain(t.import.failed)
+    await settle(() => text().includes(t.import.doneTitle), 'the report', 4000)
+    expect(text()).toContain(t.import.totals(2, 0))
+  })
+
+  it('can be canceled while it waits: what is left can be started again', async () => {
+    const send = await open(['one.md', 'two.md'])
+    later('60', false)
+    send()
+    const cancel = () =>
+      [...document.querySelectorAll('button')].find((b) => b.textContent === t.import.cancel && !b.disabled)
+    await settle(() => cancel() !== undefined, 'the button')
+    await click(cancel()!)
+    await settle(() => !text().includes(t.import.progress(1, 2)), 'the end')
+    expect(text()).not.toContain(t.import.failed)
+    expect(text()).toContain('one.md')
+    expect(document.querySelector<HTMLButtonElement>('form button[type="submit"]')!.disabled).toBe(false)
+  })
+})
+
 describe('what was left out', () => {
   const LONG = '一个非常长的文件名'.repeat(12)
   const many = (n: number) =>

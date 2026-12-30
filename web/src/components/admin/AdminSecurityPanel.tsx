@@ -563,7 +563,9 @@ function SettingsForm({ settings }: { settings: SecuritySettings }) {
                       ? tsec.limits.perMinuteHelp
                       : f === 'maxFailures'
                         ? tsec.limits.maxFailuresHelp
-                        : undefined
+                        : f === 'maxAddressFailures'
+                          ? tsec.limits.maxAddressFailuresHelp
+                          : undefined
                 }
                 controlId={`security-limit-${f}`}
                 changed={differs(draft.limits[f], base.limits[f])}

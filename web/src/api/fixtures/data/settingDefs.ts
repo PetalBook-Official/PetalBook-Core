@@ -507,7 +507,7 @@ const DEFS: SiteSetting[] = [
     kind: 'limit',
     layers: ['site'],
     serverWide: 'the sign-in page comes before any tenant is known',
-    site: { value: 10, lower: { mode: 'allow' } },
+    site: { value: 60, lower: { mode: 'allow' } },
   },
   {
     key: 'signin.maxFailures',
@@ -515,6 +515,13 @@ const DEFS: SiteSetting[] = [
     layers: ['site'],
     serverWide: 'the sign-in page comes before any tenant is known',
     site: { value: 10, lower: { mode: 'allow' } },
+  },
+  {
+    key: 'signin.maxAddressFailures',
+    kind: 'limit',
+    layers: ['site'],
+    serverWide: 'the sign-in page comes before any tenant is known',
+    site: { value: 50, lower: { mode: 'allow' } },
   },
   {
     key: 'signin.windowMinutes',
