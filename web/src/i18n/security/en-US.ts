@@ -677,6 +677,7 @@ export const securityEn: SecurityMessages = {
       audit_purged: 'Audit log purged',
       ip_details_viewed: 'IP details viewed',
       ip_places_changed: 'IP location settings changed',
+      push_keys_changed: 'Keys of the push services changed',
       ip_places_tested: 'Online IP source tested',
     } as Record<string, string>,
     at: 'When',
