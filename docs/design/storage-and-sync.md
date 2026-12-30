@@ -1480,7 +1480,8 @@ looks for spaces where nothing was started.
   ever, which is what a removal is not to do.
 - A file is read from the disk by Git as it is pushed. Contents that are not those of the record end the
   move before anything is sent.
-- The server takes out of the repository only what it put there itself. A repository with other files is
+- The server takes out of the repository only what a move of this space put there: each of its commits names the
+  space. For a space that has attachments, a repository with other files is
   refused at the start.
 
 *Rejected: moving the attachments into the space's `assets/` first and from there as before.* They would be
