@@ -974,6 +974,9 @@ What a shell does with the word `newer` (`docs/api.md`, "The words"), in both ap
 - **At a sign-out** the engine answers `newer` whatever is asked of it, and the shell rejects `account.signOut` with
   that word. The page says to update the app first. It does not offer to delete anything, also not with `everything`.
   Where the shell lists `account.signOut.leave`, the person can sign out and leave it all on the device (§7.2).
+  It is the same for one unsent change that a newer version wrote, in an account that opens: the page asks this at once,
+  without the list of changes and its button to delete. That change is deleted only with its space, when the person
+  removes that one from the device and confirms it.
 - **`places.open`** is rejected with `newer` as well. The page says the text above and nothing of trying again, so the
   shell says nothing of its own there.
 

@@ -11,7 +11,7 @@
     "type_not_allowed",
     "with_a_held_file"
   ],
-  "kinds": ["changed", "deleted", "draft", "moved", "new", "unreadable"],
+  "kinds": ["changed", "deleted", "draft", "moved", "new", "newer", "unreadable"],
   "reasons": [
     "client_too_old",
     "disk_full",

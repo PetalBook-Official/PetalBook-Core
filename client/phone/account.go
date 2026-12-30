@@ -137,6 +137,9 @@ func (e *Engine) leave(ctx context.Context, how copies.Leaving, exportTo string)
 			return err
 		}
 	}
+	if err := e.copies.Newer(ctx); err != nil { // before a draft is written, or the person is asked about anything else
+		return err
+	}
 	if n, seen, err := unlisted(e.root, e.copies); err != nil && how != copies.DiscardThem {
 		return err
 	} else if (n > 0 || err != nil) && (how != copies.DiscardThem || !e.copies.Agreed(ctx, copies.Rest, seen, err)) {
@@ -376,6 +379,9 @@ func look(ctx context.Context, o Options, root string) error {
 	defer state.Close()
 	all, err := copies.Look(ctx, copies.Options{DB: state, Layout: spaces.Layout{Dir: root}, Beside: besides(root), Stores: storesOf(o, root), Logger: o.Logger})
 	if err != nil {
+		return err
+	}
+	if err := all.Newer(ctx); err != nil {
 		return err
 	}
 	if n, seen, err := unlisted(root, all); (n > 0 || err != nil) && !all.Agreed(ctx, copies.Rest, seen, err) {

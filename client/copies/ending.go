@@ -16,7 +16,9 @@ import (
 
 	"petalbook.app/core/client/spaces"
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/filestore"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/convert"
 )
 
 // What is done about a verdict (decide.go), and how a copy goes.
@@ -516,7 +518,7 @@ func (s *Service) lookBefore(ctx context.Context, r row) error {
 	if !ok {
 		return nil
 	}
-	err := s.mayGo(ctx, now)
+	err := s.mayGo(ctx, now, false)
 	if err != nil && r.Removing == "" { // else nobody was given it before
 		s.opt.Manager.Restore(r.ID)
 	}
@@ -957,6 +959,9 @@ func (s *Service) settleLeaving(ctx context.Context, accountID string, how Leavi
 	s.wmu.Lock() // a copy that is just being noted is one of them
 	rows := s.rowsOf(accountID)
 	s.wmu.Unlock()
+	if err := s.newerIn(ctx, rows); err != nil {
+		return nil, err
+	}
 	for _, r := range rows {
 		if s.nothingYet(r) || forced(r.Removing) || how == DiscardThem || s.onlyHere(ctx, r) == "" {
 			continue
@@ -979,6 +984,53 @@ func (s *Service) settleLeaving(ctx context.Context, accountID string, how Leavi
 		}
 	}
 	return rows, nil
+}
+
+// newerIn is convert.ErrNewer when a later version of the app wrote something that is
+// unsent in one of these copies: an update sends it, so it goes with no sign-out,
+// whatever the person chose. A copy that is being deleted already does not count. One
+// that cannot be looked at now is looked at again before it goes (mayGo).
+func (s *Service) newerIn(ctx context.Context, rows []row) error {
+	for _, r := range rows {
+		if s.nothingYet(r) || forced(r.Removing) {
+			continue
+		}
+		if s.hasNewer(ctx, r.ID) {
+			return newerItem(r.ID)
+		}
+	}
+	return nil
+}
+
+func newerItem(id string) error {
+	return fmt.Errorf("a change in the space %s: %w", id, convert.ErrNewer)
+}
+
+// Newer is convert.ErrNewer when no sign-out may delete the copies there are, as a later
+// version of the app wrote something that is unsent in them. Leave and SignOut ask it
+// themselves; it is for who does something before that.
+func (s *Service) Newer(ctx context.Context) error {
+	s.mu.Lock()
+	rows := make([]row, 0, len(s.copies))
+	for _, c := range s.copies {
+		rows = append(rows, c.row)
+	}
+	s.mu.Unlock()
+	return s.newerIn(ctx, rows)
+}
+
+func (s *Service) hasNewer(ctx context.Context, id string) bool {
+	st, done := s.store(id)
+	defer done()
+	own, ok := st.(records)
+	if !ok {
+		return false // with Git there are no records
+	}
+	files, err := own.UnsentFiles(ctx)
+	if err != nil {
+		s.log.Warn("a copy cannot be looked at for changes of a newer version", "space", id, "error", err)
+	}
+	return slices.ContainsFunc(files, func(f filestore.UnsentFile) bool { return f.Newer })
 }
 
 // Leave does what SignOut does before anything is deleted, for an app that
@@ -1040,7 +1092,7 @@ func (s *Service) closeLeaving(ctx context.Context, rows []row, how Leaving) (cl
 			continue
 		}
 		if how == DiscardThem {
-			if err := s.mayGo(ctx, now); err != nil {
+			if err := s.mayGo(ctx, now, true); err != nil {
 				return closed, err
 			}
 			continue

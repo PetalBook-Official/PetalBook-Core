@@ -168,7 +168,7 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
         let next: Settled | null
         if (e.refused === 'newer') {
           // Whatever they had answered: what is here is whole, and an update opens it.
-          next = (await askToLeave(o)) ? { remove: [], changes: 'leave' } : null
+          next = await askToLeave(o)
         } else if (!asks) throw e
         else if (e.unsent) {
           // They have answered the last question there is.
@@ -365,7 +365,16 @@ const NOTHING: Settled = { remove: [] }
 // Whether the person has what is on this device deleted, so that they can sign out.
 const askToDiscard = (o: SignOutOptions) => askLast(o, { broken: true }, 'delete')
 // Whether they sign out and leave it here, as a newer version of the app made it.
-const askToLeave = (o: SignOutOptions) => askLast(o, { newer: leavesAtSignOut() ? 'leaves' : 'only' }, 'leave')
+const askToLeave = async (o: SignOutOptions): Promise<Settled | null> =>
+  (await askLast(o, { newer: leavesAtSignOut() ? 'leaves' : 'only' }, 'leave'))
+    ? { remove: [], changes: 'leave' }
+    : null
+// A newer version of the app wrote one of the changes: the app deletes none of them then, and no list offers it. (A space
+// that the person is having removed goes with it, and is in nobody's way.)
+const hasNewer = () => {
+  const { copies, changes } = deviceCopies.get()
+  return copies.some((c) => c.state !== 'removing' && changes.get(c.space)?.items.some((x) => x.kind === 'newer'))
+}
 async function askLast({ signal, held = false }: SignOutOptions, what: Partial<Asks>, yes: Answer): Promise<boolean> {
   if (signal?.aborted) return false
   const withdraw = () => signOutAsk.answer(null)
@@ -380,15 +389,17 @@ async function settleTexts(
   qc: QueryClient,
   who: string,
   same: () => boolean,
-  { signal, held = false }: SignOutOptions,
+  o: SignOutOptions,
   others = false,
   before?: Seen,
 ): Promise<Settled | null> {
+  const { signal, held = false } = o
   let { texts, shown, nameless } = await allNow(who, others)
   let changed = !!before && !sameNow(before, { texts, shown })
   let left: Map<string, Why> | undefined
   while (texts.length > 0) {
     if (!same()) return null
+    if (hasNewer()) return askToLeave(o)
     const ofDevice = texts.some((x) => x.kind === 'device')
     const keeps = keepsAtSignOut() && !ofDevice
     // What is of no kept space stays here as it is, where the app leaves it.
@@ -406,7 +417,7 @@ async function settleTexts(
       const asked = texts
       const now = await allNow(who, others)
       const since = now.texts.filter((x) => !asked.some((y) => sameText(x, y)))
-      if (since.length === 0 || (keeps && !since.some((x) => x.kind === 'device'))) {
+      if (!hasNewer() && (since.length === 0 || (keeps && !since.some((x) => x.kind === 'device')))) {
         if (!ofDevice) return { remove: asked }
         // As it was shown, not as it is now: the app looks itself whether that is the same.
         await agree(shown)
