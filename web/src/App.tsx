@@ -102,6 +102,8 @@ import { StripOrgAddress, TenantProvider } from '@/components/layout/TenantProvi
 import { installSyncedPrefs } from '@/lib/syncedPrefs'
 import { keepsFor } from '@/lib/lastAnswers'
 import { t } from '@/i18n'
+import { waysBeforeAnswer } from '@/lib/beforeAnswer'
+import { pageData } from '@/lib/pageData'
 import { tdr } from '@/i18n/drop'
 import { tps } from '@/i18n/pageSharing'
 import { tn } from '@/i18n/notify'
@@ -128,6 +130,8 @@ import {
 
 // The pages around signing in and the account are rarely visited and load on their own.
 const LoginPage = chunk(() => import('@/pages/auth/LoginPage'))
+// For the first draw of a page written for a visitor without a session (main.tsx).
+export const readSignInPage = () => LoginPage.quietly()
 const SetupPage = chunk(() => import('@/pages/auth/SetupPage'))
 const InvitePage = chunk(() => import('@/pages/auth/InvitePage'))
 const DisabledAccountPage = chunk(() => import('@/pages/auth/DisabledAccountPage'))
@@ -264,7 +268,11 @@ function AuthGate() {
   useAdoptAccountLanguage(session.data !== undefined, own?.id ?? null, own?.lang)
   // An app that has them: the pages of this device, where the server cannot be reached.
   const place = useDevicePlace()
-  if (session.isPending) return <PageFallback />
+  if (session.isPending) {
+    // A page that was written for a visitor without a session: the sign-in page is there at once.
+    if (pageData()) return <Navigate to={signedOutUrl(browserAddress())} replace />
+    return <PageFallback />
+  }
   // A tab that views the app as a person shows the person's app under the view's banner, or that the view is over.
   if (viewAsId() !== null) {
     const view = session.data?.viewAs
@@ -289,7 +297,9 @@ function AuthGate() {
     // With nobody signed in the way on is the sign-in page, which says why it has no form and offers these pages.
     if (place.nobody && unanswered(session.error)) {
       if (place.pending) return <AuthFallback />
-      if (place.local) return <Navigate to={signedOutUrl(browserAddress())} replace />
+      // (An app that knows the ways in without the server has its sign-in page all the same.)
+      if (place.local || waysBeforeAnswer(undefined, undefined, true))
+        return <Navigate to={signedOutUrl(browserAddress())} replace />
     }
     const { local } = place
     return (

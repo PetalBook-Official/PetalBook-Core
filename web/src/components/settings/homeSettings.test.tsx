@@ -2,6 +2,7 @@
 import { ours } from '@/testing/ours'
 import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { boxOf, dragBy, layOut, moveKey } from '@/testing/drag'
 import { Route, Routes } from 'react-router'
 import { addApi, addHitokoto, addJinrishici } from '@/api/fixtures/data/area'
 import { shareSpace } from '@/api/fixtures/data/scenes'
@@ -222,8 +223,14 @@ describe('the Home section, accounts mode', () => {
     expect(writes().some((w) => w.url === '/daily/prefs')).toBe(false)
     const own = dialog()!.querySelector<HTMLElement>('[data-source-kind="own"]')!
     expect(own.querySelectorAll('select').length).toBeGreaterThan(0)
-    await click(dialog()!.querySelector<HTMLElement>('[data-source-kind="list"] [data-action="up"]')!)
+    await click(moveKey(dialog()!.querySelector('[data-source-kind="list"]')!, -1))
     expect(items()).toEqual(['list', 'api', 'own'])
+    // Or taken by its handle: the first goes to the end.
+    const rows = [...dialog()!.querySelectorAll('[data-source-kind]')]
+    layOut(rows)
+    boxOf(rows[0].querySelector('[data-sort-handle]')!, { x: 0, y: 0, w: 20, h: 40 })
+    await dragBy(rows[0].querySelector('[data-sort-handle]')!, { y: 85 })
+    expect(items()).toEqual(['api', 'own', 'list'])
   })
 
   it('the categories of a built-in interface and the order of several are saved with the choice', async () => {
@@ -241,7 +248,7 @@ describe('the Home section, accounts mode', () => {
     await click(cat('i'))
     await click(cat('k'))
     // Hitokoto was chosen second; moved up it is tried first.
-    await click(item('hitokoto').querySelector<HTMLElement>('[data-action="up"]')!)
+    await click(moveKey(item('hitokoto'), -1))
     await click(save())
     await settle(() => writes().some((w) => w.url === '/daily/prefs'), 'saved')
     expect(writes().find((w) => w.url === '/daily/prefs')!.body).toEqual({

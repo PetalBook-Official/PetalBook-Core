@@ -35,6 +35,7 @@ import { useMaxImport } from '@/lib/useMaxImport'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { CARD_EDGE } from '@/lib/density'
+import { calledOff, patiently } from '@/lib/patiently'
 import { Reveal, Rows, Swap } from '@/components/ui/motion'
 
 export default function ImportPage() {
@@ -62,6 +63,11 @@ export default function ImportPage() {
   const [partial, setPartial] = useState<ImportReport | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const abort = useRef<AbortController | null>(null)
+  // The server asked to wait before it takes the file.
+  const [waiting, setWaiting] = useState(false)
+  // Canceled: the file on its way still arrives, and no other is sent. (So a single one is canceled only while it waits.)
+  const [canceling, setCanceling] = useState(false)
+  const cancel = useRef<AbortController | null>(null)
   // Leaving in the middle would stop the import after some of the files: closing the tab, going elsewhere in the app
   // and signing out ask first. A page that the app takes away without asking says that the import was interrupted.
   const busyRef = useRef(false)
@@ -75,6 +81,7 @@ export default function ImportPage() {
       if (busyRef.current && !agreed.current && theirs)
         toast.error(t.import.interrupted, { id: 'import-interrupted', duration: Infinity, closeButton: true })
       abort.current?.abort()
+      cancel.current?.abort()
     }
   }, [])
   useEffect(() => {
@@ -164,25 +171,43 @@ export default function ImportPage() {
     agreed.current = false
     const ctl = new AbortController()
     abort.current = ctl
+    const stop = new AbortController()
+    cancel.current = stop
+    setCanceling(false)
     let total = emptyReport()
     let done = 0
     let unknown = false
     try {
       for (const file of send) {
+        if (stop.signal.aborted) throw new DOMException('Canceled.', 'AbortError')
         setRunning({ at: done + 1, of: send.length })
-        total = addReports(total, await client.importMarkdown(file, { folder: target, name: file.name }, ctl.signal))
+        const report = await patiently(
+          async () => {
+            setWaiting(false)
+            try {
+              return await client.importMarkdown(file, { folder: target, name: file.name }, ctl.signal)
+            } catch (e) {
+              setWaiting(e instanceof ApiError && e.status === 429)
+              throw e
+            }
+          },
+          { signal: stop.signal, tries: Infinity },
+        )
+        total = addReports(total, report)
         done++
       }
       setReport({ total, folder: target })
       setFiles([])
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return
+      // The page was left.
+      if (ctl.signal.aborted) return
+      const canceled = calledOff(err)
       const tooBig = fileTooLargeText(err)
       const why = err instanceof Error ? err.message : ''
       // No answer came: it may have been imported, so it is not said to have failed, and the lists are read again.
       unknown = err instanceof ApiError && err.lost === 'unknown'
       const text = tooBig ?? (unknown ? why : t.fmt.labeled(t.import.failed, why))
-      setError(done > 0 ? `${text} ${t.import.failedAfter(done, send.length)}` : text)
+      if (!canceled) setError(done > 0 ? `${text} ${t.import.failedAfter(done, send.length)}` : text)
       // What the files before it brought (and left out) is still shown.
       if (done > 0) setPartial(total)
       // What was imported before the failure is already there: those files leave
@@ -335,10 +360,20 @@ export default function ImportPage() {
                   </p>
                 )}
               </Reveal>
-              <div>
+              <div className="flex flex-wrap gap-2">
                 <Button type="submit" busy={busy && t.import.running} disabled={files.length === 0}>
                   {leftOut.length > 0 ? t.import.leftOut.start : t.import.start}
                 </Button>
+                {running && (running.of > 1 || waiting) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={canceling}
+                    onClick={() => (setCanceling(true), cancel.current?.abort())}
+                  >
+                    {t.import.cancel}
+                  </Button>
+                )}
               </div>
             </form>
           )}

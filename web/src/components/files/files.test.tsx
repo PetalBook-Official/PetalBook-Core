@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { dragBy } from '@/testing/drag'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -30,6 +31,7 @@ let host: HTMLElement
 let root: Root
 let restoreFetch: typeof fetch
 let qc: QueryClient
+let fixtures: ReturnType<typeof createFixtureServer>
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -67,6 +69,7 @@ const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')].map(
 
 async function mount(initial: string, ui: (path: string) => React.ReactNode, options: FixtureOptions = {}) {
   const fx = createFixtureServer({ now: () => Date.now(), ...options })
+  fixtures = fx
   restoreFetch = globalThis.fetch
   globalThis.fetch = fixtureFetch(fx)
   markSignedIn()
@@ -420,25 +423,16 @@ describe('the sidebar tree', () => {
   })
 })
 
-// jsdom has no DataTransfer; the code only reads its types and sets two fields.
-const dragEvent = (type: string) => {
-  const dataTransfer = { types: ['application/x-petalbook-items'], setData() {}, effectAllowed: '', dropEffect: '' }
-  return Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer })
-}
-
 describe('dragging in the listing', () => {
   const listing = () => mount('/s/default/f', () => <PageListView source={{ kind: 'folder', folder: '' }} />)
-  const lit = (el: HTMLElement) => el.className.includes('ring-primary')
+  const lit = (el: HTMLElement) => el.className.includes('bg-primary/15')
 
   it('lights up only the folders that can take what is dragged, and a drop moves it with an undo', async () => {
     await listing()
     await settle(() => entry('f:随笔') !== null && document.querySelector('[data-file-key^="p:"]') !== null, 'listing')
     const page = document.querySelector<HTMLElement>('[data-file-key^="p:"]')!
     const target = entry('f:归档')!.querySelector<HTMLElement>('a')!
-    await act(async () => void page.querySelector('a')!.dispatchEvent(dragEvent('dragstart')))
-    await act(async () => void target.dispatchEvent(dragEvent('dragenter')))
-    expect(lit(target)).toBe(true)
-    await act(async () => void target.dispatchEvent(dragEvent('drop')))
+    await dragBy(page.querySelector('a')!, { y: 60 }, { over: target, look: () => expect(lit(target)).toBe(true) })
     await settle(() => document.body.textContent!.includes(t.manage.moved(1, '归档')), 'moved toast')
     expect(document.body.textContent).toContain(t.manage.undo)
     // The page left the root listing.
@@ -446,21 +440,51 @@ describe('dragging in the listing', () => {
       () => document.querySelector(`[data-file-key="${page.getAttribute('data-file-key')}"]`) === null,
       'page gone from the root',
     )
-    await act(async () => void page.querySelector('a')?.dispatchEvent(dragEvent('dragend')))
+  })
+
+  it('a server that asks to wait gets the move again, and no error is shown', async () => {
+    await listing()
+    await settle(() => entry('f:随笔') !== null && entry('f:归档') !== null, 'listing')
+    fixtures.fail(
+      'POST',
+      '/api/spaces/:space/folders/move',
+      429,
+      { code: 'rate_limited' },
+      { headers: { 'Retry-After': '1' }, times: 1 },
+    )
+    await dragBy(
+      entry('f:随笔')!.querySelector('a')!,
+      { y: 60 },
+      { over: entry('f:归档')!.querySelector<HTMLElement>('a')! },
+    )
+    await settle(() => document.body.textContent!.includes(t.manage.moved(1, '归档')), 'moved toast')
+    expect(document.body.textContent).not.toContain('请稍后再试')
   })
 
   it('does not light up a folder dragged onto itself', async () => {
     await listing()
     await settle(() => entry('f:随笔') !== null, 'listing')
     const folder = entry('f:随笔')!.querySelector<HTMLElement>('a')!
-    await act(async () => void folder.dispatchEvent(dragEvent('dragstart')))
-    await act(async () => void folder.dispatchEvent(dragEvent('dragenter')))
-    expect(lit(folder)).toBe(false)
+    await dragBy(folder, { y: 60 }, { over: folder, drop: false, look: () => expect(lit(folder)).toBe(false) })
     // Another folder takes it.
     const other = entry('f:归档')!.querySelector<HTMLElement>('a')!
-    await act(async () => void other.dispatchEvent(dragEvent('dragenter')))
-    expect(lit(other)).toBe(true)
-    await act(async () => void folder.dispatchEvent(dragEvent('dragend')))
+    const slip = () => document.querySelector('[data-slot="carried"]')
+    await dragBy(
+      folder,
+      { y: 60 },
+      {
+        over: other,
+        drop: false,
+        look: () => {
+          expect(lit(other)).toBe(true)
+          expect(slip()!.textContent).toContain('随笔')
+        },
+      },
+    )
+    // Put back by Escape: nothing is left of it, and nothing moved.
+    expect(lit(other)).toBe(false)
+    expect(slip()).toBeNull()
+    expect(entry('f:随笔')).not.toBeNull()
   })
 })
 

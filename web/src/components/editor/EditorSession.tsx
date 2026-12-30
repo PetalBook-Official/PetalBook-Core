@@ -361,7 +361,6 @@ export function EditorSession({
   const canShare = useCanShare() && !peek && !!shared && !lost
   // The reminder picker of the page: opened by the bell of the bar, the page's menu and the reminder line.
   const [remindOpen, setRemindOpen] = useState(false)
-  const remindBell = useRef<HTMLButtonElement>(null)
   const remindAvailable = useTodosAvailable() && remindsHere() && !peek
   const [deleteOpen, setDeleteOpen] = useState(false)
   // The full page opens with its history when it was asked for from a peek ("History" there opens the full page).
@@ -1460,7 +1459,6 @@ export function EditorSession({
                 bell={
                   remindAvailable && (
                     <ReminderBell
-                      ref={remindBell}
                       onOpen={() => setRemindOpen(true)}
                       className={`${topBarButton} max-md:hidden ${hideFrom[FOLD.extras]}`}
                     />
@@ -1781,12 +1779,6 @@ export function EditorSession({
                         values={propValues}
                         open={remindOpen}
                         onOpenChange={setRemindOpen}
-                        anchor={() => {
-                          // The bell when the bar shows it, else the page's menu button it was folded into.
-                          const bell = remindBell.current
-                          if (bell && bell.getClientRects().length > 0) return bell
-                          return document.querySelector<HTMLElement>(`button[aria-label="${t.editor.more}"]`)
-                        }}
                       />
                     )}
                   </div>

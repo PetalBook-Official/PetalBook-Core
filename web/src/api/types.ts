@@ -3662,6 +3662,7 @@ export interface SecuritySettings {
   limits: {
     perMinute: number
     maxFailures: number
+    maxAddressFailures: number
     windowMinutes: number
     sessionIdleDays: number
     sessionMaxDays: number
@@ -5573,6 +5574,25 @@ export interface AccountDeletionAnswer {
 
 // `lost`: the person can no longer read the space (the row has no space, page or page title); `gone`: the page was deleted.
 export type TodoAccess = 'ok' | 'lost' | 'gone'
+export type RepeatUnit = 'day' | 'week' | 'month' | 'year'
+// How a to-do comes again (docs/api.md, "Repeats").
+export interface TodoRepeatRule {
+  // These two are read only where `passed` puts an earlier state back.
+  from?: string
+  // The time of the rule that the to-do was given another one for, by the same clock: the rule goes on after it. Missing
+  // where the to-do is at its own time.
+  moved?: string
+  unit: RepeatUnit
+  every: number
+  // For weeks alone: 1 is Monday, 7 Sunday, in order.
+  days?: number[]
+  // The last day it may come on.
+  until: string | null
+}
+export interface TodoRepeat extends TodoRepeatRule {
+  // The first time, as the clock of the to-do's zone reads it: "2026-12-22T09:00".
+  from: string
+}
 export interface Todo {
   id: string
   // The person's own text; '' on a to-do made from a page (the page's title is shown then).
@@ -5591,8 +5611,7 @@ export interface Todo {
   emailAllowed: boolean
   // Who turned email off, present when `emailAllowed` is false: the site (off or locked there) or the organization.
   emailOffBy?: TodoEmailOffBy
-  // Reserved: always null in step 1.
-  repeat: null
+  repeat: TodoRepeat | null
   done: string | null
   firedAt: string | null
   late: boolean
@@ -5605,6 +5624,9 @@ export type TodoEmailOffBy = 'site' | 'organization'
 export interface TodoList {
   items: Todo[]
   next: string | null
+  // The server's time just before the list was read, in milliseconds. Missing only in a list of the device's own that was
+  // never read.
+  asOf?: string
   // `todos.email` in effect for the site: what a to-do with no page is judged by. Missing only in a list of the device's own
   // that the server never told it for.
   emailAllowed?: boolean
@@ -5625,12 +5647,18 @@ export interface TodoCreate {
   title: string
   remindAt?: string
   tz?: string
+  repeat?: TodoRepeatRule
+  // The time is known to have passed: it is put back, and does not fire.
+  passed?: true
   email?: boolean
+  done?: true
 }
 export interface TodoChange {
   title?: string
   remindAt?: string | null
   tz?: string
+  repeat?: TodoRepeatRule | null
+  passed?: true
   email?: boolean
   done?: boolean
   rev?: number
@@ -5638,6 +5666,8 @@ export interface TodoChange {
 export interface TodoPut {
   remindAt?: string
   tz?: string
+  repeat?: TodoRepeatRule | null
+  passed?: true
   email?: boolean
   title?: string
   done?: boolean

@@ -153,8 +153,6 @@ export const homeZhCN = {
     choice: {
       all: '全部',
       optionName: (key: string) => ({ categories: '类型', category: '分类' })[key] ?? key,
-      up: (name: string) => `把 ${name} 上移`,
-      down: (name: string) => `把 ${name} 下移`,
       remove: (name: string) => `移除 ${name}`,
     },
     apiFor: (name: string, lang: string) => (lang ? `${name}（${lang}）` : `${name}（所有语言）`),
