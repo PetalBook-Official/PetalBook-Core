@@ -3,6 +3,7 @@
 // out. See docs/design/editor-and-frontend.md 8.7 for what it is for.
 
 import { markdownToDoc } from '@/markdown'
+import { forReading } from '@/markdown/kept'
 import { diffBlocks } from './blocks'
 import { blocksOf, type Node } from './doc'
 import { diffHeader, type HeaderChange, type Meta } from './header'
@@ -42,8 +43,8 @@ export function diffDocs(a: Node, b: Node): { doc: Node; stats: DiffStats } {
 
 // `null` stands for a version with nothing in it (before the first one).
 export function diffVersions(older: VersionContent | null, newer: VersionContent | null): DiffResult {
-  const a = older ? markdownToDoc(older.body) : EMPTY
-  const b = newer ? markdownToDoc(newer.body) : EMPTY
+  const a = older ? forReading(markdownToDoc(older.body)) : EMPTY
+  const b = newer ? forReading(markdownToDoc(newer.body)) : EMPTY
   const header = diffHeader(older?.meta ?? {}, newer?.meta ?? {})
   const { doc, stats } = diffDocs(a, b)
   for (const h of header) {

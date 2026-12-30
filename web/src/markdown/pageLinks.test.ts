@@ -10,15 +10,8 @@ import { encodeDest, linkDest, relativePath, resolveHref } from '@/lib/pageLinks
 
 const norm = (md: string) => md.replace(/\n+$/, '') + '\n'
 
-// A link has no text to hold it in a document: nothing of it is left.
-const textless = new Set(['empty text'])
-
 describe('links through the editor, shared cases', () => {
   for (const c of fixtures.cases) {
-    if (textless.has(c.name)) {
-      it(`${c.name}: a link with no text is not kept`, () => expect(linksOf(c.src, roundtrip(c.markdown))).toEqual([]))
-      continue
-    }
     // What the editor writes back is the same text for the parser: the same links, in the same order.
     it(`${c.name}: the links are the same after a round trip`, () => {
       const once = roundtrip(c.markdown)
