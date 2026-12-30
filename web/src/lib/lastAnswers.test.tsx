@@ -16,8 +16,11 @@ import { click, installDomShims, settle } from '@/testing/harness'
 import { memoryChanges } from '@/testing/memoryChanges'
 import { memoryShelf } from '@/testing/memoryShelf'
 import { ours } from '@/testing/ours'
+import { setWidth } from '@/testing/phoneApp'
 import { t } from '@/i18n'
 import { tcn } from '@/i18n/connection'
+import { tnav } from '@/i18n/nav'
+import { onButton } from '@/i18n/menuWords'
 
 // An app opens with what is on the device, and never waits for the server (docs/design/apps.md §9.5).
 
@@ -223,6 +226,67 @@ describe('a start with something on the device', () => {
     await home()
     await nap(100)
     expect(shelf.rows.size).toBe(0)
+  }, 40_000)
+})
+
+// "Me" on a phone, whose list of spaces is the one the capsule has.
+describe('the spaces on “Me” without a connection', () => {
+  let realMedia: typeof window.matchMedia
+  beforeEach(() => {
+    realMedia = window.matchMedia
+    setWidth(390, true)
+  })
+  afterEach(() => {
+    window.matchMedia = realMedia
+    vi.unstubAllGlobals()
+  })
+  const page = () => document.querySelector('[data-slot="me-page"]')
+  const section = () =>
+    [...(page()?.querySelectorAll('section') ?? [])].find(
+      (s) => s.querySelector('h2')?.textContent === t.spaces.section,
+    )
+  const names = () => fx.data.spaces.map((s) => s.info.name)
+  const shownThere = () => names().every((n) => section()?.textContent?.includes(n))
+  const enter = (id: string) => click(document.querySelector(`[data-nav="${id}"]`))
+  const LIST = /\/api\/spaces$/
+
+  it('are those of the last answer, after a start and when the connection goes while the app is open', async () => {
+    await visited()
+    net.fault(/./, { kind: 'reset' })
+    await start('/me')
+    await settle(shownThere, 'the spaces', 750)
+    await stop()
+    net.clear()
+    await start(`/s/${main()}`)
+    await home()
+    net.fault(/./, { kind: 'reset' })
+    await enter('me')
+    await settle(shownThere, 'the spaces', 750)
+  }, 60_000)
+
+  it('are waited for while the list is on its way', async () => {
+    await signIn()
+    net.fault(LIST, { kind: 'hang' })
+    await start('/me')
+    await settle(() => section() !== undefined, 'the section', 750)
+    expect(section()!.querySelector('[data-placeholder]')).not.toBeNull()
+    expect(section()!.textContent).not.toContain(onButton(t.spaces.new))
+  }, 40_000)
+
+  it('are not said to be none where no list ever came, and come with another try', async () => {
+    await signIn()
+    net.fault(LIST, { kind: 'reset' })
+    await start('/me')
+    await settle(() => !!section()?.querySelector('[data-slot="error-state"]'), 'why', 750)
+    expect(section()!.textContent).not.toContain(onButton(t.spaces.new))
+    // Nor does New, in the bar.
+    await enter('new')
+    await nap(100)
+    expect(text()).not.toContain(tnav.noSpace)
+    net.clear()
+    await click(section()!.querySelector('[data-slot="error-state"] button'))
+    await settle(shownThere, 'the spaces', 750)
+    expect(section()!.textContent).toContain(onButton(t.spaces.new))
   }, 40_000)
 })
 
