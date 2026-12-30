@@ -1746,6 +1746,7 @@ export type ErrorCode =
   | 'page_people_limit'
   | 'share_reference'
   | 'link_limit'
+  | 'link_pages_limit'
   | 'list_limit'
   | 'no_organization'
   | 'too_large'

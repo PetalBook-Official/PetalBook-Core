@@ -3646,7 +3646,9 @@ they are blocked. Without a session the right key is `401 sign_in_required`; the
 | An API token, an OAuth grant, MCP, a device's copy, a view as a person | nothing by the link |
 
 `viaLink` of the Space is true for who has something in it by the link. For them, when they are not a member, `role` is `viewer` or `editor`,
-`viaOrganization` is false, `readOnly` has 0 for `limit` and `used`, and `storage.remote` is `null`. `readOnly` is also set while only people from outside are stopped (below).
+`viaOrganization` is false and `readOnly` has 0 for `limit` and `used`. Where the space is kept is not theirs to know: `sync` is always `local`, and
+`storage` has `cache` and, while a restore runs, `restore`, which is what a client needs to show that the space is being brought back; `assets` is always `space`,
+`remote` is `null`, and `archivedAt`, `bytes` and `removedBytes` are absent. `public` of a page is `null` for them, whether or not it is published. `readOnly` is also set while only people from outside are stopped (below).
 With `write` by the link only, the Space has `storeAfter` (6): how many seconds a client waits at least between two stores of a draft.
 `canExport` is as for one who reads the space ("Policy: `exports.members`"); it says whether a client offers to print or copy. No route hands them a file of the space's pages.
 
@@ -3672,7 +3674,8 @@ of the `kind` `space`.
 **What they may change** has the budget of "Editing a page that is shared", where the space takes the place of the page: 12 drafts a
 minute, 60 changes an hour and 100 MB a day for one account in one space; the two other lines as they are, together with the pages.
 A change is one written page, folder or setting; deleting or moving a page counts as 5, also inside a folder or a batch, and a tag that is renamed or removed as many as it has pages.
-Past it: `429 link_limit` with `Retry-After`. They stop at 90 % of a quota (`507 quota_exceeded`), may write files up to the size and of the types of the space's organization, and
+Past it: `429 link_limit` with `Retry-After`. A change that would never fit, because it is of more pages than an hour allows (12 to delete or move, 60 to change a field, the tags or a tag of),
+is `409 link_pages_limit` with `current: {"max": 12}`, the most that is possible in one request of that kind: waiting does not help, fewer pages do. They stop at 90 % of a quota (`507 quota_exceeded`), may write files up to the size and of the types of the space's organization, and
 every change asks again, once its body has arrived, whether the link still lets them. Who writes as a member or through the organization has no budget.
 
 | Route, under `/api/spaces/{space}` (all need `manage` and a session) | Does |
@@ -4100,6 +4103,7 @@ for an administrator who is not a member; `self` for a person who accepted an in
 | `sign_in_required` | 401 | the link is right and needs an account |
 | `share_reference` | 409 | a text refers to something that is not in the page it was typed on |
 | `link_limit` | 429 | the budget of a person who edits by a link is used up; `Retry-After` |
+| `link_pages_limit` | 409 | one change of more pages than somebody who edits a space by its link may ever make at once (`current: {"max": 12}`) |
 | `page_people_limit` | 409 | a page has as many people and invitations as it may (`current: {"max": 100}`) |
 
 ## Members
@@ -7826,7 +7830,16 @@ another rev the answer is the same `409` (with the draft and `current`) and
 nothing is deleted, so a client that drops its draft because its text equals
 the file finds out when the file is no longer the one it knows.
 
-Deleting a page deletes its drafts.
+**When a page is deleted** (alone, in a folder, in a batch or by an app's change) the draft that whoever deleted it had of it
+goes along. What other people had not saved of it is kept, for each of them alone, and whoever deletes is not told that
+there is any. `GET /api/spaces/{space}/pages/{id}` of a page that is gone answers its author `404 not_found` with their text:
+
+```json
+{"error": "not_found", "message": "…", "draft": {/* as in GET of a page; "stale" is true */}}
+```
+
+It is the same for a page that a pull took away. A client shows the text and offers to save it as a new page (`POST …/pages`), and then
+gives the draft up (`DELETE …/pages/{id}/draft?version=`, without `rev`). `draft` is there only for the person's own session, and only while they may read the space.
 
 ### History
 
@@ -8016,8 +8029,8 @@ many were moved or deleted. A page that is already in `folder` counts and is
 left where it is. `404 not_found` when one of the ids is not a page, and
 `400 invalid` for a bad `op`, a list that is empty, too long or names an id
 twice, a `move` without `folder` (`""` is the top level), or a `folder` that
-cannot be one: in both cases nothing is changed. Deleting a page also removes the drafts of it, as deleting one page
-does.
+cannot be one: in both cases nothing is changed. What happens to the drafts of a deleted page is as in deleting
+one page ("Drafts").
 
 **Changing a field of several pages (5.8).** Two more `op`s, the same one
 commit (or nothing), the same `ids` rules:
@@ -10287,7 +10300,7 @@ folder name the server makes (see `POST …/folders`).
 Removes a folder. `204`. Without `recursive=true` the folder must hold no
 pages, in it or below it (`409 conflict` otherwise; empty subfolders go with
 it). With `recursive=true` the pages in it and below it are deleted like
-`DELETE …/pages/{id}` deletes one, drafts included; they remain in Git
+`DELETE …/pages/{id}` deletes one (for their drafts see "Drafts"); they remain in Git
 history. Files in the folder that are not pages are left where they are, and
 then so is the folder that holds them. `404 not_found` when it is not a
 folder, `400 invalid` for the root.
@@ -15030,7 +15043,7 @@ one for want of room.
 
 **What else a change does** is what any save does: the index, the public pages, the
 people who look at the space, its remote and its counts learn of it. A page that is
-deleted takes the drafts of it along; no other draft is touched.
+deleted takes the draft that person has of it along; no other draft is touched.
 
 **What a server does itself for attachments kept apart.** `Space.Apply` refuses them
 (`ErrApplyAssets`), so the server takes them out of the request:

@@ -180,6 +180,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   page_people_limit: 'A page can be shared with no more people. Remove someone first.',
   share_reference: 'The text refers to something that is not in this page and cannot be saved.',
   link_limit: 'Too many changes in a short time. The text is kept and will be saved later.',
+  link_pages_limit: 'That is too many pages at once for someone who edits through a link. Choose fewer pages.',
   tenant_limit: 'The limit on organizations is reached.',
   feature_off: (p) =>
     p.feature
