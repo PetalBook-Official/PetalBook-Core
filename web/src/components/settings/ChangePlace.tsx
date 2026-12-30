@@ -9,9 +9,11 @@ import { FormMessage, FormNotice } from '@/components/auth/Field'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Steps } from '@/components/ui/motion'
+import { Reveal, Steps } from '@/components/ui/motion'
 import { tm } from '@/i18n/moves'
 import { tsg } from '@/i18n/setup'
+import type { StayingFiles } from '@/lib/attachmentPlace'
+import { formatBytes } from '@/lib/bytes'
 import { PLACE_ICON } from '@/lib/placeIcons'
 import { ConnectForm, type TypedToken } from './ConnectForm'
 import type { Choice } from './storagePlaces'
@@ -31,6 +33,7 @@ export function ChangePlace({
   cooldownHours,
   moving,
   error,
+  stay,
   onMove,
   tokenFor,
   typed,
@@ -53,6 +56,8 @@ export function ChangePlace({
   moving: boolean
   // Why it was refused.
   error: string
+  // The server has asked whether the attachments may stay with it.
+  stay: StayingFiles | null
   onMove: (to: StorageMode) => void
   tokenFor: Job | null
   typed: TypedToken | null
@@ -88,7 +93,7 @@ export function ChangePlace({
               {tm.change.back}
             </Button>
             <Button type="button" busy={moving && tm.change.starting} onClick={() => onMove(place)}>
-              {tm.change.start}
+              {stay ? tm.stay.moveConfirm : tm.change.start}
             </Button>
           </>
         )
@@ -107,6 +112,15 @@ export function ChangePlace({
           ) : place ? (
             <div key={place} className="flex min-w-0 flex-col gap-2 text-sm" data-slot="change-confirm">
               <p>{tm.change.keeps[from]}</p>
+              <Reveal open={!!stay}>
+                {stay && (
+                  <div data-slot="attachments-stay">
+                    <FormMessage tone="info">
+                      {tm.stay.move(tm.to[place], stay.files, formatBytes(stay.bytes))}
+                    </FormMessage>
+                  </div>
+                )}
+              </Reveal>
               {cooldownHours > 0 && <p className="text-muted-foreground">{tm.change.cooldown(cooldownHours)}</p>}
               <FormNotice stale={moving}>{error}</FormNotice>
             </div>

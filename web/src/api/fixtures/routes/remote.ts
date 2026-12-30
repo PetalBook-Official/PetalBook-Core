@@ -3,6 +3,7 @@
 // progress says so with `fx.fail`, `fx.reply` or by changing the record in `data.area.remotes`.
 
 import type { AssetsRemote, Job, Remote, RemoteCredential, RemoteUpdates, SyncResult } from '../../types.ts'
+import { stayRefusal } from '../data/apart.ts'
 import { newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { connectActive, connectJobOf, playOf } from '../data/connect.ts'
 import { isMoving } from '../data/moves.ts'
@@ -175,6 +176,8 @@ export const remoteRoutes: Route[] = [
     (c) => {
       const rec = recordOf(c)
       refuseWhileBusy(c)
+      const staying = stayRefusal(spaceOf(c), c.body)
+      if (staying) throw staying
       const next = remoteFrom(c)
       localOutcome(c, next.url)
       const play = c.data.auth.local ? null : playOf(next.url)
@@ -300,6 +303,7 @@ export const remoteRoutes: Route[] = [
     '/api/spaces/:space/remote/assets/move',
     (c): AssetsRemote => {
       // {"to": "repository" | "bucket"}: where the attachments go; the attachment repository when it says nothing.
+      if (spaceOf(c).apart) throw new Refusal(409, 'conflict', 'the attachments are on the server')
       const to = (c.body as { to?: unknown } | undefined)?.to ?? 'repository'
       const rec = recordOf(c)
       if (to === 'bucket') {

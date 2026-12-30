@@ -331,6 +331,8 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    copied to the account (api/fixtures/localPlace.ts); `many`: a hundred spaces
 //   MOCK_STORAGE=1|many|one|local  with MOCK_PHONE: the app keeps spaces: six, 200, or a single small one on a computer;
 //                    `local`: the page is of the device's own place
+//   MOCK_ATTACHMENTS=disk  the spaces keep their attachments on the server's disk;
+//                    all have files no page refers to and one that was removed and can be brought back
 //   MOCK_CLOUD=limit|none|near|over|many  what the person's spaces take on the server (Settings, Storage, Cloud)
 //   MOCK_RELAY=1      the administrator's address is a relay address of Apple that Apple no longer forwards to
 //   MOCK_MANY_SPACES=1  the administrator has 24 more spaces of their own (some pinned, some visited, a few with accents in
@@ -448,8 +450,7 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    (the dialog, and the notice with Agree and Decline). The view is opened from a person's page.
 // The first space has some files no page refers to (the check page lists them, and a clean-up removes them) and one
 // that was removed a day ago (the list of removed files).
-function seedAttachments(d: FixtureData) {
-  const space = d.spaces[0]
+function seedAttachments(d: FixtureData, space = d.spaces[0]) {
   const day = 86_400_000
   const file = (path: string, bytes: number, days: number) => ({
     kind: 'unreferenced_attachment' as const,
@@ -524,11 +525,25 @@ export function optionsFromEnv(): FixtureOptions {
         ? undefined
         : brands
           ? (d) => {
-              seedAccounts(d)
+              seedAccountsAsAsked(d)
               d.auth.forgot = true
               d.auth.register = true
             }
-          : seedAccounts,
+          : seedAccountsAsAsked,
+  }
+}
+
+function seedAccountsAsAsked(d: FixtureData) {
+  seedAccounts(d)
+  if (process.env.MOCK_ATTACHMENTS === 'disk') seedApart(d)
+}
+
+// MOCK_ATTACHMENTS=disk (see above).
+function seedApart(d: FixtureData) {
+  d.spaces.forEach((s, i) => (s.apart = { files: 128 - (i % 100), bytes: 734_003_200 - (i % 100) * 1_048_576 }))
+  for (const s of d.spaces) {
+    seedAttachments(d, s)
+    for (const r of s.removedAttachments) r.commit = null
   }
 }
 

@@ -322,9 +322,30 @@ export interface RemoteNotice {
   deadline: string
   overdue: boolean
 }
+// Where the attachments of a space are (docs/api.md, "Attachments on the server's disk"): files of its repository, an
+// attachment repository, the site's bucket, or files on the server's disk. A server may come to say another word, which
+// means that they are kept apart (lib/attachmentPlace).
+export type StorageAssets = 'space' | 'repository' | 'bucket' | 'disk'
+// What a request that connects or moves a space says once the person has agreed that its attachments on the server stay
+// there; without it, such a space is refused (409 attachments_stay).
+export type AttachmentsChoice = 'stay'
+// What GET /api/admin/storage/attachments answers: the files on the server's disk.
+export interface AttachmentStoreStatus {
+  state: 'ok' | 'unavailable'
+  files: number
+  bytes: number
+  // Removed by a cleanup, in their 30 days.
+  removedFiles: number
+  removedBytes: number
+  owed: number
+  owedError: string
+  holdUntil: string | null
+  missing: number
+  missingFiles: { space: string; path: string }[]
+}
 export interface SpaceStorage {
   cache: CacheState
-  assets: 'space' | 'repository'
+  assets: StorageAssets
   // null unless the policy asks something of this space that it does not have yet.
   remote: RemoteNotice | null
   // The space's measured size on the server. Only a caller with `manage` is told it, and not while the space was never
@@ -762,7 +783,8 @@ export interface RemovedAttachment {
   bytes: number
   removedAt: string
   removedBy: string
-  commit: string
+  // null where no commit was made: the files are on the server's disk or in the bucket.
+  commit: string | null
 }
 // The automatic cleanup of those files (docs/api.md, "Automatic cleanup"): the space's own values (null follows the
 // layers above) and what is in force. A layer above may lock a value (409 setting_locked) or cap the days.
@@ -1216,6 +1238,7 @@ export interface RemoteKey {
 }
 
 export interface ConnectRemoteInput {
+  attachments?: AttachmentsChoice
   url: string
   branch?: string
   // A token left out while the space already has one keeps it.
@@ -1683,6 +1706,7 @@ export interface ReasonCode {
 }
 
 export type ErrorCode =
+  | 'attachments_stay'
   | 'ip_places_off'
   | 'ip_details_off'
   | 'ip_not_public'
@@ -3097,7 +3121,7 @@ export interface AdminSpaceStorage {
   cloneBytes: number
   indexBytes: number
   assetCacheBytes: number
-  assets: 'space' | 'repository'
+  assets: StorageAssets
   remote: RemoteNotice | null
   // Where the space is stored (docs/api.md, "Storage modes") and, for `tenant`, the storage target it is at ('' for the
   // others).
@@ -4543,6 +4567,8 @@ export interface ConfirmRequest {
   heir?: string
   // move_storage: where the spaces move to (`tenant` or `server`).
   mode?: Exclude<StorageMode, 'own'>
+  // move_storage: the spaces with attachments on the server move and those stay there; without it they are skipped.
+  attachments?: AttachmentsChoice
   transfers?: Record<string, string>
   key?: string
   tenant?: string

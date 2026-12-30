@@ -116,6 +116,8 @@ export const checksZhCN = {
       title: '删除这些文件？',
       help: (n: number, size: string) =>
         `将从空间中删除 ${n} 个文件，共 ${size}，记为一次提交。30 天内可在「最近删除的」中恢复。`,
+      helpGone: (n: number, size: string) =>
+        `将从空间中删除 ${n} 个文件，共 ${size}。30 天内可在「最近删除的」中恢复；之后将永久删除，页面的旧版本中也不再显示这些附件。`,
       confirm: '删除',
       cancel: '取消',
     },
@@ -134,6 +136,7 @@ export const checksZhCN = {
     removed: {
       title: '最近删除的附件',
       help: '30 天内通过清理删除的附件可以恢复。恢复后它们会回到原来的位置。',
+      helpGone: '30 天内通过清理删除的附件可以恢复到原来的位置。超过 30 天后将永久删除，页面的旧版本中也不再显示。',
       loading: '正在读取…',
       loadFailed: '无法读取这份清单。',
       empty: '最近 30 天内没有通过清理删除过附件。',

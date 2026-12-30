@@ -22,6 +22,7 @@ import {
   useMoveAssets,
   useMoveAssetsBack,
   useRemote,
+  useRemovedAttachments,
 } from '@/api/hooks'
 import { useBucketAllowed } from '@/api/siteBucket'
 import type { AssetMove, AssetsRemote, RemoteState } from '@/api/types'
@@ -45,6 +46,8 @@ import { formatBytes } from '@/lib/bytes'
 import { momentText } from '@/lib/time'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
+import { RemovedDialog } from '@/components/checks/AttachmentCleanup'
+import { placeOf } from '@/lib/attachmentPlace'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { dropKept, useKept } from '@/lib/kept'
@@ -82,9 +85,13 @@ export function AssetsRow({ space, held }: { space: string; held: string }) {
   const storage = spaces.find((s) => s.id === space)?.storage
   // A space with no remote keeps its attachments in the space, so neither a repository nor the bucket is offered for it.
   const followed = remote.data !== null && remote.data !== undefined
-  const offered = useBucketAllowed(followed)
-  const assets = useAssetsRemote(space, followed)
-  const v = followed ? assets.data : null
+  // On the server's disk, or somewhere this page does not know: nothing of it is changed here, and nothing is asked.
+  const kept = placeOf(storage?.assets)
+  const apart = kept === 'disk' || kept === 'other'
+  const changeable = followed && !apart
+  const offered = useBucketAllowed(changeable)
+  const assets = useAssetsRemote(space, changeable)
+  const v = changeable ? assets.data : null
   const [open, setOpen] = useState(false)
   // Held here, so that it is there again when the dialog was closed by accident; gone with the page.
   const [token, setToken] = useState('')
@@ -97,8 +104,9 @@ export function AssetsRow({ space, held }: { space: string; held: string }) {
   const failed = v?.move?.state === 'failed'
   const trouble = v && v.state !== 'ok' ? a.state[v.state] : ''
   const label = failed ? (v?.move?.direction === 'back' ? a.statesBack.failed : a.states.failed) : ''
-  const value =
-    followed && assets.isPending
+  const value = apart
+    ? a.where[kept]
+    : followed && assets.isPending
       ? ''
       : followed && assets.isError
         ? a.unread
@@ -113,7 +121,7 @@ export function AssetsRow({ space, held }: { space: string; held: string }) {
                   ? a.where.repository
                   : a.where.space
               : a.where.space)
-  const bad = failed || !!trouble || (followed && assets.isError)
+  const bad = failed || !!trouble || (changeable && assets.isError)
   return (
     <div className="min-w-0" data-slot="assets-row">
       <button
@@ -147,6 +155,7 @@ export function AssetsRow({ space, held }: { space: string; held: string }) {
           </p>
         )}
       </Reveal>
+      {(kept === 'disk' || kept === 'bucket') && <RemovedRow />}
       <ResponsiveDialog open={open} onOpenChange={setOpen} title={a.title} finalFocus={() => row.current ?? true}>
         <div className="flex min-w-0 flex-col gap-3 py-1" data-slot="assets-dialog">
           <Reveal open={!!held}>
@@ -155,7 +164,11 @@ export function AssetsRow({ space, held }: { space: string; held: string }) {
             </p>
           </Reveal>
           <fieldset className="contents" disabled={!!held}>
-            {!followed ? (
+            {apart ? (
+              <p className="text-sm text-muted-foreground">
+                {kept === 'other' ? a.elsewhere : followed ? a.onDiskConnected : a.onDisk}
+              </p>
+            ) : !followed ? (
               <p className="text-sm text-muted-foreground">{a.onServer}</p>
             ) : assets.isPending ? (
               <PanelSkeleton />
@@ -179,6 +192,40 @@ export function AssetsRow({ space, held }: { space: string; held: string }) {
         </div>
       </ResponsiveDialog>
     </div>
+  )
+}
+
+// What a cleanup took away and can still be put back (30 days): apart from what the space holds, as it is not counted.
+function RemovedRow() {
+  const a = ts.assets
+  const removed = useRemovedAttachments(true)
+  const [open, setOpen] = useState(false)
+  const items = removed.data ?? []
+  return (
+    <>
+      <Reveal open={items.length > 0}>
+        {items.length > 0 && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            data-slot="assets-removed"
+            className="pb-press flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-4 py-2 text-left text-sm outline-none hover:bg-muted/70 focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted"
+            onClick={() => setOpen(true)}
+          >
+            <Undo2 aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1">
+              <span className="block break-words">{a.removed}</span>
+              <span className="block text-xs text-muted-foreground">{a.notCounted}</span>
+            </span>
+            <span className="max-w-[45%] text-right break-words text-muted-foreground">
+              {a.removedSize(items.length, formatBytes(items.reduce((n, i) => n + i.bytes, 0)))}
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          </button>
+        )}
+      </Reveal>
+      <RemovedDialog open={open} onOpenChange={setOpen} />
+    </>
   )
 }
 

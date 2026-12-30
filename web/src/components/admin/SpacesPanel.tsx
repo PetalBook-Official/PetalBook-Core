@@ -697,6 +697,7 @@ function CacheCell({ space: s }: { space: AdminSpace }) {
       {st.assets === 'repository' && (
         <span className="text-xs text-muted-foreground">{c.assetsIn(formatBytes(st.assetCacheBytes))}</span>
       )}
+      {st.assets === 'disk' && <span className="text-xs text-muted-foreground">{c.assetsOnDisk}</span>}
       {st.remote && (
         <span className={`text-xs ${st.remote.overdue ? 'text-danger-text' : 'text-warning-text'}`}>
           {c.deadline(absoluteTime(st.remote.deadline), st.remote.overdue)}

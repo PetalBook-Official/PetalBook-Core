@@ -176,6 +176,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   connection_refused: '平台拒绝了此次连接。',
   connection_not_allowed: '本服务器的规则不允许此操作。',
   both_have_content: '空间与仓库各有内容。',
+  attachments_stay: '此空间的附件仍保存在 PetalBook 服务器上，确认后方可继续。',
   attachments_differ: '空间与另一位置的部分附件不一致。',
   may_follow_either: '在管理员重新启动服务器之前，空间可能跟随两个仓库中的任意一个。内容没有丢失。',
   saved_here_only: '在管理员重新启动服务器之前，空间仅保存在本服务器上。内容没有丢失。',

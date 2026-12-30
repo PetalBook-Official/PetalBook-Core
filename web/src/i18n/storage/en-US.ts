@@ -96,6 +96,7 @@ export const storageEn = {
     lastUsed: (when: string) => `Last used ${when}`,
     neverUsed: 'Never used',
     sizes: (clone: string, index: string) => `Clone ${clone}, index ${index}`,
+    assetsOnDisk: 'Attachments on the PetalBook server',
     assetsIn: (cached: string) => `Attachments in their own repository, ${cached} cached`,
     pinned: 'Pinned',
     exempt: 'Exempt',
@@ -167,7 +168,20 @@ export const storageEn = {
   // The attachment repository, in a space's settings.
   assets: {
     title: 'Attachments',
-    where: { space: 'Stored with the notes', repository: 'Separate repository', bucket: "Site's bucket" },
+    where: {
+      disk: 'PetalBook server',
+      other: 'Stored separately',
+      space: 'Stored with the notes',
+      repository: 'Separate repository',
+      bucket: "Site's bucket",
+    },
+    onDisk: 'Attachments are stored on the PetalBook server.',
+    onDiskConnected:
+      'Attachments are stored on the PetalBook server, and pages in the connected repository. The attachments cannot be moved elsewhere yet.',
+    elsewhere: "This space's attachments are stored separately and cannot be changed here yet.",
+    removed: 'Restorable attachments',
+    removedSize: (files: number, size: string) => `${files === 1 ? '1 file' : `${files} files`}, ${size}`,
+    notCounted: 'Not counted in the usage',
     moving: 'Moving',
     unread: 'Could not be read',
     progressLabel: 'Progress of the attachments',

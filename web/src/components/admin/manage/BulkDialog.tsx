@@ -36,7 +36,9 @@ import { CARD_EDGE } from '@/lib/density'
 
 const isSpacePreview = (l: unknown): l is SpaceDeletionPreview =>
   !!l && typeof l === 'object' && 'heldBytes' in l && 'recycleDays' in l
-const isMoveLine = (l: unknown): l is { space: { id: string; name: string }; from: string; to: string } =>
+// `files`, `bytes`: its attachments on the server, which stay there.
+type MoveLine = { space: { id: string; name: string }; from: string; to: string; files?: number; bytes?: number }
+const isMoveLine = (l: unknown): l is MoveLine =>
   !!l && typeof l === 'object' && (l as { action?: unknown }).action === 'move_storage' && 'from' in l && 'to' in l
 const isUserPlan = (l: unknown): l is UserDeletionPlan =>
   !!l && typeof l === 'object' && 'revoke' in l && 'recycle' in l
@@ -60,6 +62,7 @@ function PlanLine({ line }: { line: ConfirmResult['plan'][number] }) {
         <span className="font-medium">{line.space.name}</span>{' '}
         <span className="text-muted-foreground">
           {tm.planLine(places[line.from] ?? line.from, places[line.to] ?? line.to)}
+          {!!line.files && ` · ${tm.stay.planLine(line.files, formatBytes(line.bytes ?? 0))}`}
         </span>
       </li>
     )
@@ -223,7 +226,11 @@ export function BulkDialog({
   // What the deletion preview of the first line says the bin keeps things for.
   const first = plan?.plan[0]
   const days = first && 'recycleDays' in first && typeof first.recycleDays === 'number' ? first.recycleDays : null
-  const blockers = plan?.blockers ?? []
+  // What stays on the server is not a reason to leave a space out: confirming says that it may.
+  const blockers = (plan?.blockers ?? []).filter((b) => b.reason !== 'attachments_stay')
+  const staying = (plan?.plan ?? []).flatMap((l): MoveLine[] => (isMoveLine(l) && l.files ? [l as MoveLine] : []))
+  // The plan was asked without the word; the one that is confirmed is asked with it.
+  const agreed = useConfirm()
   const needs = plan?.needsHeir ?? []
   // A move that cannot start for some of the spaces still goes ahead for the rest: those are listed as failed.
   const blocked =
@@ -233,7 +240,15 @@ export function BulkDialog({
   const go = () => {
     if (!plan || !matches || blocked || start.isPending) return
     setError('')
-    start.mutate(plan.confirm, {
+    if (staying.length === 0) return run(plan.confirm)
+    if (agreed.isPending) return
+    agreed.mutate(
+      { action, ...request, attachments: 'stay' },
+      { onSuccess: (r) => run(r.confirm), onError: (e) => setError(manageError(e, tg.bulk.checkFailed)) },
+    )
+  }
+  const run = (confirmed: string) =>
+    start.mutate(confirmed, {
       onSuccess: (r) => setJobId(r.job.id),
       onError: (e) => {
         if (e instanceof ApiError && e.code === 'confirm_stale') setStale(true)
@@ -241,7 +256,6 @@ export function BulkDialog({
         else setError(manageError(e))
       },
     })
-  }
 
   const running = jobId !== null
   const finished = job.data && job.data.state !== 'queued' && job.data.state !== 'running'
@@ -356,6 +370,15 @@ export function BulkDialog({
                   </Button>
                 </div>
               )}
+              {staying.length > 0 && (
+                <p className="text-sm" data-slot="attachments-stay">
+                  {tm.stay.bulk(
+                    staying.length,
+                    staying.reduce((n, l) => n + (l.files ?? 0), 0),
+                    formatBytes(staying.reduce((n, l) => n + (l.bytes ?? 0), 0)),
+                  )}
+                </p>
+              )}
               <div className="grid gap-1.5">
                 <Label htmlFor="bulk-count">{tg.bulk.typeCount(plan.count)}</Label>
                 <Input
@@ -390,11 +413,11 @@ export function BulkDialog({
               <Button
                 type="button"
                 variant={action.startsWith('delete') || action === 'purge' ? 'destructive' : 'default'}
-                busy={start.isPending && tg.bulk.starting}
+                busy={(start.isPending || agreed.isPending) && tg.bulk.starting}
                 disabled={!plan || !matches || blocked || stale}
                 onClick={go}
               >
-                {tg.bulk.confirm}
+                {staying.length > 0 ? tm.stay.moveConfirm : tg.bulk.confirm}
               </Button>
             </>
           )}

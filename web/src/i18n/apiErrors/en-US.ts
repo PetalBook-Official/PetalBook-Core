@@ -213,6 +213,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   connection_refused: 'The platform refused the connection.',
   connection_not_allowed: 'A rule of this server does not allow it.',
   both_have_content: 'The space and the repository each have content of their own.',
+  attachments_stay: 'The attachments of this space stay on the PetalBook server. Confirm this to go on.',
   attachments_differ: 'Some attachments in the space and at the other location do not match.',
   may_follow_either:
     'The space may follow either of two repositories until an administrator restarts the server. Nothing is lost.',
