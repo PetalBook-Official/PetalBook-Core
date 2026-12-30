@@ -106,7 +106,8 @@ export const manageZhCN: ManageMessages = {
   },
   people: {
     title: '用户与占用情况',
-    help: '每位用户的空间数、计入配额的用量，以及服务器上为其保留的副本。点击用户可查看其空间。',
+    help: '每位用户的空间数、计入配额的用量，以及服务器上为其保留的副本。',
+    helpOpen: '点击用户可查看其空间。',
     search: '按用户名或姓名搜索',
     searchPlaceholder: '搜索用户',
     sort: '排序',

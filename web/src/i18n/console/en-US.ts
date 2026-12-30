@@ -528,7 +528,6 @@ export const consoleEn: ConsoleMessages = {
     more: 'More actions',
     tabs: {
       profile: 'Profile',
-      roles: 'Roles',
       security: 'Security & sign-in',
       sessions: 'Sessions',
       spaces: 'Spaces & groups',

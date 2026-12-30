@@ -29,13 +29,11 @@ import { PersonSecurity } from './PersonSecurity'
 import { PersonSessions } from './PersonSessions'
 import { PersonSpaces } from './PersonSpaces'
 import { PersonUsage } from './PersonUsage'
-import { SubjectRoles } from '../roles/SubjectRoles'
-import { useRolesAccess } from '../roles/useRolesAccess'
 import { useConsoleFeature } from '../useConsoleFeature'
 import { useUserChange } from './useUserChange'
 import { ViewAsDialog } from './ViewAsDialog'
 
-export const PERSON_TABS = ['profile', 'security', 'sessions', 'spaces', 'roles', 'usage', 'audit'] as const
+export const PERSON_TABS = ['profile', 'security', 'sessions', 'spaces', 'usage', 'audit'] as const
 export type PersonTab = (typeof PERSON_TABS)[number]
 const isTab = (v: unknown): v is PersonTab => PERSON_TABS.some((x) => x === v)
 
@@ -51,8 +49,6 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
   // The log is the console's tenant's only while the site gives it (features.tenantAudit); the whole site's console
   // always has it.
   const auditOff = !isOn(useConsoleFeature('features.tenantAudit').shown) && !site
-  // The organization's custom roles, a tab of a person while roles are on and the person may read them.
-  const roles = useRolesAccess()
   const row = useUserRow(id)
   const { change, apply, busy, error, messageRef } = useUserChange()
   const [deleting, setDeleting] = useState(false)
@@ -64,9 +60,7 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
   // Until the signed-in person is known the page waits: nobody is taken for a site administrator (the Sessions tab
   // would flash), and a link to that tab is not sent away before it is known.
   if (session.isPending) return <AdminPageSkeleton tabs detail actions />
-  const tabs = PERSON_TABS.filter(
-    (x) => (x !== 'sessions' || site) && (x !== 'audit' || !auditOff) && (x !== 'roles' || roles.available),
-  )
+  const tabs = PERSON_TABS.filter((x) => (x !== 'sessions' || site) && (x !== 'audit' || !auditOff))
   if (tab !== undefined && !isTab(tab)) return <Navigate to={adminUserPath(id)} replace />
   const active: PersonTab = tab && tabs.includes(tab) ? tab : 'profile'
   if (tab === 'sessions' && !site) return <Navigate to={adminUserPath(id)} replace />
@@ -194,9 +188,6 @@ export function PersonPage({ id, tab }: { id: string; tab?: string }) {
         {active === 'security' && <PersonSecurity u={u} busy={busy === u.id} send={(p) => apply(u, p)} site={site} />}
         {active === 'sessions' && <PersonSessions u={u} />}
         {active === 'spaces' && <PersonSpaces u={u} />}
-        {active === 'roles' && (
-          <SubjectRoles tenant={roles.tenant} kind="user" id={u.id} name={u.name} canManage={roles.canManage} />
-        )}
         {active === 'usage' && <PersonUsage u={u} />}
         {active === 'audit' && <PersonAudit u={u} />}
         {viewingAs && <ViewAsDialog user={u.id} name={u.name} onClose={() => setViewingAs(false)} />}

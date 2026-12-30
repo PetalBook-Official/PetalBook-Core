@@ -519,7 +519,6 @@ export const consoleZhCN = {
     more: '更多操作',
     tabs: {
       profile: '资料',
-      roles: '角色',
       security: '安全与登录',
       sessions: '会话',
       spaces: '空间与组',
