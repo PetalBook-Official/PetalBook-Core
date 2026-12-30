@@ -100,7 +100,7 @@ describe('the list', () => {
     expect(row('01FTODO005').getAttribute('data-done')).toBe('true')
   })
 
-  it('labels each row with its space, opens the page from the title and leaves a to-do with no page as plain text', async () => {
+  it('labels each row with its space, which opens the page; one with no page has neither', async () => {
     await boot()
     const space = row('01FTODO001').querySelector('[data-slot="todo-space"]')!
     expect(space.textContent).toBe(m!.fx.data.spaces[0]!.info.name)
@@ -116,6 +116,7 @@ describe('the list', () => {
     await boot()
     const lost = row('01FTODO006')
     expect([lost.getAttribute('data-access'), lost.querySelector('a')]).toEqual(['lost', null])
+    expect(lost.querySelector('[data-slot="todo-open"]')).toBeNull()
     expect(lost.textContent).toContain(ttd.row.lost)
     expect(lost.querySelector('input')!.disabled).toBe(true)
     const gone = row('01FTODO007')
@@ -146,6 +147,173 @@ describe('the list', () => {
     await boot()
     expectCompactHit(row('01FTODO001').querySelector('label'), 'checkbox')
     expectCompactHit(row('01FTODO001').querySelector('[data-slot="todo-time"]'), 'time chip')
+  })
+
+  // --- the menu, the form, putting off and Undo ---
+
+  const patches = (id: string) => requests('PATCH', `/api/todos/${id}`).map((r) => JSON.parse(r.body!))
+  const menu = async (id: string) => {
+    await click(row(id).querySelector('[data-slot="dropdown-menu-trigger"]'))
+    await settle(() => document.querySelector('[data-do="remove"]') !== null, 'the menu')
+  }
+  const inMenu = (name: string) => document.querySelector<HTMLElement>(`[data-do="${name}"]`)
+  const form = () => document.querySelector<HTMLElement>('[data-slot="todo-form"]')
+  const openForm = async (id: string) => {
+    await click(row(id).querySelector('[data-slot="todo-open"]'))
+    await settle(() => form() !== null, 'the form')
+  }
+  const save = () => click(document.querySelector('[data-slot="dialog-footer"] button[type="submit"]'))
+  const undo = async () => {
+    await settle(() => document.querySelector('[data-sonner-toast] [data-action]') !== null, 'Undo')
+    // (sonner captures the pointer, which jsdom cannot: the press alone.)
+    await act(async () => document.querySelector<HTMLElement>('[data-sonner-toast] [data-action]')!.click())
+  }
+
+  it('renames a to-do with no page in its form, and sends only the text', async () => {
+    await boot()
+    await openForm('01FTODO008')
+    const text = form()!.querySelector('textarea')!
+    expect(text.value).toBe('给外婆买药')
+    await type(text, ' 给外婆买药和水果 ')
+    await save()
+    await settle(() => form() === null, 'the form closing')
+    expect(patches('01FTODO008')).toEqual([{ title: '给外婆买药和水果', rev: 1 }])
+    await settle(() => row('01FTODO008').textContent!.includes('给外婆买药和水果'), 'the new text')
+  })
+  it('asks for a text where there is no page, and sends nothing for nothing changed', async () => {
+    await boot()
+    await openForm('01FTODO008')
+    await type(form()!.querySelector('textarea')!, '  ')
+    await save()
+    expect(form()!.textContent).toContain(ttd.form.needText)
+    await type(form()!.querySelector('textarea')!, '给外婆买药')
+    await save()
+    await settle(() => form() === null, 'the form closing')
+    expect(patches('01FTODO008')).toEqual([])
+  })
+  it('leads from the form to the page', async () => {
+    await boot()
+    await openForm('01FTODO004')
+    const page = form()!.querySelector('[data-slot="todo-page"]')!
+    expect(page.getAttribute('href')).toBe(`/s/${m!.fx.data.spaces[0]!.info.id}/p/01FXPLAN14`)
+    expect(page.textContent).toContain('想去的展览')
+  })
+  it('gives a time and a repeat to one without, in the form', async () => {
+    await boot()
+    await openForm('01FTODO004')
+    const line = () => form()!.querySelector<HTMLElement>('[data-slot="todo-reminder"]')!
+    expect(line().textContent).toContain(ttd.form.none)
+    await click(line())
+    await settle(() => pick('tomorrow') !== null, 'the picker in the form')
+    expect(document.querySelectorAll('[data-slot="dialog-content"]')).toHaveLength(1)
+    await click(document.querySelector('[data-day="2026-12-31"]'))
+    await type(document.querySelector<HTMLInputElement>('input[type="time"]')!, '08:30')
+    await type(document.querySelector<HTMLSelectElement>('[data-slot="reminder-repeat"] select')!, 'month')
+    expect(line().textContent).toContain('08:30')
+    expect(patches('01FTODO004')).toEqual([])
+    await save()
+    await settle(() => form() === null, 'the form closing')
+    expect(patches('01FTODO004')).toEqual([
+      {
+        remindAt: '2026-12-31T08:30:00+08:00',
+        tz: 'Asia/Shanghai',
+        repeat: { unit: 'month', every: 1, until: null },
+        rev: 1,
+      },
+    ])
+  })
+  it('takes the reminder off in the form', async () => {
+    await boot()
+    await openForm('01FTODO003')
+    await click(form()!.querySelector(`button[aria-label="${ttd.picker.clear}"]`))
+    await save()
+    await settle(() => patches('01FTODO003').length === 1, 'the change')
+    expect(patches('01FTODO003')).toEqual([{ remindAt: null, rev: 1 }])
+    await settle(() => ids('none').includes('01FTODO003'), 'the row under No time')
+  })
+  it('keeps the time of an overdue one while something else is changed', async () => {
+    await boot()
+    await openForm('01FTODO001')
+    await type(form()!.querySelector('textarea')!, '电费')
+    await save()
+    await settle(() => patches('01FTODO001').length === 1, 'the change')
+    expect(patches('01FTODO001')).toEqual([{ title: '电费', rev: 1 }])
+  })
+
+  it('offers a time on every open row, and marks what is overdue, also earlier today', async () => {
+    await boot((d) => {
+      d.todos.rows.find((r) => r.id === '01FTODO002')!.remindAt = '2026-12-21T01:00:00Z'
+    })
+    expect(row('01FTODO004').querySelector('[data-slot="todo-add-time"]')).not.toBeNull()
+    expect(row('01FTODO003').querySelector('[data-slot="todo-add-time"]')).toBeNull()
+    const marked = rows().filter((r) => r.dataset.overdue)
+    expect(marked.map((r) => r.dataset.todo)).toEqual(['01FTODO001', '01FTODO002'])
+    expect(ids('today')).toEqual(['01FTODO002'])
+    await menu('01FTODO004')
+    expect(inMenu('time')!.textContent).toBe(ttd.row.setTime)
+    await click(inMenu('time'))
+    await settle(() => pick('tomorrow') !== null, 'the picker')
+    await click(pick('tomorrow'))
+    await settle(() => patches('01FTODO004').length === 1, 'the change')
+    expect(patches('01FTODO004')[0]).toMatchObject({ remindAt: '2026-12-22T09:00:00+08:00', tz: 'Asia/Shanghai' })
+  })
+
+  it('puts an overdue one off, and back', async () => {
+    await boot()
+    await menu('01FTODO003')
+    expect(document.querySelector('[data-put-off]')).toBeNull()
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    await settle(() => inMenu('remove') === null, 'the menu closing')
+    await menu('01FTODO001')
+    expect([...document.querySelectorAll('[data-put-off]')].map((e) => e.getAttribute('data-put-off'))).toEqual([
+      'later',
+      'tomorrow',
+      'monday',
+    ])
+    await click(document.querySelector('[data-put-off="tomorrow"]'))
+    await settle(() => ids('upcoming').includes('01FTODO001'), 'the row under Upcoming')
+    expect(patches('01FTODO001')).toEqual([{ remindAt: '2026-12-22T09:00:00+08:00', tz: 'Asia/Shanghai' }])
+    await undo()
+    await settle(() => ids('overdue').includes('01FTODO001'), 'the row under Overdue again')
+  })
+
+  it('deletes from the menu, and Undo makes it again with its passed time', async () => {
+    await boot()
+    await menu('01FTODO001')
+    await click(inMenu('remove'))
+    await settle(() => !rows().some((r) => r.dataset.todo === '01FTODO001'), 'the row going')
+    await undo()
+    const put = () => requests('PUT', '/api/spaces/')
+    await settle(() => put().length === 1, 'the to-do again')
+    expect(put()[0].url).toContain('/pages/01FXPLAN04/todo')
+    expect(JSON.parse(put()[0].body!)).toMatchObject({ remindAt: '2026-12-20T01:00:00Z', passed: true, email: true })
+  })
+
+  it('moves one that repeats to its next time when it is finished, says so, and takes it back', async () => {
+    await boot((d) => {
+      Object.assign(
+        d.todos.rows.find((r) => r.id === '01FTODO001')!,
+        {
+          repeat: { unit: 'day', every: 1, until: null, from: '2026-12-01T09:00' },
+        },
+      )
+    })
+    await click(row('01FTODO001').querySelector('input[type="checkbox"]'))
+    await settle(() => ids('upcoming').includes('01FTODO001'), 'the row under Upcoming')
+    expect(m!.fx.data.todos.rows.find((r) => r.id === '01FTODO001')).toMatchObject({
+      done: null,
+      remindAt: '2026-12-22T01:00:00Z',
+    })
+    await undo()
+    await settle(() => ids('overdue').includes('01FTODO001'), 'the row under Overdue again')
+    expect(m!.fx.data.todos.rows.find((r) => r.id === '01FTODO001')!.repeat).toEqual({
+      unit: 'day',
+      every: 1,
+      until: null,
+      from: '2026-12-01T09:00',
+    })
   })
 
   describe('the add input', () => {
@@ -299,14 +467,7 @@ describe('the reminder on a page', () => {
         <button data-testid="open" onClick={() => setOpen(true)}>
           open
         </button>
-        <PageReminder
-          page="01FXPAGE01"
-          typeName={typeName}
-          values={values}
-          open={open}
-          onOpenChange={setOpen}
-          anchor={() => document.querySelector('[data-testid="open"]')}
-        />
+        <PageReminder page="01FXPAGE01" typeName={typeName} values={values} open={open} onOpenChange={setOpen} />
       </>
     )
   }
@@ -362,17 +523,17 @@ describe('the reminder on a page', () => {
   it('offers the quick picks at the fixed clock, with a morning for each date field ahead', async () => {
     await boot(undefined, { values: { due: '2026-12-24', start: '2026-12-01' } })
     await openPicker()
-    expect(kinds()).toEqual(['later', 'tomorrow', 'monday', 'field', 'custom'])
+    expect(kinds()).toEqual(['later', 'tomorrow', 'monday', 'field'])
     expect(pick('later')!.textContent).toContain(ttd.picker.later)
     expect(pick('later')!.textContent).toContain('17:00')
-    expect(pick('field')!.textContent).toContain(ttd.picker.field('截止'))
+    expect(pick('field')!.textContent).toContain('截止')
   })
 
   it('does not offer later today after 18:00', async () => {
     clock = Date.parse('2026-12-21T19:00:00+08:00')
     await boot()
     await openPicker()
-    expect(kinds()).toEqual(['tomorrow', 'monday', 'field', 'custom'])
+    expect(kinds()).toEqual(['tomorrow', 'monday', 'field'])
   })
 
   it('sets the reminder from a quick pick: the time with its offset and zone, email on, and then the line', async () => {
@@ -391,18 +552,19 @@ describe('the reminder on a page', () => {
     await settle(() => document.querySelector('[data-slot="reminder-picker"]') === null, 'the picker closing')
   })
 
-  it('sets a custom date and time, and refuses one that has passed', async () => {
+  const day = (d: string) => document.querySelector<HTMLButtonElement>(`[data-day="${d}"]`)!
+  const timeField = () => document.querySelector<HTMLInputElement>('[data-slot="reminder-picker"] input[type="time"]')!
+  it('sets a day of the calendar and a time, and refuses one that has passed', async () => {
     await boot()
     await openPicker()
-    await click(pick('custom'))
-    const [date, time] = [...document.querySelectorAll<HTMLInputElement>('[data-slot="reminder-custom"] input')]
-    await type(date, '2026-12-21')
-    await type(time, '10:00')
+    expect(day('2026-12-20').disabled).toBe(true)
+    await click(day('2026-12-21'))
+    await type(timeField(), '10:00')
     await click(document.querySelector('[data-slot="reminder-set"]'))
     expect(document.querySelector('[role="alert"]')!.textContent).toBe(ttd.picker.pastTime)
     expect(put()).toHaveLength(0)
-    await type(date, '2026-12-25')
-    await type(time, '08:30')
+    await click(day('2026-12-25'))
+    await type(timeField(), '08:30')
     await click(document.querySelector('[data-slot="reminder-set"]'))
     await settle(() => put().length === 1, 'the PUT')
     expect(JSON.parse(put()[0].body!).remindAt).toBe('2026-12-25T08:30:00+08:00')
@@ -514,122 +676,88 @@ describe('the reminder on a page', () => {
     await settle(() => line() === null, 'the line going')
   })
 
-  it('is a bottom sheet on a phone', async () => {
-    const real = window.matchMedia
-    window.matchMedia = ((query: string) => ({
-      matches: query.includes('max-width: 767px'),
-      media: query,
-      addEventListener() {},
-      removeEventListener() {},
-      addListener() {},
-      removeListener() {},
-      dispatchEvent: () => false,
-      onchange: null,
-    })) as typeof window.matchMedia
-    try {
-      await boot()
-      await openPicker()
-      expect(document.querySelector('[data-slot="sheet-content"][data-side="bottom"]')).not.toBeNull()
-      expect(document.querySelector('[data-slot="popover-content"]')).toBeNull()
-    } finally {
-      window.matchMedia = real
-    }
-  })
-
-  it('keeps what it shows while it goes down, so a closing sheet does one motion', async () => {
-    const real = window.matchMedia
-    window.matchMedia = ((query: string) => ({
-      matches: query.includes('max-width: 767px'),
-      media: query,
-      addEventListener() {},
-      removeEventListener() {},
-      addListener() {},
-      removeListener() {},
-      dispatchEvent: () => false,
-      onchange: null,
-    })) as typeof window.matchMedia
-    // Its way out never ends here: the popup stays in the page, as it does while it is seen going.
-    const had = (Element.prototype as { getAnimations?: unknown }).getAnimations
-    try {
-      await boot()
-      await openPicker()
-      Object.assign(Element.prototype, { getAnimations: () => [{ finished: new Promise(() => {}) }] })
-      await click(document.querySelector('[data-slot="sheet-content"] button[aria-label]'))
-      const sheet = document.querySelector('[data-slot="sheet-content"]')!
-      expect(sheet.hasAttribute('data-closed')).toBe(true)
-      expect(sheet.querySelector('[data-slot="reminder-picker"]')).not.toBeNull()
-    } finally {
-      Object.assign(Element.prototype, { getAnimations: had })
-      window.matchMedia = real
-    }
-  })
-
-  it('keeps what was entered when the width makes the popover a sheet and back, and starts fresh when opened again', async () => {
-    const real = window.matchMedia
-    let phone = false
-    const watching = new Map<(e: { matches: boolean }) => void, string>()
-    window.matchMedia = ((query: string) => ({
-      get matches() {
-        return phone && query.includes('max-width: 767px')
-      },
-      media: query,
-      addEventListener: (_: string, f: () => void) => void watching.set(f, query),
-      removeEventListener: (_: string, f: () => void) => void watching.delete(f),
-      addListener() {},
-      removeListener() {},
-      dispatchEvent: () => false,
-      onchange: null,
-    })) as unknown as typeof window.matchMedia
-    const turn = async (to: boolean) => {
-      phone = to
-      await act(async () => watching.forEach((query, f) => f(window.matchMedia(query))))
-      await settle(
-        () =>
-          document.querySelector(`[data-slot="${to ? 'sheet' : 'popover'}-content"] [data-slot="reminder-picker"]`) !==
-          null,
-        'the other frame',
-      )
-    }
-    const box = () => document.querySelector<HTMLInputElement>('[data-slot="reminder-picker"] input[type="checkbox"]')!
-    const fields = () => [...document.querySelectorAll<HTMLInputElement>('[data-slot="reminder-custom"] input')]
-    const state = () => ({
-      email: box().checked,
-      open: pick('custom')!.getAttribute('aria-expanded'),
-      values: fields().map((f) => f.value),
-      alert: document.querySelector('[data-slot="reminder-picker"] [role="alert"]')?.textContent ?? '',
-    })
-    try {
-      await boot()
-      await openPicker()
-      const fresh = { email: box().checked, open: 'false' }
-      await click(box())
-      await click(pick('custom'))
-      await type(fields()[0], '2026-12-21')
-      await type(fields()[1], '10:05')
-      await click(document.querySelector('[data-slot="reminder-set"]'))
-      const entered = { email: false, open: 'true', values: ['2026-12-21', '10:05'], alert: ttd.picker.pastTime }
-      expect(state()).toEqual(entered)
-      await turn(true)
-      expect(state()).toEqual(entered)
-      await turn(false)
-      expect(state()).toEqual(entered)
-      await act(async () => {
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-      })
-      await settle(() => document.querySelector('[data-slot="reminder-picker"]') === null, 'the picker closing')
-      await openPicker()
-      expect(state()).toMatchObject(fresh)
-      await click(pick('custom'))
-      expect(fields()[0].value).not.toBe('2026-12-21')
-    } finally {
-      window.matchMedia = real
-    }
-  })
-
-  it('is a popover on a wide screen', async () => {
+  it('says and sends every second week on two days, until a day', async () => {
     await boot()
     await openPicker()
-    expect(document.querySelector('[data-slot="popover-content"] [data-slot="reminder-picker"]')).not.toBeNull()
-    expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull()
+    const selects = () => [...document.querySelectorAll<HTMLSelectElement>('[data-slot="reminder-repeat"] select')]
+    await click(day('2026-12-22'))
+    await type(selects()[0]!, 'custom')
+    const toggles = () => [
+      ...document.querySelectorAll<HTMLElement>('[data-slot="reminder-repeat"] button[aria-pressed]'),
+    ]
+    expect(toggles().filter((b) => b.getAttribute('aria-pressed') === 'true')).toHaveLength(1)
+    await click(toggles()[4 + (toggles().length - 7)]!)
+    await type(selects().at(-1)!, 'date')
+    expect(document.querySelector<HTMLInputElement>('[data-slot="reminder-repeat"] input[type="date"]')!.value).toBe(
+      '2027-01-22',
+    )
+    await type(
+      document.querySelector<HTMLInputElement>('[data-slot="reminder-repeat"] input[type="date"]')!,
+      '2027-03-01',
+    )
+    await click(document.querySelector('[data-slot="reminder-set"]'))
+    await settle(() => put().length === 1, 'the PUT')
+    const { repeat } = JSON.parse(put()[0].body!)
+    expect(repeat).toMatchObject({ unit: 'week', every: 2, until: '2027-03-01' })
+    expect(repeat.days).toContain(2)
+    expect(repeat.days).toHaveLength(2)
+  })
+
+  it('moves only this time of one that repeats with a quick pick, and the rule with a time that is entered', async () => {
+    await boot((d) => {
+      seedTodos(d.todos, d.auth.users[0]!.id, d.spaces[0]!.info, NOW, 'Asia/Shanghai')
+      Object.assign(d.todos.rows[0]!, {
+        page: '01FXPAGE01',
+        repeat: { unit: 'day', every: 1, until: null, from: '2026-12-01T09:00' },
+      })
+    })
+    await settle(() => line() !== null, 'the line')
+    await openPicker()
+    await click(pick('later'))
+    await settle(() => put().length === 1, 'the PUT')
+    expect(JSON.parse(put()[0].body!)).not.toHaveProperty('repeat')
+    await settle(() => document.querySelector('[data-slot="reminder-picker"]') === null, 'the picker closing')
+    await openPicker()
+    await type(timeField(), '19:00')
+    await click(document.querySelector('[data-slot="reminder-set"]'))
+    await settle(() => put().length === 2, 'the second PUT')
+    expect(JSON.parse(put()[1].body!).repeat).toEqual({ unit: 'day', every: 1, until: null })
+  })
+
+  it('goes by the zone of one that repeats, names it, and can take the person’s own', async () => {
+    await boot((d) => {
+      seedTodos(d.todos, d.auth.users[0]!.id, d.spaces[0]!.info, NOW, 'Asia/Shanghai')
+      Object.assign(d.todos.rows[0]!, {
+        page: '01FXPAGE01',
+        remindAt: '2026-12-22T00:00:00Z',
+        tz: 'Asia/Tokyo',
+        repeat: { unit: 'day', every: 1, until: null, from: '2026-12-01T09:00' },
+      })
+    })
+    await settle(() => line() !== null, 'the line')
+    await openPicker()
+    expect(timeField().value).toBe('09:00')
+    const zone = document.querySelector('[data-slot="reminder-zone"]')!
+    expect(zone.textContent).toMatch(/Japan|日本/)
+    await click(zone.querySelector('button'))
+    await click(document.querySelector('[data-slot="reminder-set"]'))
+    await settle(() => put().length === 1, 'the PUT')
+    expect(JSON.parse(put()[0].body!)).toMatchObject({ remindAt: '2026-12-22T09:00:00+08:00', tz: 'Asia/Shanghai' })
+  })
+
+  it('is the shared dialog, a sheet on a phone, and starts fresh when opened again', async () => {
+    await boot()
+    await openPicker()
+    expect(
+      document.querySelector('[data-slot="dialog-content"][data-sheet] [data-slot="reminder-picker"]'),
+    ).not.toBeNull()
+    await click(day('2026-12-25'))
+    expect(day('2026-12-25').getAttribute('aria-pressed')).toBe('true')
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    await settle(() => document.querySelector('[data-slot="reminder-picker"]') === null, 'the picker closing')
+    await openPicker()
+    expect(day('2026-12-22').getAttribute('aria-pressed')).toBe('true')
   })
 })

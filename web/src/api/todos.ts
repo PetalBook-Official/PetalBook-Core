@@ -7,7 +7,9 @@ import { useEffect, useRef } from 'react'
 import { api } from './client'
 import { UNREAD_POLL_MS } from './hooks'
 import type { Todo, TodoChange, TodoCreate, TodoPut, TodoState } from './types'
+import { runInTenant } from '@/lib/currentTenant'
 import { keepsTodos, keptTodos } from '@/lib/keptTodos'
+import { tenantsOfSpaces } from '@/lib/lastAnswers'
 import { remindersChanged } from '@/lib/reminders'
 import { endOfDay, rfc3339 } from '@/lib/todoTime'
 
@@ -87,6 +89,31 @@ export function useTodoDelete() {
   const changed = useChanged()
   const there = useThere()
   return useMutation({ mutationFn: (id: string) => keptTodos.remove(id, there), onSuccess: () => changed() })
+}
+
+// What was deleted, once more: with the page it was of, or else as one of its own. A time that has passed stays as it was
+// and does not fire.
+export function useTodoRestore() {
+  const changed = useChanged()
+  return useMutation({
+    mutationFn: async (t: Todo) => {
+      const { remindAt, tz, email, repeat } = t
+      const time = remindAt ? { remindAt, tz, passed: true as const, ...(repeat ? { repeat } : {}) } : {}
+      if (t.access === 'ok' && t.space && t.page) {
+        const put = () =>
+          keptTodos.putPage(t.space!.id, t.page!, t.pageTitle ?? '', {
+            ...(t.title ? { title: t.title } : {}),
+            ...time,
+            email,
+            ...(t.done ? { done: true } : {}),
+          })
+        const tenant = tenantsOfSpaces().get(t.space.id)
+        return tenant ? runInTenant(tenant, put) : put()
+      }
+      return keptTodos.create({ title: todoName(t), ...time, email, ...(t.done ? { done: true as const } : {}) })
+    },
+    onSuccess: () => changed(),
+  })
 }
 
 // The caller's to-do on a page, and whether email may leave for the page's organization.

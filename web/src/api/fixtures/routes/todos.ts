@@ -4,11 +4,12 @@
 // that must match, the limits of open and done to-dos, a page that must be there) and refuses an administrator's scope. The
 // scheduler that fires a reminder is the server's: nothing here ever fires one.
 
-import type { Todo } from '../../types.ts'
+import type { Todo, TodoRepeat } from '../../types.ts'
 import type { TodoRec } from '../data/todos.ts'
 import { newId, reply, Refusal, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { current } from './auth.ts'
 import { pageOf, spaceOf } from './files.ts'
+import { nextRepeat, wallOf } from '../../../lib/repeat.ts'
 
 export const TODO_MAX_OPEN = 1000
 export const TODO_MAX_DONE = 200
@@ -72,12 +73,14 @@ function checkTitle(title: unknown): string {
   return t
 }
 
-// A time: RFC 3339 with an offset, between a minute ago and five years ahead, and the zone it was chosen in.
-function checkTime(c: Ctx, body: { remindAt?: unknown; tz?: unknown }): { remindAt: string; tz: string } {
+// A time: RFC 3339 with an offset, between a minute ago and five years ahead (one that is known to have passed: from five
+// years ago), and the zone it was chosen in.
+function checkTime(c: Ctx, body: { remindAt?: unknown; tz?: unknown; passed?: unknown }) {
   const at = typeof body.remindAt === 'string' ? Date.parse(body.remindAt) : NaN
   if (Number.isNaN(at) || !/(Z|[+-]\d{2}:\d{2})$/.test(body.remindAt as string)) throw invalid('remindAt is RFC 3339.')
   const now = c.now()
-  if (at < now - MINUTE || at > now + 5 * YEAR) throw invalid('remindAt is out of range.')
+  if (at < now - (body.passed === true ? 5 * YEAR : MINUTE) || at > now + 5 * YEAR)
+    throw invalid('remindAt is out of range.')
   if (typeof body.tz !== 'string' || body.tz === '') throw invalid('A time needs a zone (tz).')
   try {
     new Intl.DateTimeFormat('en', { timeZone: body.tz })
@@ -88,7 +91,31 @@ function checkTime(c: Ctx, body: { remindAt?: unknown; tz?: unknown }): { remind
 }
 
 function reserved(body: Record<string, unknown>) {
-  if ('repeat' in body || 'rrule' in body) throw invalid('Repeats are reserved.')
+  if ('rrule' in body) throw invalid('A rule is given as repeat.')
+}
+const UNITS = ['day', 'week', 'month', 'year']
+// A rule for the time it begins at; null where there is none.
+function checkRepeat(
+  given: unknown,
+  time: { remindAt: string | null; tz: string } | null,
+  passed: unknown,
+): TodoRepeat | null {
+  if (given === null || given === undefined) return null
+  if (!time?.remindAt) throw invalid('A repeat needs a time.')
+  const { unit, every, days, until = null } = given as Record<string, any>
+  if (!UNITS.includes(unit) || !Number.isInteger(every) || every < 1 || every > 99) throw invalid('Not a repeat.')
+  const inOrder = (l: unknown[]) =>
+    l.length > 0 && l.every((d, i) => Number.isInteger(d) && +d! >= 1 && +d! <= 7 && (i === 0 || +d! > +l[i - 1]!))
+  if (unit === 'week' ? !Array.isArray(days) || !inOrder(days) : days !== undefined)
+    throw invalid('Weeks, and only weeks, have days.')
+  const was = (given as { from?: unknown }).from
+  const from =
+    passed === true && typeof was === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(was)
+      ? was
+      : wallOf(Date.parse(time.remindAt), time.tz)
+  if (until !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(String(until)) || until < from.slice(0, 10)))
+    throw invalid('A repeat ends on a day after it begins.')
+  return { unit, every, ...(unit === 'week' ? { days } : {}), until, from }
 }
 
 function room(c: Ctx) {
@@ -112,11 +139,19 @@ function apply(c: Ctx, r: TodoRec, body: Record<string, any>) {
   const next: Partial<TodoRec> = {}
   if ('title' in body) next.title = r.page && body.title === '' ? '' : checkTitle(body.title)
   if ('remindAt' in body) {
-    if (body.remindAt === null) next.remindAt = null
+    if (body.remindAt === null) Object.assign(next, { remindAt: null, repeat: null })
     else Object.assign(next, checkTime(c, body))
   } else if ('tz' in body && typeof body.tz === 'string') next.tz = body.tz
+  if ('repeat' in body) next.repeat = checkRepeat(body.repeat, { ...r, ...next }, body.passed)
   if (typeof body.email === 'boolean') next.email = body.email
   if (typeof body.done === 'boolean') next.done = body.done ? rfc3339(c.now()) : null
+  // One that repeats goes on to its next time.
+  const it = { ...r, ...next }
+  const again =
+    next.done && r.done === null && it.repeat && it.remindAt
+      ? nextRepeat(it.repeat, it.tz, Math.max(c.now(), Date.parse(it.remindAt)))
+      : null
+  if (again !== null) Object.assign(next, { done: null, remindAt: rfc3339(again) })
   // Setting a time on a done one reopens it.
   if (next.remindAt && !('done' in body)) next.done = null
   if (next.done === null && r.done !== null) room(c)
@@ -159,6 +194,7 @@ export const todoRoutes: Route[] = [
       const items = rows.slice(from, from + limit)
       return {
         items: items.map((r) => view(c, r)),
+        asOf: new Date(c.now()).toISOString(),
         next: from + items.length < rows.length ? btoa(String(from + items.length)) : null,
         emailAllowed: allowed(c, null),
         ...offBy(c, null),
@@ -204,8 +240,8 @@ export const todoRoutes: Route[] = [
         tz: time?.tz ?? (typeof c.body.tz === 'string' ? c.body.tz : 'UTC'),
         email: c.body.email !== false,
         emailAllowed: true,
-        repeat: null,
-        done: null,
+        repeat: checkRepeat(c.body.repeat, time, c.body.passed),
+        done: c.body.done === true ? now : null,
         firedAt: null,
         late: false,
         rev: 1,
@@ -274,7 +310,7 @@ export const todoRoutes: Route[] = [
         tz: time?.tz ?? 'UTC',
         email: c.body.email !== false,
         emailAllowed: true,
-        repeat: null,
+        repeat: checkRepeat(c.body.repeat, time, c.body.passed),
         done: c.body.done === true ? now : null,
         firedAt: null,
         late: false,

@@ -7,6 +7,7 @@
 // reserved, see docs/api.md).
 
 import { prefsStore } from './prefsStore'
+import { noticesByShell } from './shell'
 
 const KEY = 'pb.notify.browser'
 const DETAILS_KEY = 'pb.notify.details'
@@ -63,7 +64,15 @@ export function disableBrowserNotify(): BrowserNotifyState {
 }
 
 // Whether the bell should go on asking while the tab is in the background (a notice is for when nobody is looking).
-export const browserNotifyOn = (): boolean => browserNotifyState() === 'on'
+export const browserNotifyOn = (): boolean => (noticesByShell() ? appNotifyOn() : browserNotifyState() === 'on')
+
+// In an app whose shell shows notices they are on until the person turns them off: what the system allows is set there.
+const APP_KEY = 'pb.notify.app'
+export const appNotifyOn = (): boolean => noticesByShell() && prefsStore().read(APP_KEY) !== false
+export function setAppNotify(on: boolean): void {
+  if (on) prefsStore().remove(APP_KEY)
+  else prefsStore().write(APP_KEY, false)
+}
 
 export function showBrowserNotice(title: string, body: string, onClick: () => void): void {
   const N = api()

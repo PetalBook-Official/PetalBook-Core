@@ -10,7 +10,7 @@ import { copyMoved, copyRenewed } from '@/api/hooks'
 import { deviceCopies, watchCopies } from '@/lib/deviceCopies'
 import { ttd } from '@/i18n/todos'
 import { onTodos, unsentTodos, watchTodos } from '@/lib/keptTodos'
-import { watchReminders } from '@/lib/reminders'
+import { noReminders, watchReminders } from '@/lib/reminders'
 import { inLocalPlace, saysUnsent, setUnsent } from '@/lib/shell'
 import { appClients } from '@/lib/tenantClient'
 import { viewAsId } from '@/lib/viewAs'
@@ -88,8 +88,11 @@ export function UnsentTexts() {
       stop?.()
     }
   }, [ready, owner, user, device, qc])
-  // The reminders of the device's to-dos go to the phone from here, in whatever screen is up.
-  const reminds = ready && inLocalPlace() && !!session?.local?.todos
-  useEffect(() => (reminds ? watchReminders() : undefined), [reminds])
+  // The reminders of the to-dos go to the phone from here, in whatever screen is up: those of the device, or those of the
+  // account.
+  const reminds = ready && viewAsId() === null && (inLocalPlace() ? !!session?.local?.todos : !!user && !device)
+  useEffect(() => (reminds ? watchReminders() : undefined), [reminds, user])
+  const nobody = !!session && !device && !user
+  useEffect(() => (nobody ? noReminders() : undefined), [nobody])
   return null
 }

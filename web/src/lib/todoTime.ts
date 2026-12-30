@@ -4,7 +4,7 @@
 
 import { lang } from '@/i18n'
 import type { Todo } from '@/api/types'
-import { browserZone, HOUR, dayKey, endOfDay, pad, partsOf, startOfDay, zonedInstant } from './zonedTime'
+import { browserZone, DAY, HOUR, dayKey, endOfDay, pad, partsOf, startOfDay, zonedInstant } from './zonedTime'
 
 export { browserZone, dayKey, endOfDay, offsetMinutes, partsOf, rfc3339, startOfDay, zonedInstant } from './zonedTime'
 
@@ -120,4 +120,22 @@ export function whenText(ms: number, now: number = Date.now(), zone: string = br
     ...(sameYear ? {} : { year: 'numeric' }),
   }).format(ms)
   return `${day}${lang.startsWith('zh') ? ' ' : ', '}${clockOf(ms, zone)}`
+}
+
+// The same with a word in place of a day near today: "Yesterday, 09:00" / "明天 09:00".
+export function nearText(ms: number, now: number = Date.now(), zone: string = browserZone()): string {
+  const days = Math.round((Date.parse(dayKey(ms, zone)) - Date.parse(dayKey(now, zone))) / DAY)
+  if (Math.abs(days) > 1) return whenText(ms, now, zone)
+  const word = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(days, 'day')
+  return `${word.charAt(0).toUpperCase()}${word.slice(1)}${lang.startsWith('zh') ? ' ' : ', '}${clockOf(ms, zone)}`
+}
+
+// What a zone is called: "Japan Time" / "日本时间"; its own name where the system has no other.
+export function zoneName(zone: string, at: number = Date.now()): string {
+  try {
+    const parts = new Intl.DateTimeFormat(lang, { timeZone: zone, timeZoneName: 'longGeneric' }).formatToParts(at)
+    return parts.find((p) => p.type === 'timeZoneName')?.value ?? zone
+  } catch {
+    return zone
+  }
 }

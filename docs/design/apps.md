@@ -1235,7 +1235,7 @@ user-agent sniffing.
 
 **What is not in use yet.** What a shell can do is always what it lists.
 
-- Planned on both sides, as described: `notify.show`, `badge.set`, `app.quitting`,
+- Planned on both sides, as described: `badge.set`, `app.quitting`,
   `app.readyToQuit`, `keyboard.accessory` and `net.changed`.
 - The web uses these, and no shell lists them yet: `passkey.get`, `passkey.create`,
   `page.print`, `menu.command`, `engine.restart`, `account.signOut.cancel`,
@@ -1251,7 +1251,8 @@ Calls (web to shell):
 | `link.openExternal` | `{url}`: http, https or mailto only | none | `window.open(url, '_blank', 'noopener')` |
 | `window.open` | `{path}`: a path of this place | none | `window.open(path, '_blank', 'noopener')` |
 | `nav.changed` | `{path, title}` | none | `document.title` only |
-| `notify.show` | `{id, title, body, path}` | none | The browser's `Notification`, as `BrowserNotifier` does |
+| `notify.show` | `{id, title, body, path}` ("Notices", below) | none | In a browser its `Notification`, as `BrowserNotifier` does; in an app nothing |
+| `notify.watch` | `{on, unread}` ("Notices", below) | none | Nothing: no notices while no window is open |
 | `badge.set` | `{count}` (0 clears) | none | Nothing |
 | `theme.set` | `{mode: 'light' \| 'dark' \| 'system'}` | none | Nothing (the page's own theme still applies) |
 | `theme.colors` | `{light, dark}`, each `{ground, text, muted, accent, onAccent, bar, chosen, onChosen, danger, onDanger}`: `#rrggbb` (below) | none | Nothing: the shell draws in the default palette |
@@ -1264,7 +1265,7 @@ Calls (web to shell):
 | `update.restart` | none; `denied` when no version is ready or the window is not in front | none; the answer may not arrive | Nothing of updates is shown |
 | `places.list` | none | `[{id, kind: 'local' \| 'account', name, used}]` ("Places", below) | One place, this one |
 | `places.open` | `{id, path?}` | none | Nothing (the entry is hidden) |
-| `reminders.set` | `{items: [{id, at, title, body, path}], ask?: true}` ("Reminders", below) | `{notices: 'on' \| 'off' \| 'unasked', exact: bool}` | No reminders: in the local place to-dos have no times |
+| `reminders.set` | `{items: [{id, at, title, body, path}], ask?: true, asOf?}` ("Reminders", below) | `{notices: 'on' \| 'off' \| 'unasked', exact: bool}` | No reminders: in the local place to-dos have no times |
 | `reminders.settings` | `{of: 'notices' \| 'exact'}` | none: the system's page is opened | Nothing |
 | `account.signIn` | `{again?}` | `{result: 'ok' \| 'ended' \| 'offline'}`, or `{result: 'refused', code}`: a sign-in is begun, or the one that is open goes on ("Signing in", below) | The page signs in by itself |
 | `account.renew` | none | `{result: 'ok' \| 'ended' \| 'offline'}` | The web's sign-in page |
@@ -1316,11 +1317,43 @@ it can do all that the other place needs: until then nothing of it is seen.
   listed in both places and goes to the engine of the place; in the account place it also
   takes `PUT /device/local/api/handover/{account}`.
 
+**Notices.** A desktop shows new notifications and to-dos that are due while the app runs,
+also with its windows hidden. The page asks for the bell's count as before; when it has
+grown and nobody looks at the window, it reads what came and calls `notify.show`.
+
+- `id` 1 to 100 characters. The shell shows each `id` once while it runs, as every window
+  finds the same, and none while a window of that place is in front. `title` 1 to 200
+  characters, `body` at most 200, `path` an address as for `places.open`. A click brings a
+  window of the place forward and leads it to `path` by `nav.open`, which a shell with this
+  call lists; without a window it opens one there. What was shown goes at the sign-out.
+- **What it says.** A to-do its name and its space's, as a phone's reminder does. Of
+  everything else how many came, or, where the person asked for details, what the only one is.
+- **`notify.watch {on, unread}`** says whether the person wants notices, and what the bell
+  counts now. While the app runs with no window of the place (macOS keeps it in the Dock),
+  the shell asks for the count once a minute and shows what came: to-dos by name, of the
+  rest how many. It stops with `on: false`, a window and the sign-out.
+- **The setting** is the person's preference `pb.notify.app`, on unless it is `false`; the
+  system's own setting applies as well, and the shell asks for nothing.
+- **No to-do comes twice.** A shell that lists `reminders.set` shows the to-dos from that
+  list, and the page leaves them out of its notices. A desktop lists no `reminders.set`:
+  there they come from the bell, up to a minute after their time.
+
 **Reminders** (§6.8). A phone shows the reminders that the page hands it; the engine fires
 nothing. A shell lists `reminders.set` and `reminders.settings` together, with the event
-`nav.open`, and in both places. In the first version only the local place's page calls
-them; the account place may use the same later.
+`nav.open`, and in both places, and the page of each calls them.
 
+- **Whose list.** The local place's is read from its engine. The account's is what the
+  window keeps of it ([api.md](../api.md), "To-dos", "In an app"): it needs no request, is
+  there without a connection, and has the to-dos of every space. The page sends it only
+  once it has read all of them, and `[]` when nobody is signed in.
+- **`asOf`**, in the account place: the server's time of that list, as the list's answer
+  gives it. The shell keeps it with the list, for the server's notices to a phone: what
+  changed at or after it the phone may not know. A shell that has no use for it ignores it.
+- **One that repeats** is as many items as there are times: the present one has the
+  to-do's id, a later one the id, `-` and its minute since 1970 in base 36. They go on
+  while it is overdue, as the server's reminders do. Of an account the list is the 100
+  soonest of all, so it is complete up to its last item; of the local place each
+  to-do has its first, and what is left of the 100 goes to the later ones.
 - **`items` is the whole list of the place** and replaces what the shell had of it; `[]`
   clears it. There is no call that adds or removes one, so the two sides cannot drift
   apart, and a call lost to an ended app is made good by the next. The page sends the open
@@ -1328,13 +1361,14 @@ them; the account place may use the same later.
   100: after every change, at each start, after a space was renamed or removed, after a page
   was deleted, restored or moved, once a stored draft or a saved page has another title (or
   first line, without one), and on `app.state` either way.
-- An item: `id` the to-do's (1 to 64 of `A`-`Z`, `a`-`z`, `0`-`9`, `_`, `-`, each once);
+- An item: `id` the to-do's, or that of one of its times (1 to 64 of `A`-`Z`, `a`-`z`, `0`-`9`, `_`, `-`, each once);
   `at` an instant, RFC 3339 with an offset, so another time zone does not move a reminder;
   `title` the to-do's name as the list shows it (1 to 200 characters); `body` the space's
   name or `""` (at most 200); `path` its page, or `/todos`, an address as for
   `places.open`, at most 500 characters. The page cuts longer names. A payload that is not
   so is `denied`, and the list stays as it was.
-- `ask: true` only right after the person set a time: where the system's question about
+- `ask: true` only right after the person set a time. It is the one question the app has about
+  notices, for these and for those the server sends to a phone: where the system's question about
   notices was never answered, the shell asks it and answers afterwards. It never asks
   otherwise. `notices` says how it stands; `exact`, whether reminders come at the minute
   (always `true` on iOS, and on an Android that needs no permission for it). Calls are
