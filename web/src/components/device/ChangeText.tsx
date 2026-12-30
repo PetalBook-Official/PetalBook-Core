@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { DiffView } from '@/components/history/DiffView'
 import { HeaderChanges } from '@/components/history/HeaderChanges'
+import { Legend } from '@/components/history/Legend'
 import { RawDiff } from '@/components/history/RawDiff'
 import { StopButtons, useStops } from '@/components/history/stops'
 import { Button } from '@/components/ui/button'
-import { diffLines, diffVersions, quietDoc, type VersionContent } from '@/diff'
+import { diffLines, diffVersions, kindsOf, quietDoc, type VersionContent } from '@/diff'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
 import { touchHit } from '@/lib/touch'
@@ -41,6 +42,7 @@ export default function ChangeText({
     const r = diffVersions(older, newer)
     return compares ? { ...r, doc: quietDoc(r.doc) } : r
   }, [older, newer, compares])
+  const kinds = useMemo(() => kindsOf(result.doc), [result])
   const lines = useMemo(() => (raw ? diffLines(older?.body ?? '', newer?.body ?? '') : null), [raw, older, newer])
   const { drawn, ...stops } = useStops()
   // Whether there is more than is seen at once: without that there is nowhere to go.
@@ -91,6 +93,7 @@ export default function ChangeText({
           bar,
         )}
       <div className="min-w-0 [&_.pb-diff]:pb-2!">
+        {!raw && compares && <Legend kinds={kinds} quiet />}
         <HeaderChanges changes={compares ? result.header : []} quiet />
         {lines ? (
           <RawDiff diff={lines} fold={tk.diff.lines} />

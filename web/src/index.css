@@ -1166,30 +1166,40 @@ input.pb-check.pb-check-disc::before {
 }
 
 /* Whole blocks: a line beside them (`pb-diff-bar`), a ground for what is new or gone, and the same text decoration as
-   the inline kinds, which runs on into everything inside. What moved or has another format says so under it. */
+   the inline kinds, which runs on into everything inside. What moved or
+   had another format says so where the mouse rests (DiffTip). */
 .pb-diff {
     --ins-ground: color-mix(in oklab, var(--diff-ins-bg) 65%, transparent);
     --del-ground: color-mix(in oklab, var(--diff-del-bg) 65%, transparent);
 }
+/* (Wider than its line, for the mouse.) */
 .pb-diff-bar {
+    --bar-line: var(--diff-fmt-line);
     position: absolute;
-    left: -10px;
+    left: -14px;
+    width: 10px;
+}
+.pb-diff-bar::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: 4px;
     /* (A border and not a ground: it stays where the system chooses the colors.) */
-    border-left: 2px solid var(--diff-fmt-line);
+    border-left: 2px solid var(--bar-line);
     /* Round ends. */
     clip-path: inset(0 round 1px);
 }
 .pb-diff-bar[data-bar="ins"] {
-    border-color: var(--diff-ins-line);
+    --bar-line: var(--diff-ins-line);
 }
 .pb-diff-bar[data-bar="del"] {
-    border-color: var(--diff-del-line);
+    --bar-line: var(--diff-del-line);
 }
 .pb-diff-bar[data-bar="move"] {
-    border-color: var(--diff-move-line);
+    --bar-line: var(--diff-move-line);
 }
 .pb-diff-bar[class*="pb-ed-"] {
-    border-color: var(--ed-fg);
+    --bar-line: var(--ed-fg);
 }
 /* (The ground is wider than the text, and no higher: two blocks one under the other would have a darker line between.) */
 .pb-diff [data-diff="ins"]:not(ins, del, span) {
@@ -1217,35 +1227,6 @@ input.pb-check.pb-check-disc::before {
     color: inherit;
     box-shadow: none;
     text-decoration: none;
-}
-.pb-diff [data-diff="del"][data-diff-move]:not(ins, del, span) {
-    opacity: 0.6;
-}
-.pb-diff [data-diff="fmt"][title]:not(ins, del, span, tr, td, th, aside)::after,
-.pb-diff [data-diff-move][title]:not(ins, del, span, tr, td, th, aside)::after,
-.pb-diff tr[data-diff-move] > :first-child::after {
-    content: attr(title);
-    content: attr(title) / "";
-    display: block;
-    font-family: var(--font-sans);
-    font-size: 0.75rem;
-    font-weight: 400;
-    line-height: 1.5;
-    letter-spacing: 0;
-    color: var(--muted-foreground);
-}
-.pb-diff tr[data-diff-move] > :first-child::after {
-    content: var(--diff-said, "");
-    content: var(--diff-said, "") / "";
-}
-/* A to-do stands beside its box, and what is said of it under its text. */
-.pb-diff ul[data-type="taskList"] li[data-diff][title] {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: 0.55em;
-}
-.pb-diff ul[data-type="taskList"] li[data-diff][title]::after {
-    grid-column: 2;
 }
 /* Code and raw HTML stand in the frame that code has. What is changed as a whole has its ground in all of the frame,
    and a changed line in that line. */
@@ -1370,7 +1351,7 @@ input.pb-check.pb-check-disc::before {
     outline-offset: -2px;
 }
 
-/* The label a screen reader reads; the tooltip (`title`) says the same to everyone else. */
+/* The label a screen reader reads; DiffTip says the same to everyone else. */
 .pb-diff [data-sr]::before {
     content: attr(data-sr);
     position: absolute;
@@ -1428,7 +1409,8 @@ input.pb-check.pb-check-disc::before {
     text-decoration-thickness: 1px;
     padding: 0;
 }
-.pb-diff-quiet .pb-diff-fmt {
+.pb-diff-quiet .pb-diff-fmt,
+.pb-diff-quiet.pb-diff-sample .pb-diff-fmt {
     background: transparent;
     text-decoration: underline dotted var(--diff-fmt-line);
     text-decoration-thickness: 1.5px;
@@ -1600,9 +1582,12 @@ input.pb-check.pb-check-disc::before {
     border-radius: 0.2em;
     padding: 0 0.15em;
 }
-.pb-diff-sample .pb-diff-move {
-    border-left: 2px solid var(--diff-move-line);
+.pb-diff-sample .pb-diff-beside {
+    border-left: 2px solid var(--diff-fmt-line);
     padding-left: 8px;
+}
+.pb-diff-sample .pb-diff-move {
+    border-color: var(--diff-move-line);
 }
 
 /* Line by line. The sign column says what a line is without color. */

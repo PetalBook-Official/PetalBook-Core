@@ -34,7 +34,13 @@ export function ChangeBars({
   return (
     <div aria-hidden="true">
       {bars.map((b, i) => (
-        <span key={i} data-bar={b.kind} className={cn('pb-diff-bar', b.by)} style={{ top: b.top, height: b.height }} />
+        <span
+          key={i}
+          data-bar={b.kind}
+          data-tip={b.tip}
+          className={cn('pb-diff-bar', b.by)}
+          style={{ top: b.top, height: b.height }}
+        />
       ))}
     </div>
   )

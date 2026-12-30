@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { createExtensions, type DocJSON } from '@/markdown'
 import { addressOnDevice, addressToUrl } from '@/lib/fileAddress'
+import { withoutOldPlaces } from '@/diff'
 import { CodeBlockWithView } from '@/components/editor/code/codeBlock'
 import { MathBlockWithView, MathInlineWithView } from '@/components/editor/math/mathExtensions'
 import { ChangeBars } from './ChangeBars'
 import { diffExtensions } from './diffExtension'
+import { DiffTip } from './DiffTip'
 import { Folds } from './folds'
 
 // The page's own extensions and typography, read-only, plus what draws changes.
@@ -47,16 +49,18 @@ const pageExtensions = (where: Where) => [
 ]
 
 // A run of changes next to each other (a deletion and the insertion that
-// replaces it) is one place to jump to.
+// replaces it) is one place to jump to. What moved is one of its own.
 // With `editor`, only the changes that editor made (the numbers of src/diff/attribute.ts).
 export function changeStops(root: HTMLElement, editor: number | null = null): HTMLElement[][] {
   const els = Array.from(root.querySelectorAll<HTMLElement>('[data-diff]')).filter(
     (el) => editor === null || el.dataset.editor === String(editor),
   )
+  const moved = (el: HTMLElement) => el.hasAttribute('data-diff-move')
   const groups: HTMLElement[][] = []
   for (const el of els) {
     const last = groups[groups.length - 1]
-    if (last && last[last.length - 1].nextElementSibling === el) last.push(el)
+    const before = last?.[last.length - 1]
+    if (before?.nextElementSibling === el && !moved(before) && !moved(el)) last.push(el)
     else groups.push([el])
   }
   return groups
@@ -66,7 +70,7 @@ export function changeStops(root: HTMLElement, editor: number | null = null): HT
 // editable. `doc` is replaced as a whole when the comparison changes; the
 // editor itself lives as long as the view.
 export function DiffView({
-  doc,
+  doc: merged,
   label,
   onRendered,
   onSpan,
@@ -90,6 +94,7 @@ export function DiffView({
   // For a short look: marked lightly, and what did not change in lines that open it, which this names.
   fold?: (blocks: number, inList: boolean) => string
 }) {
+  const doc = useMemo(() => withoutOldPlaces(merged), [merged])
   // Read when a picture is drawn, so the one editor of the view follows the page.
   const [where] = useState(() => new Where(space, folder, onDevice))
   useEffect(() => where.set(space, folder), [where, space, folder])
@@ -147,6 +152,7 @@ export function DiffView({
     <div ref={root} className="relative">
       {ed && <EditorContent editor={ed} />}
       <ChangeBars root={root} doc={doc} only={only} />
+      <DiffTip root={root} />
     </div>
   )
 }

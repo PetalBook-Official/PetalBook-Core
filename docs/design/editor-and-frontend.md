@@ -648,8 +648,10 @@ know Markdown can see at a glance what was changed.
   heading of another level) have a straight line beside them, all lines at one place left of
   the text however deep the block stands (`components/history/ChangeBars`). Each line ends a
   little before its block does, so that two blocks one under the other have two lines, and
-  the line of an outer block makes room for one further in. What moved or
-  was of another kind also says so in small words under it.
+  the line of an outer block makes room for one further in. What moved
+  stands only where it is now and is one change. What a block was before is said where the
+  mouse rests on it or on its line, and to a screen reader, never in words on the page. One
+  line above names the kinds of changes that are there.
 - **Code** is compared by lines inside its one frame: only the changed lines have a
   background. When no line stayed, or the language changed, the old block and the new one
   are shown, each with its background. Raw HTML stands in the same frame.
@@ -664,8 +666,8 @@ know Markdown can see at a glance what was changed.
   version of the server, in the window that lists it and in the questions that would delete
   it (`components/device/ChangeView`, `GET /device/api/copies/{space}/unsent/item`). It is
   for a short look, so it says less than the history: whole words are marked and not letters,
-  with a green background or struck through in red alone; a passage that moved stands only
-  where it is now, and what a line cannot say is written under it ("Moved here"). Only the
+  with a green background or struck through in red alone, and only the lines for another
+  format and for what moved are named above. Only the
   blocks next to a change are shown, the others are one line that opens them. There is no
   legend, the raw Markdown is a quiet button at the foot, and the buttons to the next change
   are there only when there is more than is seen at once. A page that is all new or deleted

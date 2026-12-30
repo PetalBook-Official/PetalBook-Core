@@ -125,10 +125,10 @@ const inlineMark = (name: string, tag: 'ins' | 'del' | 'span', cls: string, sr: 
         'data-diff': tag === 'ins' ? 'ins' : tag === 'del' ? 'del' : 'fmt',
         'data-sr': by ? (tag === 'ins' ? t.history.srAddedBy(by.name) : t.history.srRemovedBy(by.name)) : sr,
       }
-      if (name === 'diffFmt') attrs.title = t.history.formattedWas(describeMarks(a.old))
+      if (name === 'diffFmt') attrs['data-tip'] = t.history.formattedWas(describeMarks(a.old))
       if (by) {
         Object.assign(attrs, whoAttrs(by), { class: `${cls} pb-ed pb-ed-${by.color}` })
-        attrs.title = (tag === 'ins' ? t.history.addedBy : t.history.removedBy)(by.name, whenText(by.at))
+        attrs['data-tip'] = (tag === 'ins' ? t.history.addedBy : t.history.removedBy)(by.name, whenText(by.at))
       }
       return [tag, attrs, 0]
     },
@@ -170,7 +170,7 @@ const byOf = (json: unknown): WhoAttrs | null => {
 // What a screen reader is told of a block.
 const saidOf = (a: Record<string, unknown>): string => {
   const by = byOf(a.diffBy)
-  if (a.diffMove) return a.diff === 'del' ? t.history.srMovedAway : t.history.srMovedHere
+  if (a.diffMove) return t.history.srMovedHere
   if (by) return (a.diff === 'ins' ? t.history.srBlockAddedBy : t.history.srBlockRemovedBy)(by.name)
   if (a.diff === 'ins') return t.history.srBlockAdded
   if (a.diff === 'del') return t.history.srBlockRemoved
@@ -191,10 +191,8 @@ export const DiffBlocks = Extension.create({
             const moved = Boolean(a.diffMove)
             const by = byOf(a.diffBy)
             const sr = saidOf(a)
-            const title = moved
-              ? a.diff === 'del'
-                ? t.history.movedFrom
-                : t.history.movedTo
+            const tip = moved
+              ? t.history.movedTo
               : a.diff === 'fmt'
                 ? t.history.formattedWasBlock(describeBlock(a.diffOld))
                 : by
@@ -204,7 +202,7 @@ export const DiffBlocks = Extension.create({
               'data-diff': a.diff as string,
               'data-sr': sr,
               ...(moved ? { 'data-diff-move': '' } : {}),
-              ...(title ? { title } : {}),
+              ...(tip ? { 'data-tip': tip } : {}),
               ...(by ? whoAttrs(by) : {}),
             }
           },
@@ -220,18 +218,7 @@ export const DiffBlocks = Extension.create({
         diffSaid: {
           default: null,
           parseHTML: () => null,
-          renderHTML: (a) =>
-            a.diff
-              ? {
-                  'aria-description': saidOf(a),
-                  // For its first cell, which draws it.
-                  ...(a.diffMove
-                    ? {
-                        style: `--diff-said: ${JSON.stringify(a.diff === 'del' ? t.history.movedFrom : t.history.movedTo)}`,
-                      }
-                    : {}),
-                }
-              : {},
+          renderHTML: (a) => (a.diff ? { 'aria-description': saidOf(a) } : {}),
         },
       },
     },

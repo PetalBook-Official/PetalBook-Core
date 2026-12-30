@@ -13,7 +13,7 @@ import { useHistory, useMembers, useVersion } from '@/api/hooks'
 import type { HistoryItem } from '@/api/types'
 import { historyItems } from './historyItems'
 import type { SaveState } from '@/editor/saveController'
-import { diffLines, diffVersions, type DiffResult, type VersionContent } from '@/diff'
+import { diffLines, diffVersions, kindsOf, type DiffResult, type VersionContent } from '@/diff'
 import { tintDiff, type Tinted } from '@/diff/attribute'
 import { editorColors } from '@/diff/colors'
 import { MAX_RANGE } from '@/diff/range'
@@ -296,6 +296,7 @@ export default function HistoryMode({
 
   // --- what is shown ---
   const counts = result?.stats
+  const kinds = useMemo(() => kindsOf(result?.doc ?? {}, result?.header), [result])
   const status = (() => {
     if (history.isPending) return 'loading'
     if (history.isError) return 'error'
@@ -471,7 +472,7 @@ export default function HistoryMode({
                   counts={counts}
                 />
                 <Reveal open={view === 'rendered'}>
-                  <Legend />
+                  <Legend kinds={kinds} />
                 </Reveal>
                 <Reveal open={view === 'rendered' && !!colored}>
                   {colored && (

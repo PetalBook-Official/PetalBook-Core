@@ -4,6 +4,8 @@ export interface Bar {
   kind: string
   // The classes of the color of who made it.
   by: string
+  // What is said of the block.
+  tip?: string
 }
 
 // (A cell has its own outline, and a rule is a line itself.)
@@ -46,7 +48,7 @@ export function barsOf(root: HTMLElement, only: number | null): Bar[] {
     const dimmed = only !== null && el.dataset.editor !== undefined && el.dataset.editor !== String(only)
     if (dimmed || (around && root.contains(around) && kindOf(around) === kind)) continue
     const by = [...el.classList].filter((c) => /^pb-ed-\d+$/.test(c)).join(' ')
-    bars = add(bars, { top: topIn(root, el), height: el.offsetHeight, kind, by })
+    bars = add(bars, { top: topIn(root, el), height: el.offsetHeight, kind, by, tip: el.dataset.tip })
   }
   return bars.map((b) => ({ ...b, top: b.top + END, height: Math.max(0, b.height - 2 * END) }))
 }

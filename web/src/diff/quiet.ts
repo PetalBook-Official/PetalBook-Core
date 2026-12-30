@@ -112,7 +112,6 @@ const TABLE = ['table', 'tableRow', 'tableCell', 'tableHeader']
 function quiet(node: Node, under: 'ins' | 'del' | null): Node | null {
   const own = node.attrs?.diff as 'ins' | 'del' | 'fmt' | undefined
   const moved = !!node.attrs?.diffMove
-  if (moved && own === 'del') return null
   const kind = own === 'ins' || own === 'del' ? own : under
   if (TEXT.includes(node.type ?? '')) {
     const content = node.content ?? []
@@ -134,7 +133,26 @@ function quiet(node: Node, under: 'ins' | 'del' | null): Node | null {
   return kind && !own ? setDiff(node, kind) : node
 }
 
-export function quietDoc(doc: Node): Node {
+const ITEMS = ['listItem', 'taskItem']
+
+function withoutOld(node: Node): Node | null {
+  if (node.attrs?.diffMove && node.attrs.diff === 'del') return null
+  if (!node.content) return node
+  const content = node.content.flatMap((n) => withoutOld(n) ?? [])
+  if (content.length === node.content.length && content.every((n, i) => n === node.content![i])) return node
+  if (content.length === 0) return null
+  // (An item starts with a paragraph.)
+  if (ITEMS.includes(node.type ?? '') && content[0].type !== 'paragraph') content.unshift({ type: 'paragraph' })
+  return { ...node, content }
+}
+
+/** A merged document in which what moved stands only where it is now. For showing alone, like `quietDoc`. */
+export function withoutOldPlaces(doc: Node): Node {
+  return withoutOld(doc) ?? { ...doc, content: [{ type: 'paragraph' }] }
+}
+
+export function quietDoc(merged: Node): Node {
+  const doc = withoutOldPlaces(merged)
   const content = (doc.content ?? []).flatMap((n) => quiet(n, null) ?? [])
   return { ...doc, content: content.length ? content : [{ type: 'paragraph' }] }
 }
