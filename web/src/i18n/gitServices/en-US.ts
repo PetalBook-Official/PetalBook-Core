@@ -4,12 +4,12 @@ import type { GitServicesMessages } from '../gitServicesTypes.ts'
 
 export const gitServicesEn: GitServicesMessages = {
   accepted: 'Git services accepted here:',
-  any: 'This site accepts repositories on any Git server. For a host that cannot send contents on demand, the server keeps a complete copy, which takes more room.',
+  any: 'This site accepts repositories on any Git server. By default a host that cannot send contents on demand is refused; an administrator can allow it.',
   unknown: 'The administrator decides which hosts are allowed.',
   refused: (host) => `This site does not accept repositories on ${host}.`,
   full: (host) =>
-    `${host} cannot send file contents on demand, so the server keeps a complete copy, which takes more room.`,
-  fullMark: ' (complete copy kept)',
+    `${host} cannot send file contents on demand, so it is refused by default. An administrator can allow it; the server then keeps a complete copy, which takes more room.`,
+  fullMark: ' (no contents on demand)',
   join: ', ',
   github: 'GitHub account',
   ssh: (names) =>

@@ -1879,8 +1879,7 @@ export const en: Messages = {
     conflictAdvice:
       'What to do: create a new space and connect that one to this repository. It will get the repository’s content directly.',
     partialTitle: 'This host cannot be used for a space here, so nothing was connected',
-    partialAdvice:
-      'Nothing was changed. Use a repository on another host, or ask your administrators to allow hosts that cannot sync a part of a repository.',
+    partialAdvice: 'Nothing was changed. Use a repository on another host.',
     unreachableTitle: 'The remote could not be reached, so nothing was connected',
     unreachableAdvice:
       'Nothing was changed. Check the address, the network, and whether the token or deploy key has permission, then try again.',

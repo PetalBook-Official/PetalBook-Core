@@ -70,7 +70,7 @@ export const forgeZhCN: ForgeMessages = {
     versionUnknown: '主机在有用户登录之前不提供自己的版本。',
     partial: '部分同步',
     partialYes: '这台主机支持部分同步。',
-    partialNo: '这台主机不支持部分同步：它上面的空间在这台服务器上是完整保存的。',
+    partialNo: '这台主机不支持部分同步：默认不能连接其上的仓库；允许后，服务器保存完整副本。',
     partialUnknown: '尚未确定：首次有空间与它同步时会检查。',
     usage: (spaces: number, users: number) => `${spaces} 个空间通过它同步，${users} 个用户已连接`,
     notConfigured: '这台主机未通过上一次检查，因此暂时无人可用。请待它恢复后重新检查，或修改设置。',

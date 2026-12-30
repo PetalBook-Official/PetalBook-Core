@@ -1822,7 +1822,7 @@ export const zhCN = {
       '空间中已有页面或文件夹，远端分支上也有自己的内容，两边的历史互不包含。PetalBook 不会合并这两份历史，也没有修改任何内容。',
     conflictAdvice: '处理方式：新建一个空间，再将新空间连接到此仓库；新空间会直接获得仓库中的内容。',
     partialTitle: '此空间无法放在这个主机上，未建立连接',
-    partialAdvice: '未做任何修改。请改用其他主机上的仓库，或请管理员允许不支持部分同步的主机。',
+    partialAdvice: '未做任何修改。请改用其他主机上的仓库。',
     unreachableTitle: '无法连接远端，未建立连接',
     unreachableAdvice: '未做任何修改。请检查地址、网络，以及令牌或部署密钥是否有权限，然后重试。',
     forbiddenTitle: '管理员不允许连接此主机',

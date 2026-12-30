@@ -4,11 +4,11 @@ import type { GitServicesMessages } from '../gitServicesTypes.ts'
 
 export const gitServicesZhCN: GitServicesMessages = {
   accepted: '本站接受的 Git 服务：',
-  any: '本站接受任何 Git 服务器上的仓库。不支持按需获取的主机，服务器会保存完整副本，占用更多空间。',
+  any: '本站接受任何 Git 服务器上的仓库。默认不能连接不支持按需获取的主机，管理员可以允许。',
   unknown: '可用的主机由管理员决定。',
   refused: (host) => `本站不接受 ${host} 上的仓库。`,
-  full: (host) => `${host} 不支持按需获取文件内容，服务器将保存完整副本，占用更多空间。`,
-  fullMark: '（保存完整副本）',
+  full: (host) => `${host} 不支持按需获取文件内容，默认不能连接。管理员可以允许，服务器将保存完整副本，占用更多空间。`,
+  fullMark: '（不支持按需获取）',
   join: '、',
   github: 'GitHub 账号授权',
   ssh: (names) => (names ? `适用于部署密钥可写入仓库的服务，如 ${names}。` : '适用于部署密钥可写入仓库的服务。'),

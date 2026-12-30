@@ -251,7 +251,7 @@ const DEFS: SiteSetting[] = [
     kind: 'choice',
     layers: ['site', 'tenant'],
     choices: ['allow', 'refuse'],
-    site: { value: 'allow', lower: { mode: 'allow' } },
+    site: { value: 'refuse', lower: { mode: 'allow' } },
   },
   {
     key: 'storage.moveCooldownHours',

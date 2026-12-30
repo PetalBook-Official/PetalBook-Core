@@ -693,7 +693,7 @@ export const tenantsEn: TenantsMessages = {
       'storage.remotes.require':
         'Empty, "any", or the id of a connection such as "github". The sort of remote every space must follow.',
       'storage.hosts':
-        'One host per line; * allows any. For a host that cannot send contents on demand (such as git.sr.ht; * allows such hosts too), the server keeps complete copies of its repositories, which take more room. Read only when the server was started with --remote-host.',
+        'One host per line; * allows any. A host that cannot send contents on demand (such as git.sr.ht; * allows such hosts too) is refused by default; see “Remotes that cannot sync partially”. Read only when the server was started with --remote-host.',
       'daily.languages': 'Full language tags, such as zh-CN and en-US.',
       'language.default':
         "The language of an account made with none, and the last resort when a text is looked up by language. A person's own language always wins. An organization may set its own default unless the site locks this one.",
@@ -840,7 +840,7 @@ export const tenantsEn: TenantsMessages = {
       'storage.assets.ownStorageExempt':
         "On (the default): in an organization that uses its own storage target, the site's default and lock for where attachments go do not apply to new spaces; the organization's own settings do. Off: they apply there too.",
       'storage.partial.unsupported':
-        'What happens when a space is connected to a remote that cannot sync partially. Allow (the default): the space is cloned in full. Refuse: connecting it is refused; spaces already connected keep working. Refuse is the stricter. A host not found out yet is let through.',
+        'What happens when a space is connected to a remote that cannot sync partially. Refuse (the default): connecting it is refused, and a host not found out yet is asked as it is connected; spaces already connected keep working. Allow: the space is cloned in full, which takes more room. Refuse is the stricter.',
       'mail.useSite':
         "On (the default): an organization with no mail sender of its own sends through the site's, under the organization's name. Off: it sends nothing until it sets one up. To force it off, the site must lock it off (for all, or by a rule for one organization); an off that is not locked can be turned back on by the organization. An organization with a sender of its own always uses it.",
       'daily.useSiteApis':

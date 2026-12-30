@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { SETTING_DEFS } from '@/api/fixtures/data/settingDefs'
 import type { RemoteHost } from '@/api/types'
+import { apiErrorsEn } from '@/i18n/apiErrors/en-US'
+import { apiErrorsZhCN } from '@/i18n/apiErrors/zh-CN'
 import { t } from '@/i18n'
 import { tgs } from '@/i18n/gitServices'
 import { tgd } from '@/i18n/guide'
@@ -161,5 +164,20 @@ describe('the way of connecting', () => {
     await click(radio(t.remote.ssh))
     expect(text()).toContain(tgs.ssh('GitLab'))
     expect(text()).not.toContain('Bitbucket')
+  })
+})
+
+describe('a host that cannot send contents on demand', () => {
+  it('is refused unless the administrator allows it, which is the default of the setting', () => {
+    const def = SETTING_DEFS.find((d) => d.key === 'storage.partial.unsupported')!
+    expect(def.site.value).toBe('refuse')
+  })
+  it('is refused in words that give the reason and who can allow it', () => {
+    const say = apiErrorsZhCN.partial_unsupported as (p: { host?: string }) => string
+    expect(say({ host: 'git.example.org' })).toContain('按需获取')
+    expect(say({ host: 'git.example.org' })).toContain('管理员可以允许')
+    const en = apiErrorsEn.partial_unsupported as (p: { host?: string }) => string
+    expect(en({ host: 'git.example.org' })).toContain('on demand')
+    expect(en({ host: 'git.example.org' })).toContain('administrator')
   })
 })

@@ -5095,7 +5095,8 @@ Any signed-in user: `{"links": [Link], "providers": [Provider], "remoteHosts": [
   `storage.hosts`, in its order, `*` included as a host:
   `[{"host": "github.com"}, {"host": "git.example.org", "partialSync": "no"}]`.
   `partialSync` is `"no"` for a host the server has found unable to filter a
-  fetch (`remote_hosts`; repositories on it are kept in full) and absent
+  fetch (`remote_hosts`; a repository on it is refused, or, where
+  `storage.partial.unsupported` is `allow`, kept in full) and absent
   otherwise. Only hosts named in the setting are listed, so under `*` no host
   that others use is disclosed. Answered from what the server holds: no host is
   asked and no query is made per host. A client copes with its absence, and then
@@ -19755,8 +19756,9 @@ Owner, 2026-11-23. 3.1's `cache.partial` is removed: there is no switch.
 - The first time the server connects to a remote host (host and port for a
   self-hosted one), it asks whether the host can filter a fetch (Git protocol
   v2 `fetch` advertising `filter`) and remembers the answer per host
-  (`remote_hosts`). A host that can is cloned partially, one that cannot in
-  full. When a filtered fetch is refused the host is checked again; every host
+  (`remote_hosts`). A host that can is cloned partially. One that cannot is
+  refused (`storage.partial.unsupported`, default `refuse`) or, where allowed,
+  cloned in full. When a filtered fetch is refused the host is checked again; every host
   is checked again every 30 days.
 - With Git older than 2.44 every space is cloned in full (`git.partialClone`
   stays as 3.1 has it).
@@ -20500,7 +20502,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `quota.spacesPerPerson`, `.bytesPerPerson`, `.pagesPerPerson` | limit | S, T, P |
 | `rate.apiPerMinute`, `.mcpPerMinute`, `.mailPerDay`, `.outboundPerMinute` | limit or none | S + rule |
 | `storage.mode` | choice `server`, `own`, `tenant` | S, T |
-| `storage.partial.unsupported` | choice `allow` < `refuse`, default `allow` | S, T |
+| `storage.partial.unsupported` | choice `allow` < `refuse`, default `refuse` | S, T |
 | `mail.useSite`, `daily.useSiteApis`, `connections.useSiteApps` | boolean, default on | S, T |
 | `outbound.perMinute`, `outbound.tenantPerMinute` | limit, 1 or more, default 600 and 120 | S! (the cap counts the requests made for every tenant's configuration together) |
 | `storage.assets` | choice `space` < `repository` | S, T, Sp (the owner's request when the space is made) |
@@ -20554,22 +20556,28 @@ Notes:
   not locked is only a default, and the tenant's administrators can turn it
   back on.
 - `storage.partial.unsupported` (owner, 2026-11-23) is the only partial-sync
-  policy. With `refuse`, connecting a space to a host that 3.5's detection found
-  unable to filter (`partialSync: "no"`) answers `409 partial_unsupported` with
-  `host` and `provider`. It is read at connect time, for the space's tenant (the
-  tenant's value, else the site's), for every way of connecting a space to a
-  provider: `PUT …/remote` with a `connection` credential and a new space made
-  with `storage.sync` (nothing is made on the host). It applies to every space,
-  not only those that need partial sync, and whether or not the server clones
-  partially. A remote given as a plain address (`remote` with a token, or `PUT …/remote` without a
-  `connection`) whose host is a provider's (compared as host names: lower case, no
-  port, no trailing dot, IDNA's ASCII form) is held to what is known of that
-  provider, so an address does not get round the policy. A host not found out yet
-  (`unknown`), and an address no provider has, is let through; the detection of 3.5 fills it in as the
-  provider is used. **Nothing is migrated**: a space that is connected already
-  keeps its remote and keeps syncing when the policy turns to `refuse`; only a
-  new connection (also reconnecting, or changing the remote) is looked at. With
-  `allow` they are cloned in full.
+  policy, and its default is `refuse` (owner, 2026-12-30): the server takes no
+  whole copy of a repository unless an administrator allows it. With `refuse`,
+  connecting a space to a host unable to filter a fetch answers
+  `409 partial_unsupported` with `host` and `provider`. It is read at connect
+  time, for the space's tenant (the tenant's value, else the site's), for every
+  way of connecting a space: `PUT …/remote` and a new space made with a
+  `remote` or with `storage.sync`. It applies to every space, not only those
+  that need partial sync, and whether or not the server clones partially. A
+  host the server remembers as unable to filter (`partialSync: "no"`,
+  `remote_hosts`, or the detection of a provider with that host, compared as
+  host names: lower case, no port, no trailing dot, IDNA's ASCII form) is
+  refused before anything is asked of it. A host not found out yet is asked as
+  the space is connected, one `git ls-remote`, before anything is pushed there
+  or fetched from there; it is refused when it cannot filter or answers without
+  saying, and a host that cannot be reached fails as unreachable. A filtered
+  fetch the host then refuses answers the same, not a full clone. A repository
+  the server made on such a host is listed as a leftover, as for any other
+  failure. **Nothing is migrated**: a space that is connected already keeps its
+  remote and keeps syncing when the policy turns to `refuse`; only a new
+  connection (also reconnecting, or changing the remote) is looked at.
+  Attachment repositories are not looked at. With `allow` a host that cannot
+  filter is cloned in full.
 - **Exemptions** (3.1's `remoteExempt` on a user, `exempt` on a space) are
   recorded with the layer that granted them: a tenant administrator's exemption
   releases a space only from what the tenant added on top of the site; the
