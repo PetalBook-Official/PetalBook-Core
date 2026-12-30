@@ -88,7 +88,8 @@ describe('the sign-in page', () => {
     await settle(() => helpLink() !== null, 'the help button')
     await m!.unmount()
     m = await mount(page, { entries: ['/login'], fixtures: { mode: 'accounts', data: scene(HELP, '') } })
-    expect(document.querySelector('[data-slot="auth-card"] input')).toBeNull()
+    // And so are the ways in that it was told of: the form does not wait either.
+    expect(document.querySelector('[data-slot="auth-card"] input')).not.toBeNull()
     expect(helpLink()?.getAttribute('href')).toBe(HELP)
   })
 
