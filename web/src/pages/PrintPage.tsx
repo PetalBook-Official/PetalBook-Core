@@ -15,6 +15,7 @@ import { RowMenuButton } from '@/components/layout/AppMenuButton'
 import { Button } from '@/components/ui/button'
 import { fieldsOf } from '@/editor/saveController'
 import { createExtensions, markdownToDoc } from '@/markdown'
+import { forReading } from '@/markdown/kept'
 import { useWatchedPicture } from '@/hooks/use-watched-picture'
 import { addressToUrl } from '@/lib/fileAddress'
 import { usePageStyle } from '@/lib/icons/useStyles'
@@ -131,7 +132,7 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
       mathBlock: MathBlockWithView,
     }),
   )
-  const content = useMemo(() => markdownToDoc(page.body), [page.body])
+  const content = useMemo(() => forReading(markdownToDoc(page.body)), [page.body])
   const editor = useEditor({
     extensions,
     content,

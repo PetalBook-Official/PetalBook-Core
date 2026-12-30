@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Editor } from '@tiptap/core'
-import { createExtensions } from '@/markdown'
+import { createExtensions, docToMarkdown } from '@/markdown'
 import { makeEditor, paste } from '@/markdown/testTyping'
 import { hardBreaksInParagraphs, PlainTextPaste, splitPlainText } from './paste'
 
@@ -182,5 +182,39 @@ describe('hardBreaksInParagraphs', () => {
         { type: 'codeBlock', content: [t('x\ny')] },
       ],
     })
+  })
+})
+
+describe('a picture pasted as plain text', () => {
+  it('is a picture also without a description, or by reference', () => {
+    for (const text of ['![](https://example.com/a.png)', '![][p]\n\n[p]: https://example.com/a.png']) {
+      fresh()
+      paste(editor, { text })
+      expect(body(), text).toEqual([
+        p({ type: 'image', attrs: expect.objectContaining({ src: 'https://example.com/a.png' }) }),
+      ])
+      editor.destroy()
+    }
+  })
+})
+
+describe('what a page only keeps, pasted as plain text', () => {
+  it('is written as it was', () => {
+    for (const text of ['[](https://example.com)', '**a**\n\n[r]: https://example.com "title"']) {
+      fresh()
+      paste(editor, { text })
+      expect(docToMarkdown(editor.getJSON()), text).toBe(`${text}\n`)
+      editor.destroy()
+    }
+  })
+  it('is the text it is where there is nothing but definitions that nothing uses', () => {
+    for (const text of ['[1]: https://e.com', '[10:30]: https://zoom.us/j/1', '[a]: https://e.com "**x**"']) {
+      fresh()
+      paste(editor, { text })
+      expect(editor.state.doc.childCount).toBe(1)
+      expect(editor.state.doc.firstChild!.type.name).toBe('paragraph')
+      expect(editor.state.doc.textContent).toBe(text)
+      editor.destroy()
+    }
   })
 })

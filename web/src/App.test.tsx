@@ -15,7 +15,7 @@ import { oa } from '@/i18n/oauth'
 import { keys } from '@/api/hooks'
 import { tcn } from '@/i18n/connection'
 import { tg } from '@/i18n/manage'
-import { click, installDomShims, settle, startView } from '@/testing/harness'
+import { appFeaturesAnswered, click, installDomShims, settle, startView } from '@/testing/harness'
 import { addPage, addPerson, addSpace } from '@/testing/adminScene'
 
 // The real route table, in the real app shell: where the addresses go, who gets
@@ -166,6 +166,7 @@ describe('the page an MCP client sends a person to', () => {
 describe('the way into the administration', () => {
   const openUserMenu = async () => {
     await settle(() => document.querySelector(`[aria-label^="${t.userMenu.label}"]`) !== null, 'the user menu')
+    await appFeaturesAnswered()
     await click(document.querySelector(`[aria-label^="${t.userMenu.label}"]`))
     await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the menu')
     return [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent?.trim())

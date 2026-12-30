@@ -17,6 +17,7 @@ import { to } from '@/i18n/onboard'
 import { tp } from '@/i18n/people'
 import { ts } from '@/i18n/signin'
 import {
+  featuresAnswered,
   byLabel,
   byText,
   click,
@@ -493,6 +494,7 @@ describe('where settings are opened from', () => {
     )
     const trigger = () => document.querySelector<HTMLElement>('[aria-haspopup="menu"]')
     await settle(() => trigger() !== null, 'user menu')
+    await featuresAnswered(m!.qc)
     await click(trigger())
     await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'menu open')
     const items = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].map((e) =>
