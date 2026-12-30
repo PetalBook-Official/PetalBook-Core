@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, TriangleAlert } from 'lucide-react'
-import { ApiError } from '@/api/client'
+import { apiErrorText } from '@/i18n/apiErrors'
+import { ApiError, isNewer } from '@/api/client'
 import { errorMessage } from '@/api/hooks'
 import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
@@ -126,15 +127,17 @@ function Choose({ who, onClose }: { who: string; onClose: () => void }) {
       <>
         <DialogHeader>
           <DialogTitle>{tcp.chooseTitle}</DialogTitle>
-          <DialogDescription>{tcp.unread}</DialogDescription>
+          <DialogDescription>{isNewer(offer.error) ? apiErrorText('newer', {}) : tcp.unread}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             {tcp.close}
           </Button>
-          <Button busy={offer.isFetching} onClick={() => void offer.refetch()}>
-            {tcp.retry}
-          </Button>
+          {!isNewer(offer.error) && (
+            <Button busy={offer.isFetching} onClick={() => void offer.refetch()}>
+              {tcp.retry}
+            </Button>
+          )}
         </DialogFooter>
       </>
     )

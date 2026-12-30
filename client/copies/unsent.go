@@ -36,7 +36,7 @@ type Unsent struct {
 type Item struct {
 	Page string `json:"page,omitempty"` // the id, "" for what is no page
 	// Path is where it is, or was at the server when it is deleted. It is "" when that is not
-	// known: of a draft, and where Kind is ItemUnreadable.
+	// known: of a draft, and where Kind is ItemUnreadable or ItemNewer.
 	Path string `json:"path,omitempty"`
 	// From is where the server has it, for ItemMoved.
 	From string `json:"from,omitempty"`
@@ -61,6 +61,9 @@ const (
 	ItemDraft = "draft"
 	// ItemUnreadable: what is not sent of it was damaged on the disk. It stays.
 	ItemUnreadable = "unreadable"
+	// ItemNewer: a later version of the app wrote what is not sent of it. It is whole,
+	// and an update shows and sends it. No sign-out deletes it (newerIn).
+	ItemNewer = "newer"
 )
 
 // Conflict is what the server could not combine of a change, as its answer to an
@@ -293,6 +296,8 @@ func (s *Service) items(ctx context.Context, r row, st receiver) ([]Item, error)
 	for _, f := range files {
 		it := Item{Page: f.Page, Path: cmp.Or(f.Path, f.From), Kind: ItemChanged, blob: f.Blob}
 		switch {
+		case f.Newer:
+			it.Kind = ItemNewer
 		case f.Record != "":
 			it.Kind = ItemUnreadable
 		case f.Path == "":

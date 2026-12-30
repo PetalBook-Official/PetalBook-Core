@@ -22,7 +22,7 @@ import { ttd } from '@/i18n/todos'
 import { HOME_TENANT } from '@/lib/currentTenant'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { hasPassed, repeatWith, type ReminderNow } from '@/lib/reminderDraft'
-import { nextRepeat } from '@/lib/repeat'
+import { nextOf } from '@/lib/repeat'
 import { repeatText } from '@/lib/repeatText'
 import { browserZone, groupTodos, nearText, rfc3339, whenText } from '@/lib/todoTime'
 import { ReminderPicker, type ReminderChoice } from './ReminderPicker'
@@ -105,12 +105,9 @@ export default function TodosPage() {
   })
   // One that repeats stays in the list with its next time, which is said.
   const toggle = (t: Todo) => {
-    const next =
-      t.done === null && t.repeat && t.remindAt
-        ? nextRepeat(t.repeat, t.tz, Math.max(Date.now(), Date.parse(t.remindAt)))
-        : null
+    const next = t.done === null ? nextOf(t, Date.now()) : null
     change.mutate(
-      { todo: t, change: { done: t.done === null } },
+      { todo: t, change: { done: t.done === null, rev: t.rev } },
       {
         onSuccess: () =>
           next !== null &&
@@ -148,7 +145,7 @@ export default function TodosPage() {
       // (One that repeats keeps the zone its rule goes by.)
       const tz = todo.repeat ? todo.tz : zone
       change.mutate(
-        { todo, change: { remindAt: rfc3339(at, tz), tz } },
+        { todo, change: { remindAt: rfc3339(at, tz), tz, rev: todo.rev } },
         {
           onSuccess: () =>
             toast.success(
@@ -168,7 +165,7 @@ export default function TodosPage() {
     if (title === '') return
     if ([...title].length > MAX_TITLE) return setError(ttd.add.tooLong)
     // The time was picked earlier: it may have passed while the page stayed open.
-    if (chosen && hasPassed(chosen.remindAt)) {
+    if (chosen && hasPassed(chosen)) {
       setChosen(null)
       return setError(ttd.add.timePassed)
     }

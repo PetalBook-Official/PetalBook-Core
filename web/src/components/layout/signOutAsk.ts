@@ -31,8 +31,11 @@ export interface Asks {
   changed?: boolean
   // The app could not sign out: the only way on is to delete what is on this device. No texts are named.
   broken?: boolean
+  // A newer version of the app made what is on this device: only an update opens it, and nothing of it is deleted. `leaves`:
+  // the app can sign out and leave it here. No texts are named.
+  newer?: 'leaves' | 'only'
 }
-export type Answer = 'send' | 'keep' | 'export' | 'delete'
+export type Answer = 'send' | 'keep' | 'export' | 'delete' | 'leave'
 export type Phase =
   | { is: 'asking' }
   | { is: 'sending'; at: number; of: number; stop: () => void; stopping: boolean }

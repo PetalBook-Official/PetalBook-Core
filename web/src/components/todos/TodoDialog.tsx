@@ -88,11 +88,16 @@ export function TodoDialog({
       if (todo.remindAt) change.remindAt = null
     } else if (touched) {
       if ('problem' in choice) return setProblem(choice.problem)
-      const { remindAt, tz, repeat, email } = withEmail(choice, allowed)
+      const { remindAt, tz, repeat, passed, email } = withEmail(choice, allowed)
       if (email !== todo.email) change.email = email
       if (repeat !== undefined || !todo.remindAt || Date.parse(remindAt) !== Date.parse(todo.remindAt)) {
-        if (hasPassed(remindAt)) return setProblem(ttd.picker.pastTime)
-        Object.assign(change, { remindAt, tz, ...(repeat === undefined ? {} : { repeat }) })
+        if (hasPassed(choice)) return setProblem(ttd.picker.pastTime)
+        Object.assign(change, {
+          remindAt,
+          tz,
+          ...(repeat === undefined ? {} : { repeat }),
+          ...(passed ? { passed } : {}),
+        })
         // A new time opens a finished one again, unless the person says otherwise.
         if (done && todo.done !== null) change.done = true
       }

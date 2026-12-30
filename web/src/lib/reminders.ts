@@ -7,7 +7,7 @@ import { api } from '@/api/client'
 import { ttd } from '@/i18n/todos'
 import type { Todo } from '@/api/types'
 import { onTimedTodos, timedTodos } from './keptTodos'
-import { nextRepeat } from './repeat'
+import { nextOf } from './repeat'
 import { onAppState, remindsByShell, setReminders, inLocalPlace, type ReminderItem, type Reminding } from './shell'
 import { spaceUrls } from './urls'
 
@@ -38,7 +38,7 @@ interface Coming {
 }
 // After an overdue one that repeats come the later times of its rule, as the server reminds again too.
 function comingAfter({ todo, at }: Coming, since: number): Coming | null {
-  const next = todo.repeat && nextRepeat(todo.repeat, todo.tz, Math.max(at, since))
+  const next = nextOf(todo, Math.max(at, since))
   return next ? { todo, at: next } : null
 }
 // The present time of a to-do goes by its id, a later one by that and its minute.

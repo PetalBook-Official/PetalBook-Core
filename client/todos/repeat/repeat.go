@@ -32,6 +32,9 @@ type Rule struct {
 	Until *string `json:"until"`
 	// From is the first time, as the clock of the to-do's zone reads it.
 	From string `json:"from"`
+	// Moved is the time of the rule that the to-do has been given another time for, by the
+	// same clock: the rule goes on after it. Empty where the to-do is at its own time.
+	Moved string `json:"moved,omitempty"`
 }
 
 var units = []struct{ unit, freq string }{{"day", "DAILY"}, {"week", "WEEKLY"}, {"month", "MONTHLY"}, {"year", "YEARLY"}}
@@ -56,6 +59,9 @@ func (r Rule) check() error {
 	if _, err := time.Parse(wallForm, r.From); err != nil {
 		return errors.New("from is the time of a clock.")
 	}
+	if _, err := time.Parse(wallForm, r.Moved); r.Moved != "" && err != nil {
+		return errors.New("moved is the time of a clock.")
+	}
 	if r.Until != nil {
 		if _, err := time.Parse(dayForm, *r.Until); err != nil || *r.Until < r.From[:len(dayForm)] {
 			return errors.New("until is a day, not before the first one.")
@@ -65,7 +71,7 @@ func (r Rule) check() error {
 }
 
 // Read is the rule a body gives (nil for null) to a to-do that comes first at `first`, in
-// zone. back: the body puts an earlier state back, so a `from` in it counts. The error is a
+// zone. back: the body puts an earlier state back, so `from` and `moved` in it count. The error is a
 // sentence for the answer.
 func Read(raw json.RawMessage, first time.Time, zone *time.Location, back bool) (*Rule, error) {
 	if raw = bytes.TrimSpace(raw); bytes.Equal(raw, []byte("null")) {
@@ -78,6 +84,9 @@ func Read(raw json.RawMessage, first time.Time, zone *time.Location, back bool) 
 	if err := json.Unmarshal(raw, &r); err != nil {
 		return nil, errors.New("repeat is a rule, or null.")
 	}
+	if !back {
+		r.Moved = ""
+	}
 	if _, err := time.Parse(wallForm, r.From); !back || err != nil {
 		r.From = first.In(zone).Format(wallForm)
 	}
@@ -87,7 +96,7 @@ func Read(raw json.RawMessage, first time.Time, zone *time.Location, back bool) 
 	return &r, nil
 }
 
-// String is the rule as it is stored, in the words of RFC 5545.
+// String is the rule as it is stored, in the words of RFC 5545 (MOVED is our own).
 func (r Rule) String() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "DTSTART=%s;", r.From)
@@ -101,6 +110,9 @@ func (r Rule) String() string {
 	}
 	if r.Until != nil {
 		b.WriteString(";UNTIL=" + *r.Until)
+	}
+	if r.Moved != "" {
+		b.WriteString(";MOVED=" + r.Moved)
 	}
 	return b.String()
 }
@@ -143,6 +155,8 @@ func Parse(s string) *Rule {
 			}
 		case "UNTIL":
 			r.Until = &v
+		case "MOVED":
+			r.Moved = v
 		}
 	}
 	if s == "" || r.check() != nil {
@@ -178,6 +192,48 @@ func (r *Rule) Next(zone *time.Location, after time.Time) (time.Time, bool) {
 		}
 	}
 	return time.Time{}, false
+}
+
+// Move is the rule of a to-do that was at `was` and is given the time `at` alone, each with
+// its zone.
+func (r *Rule) Move(zoneWas *time.Location, was time.Time, zone *time.Location, at time.Time) *Rule {
+	if r == nil {
+		return nil
+	}
+	out := *r
+	if out.Moved == "" {
+		out.Moved = was.In(zoneWas).Format(wallForm)
+	}
+	if own, err := time.Parse(wallForm, out.Moved); err != nil || instant(own, zone).Equal(at) {
+		out.Moved = ""
+	}
+	return &out
+}
+
+// After is when a to-do at `at` comes again: the first time of the rule after now, after
+// `at`, and after the time that was moved to it.
+func (r *Rule) After(zone *time.Location, at, now time.Time) (time.Time, bool) {
+	if r == nil {
+		return time.Time{}, false
+	}
+	if at.After(now) {
+		now = at
+	}
+	if own, err := time.Parse(wallForm, r.Moved); err == nil && instant(own, zone).After(now) {
+		now = instant(own, zone)
+	}
+	return r.Next(zone, now)
+}
+
+// Finish is After with the rule the to-do has from then on: that time is its own.
+func (r *Rule) Finish(zone *time.Location, at, now time.Time) (*Rule, time.Time, bool) {
+	next, ok := r.After(zone, at, now)
+	if !ok {
+		return r, next, false
+	}
+	out := *r
+	out.Moved = ""
+	return &out, next, true
 }
 
 func dayOf(t time.Time) time.Time {

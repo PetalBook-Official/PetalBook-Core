@@ -171,6 +171,18 @@ export function useUnderBar(from: () => Element | null) {
   }, [])
 }
 
+// How a popup is placed. A button in a bar that stays while the page scrolls keeps its popup with it: placed on the page,
+// the popup would go along with the page and be fetched back after each step, which is seen as a jump. (Not over a
+// keyboard: there a phone moves what is fixed by itself.)
+export function placedBy(trigger: Element | null): 'fixed' | 'absolute' {
+  if (document.documentElement.hasAttribute('data-keyboard')) return 'absolute'
+  for (let el = trigger; el; el = el.parentElement) {
+    const { position } = getComputedStyle(el)
+    if (position === 'fixed' || position === 'sticky') return 'fixed'
+  }
+  return 'absolute'
+}
+
 // The button a popup belongs to: its root holds the place, the trigger fills it, the content measures from it.
 type Held = { get: () => Element | null; set: (element: Element | null) => void }
 export const TriggerContext = createContext<Held | null>(null)

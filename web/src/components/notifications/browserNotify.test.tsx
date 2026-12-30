@@ -310,6 +310,21 @@ describe('the notices of an app whose shell shows them', () => {
     await comes()
     expect(shown().map((n) => n.title)).toEqual([tn.browser.count(1)])
   })
+  it('are switched in the shell as soon as they are in the preferences', async () => {
+    shell = installFakeShell({ calls: ['notify.show', 'notify.watch'] })
+    const both = (
+      <>
+        <BrowserNotifier />
+        <PreferencesPanel />
+      </>
+    )
+    m = await mount(both, { signIn: true, fixtures: { mode: 'accounts' } })
+    await settle(() => watched() !== undefined, 'the first count')
+    await click(document.getElementById('pref-app-notify'))
+    expect(watched()).toEqual({ on: false, unread: 0 })
+    await click(document.getElementById('pref-app-notify'))
+    expect(watched()).toEqual({ on: true, unread: 0 })
+  })
   it('have a switch in the preferences', async () => {
     shell = installFakeShell({ calls: ['notify.show', 'notify.watch'] })
     const routes = (

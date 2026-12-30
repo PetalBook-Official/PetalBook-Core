@@ -346,6 +346,7 @@ export const en: Messages = {
       failedDrafted: 'Could not save the version. The draft is on the server.',
       faultKept:
         'Could not save. The latest changes are still on this device and are sent again when you type on, or with “Try again”.',
+      newerKept: 'Could not save. The latest changes are still on this device.',
       conflicted: 'There is a conflict. Your changes are not saved.',
       resolve: 'Resolve',
       headerBroken: 'The header has a mistake and cannot be read. Until it is put right, some changes are not saved.',
@@ -2115,6 +2116,7 @@ export const en: Messages = {
       failedDrafted: 'Could not save the version. The draft is on this computer.',
       faultKept:
         'Could not save. The latest changes are still on this computer and are saved again when you type on, or with “Try again”.',
+      newerKept: 'Could not save. The latest changes are still on this computer.',
       waiting: 'Cannot save right now. The latest changes are kept on this computer and are saved again automatically.',
       waitingDrafted: 'The version is not saved yet; it is tried again automatically. The draft is on this computer.',
       trying: 'Trying again. The latest changes are still kept on this computer.',

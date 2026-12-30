@@ -84,3 +84,34 @@ func TestWhatIsARule(t *testing.T) {
 		}
 	}
 }
+
+func TestATimeThatWasMovedDoesNotComeAgain(t *testing.T) {
+	t.Parallel()
+	zone, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(day int) time.Time { return time.Date(2026, 1, day, 9, 0, 0, 0, zone) }
+	weekly := Parse("DTSTART=2026-01-05T09:00;FREQ=WEEKLY;INTERVAL=1;BYDAY=MO")
+	// Due on the 26th, moved to the 21st, and to the 22nd after that.
+	moved := weekly.Move(zone, at(26), zone, at(21))
+	moved = moved.Move(zone, at(21), zone, at(22))
+	if kept := Parse(Stored(moved)); kept == nil || kept.Moved != "2026-01-26T09:00" {
+		t.Fatalf("%q", Stored(moved))
+	}
+	if weekly.Moved != "" {
+		t.Error("the rule itself was changed")
+	}
+	if next, ok := moved.After(zone, at(22), at(23)); !ok || !next.Equal(at(33)) {
+		t.Errorf("not finished: %v", next)
+	}
+	if r, next, ok := moved.Finish(zone, at(22), at(22)); !ok || !next.Equal(at(33)) || r.Moved != "" {
+		t.Errorf("finished: %v %v", r, next)
+	}
+	if back := moved.Move(zone, at(22), zone, at(26)); back.Moved != "" {
+		t.Errorf("back at its own time: %q", back.Moved)
+	}
+	if _, _, ok := (*Rule)(nil).Finish(zone, at(1), at(1)); ok || (*Rule)(nil).Move(zone, at(1), zone, at(2)) != nil {
+		t.Error("no rule")
+	}
+}

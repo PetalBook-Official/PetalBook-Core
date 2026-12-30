@@ -4,6 +4,7 @@ import {
   Activity,
   BadgeCheck,
   Building2,
+  ChartColumn,
   Database,
   FileArchive,
   FileText,
@@ -107,7 +108,7 @@ export interface NavTab {
   // Reads the page's code ahead, where it is a chunk of its own.
   preload?: () => void
 }
-// The labels the sidebar puts over its sections. Home has none: it stands first, outside every group.
+// The labels the sidebar puts over its sections. The home and the statistics have none: they stand first, outside every group.
 export type NavGroup = 'people' | 'content' | 'settings' | 'oversight'
 export const NAV_GROUPS: readonly { key: NavGroup; label: string }[] = [
   { key: 'people', label: tc.groups.people },
@@ -136,7 +137,7 @@ export interface NavSection {
   key: AdminSection
   label: string
   Icon: typeof Users
-  // The group the sidebar lists it under; none for the home.
+  // The group the sidebar lists it under; none for the home and the statistics.
   group?: NavGroup
   // A number that waits to be seen to, at the end of the sidebar's item, and what it counts.
   badge?: { text: string; label: string }
@@ -157,6 +158,33 @@ export const NAV: readonly NavSection[] = [
     Icon: LayoutDashboard,
     tabs: [{ key: 'home', label: tc.sections.home, wide: true, render: () => <HomePanel /> }],
   },
+  // The numbers read over time, whatever they are about, in one place under the home and in no group either.
+  {
+    key: 'statistics',
+    label: tc.sections.statistics,
+    Icon: ChartColumn,
+    tabs: [
+      // Who uses the site, in numbers: the whole server's, so never in an organization's console.
+      {
+        key: 'usage',
+        label: tc.tabs.statistics.usage,
+        siteOnly: true,
+        needs: 'site.status.read',
+        wide: true,
+        render: () => later(UsageOverviewPanel),
+        preload: UsageOverviewPanel.ahead,
+      },
+      // What the public sites send, and their takedown.
+      {
+        key: 'traffic',
+        label: tc.tabs.statistics.traffic,
+        needs: 'tenant.spaces.read',
+        wide: true,
+        render: () => later(TrafficPanel),
+        preload: TrafficPanel.ahead,
+      },
+    ],
+  },
   {
     key: 'users',
     label: tc.sections.users,
@@ -166,16 +194,6 @@ export const NAV: readonly NavSection[] = [
     tabs: [
       { key: 'all', label: tc.tabs.users.all, wide: true, render: () => <UsersList /> },
       { key: 'invites', label: tc.tabs.users.invites, wide: true, render: () => <InvitesPanel /> },
-      // Who uses the site, in numbers: the whole server's, so never in an organization's console.
-      {
-        key: 'usage',
-        label: tc.tabs.users.usage,
-        siteOnly: true,
-        needs: 'site.status.read',
-        wide: true,
-        render: () => later(UsageOverviewPanel),
-        preload: UsageOverviewPanel.ahead,
-      },
       // A deleted person's item is their account's, which an organization's console never acts on (3.7).
       {
         key: 'deleted',
@@ -251,15 +269,6 @@ export const NAV: readonly NavSection[] = [
     Icon: LayoutGrid,
     tabs: [
       { key: 'all', label: tc.tabs.spaces.all, wide: true, render: () => <SpacesPanel /> },
-      // What the public sites send, and their takedown.
-      {
-        key: 'traffic',
-        label: tc.tabs.spaces.traffic,
-        needs: 'tenant.spaces.read',
-        wide: true,
-        render: () => later(TrafficPanel),
-        preload: TrafficPanel.ahead,
-      },
       {
         key: 'deleted',
         label: tc.tabs.spaces.deleted,

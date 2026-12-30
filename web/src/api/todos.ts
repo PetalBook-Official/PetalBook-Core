@@ -4,7 +4,7 @@
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
-import { api } from './client'
+import { api, ApiError } from './client'
 import { UNREAD_POLL_MS } from './hooks'
 import type { Todo, TodoChange, TodoCreate, TodoPut, TodoState } from './types'
 import { runInTenant } from '@/lib/currentTenant'
@@ -83,6 +83,8 @@ export function useTodoChange() {
   return useMutation({
     mutationFn: (v: { todo: Todo; change: TodoChange }) => keptTodos.change(v.todo.id, v.change, v.todo, there),
     onSuccess: (_done, v) => changed(!!v.change.remindAt),
+    // What is shown is old.
+    onError: (e) => void (e instanceof ApiError && e.code === 'todo_changed' && changed()),
   })
 }
 export function useTodoDelete() {
