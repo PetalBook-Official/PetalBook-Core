@@ -602,7 +602,7 @@ describe('when the server fails', () => {
       )
     })
     await settle(() => puts().length === 1, 'the first')
-    await settle(() => appTooOld.get(), 'what is said')
+    await settle(() => appTooOld.get() === 'app', 'what is said')
     expect(loadDraft(at.ref)).not.toBeNull()
     expect(mark()).toBe('waiting')
     await settle(() => draft() !== undefined, 'the draft', 800)

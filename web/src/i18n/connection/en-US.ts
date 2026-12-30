@@ -61,6 +61,11 @@ export const connectionEn: ConnectionMessages = {
     // Opens the app's page in its store.
     update: 'Update',
     updateFailed: 'Could not open the app store. Update this app in the store.',
+    // Only the interface in the app is too old: the app gets it by itself, and uses it from its next start.
+    interface: {
+      title: 'The app is out of date. Restart to update',
+      later: 'You can edit it after restarting the app.',
+    },
   },
   // A newer version made the page that is open (lib/newerPage). With a button it has two lines of 320 px, `short` one.
   newer: {

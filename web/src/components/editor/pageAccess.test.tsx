@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react'
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Editor } from '@tiptap/react'
 import { sharedSpace, type SpaceData } from '@/api/fixtures/data/model'
 import { OfflineBar } from '@/components/OfflineBar'
@@ -39,7 +39,7 @@ const typed = {
 
 let space: SpaceData
 let id = ''
-async function open(by: 'nothing' | 'name' | 'format') {
+async function open(by: 'nothing' | 'name' | 'format' | 'draft' | 'all') {
   m = await mount(null, {
     signIn: true,
     fixtures: { mode: 'accounts' },
@@ -47,6 +47,14 @@ async function open(by: 'nothing' | 'name' | 'format') {
       space = sharedSpace(fx.data, 'owner')
       const made = fx.on(space.info.id)('POST', '/pages', { folder: '', meta: { title: 'Plan' }, body: 'Agenda\n' })
       id = (made.body as { id: string }).id
+      if (by === 'all') return [`/s/${space.info.id}/p/${id}`]
+      if (by === 'draft') {
+        const on = fx.on(space.info.id)
+        const { rev } = on('GET', `/pages/${id}`, undefined).body as { rev: string }
+        on('PUT', `/pages/${id}/draft`, { baseRev: rev, prev: '', meta: { title: 'Mine' }, body: 'My draft\n' })
+        turnNewer()
+        return [`/s/${space.info.id}/p/${id}`]
+      }
       if (by === 'format') {
         const page = space.pages.find((p) => p.id === id)!
         page.meta = { ...page.meta, petalbook_format: 2 }
@@ -85,6 +93,11 @@ async function open(by: 'nothing' | 'name' | 'format') {
     ],
   })
   await settle(() => !!document.querySelector('.ProseMirror'), 'the page')
+}
+function turnNewer() {
+  const page = space.pages.find((p) => p.id === id)!
+  page.meta = { ...page.meta, petalbook_format: 2 }
+  page.body = 'Newer text\n'
 }
 const text = () => document.querySelector('.ProseMirror')!
 const title = () => document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${t.editor.titlePlaceholder}"]`)
@@ -128,5 +141,86 @@ describe('a page that a newer version made', () => {
     expect(m!.fx.requests.filter((r) => r.method !== 'GET' && r.url.includes(id))).toEqual([])
     const me = m!.fx.data.auth.users[0]!.id
     expect(loadDraft(draftRef(me, space.info.id, id))?.bodyText).toBe('Typed here\n')
+  })
+
+  const own = () => document.querySelector('[data-slot="lost-access-bar"]')
+  const row = () => document.querySelector('[data-slot="offline-bar"]')
+  const writes = () => m!.fx.requests.filter((r) => r.method !== 'GET' && r.url.includes(id))
+  const look = () =>
+    act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('focus'))
+    })
+  const write = (s: string) =>
+    act(async () => void (text() as unknown as { editor: Editor }).editor.commands.insertContentAt(1, s))
+  async function copied(): Promise<string> {
+    let got = ''
+    vi.stubGlobal(
+      'navigator',
+      Object.assign(Object.create(navigator), { clipboard: { writeText: async (s: string) => void (got = s) } }),
+    )
+    try {
+      await act(async () => own()!.querySelector('button')!.click())
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    return got
+  }
+
+  it('offers what was typed on this device before, and keeps it', async () => {
+    await open('format')
+    await settle(() => own() !== null, 'the bar')
+    expect(own()!.textContent).toContain(t.permissions.newerOwnText)
+    const got = await copied()
+    expect(got).toContain('title: Plan')
+    expect(got).toContain('Typed here')
+    expect(got).not.toMatch(/petalbook_format|^id:/m)
+    expect(document.querySelector('[role="dialog"], [role="alertdialog"]')).toBeNull()
+    expect(writes()).toEqual([])
+    expect(loadDraft(draftRef(m!.fx.data.auth.users[0]!.id, space.info.id, id))?.bodyText).toBe('Typed here\n')
+  })
+
+  it('offers a draft of the person’s that the server has', async () => {
+    await open('draft')
+    const before = writes().length
+    await settle(() => own() !== null, 'the bar')
+    expect(text().textContent).toContain('Newer text')
+    const got = await copied()
+    expect(got).toContain('title: Mine')
+    expect(got).toContain('My draft')
+    expect(document.querySelector('[role="dialog"], [role="alertdialog"]')).toBeNull()
+    expect(writes()).toHaveLength(before)
+  })
+
+  it('has no such bar where nothing of the person’s is left', async () => {
+    await open('all')
+    turnNewer()
+    await look()
+    await settle(() => row() !== null, 'why')
+    expect(text().textContent).toContain('Newer text')
+    expect(text().getAttribute('contenteditable')).toBe('false')
+    expect(own()).toBeNull()
+  })
+
+  it('becomes one while it is written in: it is only read from then on, and the text is kept and offered', async () => {
+    await open('all')
+    await settle(() => text().getAttribute('contenteditable') === 'true', 'the editor')
+    // The app has not read the page since: the server refuses the save.
+    turnNewer()
+    await write('Mine ')
+    await act(
+      async () =>
+        void window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true })),
+    )
+    await settle(() => row() !== null && own() !== null, 'the row and the bar')
+    expect(text().getAttribute('contenteditable')).toBe('false')
+    expect(text().textContent).toContain('Mine Agenda')
+    expect(await copied()).toContain('Mine Agenda')
+    expect(document.querySelector('[role="dialog"], [role="alertdialog"]')).toBeNull()
+    expect(space.pages.find((p) => p.id === id)!.body).toBe('Newer text\n')
+    const kept = () => loadDraft(draftRef(m!.fx.data.auth.users[0]!.id, space.info.id, id))
+    expect(JSON.stringify(kept())).toContain('Mine Agenda')
+    await m!.unmount()
+    m = undefined
   })
 })

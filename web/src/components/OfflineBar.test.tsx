@@ -249,17 +249,45 @@ describe('an app that is too old for the server', () => {
     stop()
   })
 
+  it('does not go and come with every failure of a connection that comes and goes', async () => {
+    await show(<Frame />)
+    await act(async () => noteAnswer('/spaces', performance.now(), 'client_too_old'))
+    await pass(200)
+    const told: (string | undefined)[] = []
+    for (let i = 0; i < 4; i++) {
+      await goAway()
+      told.push(bar()?.dataset.told)
+      await act(async () => connection.heard('one', 10))
+      await pass(6_000)
+      told.push(bar()?.dataset.told)
+    }
+    expect(told).toEqual(['away', ...Array(7).fill('old')])
+  })
+
+  it.each([
+    ['interface_too_old', tcn.old.interface.title],
+    ['of_a_later_server', tcn.old.title],
+  ])('%s: says what to do, and offers no store', async (code, title) => {
+    const { says, words } = await pressed({ platform: 'ios', calls: ['update.store'] }, code)
+    expect(words).toContain(title)
+    expect(says).toBeUndefined()
+  })
+
   // What the button of the bar says, and what the shell hears when it is pressed.
-  async function pressed(options: Parameters<typeof installFakeShell>[0]) {
+  async function pressed(options: Parameters<typeof installFakeShell>[0], code = 'client_too_old') {
     const shell = installFakeShell(options)
     try {
       await show(<Frame />)
-      await act(async () => noteAnswer('/spaces', performance.now(), 'client_too_old'))
+      await act(async () => noteAnswer('/spaces', performance.now(), code))
       await pass(200)
       const button = bar()!.querySelector('button')
       await act(async () => button?.click())
       await pass(100)
-      return { says: button?.textContent, asked: shell.calls.filter((c) => c.name.startsWith('update.')) }
+      return {
+        words: words(),
+        says: button?.textContent,
+        asked: shell.calls.filter((c) => c.name.startsWith('update.')),
+      }
     } finally {
       shell.remove()
     }

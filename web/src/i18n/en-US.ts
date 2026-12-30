@@ -1645,6 +1645,7 @@ export const en: Messages = {
     readOnly: 'Read only',
     readOnlyNote: 'You can only read in this space; you cannot change it.',
     newerFormat: 'This page was made by a newer version of PetalBook. This version can show it but not change it.',
+    newerOwnText: 'Your unsaved text for this page is kept. You can copy it.',
   },
   // The members section of the space settings.
   members: {

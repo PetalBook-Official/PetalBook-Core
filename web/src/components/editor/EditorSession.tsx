@@ -169,7 +169,7 @@ import { onPageSaved } from '@/lib/pageEvents'
 import { pageWidthOf, useDefaultWidth, type PageWidth } from '@/lib/pageWidth'
 import { savePageWidth } from '@/components/editor/width'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
-import { isNewerFormat } from '@/lib/pageFormat'
+import { FORMAT_KEY, isNewerFormat } from '@/lib/pageFormat'
 import { LostAccess } from '@/components/sharing/lostAccess'
 import { LostBar } from '@/components/sharing/LostBar'
 import { useCanShare } from '@/components/sharing/ShareButton'
@@ -236,6 +236,28 @@ const underPane: Under = (bar) => ({ box: bar.parentElement, window: false })
 const underPanel: Under = (bar) => ({ box: bar.closest('[data-keyboard-scroller]'), window: false })
 const underPage: Under = (bar) => ({ box: bar.closest('[data-keyboard-scroller]'), window: true })
 
+// A page that a newer version made is shown as it is, whatever text of the person's there is besides.
+function besideNewer(file: Page, plan: RestorePlan): { restore: RestorePlan; own: Content | null } {
+  const { draft: _draft, ...bare } = file
+  void _draft
+  const { seed } = planRestore(bare, null, docToMarkdown, (md) => md)
+  return {
+    restore: { kind: 'file', dropLocal: 'dropLocal' in plan && plan.dropLocal, seed },
+    own: plan.kind === 'file' ? null : plan.content,
+  }
+}
+
+// A text of the person's as a page of its own, to be copied: the header with what they wrote in it, and the body.
+function wholeText(page: Page, fields: Fields, body: string): string {
+  const {
+    id: _id,
+    [FORMAT_KEY]: _format,
+    ...meta
+  } = buildSave(page, { ...fields, body: undefined }, () => page.body)?.meta ?? page.meta
+  void [_id, _format]
+  return composeFile(headerText(meta), body)
+}
+
 // One page being edited: its draft, its saves, and everything shown of it. It runs as the full page (`frame` of kind
 // 'page') or in a side peek beside a listing ('peek'), where it is rich text only, leaves the window's title and the
 // focus alone, and hands whatever would leave the page (a link, the history, a delete) to the panel.
@@ -246,6 +268,7 @@ export function EditorSession({
   unread,
   onRead,
   onRefused,
+  onNewer,
   frame,
   tap,
 }: {
@@ -257,6 +280,8 @@ export function EditorSession({
   // That page has been read since; or it was refused, and nobody had typed on it.
   onRead?: () => void
   onRefused?: () => void
+  // Whether a newer version made the page, as it is by now.
+  onNewer: (newer: boolean) => void
   frame: EditorFrame
   // A tap into the text of the page while it slid in.
   tap?: StillTap
@@ -299,35 +324,27 @@ export function EditorSession({
   // Somebody who can only read the space, and whom the page itself lets edit: its text, and its title where that is given
   // (docs/api.md, "Editing in the space"). The rest of the header is as for a reader.
   const [byPage] = useState(() => (canWrite ? undefined : initial.pageAccess))
-  // A newer version made the page: it is only read here (lib/pageFormat), and its file can be moved and deleted.
-  const [newer] = useState(() => isNewerFormat(initial))
-  const write = !newer && (canWrite || !!byPage || (erase && quota !== null && (typingKept || openedWritable)))
-  // Saving a version is refused while the space is read only over a quota; drafts are not.
-  const versions = !newer && (canWrite || !!byPage)
-  const readOnly = !write
-  const headerFixed = readOnly || !!byPage
-  const readOnlyRef = useRef(readOnly)
-  const versionsRef = useRef(versions)
-  useEffect(() => {
-    readOnlyRef.current = readOnly
-    versionsRef.current = versions
-  })
+  const mayWrite = canWrite || !!byPage || (erase && quota !== null && (typingKept || openedWritable))
   // What this browser kept is the text of someone who could write; it is not offered back.
-  const [{ local, others }] = useState(() => (write ? draftsToOpen(ref) : { local: null, others: [] }))
-  const [{ restore, unreadable }] = useState(
-    (): { restore: RestorePlan | UnreadPlan; unreadable: StoredDraft | null } => {
+  const [{ local, others }] = useState(() => (mayWrite ? draftsToOpen(ref) : { local: null, others: [] }))
+  // `own`: the person's text that is not in a page that a newer version made. The page is shown, and that is offered beside it.
+  const [{ restore, unreadable, own }] = useState(
+    (): { restore: RestorePlan | UnreadPlan; unreadable: StoredDraft | null; own?: Content | null } => {
       if (unread) return { restore: planUnread(unread), unreadable: null }
       const plan = (draft: StoredDraft | null) =>
-        planRestore(write ? initial : file, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
+        planRestore(mayWrite ? initial : file, draft, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
       try {
+        if (isNewerFormat(initial)) return { ...besideNewer(file, plan(local)), unreadable: null }
         return { restore: plan(local), unreadable: null }
       } catch (e) {
         if (!local) throw e
         // A draft with a body this version cannot read: the page opens as if there were none.
+        if (isNewerFormat(initial)) return { ...besideNewer(file, plan(null)), unreadable: local }
         return { restore: plan(null), unreadable: local }
       }
     },
   )
+  const [ownText, setOwnText] = useState(own ?? null)
   const content: Content | null = restore.kind === 'file' ? null : restore.content
   const [fields, setFields] = useState<Fields>(() => (content ? content.fields : fieldsOf(initial.meta)))
   // What has been typed, readable when a request runs (see LiveDraft).
@@ -468,6 +485,21 @@ export function EditorSession({
     return () => void setTimeout(() => void waitForSaves(space, initial.id).finally(release))
   }, [space, initial, unread])
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
+  // A newer version made the page: it is only read here (lib/pageFormat), and its file can be moved and deleted. It can
+  // become one while it is open.
+  const { newer } = controller
+  useLayoutEffect(() => onNewer(newer), [onNewer, newer])
+  const write = !newer && mayWrite
+  // Saving a version is refused while the space is read only over a quota; drafts are not.
+  const versions = !newer && (canWrite || !!byPage)
+  const readOnly = !write
+  const headerFixed = readOnly || !!byPage
+  const readOnlyRef = useRef(readOnly)
+  const versionsRef = useRef(versions)
+  useEffect(() => {
+    readOnlyRef.current = readOnly
+    versionsRef.current = versions
+  })
   const onDevice = useSyncExternalStore(onSides, () => sideOf(space, initial.id) === 'device')
   // Left, what was kept of the page is older than what was written here: kept is what the file has, once it has it all.
   useEffect(
@@ -1045,7 +1077,9 @@ export function EditorSession({
     }
     reload.bind((fresh) => {
       const parked = park()
-      const plan = planRestore(fresh, null, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
+      const found = planRestore(fresh, null, docToMarkdown, (md) => docToMarkdown(markdownToDoc(md)))
+      const { restore: plan, own = null } = isNewerFormat(fresh) ? besideNewer(fresh, found) : { restore: found }
+      setOwnText(own)
       if (plan.kind === 'file') showContent(fieldsOf(fresh.meta), fresh.body)
       else {
         showContent(plan.content.fields, plan.content.markdown ?? fresh.body)
@@ -1351,6 +1385,14 @@ export function EditorSession({
     trying,
     merge: merged.news,
   }
+  // The person's text that a page of a newer version is without: what is on screen where it became one under their hands.
+  const typedHere = controller.hasUnsaved() || snapshot.state === 'error' || snapshot.state === 'conflict'
+  const ownNow = !newer
+    ? null
+    : typedHere
+      ? () => wholeText(page, fields, readMarkdown())
+      : ownText &&
+        (() => wholeText(page, ownText.fields, ownText.doc ? docToMarkdown(ownText.doc) : (ownText.markdown ?? '')))
   const saveIcon = readOnly ? null : (
     <SaveIndicator
       {...saveState}
@@ -1487,6 +1529,9 @@ export function EditorSession({
         <UnderBar />
         <Reveal edge open={lost} className="shrink-0">
           {lost && <LostBar text={controller.hasUnsaved() || snapshot.state === 'error' ? readBodyText : null} />}
+        </Reveal>
+        <Reveal edge open={!lost && !!ownNow} className="shrink-0">
+          {!lost && ownNow && <LostBar says={t.permissions.newerOwnText} text={ownNow} />}
         </Reveal>
 
         {/* On a wide screen the backlinks stand to the right of the page and make room for themselves. */}
@@ -1808,7 +1853,7 @@ export function EditorSession({
       <LeaveQuestion asks={losesText(controller)} lost={losing} leaves={leaves} agreed={agreed} />
       {conflict && (
         <ConflictDialog
-          open={conflictOpen}
+          open={conflictOpen && !newer}
           onOpenChange={setConflictOpen}
           info={conflict}
           onKeepMine={keepMine}

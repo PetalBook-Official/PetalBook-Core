@@ -1,7 +1,10 @@
 // What every request says about the client, and the number of a request (docs/api.md, "Client information").
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { installFakeShell } from '@/testing/fakeShell'
 import { installFakeXhr, FakeXhr } from '@/testing/fakeXhr'
+import { apiErrorText } from '@/i18n/apiErrors'
+import { tcn } from '@/i18n/connection'
 import { clientHeader } from '@/lib/clientInfo'
 import { api, ApiError, spaceApi } from './client'
 import { LARGE } from './limits'
@@ -42,6 +45,32 @@ describe('PetalBook-Client', () => {
     expect(sent).toHaveLength(4)
     for (const h of sent) expect(h.get('PetalBook-Client')).toBe(clientHeader())
     expect(FakeXhr.sent[0].requestHeaders['PetalBook-Client']).toBe(clientHeader())
+  })
+})
+
+describe('an app whose shell says its version only when it is asked', () => {
+  it('asks nothing of the server before', async () => {
+    const shell = installFakeShell({ calls: ['shell.info'], answers: { 'shell.info': { app: '1.2.0', bridge: 1 } } })
+    try {
+      await small()
+      await api.meta()
+      expect(sent.map((h) => h.get('PetalBook-Client')?.split(' ')[0])).toEqual(['desktop/1.2.0', 'desktop/1.2.0'])
+    } finally {
+      shell.remove()
+    }
+  })
+})
+
+describe('a 426', () => {
+  const old = apiErrorText('client_too_old', {})
+  it.each([
+    ['client_too_old', old],
+    ['interface_too_old', tcn.old.interface.title],
+    ['of_a_later_server', old],
+  ])('%s: nothing went out, and what to do is said', async (code, says) => {
+    answer = () => new Response(JSON.stringify({ error: code }), { status: 426, headers: { 'PetalBook-API': '1' } })
+    const refused = (await small().catch((e: unknown) => e)) as ApiError
+    expect([refused.status, refused.lost, refused.message]).toEqual([426, 'notSent', says])
   })
 })
 

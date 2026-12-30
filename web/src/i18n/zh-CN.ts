@@ -1599,6 +1599,7 @@ export const zhCN = {
     readOnly: '只读',
     readOnlyNote: '你在此空间中只能查看，不能修改。',
     newerFormat: '此页面由较新版本的 PetalBook 创建，当前版本只能查看，不能修改。',
+    newerOwnText: '已保留你尚未保存的文本，可以复制。',
   },
   // The members section of the space settings.
   members: {

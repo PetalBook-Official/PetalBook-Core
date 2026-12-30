@@ -102,8 +102,8 @@ export const offlineBarHere = {
     return () => void placeListeners.delete(fn)
   },
 }
-// engine: it is that one that is spoken of. old: that the app has to be updated, once there is a connection. newer: that
-// a newer version made the page, when there is nothing else; `wobble` is then still the label's to say.
+// engine: it is that one that is spoken of. old: what has to be updated, once there is a connection. newer: that a newer
+// version made the page, when there is nothing else. With both, `wobble` is still the label's to say.
 export function useOfflineBar() {
   const server = useSyncExternalStore(offlineBar.subscribe, offlineBar.get)
   const own = useSyncExternalStore(engineBar.subscribe, engineBar.get)
@@ -111,8 +111,9 @@ export function useOfflineBar() {
   const here = useSyncExternalStore(offlineBarHere.subscribe, offlineBarHere.get)
   // (No matter any more, and yet not there again: nothing is said of that.)
   const engine = own === 'away' || (own === 'back' && !stopped)
-  const old = useAppTooOld() && !engine && server === null
   const wobble = !engine && server === 'wobble'
+  const tooOld = useAppTooOld()
+  const old = !engine && (server === null || wobble) && tooOld
   const newer = useNewerPageSaid() && !engine && !old && (server === null || wobble)
   const told: Told = engine ? own : old || newer ? 'away' : server
   return { told, here, engine, old, newer, wobble }

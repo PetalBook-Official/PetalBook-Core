@@ -783,11 +783,11 @@ export const tenantsEn: TenantsMessages = {
       'apps.maxDays':
         'Days the sign-in of an app may last in all, however often it is used. Empty is no limit. It applies to sign-ins that exist already.',
       'apps.minVersion.desktop':
-        'An app below this version has to be updated before it can connect again, for example 1.2.0. What is on the device is kept and is sent after the update. Empty is no limit. The web version is not affected.',
+        'An app below this version has to be updated before it can connect again, for example 1.2.0. What is on the device is kept and is sent after the update. Its pre-releases count as below it. Empty is no limit. The web version is not affected.',
       'apps.minVersion.ios':
-        'An app below this version has to be updated before it can connect again, for example 1.2.0. What is on the device is kept and is sent after the update. Empty is no limit. The web version is not affected.',
+        'An app below this version has to be updated before it can connect again, for example 1.2.0. What is on the device is kept and is sent after the update. Its pre-releases count as below it. Empty is no limit. The web version is not affected.',
       'apps.minVersion.android':
-        'An app below this version has to be updated before it can connect again, for example 1.2.0. What is on the device is kept and is sent after the update. Empty is no limit. The web version is not affected.',
+        'An app below this version has to be updated before it can connect again, for example 1.2.0. What is on the device is kept and is sent after the update. Its pre-releases count as below it. Empty is no limit. The web version is not affected.',
       'captcha.contexts':
         "Where a captcha is asked of this organization's people: signing in, password reset and registration, when the form is opened for this organization (?tenant=). A form opened without one has the site's settings, and a form the site asks stays asked.",
       'audit.signins':

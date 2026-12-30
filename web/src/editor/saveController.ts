@@ -72,6 +72,7 @@
 import { clock as steady } from '@/lib/clock'
 import { ApiError, isConflict, isUnauthenticated } from '@/api/client'
 import type { DraftInput, DraftReceipt, Page, PageDraft, PageMeta, SavePageInput } from '@/api/types'
+import { isNewerFormat } from '@/lib/pageFormat'
 import type { DocJSON } from '@/markdown'
 import { oursOf, reconcile, sameContent, type Ours } from './reconcile'
 import type { DraftContent, DraftStore, StoredDraft } from './draftStore'
@@ -765,6 +766,11 @@ export class SaveController {
   // body is while nobody has edited it.
   get shownBody(): string {
     return this.openBody
+  }
+  // A newer version made the page (lib/pageFormat), as it was read last or as the server says that refuses a save of it.
+  get newer(): boolean {
+    const { error } = this.snapshot
+    return isNewerFormat(this.file) || (error instanceof ApiError && error.code === 'page_format_newer')
   }
   // Typed text the server has not confirmed.
   hasUnsaved(): boolean {

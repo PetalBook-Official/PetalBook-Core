@@ -189,7 +189,7 @@ every request:
 
 - `platform`: `web`, `desktop`, `ios` or `android`. `os`: `windows`, `macos`,
   `linux`, `ios`, `android`, `chromeos` or `other`.
-- `version` is the app's (`shell.info`), for `web` the interface build; `web` is
+- `version` is the app's (`version` of the shell, apps.md §7.1), for `web` the interface build; `web` is
   the interface build; `bridge` is sent in a shell only. A version or build is 1
   to 32 of `0-9 A-Z a-z . + -`, starting with a letter or a digit; `unknown`
   says that it is not known yet.
@@ -228,9 +228,12 @@ that kind of app with a lower version is answered
   read or anything is stored. Nothing was done, and the same request is good after the
   update.
 - Versions compare as in semantic versioning, so `0.4.0-beta.1` is below `0.4.0`.
-- **Never refused**: the platform `web`, and a client that does not say its version (no
-  header, a malformed one, `unknown`, or a version that is not one to four numbers). Other
-  people's clients are allowed.
+- **An app that does not say its version is too old as well**, while there is a lowest
+  version for its platform: `ios/unknown`, a version that is not one to four numbers with an
+  optional pre-release, or a header that begins with `desktop`, `ios` or `android` and is
+  malformed after it. Without a lowest version nothing of this is refused.
+- **Never refused**: the platform `web`, and a client that does not say it is one of these
+  apps (no header, another name). Other people's clients are allowed.
 - **Still answered to an app that is too old**: `GET /api/meta`, `GET /api/ping`,
   `GET /api/session` and `POST /api/app/session` (the app knows whose device it is, so
   what is on it can be read), `POST /api/logout`; `GET /api/app/copies`,
@@ -241,6 +244,11 @@ that kind of app with a lower version is answered
   pages, `/oauth/` (renewing and ending the sign-in) and the interfaces under
   `/app/ui/`. An app gets its own update from its own source, not from this server.
 - The single-user engine refuses no version.
+- **A second code is reserved for `426`: `interface_too_old`**, for an app that is new enough
+  and carries a web interface that is not (apps.md §10). No server sends it yet. An app does
+  with it what it does with `client_too_old`, but says that a restart brings the update, and
+  leads to no store. **Any other code of a `426`** is taken for `client_too_old`, without the
+  button to the store.
 
 **What the app does.** It keeps everything that is on the device, says that it has to be
 updated, and goes on showing what is there. It does not sign out, does not take the answer
@@ -7208,7 +7216,7 @@ newer version, and this one cannot know what its text means:
 - What changes many pages leaves it as it is: links in it are not rewritten when a page
   moves, a tag or a field that is renamed keeps its old name in it (`skipped`, with
   `newer_format`), and an import leaves such a file out and says so.
-- Moving, deleting, restoring from the trash, exporting and copying the file work: its
+- Moving, deleting, exporting and copying the file work: its
   bytes stay the same. Of its header only `publish` and `slug` can still be removed, so
   that a public page can always be taken back.
 - A merge never looks inside it: the version that changed is taken whole, and when both

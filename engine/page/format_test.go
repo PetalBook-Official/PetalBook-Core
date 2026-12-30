@@ -1,30 +1,32 @@
 package page
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"testing"
+)
 
+// The web app reads the same cases (web/src/lib/pageFormat.test.ts): `value` is what
+// the API makes of `yaml`.
 func TestNewer(t *testing.T) {
-	for text, want := range map[string]bool{
-		"":                                            false,
-		"petalbook_format:\n":                         false,
-		"petalbook_format: 0\n":                       false,
-		"petalbook_format: 1\n":                       false,
-		"petalbook_format: 2\n":                       true,
-		"petalbook_format: 2.0\n":                     true,
-		"petalbook_format: 1.5\n":                     false,
-		"petalbook_format: \"3\"\n":                   true,
-		"petalbook_format: \" 3 \"\n":                 true,
-		"petalbook_format: next\n":                    false,
-		"petalbook_format: -2\n":                      false,
-		"petalbook_format: [2]\n":                     false,
-		"petalbook_format: 99999999999999999999999\n": true,
-		"title: petalbook_format 2\n":                 false,
-	} {
-		if got := Newer([]byte("---\nid: A000000001\n" + text + "---\nx\n")); got != want {
-			t.Errorf("%q: %v", text, got)
+	raw, err := os.ReadFile("testdata/formats.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		YAML  string
+		Newer bool
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil || len(cases) == 0 {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		if got := Newer([]byte("---\nid: A000000001\npetalbook_format: " + c.YAML + "\n---\nx\n")); got != c.Newer {
+			t.Errorf("%q: %v", c.YAML, got)
 		}
 	}
-	if Newer([]byte("petalbook_format: 2\n")) || !IsReservedKey(FormatKey) {
-		t.Error("a text without a header, or the key is not reserved")
+	if Newer([]byte("---\ntitle: petalbook_format 2\n---\n")) || Newer([]byte("petalbook_format: 2\n")) || !IsReservedKey(FormatKey) {
+		t.Error("a title, a text without a header, or the key is not reserved")
 	}
 }
 

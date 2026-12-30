@@ -148,7 +148,11 @@ function PageLoader({
   // that the page would not show, unless it cannot be opened either.)
   const newer = isNewerFormat(seen)
   const shown = page ?? seen
-  useNewerPage(sessionKey, shown ? isNewerFormat(shown) : error ? false : undefined)
+  // (The page can become one while it is open: its session says so.)
+  const [told, setTold] = useState<{ key: string; newer: boolean } | null>(null)
+  const onNewer = useCallback((now: boolean) => setTold({ key: sessionKey, newer: now }), [sessionKey])
+  const asRead = shown ? isNewerFormat(shown) : error ? false : undefined
+  useNewerPage(sessionKey, told?.key === sessionKey ? told.newer : asRead)
   const late = useLate(inShell() && !!seen, sessionKey)
   const kept =
     inShell() &&
@@ -211,6 +215,7 @@ function PageLoader({
         unread={unread}
         onRead={noteRead}
         onRefused={giveUp}
+        onNewer={onNewer}
         frame={frame}
         tap={tap}
       />

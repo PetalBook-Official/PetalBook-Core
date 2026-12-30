@@ -93,7 +93,8 @@ export interface KeptNote {
 export function KeptBar({ note }: { note: KeptNote }) {
   const { kept } = tcn
   const old = useAppTooOld()
-  const next = note.open ? '' : note.asking ? kept.asking : note.write ? (old ? tcn.old.later : kept.later) : ''
+  const later = old === 'interface' ? tcn.old.interface.later : old ? tcn.old.later : kept.later
+  const next = note.open ? '' : note.asking ? kept.asking : note.write ? later : ''
   return (
     <div
       role="status"

@@ -8,6 +8,8 @@ export interface PetalbookShell {
   bridge: 1
   platform: 'desktop' | 'ios' | 'android'
   os: 'windows' | 'macos' | 'linux' | 'ios' | 'android'
+  // The app's version: 1 to 4 numbers, with a pre-release or without (`1.4.0`, `1.4.0-beta.2`). An older shell has none.
+  version?: string
   place: 'local' | 'account'
   calls: string[]
   events: string[]
@@ -30,9 +32,9 @@ function current(): PetalbookShell | null {
 }
 
 // What the shell is and runs on, without asking it: null in a browser.
-export function shellIdentity(): { platform: string; os: string; bridge: number } | null {
+export function shellIdentity(): { platform: string; os: string; bridge: number; version?: unknown } | null {
   const s = current()
-  return s && { platform: s.platform, os: s.os, bridge: s.bridge }
+  return s && { platform: s.platform, os: s.os, bridge: s.bridge, version: s.version }
 }
 
 // `shell.info` (apps.md §7.2): null in a browser, where the shell does not list it, and where it fails.

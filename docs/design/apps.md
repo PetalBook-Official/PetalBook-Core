@@ -1223,6 +1223,7 @@ interface PetalbookShell {
   bridge: 1                          // the major version of this contract
   platform: 'desktop' | 'ios' | 'android'
   os: 'windows' | 'macos' | 'linux' | 'ios' | 'android'
+  version: string                    // the app's version, as `app` of `shell.info`
   place: 'local' | 'account'         // which content this window shows, fixed for the life of the page
   calls: string[]                    // the calls this shell implements
   events: string[]                   // the events it may send
@@ -1230,6 +1231,13 @@ interface PetalbookShell {
   on(name: string, handler: (payload: unknown) => void): () => void
 }
 ```
+
+`version` is required. It is 1 to 4 numbers separated by dots, with a pre-release after `-`
+or without (`1.4.0`, `1.4.0-beta.2`), at most 32 characters, and there before the page's
+first script runs: every request names it, and a server that has a lowest version refuses an
+app that does not say its own (§10). Where it is missing or malformed the web asks
+`shell.info` and holds its requests to the server until that has answered, for 2 seconds at
+the most; after that they go out with `unknown`.
 
 A call that fails rejects with `{code, message}`, where `code` is
 `unsupported`, `denied` (the origin or the arguments were refused) or
@@ -3132,7 +3140,8 @@ holds one interface for each line of app versions that is still supported:
   from the site's settings (`apps.minVersion.*`), so raising the minimum needs no
   deploy. The newest version is not in it: an app learns that from its own update
   source, and a second place could only disagree. The lowest interface version is not
-  built yet.
+  built yet; its answer is reserved: `426 interface_too_old`. The web keeps every text, does
+  not sign out, and says that the app has to be restarted to update.
 - **From version 1 on, the server only adds to its API** for apps at or above the
   minimum. Core's contract tests then run from the oldest supported version before a
   release; this is not a new CI job.

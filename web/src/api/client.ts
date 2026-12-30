@@ -4,12 +4,12 @@ import { lang, rememberDefaultLanguage, t } from '@/i18n'
 import { apiErrorText, type ErrorParams } from '@/i18n/apiErrors'
 import { pick } from '@/i18n/current'
 import { featureName } from '@/i18n/featureNames'
-import { noteAnswer, TOO_OLD } from '@/lib/appTooOld'
+import { noteAnswer } from '@/lib/appTooOld'
 import { formatBytes } from '@/lib/bytes'
 import { momentText, shortDate } from '@/lib/time'
 import { forgetLastAccount } from '@/lib/lastAccount'
 import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
-import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
+import { CLIENT_HEADER, clientHeader, versionSettled } from '@/lib/clientInfo'
 import { lastingStorage } from '@/lib/lastingStorage'
 import { isLeaving, nobodyIsIn, somebodyIsIn } from '@/lib/leftBehind'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
@@ -1369,6 +1369,9 @@ async function send<T>(s: Sending): Promise<T> {
   // same way, which cannot be said of a Blob made by another library.
   const blob = typeof s.body === 'object'
   const payload = typeof s.body === 'object' ? await s.body.arrayBuffer() : s.body
+  // A server with a lowest version refuses an app that does not say its own. (A page that is going cannot wait.)
+  const version = opts.keepalive || API_BASE === DEVICE_BASE ? null : versionSettled()
+  if (version) await version
   let res: Answer
   const sentAt = performance.now()
   try {
@@ -1435,7 +1438,7 @@ async function send<T>(s: Sending): Promise<T> {
       reason?: unknown
       tenant?: unknown
     }
-    if (res.status === 426) noteAnswer(barePath, sentAt, err.error)
+    if (res.status === 426) noteAnswer(barePath, sentAt, err.error ?? '')
     // What is refused of one person's request says nothing of the session of the next.
     const loud = !opts.quiet
     const theirs = loud && (s.who === null || s.who === currentPersonId())
@@ -1478,8 +1481,15 @@ async function send<T>(s: Sending): Promise<T> {
     }
     const refusal = refusalOf(res.status, res.headers, json)
     // Refused before anything was read or done: to everything that keeps what is written, as if it had not gone out.
-    if (err.error === TOO_OLD)
-      Object.assign(refusal, { lost: s.kind === 'read' ? 'read' : 'notSent', answered: res.status })
+    if (res.status === 426)
+      Object.assign(refusal, {
+        lost: s.kind === 'read' ? 'read' : 'notSent',
+        answered: res.status,
+        message:
+          err.error === 'interface_too_old'
+            ? tcn.old.interface.title
+            : (apiErrorText('client_too_old', {}) ?? refusal.message),
+      })
     if (gone && s.renews) throw new SessionGone(numbered(refusal), endedReasonOf(err.reason))
     throw numbered(refusal)
   }

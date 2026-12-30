@@ -123,7 +123,13 @@ export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
 
   const words = next.engine ? tcnHere : tcn
   const trying = next.old || next.newer ? null : next.engine ? ofEngine : ofServer
-  const away = next.old ? tcn.old.title : trying === null ? words.label.away : words.bar[trying]
+  const away = next.old
+    ? next.old === 'interface'
+      ? tcn.old.interface.title
+      : tcn.old.title
+    : trying === null
+      ? words.label.away
+      : words.bar[trying]
   const promise = next.old ? tcn.old : words.bar
   // Under another row there is one line: what is written comes before the reason, which a narrow window has no room for.
   // Alone, a narrow window has two.
@@ -166,7 +172,7 @@ export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
         )
       }
       actions={
-        next.old || made ? (
+        next.old === 'interface' ? null : next.old || made ? (
           // A desktop app updates itself; a phone's comes from its store, which the app opens.
           hasUpdates() && onUpdate ? (
             <RowButton
@@ -179,6 +185,7 @@ export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
               className={cn(LOOK.button, under ? LOW : LOW_WINDOW)}
             />
           ) : (
+            next.old !== 'unknown' &&
             opensStore() && (
               <RowButton
                 icon={ExternalLink}

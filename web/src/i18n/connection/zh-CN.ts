@@ -71,6 +71,8 @@ export const connectionZhCN = {
     // Opens the app's page in its store.
     update: '更新',
     updateFailed: '无法打开应用商店。请在应用商店中更新此应用。',
+    // Only the interface in the app is too old: the app gets it by itself, and uses it from its next start.
+    interface: { title: '当前版本过旧，请重启应用以更新', later: '重启应用后可以编辑。' },
   },
   // A newer version made the page that is open (lib/newerPage). With a button it has two lines of 320 px, `short` one.
   newer: {

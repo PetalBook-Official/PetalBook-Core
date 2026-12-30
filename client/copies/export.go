@@ -500,13 +500,19 @@ func (s *Service) eachKept(id string, do func(keptFile) error) error {
 
 // another is the text of a page as a page of its own, which may be beside the one
 // it was made from and is not public by itself. What is no page stays as it is, and
-// so does one of a format this version does not know.
+// so does the text of one of a format this version does not know.
 func (s *Service) another(p string, data []byte) []byte {
 	if !strings.EqualFold(path.Ext(p), ".md") || !utf8.Valid(data) {
 		return data
 	}
 	doc := page.Parse(data)
-	if doc.Meta().Newer() || doc.SetMeta(s.anotherMeta(doc.Meta())) != nil {
+	if doc.Meta().Newer() {
+		if out, err := page.WithMeta(data, s.anotherMeta(doc.Meta())); err == nil {
+			return out
+		}
+		return data
+	}
+	if doc.SetMeta(s.anotherMeta(doc.Meta())) != nil {
 		return data
 	}
 	return doc.Bytes()
