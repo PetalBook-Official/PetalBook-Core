@@ -1226,7 +1226,7 @@
    "limit": "null",
    "used": "number"
   },
-  "measuredAt": "null",
+  "measuredAt": "null|string",
   "notices": [],
   "pages": {
    "limit": "null|number",
@@ -3554,7 +3554,7 @@
     "graceSpaces": "number",
     "heldBytes": "number",
     "lastActive": "string",
-    "measuredAt": "null",
+    "measuredAt": "null|string",
     "overdueSpaces": "number",
     "pinnedSpaces": "number",
     "remoteSpaces": "number",
@@ -3650,7 +3650,7 @@
    }
   ],
   "lastActive": "string",
-  "measuredAt": "null",
+  "measuredAt": "null|string",
   "overdueSpaces": "number",
   "pinnedSpaces": "number",
   "remoteSpaces": "number",
@@ -3773,7 +3773,7 @@
   "updated": "string",
   "usage": {
    "bytes": "number",
-   "measuredAt": "null",
+   "measuredAt": "null|string",
    "over": [],
    "pages": "number",
    "people": "number",
@@ -4387,7 +4387,7 @@
      "pages": "null",
      "spaces": "number"
     },
-    "measuredAt": "null",
+    "measuredAt": "null|string",
     "near": [],
     "over": [],
     "own": {
@@ -8167,7 +8167,7 @@
   "updated": "string",
   "usage": {
    "bytes": "number",
-   "measuredAt": "null",
+   "measuredAt": "null|string",
    "over": [],
    "pages": "number",
    "people": "number",
