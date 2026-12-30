@@ -31,8 +31,12 @@ export function Trends({ data }: { data: Dashboard }) {
   const me = useSession().data?.user
   const { capacity: c, activity: a } = data
   const more = [
-    ...(data.scope === 'site' && can(me, 'site.status.read') ? [{ to: path('users', 'usage'), label: td.usage }] : []),
-    ...(can(me, 'tenant.spaces.read') ? [{ to: path('spaces', 'traffic'), label: tc.tabs.spaces.traffic }] : []),
+    ...(data.scope === 'site' && can(me, 'site.status.read')
+      ? [{ to: path('statistics', 'usage'), label: tc.tabs.statistics.usage }]
+      : []),
+    ...(can(me, 'tenant.spaces.read')
+      ? [{ to: path('statistics', 'traffic'), label: tc.tabs.statistics.traffic }]
+      : []),
   ]
   const series: { id: string; name: string; days: string[]; values: DashboardSeries; bytes?: boolean }[] = [
     ...(a

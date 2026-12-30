@@ -121,7 +121,7 @@ function usePages(site: boolean): Partial<Record<TileSlot, string>> {
       : can(me, 'tenant.usage.read')
         ? path('storage', 'usage')
         : undefined,
-    active: site && can(me, 'site.status.read') ? path('users', 'usage') : undefined,
+    active: site && can(me, 'site.status.read') ? path('statistics', 'usage') : undefined,
     calls: site && can(me, 'tenant.tokens.read') ? path('security', 'access') : undefined,
   }
 }

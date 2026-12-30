@@ -24,6 +24,7 @@ export const consoleEn: ConsoleMessages = {
     n >= max ? `${max - 1} or more overdue reports` : n === 1 ? '1 overdue report' : `${n} overdue reports`,
   sections: {
     home: 'Overview',
+    statistics: 'Statistics',
     users: 'Users',
     groups: 'Groups',
     roles: 'Roles',
@@ -127,7 +128,6 @@ export const consoleEn: ConsoleMessages = {
       title: 'Last 30 days',
       utc: 'By UTC date',
       more: 'More statistics',
-      usage: 'Usage statistics',
       measured: (when) => `Last measured ${when}`,
     },
     capacity: {
@@ -212,8 +212,9 @@ export const consoleEn: ConsoleMessages = {
   },
   pageHelp: {
     'home/home': 'What needs action, the key numbers, the last 30 days, and recent sensitive actions.',
+    'statistics/usage': 'How many people and devices use this site, by platform and app version.',
+    'statistics/traffic': 'What public sites sent and how often their pages were opened, by UTC day.',
     'users/all': 'See, filter and manage everyone on this server.',
-    'users/usage': 'How many people and devices use this site, by platform and app version.',
     'users/invites': 'Create invite links and see the ones not yet used.',
     'users/deleted': 'Deleted people can be restored until they are purged.',
     'users/approvals':
@@ -223,7 +224,6 @@ export const consoleEn: ConsoleMessages = {
     'roles/roles': "Manage the organization's built-in and custom roles.",
     'spaces/all': 'Every space, its state and who it belongs to.',
     'spaces/deleted': 'Deleted spaces can be restored until they are purged.',
-    'spaces/traffic': 'What public sites sent and how often their pages were opened, by UTC day.',
     'exports/exports':
       'Zip exports of spaces and of people’s data, available to download. Each export is kept for a limited time, then deleted.',
     'storage/manage': 'Where each space is kept, pinned or exported.',
@@ -276,15 +276,15 @@ export const consoleEn: ConsoleMessages = {
       `What people in ${name ?? 'this organization'} sent to its administrators, newest first.`,
   },
   tabs: {
+    statistics: { usage: 'Usage', traffic: 'Public traffic' },
     users: {
       all: 'All users',
-      usage: 'Usage',
       invites: 'Invites',
       deleted: 'Deleted',
       requests: 'Requests to join',
       approvals: 'Approvals',
     },
-    spaces: { all: 'All spaces', traffic: 'Public traffic', deleted: 'Deleted' },
+    spaces: { all: 'All spaces', deleted: 'Deleted' },
     storage: {
       manage: 'Storage management',
       usage: 'Usage',

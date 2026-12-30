@@ -166,12 +166,12 @@ describe("the site's home", () => {
     await open('/admin')
     const links = () => all('[data-slot="statistics-links"] a').map((a) => [a.textContent, a.getAttribute('href')])
     expect(links()).toEqual([
-      [tc.dashboard.trends.usage, '/admin/users/usage'],
-      [tc.tabs.spaces.traffic, '/admin/spaces/traffic'],
+      [tc.tabs.statistics.usage, '/admin/statistics/usage'],
+      [tc.tabs.statistics.traffic, '/admin/statistics/traffic'],
     ])
     await m!.unmount()
     await open((id) => `/admin/t/${id}`)
-    expect(links()).toEqual([[tc.tabs.spaces.traffic, `/admin/t/${acme}/spaces/traffic`]])
+    expect(links()).toEqual([[tc.tabs.statistics.traffic, `/admin/t/${acme}/statistics/traffic`]])
   })
 
   it('opens the page with the details from a tile, for whom may open it', async () => {
@@ -184,7 +184,7 @@ describe("the site's home", () => {
       people: '/admin/users/all',
       spaces: '/admin/spaces/all',
       storage: '/admin/storage/manage',
-      active: '/admin/users/usage',
+      active: '/admin/statistics/usage',
       edits: undefined,
       calls: '/admin/security/access',
     })
