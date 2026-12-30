@@ -15,8 +15,7 @@ const EXCEPT: Record<string, string> = {
   'components/files/MoveItemsDialog.tsx': 'a tree of folders',
   'components/icons/ColorSwatches.tsx': 'swatches of colors',
   'components/onboarding/CopyAsk.tsx': 'radio buttons beside sentences',
-  'components/settings/ConnectForm.tsx': 'the way of connecting, and the two ways of access through GitHub',
-  'components/settings/LocalRemote.tsx': 'the way of connecting',
+  'components/settings/ConnectForm.tsx': 'the two ways of access through GitHub, each with a sentence',
   'components/settings/DeleteAccountSection.tsx': 'two choices with what each does',
   'components/settings/HomePanel.tsx': 'a list of radio buttons, some held by the administrators',
   'components/settings/PreferencesPanel.tsx': 'swatches of the palettes',
@@ -30,8 +29,9 @@ describe('a short choice is the shared Segmented', () => {
     const found = files.filter(([, s]) => count(s) > 0).map(([f]) => f)
     expect(found.sort()).toEqual(Object.keys(EXCEPT).sort())
   })
-  it('the preferences keep one for the palettes only', () => {
-    expect(count(files.find(([name]) => name === 'components/settings/PreferencesPanel.tsx')![1])).toBe(1)
+  it('the files that keep one for another choice keep only that one', () => {
+    for (const f of ['components/settings/ConnectForm.tsx', 'components/settings/PreferencesPanel.tsx'])
+      expect(count(files.find(([name]) => name === f)![1]), f).toBe(1)
   })
   it('nor a pair of pressed buttons for the density of a table', () => {
     expect(files.find(([f]) => f === 'components/ui/data-table.tsx')![1]).not.toContain('aria-pressed={density')

@@ -692,7 +692,8 @@ export const tenantsEn: TenantsMessages = {
         'Off by default: the server has only the default organization. Switching it off leaves the organizations that exist as they are; it only stops new ones. Organizations are kept apart by query conditions in one process and one database.',
       'storage.remotes.require':
         'Empty, "any", or the id of a connection such as "github". The sort of remote every space must follow.',
-      'storage.hosts': 'One host per line; * allows any. Read only when the server was started with --remote-host.',
+      'storage.hosts':
+        'One host per line; * allows any. For a host that cannot send contents on demand (such as git.sr.ht; * allows such hosts too), the server keeps complete copies of its repositories, which take more room. Read only when the server was started with --remote-host.',
       'daily.languages': 'Full language tags, such as zh-CN and en-US.',
       'language.default':
         "The language of an account made with none, and the last resort when a text is looked up by language. A person's own language always wins. An organization may set its own default unless the site locks this one.",

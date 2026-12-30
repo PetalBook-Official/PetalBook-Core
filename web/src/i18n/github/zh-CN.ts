@@ -138,7 +138,6 @@ export const githubZhCN: GitHubMessages = {
     disconnectFailed: '无法断开',
   },
   sync: {
-    github: 'GitHub',
     help: '通过服务器的 GitHub App 或你自己的 GitHub 连接进行同步。空间本身不保存任何令牌。',
     viaLabel: 'GitHub 访问方式',
     viaApp: 'GitHub App',

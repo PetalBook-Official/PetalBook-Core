@@ -33,6 +33,7 @@ import { t } from '@/i18n'
 import { useToldByToast } from './useSpaceState'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { tg } from '@/i18n/github'
+import { AcceptedServices } from '@/components/settings/GitServices'
 import { tm } from '@/i18n/moves'
 import { levelOf, ownFirst } from '@/lib/ownLevel'
 import { tp } from '@/i18n/pressure'
@@ -446,6 +447,9 @@ function NewSpaceForm({
           </span>
         </label>
       )}
+      <Reveal open={where === OTHER}>
+        <AcceptedServices hosts={connections.data?.remoteHosts} providers={providers} />
+      </Reveal>
       {!canServer && canOwn && (
         <p className="text-xs break-words text-muted-foreground">
           {shownProviders.length > 0 ? tg.newSpace.addressNeedsServer : tg.newSpace.noPlatform}

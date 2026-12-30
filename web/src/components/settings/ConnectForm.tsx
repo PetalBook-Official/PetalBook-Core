@@ -5,7 +5,14 @@ import { useState, type FormEvent } from 'react'
 import { KeyRound, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, spaceApi } from '@/api/client'
-import { useConnecting, useConnectionOwners, useConnectionRepos, useConnectRemote, useProvider } from '@/api/hooks'
+import {
+  useConnecting,
+  useConnectionOwners,
+  useConnectionRepos,
+  useConnectRemote,
+  useConnections,
+  useProvider,
+} from '@/api/hooks'
 import { jobActive, useKnownConnect } from '@/api/manage'
 import type { ConnectionVia, ConnectRemoteInput, Job, Remote, RemoteKey } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
@@ -27,12 +34,16 @@ import { Input } from '@/components/ui/input'
 import { Reveal, Rows, Swap } from '@/components/ui/motion'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Radio } from '@/components/ui/radio'
+import { Segmented } from '@/components/ui/segmented'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/github'
+import { tgs } from '@/i18n/gitServices'
 import { tsg } from '@/i18n/setup'
 import { CARD_EDGE } from '@/lib/density'
+import { allowsHost, hostOfAddress, keptInFull } from '@/lib/gitHosts'
 import { dropKept, keep, useKept } from '@/lib/kept'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { AcceptedServices, WayServices } from './GitServices'
 import { PublicKey } from './RemoteParts'
 
 // The step of the guide that asks for the key, the token or the account.
@@ -154,7 +165,17 @@ export function ConnectForm({
         : (existing?.credential.type ?? 'ssh'),
   )
   const github = useProvider('github')
-  const githubOffered = !!github.data?.app || existing?.credential.type === 'connection'
+  // What the site accepts and what the server remembers of the hosts: the answer the providers come in.
+  const connections = useConnections().data
+  const hosts = connections?.remoteHosts
+  const providers = connections?.providers ?? []
+  const githubOffered =
+    (!!github.data?.app && allowsHost(hosts, 'github.com')) || existing?.credential.type === 'connection'
+  // A host the site does not take is said at the field while it is typed.
+  const refusal = (address: string) => {
+    const at = hostOfAddress(address)
+    return at && !allowsHost(hosts, at) ? tgs.refused(at) : undefined
+  }
   const [via, setVia] = useKept<ConnectionVia>(
     `${form0}via`,
     existing?.credential.type === 'connection' &&
@@ -223,6 +244,7 @@ export function ConnectForm({
     else if (kind === 'ssh' && !looksSsh(address)) errs.url = t.remote.mismatchSsh
     else if (kind === 'token' && !looksHttps(address)) errs.url = t.remote.mismatchToken
     else if (kind === 'github' && !looksGitHub(address)) errs.url = tg.sync.mismatchGitHub
+    else if (refusal(address)) errs.url = refusal(address)
     if (kind === 'ssh' && !key) errs.key = t.remote.keyNeeded
     if (kind === 'token' && token === '' && !hadToken) errs.token = t.remote.tokenRequired
     setFieldError(errs)
@@ -276,18 +298,30 @@ export function ConnectForm({
     }
   }
 
+  const refused = refusal(url)
+  const typedHost = hostOfAddress(url)
+  const inFull = !refused && keptInFull(typedHost, hosts, providers)
+  const accepted = <AcceptedServices hosts={hosts} providers={providers} />
   const urlField = (
-    <Field
-      label={t.remote.url}
-      help={t.remote.urlHelp}
-      value={url}
-      onChange={(e) => pickByAddress(e.target.value)}
-      placeholder={t.remote.urlPlaceholder}
-      error={fieldError.url}
-      autoComplete="off"
-      spellCheck={false}
-      inputMode="url"
-    />
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Field
+        label={t.remote.url}
+        help={t.remote.urlHelp}
+        value={url}
+        onChange={(e) => pickByAddress(e.target.value)}
+        placeholder={t.remote.urlPlaceholder}
+        error={refused ?? fieldError.url}
+        autoComplete="off"
+        spellCheck={false}
+        inputMode="url"
+      />
+      {accepted}
+      <Reveal open={inFull}>
+        <p role="status" className="text-xs text-warning">
+          {tgs.full(typedHost)}
+        </p>
+      </Reveal>
+    </div>
   )
   const branchField = (
     <Field
@@ -303,24 +337,20 @@ export function ConnectForm({
   const credentialPicker = (
     <fieldset className="grid gap-2">
       <legend className="mb-1 text-sm font-medium">{t.remote.credential}</legend>
-      <div role="radiogroup" aria-label={t.remote.credential} className="flex flex-wrap gap-2">
-        {(githubOffered ? (['ssh', 'token', 'github'] as const) : (['ssh', 'token'] as const)).map((k) => (
-          <label
-            key={k}
-            className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm keys:has-[:focus-visible]:ring-3 keys:has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''}`}
-          >
-            <Radio
-              name={`credential-${space}`}
-              checked={kind === k}
-              onChange={() => {
-                setKind(k)
-                setChose(true)
-              }}
-            />
-            {k === 'ssh' ? t.remote.ssh : k === 'token' ? t.remote.token : tg.sync.github}
-          </label>
-        ))}
-      </div>
+      <Segmented
+        label={t.remote.credential}
+        value={kind}
+        options={[
+          { value: 'ssh', label: t.remote.ssh },
+          { value: 'token', label: t.remote.token },
+          ...(githubOffered ? [{ value: 'github', label: tgs.github }] : []),
+        ]}
+        onChange={(k) => {
+          setKind(k as typeof kind)
+          setChose(true)
+        }}
+      />
+      <WayServices way={kind} hosts={hosts} />
     </fieldset>
   )
   const rotateDialog = (
@@ -463,14 +493,15 @@ export function ConnectForm({
   if (existing) return form
   const g = tsg.remote
   const addressOk =
-    kind === 'github' ? url.trim() !== '' : url.trim() !== '' && (kind === 'ssh' ? looksSsh(url) : looksHttps(url))
+    !refused && url.trim() !== '' && (kind === 'github' || (kind === 'ssh' ? looksSsh(url) : looksHttps(url)))
   const steps: GuideStepDef[] = [
     {
       id: 'repo',
       title: g.repo.title,
       outside: true,
       body: <p>{g.repo.body}</p>,
-      links: [{ label: g.repo.github, href: 'https://github.com/new' }],
+      children: accepted,
+      links: allowsHost(hosts, 'github.com') ? [{ label: g.repo.github, href: 'https://github.com/new' }] : [],
     },
     {
       id: 'way',
@@ -513,8 +544,8 @@ export function ConnectForm({
                 {urlField}
               </>
             ),
-            ready: url.trim() !== '',
-            hint: g.github.needed,
+            ready: !refused && url.trim() !== '',
+            hint: refused ?? g.github.needed,
           },
     ...(kind === 'github'
       ? []
@@ -531,7 +562,7 @@ export function ConnectForm({
               </>
             ),
             ready: addressOk,
-            hint: g.address.needed,
+            hint: refused ?? g.address.needed,
           },
         ]),
     {

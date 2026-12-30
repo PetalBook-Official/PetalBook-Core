@@ -1831,7 +1831,7 @@ export const en: Messages = {
     loadFailed: 'Could not read the remote settings',
     url: 'Repository address',
     urlHelp:
-      'Only https://host/path, or an SSH address (git@host:path, ssh://host/path), is accepted. The address cannot contain a password, and the administrator may allow only some hosts.',
+      'Only https://host/path, or an SSH address (git@host:path, ssh://host/path), is accepted. The address cannot contain a password.',
     urlPlaceholder: 'git@github.com:your-name/notes.git',
     urlRequired: 'Enter the repository address',
     branch: 'Branch',

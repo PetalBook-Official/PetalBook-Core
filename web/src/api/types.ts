@@ -1258,6 +1258,13 @@ export interface ProviderCapabilities {
 }
 
 // A platform the server syncs spaces with, and the caller's connection to it.
+// A host the site takes repositories on (`*`: any). `partialSync` is told only when the host is known not to send
+// contents on demand.
+export interface RemoteHost {
+  host: string
+  partialSync?: 'no'
+}
+
 export interface Provider {
   id: string
   type: string

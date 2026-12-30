@@ -5069,7 +5069,7 @@ generic shape replaces the GitHub-only one; there are no aliases.
 
 ### `GET /api/account/links`
 
-Any signed-in user: `{"links": [Link], "providers": [Provider]}`.
+Any signed-in user: `{"links": [Link], "providers": [Provider], "remoteHosts": [RemoteHost]}`.
 
 - `links` is every account the caller has at a provider (consolidation 5c: one
   list for sign-in and repositories, one link per provider and person, one
@@ -5091,6 +5091,15 @@ Any signed-in user: `{"links": [Link], "providers": [Provider]}`.
   site's, is registered and reserved: not in effect yet.) The providers are the ones the server has, whether set up or not
   (`configured`), so a client can say there is nothing to connect to. Read from
   memory; one query for the caller's connections and leftovers.
+- `remoteHosts` is where a space may be connected to a repository: the hosts of
+  `storage.hosts`, in its order, `*` included as a host:
+  `[{"host": "github.com"}, {"host": "git.example.org", "partialSync": "no"}]`.
+  `partialSync` is `"no"` for a host the server has found unable to filter a
+  fetch (`remote_hosts`; repositories on it are kept in full) and absent
+  otherwise. Only hosts named in the setting are listed, so under `*` no host
+  that others use is disclosed. Answered from what the server holds: no host is
+  asked and no query is made per host. A client copes with its absence, and then
+  claims nothing about which hosts are allowed.
 
 `POST /api/account/links/{provider}/start` takes `{"purpose": "signin" | "repos",
 "return": "/path", "install": true}` and answers `{"url"}`: `signin` links the

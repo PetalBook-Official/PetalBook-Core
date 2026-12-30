@@ -1777,8 +1777,7 @@ export const zhCN = {
     ownerOnly: '只有此空间的所有者可以修改远端仓库设置。',
     loadFailed: '读取远端设置失败',
     url: '仓库地址',
-    urlHelp:
-      '只接受 https://主机/路径，或 SSH 地址（git@主机:路径、ssh://主机/路径）。地址里不能带密码，管理员只允许部分主机。',
+    urlHelp: '只接受 https://主机/路径，或 SSH 地址（git@主机:路径、ssh://主机/路径）。地址里不能带密码。',
     urlPlaceholder: 'git@github.com:你的名字/notes.git',
     urlRequired: '请填写仓库地址',
     branch: '分支',

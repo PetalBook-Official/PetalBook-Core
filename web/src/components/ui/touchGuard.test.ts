@@ -48,7 +48,6 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
     max: 3,
     why: 'the welcome on a phone fills the screen: its two large buttons at the bottom, as the owner asked, and the line at the top',
   },
-  'components/settings/LocalRemote.tsx': { max: 1, why: 'label rows of radios' },
   'components/admin/reports/CloseDialog.tsx': { max: 1, why: 'label rows of checkboxes' },
   'components/admin/ReportsPanel.tsx': { max: 1, why: 'the two lines of a table cell, which clips a larger tap area' },
   'components/feedback/FeedbackDialog.tsx': { max: 3, why: 'label rows of checkboxes' },
