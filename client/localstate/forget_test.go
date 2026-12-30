@@ -70,7 +70,7 @@ func TestSeededIsRememberedAndTheSchemaHasTheRegistry(t *testing.T) {
 	if err := s.Q().QueryRow(ctx, `SELECT COUNT(*) FROM spaces`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("spaces table: %d %v", n, err)
 	}
-	if localstate.Version != 7 {
+	if localstate.Version != 7 { // another one has a step, and a sample of it (TestForms)
 		t.Fatalf("version %d", localstate.Version)
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"petalbook.app/core/engine/images"
 	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/convert"
 )
 
 // CodeOnlineOnly refuses, with 409, what an engine on a phone leaves to the
@@ -28,6 +29,10 @@ const CodeDeviceFull = "device_full"
 // CodeDeviceFilesFull refuses, with 507, a file on a device where those that wait
 // to be sent take all the room that attachments may have.
 const CodeDeviceFilesFull = "device_files_full"
+
+// NewerMessage goes with 503 newer: a later version of the app made what the request
+// needs, and this one leaves it as it is (docs/api.md, "Errors").
+const NewerMessage = "A newer version of the app saved what is on this device. Update the app to open it."
 
 // BadQuery is a listing parameter that cannot be used: 400 invalid.
 type BadQuery string
@@ -121,6 +126,8 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 		WriteError(w, http.StatusForbidden, "no_permission", err.Error())
 	case errors.Is(err, space.ErrServerKeeps):
 		WriteError(w, http.StatusConflict, CodeOnlineOnly, "This is available when you are online.")
+	case errors.Is(err, convert.ErrNewer): // whichever file it was, and also inside an UnavailableError
+		WriteError(w, http.StatusServiceUnavailable, "newer", NewerMessage)
 	case errors.As(err, &ue):
 		WriteError(w, http.StatusServiceUnavailable, "unavailable", ue.Msg)
 	case errors.As(err, &urle):
