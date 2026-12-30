@@ -36,6 +36,7 @@ import { createArea, type AreaData } from './area.ts'
 import type { SharingAccess } from './sharing.ts'
 import { createDrop, type DropStore } from './drop.ts'
 import { createTodos, type TodoStore } from './todos.ts'
+import { createPush, type PushStore } from './push.ts'
 import type { GeneralWho, PageLevel, MyExport } from '../../types.ts'
 import { DEMO_EMPTY_FOLDERS, DEMO_NAME, DEMO_PAGES, DEMO_TAG_COLORS } from './demo.ts'
 import { DEMO_SINGLE_USER, DEMO_ADMIN, SETUP_TOKEN, type UserRec } from './people.ts'
@@ -372,6 +373,8 @@ export interface FixtureData {
   drop: DropStore
   // Each person's to-dos with reminders (data/todos.ts).
   todos: TodoStore
+  // Notices to closed apps and browsers (data/push.ts).
+  push: PushStore
   // The exports people made in the background, newest last (routes/exports.ts); `owner` is the person's id.
   myExports: (MyExport & { owner: string })[]
   // When each person's account data was made last (their id and the time, RFC 3339), which deleting the file does not
@@ -588,6 +591,7 @@ export function createData(options: FixtureOptions = {}): FixtureData {
     announcing: createAnnouncing(),
     drop: createDrop(),
     todos: createTodos(),
+    push: createPush(),
     myExports: [],
     accountMade: [],
     passes: [],
