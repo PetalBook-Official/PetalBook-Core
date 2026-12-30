@@ -5527,6 +5527,22 @@ export interface AccountDeletionAnswer {
 
 // `lost`: the person can no longer read the space (the row has no space, page or page title); `gone`: the page was deleted.
 export type TodoAccess = 'ok' | 'lost' | 'gone'
+export type RepeatUnit = 'day' | 'week' | 'month' | 'year'
+// How a to-do comes again (docs/api.md, "Repeats").
+export interface TodoRepeatRule {
+  // Read only where `passed` puts an earlier state back.
+  from?: string
+  unit: RepeatUnit
+  every: number
+  // For weeks alone: 1 is Monday, 7 Sunday, in order.
+  days?: number[]
+  // The last day it may come on.
+  until: string | null
+}
+export interface TodoRepeat extends TodoRepeatRule {
+  // The first time, as the clock of the to-do's zone reads it: "2026-12-22T09:00".
+  from: string
+}
 export interface Todo {
   id: string
   // The person's own text; '' on a to-do made from a page (the page's title is shown then).
@@ -5545,8 +5561,7 @@ export interface Todo {
   emailAllowed: boolean
   // Who turned email off, present when `emailAllowed` is false: the site (off or locked there) or the organization.
   emailOffBy?: TodoEmailOffBy
-  // Reserved: always null in step 1.
-  repeat: null
+  repeat: TodoRepeat | null
   done: string | null
   firedAt: string | null
   late: boolean
@@ -5579,12 +5594,18 @@ export interface TodoCreate {
   title: string
   remindAt?: string
   tz?: string
+  repeat?: TodoRepeatRule
+  // The time is known to have passed: it is put back, and does not fire.
+  passed?: true
   email?: boolean
+  done?: true
 }
 export interface TodoChange {
   title?: string
   remindAt?: string | null
   tz?: string
+  repeat?: TodoRepeatRule | null
+  passed?: true
   email?: boolean
   done?: boolean
   rev?: number
@@ -5592,6 +5613,8 @@ export interface TodoChange {
 export interface TodoPut {
   remindAt?: string
   tz?: string
+  repeat?: TodoRepeatRule | null
+  passed?: true
   email?: boolean
   title?: string
   done?: boolean

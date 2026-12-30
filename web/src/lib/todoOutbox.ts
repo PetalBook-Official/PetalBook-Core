@@ -4,6 +4,7 @@
 
 import { randomId } from '@/api/writeIds'
 import { lastingStorage } from './lastingStorage'
+import { nextRepeat, wallOf } from './repeat'
 import type { Todo, TodoChange, TodoCreate, TodoPut } from '@/api/types'
 
 export const TODO_KEYS = 'pb.todo-out.'
@@ -112,8 +113,11 @@ export const addChange =
     const add = ops.findIndex((y) => y.op === 'add' && y.id === o.id && !y.sent)
     const y = ops[add]
     if (y?.op !== 'add' || o.change.done !== undefined) return [...ops, { ...o, op: 'change' }]
-    const { remindAt, tz, ...rest } = { ...y.input, ...o.change, rev: undefined }
-    return ops.with(add, { ...y, input: { ...rest, ...(remindAt ? { remindAt, tz } : {}) } })
+    const { remindAt, tz, repeat, ...rest } = { ...y.input, ...o.change, rev: undefined, done: undefined }
+    return ops.with(add, {
+      ...y,
+      input: { ...rest, ...(remindAt ? { remindAt, tz, ...(repeat ? { repeat } : {}) } : {}) },
+    })
   }
 export const addDelete =
   (o: Omit<Op<'delete'>, 'op'>) =>
@@ -178,11 +182,25 @@ export function onto(now: Todo, o: Op<'change'>): { left: TodoChange | null; los
 function changed(t: Todo, c: TodoChange | TodoPut, at: number): Todo {
   const { title, remindAt, tz, email, done } = c
   const opens = remindAt && done === undefined
+  const timed = { remindAt: remindAt === undefined ? t.remindAt : remindAt, tz: tz ?? t.tz }
+  const from = () => c.repeat?.from ?? wallOf(Date.parse(timed.remindAt!), timed.tz)
+  const repeat = !timed.remindAt || c.repeat === null ? null : c.repeat ? { ...c.repeat, from: from() } : t.repeat
+  // One that repeats goes on to its next time, as the server does it.
+  const again =
+    done && !t.done && repeat ? nextRepeat(repeat, timed.tz, Math.max(at, Date.parse(timed.remindAt!))) : null
+  if (again !== null)
+    return {
+      ...changed(t, { ...c, done: undefined }, at),
+      remindAt: new Date(again).toISOString(),
+      firedAt: null,
+      late: false,
+    }
   return {
     ...t,
     ...(title === undefined ? {} : { title }),
     ...(remindAt === undefined ? {} : { remindAt, firedAt: null, late: false }),
     ...(tz === undefined ? {} : { tz }),
+    repeat,
     ...(email === undefined ? {} : { email }),
     done: done === undefined ? (opens ? null : t.done) : done ? (t.done ?? new Date(at).toISOString()) : null,
   }

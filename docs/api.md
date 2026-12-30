@@ -11041,7 +11041,7 @@ things to do, each with an optional time to be reminded. The design is
 `docs/design/milestones/todo-reminders.md` in the Server repository; this is its
 contract. A to-do is a row of the state database that belongs to one person. It
 may point at a page; it is never written into a page's file, makes no commit and
-is never synced. Phone push, repeats, snooze buttons and calendars are reserved
+is never synced. Push to a phone and calendars are reserved
 and not built in this step (what a phone itself shows of its own list is "A phone without
 an account").
 
@@ -11087,7 +11087,7 @@ to-do with no time. `tz` is the IANA zone the time was chosen in. `email` is the
 person's choice for this reminder; `emailAllowed` is `todos.email` in effect for
 the space's organization (for the site when there is no space or the space is a
 personal home), and when it is false the row keeps its choice but nothing is
-sent; `emailOffBy` (`"site"` or `"organization"`) then says who turned it off: the site when its value is off or locked there, otherwise the organization (the web names it in the picker; absent, it says only that email is off). `repeat` is always null in step 1. `done` is the time it was marked done,
+sent; `emailOffBy` (`"site"` or `"organization"`) then says who turned it off: the site when its value is off or locked there, otherwise the organization (the web names it in the picker; absent, it says only that email is off). `repeat` is the rule of one that comes again, else null ("Repeats"). `done` is the time it was marked done,
 or null. `firedAt` is when the reminder last fired, `late` whether that firing
 was more than an hour late (so it went in-app only). `rev` counts changes.
 
@@ -11097,11 +11097,11 @@ was more than an hour late (so it went in-app only). `rev` counts changes.
 |---|---|---|
 | `GET /api/todos?state=open\|done&cursor=&limit=&tenant=` | | `{"items": [To-do], "next": "…" \| null, "emailAllowed": bool, "emailOffBy"?: "site"}`. `emailAllowed` is `todos.email` in effect for the site (`emailOffBy` is `"site"` when it is false), which judges a to-do with no page (the quick add's picker reads it). `open` (default): by time, then id (overdue and upcoming by time, those with no time last); `done`: newest done first. `limit` 1 to 100, default 50. `tenant` (an organization id) lists only to-dos of that organization's spaces (the filter of the web's list). Page titles are refreshed from the indexes of spaces that are open; a closed space is not opened. |
 | `GET /api/todos/due?before=<RFC 3339>` | | `{"count": n}`: open to-dos with a time before `before` (the client sends the end of its local today), counted up to 100. The web asks it with the bell's poll. |
-| `POST /api/todos` | `{"title", "id"?, "remindAt"?, "tz"?, "email"?}` | `201 To-do`, with no page. `email` defaults to `true`. With an `id` it is made once: see below. |
+| `POST /api/todos` | `{"title", "id"?, "remindAt"?, "tz"?, "repeat"?, "passed"?, "email"?, "done"?}` | `201 To-do`, with no page. `email` defaults to `true`. With an `id` it is made once: see below. |
 | `GET /api/spaces/{space}/pages/{id}/todo` | | `{"todo": To-do \| null, "emailAllowed": bool, "emailOffBy"?: "site" \| "organization"}`: the caller's to-do on the page, and `todos.email` in effect for the page's organization (also when there is no to-do yet, so the picker knows before the first one is made whether to offer email). |
-| `PUT /api/spaces/{space}/pages/{id}/todo` | `{"remindAt"?, "tz"?, "email"?, "title"?, "done"?, "rev"?}` | `200 To-do`, made or changed (setting a time on a done one reopens it). One to-do for each person and page. Needs read permission in the space; the page must exist. |
+| `PUT /api/spaces/{space}/pages/{id}/todo` | `{"remindAt"?, "tz"?, "repeat"?, "passed"?, "email"?, "title"?, "done"?, "rev"?}` | `200 To-do`, made or changed (setting a time on a done one reopens it). One to-do for each person and page. Needs read permission in the space; the page must exist. |
 | `DELETE /api/spaces/{space}/pages/{id}/todo` | | `204`. |
-| `PATCH /api/todos/{id}` | `{"title"?, "remindAt"?: … \| null, "tz"?, "email"?, "done"?: bool, "rev"?}` | `200 To-do`. `remindAt: null` removes the reminder (the to-do stays). |
+| `PATCH /api/todos/{id}` | `{"title"?, "remindAt"?: … \| null, "tz"?, "repeat"?: … \| null, "passed"?, "email"?, "done"?: bool, "rev"?}` | `200 To-do`. `remindAt: null` removes the reminder and its rule (the to-do stays). |
 | `DELETE /api/todos/{id}` | | `204`. |
 | `POST /api/todos/email` | `{"email": false}` | `{"changed": n}`: the email choice of all the caller's open to-dos at once. |
 
@@ -11124,7 +11124,10 @@ was more than an hour late (so it went in-app only). `rev` counts changes.
 - A new reminder takes the email choice the client sends. The web sends the
   person's preference `pb.todos.email` (see "Preferences"), default `true`, which
   it sets to the last choice the person made in the picker.
-- A `repeat` or `rrule` in a body is `400 invalid` (reserved).
+- `passed: true` says that the time is known to have passed: it may then lie up to five
+  years back, is taken as it is, and does not fire. It is for what puts back an earlier
+  state, such as Undo after deleting an overdue to-do. Without it such a time is `400 invalid`.
+- An `rrule` in a body is `400 invalid`.
 - Reading the list also finds the rows whose space the person can no longer read
   (`lost`); the daily cleanup deletes rows lost for more than 30 days.
 
@@ -11132,12 +11135,37 @@ Errors:
 
 | Code | Status | When |
 |---|---|---|
-| `invalid` | 400 | a bad title, time, zone or cursor, an `id` that cannot be used, a `repeat` / `rrule`, a scope header |
+| `invalid` | 400 | a bad title, time, zone, rule or cursor, an `id` that cannot be used, an `rrule`, a scope header |
 | `not_found` | 404 | not the caller's, gone, or a space or page the caller cannot read (the same answer for all) |
 | `todo_changed` | 409 | `rev` does not match; the body has the current To-do |
 | `todos_full` | 409 | the caller has 1,000 open to-dos; `{"limit": 1000}` |
 | `rate_limited` | 429 | more than 120 writes a minute by one person |
 | `token_scope`, `view_as_read_only` | 403 | as above |
+
+### Repeats
+
+```json
+{"unit": "week", "every": 2, "days": [1, 5], "until": "2027-06-30", "from": "2026-12-22T09:00"}
+```
+
+- `unit` is `day`, `week`, `month` or `year`, and `every` (1 to 99) how many of them lie
+  between two times. `days` (1 Monday to 7 Sunday, in order, at least one) is there for
+  weeks alone: every weekday is `week`, 1, `[1,2,3,4,5]`. Weeks are counted from Monday.
+  `until`, or null, is the last day on which it may come.
+- A body sends `unit`, `every`, `days` and `until` with `remindAt` and `tz`, which is the first
+  time. `from` is the server's: the first time as the clock in `tz` reads it. A `from` in
+  a body is read only with `passed: true`, which puts an earlier state back; otherwise it is ignored. `repeat: null` ends the repeats; the time stays. A `repeat` without
+  a time, in the body or in the to-do, is `400 invalid`; with the time of the to-do alone, the rule begins there.
+- **A new time alone** (`remindAt` without `repeat`) moves this one time and leaves the rule:
+  one put off from 9:00 to 11:00 is back at 9:00 the next time.
+- **Finishing one** (`done: true`) moves it to the next time of the rule that is after both
+  now and its present time, and `done` stays null: what was missed is skipped. After
+  the last time it is done as any other. No list of the times it was finished is kept.
+- **The clock.** The next time is the same wall-clock time in `tz`, also after daylight saving
+  begins or ends. A time that a day does not have is an hour later; of one it has
+  twice, the first. A month without the day takes its last day, and the month after it the day
+  of `from` again (31 January, 28 February, 31 March); so does 29 February in other years.
+- A firing changes neither the time nor the rule: the to-do is overdue until it is finished.
 
 ### Reminders
 
@@ -11174,18 +11202,26 @@ center and, when its email choice is on, by email.
 - **Sidebar.** An entry "To-dos" / 待办 after "Recent", with a count of overdue and
   due-today to-dos (`GET /api/todos/due`, asked with the bell's poll while the
   window is in front); it opens `/todos`. The list's quick-add input
-  makes a to-do with no page.
+  makes a to-do with no page; what sets its time and adds it appears once something is typed.
 - **`/todos`.** One list of every organization's to-dos, each row labelled with its
   space, grouped Overdue, Today, Upcoming, No time and a collapsed Done; "today" is
   the browser's local day. When the person is in more than one organization there
-  is a filter by organization. A row: a checkbox, the title (it opens the page),
-  the time and the space. `lost` and `gone` rows are muted and say why.
+  is a filter by organization. A row: a checkbox, the title (it opens the to-do for
+  editing), the time (in the color of errors once it has passed; "Add time" where there is none),
+  the space (it opens the page) and a menu. `lost` and `gone` rows are muted and say why; a `lost` one
+  can only be deleted.
+- **Editing.** One form: the text, the page, the reminder with its repeats and email, done, and
+  delete. It sends only what changed, with `rev`. Deleting can be undone from the notice: the
+  to-do is made again, with `passed` where its time has passed.
+- **Putting off.** An overdue one can be moved to later today, tomorrow or next week, 9:00: a new
+  `remindAt`.
 - **On a page.** "Remind me…" in the page's actions; set, a line under the
   properties says "Reminder: … · Only you can see this", with Change and Remove. It
-  is no property of the page. The picker has quick picks (later today, tomorrow 9:00,
-  next Monday 9:00, and the page's `date` fields), a custom date and time, and
-  "Also send me an email" (hidden when `emailAllowed` is false, with the reason).
-- Phones: the picker is a bottom sheet; touch targets are 44px; no horizontal scroll.
+  is no property of the page. The picker is the same everywhere: quick picks (later today, tomorrow 9:00,
+  next Monday 9:00, and the page's `date` fields), a calendar, the time, the repeats and
+  "Also send me an email" (hidden when `emailAllowed` is false, with the reason). It
+  names the zone where that is not the person's: a repeating to-do keeps the one it was set in.
+- Phones: the picker and the form are bottom sheets; touch targets are 44px; no horizontal scroll.
 
 ### In an app
 
@@ -11232,7 +11268,7 @@ The window keeps them (`web/src/lib/keptTodos.ts`), and no page is read for it.
 
 ### Not in this step
 
-Phone push and Web Push, repeats, snooze buttons, following a page's date field,
+Phone push and Web Push, snooze buttons on a notice, following a page's date field,
 marking the page's status along with the to-do, reminders on a checklist line,
 assigning to others, calendars, MCP tools and one-click unsubscribe.
 
@@ -15107,7 +15143,7 @@ What differs:
 - **The engine fires nothing.** `firedAt` is always null and `late` false. "Overdue" is by
   the time alone. The phone shows the reminders (`docs/design/apps.md` §7.2, "Reminders").
 - No limit of writes a minute (`429` does not occur), no `token_scope`, no
-  `view_as_read_only`, no notification. `repeat` is always null.
+  `view_as_read_only`, no notification. `repeat` is as on the server.
 - **Pages and spaces.** A page that is moved or renamed keeps its to-do; titles are read
   anew where the space is open (from the draft of a page that has one, as in the lists), and
   a closed space is not opened. A deleted page is `access: "gone"`, and restoring it restores the link. Removing a space deletes its

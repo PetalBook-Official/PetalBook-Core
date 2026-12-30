@@ -210,14 +210,19 @@ function ports(account = 'ann'): CopyPorts {
       pageTodo: async (page, input) => {
         step('pageTodo')
         if (w.todos.some((t) => t.page === page)) throw new Error('doubled')
-        const made = todo(`page${w.todos.length}`, { ...input, title: input.title ?? '', done: null, page })
+        const made = todo(`page${w.todos.length}`, {
+          ...(input as Partial<Todo>),
+          title: input.title ?? '',
+          done: null,
+          page,
+        })
         w.todos.push(made)
         step('pageTodoMade')
         return made
       },
       todo: async (input: TodoCreate) => {
         step('todo')
-        if (!w.todos.some((t) => t.id === input.id)) w.todos.push(todo(input.id!, { ...input }))
+        if (!w.todos.some((t) => t.id === input.id)) w.todos.push(todo(input.id!, input as Partial<Todo>))
         step('todoMade')
       },
     },
