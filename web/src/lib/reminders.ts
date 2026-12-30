@@ -6,7 +6,9 @@ import { useSyncExternalStore } from 'react'
 import { api } from '@/api/client'
 import { ttd } from '@/i18n/todos'
 import type { Todo } from '@/api/types'
+import { currentPersonId } from './currentPerson'
 import { onTimedTodos, timedTodos } from './keptTodos'
+import { recall, SITE_PLACE } from './known'
 import { nextOf } from './repeat'
 import { onAppState, remindsByShell, setReminders, inLocalPlace, type ReminderItem, type Reminding } from './shell'
 import { spaceUrls } from './urls'
@@ -88,8 +90,11 @@ async function readDevice(): Promise<Todo[]> {
 async function read(): Promise<{ items: ReminderItem[]; asOf?: string } | null> {
   if (inLocalPlace()) return { items: remindersOf(await readDevice(), true) }
   const known = timedTodos()
+  // Turned off in the account's notifications: the phone reminds of none of them (docs/api.md, "Push").
+  const who = currentPersonId()
+  const off = !!who && recall(who, SITE_PLACE)['push.reminders'] === false
   // The soonest of all: what is after the last of them the server reminds of.
-  return known && { items: remindersOf(known.items, false), asOf: known.asOf }
+  return known && { items: off ? [] : remindersOf(known.items, false), asOf: known.asOf }
 }
 
 // What the shell said last, while there is something to remind of.

@@ -17,11 +17,13 @@ import { hostNav } from '@/lib/orgHost'
 import { lastLinks } from '@/lib/siteLinks'
 import { tmo } from '@/i18n/moderation'
 import { tnav } from '@/i18n/nav'
+import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
+import MePage from '@/pages/MePage'
 import { to } from '@/i18n/onboard'
 import { t } from '@/i18n'
 import { setSite } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type FxMounted, openSubmenu } from '@/testing/harness'
-import { barShown, entry, openApp, type PhoneApp } from '@/testing/phoneApp'
+import { barShown, entry, openApp, setWidth, type PhoneApp } from '@/testing/phoneApp'
 
 // Where the site's links are (docs/api.md, "Links"): the account menu, "Me", About, the sign-in page and the box at
 // sign-up, and where /rules leads.
@@ -406,4 +408,139 @@ it('About opens the tour where there is no account menu, and only there', async 
   m = await mount(<AboutPanel />, { signIn: true, fixtures: { mode: 'accounts' } })
   await settle(() => !m!.qc.isFetching(), 'the answers')
   expect(tour()).toBeUndefined()
+})
+
+describe('the link to download the apps', () => {
+  const APPS = 'https://get.example.test/download/'
+  const BESIDE = 'https://beside.example.test/'
+  // In every place a link can have.
+  const everywhere = (d: FixtureData) => {
+    setLinkAddress(d.admin.links, 'apps', APPS)
+    d.admin.links.links.find((l) => l.kind === 'apps')!.places = {
+      menu: 'label',
+      sidebar: 'icon',
+      about: 'label',
+      signIn: 'icon',
+      shared: 'label',
+    }
+    // One beside it in the same places, which shows that they were drawn.
+    addSiteLink(d.admin.links, {
+      id: 'beside',
+      url: BESIDE,
+      places: { menu: 'label', sidebar: 'icon', about: 'label', signIn: 'icon', shared: 'label' },
+    })
+  }
+  let media: typeof window.matchMedia
+  beforeEach(() => void (media = window.matchMedia))
+  let shell: FakeShell | undefined
+  afterEach(() => {
+    shell?.remove()
+    shell = undefined
+    window.matchMedia = media
+    window.innerWidth = 1024
+  })
+
+  const found = () =>
+    [...document.querySelectorAll<HTMLAnchorElement>('a, [role="menuitem"]')].filter(
+      (a) => a.getAttribute('href') === APPS,
+    )
+  const shared = (
+    <ReaderFrame title="x" back="/l/x">
+      <p>text</p>
+    </ReaderFrame>
+  )
+  type Surface = [name: string, signIn: boolean, show: (data: (d: FixtureData) => void) => Promise<void>]
+  const mounted =
+    (page: React.ReactNode, signIn: boolean, entries?: string[]) => async (data: (d: FixtureData) => void) => {
+      m = await mount(page, { signIn, entries, fixtures: { mode: 'accounts', data } })
+      await settle(() => !m!.qc.isFetching(), 'the answers')
+    }
+  const surfaces: Surface[] = [
+    [
+      'the account menu',
+      true,
+      async (data) => {
+        await mounted(<UserMenu />, true)(data)
+        const button = () => document.querySelector(`[aria-label^="${t.userMenu.label}"]`)
+        await settle(() => button() !== null, 'the button')
+        await click(button())
+        await settle(() => items().length > 0, 'the menu')
+      },
+    ],
+    ['the foot of the sidebar', true, mounted(<SidebarLinks />, true)],
+    ['About', true, mounted(<AboutPanel />, true)],
+    [
+      '"Me"',
+      true,
+      async (data) => {
+        setWidth(390)
+        await mounted(<MePage />, true, ['/me'])(data)
+        await settle(() => slot('me-page') !== null, 'the page')
+      },
+    ],
+    [
+      'the sign-in page',
+      false,
+      async (data) => {
+        await mounted(routes, false, ['/login'])(data)
+        await settle(() => slot('site-foot') !== null, 'the foot')
+      },
+    ],
+    ['a shared page', false, mounted(shared, false)],
+  ]
+
+  for (const [name, , show] of surfaces) {
+    it(`is in ${name} of a browser`, async () => {
+      await show(everywhere)
+      await settle(() => found().length > 0, 'the link')
+      expect(found()).toHaveLength(1)
+    })
+
+    for (const platform of ['desktop', 'ios', 'android'] as const)
+      it(`is never in ${name} of an app (${platform})`, async () => {
+        shell = installFakeShell({ platform, place: 'account' })
+        await show(everywhere)
+        await settle(() => document.querySelector(`[href="${BESIDE}"]`) !== null, 'the other link')
+        expect(found()).toHaveLength(0)
+        expect(document.body.innerHTML).not.toContain(to.help.apps)
+      })
+  }
+
+  // A newer server's: an app that is not updated meets it.
+  const newer = (d: FixtureData) => {
+    everywhere(d)
+    d.admin.links.links.find((l) => l.id === 'apps')!.kind = 'changelog' as 'own'
+  }
+  for (const [name, , show] of surfaces)
+    it(`of a kind this build does not know is left out of ${name}`, async () => {
+      await show(newer)
+      await settle(() => document.querySelector(`[href="${BESIDE}"]`) !== null, 'the other link')
+      expect(found()).toHaveLength(0)
+    })
+
+  it('is not shown anywhere without an address', async () => {
+    await surfaces[0]![2](() => {})
+    expect(items().map((e) => e.textContent)).not.toContain(to.help.apps)
+    await m!.unmount()
+    await surfaces[4]![2](() => {})
+    expect(icons()).not.toContain(to.help.apps)
+  })
+
+  it('is an icon called by its name at the foot of the sign-in page', async () => {
+    await open('/login', (d) => setLinkAddress(d.admin.links, 'apps', APPS))
+    await settle(() => icons().includes(to.help.apps), 'the icon')
+    expect(icons()).toEqual([t.language.label, t.theme.toggle, to.help.apps])
+  })
+
+  // What was said last is drawn before an answer: the same rule holds for it.
+  it('is not taken into an app from what a browser would remember', async () => {
+    const names = { 'zh-CN': '', 'en-US': '' }
+    const links = [
+      { id: 'apps', kind: 'apps' as const, names, icon: '', url: APPS, places: { signIn: 'icon' as const } },
+    ]
+    keepHelp(undefined, { contact: '', links })
+    shell = installFakeShell({ platform: 'desktop', place: 'account' })
+    await open('/login', everywhere)
+    expect(found()).toHaveLength(0)
+  })
 })

@@ -1178,6 +1178,7 @@ export const zhCN = {
       storage: '存储空间',
       profile: '个人资料',
       preferences: '偏好设置',
+      notifications: '通知',
       security: '安全',
       blocked: '已屏蔽的用户',
       tokens: 'API 令牌',

@@ -10909,7 +10909,11 @@ below `notify.windows.com`; anything else is `400 invalid`. In the page of an ap
   Where the server's `key` is not the one the browser subscribed with, it subscribes anew first.
 - **A subscription is one person's.** Its keys outlive a sign-out, so a message still on its way would open for whoever signs in next.
   The page calls `unsubscribe()` at the sign-out and when it finds the session ended, and keeps with the subscription whose it is: for another
-  person it unsubscribes and subscribes anew before it sends anything.
+  person it unsubscribes and subscribes anew before it sends anything. Any session that names another person ends it, also
+  one for one organization, on whichever page it is read; such a session learns from `GET /api/notifications/push`, not
+  from the account's choices, that it can register.
+- **A subscription the browser drops** (`pushsubscriptionchange`) is made again by an open page; with none open, by the service
+  worker, only while `GET /api/session` still names its owner.
 
 **`DELETE /api/notifications/push`**: `204`, for the browser of this session.
 
@@ -25369,18 +25373,26 @@ organizations neither see it in their administration nor have links of their own
 Accounts mode only; in single-user mode the routes are `404 not_found`, and the
 answers below have no `links`.
 
-Two entries are built in and always in the list; their name, icon, address,
+Three entries are built in and always in the list; their name, icon, address,
 places and place in the order can be changed:
 
 | `kind` | `id` | Address | Without an address | `places` at first |
 |---|---|---|---|---|
 | `help` (Help Center) | `help` | `https` or `mailto:` | not shown anywhere | `menu`, `sidebar`, and `signIn` as an icon |
 | `rules` (content rules) | `rules` | `https` only, as `/rules` forwards to it | the page `/rules` of the app | `menu`, `about` |
+| `apps` (Download the Apps) | `apps` | `https` only | not shown anywhere | `menu`, and `signIn` as an icon |
 | `own` | made by the server | `https` or `mailto:` | refused | as sent; the web begins with `menu` |
 
 The content rules can be neither removed nor switched off, and the agreement at
 sign-up names them whatever their places are: people agree to them there, so there
 is always a way to read them.
+
+**The link to download the apps is for browsers.** A client that is one of the
+apps, on a phone or on a computer, shows it in no place, signed in or not,
+whatever an answer or what it remembers says. A new server has no address for it,
+so a server shows it only once its administrators gave it one. A stored list that
+has no `apps` entry is read with it, after the content rules and without an
+address.
 
 ### Places
 
@@ -25422,6 +25434,7 @@ the link.
  "links": [
    {"id": "help", "kind": "help", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "https://help.example.com/", "on": true, "places": {"menu": "label", "sidebar": "icon", "signIn": "icon"}},
    {"id": "rules", "kind": "rules", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "", "on": true, "places": {"menu": "label", "about": "label"}},
+   {"id": "apps", "kind": "apps", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "https://example.com/download/", "on": true, "places": {"menu": "label", "signIn": "icon"}},
    {"id": "01JD3K8Q7Z", "kind": "own", "names": {"zh-CN": "服务状态", "en-US": "Service status"}, "icon": "activity", "url": "https://status.example.com/", "on": true, "places": {"menu": "label", "signIn": "icon", "shared": "label"}}
  ]}
 ```
@@ -25453,11 +25466,11 @@ changes nothing and keeps it.
 - `400 invalid` with `field`, the first thing that is wrong:
   - `links`: a built-in link is missing or there twice, an `id` is unknown, twice
     or of another `kind`, or there are more than `max` own links;
-  - `links[2].names` (an own link without a name), `links[2].names.en-US` (too
-    long, or a control character), `links[2].icon`, `links[2].places` (an unknown
+  - `links[3].names` (an own link without a name), `links[3].names.en-US` (too
+    long, or a control character), `links[3].icon`, `links[3].places` (an unknown
     place or look, a look the place does not have, or none for an own
     link);
-  - `links[2].url`: neither of the two kinds of address, longer than 500
+  - `links[3].url`: not a kind of address the link takes, longer than 500
     characters, with a username or a password in it, or with a space, a control
     character or a backslash.
 - What is sent as `on` of a built-in link is ignored.
@@ -25475,12 +25488,19 @@ No client asks for them separately. They are in two answers it reads anyway, as
 has only the places named for that answer:
 
 - `GET /api/auth/providers`, for anybody: the help center when it has an address,
-  the content rules, and the own links that are on and have `signIn` or `shared`,
-  each with those two places at most. What is only in the app, and that there is
+  the content rules, the link to the apps when it has an address and one of these
+  places, and the own links that are on and have `signIn` or `shared`, each with
+  those two places at most. What is only in the app, and that there is
   anything else, is not told to a visitor who is not signed in.
-- `GET /api/settings`, for the person who is signed in: the same two built-in
-  ones, and the own links that are on and have `menu`, `sidebar` or `about`, each
-  with those three places at most.
+- `GET /api/settings`, for the person who is signed in: the same help center and
+  content rules, the link to the apps when it has an address and one of these
+  places, and the own links that are on and have `menu`, `sidebar` or `about`,
+  each with those three places at most.
+
+A client leaves out a link of a `kind` it does not know, wherever it reads one:
+in either answer, in what it remembers and in what came with the page. The
+administration lists such a link by its name or `id`, offers no editor for it and
+sends it back unchanged.
 
 Every link opens in a new tab; an app opens it outside itself. The web shows
 nothing until it knows the links, and remembers the last ones on the device: those
@@ -25490,11 +25510,11 @@ Before a remembered address is used it is checked by the rules above.
 ### Storage
 
 One row: the value of the key `links` in `site_records`, the server's table for
-site-wide values, as JSON (`{"rev", "links"}`). There are at most 22 entries, they
+site-wide values, as JSON (`{"rev", "links"}`). There are at most 23 entries, they
 are always read and written whole, and their order is the order of the array. Rows
 of their own would need an order column, several writes for one move and a
 transaction to compare `rev`, and nothing asks for a single one. No row means the
-two built-in links without an address.
+built-in links without an address.
 
 A write replaces the value only while it is still the one that was read, and moves
 the revision of the settings in the same transaction. The two lists above are kept

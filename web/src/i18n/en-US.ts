@@ -1193,6 +1193,7 @@ export const en: Messages = {
       storage: 'Storage',
       profile: 'Profile',
       preferences: 'Preferences',
+      notifications: 'Notifications',
       security: 'Security',
       blocked: 'Blocked people',
       tokens: 'API tokens',
