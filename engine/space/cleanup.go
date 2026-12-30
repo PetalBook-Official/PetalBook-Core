@@ -122,8 +122,8 @@ func (in CleanupInput) minAge() time.Duration { return max(in.MinAge, Attachment
 type CleanupResult struct {
 	Removed []AttachmentFile
 	Kept    []KeptAttachment
-	// Commit is the commit that removed them; "" for a dry run or when nothing
-	// was removed.
+	// Commit is the commit that removed them; "" for a dry run, when nothing
+	// was removed, and where the attachments are kept without commits.
 	Commit string
 	// More is set when All was asked for and there are more than one cleanup
 	// takes.
@@ -136,33 +136,39 @@ type RemovedAttachment struct {
 	Bytes     int64
 	RemovedAt time.Time
 	RemovedBy string
-	Commit    string
+	Commit    string // "" when it was removed without one
+	Removal   string // AssetRemoval.Removal
 }
 
-// AssetListing is a file of an attachment repository: Rel below assets/.
+// AssetListing is a file kept by an AssetCleaner: Rel below assets/.
 type AssetListing struct {
 	Rel   string
 	Bytes int64
 }
 
-// AssetRemoval is a file a cleanup removed from an attachment repository.
+// AssetRemoval is a file a cleanup removed from where the attachments are kept.
 type AssetRemoval struct {
 	Rel    string // below assets/
 	Bytes  int64
-	Commit string
-	Time   time.Time
-	By     string
+	Commit string // the commit that removed it, "" when none did
+	// Removal is the backend's own name for the removal, when it makes no
+	// commit: the space gives it back in AssetRestore and shows it to nobody.
+	Removal string
+	Time    time.Time
+	By      string
 }
 
-// AssetRestore names a file to put back in an attachment repository: its
-// contents are the ones the parent of Commit has at Rel.
+// AssetRestore names a file to put back, by the Commit or the Removal of its
+// AssetRemoval. In a repository its contents are the ones the parent of Commit
+// has at Rel.
 type AssetRestore struct {
-	Rel    string // below assets/
-	Commit string // the commit that removed it
+	Rel     string // below assets/
+	Commit  string
+	Removal string
 }
 
-// AssetCleaner is what an attachment repository gives for the removal of
-// files, beside AssetBackend. A backend that does not implement it takes no
+// AssetCleaner is what an AssetBackend gives for the removal of
+// files, beside that. A backend that does not implement it takes no
 // part in the cleanup: the space lists nothing and removes nothing. Every
 // method is called with the space's lock held. Paths are below assets/
 // (<page id>/<name>) as in AssetBackend.
@@ -173,22 +179,22 @@ type AssetRestore struct {
 // BlobIDAt do the reading of the history.
 type AssetCleaner interface {
 	AssetBackend
-	// Files lists the files the repository has now, from the table in memory.
+	// Files lists the files there are now, from the table in memory.
 	Files() []AssetListing
-	// Added says when each file was added: the time of the newest commit that
-	// added it. A file not in the answer has no commit yet.
+	// Added says when each file was added (in a repository the time of the
+	// newest commit that added it). A file not in the answer counts as new.
 	Added(ctx context.Context) (map[string]time.Time, error)
-	// Remove removes the files in one commit with message, pushes it before
-	// returning, and returns the commit. A file that is not there is not an
-	// error.
+	// Remove removes the files, all or none. A repository does it in one commit
+	// with message, pushed before it returns, and returns the commit; "" where
+	// nothing is committed. A file that is not there is not an error.
 	Remove(ctx context.Context, rels []string, message string, author, committer gitstore.Identity) (string, error)
-	// Removals lists the files removed by commits whose message has a line that
-	// starts with RemovedMarker, newest first, all of them: the space keeps
-	// those of the last AttachmentRemovedFor.
+	// Removals lists the files Remove took away, newest first (in a repository
+	// those of the commits whose message has a line that starts with
+	// RemovedMarker), all of them: the space keeps those of the last
+	// AttachmentRemovedFor.
 	Removals(ctx context.Context) ([]AssetRemoval, error)
-	// Restore puts the files back in one commit with message, pushes it before
-	// returning, and returns the commit; ErrExists when one of them has a file
-	// again.
+	// Restore puts the files back, all or none, and returns the commit as
+	// Remove does; ErrExists when one of them has a file again.
 	Restore(ctx context.Context, files []AssetRestore, message string, author, committer gitstore.Identity) (string, error)
 }
 
@@ -895,9 +901,8 @@ func (s *Space) plan(ctx context.Context, in CleanupInput) (cleanupPlan, error) 
 //
 // The commit is made through the space's journal like any change: a crash
 // leaves all of the files removed and committed, or none (the removal is one
-// journaled transaction). In a space with an attachment repository the
-// removal goes to the repository (AssetCleaner) and the space's own
-// repository has no commit.
+// journaled transaction). Attachments kept apart are removed there
+// (AssetCleaner) and the space's own repository has no commit.
 func (s *Space) RemoveUnreferencedAttachments(ctx context.Context, by Author, in CleanupInput) (CleanupResult, error) {
 	if !in.All && len(in.Paths) > MaxCleanupPaths {
 		return CleanupResult{}, invalidf("At most %d files can be removed at once", MaxCleanupPaths)
@@ -1084,7 +1089,7 @@ func (s *Space) removals(ctx context.Context, withExisting bool) ([]RemovedAttac
 			if r.Time.Before(since) {
 				continue
 			}
-			out = append(out, RemovedAttachment{Path: path.Join(AssetsDir, r.Rel), Bytes: r.Bytes, RemovedAt: r.Time, RemovedBy: r.By, Commit: r.Commit})
+			out = append(out, RemovedAttachment{Path: path.Join(AssetsDir, r.Rel), Bytes: r.Bytes, RemovedAt: r.Time, RemovedBy: r.By, Commit: r.Commit, Removal: r.Removal})
 		}
 	} else if s.Assets() == nil {
 		repo, err := s.cm.git.versions()
@@ -1211,7 +1216,7 @@ func (s *Space) RestoreAttachments(ctx context.Context, by Author, paths []strin
 		if c, ok := s.cleaner(); ok {
 			rs := make([]AssetRestore, len(picked))
 			for i, r := range picked {
-				rs[i] = AssetRestore{Rel: strings.TrimPrefix(r.Path, AssetsDir+"/"), Commit: r.Commit}
+				rs[i] = AssetRestore{Rel: strings.TrimPrefix(r.Path, AssetsDir+"/"), Commit: r.Commit, Removal: r.Removal}
 			}
 			author, committer := s.cm.git.identities(by)
 			if _, err := c.Restore(ctx, rs, msg, author, committer); err != nil {

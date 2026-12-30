@@ -138,11 +138,15 @@ func (h *Handlers) GetRemovedAttachments(c *Call) {
 		Bytes     int64  `json:"bytes"`
 		RemovedAt string `json:"removedAt"`
 		RemovedBy string `json:"removedBy"`
-		Commit    string `json:"commit"`
+		// null where it was removed without one (attachments outside a repository)
+		Commit *string `json:"commit"`
 	}
 	out := make([]item, len(items))
 	for i, it := range items {
-		out[i] = item{it.Path, it.Bytes, RFC3339(it.RemovedAt), it.RemovedBy, it.Commit}
+		out[i] = item{it.Path, it.Bytes, RFC3339(it.RemovedAt), it.RemovedBy, nil}
+		if it.Commit != "" {
+			out[i].Commit = &it.Commit
+		}
 	}
 	WriteJSON(c.W, http.StatusOK, struct {
 		Items []item `json:"items"`

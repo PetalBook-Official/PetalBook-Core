@@ -95,7 +95,7 @@ type Options struct {
 	// is refused with ErrServerKeeps, before anything is touched.
 	ServerKeeps bool
 	// Assets is what SetAssets gives the space, known from the start: Open
-	// judges which attachments are missing.
+	// judges which attachments are missing, and finishes changes.
 	Assets AssetBackend
 	// OnRebuild, when set, is told the phases of a big sync of the index that
 	// Open makes (index.PhaseWaiting while it waits for one of the server's
@@ -864,6 +864,7 @@ func OpenIndexOnly(opt Options) (*Space, error) {
 		return nil, err
 	}
 	s := &Space{root: root, stateDir: stateDir, name: opt.Name, idx: idx, log: log, now: time.Now, evicted: true}
+	s.SetAssets(opt.Assets)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	return s, nil
 }

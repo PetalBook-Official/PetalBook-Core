@@ -1420,18 +1420,22 @@ is not mounted is not an empty store, and nothing is written or deleted then.
 **What is not known fails.** Where a space's attachments are is a value of the space without a default.
 When it cannot be read, the space does not open, and nothing is put or looked for elsewhere.
 
-**In the engine** (`engine/space`) the store is one more `AssetBackend` and `AssetCleaner`:
+**In the engine** (`engine/space`, built) the store is one more `AssetBackend` and `AssetCleaner`:
 
-- A backend that is `Direct()` takes uploads also in a space that follows no remote. Today that needs
-  a remote (`assets.go`, `assets_stream.go`), and `mutateLocal` never gives files to a backend.
+- A backend that is `Direct()` takes uploads also in a space that follows no remote.
 - In such a space a change is in the journal as it is made. So files go to the backend before
   anything of the change is written: an upload writes nothing else, an import gives all its files first
-  (its pages' ids are known by then). A change that has both is refused as a fault of the program.
-- `Options.Assets` gives the backend when the space is opened, so the index never sees the space
-  without it.
-- `AssetFile` has the SHA-256 beside Git's id. `Put` may link the file it is given, which is not
-  written to again.
-- A removal in a space without a remote makes no commit.
+  (its pages' ids are known by then), in one call. A change that has written something and then has a
+  file for the backend is refused as a fault of the program, before the file is stored.
+- `Options.Assets` gives the backend when the space is opened, so neither the index nor the recovery
+  sees the space without it.
+- `AssetFile` has the SHA-256 of a streamed upload beside Git's id; for contents in memory the store
+  makes it. `Put` may link the file it is given, which is not written to again.
+- `AssetLoser` is how the store says that it knows a file whose contents are gone. Without it the
+  same upload would count as stored already and never reach `Put`, so the file could not come back.
+- A file that lies in the space's own `assets/` does not stand for a stored one: Git leaves it out.
+- A removal in a space without a remote makes no commit. The store names it (`AssetRemoval.Removal`)
+  and gets that name back for the undo; the answers have `commit: null`.
 - **The engine on a device does not change**: it gives its own spaces no backend, and each changed line
   asks for one. Its copies of a server's spaces get such attachments as they get those of an attachment
   repository (`files`), and what it sends is stored before the pages that name it.
