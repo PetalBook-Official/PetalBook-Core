@@ -104,7 +104,8 @@ export const manageEn = {
   },
   people: {
     title: 'Users and what they hold',
-    help: "Each user's spaces, what counts toward their quota, and the copies the server keeps for them. Open a user to see their spaces.",
+    help: "Each user's spaces, what counts toward their quota, and the copies the server keeps for them.",
+    helpOpen: 'Open a user to see their spaces.',
     search: 'Search by username or name',
     searchPlaceholder: 'Search users',
     sort: 'Sort by',
