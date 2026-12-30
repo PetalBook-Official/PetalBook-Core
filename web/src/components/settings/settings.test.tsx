@@ -93,6 +93,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
     const want = [
       t.settingsUi.sections.profile,
       t.settingsUi.sections.preferences,
+      t.settingsUi.sections.notifications,
       t.settingsUi.sections.security,
       t.settingsUi.sections.blocked,
       t.settingsUi.sections.tokens,
@@ -182,11 +183,11 @@ describe('the settings dialog, accounts mode, administrator', () => {
     await open('/settings/profile')
     // Entries that depend on what the server offers come and go with their answers: wait for all of them.
     await settle(
-      () => navLinks().length === 16 && !navLinks().includes(t.settingsUi.sections.connections),
+      () => navLinks().length === 17 && !navLinks().includes(t.settingsUi.sections.connections),
       'the sections',
     )
     const items = [...dialog()!.querySelectorAll('nav a')]
-    expect(items).toHaveLength(16)
+    expect(items).toHaveLength(17)
     for (const a of items) expect(a.querySelector('[data-slot="section-icon"]'), a.textContent ?? '').not.toBeNull()
   })
 
@@ -380,6 +381,7 @@ describe('the settings dialog, single-user mode', () => {
     await open('/settings/preferences')
     expect(navLinks()).toEqual([
       t.settingsUi.sections.preferences,
+      t.settingsUi.sections.notifications,
       t.settingsUi.sections.general,
       t.settingsUi.sections.types,
       t.settingsUi.sections.templates,

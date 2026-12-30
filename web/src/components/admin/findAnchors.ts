@@ -40,7 +40,6 @@ export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<unknown>[]>> 
     { at: (w) => w.oauth.admin.mcpTitle },
     { at: (w) => w.oauth.admin.all, help: (w) => w.oauth.admin.allHelp },
   ],
-  'push/push': [{ at: (w) => w.pushAdmin.title }],
   'daily/settings': [
     { at: (w) => w.admin.daily.allowTitle },
     { at: (w) => w.admin.daily.allowOwn },

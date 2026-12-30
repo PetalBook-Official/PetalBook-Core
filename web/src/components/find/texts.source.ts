@@ -98,8 +98,6 @@ import { aboutEn } from '@/i18n/about/en-US.ts'
 import { aboutZhCN } from '@/i18n/about/zh-CN.ts'
 import { licensesEn } from '@/i18n/licenses/en-US.ts'
 import { licensesZhCN } from '@/i18n/licenses/zh-CN.ts'
-import { pushAdminEn } from '@/i18n/pushAdmin/en-US.ts'
-import { pushAdminZhCN } from '@/i18n/pushAdmin/zh-CN.ts'
 import { setupEn } from '@/i18n/setup/en-US.ts'
 import { setupZhCN } from '@/i18n/setup/zh-CN.ts'
 
@@ -153,7 +151,6 @@ const BAGS = {
     about: aboutEn,
     licenses: licensesEn,
     setup: setupEn,
-    pushAdmin: pushAdminEn,
   },
   'zh-CN': {
     t: zhCN,
@@ -204,7 +201,6 @@ const BAGS = {
     about: aboutZhCN,
     licenses: licensesZhCN,
     setup: setupZhCN,
-    pushAdmin: pushAdminZhCN,
   },
 }
 
