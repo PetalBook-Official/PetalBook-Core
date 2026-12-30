@@ -3,6 +3,7 @@ import { createContext, useContext, useId, type ReactNode } from 'react'
 import {
   ArrowDownUp,
   Ban,
+  Bell,
   Building2,
   Globe,
   HardDrive,
@@ -168,6 +169,7 @@ export function SettingsRow({
 
 const ICONS: Record<Exclude<SectionId, 'profile'>, typeof User> = {
   preferences: SlidersHorizontal,
+  notifications: Bell,
   security: ShieldCheck,
   blocked: Ban,
   tokens: KeyRound,

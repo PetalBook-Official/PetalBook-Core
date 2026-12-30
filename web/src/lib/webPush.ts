@@ -1,0 +1,96 @@
+// This browser's subscription to Web Push (docs/api.md, "Push"): made after the person pressed for it, sent at each
+// start and after each sign-in, made anew when the server's key changed or it was another person's.
+
+import { pushApi } from '@/api/push'
+import {
+  canPush,
+  ownerOfPush,
+  pushEndings,
+  setOwnerOfPush,
+  store,
+  stored,
+  unsubscribeBrowser,
+  WISH,
+  WORKER_URL,
+} from './pushSubscription'
+import { viewAsId } from './viewAs'
+
+export type BrowserPushState = 'on' | 'off' | 'denied'
+
+const wished = (who: string) => stored(WISH + who) !== null
+
+export function browserPushState(who: string): BrowserPushState {
+  if (Notification.permission === 'denied') return 'denied'
+  return wished(who) && ownerOfPush() === who && Notification.permission === 'granted' ? 'on' : 'off'
+}
+
+const bytes = (base64url: string) =>
+  Uint8Array.from(atob(base64url.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
+function sameKey(key: ArrayBuffer | null | undefined, now: Uint8Array): boolean {
+  if (!key) return false
+  const was = new Uint8Array(key)
+  return was.length === now.length && was.every((b, i) => b === now[i])
+}
+
+// One at a time: two would subscribe and unsubscribe under each other.
+let queue: Promise<unknown> = Promise.resolve()
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const done = queue.then(work, work)
+  queue = done.catch(() => undefined)
+  return done
+}
+
+async function bring(who: string): Promise<void> {
+  if (!wished(who) || Notification.permission !== 'granted') {
+    if (ownerOfPush() === null) return
+    setOwnerOfPush(null)
+    await unsubscribeBrowser()
+    if (wished(who)) await pushApi.removeBrowser()
+    return
+  }
+  const ending = pushEndings()
+  const key = bytes((await pushApi.browserKey()).key)
+  await navigator.serviceWorker.register(WORKER_URL)
+  const { pushManager } = await navigator.serviceWorker.ready
+  let subscription = await pushManager.getSubscription()
+  if (subscription && (ownerOfPush() !== who || !sameKey(subscription.options.applicationServerKey, key))) {
+    await subscription.unsubscribe()
+    subscription = null
+  }
+  subscription ??= await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+  // Signed out meanwhile: nothing of this stays.
+  if (ending !== pushEndings()) return void (await subscription.unsubscribe())
+  setOwnerOfPush(who)
+  const { endpoint, keys } = subscription.toJSON()
+  await pushApi.addBrowser({ endpoint: endpoint!, keys: { p256dh: keys!.p256dh!, auth: keys!.auth! } })
+}
+
+// At each start and after a sign-in. What cannot be done now is done at the next.
+export async function syncBrowserPush(who: string): Promise<void> {
+  if (canPush() !== 'yes' || viewAsId() !== null) return
+  await inTurn(() => bring(who)).catch(() => undefined)
+}
+
+// From the person's press: the system's question is the first thing asked, while the press still counts.
+export async function enableBrowserPush(who: string): Promise<BrowserPushState> {
+  const permission =
+    Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission
+  if (permission !== 'granted') return browserPushState(who)
+  store(WISH + who, '1')
+  try {
+    await inTurn(() => bring(who))
+  } catch (e) {
+    await disableBrowserPush(who).catch(() => undefined)
+    throw e
+  }
+  return browserPushState(who)
+}
+
+export async function disableBrowserPush(who: string): Promise<void> {
+  store(WISH + who, null)
+  await inTurn(async () => {
+    setOwnerOfPush(null)
+    await unsubscribeBrowser()
+    await pushApi.removeBrowser()
+  })
+}

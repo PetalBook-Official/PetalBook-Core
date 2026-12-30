@@ -11,13 +11,10 @@ import { useTheme } from '@/providers/theme'
 import { saveAccountLanguage } from '@/api/client'
 import { content, isLang, lang, languages, setLanguage, t } from '@/i18n'
 import { currentPersonId } from '@/lib/currentPerson'
-import { AppNotifySetting, BrowserNotifySetting } from '@/components/notifications/BrowserNotifySetting'
-import { tn } from '@/i18n/notify'
 import { ModeControl } from '@/components/layout/ModeControl'
 import { OpenSourceLicenses } from '@/components/licenses/OpenSourceLicenses'
 import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 import { SECTION_STACK_Y } from '@/lib/density'
-import { inShell, noticesByShell } from '@/lib/shell'
 
 // Per-browser preferences: how the app looks, the language, and two choices
 // the editor reads. Nothing here goes to the server.
@@ -181,13 +178,6 @@ export function PreferencesPanel() {
           </SettingsRow>
         </SettingsRows>
       </SettingsSection>
-
-      {/* The web's notices are not for an app: its shell shows them, or nothing does. */}
-      {(!inShell() || noticesByShell()) && (
-        <SettingsSection title={tn.title}>
-          <SettingsRows>{inShell() ? <AppNotifySetting /> : <BrowserNotifySetting />}</SettingsRows>
-        </SettingsSection>
-      )}
 
       <SettingsSection title={t.prefs.homeTitle}>
         <SettingsRows>
