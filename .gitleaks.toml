@@ -16,3 +16,11 @@ paths = [
 description = "Made-up Apple .p8 text the sign-in templates form sends, to check that it is never shown again"
 targetRules = ["private-key"]
 paths = ['''^web/src/components/admin/security\.test\.tsx$''']
+
+[[allowlists]]
+description = "The keys printed in the example of RFC 8291, which the tests of push seal and open"
+targetRules = ["generic-api-key"]
+regexes = [
+  '''BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4''',
+  '''BTBZMqHH6r4Tts7J_aSIgg''',
+]
