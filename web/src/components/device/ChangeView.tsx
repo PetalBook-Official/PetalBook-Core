@@ -18,6 +18,7 @@ import { extOf, PICTURE_TYPES } from '@/lib/fileTypes'
 import { touchHit } from '@/lib/touch'
 import { spaceUrls } from '@/lib/urls'
 import { cn } from '@/lib/utils'
+import { isClosedKind } from './reasons'
 import { versionsOf, type Change, type Versions } from './changeVersions'
 
 const ChangeText = chunk(() => import('./ChangeText'))
@@ -71,7 +72,9 @@ export function ChangeView({
   const page = change.item?.page ?? (change.text?.ref ? decodeURIComponent(change.text.ref.split('/')[2] ?? '') : '')
   const about = v ? aboutOf(v, isPage) : ''
   // Also when what is different cannot be shown.
-  const opens = isPage && !!page && !!onLeave && state !== 'loading' && (v ?? change.item)?.kind !== 'deleted'
+  // (One that cannot be read here does not open either.)
+  const kind = (v ?? change.item)?.kind
+  const opens = isPage && !!page && !!onLeave && state !== 'loading' && kind !== 'deleted' && !isClosedKind(kind)
   return (
     <>
       <DialogHeader className="pr-9" data-slot="change-head">

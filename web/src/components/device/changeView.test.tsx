@@ -337,6 +337,20 @@ describe('a change in the list of a space', () => {
     expect(button(tk.diff.open)!.getAttribute('href')).toContain(id)
   })
 
+  it.each(['newer', 'unreadable'])('does not lead to a page that cannot be opened here (%s)', async (kind) => {
+    await start()
+    await act(async () =>
+      engine!.says(space, {
+        items: [{ kind, page: id, path: '一页.md' }],
+        versions: { [id]: { server: undefined, device: { path: '一页.md', why: kind } } },
+      }),
+    )
+    await openList()
+    await look()
+    expect(view()!.textContent).toContain(tk.diff[kind as 'newer' | 'unreadable'])
+    expect(button(tk.diff.open)).toBeUndefined()
+  })
+
   it('does not ask for what has no name, and says what a deleted page without its old text is', async () => {
     await start()
     await act(async () =>
