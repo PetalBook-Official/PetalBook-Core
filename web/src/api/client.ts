@@ -11,6 +11,7 @@ import { scopeHeaderFor, scopeOfRequest } from '@/lib/adminScope'
 import { CLIENT_HEADER, clientHeader } from '@/lib/clientInfo'
 import { lastingStorage } from '@/lib/lastingStorage'
 import { isLeaving, nobodyIsIn, somebodyIsIn } from '@/lib/leftBehind'
+import { endBrowserPush } from '@/lib/pushSubscription'
 import { viewAsHeaders, viewAsId } from '@/lib/viewAs'
 import { filesFirst, filesGone, noteFileOfPage } from '@/lib/filesShown'
 import { inFolder, noteSince, placeOf, sinceOf, takenNow, type Change } from '@/lib/sinceDevice'
@@ -684,6 +685,8 @@ function markSignedOut(reason: EndedReason | undefined) {
   nobodyIsIn()
   signedOutListeners.forEach((fn) => fn(reason))
   nobodyIsIn()
+  // A session that ended takes this browser's subscription with it: another person may be next.
+  void endBrowserPush()
 }
 
 // --- a session held until a passkey is registered ---------------------------------------

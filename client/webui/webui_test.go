@@ -72,6 +72,27 @@ func TestTheHostsHeadersStay(t *testing.T) {
 	}
 }
 
+// The worker of Web Push is served as a script from the root, revalidated on each use, with a policy of its own; the
+// page's policy lets it run (worker-src falls back to default-src 'self').
+func TestThePushWorker(t *testing.T) {
+	files := app().(fstest.MapFS)
+	files["push-worker.js"] = &fstest.MapFile{Data: []byte("self.addEventListener('push', () => {})")}
+	h := New(files)
+	rec := do(h, "GET", "/push-worker.js")
+	hd := rec.Header()
+	if rec.Code != 200 || hd.Get("Content-Type") != "text/javascript; charset=utf-8" || hd.Get("Cache-Control") != "no-cache" ||
+		hd.Get("Content-Security-Policy") != "default-src 'none'; img-src 'self'" {
+		t.Errorf("worker: %d %v", rec.Code, hd)
+	}
+	if page := do(h, "GET", "/").Header().Get("Content-Security-Policy"); !strings.Contains(page, "default-src 'self'") || strings.Contains(page, "worker-src") {
+		t.Errorf("page: CSP %q", page)
+	}
+	// A build without it answers as for any missing file, never with the page.
+	if rec := do(New(app()), "GET", "/push-worker.js"); rec.Code != 404 {
+		t.Errorf("missing worker: %d", rec.Code)
+	}
+}
+
 func TestAssetsAreImmutable(t *testing.T) {
 	h := New(app())
 	cases := map[string]string{

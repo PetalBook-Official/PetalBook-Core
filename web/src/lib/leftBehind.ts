@@ -53,9 +53,10 @@ export const DEVICE_KEYS: readonly string[] = [
 
 /**
  * Answers that are asked once, by the person's id: what was asked here is never asked again, whoever signs out meanwhile
- * (docs/design/apps.md §6.8). They hold an id and a mark.
+ * (docs/design/apps.md §6.8). They hold an id and a mark. So does the wish that this browser is pushed to, which each
+ * sign-in of the person acts on again (lib/pushSubscription).
  */
-export const ASKED_ONCE_KEYS: readonly string[] = ['pb.keep-asked.', 'pb.onboarding.']
+export const ASKED_ONCE_KEYS: readonly string[] = ['pb.keep-asked.', 'pb.onboarding.', 'pb.push.to.']
 export const isAskedOnce = (key: string): boolean => ASKED_ONCE_KEYS.some((k) => key.startsWith(k))
 
 /**

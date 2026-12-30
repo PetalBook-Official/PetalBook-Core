@@ -263,8 +263,9 @@ export const pushState = () => pushAnswer('push.state')
 // Asks the system's one question where it was never answered, and registers.
 export const enablePush = () => pushAnswer('push.enable')
 // The notices still unread: the app takes the others off the screen.
+export const keepsNotices = () => has('notices.keep')
 export const keepNotices = (unread: string[]) => {
-  if (has('notices.keep')) void call('notices.keep', { unread })
+  if (keepsNotices()) void call('notices.keep', { unread })
 }
 // A notice arrived while the page is up: the bell is read again.
 export function onNoticesChanged(handler: () => void): (() => void) | null {

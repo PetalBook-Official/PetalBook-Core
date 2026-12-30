@@ -22,6 +22,13 @@ import (
 
 const indexName = "index.html"
 
+// The service worker of Web Push (web/public/push-worker.js): at a path of its own, so that its scope is the whole
+// app, asked for again each time, and allowed to load nothing but the app's own icon.
+const (
+	workerName = "push-worker.js"
+	workerCSP  = "default-src 'none'; img-src 'self'"
+)
+
 // Option changes how New serves the app.
 type Option func(*handler)
 
@@ -283,8 +290,11 @@ func (h *handler) serveFile(w http.ResponseWriter, r *http.Request, name string,
 	default:
 		hd.Set("Cache-Control", "no-cache")
 	}
-	if name == indexName {
+	switch name {
+	case indexName:
 		hd.Set("Content-Security-Policy", h.csp(r))
+	case workerName:
+		hd.Set("Content-Security-Policy", workerCSP)
 	}
 	if etag != "" {
 		hd.Set("ETag", etag)

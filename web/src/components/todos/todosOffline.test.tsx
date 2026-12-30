@@ -930,6 +930,20 @@ describe('the reminders of an account on a phone', () => {
     expect(net.asked.filter((a) => /todos/.test(a.path))).toEqual([])
   }, 60_000)
 
+  it('are none once the account turned reminders off, and the time of a change is read again', async () => {
+    await visited()
+    await settle(() => titles()?.length === 3, 'the list', 1000)
+    const was = Date.parse(sent().at(-1)!.asOf!)
+    await nap(20)
+    await tick('买牛奶')
+    // What changed here the phone knows, so the server's time of the list is a later one (no push comes for it).
+    await settle(() => titles()?.length === 2 && Date.parse(sent().at(-1)!.asOf!) > was, 'read again', 1000)
+    fx.data.push.prefs[me().id] = { groups: { reminders: false } }
+    const { activeTenantClient } = await import('@/lib/tenantClient')
+    await act(() => activeTenantClient()!.invalidateQueries({ queryKey: ['account', 'notifications'] }))
+    await settle(() => titles()?.length === 0, 'none')
+  }, 60_000)
+
   it('are none when nobody is signed in', async () => {
     await start('/')
     await settle(() => sent().length > 0, 'told')

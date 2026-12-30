@@ -30,6 +30,7 @@ import { GeneralPanel } from './GeneralPanel'
 import { ConnectionsPanel } from './ConnectionsPanel'
 import { ImportPanel } from './ImportPanel'
 import { PreferencesPanel } from './PreferencesPanel'
+import { NotificationSettings } from '@/components/notifications/NotificationSettings'
 import { OrganizationsPanel } from './OrganizationsPanel'
 import { ProfilePanel } from './ProfilePanel'
 import { SecurityPanel } from './SecurityPanel'
@@ -367,6 +368,9 @@ export default function SettingsRoute() {
         break
       case 'preferences':
         body = <PreferencesPanel />
+        break
+      case 'notifications':
+        body = <NotificationSettings />
         break
       case 'general':
         body = <GeneralPanel space={sp} />

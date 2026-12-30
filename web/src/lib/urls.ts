@@ -46,6 +46,7 @@ export const ADMIN_SECTIONS = [
   'exports',
   'security',
   'mail',
+  'push',
   'daily',
   'links',
   'settings',

@@ -9,7 +9,8 @@ export const findEn: FindMessages = {
   sep: ' › ',
   words: {
     profile: 'Profile account name avatar picture photo email address delete account',
-    preferences: 'Preferences appearance theme dark mode light color language editor notifications',
+    preferences: 'Preferences appearance theme dark mode light color language editor',
+    notifications: 'Notifications notices push reminders lock screen details phone desktop',
     security:
       'Security password passkey sign-in login devices sessions 2FA MFA two-factor verification fingerprint Face ID',
     blocked: 'Blocked people block mute blocklist',
@@ -70,6 +71,7 @@ export const findEn: FindMessages = {
     'security/signin': 'Sign-in login passkey captcha 2FA MFA two-factor single sign-on',
     'security/providers': 'Providers single sign-on SSO SAML OIDC OAuth social login',
     'security/access': 'Machine access API tokens connected apps MCP',
+    'push/push': 'Push notifications Apple Google key APNs Firebase FCM web test',
     'mail/mail': 'email SMTP server test email',
     'daily/settings': 'Settings quote of the day',
     'daily/sources': 'quote sources API',

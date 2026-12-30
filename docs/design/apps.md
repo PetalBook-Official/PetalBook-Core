@@ -1547,6 +1547,7 @@ an app". A shell that lists `signin.finish` does all of this:
 
   - `pb.keep-asked.`: whether they were asked to keep their personal space here
   - `pb.onboarding.`: whether they did or skipped the introduction
+  - `pb.push.to.`: whether they turned notifications on for this browser
 
 - `account.signOut` ends the device (`POST /oauth/revoke`) and removes the cookies. Without a network
   it signs out all the same: the refresh token is kept, marked for revocation and used for nothing

@@ -67,8 +67,7 @@ function DeviceNotices({
   else if (inShell()) return null
   else if (push.who !== null && here === 'homeScreen') row = <HomeScreen />
   else if (push.who !== null && here === 'yes' && push.offered.webpush === 'on') row = <BrowserPush who={push.who} />
-  else
-    row = <PageNotices notOffered={here === 'yes' && push.offered.webpush === 'off'} onChange={onOpenNotices} />
+  else row = <PageNotices notOffered={here === 'yes' && push.offered.webpush === 'off'} onChange={onOpenNotices} />
   return (
     <SettingsSection title={tn.push.device}>
       <SettingsRows>

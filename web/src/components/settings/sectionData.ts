@@ -1,3 +1,4 @@
+import { pushApi, pushKeys } from '@/api/push'
 import type { QueryClient, QueryFunction, QueryKey } from '@tanstack/react-query'
 import { ACCOUNT_DELETION_KEY, accountDeletionApi } from '@/api/accountDeletion'
 import { blocksApi, blocksKey } from '@/api/blocks'
@@ -79,6 +80,8 @@ function reads(id: SectionId, space: string, cloud: boolean): Read[] {
       return [[['meta'], ({ signal }) => api.meta(signal), Infinity]]
     case 'preferences':
       return []
+    case 'notifications':
+      return cloud ? [[pushKeys.prefs, ({ signal }) => pushApi.prefs(signal)]] : []
   }
 }
 

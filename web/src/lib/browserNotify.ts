@@ -1,10 +1,9 @@
-// Browser notifications (the Notifications API), only after the person opts in. The opt-in is the person's, one of their
+// Notices of an open page (the Notifications API), only after the person opts in. The opt-in is the person's, one of their
 // preferences (prefsStore: their personal space when they have one), so the next person who signs in on this browser does
 // not get notices for themselves because someone else said yes; the permission is the browser's, and both are needed.
-// By default a notice says only how many came, not whose space or who: the screen may be seen by others. The person can
-// ask for the details (DETAILS_KEY). There is no push server yet: a notice is shown by an open tab of the app when the
-// bell finds a new notification (a real Web Push, with a VAPID key, would also reach a browser with no tab open; it is
-// reserved, see docs/api.md).
+// A browser that can be pushed to, on a server that offers it, has Web Push instead (lib/webPush) and shows none of
+// these. Whether a notice names who and what is the account's `details` (components/notifications/usePushPrefs); without
+// an account it is DETAILS_KEY, off unless the person asks.
 
 import { prefsStore } from './prefsStore'
 import { noticesByShell } from './shell'
@@ -74,12 +73,18 @@ export function setAppNotify(on: boolean): void {
   else prefsStore().write(APP_KEY, false)
 }
 
-export function showBrowserNotice(title: string, body: string, onClick: () => void): void {
+// `tag`: the notification's id where one is named, which the service worker's notice of it has as well (public/push-worker.js).
+export function showBrowserNotice(
+  title: string,
+  body: string,
+  onClick: () => void,
+  tag = 'petalbook-notifications',
+): void {
   const N = api()
   if (!N || browserNotifyState() !== 'on') return
   try {
     // One notice at a time: a new one takes the place of the one before.
-    const n = new N(title, { body, tag: 'petalbook-notifications' })
+    const n = new N(title, { body, tag })
     n.onclick = () => {
       try {
         window.focus()
