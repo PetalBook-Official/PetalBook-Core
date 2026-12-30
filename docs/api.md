@@ -10469,7 +10469,8 @@ test fails for a kind that has no group.
 - What a person may be told is decided when the notice leaves, again for one that had to wait: by what they may read
   and have chosen then, whether the session still holds, and whom they blocked. The organization of the notice counts, and the one its space is in now.
 - While terms of use wait for the person's agreement, or an organization asks for more before it opens, only the sentence is sent.
-- One older than 24 hours is not sent, a reminder not when it is more than an hour late.
+- One older than 24 hours is not sent, a reminder not when it is more than an hour late, nor when its to-do was finished
+  or moved to a later time meanwhile. For a to-do that repeats, finishing it is going on to its next time.
 - A session or device that reaches one organization only gets that organization's. It can register, and open a notice; what is chosen below
   is the whole account's, and answers `403 session_scoped` there.
 - **`reminders` off** silences the phones' own reminders of the account too: the page hands an app `reminders.set` with no items. The other groups
