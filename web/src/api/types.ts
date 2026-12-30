@@ -258,6 +258,8 @@ export interface SharedPage {
   // In the answer to a save, as in `Page`.
   textRev?: string
   merged?: true
+  // As in `Page`; `access` is then `read`.
+  newerFormat?: boolean
 }
 // A draft of a shared page: `PageDraft` with the title in place of the header.
 export type SharedDraft = Omit<PageDraft, 'meta'> & { title: string }
@@ -379,6 +381,10 @@ export interface RestoreNote {
 export interface MetaResponse {
   // The build's version: told to site administrators only (and in single-user mode); absent for everyone else.
   version?: string
+  // The number of the interface between an app and a server, 1 now; and the lowest version of each kind of app that the
+  // site talks to, where there is one (docs/api.md, "An app that is too old").
+  api?: number
+  clients?: Partial<Record<'desktop' | 'ios' | 'android', { min: string }>>
   // The largest file, in bytes, the server accepts as an upload.
   maxUpload: number
   // The largest body, in bytes, the server accepts for an import.
@@ -530,6 +536,8 @@ export interface Page {
   pinned?: boolean
   // Where anyone can read the page, null when it is not public (see "Public pages").
   public?: PublicRef | null
+  // Only when true: a newer version made the page, and the server changes nothing in it (lib/pageFormat).
+  newerFormat?: boolean
 }
 
 export interface DraftReceipt {
@@ -1039,11 +1047,11 @@ export interface FolderStyle {
 }
 // What renaming a field of a type did (docs/api.md): the type now, how many pages were rewritten, and the pages of
 // the type left as they were: `has_key` when one already has a value under the new key, `unreadable` when its header
-// cannot be read (such a file has no id).
+// cannot be read (such a file has no id), `newer_format` for a page that a newer version made.
 export interface FieldRename {
   type: PageType
   pages: number
-  skipped: { id?: string; path: string; reason: 'has_key' | 'unreadable' }[]
+  skipped: { id?: string; path: string; reason: 'has_key' | 'unreadable' | 'newer_format' }[]
 }
 
 export interface Appearance {
@@ -1301,6 +1309,13 @@ export interface ProviderCapabilities {
 }
 
 // A platform the server syncs spaces with, and the caller's connection to it.
+// A host the site takes repositories on (`*`: any). `partialSync` is told only when the host is known not to send
+// contents on demand.
+export interface RemoteHost {
+  host: string
+  partialSync?: 'no'
+}
+
 export interface Provider {
   id: string
   type: string
@@ -1746,6 +1761,7 @@ export type ErrorCode =
   | 'page_people_limit'
   | 'share_reference'
   | 'link_limit'
+  | 'link_pages_limit'
   | 'list_limit'
   | 'no_organization'
   | 'too_large'
@@ -1925,6 +1941,8 @@ export type ErrorCode =
   | 'key_invalid'
   | 'app_rejected'
   | 'client_rejected'
+  | 'client_too_old'
+  | 'page_format_newer'
   | 'provider_in_use'
   | 'provider_host_mismatch'
   | 'rotation_in_progress'
@@ -2411,7 +2429,7 @@ export interface PublicProvider {
 // The links of the site (docs/api.md, "Links"), as everybody gets them. `names` is by the language of the content; `''`
 // for one that was left out. `icon` is a Lucide name or an emoji, `''` for the default one. `url` is an https page or a
 // mailto: address; `''` is the built-in /rules, for the content rules only.
-export type SiteLinkKind = 'help' | 'rules' | 'own'
+export type SiteLinkKind = 'help' | 'rules' | 'apps' | 'own'
 // Where a link is shown: the account menu (on a phone "Me"), the foot of the sidebar, About, the foot of the sign-in
 // page, and the foot of a page opened by its link for somebody who is not signed in.
 export type SiteLinkPlace = 'menu' | 'sidebar' | 'about' | 'signIn' | 'shared'
@@ -2419,7 +2437,7 @@ export type SiteLinkPlace = 'menu' | 'sidebar' | 'about' | 'signIn' | 'shared'
 export type SiteLinkLook = 'label' | 'icon'
 export type SiteLinkPlaces = Partial<Record<SiteLinkPlace, SiteLinkLook>>
 export interface SiteLink {
-  // `help`, `rules`, or the id of one the administrators added.
+  // `help`, `rules`, `apps`, or the id of one the administrators added.
   id: string
   kind: SiteLinkKind
   names: Record<Content, string>
@@ -2462,7 +2480,7 @@ export interface AuthProviders {
   // `legal.contact` of the page's organization (the site's without one): an email address or an https page, '' for none.
   contact: string
   // The site's links an unauthenticated visitor may see, in their order: the help center where it has an address, the
-  // content rules, and the ones that stand at the foot of a page seen without signing in.
+  // content rules, and those that stand at the foot of a page seen without signing in.
   links: SiteLink[]
 }
 
@@ -4457,8 +4475,8 @@ export interface MySettings {
   settings: MySetting[]
   // `legal.contact` in effect for the organization the request acts in: an email address or an https page, '' for none.
   contact: string
-  // The site's links for the signed-in app, in their order: the help center where it has an address, the content rules,
-  // and the ones that stand in the account menu, at the foot of the sidebar or in About.
+  // The site's links for the signed-in app, in their order: the content rules, the help center and the link to the apps
+  // where they have an address, and the ones that stand in the account menu, at the foot of the sidebar or in About.
   links: SiteLink[]
 }
 // How far the administrators ask for repositories of people's own (`storage.remotes.scope`): `off` keeps every space in

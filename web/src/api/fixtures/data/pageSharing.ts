@@ -2,6 +2,7 @@
 // page, what the settings make of it, and what the manager's routes and a reader who has only the page are told.
 
 import type { GeneralAccess, GeneralWho, PageLevel, PageSharing, SharedPage } from '../../types.ts'
+import { isNewerFormat } from '../../../lib/pageFormat.ts'
 import { hash, newId, rfc3339 } from '../kit.ts'
 import { attachmentTypesOf } from './attachmentTypes.ts'
 import { HOME_ID, membershipsOf, tenantOfSpace } from '../places.ts'
@@ -295,7 +296,9 @@ export function sharedPageOf(d: FixtureData, s: SpaceData, p: StoredPage, readin
   }
   const cover = typeof p.meta.cover === 'string' ? p.meta.cover : ''
   const named = reading !== 'guest' && standsIn(d, s) === 'active'
-  const { edit, title } = editingOf(d, s, p.id, reading)
+  const { edit: may, title } = editingOf(d, s, p.id, reading)
+  const newerFormat = isNewerFormat(p)
+  const edit = may && !newerFormat
   const hidden = (body: string) => body.replace(DEST, (_, dest: string) => `](${hide(dest)})`)
   const rev = hash(JSON.stringify([p.meta, p.body]))
   const draft = s.drafts[p.id]
@@ -313,6 +316,7 @@ export function sharedPageOf(d: FixtureData, s: SpaceData, p: StoredPage, readin
     updated: rfc3339(p.updated),
     rev,
     access: edit ? 'edit' : 'read',
+    ...(newerFormat && { newerFormat }),
     ...(edit
       ? {
           editTitle: title,

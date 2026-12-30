@@ -4,8 +4,8 @@
 // page brought, what the server said last and its answer now all go before it (lib/beforeAnswer), so nothing here has
 // to be released to change.
 //
-// Only what is known is written down: there is no contact address yet, and registration, password reset and codes by
-// mail are left out until the server says that it offers them.
+// Only what is known is written down: registration, password reset and codes by mail are left out until the server says
+// that it offers them.
 
 import type { AuthProviders, SiteLink } from '@/api/types'
 
@@ -22,7 +22,7 @@ const link = (id: 'help' | 'rules', url: string, places: SiteLink['places']): Si
 export function officialDefaults(): AuthProviders | null {
   if (import.meta.env.VITE_PETALBOOK_OFFICIAL !== '1') return null
   return {
-    contact: '',
+    contact: 'support@petalbook.app',
     links: [
       link('help', 'https://petalbook.app/docs/', { signIn: 'icon' }),
       link('rules', 'https://petalbook.app/docs/content-rules/', {}),

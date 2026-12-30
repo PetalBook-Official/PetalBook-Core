@@ -685,20 +685,12 @@ func (s *Service) Delete(ctx context.Context, sp *space.Space, spaceID, pageID, 
 	return s.conflict(spaceID, pageID, userID, d, cur)
 }
 
-// DeletePage discards every user's draft of a page that no longer exists.
-func (s *Service) DeletePage(ctx context.Context, spaceID, pageID string) error {
-	l := s.lock(spaceID, pageID, "")
-	l.Lock()
-	defer l.Unlock()
-	s.enter(l, spaceID, pageID)
-	return userstate.DeletePageDrafts(ctx, s.db.Q(), spaceID, pageID)
-}
-
-// DeletePages is DeletePage for the pages of one change that deleted many: a
-// statement or so for each of the locks, however many there are. The pages are gone
+// DeletePages discards the drafts userID has of pages they just deleted, with a
+// statement or so for each of the locks, however many there are. What others had not
+// saved of them stays, for its authors (DeletePageFile). The pages are gone
 // whether or not who asked is still there, so an end of ctx does not end it, and what
 // fails for some of them does not keep the drafts of the others.
-func (s *Service) DeletePages(ctx context.Context, spaceID string, pageIDs []string) error {
+func (s *Service) DeletePages(ctx context.Context, spaceID, userID string, pageIDs []string) error {
 	byLock := map[*sync.Mutex][]string{}
 	for _, id := range pageIDs {
 		l := s.lock(spaceID, id, "")
@@ -712,16 +704,17 @@ func (s *Service) DeletePages(ctx context.Context, spaceID string, pageIDs []str
 			s.enter(l, spaceID, ids...)
 			bk, cancel := bookkeeping(ctx)
 			defer cancel()
-			return userstate.DeletePagesDrafts(bk, s.db.Q(), spaceID, ids)
+			return userstate.DeletePagesDrafts(bk, s.db.Q(), spaceID, userID, ids)
 		}())
 	}
 	return failed
 }
 
-// DeletePageFile deletes a page, as userID, and, in the same exclusion, every
-// user's draft of it. A draft store racing the delete either lands before it and is removed
-// with the rest, or finds the page gone and is refused: it can never leave a
-// draft behind for a page that no longer exists.
+// DeletePageFile deletes a page, as userID, and, in the same exclusion, their own
+// draft of it. A store of theirs racing the delete either lands before it and is
+// removed too, or finds the page gone and is refused. The drafts others have of the
+// page are text that exists nowhere else, and not the deleter's to take: they stay,
+// the sweeper holds them, and their authors get them with the 404 of the page.
 func (s *Service) DeletePageFile(ctx context.Context, sp *space.Space, spaceID, userID, pageID string) error {
 	l := s.lock(spaceID, pageID, "")
 	l.Lock()
@@ -738,9 +731,9 @@ func (s *Service) DeletePageFile(ctx context.Context, sp *space.Space, spaceID, 
 	}
 	bk, cancel := bookkeeping(ctx)
 	defer cancel()
-	if err := userstate.DeletePageDrafts(bk, s.db.Q(), spaceID, pageID); err != nil {
+	if err := userstate.DeleteDraft(bk, s.db.Q(), spaceID, pageID, userID); err != nil {
 		// The page is deleted; failing the request would tell the person it was not.
-		s.log.Warn("could not discard the drafts of a deleted page", "space", spaceID, "page", pageID, "error", err)
+		s.log.Warn("could not discard the draft of a deleted page", "space", spaceID, "page", pageID, "error", err)
 	}
 	return nil
 }
@@ -1266,15 +1259,15 @@ func (s *Service) sweepOne(ctx context.Context, d userstate.Draft, now time.Time
 	switch {
 	case err == nil:
 		r.Applied++
-	case errors.Is(err, space.ErrNotFound), errors.As(err, &ce), errors.As(err, &inv), errors.As(err, &ftl):
+	case errors.Is(err, space.ErrNotFound), errors.Is(err, space.ErrNewerFormat), errors.As(err, &ce), errors.As(err, &inv), errors.As(err, &ftl):
 		// Kept, held: its person sees it, and a commit of theirs says why (a
 		// file over files.maxBytes answers 413 file_too_large).
 		userstate.HoldDraft(bk, s.db.Q(), cur.SpaceID, cur.PageID, cur.UserID, cur.Version)
 		r.Held++
 		if errors.Is(err, space.ErrNotFound) {
-			// The page file is gone, so the app can no longer show this draft.
-			// It is kept; this line (once, as a held draft is not swept again)
-			// says where it is. "petalbook draft export" prints it.
+			// The page file is gone, and its author gets the text with the 404 of
+			// the page. This line (once, as a held draft is not swept again)
+			// says where else it is: "petalbook draft export" prints it.
 			s.log.Warn("a draft is kept although its page file is gone: its text can be recovered with \"petalbook draft export\"",
 				"space", cur.SpaceID, "page", cur.PageID)
 		}

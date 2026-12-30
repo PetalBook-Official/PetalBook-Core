@@ -19,8 +19,7 @@ the calls (apps.md §7.2). Of A8 the contract (api.md), the web's side and the p
 - the person's list of devices (§6.2, §9.7), also at the limit of 20: until then a
   person signs out in the app, or everywhere;
 - removing a device's data and its receipt (§6.4), and the routes of §9.6;
-- the notices and mails of §6.5, and its row `app_access_refused`;
-- `426 client_too_old`.
+- the notices and mails of §6.5, and its row `app_access_refused`.
 
 Routes and answers that are built are in docs/api.md, "The sign-in of an app, and the
 copies an organization sees". This design turns
@@ -1407,8 +1406,8 @@ and answers every origin, like `/oauth/token`.
     (`tenant`), a link (`link`), or without either a new sign-in of the same person
     on the device (§5.5).
   - `403 app_refused` when `apps.access` or `apps.platforms` of the site forbids
-    it, with the audit row `app_access_refused`. `426 client_too_old` (with
-    `download`) when `PetalBook-Client` is below the minimum (apps.md §10).
+    it, with the audit row `app_access_refused`. `426 client_too_old` when
+    `PetalBook-Client` is below the minimum (apps.md §10).
 - `POST /api/app/signin/code`: the secret, the code and the PKCE verifier; makes the
   unfinished session. `409 signin_failed` has the reason in `code`.
 - `POST /api/app/signin/finish`: the secret and the unfinished session; `200` with
@@ -1420,11 +1419,12 @@ and answers every origin, like `/oauth/token`.
   the grant's proofs. A grant keeps at most two; a third ends the oldest. The
   session is fresh for step-up only within 10 minutes of the sign-in in its proofs.
   A request with an `Origin` or `Sec-Fetch-Site` of another site gets `403`.
-  `401 token_*` as for every token, and `426 client_too_old` as above.
+  `401 token_*` as for every token. An app below the minimum version still gets its
+  session, so that it can show what is on the device.
 - `GET /api/ping?n=…`: no session; `204` with `PetalBook-API: 1` and
   `PetalBook-Ping: n`. Every `/api` answer carries the first header.
-- `GET /api/meta` gains `publicUrl`, `api`, `clients` and the lowest interface
-  version.
+- `GET /api/meta` has `publicUrl`, `api` and `clients`; the lowest interface version is
+  not built yet.
 - `POST /api/auth/discover` and the routed answer of `email/begin` gain
   `organization: {name}` (not sent yet).
 

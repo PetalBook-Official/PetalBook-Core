@@ -44,7 +44,7 @@ import { find, paged, Refusal, reply, rfc3339, type Ctx, type Route } from '../k
 import { membershipsOf, tenantOfSpace } from '../places.ts'
 import { pageTexts, refuseText } from '../data/words.ts'
 import { commitDraft, newVersion } from './drafts.ts'
-import { assetName, dropSame, pageOf, revOf, sameParsed, spaceOf, writePage } from './files.ts'
+import { assetName, dropSame, pageOf, refuseNewer, revOf, sameParsed, spaceOf, writePage } from './files.ts'
 import { addressOf, checkSlug, publicOf, pushing, putOnSite, serving, slugsOf, takeOffSite } from './publish.ts'
 
 const TEN_YEARS = 10 * 366 * 24 * 3600_000
@@ -285,6 +285,7 @@ function editable(c: Ctx) {
   const p = pageOf(s, c.params.id)
   const may = editingOf(c.data, s, p.id, reading)
   if (!may.edit) throw new Refusal(403, 'no_permission', 'You can only read this page.')
+  refuseNewer(p.meta)
   return { s, p, may, view: () => sharedPageOf(c.data, s, p, reading, c.now()) }
 }
 type Editable = ReturnType<typeof editable>

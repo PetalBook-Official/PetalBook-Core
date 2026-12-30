@@ -521,10 +521,11 @@ func draftsDeleted(t *testing.T, b Backend) {
 		t.Fatalf("%d", count())
 	}
 	put("P1", "A")
-	must(t, userstate.DeletePageDrafts(ctx, b.Q, "S1", "P1"))
-	if count() != 0 {
-		t.Fatalf("a page's drafts: %d", count())
+	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S1", "A", []string{"P1"}))
+	if count() != 1 {
+		t.Fatalf("another person's draft of the page: %d", count())
 	}
+	must(t, userstate.DeleteDraft(ctx, b.Q, "S1", "P1", "B"))
 	put("P1", "A")
 	put("P1", "B")
 	put("P2", "A")
@@ -533,16 +534,17 @@ func draftsDeleted(t *testing.T, b Backend) {
 	for i := range 1200 { // more than one statement asks for
 		many = append(many, fmt.Sprint("NONE", i))
 	}
-	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S2", many))
-	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S1", nil))
+	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S2", "A", many))
+	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S1", "A", nil))
 	if count() != 4 {
 		t.Fatalf("another space, and no page: %d", count())
 	}
-	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S1", many))
-	if count() != 1 {
-		t.Fatalf("the drafts of many pages: %d", count())
+	must(t, userstate.DeletePagesDrafts(ctx, b.Q, "S1", "A", many))
+	if count() != 2 {
+		t.Fatalf("one person's drafts of many pages: %d", count())
 	}
-	must(t, userstate.DeletePageDrafts(ctx, b.Q, "S1", "P2"))
+	must(t, userstate.DeleteDraft(ctx, b.Q, "S1", "P2", "A"))
+	must(t, userstate.DeleteDraft(ctx, b.Q, "S1", "P1", "B"))
 }
 
 // --- favorites ----------------------------------------------------------------

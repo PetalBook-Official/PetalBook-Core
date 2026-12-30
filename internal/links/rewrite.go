@@ -4,6 +4,8 @@ import (
 	"path"
 	"sort"
 	"strings"
+
+	"petalbook.app/core/engine/page"
 )
 
 // Edit replaces the bytes [Start, End) of a file with Text.
@@ -15,9 +17,10 @@ type Edit struct {
 // Apply returns data with the edits made. The edits must not overlap, except
 // that the same edit may come more than once (the links that share a reference
 // definition each ask for it); they need not be in order. Everything outside
-// them is kept byte for byte.
+// them is kept byte for byte. A page file of a format this version does not know
+// is returned as it is.
 func Apply(data []byte, edits []Edit) []byte {
-	if len(edits) == 0 {
+	if len(edits) == 0 || page.Newer(data) {
 		return data
 	}
 	es := append([]Edit(nil), edits...)

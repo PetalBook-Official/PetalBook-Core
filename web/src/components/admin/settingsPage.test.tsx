@@ -422,6 +422,26 @@ describe('the groups', () => {
     for (const l of labels) expect(l.className).toContain('@min-[46rem]:in-data-[columns]:hidden')
   })
 
+  it("has no rule for the layers below where the value is the site's alone", async () => {
+    await open(undefined, undefined, '/admin/settings/login')
+    const heads = (key: string) =>
+      row(key).closest('[data-slot="setting-group"]')!.querySelector('[data-slot="column-header"]')!.textContent
+    for (const key of ['apps.minVersion.desktop', 'apps.minVersion.ios', 'apps.minVersion.android']) {
+      expect(ruleRadios(row(key)), key).toHaveLength(0)
+      expect(row(key).textContent, key).not.toContain(ts.canChange)
+      // An organization has no such row at all.
+      expect(row(key, 1), key).toBeUndefined()
+    }
+    expect(ruleRadios(row('apps.maxDays')).length).toBeGreaterThan(0)
+    expect(heads('apps.maxDays')).toContain(ts.canChange)
+    await type(row('apps.minVersion.ios').querySelector('input')!, '2.0.0')
+    await savePage()
+    expect(JSON.parse(puts()[0].body!)).toEqual({ value: '2.0.0' })
+    // A rule that was stored for one holds its value, and can be taken away.
+    await changedOnServer((d) => setSite(d, 'apps.minVersion.ios', '2.0.0', { mode: 'lock' }))
+    await settle(() => ruleRadios(row('apps.minVersion.ios')).length > 0, 'the rule')
+  })
+
   it('opens the group of a category in the address, and the first group for the old address of the page', async () => {
     await withCategory('/admin/settings?category=signin')
     expect(locationText()).toBe('/admin/settings/login?category=signin')

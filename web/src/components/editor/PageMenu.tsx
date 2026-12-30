@@ -83,6 +83,7 @@ export function PageMenu({
   created,
   readOnly,
   canErase,
+  canMove = !readOnly,
   canSave,
   backlinksOpen,
   peek,
@@ -112,6 +113,8 @@ export function PageMenu({
   // Whether the page may be deleted: given where it differs from the page being editable (a space read only over a quota
   // still deletes). Without it, as editable.
   canErase?: boolean
+  // Likewise whether its file may be moved and pinned (a page that a newer version made is read only, and is moved).
+  canMove?: boolean
   canSave: boolean
   backlinksOpen: boolean
   peek: PeekFrame | null
@@ -255,7 +258,7 @@ export function PageMenu({
       icon: <UserPlus />,
       onSelect: onShare,
     },
-    pin: !readOnly &&
+    pin: canMove &&
       !!data && {
         id: 'pin',
         label: pinned ? t.pins.unpin : t.pins.pin,
@@ -327,7 +330,7 @@ export function PageMenu({
       hint: widthName(width ?? fallback),
       onSelect: () => setWidthOpen(true),
     },
-    move: !readOnly && {
+    move: canMove && {
       id: 'move',
       label: t.editor.move,
       keywords: `${bothLabels((m) => m.editor.move)} ${bothWords('move')}`,

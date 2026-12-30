@@ -48,7 +48,7 @@ export const setupEn: SetupMessages = {
     title: 'Connect your own repository',
     repo: {
       title: 'Get a repository ready',
-      body: 'On your Git host (GitHub, GitLab, Gitea or your own server) create a repository for this space’s files. It can be empty, or already have content.',
+      body: 'On the Git service you use, create a repository for this space’s files. It can be empty, or already have content.',
       github: 'Create a repository on GitHub',
     },
     way: {

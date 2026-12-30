@@ -180,6 +180,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   page_people_limit: 'A page can be shared with no more people. Remove someone first.',
   share_reference: 'The text refers to something that is not in this page and cannot be saved.',
   link_limit: 'Too many changes in a short time. The text is kept and will be saved later.',
+  link_pages_limit: 'That is too many pages at once for someone who edits through a link. Choose fewer pages.',
   tenant_limit: 'The limit on organizations is reached.',
   feature_off: (p) =>
     p.feature
@@ -194,7 +195,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   not_fixable: 'This kind of problem cannot be fixed here.',
   remote_required: 'This space needs a remote repository first.',
   partial_unsupported: (p) =>
-    `${p.host ?? 'This host'} cannot sync a part of a repository, and the administrators do not allow a space on a host that cannot.`,
+    `${p.host ?? 'This host'} cannot send file contents on demand, so it cannot be used for a space. An administrator can allow it.`,
   no_storage_target:
     'Your organization has no storage target yet. Ask its administrators to set one up, or pick another place.',
   no_site_storage:
@@ -431,6 +432,8 @@ export const apiErrorsEn: ApiErrorTexts = {
     `The app lacks a permission${p.permission ? ` ("${p.permission}")` : ''}. Update its permissions on the platform.`,
   app_rejected: 'The platform does not accept what was given for the app. Check it and try again.',
   client_rejected: 'The platform refused the authorization.',
+  client_too_old: 'This version of the app is no longer supported. Update the app.',
+  page_format_newer: 'This page was made by a newer version of PetalBook, and this version cannot change it.',
   key_invalid: 'That is not a valid private key.',
   connection_expired: 'Your connection to this platform has ended. Connect again.',
   connection_missing: 'This connection no longer exists.',

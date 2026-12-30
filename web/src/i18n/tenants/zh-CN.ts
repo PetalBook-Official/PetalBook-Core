@@ -590,6 +590,9 @@ export const tenantsZhCN = {
       'apps.platforms': '允许使用应用的平台',
       'apps.idleDays': '应用登录闲置失效天数',
       'apps.maxDays': '应用登录最长保留天数',
+      'apps.minVersion.desktop': '桌面端应用的最低版本',
+      'apps.minVersion.ios': 'iOS 和 iPadOS 应用的最低版本',
+      'apps.minVersion.android': 'Android 应用的最低版本',
       'captcha.provider': '验证码提供方',
       'captcha.contexts': '需要验证码的场合',
       'storage.remotes.require': '空间必须使用的远端仓库',
@@ -660,7 +663,8 @@ export const tenantsZhCN = {
       'features.tenancy':
         '默认关闭：服务器只有默认组织。关闭不会影响已有的组织，只是不能再新建。组织之间依靠同一进程、同一数据库中的查询条件隔离。',
       'storage.remotes.require': '留空、"any"，或某个连接的 id（如 "github"）。每个空间都必须使用的远端类型。',
-      'storage.hosts': '每行一个主机；* 表示任何主机。服务器使用 --remote-host 启动时，此项只读。',
+      'storage.hosts':
+        '每行一个主机；* 表示任何主机。不支持按需获取的主机（如 git.sr.ht，* 也包括这类主机）默认不能连接，见「不支持部分同步的远端」。服务器使用 --remote-host 启动时，此项只读。',
       'daily.languages': '标准语言标签，例如 zh-CN 和 en-US。',
       'language.default':
         '没有指定语言的账号所用的语言，也是按语言查找文案时最后的退路。个人自己选的语言始终优先。除非全站锁定，组织可以设置自己的默认语言。',
@@ -743,6 +747,12 @@ export const tenantsZhCN = {
       'apps.idleDays':
         '应用闲置多少天后登录失效，范围为 1 到 90 天。组织的值决定其成员多久未使用后，需重新登录才能在应用中打开该组织的空间。对已有的登录同样生效。',
       'apps.maxDays': '应用的登录最长持续多少天，无论使用是否频繁。留空表示不限。对已有的登录同样生效。',
+      'apps.minVersion.desktop':
+        '低于此版本的应用须更新后才能继续连接，例如 1.2.0。设备上的内容会保留，更新后自动发送。其预发布版本同样视为低于此版本。留空表示不限。网页版不受影响。',
+      'apps.minVersion.ios':
+        '低于此版本的应用须更新后才能继续连接，例如 1.2.0。设备上的内容会保留，更新后自动发送。其预发布版本同样视为低于此版本。留空表示不限。网页版不受影响。',
+      'apps.minVersion.android':
+        '低于此版本的应用须更新后才能继续连接，例如 1.2.0。设备上的内容会保留，更新后自动发送。其预发布版本同样视为低于此版本。留空表示不限。网页版不受影响。',
       'captcha.contexts':
         '对这个组织的成员，哪些表单需要验证码：登录、重置密码和注册（为这个组织打开表单时，即 ?tenant=）。不带组织打开的表单使用全站的设置；全站要求的验证码始终要求。',
       'audit.signins': '默认开启。关闭后，这个组织的登录不再写入记录。核心类别（安全、管理、数据、系统）不能关闭。',
@@ -795,7 +805,7 @@ export const tenantsZhCN = {
       'storage.assets.ownStorageExempt':
         '开启（默认）：使用自有存储位置的组织新建空间时，全站对附件位置的默认值和锁定不生效，以组织自己的设置为准。关闭：全站的默认值和锁定同样有效。',
       'storage.partial.unsupported':
-        '将空间连接到不支持部分同步的远端时的处理方式。允许（默认）：完整克隆。拒绝：不允许连接；已连接的空间照常工作。拒绝更严格。尚未探测过的主机照常放行。',
+        '将空间连接到不支持部分同步的远端时的处理方式。拒绝（默认）：不允许连接，尚未探测过的主机在连接时先行探测；已连接的空间照常工作。允许：完整克隆，占用更多空间。拒绝更严格。',
       'mail.useSite':
         '开启（默认）：没有自己发信设置的组织使用全站的发信设置，并显示组织的名称。关闭：在设置好自己的发信设置之前不发信。要强制关闭，全站必须将其锁定为关（对所有组织，或通过规则只对某个组织）；未锁定的「关」，组织可以自行改回开。组织设置了自己的发信服务器时，始终使用自己的。',
       'daily.useSiteApis':
@@ -821,6 +831,10 @@ export const tenantsZhCN = {
       'mail.password': '邮件密码（SMTP）',
       'captcha.secret': '验证码密钥',
       'signin.appleKey': '通过 Apple 登录的密钥（.p8）',
+      'push.apnsKey': '苹果推送密钥（生产环境）',
+      'push.apnsSandboxKey': '苹果推送密钥（开发环境）',
+      'push.fcmAccount': '谷歌推送服务账号密钥',
+      'push.vapidKey': '网页推送密钥',
       'maxmind.licenseKey': 'MaxMind 许可证密钥',
       'ipinfo.token': 'IPinfo 令牌',
       'ip2location.key': 'IP2Location.io 密钥',
@@ -839,6 +853,7 @@ export const tenantsZhCN = {
     clearFor: (name: string) => `清除：${name}`,
     managedBy: '请通过 GitHub 连接修改，那里会先进行检查。',
     managedByApple: '在 Apple 登录方式里修改（安全 · 登录方式）。',
+    managedByPush: '在“推送”中管理。',
     managedByPlaces: '在“审计日志”的“IP 归属地”中修改。',
     featureOff: '这个组织没有该密钥所属的功能，因此不能设置。',
     replaceTitle: (name: string) => `替换${name}`,

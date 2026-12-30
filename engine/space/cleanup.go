@@ -20,6 +20,7 @@ package space
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -36,6 +37,7 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -536,6 +538,10 @@ func (s *Space) notReferenced(rels []string, extra map[string]bool) ([]string, e
 	if err != nil || len(un) == 0 {
 		return nil, err
 	}
+	// What a page of a format this version does not know refers to is not known.
+	if newer, err := s.hasNewerPage(); err != nil || newer {
+		return nil, err
+	}
 	var mentions map[string]bool
 	out := un[:0:0]
 	for _, rel := range un {
@@ -556,6 +562,27 @@ func (s *Space) notReferenced(rels []string, extra map[string]bool) ([]string, e
 		out = append(out, rel)
 	}
 	return out, nil
+}
+
+// hasNewerPage reports whether a page of the space is of a format this version does
+// not know, by the index.
+func (s *Space) hasNewerPage() (bool, error) {
+	q := index.Query{Filters: []index.Filter{{Key: page.FormatKey, Op: "notEmpty"}}, Limit: 200, Props: true}
+	for {
+		r, err := s.idx.List(q)
+		if err != nil {
+			return false, err
+		}
+		for _, it := range r.Items {
+			var m page.Meta
+			if json.Unmarshal(it.Props, &m) != nil || m.Newer() {
+				return true, nil
+			}
+		}
+		if q.Cursor = r.Next; q.Cursor == "" {
+			return false, nil
+		}
+	}
 }
 
 // WhileUnused calls f with those of the attachments rels that nothing refers to: no

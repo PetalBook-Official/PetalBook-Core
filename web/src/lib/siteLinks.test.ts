@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { SiteLink } from '@/api/types'
 import { content } from '@/i18n/current'
 import { tmo } from '@/i18n/moderation'
+import { to } from '@/i18n/onboard'
 import { fewLinks } from './fewLinks'
 import { keepLinks, lastLinks, linkHref, linkName, readLinks } from './siteLinks'
 
@@ -32,6 +33,10 @@ describe('a link of the site', () => {
     expect(linkName(link({ kind: 'rules' }))).toBe(link().names[content])
   })
 
+  it('to download the apps goes by its usual name', () => {
+    expect(linkName(link({ kind: 'apps', names: { 'zh-CN': '', 'en-US': '' } }))).toBe(to.help.apps)
+  })
+
   it('leads, for the rules without an address, to the page the app brings', () => {
     expect(linkHref(link({ kind: 'rules', url: '' }), 'acme')).toBe('/rules?tenant=acme')
     expect(linkHref(link({ kind: 'rules' }), 'acme')).toBe('https://status.example.test/')
@@ -49,7 +54,6 @@ describe('what the device remembers', () => {
     for (const bad of [
       { url: 'javascript:alert(1)' },
       { url: '' },
-      { kind: 'x' },
       { names: {} },
       { icon: 3 },
       { places: ['menu'] as unknown },
@@ -58,6 +62,18 @@ describe('what the device remembers', () => {
       expect(readLinks([link(), { ...link(), ...bad }])).toBeNull()
     expect(readLinks('x')).toBeNull()
     expect(readLinks([null])).toBeNull()
+  })
+
+  it('has the link to the apps from the first frame, with an https page alone', () => {
+    const apps = link({ id: 'apps', kind: 'apps', url: 'https://example.test/download/' })
+    keepLinks([apps])
+    expect(lastLinks()).toEqual([apps])
+    for (const url of ['', 'mailto:it@example.test']) expect(readLinks([{ ...apps, url }])).toBeNull()
+  })
+
+  it('leaves out a kind it does not know, whatever else that entry has, and keeps the others', () => {
+    const newer = { ...link(), id: 'B', kind: 'changelog', url: 'app://somewhere', names: undefined }
+    expect(readLinks([newer, link()])).toEqual([link()])
   })
 
   // A later server may have places and looks this build does not know.

@@ -288,7 +288,8 @@ export async function saveShared(item: SharedItem, deps: SaveDeps, options: Save
 function outcomeOf(e: unknown): Extract<Outcome, { state: 'wait' | 'ask' }> {
   if (e instanceof Ask) return { state: 'ask', why: e.why }
   if (!(e instanceof ApiError)) return { state: 'ask', why: { is: 'refused', said: failureText(e) } }
-  if (e.status === 0 || [401, 408, 502, 504].includes(e.status) || e.code === 'online_only') return { state: 'wait' }
+  if (e.status === 0 || [401, 408, 426, 502, 504].includes(e.status) || e.code === 'online_only')
+    return { state: 'wait' }
   if (e.status === 429 || e.status === 503)
     return { state: 'wait', after: e.retryAfter ?? e.waits, files: e.code === 'temporarily_unavailable' }
   return { state: 'ask', why: { is: 'refused', said: failureText(e) } }

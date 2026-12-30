@@ -20,6 +20,7 @@ import { makeNote } from '@/lib/capture'
 import { forgetKept } from '@/lib/kept'
 import { helpBeforeAnswer } from '@/lib/beforeAnswer'
 import { keepHelp, type Help } from '@/lib/lastHelp'
+import { linksHere } from '@/lib/siteLinks'
 import { readyIcons } from '@/lib/linkIcons'
 import { isLost } from '@/lib/failure'
 import { keepsAnswers, pageOnDevice } from '@/lib/lastAnswers'
@@ -713,9 +714,9 @@ export function useAuthHelp(tenant?: string, enabled = true): Help {
   }, [data, tenant])
   // Until the session is known, neither is whose host this is.
   const session = useSession().data
-  if (data) return { contact: data.contact ?? '', links: data.links ?? NO_LINKS }
+  if (data) return { contact: data.contact ?? '', links: linksHere(data.links ?? NO_LINKS) }
   const before = helpBeforeAnswer(tenant, session?.host?.slug, session === undefined && tenant === undefined)
-  return before ?? { contact: '', links: NO_LINKS }
+  return before ? { ...before, links: linksHere(before.links) } : { contact: '', links: NO_LINKS }
 }
 
 export function useAuthContact(tenant?: string, enabled = true): string {

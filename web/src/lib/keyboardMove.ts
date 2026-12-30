@@ -18,7 +18,10 @@
 // Where what is written in loses the focus and nothing else that is typed in has it, the keyboard goes, and the page knows that before the
 // system says so. Under a shell that has told of a movement it is taken to go at once, as it moved last. The message then
 // corrects that; where neither it nor the visual viewport says anything of the kind, the keyboard is where it was.
-import { onKeyboard, type KeyboardCurve } from './shell'
+//
+// A tap on a button takes the focus away with its mousedown, and its mouseup and click are aimed at what lies under the
+// finger by then. So nothing goes down with the keyboard between the two: the button would be gone from under the tap.
+import { onKeyboard, type KeyboardCurve, type KeyboardMessage } from './shell'
 import { typedIn } from './typedIn'
 
 export interface KeyboardMove {
@@ -79,6 +82,10 @@ export const KEYBOARD_COMES_MS = 50
 const GUESS_MS = 300
 // How long after a return the keyboard may take to be there again, and moves nothing.
 export const BACK_MS = 1000
+// How long a tap may take from its mousedown to its click (some 15 ms), or a button of a mouse be held, before the
+// keyboard goes all the same; and how long after its mouseup the click may come.
+const PRESS_MS = 500
+const CLICK_MS = 50
 
 const listeners = new Set<() => void>()
 let stops: (() => void)[] = []
@@ -198,11 +205,34 @@ const onPress = () => {
   if (!held) backUntil = -Infinity
 }
 
+// A tap under way, and what the keyboard does once it is over.
+let pressed: ReturnType<typeof setTimeout> | undefined
+let after: (() => void) | null = null
+const over = () => {
+  clearTimeout(pressed)
+  pressed = undefined
+  const then = after
+  after = null
+  then?.()
+}
+const overIn = (ms: number) => {
+  clearTimeout(pressed)
+  pressed = setTimeout(over, ms)
+}
+const onTap = (e: Event) => {
+  if (e.type === 'mousedown') return covered() > KEYBOARD_MIN ? overIn(PRESS_MS) : undefined
+  // (After whatever the click does: it may give the focus to another field.)
+  if (pressed !== undefined) overIn(e.type === 'click' ? 0 : CLICK_MS)
+}
+const TAP = ['mousedown', 'mouseup', 'click']
+
 // (Later in the same task another field may take the focus: the keyboard stays.)
 const onLeft = (e: Event) => {
   if (!typedIn((e as FocusEvent).relatedTarget)) queueMicrotask(guess)
 }
 function guess() {
+  // (What the shell has said meanwhile is better than a guess.)
+  if (pressed !== undefined) return void (after ??= guess)
   const height = covered()
   if (typedIn() || !last || guessed !== null || held || still() || height <= KEYBOARD_MIN) return
   clearTimeout(timer)
@@ -249,10 +279,15 @@ function watchReturn() {
   )
   // (Not as they go down to an element: the focus of a field is no sign.)
   SIGNS.forEach(([on, name, f]) => on.addEventListener(name, f, { passive: true }))
+  TAP.forEach((name) => window.addEventListener(name, onTap, { capture: true, passive: true }))
   seen = covered()
 }
 function stopWatching() {
   SIGNS.splice(0).forEach(([on, name, f]) => on.removeEventListener(name, f))
+  TAP.forEach((name) => window.removeEventListener(name, onTap, true))
+  clearTimeout(pressed)
+  pressed = undefined
+  after = null
   clearTimeout(grace)
   away = false
   backUntil = -Infinity
@@ -315,7 +350,13 @@ export function onKeyboardMove(listener: () => void): () => void {
     const vv = window.visualViewport
     vv?.addEventListener('resize', onResize)
     watchReturn()
-    const off = onKeyboard(({ height, duration, curve, age }) => {
+    const heard = ({ height, duration, curve, age }: KeyboardMessage) => {
+      after = null
+      if (pressed !== undefined && height < covered()) {
+        const at = now()
+        after = () => heard({ height, duration, curve, age: age + now() - at })
+        return
+      }
       clearTimeout(timer)
       const ease = easeOf(curve)
       if (duration > 0) last = { ms: duration, ease }
@@ -334,7 +375,8 @@ export function onKeyboardMove(listener: () => void): () => void {
       begin(duration, ease, height > was ? KEYBOARD_COMES_MS : -age)
       move.told = true
       tell()
-    })
+    }
+    const off = onKeyboard(heard)
     stops = [() => vv?.removeEventListener('resize', onResize), () => off?.(), stopWatching]
   }
   listeners.add(listener)
