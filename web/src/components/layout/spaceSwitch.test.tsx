@@ -429,7 +429,7 @@ describe('what was begun in one space stays its own', () => {
     expect(locationText()).toBe(`/s/${B}`)
   })
 
-  const up = '[data-slot="sidebar-favorites"] [data-favorite] button:not([disabled])'
+  const up = '[data-slot="sidebar-favorites"] [data-favorite]:nth-of-type(2) button[data-sort-move="-1"]'
 
   it('favorites: an order answered after a switch stays in its space', async () => {
     await open()

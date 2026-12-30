@@ -18,7 +18,8 @@ import {
 import { remindersChanged } from '@/lib/reminders'
 import { makeNote } from '@/lib/capture'
 import { forgetKept } from '@/lib/kept'
-import { keepHelp, lastHelp, type Help } from '@/lib/lastHelp'
+import { helpBeforeAnswer } from '@/lib/beforeAnswer'
+import { keepHelp, type Help } from '@/lib/lastHelp'
 import { readyIcons } from '@/lib/linkIcons'
 import { isLost } from '@/lib/failure'
 import { keepsAnswers, pageOnDevice } from '@/lib/lastAnswers'
@@ -675,8 +676,8 @@ export function useAuthProviders(enabled = true, tenant?: string) {
 }
 
 // `legal.contact` of the page's organization and the site's links, for the pages before the app: read from the same answer
-// as the sign-in page's, and not again while it is fresh. Until it is in, what the device was told the last time
-// (lib/lastHelp); '' and none while unknown or unset.
+// as the sign-in page's, and not again while it is fresh. Until it is in, what is known without it (lib/beforeAnswer);
+// '' and none while unknown or unset.
 const NO_LINKS: Help['links'] = []
 export function useAuthHelp(tenant?: string, enabled = true): Help {
   const data = useQuery({
@@ -687,15 +688,14 @@ export function useAuthHelp(tenant?: string, enabled = true): Help {
     retry: false,
     enabled,
   }).data
-  const contact = data?.contact ?? ''
-  const links = data?.links ?? NO_LINKS
-  const answered = data !== undefined
   useEffect(() => {
-    if (answered) keepHelp(tenant, { contact, links })
-  }, [answered, tenant, contact, links])
+    if (data) keepHelp(tenant, data)
+  }, [data, tenant])
   // Until the session is known, neither is whose host this is.
-  const hostUnknown = useSession().data === undefined && tenant === undefined
-  return (answered ? null : lastHelp(tenant, hostUnknown)) ?? { contact, links }
+  const session = useSession().data
+  if (data) return { contact: data.contact ?? '', links: data.links ?? NO_LINKS }
+  const before = helpBeforeAnswer(tenant, session?.host?.slug, session === undefined && tenant === undefined)
+  return before ?? { contact: '', links: NO_LINKS }
 }
 
 export function useAuthContact(tenant?: string, enabled = true): string {

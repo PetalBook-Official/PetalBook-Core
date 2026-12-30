@@ -17,8 +17,6 @@ export const siteLinksZhCN = {
   },
   menu: {
     edit: '编辑…',
-    up: '上移',
-    down: '下移',
     on: '启用',
     off: '停用',
     remove: '删除…',

@@ -3,14 +3,25 @@ import { cn } from 'cn'
 import { useEdgeRoom } from './floatingGap'
 import { useLayerPart } from '@/lib/backing'
 import { useLayerRoot } from '@/lib/layers'
+import { pressing } from '@/lib/pickUp'
 import { useSheetHeight } from '@/components/ui/sheetHeight'
 
 function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...useLayerRoot(props)} />
 }
 
-function ContextMenuTrigger({ ...props }: ContextMenuPrimitive.Trigger.Props) {
-  return <ContextMenuPrimitive.Trigger data-slot="context-menu-trigger" {...props} />
+// (On what can be picked up a long press does that first, and the menu comes when the finger is let go there: lib/pickUp.)
+function ContextMenuTrigger({ onTouchStart, ...props }: ContextMenuPrimitive.Trigger.Props) {
+  return (
+    <ContextMenuPrimitive.Trigger
+      data-slot="context-menu-trigger"
+      onTouchStart={(e) => {
+        onTouchStart?.(e)
+        if (pressing()) e.preventBaseUIHandler()
+      }}
+      {...props}
+    />
+  )
 }
 
 // (Asked for the edges only while it is open. What is closed is drawn anew too as a keyboard comes, and the answer costs a

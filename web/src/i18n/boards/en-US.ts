@@ -36,6 +36,7 @@ export const boardsEn: BoardsMessages = {
     conflict: (name) => `"${name}" was just changed by someone else. The card was refreshed and not moved.`,
     partial: 'The list holds only part of this value; open the page to change it',
     moved: (name, column) => `Moved "${name}" to "${column}"`,
+    move: (name) => `Move "${name}"`,
     moveTo: (name) => `Move "${name}" to…`,
     dropOther: '“Other values” is not one value, so a card cannot be dropped there',
     valuesReadOnly:
