@@ -151,7 +151,6 @@ export const githubEn = {
     leftoverDismissFailed: 'Could not forget it',
   },
   sync: {
-    github: 'GitHub',
     help: 'Sync through the server’s GitHub App or through your own GitHub connection. No token is stored for the space.',
     viaLabel: 'Which GitHub access',
     viaApp: 'The GitHub App',

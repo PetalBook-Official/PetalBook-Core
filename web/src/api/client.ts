@@ -138,6 +138,7 @@ import type {
   CursorPage,
   NewSync,
   Provider,
+  RemoteHost,
   EndedReason,
   ErrorCode,
   DropExpiryDays,
@@ -2436,7 +2437,8 @@ export const api = {
     request<void>(`/spaces/${enc(id)}${deleteFiles ? '?files=delete' : ''}`, { method: 'DELETE' }),
 
   // --- repositories at a provider (accounts mode; docs/api.md, "Linked accounts") ---
-  connections: (signal?: AbortSignal) => request<{ providers: Provider[] }>('/account/links', { signal }),
+  connections: (signal?: AbortSignal) =>
+    request<{ providers: Provider[]; remoteHosts?: RemoteHost[] }>('/account/links', { signal }),
   // The address to send the browser to; the platform sends it back to `return` (a path of this site).
   // `install` sends them to the App's installation page, which authorizes them in the same flow; without it, to the authorization page alone.
   connectionStart: (provider: string, ret?: string, install?: boolean) =>

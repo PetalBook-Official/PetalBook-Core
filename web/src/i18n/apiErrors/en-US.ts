@@ -194,7 +194,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   not_fixable: 'This kind of problem cannot be fixed here.',
   remote_required: 'This space needs a remote repository first.',
   partial_unsupported: (p) =>
-    `${p.host ?? 'This host'} cannot sync a part of a repository, and the administrators do not allow a space on a host that cannot.`,
+    `${p.host ?? 'This host'} cannot send file contents on demand, so it cannot be used for a space. An administrator can allow it.`,
   no_storage_target:
     'Your organization has no storage target yet. Ask its administrators to set one up, or pick another place.',
   no_site_storage:
