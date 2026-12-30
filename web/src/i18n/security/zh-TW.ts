@@ -202,7 +202,7 @@ export const securityZhTW = {
     templateHelp: {
       google: 'Google 帳號。請在 Google Cloud 主控台建立一個 OAuth 用戶端（Web 應用程式）。',
       microsoft:
-        'Microsoft 個人帳號和任意 Entra 租戶的帳號（/common）。僅當權杖包含 xms_edov（簽發權杖的租戶擁有該電子郵件的網域）時，電子郵件才視為已驗證；請在應用程式的選用宣告中新增 email 和 xms_edov。',
+        'Microsoft 個人帳號和任意 Entra 租戶的帳號（/common）。僅在權杖包含 xms_edov（簽發權杖的租戶擁有該電子郵件的網域）時，電子郵件才視為已驗證；請在應用程式的選用宣告中新增 email 和 xms_edov。',
       apple: '透過 Apple 登入。用戶端為 Services ID；用戶端金鑰由伺服器使用你的 .p8 金鑰簽發，並在到期前自動更新。',
       github: 'github.com 帳號。請在 GitHub 的開發者設定中建立一個 OAuth App。',
       'gitlab-com':
@@ -297,7 +297,7 @@ export const securityZhTW = {
         finishNow: '立即完成',
         cancel: '取消輪換',
         tooEarly:
-          '身分提供者需要時間讀取下一張憑證，因此需等待一天後才能完成。僅當它已取得該憑證時，才點選「立即完成」。',
+          '身分提供者需要時間讀取下一張憑證，因此需等待一天後才能完成。僅在它已取得該憑證時，才點選「立即完成」。',
         started: '下一把金鑰已產生並發布',
         finished: '現在由下一把金鑰簽章',
         canceled: '輪換已取消',
@@ -337,7 +337,7 @@ export const securityZhTW = {
       email: '電子郵件',
       emailVerified: '電子郵件已驗證',
       emailVerifiedHelp:
-        '僅當這一項為 true，並且開啟了「信任這個提供者驗證過的電子郵件」時，電子郵件才會被信任。留空：永不信任。',
+        '僅在這一項為 true，並且開啟了「信任這個提供者驗證過的電子郵件」時，電子郵件才會被信任。留空：永不信任。',
       name: '顯示名稱',
     },
     copy: '複製',
@@ -504,7 +504,7 @@ export const securityZhTW = {
       user_deleted: '刪除使用者',
       user_restored: '還原使用者',
       user_purged: '徹底刪除使用者',
-      account_deletion_scheduled: '計劃刪除帳號',
+      account_deletion_scheduled: '排定刪除帳號',
       account_deletion_canceled: '取消刪除帳號',
       account_deletion_blocked: '帳號刪除受阻',
       token_created: '建立 API 權杖',

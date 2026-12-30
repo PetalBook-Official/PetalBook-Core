@@ -156,7 +156,7 @@ export const movesZhTW = {
     both_have_content: '空間與儲存庫各有內容。',
     attachments_differ: '空間與另一位置的部分附件不一致。',
     attachment_too_large: '附件儲存庫因檔案過大拒絕接收。附件仍儲存在伺服器上。',
-    attachment_missing: '伺服器上有附件缺少或損壞。請以相同名稱重新上傳或將其移除，然後重新開始移轉。',
+    attachment_missing: '伺服器上有附件遺漏或損壞。請以相同名稱重新上傳或將其移除，然後重新開始移轉。',
     insufficient_storage: '伺服器空間不足，無法容納附件。附件仍儲存在原處。',
     attachments_not_allowed: '目標組織不允許附件儲存在目前位置。',
     attachments_unreachable: '附件所在的儲存庫在目標組織中無法存取。',

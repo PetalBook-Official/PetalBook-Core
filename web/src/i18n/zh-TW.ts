@@ -1864,7 +1864,7 @@ export const zhTW = {
       app_not_installed:
         '此 GitHub 儲存庫未安裝 App，GitHub 不會通知推送（GitHub 不允許用個人權杖建立 webhook）。在儲存庫所在的帳號上安裝 App 即可。',
       hook_unconfirmed: '尚未收到過有效通知，因此暫不信任推送通知：伺服器照常定時檢查，直到收到第一次通知。',
-      plain_git: '這是一般的 Git 地址（SSH 或任意主機），無法建立 webhook。',
+      plain_git: '這是一般的 Git 網址（SSH 或任意主機），無法建立 webhook。',
       app_push_off: 'GitHub App 未訂閱 push 事件。請 App 的擁有者在 GitHub 的設定中勾選該事件。',
       hook_silent: '一次定時檢查發現了推送通知未報告的新提交，因此暫不信任推送通知，直到再收到一次通知。',
     },

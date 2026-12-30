@@ -33,7 +33,7 @@ export const storageZhTW: StorageMessages = {
       help: '允許空間的遠端儲存庫所在的主機，每行一個；* 表示任何主機。',
       label: '主機',
       fromFlag: '伺服器啟動時指定了 --remote-host，以該參數為準。移除該參數後才能在此設定。',
-      invalid: '至少填寫一個主機名稱，不要包含協議和路徑。',
+      invalid: '至少填寫一個主機名稱，不要包含協定和路徑。',
     },
     local: {
       title: '沒有遠端的空間',
@@ -183,7 +183,7 @@ export const storageZhTW: StorageMessages = {
     connectFailed: '無法連線附件儲存庫',
     disconnect: '中斷連線',
     disconnectTitle: '中斷連線附件儲存庫？',
-    disconnectHelp: '僅當附件儲存庫中尚無附件，或附件均已遷回時，才能中斷連線。中斷連線後，附件仍儲存在目前位置。',
+    disconnectHelp: '僅在附件儲存庫中尚無附件，或附件均已遷回時，才能中斷連線。中斷連線後，附件仍儲存在目前位置。',
     disconnected: '已中斷連線。',
     disconnectFailed: '無法中斷連線',
     state: { ok: '可連線', offline: '無法連線', rewritten: '歷史記錄被改寫', error: '需要處理' },

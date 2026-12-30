@@ -104,7 +104,7 @@ export const apiErrorsZhTW: ApiErrorTexts = {
   image_invalid: '無法讀取這張圖片，它可能已損壞。請更換圖片。',
   space_full: '這個空間已滿，無法存放更多內容。',
   export_forbidden: '你所在的組織不允許從此空間下載匯出檔案。',
-  export_too_large: '內容過多，無法直接下載。請改為在後台產生。',
+  export_too_large: '內容過多，無法直接下載。請改為在背景產生。',
   export_pending: '你已有 2 個匯出正在產生。請等待其中一個完成，或在「我的匯出」中取消一個後重試。',
   export_limit: '你保留的匯出已達上限。請先在「我的匯出」中刪除一個後重試。',
   account_export_limit:
@@ -186,7 +186,7 @@ export const apiErrorsZhTW: ApiErrorTexts = {
   attachments_unreachable:
     '附件所在的儲存庫僅能在空間目前所屬的組織中存取。請先將空間或其附件移轉至 PetalBook 伺服器。',
   attachment_too_large: '附件儲存庫因檔案過大拒絕接收。附件仍儲存在伺服器上。',
-  attachment_missing: '伺服器上有附件缺少或損壞。請以相同名稱重新上傳或將其移除，然後重新開始移轉。',
+  attachment_missing: '伺服器上有附件遺漏或損壞。請以相同名稱重新上傳或將其移除，然後重新開始移轉。',
   may_follow_either: '在管理員重新啟動伺服器之前，空間可能跟隨兩個儲存庫中的任意一個。內容沒有遺失。',
   saved_here_only: '在管理員重新啟動伺服器之前，空間僅儲存在本伺服器上。內容沒有遺失。',
   remote_changed: '連線期間，儲存庫內容已被他人修改。對方的修改未受影響。',

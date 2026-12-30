@@ -15,6 +15,15 @@ Commit the zh-CN and the zh-TW files together. `web/dev/zhTw/current.test.ts` fa
 
 The same after merging a branch that added texts: merge, run the tool, commit. A conflict in a `zh-TW` file is settled by running the tool, never by hand.
 
+The Go texts and the welcome pages have their own commands; `make zh-tw-check` fails when one was forgotten.
+
+```sh
+node web/dev/zhTw/cli.ts engine   # texts_zh_cn.go, beside each a texts_zh_tw.go
+node welcome/zh-tw.mjs            # welcome/zh-TW: file names and links too, with page ids of its own
+```
+
+Chinese in a Go file lives in a `texts_zh_cn.go`, under names that end in `ZhCN`. The server does the same (`make zh-tw` there) and takes the welcome pages as copies.
+
 ## Changing a wording
 
 Never change a `zh-TW` text: the next run would take it back. Add a line to `web/dev/zhTw/words.txt`. The longest entry wins, so an exception is a longer piece of the sentence, or the whole of it; `key: ` before it keeps it to the texts of that key.
@@ -36,6 +45,10 @@ English and Simplified Chinese are in the app's own files. The Traditional texts
 `zh-TW`, `zh-HK`, `zh-MO` and any `zh-Hant`; `zh`, `zh-CN`, `zh-SG` and `zh-Hans` are Simplified ("Languages" in [the API](../api.md)). A missing text is looked for in `zh-TW`, `zh-CN`, then the default language and `en-US`.
 
 The greeting of the home page leaves out the national day and children's day: they are other dates in Taiwan. Fonts with Taiwan's forms of the characters come first where the page is `lang="zh-TW"`.
+
+## Where Simplified Chinese still shows
+
+Names of the daily-text services (一言, 今日诗词, 扇贝每日一句, 金山词霸每日一句) and what those services send.
 
 ## Other repositories
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"petalbook.app/core/engine/export"
+	"petalbook.app/core/engine/locale"
 	"petalbook.app/core/engine/space"
 )
 
@@ -106,7 +107,8 @@ type planAnswer struct {
 // exportRequest reads the query of both export routes.
 func exportRequest(c *Call) (export.Request, bool) {
 	q := c.R.URL.Query()
-	req := export.Request{Page: q.Get("page"), Folder: q.Get("folder"), Format: export.Format(q.Get("format")), Name: c.Space.Name}
+	req := export.Request{Page: q.Get("page"), Folder: q.Get("folder"), Format: export.Format(q.Get("format")), Name: c.Space.Name,
+		Lang: locale.ResolveAcceptLanguage(c.R.Header.Get("Accept-Language"))}
 	switch req.Format {
 	case export.Markdown, export.HTML, export.Site:
 	default:

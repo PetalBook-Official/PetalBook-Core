@@ -4,7 +4,7 @@
 
 export const myExportsZhTW = {
   title: '我的匯出',
-  description: '來自所有空間、在後台產生的匯出。到期後刪除。',
+  description: '來自所有空間、在背景產生的匯出。到期後刪除。',
   accountKept: (size: string) => `其中包含你的帳號資料副本（${size}）。`,
   accountActive: '你的帳號資料副本也在產生中，並計入可同時產生的匯出數量。',
   accountKeptLink: '在「個人資料」中管理',
@@ -52,7 +52,7 @@ export const myExportsZhTW = {
     recycled_repository:
       '附件存放在附件儲存庫中；匯出資源回收筒中的空間時不會讀取附件儲存庫。儲存庫網址見 REMOTE.txt。',
     bucket_list: '無法讀取附件儲存貯體中的檔案清單。',
-    repository_list: '附件儲存庫未能完整讀取，可能還有未在此列出的附件缺少。請稍後重新匯出。',
+    repository_list: '附件儲存庫未能完整讀取，可能還有未在此列出的附件遺漏。請稍後重新匯出。',
     no_files: '該空間被刪除時，其檔案已不在伺服器上，因此沒有可匯出的檔案。',
   } as Record<string, string>,
   lackLine: (of: string[], reason: string) => [...of, reason].join('：'),
@@ -77,12 +77,12 @@ export const myExportsZhTW = {
   account: {
     title: '下載我的帳號資料',
     copyTitle: '我的帳號資料副本',
-    copyHelp: '伺服器上與你的帳號相關的資料，將打包為 zip 並在後台產生。',
+    copyHelp: '伺服器上與你的帳號相關的資料，將打包為 zip 並在背景產生。',
     readyNote: '如需重新申請，請先刪除此副本。',
     open: '申請副本',
     dialogTitle: '申請我的帳號資料副本',
     confirm: '申請副本',
-    help: '伺服器上與你的帳號相關的資料，將打包為一個 zip。該檔案在後台產生，並保留一段時間。',
+    help: '伺服器上與你的帳號相關的資料，將打包為一個 zip。該檔案在背景產生，並保留一段時間。',
     includesTitle: '包含的內容',
     includes: [
       '你的個人資料、電子郵件地址、語言，以及已關聯的第三方登入帳號（僅包含名稱，不含權杖）',
@@ -114,7 +114,7 @@ export const myExportsZhTW = {
     },
   },
   job: {
-    button: '在後台產生',
+    button: '在背景產生',
     keep: '取消',
     starting: '正在開始…',
     intro: (files: number, size: string) => `此匯出較大（${files} 個檔案，約 ${size}），無法直接下載。`,
@@ -123,7 +123,7 @@ export const myExportsZhTW = {
         days === undefined ? '到期後刪除，到期日顯示在該處。' : `保留 ${days} 天，然後刪除。`
       }`,
     introPage: (files: number) => `內容過多（${files} 個檔案），無法直接下載。`,
-    started: '匯出正在後台產生，完成後將通知你。',
+    started: '匯出正在背景產生，完成後將通知你。',
     open: '開啟「我的匯出」',
     manage: '在「我的匯出」中管理',
   },

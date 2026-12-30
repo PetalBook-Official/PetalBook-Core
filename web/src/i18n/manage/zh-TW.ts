@@ -396,10 +396,10 @@ export const manageZhTW: ManageMessages = {
       pausedLoad: '速度較慢：伺服器繁忙',
     },
     dialogTitle: '匯出',
-    dialogHelp: '將在後台產生一個 zip，產生完成後可在「匯出」頁下載。',
+    dialogHelp: '將在背景產生一個 zip，產生完成後可在「匯出」頁下載。',
     dialogHelpPersonOrg:
-      '將在後台產生一個 zip，包含此使用者在此組織內獨自擁有的空間，產生完成後可在「匯出」頁下載。不包含其個人空間。',
-    dialogHelpPerson: '將在後台產生一個 zip，包含此使用者的個人空間和其擁有的空間，產生完成後可在「匯出」頁下載。',
+      '將在背景產生一個 zip，包含此使用者在此組織內獨自擁有的空間，產生完成後可在「匯出」頁下載。不包含其個人空間。',
+    dialogHelpPerson: '將在背景產生一個 zip，包含此使用者的個人空間和其擁有的空間，產生完成後可在「匯出」頁下載。',
     otherDrafts: '其他人未提交的草稿不包含在內。',
     history2: '帶上完整版本記錄（git bundle）',
     history2Help: '只有網站管理員可包含版本記錄。',

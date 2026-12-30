@@ -427,7 +427,7 @@ page's `<html lang>` is the content's tag.
   join approval makes the account), then the default in effect. `POST
   /api/spaces` with no inbox takes the request language's word for a plain new
   space, and `Inbox` for one that follows a remote or is synced.
-- Names: the welcome template's language folders (`en-US/`, `zh-CN/`); the web
+- Names: the welcome template's language folders (`en-US/`, `zh-CN/`, `zh-TW/`); the web
   app's dictionary files (`web/src/i18n/<area>/en-US.ts`, `zh-CN.ts`).
 
 **US spelling.** English text is written in US spelling everywhere in Core
@@ -8293,7 +8293,8 @@ person, which are only the paths of the page and of the attachment.
 | `no_files` | the files of a space in the recycle bin were not on the server when it was deleted (no `path`) |
 | `more` | the last line of many: `count` is how many more there are |
 
-`NOT-INCLUDED.txt` in the archive of the administration has the paths under each reason, in English and Chinese.
+`NOT-INCLUDED.txt` in the archive of the administration has the paths under each reason, in English and Chinese
+(Traditional for who asked in it, else Simplified).
 `engine/export` has the codes, the English line (`Lack.Line`) and that text (`LackList`).
 
 #### `GET /api/exports/{id}/download`
@@ -13013,12 +13014,12 @@ not see, as `GET …/settings`. Both answer:
 Owner, 2026-12-17 ("使用自带的欢迎页"). The site's console only; needs
 `site.settings.manage`. Accounts mode only (`404` in single-user mode). No
 body. The server carries a set of **built-in welcome pages** in its binary, one
-folder per registry tag with content (`en-US/`, `zh-CN/`), written and updated
+folder per registry tag with content (`en-US/`, `zh-CN/`, `zh-TW/`), written and updated
 with the server's releases.
 
 - **What it makes.** A space of the **site's scope** (the default tenant),
   named by the registry's word for the caller's language (`Welcome pages`,
-  `欢迎页`), holding the built-in pages under their language folders, in **one
+  `欢迎页`, `歡迎頁`), holding the built-in pages under their language folders, in **one
   commit** by the service (`Add the built-in welcome pages`). The caller is
   its `owner`, so the setting's rule that the writer reads the space holds and
   the pages can be edited like any space's. It is an ordinary space from then

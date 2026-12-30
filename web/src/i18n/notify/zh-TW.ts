@@ -81,7 +81,7 @@ export const notifyZhTW = {
         not_in_type: (n: number) => `${n} 個欄位不在類型裡`,
         broken_link: (n: number) => `${n} 個連結失效`,
         broken_anchor: (n: number) => `${n} 個標題連結失效`,
-        missing_asset: (n: number) => `${n} 個附件缺少`,
+        missing_asset: (n: number) => `${n} 個附件遺漏`,
         duplicate_title: (n: number) => `${n} 個標題重複`,
         icon_invalid: () => '空間圖示無法顯示',
       },
@@ -139,7 +139,7 @@ export const notifyZhTW = {
     },
     deletionCanceled: {
       title: '帳號刪除已取消',
-      body: '「透過 Apple 登入」終止後，帳號曾計劃刪除；你登入後，刪除已取消。建議新增其他登入方式，以免無法登入帳號。',
+      body: '「透過 Apple 登入」終止後，帳號曾排定刪除；你登入後，刪除已取消。建議新增其他登入方式，以免無法登入帳號。',
     },
     emailReleased: {
       title: (email: string) => `電子郵件「${email}」已轉至其他帳號`,
