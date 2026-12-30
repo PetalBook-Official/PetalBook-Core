@@ -84,7 +84,7 @@ function List({ data }: { data: SiteLinks }) {
   }
 
   return (
-    <div className="flex max-w-3xl min-w-0 flex-col gap-3" data-slot="site-links">
+    <div className="flex min-w-0 flex-col gap-3" data-slot="site-links">
       <AdminPageActions>
         <AddButton disabled={full} onClick={() => edit(newLink())}>
           {tsl.add}

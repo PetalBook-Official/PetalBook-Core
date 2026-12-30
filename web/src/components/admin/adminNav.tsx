@@ -503,6 +503,7 @@ export const NAV: readonly NavSection[] = [
         key: 'links',
         label: tc.sections.links,
         needs: 'site.settings.manage',
+        wide: true,
         render: () => later(LinksPanel),
         preload: LinksPanel.ahead,
       },
