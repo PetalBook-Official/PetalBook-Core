@@ -6,9 +6,11 @@ import { sharedSpace, type SpaceData } from '@/api/fixtures/data/model'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { SidebarProvider } from '@/components/ui/sidebar'
+import { draftRef, loadDraft, saveDraft } from '@/editor/draftStore'
 import { t } from '@/i18n'
 import PageEditor from '@/pages/PageEditor'
-import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { click as menuClick } from './pageTestKit'
+import { byLabel, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 
 // One page of a space the person only reads that the page itself lets them edit (docs/api.md, "Editing in the space").
 
@@ -20,9 +22,17 @@ afterEach(async () => {
   m = undefined
 })
 
+const typed = {
+  baseRev: 'gone',
+  fields: { title: 'Plan', subtitle: '', source: [], tags: [] },
+  bodyText: 'Typed here\n',
+  savedAt: 1,
+  token: 'a',
+} as unknown as Parameters<typeof saveDraft>[1]
+
 let space: SpaceData
 let id = ''
-async function open(by: 'nothing' | 'name') {
+async function open(by: 'nothing' | 'name' | 'format') {
   m = await mount(null, {
     signIn: true,
     fixtures: { mode: 'accounts' },
@@ -30,6 +40,14 @@ async function open(by: 'nothing' | 'name') {
       space = sharedSpace(fx.data, 'owner')
       const made = fx.on(space.info.id)('POST', '/pages', { folder: '', meta: { title: 'Plan' }, body: 'Agenda\n' })
       id = (made.body as { id: string }).id
+      if (by === 'format') {
+        const page = space.pages.find((p) => p.id === id)!
+        page.meta = { ...page.meta, petalbook_format: 2 }
+        // Typed on this device before: it is not lost, and not put into the page.
+        const me = fx.data.auth.users[0]!.id
+        saveDraft(draftRef(me, space.info.id, id), typed)
+        return [`/s/${space.info.id}/p/${id}`]
+      }
       Object.assign(space.info, { role: 'viewer', permissions: ['read'] })
       const me = fx.data.auth.users[0]!.id
       space.pageSharing = {
@@ -79,5 +97,24 @@ describe('a page of a space that is only read', () => {
         void window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true })),
     )
     await settle(() => space.pages.find((p) => p.id === id)!.body.startsWith('New Agenda'), 'the save')
+  })
+})
+
+describe('a page that a newer version made', () => {
+  it('is shown and not edited, says why, and is still moved and deleted', async () => {
+    await open('format')
+    await settle(() => !!document.querySelector('[data-slot="newer-format"]'), 'why')
+    expect(document.querySelector('[data-slot="newer-format"]')!.textContent).toBe(t.permissions.newerFormat)
+    expect(text().getAttribute('contenteditable')).toBe('false')
+    expect(text().textContent).toContain('Agenda')
+    expect(title()?.readOnly ?? true).toBe(true)
+    await menuClick(byLabel(t.editor.more)!)
+    await settle(() => document.querySelector('[data-slot="action-menu"]') !== null, 'the menu')
+    const items = [...document.querySelectorAll('[data-slot="action-menu"] [role="option"]')].map((o) => o.textContent)
+    const has = (label: string) => items.some((x) => x?.includes(label))
+    expect([t.editor.move, t.editor.delete, t.cover.add, t.pageWidth.menu].map(has)).toEqual([true, true, false, false])
+    expect(m!.fx.requests.filter((r) => r.method !== 'GET' && r.url.includes(id))).toEqual([])
+    const me = m!.fx.data.auth.users[0]!.id
+    expect(loadDraft(draftRef(me, space.info.id, id))?.bodyText).toBe('Typed here\n')
   })
 })

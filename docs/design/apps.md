@@ -3069,20 +3069,29 @@ holds one interface for each line of app versions that is still supported:
   and the web interface sends the same header with `web <build>` (docs/api.md,
   "What a client says it is, and request numbers"). It says what to show and
   count, and is never used for a permission.
-- `GET /api/meta` gains `api` (an integer that rises when a route used by apps
-  changes incompatibly) and `clients`:
-  `{"desktop": {"min": "0.4.0", "latest": "0.5.2"}}`, read from the site's
-  settings, so raising the minimum needs no deploy. It also gains the lowest
-  interface version, which is not built yet.
+- `GET /api/meta` has `api` (an integer that rises when a route used by apps
+  changes incompatibly, now 1) and `clients`: `{"desktop": {"min": "0.4.0"}}`, read
+  from the site's settings (`apps.minVersion.*`), so raising the minimum needs no
+  deploy. The newest version is not in it: an app learns that from its own update
+  source, and a second place could only disagree. The lowest interface version is not
+  built yet.
 - **From version 1 on, the server only adds to its API** for apps at or above the
   minimum. Core's contract tests then run from the oldest supported version before a
   release; this is not a new CI job.
-- **An app below the minimum** gets `426 client_too_old` (and the download
-  address), when it asks for a session and when it syncs. The app shows "Update
-  PetalBook to continue", and only the way to the server is closed until
-  the update. Copies kept on the device and the local place stay readable and
-  writable, and unsynced changes are kept for after the update or can be exported
-  before it: an old app never loses data, it only stops writing to the server.
+- **An app below the minimum** gets `426 client_too_old` for whatever it asks of the
+  server, before anything is read or written; the exceptions are in
+  [api.md](../api.md), "An app that is too old". The app shows that it has to be
+  updated, and only the way to the server is closed until then. Copies kept on the
+  device and the local place stay readable and writable, and unsynced changes are kept
+  for after the update or can be exported before it: an old app never loses data, it
+  only stops writing to the server.
+  - The answer carries no download address. The app knows where its updates come from,
+    and an address from a server would be a way to hand somebody a false app.
+  - The session is still given. Without it an app that starts would not know whose
+    device it is and would show the sign-in page in front of what is kept there.
+  - What says that a copy has to be removed is still heard, so that an administrator's
+    removal does not wait for an update.
+  - A minimum is a site's setting, never an organization's: all of them share the server.
 - **An app newer than the server** reads `api` and hides what the server lacks
   (for example "Keep on this device" without §9.3). It never blocks.
 - **What an app sends has a number of its form** (`form` in `apply`), and the server

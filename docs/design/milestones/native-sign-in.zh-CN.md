@@ -8,8 +8,7 @@
 - 桌面外壳一侧的全部内容（§12）；
 - 本人的设备列表（§6.2、§9.7），包括达到 20 台上限时的列表；在此之前，用户在应用中退出登录，或在所有位置退出登录；
 - 删除设备上的数据及其回执（§6.4），以及 §9.6 的接口；
-- §6.5 的通知与邮件，以及其中的 `app_access_refused` 审计记录；
-- `426 client_too_old`。
+- §6.5 的通知与邮件，以及其中的 `app_access_refused` 审计记录。
 
 已实现的接口与响应见 docs/api.md 的 “The sign-in of an app, and the copies an organization sees”。本文把 [apps.md §8](../apps.md#8-sign-in-for-native-clients) 细化为可以直接构建的方案，本文更具体之处以本文为准。§6（桌面外壳）、§7（桥接）和 §11（安全要点）继续有效。先做桌面端；手机端使用同一个页面和同一套服务器约定，只是从浏览器返回的方式不同（§4.3）。工作顺序见 §15。
 
@@ -728,13 +727,13 @@
 - `POST /api/app/signin`：`{client, deviceName, os, device?}`；返回 `200 {secret, attempt, expires}`。`attempt` 是在浏览器中指明这次登录的 id（§4.3），不是机密。
   - `deviceName`：去除首尾空白后 1–80 个字符，删除控制字符。缺失时使用平台名（“Windows 计算机”）。`os` 必须是该客户端的系统之一。
   - 带应用访问令牌时，它改为发起对一个组织的验证（`tenant`）、一次关联（`link`），两者都没有时则是同一人在该设备上再次登录（§5.5）。
-  - 全站的 `apps.access` 或 `apps.platforms` 不允许时返回 `403 app_refused`，并写入审计记录 `app_access_refused`。`PetalBook-Client` 低于最低版本时返回 `426 client_too_old`（带 `download`，apps.md §10）。
+  - 全站的 `apps.access` 或 `apps.platforms` 不允许时返回 `403 app_refused`，并写入审计记录 `app_access_refused`。`PetalBook-Client` 低于最低版本时返回 `426 client_too_old`（apps.md §10）。
 - `POST /api/app/signin/code`：机密、授权码和 PKCE 校验值（verifier）；创建未完成的会话。`409 signin_failed` 在 `code` 中说明原因。
 - `POST /api/app/signin/finish`：机密和未完成的会话；返回 `200`，带设备和令牌。60 秒内重复调用得到相同的响应。`409 signin_unfinished` 指明还需要什么。
 - `POST /api/app/signin/apple`（A8）：见 §8.1.1 第 5 条。
-- `POST /api/app/session`（应用访问令牌）：返回 `204` 和会话 Cookie，`Max-Age` 为 24 小时。会话带 `client = 'app'`、`grant_id`、`device_id` 和授权的凭证。一份授权最多保留两个，创建第三个时结束最旧的。只有距凭证中的登录时间不超过 10 分钟，会话对二次验证才算新近验证的。`Origin` 或 `Sec-Fetch-Site` 表明来自其他网站的请求返回 `403`。令牌问题照常返回 `401 token_*`，`426 client_too_old` 同上。
+- `POST /api/app/session`（应用访问令牌）：返回 `204` 和会话 Cookie，`Max-Age` 为 24 小时。会话带 `client = 'app'`、`grant_id`、`device_id` 和授权的凭证。一份授权最多保留两个，创建第三个时结束最旧的。只有距凭证中的登录时间不超过 10 分钟，会话对二次验证才算新近验证的。`Origin` 或 `Sec-Fetch-Site` 表明来自其他网站的请求返回 `403`。令牌问题照常返回 `401 token_*`。低于最低版本的应用仍能得到会话，以便显示设备上已有的内容。
 - `GET /api/ping?n=…`：不需要会话；返回 `204`，带 `PetalBook-API: 1` 和 `PetalBook-Ping: n`。每个 `/api` 响应都带前一个响应头。
-- `GET /api/meta` 增加 `publicUrl`、`api`、`clients` 和最低界面版本。
+- `GET /api/meta` 有 `publicUrl`、`api` 和 `clients`；最低界面版本尚未实现。
 - `POST /api/auth/discover` 以及 `email/begin` 转到组织时的响应增加 `organization: {name}`（目前还不发送）。
 
 ### 9.6 从应用看设备

@@ -427,7 +427,7 @@ async function round(person: string): Promise<void> {
         // Nothing went out, so nothing was made.
         if (lost === 'notSent' && !(o as { sent?: true }).sent)
           put(person, o.key, (x) => ({ ...x, sent: undefined }) as TodoOp)
-        if (status === 401 || status === 429) break
+        if (status === 401 || status === 426 || status === 429) break
       }
     }
     if (went) {

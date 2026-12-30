@@ -421,6 +421,8 @@ export const apiErrorsEn: ApiErrorTexts = {
     `The app lacks a permission${p.permission ? ` ("${p.permission}")` : ''}. Update its permissions on the platform.`,
   app_rejected: 'The platform does not accept what was given for the app. Check it and try again.',
   client_rejected: 'The platform refused the authorization.',
+  client_too_old: 'This version of the app is no longer supported. Update the app.',
+  page_format_newer: 'This page was made by a newer version of PetalBook, and this version cannot change it.',
   key_invalid: 'That is not a valid private key.',
   connection_expired: 'Your connection to this platform has ended. Connect again.',
   connection_missing: 'This connection no longer exists.',

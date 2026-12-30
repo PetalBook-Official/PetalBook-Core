@@ -12,6 +12,7 @@ import { AnchorMaker } from '@/lib/anchors'
 import { linkOpening } from '@/lib/fileAddress'
 import { openAddress, pressedFile } from '@/lib/openFile'
 import { createExtensions, markdownToDoc } from '@/markdown'
+import { t } from '@/i18n'
 import { tps } from '@/i18n/pageSharing'
 import { SharedCover } from './SharedCover'
 import { Updated } from './Updated'
@@ -88,6 +89,7 @@ export function SharedBody({
           {data.title || tps.reader.untitled}
         </h1>
         <Updated at={data.updated} viewOnly={data.access === 'read'} />
+        {data.newerFormat && <p className="mb-4 text-sm text-muted-foreground">{t.permissions.newerFormat}</p>}
         {data.readOnly && (
           <p className="mb-4 text-sm text-muted-foreground">
             {data.readOnly === 'quota' ? tps.editing.quota : tps.editing.whole}

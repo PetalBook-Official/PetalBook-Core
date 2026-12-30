@@ -870,6 +870,8 @@ export class SaveController {
       e.code === 'network' ||
       e.code === 'timeout' ||
       e.status === 408 ||
+      // The app has to be updated first: the text waits on this device.
+      e.status === 426 ||
       e.status === 429 ||
       (e.status >= 500 && !FOR_GOOD.includes(e.status))
     )

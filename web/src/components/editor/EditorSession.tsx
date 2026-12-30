@@ -22,6 +22,7 @@ import { MS } from '@/lib/motion'
 import { drawnNow } from '@/lib/swiped'
 import { clearCurrentPage, publishCurrentPage } from '@/lib/currentPage'
 import { getSplitRatio } from '@/lib/editPrefs'
+import { NewerFormatBar } from './NewerFormatBar'
 import { editorBar, SPLIT_GRID, SplitDivider } from './SplitDivider'
 import { composeFile, headerText } from '@/source/fileText'
 import {
@@ -169,6 +170,7 @@ import { onPageSaved } from '@/lib/pageEvents'
 import { pageWidthOf, useDefaultWidth, type PageWidth } from '@/lib/pageWidth'
 import { savePageWidth } from '@/components/editor/width'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
+import { isNewerFormat } from '@/lib/pageFormat'
 import { LostAccess } from '@/components/sharing/lostAccess'
 import { LostBar } from '@/components/sharing/LostBar'
 import { useCanShare } from '@/components/sharing/ShareButton'
@@ -298,9 +300,11 @@ export function EditorSession({
   // Somebody who can only read the space, and whom the page itself lets edit: its text, and its title where that is given
   // (docs/api.md, "Editing in the space"). The rest of the header is as for a reader.
   const [byPage] = useState(() => (canWrite ? undefined : initial.pageAccess))
-  const write = canWrite || !!byPage || (erase && quota !== null && (typingKept || openedWritable))
+  // A newer version made the page: it is only read here (lib/pageFormat), and its file can be moved and deleted.
+  const [newer] = useState(() => isNewerFormat(initial))
+  const write = !newer && (canWrite || !!byPage || (erase && quota !== null && (typingKept || openedWritable)))
   // Saving a version is refused while the space is read only over a quota; drafts are not.
-  const versions = canWrite || !!byPage
+  const versions = !newer && (canWrite || !!byPage)
   const readOnly = !write
   const headerFixed = readOnly || !!byPage
   const readOnlyRef = useRef(readOnly)
@@ -1406,6 +1410,7 @@ export function EditorSession({
               <PageActions
                 id={page.id}
                 readOnly={readOnly}
+                why={newer ? t.permissions.newerFormat : undefined}
                 versions={versions}
                 over={historyOpen}
                 bell={
@@ -1436,6 +1441,7 @@ export function EditorSession({
                     created={typeof page.meta.created === 'string' ? page.meta.created : undefined}
                     readOnly={headerFixed || !versions}
                     canErase={erase}
+                    canMove={newer ? canWrite : undefined}
                     canSave={canSave}
                     backlinksOpen={backlinksOpen}
                     peek={peek}
@@ -1480,6 +1486,7 @@ export function EditorSession({
           )}
         </TopBar>
         <UnderBar />
+        {newer && <NewerFormatBar />}
         <Reveal edge open={lost} className="shrink-0">
           {lost && <LostBar text={controller.hasUnsaved() || snapshot.state === 'error' ? readBodyText : null} />}
         </Reveal>

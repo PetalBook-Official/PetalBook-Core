@@ -50,6 +50,14 @@ export const connectionEn: ConnectionMessages = {
     asking: 'Updating…',
     later: 'You can edit it when the connection returns.',
   },
+  // The server no longer talks to this version of the app (lib/appTooOld): the bar at the top, and a page kept here.
+  old: {
+    title: 'This version of the app is too old. Update the app',
+    kept: 'What you wrote is kept on this device and is sent after the update.',
+    keptBrief: 'What you wrote is kept here and is sent after the update.',
+    keptShort: 'Your text is kept on this device',
+    later: 'You can edit it after you update the app.',
+  },
   tryAgain: 'Try again',
   // Starts what of the app has stopped.
   restart: 'Restart',

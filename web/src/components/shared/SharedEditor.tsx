@@ -418,11 +418,13 @@ export default function SharedEditor({
               {readOnly && (
                 <LostBar
                   says={
-                    data.readOnly === 'quota'
-                      ? tps.editing.quota
-                      : pending
-                        ? tps.editing.toReadText
-                        : tps.editing.toRead
+                    data.newerFormat
+                      ? t.permissions.newerFormat
+                      : data.readOnly === 'quota'
+                        ? tps.editing.quota
+                        : pending
+                          ? tps.editing.toReadText
+                          : tps.editing.toRead
                   }
                   text={pending ? () => words.current() : null}
                 />

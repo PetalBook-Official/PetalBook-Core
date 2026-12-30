@@ -590,6 +590,9 @@ export const tenantsZhCN = {
       'apps.platforms': '允许使用应用的平台',
       'apps.idleDays': '应用登录闲置失效天数',
       'apps.maxDays': '应用登录最长保留天数',
+      'apps.minVersion.desktop': '桌面端应用的最低版本',
+      'apps.minVersion.ios': 'iOS 和 iPadOS 应用的最低版本',
+      'apps.minVersion.android': 'Android 应用的最低版本',
       'captcha.provider': '验证码提供方',
       'captcha.contexts': '需要验证码的场合',
       'storage.remotes.require': '空间必须使用的远端仓库',
@@ -744,6 +747,12 @@ export const tenantsZhCN = {
       'apps.idleDays':
         '应用闲置多少天后登录失效，范围为 1 到 90 天。组织的值决定其成员多久未使用后，需重新登录才能在应用中打开该组织的空间。对已有的登录同样生效。',
       'apps.maxDays': '应用的登录最长持续多少天，无论使用是否频繁。留空表示不限。对已有的登录同样生效。',
+      'apps.minVersion.desktop':
+        '低于此版本的应用须更新后才能继续连接，例如 1.2.0。设备上的内容会保留，更新后自动发送。留空表示不限。网页版不受影响。',
+      'apps.minVersion.ios':
+        '低于此版本的应用须更新后才能继续连接，例如 1.2.0。设备上的内容会保留，更新后自动发送。留空表示不限。网页版不受影响。',
+      'apps.minVersion.android':
+        '低于此版本的应用须更新后才能继续连接，例如 1.2.0。设备上的内容会保留，更新后自动发送。留空表示不限。网页版不受影响。',
       'captcha.contexts':
         '对这个组织的成员，哪些表单需要验证码：登录、重置密码和注册（为这个组织打开表单时，即 ?tenant=）。不带组织打开的表单使用全站的设置；全站要求的验证码始终要求。',
       'audit.signins': '默认开启。关闭后，这个组织的登录不再写入记录。核心类别（安全、管理、数据、系统）不能关闭。',

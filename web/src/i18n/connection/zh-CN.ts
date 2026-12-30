@@ -60,6 +60,14 @@ export const connectionZhCN = {
     asking: '正在更新…',
     later: '恢复连接后可以编辑。',
   },
+  // 服务器不再支持此版本的应用（lib/appTooOld）：顶部提示条，以及设备上保存的页面。
+  old: {
+    title: '应用版本过旧，请更新应用',
+    kept: '已写的内容保存在此设备上，更新后会自动发送。',
+    keptBrief: '已写的内容保存在此设备上，更新后会自动发送。',
+    keptShort: '内容保存在此设备上',
+    later: '更新应用后可以编辑。',
+  },
   tryAgain: '重试',
   // Starts what of the app has stopped.
   restart: '重新启动',

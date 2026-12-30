@@ -4,6 +4,7 @@ import { lang, rememberDefaultLanguage, t } from '@/i18n'
 import { apiErrorText, type ErrorParams } from '@/i18n/apiErrors'
 import { pick } from '@/i18n/current'
 import { featureName } from '@/i18n/featureNames'
+import { noteAnswer, TOO_OLD } from '@/lib/appTooOld'
 import { formatBytes } from '@/lib/bytes'
 import { momentText, shortDate } from '@/lib/time'
 import { forgetLastAccount } from '@/lib/lastAccount'
@@ -300,7 +301,8 @@ export class ApiError extends Error {
   // changed; or one of which it is `unknown` whether it was made.
   lost?: 'read' | 'notSent' | 'unknown'
   // With `lost`: a 5xx did come back, from something that is not the server or does not say it is, while PetalBook still
-  // answered. What is told of it is that something failed, not that there is no network.
+  // answered. What is told of it is that something failed, not that there is no network. Or 426: the server does not talk
+  // to an app that is so old (lib/appTooOld).
   answered?: number
   // The seconds of the answer's Retry-After, whatever its status.
   waits?: number
@@ -966,7 +968,7 @@ function lostText(kind: Kind, path: string, lost: NonNullable<ApiError['lost']>,
 
 // The checks of a request come before the write is looked up by its id, so on a repeat these say nothing about the
 // first time: it may have been made (docs/api.md, "Answers that never came").
-const CHECKS_FIRST = [401, 403, 404, 507]
+const CHECKS_FIRST = [401, 403, 404, 426, 507]
 
 const appRefused = (code = 'app_refused') =>
   new ApiError(403, code as ErrorCode, apiErrorText(code, {}) ?? t.errors.unknown)
@@ -1365,6 +1367,7 @@ async function send<T>(s: Sending): Promise<T> {
   const blob = typeof s.body === 'object'
   const payload = typeof s.body === 'object' ? await s.body.arrayBuffer() : s.body
   let res: Answer
+  const sentAt = performance.now()
   try {
     res = await exchange(API_BASE + path, {
       method,
@@ -1401,6 +1404,7 @@ async function send<T>(s: Sending): Promise<T> {
     if (isTimeout(e)) throw new ApiError(0, 'timeout', inPlace(t.errors.timeout, t.local.timeout))
     throw e
   }
+  if (res.status < 300) noteAnswer(barePath, sentAt)
   if (res.status === 204) return undefined as T
   const { text } = res
   const ok = res.status >= 200 && res.status < 300
@@ -1428,6 +1432,7 @@ async function send<T>(s: Sending): Promise<T> {
       reason?: unknown
       tenant?: unknown
     }
+    if (res.status === 426) noteAnswer(barePath, sentAt, err.error)
     // What is refused of one person's request says nothing of the session of the next.
     const loud = !opts.quiet
     const theirs = loud && (s.who === null || s.who === currentPersonId())
@@ -1469,6 +1474,9 @@ async function send<T>(s: Sending): Promise<T> {
       if (space && loud) noteRestoring(decodeURIComponent(space), json, wait)
     }
     const refusal = refusalOf(res.status, res.headers, json)
+    // Refused before anything was read or done: to everything that keeps what is written, as if it had not gone out.
+    if (err.error === TOO_OLD)
+      Object.assign(refusal, { lost: s.kind === 'read' ? 'read' : 'notSent', answered: res.status })
     if (gone && s.renews) throw new SessionGone(numbered(refusal), endedReasonOf(err.reason))
     throw numbered(refusal)
   }

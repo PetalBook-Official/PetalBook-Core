@@ -204,13 +204,47 @@ A header that is missing, given twice, too long or malformed reads as unknown:
 it is never an error and never written down as it was sent. **It is used for
 diagnosis, for counts, and for which of the site's announcements a device is
 shown (see "Announcements"), never for a permission, a lifetime or a limit**:
-anybody can write it. For the platform `web` the server works out the browser
+anybody can write it. The one thing that is refused by it is an app that is too old
+(next section), which protects that app's own data and nothing else. For the platform `web` the server works out the browser
 (`chrome`, `edge`, `firefox`, `safari`, `opera`, `other`) from the
 `User-Agent`; its version is not read.
 
 Where the API answers with a client, it is
 `{"platform", "os", "browser", "version", "build"}` (strings, `""` when not
 known), or `null` when nothing is known.
+
+### An app that is too old
+
+The site can name the lowest version of each kind of app that it still talks to:
+`apps.minVersion.desktop`, `apps.minVersion.ios` and `apps.minVersion.android`
+(empty by default: no version is refused). A request whose `PetalBook-Client` names
+that kind of app with a lower version is answered
+
+`426` `{"error": "client_too_old", "message": "…", "min": "0.4.0"}`
+
+- **It comes before everything else**: before the credential is looked at, the body is
+  read or anything is stored. Nothing was done, and the same request is good after the
+  update.
+- Versions compare as in semantic versioning, so `0.4.0-beta.1` is below `0.4.0`.
+- **Never refused**: the platform `web`, and a client that does not say its version (no
+  header, a malformed one, `unknown`, or a version that is not one to four numbers). Other
+  people's clients are allowed.
+- **Still answered to an app that is too old**: `GET /api/meta`, `GET /api/ping`,
+  `GET /api/session` and `POST /api/app/session` (the app knows whose device it is, so
+  what is on it can be read), `POST /api/logout`; `GET /api/app/copies`,
+  `POST /api/app/copies/heads`, `DELETE /api/app/copies/{space}` and
+  `POST /api/app/copies/removed` (a copy that has to go is heard of, and goes); reading a
+  shared page (`GET /api/shared/{space}/{id}`, its `state` and `files`, and
+  `POST /api/links/{link}/open`). What is not under `/api` is never asked: the public
+  pages, `/oauth/` (renewing and ending the sign-in) and the interfaces under
+  `/app/ui/`. An app gets its own update from its own source, not from this server.
+- The single-user engine refuses no version.
+
+**What the app does.** It keeps everything that is on the device, says that it has to be
+updated, and goes on showing what is there. It does not sign out, does not take the answer
+for a refusal of a text or of any other change, and sends what is unsent after the
+update: a `426` means that nothing went out. The answer names no
+address to update from: an app takes one from nobody but its own source.
 
 **Request numbers.** Every answer of the API carries `PetalBook-Request-Number`:
 10 characters of Crockford's base 32, random, made by the server; one a client
@@ -810,9 +844,19 @@ the MCP `initialize` answer names the server `petalbook` with the version of its
 build. The server stamps the version on a feedback report itself (`POST /api/feedback`), so a client does not
 send it and does not need to know it.
 
+`api` is the number of the interface, an integer, now `1`. It rises only when something
+that released apps use changes in a way they cannot meet; what is added does not raise
+it. An app that finds a higher number than it knows goes on, and an app that finds none
+or a lower one leaves out what the server lacks.
+
+`clients` has the lowest version of each kind of app that the site talks to (see "An app
+that is too old"): `{"desktop": {"min": "0.4.0"}}`. A kind without one is left out, and
+so is `clients` when there is none.
+
 ```json
 {
   "version": "dev",
+  "api": 1,
   "maxUpload": 10485760,
   "maxImport": 104857600,
   "publicUrl": "https://notes.example.com",
@@ -7126,6 +7170,30 @@ based on that `textRev`, not on the one in `committed`.
 `pinned` is `true` when the page is pinned in the folder it is in (see "Folder
 pins") and left out otherwise.
 
+### Pages of a newer format
+
+`petalbook_format` in a page's header is the number of the format its text is written
+in; a page without it is format 1, the only one there is now ([data-model.md
+§3.2](design/data-model.md#32-page-files)). A page with a higher number was made by a
+newer version, and this one cannot know what its text means:
+
+- `GET` answers it as any page, with its text as it is in the file, and
+  `"newerFormat": true` (left out otherwise). A client shows the text and does not edit it.
+- Everything that would write its text or its properties is `409 page_format_newer`, and
+  nothing is written: `PUT`, `PATCH …/props`, a draft and its commit, a bulk change (as that
+  page's reason), a restore of such a version, a template, and a request whose own `meta`
+  has a higher number.
+- What changes many pages leaves it as it is: links in it are not rewritten when a page
+  moves, a tag or a field that is renamed keeps its old name in it (`skipped`, with
+  `newer_format`), and an import leaves such a file out and says so.
+- Moving, deleting, restoring from the trash, exporting and copying the file work: its
+  bytes stay the same. Of its header only `publish` and `slug` can still be removed, so
+  that a public page can always be taken back.
+- A merge never looks inside it: the version that changed is taken whole, and when both
+  did, both are kept, the second as a page of its own with `conflict_of`.
+- The key is reserved. It cannot be set or removed as a property, and a `PUT` that sends
+  it is answered with the page as the file has it.
+
 ### `POST /api/spaces/{space}/pages`
 
 ```json
@@ -7300,7 +7368,7 @@ as a YAML date; text that only looks like one (`2026-13-45`, `2026-1-5`) is
 written as a quoted string, and the file never gets an explicit `!!` tag. The keys are any
 that are not built in (`id`, `title`, `subtitle`, `source`, `tags`,
 `created`, `type`, `icon`, `color`, `cover`, `page_width`: save the page to change those) and
-not reserved (`publish`, `slug`, `cover_position`); at most 200 keys at once, none both set and unset. A change that
+not reserved (`publish`, `slug`, `cover_position`, `conflict_of`, `petalbook_format`); at most 200 keys at once, none both set and unset. A change that
 would leave the file as it is writes nothing and returns the same `rev`.
 
 - `200` with the page (new `rev`).
@@ -8652,7 +8720,8 @@ next start.
 `skipped` the pages of the type left as they were, by path, each
 `{"id", "path", "reason"}`: `has_key` for a page that already has a value under
 the new key (both keys stay, for the person to merge), `unreadable` for a file
-of a folder of the type whose header cannot be read (it has no `id`). `404` for
+of a folder of the type whose header cannot be read (it has no `id`), `newer_format`
+for a page of a newer format. `404` for
 a type or field that is not there, `409 conflict` for a stale `baseRev`, `400
 invalid` when the type has a field of the new key or the key is one of every
 page, or when the header of a page cannot be written with the new key (the
@@ -9913,6 +9982,7 @@ does not know one says that the file could not be imported.
 | `folder_not_valid` | A Markdown file in a folder that a space cannot have |
 | `path_twice` | The zip has this path twice; the first one was used |
 | `not_a_file` | Not a regular file, such as a symbolic link |
+| `newer_format` | A page made by a newer version of PetalBook ("Pages of a newer format") |
 
 The first four have `page` as well: the path in the zip of the page that refers
 to the file (the first, when there are several), whose link will not open.
@@ -14092,7 +14162,7 @@ starts, to hear of a removal.
 | `403 copy_removed` | An administrator asked for the removal of the copy |
 | `503 restoring` | The space is being brought back; with `Retry-After` |
 | `503 unavailable` | It cannot be read or written now (the provider does not answer, for example). Nothing was written |
-| `426 client_too_old` | The app is below the lowest version that is supported. Nothing on the device is touched, and what is unsent goes after the update |
+| `426 client_too_old` | The app is below the lowest version the site talks to (see "An app that is too old"). Nothing on the device is touched, and what is unsent goes after the update. The list, heads, `DELETE` and `removed` are answered all the same |
 
 **How much.** Beyond these, `429 rate_limited` with `Retry-After`, and nothing was
 done. They come on top of the limits every credential has.
@@ -14433,9 +14503,10 @@ again it stores the same bytes once more, which changes nothing.
 
 Not built, and kept free so that the first released app can meet them:
 `PetalBook-Page-Format`, the header with the newest page format the running
-interface can write, sent with every request that writes text; `petalbook_format`
-and `petalbook_kind` in the header of a page. `apply` never refuses because of
-them.
+interface can write (a request without it writes format 1), and `petalbook_kind` in
+the header of a page. `apply` never refuses because of them, nor because of
+`petalbook_format` ("Pages of a newer format"): where nobody else changed the page the
+bytes are stored as they came, and otherwise both versions are kept whole.
 
 ## The sign-in of an app, and the copies an organization sees
 
@@ -20479,6 +20550,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `sessions.idleDays`, `sessions.maxDays` | limits; `lower`; default rule `tighten` | S, T |
 | `apps.access` | choice `allow`, `refuse`: whether the PetalBook apps may sign in to the site, or enter the organization; `order`; default rule `allow` | S, T |
 | `apps.platforms` | list of `desktop`, `ios`, `android`, or `["*"]` for all (the default); `subset`; default rule `allow` | S, T |
+| `apps.minVersion.desktop`, `.ios`, `.android` | text: the lowest version of that kind of app the site talks to (`1.2.0`), or empty (default) for no limit; see "An app that is too old" | S! |
 | `apps.idleDays`, `apps.maxDays` | limits: after how many days without use (1 to 90, default 90), and at the latest (1 to 3,650, default none), the sign-in of an app ends, and an organization asks for its own again; `lower`; default rule `tighten` | S, T |
 | `captcha.contexts` | document; `document`; default rule `tighten` | S, T |
 | `audit.signins`, `.reads`, `.downloads`, `.api` | boolean | S, T |

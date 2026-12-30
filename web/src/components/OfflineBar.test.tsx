@@ -7,6 +7,7 @@ import { draftRef, saveDraft } from '@/editor/draftStore'
 import { judge, watchUnsent } from '@/editor/unsentTexts'
 import { tcn } from '@/i18n/connection'
 import { useOfflineBarPlace } from '@/lib/offlineBar'
+import { noteAnswer } from '@/lib/appTooOld'
 import { tryPace } from '@/lib/tryAgain'
 import { ErrorState } from './common'
 import { ConnectionLabel } from './ConnectionLabel'
@@ -200,5 +201,39 @@ describe('the bar that says that there is no connection', () => {
       off()
       localStorage.clear()
     }
+  })
+})
+
+describe('an app that is too old for the server', () => {
+  afterEach(() => localStorage.clear())
+  afterEach(() => noteAnswer('/spaces', performance.now() + 1e6))
+
+  it('says that it has to be updated and that what was written is kept, unless there is no connection', async () => {
+    saveDraft(draftRef('ada', 's1', 'p1'), {
+      baseRev: 'r',
+      fields: { title: 'T', subtitle: '', source: [], tags: [] },
+      bodyText: 'x\n',
+      savedAt: Date.now() - 3_600_000,
+      token: 'a',
+    } as Parameters<typeof saveDraft>[1])
+    const stop = watchUnsent('ada')
+    await show(<Frame />)
+    await act(async () => noteAnswer('/spaces', performance.now(), 'client_too_old'))
+    await pass(200)
+    expect(bar()!.dataset.told).toBe('old')
+    expect(words()).toContain(tcn.old.title)
+    expect(words()).toContain(tcn.old.kept)
+    expect(region().textContent).toBe(tcn.old.title)
+    // Nothing to press where the app has no updates of its own.
+    expect(bar()!.querySelector('button')).toBeNull()
+    await goAway()
+    expect(words()).toContain(tcn.label.away)
+    await act(async () => connection.heard('one', 10))
+    await pass(6_000)
+    expect(words()).toContain(tcn.old.title)
+    await act(async () => noteAnswer('/spaces', performance.now() + 1))
+    await pass(2_000)
+    expect(bar()).toBeNull()
+    stop()
   })
 })

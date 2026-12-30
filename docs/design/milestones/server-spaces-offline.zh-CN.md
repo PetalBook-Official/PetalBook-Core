@@ -6,7 +6,7 @@
 [native-sign-in.zh-CN.md](native-sign-in.zh-CN.md) 核对后，按负责人的决定修订：App 的
 界面在设备上，窗口从不切换位置。引擎部分（切片 E1a 和 E1b）、设备部分（`client/copies`）
 和服务器的大部分已经实现。尚未实现：§1.2 的 Git 路由（带 Git 的设备要等它们）、令牌路由
-中的 `copies=remove` 和 `copies`（§5.2）、`426 client_too_old`、`device_wiped`、§5.6 的
+中的 `copies=remove` 和 `copies`（§5.2）、`device_wiped`、§5.6 的
 指标，以及供管理员使用 `/api/admin/offline-copies` 的页面。本文把
 [apps.md §9.3](../apps.md#93-then-server-spaces-offline-on-desktop)
 变成可以动手构建的计划。设备一侧现在就做；服务器一侧排在 App 登录之后（apps.md §4，

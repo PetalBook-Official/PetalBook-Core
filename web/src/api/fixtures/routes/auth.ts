@@ -639,6 +639,7 @@ export const authRoutes: Route[] = [
     (c) => ({
       // The build's version is for site administrators only (docs/api.md, "Meta"): a visitor and every other account get none.
       ...(current(c.data.auth)?.siteAdmin === true || c.data.auth.mode === 'single' ? { version: 'fixture' } : {}),
+      api: 1,
       maxUpload: 10 << 20,
       maxImport: 100 << 20,
       // The single-user engine has no public address (docs/api.md, "Meta").

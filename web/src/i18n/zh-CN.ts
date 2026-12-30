@@ -1430,7 +1430,8 @@ export const zhCN = {
     renamed: (from: string, to: string, n: number) => `已把「${from}」改为「${to}」（${n} 页）`,
     merged: (from: string, into: string, n: number) => `已把「${from}」合并到「${into}」（${n} 页）`,
     deleted: (tag: string, n: number) => `已删除「${tag}」（${n} 页）`,
-    skipped: (n: number) => `有 ${n} 个页面或模板未修改：头部无法读取，或修改后将无法读取。`,
+    skipped: (n: number) =>
+      `有 ${n} 个页面或模板未修改：头部无法读取，修改后将无法读取，或由较新版本的 PetalBook 创建。`,
   },
   tagColor: {
     label: '标签颜色',
@@ -1586,6 +1587,7 @@ export const zhCN = {
   permissions: {
     readOnly: '只读',
     readOnlyNote: '你在此空间中只能查看，不能修改。',
+    newerFormat: '此页面由较新版本的 PetalBook 创建，当前版本只能查看，不能修改。',
   },
   // The members section of the space settings.
   members: {
@@ -2010,6 +2012,7 @@ export const zhCN = {
       folder_not_valid: '文件夹名称不能使用',
       path_twice: '压缩包中有相同路径的文件，仅使用第一个',
       not_a_file: '不是普通文件',
+      newer_format: '由较新版本的 PetalBook 创建',
       other: '无法导入',
     },
     usedIn: (page: string) => `在「${page}」中引用`,

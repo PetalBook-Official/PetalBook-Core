@@ -4794,6 +4794,7 @@
   "request?": "string"
  },
  "GET /api/meta 200": {
+  "api": "number",
   "maxImport": "number",
   "maxUpload": "number",
   "publicUrl?": "string",

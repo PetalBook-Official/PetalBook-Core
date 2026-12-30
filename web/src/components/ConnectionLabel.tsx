@@ -21,7 +21,7 @@ export function ConnectionLabel() {
   // still hears it from here, and only from here.
   const said = useSyncExternalStore(awayNotice.subscribe, awayNotice.said)
   const [hidden, setHidden] = useState(said)
-  const { told, here, engine } = useOfflineBar()
+  const { told, here, engine, old } = useOfflineBar()
   const [ofServer, ofEngine] = [useTrying(), useTryingEngine()]
   const trying = engine ? ofEngine : ofServer
   const top = engine ? tcnHere : tcn
@@ -53,7 +53,7 @@ export function ConnectionLabel() {
     >
       {here && (told === 'away' || told === 'back') && (
         <span className="sr-only">
-          {told === 'back' ? top.bar.back : trying === null ? top.label.away : top.bar[trying]}
+          {old ? tcn.old.title : told === 'back' ? top.bar.back : trying === null ? top.label.away : top.bar[trying]}
         </span>
       )}
       {bar.render && bar.last && (

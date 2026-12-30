@@ -1,9 +1,10 @@
 // The row above the app while PetalBook cannot be reached (docs/design/connection.md, "What is said"): the announcement
 // bar's, on a gray of its own. It comes and goes by itself (lib/offlineBar), under any other row that is there. To a
 // screen reader the state is told by the label's region (components/ConnectionLabel) alone. In the same row the app says that
-// its own engine stays stopped, in the words of this computer's pages, and starts it again.
+// its own engine stays stopped, in the words of this computer's pages, and starts it again; and that this version of it is
+// too old for the server (lib/appTooOld).
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
-import { CircleCheck, CloudOff, RotateCw } from 'lucide-react'
+import { CircleArrowUp, CircleCheck, CloudOff, RotateCw } from 'lucide-react'
 import { connection } from '@/api/exchange'
 import { HAIR_LINE, ON_PALE } from '@/components/announcements/levels'
 import { RowButton, TopRow } from '@/components/layout/TopRow'
@@ -14,8 +15,10 @@ import { allGoByThemselves, onUnsent } from '@/editor/unsentTexts'
 import { useKeyboardOpen } from '@/hooks/use-keyboard-open'
 import { useSystemOffline } from '@/hooks/use-system-offline'
 import { tcn, tcnHere } from '@/i18n/connection'
+import { tup } from '@/i18n/update'
+import { checkForUpdate } from '@/lib/appUpdate'
 import { typing } from '@/lib/motion'
-import { restartsEngine } from '@/lib/shell'
+import { hasUpdates, restartsEngine } from '@/lib/shell'
 import { tryAgain, tryEngine, useTrying, useTryingEngine } from '@/lib/tryAgain'
 import { cn } from '@/lib/utils'
 import { useOfflineBar, type Told } from '@/lib/offlineBar'
@@ -65,8 +68,8 @@ function watchOthers(fn: () => void) {
 // What is on this device goes by itself, all of it: only then is that said.
 const isKept = () => allGoByThemselves() && !anyStuck()
 
-export function OfflineBar() {
-  const { told, here, engine } = useOfflineBar()
+export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
+  const { told, here, engine, old } = useOfflineBar()
   // A keyboard on the screen leaves no room for it, and the page is laid out for that: it comes when the keyboard goes.
   const keyboard = useKeyboardOpen()
   const el = useRef<HTMLDivElement>(null)
@@ -82,49 +85,58 @@ export function OfflineBar() {
   // What it said last holds while it goes; and until the label says otherwise nothing is back.
   const saying = {
     engine,
+    old,
     back: told === 'back',
     kept: goes,
-    reason: engine
-      ? ''
-      : cause === 'none'
-        ? noNetwork
-          ? tcn.bar.reason.offline
-          : ''
-        : cause
-          ? tcn.bar.reason[cause]
-          : '',
+    reason:
+      engine || old
+        ? ''
+        : cause === 'none'
+          ? noNetwork
+            ? tcn.bar.reason.offline
+            : ''
+          : cause
+            ? tcn.bar.reason[cause]
+            : '',
   }
   const [last, setLast] = useState(saying)
   // (Back, but not said yet: the reason and the promise stay as they were.)
-  const next = told === 'back' ? saying : told === 'away' && (engine || cause !== null) ? saying : last
-  if (next.engine !== last.engine || next.back !== last.back || next.kept !== last.kept || next.reason !== last.reason)
+  const next = told === 'back' ? saying : told === 'away' && (engine || old || cause !== null) ? saying : last
+  if (
+    next.engine !== last.engine ||
+    next.old !== last.old ||
+    next.back !== last.back ||
+    next.kept !== last.kept ||
+    next.reason !== last.reason
+  )
     setLast(next)
   if (!drawn) return null
 
   const words = next.engine ? tcnHere : tcn
-  const trying = next.engine ? ofEngine : ofServer
-  const away = trying === null ? words.label.away : words.bar[trying]
+  const trying = next.old ? null : next.engine ? ofEngine : ofServer
+  const away = next.old ? tcn.old.title : trying === null ? words.label.away : words.bar[trying]
+  const promise = next.old ? tcn.old : words.bar
   // Under another row there is one line: what is written comes before the reason, which a narrow window has no room for.
   // Alone, a narrow window has two.
   const { reason } = next
-  const kept = next.kept && (under ? words.bar.keptBrief : words.bar.kept)
+  const kept = next.kept && (under ? promise.keptBrief : promise.kept)
   const rest = reason && kept && !under ? tcn.whole(reason, kept) : kept || reason
   const wide = rest ? tcn.whole(away, rest) : away
-  const more = next.kept ? (under ? words.bar.keptShort : words.bar.keptBrief) : under ? '' : reason
+  const more = next.kept ? (under ? promise.keptShort : promise.keptBrief) : under ? '' : reason
   const narrow = more ? tcn.whole(away, more) : away
   const busy = trying === 'trying'
-  const Icon = next.back ? CircleCheck : busy ? RotateCw : CloudOff
+  const Icon = next.back ? CircleCheck : next.old ? CircleArrowUp : busy ? RotateCw : CloudOff
   return (
     <TopRow
       elRef={el}
       look={next.back ? BACK : LOOK}
       height="--offline-text"
-      on={`${next.engine ? 'engine ' : ''}${next.back ? 'back' : (trying ?? 'away')}`}
+      on={next.old ? 'old' : `${next.engine ? 'engine ' : ''}${next.back ? 'back' : (trying ?? 'away')}`}
       leaving={!want}
       under={under}
       aria-label={words.bar.region}
       data-slot="offline-bar"
-      data-told={next.back ? 'back' : 'away'}
+      data-told={next.old ? 'old' : next.back ? 'back' : 'away'}
       lead={
         <Icon
           className={cn('size-4 shrink-0', busy && !next.back && 'animate-spin motion-reduce:animate-none')}
@@ -142,18 +154,32 @@ export function OfflineBar() {
         )
       }
       actions={
-        !next.back &&
-        (!next.engine || restartsEngine()) && (
-          <RowButton
-            icon={RotateCw}
-            label={next.engine ? words.restart : words.tryAgain}
-            // The icon before the words turns, and the words say it.
-            disabled={busy}
-            focusableWhenDisabled
-            onClick={() => void (next.engine ? tryEngine() : tryAgain())}
-            className={cn(LOOK.button, under ? LOW : LOW_WINDOW, busy && 'opacity-50')}
-          />
-        )
+        next.old
+          ? // A desktop app updates itself; a phone's comes from its store.
+            hasUpdates() &&
+            onUpdate && (
+              <RowButton
+                icon={RotateCw}
+                label={tup.check}
+                onClick={() => {
+                  onUpdate()
+                  void checkForUpdate()
+                }}
+                className={cn(LOOK.button, under ? LOW : LOW_WINDOW)}
+              />
+            )
+          : !next.back &&
+            (!next.engine || restartsEngine()) && (
+              <RowButton
+                icon={RotateCw}
+                label={next.engine ? words.restart : words.tryAgain}
+                // The icon before the words turns, and the words say it.
+                disabled={busy}
+                focusableWhenDisabled
+                onClick={() => void (next.engine ? tryEngine() : tryAgain())}
+                className={cn(LOOK.button, under ? LOW : LOW_WINDOW, busy && 'opacity-50')}
+              />
+            )
       }
     />
   )
