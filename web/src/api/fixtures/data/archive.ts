@@ -82,7 +82,19 @@ export function memberInfo(d: FixtureData, info: SpaceInfo, at: number): SpaceIn
     const types = attachmentTypesOf(d, tenantOfSpace(space))
     if (types) info = { ...info, attachmentTypes: types }
   }
-  if (space?.apart) info = { ...info, storage: { cache: 'local', remote: null, ...info.storage, assets: 'disk' } }
+  if (space?.apart) {
+    const removedBytes = space.removedAttachments.reduce((n, r) => n + r.bytes, 0)
+    info = {
+      ...info,
+      storage: {
+        cache: 'local',
+        remote: null,
+        ...info.storage,
+        assets: 'disk',
+        ...(removedBytes ? { removedBytes } : {}),
+      },
+    }
+  }
   const cache = cacheOf(d, info.id)
   if (cache !== 'archived' && cache !== 'restoring') return info
   const note = restoreNote(d, info.id, at)

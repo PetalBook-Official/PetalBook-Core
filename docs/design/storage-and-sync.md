@@ -395,8 +395,8 @@ excerpts and has a covering index of its own (see §5.2 of the server's database
   downloaded in advance). A separate attachment repository is the default for
   a new space on a provider (the layered setting `storage.assets`: site lock >
   site lock for one tenant > site default > tenant default > the space's
-  owner); a space with no remote keeps its attachments in the space (planned: on
-  the server's disk, §4.14), and a
+  owner); a space with no remote keeps its attachments on
+  the server's disk, §4.14, and a
   default that cannot get a second repository falls back to the space without
   an error. See "Where attachments go" in the server's phase 3 tenants milestone document.
   Network requests are kept to one per need: bringing the table of files up
@@ -1381,9 +1381,9 @@ first save waited 0.3 s and 0.6 s, and the memory was 45 MB and 73 MB. Where eac
 for a file takes 0.2 ms longer (20,000 pages), that first save waited 15.8 s, and now
 0.1 s; the longest wait is 0.8 to 0.9 s there. `TestMeasureAFirstCopy` prints these.
 
-### 4.14 Attachments on the server's disk (planned)
+### 4.14 Attachments on the server's disk
 
-**Planned, not built.** To be built before the first release (owner, 2026-12-29). The contract is
+Every space made on the server without a remote keeps its attachments there. The contract is
 `docs/api.md`, "Attachments on the server's disk".
 
 **Why.** In a space without a remote the attachments are in the Git history, so a file that is

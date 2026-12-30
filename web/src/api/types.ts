@@ -351,6 +351,9 @@ export interface SpaceStorage {
   // The space's measured size on the server. Only a caller with `manage` is told it, and not while the space was never
   // measured.
   bytes?: number | null
+  // What the attachments a cleanup removed still take until their 30 days end, in none of the sizes. Told like `bytes`,
+  // and absent when there are none.
+  removedBytes?: number
   // While the space is archived or restoring: when it was archived, and how far a restore that runs for it stands.
   archivedAt?: string | null
   restore?: RestoreNote
@@ -1200,7 +1203,7 @@ export interface SyncResult {
 
 // How far moving the attachments of a space into its attachment repository has come.
 export type AssetMoveState = 'copying' | 'switching' | 'done' | 'failed'
-// `in` moves them into the attachment repository, `back` out of it into the space.
+// `in` moves them into the attachment repository, `back` out of it to the server's disk (from the bucket: into the space).
 export type AssetMoveDirection = 'in' | 'back'
 export interface AssetMove {
   direction: AssetMoveDirection
@@ -1210,8 +1213,12 @@ export interface AssetMove {
   bytes: number
   bytesDone: number
   error: string
-  // Why it failed.
+  // Why it failed, and the attachment it failed for when it was one.
   code?: ErrorCode
+  attachment?: { path: string; bytes: number }
+  // It could not go on, and is tried again by itself at `notBefore`.
+  waiting?: boolean
+  notBefore?: string
 }
 // The attachment repository of a space: a Remote, and the move.
 export interface AssetsRemote extends Remote {
@@ -1707,6 +1714,8 @@ export interface ReasonCode {
 
 export type ErrorCode =
   | 'attachments_stay'
+  | 'attachments_not_allowed'
+  | 'attachments_unreachable'
   | 'ip_places_off'
   | 'ip_details_off'
   | 'ip_not_public'
@@ -1864,6 +1873,8 @@ export type ErrorCode =
   | 'connection_not_allowed'
   | 'both_have_content'
   | 'attachments_differ'
+  | 'attachment_missing'
+  | 'attachment_too_large'
   | 'may_follow_either'
   | 'saved_here_only'
   | 'remote_changed'
@@ -3187,7 +3198,15 @@ export interface StoragePressure {
   allocatedBytes: number
   overcommitted: boolean
   usedBytes: number
-  used: { clones: number; indexes: number; attachmentCache: number; recycle: number; exports: number; temp: number }
+  used: {
+    clones: number
+    indexes: number
+    attachments: number
+    attachmentCache: number
+    recycle: number
+    exports: number
+    temp: number
+  }
   diskFreeBytes: number
   reserveBytes: number
   attachmentCacheCapBytes: number
@@ -4659,7 +4678,8 @@ export interface Job {
   done: number
   bytesTotal: number
   bytesDone: number
-  failed: { id: string; error: string; code?: string }[]
+  // `path` and `bytes`: the file of the item it failed for, when it was one.
+  failed: { id: string; error: string; code?: string; path?: string; bytes?: number }[]
   error: string
   // A `storage.rebuild` job's, once it has made what it made.
   result?: SiteRebuildResult
@@ -5319,6 +5339,12 @@ export interface MoveSide {
   name: string
   personal?: boolean
 }
+// Where the attachments of a space are, and how many (null: nobody has counted them).
+export interface AttachmentsAt {
+  place: StorageAssets
+  files: number | null
+  bytes: number | null
+}
 export interface SpaceMovePlan {
   dryRun: true
   space: { id: string; name: string }
@@ -5333,6 +5359,9 @@ export interface SpaceMovePlan {
   // No owner of the space stays: one must be named.
   ownerRequired: boolean
   storage: { move: boolean; from: string; to: string; blocked: boolean; bytes: number }
+  // `blocked`: the organization does not allow that place, or could not read them there. Absent from a server that does
+  // not say.
+  attachments?: AttachmentsAt & { blocked: boolean }
   quota: { ok: true } | { ok: false; quota: string; scope: string; limit: number; used: number }
   publishing: { off: boolean; site: boolean; githubPages: boolean }
   // The general access the move ends (`members`: there is nothing to end). Absent from a server that does not say.
@@ -5355,6 +5384,10 @@ export interface TenantMergePlan {
   invitations: number
   requests: number
   quota: { ok: true } | { ok: false; quota: string; scope: string; limit: number; used: number }
+  // The first 200 spaces whose attachments keep the merge from being made, and how many there are. Absent from a server
+  // that does not say.
+  blockers?: (AttachmentsAt & { space: string; name: string; reason: string; message: string })[]
+  blockerCount?: number
   notCarried: {
     settings: string[]
     providers: { id: string; name: string }[]

@@ -124,7 +124,8 @@ export interface SpaceData {
   // kept when a cleanup comes to it (a scene says it: the server works it out when the file is looked at again).
   removedAttachments: RemovedAttachment[]
   // Its attachments are on the server's disk (docs/api.md, "Attachments on the server's disk"), this many of them.
-  apart?: { files: number; bytes: number }
+  // `blocked`: why they keep the space from another organization.
+  apart?: { files: number; bytes: number; blocked?: 'attachments_not_allowed' | 'attachments_unreachable' }
   attachmentKeeps: Record<string, KeptReason>
   // Public pages (docs/api.md, "Public pages"): the space's section, an administrator's takedown, and the ids of the
   // public pages in the order they were made public. What the layers above allow is `targets`.

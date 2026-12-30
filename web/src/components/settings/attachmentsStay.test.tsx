@@ -2,9 +2,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { adminOf } from '@/api/fixtures/data/scenes'
-import type { RemovedAttachment } from '@/api/types'
+import type { AssetMove, RemovedAttachment } from '@/api/types'
 import { t } from '@/i18n'
 import { pollMs } from '@/api/manage'
+import { momentText } from '@/lib/time'
 import { tgd } from '@/i18n/guide'
 import { tm } from '@/i18n/moves'
 import { ts } from '@/i18n/storage'
@@ -47,7 +48,7 @@ const sent = (method: string, suffix: string) =>
 const SIZE = 3 * 1024 * 1024
 let space = ''
 
-async function open(apart = true, assets: string = 'disk', removed: RemovedAttachment[] = []) {
+async function open(apart = true, assets: string = 'disk', removed: RemovedAttachment[] = [], record?: unknown) {
   m = await mount(routes, {
     signIn: true,
     fixtures: {
@@ -64,6 +65,7 @@ async function open(apart = true, assets: string = 'disk', removed: RemovedAttac
       s.removedAttachments.push(...removed)
       if (apart) s.apart = { files: 4, bytes: SIZE }
       else if (assets !== 'disk') s.info.storage = { cache: 'full', assets: assets as never, remote: null }
+      if (record) server.data.area.remotes[space] = record as never
       return ['/settings/sync']
     },
   })
@@ -175,8 +177,82 @@ describe('where the attachments are, in the settings', () => {
     await settle(() => removed() !== null, 'the removed ones')
     expect(removed()!.textContent).toContain(ts.assets.removed)
     expect(removed()!.textContent).toContain(ts.assets.notCounted)
-    expect(removed()!.textContent).toContain(ts.assets.removedSize(1, formatBytes(2048)))
+    // The room they take is told with the space, how many there are by the list.
+    expect(removed()!.textContent).toContain(formatBytes(2048))
+    await settle(() => removed()!.textContent!.includes(ts.assets.removedSize(1, formatBytes(2048))), 'how many')
     await click(removed())
     await settle(() => document.querySelector('[data-testid="removed-dialog"]') !== null, 'the list of them')
+  })
+
+  // A space that follows a repository of its own, with the attachments still on the server.
+  const REMOTE = {
+    provider: 'git' as const,
+    url: 'https://github.com/kazuhahub/w.git',
+    branch: 'main',
+    state: 'ok' as const,
+    credential: { type: 'token' as const, username: '' },
+    lastSync: '2026-12-01T08:00:00Z',
+    error: '',
+    errorCode: '',
+    rewritten: null,
+  }
+  async function follow(move?: Partial<AssetMove>) {
+    const assets = move && {
+      ...REMOTE,
+      url: 'https://github.com/kazuhahub/w-assets.git',
+      move: {
+        direction: 'in',
+        state: 'copying',
+        files: 4,
+        filesDone: 1,
+        bytes: SIZE,
+        bytesDone: 0,
+        error: '',
+        ...move,
+      },
+    }
+    await open(true, 'disk', [], { remote: REMOTE, assets: assets ?? null })
+    await settle(() => row()?.querySelector('button') instanceof HTMLElement, 'the row that opens')
+  }
+  const dialog = () => document.querySelector<HTMLElement>('[data-slot="assets-dialog"]')
+
+  it('moves them by itself once a repository is connected for them, and shows how far it is', async () => {
+    await follow()
+    expect(row()!.textContent).toContain(ts.assets.where.disk)
+    await click(row()!.querySelector('button'))
+    await settle(() => dialog()?.textContent?.includes(ts.assets.introDisk) === true, 'what will happen')
+    await type(dialog()!.querySelector<HTMLInputElement>('input')!, 'https://github.com/kazuhahub/w-assets.git')
+    await click(button(ts.assets.connect))
+    await settle(() => row()!.querySelector('[data-slot="assets-progress"]') !== null, 'the progress')
+    expect(row()!.textContent).toContain(ts.assets.states.copying)
+    expect(dialog()!.textContent).toContain(ts.assets.moveHelpDisk)
+    expect(dialog()!.textContent).not.toContain(ts.assets.keepsOld)
+    // Once they are there the space says so, and the way back leads to the server.
+    const d = m!.fx.data
+    delete d.spaces.find((x) => x.info.id === space)!.apart
+    d.spaces.find((x) => x.info.id === space)!.info.storage = { cache: 'full', assets: 'repository', remote: null }
+    d.area.remotes[space].assets!.move!.state = 'done'
+    await settle(() => row()!.textContent!.includes(ts.assets.where.repository), 'the new place')
+    expect(dialog()!.textContent).toContain(ts.assets.moveBackHelp)
+  })
+
+  it('names the file a move failed for', async () => {
+    await follow({
+      state: 'failed',
+      code: 'attachment_too_large',
+      attachment: { path: 'assets/p/film.mp4', bytes: SIZE },
+    })
+    await settle(() => row()!.textContent!.includes(ts.assets.states.failed), 'the failure')
+    await click(row()!.querySelector('button'))
+    await settle(() => dialog()?.textContent?.includes('film.mp4') === true, 'the file')
+    expect(dialog()!.textContent).toContain(
+      tm.withFile(tm.failures.attachment_too_large, 'film.mp4', formatBytes(SIZE)),
+    )
+  })
+
+  it('says when a move that waits goes on', async () => {
+    const at = new Date(Date.now() + 3_600_000).toISOString()
+    await follow({ waiting: true, notBefore: at })
+    await settle(() => row()!.textContent!.includes(ts.assets.waiting(momentText(at))), 'the time')
   })
 })

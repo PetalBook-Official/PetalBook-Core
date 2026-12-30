@@ -24,6 +24,7 @@ import { tt } from '@/i18n/tenants'
 import { nameOf } from '../RuleDialog'
 import { byCategory } from '../settings/categories'
 import { JobView } from './BulkDialog'
+import { moveReason } from '@/components/settings/jobView'
 import { moveError, PlanBox, planBody, planDialog, QuotaLine } from './moveParts'
 import { fitScreen, manageError } from './shared'
 import { CARD_EDGE } from '@/lib/density'
@@ -47,7 +48,7 @@ export function MergeTenantDialog({ tenant, onClose }: { tenant: Tenant; onClose
     [tenants.data, tenant.id],
   )
   const data = plan.data
-  const blocked = !data || plan.isFetching || !data.quota.ok || start.isPending
+  const blocked = !data || plan.isFetching || !data.quota.ok || !!data.blockerCount || start.isPending
   const targetName = options.find((t) => t.id === target)?.name ?? ''
 
   const running = jobId !== null
@@ -188,6 +189,7 @@ function Plan({ plan }: { plan: TenantMergePlan }) {
         <li>{t.ended(plan.invitations, plan.requests)}</li>
       </ul>
       <QuotaLine quota={plan.quota} slot="merge-quota" />
+      {!!plan.blockerCount && <Blockers list={plan.blockers ?? []} count={plan.blockerCount} />}
       <section
         className={`grid gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 ${CARD_EDGE}`}
         data-slot="merge-not-carried"
@@ -209,6 +211,30 @@ function Plan({ plan }: { plan: TenantMergePlan }) {
         <p className="text-xs">{t.release}</p>
       </section>
     </PlanBox>
+  )
+}
+
+// The spaces whose attachments cannot come along: the merge cannot start before they are dealt with.
+function Blockers({ list, count }: { list: NonNullable<TenantMergePlan['blockers']>; count: number }) {
+  const t = tmv.merge
+  const more = count - list.length
+  return (
+    <section role="alert" className="grid gap-1" data-slot="merge-blockers">
+      <p className="font-medium text-destructive">{t.blockers(count)}</p>
+      <ul className="grid max-h-40 gap-0.5 overflow-auto text-xs">
+        {list.map((b) => (
+          <li key={b.space} className="min-w-0 [overflow-wrap:anywhere]">
+            {t.blocker(
+              b.name,
+              moveReason(b.reason),
+              b.files === null ? '' : t.blockerFiles(b.files, formatBytes(b.bytes ?? 0)),
+            )}
+          </li>
+        ))}
+        {more > 0 && <li className="text-muted-foreground">{t.blockersMore(more)}</li>}
+      </ul>
+      <p className="text-xs text-muted-foreground">{t.blockersHelp}</p>
+    </section>
   )
 }
 

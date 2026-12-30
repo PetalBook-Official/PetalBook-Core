@@ -1838,13 +1838,19 @@ export function useAcceptRemote(space: string) {
 // --- the attachment repository ------------------------------------------------------
 
 // The attachment repository of a space, or null when it has none. While a move
-// runs it is asked again every second, for the progress.
+// runs it is asked again every second, for the progress. Where the attachments
+// are is said by the space, which is asked again when a move has ended.
 export function useAssetsRemote(space: string, enabled = true) {
+  const qc = useQueryClient()
   return useQuery({
     queryKey: keys.assetsRemote(space),
     queryFn: async ({ signal }): Promise<AssetsRemote | null> => {
       try {
-        return await spaceApi(space).getAssetsRemote(signal)
+        const before = qc.getQueryData<AssetsRemote | null>(keys.assetsRemote(space))?.move
+        const v = await spaceApi(space).getAssetsRemote(signal)
+        if (before && before.state !== 'done' && v.move?.state === 'done')
+          void qc.invalidateQueries({ queryKey: keys.spaces })
+        return v
       } catch (e) {
         if (e instanceof ApiError && e.code === 'not_found') return null
         throw e
@@ -1867,7 +1873,10 @@ function useAssetsCache(space: string) {
       (prev) =>
         prev && {
           spaces: prev.spaces.map((s) =>
-            s.id === space && s.storage ? { ...s, storage: { ...s.storage, assets: v ? 'repository' : 'space' } } : s,
+            // Those on the server's disk are there until they have moved.
+            s.id === space && s.storage && s.storage.assets !== 'disk'
+              ? { ...s, storage: { ...s.storage, assets: v ? 'repository' : 'space' } }
+              : s,
           ),
         },
     )

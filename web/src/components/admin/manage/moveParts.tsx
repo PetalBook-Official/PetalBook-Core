@@ -73,6 +73,10 @@ export function moveError(e: unknown, fallback: string): string {
       return text.invalid
     case 'not_found':
       return text.notFound
+    case 'attachments_not_allowed':
+      return text.attachmentsNotAllowed
+    case 'attachments_unreachable':
+      return text.attachmentsUnreachable
     case 'conflict':
     case 'busy':
       return text.conflict

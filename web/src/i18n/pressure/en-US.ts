@@ -38,6 +38,7 @@ export const pressureEn = {
   used: {
     clones: 'Spaces',
     indexes: 'Indexes',
+    attachments: 'Attachments',
     attachmentCache: 'Attachment cache',
     recycle: 'Recycle bin',
     exports: 'Exports',

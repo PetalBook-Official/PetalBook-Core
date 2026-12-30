@@ -153,6 +153,30 @@ func (h *Handlers) GetRemovedAttachments(c *Call) {
 	}{out})
 }
 
+// restoreRoom asks for the room the files take once they are back: they count again then,
+// as files that are uploaded. A path that was not removed is the restore's to refuse.
+func (h *Handlers) restoreRoom(c *Call, paths []string) error {
+	items, err := c.Space.Space.RemovedAttachments(c.R.Context())
+	if err != nil {
+		return err
+	}
+	want := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		want[p] = true
+	}
+	var extra int64
+	for _, it := range items { // the newest removal of a path first, which is the one that is undone
+		if want[it.Path] {
+			extra += it.Bytes
+			delete(want, it.Path)
+		}
+	}
+	if extra == 0 {
+		return nil
+	}
+	return h.host.Room(c, extra)
+}
+
 // RestoreAttachments is POST …/attachments/restore: {"paths": […]}.
 func (h *Handlers) RestoreAttachments(c *Call) {
 	if !mustManage(c, "restore its attachments") {
@@ -166,6 +190,10 @@ func (h *Handlers) RestoreAttachments(c *Call) {
 	}
 	if len(req.Paths) == 0 || len(req.Paths) > space.MaxCleanupPaths {
 		WriteError(c.W, http.StatusBadRequest, "invalid", "Give between 1 and 1000 paths to restore.")
+		return
+	}
+	if err := h.restoreRoom(c, req.Paths); err != nil {
+		h.fail(c.W, err)
 		return
 	}
 	got, err := c.Space.Space.RestoreAttachments(c.R.Context(), h.host.Author(c), req.Paths)

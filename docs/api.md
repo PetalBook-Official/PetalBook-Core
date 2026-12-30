@@ -3151,12 +3151,14 @@ From milestone 3.1 a space also has `storage` (see "Server storage"):
 `cache` is `local`, `full`, `partial`, `evicted`, `archived` or `restoring`; while it is `archived` or `restoring` the block also has `archivedAt` (RFC 3339) and, while a restore runs, `restore: {"phase", "eta"}`; `assets` is
 `space` (attachments are files of the space's repository) or `repository`
 (they are in an attachment repository), `bucket` (see "Attachments in an S3-compatible
-bucket") or, planned, `disk` (see "Attachments on the server's disk"). `remote` is `null` unless the storage
+bucket") or `disk` (see "Attachments on the server's disk"). `remote` is `null` unless the storage
 policy requires something of this space that it does not have yet. `bytes` is
 the space's measured size on the server (what the administrators' list calls
 `sizeBytes`: the last stored measurement); it is there only for a caller with
 `manage` on the space, and absent otherwise, while the space was never
-measured, and in single-user mode.
+measured, and in single-user mode. `removedBytes`, for the same callers, is what the attachments a cleanup
+removed in the last 30 days still take: they count in no size and against no limit, and it is absent when there
+are none.
 
 ### `GET /api/spaces`
 
@@ -6551,7 +6553,8 @@ accepted while the space has never used an attachment repository and its
 `assets/` is empty (the space takes its files); otherwise `409 conflict`. On a
 space that has one, `PUT` replaces its address and credential, the same
 repository with another credential. `200` with the Remote object. Connecting
-does not move anything: the space's existing attachments stay in `assets/`
+moves attachments that are on the server's disk by itself (see "Attachments on the server's disk"). It does
+not move those in the space's own files: they stay in `assets/`
 of the space and are served from there until they are moved; new uploads go
 to the attachment repository.
 
@@ -6605,8 +6608,8 @@ minute at least, and does not count. While it waits the job is `queued` and its
 object goes on saying `copying`, or `switching` where the switch may have
 arrived, with `waiting` and `notBefore` while the move waits. What another try cannot change
 ends the move at once: a repository that refuses the credential or the push, a
-full disk. A move back into `assets/` of the space is not tried again; `POST` it once more. One to the
-server's disk is, like a move in.
+full disk. A move back to the server's disk is tried again in the same way; one from the bucket into `assets/` of
+the space is not: `POST` it once more.
 
 `409 busy` while the space itself is being connected to a repository or moved to
 another storage place, or waits for that. After a move of the attachments that
@@ -6618,46 +6621,27 @@ an administrator who does not own the space neither waits nor counts.
 #### `DELETE /api/spaces/{space}/remote/assets`
 
 Needs `manage`. `204` while no attachment has gone to it (nothing was uploaded
-or moved): the space keeps its attachments in `assets/`. Otherwise
+or moved): the space keeps its attachments where they are. Otherwise
 `409 conflict`: move them back first (`POST …/remote/assets/move-back`), then
 disconnect.
 
 #### `POST /api/spaces/{space}/remote/assets/move-back`
 
-Needs `manage`. Moves the attachments of the attachment repository back into
-`assets/` of the space, the mirror of `…/move`. `202` with the Remote object,
-whose `move` has `"direction": "back"` and the same `state`, files and bytes:
+Needs `manage`. Brings the attachments of the attachment repository back to the server's disk; nothing is
+written into the space's repository. `202` with the Remote object, whose `move` has `"direction": "back"` and
+the same `state`, files and bytes. The steps, the room and the limits that are looked at first, and what a
+failure leaves are under "Attachments on the server's disk", "The way back".
 
-1. **Copying.** The files of the attachment repository at its current commit
-   are fetched (into the server's cache, then into a scratch tree, never
-   whole in memory) and committed to the space's repository in commits of at
-   most 500 MB, each pushed; `/assets/` is taken out of `.gitignore` in the
-   first. The space stays writable; uploads still go to the attachment
-   repository meanwhile.
-2. **Switching.** With the space's writes held for a moment, whatever the
-   attachment repository gained since the copy started is committed too; then
-   the space stops using the attachment repository (it stays connected and
-   untouched until `DELETE …/remote/assets`, so nothing is lost if the switch
-   is taken back), and attachments are read from `assets/` again.
-3. The attachment cache of the space is dropped once the switch is pushed.
-
-A failure before the switch changes nothing in how the space reads its
-attachments (`failed`, `error` says why); commits already pushed to the space
-stay, and the next `POST …/move-back` goes on from them (a file already in
-`assets/` with the same content is not committed again). The same one-at-a-
-time rule as `…/move` (`409 conflict`), the same job kind (`assets.move`, with
-`direction`) and turn, `503 unavailable` while the server is stopping, and the
-same `409 busy` and `409 move_cooldown`.
-`409 conflict` when the space has no attachment repository, and when the
-policy locks attachments to a repository (`storage.assets` locked to
-`repository`; `current: {"setting": "storage.assets"}`). Like `…/move`, it is
-recorded as a job, not in the audit log. Cost: the attachments come through the
-server's disk once (the scratch tree is removed after each commit); the space's
-repository grows by their size, as it was before the move.
-
-**Planned** with "Attachments on the server's disk": where new spaces keep their attachments on the disk,
-the way back leads there, and nothing is written into the space's repository (see there, "The way back").
-
+- The same one-at-a-time rule as `…/move` (`409 conflict`), the same job kind (`assets.move`, with
+  `direction`) and turn, `503 unavailable` while the server is stopping, and the same `409 busy` and
+  `409 move_cooldown`.
+- `409 conflict` when the space has no attachment repository, and when the policy locks attachments to a
+  repository (`storage.assets` locked to `repository`; `current: {"setting": "storage.assets"}`).
+- Like `…/move`, it is recorded as a job, not in the audit log.
+- Files that a space still has in its own `assets/` (it was made before the server kept attachments on its disk, or by
+  connecting a repository, and they were never moved out) stay there and are read from there.
+- Attachments in the bucket go into `assets/` of the space's repository (see "Attachments in an S3-compatible
+  bucket").
 
 #### With a new space
 
@@ -6692,9 +6676,8 @@ connecting to it (`403 owner_not_allowed`, `409 repo_not_in_installation`,
 
 ### Attachments on the server's disk
 
-**Planned, not built** (owner, 2026-12-29: before the first release). Until it is, a space
-without a remote keeps its attachments in its repository. The design is in
-[storage-and-sync.md §4.14](design/storage-and-sync.md#414-attachments-on-the-servers-disk-planned).
+The design is in
+[storage-and-sync.md §4.14](design/storage-and-sync.md#414-attachments-on-the-servers-disk).
 
 A space made on the server without a remote keeps its attachments outside its Git history, as
 files on the server's disk: `storage.assets` of the space is `disk`. So a file that is removed
@@ -6707,8 +6690,9 @@ is really deleted, 30 days later, and the history stays small. The other places 
 | `bucket` | objects in the site's bucket | is deleted after 30 days |
 | `disk` | files on the server's disk | is deleted after 30 days |
 
-- **Which spaces.** Those made without a remote after this is built. A space that exists stays
-  as it is, with its history. A space made with a repository follows `storage.assets` (see "Where
+- **Which spaces.** Every one that is made without a remote. A space that has attachments in its own files (made
+  before this, or by connecting a repository) stays as it is, with its history: they are read, added, removed and
+  exported there, and can be moved to an attachment repository. A space made with a repository follows `storage.assets` (see "Where
   attachments go"). The single-user mode and the engine on a device keep attachments in the
   space.
 - **Links do not change**, nor do the routes: uploading, `GET …/files/assets/…`, the checks, the
@@ -6727,7 +6711,8 @@ is really deleted, 30 days later, and the history stays small. The other places 
 - **Deleting the space** keeps the files as long as it is in the recycle bin. The purge deletes them.
 - **What counts**: the bytes of the attachments the space has, also while its text is in
   a repository of its owner's or of the organization's, for these files are on the server. Removed
-  ones do not count during their 30 days.
+  ones do not count during their 30 days; `storage.removedBytes` of the space says what they take. Bringing one back
+  asks for room as an upload does, and is refused with the same `507` where there is none.
 - **Eviction and archiving** leave the files where they are: they are no copy of anything.
 
 **Connecting a repository, and moving the space.** The text goes first. When the space gets an
@@ -9869,8 +9854,7 @@ removal can be undone for 30 days either way.
   path that was not removed by this route in the last 30 days. Audited
   (`attachments_restored`: count, bytes, commit). After 30 days the
   files stay in the history but are no longer offered.
-- **Planned** with "Attachments on the server's disk": for a space whose attachments are on the disk or
-  in the bucket a removal and an undo make no commit, so `commit` is `null`, the list comes from the
+- For a space whose attachments are on the server's disk or in the bucket a removal and an undo make no commit, so `commit` is `null`, the list comes from the
   server's records, and after the 30 days the files are deleted for good, from old versions of pages
   too. A client says so before it removes them.
 - The local engine answers the same (its drafts are its own).
@@ -9978,8 +9962,8 @@ From milestone 3.1 a space may keep its attachments in an attachment
 repository (see "Server storage", "Attachment repository") or in a bucket.
 The paths and links stay the same; `assets/…` is then read from the
 attachment cache, fetched into it first, or, for a file the cache does not
-keep, passed through from where it is (see "The attachment cache"). Planned: a
-space may keep them on the server's disk, from where they are sent as they are
+keep, passed through from where it is (see "The attachment cache"). A
+space may also keep them on the server's disk, from where they are sent as they are
 (see "Attachments on the server's disk").
 
 Such a file carries `ETag` (the content id) and `Accept-Ranges: bytes`, and
@@ -13542,7 +13526,9 @@ whole organizations, and the safeguards of administrators' views.
   `files`, `bytes` and `spaces` (how many spaces, 1 here). It is `409 attachments_unreachable`
   when they are in a repository that is read through the old organization's installation or storage target,
   or as a person who would not manage the space there. Move the attachments first (`…/remote/assets/move-back`,
-  or the space to `server`), then the space. A space that is on the server without a remote is never
+  or the space to `server`), then the space. An attachment repository that
+  could not be read there and has no attachments does not block: it is let go with the move (nothing on the platform
+  is touched), and later attachments are kept on the server's disk. A space that is on the server without a remote is never
   blocked: `storage.assets` is about spaces that have one. The job looks again when it starts.
 - **Publishing is turned off** on every move to another organization (decided
   here): the section is committed to the space as a person saving it with no name
@@ -17801,13 +17787,14 @@ Measured per person and per tenant: spaces owned, bytes, pages.
 - **Bytes** are what the server keeps for the space: its working tree, its
   history and its attachments (the attachment repository and its bucket
   objects; attachments in the person's own storage, `location` `own` or
-  `tenant`, are not counted). Planned: attachments on the server's disk count
+  `tenant`, are not counted). Attachments on the server's disk count
   wherever the text is, and one that was removed does not. Git keeps one copy of the same file however many
   pages use it, so an attachment put on several pages of a space counts once.
   Deleting a page does not lower the bytes (its history is kept); deleting a
   space does, at once (the usage rows lose it in the transaction that deletes
   it), and so does moving a space or its attachments to storage that is not
-  counted. The measurement keeps the attachments' part apart (`spaces.asset_size`,
+  counted. Those on the server's disk are counted as they come and go, in the transaction that records them, so a
+  limit is held between two measurements too. The measurement keeps the attachments' part apart (`spaces.asset_size`,
   and `bytes.assets` in `GET /api/account/usage`), measured in the same walk as
   the rest: the space's attachment folder, the clone of its attachment
   repository and its bucket objects. Attachment files that are in the space's
@@ -17837,7 +17824,7 @@ period.
   renaming pages; property changes; folder, tag, view, folder-style, type,
   folder-type, source-preset, template and template-default changes; pins; check
   fixes; uploads, imports and restoring removed attachments; moving attachments
-  back into the space; making a page from a template; the space's daily
+  back to the server; making a page from a template; the space's daily
   settings; the space's name and icon (both are committed into its repository:
   `PATCH /api/spaces/{space}` and `PUT …/icon` are refused, `DELETE …/icon` is
   not); the MCP write tools (the same answer as a tool error); and `POST
@@ -18506,7 +18493,7 @@ administrator deletes is gone at once. An item is kept for `recycle.days`
   tables in the same transaction; its directories (`DATA/spaces/<id>`, the
   index cache and journal) are moved to `DATA/recycle/<item>/`; its files in
   3.1's attachment cache are dropped (they are on the attachment repository). Files
-  on the server's disk (planned) stay where they are until the purge.
+  on the server's disk stay where they are until the purge.
   So no query of the live tables can see a recycled space, and the permission
   caches of its members are invalidated as for a disabled space.
 - **The remote repositories are never touched**: not the space's, not its
@@ -19172,7 +19159,7 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
   **An export with history holds every file of the space's Git history**, also those
   the folder leaves out: files deleted since, and attachments only a draft refers to.
   The bundle is the repository as it is, and nothing is taken out of it. Attachments on the
-  server's disk (planned) are not in the Git history: the export has those of today beside
+  server's disk are not in the Git history: the export has those of today beside
   the texts, and none that were removed.
 - **Any space may be exported** by an administrator who may see it (a site
   administrator: every space; a tenant administrator: their tenant's, from 3.6
@@ -19765,7 +19752,8 @@ section of the "存储与同步" page that is collapsed and hidden by default.
 - **Budget** `storage.siteBudget`: bytes, at least 1 GiB, or `null`. `null`
   means 80% of the total size of the disk of the data directory.
 - **Used**: the server's copies of spaces (`cloneBytes`), indexes
-  (`indexBytes`), the attachment cache, the recycle bin, exports, and
+  (`indexBytes`), attachments on the server's disk (`attachments`, those in their 30 days included, as they take
+  the room), the attachment cache, the recycle bin, exports, and
   temporary files. Kept from stored measurements and incremental accounting
   (every write, fetch, eviction, archive, purge adds or subtracts); never by
   walking a disk on a request.
@@ -19888,8 +19876,8 @@ band and no site figures.
 ```json
 {"band": "elevated", "pressure": 0.78, "since": "2026-11-23T09:12:00Z",
  "budget": {"bytes": 2199023255552, "fromDisk": false}, "allocatedBytes": 2638827906662, "overcommitted": true,
- "usedBytes": 1715238154240,
- "used": {"clones": 1103806595072, "indexes": 214748364800, "attachmentCache": 109951162777,
+ "usedBytes": 1814616971673,
+ "used": {"clones": 1103806595072, "indexes": 214748364800, "attachments": 322122547200, "attachmentCache": 109951162777,
           "recycle": 52428800000, "exports": 10485760000, "temp": 1073741824},
  "diskFreeBytes": 912680550400, "reserveBytes": 109951162777, "attachmentCacheCapBytes": 219902325555,
  "mode": "auto", "slowed": false,
@@ -20810,13 +20798,9 @@ repository): an S3-compatible bucket the site's administrators set up.
   `repository`, with the same layers, locks and `lower` options; `bucket` is
   available only while the site has a bucket (otherwise a request for it is
   `409 setting_restricted`, and the default falls back as for `repository`).
-- **Planned** with "Attachments on the server's disk", which shares its records with
-  the bucket: an object is `<prefix><space id>/<random id>`, never used again, so that a
-  late delete cannot hit a file that was added again under its name; and a purge deletes the
-  objects the server has records of, without listing the bucket. Until then:
-- **Layout**: an attachment is one object, `<prefix><space id>/<path under
-  assets/>`, written once (a new version is a new name, as uploads already
-  are); the space's repository keeps `/assets/` in `.gitignore` as with an
+- **Layout**: an attachment is one object, `<prefix><space id>/<random id>`, written once and
+  never used again, so that a late delete cannot hit a file that was added again under its
+  name. Its path is in the server's record, the same as for the server's disk; the space's repository keeps `/assets/` in `.gitignore` as with an
   attachment repository. Objects are written with a content hash check
   (`Content-MD5` or the checksum header the endpoint supports) and read back
   by size.
@@ -20836,19 +20820,19 @@ repository): an S3-compatible bucket the site's administrators set up.
   failure rules and `direction`; moving between a repository and the bucket
   goes through the space (back, then in).
 - **Deleting**: the attachment cleanup (above) and a purge of the space delete
-  their objects (a purge deletes the whole `<prefix><space id>/`); the recycle
+  the objects the server has records of; the recycle
   bin keeps them until the purge, as it keeps a repository. Deletes are
   retried until they succeed and recorded until then.
 - **Cost**: an upload is one PUT; a read not in the cache one GET (a ranged
   one for a part of a large file); nothing
-  lists the bucket except a purge (one LIST per 1000 objects of that space).
+  lists the bucket.
 
 #### Where attachments go (`storage.assets`)
 
 Attachments are separate by default: a new space made with a repository on a
 provider also gets `<name>-assets`. A space with no remote (a `server` space)
-has nowhere to put a second repository and keeps its attachments in the space,
-with no error (planned: on the server's disk, see "Attachments on the server's disk"). The layers apply in the owner's order, strongest first:
+has nowhere to put a second repository and keeps its attachments on the server's disk,
+with no error (see "Attachments on the server's disk"). The layers apply in the owner's order, strongest first:
 
 1. **The site's lock over everyone** (`PUT /api/admin/settings/storage.assets`
    with `lower: {"mode": "lock"}`): the site's value is the value, and what
@@ -20875,8 +20859,7 @@ what the rules leave out is refused as above.
 Where the second repository cannot be had:
 
 - **A space with no remote** (a `server` space) has no second repository to make
-  and keeps its attachments in the space, with no error, under any layer.
-  **Planned**: such a space keeps them on the server's disk, whatever the setting says,
+  and keeps its attachments on the server's disk, with no error, whatever the setting says,
   `bucket` and a lock included: the setting is about spaces with a repository. `disk` is no
   value of it. A space that connects a repository later keeps them there, and is not
   moved by a rule.
