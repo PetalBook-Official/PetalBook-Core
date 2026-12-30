@@ -18,7 +18,7 @@ import { tpl } from '@/i18n/places'
 import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { settingsItem } from '@/i18n/menuWords'
-import { useContact } from '@/lib/features'
+import { useContact, useRulesUrl } from '@/lib/features'
 import { useWhileClosed } from '@/lib/known'
 import { rulesHref } from '@/lib/rulesHref'
 import { contactHref } from '@/components/moderation/ContactLink'
@@ -49,6 +49,7 @@ export function UserMenu() {
   const contact = useWhileClosed(open, contactHref(useContact()))
   const { places, current } = useTenant()
   const slug = places.find((p) => p.id === current)?.slug
+  const rules = useWhileClosed(open, rulesHref(slug, useRulesUrl()))
   if (!user) return null
 
   return (
@@ -85,7 +86,7 @@ export function UserMenu() {
             </DropdownMenuItem>
           )}
           {/* In a new tab: both lead out of the app. */}
-          <DropdownMenuItem render={<a href={rulesHref(slug)} target="_blank" rel="noreferrer" />}>
+          <DropdownMenuItem render={<a href={rules} target="_blank" rel="noreferrer" />}>
             <BookOpen />
             {tmo.rules.title}
           </DropdownMenuItem>

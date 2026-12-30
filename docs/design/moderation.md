@@ -542,7 +542,7 @@ version. 50,000 private pages cost nothing.
 | Links to terms and privacy policy | `legal.termsUrl`, `legal.privacyUrl` | – |
 | Agreeing at sign-up | Yes, once a link is set, also with a mailed code | Without a link nobody agrees to anything. The same box then names the content rules at `/rules`, and the status page warns when registration is open or a space is public and no terms are set |
 | Agreeing for people who come by invitation, single sign-on or an administrator | Only when `legal.version` is set: then every request answers `403 terms_required` until they agree | The console does not say this. It will warn when a link is set without a version |
-| Terms that define and forbid objectionable content | The text is the operator's | **Content rules** in the app, at `/rules`, for terms to refer to |
+| Terms that define and forbid objectionable content | The text is the operator's | **Content rules** in the app, at `/rules`, for terms to refer to; an operator with a page of their own names it in `legal.rulesUrl`, and the links and `/rules` lead there |
 | Published contact details | Nothing | **`legal.contact`**: an e-mail address or `https` page |
 
 - **`legal.contact`** is shown under the sign-in form, in the account menu's
@@ -851,7 +851,7 @@ are bottom sheets on phones, as the feedback dialog is.
 | **Invitation**, in the notification and above the list of spaces | Name, who invites, two buttons in a row; "Block" and "Report" in "…" | The same | The same |
 | **Administration → Reports**, after Feedback, with the number overdue beside the entry | List with checkboxes, then the report as its own page; the close button fixed at the bottom | List, then page | List left, report right |
 | **Publishing panel** | "Not shown" group with the reason | The same | The same |
-| **`/rules`** | Reading column | The same | The same |
+| **`/rules`** (forwards to `legal.rulesUrl` when set) | Reading column | The same | The same |
 
 The public footer reads "Made with PetalBook · Report this page"
 (「使用 PetalBook 制作 · 举报此页面」 on a Chinese page). It is a plain link: public

@@ -6,7 +6,16 @@ import { madeUsername } from '../usernames.ts'
 import type { ConsentInfo, InviteProof, JoinStatus, SessionInfo, SessionUser, SignInAnswer } from '../../types.ts'
 import type { AuthData, FixtureData } from '../data/model.ts'
 import { memberInfo } from '../data/archive.ts'
-import { actingTenant, contactOf, currentTenantOf, helpUrlOf, HOME_ID, membershipsOf, tenantOfId } from '../places.ts'
+import {
+  actingTenant,
+  contactOf,
+  currentTenantOf,
+  helpUrlOf,
+  HOME_ID,
+  membershipsOf,
+  rulesUrlOf,
+  tenantOfId,
+} from '../places.ts'
 import { DEMO_ADMIN, DEMO_MEMBER, DEMO_VIEWER, type UserRec } from '../data/people.ts'
 import { add, newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { deviceOf } from './appSignIn.ts'
@@ -275,6 +284,10 @@ export const authRoutes: Route[] = [
         emailCode: a.emailCode,
         contact: contactOf(c, c.data.admin.tenants.find((t) => t.slug === (c.query.get('tenant') ?? a.host?.slug))?.id),
         helpUrl: helpUrlOf(c, c.data.admin.tenants.find((t) => t.slug === (c.query.get('tenant') ?? a.host?.slug))?.id),
+        rulesUrl: rulesUrlOf(
+          c,
+          c.data.admin.tenants.find((t) => t.slug === (c.query.get('tenant') ?? a.host?.slug))?.id,
+        ),
       }
     },
   ],
@@ -710,6 +723,7 @@ export const authRoutes: Route[] = [
       ],
       contact: contactOf(c, actingTenant(c)),
       helpUrl: helpUrlOf(c, actingTenant(c)),
+      rulesUrl: rulesUrlOf(c, actingTenant(c)),
     }),
   ],
 ]

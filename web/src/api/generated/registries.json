@@ -1632,6 +1632,7 @@
     "legal.version",
     "legal.contact",
     "legal.helpUrl",
+    "legal.rulesUrl",
     "admin.viewAs.notify",
     "admin.viewAs.approval",
     "daily.own",

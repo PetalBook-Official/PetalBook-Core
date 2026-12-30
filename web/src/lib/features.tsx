@@ -46,6 +46,11 @@ export function useHelpUrl(): string {
   return useMySettings((s) => s.helpUrl).data ?? ''
 }
 
+// `legal.rulesUrl` in effect for the same organization; '' while unknown or unset (lib/rulesHref).
+export function useRulesUrl(): string {
+  return useMySettings((s) => s.rulesUrl).data ?? ''
+}
+
 // Whether such an address is still to come: there was one the last time, which is remembered (the address itself is not),
 // and the server's answer is not in. A list keeps the room of its row until then.
 export function useAddressToCome(which: 'contact' | 'helpUrl'): boolean {

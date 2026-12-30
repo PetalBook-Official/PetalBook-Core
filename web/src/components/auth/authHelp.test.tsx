@@ -82,20 +82,20 @@ describe('the sign-in page', () => {
   })
 
   it('goes by the answer once it is in: another address, or none', async () => {
-    keepHelp(undefined, { contact: '', helpUrl: HELP })
+    keepHelp(undefined, { contact: '', helpUrl: HELP, rulesUrl: '' })
     await signInPage('https://new.example.test/', '')
     await settle(() => helpLink()?.getAttribute('href') === 'https://new.example.test/', 'the new address')
     await m!.unmount()
     await signInPage('', '')
     await settle(() => helpLink() === null, 'no help button')
-    expect(lastHelp()).toEqual({ contact: '', helpUrl: '' })
+    expect(lastHelp()).toEqual({ contact: '', helpUrl: '', rulesUrl: '' })
   })
 
   it('has nothing of another organization, and no address that is not https', () => {
-    keepHelp('acme', { contact: CONTACT, helpUrl: HELP })
+    keepHelp('acme', { contact: CONTACT, helpUrl: HELP, rulesUrl: '' })
     expect(lastHelp('acme')?.helpUrl).toBe(HELP)
     expect(lastHelp()).toBeNull()
-    keepHelp(undefined, { contact: '', helpUrl: 'javascript:alert(1)' })
+    keepHelp(undefined, { contact: '', helpUrl: 'javascript:alert(1)', rulesUrl: '' })
     expect(lastHelp()).toBeNull()
   })
 

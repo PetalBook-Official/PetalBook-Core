@@ -4563,6 +4563,7 @@
   "emailCode": "boolean",
   "forgot": "boolean",
   "helpUrl": "string",
+  "rulesUrl": "string",
   "identifierFirst": "boolean",
   "local": "boolean",
   "loginMode": "string",
@@ -5187,6 +5188,7 @@
    "mail.ownSender": "boolean"
   },
   "helpUrl": "string",
+  "rulesUrl": "string",
   "settings": [
    {
     "allowed?": [

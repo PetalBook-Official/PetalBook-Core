@@ -12,6 +12,7 @@ import { Rows } from '@/components/ui/motion'
 import { toast } from 'sonner'
 import { browserOs, systemName, webBuild } from '@/lib/clientInfo'
 import { ROW_LIST, ROW_LIST_OUT, ROW_SECOND } from '@/lib/listRow'
+import { useRulesUrl } from '@/lib/features'
 import { rulesHref } from '@/lib/rulesHref'
 import { shellIdentity, shellInfo, type ShellInfo } from '@/lib/shell'
 import { t } from '@/i18n'
@@ -43,6 +44,7 @@ export default function AboutPanel() {
     ?.version
   const { places, current } = useTenant()
   const slug = places.find((p) => p.id === current)?.slug
+  const rules = rulesHref(slug, useRulesUrl())
   const legal = useQuery({
     queryKey: ['register', slug ?? ''],
     queryFn: ({ signal }) => api.registerInfo(slug, signal),
@@ -136,7 +138,7 @@ export default function AboutPanel() {
             </li>
           )}
           <li key="rules">
-            <MeRow Icon={BookOpen} label={tmo.rules.title} href={rulesHref(slug)} />
+            <MeRow Icon={BookOpen} label={tmo.rules.title} href={rules} />
           </li>
         </Rows>
       )}

@@ -50,7 +50,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { exitViewAs } from '@/components/viewas/Banner'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { useAddressToCome, useContact } from '@/lib/features'
+import { useAddressToCome, useContact, useRulesUrl } from '@/lib/features'
 import { isOn, useItemsWhileClosed } from '@/lib/known'
 import { useSpaceRights } from '@/lib/spaceRights'
 import { ROW_LIST, ROW_LIST_OUT, ROW_MARK } from '@/lib/listRow'
@@ -115,6 +115,7 @@ function Me() {
   const centerComes = useAddressToCome('helpUrl')
   const { places, current } = useTenant()
   const slug = places.find((p) => p.id === current)?.slug
+  const rules = rulesHref(slug, useRulesUrl())
   const title = navLabel('me')
   const named = useNamedBelow()
   useDocumentTitle(`${title} · ${t.appName}`)
@@ -160,7 +161,7 @@ function Me() {
           {help.map(({ key, label, Icon, run, href }) => (
             <MeRow key={key} Icon={Icon} label={label} onClick={run} href={href} />
           ))}
-          {user && <MeRow Icon={BookOpen} label={tmo.rules.title} href={rulesHref(slug)} />}
+          {user && <MeRow Icon={BookOpen} label={tmo.rules.title} href={rules} />}
           {user && contact && <MeRow Icon={Mail} label={tmo.contact.label} href={contact} />}
           {user && contactComes && <MeRow Icon={Mail} label={tmo.contact.label} />}
           {feedback && (

@@ -940,6 +940,9 @@ function seedAccounts(d: FixtureData) {
   const helpUrl = d.admin.settings.find((s) => s.key === 'legal.helpUrl')
   const centerAt = process.env.MOCK_HELP_URL ?? 'https://help.example.test/'
   if (helpUrl && centerAt !== 'none') helpUrl.site.value = centerAt
+  // A page of its own for the content rules (MOCK_RULES_URL, an https page); the built-in /rules without one.
+  const rulesUrl = d.admin.settings.find((s) => s.key === 'legal.rulesUrl')
+  if (rulesUrl && process.env.MOCK_RULES_URL) rulesUrl.site.value = process.env.MOCK_RULES_URL
   const band = process.env.MOCK_PRESSURE
   if (band !== undefined) {
     if (!isBand(band)) throw new Error(`MOCK_PRESSURE must be normal, elevated, high or critical, not ${band}`)

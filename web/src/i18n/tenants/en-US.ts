@@ -517,6 +517,7 @@ export const tenantsEn: TenantsMessages = {
       'legal.version': 'Terms version',
       'legal.contact': 'Contact address',
       'legal.helpUrl': 'Help center address',
+      'legal.rulesUrl': 'Content rules address',
       'moderation.respondHours': 'Hours in which reports are to be closed',
       'moderation.keepDays': 'Days a closed report is kept',
       'moderation.filter': 'Word filter for public text and names',
@@ -707,6 +708,8 @@ export const tenantsEn: TenantsMessages = {
         'An email address or an https page where people reach the administrators. It is shown with the content rules, on the report page and in every notice about a report, and the help button of the sign-in page leads to it while there is no help center. Empty shows none.',
       'legal.helpUrl':
         'An https page with help for users. The help button of the sign-in page and the help in the app open it. Empty shows no help center.',
+      'legal.rulesUrl':
+        'An https page with the content rules. Every link to the content rules opens it, and the built-in page /rules forwards there. Empty shows the built-in rules.',
       'moderation.respondHours':
         'Shown to everyone who sends a report. An open report older than this is marked overdue. Reports about the safety of minors are due at once.',
       'moderation.keepDays':

@@ -2,13 +2,14 @@ import type { ReactNode } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Reveal } from '@/components/ui/motion'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { useAuthHelp } from '@/api/hooks'
 import { rulesHref } from '@/lib/rulesHref'
 import { useAuthTenant } from '@/pages/auth/authTenant'
 import { tm } from '@/i18n/mail'
 import { tmo } from '@/i18n/moderation'
 
 // The box a person ticks to make an account (docs/api.md, "Agreeing at sign-up"): always asked. It names the terms the
-// server links, and without a terms link the content rules (/rules), beside the privacy policy when there is one.
+// server links, and without a terms link the content rules (lib/rulesHref), beside the privacy policy when there is one.
 export function Agreement({
   termsUrl,
   privacyUrl,
@@ -23,6 +24,7 @@ export function Agreement({
   error?: string
 }) {
   const tenant = useAuthTenant()
+  const rules = rulesHref(tenant, useAuthHelp(tenant).rulesUrl)
   const link = (href: string, label: ReactNode) => (
     <a href={href} target="_blank" rel="noreferrer" className="text-brand underline underline-offset-4">
       {label}
@@ -38,7 +40,7 @@ export function Agreement({
           aria-invalid={error ? true : undefined}
         />
         <span>
-          {tm.register.accept} {termsUrl ? link(termsUrl, tm.register.terms) : link(rulesHref(tenant), tmo.rules.name)}
+          {tm.register.accept} {termsUrl ? link(termsUrl, tm.register.terms) : link(rules, tmo.rules.name)}
           {privacyUrl && ` ${tm.register.and} `}
           {privacyUrl && link(privacyUrl, tm.register.privacy)}
         </span>

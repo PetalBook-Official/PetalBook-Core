@@ -18,7 +18,7 @@ import {
 import { remindersChanged } from '@/lib/reminders'
 import { makeNote } from '@/lib/capture'
 import { forgetKept } from '@/lib/kept'
-import { keepHelp, lastHelp } from '@/lib/lastHelp'
+import { keepHelp, lastHelp, type Help } from '@/lib/lastHelp'
 import { isLost } from '@/lib/failure'
 import { keepsAnswers, pageOnDevice } from '@/lib/lastAnswers'
 import { asWritten } from '@/lib/ownTexts'
@@ -666,10 +666,10 @@ export function useAuthProviders(enabled = true, tenant?: string) {
   })
 }
 
-// `legal.contact` and `legal.helpUrl` of the page's organization, for the pages before the app: read from the same
-// answer as the sign-in page's, and not again while it is fresh. Until it is in, what the device was told the last time
-// (lib/lastHelp); '' while unknown or unset.
-export function useAuthHelp(tenant?: string, enabled = true): { contact: string; helpUrl: string } {
+// `legal.contact`, `legal.helpUrl` and `legal.rulesUrl` of the page's organization, for the pages before the app: read
+// from the same answer as the sign-in page's, and not again while it is fresh. Until it is in, what the device was told
+// the last time (lib/lastHelp); '' while unknown or unset.
+export function useAuthHelp(tenant?: string, enabled = true): Help {
   const data = useQuery({
     queryKey: tenant ? [...keys.providers, tenant] : keys.providers,
     queryFn: ({ signal }) => api.providers(signal, tenant),
@@ -680,11 +680,13 @@ export function useAuthHelp(tenant?: string, enabled = true): { contact: string;
   }).data
   const contact = data?.contact ?? ''
   const helpUrl = data?.helpUrl ?? ''
+  // (A server from before the setting says nothing.)
+  const rulesUrl = data?.rulesUrl ?? ''
   const answered = data !== undefined
   useEffect(() => {
-    if (answered) keepHelp(tenant, { contact, helpUrl })
-  }, [answered, tenant, contact, helpUrl])
-  return (answered ? null : lastHelp(tenant)) ?? { contact, helpUrl }
+    if (answered) keepHelp(tenant, { contact, helpUrl, rulesUrl })
+  }, [answered, tenant, contact, helpUrl, rulesUrl])
+  return (answered ? null : lastHelp(tenant)) ?? { contact, helpUrl, rulesUrl }
 }
 
 export function useAuthContact(tenant?: string, enabled = true): string {

@@ -489,6 +489,7 @@ export const tenantsZhCN = {
       'legal.version': '条款版本',
       'legal.contact': '联系方式',
       'legal.helpUrl': '帮助中心地址',
+      'legal.rulesUrl': '内容规则地址',
       'moderation.respondHours': '举报的处理时限（小时）',
       'moderation.keepDays': '已关闭举报的保留天数',
       'moderation.filter': '公开文字与名称的词语过滤',
@@ -674,6 +675,8 @@ export const tenantsZhCN = {
       'legal.contact':
         '用户联系管理员的邮箱地址或 https 页面。显示在内容规则页面、举报页面，以及与举报有关的每条通知中；未设置帮助中心时，登录页面的帮助按钮会打开它。留空则不显示。',
       'legal.helpUrl': '提供使用帮助的 https 页面。登录页面的帮助按钮和应用内的帮助会打开它。留空则没有帮助中心。',
+      'legal.rulesUrl':
+        '载明内容规则的 https 页面。所有指向内容规则的链接都会打开它，内置页面 /rules 也会跳转到它。留空则显示内置的内容规则。',
       'moderation.respondHours':
         '向每位举报者显示。超过此时限仍未关闭的举报会标为已超时。涉及未成年人安全的举报需立即处理。',
       'moderation.keepDays':

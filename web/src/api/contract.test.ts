@@ -9345,6 +9345,19 @@ function suite(target: Target) {
         await putSite(admin, 'legal.helpUrl', '')
       }
     })
+
+    it("says the content rules' address before and after signing in", async () => {
+      const rules = async (b: Browser, path: string) => (await call(b, 'GET', path)).json.rulesUrl
+      expect(await rules(browser(), '/api/auth/providers')).toBe('')
+      expect((await putSite(admin, 'legal.rulesUrl', 'http://docs.example.test/rules/')).status).toBe(400)
+      expect((await putSite(admin, 'legal.rulesUrl', 'https://docs.example.test/rules/')).status).toBe(200)
+      try {
+        expect(await rules(browser(), '/api/auth/providers')).toBe('https://docs.example.test/rules/')
+        expect(await rules(admin, '/api/settings')).toBe('https://docs.example.test/rules/')
+      } finally {
+        await putSite(admin, 'legal.rulesUrl', '')
+      }
+    })
   })
 
   describe('the automatic cleanup of attachments', () => {
