@@ -967,8 +967,18 @@ What a shell does with the word `newer` (`docs/api.md`, "The words"), in both ap
   and there is no button for that; the app is of no use with this data until it is updated.
 - The text is zh-CN "此设备上的内容由更新版本的应用保存。请更新应用后再打开。", en-US "A
   newer version of the app saved what is on this device. Update the app to open it."
-- Nothing is deleted for it, and nothing is made anew. The other place opens as always.
-- A shell that does not know the word shows it as `failed`, as before.
+- Nothing is deleted for it by itself or at a sign-out, and nothing is made anew. The other place opens as always.
+- A shell that does not know the word shows it as `failed`, as before. (At a sign-out the page then asks whether to delete
+  what is on this device. The engine refuses that too, so nothing is lost, but the person learns only that signing out
+  failed: a shell passes the word on.)
+- **At a sign-out** the engine answers `newer` whatever is asked of it, and the shell rejects `account.signOut` with
+  that word. The page says to update the app first. It does not offer to delete anything, also not with `everything`.
+  Where the shell lists `account.signOut.leave`, the person can sign out and leave it all on the device (§7.2).
+  It is the same for one unsent change that a newer version wrote, in an account that opens: the page asks this at once,
+  without the list of changes and its button to delete. That change is deleted only with its space, when the person
+  removes that one from the device and confirms it.
+- **`places.open`** is rejected with `newer` as well. The page says the text above and nothing of trying again, so the
+  shell says nothing of its own there.
 
 *The places.* The place a page is in is `place` (§7.1), fixed for the life of the page.
 **Each place has its own web storage** (iOS: a `WKWebsiteDataStore` with a fixed
@@ -1239,7 +1249,7 @@ user-agent sniffing.
   `app.readyToQuit`, `keyboard.accessory` and `net.changed`.
 - The web uses these, and no shell lists them yet: `passkey.get`, `passkey.create`,
   `page.print`, `menu.command`, `engine.restart`, `account.signOut.cancel`,
-  `account.signOut.everything` and `keyboard.frame`.
+  `account.signOut.everything`, `account.signOut.leave` and `keyboard.frame`.
 - A shell has these, and the web does not call them: `link.openExternal` (a shell sends a link to
   another site to the browser by itself), `nav.changed`, and `copies.list` (the web asks the engine).
 
@@ -1278,7 +1288,7 @@ Calls (web to shell):
 | `signin.finish` | none | `{result: 'done'}`, or `{needs, …}` as the server's `409 signin_unfinished` says it, or `{result: 'failed', code?}` | The web's sign-in ends by itself |
 | `signin.external` | `{provider, address?, invite?, link?, native?}` | `{result: 'signedIn' \| 'canceled' \| 'failed', code?}` | The page goes to the provider, as today |
 | `passkey.get`, `passkey.create` | The server's options, the content of `publicKey` in the JSON form of WebAuthn | The credential in its JSON form; rejects with `code: 'canceled'` when the person closed the sheet. Used when both are listed | `navigator.credentials` |
-| `copies.list`, `copies.set`, `copies.export`, `account.signOut.export`, `account.signOut.cancel`, `account.signOut.everything`, `engine.restart`, `engine.request` | server-spaces-offline.md §7 | | Hidden |
+| `copies.list`, `copies.set`, `copies.export`, `account.signOut.export`, `account.signOut.cancel`, `account.signOut.everything`, `account.signOut.leave`, `engine.restart`, `engine.request` | server-spaces-offline.md §7 | | Hidden |
 
 Where a payload or a result is only described, slice A1 fixes its form.
 
@@ -1296,7 +1306,7 @@ it can do all that the other place needs: until then nothing of it is seen.
 - `places.open` shows that place, at `path` where it is given and else where it was last
   (`/` the first time). `path` is an address of the interface: it starts with `/` and not
   with `//`; anything else, and an `id` that is none, is `denied`. A place that cannot be
-  opened is `failed`, and the page stays. The page has saved what it holds before it
+  opened is `failed`, or `newer` when a newer version of the app made it, and the page stays. The page has saved what it holds before it
   calls, as before signing out. The answer may not arrive, as the page is closed. Opening
   the place that is shown does nothing. "Sign In" is
   `places.open {id: 'account', path: '/login'}`.
@@ -1507,7 +1517,7 @@ an app". A shell that lists `signin.finish` does all of this:
   server, and sends `POST /api/logout` with the old session once there is a connection. The page does not send it.
   When the shell can neither note that session on the disk nor tell the server, it rejects, and the person stays signed in. The
   account's other windows see `pb.signedIn` emptied and go to the sign-in page, also when the session cannot be asked for.
-- A page that uses the engine adds `changes: 'send' | 'export' | 'discard'` to the payload, for the
+- A page that uses the engine adds `changes: 'send' | 'export' | 'discard'` (and `'leave'`, below) to the payload, for the
   spaces kept there, which go with the sign-out (server-spaces-offline.md §7).
 - **`everything: true`** comes beside `changes: 'discard'`, to a shell that lists `account.signOut.everything`: the
   person was told that nothing can be shown, and has all of it deleted. The shell gives it to its engine as
@@ -1524,6 +1534,13 @@ an app". A shell that lists `signin.finish` does all of this:
   said "delete" and the engine answers nothing. Then every unsent text of this person is deleted, also one they had
   said is to stay, so `keep` is true only for the texts of somebody else. A first failure deletes nothing. When that call fails too, the page says
   that signing out failed.
+- `newer`: a newer version of the app made what is on this device (§6.8, "Files of another version of the app"). Nothing
+  was deleted. The page says to update the app, and never calls with `everything` after it. **`changes: 'leave'`** is for
+  a shell that lists `account.signOut.leave`: it ends the sign-in as always and leaves the engine's folder of the account
+  as it is, without asking the engine. Whoever signs in with that account after the update has it again. Until then
+  Settings, Storage lists it for others as "Content left by other accounts". To another shell the page offers only to stay
+  signed in. A sign-out that a shell noted and that gets `newer` at the next start is not tried again: the note goes, the
+  folder stays.
 
 Mobile only (a desktop shell does not list them; the web does not depend on
 them on desktop):

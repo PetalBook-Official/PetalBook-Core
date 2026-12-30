@@ -60,12 +60,15 @@ export const SAID_ELSEWHERE: readonly string[] = [
 ]
 const isWord = (table: object, code: string | undefined): code is string => !!code && Object.hasOwn(table, code)
 
-const isStuck = (x: DeviceItem) => !!x.held || x.kind === 'unreadable'
+/** Only that it is there is known of it, and `whyHeld` says why: not what was done to it. */
+export const isClosed = ({ kind }: DeviceItem) => kind === 'unreadable' || kind === 'newer'
+const isStuck = (x: DeviceItem) => !!x.held || isClosed(x)
 
 /** Why the server does not have it, for an item that does not go by itself; '' for the others. */
 export function whyHeld({ held, kind, limit, path, allowed }: DeviceItem): string {
   const { why } = tk
   if (kind === 'unreadable') return why.unreadable
+  if (kind === 'newer') return why.newer
   if (!held) return ''
   if (held === 'too_large') return limit ? why.tooLarge(formatBytes(limit)) : why.tooLargeUnknown
   if (held === 'type_not_allowed') return why.typeNotAllowed(extOf(path ?? ''), typeWords(allowed ?? []))
@@ -118,7 +121,7 @@ export function shownName(page: string | undefined, path: string | undefined, kn
 export function kindOf({ kind, from, page, path }: DeviceItem): string {
   const { kinds } = tk.list
   if (kind !== 'moved')
-    return kind === 'new' || kind === 'deleted' || kind === 'draft' || kind === 'unreadable'
+    return kind === 'new' || kind === 'deleted' || kind === 'draft' || kind === 'unreadable' || kind === 'newer'
       ? kinds[kind]
       : kinds.changed
   if (!from || path === undefined) return kinds.movedOnly

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, signedInMark } from '@/api/client'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { hasPlaces, inLocalPlace, listPlaces, openPlace, type Place } from '@/lib/shell'
 import { te } from '@/i18n/entry'
 import { toast } from 'sonner'
@@ -42,5 +43,6 @@ export function useDevicePlace(): DevicePlace {
 export const unanswered = (e: unknown): boolean => e instanceof ApiError && (e.status === 0 || e.status >= 500)
 
 export async function openDevicePages(local: Place): Promise<void> {
-  if (!(await openPlace(local.id))) toast.error(te.failed, { id: 'places' })
+  const now = await openPlace(local.id)
+  if (now !== 'opened') toast.error((now === 'newer' && apiErrorText('newer', {})) || te.failed, { id: 'places' })
 }
