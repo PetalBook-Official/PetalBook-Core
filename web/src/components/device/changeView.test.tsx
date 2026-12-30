@@ -358,6 +358,20 @@ describe('a change in the list of a space', () => {
     expect(button(tk.diff.open)).toBeUndefined()
   })
 
+  it('says of what a newer version of the app wrote that an update opens it', async () => {
+    await start()
+    await act(async () =>
+      engine!.says(space, {
+        items: [{ kind: 'newer', page: id }],
+        versions: { [id]: { server: { path: '一页.md', meta: {}, body: '一' }, device: { why: 'missing' } } },
+      }),
+    )
+    await openList()
+    await click(document.querySelector<HTMLElement>('[data-slot="device-changes-list"] li button')!)
+    await settle(() => view()?.textContent?.includes(tk.diff.newer) ?? false, 'why')
+    expect(view()!.textContent).not.toContain(tk.diff.unreadable)
+  })
+
   it('leaves the keyboard in the window when its row has gone meanwhile', async () => {
     await start()
     await write(() => Object.assign(page(), { body: '别的\n' }))

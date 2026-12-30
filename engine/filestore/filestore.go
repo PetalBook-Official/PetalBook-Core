@@ -700,6 +700,8 @@ type UnsentFile struct {
 	// Record is the name of a record that cannot be read, "" for every other. Of
 	// such a file nothing is known but, for most pages, the id.
 	Record string
+	// Newer: a later version of the app wrote that record. It is whole.
+	Newer bool
 	// Blob and Size are the content here, and FromBlob and FromSize the one it
 	// began from; "" and 0 where there is none.
 	Blob, FromBlob string
@@ -727,8 +729,8 @@ func (s *Store) UnsentFiles(ctx context.Context) (out []UnsentFile, err error) {
 				Commit: r.From.Commit, Change: r.From.Change, Listed: !r.To.none() && !r.ToText && !r.InFolder && r.To.Blob != r.From.Blob, InFolder: r.InFolder})
 		}
 	}
-	for name := range s.held {
-		f := UnsentFile{Record: name}
+	for name, why := range s.held {
+		f := UnsentFile{Record: name, Newer: errors.Is(why, errNewerRecord)}
 		if id := strings.TrimSuffix(name, recordExt); page.ValidID(id) {
 			f.Page = id
 		}

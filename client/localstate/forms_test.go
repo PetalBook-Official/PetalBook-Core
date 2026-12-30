@@ -184,11 +184,30 @@ func TestVersionsThatAreNotConverted(t *testing.T) {
 // A later version may have what this SQLite cannot read. That is no damage, for which the
 // file would be set aside.
 func TestALaterFileThatCannotBeReadIsNotDamaged(t *testing.T) {
-	path := converttest.Sample(t, "local", Version)
+	path, unknown := converttest.Sample(t, "local", Version), converttest.Sample(t, "local", Version)
 	converttest.Later(t, path, steps)
-	for how, open := range map[string]func(context.Context, string) (*State, error){"Open": Open, "Look": Look} {
-		if _, err := open(t.Context(), path); !errors.Is(err, convert.ErrNewer) || !errors.Is(err, ErrVersion) || Damaged(err) {
-			t.Errorf("%s: %v", how, err)
+	converttest.LaterFormat(t, unknown)
+	opens := map[string]func(context.Context, string) (*State, error){"Open": Open, "Look": Look}
+	for how, open := range opens {
+		for _, path := range []string{path, unknown} {
+			if _, err := open(t.Context(), path); !errors.Is(err, convert.ErrNewer) || !errors.Is(err, ErrVersion) || Damaged(err) {
+				t.Errorf("%s: %v", how, err)
+			}
+		}
+	}
+	// Damage that leaves the first words of the header, and a number where the version is.
+	junk := converttest.Sample(t, "local", Version)
+	b, err := os.ReadFile(junk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy(b[16:100], bytes.Repeat([]byte{0x5a}, 84))
+	if err := os.WriteFile(junk, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for how, open := range opens {
+		if _, err := open(t.Context(), junk); !Damaged(err) || errors.Is(err, convert.ErrNewer) {
+			t.Errorf("%s, damaged: %v", how, err)
 		}
 	}
 }

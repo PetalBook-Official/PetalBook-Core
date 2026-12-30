@@ -21,7 +21,7 @@ import { spaceUrls } from '@/lib/urls'
 import { cn } from '@/lib/utils'
 import type { Change } from './changeVersions'
 import { useLook, WithChange, withChangeWide } from './WithChange'
-import { keptTwice, kindOf, shownName, whyHeld, type ShownName } from './reasons'
+import { isClosed, keptTwice, kindOf, shownName, whyHeld, type ShownName } from './reasons'
 
 // So many rows are drawn at a time.
 const STEP = 100
@@ -173,7 +173,7 @@ function Changes({ space, onLeave }: { space: string; onLeave: () => void }) {
                     { item: { page: x.page, path: x.path, kind: x.kind } },
                     nameOf(x.page, x.path),
                     whyHeld(x) ? TriangleAlert : (ICONS[x.kind] ?? FilePen),
-                    x.kind === 'unreadable' ? '' : kindOf(x),
+                    isClosed(x) ? '' : kindOf(x),
                     whyHeld(x),
                   ),
                 )}

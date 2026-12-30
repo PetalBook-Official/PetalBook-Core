@@ -119,15 +119,20 @@ func (s *Service) Disagree(ctx context.Context, ids ...string) {
 }
 
 // mayGo says whether a copy may be deleted with what is in it: nothing is only
-// here, or the person was shown what is. Nothing writes in it meanwhile.
-func (s *Service) mayGo(ctx context.Context, r row) error {
+// here, or the person was shown what is. Nothing writes in it meanwhile. leaving is for
+// a sign-out: then it is convert.ErrNewer, whatever they were shown, where a later
+// version of the app wrote some of it.
+func (s *Service) mayGo(ctx context.Context, r row, leaving bool) error {
 	why := s.onlyHere(ctx, r)
 	if why == "" {
 		return nil
 	}
-	mark, err := s.seen(ctx, r)
+	mark, newer, err := s.seen(ctx, r)
 	if ctx.Err() != nil {
 		return ctx.Err() // nothing was found out
+	}
+	if newer && leaving {
+		return newerItem(r.ID)
 	}
 	if s.Agreed(ctx, r.ID, mark, err) {
 		return nil
@@ -151,7 +156,8 @@ func Look(ctx context.Context, opt Options) (*Service, error) {
 	return s, nil
 }
 
-// MayGo says whether every copy may be deleted with what is in it, or is ErrUnsent.
+// MayGo says whether every copy may be deleted with what is in it, or is ErrUnsent, and
+// convert.ErrNewer as at a sign-out (newerIn).
 // No space is open.
 func (s *Service) MayGo(ctx context.Context) error {
 	s.mu.Lock()
@@ -164,7 +170,7 @@ func (s *Service) MayGo(ctx context.Context) error {
 		if s.nothingYet(r) || forced(r.Removing) {
 			continue
 		}
-		if err := s.mayGo(ctx, r); err != nil {
+		if err := s.mayGo(ctx, r, true); err != nil {
 			return err
 		}
 	}
@@ -174,29 +180,31 @@ func (s *Service) MayGo(ctx context.Context) error {
 // errNotWhole: there is no list of a first copy that is still being made.
 var errNotWhole = errors.New("the first copy is not whole yet")
 
-// seen is the mark of a copy as it is on the disk. The space is not open.
-func (s *Service) seen(ctx context.Context, r row) (string, error) {
+// seen is the mark of a copy as it is on the disk, and whether there is an ItemNewer in
+// it. The space is not open.
+func (s *Service) seen(ctx context.Context, r row) (mark string, newer bool, err error) {
 	if s.opt.Stores == nil {
-		return s.contents(ctx, r.ID)
+		mark, err = s.contents(ctx, r.ID)
+		return mark, false, err
 	}
 	if r.State == stateMaking {
-		return "", errNotWhole
+		return "", s.hasNewer(ctx, r.ID), errNotWhole
 	}
 	beside, err := s.besideMark(ctx, r)
 	if err != nil {
-		return "", err
+		return "", s.hasNewer(ctx, r.ID), err
 	}
 	st, done := s.store(r.ID)
 	defer done()
 	own, ok := st.(receiver)
 	if !ok {
-		return "", errNoReceiver
+		return "", false, errNoReceiver
 	}
 	items, err := s.items(ctx, r, own)
 	if err != nil {
-		return "", err
+		return "", s.hasNewer(ctx, r.ID), err
 	}
-	return markOf(beside, items), nil
+	return markOf(beside, items), slices.ContainsFunc(items, func(it Item) bool { return it.Kind == ItemNewer }), nil
 }
 
 // besideMark is what counts of a copy besides its Items. It is made before they are

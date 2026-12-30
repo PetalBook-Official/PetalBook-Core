@@ -17,6 +17,7 @@ import { CornerRoom } from '@/components/ui/layerHead'
 import { Reveal, Swap } from '@/components/ui/motion'
 import { QuestionFrame, takeTurn } from '@/components/ui/question'
 import { t } from '@/i18n'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { tk } from '@/i18n/kept'
 import { touchHit } from '@/lib/touch'
 import { cn } from '@/lib/utils'
@@ -27,7 +28,8 @@ import { Scrolling, UnsentList } from './UnsentList'
 // them here, or delete them. Closing it means that they do not sign out. It names three first, so with a hundred it is as
 // small as with four, and changes of kept spaces only when asked: then every one, since an answer may delete them all. The
 // spaces that go as a whole, and those that could not be looked at, are all named at once. Long lists scroll by themselves. What each answer does is decided in useSignOut.
-// The same question asks, of an app that could not sign out, whether to delete what is on this device and sign out.
+// The same question asks, of an app that could not sign out, whether to delete what is on this device and sign out; and where
+// a newer version of the app made that, whether to leave it here and sign out.
 export function SignOutQuestion() {
   const shown = useSyncExternalStore(signOutAsk.subscribe, signOutAsk.shown)
   useEffect(() => signOutAsk.host(), [])
@@ -63,12 +65,14 @@ function noSending({ held, texts, keeps }: Asks, away: boolean): string {
 function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }) {
   const words = t.unsent.signOut
   const away = useSyncExternalStore(connection.subscribe, () => connection.state() === 'away')
-  const { left, keeps, held, exports, changed = false, broken = false } = asks
+  const { left, keeps, held, exports, changed = false, newer } = asks
+  // Nothing can be shown: there is one question alone.
+  const last = asks.broken ? tk.signOut.broken : newer ? tk.signOut.newer : null
   const unchecked = asks.texts.filter((x) => x.id.startsWith(UNCHECKED))
   const texts = asks.texts.filter((x) => !x.id.startsWith(UNCHECKED))
   const n = texts.length
   // Nothing is known of but them.
-  const blind = !broken && n === 0
+  const blind = !last && n === 0
   // Changes of kept spaces are among them.
   const ofDevice = asks.texts.some((x) => x.kind === 'device')
   const asking = phase.is === 'asking'
@@ -78,16 +82,16 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
   const single = texts.filter((x) => !x.id.startsWith(WHOLE))
   if (left) single.sort((a, b) => Number(b.goes === 'send') - Number(a.goes === 'send'))
   const named = [...whole, ...single.slice(0, NAMED)]
-  const title = broken
-    ? tk.signOut.broken.title
+  const title = last
+    ? last.title
     : blind
       ? tk.signOut.unchecked.title
       : left
         ? words.leftTitle(n)
         : (ofDevice ? tk.signOut : words).title(n)
   const stay = texts.filter((x) => x.goes === 'stays').length
-  const why = broken || blind ? '' : noSending({ ...asks, texts }, away)
-  const maySend = !broken && !held && !away && stay < n
+  const why = last || blind ? '' : noSending({ ...asks, texts }, away)
+  const maySend = !last && !held && !away && stay < n
   const note = why || (stay > 0 ? words.someStay(stay, !!left) : '')
 
   const send = useRef<HTMLButtonElement>(null)
@@ -159,12 +163,16 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
       <WithChange back={tk.diff.leave}>
         <AlertDialogHeader className="pr-9">
           <AlertDialogTitle className="text-balance [overflow-wrap:anywhere]">
-            <Swap on={`${broken} ${!!left} ${n}`}>{title}</Swap>
+            <Swap on={`${last?.title} ${!!left} ${n}`}>{title}</Swap>
           </AlertDialogTitle>
           <AlertDialogDescription>
-            <Swap on={`${broken} ${blind} ${!!left}`}>
-              {broken
-                ? tk.signOut.broken.help
+            <Swap on={`${last?.title} ${blind} ${!!left}`}>
+              {last
+                ? newer
+                  ? [apiErrorText('newer', {}), newer === 'leaves' && tk.signOut.newer.stays]
+                      .filter(Boolean)
+                      .join(tk.signOut.newer.between)
+                  : tk.signOut.broken.help
                 : blind
                   ? tk.signOut.unchecked.help
                   : left
@@ -175,12 +183,12 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
             </Swap>
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {changed && !broken && (
+        {changed && !last && (
           <p className="text-sm text-pretty" data-slot="sign-out-changed">
             {tk.signOut.changed}
           </p>
         )}
-        {broken ? null : blind ? (
+        {last ? null : blind ? (
           spaces
         ) : ofDevice && !left ? (
           <Disclosure
@@ -193,7 +201,7 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
         ) : (
           list
         )}
-        {!broken && !blind && unchecked.length > 0 && (
+        {!last && !blind && unchecked.length > 0 && (
           <Disclosure
             label={tk.signOut.unchecked.more(unchecked.length)}
             className="grid justify-items-start gap-2"
@@ -202,7 +210,7 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
             {spaces}
           </Disclosure>
         )}
-        {!broken && !blind && (
+        {!last && !blind && (
           <div className="grid gap-1.5 text-xs text-pretty text-muted-foreground">
             <Reveal open={note !== ''}>
               <p id="sign-out-note" className="text-foreground">
@@ -225,33 +233,55 @@ function Asked({ shown: { asks, phase }, open }: { shown: Shown; open: boolean }
           <Swap on={phase.is} className="flex min-w-full flex-wrap items-center justify-end gap-(--press-gap)">
             {asking ? (
               <Fragment key="answers">
-                <AlertDialogAction
-                  type="button"
-                  variant="destructive"
-                  className={touchHit}
-                  data-answer="delete"
-                  onClick={() => signOutAsk.answer('delete')}
-                >
-                  {broken ? tk.signOut.broken.delete : words.delete}
-                </AlertDialogAction>
-                {broken || exports || !ofDevice ? (
+                {!newer && (
+                  <AlertDialogAction
+                    type="button"
+                    variant="destructive"
+                    className={touchHit}
+                    data-answer="delete"
+                    onClick={() => signOutAsk.answer('delete')}
+                  >
+                    {last ? tk.signOut.broken.delete : words.delete}
+                  </AlertDialogAction>
+                )}
+                {last ? (
+                  <AlertDialogAction
+                    ref={keep}
+                    type="button"
+                    variant="outline"
+                    className={touchHit}
+                    data-answer="keep"
+                    onClick={() => {
+                      signOutAsk.answer(null)
+                      signOutAsk.close()
+                    }}
+                  >
+                    {tk.signOut.broken.stay}
+                  </AlertDialogAction>
+                ) : exports || !ofDevice ? (
                   <AlertDialogAction
                     ref={keep}
                     type="button"
                     variant="outline"
                     className={touchHit}
                     data-answer={exports ? 'export' : 'keep'}
-                    disabled={!broken && !keeps && !exports}
-                    onClick={() => {
-                      if (!broken) return signOutAsk.answer(exports ? 'export' : 'keep')
-                      signOutAsk.answer(null)
-                      signOutAsk.close()
-                    }}
+                    disabled={!keeps && !exports}
+                    onClick={() => signOutAsk.answer(exports ? 'export' : 'keep')}
                   >
-                    {broken ? tk.signOut.broken.stay : exports ? tk.signOut.export : words.keep}
+                    {exports ? tk.signOut.export : words.keep}
                   </AlertDialogAction>
                 ) : null}
-                {!broken && !blind && (
+                {newer === 'leaves' && (
+                  <AlertDialogAction
+                    type="button"
+                    className={touchHit}
+                    data-answer="leave"
+                    onClick={() => signOutAsk.answer('leave')}
+                  >
+                    {tk.signOut.newer.leave}
+                  </AlertDialogAction>
+                )}
+                {!last && !blind && (
                   <AlertDialogAction
                     ref={send}
                     type="button"

@@ -140,7 +140,7 @@ func (s *Service) difference(ctx context.Context, id string, st compared, f file
 		out.Device = draft
 		return out, nil
 	case f.Record != "":
-		out.Kind = ItemUnreadable
+		out.Kind = itemOf(f).Kind
 		out.Device = &Side{Why: WhyMissing}
 		path, blob, size, ok, err := st.FileOf(ctx, pageID)
 		if ctx.Err() != nil {

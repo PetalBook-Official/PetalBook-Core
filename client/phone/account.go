@@ -17,6 +17,7 @@ import (
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/localstate"
 	"petalbook.app/core/client/spaces"
+	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -136,6 +137,9 @@ func (e *Engine) leave(ctx context.Context, how copies.Leaving, exportTo string)
 			return err
 		}
 	}
+	if err := e.copies.Newer(ctx); err != nil { // before a draft is written, or the person is asked about anything else
+		return err
+	}
 	if n, seen, err := unlisted(e.root, e.copies); err != nil && how != copies.DiscardThem {
 		return err
 	} else if (n > 0 || err != nil) && (how != copies.DiscardThem || !e.copies.Agreed(ctx, copies.Rest, seen, err)) {
@@ -241,8 +245,11 @@ func unlisted(root string, all *copies.Service) (n int, seen string, err error) 
 // Where the account cannot be opened, on a full disk say, copies.DiscardThem looks at
 // it without writing: it goes when all is as the person was shown it, or nothing is
 // unsent. When that fails too nothing is deleted, and the error says why. Only
-// copies.Everything deletes an account whose database is damaged or of another version:
-// no engine can show anything of it, and the person could never sign out.
+// copies.Everything deletes an account whose database is damaged or of a version too old to
+// be converted: no engine can show anything of it, and the person could never sign out.
+//
+// An account that a newer version of the app made is never deleted, whatever how says, as
+// an update opens it: convert.ErrNewer.
 //
 // It is ErrLeft while anything of a signed-out account of this person remains.
 func Forget(ctx context.Context, dir, origin, person string, how copies.Leaving, exportTo string) error {
@@ -284,7 +291,9 @@ func forget(ctx context.Context, o Options, how copies.Leaving, exportTo string)
 	}
 	o.Dir, o.Origin = dir, origin
 	e, err := open(ctx, o, root, false)
-	if err != nil && (how == copies.DiscardThem || how == copies.Everything) {
+	if errors.Is(err, convert.ErrNewer) {
+		return err
+	} else if err != nil && (how == copies.DiscardThem || how == copies.Everything) {
 		if err := unopened(ctx, o, root, how, err); err != nil {
 			return err
 		}
@@ -345,6 +354,8 @@ func unopened(ctx context.Context, o Options, root string, how copies.Leaving, f
 		return err
 	case ctx.Err() != nil:
 		return ctx.Err()
+	case errors.Is(err, convert.ErrNewer):
+		return err
 	case !localstate.Lasting(err):
 		// It may pass.
 		if noRoom(o) {
@@ -368,6 +379,9 @@ func look(ctx context.Context, o Options, root string) error {
 	defer state.Close()
 	all, err := copies.Look(ctx, copies.Options{DB: state, Layout: spaces.Layout{Dir: root}, Beside: besides(root), Stores: storesOf(o, root), Logger: o.Logger})
 	if err != nil {
+		return err
+	}
+	if err := all.Newer(ctx); err != nil {
 		return err
 	}
 	if n, seen, err := unlisted(root, all); (n > 0 || err != nil) && !all.Agreed(ctx, copies.Rest, seen, err) {

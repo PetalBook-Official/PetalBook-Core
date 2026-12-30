@@ -177,6 +177,7 @@ function Place({ v, isPage }: { v: Versions; isPage: boolean }) {
 const WHY = { too_large: 'tooLarge', not_text: 'notText' } as const
 // Why the text cannot be shown; '' when it can. (A version of the server that is not here leaves the other to show.)
 function whyNot({ kind, server, device }: Versions): string {
+  if (kind === 'newer') return tk.diff.newer
   if (kind === 'deleted' && (!server || server.why === 'missing')) return tk.diff.deletedUnknown
   const why = device?.why ?? (device && server?.why === 'missing' ? undefined : server?.why)
   if (why) return tk.diff[WHY[why as keyof typeof WHY] ?? 'unreadable']

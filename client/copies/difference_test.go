@@ -207,6 +207,26 @@ func TestTheDifferenceOfAnUnreadableRecord(t *testing.T) {
 	}
 }
 
+// One that a later version of the app wrote is told from one that is damaged.
+func TestTheDifferenceOfARecordOfANewerVersion(t *testing.T) {
+	t.Parallel()
+	k := writingKept(t, 1)
+	k.d.in(k.id, func(sp *space.Space) { edit(t, sp, k.pages[0], add("more\n")) })
+	k.d.close()
+	file := filepath.Join(k.d.dir, "unsent", k.id, k.pages[0]+".unsent")
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	magic, rest, _ := strings.Cut(string(data), " 1 ")
+	write(t, file, magic+" 99 "+rest)
+	k.d.open()
+	d := k.differs(t, k.pages[0], "")
+	if d.Kind != copies.ItemNewer || told(d.Device) != " why missing" || d.Server == nil {
+		t.Errorf("%s %q %q", d.Kind, told(d.Server), told(d.Device))
+	}
+}
+
 // What was sent meanwhile is not there to be asked about.
 func TestTheDifferenceOfWhatWasSent(t *testing.T) {
 	t.Parallel()

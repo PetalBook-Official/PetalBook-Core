@@ -20,7 +20,8 @@ export function changeLines(space: string, items: readonly DeviceItem[]): Change
   const ids = items.flatMap((x) => (x.page ? [x.page] : []))
   const known = ids.length ? appClients().map((qc) => knownPages(qc, space, ids)) : []
   return items.map((x) => {
-    const say = x.kind === 'new' || x.kind === 'moved' || x.kind === 'deleted' ? change[x.kind] : change.changed
+    // (`draft`, and what a later engine may say, is a change.)
+    const say = Object.hasOwn(change, x.kind) ? change[x.kind as keyof typeof change] : change.changed
     const page = x.page ? known.map((k) => k.get(x.page!)).find((k) => k?.title !== undefined) : undefined
     const shown = shownName(x.page, x.path, page)
     const text = changeLine(space, x.page ?? `/${x.path ?? ''}`, say(shown.text), {

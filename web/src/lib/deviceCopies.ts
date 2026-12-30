@@ -54,7 +54,7 @@ export interface DeviceItem {
   page?: string
   path?: string
   from?: string
-  // new, changed, moved, deleted, draft, unreadable
+  // new, changed, moved, deleted, draft, unreadable, newer (a newer version of the app wrote it)
   kind: string
   // Why the server does not take it.
   held?: string
