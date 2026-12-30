@@ -73,6 +73,12 @@ export const connectionEn: ConnectionMessages = {
     updateBrief: 'Made by a newer version. Update to edit it.',
     view: 'Made by a newer version. It can be viewed but not changed.',
     short: 'This page can only be viewed',
+    kept: 'Made by a newer version, so it can only be viewed here. Your unsaved text is kept.',
+    keptBrief: 'Made by a newer version. Your unsaved text is kept.',
+    keptShort: 'Your unsaved text is kept',
+    copy: 'Copy',
+    copied: 'Copied',
+    copyFailed: 'It could not be copied.',
   },
   tryAgain: 'Try again',
   // Starts what of the app has stopped.

@@ -10,7 +10,7 @@ import { tcn } from '@/i18n/connection'
 import { tup } from '@/i18n/update'
 import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { useOfflineBarPlace } from '@/lib/offlineBar'
-import { newerPace, useNewerPage } from '@/lib/newerPage'
+import { newerPace, useNewerPage, useNewerText } from '@/lib/newerPage'
 import { t } from '@/i18n'
 import { noteAnswer } from '@/lib/appTooOld'
 import { tryPace } from '@/lib/tryAgain'
@@ -460,5 +460,66 @@ describe('a page that a newer version made', () => {
     } finally {
       shell.remove()
     }
+  })
+
+  describe('with text that could not be saved', () => {
+    const Typed = ({ id }: { id: string }) => {
+      useNewerPage(id, true)
+      useNewerText(() => `mine on ${id}`)
+      return id
+    }
+    const button = () => bar()!.querySelector('button')!
+    let got: string[] = []
+    let refuses = false
+    beforeEach(() => {
+      got = []
+      refuses = false
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (s: string) => (refuses ? Promise.reject(new Error('no')) : void got.push(s)) },
+      })
+    })
+    afterEach(() => void Reflect.deleteProperty(navigator, 'clipboard'))
+
+    it('says so in the same row, and copies it as often as wanted', async () => {
+      await at(<Typed id="a" />)
+      expect(words()).toContain(tcn.newer.kept)
+      expect(words()).toContain(tcn.newer.keptBrief)
+      expect(region().textContent).toBe(tcn.newer.kept)
+      for (const n of [1, 2]) {
+        expect(button().textContent).toBe(tcn.newer.copy)
+        await act(async () => button().click())
+        expect(got).toHaveLength(n)
+        expect(button().textContent).toBe(tcn.newer.copied)
+        await pass(1_600)
+      }
+      expect(got[0]).toBe('mine on a')
+    })
+
+    it('leads to the update once it was copied, where there is one, also when the app is too old', async () => {
+      const shell = installFakeShell({ platform: 'ios', calls: ['update.store'] })
+      try {
+        await at(<Typed key="a" id="a" />)
+        expect(button().textContent).toBe(tcn.newer.copy)
+        await act(async () => button().click())
+        await pass(1_600)
+        expect(words()).toContain(tcn.newer.updateBrief)
+        expect(button().textContent).toBe(tcn.old.update)
+        await at(<Typed key="b" id="b" />)
+        expect(button().textContent).toBe(tcn.newer.copy)
+        await act(async () => button().click())
+        expect(got).toEqual(['mine on a', 'mine on b'])
+      } finally {
+        shell.remove()
+      }
+    })
+
+    it('says that it could not be copied, and goes on offering it', async () => {
+      refuses = true
+      await at(<Typed id="a" />)
+      await act(async () => button().click())
+      expect(failed).toHaveBeenCalledWith(tcn.newer.copyFailed, expect.anything())
+      expect(button().textContent).toBe(tcn.newer.copy)
+    })
   })
 })

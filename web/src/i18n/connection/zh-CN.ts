@@ -80,6 +80,13 @@ export const connectionZhCN = {
     updateBrief: '由较新版本创建，更新后可编辑。',
     view: '此页面由较新版本的 PetalBook 创建，当前版本只能查看，不能修改。',
     short: '此页面只能查看',
+    // 其上有尚未保存的文字，可以复制。
+    kept: '此页面由较新版本创建，当前版本只能查看。你尚未保存的文字已保留。',
+    keptBrief: '由较新版本创建，文字已保留。',
+    keptShort: '未保存的文字已保留',
+    copy: '复制',
+    copied: '已复制',
+    copyFailed: '无法复制。',
   },
   tryAgain: '重试',
   // Starts what of the app has stopped.

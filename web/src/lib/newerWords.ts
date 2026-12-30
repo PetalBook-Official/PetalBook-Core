@@ -10,3 +10,10 @@ export const newerWords = () =>
   canUpdate()
     ? { wide: tcn.newer.update, narrow: tcn.newer.updateBrief, short: tcn.newer.short }
     : { wide: t.permissions.newerFormat, narrow: tcn.newer.view, short: tcn.newer.short }
+
+/** The same, when what was typed there could not be saved and can be copied. */
+export const newerTextWords = () => ({
+  wide: tcn.newer.kept,
+  narrow: tcn.newer.keptBrief,
+  short: tcn.newer.keptShort,
+})

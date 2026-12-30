@@ -55,3 +55,43 @@ export function useNewerPage(page: string, newer: boolean | undefined) {
   }, [page, newer])
 }
 export const useNewerPageSaid = () => useSyncExternalStore(newerPage.subscribe, newerPage.get)
+
+// What somebody typed on such a page and could not save is offered in the same row, to be copied. Of each open page: how
+// to read it.
+const texts = new Map<object, () => string>()
+let kept: (() => string) | null = null
+const textListeners = new Set<() => void>()
+function lookAtTexts() {
+  const next = [...texts.values()].at(-1) ?? null
+  if (next === kept) return
+  kept = next
+  textListeners.forEach((fn) => fn())
+}
+/** Said by the page's editor. Null: there is none. */
+export function useNewerText(text: (() => string) | null) {
+  const latest = useRef(text)
+  useLayoutEffect(() => {
+    latest.current = text
+  })
+  const any = text !== null
+  useLayoutEffect(() => {
+    if (!any) return
+    const me = {}
+    texts.set(me, () => latest.current?.() ?? '')
+    lookAtTexts()
+    return () => {
+      texts.delete(me)
+      lookAtTexts()
+    }
+  }, [any])
+}
+/** It was copied: the row says again what it says without one, until the page is opened anew. */
+export function doneWithText(text: () => string) {
+  for (const [of, read] of texts) if (read === text) texts.delete(of)
+  lookAtTexts()
+}
+const subscribeTexts = (fn: () => void) => {
+  textListeners.add(fn)
+  return () => void textListeners.delete(fn)
+}
+export const useNewerTextSaid = () => useSyncExternalStore(subscribeTexts, () => kept)

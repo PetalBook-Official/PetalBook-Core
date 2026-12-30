@@ -3,9 +3,9 @@
 // screen reader the state is told by the label's region (components/ConnectionLabel) alone. In the same row the app says that
 // its own engine stays stopped, in the words of this computer's pages, and starts it again; and that this version of it is
 // too old for the server (lib/appTooOld); and, when there is nothing of that, that the page that is open was made by a newer
-// version and is only read (lib/newerPage).
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
-import { CircleArrowUp, CircleCheck, CloudOff, ExternalLink, Lock, RotateCw } from 'lucide-react'
+// version and is only read (lib/newerPage), and gives the person's own unsaved text to copy.
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { Check, CircleArrowUp, CircleCheck, CloudOff, Copy, ExternalLink, Lock, RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { connection } from '@/api/exchange'
 import { HAIR_LINE, ON_PALE } from '@/components/announcements/levels'
@@ -20,8 +20,8 @@ import { tcn, tcnHere } from '@/i18n/connection'
 import { tup } from '@/i18n/update'
 import { checkForUpdate } from '@/lib/appUpdate'
 import { typing } from '@/lib/motion'
-import { newerPage } from '@/lib/newerPage'
-import { newerWords } from '@/lib/newerWords'
+import { doneWithText, newerPage } from '@/lib/newerPage'
+import { canUpdate, newerTextWords, newerWords } from '@/lib/newerWords'
 import { hasUpdates, opensStore, openStore, restartsEngine } from '@/lib/shell'
 import { tryAgain, tryEngine, useTrying, useTryingEngine } from '@/lib/tryAgain'
 import { cn } from '@/lib/utils'
@@ -75,8 +75,33 @@ function watchOthers(fn: () => void) {
 // What is on this device goes by itself, all of it: only then is that said.
 const isKept = () => allGoByThemselves() && !anyStuck()
 
+const COPIED_MS = 1500
+
+// Copies what could not be saved. Where the app can be updated the row then leads there; otherwise it can be copied again.
+function CopyKept({ text, low }: { text: () => string; low: string }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => (canUpdate() ? doneWithText(text) : setCopied(false)), COPIED_MS)
+    return () => clearTimeout(timer)
+  }, [copied, text])
+  return (
+    <RowButton
+      icon={copied ? Check : Copy}
+      label={copied ? tcn.newer.copied : tcn.newer.copy}
+      onClick={() =>
+        void Promise.resolve(navigator.clipboard?.writeText(text()) ?? Promise.reject(new Error('no clipboard'))).then(
+          () => setCopied(true),
+          () => toast.error(tcn.newer.copyFailed, { id: 'copy-kept' }),
+        )
+      }
+      className={cn(LOOK.button, low)}
+    />
+  )
+}
+
 export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
-  const { told, here, engine, old, newer } = useOfflineBar()
+  const { told, here, engine, old, newer, text } = useOfflineBar()
   // A keyboard on the screen leaves no room for it, and the page is laid out for that: it comes when the keyboard goes.
   const keyboard = useKeyboardOpen()
   const el = useRef<HTMLDivElement>(null)
@@ -94,6 +119,7 @@ export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
     engine,
     old,
     newer,
+    text,
     back: told === 'back',
     kept: goes,
     reason:
@@ -114,6 +140,7 @@ export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
     next.engine !== last.engine ||
     next.old !== last.old ||
     next.newer !== last.newer ||
+    next.text !== last.text ||
     next.back !== last.back ||
     next.kept !== last.kept ||
     next.reason !== last.reason
@@ -136,7 +163,7 @@ export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
   const { reason } = next
   const kept = next.kept && (under ? promise.keptBrief : promise.kept)
   const rest = reason && kept && !under ? tcn.whole(reason, kept) : kept || reason
-  const made = next.newer ? newerWords() : null
+  const made = next.newer ? (next.text ? newerTextWords() : newerWords()) : null
   const wide = made ? (under ? made.narrow : made.wide) : rest ? tcn.whole(away, rest) : away
   const more = next.kept ? (under ? promise.keptShort : promise.keptBrief) : under ? '' : reason
   const narrow = made ? (under ? made.short : made.narrow) : more ? tcn.whole(away, more) : away
@@ -148,7 +175,13 @@ export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
       look={next.back ? BACK : LOOK}
       height="--offline-text"
       on={
-        next.old ? 'old' : made ? 'newer' : `${next.engine ? 'engine ' : ''}${next.back ? 'back' : (trying ?? 'away')}`
+        next.old
+          ? 'old'
+          : made
+            ? next.text
+              ? 'newer text'
+              : 'newer'
+            : `${next.engine ? 'engine ' : ''}${next.back ? 'back' : (trying ?? 'away')}`
       }
       leaving={!want}
       under={under}
@@ -172,7 +205,9 @@ export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
         )
       }
       actions={
-        next.old === 'interface' ? null : next.old || made ? (
+        next.old === 'interface' ? null : next.text ? (
+          <CopyKept text={next.text} low={under ? LOW : LOW_WINDOW} />
+        ) : next.old || made ? (
           // A desktop app updates itself; a phone's comes from its store, which the app opens.
           hasUpdates() && onUpdate ? (
             <RowButton

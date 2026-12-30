@@ -9,6 +9,7 @@ import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { draftRef, loadDraft, saveDraft } from '@/editor/draftStore'
 import { t } from '@/i18n'
+import { tcn } from '@/i18n/connection'
 import { useOfflineBarPlace } from '@/lib/offlineBar'
 import PageEditor from '@/pages/PageEditor'
 import { click as menuClick } from './pageTestKit'
@@ -127,7 +128,7 @@ describe('a page that a newer version made', () => {
     await open('format')
     const row = () => document.querySelector('[data-slot="offline-bar"]')
     await settle(() => row() !== null, 'why')
-    expect(row()!.textContent).toContain(t.permissions.newerFormat)
+    expect(row()!.textContent).toContain(tcn.newer.kept)
     // In that row alone: nothing stands between the page's bar and its text.
     expect(document.querySelectorAll('[data-slot="newer-format"]')).toHaveLength(0)
     expect(text().getAttribute('contenteditable')).toBe('false')
@@ -143,8 +144,12 @@ describe('a page that a newer version made', () => {
     expect(loadDraft(draftRef(me, space.info.id, id))?.bodyText).toBe('Typed here\n')
   })
 
-  const own = () => document.querySelector('[data-slot="lost-access-bar"]')
   const row = () => document.querySelector('[data-slot="offline-bar"]')
+  // The one row says it, with its button: nothing else stands over the page.
+  const own = () => {
+    expect(document.querySelector('[data-slot="lost-access-bar"]')).toBeNull()
+    return row()?.querySelector('button') ? row() : null
+  }
   const writes = () => m!.fx.requests.filter((r) => r.method !== 'GET' && r.url.includes(id))
   const look = () =>
     act(async () => {
@@ -170,7 +175,7 @@ describe('a page that a newer version made', () => {
   it('offers what was typed on this device before, and keeps it', async () => {
     await open('format')
     await settle(() => own() !== null, 'the bar')
-    expect(own()!.textContent).toContain(t.permissions.newerOwnText)
+    expect(own()!.textContent).toContain(tcn.newer.kept)
     const got = await copied()
     expect(got).toContain('title: Plan')
     expect(got).toContain('Typed here')

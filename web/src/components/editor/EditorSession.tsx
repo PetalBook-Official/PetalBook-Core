@@ -74,6 +74,7 @@ import {
 import { showInPlace } from '@/editor/showInPlace'
 import { actingPersonId } from '@/lib/currentPerson'
 import { tenantOfClient } from '@/lib/tenantClient'
+import { useNewerText } from '@/lib/newerPage'
 import { noteFiled } from '@/lib/ownTexts'
 import { holdPage, isHere, isKept, keepsAnswersOf, onSides, sideOf } from '@/lib/deviceSides'
 import { loadMode, saveMode, type EditMode } from '@/source/editMode'
@@ -1393,6 +1394,8 @@ export function EditorSession({
       ? () => wholeText(page, fields, readMarkdown())
       : ownText &&
         (() => wholeText(page, ownText.fields, ownText.doc ? docToMarkdown(ownText.doc) : (ownText.markdown ?? '')))
+  // (The row at the top offers it: components/OfflineBar.)
+  useNewerText(lost ? null : ownNow || null)
   const saveIcon = readOnly ? null : (
     <SaveIndicator
       {...saveState}
@@ -1529,9 +1532,6 @@ export function EditorSession({
         <UnderBar />
         <Reveal edge open={lost} className="shrink-0">
           {lost && <LostBar text={controller.hasUnsaved() || snapshot.state === 'error' ? readBodyText : null} />}
-        </Reveal>
-        <Reveal edge open={!lost && !!ownNow} className="shrink-0">
-          {!lost && ownNow && <LostBar says={t.permissions.newerOwnText} text={ownNow} />}
         </Reveal>
 
         {/* On a wide screen the backlinks stand to the right of the page and make room for themselves. */}

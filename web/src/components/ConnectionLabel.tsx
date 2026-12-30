@@ -3,7 +3,7 @@ import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { useBarPresence } from '@/components/ui/floating-bar'
 import { tcn, tcnHere } from '@/i18n/connection'
-import { newerWords } from '@/lib/newerWords'
+import { newerTextWords, newerWords } from '@/lib/newerWords'
 import { awayNotice } from '@/lib/awayNotice'
 import { connectionLabel, longLoading } from '@/lib/connectionWatch'
 import { useOfflineBar } from '@/lib/offlineBar'
@@ -22,7 +22,7 @@ export function ConnectionLabel() {
   // still hears it from here, and only from here.
   const said = useSyncExternalStore(awayNotice.subscribe, awayNotice.said)
   const [hidden, setHidden] = useState(said)
-  const { told, here, engine, old, newer, wobble } = useOfflineBar()
+  const { told, here, engine, old, newer, text, wobble } = useOfflineBar()
   const [ofServer, ofEngine] = [useTrying(), useTryingEngine()]
   const trying = engine ? ofEngine : ofServer
   const top = engine ? tcnHere : tcn
@@ -57,7 +57,7 @@ export function ConnectionLabel() {
           {old
             ? tcn.old.title
             : newer
-              ? newerWords().wide
+              ? (text ? newerTextWords() : newerWords()).wide
               : told === 'back'
                 ? top.bar.back
                 : trying === null

@@ -16,7 +16,7 @@ import { useAppTooOld } from './appTooOld'
 import type { Label } from './connectionLabel'
 import { connectionLabel } from './connectionWatch'
 import { onSides, spacesHere } from './deviceSides'
-import { useNewerPageSaid } from './newerPage'
+import { useNewerPageSaid, useNewerTextSaid } from './newerPage'
 
 // wobble: away, and the label says still that the connection is unstable.
 export type Told = 'away' | 'back' | 'wobble' | null
@@ -103,7 +103,7 @@ export const offlineBarHere = {
   },
 }
 // engine: it is that one that is spoken of. old: what has to be updated, once there is a connection. newer: that a newer
-// version made the page, when there is nothing else. With both, `wobble` is still the label's to say.
+// version made the page, when there is nothing else; `text`: what was typed there and not saved, which comes before `old`. With both, `wobble` is still the label's to say.
 export function useOfflineBar() {
   const server = useSyncExternalStore(offlineBar.subscribe, offlineBar.get)
   const own = useSyncExternalStore(engineBar.subscribe, engineBar.get)
@@ -113,8 +113,12 @@ export function useOfflineBar() {
   const engine = own === 'away' || (own === 'back' && !stopped)
   const wobble = !engine && server === 'wobble'
   const tooOld = useAppTooOld()
-  const old = !engine && (server === null || wobble) && tooOld
-  const newer = useNewerPageSaid() && !engine && !old && (server === null || wobble)
+  const free = !engine && (server === null || wobble)
+  const made = useNewerPageSaid() && free
+  const typed = useNewerTextSaid()
+  const text = made ? typed : null
+  const old = free && !text && tooOld
+  const newer = made && !old
   const told: Told = engine ? own : old || newer ? 'away' : server
-  return { told, here, engine, old, newer, wobble }
+  return { told, here, engine, old, newer, text, wobble }
 }
