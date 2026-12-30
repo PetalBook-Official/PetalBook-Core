@@ -127,7 +127,6 @@ export const keptZhCN = {
     changed: '清单已有变化，请重新确认。',
     help: '这些更改仅保存在此设备上，删除后无法恢复。',
     view: '查看更改',
-    more: (n: number) => `另有 ${n} 项`,
     change: {
       new: (name: string) => `新建：${name}`,
       changed: (name: string) => `已更改：${name}`,
