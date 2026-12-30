@@ -12,6 +12,7 @@ import { AnchorMaker } from '@/lib/anchors'
 import { linkOpening } from '@/lib/fileAddress'
 import { openAddress, pressedFile } from '@/lib/openFile'
 import { createExtensions, markdownToDoc } from '@/markdown'
+import { forReading } from '@/markdown/kept'
 import { tps } from '@/i18n/pageSharing'
 import { SharedCover } from './SharedCover'
 import { Updated } from './Updated'
@@ -34,7 +35,7 @@ export function SharedBody({
     () => ({ space, page: data.id, openLinks: data.openLinks, pageHref }),
     [space, data.id, data.openLinks, pageHref],
   )
-  const content = useMemo(() => sharedDoc(at, markdownToDoc(data.body)), [at, data.body])
+  const content = useMemo(() => sharedDoc(at, forReading(markdownToDoc(data.body))), [at, data.body])
   const [extensions] = useState(() =>
     createExtensions({
       linkOpensOnClick: false,

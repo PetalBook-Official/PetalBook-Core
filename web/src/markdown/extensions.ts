@@ -1,12 +1,14 @@
 // The editor features that exist. Each one has a Markdown form in toMdast.ts
 // and fromMdast.ts; adding one here without a form there loses content.
 
-import { Mark, Node, type AnyExtension, type Attribute } from '@tiptap/core'
+import { Mark, Node, type AnyExtension, type Attribute, type NodeViewRenderer } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { CodeBlock } from '@tiptap/extension-code-block'
 import { TableCell, TableHeader, TableKit } from '@tiptap/extension-table'
 import { TaskList, TaskItem } from '@tiptap/extension-list'
-import { isDefinitions, isEmptyLink } from './kept'
+import { DOMSerializer, Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model'
+import { Plugin } from '@tiptap/pm/state'
+import { isDefinitions, isEmptyLink, isUnseen } from './kept'
 import { MappedImage, type ResolveSrc } from './imageView'
 import { CjkBold, CjkCode, CjkItalic, CjkStrike } from './inputRules'
 import { blockParser } from './processors'
@@ -77,6 +79,35 @@ const rawFromHtml = (tag: string, inline: boolean) => () => [
 ]
 // From the text only: an attribute named `value` is not the HTML.
 const rawValue = () => ({ value: { default: '', parseHTML: (el: HTMLElement) => el.textContent ?? '' } })
+// What a reader of the page is not shown (kept.ts) is drawn while the page can be edited. Where it cannot, or no longer,
+// the element is empty, so that there is nothing to see, to select or to find.
+const rawView = (): NodeViewRenderer | null => (props) => {
+  const { node, editor } = props
+  const { dom } = DOMSerializer.renderSpec(document, node.type.spec.toDOM!(node)) as { dom: HTMLElement }
+  if (!isUnseen(node.type.name, node.attrs.value)) return { dom }
+  const draw = () => {
+    if (dom.hidden === !editor.isEditable) return
+    dom.hidden = !editor.isEditable
+    dom.textContent = dom.hidden ? '' : node.attrs.value
+  }
+  draw()
+  editor.on('transaction', draw)
+  editor.on('update', draw)
+  return {
+    dom,
+    destroy() {
+      editor.off('transaction', draw)
+      editor.off('update', draw)
+    },
+  }
+}
+function seen(content: Fragment): Fragment {
+  const nodes: PMNode[] = []
+  content.forEach((node) => {
+    if (!isUnseen(node.type.name, node.attrs.value)) nodes.push(node.isLeaf ? node : node.copy(seen(node.content)))
+  })
+  return Fragment.fromArray(nodes)
+}
 const RawBlock = Node.create({
   name: 'rawBlock',
   group: 'block',
@@ -89,6 +120,16 @@ const RawBlock = Node.create({
     { 'data-raw-block': '', ...(isDefinitions(node.attrs.value) ? { 'data-definitions': '' } : {}) },
     node.attrs.value,
   ],
+  addNodeView: rawView,
+  // Nor does it go along with a copy of what is around it.
+  addProseMirrorPlugins: () => [
+    new Plugin({
+      props: {
+        transformCopied: (slice, view) =>
+          view.editable ? slice : new Slice(seen(slice.content), slice.openStart, slice.openEnd),
+      },
+    }),
+  ],
 })
 const RawInline = Node.create({
   name: 'rawInline',
@@ -97,7 +138,12 @@ const RawInline = Node.create({
   atom: true,
   addAttributes: rawValue,
   parseHTML: rawFromHtml('code[data-raw-inline]', true),
-  renderHTML: ({ node }) => ['code', { 'data-raw-inline': '' }, node.attrs.value],
+  renderHTML: ({ node }) => [
+    'code',
+    { 'data-raw-inline': '', ...(isEmptyLink(node.attrs.value) ? { 'data-empty-link': '' } : {}) },
+    node.attrs.value,
+  ],
+  addNodeView: rawView,
 })
 // The words after "```" may be more than a language ("js title=a.js"), which a class name cannot carry: a copied
 // block takes them along whole.

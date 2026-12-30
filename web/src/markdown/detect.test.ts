@@ -119,15 +119,21 @@ describe('pictures and links in every form Markdown has', () => {
     yes('见 [文档][d]。\n\n[d]: <my file.md> "T"')
     yes('[文档][]\n\n[文档]: https://example.com')
   })
-  it('definitions alone, and a link without a text', () => {
-    yes('[a]: https://example.com "T"')
-    yes('[a]: <http://example.com>\n[b]: https://example.com')
+  it('definitions beside one in use, and a link without a text', () => {
     yes('[x][a]\n\n[a]: https://example.com\n[b]: https://example.com')
     yes('[](https://example.com)')
   })
   it('a footnote with its note, and a formula block', () => {
     yes('说明。[^1]\n\n[^1]: 文字')
+    yes('一[^a]，二[^b]。\n\n[^a]: 甲\n[^b]: 乙')
     yes('$$\n\\sum x\n$$')
+    yes('公式：\n$$\nE = mc^2\n$$')
+    yes('$$\nx\n$$')
+  })
+  it('a definition in its other forms and places', () => {
+    yes('见[文档][d]\n\n[d]: ../a/b_(c).md')
+    yes('[文档][d]\n\n# 链接\n[d]: #anchor')
+    yes('- 见 [文档][d]\n\n[d]: mailto:a@example.com\n[e]: x.md')
   })
   it('but not their lookalikes in ordinary text', () => {
     no('![] 空的')
@@ -143,5 +149,28 @@ describe('pictures and links in every form Markdown has', () => {
     no('[^1]: 只有说明')
     no('价格 $$ 很高\n$$')
     no('$$\nnever closed')
+    no('[a]: https://example.com "T"')
+    no('[10:30]: https://zoom.us/j/1')
+    no('[a]: <http://example.com>\n[b]: https://example.com')
+  })
+  it('nor code', () => {
+    no('arr[i][j] = 1\n[j]: x')
+    no('arr[i][j] = 1\n\n[j]: x')
+    no('arr[i][j] = 1\n\n[j]: https://example.com')
+    no('regex [^a]\n[^a]: not a')
+    no('regex [^a]\n[^a]: not a\n[^a]: b')
+    no('[^a]+x\n\n[^a]: not a')
+    no('echo $$\n$$\nPID 1\n$$')
+    no('$$\nPID 1\n$$')
+  })
+  it('in a time that grows with the text only', () => {
+    const many = (piece: string, n = 40000) => piece.repeat(n)
+    const notes = Array.from({ length: 8000 }, (_, i) => `[^${i}]: x`).join('\n')
+    const texts = [many('['), many('!['), many('[](https://a'), many(']') + '[', many('[') + many(']'), notes]
+    texts.push(many('[]('), many('[a]('), many('](a '), many('[^'), many('\\]['), many('[](<a'), many('[a]['))
+    texts.push('[x]: u.md\n' + many('[a]['), '`' + many('a'))
+    const start = performance.now()
+    for (const text of texts) detectMarkdown(text)
+    expect(performance.now() - start).toBeLessThan(3000)
   })
 })

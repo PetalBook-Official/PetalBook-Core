@@ -4,6 +4,7 @@ import type { DocJSON, MdNode } from './types'
 import { joinFirstFormula, joinFormulas, markDollars, mathSpanEnd, texOnOneLine } from './math'
 import { writeAddresses } from './addresses'
 import { ended, opensToTheEnd } from './openHtml'
+import { isDefinitions, writeDefinitions } from './kept'
 
 // An empty paragraph has no Markdown form of its own; a line holding only this
 // HTML tag stands for it, and fromMdast.ts turns it back.
@@ -20,6 +21,10 @@ interface Item {
   rest?: string
 }
 
+// A link with no text (kept.ts), the one chip that is not HTML. It cannot stand in another link, which would no longer
+// be one: that link ends before it and goes on after it.
+const isEmptyLinkChip = (node: DocJSON) => node.type === 'rawInline' && String(node.attrs!.value).startsWith('[')
+
 const sameMark = (a: Mark, b: Mark) =>
   a.type === b.type && JSON.stringify(a.attrs ?? {}) === JSON.stringify(b.attrs ?? {})
 
@@ -28,7 +33,9 @@ function inlineToMdast(nodes: DocJSON[] = []): MdNode[] {
   // run that shares one mark.
   const items: Item[] = nodes.map((n, i) => ({
     node: n,
-    marks: (n.marks ?? []).filter((m) => m.type !== 'code' && m.type !== 'escapedDollar'),
+    marks: (n.marks ?? []).filter(
+      (m) => m.type !== 'code' && m.type !== 'escapedDollar' && !(m.type === 'link' && isEmptyLinkChip(n)),
+    ),
     lineStart: i === 0 || nodes[i - 1].type === 'hardBreak',
     rest: n.text?.includes('$')
       ? nodes
@@ -205,7 +212,7 @@ function leaf(node: DocJSON, lineStart = false, rest = ''): MdNode | MdNode[] {
     case 'image':
       return { type: 'image', url: node.attrs!.src, alt: node.attrs!.alt ?? '', title: node.attrs!.title ?? null }
     case 'rawInline':
-      return { type: 'html', value: node.attrs!.value }
+      return { type: isEmptyLinkChip(node) ? 'emptyLink' : 'html', value: node.attrs!.value }
     case 'footnoteRef':
       // No `label`: it would be written as it is, with the backslashes the id still holds.
       return { type: 'footnoteReference', identifier: node.attrs!.id }
@@ -231,7 +238,11 @@ function keepReferences(children: MdNode[]): MdNode[] {
   })
 }
 
-export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = false } = {}): MdNode[] {
+// `nested`: the blocks stand in a list item, a quote or a note.
+export function blocksToMdast(
+  nodes: DocJSON[] = [],
+  { inItem = false, inTask = false, nested = false } = {},
+): MdNode[] {
   const out: MdNode[] = []
   for (const [index, node] of nodes.entries()) {
     switch (node.type) {
@@ -265,12 +276,13 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
       case 'orderedList':
       case 'taskList': {
         const items = (node.content ?? []).map((item) => {
-          const children = blocksToMdast(item.content, { inItem: true, inTask: node.type === 'taskList' })
+          const children = blocksToMdast(item.content, { inItem: true, inTask: node.type === 'taskList', nested: true })
           return {
             type: 'listItem',
             checked: node.type === 'taskList' ? Boolean(item.attrs?.checked) : null,
             // Without an empty line, what follows a list would belong to its last item.
-            spread: children.some((c, i) => i > 0 && c.type !== 'list'),
+            // (A list whose first number is not 1 would belong to a definition before it.)
+            spread: children.some((c, i) => i > 0 && (c.type !== 'list' || children[i - 1].type === 'definitions')),
             children,
           }
         })
@@ -285,7 +297,7 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
         break
       }
       case 'blockquote':
-        out.push({ type: 'blockquote', children: blocksToMdast(node.content) })
+        out.push({ type: 'blockquote', children: blocksToMdast(node.content, { nested: true }) })
         break
       case 'codeBlock': {
         // The attribute holds the whole info string ("js title=a.js"); Markdown
@@ -308,7 +320,12 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
         })
         break
       case 'rawBlock':
-        out.push({ type: 'html', value: node.attrs!.value })
+        if (isDefinitions(node.attrs!.value))
+          out.push({
+            type: 'definitions',
+            value: writeDefinitions(node.attrs!.value, { afterList: out[out.length - 1]?.type === 'list', nested }),
+          })
+        else out.push({ type: 'html', value: node.attrs!.value })
         break
       case 'mathBlock':
         out.push({ type: 'math', value: node.attrs!.value, meta: node.attrs!.meta || null })
@@ -317,7 +334,7 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
         out.push({
           type: 'footnoteDefinition',
           identifier: node.attrs!.id,
-          children: blocksToMdast(node.content),
+          children: blocksToMdast(node.content, { nested: true }),
         })
         break
       default:
@@ -334,7 +351,7 @@ export function blocksToMdast(nodes: DocJSON[] = [], { inItem = false, inTask = 
 function oneLine(node: MdNode): MdNode {
   if (node.type === 'break') return { type: 'html', value: '<br>' }
   // HTML is written as it is: a newline would end the row and a bare pipe the cell.
-  if (node.type === 'html') {
+  if (node.type === 'html' || node.type === 'emptyLink') {
     const value = node.value.replace(/\r\n?|\n/g, ' ')
     return { ...node, value: value.replace(/\\[\\|]|\|/g, (m: string) => (m === '|' ? '\\|' : m)) }
   }

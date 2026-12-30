@@ -452,6 +452,13 @@ describe('blocks that are only the same or replaced', () => {
     const r = compare('<div class="a">x</div>\n\n正文。\n', '<div class="b">x</div>\n\n正文。\n')
     expect(kinds(r)).toEqual(['rawBlock:del', 'rawBlock:ins', 'paragraph:eq'])
   })
+  it('what a page only keeps is not shown, and no change in it is counted', () => {
+    const at = (body: string) => ({ meta: {}, body })
+    const r = diffVersions(at('a\n\n[//]: # (one)'), at('a b[](u)\n\n[//]: # (two)\n\n[r]: v'))
+    expect(r.stats.changes).toBe(1)
+    expect(JSON.stringify(r.doc)).not.toMatch(/raw|one|two/)
+    expect(diffVersions(at('a\n\n[//]: # (one)'), at('a\n\n[//]: # (two)')).identical).toBe(true)
+  })
   it('inline raw HTML is a unit', () => {
     const r = compare('文字<br class="a">更多\n', '文字<br class="b">更多\n')
     expect(

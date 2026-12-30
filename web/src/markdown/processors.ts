@@ -60,7 +60,7 @@ const blankLine: Construct = {
 
 // A line of blanks in a note loses the indent of the note, as every other line does. The footnote extension leaves it,
 // so that in a code block the line would grow by four spaces with each save.
-function footnoteBlankLines(extension: Extension): Extension {
+function footnoteLines(extension: Extension): Extension {
   const note = extension.document?.[91]
   if (!note) return extension
   const wrap = (construct: Construct): Construct => {
@@ -81,7 +81,9 @@ function footnoteBlankLines(extension: Extension): Extension {
         effects.enter('gfmFootnoteDefinitionIndent' as any)
         return indent(code)
       }
-      return effects.check(blankLine, blank, inner.tokenize.call(this, effects, ok, nok))
+      // A line without an indent of its own is not the note's: the extension takes that of a note round it for one.
+      const indented = inner.tokenize.call(this, effects, ok, nok)
+      return effects.check(blankLine, blank, (code) => (isBlank(code) ? indented(code) : nok(code)))
     }
     return { ...construct, continuation: { ...inner, tokenize } }
   }
@@ -92,9 +94,28 @@ function footnoteBlankLines(extension: Extension): Extension {
 // See tableBars.ts.
 function remarkTableBars(this: Processor) {
   const data = this.data() as { micromarkExtensions?: Extension[]; fromMarkdownExtensions?: unknown[] }
-  data.micromarkExtensions = wrapTables(data.micromarkExtensions ?? []).map(footnoteBlankLines)
+  data.micromarkExtensions = wrapTables(data.micromarkExtensions ?? []).map(footnoteLines)
   ;(data.fromMarkdownExtensions ??= []).push(codeInCells)
   toMarkdownExtensions(this).push(codeInCellsToMarkdown)
+}
+
+// Keeps the source of a definition, for one that stays in the page (kept.ts). In a quote, a list item or a note its
+// further lines start with what is the container's, which only the reader itself can tell from what is theirs.
+function remarkDefinitionSource(this: Processor) {
+  const data = this.data() as { fromMarkdownExtensions?: unknown[] }
+  ;(data.fromMarkdownExtensions ??= []).push({
+    enter: {
+      definition(this: any, token: any) {
+        // Once with the tabs as spaces, for the start of each line: how wide a tab is depends on its place.
+        const spaced: string[] = this.sliceSerialize(token, true).split(/\r\n?|\n/)
+        const lines: string[] = this.sliceSerialize(token).split(/\r\n?|\n/)
+        const source = lines
+          .map((line, i) => (i ? /^ */.exec(spaced[i])![0] + line.replace(/^[ \t]+/, '') : line))
+          .join('\n')
+        this.enter({ type: 'definition', identifier: '', label: null, title: null, url: '', source }, token)
+      },
+    },
+  })
 }
 
 // An address with its backslashes taken out where Markdown reads it the same without: before an `&` that no
@@ -141,10 +162,14 @@ function remarkPlainAddresses(this: Processor) {
   })
 }
 
+// The highest number an item of a list can have: one digit more and it is text.
+export const LAST_NUMBER = 999999999
+
 export const parser = unified()
   .use(remarkParse)
   .use(remarkGfm, { singleTilde: false })
   .use(remarkTableBars)
+  .use(remarkDefinitionSource)
   .use(remarkCjkFriendly)
   .use(remarkCjkFriendlyStrike, { singleTilde: false })
   .use(remarkMath)
@@ -172,6 +197,26 @@ export const printer = unified()
   // restores the checkboxes.
   .use(function taskListLast(this: Processor) {
     toMarkdownExtensions(this).push(gfmTaskListItemToMarkdown())
+  })
+  .use(function lastNumbers(this: Processor) {
+    const listItem = (node: any, parent: any, state: any, info: any) => {
+      const first = parent?.start ?? 1
+      const over =
+        parent?.ordered &&
+        first + parent.children.length > LAST_NUMBER &&
+        first + parent.children.indexOf(node) > LAST_NUMBER
+      const numbered = over ? { ...parent, start: LAST_NUMBER, children: [node] } : parent
+      return defaultHandlers.listItem(node, numbered, state, info)
+    }
+    toMarkdownExtensions(this).push({ handlers: { listItem } })
+  })
+  // What kept.ts names, written as it is. The writer has to know that such a chip starts with a bracket: an
+  // exclamation mark before it is escaped.
+  .use(function keptAsWritten(this: Processor) {
+    const emptyLink = (node: any) => node.value
+    emptyLink.peek = () => '['
+    const definitions = (node: any) => node.value
+    toMarkdownExtensions(this).push({ handlers: { emptyLink, definitions } })
   })
   // Unpadded tables keep diffs to the edited row, but the serializer then
   // writes one-dash delimiter cells. Widen them to the conventional three.

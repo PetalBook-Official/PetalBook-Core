@@ -10,7 +10,7 @@ import type { DocJSON, MdNode } from './types'
 import { EMPTY_PARAGRAPH } from './toMdast'
 import { withoutLastLines } from './openHtml'
 import { definitionsSource, isBare, unusedDefinitions } from './kept'
-import { printer } from './processors'
+import { LAST_NUMBER, printer } from './processors'
 
 // What is read along with the tree: its text, and the definitions that stay in the page.
 export interface Source {
@@ -167,7 +167,7 @@ export function blocksFromMdast(
           if (!run || run.type !== kind) {
             run = { type: kind, content: [] }
             // Its number goes on from the one of the item, also after a run of the other kind.
-            if (node.ordered) run.attrs = { start: (node.start ?? 1) + at }
+            if (node.ordered) run.attrs = { start: Math.min((node.start ?? 1) + at, LAST_NUMBER) }
             out.push(run)
           }
           let content = blocksFromMdast(item.children, defs, source, true, true)
@@ -238,13 +238,13 @@ export function blocksFromMdast(
         // One in use went into its links, and on its own shows nothing.
         if (!source.unused.has(node)) break
         // Those on the lines right after it stay with it: written apart, an empty line would come between them.
-        let last = node
+        const together = [node]
         while (
           source.unused.has(nodes[index + 1]) &&
-          nodes[index + 1].position!.start.line === last.position!.end.line + 1
+          nodes[index + 1].position!.start.line === nodes[index].position!.end.line + 1
         )
-          last = nodes[++index]
-        out.push({ type: 'rawBlock', attrs: { value: definitionsSource(source.text, node, last, nested) } })
+          together.push(nodes[++index])
+        out.push({ type: 'rawBlock', attrs: { value: definitionsSource(source.text, together, nested) } })
         break
       }
       default:

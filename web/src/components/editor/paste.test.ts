@@ -200,14 +200,20 @@ describe('a picture pasted as plain text', () => {
 
 describe('what a page only keeps, pasted as plain text', () => {
   it('is written as it was', () => {
-    for (const text of [
-      '[r]: https://example.com/?a=1&b=2 "title"',
-      '[](https://example.com)',
-      '**a**\n\n[r]: https://example.com "title"',
-    ]) {
+    for (const text of ['[](https://example.com)', '**a**\n\n[r]: https://example.com "title"']) {
       fresh()
       paste(editor, { text })
       expect(docToMarkdown(editor.getJSON()), text).toBe(`${text}\n`)
+      editor.destroy()
+    }
+  })
+  it('is the text it is where there is nothing but definitions that nothing uses', () => {
+    for (const text of ['[1]: https://e.com', '[10:30]: https://zoom.us/j/1', '[a]: https://e.com "**x**"']) {
+      fresh()
+      paste(editor, { text })
+      expect(editor.state.doc.childCount).toBe(1)
+      expect(editor.state.doc.firstChild!.type.name).toBe('paragraph')
+      expect(editor.state.doc.textContent).toBe(text)
       editor.destroy()
     }
   })
