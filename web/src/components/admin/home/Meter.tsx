@@ -12,13 +12,9 @@ export function usedPercent(used: number, limit: number | null): number | null {
   return limit > 0 ? Math.round((used / limit) * 100) : used > 0 ? 100 : 0
 }
 
-// "81 % of 10 GB used" as words, for the line under a meter.
-export function reading(used: string, limit: string | null, pct: number | null, none: boolean): string {
-  return limit === null || pct === null
-    ? td.noLimit(used)
-    : none
-      ? td.readingOfNone(used, limit)
-      : td.reading(used, limit, pct)
+// "8.1 GB of 10 GB (81 %)" as words.
+export function reading(used: string, limit: string, pct: number, none: boolean): string {
+  return none ? td.readingOfNone(used, limit) : td.reading(used, limit, pct)
 }
 
 // "near limit" / "over limit" in words with its own icon, in the status color.
@@ -56,43 +52,6 @@ export function MeterBar({ label, pct, state }: { label: string; pct: number; st
         className={`h-full rounded-full ${state === 'ok' ? 'bg-muted-foreground/70' : state === 'near' ? 'bg-warning' : 'bg-danger'}`}
         style={{ width: `${Math.min(pct, 100)}%` }}
       />
-    </div>
-  )
-}
-
-// A total against its limit: "8.1 GB of 10 GB (81 %)" always printed, then "near limit" or "over limit" in words with
-// its own icon, and a bar that is only the picture of it. A total with no limit has the number alone.
-export function Meter({
-  label,
-  used,
-  limit,
-  state,
-  fmt,
-  slot,
-}: {
-  label: string
-  used: number
-  limit: number | null
-  state: MeterState
-  fmt: (n: number) => string
-  slot: string
-}) {
-  const pct = usedPercent(used, limit)
-  return (
-    <div
-      data-slot="meter"
-      data-meter={slot}
-      data-state={state === 'ok' ? undefined : state}
-      className={`flex min-w-0 flex-col gap-1.5 break-words ${stateBar(state)}`}
-    >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <span className="text-sm font-medium">{label}</span>
-        <MeterStateBadge state={state} />
-      </div>
-      <p className="text-xs text-muted-foreground tabular-nums" data-slot="meter-reading">
-        {reading(fmt(used), limit === null ? null : fmt(limit), pct, limit === 0)}
-      </p>
-      {pct !== null && <MeterBar label={label} pct={pct} state={state} />}
     </div>
   )
 }
