@@ -6,6 +6,7 @@ import type { Editor } from '@tiptap/react'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { foreignSpace } from '@/api/fixtures/data/scenes'
 import type { SpaceData } from '@/api/fixtures/data/model'
+import { setEditableQuietly } from '@/components/editor/editable'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import { TenantProvider } from '@/components/layout/TenantProvider'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -36,7 +37,7 @@ const PAGE = '01FPLAN001'
 const OTHER = '01FPLAN002'
 let space: SpaceData
 
-async function show(access: 'read' | 'edit' = 'edit', byLink = false, maxUpload?: number) {
+async function show(access: 'read' | 'edit' = 'edit', byLink = false, maxUpload?: number, more = '') {
   m = await mount(null, {
     signIn: true,
     routes: [
@@ -66,7 +67,7 @@ async function show(access: 'read' | 'edit' = 'edit', byLink = false, maxUpload?
         id: PAGE,
         file: 'Plan.md',
         meta: { title: 'Plan' },
-        body: `Agenda [x](/p/${OTHER})`,
+        body: `Agenda [x](/p/${OTHER})${more}`,
       })
       space.pages.push({ ...page, id: OTHER, file: 'Other.md', meta: { title: 'Other' }, body: 'words' })
       space.pageSharing = {
@@ -94,6 +95,23 @@ const save = () =>
     async () => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true })),
   )
 const access = () => space.pageSharing![PAGE].people![0]
+
+describe('what Markdown shows nothing of', () => {
+  const NOTE = ' [](https://hidden.example)\n\n[//]: # (internal note)'
+  const page = () => document.querySelector('.ProseMirror')!.innerHTML
+  it('is not in a shared page that can only be read', async () => {
+    await show('read', false, undefined, NOTE)
+    expect(page()).toContain('Agenda')
+    expect(page()).not.toMatch(/internal note|hidden\.example/)
+  })
+  it('is there for who edits it, and gone when they may no longer', async () => {
+    await show('edit', false, undefined, NOTE)
+    await settle(() => !!document.querySelector('.ProseMirror[contenteditable="true"]'), 'the editor')
+    expect(page()).toMatch(/hidden\.example.*internal note/)
+    await act(async () => setEditableQuietly(editor(), false))
+    expect(page()).not.toMatch(/internal note|hidden\.example/)
+  })
+})
 
 describe('a shared page that can be edited', () => {
   it('puts only a sentence on paper while its space allows no copies, also for who edits it by the link', async () => {
