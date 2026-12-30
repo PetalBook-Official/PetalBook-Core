@@ -609,6 +609,7 @@ func TestEveryAnswerSaysThatItIsTheEngines(t *testing.T) {
 	says("GET", "/device/api/copies", 200)
 	says("GET", of+"/unsent", 200)
 	says("GET", "/device/api/copies/ANOTHER/unsent", 404)
+	says("GET", of+"/unsent/item?page="+w.page1(), 404)
 	says("POST", of+"/aside", 200)
 	says("POST", of+"/settle", 200)
 	says("POST", of+"/saved", 200)

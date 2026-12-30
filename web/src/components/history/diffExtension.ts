@@ -8,6 +8,9 @@
 // in `data-sr` is read out where the change starts.
 
 import { Extension, Mark } from '@tiptap/core'
+import { Plugin } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { changedLines } from '@/components/editor/code/changedLines'
 import { t } from '@/i18n'
 import { absoluteTime } from '@/lib/time'
 
@@ -122,10 +125,10 @@ const inlineMark = (name: string, tag: 'ins' | 'del' | 'span', cls: string, sr: 
         'data-diff': tag === 'ins' ? 'ins' : tag === 'del' ? 'del' : 'fmt',
         'data-sr': by ? (tag === 'ins' ? t.history.srAddedBy(by.name) : t.history.srRemovedBy(by.name)) : sr,
       }
-      if (name === 'diffFmt') attrs.title = t.history.formattedWas(describeMarks(a.old))
+      if (name === 'diffFmt') attrs['data-tip'] = t.history.formattedWas(describeMarks(a.old))
       if (by) {
         Object.assign(attrs, whoAttrs(by), { class: `${cls} pb-ed pb-ed-${by.color}` })
-        attrs.title = (tag === 'ins' ? t.history.addedBy : t.history.removedBy)(by.name, whenText(by.at))
+        attrs['data-tip'] = (tag === 'ins' ? t.history.addedBy : t.history.removedBy)(by.name, whenText(by.at))
       }
       return [tag, attrs, 0]
     },
@@ -164,6 +167,16 @@ const byOf = (json: unknown): WhoAttrs | null => {
   }
 }
 
+// What a screen reader is told of a block.
+const saidOf = (a: Record<string, unknown>): string => {
+  const by = byOf(a.diffBy)
+  if (a.diffMove) return t.history.srMovedHere
+  if (by) return (a.diff === 'ins' ? t.history.srBlockAddedBy : t.history.srBlockRemovedBy)(by.name)
+  if (a.diff === 'ins') return t.history.srBlockAdded
+  if (a.diff === 'del') return t.history.srBlockRemoved
+  return t.history.srFormatWas(describeBlock(a.diffOld))
+}
+
 export const DiffBlocks = Extension.create({
   name: 'diffBlocks',
   addGlobalAttributes: () => [
@@ -177,22 +190,9 @@ export const DiffBlocks = Extension.create({
             if (!a.diff) return {}
             const moved = Boolean(a.diffMove)
             const by = byOf(a.diffBy)
-            const sr =
-              by && !moved
-                ? (a.diff === 'ins' ? t.history.srBlockAddedBy : t.history.srBlockRemovedBy)(by.name)
-                : moved
-                  ? a.diff === 'del'
-                    ? t.history.srMovedAway
-                    : t.history.srMovedHere
-                  : a.diff === 'ins'
-                    ? t.history.srBlockAdded
-                    : a.diff === 'del'
-                      ? t.history.srBlockRemoved
-                      : t.history.srFormatWas(describeBlock(a.diffOld))
-            const title = moved
-              ? a.diff === 'del'
-                ? t.history.movedFrom
-                : t.history.movedTo
+            const sr = saidOf(a)
+            const tip = moved
+              ? t.history.movedTo
               : a.diff === 'fmt'
                 ? t.history.formattedWasBlock(describeBlock(a.diffOld))
                 : by
@@ -202,7 +202,7 @@ export const DiffBlocks = Extension.create({
               'data-diff': a.diff as string,
               'data-sr': sr,
               ...(moved ? { 'data-diff-move': '' } : {}),
-              ...(title ? { title } : {}),
+              ...(tip ? { 'data-tip': tip } : {}),
               ...(by ? whoAttrs(by) : {}),
             }
           },
@@ -212,7 +212,53 @@ export const DiffBlocks = Extension.create({
         diffBy: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
       },
     },
+    {
+      types: ['tableRow'],
+      attributes: {
+        diffSaid: {
+          default: null,
+          parseHTML: () => null,
+          renderHTML: (a) => (a.diff ? { 'aria-description': saidOf(a) } : {}),
+        },
+      },
+    },
   ],
 })
 
-export const diffExtensions = [DiffIns, DiffDel, DiffFmt, DiffBlocks]
+// The ground of each changed line of code: a box of its own behind the line, from one edge of the frame to the other. It
+// takes no room, so the text stands as it is.
+const DiffCode = Extension.create({
+  name: 'diffCode',
+  addProseMirrorPlugins: () => [
+    new Plugin({
+      props: {
+        decorations: ({ doc }) => {
+          const grounds: Decoration[] = []
+          doc.descendants((node, pos) => {
+            if (node.type.name !== 'codeBlock') return
+            for (const { at, mark } of changedLines(node))
+              grounds.push(
+                Decoration.widget(
+                  pos + 1 + at,
+                  () => {
+                    const el = document.createElement('span')
+                    const { who, color, editor } = mark.attrs
+                    el.className = who != null ? `pb-diff-line pb-ed pb-ed-${color}` : 'pb-diff-line'
+                    if (who != null) el.dataset.editor = String(editor)
+                    el.dataset.line = mark.type.name === 'diffIns' ? 'ins' : 'del'
+                    el.setAttribute('aria-hidden', 'true')
+                    return el
+                  },
+                  { side: 1 },
+                ),
+              )
+            return false
+          })
+          return DecorationSet.create(doc, grounds)
+        },
+      },
+    }),
+  ],
+})
+
+export const diffExtensions = [DiffIns, DiffDel, DiffFmt, DiffBlocks, DiffCode]

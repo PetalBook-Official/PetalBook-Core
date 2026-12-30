@@ -8,7 +8,7 @@ import { draftSent, noteSent } from '@/editor/draftSent'
 import { keepHere, losesText, onceSavesHadTheirTime, onScreenAlone } from '@/editor/leaveRule'
 import { draftRef } from '@/editor/draftStore'
 import { discardOpen, flushAllSaves, unsavedEditors } from '@/editor/saveController'
-import { deleteTexts, nameOfText, sameText, textsStay, unsentOf, type UnsentText } from '@/editor/unsentOf'
+import { deleteTexts, sameText, textsStay, unsentOf, type UnsentText } from '@/editor/unsentOf'
 import { signOutTo } from '@/lib/auth'
 import { notesSaved } from '@/lib/capture'
 import { didNotLeave, mayLeave, withoutAsking } from '@/lib/leaving'
@@ -16,16 +16,7 @@ import { actingPersonId } from '@/lib/currentPerson'
 import { keepMadeFor } from '@/lib/currentTenant'
 import { signedOutHere, signingOut, stayedIn } from '@/lib/leftBehind'
 import { holdSharing, listFor } from '@/lib/sharedBox'
-import {
-  agree,
-  copiedPage,
-  deviceCopies,
-  readCopies,
-  restSeen,
-  seenOf,
-  sendCopy,
-  type ShownCopies,
-} from '@/lib/deviceCopies'
+import { agree, deviceCopies, readCopies, restSeen, seenOf, sendCopy, type ShownCopies } from '@/lib/deviceCopies'
 import {
   exportsAtSignOut,
   keepsAtSignOut,
@@ -41,10 +32,8 @@ import { syncedPrefs } from '@/lib/syncedPrefs'
 import { viewAsId } from '@/lib/viewAs'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/kept'
-import { shownName, whyHeld } from '@/components/device/reasons'
-import { knownPages } from '@/components/editor/PageHead'
-import { appClients } from '@/lib/tenantClient'
-import { BESIDE, NAMED, signOutAsk, UNCHECKED, WHOLE, type Answer, type Asks } from './signOutAsk'
+import { changeLines, lookUpNames, unnamedLine, type ChangeLine } from '@/components/device/changeLines'
+import { besideLine, NAMED, signOutAsk, UNCHECKED, WHOLE, type Answer, type Asks } from './signOutAsk'
 
 export interface SignOutOptions {
   // Aborted when the dialog it was begun in is gone, which takes back what is asked; what comes after the answer goes on.
@@ -234,41 +223,21 @@ function textsNow(who: string, unread = !keepsAtSignOut()): UnsentText[] {
   return unsentOf(who, unread)
 }
 
-const beside = (space: string, name: string, raw: string, id = BESIDE): UnsentText => ({
-  kind: 'device',
-  id: id + space,
-  ref: '',
-  space,
-  raw,
-  name,
-  goes: 'stays',
-})
-
 interface Seen {
   texts: UnsentText[]
   shown: ShownCopies
 }
 interface Now extends Seen {
   // Pages without a title further down, whose names are looked up when they are looked at.
-  nameless: Nameless[]
+  nameless: ChangeLine[]
 }
-interface Nameless {
-  id: string
-  name: () => Promise<string>
-}
-// So many at a time are asked of the device.
-const AT_ONCE = 8
 // Once: the list may be opened again.
-function namesOf(nameless: Nameless[]) {
+function namesOf(nameless: ChangeLine[]) {
   let begun = false
-  return async () => {
+  return () => {
     if (begun) return
     begun = true
-    for (let i = 0; i < nameless.length && signOutAsk.shown()?.open; i += AT_ONCE) {
-      const some = nameless.slice(i, i + AT_ONCE)
-      const names = await Promise.all(some.map(async (x) => [x.id, await x.name()] as const))
-      signOutAsk.named(new Map(names.filter(([, name]) => name)))
-    }
+    void lookUpNames(nameless, () => !!signOutAsk.shown()?.open, signOutAsk.named)
   }
 }
 const sameNow = (a: Seen, b: Seen) =>
@@ -287,10 +256,9 @@ async function allNow(who: string, others: boolean): Promise<Now> {
   const marks = new Map(copies.map((c) => [c.space, seenOf(c.space)]))
   const rest = await restSeen()
   const shown = { copies: new Map<string, string | null>(), rest }
-  const { change } = tk.signOut
   // Pages without a title that no list has said the words of: the device is asked, first for those that are named at once.
   const atOnce: Promise<void>[] = []
-  const nameless: Nameless[] = []
+  const nameless: ChangeLine[] = []
   // Before the changes, since only the first lines are named: all of a space, and what is kept beside one.
   const first: UnsentText[] = []
   for (const c of copies) {
@@ -299,7 +267,7 @@ async function allNow(who: string, others: boolean): Promise<Now> {
       // (One without a list, as while its first copy is made, hardly ever has anything: it is named once the app says that
       // there is something.)
       if (unread.has(c.space) || others) {
-        texts.push(beside(c.space, c.name, '', UNCHECKED))
+        texts.push(besideLine(c.space, c.name, '', UNCHECKED))
         shown.copies.set(c.space, null)
       }
       continue
@@ -310,43 +278,29 @@ async function allNow(who: string, others: boolean): Promise<Now> {
     const kept = Math.max(c.aside ?? 0, list?.beside ?? 0)
     if (list?.gone && seen !== undefined) {
       const all = list.gone === 'gone' ? tk.signOut.allGone : tk.signOut.allUnshared
-      first.push(beside(c.space, all(c.name), list.gone, WHOLE))
+      first.push(besideLine(c.space, all(c.name), list.gone, WHOLE))
     }
-    if (kept) first.push(beside(c.space, tk.signOut.aside(kept, c.name), String(kept)))
-    // (`raw` is what was done, by which it is told from another change; the name is only shown.)
-    const more = (id: string, raw: string, name: string, goes: UnsentText['goes']) =>
-      texts.push({ kind: 'device', id: `device:${c.space}/${id}`, ref: '', space: c.space, raw, name, goes })
-    // As the lists have them, in whichever organization the space was opened.
-    const ids = items.flatMap((x) => (x.page ? [x.page] : []))
-    const known = appClients().map((qc) => (ids.length ? knownPages(qc, c.space, ids) : new Map<string, never>()))
-    for (const x of items) {
-      if (x.page && texts.some((y) => y.kind === 'page' && y.ref === draftRef(who, c.space, x.page!))) continue
-      const say = x.kind === 'new' || x.kind === 'moved' || x.kind === 'deleted' ? change[x.kind] : change.changed
-      const page = x.page ? known.map((k) => k.get(x.page!)).find((k) => k?.title !== undefined) : undefined
-      const shown = shownName(x.page, x.path, page)
-      more(x.page ?? `/${x.path ?? ''}`, `${x.kind} ${x.path ?? ''}`, say(shown.text), whyHeld(x) ? 'stays' : 'send')
-      if (x.page && shown.untitled && !page && x.kind !== 'deleted') {
-        const it = texts.at(-1)!
-        const id = x.page
-        const name = async () => {
-          const p = await copiedPage(c.space, id)
-          const as = p?.draft ?? p
-          const words = as ? nameOfText(as.meta.title, as.body) : ''
-          return words && say(words)
-        }
-        if (texts.length > NAMED) nameless.push({ id: it.id, name })
-        else atOnce.push(name().then((words) => void (it.name = words || it.name)))
-      }
+    if (kept) first.push(besideLine(c.space, tk.signOut.aside(kept, c.name), String(kept)))
+    const own = (page: string) => texts.some((y) => y.kind === 'page' && y.ref === draftRef(who, c.space, page))
+    for (const line of changeLines(
+      c.space,
+      items.filter((x) => !x.page || !own(x.page)),
+    )) {
+      const { text, look } = line
+      texts.push(text)
+      if (!look) continue
+      if (texts.length > NAMED) nameless.push(line)
+      else atOnce.push(look().then((words) => void (text.name = words || text.name)))
     }
     // What it did not name.
-    if (c.unsent > items.length) more('', '', c.name, 'send')
+    if (c.unsent > items.length) texts.push(unnamedLine(c.space, c.name))
     // Whatever else has no line.
     if (seen !== undefined && !list?.gone && items.length === 0 && c.unsent === 0 && !kept)
-      texts.push(beside(`${c.space}/all`, c.name, seen))
+      texts.push(besideLine(`${c.space}/all`, c.name, seen))
   }
   texts.unshift(...first)
   if (rest !== undefined || (others && !texts.some((x) => x.kind === 'device')))
-    texts.push(beside('', tk.signOut.others, rest ?? ''))
+    texts.push(besideLine('', tk.signOut.others, rest ?? ''))
   await Promise.all(atOnce)
   return { texts, shown, nameless }
 }
@@ -408,7 +362,7 @@ async function settleTexts(
     if (signal?.aborted) return null
     signal?.addEventListener('abort', withdraw, { once: true })
     const names = namesOf(nameless)
-    const answer = await signOutAsk.ask({ texts, left, held, keeps, exports, changed, name: () => void names() })
+    const answer = await signOutAsk.ask({ texts, left, held, keeps, exports, changed, name: names })
     signal?.removeEventListener('abort', withdraw)
     if (answer === null || !same() || isSignedOut()) return null
     if (answer === 'keep') return NOTHING

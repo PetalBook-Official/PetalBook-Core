@@ -64,6 +64,10 @@ export function addressNow(url: string): string {
   return base + url.slice(url.indexOf('/spaces/'))
 }
 
+/** The same file as the device has it. */
+export const addressOnDevice = (url: string): string =>
+  OF_SPACE.test(url) ? DEVICE_BASE + url.slice(url.indexOf('/spaces/')) : url
+
 // How a link to `url` opens. A file of the space that can only be saved is saved from the page the person is on (a new
 // window for it would open empty and close again), under the name the server sends; anything else opens a new window.
 export function linkOpening(url: string): { download: '' } | { target: '_blank' } {

@@ -63,6 +63,10 @@ export const deviceStorageEn = {
   spaceTextUnknown:
     'All pages and attachments stay on the server. Without a connection, the space can no longer be opened here.',
   spaceUnsent: 'Some changes are only on this device. The space can be removed once they are sent.',
+  spaceUnreadable: 'Some changes cannot be read on this device, so they cannot be sent.',
+  // A newer version of the app wrote some of them, which this one cannot send.
+  spaceNewer:
+    'Some changes in this space are only on this device, saved by a newer version of the app. Update the app first to remove it.',
   lastCopy: 'The server no longer provides this space. This may be the last copy.',
   unshared: (day: string) =>
     `This space is no longer shared with you. The copy on this device is kept until ${day} and is then removed.`,

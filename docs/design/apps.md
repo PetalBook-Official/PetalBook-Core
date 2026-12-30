@@ -861,6 +861,9 @@ page.
 | Online only | Available when you are online. | 联网后可用。 |
 | Saved | Saved on this device, {time}. It will be sent to the server automatically. | 已保存在此设备上，{时间}。将自动发送到服务器。 |
 | Changes on this device | Not yet sent to the server. / All changes were sent. | 尚未发送到服务器。 / 所有更改已发送。 |
+| One of them | Back to the changes / Open page / Loading the change… / The change could not be loaded | 返回更改列表 / 打开页面 / 正在读取更改… / 无法读取更改 |
+| | Not on the server. Everything is new. | 服务器上没有，全部为新增。 |
+| | ⋯ {n} unchanged paragraphs / ⋯ {n} unchanged items / ⋯ {n} unchanged lines | ⋯ {n} 段未更改 / ⋯ {n} 项未更改 / ⋯ {n} 行未更改 |
 | Refused | Changes in “{space}” were not sent: {reason} | 「{空间}」的更改未发出：{原因} |
 | | View changes | 查看更改 |
 | Not kept | “{space}” could not be kept on this device: {reason} | 「{空间}」未能保存在此设备上：{原因} |
