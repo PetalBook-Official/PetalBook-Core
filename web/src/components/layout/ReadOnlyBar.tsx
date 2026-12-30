@@ -52,7 +52,7 @@ function Bar({
           className="mt-1"
           label={r.ways}
           mark={false}
-          buttonClassName="rounded-md py-1 font-medium underline underline-offset-2"
+          buttonClassName="py-1 font-medium underline underline-offset-2"
         >
           <p className="mt-1 break-words md:hidden">{r.body(used, limit)}</p>
           <ul className="mt-1 list-disc space-y-1 pl-5 break-words">

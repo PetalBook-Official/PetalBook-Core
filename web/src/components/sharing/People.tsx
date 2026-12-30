@@ -33,6 +33,7 @@ import type { Notice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
 import { tsh } from '@/i18n/sharing'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // Someone in the list, or a group.
 export interface Holder {
@@ -352,7 +353,7 @@ export function LongList({
         />
       )}
       {/* A long list scrolls in a box of its own, so what is below it stays in reach; the less room, the lower the box. */}
-      <div
+      <ScrollDown
         ref={box}
         role="group"
         tabIndex={searchable ? 0 : -1}
@@ -360,7 +361,7 @@ export function LongList({
         data-slot="share-people-box"
         onScroll={(e) => (topRef.current = e.currentTarget.scrollTop)}
         style={q ? { minHeight: room } : undefined}
-        className="-mx-2 max-h-[max(5.75rem,min(40dvh,calc(100dvh-27rem)))] min-w-0 overflow-y-auto overscroll-contain rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-inset"
+        className="-mx-2 max-h-[max(5.75rem,min(40dvh,calc(100dvh-27rem)))] min-w-0 overscroll-contain rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-inset"
       >
         <Rows still={opening} className="grid min-w-0 grid-cols-[minmax(0,1fr)]" data-slot="share-people">
           {shown.map((r) => (
@@ -379,7 +380,7 @@ export function LongList({
             </li>
           )}
         </Rows>
-      </div>
+      </ScrollDown>
       {!words && shown.length < rows.length && (
         <Button
           type="button"

@@ -1,3 +1,4 @@
+import { OverList } from '@/components/ui/layerHead'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { tc } from '@/i18n/console'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // A filter as a chip: "+ Role" while it is not set, "Role: Member" once it is, with a × that clears it. It opens a small
 // menu of the choices (or, for a text filter, a field). A chip is 32px with a pointer and 36px on a touch screen (the
@@ -344,19 +346,22 @@ export function SearchFilterChip({
           )}
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 gap-1 rounded-lg p-1">
-          <div onKeyDown={onKey} className="flex min-w-0 flex-col gap-1">
+          {/* (No box of its own: in a low window the list gets shorter, and the search stays.) */}
+          <div onKeyDown={onKey} className="contents">
             {options.length >= 10 && (
-              <Input
-                type="search"
-                aria-label={searchLabel}
-                placeholder={searchLabel}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-              />
+              <OverList>
+                <Input
+                  type="search"
+                  aria-label={searchLabel}
+                  placeholder={searchLabel}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </OverList>
             )}
-            <div role="listbox" aria-label={label} className="max-h-64 overflow-y-auto">
+            <ScrollDown role="listbox" aria-label={label} className="max-h-64">
               {choices.map((o) => (
                 <button
                   key={o.value}
@@ -371,7 +376,7 @@ export function SearchFilterChip({
                   {o.value === value && <Check className="size-4 shrink-0" aria-hidden="true" />}
                 </button>
               ))}
-            </div>
+            </ScrollDown>
             {found.length === 0 && <p className="px-2 py-2 text-sm text-muted-foreground">{noMatch}</p>}
           </div>
         </PopoverContent>

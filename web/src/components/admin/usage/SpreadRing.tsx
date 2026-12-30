@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { tov } from '@/i18n/usageOverview'
 import type { Part, VersionRow } from './spread'
 import { spreadName } from './words'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const words = tov.spread
 
@@ -250,7 +251,7 @@ export function SpreadRing({
             <span className="w-14 shrink-0 text-right">{head}</span>
             <span className="w-11 shrink-0 text-right">{words.share}</span>
           </div>
-          <div data-slot="usage-spread-box" className="max-h-80 overflow-y-auto">
+          <ScrollDown data-slot="usage-spread-box" className="max-h-80">
             <ul aria-label={words.listTitle} className="py-1">
               {found.map((r, i) => (
                 <li key={r.version}>
@@ -287,7 +288,7 @@ export function SpreadRing({
               ))}
             </ul>
             {found.length === 0 && <p className="px-2 pb-2 text-sm text-muted-foreground">{words.noVersion}</p>}
-          </div>
+          </ScrollDown>
         </div>
       </div>
     </section>

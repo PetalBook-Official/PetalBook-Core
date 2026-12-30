@@ -26,7 +26,7 @@ export function Disclosure({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         className={cn(
-          'flex cursor-pointer touch-hit-y items-center gap-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+          'flex cursor-pointer touch-hit-y items-center gap-1 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
           buttonClassName,
         )}
       >
