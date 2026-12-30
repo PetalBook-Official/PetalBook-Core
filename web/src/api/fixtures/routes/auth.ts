@@ -12,7 +12,7 @@ import { add, newId, Refusal, reply, rfc3339, type Ctx, type Route } from '../ki
 import { deviceOf } from './appSignIn.ts'
 import { APP_PLACES, linksFor, PUBLIC_PLACES } from '../siteLinks.ts'
 import { siteUsable } from '../data/siteStorage.ts'
-import { choicesOf, generalOf, inList, sharingRules } from '../data/sharing.ts'
+import { byLink, choicesOf, generalOf, inList, sharingRules } from '../data/sharing.ts'
 import { resolveAcceptLanguage } from '../../../i18n/languages.ts'
 import { refuseName } from '../data/words.ts'
 
@@ -124,7 +124,12 @@ function requireAgreement(c: Ctx) {
 // `sharing.spaceDefault` as GET /api/settings says it: what a new space of the organization starts with.
 function newSpaceSharing(c: Ctx) {
   const r = sharingRules(c.data, actingTenant(c))
-  return { key: 'sharing.spaceDefault', effective: generalOf(r.start), choices: choicesOf(r.allowed), locked: r.forced }
+  return {
+    key: 'sharing.spaceDefault',
+    effective: generalOf(r.start),
+    choices: choicesOf(r.allowed.filter((a) => !byLink(a))),
+    locked: r.forced,
+  }
 }
 
 export const authRoutes: Route[] = [

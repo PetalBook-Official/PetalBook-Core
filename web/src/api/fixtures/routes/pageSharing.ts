@@ -38,7 +38,7 @@ import {
   hasOrganization,
 } from '../data/pageSharing.ts'
 import { blockedBy } from '../data/blocks.ts'
-import { isMember, numberOf, withSharing } from '../data/sharing.ts'
+import { isMember, linkGives, numberOf, withSharing } from '../data/sharing.ts'
 import type { DraftRec, SpaceData, StoredPage } from '../data/model.ts'
 import { find, paged, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { membershipsOf, tenantOfSpace } from '../places.ts'
@@ -460,6 +460,11 @@ export const pageSharingRoutes: Route[] = [
       const o = openByLink(c.data, c.params.link, c.body.key, c.now())
       if (o === 'sign_in') throw new Refusal(401, 'sign_in_required', 'This page is for people with an account.')
       if (!o) throw new Refusal(404, 'not_found', NOTHING)
+      if (!o.page) {
+        const s = everySpace(c).find((x) => x.info.id === o.space)!
+        const write = withSharing(c.data, s, s.info).permissions.includes('write')
+        return { kind: 'space', space: o.space, page: '', access: write ? 'edit' : 'read', guest: false }
+      }
       return { kind: 'page', space: o.space, page: o.page, access: accessBy(c, o.space, o.page), guest: o.guest }
     },
   ],
@@ -468,6 +473,11 @@ export const pageSharingRoutes: Route[] = [
     '/api/shared',
     (c): SharedList => {
       const who = signedIn(c)
+      const whole = everySpace(c).flatMap((s) => {
+        const access = linkGives(c.data, s, c.now())
+        const at = s.sharing?.openers.find((o) => o.user === who)?.at ?? 0
+        return access === 'none' ? [] : [{ s, page: '', title: s.info.name, at, by: '' }]
+      })
       const rows = everySpace(c)
         .flatMap((s) =>
           Object.entries(s.pageSharing ?? {}).flatMap(([page, rec]) => {
@@ -480,16 +490,21 @@ export const pageSharingRoutes: Route[] = [
             return [{ s, page, title: typeof title === 'string' ? title : '', at: (named ?? o)!.at, by }]
           }),
         )
+        .concat(whole)
         .sort((a, b) => b.at - a.at)
       const { items, next } = paged(rows, c.query)
       return {
         items: items.map((x) => ({
-          kind: 'page',
+          kind: x.page ? 'page' : 'space',
           space: x.s.info.id,
           page: x.page,
           title: x.title,
           at: rfc3339(x.at),
-          access: accessBy(c, x.s.info.id, x.page),
+          access: x.page
+            ? accessBy(c, x.s.info.id, x.page)
+            : linkGives(c.data, x.s, c.now()) === 'edit'
+              ? 'edit'
+              : 'read',
           by: x.by,
         })),
         next,

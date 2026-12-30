@@ -87,6 +87,8 @@ export interface SpaceData {
   // What everyone in the organization may do here, as it is stored for the space (absent: nothing); what counts is
   // worked out with the settings (data/sharing.ts).
   access?: SharingAccess
+  // The link of the whole space, and who opened it.
+  sharing?: Pick<PageSharingRec, 'link' | 'openers'>
   // The pages opened to more people than the space's, by page id (data/pageSharing.ts).
   pageSharing?: Record<string, PageSharingRec>
   // What the codes in the texts of a page stand for that a person was shown to edit, by person and page.
