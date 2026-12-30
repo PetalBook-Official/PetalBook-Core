@@ -713,7 +713,8 @@ stylesheet, `web/src/bars.css`.
 - **Three parts.** The way back or the button of the sidebar, the title, and the
   buttons at the end. Under 768 px, touched or not, a document (its
   source and history too) and a folder have Back alone at the start: no path anywhere
-  and no button of the sidebar. The name comes beside Back, on a touch screen in a
+  and no button of the sidebar. Every other page that no button of the bar at the
+  bottom leads to has Back as well (`isInnerPath`). The name comes beside Back, on a touch screen in a
   capsule of its own, once the big title has gone under the bar; folders and every
   list have their name over the list for that (under 768 px), and home its greeting.
   Nothing stands in the middle of the bar. A wide touch screen has the sidebar's

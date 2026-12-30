@@ -234,7 +234,7 @@ export default function TodosPage() {
   const empty = open.isSuccess && items.length === 0
   return (
     <div className="flex min-h-svh flex-col" data-slot="todos-page">
-      <TopBar ownBack>
+      <TopBar>
         <BarTitle icon={PAGE_ICONS.todos} of={heading}>
           {ttd.title}
         </BarTitle>
