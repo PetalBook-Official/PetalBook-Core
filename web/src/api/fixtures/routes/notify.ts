@@ -2,7 +2,7 @@
 // (`addNotification`); nothing in the fixtures makes one by itself.
 
 import type { NotificationItem } from '../../types.ts'
-import type { Ctx, Route } from '../kit.ts'
+import { Refusal, type Ctx, type Route } from '../kit.ts'
 import { announcementItems, barsOf, markRead } from './announcements.ts'
 
 // What is listed: the records, and the announcements that apply, which are derived from their own.
@@ -44,6 +44,15 @@ export const notifyRoutes: Route[] = [
     (c) => {
       const bars = barsOf(c)
       return { count: unread(all(c)), ...(bars.length ? { bars } : {}) }
+    },
+  ],
+  [
+    'GET',
+    '/api/notifications/:id',
+    (c) => {
+      const found = all(c).find((i) => i.id === c.params.id)
+      if (!found) throw new Refusal(404, 'not_found', 'There is no such notification.')
+      return structuredClone(found)
     },
   ],
   [

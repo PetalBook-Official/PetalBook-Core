@@ -681,6 +681,7 @@ export const securityEn: SecurityMessages = {
       ip_details_viewed: 'IP details viewed',
       links_changed: 'Links changed',
       ip_places_changed: 'IP location settings changed',
+      push_keys_changed: 'Keys of the push services changed',
       ip_places_tested: 'Online IP source tested',
     } as Record<string, string>,
     at: 'When',

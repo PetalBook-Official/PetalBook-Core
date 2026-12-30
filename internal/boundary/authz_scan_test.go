@@ -61,7 +61,7 @@ func TestRoleScanReachesEveryPackageOfTheSets(t *testing.T) {
 	for _, d := range coreScanDirs {
 		walked[d] = true
 	}
-	for _, set := range [][]string{enginePackages, clientPackages, testSupportPackages} {
+	for _, set := range [][]string{enginePackages, clientPackages, sharedPackages, testSupportPackages} {
 		for _, p := range set {
 			top, _, _ := strings.Cut(p, "/")
 			if !walked[top] {

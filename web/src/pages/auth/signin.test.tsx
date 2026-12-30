@@ -462,8 +462,11 @@ describe('signing in with a passkey', () => {
     await m!.unmount()
     m = undefined
     await open('/login', { passkeys: false })
-    await settle(() => passwordForm() !== null, 'the form')
-    expect(buttonWith(ts.login.passkeyButton)).toBeUndefined()
+    // (The first frame is drawn from the last answer; this server's takes the button away.)
+    await settle(
+      () => passwordForm() !== null && buttonWith(ts.login.passkeyButton) === undefined,
+      'the form without the button',
+    )
   })
 
   it('asks the server for options (no username: discoverable), gives them to the browser and sends back what it returned', async () => {
