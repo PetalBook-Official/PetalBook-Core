@@ -130,6 +130,19 @@ async function goTo(address: string) {
 const q = (sel: string) => document.querySelector<HTMLElement>(sel)
 
 describe('the print view', () => {
+  it('has nothing of what a reader is not shown', async () => {
+    gate.ready = () => new Promise(() => {})
+    vi.spyOn(window, 'print').mockImplementation(() => {})
+    await openPrint({
+      scene: (s) => {
+        const page = s.pages.find((p) => p.meta.title === '打印的页面')!
+        page.body = `[//]: # (内部备注)\n\n${page.body}\n甲 [](https://hidden.example) 乙\n\n> [r]: secret.md\n`
+      },
+    })
+    const { innerHTML } = q('[data-slot="print-sheet"] .pb-prose')!
+    expect(innerHTML).toContain('甲')
+    expect(innerHTML).not.toMatch(/内部备注|hidden\.example|secret/)
+  })
   it('shows the page alone: title, properties and body, with none of the app around it', async () => {
     gate.ready = () => new Promise(() => {})
     vi.spyOn(window, 'print').mockImplementation(() => {})
