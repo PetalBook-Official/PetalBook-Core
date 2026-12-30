@@ -795,14 +795,10 @@ const UNRECORDED: Record<string, string> = {
   'POST /api/app/signin 200': 'needs a server with a public address',
   'POST /api/account/deletion 200':
     'signs its account out everywhere and deletes it a week later: the suite keeps its accounts',
-  // The server does not have push yet: its slice records these and takes them off.
-  'GET /api/account/notifications 200': 'not on the server yet',
-  'PATCH /api/account/notifications 200': 'not on the server yet',
-  'GET /api/notifications/push 200': 'not on the server yet',
-  'GET /api/admin/push 200': 'not on the server yet',
-  'PUT /api/admin/push 200': 'not on the server yet',
-  'POST /api/admin/push/test 200': 'not on the server yet',
   ...ADMIN_UNRECORDED,
+  'GET /api/admin/push 200': 'the contract suite keeps no keys of the push services',
+  'PUT /api/admin/push 200': 'the contract suite keeps no keys of the push services',
+  'POST /api/admin/push/test 200': 'the contract suite keeps no keys of the push services',
   'PATCH /api/account/passkeys/{} 200': 'needs a passkey',
   'POST /api/account/emails 202': 'needs mail',
   'POST /api/account/emails/verify 200': 'needs mail',
