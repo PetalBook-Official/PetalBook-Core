@@ -569,3 +569,79 @@ describe('the curve for a script', () => {
     expect(spring(1)).toBeGreaterThan(0.998)
   })
 })
+
+// A tap on a button takes the focus from the field with its mousedown, and its mouseup and click are aimed at what lies
+// under the finger by then: were the page to move with the keyboard in between, they would miss the button.
+describe('a tap while the keyboard is up', () => {
+  const on = (type: string) => window.dispatchEvent(new MouseEvent(type, { bubbles: true }))
+  const microtasks = () => Promise.resolve()
+  let field: HTMLInputElement
+  beforeEach(() => {
+    field = document.createElement('input')
+    document.body.append(field)
+    listen()
+    field.focus()
+    say(336)
+    vi.advanceTimersByTime(1500)
+    heard.mockClear()
+  })
+  afterEach(() => field.remove())
+
+  it('moves nothing before the click, though the field has lost the focus', async () => {
+    on('mousedown')
+    field.blur()
+    await microtasks()
+    expect(keyboardTold()).toBe(336)
+    vi.advanceTimersByTime(12)
+    on('mouseup')
+    on('click')
+    expect(keyboardTold()).toBe(336)
+    expect(heard).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(keyboardTold()).toBe(0)
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
+  it('nor by the word of the shell, which counts from when it was said', () => {
+    on('mousedown')
+    field.blur()
+    say(0, 250)
+    expect(keyboardTold()).toBe(336)
+    vi.advanceTimersByTime(12)
+    const said = performance.now() - 12
+    on('click')
+    vi.advanceTimersByTime(1)
+    expect(keyboardTold()).toBe(0)
+    expect(keyboardMove().ms).toBe(250)
+    expect(keyboardMove().at).toBeCloseTo(said, 0)
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
+  it('and the keyboard stays where the click gives the focus to another field', async () => {
+    on('mousedown')
+    field.blur()
+    await microtasks()
+    on('click')
+    field.focus()
+    vi.advanceTimersByTime(1)
+    expect(keyboardTold()).toBe(336)
+    expect(heard).not.toHaveBeenCalled()
+  })
+
+  it('goes on where no click comes of it', async () => {
+    on('mousedown')
+    field.blur()
+    await microtasks()
+    vi.advanceTimersByTime(501)
+    expect(keyboardTold()).toBe(0)
+  })
+
+  it('takes a keyboard that grows at once', () => {
+    on('mousedown')
+    say(380)
+    expect(keyboardTold()).toBe(380)
+    on('click')
+    vi.advanceTimersByTime(1)
+    expect(keyboardTold()).toBe(380)
+  })
+})

@@ -419,17 +419,16 @@ const pages: RouteObject[] = [
   // The person's drop area (中转站): theirs alone, in no space.
   {
     path: 'drop',
-    element: later(DropPage, 'narrow', () => tdr.title, PAGE_ICONS.drop, { back: true, above: <OverDrop /> }),
+    element: later(DropPage, 'narrow', () => tdr.title, PAGE_ICONS.drop, { above: <OverDrop /> }),
   },
   // The person's to-dos (待办): theirs alone, in no space.
   {
     path: 'todos',
-    element: later(TodosPage, 'narrow', () => ttd.title, PAGE_ICONS.todos, { back: true, above: <OverTodos /> }),
+    element: later(TodosPage, 'narrow', () => ttd.title, PAGE_ICONS.todos, { above: <OverTodos /> }),
   },
   {
     path: 'shared',
     element: later(SharedWithMePage, 'narrow', () => tps.shared.title, PAGE_ICONS.shared, {
-      back: true,
       above: <OverShared />,
     }),
   },

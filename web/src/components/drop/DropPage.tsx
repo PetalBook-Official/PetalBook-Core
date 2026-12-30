@@ -304,7 +304,7 @@ export default function DropPage() {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <TopBar ownBack>
+      <TopBar>
         <BarTitle icon={PAGE_ICONS.drop} of={heading}>
           {tdr.title}
         </BarTitle>
