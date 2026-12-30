@@ -10464,7 +10464,11 @@ test fails for a kind that has no group.
 
 - A notice waits 10 seconds, and is not pushed when it was read meanwhile.
 - At most 20 in an hour for a person; then one that says only the sentence of `results`,
-  and no more until the hour is over. Reminders do not count and are not held back.
+  and no more until the hour is over. `reminders` and `account` neither count nor are held back.
+- When more than 20 reminders of one person are due at once, the others follow a minute later, 20 at a time.
+- What a person may be told is decided when the notice leaves, again for one that had to wait: by what they may read
+  and have chosen then, whether the session still holds, and whom they blocked. The organization of the notice counts, and the one its space is in now.
+- While terms of use wait for the person's agreement, or an organization asks for more before it opens, only the sentence is sent.
 - One older than 24 hours is not sent, a reminder not when it is more than an hour late.
 - A session or device that reaches one organization only gets that organization's. It can register, and open a notice; what is chosen below
   is the whole account's, and answers `403 session_scoped` there.
@@ -10653,7 +10657,8 @@ With `site.settings.manage`.
  "devices": {"apns": 12, "apns_sandbox": 0, "fcm": 7, "webpush": 3}}
 ```
 
-`null` is a service that is not set up. No private key is ever answered, logged or put in the audit log.
+`null` is a service that is not set up, also one whose stored key the server can no longer open: the other services
+go on, and new keys can be saved. The pair for browsers is then made anew, and browsers subscribe again with its `key`. No private key is ever answered, logged or put in the audit log.
 
 **`PUT /api/admin/push`** changes the services it names and answers as `GET`; `null` removes one. It asks for a
 verification (`reverify_required`): who holds these keys speaks for the app on everybody's phone.
