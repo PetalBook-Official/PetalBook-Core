@@ -2747,7 +2747,12 @@ in the list. A picker that looks for one person sends `q` and `limit`.
 
 Each user here also has `passkeys` (how many), `sso` (how many linked accounts),
 `quota` and, once they have been active, `lastActive` (the time of their last
-activity, written at most every few minutes).
+activity, written at most every few minutes). These are told to a site administrator
+acting across the whole site only (narrowing with `?tenant=` included). To anyone
+else, and to a site administrator acting in a tenant's scope, `passkeys` and `sso`
+are 0, `quota` and `lastActive` are left out, and `inactiveDays`, `activeDays` and
+`sort=lastActive` are `403 forbidden`, since the answer would tell what the rows
+leave out.
 
 ### `GET /api/users/{id}`
 

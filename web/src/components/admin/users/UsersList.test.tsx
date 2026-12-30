@@ -153,6 +153,20 @@ describe('the users page', () => {
     expect(account()!.textContent).not.toContain(tc.users.never)
   })
 
+  it('asks that administrator’s list by no last activity, whatever the address says', async () => {
+    await open(() => '/admin/users/all?active=inactive&sort=lastActive&state=enabled', asTenantAdmin)
+    await settle(() => account() !== null, 'the account')
+    const asked = m!.requests.filter((r) => r.url.startsWith('/api/users?')).map((r) => r.url)
+    expect(asked.length).toBeGreaterThan(0)
+    for (const url of asked) {
+      expect(url).not.toMatch(/activeDays|inactiveDays|lastActive/i)
+      expect(url).toContain('state=enabled')
+    }
+    expect(document.querySelector('[data-slot="list-toolbar"], [role="toolbar"], main')!.textContent).not.toContain(
+      tc.users.active,
+    )
+  })
+
   it('shows them no last activity on a phone either', async () => {
     const real = window.matchMedia
     window.matchMedia = ((query: string) => ({

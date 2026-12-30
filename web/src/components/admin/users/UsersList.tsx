@@ -95,9 +95,10 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
   const { text, setText, q } = useListWords(address)
   const role = address.oneOf('role', site ? ROLES : ROLES.filter((r) => r !== 'site'))
   const state = address.oneOf('state', STATES)
-  const active = address.oneOf('active', ['recent', 'inactive'])
+  // When people were last active is told across the site only, so nothing here asks by it, an old address included.
+  const active = address.oneOf('active', site ? ['recent', 'inactive'] : [])
   const sort = {
-    key: address.oneOf('sort', SORTS) || 'created',
+    key: address.oneOf('sort', site ? SORTS : SORTS.filter((s) => s !== 'lastActive')) || 'created',
     order: address.oneOf('order', ['asc', 'desc']) || 'asc',
   } as const
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -334,17 +335,19 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
                 { value: 'disabled', label: tc.users.stateDisabled },
               ]}
             />
-            <FilterChip
-              name="active"
-              label={tc.users.active}
-              allLabel={tc.users.activeAll}
-              value={active}
-              onChange={(v) => address.set({ active: v })}
-              options={[
-                { value: 'recent', label: tc.users.activeWithin(ACTIVE_DAYS) },
-                { value: 'inactive', label: tc.users.inactive(INACTIVE_DAYS) },
-              ]}
-            />
+            {site && (
+              <FilterChip
+                name="active"
+                label={tc.users.active}
+                allLabel={tc.users.activeAll}
+                value={active}
+                onChange={(v) => address.set({ active: v })}
+                options={[
+                  { value: 'recent', label: tc.users.activeWithin(ACTIVE_DAYS) },
+                  { value: 'inactive', label: tc.users.inactive(INACTIVE_DAYS) },
+                ]}
+              />
+            )}
           </ListToolbar>
         }
         card={{
