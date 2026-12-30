@@ -33,6 +33,7 @@ export const K = {
   lockoutScope: 'signin.lockout.scope',
   perMinute: 'signin.perMinute',
   maxFailures: 'signin.maxFailures',
+  maxAddressFailures: 'signin.maxAddressFailures',
   windowMinutes: 'signin.windowMinutes',
   idleDays: 'sessions.idleDays',
   maxDays: 'sessions.maxDays',
@@ -115,8 +116,9 @@ export function securityOf(list: readonly SiteSetting[], b: SecurityBody): Secur
       scope: l.value(K.lockoutScope) as SecuritySettings['lockout']['scope'],
     },
     limits: {
-      perMinute: asNumber(l.value(K.perMinute), 10),
+      perMinute: asNumber(l.value(K.perMinute), 60),
       maxFailures: asNumber(l.value(K.maxFailures), 10),
+      maxAddressFailures: asNumber(l.value(K.maxAddressFailures), 50),
       windowMinutes: asNumber(l.value(K.windowMinutes), 15),
       sessionIdleDays: asNumber(l.value(K.idleDays), 30),
       sessionMaxDays: asNumber(l.value(K.maxDays), 90),
