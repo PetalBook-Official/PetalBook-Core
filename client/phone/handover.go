@@ -217,10 +217,13 @@ func (h *handover) read() (all handoverFile, err error) {
 	} else if err != nil {
 		return none, err
 	}
+	// The form alone first: the rest of another form may not be read into this one.
+	var is struct{ Form int }
+	if json.Unmarshal(data, &is) == nil && is.Form > handoverForm {
+		return none, fmt.Errorf("the record of what was copied has form %d: %w", is.Form, convert.ErrNewer)
+	}
 	bad := json.Unmarshal(data, &all)
 	switch {
-	case bad == nil && all.Form > handoverForm:
-		return none, fmt.Errorf("the record of what was copied has form %d: %w", all.Form, convert.ErrNewer)
 	case bad == nil && all.Form == handoverForm && all.Accounts != nil && !slices.Contains(slices.Collect(maps.Values(all.Accounts)), nil):
 		return all, nil
 	}

@@ -68,20 +68,25 @@ func TestTheLocalPlaceFromBefore(t *testing.T) {
 	}
 }
 
-// Where there is no room to convert it, an account of an earlier version is neither
+// Where it cannot be converted, for want of room or as a step fails, an account of an earlier version is neither
 // opened nor deleted, whatever the person said.
 func TestAnAccountFromBefore(t *testing.T) {
 	t.Parallel()
 	w, file := closedWith(t)
 	asBefore(t, file)
-	full := fullDisk(t)
-	for _, how := range []copies.Leaving{copies.DiscardThem, copies.Everything} {
-		err := forget(t.Context(), Options{Dir: w.dir, Origin: w.srv.URL, Person: "bo", Host: nobody{}, Logger: slog.New(slog.DiscardHandler),
-			openState: func(context.Context, string) (*localstate.State, error) { return nil, fmt.Errorf("x: %w", full) }}, how, "")
-		if err == nil || errors.Is(err, copies.ErrUnsent) {
-			t.Fatalf("%d: %v", how, err)
+	for _, failed := range []error{
+		fullDisk(t),
+		fmt.Errorf("%w: %w", convert.ErrFailed, sqlError(t, `SELECT * FROM nowhere`)),
+		fmt.Errorf("%w: %w", convert.ErrFailed, sqlError(t, `CREATE TABLE a (b UNIQUE); INSERT INTO a VALUES (1), (1)`)),
+	} {
+		for _, how := range []copies.Leaving{copies.DiscardThem, copies.Everything} {
+			err := forget(t.Context(), Options{Dir: w.dir, Origin: w.srv.URL, Person: "bo", Host: nobody{}, Logger: slog.New(slog.DiscardHandler),
+				openState: func(context.Context, string) (*localstate.State, error) { return nil, fmt.Errorf("x: %w", failed) }}, how, "")
+			if err == nil || errors.Is(err, copies.ErrUnsent) {
+				t.Fatalf("%v, %d: %v", failed, how, err)
+			}
+			w.all(t, failed.Error())
 		}
-		w.all(t, "no room")
 	}
 	// With room it is as the person was shown it, and with something more it stays.
 	if err := w.forget(t, copies.DiscardThem); err != nil {
@@ -95,6 +100,19 @@ func TestAnAccountFromBefore(t *testing.T) {
 		t.Fatalf("something more: %v", err)
 	}
 	w.all(t, "something more")
+}
+
+func sqlError(t *testing.T, q string) error {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "x.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec(q); err == nil {
+		t.Fatalf("%s: no error", q)
+	}
+	return err
 }
 
 // To-dos of a newer version are refused with the word of all the others, and stay.
@@ -121,6 +139,9 @@ func TestNewerTodosAreLeftAlone(t *testing.T) {
 	if got := o.spaces(t); len(got) != 1 {
 		t.Errorf("the pages: %v", got)
 	}
+	if err := o.l.Pause(t.Context()); err != nil {
+		t.Errorf("only the to-dos are of a newer version: %v", err)
+	}
 	o.close(t)
 	set(1)
 	o.start(t)
@@ -131,7 +152,7 @@ func TestNewerTodosAreLeftAlone(t *testing.T) {
 
 // The record of what was copied, as the first test builds wrote it. Another form needs a
 // way to read this one, and a sample of its own: without the record a copy is sent twice.
-func TestHandoverForm(t *testing.T) {
+func TestHandoverForms(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("testdata/handover-v1.json")
 	if err != nil {
@@ -148,10 +169,15 @@ func TestHandoverForm(t *testing.T) {
 	if again, err := json.Marshal(all); err != nil || string(again) != string(data) {
 		t.Errorf("it is written in another way (%v), with the same form:\n%s", err, again)
 	}
-	if err := os.WriteFile(file, []byte(`{"form":2}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (&handover{file: file, log: slog.New(slog.DiscardHandler)}).read(); !errors.Is(err, convert.ErrNewer) {
-		t.Errorf("a newer one: %v", err)
+	for _, later := range []string{`{"form":2}`, `{"form":2,"accounts":["of another shape"]}`} {
+		if err := os.WriteFile(file, []byte(later), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := (&handover{file: file, log: slog.New(slog.DiscardHandler)}).read(); !errors.Is(err, convert.ErrNewer) {
+			t.Errorf("a newer one: %v", err)
+		}
+		if b, err := os.ReadFile(file); err != nil || string(b) != later {
+			t.Errorf("a newer one is not left alone: %q %v", b, err)
+		}
 	}
 }

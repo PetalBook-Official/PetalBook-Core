@@ -23,6 +23,7 @@ import (
 	"petalbook.app/core/engine/locale"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -387,7 +388,11 @@ func (l *Local) fold(ctx context.Context) error {
 			errs = append(errs, store.(*filestore.Own).Fold(ctx))
 		}
 	})
-	return errors.Join(append(errs, l.todos.Fold(ctx), l.state.Fold(ctx))...)
+	todo := l.todos.Fold(ctx)
+	if errors.Is(todo, convert.ErrNewer) {
+		todo = nil // nothing was written to them, and the pages are not to seem of a newer version
+	}
+	return errors.Join(append(errs, todo, l.state.Fold(ctx))...)
 }
 
 // drafted are the spaces that have a draft.

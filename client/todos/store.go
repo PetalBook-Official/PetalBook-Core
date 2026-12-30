@@ -135,7 +135,11 @@ func openFile(ctx context.Context, path string, steps convert.Steps) (*sql.DB, e
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if err = localstate.CheckDB(ctx, db); err == nil {
+	// The version first: what a later version of the app wrote may look damaged to this one.
+	if _, err = steps.Check(ctx, db); err == nil {
+		err = localstate.CheckDB(ctx, db)
+	}
+	if err == nil {
 		err = inTx(ctx, db, func(tx *sql.Tx) error {
 			_, err := steps.Do(ctx, tx)
 			return err
@@ -146,6 +150,7 @@ func openFile(ctx context.Context, path string, steps convert.Steps) (*sql.DB, e
 	}
 	if err != nil {
 		db.Close()
+		err = steps.Refused(ctx, abs, err)
 		return nil, fmt.Errorf("todos: %s: %w", abs, err)
 	}
 	return db, nil

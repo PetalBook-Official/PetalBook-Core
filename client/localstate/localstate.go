@@ -287,7 +287,7 @@ func open(ctx context.Context, path string, steps convert.Steps) (*State, error)
 	s := &State{db: db}
 	if err := s.prepare(ctx, steps); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("localstate: %s: %w", abs, err)
+		return nil, fmt.Errorf("localstate: %s: %w", abs, refused(steps.Refused(ctx, abs, err)))
 	}
 	return s, nil
 }
@@ -309,6 +309,8 @@ func (s *State) prepare(ctx context.Context, steps convert.Steps) error {
 // refused is an error of steps as this package says it.
 func refused(err error) error {
 	switch {
+	case errors.Is(err, ErrVersion):
+		return err
 	case errors.Is(err, convert.ErrNoVersion):
 		return errNotOurs
 	case errors.Is(err, convert.ErrNewer), errors.Is(err, convert.ErrOlder):

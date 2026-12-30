@@ -67,7 +67,7 @@ func TestAConversionOfVersionsThatFails(t *testing.T) {
 
 // copy.db can be made again, so it has no steps: another layout is another number
 // (layoutVersion), and the file is then built anew.
-func TestCopyForm(t *testing.T) {
+func TestCopyForms(t *testing.T) {
 	for name, make := range map[string]func(testing.TB) *device{"copy": seeded, "copy-own": ownSeeded} {
 		d := make(t).open()
 		converttest.Definition(t, d.st.db, filepath.Join("testdata", name+"-v1.sql"))
@@ -126,7 +126,7 @@ func setVersion(t *testing.T, file, v string) {
 
 // The record of what is not sent, as the first test builds wrote it. A record of
 // another form needs a way to read this one, and a sample of its own.
-func TestRecordForm(t *testing.T) {
+func TestRecordForms(t *testing.T) {
 	data, err := os.ReadFile("testdata/record-v1.unsent")
 	mustAll(t, err)
 	r, err := decodeRecord(data)
@@ -201,5 +201,18 @@ func unpack(t *testing.T, file, dir string) {
 		}
 		b, err := io.ReadAll(r)
 		mustAll(t, err, os.WriteFile(to, b, 0o644))
+	}
+}
+
+// A later version may have what this SQLite cannot read. Such versions are not put aside.
+func TestLaterVersionsThatCannotBeReadAreLeftAlone(t *testing.T) {
+	d := ownSeeded(t).open()
+	d.close()
+	converttest.Later(t, d.versionsFile(), versionsSteps)
+	if err := d.start(); !Newer(err) {
+		t.Errorf("%v", err)
+	}
+	if all := d.kept(); len(all) != 1 {
+		t.Errorf("%d files, not one", len(all))
 	}
 }

@@ -86,8 +86,8 @@ function meaning(e: unknown): 'attention' | 'later' | 'over' | 'failure' {
   const gate = (e.body as { tenant?: unknown } | undefined)?.tenant
   if (typeof gate === 'string' && gate) return 'later'
   if (e.status === 401) return 'over'
-  // The space's remote is away, or the space is being fetched.
-  if (e.code === 'unavailable' || e.code === 'restoring') return 'later'
+  // The space's remote is away, the space is being fetched, or it is one that only an update of the app opens.
+  if (e.code === 'unavailable' || e.code === 'newer' || e.code === 'restoring') return 'later'
   if (e.status === 0 || e.status === 408 || e.status === 429) return 'failure'
   if (e.status >= 500) return FOR_GOOD.includes(e.status) ? 'attention' : 'failure'
   // The account is held (terms, a passkey), not the text refused.

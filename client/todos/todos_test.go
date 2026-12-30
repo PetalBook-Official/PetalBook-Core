@@ -155,6 +155,20 @@ func TestForms(t *testing.T) {
 	})
 }
 
+// A later version may have what this SQLite cannot read. That is no damage.
+func TestALaterFileThatCannotBeReadIsNotDamaged(t *testing.T) {
+	path := converttest.Sample(t, "todos", 1)
+	converttest.Later(t, path, steps)
+	s := New(path, slog.New(slog.DiscardHandler))
+	defer s.Close()
+	if err := s.Open(t.Context()); !errors.Is(err, convert.ErrNewer) {
+		t.Error(err)
+	}
+	if _, err := os.Stat(path + ".damaged-1"); err == nil {
+		t.Error("it was set aside")
+	}
+}
+
 // An update of the app converts the file, or leaves it as it was.
 func TestAnUpdateConvertsTheFile(t *testing.T) {
 	t.Parallel()

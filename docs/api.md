@@ -753,7 +753,8 @@ is for a sign-out of which the shell wants to hear the end.
 **`everything`** is the answer to one question alone, "Delete the data on this device and
 sign out?", which the page asks when the engine can show nothing (`account.signOut` with
 `everything`, `docs/design/apps.md` §7.2). It is `discard`, but it also deletes an account
-that will never open again, as its database is damaged or of another version. Any other is
+that will never open again, as its database is damaged or of a version this app does not
+read or convert. One that could not be converted stays, whatever the answer. Any other is
 compared as always. A shell passes it on once, at that answer. It never notes it: what goes
 on at the next start, and whatever is tried again by itself, is `discard`.
 

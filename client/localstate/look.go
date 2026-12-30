@@ -14,6 +14,7 @@ import (
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
+	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/internal/sqlitefile"
 )
 
@@ -38,10 +39,13 @@ func Busy(err error) bool {
 
 // Lasting says whether an error, of Open or of what reads the file afterwards, will be
 // the same however often it is tried: Damaged, ErrVersion, a table that is missing, or a
-// value that is none.
+// value that is none. A conversion that failed is none of it: what is in the file is whole.
 func Lasting(err error) bool {
 	if Damaged(err) || errors.Is(err, ErrVersion) || errors.As(err, new(*json.SyntaxError)) || errors.As(err, new(*json.UnmarshalTypeError)) {
 		return true
+	}
+	if errors.Is(err, convert.ErrFailed) {
+		return false
 	}
 	// (What database/sql says of a value of another type has no type of its own.)
 	if err != nil && strings.Contains(err.Error(), "sql: Scan error") {
@@ -89,7 +93,7 @@ func Look(ctx context.Context, path string) (*State, error) {
 	}
 	if err != nil {
 		db.Close()
-		return nil, fmt.Errorf("localstate: %s: %w", abs, err)
+		return nil, fmt.Errorf("localstate: %s: %w", abs, refused(steps.Refused(ctx, abs, err)))
 	}
 	return &State{db: db}, nil
 }

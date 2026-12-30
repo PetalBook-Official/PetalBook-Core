@@ -73,7 +73,7 @@ func TestAConversionThatFailsLeavesTheFile(t *testing.T) {
 			if err == nil {
 				s.Close()
 			}
-			if err == nil || !strings.Contains(err.Error(), c.says) || Damaged(err) || errors.Is(err, ErrVersion) {
+			if err == nil || !strings.Contains(err.Error(), c.says) || Damaged(err) || Lasting(err) || errors.Is(err, ErrVersion) {
 				t.Errorf("from %d, %s: %v", v, name, err)
 			}
 			if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now, was) {
@@ -84,6 +84,48 @@ func TestAConversionThatFailsLeavesTheFile(t *testing.T) {
 			}
 		}
 		hasAll(t, path) // and there is room again
+	}
+}
+
+// The same for what a stop left in the log beside the file: SQLite takes it into the file,
+// and nothing of it is lost.
+func TestAConversionThatFailsKeepsTheLog(t *testing.T) {
+	ctx := context.Background()
+	src := converttest.Sample(t, "local", steps.First)
+	db, err := sql.Open("sqlite", src+"?_pragma=journal_mode(WAL)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`UPDATE drafts SET body = 'the last words' WHERE page_id = '0D0D0D0D0D'`); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "local.db")
+	for _, end := range []string{"", "-wal"} {
+		data, err := os.ReadFile(src + end)
+		if err != nil || len(data) == 0 {
+			t.Fatal("no log", err)
+		}
+		if err := os.WriteFile(path+end, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fails, full := converttest.Fails(steps)
+	for _, steps := range []convert.Steps{fails, full} {
+		if s, err := open(ctx, path, steps); err == nil {
+			s.Close()
+			t.Fatal("it was opened")
+		}
+	}
+	hasAll(t, path)
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var got string
+	if err := s.Q().QueryRow(ctx, `SELECT body FROM drafts WHERE page_id = '0D0D0D0D0D'`).Scan(&got); err != nil || got != "the last words" {
+		t.Errorf("%q %v", got, err)
 	}
 }
 
@@ -126,6 +168,18 @@ func TestVersionsThatAreNotConverted(t *testing.T) {
 		}
 		if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now, was) {
 			t.Errorf("version %s: it is another file: %v", v, err)
+		}
+	}
+}
+
+// A later version may have what this SQLite cannot read. That is no damage, for which the
+// file would be set aside.
+func TestALaterFileThatCannotBeReadIsNotDamaged(t *testing.T) {
+	path := converttest.Sample(t, "local", Version)
+	converttest.Later(t, path, steps)
+	for how, open := range map[string]func(context.Context, string) (*State, error){"Open": Open, "Look": Look} {
+		if _, err := open(t.Context(), path); !errors.Is(err, convert.ErrNewer) || !errors.Is(err, ErrVersion) || Damaged(err) {
+			t.Errorf("%s: %v", how, err)
 		}
 	}
 }

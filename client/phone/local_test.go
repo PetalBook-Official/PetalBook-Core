@@ -1220,7 +1220,7 @@ func TestTheFileOfTheTodosCannotBeRead(t *testing.T) {
 	if got := o.texts(t, at); got["One"] != "one\n" {
 		t.Errorf("%q", got)
 	}
-	o.refused(t, "GET", "/api/todos", nil, 500, "internal")
+	o.refused(t, "GET", "/api/todos", nil, 503, "newer")
 	gone := o.ok(t, "POST", "/api/spaces", obj{"name": "Gone"})["id"].(string)
 	o.ok(t, "DELETE", "/api/spaces/"+gone, nil)
 	if _, err := os.Stat(filepath.Join(o.dir, "spaces", ".removed-"+gone)); err != nil {

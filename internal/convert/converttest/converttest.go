@@ -48,6 +48,9 @@ type Database struct {
 	Fill func(t *testing.T, db *sql.DB)
 	// Reads has the package itself open a converted file and read what is in it.
 	Reads func(t *testing.T, path string)
+	// Rewritten are the tables in which a step changes what was there, on purpose. In all
+	// others every row has to keep every value. Reads has to check these.
+	Rewritten []string
 }
 
 // Kept checks a database that is converted, never made anew.
@@ -89,6 +92,7 @@ func Kept(t *testing.T, d Database) {
 		}
 		everyTable(t, db, fmt.Sprintf("the sample of version %d", v))
 		was := rows(t, db)
+		had := values(t, db, nil)
 		if v != last {
 			stops(t, d.Steps, path, was, want)
 		}
@@ -98,6 +102,12 @@ func Kept(t *testing.T, d Database) {
 		}
 		if got := shape(t, db); got != want {
 			t.Fatalf("converted from version %d it is another one than a new file:\n%s\nnot\n%s", v, got, want)
+		}
+		now := values(t, db, had)
+		for name, old := range had {
+			if !slices.Contains(d.Rewritten, name) && !slices.Equal(now[name].rows, old.rows) {
+				t.Fatalf("converted from version %d, the table %s has other values:\n%s\nnot\n%s\n(see Rewritten)", v, name, now[name].rows, old.rows)
+			}
 		}
 		if v == last && !slices.Equal(rows(t, db), was) {
 			t.Fatalf("a file of version %d was changed", v)
@@ -160,6 +170,20 @@ func stops(t *testing.T, steps convert.Steps, path string, was []string, want st
 	}
 	if old == 0 || whole == 0 {
 		t.Fatalf("%d cuts left it as it was, %d converted", old, whole)
+	}
+}
+
+// Later makes a closed file one of a later version, with a table that this SQLite cannot
+// read.
+func Later(t *testing.T, path string, steps convert.Steps) {
+	t.Helper()
+	db := open(t, path)
+	if _, err := db.Exec(fmt.Sprintf(`CREATE TABLE later (a); PRAGMA writable_schema = 1;
+UPDATE sqlite_master SET sql = 'CREATE TABLE later (a OF A LATER KIND (((' WHERE name = 'later'; PRAGMA user_version = %d`, steps.Version()+1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -362,6 +386,38 @@ func rows(t *testing.T, db *sql.DB) (all []string) {
 		all = append(all, lines...)
 	}
 	return all
+}
+
+// content is what is in the columns of a table.
+type content struct{ cols, rows []string }
+
+// values are the contents of all tables, and with of those of its tables, in its columns.
+func values(t *testing.T, db *sql.DB, of map[string]content) map[string]content {
+	t.Helper()
+	out := map[string]content{}
+	for _, name := range tables(t, db) {
+		c := content{cols: of[name].cols}
+		if of == nil {
+			for _, r := range query(t, db, `SELECT name FROM pragma_table_info(?)`, name) {
+				c.cols = append(c.cols, `"`+r[0]+`"`)
+			}
+		} else if c.cols == nil {
+			continue // a new one
+		}
+		for _, col := range c.cols {
+			if len(query(t, db, `SELECT 1 FROM pragma_table_info(?) WHERE '"' || name || '"' = ?`, name, col)) == 0 {
+				c.rows = append(c.rows, "no column "+col)
+			}
+		}
+		if c.rows == nil {
+			for _, r := range query(t, db, `SELECT `+strings.Join(c.cols, ", ")+` FROM "`+name+`"`) {
+				c.rows = append(c.rows, fmt.Sprintf("%q", r))
+			}
+			slices.Sort(c.rows)
+		}
+		out[name] = c
+	}
+	return out
 }
 
 func query(t *testing.T, db *sql.DB, q string, args ...any) (all [][]string) {

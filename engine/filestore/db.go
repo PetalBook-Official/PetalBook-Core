@@ -107,6 +107,9 @@ func openFile(ctx context.Context, path string, steps convert.Steps, names ...st
 		if err != nil {
 			db.Close()
 			db = nil
+			if err = steps.Refused(ctx, path, err); errors.Is(err, convert.ErrNewer) {
+				err = errNewerLayout
+			}
 		}
 	}()
 	err = inTx(ctx, db, func(tx *sql.Tx) error {

@@ -14,6 +14,8 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+
+	"petalbook.app/core/internal/sqlitefile"
 )
 
 var (
@@ -25,6 +27,9 @@ var (
 	ErrOlder = errors.New("the file is of a version that is not converted any more")
 	// ErrNoVersion: a database that has something in it, and no version: none of ours.
 	ErrNoVersion = errors.New("the database has tables and no version")
+	// ErrFailed: a step could not be done, for whatever reason, which is wrapped too. All
+	// is still in the file as it was, and another build of the app may convert it.
+	ErrFailed = errors.New("the database could not be converted")
 )
 
 // Steps are the versions of a database. The first statement makes version First in an
@@ -67,6 +72,31 @@ func (s Steps) Check(ctx context.Context, q Queryer) (v int, err error) {
 	return v, nil
 }
 
+// Refused is the error of an open that failed with err: ErrNewer when a later version of
+// the app made the file. SQLite may have said before anybody asked for the version that
+// the file is damaged, as its tables are written in a way that it does not know yet. So
+// ask this before a file is taken for damaged. The file is closed by now.
+func (s Steps) Refused(ctx context.Context, path string, err error) error {
+	if err == nil || errors.Is(err, ErrNewer) {
+		return err
+	}
+	// Nothing is set on this connection: that reads the tables, and this alone does not.
+	uri, uerr := sqlitefile.URI(path, "mode=rw&_pragma=busy_timeout(2000)")
+	if uerr != nil {
+		return err
+	}
+	db, oerr := sql.Open("sqlite", uri)
+	if oerr != nil {
+		return err
+	}
+	defer db.Close()
+	var v int
+	if db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v) != nil || v <= s.Version() {
+		return err
+	}
+	return fmt.Errorf("%w: it is of version %d, this app reads up to %d (%v)", ErrNewer, v, s.Version(), err)
+}
+
 // Queryer is what a database and a transaction both are.
 type Queryer interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
@@ -85,10 +115,12 @@ func (s Steps) Do(ctx context.Context, tx *sql.Tx) (from int, err error) {
 	}
 	for i := next; i < len(s.SQL); i++ {
 		if _, err := tx.ExecContext(ctx, s.SQL[i]); err != nil {
-			return from, fmt.Errorf("making version %d of the database, from %d: %w", s.First+i, from, err)
+			return from, fmt.Errorf("%w: version %d, from %d: %w", ErrFailed, s.First+i, from, err)
 		}
 	}
 	// PRAGMA takes no parameters.
-	_, err = tx.ExecContext(ctx, `PRAGMA user_version = `+strconv.Itoa(s.Version()))
-	return from, err
+	if _, err = tx.ExecContext(ctx, `PRAGMA user_version = `+strconv.Itoa(s.Version())); err != nil {
+		return from, fmt.Errorf("%w: %w", ErrFailed, err)
+	}
+	return from, nil
 }
