@@ -84,9 +84,11 @@ export const tenantMovesEn: TenantMovesMessages = {
     openEnds: (n, org) => `${n} ${n === 1 ? 'space' : 'spaces'} will no longer be open to ${org}.`,
     ended: (invitations, requests) =>
       `${invitations} ${invitations === 1 ? 'invitation' : 'invitations'} and ${requests} join ${requests === 1 ? 'request' : 'requests'} will end.`,
-    blockers: (n) =>
-      `The attachments of ${n === 1 ? '1 space' : `${n} spaces`} cannot move along, so the merge cannot start`,
-    blockersHelp: 'Move the attachments of these spaces back to the PetalBook server first, or move the spaces there.',
+    blockers: (n) => `${n === 1 ? '1 space' : `${n} spaces`} cannot move along, so the merge cannot start`,
+    blockersHelp:
+      'Where the attachments cannot come along, move them back to the PetalBook server first, or move the space there.',
+    blockersOwn:
+      'A space in a repository of its own has to be connected to another repository first, by someone who manages it.',
     blockersMore: (n) => `and ${n} more`,
     blocker: (name, reason, files) => `${name}${files}: ${reason}`,
     blockerFiles: (files, size) => ` (${files === 1 ? '1 attachment' : `${files} attachments`}, ${size})`,

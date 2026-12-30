@@ -308,6 +308,12 @@ export const tenantsEn: TenantsMessages = {
     atMost: (n: string) => `At most ${n}`,
     fromFlag: 'Set by a command-line flag; read only here',
     choices: {
+      'storage.remotes.scope': {
+        off: 'Unified storage',
+        suggest: 'Recommend your own repository',
+        new: 'New spaces use their own repository',
+        all: 'All spaces use their own repository',
+      },
       'domains.joinRole': { member: 'Member', viewer: 'Viewer' },
       'storage.mode': {
         server: 'This server',
@@ -623,8 +629,8 @@ export const tenantsEn: TenantsMessages = {
       'apps.minVersion.android': 'Lowest version of the Android app',
       'captcha.provider': 'Captcha provider',
       'captcha.contexts': 'Where the captcha is asked',
-      'storage.remotes.require': 'Remote repository required for spaces',
-      'storage.remotes.scope': 'Which spaces the requirement covers',
+      'storage.remotes.require': 'Platform whose repositories count',
+      'storage.remotes.scope': 'Requirement for repositories of one’s own',
       'storage.remotes.graceDays': 'Days of grace to meet the requirement',
       'storage.localSpaces.maxBytes': 'Most a space kept only on the server may hold',
       'storage.hosts': 'Hosts a remote may be on',
@@ -694,7 +700,7 @@ export const tenantsEn: TenantsMessages = {
       'features.tenancy':
         'Off by default: the server has only the default organization. Switching it off leaves the organizations that exist as they are; it only stops new ones. Organizations are kept apart by query conditions in one process and one database.',
       'storage.remotes.require':
-        'Empty, "any", or the id of a connection such as "github". The sort of remote every space must follow.',
+        '"any", or the id of a connection such as "github". Which repositories count; it asks for nothing by itself.',
       'storage.hosts':
         'One host per line; * allows any. A host that cannot send contents on demand (such as git.sr.ht; * allows such hosts too) is refused by default; see “Remotes that cannot sync partially”. Read only when the server was started with --remote-host.',
       'daily.languages': 'Full language tags, such as zh-CN and en-US.',

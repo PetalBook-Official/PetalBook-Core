@@ -164,7 +164,12 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   plan_limit: '套餐数量已达上限。',
   tenant_not_empty: '这个组织中仍有用户、空间、组、邀请或回收站中的内容，不能直接移除。',
   not_fixable: '这类问题不能在此处修复。',
-  remote_required: '这个空间需要先连接远程仓库。',
+  remote_required: (p) => {
+    if (p.reason === 'one_way') return '这个空间已存放在自己的仓库中，不能改回统一存放。可以改为连接另一个仓库。'
+    if (p.reason === 'new_space') return '新空间需要使用自己的仓库，请在创建时连接。'
+    if (p.reason === 'not_accepted') return '这里不接受这个仓库或连接方式。请使用管理员要求的平台上的仓库。'
+    return '这个空间需要先连接远程仓库。'
+  },
   partial_unsupported: (p) => `${p.host ?? '这个主机'}不支持按需获取文件内容，不能用于存放空间。管理员可以允许。`,
   storage_target_error: '组织的存储位置无法创建仓库，未保留任何内容。请重试，或联系组织管理员。',
   move_cooldown: (p) =>

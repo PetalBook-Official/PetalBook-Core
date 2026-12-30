@@ -1734,7 +1734,7 @@ export function useRetryConnect(space: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationKey: connectingKey(space),
-    mutationFn: () => spaceApi(space).retryConnect(),
+    mutationFn: (startAgain?: boolean) => spaceApi(space).retryConnect(startAgain),
     onSuccess: (r) => connectAnswered(qc, space, r, put),
     onError: (e) => lookAgain(qc, space, e),
   })

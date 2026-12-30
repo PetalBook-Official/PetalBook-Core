@@ -11,6 +11,7 @@ import type {
   CaptchaContext,
   CaptchaContextSettings,
   DailyDefault,
+  OwnLevel,
   PutAdminStorage,
   Role,
   SecurityBody,
@@ -135,9 +136,10 @@ export function storageOf(list: readonly SiteSetting[], b: AdminStorageBody): Ad
   const require = l.value(K.remotesRequire)
   return {
     remotes: {
-      require: typeof require === 'string' && require !== '' ? require : null,
-      scope: (l.value(K.remotesScope) as 'new' | 'all') ?? 'new',
+      require: typeof require === 'string' && require !== '' ? require : 'any',
+      scope: (l.value(K.remotesScope) as OwnLevel | undefined) ?? 'suggest',
       graceDays: asNumber(l.value(K.remotesGraceDays), 30),
+      from: b.remotes.from,
       since: b.remotes.since,
     },
     hosts: {
@@ -150,15 +152,20 @@ export function storageOf(list: readonly SiteSetting[], b: AdminStorageBody): Ad
   }
 }
 
-// The writes a change of the storage policy makes, in the order the server should see them: the requirement before
-// its scope and grace period.
+// Whether this level asks spaces for repositories of their own.
+export const asksForRepositories = (level: OwnLevel | undefined) => level === 'new' || level === 'all'
+
+// The writes a change of the storage policy makes, in the order the server should see them: the platform and the days
+// before a level that asks, so that it begins with them; a level that asks nothing first.
 export function storageWrites(p: PutAdminStorage): SettingStep[] {
   const out: SettingStep[] = []
   const put = (key: string, value: unknown) => out.push({ key, value })
   if (p.remotes) {
-    if ('require' in p.remotes) put(K.remotesRequire, p.remotes.require ?? '')
-    if ('scope' in p.remotes) put(K.remotesScope, p.remotes.scope)
+    const asks = asksForRepositories(p.remotes.scope)
+    if ('scope' in p.remotes && !asks) put(K.remotesScope, p.remotes.scope)
+    if ('require' in p.remotes) put(K.remotesRequire, p.remotes.require)
     if ('graceDays' in p.remotes) put(K.remotesGraceDays, p.remotes.graceDays)
+    if ('scope' in p.remotes && asks) put(K.remotesScope, p.remotes.scope)
   }
   if (p.hosts && 'allowed' in p.hosts) put(K.hosts, p.hosts.allowed)
   if (p.localSpaces && 'maxBytes' in p.localSpaces) put(K.localMaxBytes, p.localSpaces.maxBytes)

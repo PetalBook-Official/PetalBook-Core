@@ -39,6 +39,8 @@ export interface ErrorParams {
   date?: string
   // The time something may be done again (409 move_cooldown).
   when?: string
+  // Why the server said no, where a code has several cases (409 remote_required).
+  reason?: string
 }
 
 export type ErrorText = string | ((p: ErrorParams) => string)

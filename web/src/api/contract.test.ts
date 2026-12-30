@@ -4881,8 +4881,8 @@ function suite(target: Target) {
         // The policy is the site's: whatever a test changes is put back, also on a real server that is used again.
         const reset = () =>
           putSites(admin, {
-            'storage.remotes.require': '',
-            'storage.remotes.scope': 'new',
+            'storage.remotes.require': 'any',
+            'storage.remotes.scope': 'suggest',
             'storage.remotes.graceDays': 30,
             'storage.localSpaces.maxBytes': null,
             'storage.siteBudget': null,
@@ -4896,16 +4896,17 @@ function suite(target: Target) {
           const g = await settings()
           expect(g.status).toBe(200)
           expect(g.json).toMatchObject({
-            remotes: { since: null },
+            remotes: {},
             git: { version: expect.any(String), partialClone: expect.any(Boolean) },
             affected: { inGrace: expect.any(Number), overdue: expect.any(Number), exempt: expect.any(Number) },
           })
           // The policy is not in it, and PUT /api/admin/storage is gone.
           for (const k of ['hosts', 'localSpaces', 'cache']) expect(g.json[k], k).toBeUndefined()
-          expect(g.json.remotes.require).toBeUndefined()
+          // Nothing is asked: there is no day it began.
+          expect(g.json.remotes).toEqual({})
           expect((await call(admin, 'PUT', '/api/admin/storage', {})).status).toBe(405)
-          expect(await siteValue(admin, 'storage.remotes.require')).toBe('')
-          expect(await siteValue(admin, 'storage.remotes.scope')).toBe('new')
+          expect(await siteValue(admin, 'storage.remotes.require')).toBe('any')
+          expect(await siteValue(admin, 'storage.remotes.scope')).toBe('suggest')
           expect(await siteValue(admin, 'storage.remotes.graceDays')).toBe(30)
           expect(await siteValue(admin, 'storage.localSpaces.maxBytes')).toBeNull()
           expect(await siteValue(admin, 'storage.siteBudget')).toBeNull()
@@ -5087,18 +5088,23 @@ function suite(target: Target) {
           })
         })
 
-        it('requires a remote of new spaces before anything is made, and relaxing it takes the requirement away', async () => {
+        it('gives a new space a last day, or refuses it before anything is made, and relaxing it takes that away', async () => {
           const owner = await newMember(uniq('strq'))
-          const before = (await call(owner.browser, 'GET', '/api/spaces')).json.spaces.length
-          await putSites(admin, {
-            'storage.remotes.require': 'any',
-            'storage.remotes.scope': 'new',
-            'storage.remotes.graceDays': 30,
-          })
+          const count = async () => (await call(owner.browser, 'GET', '/api/spaces')).json.spaces.length
+          await putSites(admin, { 'storage.remotes.graceDays': 30, 'storage.remotes.scope': 'new' })
+          const made = await call(owner.browser, 'POST', '/api/spaces', { name: `Has days ${run}` })
+          expect(made.status).toBe(201)
+          expect(made.json.storage.remote.deadline).toEqual(expect.any(String))
+          await putSite(admin, 'storage.remotes.graceDays', 0)
+          const before = await count()
           const refused = await call(owner.browser, 'POST', '/api/spaces', { name: `Needs a remote ${run}` })
-          expect([refused.status, refused.json.error, refused.json.require]).toEqual([409, 'remote_required', 'any'])
-          expect((await call(owner.browser, 'GET', '/api/spaces')).json.spaces.length).toBe(before)
-          const lifted = await putSite(admin, 'storage.remotes.require', '')
+          expect([refused.status, refused.json.error, refused.json.reason]).toEqual([
+            409,
+            'remote_required',
+            'new_space',
+          ])
+          expect(await count()).toBe(before)
+          const lifted = await putSite(admin, 'storage.remotes.scope', 'off')
           // The answer says how many spaces the requirement asks something of.
           expect(lifted.json.remotes).toEqual({
             inGrace: expect.any(Number),
@@ -5112,13 +5118,9 @@ function suite(target: Target) {
           const owner = await newMember(uniq('stex'))
           const r = await call(admin, 'PATCH', `/api/users/${owner.user.id}`, { remoteExempt: true })
           expect(r.json.user.remoteExempt).toBe(true)
-          await putSites(admin, {
-            'storage.remotes.require': 'any',
-            'storage.remotes.scope': 'new',
-            'storage.remotes.graceDays': 30,
-          })
+          await putSites(admin, { 'storage.remotes.graceDays': 0, 'storage.remotes.scope': 'new' })
           expect((await call(owner.browser, 'POST', '/api/spaces', { name: `Exempt ${run}` })).status).toBe(201)
-          await putSite(admin, 'storage.remotes.require', '')
+          await putSite(admin, 'storage.remotes.scope', 'off')
           const back = await call(admin, 'PATCH', `/api/users/${owner.user.id}`, { remoteExempt: false })
           expect(back.json.user.remoteExempt).toBeUndefined()
         })

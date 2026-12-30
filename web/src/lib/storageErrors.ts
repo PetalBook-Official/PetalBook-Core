@@ -1,4 +1,5 @@
 import { ApiError } from '@/api/client'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { ts } from '@/i18n/storage'
 
 // The refusals of server storage (docs/api.md, "Server storage") in the page's
@@ -8,7 +9,7 @@ import { ts } from '@/i18n/storage'
 // keeps the server's own message.
 export function storageErrorMessage(e: unknown): string | undefined {
   if (!(e instanceof ApiError)) return undefined
-  const body = (e.body ?? {}) as { fetching?: boolean; phase?: string; deadline?: string }
+  const body = (e.body ?? {}) as { fetching?: boolean; phase?: string; deadline?: string; reason?: string }
   const text = ts.errors
   switch (e.code as string) {
     case 'not_cached':
@@ -20,7 +21,10 @@ export function storageErrorMessage(e: unknown): string | undefined {
       return text.restoring(phases[body.phase ?? ''] ?? body.phase ?? '')
     }
     case 'remote_required':
-      return text.remoteRequired(body.deadline)
+      // Past its day, or no reason given: the space's last day is what there is to say.
+      return body.reason && body.reason !== 'overdue'
+        ? apiErrorText('remote_required', { reason: body.reason })
+        : text.remoteRequired(body.deadline)
     case 'space_full':
       return text.spaceFull
     default:

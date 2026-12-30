@@ -298,6 +298,12 @@ export const tenantsZhCN = {
     atMost: (n: string) => `至多 ${n}`,
     fromFlag: '由命令行参数设定，此处只读',
     choices: {
+      'storage.remotes.scope': {
+        off: '统一存放',
+        suggest: '推荐使用自己的仓库',
+        new: '新空间使用自己的仓库',
+        all: '所有空间使用自己的仓库',
+      },
       'domains.joinRole': { member: '成员', viewer: '只读' },
       'storage.mode': { server: '这台服务器', own: '本人的远端', tenant: '组织自己的存储', site: '站点存储' },
       'storage.assets': {
@@ -595,8 +601,8 @@ export const tenantsZhCN = {
       'apps.minVersion.android': 'Android 应用的最低版本',
       'captcha.provider': '验证码提供方',
       'captcha.contexts': '需要验证码的场合',
-      'storage.remotes.require': '空间必须使用的远端仓库',
-      'storage.remotes.scope': '要求适用的空间范围',
+      'storage.remotes.require': '符合要求的仓库平台',
+      'storage.remotes.scope': '对自己仓库的要求',
       'storage.remotes.graceDays': '达到要求的宽限期（天）',
       'storage.localSpaces.maxBytes': '仅存于服务器的空间的容量上限',
       'storage.hosts': '允许的远端仓库主机',
@@ -662,7 +668,7 @@ export const tenantsZhCN = {
       'orgCreation.plan': '用户自行创建的组织的初始套餐（填写套餐的标识）；留空表示没有套餐。套餐中的规则立即生效。',
       'features.tenancy':
         '默认关闭：服务器只有默认组织。关闭不会影响已有的组织，只是不能再新建。组织之间依靠同一进程、同一数据库中的查询条件隔离。',
-      'storage.remotes.require': '留空、"any"，或某个连接的 id（如 "github"）。每个空间都必须使用的远端类型。',
+      'storage.remotes.require': '"any"，或某个连接的 id（如 "github"）。决定哪些仓库符合要求；本身不提出要求。',
       'storage.hosts':
         '每行一个主机；* 表示任何主机。不支持按需获取的主机（如 git.sr.ht，* 也包括这类主机）默认不能连接，见「不支持部分同步的远端」。服务器使用 --remote-host 启动时，此项只读。',
       'daily.languages': '标准语言标签，例如 zh-CN 和 en-US。',

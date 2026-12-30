@@ -3425,8 +3425,10 @@ From milestone 3.1 (see "Server storage"):
   the same all-or-nothing rule. This is the "other (by address)" choice of
   "存在哪里". `remote` and `storage.sync` cannot both be given
   (`400 invalid`).
-- While the storage policy requires a remote of new spaces, a request without
-  what it requires answers `409 remote_required`, before anything is made.
+- While the storage policy asks new spaces for a repository of their own, a space
+  made without one has a last day in `storage.remote` of the answer; with
+  `graceDays: 0`, or in an organization that asks for more, it is
+  `409 remote_required` before anything is made (see "Requiring a remote").
 
 ### `PATCH /api/spaces/{space}`
 
@@ -4975,6 +4977,30 @@ token to the App, or back. What connecting does:
 - otherwise `409 conflict`: both have content of their own, and the server
   will not merge two histories. Make a new space for that repository.
 
+**Making the repository with it.** With a `connection` credential, `create` takes the
+place of `url`:
+
+```json
+{"create": {"owner": "kazuha", "name": "", "private": true},
+ "credential": {"type": "connection", "provider": "github"}}
+```
+
+The server makes the repository in `owner`'s account, private unless `private` is
+`false`, and connects the space to it; `via` is worked out. An empty or absent
+`name` is given by the server (see "Names of repositories"). The space gets its
+attachment repository beside it as with any first connection. What can be refused
+without the repository is refused before it is made. One that was made for a request
+that then failed is remembered as a leftover (see "Leftover repositories"), and the
+same request sent again uses it. `400 invalid` with `url`, or with another
+credential.
+
+**Names of repositories.** Where a request that makes a repository gives no name,
+the server names it `petalbook-<name>`: the name of the space in small letters,
+digits and dashes, the username for a personal space, and four characters of the
+space's id for a name with other letters than Latin ones. The attachment repository
+is `<that name>-assets`. A name that is taken gets a number: `petalbook-tang-2`. A
+name the request gives is never changed: `409 name_taken`.
+
 `200` with the remote. `400 invalid` for an address that is not accepted;
 `403 forbidden` for a host that is not allowed; `503 unavailable` when the
 remote cannot be reached or refuses the credential (nothing is changed, and
@@ -5040,6 +5066,30 @@ asked again, and the new repository must hold what was pushed: if somebody else
 wrote to it meanwhile, the answer is `409 conflict` and nothing there is
 overwritten.
 
+**When the old repository is gone.** If it answered that it is not there or that
+the credential is refused (never when it could not be reached), the
+`409 history_incomplete` has `"startAgain": true`, and so has a job that failed
+with that code. A repository that only has another name or owner now is not gone:
+it is found by its id and followed, and its history goes along. The space can then begin again
+in the new repository: the same request with `"startAgain": true`, which a client
+sends only after saying plainly that earlier versions are lost.
+
+- The new repository must be empty (`409 conflict` otherwise), and every file of
+  the current version must be on the server; if one is not, it stays
+  `409 history_incomplete`, without `startAgain`, and `message` names it.
+- The history that goes there is one commit with the current version of every file,
+  by the person who asked. Nothing that can be read in the space now is changed or
+  left out: pages, attachments in the space, settings, drafts, comments.
+- Commits that never reached the old repository are part of the current version.
+  Commits kept aside (`errorCode: "rescued"`) stay on the server as they are, and
+  such a space is not evicted, as always.
+- Asked for while the old repository answers, it is `409 conflict`: the history
+  can be had, and is taken along instead. Nothing is changed. A repository that
+  answers and no longer has the branch counts as gone.
+- What pages say of their history (versions, authors, dates of old changes) begins
+  at that commit.
+- It is written to the audit log (`remote_connected` with `startedAgain: true`).
+
 ### `GET /api/spaces/{space}/remote/job`
 
 The space's latest connection, `200` with `{"job": …}`: for the person who
@@ -5050,7 +5100,9 @@ Connections that were answered at once are among them.
 ### `POST /api/spaces/{space}/remote/job/retry`
 
 Starts the space's latest connection again with what was given then, when it
-failed and is `retryable`. No body. It is for the person who started it, who must
+failed and is `retryable`. No body, or `{"startAgain": true}` for a job with
+`startAgain`, sent only after saying plainly that earlier versions are lost (see
+"When the old repository is gone"). It is for the person who started it, who must
 still manage the space as a member (`403 no_permission` otherwise). It answers as
 `PUT …/remote`: `200` with the remote, `202` with a new job, or the error.
 
@@ -5069,7 +5121,7 @@ deleted. `409 busy` while the space is being connected or moved. Nothing is chan
 of its own: the App and the user's GitHub authorization stay as they are.
 
 From milestone 3.1: `409 remote_required` while the storage policy requires a
-remote of this space (see "Server storage"), and `409 conflict` while the
+remote of this space (`reason: "one_way"`, see "One way"), and `409 conflict` while the
 space has an attachment repository or keeps its attachments in the bucket. A space whose clone is partial or evicted
 is made whole first (everything is fetched, as for a pinned space), because a
 local space must be the complete copy; the answer waits for it like any
@@ -5272,6 +5324,8 @@ sign-in provider, while it is somebody's only way in unless `?force=1`.
                         "private": true, "description": "Notes on Tang poetry", "create": true}}}
   ```
 
+  Without `name`, and with `create`, the server names the repository (see "Names of
+  repositories" at `PUT /api/spaces/{space}/remote`).
   Without `sync` the space is on this server. From 3.6 `storage` also takes
   `mode` (`server`, `own`, `tenant`; see "Storage modes"): `sync` and `remote`
   are the `own` mode. The fields are the GitHub
@@ -5289,8 +5343,8 @@ sign-in provider, while it is somebody's only way in unless `?force=1`.
 - The Remote object has `provider` (the id; `git` for a plain address) so the
   client shows the platform's icon and name (GitHub's from 2.7b, the others'
   with 3.9).
-- 3.1's `remotes.require` takes `null`, `"any"` or a provider's id (see "Server
-  storage"); from 3.6 it is derived from `storage.mode` (see "Storage modes").
+- `storage.remotes.require` takes `"any"` or a provider's id (see "The storage
+  policy").
 
 ### Error codes
 
@@ -6071,12 +6125,10 @@ The administrators' endpoints add `key_invalid`, `app_rejected`,
 `client_rejected`, `provider_in_use` and `public_url_needed`
 (see "Administration").
 
-### A site policy for remotes (milestone 3.1)
+### A site policy for remotes
 
-Reserved in 2.7, specified in "Server storage": `GET /api/admin/storage` and the settings `storage.*`
-and `409 remote_required`. 2.7 already makes a space and its repository in one
-step that either succeeds whole or leaves no space, so 3.1 adds a check before
-step 1 and nothing else to that order.
+See "Server storage": `GET /api/admin/storage`, the settings `storage.*`, and "Requiring a
+remote" for what a space without a repository of its own is asked.
 
 ## Server storage
 
@@ -6139,8 +6191,8 @@ are the storage part of "存储与同步" (Storage & sync), above the connection
 
 | Key | Kind | Default |
 |---|---|---|
-| `storage.remotes.require` | text | `""` (none), `"any"` or the id of a provider |
-| `storage.remotes.scope` | choice | `new` (or `all`) |
+| `storage.remotes.scope` | choice | `suggest` (`off` < `suggest` < `new` < `all`) |
+| `storage.remotes.require` | text | `"any"` or the id of a provider |
 | `storage.remotes.graceDays` | limit | 30 (0–365) |
 | `storage.hosts` | list | the hosts of `--remote-host`, else `github.com`, `gitlab.com`, `codeberg.org`, `bitbucket.org` |
 | `storage.localSpaces.maxBytes` | limit or null | `null` (else at least 1 MiB) |
@@ -6152,13 +6204,14 @@ are the storage part of "存储与同步" (Storage & sync), above the connection
 | `cache.assetsBytes` | replaced by `storage.advanced.attachmentCacheBytes` | see "Settings: `storage.siteBudget`, `storage.advanced`" |
 
 They apply to the next request, without a restart. `400 invalid` for a value
-outside its range. All are server-wide for now (the requirement is worked out
-over every space at once); a tenant's own tightening of it is later work.
+outside its range. All are server-wide (the requirement is worked out over
+every space at once) but `storage.remotes.scope`, which an organization may make
+stricter: see "An organization's own level".
 
 `GET /api/admin/storage` keeps what is not a setting:
 
 ```json
-{"remotes": {"since": "2026-12-01T00:00:00Z"},
+{"remotes": {"from": "2026-12-01T00:00:00Z", "since": "2026-12-01T00:00:00Z"},
  "git": {"version": "2.53.0", "partialClone": true},
  "affected": {"inGrace": 3, "overdue": 0, "exempt": 1},
  "summary": { … }}
@@ -6169,19 +6222,34 @@ only.) A write of `storage.remotes.require` or `.scope` answers the setting
 with `remotes: {"InGrace": 3, "Overdue": 0, "Exempt": 1}` besides: how many
 spaces the requirement now asks something of.
 
-- `storage.remotes.require`: `""` (no requirement, the default), `"any"` (a
-  space must follow a remote on an allowed host) or the id of a provider, such
-  as `"github"` (a repository on that platform with a `connection` credential
-  through it, see "Connections"; `409 provider_not_configured`, with
-  `provider`, while the provider is not set up; `"git"` is `400 invalid`,
-  `"any"` is what takes a plain address).
-- `storage.remotes.scope`: `"new"` (spaces made from now on; the default) or
-  `"all"`.
-- `storage.remotes.graceDays`: how long an existing space has to meet a
-  requirement that `scope: "all"` puts on it. `since` (in `GET`, a record of the
-  server, never a setting) is when the requirement took its present form
-  (`require` or `scope` changed): the server sets it in the transaction of the
-  write; a space's deadline is `since + graceDays` (below).
+- `storage.remotes.scope`: how far the administrators ask for repositories of
+  people's own.
+
+  | Value | Meaning |
+  |---|---|
+  | `off` | nothing is suggested; connecting stays possible |
+  | `suggest` | the default: a client offers a repository of one's own first, and it can be skipped |
+  | `new` | spaces made from now on need their own repository |
+  | `all` | the existing ones too, within `graceDays` |
+
+  A write of `new` or `all` is refused with `409 provider_not_configured` while
+  no platform is set up (or the one `require` names is not), and with
+  `409 conflict` when `storage.mode` leaves neither `own` nor `tenant`. The same
+  holds the other way round: while the level is `new` or `all`, a write of
+  `storage.mode` that leaves neither is `409 conflict`.
+- `storage.remotes.require`: which platform counts. `"any"` (the default) takes
+  every remote on an allowed host; the id of a provider, such as `"github"`,
+  only a repository there with a `connection` credential through it (see
+  "Connections"; `409 provider_not_configured`, with `provider`, while the
+  provider is not set up; `"git"` and `""` are `400 invalid`). It asks nothing by
+  itself: the level does.
+- `storage.remotes.graceDays`: how long a space that is asked has.
+- `from` and `since` (in `GET`; a record of the server, never settings) are
+  absent under `off` and `suggest`. `from` is the cut-off: when the level went
+  from `off` or `suggest` to `new` or `all`. It stays while the level is one of
+  these two. `since` is the start of the days: it is `from` at first, and starts
+  again when `require` changes or the level goes from `new` to `all`. The server
+  sets both as part of the write, before it answers.
 - `storage.hosts`: the hosts a remote may be on, what `--remote-host` sets
   (`"*"` allows any). When the server was started with `--remote-host`, the flag
   wins: the setting's site view has `fromFlag: true` and a write answers
@@ -6206,53 +6274,141 @@ spaces the requirement now asks something of.
 - `affected` counts the spaces the policy now asks something of: in their grace
   period, past their deadline, and exempted.
 
+**Before saving.** `GET /api/admin/storage?level=new` (site administrators; the
+other levels too, and `&require=` and `&graceDays=` for values that would be
+saved with it) answers what the change would do, and changes nothing:
+
+```json
+{"preview": {"scope": "all", "require": "any", "graceDays": 30, "refused": "",
+             "stay": 0, "own": 120, "due": 41, "released": 0, "exempt": 1,
+             "people": 23, "organizations": 2, "deadline": "2027-01-29T00:00:00Z"}}
+```
+
+Every space is in exactly one of `own` (it is in its own repository), `exempt`,
+`due` (it would have a last day, or be past it) and `stay` (it is asked nothing).
+`released` are those of `stay` that have a last day now. `people` and
+`organizations` are whom the spaces of `due` belong to: a personal space and a
+shared space of the default organization count for their owners, any other space
+for its organization. `deadline` is the latest last day among `due`, absent
+without any. `refused` is the code a write would be refused with, `""` for none.
+`exempt` counts the spaces the change would ask if they or their owners were not
+exempt. `400 invalid` for a level that does not exist.
+
+The audit row of a write of `storage.remotes.*` (`setting_changed`) also has
+`policy`: `from`, `since`, `inGrace`, `overdue` and `exempt`.
+
 ### Requiring a remote
 
-While `require` applies to a space, it must follow a remote of that kind.
-Exempt users' spaces and exempt spaces (below) are left out.
+A space **meets** the requirement when its storage mode is `own` or `tenant` (see
+"Storage modes") and its remote is on a platform `require` accepts. `server` and
+`site` are the site's own places and do not meet it. A remote that stopped working
+(offline, `rewritten`, an `errorCode`) still counts, except `access_lost`: those
+states are handled as in "Remote repository" and "The GitHub provider".
 
-- **New spaces** (any `scope`): `POST /api/spaces` without what is required
-  answers `409 remote_required` before anything is made: under `"any"` it
-  needs `storage.sync` or `remote`, under a provider's id it needs
-  `storage.sync` with that `provider`. `remote` is the body of `PUT …/remote`
-  with a token (an SSH key needs the space first, to hold the key); it is
-  `400 invalid` together with `storage.sync`.
-- **The personal space** is made at a user's first sign-in, when they cannot
-  have connected anything yet. It is made local, as now, and is given a
-  deadline of its creation plus `graceDays`; the app offers the one step that
-  meets the requirement (connect the provider, then a private repository
-  `petalbook-<username>` in their account).
-- **Existing spaces**, with `scope: "all"`: a space that does not meet the
-  requirement gets the deadline `since + graceDays` (a space that lost its
-  remote, below, the later of that and the loss plus `graceDays`). Until then nothing
-  changes but the notice: `storage.remote` in the space
-  (`{"required": "github", "deadline": "…", "overdue": false}`), shown to every
+A space is **asked**:
+
+- under `all`, always;
+- under `new`, when it was made at or after `from`, or was in a repository of its
+  own and lost it at or after `from`;
+- under `off` and `suggest`, never.
+
+Exempt people's spaces and exempt spaces (below) are not asked. One owner who is
+exempt is enough.
+
+**The last day** of a space that is asked and does not meet the requirement is
+`graceDays` after the latest of: when it was made, `since`, and when it lost its
+repository.
+
+| Case | What follows |
+|---|---|
+| A new account | its personal space is new: it has `graceDays` |
+| An account made ahead by an administrator or SCIM | the days count from the first sign-in: when the personal space was made at or after `from` and nothing was ever written in it, its `created` is set then |
+| A person who was there before | the personal space stays as it is; a space they make is new |
+| Restored from the recycle bin | keeps `created`: an old space is not asked, a new one keeps its last day |
+| Handed to another person, or moved to another organization | keeps `created` |
+| Listed again from the repositories in the site's organization | exempt, as it is an old space with a new record |
+| `new` or `all` to `off` or `suggest` | no last days any more; read-only spaces can be written again at once |
+| `new` or `all` once more, later | a new `from`: every space that exists then stays as it is, also one that had a last day before |
+| `all` to `new` | `from` and `since` stay: older spaces are released, later ones stay asked |
+| `new` to `all`, or another `require` | `from` stays, `since` starts again: nobody is overdue by the change |
+| Another `graceDays` | moves the last days of all; one that is then in the past makes its space overdue at once, which the preview says before |
+
+- **New spaces.** `POST /api/spaces` without a repository makes the space on the
+  server's disk, also where the default place is `site`, and the `201` has the
+  last day in `storage.remote`. With `graceDays: 0` it answers `409
+  remote_required` before anything is made: it then needs `storage.sync` or
+  `remote`. What the request does bring must be accepted: a repository on another
+  platform than `require` names is `409 remote_required` too. `remote` is the body
+  of `PUT …/remote` with a token (an SSH key needs the space first, to hold the
+  key); it is `400 invalid` together with `storage.sync`.
+- **In an organization** the level applies to its spaces as well. A space made
+  there without a choice goes to the organization's storage target when that
+  works. Without one it waits on the server's disk, and the answer names who can
+  connect: `storage.remote.administrators`, up to three of the organization's
+  enabled administrators, `[{"id": "…", "name": "…"}]`, no addresses. Only the
+  maker's answer has them, and only the default organization's never does.
+- **The personal space** is made on the server's disk with the account.
+- **Until the last day** nothing changes but the notice: `storage.remote` in the
+  space (`{"required": "any", "deadline": "…", "overdue": false}`), shown to every
   member, with the way to connect offered to those with `manage`.
-- **After the deadline** the space is read-only: it is listed, opened, read,
-  and searched as before; drafts keep being saved (they are in the
-  state database, not in the space). Every change to its files answers
-  `409 remote_required` with the deadline:
+- **After the last day** the space is read-only: it is listed, opened, read, and
+  searched as before; drafts keep being saved (they are in the state database, not
+  in the space). Every change to its files answers `409 remote_required`:
 
   ```json
-  {"error": "remote_required", "message": "…", "require": "github", "deadline": "2026-12-31T00:00:00Z"}
+  {"error": "remote_required", "message": "…", "reason": "overdue", "require": "github", "deadline": "2026-12-31T00:00:00Z"}
   ```
 
   Connecting it (`PUT …/remote`, `POST …/remote/key`) always works, and once it
-  follows a remote of the required kind it is writable again, drafts are
-  committed as usual. **Nothing is deleted** at the deadline or after it: not
-  the space, not a page, not a draft, not a setting.
-- **Removing** a remote (`DELETE …/remote`) and switching to a credential the
-  requirement does not accept (`PUT …/remote`) answer `409 remote_required`.
-- **Changing the policy.** Relaxing it (`require: null`, `scope: "new"`)
-  clears the deadlines at once, and overdue spaces are writable again.
-  Tightening it (`"any"` to `"github"`, `"new"` to `"all"`) starts a new
-  `since`, so nobody's grace period starts in the past. A new `graceDays`
-  moves the deadlines of spaces still in their grace period; when it puts a
-  deadline in the past, that space is overdue at once, which `affected` in the
-  answer shows before anyone else sees it.
-- A space whose remote stops working (offline, `rewritten`, an `errorCode`)
-  still follows it and meets the requirement: those states are handled as in
-  "Remote repository" and "The GitHub provider".
+  meets the requirement it is writable again. **Nothing is deleted** at the last
+  day or after it: not the space, not a page, not a draft, not a setting.
+
+`reason` in a `409 remote_required` is `overdue`, `one_way` (below), `new_space` (a
+space made without what is required) or `not_accepted` (a remote or a credential
+the requirement does not accept). It is absent where an attachment repository is
+refused because the space follows no remote.
+
+#### One way
+
+Under `new` and `all`, a space in a repository of its own (`own` or `tenant`) does
+not go back to `server` or `site`, whenever it was made and whenever it was
+connected. `DELETE …/remote`, a move to `server` or to `site`, and going to another
+organization where it would be stored in one of them answer `409 remote_required`
+with `reason: "one_way"`; a bulk move names such spaces among its `blockers`.
+Exempt spaces are free, and so is everything under `off` and `suggest`.
+
+What always stays possible:
+
+- **another repository**, with `PUT …/remote`: the server's copy is made whole
+  first (see there), and `require` must accept it;
+- **from `site` to a repository of one's own**, directly, with `PUT …/remote` as
+  well: the site's repository is followed until the new one has everything. It
+  is then treated as after a move (deleted `recycle.days` later, or kept, see "When the mode changes");
+- **starting again when the old repository is gone** (`"startAgain": true`, see
+  `PUT …/remote`).
+
+A renamed repository heals by itself: when a sync through a connection is refused,
+the server asks the platform for the repository by its id and follows it to its
+new address, when that is still one the space may use: on an allowed host, no other
+space's, and, for a space at a storage target, in that target's account. A public
+repository that went to another account is not followed.
+
+#### Hosts that cannot send contents on demand
+
+For a space that is asked, and for every new repository under `new` and `all`, a
+host that cannot filter (see "Partial clones") is refused as if
+`storage.partial.unsupported` were `refuse`: `409 partial_unsupported`, before
+anything is made there. Under `off` and `suggest` that setting decides.
+
+#### An organization's own level
+
+An organization may set `storage.remotes.scope` to a stricter level than the
+site's, and the only one it can choose is `all` (`409 setting_restricted` for
+another; `null` goes back to the site's). It means: new spaces of the organization need a
+repository from the start (`409 remote_required`), and its spaces in repositories
+of their own do not come back (`one_way`). Its existing spaces get **no** last
+day: last days are the site's alone. The refusals of a write are those of the
+site's, read with the organization's own rule for `storage.mode`.
 
 #### Exemptions
 
@@ -7018,7 +7174,7 @@ case.
 
 | Code | Status | When |
 |---|---|---|
-| `remote_required` | 409 | the policy requires a remote this request would not have: a new space without one, removing one, a credential the policy does not accept, a change to an overdue space; an attachment repository for a space without a remote. The body has `require` and, for an existing space, `deadline` |
+| `remote_required` | 409 | the policy requires a remote this request would not have: a new space without one, removing one, a credential the policy does not accept, a change to an overdue space; an attachment repository for a space without a remote. The body has `reason`, `require` and, for an existing space, `deadline` |
 | `not_cached` | 503 | an old version or an attachment is not on the server and cannot be fetched now; `fetching` says whether a fetch is still running; `Retry-After` |
 | `restoring` | 503 | an evicted space is still being restored, or a space's index rebuilt, after the request's wait; `phase` (`waiting`, `fetching`, `checkout`, `light`, `indexing`, `rebuilding`), `eta` (seconds); `Retry-After` |
 | `space_full` | 507 | an upload or import would take a local space over `localSpaces.maxBytes` |
@@ -7027,6 +7183,7 @@ case.
 | `attachments_stay` | 409 | the space is to follow a repository and its attachments would stay on the server's disk; `files`, `bytes`. Sent again with `"attachments": "stay"` it goes on |
 | `unavailable` | 503 | as everywhere: the remote cannot be reached or refuses the credential; for an evicted space, it cannot be restored now (`Retry-After` while a failed restore is not tried again) |
 | `busy` | 409 | an eviction asked for while the space is in use or holds what its remote does not |
+| `history_incomplete` | 409 | old versions of files are not on the server and could not be fetched, so the space cannot go to another repository; `startAgain: true` when it may begin a new history there (see `PUT …/remote`) |
 | `conflict` | 409 | a second move; a change of the attachment repository during a move or after files went to it; `hosts` set by the flag; partial clones without Git 2.44 |
 | `invalid` | 400 | a setting outside its range, `remote` and `storage.sync` together |
 
@@ -13961,7 +14118,8 @@ whole organizations, and the safeguards of administrators' views.
   `groupCount`, `ownerRequired`, `storage` (`{move, from, to, blocked, bytes}`:
   `move` when the space's storage mode is not one the target allows or it is at
   the old organization's own storage target, `to` the place the target's rules
-  would put it, `blocked` when there is none), `quota` (`{ok: true}` or
+  would put it, `blocked` when there is none, or with `reason: "one_way"` and a
+  `message` when it would leave a repository of its own, see "One way"), `quota` (`{ok: true}` or
   `{ok: false, quota, scope: "tenant", limit, used}`), `attachments`
   (`{place, files, bytes, blocked}`, see "Attachments" below), `publishing`
   (`{off, site, githubPages}`) and `general` (`{who, access}`: the general access the move
@@ -14035,15 +14193,17 @@ whole organizations, and the safeguards of administrators' views.
   (`{total, alsoInTarget, raised}`), `groups` (`{total, renamed}`), `spaces`
   (`{total, bytes, pages, open}`: `bytes` and `pages` as last measured, `open` how many of them have a stored general
   access that the merge ends, 0 for none), `invitations` and `requests` (what will end),
-  `quota` (as above, against the target's totals), `blockers` (the first 200 spaces whose attachments keep the
+  `quota` (as above, against the target's totals), `blockers` (the first 200 spaces that keep the
   merge from being made: `{space, name, reason, message, place, files, bytes}`, `reason` one of
-  `attachments_not_allowed` and `attachments_unreachable`) with `blockerCount`, and `notCarried`
+  `attachments_not_allowed`, `attachments_unreachable` and `one_way`, a space that would leave a
+  repository of its own, see "One way") with `blockerCount`, and `notCarried`
   (`{settings: [keys], providers: [{id, name}], domains, hosts, roles,
   storageTargets}`): the source's settings, sign-in providers, email domains,
   hosts, custom roles and storage target do not carry over. Over the target's
   totals: `507 quota_exceeded` (the target's `quota.people` is not judged: the
-  usual marks and notices follow a count over it). With `blockers`: `409` with the `reason` of the first,
-  `files` and `bytes` of all and `spaces`. The job (`tenant.merge`, site administrators'
+  usual marks and notices follow a count over it). With `blockers`: `409 remote_required` with
+  `reason: "one_way"` when a space would leave its own repository, else `409` with the `reason` of the first,
+  `files` and `bytes` of all and `spaces`. A space is asked again right before it moves. The job (`tenant.merge`, site administrators'
   jobs only, subject the source) works in phases, each from the rows as they
   are: invitations and requests end, the source's emergency marks are cleared and
   the source is disabled (nothing new arrives); memberships are copied (the higher
@@ -17513,8 +17673,7 @@ The settings of 3.3 (others join this table as they are made):
   themselves.
 - **Reserved for 3.1** (merged; its settings are now `storage.remotes.*`,
   `storage.localSpaces.maxBytes`, `storage.hosts` and `cache.*`, see "The storage policy"):
-  `storage.remotes.require` (choice, ordered `null` < `any` < a provider's id,
-  2.7b), `storage.remotes.graceDays` and `storage.localSpaces.maxBytes`
+  `storage.remotes.scope`, `storage.remotes.graceDays` and `storage.localSpaces.maxBytes`
   (limits) join with layers site and tenant, and the site's `lower` defaults
   to `lock`, as 3.1 decided; a tenant may only tighten them. 3.1's
   `hosts.allowed` (what `--remote-host` sets) and its cache settings stay the
@@ -17689,9 +17848,11 @@ true when the access is forced (`effective` is then the only choice). In the per
 both are members only, `locked` is `false`, and the dialog shows nothing. `sharing.maxOpen` and
 `sharing.maxEdit` have no space layer and are not in the list.
 
-`storage.remotes.scope` (`"new"` or `"all"`) and `storage.moveCooldownHours`
-(hours, `0` for none) are in the list too, as `{"key": …, "effective": …}`: the
-site's values, which no layer below can change.
+`storage.remotes.scope` (the level in effect for the current organization: its own
+when it is stricter, else the site's) and `storage.moveCooldownHours` (hours, `0`
+for none; the site's) are in the list too, as `{"key": …, "effective": …}`. No
+space and no person can change them. While no platform is set up the level is told
+as `off` where it is `suggest`, as there is nothing to suggest.
 
 ### Mail
 
@@ -21214,7 +21375,8 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `storage.assets.ownStorageExempt`, `storage.pinnedBytes` | boolean, limit | S + rule |
 | `storage.target.createsPerHour` | limit, 0 to 100000, default 100 (a burst of 20): the repositories made in an hour through one installation at a storage target; for the site's own installation the site's value applies, and a rule for one tenant holds for that tenant's own storage target only | S + rule |
 | `storage.moveCooldownHours` | limit, 0 (off) to 720, default 24: the hours before a space may be moved again after a move that ended well | S! (what a move costs the platform is the site's to bear) |
-| `storage.remotes.require`, `.scope`, `.graceDays`, `storage.localSpaces.maxBytes` | text, choice, limits | S, T (the site's lock: a tenant may only tighten) |
+| `storage.remotes.scope` | choice `off` < `suggest` < `new` < `all`, default `suggest` | S, T (a tenant may only tighten, and only to `all`; the site may lock it) |
+| `storage.remotes.require`, `.graceDays`, `storage.localSpaces.maxBytes` | text, limits | S! |
 | `storage.hosts`, `cache.*` | list, limits | S! |
 | `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T (`files.maxBytes` also P, in the person's `quota`) |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
@@ -21245,8 +21407,7 @@ Notes:
 
 - `storage.*` other than `storage.mode` concern `server` spaces and remotes as
   3.1 does; the site may loosen each to `allow` (the site's value is a default)
-  or lock it. 3.1's `storage.remotes.require` is derived from `storage.mode`
-  (see "Storage modes").
+  or lock it.
 - The keys `connections.useSiteApps`, `outbound.perMinute` and
   `outbound.tenantPerMinute`
   are in the registry, with their defaults, before the features that read them
@@ -22523,36 +22684,13 @@ Option A (owner, 2026-11-23). A space is stored in one of three modes:
 
 **With 3.1.**
 
-- **The remote requirement.** 3.1's `storage.remotes.require` is no longer set
-  on its own: it is derived per space, `null` when `server` is among the space's
-  allowed modes, otherwise `any` (`github` when the effective `storage.hosts` is
-  only `github.com` and GitHub is set up). 3.1's checks read the derived value.
-  Today it is worked out at two points: **for the site** (the modes the site's
-  own `storage.mode` rule allows) it is the value 3.1's queries read, with the
-  grace period, `scope` and overdue read-only behavior of 3.1 (below); an
-  explicit `storage.remotes.require`, when set, wins; **for an organization** (the modes its own rules also leave out)
-  it is checked when a space is made (`409 remote_required`, exempt people
-  excepted). A tenant that drops `server` itself does not put its existing
-  spaces under a deadline: the deadline queries are the site's. Such an
-  organization does not let a space go back to the server either: `DELETE
-  …/remote` of one of its spaces is `409 remote_required` (the exemptions of 3.1
-  excepted), besides the site's own check.
-  The grace period counts from `since`, which is when the **requirement in force**
-  (what is required, `scope` and `storage.hosts`, whether derived or set) last
-  changed, kept with that requirement and settled after a write of
-  `storage.mode`, `storage.remotes.require`, `.scope` or `storage.hosts`, and when
-  the server starts. It is never the time a rule was written: a rule older than
-  the grace period does not make spaces overdue at once, whether it is a later
-  widening of `scope`, clearing a set requirement, or a server started with the
-  rule in place. A requirement that begins, changes what is required, or widens
-  `scope` to `all` starts the period afresh; ending the requirement clears it; a
-  change of `storage.hosts` that leaves what is required alone, and narrowing
-  `scope` to `new`, keep `since`. A change whose settling failed is settled by
-  the next rebuild of the policy. A personal space is not asked about the
-  organization's modes when its remote is removed (the site's check stays).
-  `storage.remotes.scope`, `.graceDays`, the exemptions and
-  `storage.localSpaces.maxBytes` keep their meaning and concern `server` spaces.
-  A `tenant` space follows a remote and so meets the requirement.
+- **The requirement.** `storage.mode` says which places there are;
+  `storage.remotes.scope` says whether a space must be in a repository of its own
+  (see "Requiring a remote"). Neither is worked out from the other. An
+  organization whose rules leave `server` out does not let a space be made on, or
+  go back to, the server's disk (`409 remote_required`, exempt people and spaces
+  excepted); its existing spaces keep working and get no last day. A personal
+  space is not asked about an organization's modes.
 - **The attachment repository.** With `storage.assets: repository` (the
   default; see "Where attachments go"), a `tenant`
   space gets a second repository at the same target (`<name>-assets`), made with
@@ -22974,9 +23112,8 @@ removes a mode, or the tenant changes its target:
 - **Existing spaces stay where they are and keep working** (a `tenant` space
   keeps syncing with its repository, an `own` space with its remote); nothing is
   deleted. Their owners and the tenant's administrators are offered a move.
-- Only when `server` stops being allowed for a space does 3.1's rule apply: with
-  `scope: all`, the grace period, then read only (never deleted) until the space
-  follows a remote.
+- No mode that is taken away puts a space under a last day; only
+  `storage.remotes.scope` does.
 - `GET /api/admin/tenants/{tenant}/storage/moves?mode=&cursor=&limit=`: the
   spaces whose mode or target is not the effective one; one query over the index
   `(tenant_id, storage_mode, storage_target, id)`.
@@ -22990,15 +23127,21 @@ removes a mode, or the tenant changes its target:
     switched in one transaction;
   - to `server`: the whole history and the attachments are fetched, then the
     remote is disconnected; it needs room within `storage.localSpaces.maxBytes`
-    and the quotas (`409 quota_exceeded`, `507 space_full`);
+    and the quotas (`409 quota_exceeded`, `507 space_full`), and it is refused
+    while the way is one (`409 remote_required`, "One way"), as a move to `site` is;
   - to `own`: answers 3.1's connect flow for the owner; nothing moves until they
-    connect.
+    connect. From `site` that is one step: the space follows the site's
+    repository until the new one has everything. Attachments that are in the site's
+    attachment repository come back into the space first (`POST
+    …/remote/assets/move-back`); until then it is `409 conflict`.
   - to `site`: as to `tenant`, at the site's organization, after the quota
     check of "The site's storage organization".
   - Attachments on the server's disk follow into an attachment repository at the target, or
     stay, to be confirmed with `"attachments": "stay"` (see "Attachments on the server's disk").
   - The old remote repositories are never touched, except a repository in the
-    site's organization, which is deleted `recycle.days` after the move.
+    site's organization, which is deleted `recycle.days` after the move. It is deleted only when
+    everything on its branch is in the space at that moment; otherwise the server keeps it for good
+    (`repositoryKept` in the audit log).
   - `GET /api/spaces/{space}/storage/move` (the same people): the space's
     latest move, `{"job": …}` as above, so its owners, who cannot read the
     administration's jobs, can follow it; `404 no_move` when it has not been moved
@@ -23885,7 +24028,8 @@ SQLite and PostgreSQL.
 | `tenant_plan_changed` | a tenant's plan changed | `tenant`, `from`, `to`, `cleared` (the manual rules, dated or not, each `{key, value, lower, from, until}`) |
 | `storage_target_changed` | a tenant's storage target made, changed or removed | `tenant`, `kind`, `owner` or `host` and `namespace`, secrets as `"changed"` |
 | `storage_repository_created` | a repository made at a tenant's target for a space | `space`, `repository` |
-| `space_storage_moved` | a space moved between modes or targets | `space`, `from`, `to`, `job` |
+| `space_storage_moved` | a space moved between modes or targets | `space`, `from`, `to`, `job` (absent when the space left the site's organization by being connected to a repository of its own), `repositoryKept` (`true` when the server keeps the repository in the site's organization, as it may hold what the space does not have) |
+| `remote_connected` | a space began a new history in another repository, as the one it followed is gone | `space`, `startedAgain: true` |
 | `space_moved_tenant` | a space moved to another organization, or to or from the personal home | `space`, `name`, `from`, `to`, `by`, `removed`, `removedCount`, `groups`, `owner`, `job` |
 | `tenant_merged` | an organization merged into another (the target's row) | `from`, `to`, `by`, `name`, `people`, `job` |
 | `feedback_sent` | a person sent feedback (the text is never in the row); `to: site` is the site's row, not the organization's | `id`, `to`, `kind`, `tenant`, `screenshot`, `diagnostics` |
@@ -25015,9 +25159,12 @@ One OAuth application per host, configured by an administrator.
 - At most 20 such providers on the server and 5 per tenant
   (`409 provider_limit`). `DELETE` of one that connections or spaces use:
   `409 provider_in_use` with the counts.
-- **Scopes**: the least that creates and reads and writes repositories,
-  written here per platform during implementation, from each platform's
-  documentation.
+- **Scopes**: the least that creates and reads and writes repositories. GitLab:
+  `api` (it has nothing narrower that can make a project). Gitea from 1.23 and
+  Forgejo from 9: `write:repository`, `write:user` and `write:organization`
+  (making a repository in an account or in an organization is a write to that
+  account or organization there). An older one, or one whose version is not known,
+  is asked for no scope: it would not narrow anything.
 
 ### Connecting a person
 
@@ -26649,6 +26796,26 @@ will use. `site` is the public address (`--public-url`; `""` without it): the SA
 (`<site>/api/auth/saml/{slug}/metadata`) are always on it. `host` is the address of the owner of the list, which
 is the site's here; a callback (`<host>/api/auth/{oidc,github,oauth2}/{slug}/callback`) and the SAML ACS
 (`<host>/api/auth/saml/{slug}/acs`) are on it.
+
+It also has `ready`, what an administrator prepares before people are asked for
+repositories of their own, for a client to show as a list:
+
+```json
+{"ready": {"publicAddress": true,
+           "platforms": [{"id": "github", "type": "github", "name": "GitHub", "state": "attention",
+                          "missing": ["contents"], "reason": "missing_permission"},
+                         {"id": "gitlab", "type": "gitlab", "name": "GitLab", "state": "ready"}]}}
+```
+
+`publicAddress` is whether `--public-url` is set: without it changes made on a
+platform are found by asking for them, not told. `state` is `ready`, `attention`
+or `off` (not set up). `reason` goes with `attention`: `missing_permission` (with
+`missing`), `not_public` (people cannot install the App on their own account),
+`no_webhook_secret`, `check_failed` (also when people cannot authorize the App
+because it has no client secret or the server no public address) or `no_filter` (the
+host cannot send contents on demand). `ready` is left out for an administrator who
+does not manage connections. A type nobody has set up is one row with `state: "off"` and its type as
+`id`. Nothing is asked of a platform for this answer: it is from the last check.
 
 #### The GitHub App
 

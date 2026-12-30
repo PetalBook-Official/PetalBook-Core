@@ -396,6 +396,7 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     eta: code === 'restoring' ? count(b.eta) : undefined,
     date: str(b.nextAt) ? shortDate(new Date(str(b.nextAt)!)) : undefined,
     when: str(b.retryAt) ? momentText(str(b.retryAt)!) : undefined,
+    reason: str(b.reason),
   }
 }
 
@@ -1871,7 +1872,11 @@ export function spaceApi(space: string, tenant?: string) {
     connectJob: (signal?: AbortSignal) => request<{ job: Job }>(base('/remote/job'), { signal }),
     // The connection that failed, once more, by who started it: answers as connecting does; 409 credential_needed when
     // its token is no longer kept.
-    retryConnect: () => request<ConnectAnswer>(base('/remote/job/retry'), { method: 'POST' }),
+    retryConnect: (startAgain?: boolean) =>
+      request<ConnectAnswer>(base('/remote/job/retry'), {
+        method: 'POST',
+        ...(startAgain && { body: { startAgain } }),
+      }),
     disconnectRemote: () => request<void>(base('/remote'), { method: 'DELETE' }),
     syncRemote: () => request<Remote>(base('/remote/sync'), { method: 'POST' }),
     // Moves the space to another storage mode (docs/api.md, "When the mode changes"): its owners, its organization's

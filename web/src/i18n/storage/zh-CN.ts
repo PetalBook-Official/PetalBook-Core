@@ -14,14 +14,25 @@ export const storageZhCN: StorageMessages = {
     remotes: {
       title: '远端仓库',
       help: '跟随远端仓库的空间，其页面在远端另有一份，因此服务器可以清除本机的副本。',
-      require: '要求有远端',
-      requireOptions: { none: '不要求', any: '允许的主机上的任何仓库', provider: (name: string) => `仅限 ${name}` },
-      requireHelp: '选择仅限某个平台时，空间必须通过连接同步到该平台；须先在下方的「连接」中配置该平台。',
-      scope: '适用于',
-      scopeOptions: { new: '从现在起新建的空间', all: '所有空间' },
-      scopeHelp: '已有的空间设有宽限期，期满后才受此要求约束。',
+      require: '平台',
+      requireOptions: { any: '允许的主机上的任何仓库', provider: (name: string) => `仅限 ${name}` },
+      requireHelp:
+        '哪些仓库符合要求。选择仅限某个平台时，空间必须通过连接同步到该平台；须先在下方的「连接」中配置该平台。',
+      scope: '存放要求',
+      scopeOptions: {
+        off: '统一存放',
+        suggest: '推荐使用自己的仓库',
+        new: '新空间使用自己的仓库',
+        all: '所有空间使用自己的仓库',
+      },
+      scopeHelp: {
+        off: '空间由服务器统一存放；需要时仍可自行连接仓库。',
+        suggest: '先推荐连接自己的仓库，也可以跳过。',
+        new: '从现在起新建的空间须使用自己的仓库，已有空间保持原样。',
+        all: '已有空间也须在宽限期内改用自己的仓库。',
+      },
       graceDays: '宽限期（天）',
-      graceHelp: '要求生效后，已有空间连接远端的期限。超过期限后空间变为只读，不会删除任何内容。',
+      graceHelp: '被要求的空间连接仓库的期限。超过期限后空间变为只读，不会删除任何内容。',
       since: (when) => `当前的要求自 ${when} 起生效。`,
       affected: (inGrace, overdue, exempt) => `${inGrace} 个在宽限期内，${overdue} 个已过期限，${exempt} 个例外。`,
       overdueWarning: (n) => `按当前设置，将有 ${n} 个空间变为只读。`,
@@ -57,8 +68,9 @@ export const storageZhCN: StorageMessages = {
     errors: {
       failed: '无法保存设置。',
       codes: {
-        provider_not_configured: '服务器尚未配置该平台，不能要求使用它。请先在下方的「连接」中配置。',
-        conflict: '当前无法修改此设置。',
+        provider_not_configured:
+          '尚未配置任何平台，或所选平台尚未配置，不能要求使用自己的仓库。请先在下方的「连接」中配置。',
+        conflict: '存储位置的设置没有保留可放自己仓库的位置，不能要求使用自己的仓库。请先在「设置」中放开。',
       },
     },
   },

@@ -109,4 +109,13 @@ type RemoteNote struct {
 	Required string `json:"required"`
 	Deadline string `json:"deadline"`
 	Overdue  bool   `json:"overdue"`
+	// Administrators are the people who can connect the space's organization to a
+	// platform; only the answer to whoever made the space names them.
+	Administrators []PersonRef `json:"administrators,omitempty"`
+}
+
+// PersonRef names a person.
+type PersonRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }

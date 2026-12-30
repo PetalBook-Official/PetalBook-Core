@@ -1647,7 +1647,10 @@ export const adminRoutes: Route[] = [
     'GET',
     '/api/admin/storage',
     (c): AdminStorageBody => ({
-      remotes: { since: null },
+      // Told only while the level asks for repositories.
+      remotes: ['new', 'all'].includes(String(A(c).settings.find((s) => s.key === 'storage.remotes.scope')?.site.value))
+        ? { from: now(c), since: now(c) }
+        : {},
       git: { version: '2.53.0', partialClone: true },
       affected: { inGrace: 0, overdue: 0, exempt: 0 },
       summary: {

@@ -103,6 +103,9 @@ type ErrorBody struct {
 	Current any      `json:"current,omitempty"`
 	// Provider is the id of the provider an error of a connection is about.
 	Provider string `json:"provider,omitempty"`
+	// StartAgain: a space whose old repository is gone may be connected without its history
+	// (history_incomplete).
+	StartAgain bool `json:"startAgain,omitempty"`
 	// Host is the host a refused connection is about (partial_unsupported).
 	Host string `json:"host,omitempty"`
 	// Repo is the empty repository a failed space creation left on the platform.
