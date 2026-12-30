@@ -38,6 +38,7 @@ describe('putting things in order', () => {
   it('what is moved by an arrow key or a menu goes through the same words', () => {
     const found = files.filter((f) => /\bt\.sort\.(up|down|left|right)\b/.test(f.code)).map((f) => f.name)
     expect(found.sort()).toEqual([
+      'components/admin/links/LinksPanel.tsx',
       'components/board/BoardView.tsx',
       'components/files/FileContextMenu.tsx',
       'components/ui/sortable.tsx',
