@@ -705,7 +705,7 @@ export const tenantsEn: TenantsMessages = {
       'registration.approval':
         'On: everyone who starts joining on their own (registering, single sign-on that would join, an email domain that joins people) waits for an administrator to approve. Invitations are not held. They appear under join requests.',
       'legal.contact':
-        'An email address or an https page where people reach the administrators. It is shown with the content rules, on the report page and in every notice about a report, and the help button of the sign-in page leads to it while there is no help center. Empty shows none.',
+        'An email address or an https page where people reach the administrators. It is shown with the built-in content rules, on the report page and in every notice about a report, and the help button of the sign-in page leads to it while there is no help center. Empty shows none.',
       'legal.helpUrl':
         'An https page with help for users. The help button of the sign-in page and the help in the app open it. Empty shows no help center.',
       'legal.rulesUrl':
