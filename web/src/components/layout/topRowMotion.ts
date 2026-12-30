@@ -22,12 +22,16 @@ const BELOW =
   '[data-slot="sidebar-inset"] > *, [data-slot="sidebar-container"] > *, [data-slot="reader"] > *, ' +
   '[data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]'
 
-// A wrapper that draws no box of its own cannot be moved: what is in it is. What is fixed to the window stays.
+// A wrapper that draws no box of its own cannot be moved: what is in it is. So too what begins at the window's top with the
+// page's bar in it (the editor's shell), which stands still while what is under the bar goes down, and a box that scrolls,
+// whose text may be held in its place. What is fixed to the window stays.
+const BAR = '.bar-strip'
 export function below(from: Iterable<Element> = document.querySelectorAll(BELOW)): Element[] {
   return [...from].flatMap((el) => {
-    const { display, position } = getComputedStyle(el)
-    if (display === 'contents') return below(el.children)
-    return position === 'fixed' ? [] : [el]
+    const { display, position, overflowY } = getComputedStyle(el)
+    if (position === 'fixed') return []
+    const open = display === 'contents' || overflowY === 'auto' || overflowY === 'scroll'
+    return open || (!el.matches(BAR) && el.querySelector(BAR)) ? below(el.children) : [el]
   })
 }
 // The bars that stand still as the page scrolls: they move also where what is read does not.
@@ -191,8 +195,14 @@ export function reheight(bar: HTMLElement, change: () => void) {
 }
 
 // Draws a row while it is wanted and while it leaves. `atOnce`: with no motion (a keyboard that comes up moves
-// everything anyway).
-export function useTopRow(attr: RowAttr, el: RefObject<HTMLElement | null>, want: boolean, atOnce: boolean): boolean {
+// everything anyway). `placed`: neither has it, as what it says came or went with the page that is drawn in this step.
+export function useTopRow(
+  attr: RowAttr,
+  el: RefObject<HTMLElement | null>,
+  want: boolean,
+  atOnce: boolean,
+  placed = false,
+): boolean {
   const [drawn, setDrawn] = useState(false)
   if (want && !drawn) setDrawn(true)
   const taken = useRef(false)
@@ -220,7 +230,7 @@ export function useTopRow(attr: RowAttr, el: RefObject<HTMLElement | null>, want
     // Both ways the page is laid out at once as it will be, and goes there from where it stood: nothing is left to be done
     // when the motion ends, which would be seen as a jerk.
     stop()
-    const moves = !!bar && motionOk() && (want || !atOnce)
+    const moves = !!bar && motionOk() && !placed && (want || !atOnce)
     const from = moves ? places() : null
     const stood = other ? middleOf(other) : 0
     const held = toHold(want, bar)
@@ -247,7 +257,7 @@ export function useTopRow(attr: RowAttr, el: RefObject<HTMLElement | null>, want
     if (want) return
     const id = window.setTimeout(gone, MS.page)
     return () => window.clearTimeout(id)
-  }, [attr, el, want, drawn, atOnce])
+  }, [attr, el, want, drawn, atOnce, placed])
   useLayoutEffect(
     () => () => {
       root().removeAttribute(attr)

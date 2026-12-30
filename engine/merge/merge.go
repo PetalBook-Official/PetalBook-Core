@@ -276,6 +276,16 @@ func mergeOne(b, o, t *entry) (Page, []Conflict, bool) {
 		conf = append(conf, Conflict{Kind: KindPath, ID: o.id, Path: o.path, Ours: o.path, Theirs: t.path})
 	}
 
+	if o.doc.Meta().Newer() || t.doc.Meta().Newer() || b.doc.Meta().Newer() {
+		// The text of a format this version does not know is taken whole or kept
+		// beside the other, never put together.
+		data := o.data
+		if b.norm == o.norm {
+			data = t.data
+		}
+		return Page{ID: o.id, Path: pth, Data: data}, conf, b.norm != o.norm && b.norm != t.norm && o.norm != t.norm
+	}
+
 	meta, hc := mergeMeta(b.doc.Meta(), o.doc.Meta(), t.doc.Meta())
 	for i := range hc {
 		hc[i].ID, hc[i].Path = o.id, pth
@@ -433,9 +443,12 @@ func conflictCopy(t *entry, merged Page, used func(id string) bool) Page {
 	meta = meta.WithoutPublish()
 	// The id first, as in every page.
 	sort.SliceStable(meta, func(i, j int) bool { return meta[i].Key == "id" && meta[j].Key != "id" })
+	newer := meta.Newer()
 	_ = doc.SetMeta(meta)
 	data := doc.Bytes()
-	if strings.Contains(string(merged.Data), "\r\n") {
+	if newer {
+		data, _ = page.WithMeta(t.data, meta)
+	} else if strings.Contains(string(merged.Data), "\r\n") {
 		data = []byte(strings.ReplaceAll(string(data), "\n", "\r\n"))
 	}
 	ext := path.Ext(merged.Path)

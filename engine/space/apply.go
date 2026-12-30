@@ -925,6 +925,9 @@ func withPublishOf(data []byte, of page.Meta) ([]byte, error) {
 	if page.MetaEqual(doc.Meta(), meta) {
 		return data, nil
 	}
+	if meta.Newer() {
+		return page.WithMeta(data, meta)
+	}
 	if err := doc.SetMeta(meta); err != nil {
 		return nil, err
 	}

@@ -1440,7 +1440,8 @@ export const zhCN = {
     renamed: (from: string, to: string, n: number) => `已把「${from}」改为「${to}」（${n} 页）`,
     merged: (from: string, into: string, n: number) => `已把「${from}」合并到「${into}」（${n} 页）`,
     deleted: (tag: string, n: number) => `已删除「${tag}」（${n} 页）`,
-    skipped: (n: number) => `有 ${n} 个页面或模板未修改：头部无法读取，或修改后将无法读取。`,
+    skipped: (n: number) =>
+      `有 ${n} 个页面或模板未修改：头部无法读取，修改后将无法读取，或由较新版本的 PetalBook 创建。`,
   },
   tagColor: {
     label: '标签颜色',
@@ -1596,6 +1597,7 @@ export const zhCN = {
   permissions: {
     readOnly: '只读',
     readOnlyNote: '你在此空间中只能查看，不能修改。',
+    newerFormat: '此页面由较新版本的 PetalBook 创建，当前版本只能查看，不能修改。',
   },
   // The members section of the space settings.
   members: {
@@ -1785,8 +1787,7 @@ export const zhCN = {
     ownerOnly: '只有此空间的所有者可以修改远端仓库设置。',
     loadFailed: '读取远端设置失败',
     url: '仓库地址',
-    urlHelp:
-      '只接受 https://主机/路径，或 SSH 地址（git@主机:路径、ssh://主机/路径）。地址里不能带密码，管理员只允许部分主机。',
+    urlHelp: '只接受 https://主机/路径，或 SSH 地址（git@主机:路径、ssh://主机/路径）。地址里不能带密码。',
     urlPlaceholder: 'git@github.com:你的名字/notes.git',
     urlRequired: '请填写仓库地址',
     branch: '分支',
@@ -1831,7 +1832,7 @@ export const zhCN = {
       '空间中已有页面或文件夹，远端分支上也有自己的内容，两边的历史互不包含。PetalBook 不会合并这两份历史，也没有修改任何内容。',
     conflictAdvice: '处理方式：新建一个空间，再将新空间连接到此仓库；新空间会直接获得仓库中的内容。',
     partialTitle: '此空间无法放在这个主机上，未建立连接',
-    partialAdvice: '未做任何修改。请改用其他主机上的仓库，或请管理员允许不支持部分同步的主机。',
+    partialAdvice: '未做任何修改。请改用其他主机上的仓库。',
     unreachableTitle: '无法连接远端，未建立连接',
     unreachableAdvice: '未做任何修改。请检查地址、网络，以及令牌或部署密钥是否有权限，然后重试。',
     forbiddenTitle: '管理员不允许连接此主机',
@@ -2019,6 +2020,7 @@ export const zhCN = {
       folder_not_valid: '文件夹名称不能使用',
       path_twice: '压缩包中有相同路径的文件，仅使用第一个',
       not_a_file: '不是普通文件',
+      newer_format: '由较新版本的 PetalBook 创建',
       other: '无法导入',
     },
     usedIn: (page: string) => `在「${page}」中引用`,

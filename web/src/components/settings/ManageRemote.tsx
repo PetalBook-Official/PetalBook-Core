@@ -59,6 +59,7 @@ export function ManageRemote({
   onDone: () => void
 }) {
   const connecting = useConnecting(space)
+  const [foot, setFoot] = useState<HTMLDivElement | null>(null)
   return (
     <ResponsiveDialog
       open={open}
@@ -67,6 +68,25 @@ export function ManageRemote({
       onOpenChange={(next) => (next || !connecting) && onOpenChange(next)}
       title={editing ? t.remote.editConnection : tm.manage.title}
       finalFocus={finalFocus}
+      fade
+      footRef={editing ? setFoot : undefined}
+      footer={
+        editing && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={connecting}
+            onClick={() => {
+              // What was typed goes with the button that cancels it.
+              dropKept(connectForm(space))
+              onTyped(null)
+              setEditing(false)
+            }}
+          >
+            {t.remote.cancelEdit}
+          </Button>
+        )
+      }
     >
       <Steps step={editing ? 'edit' : 'main'} depth={editing ? 1 : 0} className="flex min-w-0 flex-col gap-4 py-1">
         {editing ? (
@@ -81,21 +101,8 @@ export function ManageRemote({
               onTyped={onTyped}
               onRefused={onRefused}
               onDone={onDone}
+              foot={foot}
             />
-            <div>
-              <Button
-                variant="outline"
-                disabled={connecting}
-                onClick={() => {
-                  // What was typed goes with the button that cancels it.
-                  dropKept(connectForm(space))
-                  onTyped(null)
-                  setEditing(false)
-                }}
-              >
-                {t.remote.cancelEdit}
-              </Button>
-            </div>
           </div>
         ) : (
           <Details key="main" space={space} remote={remote} onEdit={() => setEditing(true)} />

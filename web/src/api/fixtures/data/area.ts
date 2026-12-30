@@ -16,6 +16,7 @@ import type {
   NotificationItem,
   Passkey,
   Provider,
+  RemoteHost,
   RoleRef,
   SpaceRole,
   AdminForge,
@@ -63,6 +64,8 @@ export interface DailyData {
 // The platforms the server syncs spaces with (GitHub, GitLab, Gitea...), and what a person sees of them.
 export interface ConnectionsData {
   providers: Provider[]
+  // The hosts the site takes repositories on; absent: a server that does not say.
+  remoteHosts?: RemoteHost[]
   // The accounts a repository can be made under, by provider id.
   owners: Record<string, ConnectionOwner[]>
   // The repositories a connection can reach, by `<provider>:<installation id | mine>`.
@@ -133,6 +136,8 @@ export function createArea(): AreaData {
     connects: {},
     connections: {
       providers: [],
+      // Any server, so that a made-up address can be tried; a test names the hosts it is about.
+      remoteHosts: [{ host: '*' }],
       owners: {},
       repos: {},
       forges: [],
