@@ -47,6 +47,7 @@ import { HeaderChanges } from './HeaderChanges'
 import { RawDiff } from './RawDiff'
 import { VersionList, describeVersion } from './VersionList'
 import { HISTORY_COLUMN } from '@/components/layout/frames'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 type Mode = 'previous' | 'current' | 'pick'
 const CURRENT = 'current'
@@ -594,7 +595,7 @@ export default function HistoryMode({
             <SheetHeader>
               <SheetTitle>{t.history.list}</SheetTitle>
             </SheetHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto">{versionList(false)}</div>
+            <ScrollDown className="min-h-0 flex-1">{versionList(false)}</ScrollDown>
           </SheetContent>
         </Sheet>
       )}

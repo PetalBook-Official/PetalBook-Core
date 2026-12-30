@@ -216,3 +216,36 @@
         }
     }
 }
+
+/* And the other way round, over a foot that stays at the bottom of what scrolls (`useFadeOver` says in `data-over` when
+   there is more under it). A box that ends above a foot fades by itself (ui/scroll-down). */
+@utility pb-fade-over {
+    &::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset-inline: 0;
+        --fade-color: var(--fade-ground, var(--background));
+        /* (Up to the line of the foot, which stays.) */
+        bottom: calc(100% + 1px);
+        height: 1.5rem;
+        background: linear-gradient(
+            to top,
+            var(--fade-color),
+            color-mix(in oklab, var(--fade-color) 78%, transparent) 30%,
+            color-mix(in oklab, var(--fade-color) 34%, transparent) 65%,
+            transparent
+        );
+        opacity: 0;
+        transition: opacity var(--transition-duration-base) ease-out;
+        pointer-events: none;
+    }
+    &[data-over]::before {
+        opacity: 1;
+    }
+    @media (forced-colors: active) {
+        &::before {
+            content: none;
+        }
+    }
+}

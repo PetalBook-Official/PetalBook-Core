@@ -37,6 +37,7 @@ import { copyAll, keepHere, type CopyAsked } from '@/lib/copyRun'
 import { useQueryClient } from '@tanstack/react-query'
 import { CopyChoice } from './CopyAsk'
 import { RepoSteps } from './RepoSteps'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const ICONS: Record<TourStep, typeof Sparkles> = {
   welcome: Sparkles,
@@ -173,9 +174,9 @@ export function Tour({
                 <OverList>
                   <DialogDescription>{to.tour.steps.repo.bodyAsked}</DialogDescription>
                 </OverList>
-                <div className="max-h-[50svh] overflow-y-auto overscroll-contain">
+                <ScrollDown className="max-h-[50svh] overscroll-contain">
                   <RepoSteps onNavigate={() => onClose(false)} />
-                </div>
+                </ScrollDown>
               </>
             ) : (
               <DialogDescription className="text-sm leading-relaxed">

@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { tc } from '@/i18n/console'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // A filter as a chip: "+ Role" while it is not set, "Role: Member" once it is, with a × that clears it. It opens a small
 // menu of the choices (or, for a text filter, a field). A chip is 32px with a pointer and 36px on a touch screen (the
@@ -359,7 +360,7 @@ export function SearchFilterChip({
                 />
               </OverList>
             )}
-            <div role="listbox" aria-label={label} className="max-h-64 overflow-y-auto">
+            <ScrollDown role="listbox" aria-label={label} className="max-h-64">
               {choices.map((o) => (
                 <button
                   key={o.value}
@@ -374,7 +375,7 @@ export function SearchFilterChip({
                   {o.value === value && <Check className="size-4 shrink-0" aria-hidden="true" />}
                 </button>
               ))}
-            </div>
+            </ScrollDown>
             {found.length === 0 && <p className="px-2 py-2 text-sm text-muted-foreground">{noMatch}</p>}
           </div>
         </PopoverContent>

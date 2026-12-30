@@ -45,6 +45,7 @@ import { BarBackContext, useBackInBar } from './listBack'
 import { VersionBadge } from './VersionBadge'
 import { useAdminPaths, useScope } from './TenantScope'
 import { ScopeSelector, useCurrentScope } from './ScopeSelector'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // A row of the rail: 32 px with a mouse, 44 px on a touch screen and in the phone's drawer. Collapsed, a row is a
 // square centered in the rail, so the icon is on the rail's center line and the highlight is a square round it; open,
@@ -384,10 +385,11 @@ function Nav({
         </div>
         {scopeControl}
       </OverList>
-      <nav
+      <ScrollDown
+        as="nav"
         ref={nav}
         aria-label={tc.nav}
-        className="scroll-gutter scroll-thin min-h-0 flex-1 overflow-y-auto py-1.5 pr-2 pl-2"
+        className="scroll-gutter scroll-thin min-h-0 flex-1 py-1.5 pr-2 pl-2"
       >
         <Rows className="grid gap-0.5 pointer-coarse:gap-0">
           {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose
@@ -416,7 +418,7 @@ function Nav({
             </li>
           ))}
         </Rows>
-      </nav>
+      </ScrollDown>
       <div data-slot="admin-foot" className="grid shrink-0 gap-0.5 border-t p-2">
         {version}
         {/* Back and fold share one row of small items; on the folded rail they stack, as icons. */}

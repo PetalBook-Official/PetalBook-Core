@@ -133,6 +133,9 @@ const px = (v: string) => parseFloat(v) || 0
 const bottomOf = (head: HTMLElement) =>
   head.getBoundingClientRect().bottom - px(getComputedStyle(head).borderBottomWidth)
 
+/** The class of a box whose start fades by itself (ui/scroll-fade): no head over it draws a second fade there. */
+export const FADES_BOTH = 'pb-fades-both'
+
 // The outermost box of the layer after the head that is scrolled, around what has just scrolled. Not one with an edge of
 // its own (a text field, a list in a frame or on a ground of its own), where its text may end, and not a column beside another.
 function scrolledBelow(head: HTMLElement, layer: Element, target: Element): Element | null {
@@ -149,7 +152,12 @@ function scrolledBelow(head: HTMLElement, layer: Element, target: Element): Elem
 }
 function hasEdge(el: Element) {
   const { borderTopWidth, backgroundColor } = getComputedStyle(el)
-  return el.tagName === 'TEXTAREA' || px(borderTopWidth) > 0 || !CLEAR.includes(backgroundColor)
+  return (
+    el.tagName === 'TEXTAREA' ||
+    el.classList.contains(FADES_BOTH) ||
+    px(borderTopWidth) > 0 ||
+    !CLEAR.includes(backgroundColor)
+  )
 }
 const CLEAR = ['', 'transparent', 'rgba(0, 0, 0, 0)']
 // The padding of a layer at most: a box further in than this stands beside something.
@@ -160,5 +168,44 @@ export function useFadeUnder() {
   return useCallback((head: HTMLElement | null) => {
     stop.current?.()
     stop.current = head ? fadesUnder(head) : undefined
+  }, [])
+}
+
+/**
+ * The same at the other end, for a foot that stays at the bottom of what scrolls (its class is `pb-fade-over`): it says in
+ * `data-over` that there is more under it. Gives back what ends it.
+ */
+export function fadesOver(foot: HTMLElement): () => void {
+  // The box around it: the layer, or a part of it that scrolls by itself.
+  let around = foot.parentElement
+  while (around && !around.hasAttribute('data-layer') && !/auto|scroll/.test(getComputedStyle(around).overflowY))
+    around = around.parentElement
+  if (!around) return () => {}
+  const box = around
+  const show = () => foot.toggleAttribute('data-over', box.scrollHeight - box.clientHeight - box.scrollTop > 1)
+  box.addEventListener('scroll', show, { passive: true })
+  // (What is in the box may grow, or be another step.)
+  const sized = typeof ResizeObserver === 'function' ? new ResizeObserver(show) : null
+  const watch = () => {
+    sized?.disconnect()
+    sized?.observe(box)
+    for (const el of new Set([...box.children, ...(foot.parentElement?.children ?? [])])) sized?.observe(el)
+  }
+  watch()
+  if (!sized) show()
+  const rows = typeof MutationObserver === 'function' ? new MutationObserver(watch) : null
+  rows?.observe(foot.parentElement!, { childList: true })
+  return () => {
+    box.removeEventListener('scroll', show)
+    sized?.disconnect()
+    rows?.disconnect()
+  }
+}
+
+export function useFadeOver() {
+  const stop = useRef<(() => void) | undefined>(undefined)
+  return useCallback((foot: HTMLElement | null) => {
+    stop.current?.()
+    stop.current = foot ? fadesOver(foot) : undefined
   }, [])
 }

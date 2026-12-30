@@ -31,6 +31,7 @@ import { tmv } from '@/i18n/tenantMoves'
 import { JobView } from './BulkDialog'
 import { moveError, PlanBox, planBody, planDialog, QuotaLine } from './moveParts'
 import { fitScreen, manageError, UserPicker, useIsSite } from './shared'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const PERSONAL = 'personal'
 const place = (mode: string) => tmv.space.storagePlaces[mode] ?? mode
@@ -219,7 +220,7 @@ function Plan({ plan, owner, from }: { plan: SpaceMovePlan; owner: User | null; 
       <section className="grid gap-1" data-slot="move-removed">
         <p className="font-medium">{plan.removedCount > 0 ? t.removedTitle(plan.removedCount) : t.removedNone}</p>
         {plan.removed.length > 0 && (
-          <ul className="grid max-h-40 gap-0.5 overflow-auto text-xs">
+          <ScrollDown as="ul" className="grid max-h-40 gap-0.5 text-xs">
             {plan.removed.map((p) => (
               <li key={p.id} className="min-w-0">
                 <span className="font-medium">{p.name}</span>{' '}
@@ -229,7 +230,7 @@ function Plan({ plan, owner, from }: { plan: SpaceMovePlan; owner: User | null; 
               </li>
             ))}
             {more > 0 && <li className="text-muted-foreground">{t.removedMore(more)}</li>}
-          </ul>
+          </ScrollDown>
         )}
         <p className="text-xs text-muted-foreground">{t.kept(plan.keptCount)}</p>
       </section>

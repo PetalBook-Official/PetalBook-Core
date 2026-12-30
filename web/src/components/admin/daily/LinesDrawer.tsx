@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { LangTabs } from './LangTabs'
 import { d, message } from './words'
 import { CARD_EDGE } from '@/lib/density'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // The tabs of the lines: "all languages", the server's languages, then any language that already has lines.
 export const lineTabs = (data: Pick<AdminDaily, 'languages' | 'lines'>) => [
@@ -91,8 +92,8 @@ export function LinesDrawer({
           <SheetTitle className="text-base leading-snug">{d.linesTitle}</SheetTitle>
           <SheetDescription>{d.linesTotal(data.lines.total, data.lines.max)}</SheetDescription>
         </SheetHeader>
-        <div
-          className="scroll-gutter grid min-h-0 min-w-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto overscroll-contain p-4"
+        <ScrollDown
+          className="scroll-gutter grid min-h-0 min-w-0 flex-1 grid-cols-1 content-start gap-3 overscroll-contain p-4"
           data-slot="lines-body"
         >
           <p className="text-xs break-words text-muted-foreground">{d.linesHelp}</p>
@@ -215,7 +216,7 @@ export function LinesDrawer({
               </div>
             </div>
           )}
-        </div>
+        </ScrollDown>
         <div className="grid min-w-0 gap-2 border-t p-4" data-slot="lines-footer">
           <FormNotice>{error}</FormNotice>
           <div className="flex flex-wrap items-center gap-2">

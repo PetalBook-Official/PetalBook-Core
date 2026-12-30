@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label'
 import { Reveal, Steps } from '@/components/ui/motion'
 import { tan } from '@/i18n/announcements'
 import { dropKept, useKept } from '@/lib/kept'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const tv = tan.version
 
@@ -106,7 +107,7 @@ export function PickOrType({
         </form>
       ) : (
         <div key="list" className="grid min-w-0">
-          <div role="group" aria-label={label} className="grid max-h-60 min-w-0 overflow-y-auto overscroll-contain">
+          <ScrollDown both role="group" aria-label={label} className="grid max-h-60 min-w-0 overscroll-contain">
             {options.map((o) => (
               <button
                 key={o.value}
@@ -121,7 +122,7 @@ export function PickOrType({
                 {o.note && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{o.note}</span>}
               </button>
             ))}
-          </div>
+          </ScrollDown>
           {empty}
           <button ref={other} type="button" data-pick-type="" onClick={() => setTyping(true)} className={ITEM}>
             <span className="size-4 shrink-0" />

@@ -25,6 +25,7 @@ import {
   shortId,
   targetOf,
 } from './auditView'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const ta = tsec.audit
 const td = ta.drawer
@@ -143,8 +144,8 @@ export function AuditDrawer({
                 {tone === 'warning' && <StatusBadge tone="warning">{ta.toneWarning}</StatusBadge>}
               </div>
             </SheetHeader>
-            <div
-              className="grid min-h-0 flex-1 scroll-gutter content-start gap-5 overflow-y-auto overscroll-contain p-4"
+            <ScrollDown
+              className="grid min-h-0 flex-1 scroll-gutter content-start gap-5 overscroll-contain p-4"
               data-slot="audit-drawer-body"
             >
               <section aria-label={td.fields}>
@@ -232,7 +233,7 @@ export function AuditDrawer({
                   )}
                 </div>
               </section>
-            </div>
+            </ScrollDown>
             {(r.actor || r.user) && (
               <SheetFooter className="flex-row flex-wrap justify-end border-t">
                 {r.actor && (

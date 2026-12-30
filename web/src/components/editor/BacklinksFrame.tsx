@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { standsNow } from '@/lib/backing'
 import { useLayer } from '@/lib/layers'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 export interface BacklinksFrameProps {
   onClose: () => void
@@ -90,7 +91,7 @@ export function BacklinksFrame({
             <X />
           </Button>
         </PanelHead>
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">{children}</div>
+        <ScrollDown className="min-h-0 flex-1 px-3 py-2">{children}</ScrollDown>
       </aside>
     </>
   )

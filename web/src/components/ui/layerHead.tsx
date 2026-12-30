@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { give } from '@/lib/backing'
-import { fadesUnder, useFadeUnder } from '@/lib/scrolledUnder'
+import { fadesUnder, useFadeOver, useFadeUnder } from '@/lib/scrolledUnder'
 import { cn } from 'cn'
 
 // The head of a layer (dialog, question, sheet): its title and close button stay at the top while what it holds scrolls.
@@ -86,6 +86,21 @@ export function PanelHead({ className, ...props }: React.ComponentProps<'header'
       ref={useFadeUnder()}
       className={cn(
         'pb-fade-under relative z-10 flex shrink-0 items-center gap-2 py-2 [--fade-ground:var(--popover)]',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+// The foot of a step in a dialog that scrolls as a whole: it stays at the bottom edge, and what goes on under it fades
+// into its ground. (The foot of a `scroll` dialog stands below the part that scrolls, which fades by itself: ScrollDown.)
+export function LayerFoot({ className, ...props }: Omit<React.ComponentProps<'div'>, 'ref'>) {
+  return (
+    <div
+      ref={useFadeOver()}
+      className={cn(
+        'pb-fade-over sticky -bottom-4 z-10 -mx-4 -mb-4 border-t bg-popover px-(--foot-side) pt-3 pb-(--foot-under) [--fade-ground:var(--popover)]',
         className,
       )}
       {...props}

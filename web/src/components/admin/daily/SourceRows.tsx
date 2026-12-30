@@ -13,6 +13,7 @@ import { LanguagePicker } from './LanguagePicker'
 import { OptionMulti, optionSummary } from './OptionMulti'
 import { d } from './words'
 import { CARD_EDGE } from '@/lib/density'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const keyOf = (l: string) => l || 'rest'
 
@@ -171,7 +172,7 @@ export function SourceRows({
               </SheetTitle>
               <SheetDescription>{d.sourcePanelHelp}</SheetDescription>
             </SheetHeader>
-            <div className="scroll-gutter grid min-h-0 min-w-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto overscroll-contain p-4">
+            <ScrollDown className="scroll-gutter grid min-h-0 min-w-0 flex-1 grid-cols-1 content-start gap-3 overscroll-contain p-4">
               <SourcePanel
                 l={editing}
                 items={apis[editing] ?? []}
@@ -185,7 +186,7 @@ export function SourceRows({
                 itemLabel={itemLabel}
                 nameOf={nameOf}
               />
-            </div>
+            </ScrollDown>
           </SheetContent>
         </Sheet>
       )}

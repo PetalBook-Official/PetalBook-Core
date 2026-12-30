@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act } from 'react'
+import { ScrollDown } from './scroll-down'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { PanelHead } from '@/components/ui/layerHead'
+import { LayerFoot, PanelHead } from '@/components/ui/layerHead'
 import { installDomShims, mount, settle } from '@/testing/harness'
 
 // What scrolls in a window fades under its head, whatever stands between the two, and no window says so for itself.
@@ -167,7 +168,7 @@ describe('what scrolls in a window', () => {
     expect(fades()).toBe(false)
   })
 
-  it('is not a text field, a framed list or one column of two', async () => {
+  it('is not a text field, a framed list, one column of two or a list that fades there by itself', async () => {
     page = await dialog(
       null,
       <div>
@@ -177,6 +178,7 @@ describe('what scrolls in a window', () => {
           <ul data-testid="within" />
         </div>
         <div data-testid="ground" style={{ backgroundColor: 'rgb(240, 240, 240)' }} />
+        <ScrollDown both data-testid="own" />
         <div data-testid="column" />
       </div>,
     )
@@ -184,7 +186,7 @@ describe('what scrolls in a window', () => {
       [head(), { top: 0, bottom: 60 }],
       [at('column'), { top: 80, bottom: 500, left: 0, right: 200 }],
     ])
-    for (const id of ['field', 'framed', 'within', 'ground', 'column']) {
+    for (const id of ['field', 'framed', 'within', 'ground', 'own', 'column']) {
       await scroll(at(id), 40)
       expect(fades(), id).toBe(false)
     }
@@ -209,6 +211,29 @@ describe('what scrolls in a window', () => {
     await act(async () => void document.dispatchEvent(new Event('scroll')))
     expect(fades()).toBe(false)
     document.documentElement.scrollTop = 0
+  })
+})
+
+describe('a foot that stays at the bottom of what scrolls', () => {
+  it('has a fade over it for as long as there is more under it', async () => {
+    page = await mount(
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>Head</DialogTitle>
+          <p>rows</p>
+          <LayerFoot data-testid="foot">Done</LayerFoot>
+        </DialogContent>
+      </Dialog>,
+      { fixtures: true },
+    )
+    const window = at('foot').closest<HTMLElement>('[data-layer]')!
+    const over = () => at('foot').hasAttribute('data-over')
+    expect(over()).toBe(false)
+    Object.defineProperties(window, { scrollHeight: { value: 900 }, clientHeight: { value: 500 } })
+    await scroll(window, 40)
+    expect(over()).toBe(true)
+    await scroll(window, 400)
+    expect(over()).toBe(false)
   })
 })
 
@@ -264,7 +289,9 @@ describe('a window', () => {
   const windowsIn = (text: string) =>
     [...text.matchAll(new RegExp(`<(${WINDOW})\\b|(?<!\\[)\\brole=(?:\\{[^}]*)?["']dialog["']`, 'g'))]
       .map((m) => ({ name: m[1], holds: holds(text, m.index, m[1]), given: given(text, m.index) }))
-      .filter((w) => w.name !== 'PopoverContent' || /overflow-(y-)?auto/.test(w.holds) || w.given)
+      .filter(
+        (w) => w.name !== 'PopoverContent' || /overflow-(y-)?(auto|scroll)\b|<ScrollDown\b/.test(w.holds) || w.given,
+      )
   const hasHead = (held: string) =>
     /<(DialogHeader|AlertDialogHeader|SheetHeader|PanelHead|OverList)\b|\bpb-fade-under\b/.test(held)
   const WITHOUT: Record<string, string> = {
@@ -284,8 +311,7 @@ describe('a window', () => {
     '/src/components/history/HistoryMode.tsx': 'the column of versions scrolls with its title',
     '/src/components/peek/PeekPanel.tsx': 'a page with the bar of a page',
     '/src/components/editor/SaveIndicator.tsx': 'scrolls as a whole: nothing in it stays',
-    '/src/components/files/FilterBar.tsx':
-      'scrolls as a whole; a long list of choices also by itself, where its name is cut hard',
+    '/src/components/files/FilterBar.tsx': 'scrolls as a whole, and a long list of choices fades at both ends',
     '/src/components/views/ViewTools.tsx': 'scrolls as a whole: nothing in it stays',
   }
 
@@ -303,6 +329,91 @@ describe('a window', () => {
     expect(bare.sort()).toEqual(Object.keys(WITHOUT).sort())
     expect(files['/src/components/admin/reports/ReportDetail.tsx']).toMatch(/<DialogHeader\b/)
     expect(part(texts['/src/components/search/FilterChips.tsx']!, 'FilterInput')).toMatch(/<OverList\b/)
+  })
+
+  // Every box that scrolls by itself fades out where there is more below: it is a ScrollDown, or has the class of one.
+  // One with a frame (`border`) or a ground of its own ends there.
+  const CUT: Record<string, [number, string]> = {
+    // The whole window scrolls, and nothing in it stays at the bottom.
+    '/src/components/admin/manage/moveParts.tsx': [1, 'a dialog as a whole'],
+    '/src/components/admin/traffic/TrafficDrawer.tsx': [1, 'a sheet as a whole'],
+    '/src/components/admin/usage/UsageDrawer.tsx': [1, 'a sheet as a whole'],
+    '/src/components/todos/ReminderPicker.tsx': [2, 'a sheet and a popover as a whole'],
+    '/src/components/editor/SaveIndicator.tsx': [1, 'a popover as a whole'],
+    '/src/components/files/FilterBar.tsx': [1, 'a popover as a whole; its lists fade'],
+    '/src/components/views/ViewTools.tsx': [1, 'a popover as a whole'],
+    '/src/components/icons/IconPickerBody.tsx': [1, 'the picker as a whole, in a low window'],
+    // A menu ends at the edge of its own box.
+    '/src/components/admin/daily/OptionMulti.tsx': [1, 'a menu'],
+    '/src/components/editor/ChipInput.tsx': [1, 'the list of a field'],
+    '/src/components/editor/KeyboardBar.tsx': [1, 'the panel in place of the keyboard'],
+    '/src/components/editor/PageLinkPicker.tsx': [1, 'the list of a field'],
+    '/src/components/editor/slash/SlashMenu.tsx': [1, 'a menu'],
+    // A page, a column of one, or the bar of one.
+    '/src/components/board/BoardView.tsx': [1, 'a column of the board'],
+    '/src/components/editor/EditorSession.tsx': [3, 'the page, and the source beside it'],
+    '/src/components/history/HistoryMode.tsx': [1, 'the column of versions'],
+    '/src/components/shared/SharedEditor.tsx': [1, 'the page'],
+    '/src/source/SourceEditor.tsx': [1, 'the source of the page'],
+    '/src/components/settings/SettingsList.tsx': [1, 'the page'],
+    '/src/components/settings/SettingsRoute.tsx': [2, 'the page, and the list beside it'],
+    '/src/components/search/SearchDialog.tsx': [2, 'has bars with a line, as a page'],
+    // A text field, and a few lines that hardly ever scroll.
+    '/src/components/admin/AttachmentTypes.tsx': [1, 'a text field'],
+    '/src/components/home/QuickNote.tsx': [1, 'a text field'],
+    '/src/components/layout/NoteForm.tsx': [1, 'a text field'],
+    '/src/components/RescuedTexts.tsx': [1, 'the notes at the corner of the window'],
+    '/src/components/admin/announcements/SendDialog.tsx': [1, 'names within a line'],
+    '/src/components/editor/ConflictVersion.tsx': [1, 'the title of a version, over its framed text'],
+    '/src/components/sharing/PagePeople.tsx': [1, 'the words of a refusal'],
+    '/src/components/sharing/ShareDialog.tsx': [1, 'the words of a refusal'],
+  }
+  const SCROLLS = /(?<![\w-])overflow-(?:y-)?(?:auto|scroll)\b/g
+  const countOf = (text: string, what: RegExp) => [...text.matchAll(what)].length
+  // All of them but those in a string that has the frame as well, whatever the string is given besides.
+  const cutIn = (text: string) =>
+    countOf(text, SCROLLS) +
+    countOf(text, /\boverflowY?: ["'](?:auto|scroll)["']/g) -
+    [...text.matchAll(/className="([^"]*)"|"([^"\n]*)"|'([^'\n]*)'|`([^`]*)`/g)]
+      .map(([, ...of]) => of.join('').replace(/\$\{[^}]*\}/g, ' '))
+      .filter((css) => /(^|\s)(border|bg-muted(?!\/0\b)\S*)(\s|$)/.test(css) && !/\bborder-transparent\b/.test(css))
+      .reduce((n, css) => n + countOf(css, SCROLLS), 0)
+
+  it('fades out where there is more below, in whatever scrolls by itself', () => {
+    const cut = Object.keys(texts)
+      .filter((file) => !COMPONENTS.test(file) && cutIn(texts[file]!) > 0)
+      .map((file) => [file, cutIn(texts[file]!)])
+    // A new one here: make it a ScrollDown (ui/scroll-down), or say why it may be cut.
+    expect(Object.fromEntries(cut)).toEqual(Object.fromEntries(Object.entries(CUT).map(([file, [n]]) => [file, n])))
+    for (const css of [
+      'max-h-40 overflow-y-auto',
+      'max-h-40 overflow-y-scroll',
+      'max-h-40\n overflow-auto',
+      'overflow-y-auto border border-transparent',
+      'overflow-y-auto border-transparent border',
+      'overflow-y-auto bg-muted/0',
+    ])
+      expect(cutIn(`<ul className="${css}">`), css).toBe(1)
+    expect(cutIn("<ul style={{ overflowY: 'auto' }}>")).toBe(1)
+    expect(cutIn("<ul className={`a ${long ? `max-h-40 overflow-y-auto` : ''}`}>")).toBe(1)
+    expect(cutIn("<ul className={`${on ? 'x border y' : ''} overflow-y-auto`}>")).toBe(1)
+    expect(cutIn('<ul className="max-h-40 overflow-y-auto rounded-lg border">')).toBe(0)
+    expect(cutIn('<ul className="max-h-40 overflow-y-auto bg-muted/40">')).toBe(0)
+  })
+
+  it('has a foot of its own only as a LayerFoot, which fades what goes on under it', () => {
+    const own = Object.keys(texts).filter((file) => /\bsticky[^"'`\n]* -?bottom-/.test(texts[file]!))
+    expect(own.sort()).toEqual(
+      [
+        // The bar of a page.
+        '/src/components/admin/announcements/DraftEditor.tsx',
+        // The button in a text field.
+        '/src/components/ui/multi-line.tsx',
+        // A capsule that floats.
+        '/src/components/ui/floating-bar.tsx',
+        '/src/components/ui/layerHead.tsx',
+      ].sort(),
+    )
   })
 
   it('is found also where its content is a component of its own', () => {

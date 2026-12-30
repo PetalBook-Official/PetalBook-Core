@@ -16,6 +16,7 @@ import { favoriteHref, favoriteName, knownKind } from '@/lib/favorites'
 import { t } from '@/i18n'
 import { FavoriteActions } from './FavoriteActions'
 import { useFavoriteList } from './useFavoriteList'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const OPEN_KEY = 'pb.favorites.open'
 
@@ -69,23 +70,25 @@ export function SidebarFavorites() {
           />
         </SidebarGroupLabel>
         <Reveal open={open}>
-          <SidebarGroupContent className="max-h-[min(16rem,35vh)] overflow-y-auto overscroll-contain">
-            <SidebarMenu aria-label={t.fav.section}>
-              {items.map((f, i) => (
-                <Row
-                  key={favoriteKey(f)}
-                  f={f}
-                  index={i}
-                  count={items.length}
-                  href={favoriteHref(f, urls)}
-                  active={favoriteHref(f, urls) === pathname + search}
-                  moveBy={moveBy}
-                  clear={clear}
-                  drag={dragProps(favoriteKey(f))}
-                  keys={keyProps(favoriteKey(f))}
-                />
-              ))}
-            </SidebarMenu>
+          <SidebarGroupContent>
+            <ScrollDown both className="max-h-[min(16rem,35vh)] overscroll-contain">
+              <SidebarMenu aria-label={t.fav.section}>
+                {items.map((f, i) => (
+                  <Row
+                    key={favoriteKey(f)}
+                    f={f}
+                    index={i}
+                    count={items.length}
+                    href={favoriteHref(f, urls)}
+                    active={favoriteHref(f, urls) === pathname + search}
+                    moveBy={moveBy}
+                    clear={clear}
+                    drag={dragProps(favoriteKey(f))}
+                    keys={keyProps(favoriteKey(f))}
+                  />
+                ))}
+              </SidebarMenu>
+            </ScrollDown>
           </SidebarGroupContent>
         </Reveal>
       </SidebarGroup>
