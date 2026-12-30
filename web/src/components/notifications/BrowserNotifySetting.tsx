@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { keys } from '@/api/hooks'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,6 +23,7 @@ import {
   setBrowserNoticeDetails,
   type BrowserNotifyState,
 } from '@/lib/browserNotify'
+import { watchNotices } from '@/lib/shell'
 import { tn } from '@/i18n/notify'
 import { Reveal } from '@/components/ui/motion'
 
@@ -99,6 +102,7 @@ function Details({ open, help }: { open: boolean; help: string }) {
 // The same in an app whose shell shows notices: nothing is asked first, and the system has a setting of its own.
 export function AppNotifySetting() {
   const [on, setOn] = useState(appNotifyOn)
+  const qc = useQueryClient()
   return (
     <>
       <SettingsRow inline title={tn.app.heading} help={tn.app.help} controlId="pref-app-notify">
@@ -108,6 +112,9 @@ export function AppNotifySetting() {
           onCheckedChange={(next) => {
             setAppNotify(next)
             setOn(next)
+            // The shell looks for itself while no window is open. (Before the bell has a count, BrowserNotifier says it.)
+            const unread = qc.getQueryData<number>(keys.unread)
+            if (unread !== undefined) void watchNotices(next, unread)
           }}
         />
       </SettingsRow>
