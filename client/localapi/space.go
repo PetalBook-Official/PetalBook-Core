@@ -87,6 +87,10 @@ type SpaceStorage struct {
 	// never measured; only a caller with manage is told it. The local engine leaves
 	// it unset.
 	Bytes *int64 `json:"bytes,omitempty"`
+	// RemovedBytes is what attachments a cleanup removed still take on the server until
+	// their 30 days end, in none of the sizes; left out when there are none. Told like
+	// Bytes.
+	RemovedBytes *int64 `json:"removedBytes,omitempty"`
 	// ArchivedAt is when the space was archived (cache "archived" or "restoring").
 	ArchivedAt *string `json:"archivedAt,omitempty"`
 	// Restore is where a restore that runs for the space stands.

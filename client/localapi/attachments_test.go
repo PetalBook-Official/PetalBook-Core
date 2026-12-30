@@ -6,10 +6,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"petalbook.app/core/client/localstate"
+	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 )
@@ -154,5 +156,50 @@ func TestAttachmentCleanupRoutes(t *testing.T) {
 	}
 	if code, _ := w.post(t, "/attachments/restore", `{"paths":[]}`); code != 400 {
 		t.Fatalf("no paths %d", code)
+	}
+}
+
+// commitless keeps one attachment outside the space and removes it without a commit.
+type commitless struct {
+	*passFake
+	removed []space.AssetRemoval
+}
+
+func (f *commitless) Lookup(string) (space.AssetInfo, bool) {
+	return space.AssetInfo{ID: passID, Size: 3}, len(f.removed) == 0
+}
+func (f *commitless) Files() []space.AssetListing {
+	return []space.AssetListing{{Rel: "p/a.png", Bytes: 3}}[:1-len(f.removed)]
+}
+func (f *commitless) Added(context.Context) (map[string]time.Time, error) {
+	return map[string]time.Time{"p/a.png": time.Now().Add(-30 * 24 * time.Hour)}, nil
+}
+func (f *commitless) Remove(context.Context, []string, string, gitstore.Identity, gitstore.Identity) (string, error) {
+	f.removed = []space.AssetRemoval{{Rel: "p/a.png", Bytes: 3, Removal: "secret", Time: time.Now(), By: "Ann"}}
+	return "", nil
+}
+func (f *commitless) Removals(context.Context) ([]space.AssetRemoval, error) { return f.removed, nil }
+func (f *commitless) Restore(_ context.Context, rs []space.AssetRestore, _ string, _, _ gitstore.Identity) (string, error) {
+	if len(rs) != 1 || rs[0] != (space.AssetRestore{Rel: "p/a.png", Removal: "secret"}) {
+		return "", space.ErrNotFound
+	}
+	f.removed = nil
+	return "", nil
+}
+
+func TestACleanupWithoutACommitAnswersNull(t *testing.T) {
+	t.Parallel()
+	w := newAttachmentsWorld(t, map[string]string{"notes.txt": "n"})
+	w.sp.SetAssets(&commitless{passFake: newPassFake()})
+	code, out := w.post(t, "/attachments/cleanup", `{"all":true}`)
+	if commit, there := out["commit"]; code != 200 || len(out["removed"].([]any)) != 1 || commit != nil || !there {
+		t.Fatalf("%d %v", code, out)
+	}
+	rec := send(t, w.l, "GET", w.base+"/attachments/removed", "", nil)
+	if b := rec.Body.String(); rec.Code != 200 || !strings.Contains(b, `"commit":null`) || !strings.Contains(b, "assets/p/a.png") || strings.Contains(b, "secret") {
+		t.Fatalf("%d %s", rec.Code, b)
+	}
+	if code, out := w.post(t, "/attachments/restore", `{"paths":["assets/p/a.png"]}`); code != 200 {
+		t.Fatalf("%d %v", code, out)
 	}
 }

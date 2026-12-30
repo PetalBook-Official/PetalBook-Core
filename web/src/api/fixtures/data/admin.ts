@@ -232,7 +232,10 @@ export interface AdminData {
   // The plan a confirmation was asked for, by token.
   // A test sign-in's result, kept until it is read once.
   providerTests: Record<string, ProviderTestResult>
-  confirms: Record<string, { action: string; spaces: string[]; users: string[]; items: string[]; mode?: StorageMode }>
+  confirms: Record<
+    string,
+    { action: string; spaces: string[]; users: string[]; items: string[]; mode?: StorageMode; attachments?: 'stay' }
+  >
 }
 
 const stamp = (now: number) => new Date(now).toISOString().replace(/\.\d{3}Z$/, 'Z')
