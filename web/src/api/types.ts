@@ -3169,6 +3169,8 @@ export interface AdminSpaceStorage {
   cloneBytes: number
   indexBytes: number
   assetCacheBytes: number
+  // What removed attachments still take until their days are over; not counted in the usage.
+  removedBytes: number
   assets: StorageAssets
   remote: RemoteNotice | null
   // Where the space is stored (docs/api.md, "Storage modes") and, for `tenant`, the storage target it is at ('' for the

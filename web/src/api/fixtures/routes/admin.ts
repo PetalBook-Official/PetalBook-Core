@@ -241,6 +241,7 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
       cloneBytes: 0,
       indexBytes: 0,
       assetCacheBytes: 0,
+      removedBytes: s.removedAttachments.reduce((n, r) => n + r.bytes, 0),
       assets: spacesOf(c).find((s) => s.info.id === id)?.apart ? 'disk' : 'space',
       remote: null,
       ...extra.storage,
