@@ -34,12 +34,3 @@ export function favoriteName(f: Favorite): string {
 }
 
 export const sameRef = (a: FavoriteRef, b: FavoriteRef) => a.kind === b.kind && a.target === b.target
-
-// The list with `from` moved to where `to` is (both indices); the refs in their new order.
-export function moved(items: readonly Favorite[], from: number, to: number): FavoriteRef[] | null {
-  if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return null
-  const next = [...items]
-  const [item] = next.splice(from, 1)
-  next.splice(to, 0, item)
-  return next.map(({ kind, target }) => ({ kind, target }))
-}

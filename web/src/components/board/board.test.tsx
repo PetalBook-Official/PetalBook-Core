@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { dragBy } from '@/testing/drag'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { click, installDomShims, mount, press, settle, type FxMounted } from '@/testing/harness'
@@ -74,20 +75,9 @@ async function openBoard(
   return made!
 }
 
-// One drag of a card onto a column, as the browser fires it.
-async function drag(from: Element, to: Element, { drop = true } = {}) {
-  const dt = { setData() {}, effectAllowed: '', dropEffect: '', types: [] as string[] }
-  const fire = (el: Element, type: string) =>
-    act(async () => {
-      const e = new Event(type, { bubbles: true, cancelable: true })
-      Object.assign(e, { dataTransfer: dt })
-      el.dispatchEvent(e)
-    })
-  await fire(from, 'dragstart')
-  await fire(to, 'dragover')
-  if (drop) await fire(to, 'drop')
-  await fire(from, 'dragend')
-}
+// One drag of a card onto a column.
+const drag = (from: Element, to: Element, { drop = true } = {}) => dragBy(from, { x: 300 }, { over: to, drop })
+const taken = (el: Element) => el.hasAttribute('data-pick')
 
 describe('the columns', () => {
   it('are the options in the order of the type, then "empty"; the heads say how many pages are in each, from the index', async () => {
@@ -225,7 +215,7 @@ describe('moving a card', () => {
   it('to another column sets the property with the rev of the card, and the card and the counts follow', async () => {
     const ids = await openBoard()
     await settle(() => cardsIn('o:todo').length === 1, 'cards')
-    expect((await shown('B')).getAttribute('draggable')).toBe('true')
+    expect(taken(await shown('B'))).toBe(true)
     await drag(await shown('B'), col('o:doing'))
     await settle(() => patches().length === 1, 'the request')
     expect(patches()[0].url).toContain(`/pages/${ids.B.id}/props`)
@@ -281,7 +271,7 @@ describe('moving a card', () => {
   })
 
   it('of two cards in a row frees both when the answers come, and tells of the one that failed', async () => {
-    const ids = await openBoard(undefined, '/s/default/f/Work', { delay: (method) => (method === 'PATCH' ? 300 : 0) })
+    const ids = await openBoard(undefined, '/s/default/f/Work', { delay: (method) => (method === 'PATCH' ? 1200 : 0) })
     await settle(() => cardsIn('o:todo').length === 1 && cardsIn('o:doing').length === 1, 'cards')
     // B is changed elsewhere, so its move is refused; C is dragged before B has been answered.
     sender(m!.fx)('PATCH', `/pages/${ids.B.id}/props`, { baseRev: ids.B.rev, set: { points: 99 } })
@@ -295,7 +285,7 @@ describe('moving a card', () => {
       () => [...document.querySelectorAll('[data-card]')].every((c) => c.getAttribute('aria-busy') !== 'true'),
       'no card left busy',
     )
-    expect((await shown('B')).getAttribute('draggable')).toBe('true')
+    expect(taken(await shown('B'))).toBe(true)
     expect(peek(m!.fx, ids.B.id)!.meta.status).toBe('todo')
   })
 
@@ -305,7 +295,7 @@ describe('moving a card', () => {
     )
     await settle(() => cardsIn('other').length === 1, 'the other column')
     const long = await shown('LONG')
-    expect(long.getAttribute('draggable')).toBe('false')
+    expect(taken(long)).toBe(false)
     expect(long.getAttribute('data-partial')).toBe('true')
     expect(long.getAttribute('title')).toBe(tb.board.partial)
     await drag(long, col('o:todo'))
@@ -317,8 +307,8 @@ describe('moving a card', () => {
       send('POST', '/pages', { folder: 'Work', meta: { title: 'MANY', status: ['todo', 'doing'] }, body: '' }),
     )
     await settle(() => document.querySelector('[data-card]') !== null, 'cards')
-    await settle(() => (card('MANY')?.getAttribute('draggable') ?? '') !== '', 'the card')
-    expect((await shown('MANY')).getAttribute('draggable')).toBe('false')
+    await settle(() => !!card('MANY'), 'the card')
+    expect(taken(await shown('MANY'))).toBe(false)
   })
 
   it('cannot be done by someone who may only read: nothing can be dragged and nothing is sent', async () => {
@@ -338,7 +328,7 @@ describe('moving a card', () => {
       },
     })
     await settle(() => cardsIn('o:done').length === 1, 'the card')
-    expect((await shown('A')).getAttribute('draggable')).toBe('false')
+    expect(taken(await shown('A'))).toBe(false)
     await drag(await shown('A'), col('o:todo'))
     expect(m.requests.filter((r) => r.method !== 'GET' && r.url !== '/api/login')).toEqual([])
     expect(cardsIn('o:done')).toEqual(['A'])

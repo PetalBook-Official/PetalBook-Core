@@ -9,7 +9,7 @@ import { AddButton } from '@/components/people/FormDialog'
 import { ListSkeleton } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
 import { Reveal, Rows } from '@/components/ui/motion'
-import { SortHandle, SortLive, sortStateClass, useSortable, type Sorting } from '@/components/views/sortable'
+import { SortHandle, SortLive, useSortable, type Sorting } from '@/components/ui/sortable'
 import { failureText } from '@/lib/failure'
 import { addressShown } from '@/lib/linkAddress'
 import { LINK_PLACES } from '@/lib/linkPlaces'
@@ -44,9 +44,6 @@ function List({ data }: { data: SiteLinks }) {
   // The dialog keeps its link while it closes; `turn` makes each opening a new one.
   const [editing, setEditing] = useState<{ link: AdminSiteLink; open: boolean; turn: number } | null>(null)
   const [removing, setRemoving] = useState<AdminSiteLink | null>(null)
-  // The order that was asked for, until the server has it.
-  const [pending, setPending] = useState<string[] | null>(null)
-  const links = arrangeBy(data.links, pending)
   const edit = (link: AdminSiteLink) => setEditing((e) => ({ link, open: true, turn: (e?.turn ?? 0) + 1 }))
   const full = data.links.filter((l) => l.kind === 'own').length >= data.max
 
@@ -58,18 +55,15 @@ function List({ data }: { data: SiteLinks }) {
     }
   }
   const sorting = useSortable({
-    ids: links.map((l) => l.id),
-    enabled: true,
+    ids: data.links.map((l) => l.id),
+    handle: true,
     nameOf: (id) => {
-      const l = links.find((x) => x.id === id)
+      const l = data.links.find((x) => x.id === id)
       return l ? linkName(l) : ''
     },
-    onChange: (seq) => {
-      if (change.isPending || pending !== null) return
-      setPending(seq)
-      void save((now) => arrangeBy(now, seq), tsl.problems.moveFailed).finally(() => setPending(null))
-    },
+    onChange: (seq) => !change.isPending && save((now) => arrangeBy(now, seq), tsl.problems.moveFailed),
   })
+  const links = arrangeBy(data.links, sorting.ids)
   const turn = ({ id, on }: AdminSiteLink) =>
     void save(
       (now) => (now.some((l) => l.id === id) ? now.map((l) => (l.id === id ? { ...l, on: !on } : l)) : null),
@@ -95,7 +89,7 @@ function List({ data }: { data: SiteLinks }) {
           {tsl.full(data.max)}
         </p>
       </Reveal>
-      <Rows still={sorting.dragging !== null} aria-label={tsl.title} className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
+      <Rows still={sorting.still} aria-label={tsl.title} className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
         {links.map((l) => (
           <LinkRow
             key={l.id}
@@ -108,7 +102,7 @@ function List({ data }: { data: SiteLinks }) {
           />
         ))}
       </Rows>
-      <SortLive text={sorting.said} />
+      <SortLive sorting={sorting} />
       {editing && (
         <LinkDialog
           key={editing.turn}
@@ -151,7 +145,7 @@ function LinkRow({
   const { id, kind, url, on, places } = link
   const own = kind === 'own'
   const name = linkName(link)
-  const at = sorting.index(id)
+  const at = sorting.ids.indexOf(id)
   // What is not shown to anybody stands back.
   const hidden = !on || (kind === 'help' && url === '')
   const where = url ? addressShown(url) : kind === 'help' ? tr.noHelp : tr.builtInRules
@@ -160,8 +154,8 @@ function LinkRow({
       .map((p) => tr.places[p])
       .join(' · ') || (kind === 'rules' ? tr.signUpOnly : tr.nowhere)
   return (
-    <li {...sorting.itemProps(id)} data-slot="site-link" className={`${ROW} ${ROW_TWO} ${sortStateClass}`}>
-      <SortHandle sorting={sorting} id={id} name={name} />
+    <li {...sorting.itemProps(id)} data-slot="site-link" className={`${ROW} ${ROW_TWO}`}>
+      <SortHandle sorting={sorting} id={id} />
       <button
         type="button"
         aria-label={tr.edit(name)}
@@ -193,11 +187,11 @@ function LinkRow({
         label={tr.actions(name)}
         actions={[
           { label: tsl.menu.edit, icon: <Pencil />, onSelect: onEdit },
-          { label: tsl.menu.up, icon: <ArrowUp />, disabled: busy || at <= 0, onSelect: () => sorting.move(id, -1) },
+          { label: t.sort.up, icon: <ArrowUp />, disabled: busy || at <= 0, onSelect: () => sorting.move(id, -1) },
           {
-            label: tsl.menu.down,
+            label: t.sort.down,
             icon: <ArrowDown />,
-            disabled: busy || at >= sorting.count - 1,
+            disabled: busy || at >= sorting.ids.length - 1,
             onSelect: () => sorting.move(id, 1),
           },
           {

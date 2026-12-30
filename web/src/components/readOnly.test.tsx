@@ -101,7 +101,7 @@ describe('the file list and the sidebar', () => {
       expect(hasLink(onButton(t.nav.import)), role).toBe(true)
       expect(hasButtonText(t.nav.quickNote), role).toBe(true)
       expect(byLabel(t.tagColor.more('蓝')), role).not.toBeNull()
-      expect(document.querySelector('a[draggable="true"]'), role).not.toBeNull()
+      expect(document.querySelector('[data-pick]'), role).not.toBeNull()
       expect(document.querySelector('input[type="checkbox"]'), role).not.toBeNull()
       await m!.unmount()
       m = undefined
@@ -116,7 +116,7 @@ describe('the file list and the sidebar', () => {
     expect(hasLink(onButton(t.nav.import))).toBe(false)
     expect(hasButtonText(t.nav.quickNote)).toBe(false)
     expect(byLabel(t.tagColor.more('蓝'))).toBeNull()
-    expect(document.querySelector('[draggable="true"]')).toBeNull()
+    expect(document.querySelector('[data-pick]')).toBeNull()
     expect(document.querySelector('input[type="checkbox"]')).toBeNull()
     // The tag is shown, and links to its pages.
     expect(document.querySelector('[role="list"] a')?.textContent).toContain('蓝')

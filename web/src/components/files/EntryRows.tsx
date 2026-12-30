@@ -65,14 +65,15 @@ import { absoluteTime, relativeTime } from '@/lib/time'
 import type { SpaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { RowCheck } from './BulkSelection'
-import { entryClick, folderItem, pageItem, useDragSourceAs, type EntryState } from './Entries'
+import { entryClick, folderItem, pageItem, type EntryState } from './Entries'
+import { useDragSourceAs } from './dnd'
 import { ENTRY_ATTR, MoreButton } from './FileContextMenu'
 import { useFileOps, type FileOps } from './FileOps'
 import { DraftMark } from './DraftMark'
 import { PinMark } from './PinMark'
 import { PublicMark } from './PublicMark'
 import { UnsentMark } from './UnsentMark'
-import { useDropTargetAs } from './useDropTarget'
+import { DROP_GROUND, useDropTargetAs } from './useDropTarget'
 
 // What every row of a list shares, read once by the list. It changes only when one of these does (not with the
 // selection), so a change of the list draws only the rows whose own props changed.
@@ -268,7 +269,7 @@ function EntryRowView({ row, selected, selecting: anySelected, favorite, icon, c
       data-slot="entry-row"
       data-kind={row.kind}
       {...(folder ? drop.props : {})}
-      className={`${ROW} ${height} [content-visibility:auto] ${over ? 'bg-primary/15 ring-2 ring-primary/40' : selected ? ROW_SELECTED : ''} ${drag.dragging ? 'opacity-50' : ''}`}
+      className={`${ROW} ${height} [content-visibility:auto] ${over ? DROP_GROUND : selected ? ROW_SELECTED : ''} ${drag.dragging ? 'opacity-50' : ''}`}
     >
       {select && (
         <RowCheck
