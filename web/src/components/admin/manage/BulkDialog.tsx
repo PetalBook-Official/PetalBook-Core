@@ -36,8 +36,15 @@ import { CARD_EDGE } from '@/lib/density'
 
 const isSpacePreview = (l: unknown): l is SpaceDeletionPreview =>
   !!l && typeof l === 'object' && 'heldBytes' in l && 'recycleDays' in l
-// `files`, `bytes`: its attachments on the server, which stay there.
-type MoveLine = { space: { id: string; name: string }; from: string; to: string; files?: number; bytes?: number }
+// `files`, `bytes`: its attachments on the server, and `attachments` whether they stay there or move along.
+type MoveLine = {
+  space: { id: string; name: string }
+  from: string
+  to: string
+  attachments?: 'move' | 'stay'
+  files?: number
+  bytes?: number
+}
 const isMoveLine = (l: unknown): l is MoveLine =>
   !!l && typeof l === 'object' && (l as { action?: unknown }).action === 'move_storage' && 'from' in l && 'to' in l
 const isUserPlan = (l: unknown): l is UserDeletionPlan =>
@@ -57,12 +64,13 @@ function PlanLine({ line }: { line: ConfirmResult['plan'][number] }) {
   }
   if (isMoveLine(line)) {
     const places = tm.to as Record<string, string>
+    const held = line.attachments === 'stay' ? tm.stay.planLine : tm.stay.planLineMove
     return (
       <li data-slot="plan-line">
         <span className="font-medium">{line.space.name}</span>{' '}
         <span className="text-muted-foreground">
           {tm.planLine(places[line.from] ?? line.from, places[line.to] ?? line.to)}
-          {!!line.files && ` · ${tm.stay.planLine(line.files, formatBytes(line.bytes ?? 0))}`}
+          {!!line.files && ` · ${held(line.files, formatBytes(line.bytes ?? 0))}`}
         </span>
       </li>
     )
@@ -228,7 +236,9 @@ export function BulkDialog({
   const days = first && 'recycleDays' in first && typeof first.recycleDays === 'number' ? first.recycleDays : null
   // What stays on the server is not a reason to leave a space out: confirming says that it may.
   const blockers = (plan?.blockers ?? []).filter((b) => b.reason !== 'attachments_stay')
-  const staying = (plan?.plan ?? []).flatMap((l): MoveLine[] => (isMoveLine(l) && l.files ? [l as MoveLine] : []))
+  const staying = (plan?.plan ?? []).flatMap((l): MoveLine[] =>
+    isMoveLine(l) && l.files && (l as MoveLine).attachments === 'stay' ? [l as MoveLine] : [],
+  )
   // The plan was asked without the word; the one that is confirmed is asked with it.
   const agreed = useConfirm()
   const needs = plan?.needsHeir ?? []

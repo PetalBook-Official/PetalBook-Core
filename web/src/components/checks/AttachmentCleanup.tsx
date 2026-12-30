@@ -72,7 +72,7 @@ export function CleanupDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
   const checks = useChecks(KIND)
   const cleanup = useCleanupAttachments()
-  const inHistory = keptInHistory(useSpaceStorage()?.assets)
+  const inHistory = keptInHistory(useSpaceStorage())
   const [phase, setPhase] = useState<Phase>('pick')
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [preview, setPreview] = useState<CleanupAttachmentsResult | null>(null)
@@ -365,7 +365,7 @@ export function RemovedDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
   const removed = useRemovedAttachments(true)
   const restore = useRestoreAttachments()
-  const inHistory = keptInHistory(useSpaceStorage()?.assets)
+  const inHistory = keptInHistory(useSpaceStorage())
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [error, setError] = useState('')
 

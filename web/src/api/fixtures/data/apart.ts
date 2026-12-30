@@ -8,7 +8,13 @@ import type { SpaceData } from './model.ts'
 
 export function stayRefusal(space: SpaceData | undefined, body: unknown): Refusal | null {
   const held = space?.apart
-  if (!held || held.files === 0 || (body as { attachments?: unknown } | undefined)?.attachments === 'stay') return null
+  if (
+    !held ||
+    held.files === 0 ||
+    held.attachments === 'move' ||
+    (body as { attachments?: unknown } | undefined)?.attachments === 'stay'
+  )
+    return null
   return new Refusal(409, 'attachments_stay', 'the space has attachments on the server, which stay there', {
     files: held.files,
     bytes: held.bytes,

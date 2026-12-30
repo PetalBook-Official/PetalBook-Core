@@ -245,6 +245,8 @@ export const movesEn: MovesMessages = {
     cancel: 'Cancel',
     planLine: (files: number, size: string) =>
       `${files === 1 ? '1 attachment' : `${files} attachments`} (${size}) kept on the PetalBook server`,
+    planLineMove: (files: number, size: string) =>
+      `${files === 1 ? '1 attachment' : `${files} attachments`} (${size}) moved with the space`,
     bulk: (spaces: number, files: number, size: string) =>
       `Pages move. The attachments of ${spaces === 1 ? '1 space' : `${spaces} spaces`} (${files === 1 ? '1 file' : `${files} files`}, ${size}) stay on the PetalBook server.`,
   },

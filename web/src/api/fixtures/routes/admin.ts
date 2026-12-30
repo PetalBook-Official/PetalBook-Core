@@ -903,14 +903,14 @@ function confirmPlan(c: Ctx): ConfirmResult {
     if (s && b.action === 'delete_spaces') return spacePreview(c, s)
     if (s && b.action === 'move_storage') {
       const at = modeOfSpace(c.data, id)
-      const stays = mode === 'server' ? undefined : s.apart
+      const held = mode === 'server' ? undefined : s.apart
       return {
         space: { id, name: s.info.name },
         action: b.action,
         from: at.mode,
         target: at.target,
         to: mode,
-        ...stays,
+        ...(held && { files: held.files, bytes: held.bytes, attachments: held.attachments ?? 'stay' }),
       }
     }
     return { space: { id, name: s?.info.name ?? id }, action: b.action }

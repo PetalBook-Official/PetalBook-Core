@@ -9,9 +9,11 @@ export function placeOf(assets: string | undefined): 'space' | 'repository' | 'b
 }
 
 // Whether a removed file stays in the history of a repository. Where it does not (the server's disk, the bucket, or a
-// place this page does not know) it is deleted for good after 30 days, and that is said before it is removed.
-export const keptInHistory = (assets: string | undefined) =>
-  placeOf(assets) === 'space' || placeOf(assets) === 'repository'
+// place this page does not know) it is deleted for good after 30 days, and that is said before it is removed. The same
+// goes for files that were removed there before the attachments moved to a repository (`removedBytes`): they did not
+// follow.
+export const keptInHistory = (storage: { assets?: string; removedBytes?: number } | undefined) =>
+  !storage?.removedBytes && ['space', 'repository'].includes(placeOf(storage?.assets))
 
 export interface StayingFiles {
   files: number

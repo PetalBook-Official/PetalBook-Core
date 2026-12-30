@@ -236,6 +236,7 @@ export const movesZhCN = {
     moveConfirm: '确认并迁移',
     cancel: '取消',
     planLine: (files: number, size: string) => `附件 ${files} 个（${size}）保留在 PetalBook 服务器上`,
+    planLineMove: (files: number, size: string) => `附件 ${files} 个（${size}）随空间一并迁移`,
     bulk: (spaces: number, files: number, size: string) =>
       `页面将迁移；其中 ${spaces} 个空间的附件（共 ${files} 个，${size}）继续保存在 PetalBook 服务器上。`,
   },

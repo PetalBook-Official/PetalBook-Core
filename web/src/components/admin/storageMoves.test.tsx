@@ -315,6 +315,42 @@ describe("a tenant's spaces to move", () => {
       expect(sent(url)[1]).toEqual({ mode: 'tenant', attachments: 'stay' })
     })
 
+    it('does not say of attachments that move along that they stay', async () => {
+      await open((d) => {
+        d.spaces.find((s) => s.info.id === '01MVSPACE1')!.apart = { files: 3, bytes: SIZE, attachments: 'move' }
+        d.spaces.find((s) => s.info.id === '01MVSPACE2')!.apart = { files: 1, bytes: 1024 }
+      })
+      await settle(() => rows().length === 2, 'two spaces')
+      await click(buttonIn(slot('moves-card'), tm.moveAll))
+      await settle(() => dialog()?.querySelector('#bulk-count') != null, 'the plan')
+      const lines = [...dialog()!.querySelectorAll('[data-slot="plan-line"]')].map((l) => l.textContent)
+      expect(lines[0]).toContain(tm.stay.planLineMove(3, formatBytes(SIZE)))
+      expect(lines[0]).not.toContain(tm.stay.planLine(3, formatBytes(SIZE)))
+      expect(lines[1]).toContain(tm.stay.planLine(1, formatBytes(1024)))
+      expect(dialog()!.querySelector('[data-slot="attachments-stay"]')!.textContent).toBe(
+        tm.stay.bulk(1, 1, formatBytes(1024)),
+      )
+    })
+
+    it('asks for no word when all of them move along', async () => {
+      await open(
+        (d) =>
+          void (d.spaces.find((s) => s.info.id === '01MVSPACE1')!.apart = {
+            files: 3,
+            bytes: SIZE,
+            attachments: 'move',
+          }),
+      )
+      await settle(() => rows().length === 2, 'two spaces')
+      await click(buttonIn(slot('moves-card'), tm.moveAll))
+      await settle(() => dialog()?.querySelector('#bulk-count') != null, 'the plan')
+      expect(dialog()!.querySelector('[data-slot="attachments-stay"]')).toBeNull()
+      await type(dialog()!.querySelector<HTMLInputElement>('#bulk-count')!, '2')
+      await click(buttonIn(dialog(), tg.bulk.confirm))
+      await settle(() => sent('/api/admin/bulk').length === 1, 'the bulk action')
+      expect(sent('/api/admin/confirm')).toHaveLength(1)
+    })
+
     it('says so in the plan of many, and confirms that plan with the word', async () => {
       await open(apart)
       await settle(() => rows().length === 2, 'two spaces')

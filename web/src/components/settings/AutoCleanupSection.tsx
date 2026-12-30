@@ -21,7 +21,7 @@ const a = t.general.auto
 export function AutoCleanupSection() {
   const q = useAutoCleanup()
   const { manage } = useSpacePermissions()
-  const inHistory = keptInHistory(useSpaceStorage()?.assets)
+  const inHistory = keptInHistory(useSpaceStorage())
   return (
     <SettingsSection
       title={a.title}
