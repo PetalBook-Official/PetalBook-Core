@@ -34,10 +34,13 @@ import {
   text,
   wait,
 } from '@/testing/appScene'
-import { click, installDomShims, settle, type } from '@/testing/harness'
+import { appFeaturesAnswered, click, installDomShims, settle, type, openSubmenu } from '@/testing/harness'
 import { answer, answerSignOut, question, signOutQuestion } from '@/testing/question'
 
 beforeAll(installDomShims)
+// The app reads the code of this page when it is first opened, and making it ready takes longest on a busy machine: not
+// within the wait of the test that opens it.
+beforeAll(() => import('@/pages/ImportPage').then(() => undefined), 30_000)
 beforeEach(() => localStorage.clear())
 afterEach(closeApp)
 // A message dismissed by the last test is taken down by a timer a moment later: the file waits for it, as a timer that
@@ -771,8 +774,12 @@ it('groups picked for a space are not added in the name of the next', async () =
 })
 
 async function openUserMenu(item: string) {
+  await appFeaturesAnswered()
   await click(document.querySelector<HTMLElement>(`[aria-label^="${t.fmt.labeled(t.userMenu.label, '')}"]`))
   const found = () => [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === item)
+  // It is in the menu's help.
+  await settle(() => document.querySelector('[data-slot="dropdown-menu-sub-trigger"]') !== null, 'the menu')
+  await openSubmenu(document.querySelector('[data-slot="dropdown-menu-sub-trigger"]'))
   await settle(() => found() !== undefined, item)
   await click(found())
 }

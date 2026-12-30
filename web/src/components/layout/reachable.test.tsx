@@ -139,6 +139,8 @@ describe('on a wider page', () => {
     expect(document.body.textContent).toContain(t.nav.quickNote)
     expect(byLabel(t.nav.search)).not.toBeNull()
     expect(document.querySelector('[data-slot="sidebar-footer"]')).not.toBeNull()
+    // There is no "?" of its own: what it held is in the account menu.
+    expect(document.querySelector(`[data-slot="sidebar-footer"] button[aria-label="${to.help.label}"]`)).toBeNull()
     expect(document.querySelector('[data-slot="bell"]')).not.toBeNull()
     await act(async () => setWidth(390))
     expect(document.querySelector('[data-slot="home-places"]')).not.toBeNull()

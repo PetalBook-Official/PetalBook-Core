@@ -23,6 +23,7 @@ import { fixtureFetch } from '@/api/fixtures/fetch'
 import { installFakeXhr } from '@/testing/fakeXhr'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { ReverifyHost } from '@/components/auth/ReverifyDialog'
+import { activeTenantClient } from '@/lib/tenantClient'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ThemeProvider } from '@/providers/theme'
 
@@ -216,6 +217,26 @@ export const settle = async (check: () => boolean, what: string, tries = 0) => {
   }
 }
 
+// The site's and the organization's switches are answered. A menu that is open takes nothing in (`useWhileClosed`), so what
+// they decide is in it only when it is opened after this; without it a test passes or fails by how fast the machine is.
+// (They are read in the cache of the organization the page is in, where there is one.)
+export const featuresAnswered = async (qc: QueryClient, active = activeTenantClient) => {
+  await settle(
+    () =>
+      (active() ?? qc).getQueriesData({ queryKey: ['settings', 'features'] }).some(([, data]) => data !== undefined),
+    'the features',
+  )
+  // The page hears of what is in the cache a moment later.
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0))
+  })
+}
+// The same in the whole app. (Its modules are made anew for every test: the ones it has now, not those of this file.)
+export const appFeaturesAnswered = async () => {
+  const [{ queryClient }, tenant] = await Promise.all([import('@/App'), import('@/lib/tenantClient')])
+  await featuresAnswered(queryClient, tenant.activeTenantClient)
+}
+
 // Sets a filter chip (a `FilterChip` named `name`) to the option written `option`: opens its menu, picks, and waits for the
 // menu to close. The "all" entry has the chip's own all-label.
 export async function chooseChip(name: string, option: string) {
@@ -239,6 +260,15 @@ export const click = (el: Element | null | undefined) => {
     el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
     el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
     ;(el as HTMLElement).click()
+  })
+}
+
+// Opens a submenu with the arrow key: jsdom has no pointer that rests on its entry.
+export const openSubmenu = (el: Element | null | undefined) => {
+  if (!el) throw new Error('nothing to open')
+  return act(async () => {
+    ;(el as HTMLElement).focus()
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
   })
 }
 

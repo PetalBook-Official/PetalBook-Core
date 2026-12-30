@@ -18,7 +18,7 @@
 // may be attached").
 
 import { Extension, type Editor } from '@tiptap/core'
-import { Fragment, type ResolvedPos } from '@tiptap/pm/model'
+import { Fragment, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { ApiError } from '@/api/client'
@@ -43,6 +43,7 @@ import { allowedByRefusal } from '@/lib/refusedTypes'
 import { allows, extOf } from '@/lib/fileTypes'
 import { typeWords } from '@/lib/typeWords'
 import { t } from '@/i18n'
+import { docToMarkdown, type DocJSON } from '@/markdown'
 import { clipboardMeansFiles, escapeLabel, imageMarkdown, isImageFile, isImagePath, stemOf } from '@/lib/imageFiles'
 
 // Refusals whose text names the file, or is about no single one: said as they are.
@@ -222,21 +223,13 @@ function insertUploaded(
   const tr = state.tr
   const $pos = tr.doc.resolve(Math.min(item.pos, tr.doc.content.size))
   const meta: UploadsMeta = { remove: id }
-  if (!$pos.parent.inlineContent) {
-    tr.insert($pos.pos, schema.nodes.paragraph.create(null, node))
-  } else if (asImage && ownParagraph($pos)) {
-    // Below the text before the cursor and above the text after it; the files
-    // of the batch still on their way follow the picture.
-    let at: number
-    if ($pos.parentOffset === $pos.parent.content.size) at = $pos.after()
-    else if ($pos.parentOffset === 0) at = $pos.before()
-    else {
-      tr.split($pos.pos)
-      at = $pos.pos + 1
-    }
-    tr.insert(at, schema.nodes.paragraph.create(null, node))
+  if (asImage && $pos.parent.inlineContent && ownParagraph($pos)) {
+    // The files of the batch still on their way follow the picture.
+    const after = putAlone(tr, $pos, node)
     const rest = (key.getState(state) ?? []).filter((p) => p.id !== id && p.pos === item.pos).map((p) => p.id)
-    meta.move = { ids: rest, to: at + 1 + node.nodeSize }
+    meta.move = { ids: rest, to: after }
+  } else if (!$pos.parent.inlineContent) {
+    tr.insert($pos.pos, schema.nodes.paragraph.create(null, node))
   } else {
     // Files of one batch go on separate lines, not run together.
     tr.insert($pos.pos, afterAnother ? Fragment.from([schema.nodes.hardBreak.create(), node]) : node)
@@ -244,6 +237,41 @@ function insertUploaded(
   editor.view.dispatch(tr.setMeta(key, meta))
   ;(editor.storage as unknown as { pageFiles?: Store }).pageFiles?.options.afterInsert?.(
     asImage ? imageMarkdown(originalName, asset.path) : linkMarkdown(originalName, asset.path),
+  )
+}
+
+// A picture in a paragraph of its own: below the text before `$pos` and above the text after it. Answers where the
+// picture's paragraph ends.
+function putAlone(tr: Transaction, $pos: ResolvedPos, node: PMNode): number {
+  let at: number
+  if ($pos.parentOffset === $pos.parent.content.size) at = $pos.after()
+  else if ($pos.parentOffset === 0) at = $pos.before()
+  else {
+    tr.split($pos.pos)
+    at = $pos.pos + 1
+  }
+  tr.insert(at, $pos.parent.type.schema.nodes.paragraph.create(null, node))
+  return at + 1 + node.nodeSize
+}
+
+// A picture that is somewhere already, by its address: put at the cursor (after a selection), where an uploaded one
+// would go. It needs no upload, so it works where none is allowed.
+export function insertPicture(editor: Editor, src: string, alt: string): void {
+  if (editor.isDestroyed || !editor.isEditable) return
+  const options = store(editor)?.options
+  options?.beforeInsert?.()
+  const { state } = editor
+  const { schema } = state
+  const node = schema.nodes.image.create({ src, alt: alt || null })
+  const tr = state.tr
+  let $pos = state.selection.$to
+  if ($pos.parent.type.spec.code) $pos = tr.doc.resolve($pos.after())
+  if (!$pos.parent.inlineContent) tr.insert($pos.pos, schema.nodes.paragraph.create(null, node))
+  else if (ownParagraph($pos)) putAlone(tr, $pos, node)
+  else tr.insert($pos.pos, node)
+  editor.view.dispatch(tr.scrollIntoView())
+  options?.afterInsert?.(
+    docToMarkdown({ type: 'doc', content: [{ type: 'paragraph', content: [node.toJSON() as DocJSON] }] }).trim(),
   )
 }
 

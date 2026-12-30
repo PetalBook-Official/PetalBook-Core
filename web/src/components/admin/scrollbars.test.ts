@@ -23,11 +23,11 @@ describe('scroll containers', () => {
   })
 
   it('opt in on the console sidebar and the settings dialog body', () => {
-    expect(/<nav\s[^>]*aria-label=\{tc\.nav\}\s+className="[^"]*\bscroll-gutter\b/.test(layout)).toBe(true)
+    expect(/<nav\s[^>]*aria-label=\{tc\.nav\}\s+className=\{`[^`]*\bscroll-gutter\b/.test(layout)).toBe(true)
     expect(/className="scroll-gutter [^"]*overflow-y-auto/.test(dialog)).toBe(true)
   })
 
   it('keep the content of a full-width column off an overlay scrollbar', () => {
-    expect(/<nav\s[^>]*aria-label=\{tc\.nav\}\s+className="[^"]*\bpr-2\b/.test(layout)).toBe(true)
+    expect(/<nav\s[^>]*aria-label=\{tc\.nav\}\s+className=\{`[^`]*\bpr-2\b/.test(layout)).toBe(true)
   })
 })

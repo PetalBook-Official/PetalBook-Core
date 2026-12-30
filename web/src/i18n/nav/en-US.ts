@@ -14,4 +14,6 @@ export const navEn: NavMessages = {
   },
   places: 'Places',
   appearance: 'Appearance',
+  moreLinks: 'More links',
+  allLinks: (n: number) => `Show all ${n} links`,
 }
