@@ -1,14 +1,17 @@
-import { useRef, useState, type DragEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useSpacePermissions } from '@/api/hooks'
-import { draggedItems, endDrag, isOurDrag } from './dnd'
+import { TARGET_ATTR, targets } from './dnd'
 import { planDrop, type FileItem, type FolderIndex } from '@/lib/folders'
 
-// How long a dragged item rests on a collapsed folder before it opens.
+// How long what is carried rests on a collapsed folder before it opens.
 const OPEN_AFTER_MS = 700
+
+// The look of a place that would take what is carried: the ground of what is chosen, and no line around it.
+export const DROP_GROUND = 'bg-primary/15 hover:bg-primary/15'
 
 // Makes an element a place to drop files and folders onto the folder `path`.
 // It lights up only while what is being dragged could really go there, and
-// does not accept anything else, so the pointer shows "not allowed".
+// does not accept anything else.
 export function useDropTarget(
   path: string,
   index: FolderIndex | undefined,
@@ -27,50 +30,30 @@ export function useDropTargetAs(
   onHover?: () => void,
 ) {
   const [over, setOver] = useState(false)
-  // dragenter/dragleave fire for every child element crossed; count them.
-  const depth = useRef(0)
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-
-  const accepts = (e: DragEvent) => {
-    const items = draggedItems()
-    return write && isOurDrag(e.dataTransfer) && items !== null && planDrop(items, path, index).ok
-  }
-  const reset = () => {
-    depth.current = 0
-    setOver(false)
-    clearTimeout(timer.current)
-  }
-
-  return {
-    over,
-    props: {
-      onDragEnter: (e: DragEvent) => {
-        if (!accepts(e)) return
-        e.preventDefault()
-        depth.current += 1
+  const id = useId()
+  const live = useRef({ path, index, onDrop, onHover })
+  useLayoutEffect(() => {
+    live.current = { path, index, onDrop, onHover }
+  })
+  useLayoutEffect(() => {
+    if (!write) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    targets.set(id, {
+      accepts: (items) => planDrop(items, live.current.path, live.current.index).ok,
+      enter: () => {
         setOver(true)
-        if (onHover && depth.current === 1) timer.current = setTimeout(onHover, OPEN_AFTER_MS)
+        timer = setTimeout(() => live.current.onHover?.(), OPEN_AFTER_MS)
       },
-      onDragOver: (e: DragEvent) => {
-        if (!accepts(e)) return
-        e.preventDefault()
-        e.dataTransfer.dropEffect = 'move'
+      leave: () => {
+        setOver(false)
+        clearTimeout(timer)
       },
-      onDragLeave: (e: DragEvent) => {
-        if (!isOurDrag(e.dataTransfer)) return
-        depth.current = Math.max(0, depth.current - 1)
-        if (depth.current === 0) reset()
-      },
-      onDrop: (e: DragEvent) => {
-        const items = draggedItems()
-        const ok = accepts(e)
-        reset()
-        if (!ok || !items) return
-        e.preventDefault()
-        e.stopPropagation()
-        endDrag()
-        onDrop(items, path)
-      },
-    },
-  }
+      drop: (items) => live.current.onDrop(items, live.current.path),
+    })
+    return () => {
+      clearTimeout(timer)
+      targets.delete(id)
+    }
+  }, [id, write])
+  return { over, props: write ? { [TARGET_ATTR]: id } : {} }
 }

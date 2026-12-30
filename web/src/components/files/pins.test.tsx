@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { dragBy, layOut } from '@/testing/drag'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act } from 'react'
 import { t } from '@/i18n'
@@ -95,27 +96,21 @@ const rowKeys = () =>
     .filter((e) => !section()?.contains(e))
     .map((e) => e.getAttribute('data-file-key')!.slice(2))
 const orderRequests = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.endsWith('/folders/pins'))
-const action = (id: string, which: 'up' | 'down') =>
-  section()!.querySelector<HTMLButtonElement>(`li[data-pin="${id}"] [data-pin-action="${which}"]`)!
+const pinRow = (id: string) => section()!.querySelector<HTMLElement>(`li[data-pin="${id}"]`)!
+// "Move up" or "Move down" in the menu of a pinned page.
+const moveItem = async (id: string, by: -1 | 1) => {
+  await act(async () => {
+    const at = { bubbles: true, cancelable: true, clientX: 5, clientY: 5, button: 2 }
+    pinRow(id).querySelector('a')!.dispatchEvent(new MouseEvent('contextmenu', at))
+  })
+  await settle(() => document.querySelector(`[role="menuitem"][data-sort-move="${by}"]`) !== null, 'the menu')
+  return document.querySelector<HTMLElement>(`[role="menuitem"][data-sort-move="${by}"]`)!
+}
+const move = async (id: string, by: -1 | 1) => click(await moveItem(id, by))
 const listQueries = () =>
   m!.requests
     .filter((r) => r.method === 'GET' && /\/pages\?/.test(r.url))
     .map((r) => new URL(r.url, 'http://x').searchParams)
-
-// A drag from one pinned row onto another, the way a browser sends the events.
-async function drag(from: Element, to: Element) {
-  const event = (type: string) => {
-    const e = new Event(type, { bubbles: true, cancelable: true })
-    Object.defineProperty(e, 'dataTransfer', {
-      value: { setData() {}, getData: () => '', effectAllowed: '', dropEffect: '' },
-    })
-    return e
-  }
-  await act(async () => void from.dispatchEvent(event('dragstart')))
-  await act(async () => void to.dispatchEvent(event('dragover')))
-  await act(async () => void to.dispatchEvent(event('drop')))
-  await act(async () => void from.dispatchEvent(event('dragend')))
-}
 
 describe('the pinned section', () => {
   it('comes first, in the order of the pins, and the rows leave those pages out', async () => {
@@ -147,18 +142,21 @@ describe('the pinned section', () => {
     expect(document.querySelectorAll('[data-slot="pin-mark"]')).toHaveLength(1)
   })
 
-  it('moves a page down and up with the buttons, which are disabled at the ends', async () => {
+  it('moves a page down and up from its menu, where the ends have no way on', async () => {
     const s = await open({ pin: [0, 1, 2] })
-    expect(action(s.ids[0], 'up').disabled).toBe(true)
-    expect(action(s.ids[2], 'down').disabled).toBe(true)
-    expect(action(s.ids[0], 'down').getAttribute('aria-label')).toBe(t.pins.moveDownLabel('甲'))
-    await click(action(s.ids[0], 'down'))
+    const up = await moveItem(s.ids[0], -1)
+    expect(up.textContent).toBe(t.sort.up)
+    expect(up.hasAttribute('data-disabled')).toBe(true)
+    const down = document.querySelector<HTMLElement>('[role="menuitem"][data-sort-move="1"]')!
+    expect(down.textContent).toBe(t.sort.down)
+    await click(down)
     await settle(() => pinnedIds()[0] === s.ids[1], 'the new order')
     expect(pinnedIds()).toEqual([s.ids[1], s.ids[0], s.ids[2]])
     const sent = JSON.parse(orderRequests()[0].body!)
     expect(sent).toMatchObject({ folder: '文案', pins: [s.ids[1], s.ids[0], s.ids[2]] })
     expect(sent.baseRev).toMatch(/^[0-9a-f]{40}$/)
-    await click(action(s.ids[2], 'up'))
+    await settle(() => document.querySelector('[role="menu"]') === null, 'the menu gone')
+    await move(s.ids[2], -1)
     await settle(() => pinnedIds()[1] === s.ids[2], 'moved up')
     expect(pinnedIds()).toEqual([s.ids[1], s.ids[2], s.ids[0]])
   })
@@ -175,20 +173,37 @@ describe('the pinned section', () => {
     await settle(() => pinnedIds()[0] === s.ids[0], 'moved back')
   })
 
-  it('sends the order of a drag of one row onto another', async () => {
+  it('sends the order of a drag of one row to the place of another', async () => {
     const s = await open({ pin: [0, 1, 2] })
-    const rows = (id: string) => section()!.querySelector<HTMLElement>(`li[data-pin="${id}"]`)!
-    await drag(rows(s.ids[0]), rows(s.ids[2]))
+    layOut(s.ids.slice(0, 3).map(pinRow))
+    await dragBy(pinRow(s.ids[0]), { y: 80 })
     await settle(() => pinnedIds()[2] === s.ids[0], 'the dropped order')
     expect(JSON.parse(orderRequests()[0].body!).pins).toEqual([s.ids[1], s.ids[2], s.ids[0]])
     expect(pinnedIds()).toEqual([s.ids[1], s.ids[2], s.ids[0]])
+  })
+
+  it('taken out of the section it is moved: dropped on a folder it goes there, and the order stays', async () => {
+    const s = await open({ pin: [0, 1, 2], before: (sc) => void sc.send('POST', '/folders', { path: '文案/旧' }) })
+    await settle(() => document.querySelector('[data-file-key="f:文案/旧"]') !== null, 'the folder')
+    layOut(s.ids.slice(0, 3).map(pinRow))
+    const folder = document.querySelector('[data-file-key="f:文案/旧"] a')!
+    await dragBy(
+      pinRow(s.ids[0]).querySelector('a')!,
+      { y: 400 },
+      {
+        over: folder,
+        look: () => expect(document.querySelector('[data-slot="carried"]')).not.toBeNull(),
+      },
+    )
+    await settle(() => document.body.textContent!.includes(t.manage.moved(1, '旧')), 'moved')
+    expect(orderRequests()).toHaveLength(0)
   })
 
   it('reads the pins again and makes the move once more when somebody changed them meanwhile', async () => {
     const s = await open({ pin: [0, 1] })
     // Another person pins a third page after this one loaded the section.
     s.send('POST', '/folders/pins', { folder: '文案', pin: s.ids[2] })
-    await click(action(s.ids[0], 'down'))
+    await move(s.ids[0], 1)
     await settle(() => orderRequests().length === 2, 'the second try')
     const [first, second] = orderRequests().map((r) => JSON.parse(r.body!))
     expect(first.pins).toEqual([s.ids[1], s.ids[0]])
@@ -202,7 +217,7 @@ describe('the pinned section', () => {
   it('tells the person when the move no longer makes sense after the pins changed', async () => {
     const s = await open({ pin: [0, 1] })
     s.send('POST', '/folders/pins', { folder: '文案', unpin: s.ids[0] })
-    await click(action(s.ids[0], 'down'))
+    await move(s.ids[0], 1)
     await settle(() => document.body.textContent?.includes(t.pins.reorderFailed) === true, 'the notice')
     expect(orderRequests()).toHaveLength(1)
   })
@@ -237,8 +252,8 @@ describe('the pinned section', () => {
   it('has no buttons and cannot be dragged for someone who cannot write', async () => {
     await open({ pin: [0, 1], readOnly: true })
     expect(section()).not.toBeNull()
-    expect(section()!.querySelectorAll('[data-pin-action]')).toHaveLength(0)
-    expect(section()!.querySelector('li[data-pin]')!.getAttribute('draggable')).toBeNull()
+    expect(section()!.querySelectorAll('[data-sort-move]')).toHaveLength(0)
+    expect(section()!.querySelector('[data-pick]')).toBeNull()
   })
 })
 
@@ -348,21 +363,16 @@ describe('on a phone and a tablet', () => {
     const rows = [...section()!.querySelectorAll<HTMLElement>('li[data-pin]')]
     expect(rows.length).toBe(2)
     for (const row of rows) {
-      // One flex row that may shrink, the row or card beside the buttons, and nothing that scrolls sideways.
-      expect(row.className).toMatch(/\bflex\b/)
+      // The row has the whole width, may shrink, and is picked up anywhere; there is nothing beside it.
       expect(row.className).toMatch(/\bmin-w-0\b/)
-      expect(row.querySelector(':scope > ul, :scope > div:not([role])')!.className).toMatch(/\bmin-w-0\b/)
-      for (const b of row.querySelectorAll('[data-pin-action]')) {
-        expectCompactHit(b)
-      }
+      expect(row.hasAttribute('data-pick')).toBe(true)
+      expect(row.children).toHaveLength(1)
     }
     expect(section()!.className).not.toMatch(/overflow-x/)
     expect(section()!.querySelector('ul')!.className).not.toMatch(/overflow-x/)
-    // The buttons are in the tab order: they are real buttons, not shown only on hover.
-    expect(section()!.querySelector('[data-pin-action]')!.className).toMatch(/pointer-coarse:opacity-100/)
   }
 
-  it('375 px: the same rows, with buttons of 44 px', async () => {
+  it('375 px: the same rows', async () => {
     width(375)
     await open({ pin: [0, 1] })
     check()
@@ -378,11 +388,9 @@ describe('on a phone and a tablet', () => {
       expectCompactHit(more)
     }
     expect(pinnedIds()).toEqual([s.ids[0], s.ids[1]])
-    // The buttons that put the pins in order are still there, beside each row.
-    expect(action(s.ids[0], 'down').disabled).toBe(false)
   })
 
-  it('768 px: the same rows, with buttons of 44 px on a touch screen', async () => {
+  it('768 px: the same rows', async () => {
     width(768)
     await open({ pin: [0, 1] })
     check()

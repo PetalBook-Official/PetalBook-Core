@@ -183,8 +183,6 @@ export const adminEn: AdminMessages = {
       all: 'All',
       allTypes: 'All types',
       optionName: (key: string) => ({ categories: 'Categories', category: 'Category' })[key] ?? key,
-      up: (name: string) => `Move ${name} up`,
-      down: (name: string) => `Move ${name} down`,
       remove: (name: string) => `Remove ${name}`,
     },
     discardInput: { title: 'Discard what was entered here?', text: 'It has not been saved.' },

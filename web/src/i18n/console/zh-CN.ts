@@ -309,9 +309,7 @@ export const consoleZhCN = {
   table: {
     settings: '表格设置',
     columns: '显示的列',
-    columnsHelp: '勾选要显示的列；拖动表头或用箭头调整顺序。',
-    moveUp: (c: string) => `把「${c}」往前移`,
-    moveDown: (c: string) => `把「${c}」往后移`,
+    columnsHelp: '勾选要显示的列；拖动表头或此处的列可调整顺序。',
     density: '行高',
     compact: '紧凑',
     comfortable: '舒适',

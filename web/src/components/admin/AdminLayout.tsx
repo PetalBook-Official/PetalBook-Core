@@ -1,3 +1,4 @@
+import { scrollFadeUpDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
 import {
   useCallback,
   useContext,
@@ -327,6 +328,7 @@ function Nav({
   // In the order they stand. None comes at or above the one under the pointer.
   const all = [undefined, ...NAV_GROUPS.map((g) => g.key)].flatMap((g) => sections.filter((s) => s.group === g))
   const nav = useRef<HTMLElement>(null)
+  useScrollFadeDown(nav)
   const still = useStillUnderPointer(
     nav,
     all.map((s) => s.key),
@@ -386,7 +388,7 @@ function Nav({
       <nav
         ref={nav}
         aria-label={tc.nav}
-        className="scroll-gutter scroll-thin min-h-0 flex-1 overflow-y-auto py-1.5 pr-2 pl-2"
+        className={`scroll-gutter scroll-thin min-h-0 flex-1 py-1.5 pr-2 pl-2 ${scrollFadeUpDownClass}`}
       >
         <Rows className="grid gap-0.5 pointer-coarse:gap-0">
           {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose

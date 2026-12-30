@@ -33,7 +33,7 @@ const EDITOR = '[contenteditable="true"]'
 const EDITOR_TOOLS =
   '[data-editor-bar], [data-editor-toolbar], [data-keyboard-list], [data-keyboard-scrim], [role="toolbar"], [role="listbox"], [role="menu"]'
 // What is dragged itself.
-const HANDLE = 'input[type="range"], [role="slider"], [role="separator"], [draggable="true"]'
+const HANDLE = 'input[type="range"], [role="slider"], [role="separator"], [draggable="true"], [data-pick]'
 const LAYER = '[data-layer], [role="dialog"], [data-slot="popover-content"]'
 
 interface Press {
