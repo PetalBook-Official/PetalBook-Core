@@ -74,6 +74,7 @@ const services = (c: Ctx): PushServices => {
       fcm: count('fcm'),
       webpush: count('webpush'),
     },
+    missed: 0,
   })
 }
 

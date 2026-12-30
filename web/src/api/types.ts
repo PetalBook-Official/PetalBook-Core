@@ -5093,6 +5093,8 @@ export interface PushServices {
   // Browsers need nothing from anybody: the server makes its key itself.
   webpush: { key: string }
   devices: Record<PushKind, number>
+  // The addresses that urgent announcements did not reach in time, since the server started.
+  missed: number
 }
 // `key`: the text of Apple's .p8 file; without it the stored key stays.
 export interface ApnsInput {
