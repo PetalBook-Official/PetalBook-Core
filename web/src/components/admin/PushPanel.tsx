@@ -24,7 +24,7 @@ import { Label } from '@/components/ui/label'
 import { Reveal } from '@/components/ui/motion'
 import { Segmented } from '@/components/ui/segmented'
 import { Textarea } from '@/components/ui/textarea'
-import { absoluteTime } from '@/lib/time'
+import { shortDate } from '@/lib/time'
 import { tpa } from '@/i18n/pushAdmin'
 
 // The services that carry a notice to a closed app or browser (docs/api.md, "For the site's administrators"). A key is
@@ -126,7 +126,7 @@ function describe(services: PushServices, service: Service): string {
   if (!set) return tpa.notSet
   const ids =
     'keyId' in set ? [tpa.keyIdOf(set.keyId), tpa.teamIdOf(set.teamId), set.topic] : [set.projectId, set.clientEmail]
-  return [...ids, tpa.setAt(absoluteTime(set.setAt)), tpa.devices(services.devices[service])].join(' · ')
+  return [...ids, tpa.setAt(shortDate(new Date(set.setAt))), tpa.devices(services.devices[service])].join(' · ')
 }
 
 function AppleDialog({
