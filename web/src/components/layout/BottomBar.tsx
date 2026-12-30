@@ -106,7 +106,7 @@ function useBar(mobile: boolean) {
   const { pathname, state, key } = useLocation()
   const navigate = useNavigate()
   const session = useSession().data
-  const { id: space, spaces, resolving } = useActiveSpace()
+  const { id: space, spaces, resolving, failed } = useActiveSpace()
   const { current: tenant } = useTenant()
   const urls = useUrls()
   const canCreate = canWriteIn(spaces.find((s) => s.id === space))
@@ -166,7 +166,8 @@ function useBar(mobile: boolean) {
         const closed = performance.now() - closedByEntry.current < CLICK_MS
         closedByEntry.current = -Infinity
         if (!closed) setCreating(!creating)
-      } else if (!resolving) say(spaces.length === 0 ? tnav.noSpace : tnav.readOnly)
+        // (A list that could not be read is not known to be empty.)
+      } else if (!resolving) say(spaces.length === 0 ? (failed?.message ?? tnav.noSpace) : tnav.readOnly)
     } else if (id === 'notifications' && viewing) say(tnav.notInView)
     else if (id === 'notifications' && !signedIn) say(tnav.needAccount)
     else {

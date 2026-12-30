@@ -1,11 +1,12 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useLocation } from 'react-router'
 import { useAuthHelp, useSession } from '@/api/hooks'
 import { Logo } from '@/components/brand/Logo'
-import { HelpLink } from '@/components/layout/HelpLink'
+import { SiteFoot } from '@/components/links/SiteFoot'
 import { AuthPlace } from '@/components/auth/WaysReveal'
 import { LanguageToggle } from '@/components/layout/LanguageMenu'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
-import { Rows, Steps, Swap } from '@/components/ui/motion'
+import { Steps, Swap } from '@/components/ui/motion'
 import { dropCover, raiseCover } from '@/components/ui/cover'
 import { contactHref } from '@/components/moderation/ContactLink'
 import { useAuthTenant } from '@/pages/auth/authTenant'
@@ -50,10 +51,13 @@ export function AuthLayout({
 }) {
   // On an organization's own host the pages are that organization's: its name stands beside the app's.
   const org = useSession().data?.host?.name
-  // The help center of the organization the page is for (`?tenant=`, or the host's), else the site's; while there is
-  // none, its contact address. Not asked for before the page is known: whose it is may not be known either.
-  const { contact, helpUrl } = useAuthHelp(useAuthTenant(), !waiting)
-  const help = helpUrl || contactHref(contact)
+  // The site's links; while it has no help center, the contact address of the organization the page is for (`?tenant=`, or
+  // the host's), else the site's. Not asked for before the page is known: whose it is may not be known either.
+  const { contact, links } = useAuthHelp(useAuthTenant(), !waiting)
+  // The sign-in page has all that are for it; the other pages before the app have the help center alone.
+  const signIn = useLocation().pathname === '/login'
+  const here = signIn ? links : links.filter((l) => l.kind === 'help')
+  const linked = here.some((l) => l.places.signIn)
   useDocumentTitle(waiting ? null : `${title} · ${org ? `${org} · ` : ''}${t.appName}`)
   // Leaving for the app, a copy of the page stays over it until it is there; the next page of this kind has no need of it.
   const shell = useRef<HTMLDivElement>(null)
@@ -123,14 +127,19 @@ export function AuthLayout({
           {foot}
         </Steps>
       </main>
-      {/* (Its padding is the inner row's: as its own it would count as room and set the middle off.) */}
-      <footer className="flex min-h-18 grow basis-0 items-end justify-center">
-        {/* (Rows: the "?" fades in when its address is known, and the others move over for it.) */}
-        <Rows as="div" className="flex items-center gap-1 px-4 pt-2 pb-6">
-          <LanguageToggle key="language" className="size-10" />
-          <ThemeToggle key="theme" className="size-10" />
-          {help && <HelpLink key="help" href={help} className="size-10" />}
-        </Rows>
+      {/* (Its padding is the rows': as its own it would count as room and set the middle off. With links it is at least
+          as high as they are: the page scrolls rather than have them over the card.) */}
+      <footer className={cn('flex grow basis-0 flex-col items-center justify-end', linked ? 'min-h-auto' : 'min-h-18')}>
+        <SiteFoot
+          links={here}
+          place="signIn"
+          contact={contactHref(contact)}
+          iconClass="size-10"
+          lead={[
+            <LanguageToggle key="language" className="size-10" />,
+            <ThemeToggle key="theme" className="size-10" />,
+          ]}
+        />
       </footer>
     </div>
   )

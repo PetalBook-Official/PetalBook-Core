@@ -27,7 +27,7 @@ const RepoGuideDialog = chunk<ComponentProps<typeof import('./RepoGuideDialog').
 )
 
 // Starts the tour on the first sign-in of a person who has not done or skipped it (once the spaces are known, so the
-// repository step is right), and shows it or the repository guide whenever the help menu or a notice asks.
+// repository step is right), and shows it or the repository guide whenever "Help" or a notice asks.
 export function OnboardingHost() {
   const user = useSession().data?.user
   const spaces = useSpaces()
