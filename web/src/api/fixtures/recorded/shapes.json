@@ -72,7 +72,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -129,7 +130,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -344,7 +346,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -1993,7 +1996,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -3897,7 +3901,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -12680,7 +12685,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -12745,7 +12751,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -13184,7 +13191,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -13272,7 +13280,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
