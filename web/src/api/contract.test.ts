@@ -8597,6 +8597,31 @@ function suite(target: Target) {
   })
 
   describe.skipIf(!accounts)("the to-dos (待办): a person's own list with reminders", () => {
+    it('moves one that repeats to its next time when it is finished, and puts it back', async () => {
+      const soon = new Date(Date.now() + 3 * 86400_000).toISOString()
+      const remindAt = `${soon.slice(0, 11)}09:00:00Z`
+      const next = new Date(Date.parse(remindAt) + 2 * 86400_000).toISOString().replace('.000Z', 'Z')
+      const repeat = { unit: 'day', every: 2, until: null }
+      const made = await call(admin, 'POST', '/api/todos', { title: `plants ${run}`, remindAt, tz: 'UTC', repeat })
+      expect(made.status, JSON.stringify(made.json)).toBe(201)
+      const url = `/api/todos/${made.json.id}`
+      try {
+        const rule = { ...repeat, from: remindAt.slice(0, 16) }
+        expect(made.json.repeat).toEqual(rule)
+        const on = await call(admin, 'PATCH', url, { done: true })
+        expect([on.json.done, on.json.remindAt, on.json.repeat]).toEqual([null, next, rule])
+        const past = { remindAt: '2024-01-31T09:00:00Z', tz: 'UTC' }
+        expect((await call(admin, 'PATCH', url, past)).status).toBe(400)
+        const back = await call(admin, 'PATCH', url, { ...past, repeat: rule, passed: true })
+        expect([back.status, back.json.remindAt, back.json.repeat]).toEqual([200, past.remindAt, rule])
+        const once = await call(admin, 'PATCH', url, { repeat: null })
+        expect([once.json.repeat, once.json.remindAt]).toEqual([null, past.remindAt])
+        expect((await call(admin, 'PATCH', url, { rrule: 'FREQ=DAILY' })).status).toBe(400)
+        expect((await call(admin, 'PATCH', url, { repeat: { every: 1 } })).status).toBe(400)
+      } finally {
+        await call(admin, 'DELETE', url)
+      }
+    })
     it('makes a to-do with no page and one on a page, lists them, changes and finishes them, and removes them', async () => {
       let pageId = ''
       const made: string[] = []
@@ -8620,6 +8645,7 @@ function suite(target: Target) {
         expect([put.json.page, put.json.email]).toEqual([pageId, false])
         const list = await call(admin, 'GET', '/api/todos')
         expect(list.status).toBe(200)
+        expect(list.json.asOf).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/)
         const ids = list.json.items.map((t: any) => t.id)
         expect(ids).toContain(plain.json.id)
         expect(ids).toContain(put.json.id)
@@ -9333,16 +9359,39 @@ function suite(target: Target) {
       }
     })
 
-    it('says the help center address before and after signing in', async () => {
-      const help = async (b: Browser, path: string) => (await call(b, 'GET', path)).json.helpUrl
-      expect(await help(browser(), '/api/auth/providers')).toBe('')
-      expect((await putSite(admin, 'legal.helpUrl', 'help@example.test')).status).toBe(400)
-      expect((await putSite(admin, 'legal.helpUrl', 'https://help.example.test/')).status).toBe(200)
+    it("says the site's links before and after signing in, and lets site administrators change them", async () => {
+      const links = async (b: Browser, path: string) =>
+        (await call(b, 'GET', path)).json.links as { id: string; kind: string; url: string }[]
+      const was = (await call(admin, 'GET', '/api/admin/links')).json
+      expect(was.max).toBe(20)
+      expect(was.links.map((l: { kind: string }) => l.kind).sort()).toEqual(['help', 'rules'])
+      // The rules are always there, the help center only with an address.
+      expect((await links(browser(), '/api/auth/providers')).map((l) => l.kind)).toEqual(['rules'])
+      const put = (rev: number, list: unknown) => call(admin, 'PUT', '/api/admin/links', { rev, links: list })
+      const own = {
+        id: '',
+        kind: 'own',
+        names: { 'zh-CN': '', 'en-US': 'Status' },
+        icon: '',
+        url: 'https://status.example.test/',
+        on: true,
+        places: { menu: 'label', sidebar: 'icon' },
+      }
+      const help = was.links.map((l: { kind: string }) =>
+        l.kind === 'help' ? { ...l, url: 'https://help.example.test/' } : l,
+      )
+      const set = await put(was.rev, [...help, own])
+      expect(set.status).toBe(200)
       try {
-        expect(await help(browser(), '/api/auth/providers')).toBe('https://help.example.test/')
-        expect(await help(admin, '/api/settings')).toBe('https://help.example.test/')
+        expect((await links(browser(), '/api/auth/providers')).map((l) => l.kind)).toEqual(['help', 'rules'])
+        expect((await links(admin, '/api/settings')).map((l) => l.kind)).toEqual(['help', 'rules', 'own'])
+        expect((await put(was.rev, was.links)).status).toBe(409)
+        const bad = await put(set.json.rev, [...help, { ...own, url: 'https://me:secret@example.test/' }])
+        expect(bad.status).toBe(400)
+        expect(bad.json).toMatchObject({ error: 'invalid', field: 'links[2].url' })
+        expect((await put(set.json.rev, help.slice(0, 1))).status).toBe(400)
       } finally {
-        await putSite(admin, 'legal.helpUrl', '')
+        await put(set.json.rev, was.links)
       }
     })
   })

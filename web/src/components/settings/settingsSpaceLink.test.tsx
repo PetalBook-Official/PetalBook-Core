@@ -61,6 +61,8 @@ function Behind() {
 
 const routes = [{ path: '*', element: <Behind /> }]
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
+// What the page shows (the list beside it has the search field).
+const page = () => dialog()!.querySelector<HTMLElement>('[data-slot="settings-page"]:not([data-motion-ghost])')!
 const behind = () => document.querySelector<HTMLElement>('[data-testid="behind"]')?.dataset.space
 
 async function open(path: string) {
@@ -154,7 +156,7 @@ describe('the settings of a space that cannot be opened', () => {
   it.each(['general', 'templates', 'members'])('has no form of %s and writes nothing', async (section) => {
     await open(`/settings/${section}?space=NOSUCHSPACE`)
     await settle(() => content().includes(t.editor.spaceMissing), 'the note')
-    expect(dialog()!.querySelector('input, textarea, select')).toBeNull()
+    expect(page().querySelector('input, textarea, select')).toBeNull()
     expect(content()).not.toContain('Space 0')
     expect(links()).not.toContain(`/settings/${section}`)
     expect(links()).toContain('/settings/profile')
@@ -163,7 +165,7 @@ describe('the settings of a space that cannot be opened', () => {
 
   it('still has the sections that are not about a space', async () => {
     await open('/settings/profile?space=NOSUCHSPACE')
-    await settle(() => dialog()?.querySelector('input') != null, 'the profile')
+    await settle(() => page().querySelector('input') != null, 'the profile')
     expect(content()).not.toContain(t.editor.spaceMissing)
     await click(dialog()!.querySelector('nav a[href="/settings/preferences"]'))
     await settle(
@@ -254,7 +256,7 @@ describe('the settings of a space that cannot be opened', () => {
       }))
     })
     await settle(() => content().includes(t.editor.spaceMissing), 'the note')
-    expect(dialog()!.querySelector('input')).toBeNull()
+    expect(page().querySelector('input')).toBeNull()
     expect(content()).not.toContain('Space 0')
   })
 })

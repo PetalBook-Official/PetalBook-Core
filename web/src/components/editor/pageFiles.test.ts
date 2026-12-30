@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Editor } from '@tiptap/core'
 import { makeEditor, paste } from '@/markdown/testTyping'
 import { docToMarkdown, markdownToDoc } from '@/markdown'
@@ -193,6 +193,44 @@ describe('upload flow', () => {
     h.finish(1)
     await tick()
     expect(md()).toBe('![b](/assets/01TESTPAGE/b.png)')
+  })
+  it('a server that asks to wait gets the file again after it, with the placeholder in place', async () => {
+    vi.useFakeTimers()
+    try {
+      const h = setup()
+      uploadFiles(editor, [file('a.png', 'image/png'), file('b.png', 'image/png')])
+      await vi.advanceTimersByTimeAsync(0)
+      h.fail(0, new ApiError(429, 'rate_limited', '请稍后再试。', undefined, 3))
+      await vi.advanceTimersByTimeAsync(2_900)
+      expect(h.errors).toEqual([])
+      expect(placeholders()).toEqual(['正在上传 a.png…', '正在上传 b.png…'])
+      expect(h.uploads.map((u) => u.name)).toEqual(['a.png'])
+      await vi.advanceTimersByTimeAsync(200)
+      expect(h.uploads.map((u) => u.name)).toEqual(['a.png', 'a.png'])
+      h.finish(1)
+      await vi.advanceTimersByTimeAsync(0)
+      h.finish(2)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(h.errors).toEqual([])
+      expect(placeholders()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('a page that is closed meanwhile sends nothing more', async () => {
+    vi.useFakeTimers()
+    try {
+      const h = setup()
+      uploadFiles(editor, [file('a.png', 'image/png')])
+      await vi.advanceTimersByTimeAsync(0)
+      h.fail(0, new ApiError(429, 'rate_limited', '请稍后再试。', undefined, 3))
+      await vi.advanceTimersByTimeAsync(0)
+      editor.destroy()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(h.uploads).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
   it('the placeholder follows the text around it', async () => {
     const h = setup({}, { type: 'doc', content: [p(t0('后面'))] })

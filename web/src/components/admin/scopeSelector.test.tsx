@@ -3,11 +3,13 @@ import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import type { FixtureData } from '@/api/fixtures/data/model'
+import { keys } from '@/api/hooks'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tt } from '@/i18n/tenants'
 import { tenantsEn } from '@/i18n/tenants/en-US'
 import { tenantsZhCN } from '@/i18n/tenants/zh-CN'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { keepsHeight } from '@/testing/listShrinks'
 import { addPerson, addTenant, asTenantAdmin, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 import { UserMenu } from '@/components/layout/UserMenu'
@@ -215,6 +217,8 @@ describe("the console's scope selector", () => {
     await settle(() => items().length === 4, 'the places')
     expect(items().map(label)).toEqual([tt.scope.selector.site, 'Default', 'Acme', 'Beta Labs'])
     expect(document.querySelector('[data-slot="scope-panel"] [role="combobox"]')).not.toBeNull()
+    // In a low window the list gets shorter, and the field stays.
+    expect(keepsHeight(document.querySelector('[data-slot="scope-list"]')!)).toEqual([])
     expect(document.querySelector('[data-slot="scope-hint"]')?.textContent).toBe(tt.scope.selector.searchHint)
     await click(document.body)
     // Entered from a tenant's page: the way back is in the menu.
@@ -377,6 +381,11 @@ describe("the console's scope selector", () => {
       })
     }
     const userButton = () => document.querySelector<HTMLElement>('[data-slot="dropdown-menu-trigger"]')
+    const scopesAnswered = () =>
+      settle(
+        () => m!.qc.getQueriesData({ queryKey: keys.consoleScopes }).some(([, data]) => data !== undefined),
+        'the scope list answered',
+      )
 
     it('opens the console in the first tenant they administer, and only that one', async () => {
       await open(
@@ -491,11 +500,12 @@ describe("the console's scope selector", () => {
         d.admin.scopeTenants.push(ids.acme)
       })
       await settle(() => userButton() !== null, 'the user menu')
+      await scopesAnswered() // an open menu takes nothing in
       await click(userButton())
       await settle(() => adminItem() !== undefined, 'the console item')
 
       await openMenu('/admin', memberOf)
-      await settle(() => m!.requests.some((r) => r.url === '/api/admin/scopes'), 'the scope list asked')
+      await scopesAnswered()
       await settle(() => userButton() !== null, 'the user menu')
       await click(userButton())
       await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the menu')

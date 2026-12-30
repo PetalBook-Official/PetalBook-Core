@@ -18,7 +18,7 @@ import { ttd } from '@/i18n/todos'
 import MePage from '@/pages/MePage'
 import { setWidth } from '@/testing/phoneApp'
 import { addTenant, tenancyOn } from '@/testing/adminScene'
-import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, locationText, mount, settle, type FxMounted, openSubmenu } from '@/testing/harness'
 
 // Places whose parts depend on a switch, a role or an ability: nothing is there and then gone while the answer is out,
 // what was there the last time is there at once, and an address waits for the server (lib/known).
@@ -96,6 +96,16 @@ describe('on a phone', () => {
 })
 
 describe('the user menu', () => {
+  const trigger = () => document.querySelector<HTMLElement>('[aria-haspopup="menu"]')!
+  // The feedback is in the menu's help.
+  const openHelp = async () => {
+    await click(trigger())
+    await settle(() => items().length > 0, 'the menu')
+    const n = items().length
+    await openSubmenu(document.querySelector('[data-slot="dropdown-menu-sub-trigger"]'))
+    await settle(() => items().length > n, 'the help')
+  }
+
   it('gets nothing new while it is open', async () => {
     const h = held()
     m = await mount(
@@ -108,10 +118,8 @@ describe('the user menu', () => {
         delay: (_method, url) => (url.startsWith('/api/settings') ? h.gate : 0),
       },
     )
-    const trigger = () => document.querySelector<HTMLElement>('[aria-haspopup="menu"]')!
     await settle(() => trigger() !== null, 'the button')
-    await click(trigger())
-    await settle(() => items().length > 0, 'the menu')
+    await openHelp()
     expect(items()).not.toContain(tfb.menu)
     await act(async () => h.release())
     await settle(
@@ -122,8 +130,32 @@ describe('the user menu', () => {
     expect(items()).not.toContain(tfb.menu)
     await click(trigger())
     await settle(() => items().length === 0, 'it to close')
-    await click(trigger())
-    await settle(() => items().includes(tfb.menu), 'the item')
+    await openHelp()
+    expect(items()).toContain(tfb.menu)
+  })
+
+  it('has the items of last time the first time it is opened, before the server has said anything', async () => {
+    const menu = (
+      <SidebarProvider>
+        <UserMenu />
+      </SidebarProvider>
+    )
+    const scene = { mode: 'accounts' as const, data: (d: FixtureData) => void (d.features['features.feedback'] = true) }
+    m = await mount(menu, { signIn: true, fixtures: scene })
+    await settle(
+      () => m!.qc.getQueriesData({ queryKey: ['settings', 'features'] }).some(([, data]) => data !== undefined),
+      'the answer',
+    )
+    await rest()
+    await m.unmount()
+    m = await mount(menu, {
+      signIn: true,
+      fixtures: scene,
+      delay: (_method, url) => (url.startsWith('/api/settings') ? Infinity : 0),
+    })
+    await settle(() => trigger() !== null, 'the button')
+    await openHelp()
+    expect(items()).toContain(tfb.menu)
   })
 })
 
@@ -148,21 +180,11 @@ describe('the reminder of a page', () => {
   it('says nothing of e-mail before it is known whether there is any', async () => {
     const h = held()
     const page = '01HQ0000000000000000000000'
-    m = await mount(
-      <PageReminder
-        page={page}
-        typeName="note"
-        values={{}}
-        open
-        onOpenChange={() => {}}
-        anchor={() => document.body}
-      />,
-      {
-        signIn: true,
-        fixtures: { mode: 'accounts' },
-        delay: (_method, url) => (url.endsWith('/todo') ? h.gate : 0),
-      },
-    )
+    m = await mount(<PageReminder page={page} typeName="note" values={{}} open onOpenChange={() => {}} />, {
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+      delay: (_method, url) => (url.endsWith('/todo') ? h.gate : 0),
+    })
     await settle(() => document.querySelector('[data-slot="reminder-picker"]') !== null, 'the picker')
     expect(text()).not.toContain(ttd.picker.email)
     expect(document.querySelector('[data-slot="reminder-email-off"]')).toBeNull()

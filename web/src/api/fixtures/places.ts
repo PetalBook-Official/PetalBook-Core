@@ -134,4 +134,3 @@ const textOf = (c: Ctx, key: string, tenant: string): string =>
   )
 
 export const contactOf = (c: Ctx, tenant = HOME_ID): string => textOf(c, 'legal.contact', tenant)
-export const helpUrlOf = (c: Ctx, tenant = HOME_ID): string => textOf(c, 'legal.helpUrl', tenant)

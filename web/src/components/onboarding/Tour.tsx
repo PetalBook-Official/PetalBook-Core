@@ -1,3 +1,4 @@
+import { OverList } from '@/components/ui/layerHead'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import {
@@ -34,8 +35,11 @@ import { useOpenSettings } from '@/components/settings/useSettings'
 import { copyWords } from '@/components/places/CopyDialog'
 import { copyAll, keepHere, type CopyAsked } from '@/lib/copyRun'
 import { useQueryClient } from '@tanstack/react-query'
+import { useSession } from '@/api/hooks'
+import { viewAsId } from '@/lib/viewAs'
 import { CopyChoice } from './CopyAsk'
 import { RepoSteps } from './RepoSteps'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const ICONS: Record<TourStep, typeof Sparkles> = {
   welcome: Sparkles,
@@ -110,7 +114,9 @@ export function Tour({
   const phone = useIsMobile()
   const touch = useCoarsePointer()
   const here = phone ? to.tour.phone : touch ? to.tour.tablet : null
-  // An action leaves the tour (it shows the thing itself): the tour counts as seen, and the help menu opens it again.
+  // Where there is no account menu, the last step names the place the tour is opened from then. (A phone has "Me".)
+  const noMenu = useSession().data?.mode !== 'accounts' || viewAsId() !== null
+  // An action leaves the tour (it shows the thing itself): the tour counts as seen, and "Help" opens it again.
   const leave = (then: () => void) => {
     onClose(false)
     then()
@@ -169,20 +175,24 @@ export function Tour({
             <DialogTitle className="text-lg font-semibold">{text.title}</DialogTitle>
             {id === 'repo' ? (
               <>
-                <DialogDescription>{to.tour.steps.repo.bodyAsked}</DialogDescription>
-                <div className="max-h-[50svh] overflow-y-auto overscroll-contain">
+                <OverList>
+                  <DialogDescription>{to.tour.steps.repo.bodyAsked}</DialogDescription>
+                </OverList>
+                <ScrollDown className="max-h-[50svh] overscroll-contain">
                   <RepoSteps onNavigate={() => onClose(false)} />
-                </div>
+                </ScrollDown>
               </>
             ) : (
               <DialogDescription className="text-sm leading-relaxed">
-                {here && id in here
-                  ? here[id as keyof typeof here]
-                  : 'body' in text
-                    ? typeof text.body === 'function'
-                      ? text.body(shortcutText('Mod-k'))
-                      : text.body
-                    : ''}
+                {id === 'done' && noMenu && !phone
+                  ? to.tour.doneAlone
+                  : here && id in here
+                    ? here[id as keyof typeof here]
+                    : 'body' in text
+                      ? typeof text.body === 'function'
+                        ? text.body(shortcutText('Mod-k'))
+                        : text.body
+                      : ''}
               </DialogDescription>
             )}
             {id === 'copy' && <CopyChoice copy={copies} disabled={copied} onChange={setCopies} />}

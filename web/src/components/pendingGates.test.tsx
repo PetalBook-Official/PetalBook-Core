@@ -14,7 +14,7 @@ import { tsec } from '@/i18n/security'
 import { tfb } from '@/i18n/feedback'
 import { tg } from '@/i18n/github'
 import { addPerson, asTenantAdmin } from '@/testing/adminScene'
-import { click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, locationText, mount, settle, type FxMounted, openSubmenu } from '@/testing/harness'
 
 // What an administrator may have switched off is not shown while the answer is still on its way, and then taken away:
 // it waits, and is shown only once known to be on.
@@ -141,6 +141,7 @@ describe('the account menu', () => {
     await settle(() => document.querySelector('[aria-haspopup="menu"]') !== null, 'the menu')
     await click(document.querySelector('[aria-haspopup="menu"]'))
     await settle(() => items().length > 0, 'the items')
+    await openSubmenu(document.querySelector('[data-slot="dropdown-menu-sub-trigger"]'))
     expect(items()).not.toContain(tfb.menu)
     const w = watch(() => items().join('|'))
     h.release()

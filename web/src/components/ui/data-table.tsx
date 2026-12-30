@@ -17,20 +17,12 @@ import { Link } from 'react-router'
 import { scrollFadeTouchClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { ToolbarSlot } from '@/components/ui/list-toolbar'
 import { usePhone } from '@/lib/usePhone'
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
-  ListFilter,
-} from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ListFilter } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Rows } from '@/components/ui/motion'
+import { SortHandle, SortKeys, SortLive, useSortable } from '@/components/ui/sortable'
 import { Skeleton } from '@/components/ui/skeleton'
 import { tc } from '@/i18n/console'
 import {
@@ -1165,13 +1157,13 @@ function TableSettings<T>({
   onResetColumns: () => void
   onResetWidths: () => void
 }) {
-  const move = (i: number, by: -1 | 1) => {
-    const next = [...order]
-    const j = i + by
-    if (j < 0 || j >= next.length) return
-    ;[next[i], next[j]] = [next[j], next[i]]
-    onOrder(next)
-  }
+  const byId = new Map(all.map((c) => [c.id, c]))
+  const sorting = useSortable({
+    ids: order,
+    handle: true,
+    nameOf: (id) => byId.get(id)?.header ?? '',
+    onChange: (seq) => onOrder(seq),
+  })
   // Closes on Escape and on a click outside (the popover does that); focus returns to the button.
   const [open, setOpen] = useState(false)
   useEffect(() => {
@@ -1194,9 +1186,10 @@ function TableSettings<T>({
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
           <h3 className="text-sm font-medium">{tc.table.columns}</h3>
           <p className="text-xs text-muted-foreground">{tc.table.columnsHelp}</p>
-          <ul className="mt-1 grid grid-cols-[minmax(0,1fr)] gap-0.5">
-            {all.map((c, i) => (
-              <li key={c.id} className="flex items-center gap-1">
+          <Rows className="mt-1 grid grid-cols-[minmax(0,1fr)] gap-0.5" still={sorting.still}>
+            {all.map((c) => (
+              <li key={c.id} className="relative flex items-center gap-1" {...sorting.itemProps(c.id)}>
+                <SortHandle sorting={sorting} id={c.id} />
                 <label className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-sm">
                   <Checkbox
                     checked={c.required || !hidden.includes(c.id)}
@@ -1205,27 +1198,11 @@ function TableSettings<T>({
                   />
                   <span className="truncate">{c.header}</span>
                 </label>
-                <button
-                  type="button"
-                  aria-label={tc.table.moveUp(c.header)}
-                  disabled={i === 0}
-                  onClick={() => move(i, -1)}
-                  className="inline-flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-30"
-                >
-                  <ChevronUp className="size-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={tc.table.moveDown(c.header)}
-                  disabled={i === all.length - 1}
-                  onClick={() => move(i, 1)}
-                  className="inline-flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-30"
-                >
-                  <ChevronDown className="size-4" aria-hidden="true" />
-                </button>
+                <SortKeys sorting={sorting} id={c.id} />
               </li>
             ))}
-          </ul>
+          </Rows>
+          <SortLive sorting={sorting} />
           <Button type="button" variant="outline" className="mt-1" onClick={onResetColumns}>
             {tc.table.resetColumns}
           </Button>

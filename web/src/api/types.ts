@@ -2071,6 +2071,7 @@ export const ENDED_REASONS: readonly EndedReason[] = ['expired', 'signed_out_els
 
 // A permission key (docs/api.md, "Permission keys"): what a route outside spaces needs. The type is generated from the
 // server's registry, so a renamed or removed key fails the typecheck.
+import type { Content } from '../i18n/languages.ts'
 import type { PermissionKey } from './generated/permissionKeys.ts'
 export type { PermissionKey }
 
@@ -2366,6 +2367,39 @@ export interface PublicProvider {
   // The server can also take the answer of the system's own sheet for this provider (an app for iOS shows it).
   native?: 'apple'
 }
+// The links of the site (docs/api.md, "Links"), as everybody gets them. `names` is by the language of the content; `''`
+// for one that was left out. `icon` is a Lucide name or an emoji, `''` for the default one. `url` is an https page or a
+// mailto: address; `''` is the built-in /rules, for the content rules only.
+export type SiteLinkKind = 'help' | 'rules' | 'own'
+// Where a link is shown: the account menu (on a phone "Me"), the foot of the sidebar, About, the foot of the sign-in
+// page, and the foot of a page opened by its link for somebody who is not signed in.
+export type SiteLinkPlace = 'menu' | 'sidebar' | 'about' | 'signIn' | 'shared'
+// `label`: icon and name. `icon`: the icon alone, at the foot of the sidebar or of a page.
+export type SiteLinkLook = 'label' | 'icon'
+export type SiteLinkPlaces = Partial<Record<SiteLinkPlace, SiteLinkLook>>
+export interface SiteLink {
+  // `help`, `rules`, or the id of one the administrators added.
+  id: string
+  kind: SiteLinkKind
+  names: Record<Content, string>
+  icon: string
+  url: string
+  // In an answer about where links are read: only the places its reader can see.
+  places: SiteLinkPlaces
+}
+// GET and PUT /api/admin/links. A new link is sent with the id `''`.
+export interface AdminSiteLink extends SiteLink {
+  on: boolean
+}
+export interface SiteLinksInput {
+  rev: number
+  links: AdminSiteLink[]
+}
+export interface SiteLinks extends SiteLinksInput {
+  // The most links of the administrators' own.
+  max: number
+}
+
 export interface AuthProviders {
   providers: PublicProvider[]
   loginMode: LoginMode
@@ -2386,8 +2420,9 @@ export interface AuthProviders {
   emailCode?: boolean
   // `legal.contact` of the page's organization (the site's without one): an email address or an https page, '' for none.
   contact: string
-  // `legal.helpUrl` of the page's organization (the site's without one): the help center, an https page, '' for none.
-  helpUrl: string
+  // The site's links an unauthenticated visitor may see, in their order: the help center where it has an address, the
+  // content rules, and the ones that stand at the foot of a page seen without signing in.
+  links: SiteLink[]
 }
 
 // What the callbacks of a new sign-in provider are built on, as the server will build them: `site` is the public address
@@ -3624,6 +3659,7 @@ export interface SecuritySettings {
   limits: {
     perMinute: number
     maxFailures: number
+    maxAddressFailures: number
     windowMinutes: number
     sessionIdleDays: number
     sessionMaxDays: number
@@ -4370,8 +4406,9 @@ export interface MySettings {
   settings: MySetting[]
   // `legal.contact` in effect for the organization the request acts in: an email address or an https page, '' for none.
   contact: string
-  // `legal.helpUrl` in effect for the same organization: the help center, an https page, '' for none.
-  helpUrl: string
+  // The site's links for the signed-in app, in their order: the help center where it has an address, the content rules,
+  // and the ones that stand in the account menu, at the foot of the sidebar or in About.
+  links: SiteLink[]
 }
 // How far the administrators ask for repositories of people's own (`storage.remotes.scope`): `off` keeps every space in
 // one place, `suggest` leaves the choice to each person, `new` and `all` ask for one.
@@ -5534,6 +5571,25 @@ export interface AccountDeletionAnswer {
 
 // `lost`: the person can no longer read the space (the row has no space, page or page title); `gone`: the page was deleted.
 export type TodoAccess = 'ok' | 'lost' | 'gone'
+export type RepeatUnit = 'day' | 'week' | 'month' | 'year'
+// How a to-do comes again (docs/api.md, "Repeats").
+export interface TodoRepeatRule {
+  // These two are read only where `passed` puts an earlier state back.
+  from?: string
+  // The time of the rule that the to-do was given another one for, by the same clock: the rule goes on after it. Missing
+  // where the to-do is at its own time.
+  moved?: string
+  unit: RepeatUnit
+  every: number
+  // For weeks alone: 1 is Monday, 7 Sunday, in order.
+  days?: number[]
+  // The last day it may come on.
+  until: string | null
+}
+export interface TodoRepeat extends TodoRepeatRule {
+  // The first time, as the clock of the to-do's zone reads it: "2026-12-22T09:00".
+  from: string
+}
 export interface Todo {
   id: string
   // The person's own text; '' on a to-do made from a page (the page's title is shown then).
@@ -5552,8 +5608,7 @@ export interface Todo {
   emailAllowed: boolean
   // Who turned email off, present when `emailAllowed` is false: the site (off or locked there) or the organization.
   emailOffBy?: TodoEmailOffBy
-  // Reserved: always null in step 1.
-  repeat: null
+  repeat: TodoRepeat | null
   done: string | null
   firedAt: string | null
   late: boolean
@@ -5566,6 +5621,9 @@ export type TodoEmailOffBy = 'site' | 'organization'
 export interface TodoList {
   items: Todo[]
   next: string | null
+  // The server's time just before the list was read, in milliseconds. Missing only in a list of the device's own that was
+  // never read.
+  asOf?: string
   // `todos.email` in effect for the site: what a to-do with no page is judged by. Missing only in a list of the device's own
   // that the server never told it for.
   emailAllowed?: boolean
@@ -5586,12 +5644,18 @@ export interface TodoCreate {
   title: string
   remindAt?: string
   tz?: string
+  repeat?: TodoRepeatRule
+  // The time is known to have passed: it is put back, and does not fire.
+  passed?: true
   email?: boolean
+  done?: true
 }
 export interface TodoChange {
   title?: string
   remindAt?: string | null
   tz?: string
+  repeat?: TodoRepeatRule | null
+  passed?: true
   email?: boolean
   done?: boolean
   rev?: number
@@ -5599,6 +5663,8 @@ export interface TodoChange {
 export interface TodoPut {
   remindAt?: string
   tz?: string
+  repeat?: TodoRepeatRule | null
+  passed?: true
   email?: boolean
   title?: string
   done?: boolean

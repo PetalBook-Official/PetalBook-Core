@@ -8,7 +8,7 @@ import { useMainBelow } from '@/hooks/use-main-width'
 import { crumbsOf, TRAIL_NARROW, trailStages, type Crumb } from '@/lib/folders'
 import { t } from '@/i18n'
 import { useFileOps } from './FileOps'
-import { useDropTarget } from './useDropTarget'
+import { DROP_GROUND, useDropTarget } from './useDropTarget'
 
 // The "…" with the separator after it, and what the path's box keeps at its sides: in rem, as they grow with the text.
 const MORE_REM = 2.625
@@ -193,7 +193,7 @@ function CrumbLink({
         aria-current={current ? 'page' : undefined}
         // Nothing that cannot be seen takes the focus.
         tabIndex={unseen ? -1 : undefined}
-        className={`touch-hit block ${whole ? '' : 'max-w-40 @xl/main:max-w-56'} rounded-md px-1.5 py-0.5 text-center whitespace-nowrap pointer-coarse:px-2 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${drop.over ? 'bg-primary/15 text-primary ring-2 ring-primary/40' : 'hover:bg-muted'} ${current ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+        className={`touch-hit block ${whole ? '' : 'max-w-40 @xl/main:max-w-56'} rounded-md px-1.5 py-0.5 text-center whitespace-nowrap pointer-coarse:px-2 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${drop.over ? `${DROP_GROUND} text-primary` : 'hover:bg-muted'} ${current ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
       >
         {/* The text is cut inside the link: a link that cuts its overflow would cut its tap box. */}
         <span className={whole ? '' : 'block truncate'}>{crumb.name}</span>

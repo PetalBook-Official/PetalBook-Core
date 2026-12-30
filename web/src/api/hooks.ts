@@ -18,7 +18,9 @@ import {
 import { remindersChanged } from '@/lib/reminders'
 import { makeNote } from '@/lib/capture'
 import { forgetKept } from '@/lib/kept'
-import { keepHelp, lastHelp } from '@/lib/lastHelp'
+import { helpBeforeAnswer } from '@/lib/beforeAnswer'
+import { keepHelp, type Help } from '@/lib/lastHelp'
+import { readyIcons } from '@/lib/linkIcons'
 import { isLost } from '@/lib/failure'
 import { keepsAnswers, pageOnDevice } from '@/lib/lastAnswers'
 import { asWritten } from '@/lib/ownTexts'
@@ -654,37 +656,46 @@ export function useUrls() {
   return useMemo(() => spaceUrls(space), [space])
 }
 
+// A link comes with its picture.
+async function readProviders(tenant: string | undefined, signal?: AbortSignal) {
+  const answer = await api.providers(signal, tenant)
+  await readyIcons(answer.links)
+  return answer
+}
+
 // What the sign-in pages draw: the enabled providers and what is available (read again each time a page opens).
 // With a tenant (the slug of `?tenant=`) the page is that organization's: its providers and its mode.
 export function useAuthProviders(enabled = true, tenant?: string) {
   return useQuery({
     queryKey: tenant ? [...keys.providers, tenant] : keys.providers,
-    queryFn: ({ signal }) => api.providers(signal, tenant),
+    queryFn: ({ signal }) => readProviders(tenant, signal),
     staleTime: 0,
     gcTime: 0,
     enabled,
   })
 }
 
-// `legal.contact` and `legal.helpUrl` of the page's organization, for the pages before the app: read from the same
-// answer as the sign-in page's, and not again while it is fresh. Until it is in, what the device was told the last time
-// (lib/lastHelp); '' while unknown or unset.
-export function useAuthHelp(tenant?: string, enabled = true): { contact: string; helpUrl: string } {
+// `legal.contact` of the page's organization and the site's links, for the pages before the app: read from the same answer
+// as the sign-in page's, and not again while it is fresh. Until it is in, what is known without it (lib/beforeAnswer);
+// '' and none while unknown or unset.
+const NO_LINKS: Help['links'] = []
+export function useAuthHelp(tenant?: string, enabled = true): Help {
   const data = useQuery({
     queryKey: tenant ? [...keys.providers, tenant] : keys.providers,
-    queryFn: ({ signal }) => api.providers(signal, tenant),
+    queryFn: ({ signal }) => readProviders(tenant, signal),
     staleTime: 60_000,
     gcTime: 0,
     retry: false,
     enabled,
   }).data
-  const contact = data?.contact ?? ''
-  const helpUrl = data?.helpUrl ?? ''
-  const answered = data !== undefined
   useEffect(() => {
-    if (answered) keepHelp(tenant, { contact, helpUrl })
-  }, [answered, tenant, contact, helpUrl])
-  return (answered ? null : lastHelp(tenant)) ?? { contact, helpUrl }
+    if (data) keepHelp(tenant, data)
+  }, [data, tenant])
+  // Until the session is known, neither is whose host this is.
+  const session = useSession().data
+  if (data) return { contact: data.contact ?? '', links: data.links ?? NO_LINKS }
+  const before = helpBeforeAnswer(tenant, session?.host?.slug, session === undefined && tenant === undefined)
+  return before ?? { contact: '', links: NO_LINKS }
 }
 
 export function useAuthContact(tenant?: string, enabled = true): string {

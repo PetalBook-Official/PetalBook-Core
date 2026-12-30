@@ -35,6 +35,7 @@ import { tsh } from '@/i18n/sharing'
 import { LEVELS } from './general'
 import { ChoiceMenu } from './GeneralSelect'
 import { LongList, Names, type ListView } from './People'
+import { LayerFoot } from '@/components/ui/layerHead'
 
 const words = tps.people
 const RANK: readonly PageLevel[] = ['read', 'edit']
@@ -394,10 +395,7 @@ export function AddPagePeople({
         {notice.text}
       </FormNotice>
       {/* In reach however many are found and chosen. */}
-      <div
-        data-slot="share-dialog-footer"
-        className="sticky -bottom-4 -mx-4 -mb-4 border-t bg-popover px-(--foot-side) pt-3 pb-(--foot-under) dialog-foot"
-      >
+      <LayerFoot data-slot="share-dialog-footer" className="dialog-foot">
         <Button type="button" variant="outline" disabled={add.isPending} onClick={onBack}>
           {tsh.back}
         </Button>
@@ -409,7 +407,7 @@ export function AddPagePeople({
         >
           {words.share}
         </Button>
-      </div>
+      </LayerFoot>
     </div>
   )
 }

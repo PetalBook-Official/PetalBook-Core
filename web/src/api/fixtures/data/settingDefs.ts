@@ -43,7 +43,6 @@ const DEFS: SiteSetting[] = [
   { key: 'legal.version', kind: 'text', layers: ['site', 'tenant'], site: { value: '', lower: { mode: 'allow' } } },
   // Where people reach the administrators: an email address or an https page (docs/api.md, "Reports and content rules").
   { key: 'legal.contact', kind: 'text', layers: ['site', 'tenant'], site: { value: '', lower: { mode: 'allow' } } },
-  { key: 'legal.helpUrl', kind: 'text', layers: ['site', 'tenant'], site: { value: '', lower: { mode: 'allow' } } },
   {
     key: 'admin.viewAs.notify',
     kind: 'choice',
@@ -508,7 +507,7 @@ const DEFS: SiteSetting[] = [
     kind: 'limit',
     layers: ['site'],
     serverWide: 'the sign-in page comes before any tenant is known',
-    site: { value: 10, lower: { mode: 'allow' } },
+    site: { value: 60, lower: { mode: 'allow' } },
   },
   {
     key: 'signin.maxFailures',
@@ -516,6 +515,13 @@ const DEFS: SiteSetting[] = [
     layers: ['site'],
     serverWide: 'the sign-in page comes before any tenant is known',
     site: { value: 10, lower: { mode: 'allow' } },
+  },
+  {
+    key: 'signin.maxAddressFailures',
+    kind: 'limit',
+    layers: ['site'],
+    serverWide: 'the sign-in page comes before any tenant is known',
+    site: { value: 50, lower: { mode: 'allow' } },
   },
   {
     key: 'signin.windowMinutes',
@@ -721,7 +727,6 @@ export const TENANT_KEYS: string[] = [
   'legal.privacyUrl',
   'legal.version',
   'legal.contact',
-  'legal.helpUrl',
   'moderation.respondHours',
   'moderation.keepDays',
   'moderation.filter',

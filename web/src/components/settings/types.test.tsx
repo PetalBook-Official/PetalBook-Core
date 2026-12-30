@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { moveKey } from '@/testing/drag'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
@@ -201,8 +202,8 @@ describe('the types section: someone who manages the space', () => {
     await type(rowsOf()[0].querySelector('textarea')!, 'todo\ndoing\ndone\ndropped')
     await type(rowsOf()[2].querySelector('select')!, 'text')
     // Move "due" to the top, then drop "points".
-    await click(rowsOf()[2].querySelector(`button[aria-label="${tp.types.moveUp('截止')}"]`))
-    await click(rowsOf()[1].querySelector(`button[aria-label="${tp.types.moveUp('截止')}"]`))
+    await click(moveKey(rowsOf()[2], -1))
+    await click(moveKey(rowsOf()[1], -1))
     expect(fieldKeys()).toEqual(['due', 'status', 'points'])
     await click(rowsOf()[2].querySelector(`button[aria-label="${tp.types.removeField('点数')}"]`))
     await click(button(tp.types.addField))
