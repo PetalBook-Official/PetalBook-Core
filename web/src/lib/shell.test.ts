@@ -250,13 +250,13 @@ describe('places', () => {
 
   it('are none where the shell does not list both calls, or fails', async () => {
     await expect(listPlaces()).resolves.toEqual([])
-    await expect(openPlace('local')).resolves.toBe(false)
+    await expect(openPlace('local')).resolves.toBe('failed')
     fake = installFakeShell({ calls: ['places.list'], answers: { 'places.list': [{ id: 'local', kind: 'local' }] } })
     await expect(listPlaces()).resolves.toEqual([])
     fake.remove()
     fake = installFakeShell({ calls, reject: true })
     await expect(listPlaces()).resolves.toEqual([])
-    await expect(openPlace('local')).resolves.toBe(false)
+    await expect(openPlace('local')).resolves.toBe('failed')
   })
 
   it('are read as they are meant, and what is no place is passed over', async () => {
@@ -279,12 +279,20 @@ describe('places', () => {
 
   it('opens one, with a path only when there is one', async () => {
     fake = installFakeShell({ calls })
-    await expect(openPlace('local')).resolves.toBe(true)
-    await expect(openPlace('account', '/login')).resolves.toBe(true)
+    await expect(openPlace('local')).resolves.toBe('opened')
+    await expect(openPlace('account', '/login')).resolves.toBe('opened')
     expect(fake.calls).toEqual([
       { name: 'places.open', payload: { id: 'local' } },
       { name: 'places.open', payload: { id: 'account', path: '/login' } },
     ])
+  })
+
+  it('tells what a newer version of the app made from another failure', async () => {
+    fake = installFakeShell({
+      calls,
+      answers: { 'places.open': () => Promise.reject(Object.assign(new Error(), { code: 'newer' })) },
+    })
+    await expect(openPlace('local')).resolves.toBe('newer')
   })
 
   it("is this device only in a phone's local place", () => {

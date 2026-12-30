@@ -24,6 +24,7 @@ async function load(lang: 'zh-CN' | 'en-US') {
     big: error(413, 'file_too_large', 'x', { limit: 2048, size: 5120, name: 'a' }),
     other: error(400, 'invalid', 'boom'),
     fault: error(500, 'internal', 'boom'),
+    newer: error(503, 'newer', 'x'),
     full: error(507, 'device_full', 'x'),
     // Something in between answered for the server (api/client): no refusal to read, only its status.
     gateway: Object.assign(error(0, 'network', 'network'), { answered: 502 }),
@@ -112,6 +113,8 @@ const TABLE: [string, Parameters<Look>, SaveIcon, SaveIcon, SaveLook['tone'], Sa
   ],
   ['signed out', ['error', { e: 'signedOut' }], 'cloud-alert', 'triangle-alert', 'destructive', 'retry'],
   ['over the quota', ['error', { e: 'quota' }], 'cloud-alert', 'triangle-alert', 'warning', undefined],
+  // Only an update of the app helps.
+  ['of a newer app', ['error', { e: 'newer' }], 'cloud-alert', 'triangle-alert', 'warning', undefined],
   ['file too large', ['error', { e: 'big' }], 'cloud-alert', 'triangle-alert', 'destructive', 'retry'],
   ['another failure', ['error', { e: 'other' }], 'cloud-alert', 'triangle-alert', 'destructive', 'retry'],
   ['conflict', ['conflict'], 'cloud-alert', 'triangle-alert', 'warning', 'resolve'],
@@ -177,6 +180,16 @@ describe.each(['zh-CN', 'en-US'] as const)('the save state (%s)', (lang) => {
     }
     // A version: the draft is on the server.
     expect(look('error', { e: 'fault', again: 'later', draftSafe: true }).text).toMatch(/服务器|on the server/)
+  })
+
+  it('says of what a newer app made that an update helps, and not that it is sent again', async () => {
+    const { look, t } = await load(lang)
+    for (const more of [{}, { local: true }, { device: true }, { draftSafe: true }]) {
+      const { text } = look('error', { e: 'newer', ...more })
+      expect(text).toContain('x') // the sentence of the code
+      expect(text).not.toMatch(/重试|再次|again/i)
+      expect(text).not.toContain(t.editor.save.failed)
+    }
   })
 
   it('says when, and never a time still to come', async () => {
