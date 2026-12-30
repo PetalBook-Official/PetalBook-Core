@@ -66,7 +66,7 @@ export const findZhCN = {
     'settings/captcha': '人机验证 验证码',
     'settings/daily': '每日一句 名言',
     'settings/welcome': '欢迎页面 新手引导 初始页面',
-    'security/signin': '登录 通行密钥 验证码 两步验证 单点登录',
+    'security/signin': '登录 通行密钥 验证码 两步验证 单点登录 失败次数 锁定 频率 速率 防暴力破解',
     'security/providers': '登录方式 单点登录 SSO SAML OIDC OAuth 第三方登录',
     'security/access': '机器访问 令牌 应用授权 MCP 接口',
     'mail/mail': '发信 SMTP 发件 邮件服务器 测试邮件',

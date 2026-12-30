@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { keys } from '@/api/hooks'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,13 +14,16 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { SettingsRow } from '@/components/settings/SettingsParts'
 import {
+  appNotifyOn,
   browserNoticeDetails,
   browserNotifyState,
   disableBrowserNotify,
   enableBrowserNotify,
+  setAppNotify,
   setBrowserNoticeDetails,
   type BrowserNotifyState,
 } from '@/lib/browserNotify'
+import { watchNotices } from '@/lib/shell'
 import { tn } from '@/i18n/notify'
 import { Reveal } from '@/components/ui/motion'
 
@@ -27,7 +32,6 @@ import { Reveal } from '@/components/ui/motion'
 export function BrowserNotifySetting() {
   const [state, setState] = useState<BrowserNotifyState>(browserNotifyState)
   const [asking, setAsking] = useState(false)
-  const [details, setDetails] = useState(browserNoticeDetails)
   const blocked = state === 'unsupported' || state === 'insecure' || state === 'denied'
   const note =
     state === 'unsupported'
@@ -52,23 +56,7 @@ export function BrowserNotifySetting() {
           </span>
         </div>
       </SettingsRow>
-      <Reveal open={state === 'on'} edge>
-        <SettingsRow
-          inline
-          title={tn.browser.details}
-          help={tn.browser.detailsHelp}
-          controlId="pref-browser-notify-details"
-        >
-          <Switch
-            id="pref-browser-notify-details"
-            checked={details}
-            onCheckedChange={(on) => {
-              setBrowserNoticeDetails(on)
-              setDetails(on)
-            }}
-          />
-        </SettingsRow>
-      </Reveal>
+      <Details open={state === 'on'} help={tn.browser.detailsHelp} />
       <Reveal open={!!note}>
         <p role="status" className="-mt-2 px-1 text-xs text-muted-foreground">
           {note}
@@ -88,6 +76,49 @@ export function BrowserNotifySetting() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </>
+  )
+}
+
+// Whether a notice says what it is about.
+function Details({ open, help }: { open: boolean; help: string }) {
+  const [details, setDetails] = useState(browserNoticeDetails)
+  return (
+    <Reveal open={open} edge>
+      <SettingsRow inline title={tn.browser.details} help={help} controlId="pref-browser-notify-details">
+        <Switch
+          id="pref-browser-notify-details"
+          checked={details}
+          onCheckedChange={(on) => {
+            setBrowserNoticeDetails(on)
+            setDetails(on)
+          }}
+        />
+      </SettingsRow>
+    </Reveal>
+  )
+}
+
+// The same in an app whose shell shows notices: nothing is asked first, and the system has a setting of its own.
+export function AppNotifySetting() {
+  const [on, setOn] = useState(appNotifyOn)
+  const qc = useQueryClient()
+  return (
+    <>
+      <SettingsRow inline title={tn.app.heading} help={tn.app.help} controlId="pref-app-notify">
+        <Switch
+          id="pref-app-notify"
+          checked={on}
+          onCheckedChange={(next) => {
+            setAppNotify(next)
+            setOn(next)
+            // The shell looks for itself while no window is open. (Before the bell has a count, BrowserNotifier says it.)
+            const unread = qc.getQueryData<number>(keys.unread)
+            if (unread !== undefined) void watchNotices(next, unread)
+          }}
+        />
+      </SettingsRow>
+      <Details open={on} help={tn.app.detailsHelp} />
     </>
   )
 }

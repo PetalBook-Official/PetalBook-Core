@@ -306,7 +306,6 @@ describe('a window', () => {
     '/src/components/search/FilterChips.tsx': 'the frame of a chip: what it is given has the OverList',
     '/src/components/settings/SettingsRoute.tsx':
       'has the bar of a page, with a line for a mouse (bars.css for a finger)',
-    '/src/components/todos/ReminderPicker.tsx': 'scrolls as a whole, and its title with it',
     '/src/components/ui/list-toolbar.tsx': 'some lines of help: nothing scrolls',
     '/src/components/admin/ReportsPanel.tsx': 'the head is in ReportDetail',
     '/src/components/ui/question.tsx': 'the frame of a question: its callers give it the head',
@@ -344,7 +343,6 @@ describe('a window', () => {
     '/src/components/admin/manage/moveParts.tsx': [1, 'a dialog as a whole'],
     '/src/components/admin/traffic/TrafficDrawer.tsx': [1, 'a sheet as a whole'],
     '/src/components/admin/usage/UsageDrawer.tsx': [1, 'a sheet as a whole'],
-    '/src/components/todos/ReminderPicker.tsx': [2, 'a sheet and a popover as a whole'],
     '/src/components/editor/SaveIndicator.tsx': [1, 'a popover as a whole'],
     '/src/components/files/FilterBar.tsx': [1, 'a popover as a whole; its lists fade'],
     '/src/components/views/ViewTools.tsx': [1, 'a popover as a whole'],

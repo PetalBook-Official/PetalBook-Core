@@ -254,6 +254,11 @@ export const notifyZhCN = {
       fallbackKind: '反馈',
     },
   },
+  app: {
+    heading: '系统通知',
+    help: 'PetalBook 运行时，新通知和到期的待办由系统弹出提示，窗口隐藏时也会提示。是否显示还取决于系统的通知设置。',
+    detailsHelp: '关闭后，提示只显示新通知的数量，不显示空间名和人名。待办提醒始终显示待办名和空间名。',
+  },
   browser: {
     heading: '浏览器通知',
     help: '已打开 PetalBook 标签页时，有新通知会在浏览器中弹出提示。未打开页面时不会弹出提示（需要推送服务，暂不支持）。',

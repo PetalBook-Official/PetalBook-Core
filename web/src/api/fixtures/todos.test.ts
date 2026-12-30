@@ -181,3 +181,46 @@ function seedRow(owner: string) {
   row.done = null
   return row
 }
+
+describe('one that repeats', () => {
+  const at = { remindAt: '2027-01-31T09:00:00+08:00', tz: 'Asia/Shanghai' }
+  const monthly = { unit: 'month', every: 1, until: null }
+  it('keeps the first time of its rule, also when one time is put off', () => {
+    const fx = server(false)
+    const { id, repeat } = call(fx, 'POST', '/api/todos', { title: 'a', ...at, repeat: monthly }).body
+    expect(repeat).toEqual({ ...monthly, from: '2027-01-31T09:00' })
+    const off = call(fx, 'PATCH', `/api/todos/${id}`, { ...at, remindAt: '2027-02-01T11:00:00+08:00' }).body
+    expect(off.repeat.from).toBe('2027-01-31T09:00')
+    const next = call(fx, 'PATCH', `/api/todos/${id}`, { done: true }).body
+    expect([next.done, next.remindAt]).toEqual([null, '2027-02-28T01:00:00Z'])
+  })
+  it('is done after its last day, and loses its rule with its time', () => {
+    const fx = server(false)
+    const make = (until: string | null) =>
+      call(fx, 'POST', '/api/todos', { title: 'a', ...at, repeat: { ...monthly, until } }).body.id
+    expect(call(fx, 'PATCH', `/api/todos/${make('2027-02-01')}`, { done: true }).body.done).not.toBeNull()
+    expect(call(fx, 'PATCH', `/api/todos/${make(null)}`, { remindAt: null }).body.repeat).toBeNull()
+  })
+  it('refuses a rule that is none', () => {
+    const fx = server(false)
+    for (const repeat of [
+      { unit: 'hour', every: 1 },
+      { unit: 'day', every: 0 },
+      { unit: 'day', every: 100 },
+      { unit: 'day', every: 1, days: [1] },
+      { unit: 'week', every: 1 },
+      { unit: 'week', every: 1, days: [] },
+      { unit: 'week', every: 1, days: [5, 1] },
+      { unit: 'day', every: 1, until: '2027-01-30' },
+    ])
+      expect(call(fx, 'POST', '/api/todos', { title: 'a', ...at, repeat }).status, JSON.stringify(repeat)).toBe(400)
+    expect(call(fx, 'POST', '/api/todos', { title: 'a', repeat: monthly }).status).toBe(400)
+  })
+  it('takes a time that has passed only where that is said', () => {
+    const fx = server(false)
+    const passed = { title: 'a', remindAt: '2026-12-01T01:00:00Z', tz: 'Asia/Shanghai' }
+    expect(call(fx, 'POST', '/api/todos', passed).status).toBe(400)
+    const body = call(fx, 'POST', '/api/todos', { ...passed, passed: true }).body
+    expect([body.remindAt, body.firedAt]).toEqual(['2026-12-01T01:00:00Z', null])
+  })
+})

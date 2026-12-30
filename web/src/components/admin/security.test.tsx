@@ -151,7 +151,14 @@ describe('the draft of the form', () => {
       },
     },
     lockout: { enabled: false, minutes: 15, scope: 'ip_account' },
-    limits: { perMinute: 10, maxFailures: 10, windowMinutes: 15, sessionIdleDays: 30, sessionMaxDays: 90 },
+    limits: {
+      perMinute: 10,
+      maxFailures: 10,
+      maxAddressFailures: 50,
+      windowMinutes: 15,
+      sessionIdleDays: 30,
+      sessionMaxDays: 90,
+    },
     passwordAdmins: 1,
     notices: [],
   }

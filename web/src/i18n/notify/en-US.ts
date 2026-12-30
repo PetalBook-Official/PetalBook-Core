@@ -277,6 +277,12 @@ export const notifyEn: NotifyMessages = {
       fallbackKind: 'feedback',
     },
   },
+  app: {
+    heading: 'System notifications',
+    help: 'While PetalBook is running, your system shows new updates and to-dos that are due, also when the window is hidden. The notification settings of your system apply too.',
+    detailsHelp:
+      'Off: a notice only says how many came, so names of spaces and people are not shown on the screen. A to-do always shows its name and its space.',
+  },
   browser: {
     heading: 'Browser notifications',
     help: 'While a tab of PetalBook is open, your browser shows a notice when there is a new update in Activity. Nothing is shown when no tab is open (that needs a push service, which comes later).',

@@ -210,14 +210,19 @@ function ports(account = 'ann'): CopyPorts {
       pageTodo: async (page, input) => {
         step('pageTodo')
         if (w.todos.some((t) => t.page === page)) throw new Error('doubled')
-        const made = todo(`page${w.todos.length}`, { ...input, title: input.title ?? '', done: null, page })
+        const made = todo(`page${w.todos.length}`, {
+          ...(input as Partial<Todo>),
+          title: input.title ?? '',
+          done: null,
+          page,
+        })
         w.todos.push(made)
         step('pageTodoMade')
         return made
       },
       todo: async (input: TodoCreate) => {
         step('todo')
-        if (!w.todos.some((t) => t.id === input.id)) w.todos.push(todo(input.id!, { ...input }))
+        if (!w.todos.some((t) => t.id === input.id)) w.todos.push(todo(input.id!, input as Partial<Todo>))
         step('todoMade')
       },
     },
@@ -772,6 +777,25 @@ describe('to-dos', () => {
     expect(w.todos).toMatchObject([
       { remindAt: '2026-12-28T08:00:00Z', tz: 'Asia/Tokyo', email: true },
       { remindAt: null },
+    ])
+  })
+
+  it('keep how they repeat, also from a time that has passed', async () => {
+    const repeat = {
+      unit: 'month' as const,
+      every: 1,
+      until: null,
+      from: '2026-10-31T09:00',
+      moved: '2026-11-30T09:00',
+    }
+    w.localTodos = [
+      todo('1', { remindAt: '2026-12-26T08:00:00Z', tz: 'UTC', repeat }),
+      onPage('2', 'A.md', { remindAt: '2026-12-31T09:00:00Z', tz: 'UTC', repeat }),
+    ]
+    await run({ todos: true })
+    expect(w.todos).toMatchObject([
+      { remindAt: '2026-12-26T08:00:00Z', repeat, passed: true },
+      { remindAt: '2026-12-31T09:00:00Z', repeat, passed: true },
     ])
   })
 

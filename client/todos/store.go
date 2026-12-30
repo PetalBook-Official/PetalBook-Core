@@ -15,6 +15,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"petalbook.app/core/client/localstate"
+	"petalbook.app/core/client/todos/repeat"
 	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/internal/sqlitefile"
 )
@@ -24,7 +25,7 @@ import (
 // (todos_test.go): what is here is never changed.
 //
 // The columns are those of the server's table, but for the person's and what sends
-// reminders. rrule, channels, fired_at and late are reserved.
+// reminders. channels, fired_at and late are reserved.
 var steps = convert.Steps{First: 1, SQL: []string{`
 CREATE TABLE todos (
   id         TEXT PRIMARY KEY,
@@ -198,7 +199,7 @@ func (s *Store) Close() error {
 	return err
 }
 
-const columns = `id, space_id, page_id, title, page_title, remind_at, tz, done_at, lost_at, rev, created, updated`
+const columns = `id, space_id, page_id, title, page_title, remind_at, tz, rrule, done_at, lost_at, rev, created, updated`
 
 type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
@@ -208,10 +209,12 @@ func scan(sc interface{ Scan(...any) error }) (t Todo, err error) {
 	var space sql.NullString
 	var remind, done, lost sql.NullInt64
 	var created, updated int64
-	if err := sc.Scan(&t.ID, &space, &t.Page, &t.Title, &t.PageTitle, &remind, &t.TZ, &done, &lost, &t.Rev, &created, &updated); err != nil {
+	var rule string
+	if err := sc.Scan(&t.ID, &space, &t.Page, &t.Title, &t.PageTitle, &remind, &t.TZ, &rule, &done, &lost, &t.Rev, &created, &updated); err != nil {
 		return Todo{}, err
 	}
 	t.Space, t.RemindAt, t.DoneAt, t.LostAt = space.String, at(remind), at(done), at(lost)
+	t.Repeat = repeat.Parse(rule)
 	t.Created, t.Updated = time.UnixMilli(created).UTC(), time.UnixMilli(updated).UTC()
 	return t, nil
 }
@@ -301,9 +304,9 @@ func (s *Store) Add(ctx context.Context, t Todo) (row Todo, made bool, err error
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO todos(id, space_id, page_id, title, page_title, remind_at, sort_key, tz, done_at, rev, created, updated)
-			VALUES (?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			t.ID, t.Space, t.Page, t.Title, t.PageTitle, ms(t.RemindAt), t.sortKey(), t.TZ, ms(t.DoneAt), t.Rev, ms(t.Created), ms(t.Updated)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO todos(id, space_id, page_id, title, page_title, remind_at, sort_key, tz, rrule, done_at, rev, created, updated)
+			VALUES (?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			t.ID, t.Space, t.Page, t.Title, t.PageTitle, ms(t.RemindAt), t.sortKey(), t.TZ, repeat.Stored(t.Repeat), ms(t.DoneAt), t.Rev, ms(t.Created), ms(t.Updated)); err != nil {
 			return err
 		}
 		row, made = t, true
@@ -325,8 +328,8 @@ func (s *Store) Save(ctx context.Context, prev, next Todo) (Todo, error) {
 				return err
 			}
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE todos SET title = ?, remind_at = ?, sort_key = ?, tz = ?, done_at = ?, rev = ?, updated = ? WHERE id = ? AND rev = ?`,
-			next.Title, ms(next.RemindAt), next.sortKey(), next.TZ, ms(next.DoneAt), next.Rev, ms(next.Updated), prev.ID, prev.Rev)
+		res, err := tx.ExecContext(ctx, `UPDATE todos SET title = ?, remind_at = ?, sort_key = ?, tz = ?, rrule = ?, done_at = ?, rev = ?, updated = ? WHERE id = ? AND rev = ?`,
+			next.Title, ms(next.RemindAt), next.sortKey(), next.TZ, repeat.Stored(next.Repeat), ms(next.DoneAt), next.Rev, ms(next.Updated), prev.ID, prev.Rev)
 		if err != nil {
 			return err
 		}

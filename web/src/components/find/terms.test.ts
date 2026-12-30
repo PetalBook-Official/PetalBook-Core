@@ -29,6 +29,16 @@ describe('a term of the other language', () => {
     expect((await found('en-US', '配额'))[0]!.title).toMatch(/quota/i)
   }, 60_000)
 
+  it('leads to the limits of signing in', async () => {
+    const titles = async (lang: string, q: string) => (await found(lang, q)).map((e) => e.title)
+    expect(await titles('zh-CN', '失败上限')).toEqual(
+      expect.arrayContaining(['每个用户名的失败上限', '每个 IP 的失败上限']),
+    )
+    expect(await titles('en-US', 'failures')).toEqual(
+      expect.arrayContaining(['Failures per username', 'Failures per address']),
+    )
+  }, 60_000)
+
   it('keeps the list short', async () => {
     const { TERMS } = await import('@/i18n/find/terms')
     expect(new TextEncoder().encode(JSON.stringify(TERMS)).length).toBeLessThan(1024)

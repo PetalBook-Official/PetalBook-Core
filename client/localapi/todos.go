@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"petalbook.app/core/client/todos"
+	"petalbook.app/core/client/todos/repeat"
 	"petalbook.app/core/engine/space"
 )
 
@@ -38,23 +39,23 @@ type todoSpace struct {
 
 // todoJSON is a To-do, with what a device does not have always the same.
 type todoJSON struct {
-	ID           string     `json:"id"`
-	Title        string     `json:"title"`
-	Space        *todoSpace `json:"space"`
-	Page         *string    `json:"page"`
-	PageTitle    *string    `json:"pageTitle"`
-	Access       string     `json:"access"`
-	RemindAt     *string    `json:"remindAt"`
-	TZ           string     `json:"tz"`
-	Email        bool       `json:"email"`
-	EmailAllowed bool       `json:"emailAllowed"`
-	Repeat       *string    `json:"repeat"`
-	Done         *string    `json:"done"`
-	FiredAt      *string    `json:"firedAt"`
-	Late         bool       `json:"late"`
-	Rev          int64      `json:"rev"`
-	Created      string     `json:"created"`
-	Updated      string     `json:"updated"`
+	ID           string       `json:"id"`
+	Title        string       `json:"title"`
+	Space        *todoSpace   `json:"space"`
+	Page         *string      `json:"page"`
+	PageTitle    *string      `json:"pageTitle"`
+	Access       string       `json:"access"`
+	RemindAt     *string      `json:"remindAt"`
+	TZ           string       `json:"tz"`
+	Email        bool         `json:"email"`
+	EmailAllowed bool         `json:"emailAllowed"`
+	Repeat       *repeat.Rule `json:"repeat"`
+	Done         *string      `json:"done"`
+	FiredAt      *string      `json:"firedAt"`
+	Late         bool         `json:"late"`
+	Rev          int64        `json:"rev"`
+	Created      string       `json:"created"`
+	Updated      string       `json:"updated"`
 }
 
 func timeOrNull(t time.Time) *string {
@@ -90,7 +91,7 @@ func (l *Local) todoViews(ctx context.Context, rows []todos.Todo) []todoJSON {
 	marked := map[string]bool{}
 	out := make([]todoJSON, len(rows))
 	for i, t := range rows {
-		v := todoJSON{ID: t.ID, Title: t.Title, Access: "ok", RemindAt: timeOrNull(t.RemindAt), TZ: t.TZ, Done: timeOrNull(t.DoneAt),
+		v := todoJSON{ID: t.ID, Title: t.Title, Access: "ok", RemindAt: timeOrNull(t.RemindAt), TZ: t.TZ, Repeat: t.Repeat, Done: timeOrNull(t.DoneAt),
 			Rev: t.Rev, Created: RFC3339(t.Created), Updated: RFC3339(t.Updated)}
 		if t.HasPage() {
 			name, there := names[t.Space]
@@ -257,8 +258,8 @@ func (l *Local) createTodo(c *Call) {
 		l.todoFailed(c, todos.Invalid("That id cannot be used for a new to-do."))
 		return
 	}
-	if in.Done != nil || in.Rev != nil {
-		l.todoFailed(c, todos.Invalid("A new to-do has a title, a time and an email choice."))
+	if in.Rev != nil {
+		l.todoFailed(c, todos.Invalid("A new to-do has no revision."))
 		return
 	}
 	next, err := in.Apply(todos.Todo{ID: id, Rev: 1, Created: now}, now)
