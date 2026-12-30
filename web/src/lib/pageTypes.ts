@@ -19,7 +19,13 @@ export const BUILTIN_KEYS: ReadonlySet<string> = new Set([
   'cover',
   'page_width',
 ])
-export const RESERVED_KEYS: ReadonlySet<string> = new Set(['publish', 'slug', 'cover_position', 'conflict_of'])
+export const RESERVED_KEYS: ReadonlySet<string> = new Set([
+  'publish',
+  'slug',
+  'cover_position',
+  'conflict_of',
+  'petalbook_format',
+])
 export const isPropertyKey = (key: string) => !BUILTIN_KEYS.has(key) && !RESERVED_KEYS.has(key)
 
 export const FIELD_KINDS: readonly FieldKind[] = [

@@ -338,7 +338,7 @@ type mergedSave struct {
 // baseRev) with data, the page's file now, at rel. ok is false when the person
 // has to be asked. Nothing is written.
 func (s *Space) mergeSave(id, rel, baseRev string, base, data []byte, reqMeta page.Meta, body string) (m mergedSave, ok bool, err error) {
-	if base == nil {
+	if base == nil || page.Newer(base) || page.Newer(data) {
 		return m, false, nil
 	}
 	theirs := page.Parse(base)

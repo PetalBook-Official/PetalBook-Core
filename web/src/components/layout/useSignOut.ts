@@ -13,6 +13,8 @@ import { signOutTo } from '@/lib/auth'
 import { notesSaved } from '@/lib/capture'
 import { didNotLeave, mayLeave, withoutAsking } from '@/lib/leaving'
 import { actingPersonId } from '@/lib/currentPerson'
+import { endBrowserPush } from '@/lib/pushSubscription'
+import { syncBrowserPush } from '@/lib/webPush'
 import { keepMadeFor } from '@/lib/currentTenant'
 import { signedOutHere, signingOut, stayedIn } from '@/lib/leftBehind'
 import { holdSharing, listFor } from '@/lib/sharedBox'
@@ -146,6 +148,8 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
   if (asks) signingOut(who)
   // The app has said that it has something which no list told of, or which is not what the person was shown.
   let others = false
+  // This browser's subscription ends before the session does: what is on its way must not open for the next person.
+  await endBrowserPush()
   try {
     for (;;) {
       try {
@@ -187,6 +191,7 @@ async function signOut(qc: QueryClient, toLogin: () => void, o: SignOutOptions):
   } catch (e) {
     unheard = asks && !signsOutByShell() && isUnheard(e)
     stay()
+    if (who !== null) void syncBrowserPush(who)
     if (unheard) void settleSignOut()
     // A cancellation is nothing to tell of.
     if (!same() || signal.aborted || (e instanceof ApiError && e.refused === 'canceled')) return false

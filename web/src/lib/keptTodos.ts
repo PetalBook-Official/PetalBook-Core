@@ -25,7 +25,7 @@ import { copyOf, deviceCopies, opens } from './deviceCopies'
 import { isHere } from './deviceSides'
 import { keepOfPerson, keepsAnswers, ofPerson, readOfPerson, tenantsOfSpaces } from './lastAnswers'
 import { wallOf } from './repeat'
-import { keepsSpaces, remindsByShell } from './shell'
+import { keepsSpaces, remindsByShell, pushesByShell } from './shell'
 import {
   aboutOf,
   addChange,
@@ -465,7 +465,7 @@ async function round(person: string): Promise<void> {
         // Nothing went out, so nothing was made.
         if (lost === 'notSent' && !(o as { sent?: true }).sent)
           put(person, o.key, (x) => ({ ...x, sent: undefined }) as TodoOp)
-        if (status === 401 || status === 429) break
+        if (status === 401 || status === 426 || status === 429) break
       }
     }
     if (went) {
@@ -483,6 +483,8 @@ async function round(person: string): Promise<void> {
   if (any && isOf(person)) {
     say()
     tell()
+    // A phone is pushed what changed since the list it reminds from was read: the server's time of it is read again.
+    if (pushesByShell()) void readAll()
   }
 }
 

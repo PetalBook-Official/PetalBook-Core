@@ -3,7 +3,7 @@
 // an anchor that leads nowhere.
 
 import type { Anchor } from '@/components/find/types'
-import { inShell } from '@/lib/shell'
+import { inShell, noticesByShell, pushesByShell } from '@/lib/shell'
 import { CLOUD, hasSpaceParts, hasStorageParts, STORAGE_PART, type SectionId, type Visibility } from './sections'
 
 export interface SettingsContext extends Visibility {
@@ -36,11 +36,14 @@ export const SETTINGS_ANCHORS: Record<SectionId, readonly Anchor<SettingsContext
     { at: (w) => w.t.peek.clickTitle, help: (w) => w.t.peek.clickHelp },
     { at: (w) => w.t.prefs.pageWidth, help: (w) => w.t.prefs.pageWidthHelp },
     { at: (w) => w.t.prefs.editMode, help: (w) => w.t.prefs.editModeHelp },
-    { at: (w) => w.notify.title, when: web },
-    { at: (w) => w.notify.browser.heading, help: (w) => w.notify.browser.help, when: web },
     { at: (w) => w.t.prefs.homeTitle },
     { at: (w) => w.t.prefs.variety, help: (w) => w.t.prefs.varietyHelp },
     { at: (w) => w.licenses.title },
+  ],
+  notifications: [
+    { at: (w) => w.notify.push.device, when: () => web() || noticesByShell() || pushesByShell() },
+    { at: (w) => w.notify.push.groupsHeading, when: account },
+    { at: (w) => w.notify.push.details, when: account },
   ],
   security: [
     { at: (w) => w.signin.methods.title, help: (w) => w.signin.methods.help },

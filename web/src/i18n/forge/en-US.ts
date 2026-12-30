@@ -74,7 +74,8 @@ export const forgeEn = {
     versionUnknown: 'The host does not say its version before someone signs in.',
     partial: 'Partial sync',
     partialYes: 'The host supports partial sync.',
-    partialNo: 'The host does not support partial sync: spaces on it are kept whole on this server.',
+    partialNo:
+      'The host does not support partial sync: its repositories are refused by default, and where allowed they are kept whole on this server.',
     partialUnknown: 'Not known yet: found out the first time a space syncs with it.',
     usage: (spaces: number, users: number) =>
       `${spaces} space${spaces === 1 ? '' : 's'} sync through it, ${users} user${users === 1 ? ' is' : 's are'} connected`,

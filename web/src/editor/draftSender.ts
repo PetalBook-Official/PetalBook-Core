@@ -7,6 +7,7 @@ import { api, ApiError, isConflict, isSignedOut, spaceApi } from '@/api/client'
 import { connection } from '@/api/exchange'
 import type { Page, PageMeta, SavePageInput, SpaceInfo } from '@/api/types'
 import { currentPersonId, runAs } from '@/lib/currentPerson'
+import { isNewerFormat } from '@/lib/pageFormat'
 import { currentTenantId, runInTenant } from '@/lib/currentTenant'
 import { loadCapture, makeNote, maybeMade, noteBody, noteLock, takeCapture, wouldRepeat } from '@/lib/capture'
 import { sendTodos } from '@/lib/keptTodos'
@@ -88,7 +89,8 @@ function meaning(e: unknown): 'attention' | 'later' | 'over' | 'failure' {
   if (e.status === 401) return 'over'
   // The space's remote is away, the space is being fetched, or it is one that only an update of the app opens.
   if (e.code === 'unavailable' || e.code === 'newer' || e.code === 'restoring') return 'later'
-  if (e.status === 0 || e.status === 408 || e.status === 429) return 'failure'
+  // (426: the app has to be updated first, which starts it anew.)
+  if (e.status === 0 || [408, 426, 429].includes(e.status)) return 'failure'
   if (e.status >= 500) return FOR_GOOD.includes(e.status) ? 'attention' : 'failure'
   // The account is held (terms, a passkey), not the text refused.
   if (e.status === 403 && !REFUSED.includes(e.code)) return 'later'
@@ -159,6 +161,8 @@ function sending(person: string, wanted: () => boolean, onSent: OnSent) {
     for (let again = false; ; again = true) {
       const page = await ask(() => client.getPage(id, undefined, true), tenant)
       if (!permissionsOf(info).erase && page.pageAccess?.access !== 'edit') return attention('right')
+      // Made by a newer version since: the text stays here.
+      if (isNewerFormat(page)) return attention('right')
       const plan = planRestore(page, draft, docToMarkdown, normalize)
       // (Also when the server has this very text, but as a draft it cannot merge: it never writes that by itself, and the
       // mark is what says so.)

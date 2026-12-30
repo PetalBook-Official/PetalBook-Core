@@ -150,6 +150,8 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 		WriteError(w, http.StatusConflict, "conflict", "The folder holds pages; remove them first, or ask for them to go with it.")
 	case errors.Is(err, space.ErrNotFound):
 		WriteError(w, http.StatusNotFound, "not_found", "No such page.")
+	case errors.Is(err, space.ErrNewerFormat):
+		WriteError(w, http.StatusConflict, "page_format_newer", "This page was made by a newer version of PetalBook, and this version cannot change it.")
 	case errors.Is(err, space.ErrExists), errors.Is(err, fs.ErrExist):
 		WriteError(w, http.StatusConflict, "exists", "It already exists.")
 	case errors.As(err, &bre):

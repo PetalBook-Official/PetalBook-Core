@@ -30,11 +30,12 @@ describe('the Groups section', () => {
 
 describe('which sections are shown', () => {
   it("single-user mode has only what applies: preferences, and the space's general, types, templates and import", () => {
-    expect(ids(single)).toEqual(['preferences', 'general', 'types', 'templates', 'import', 'about'])
+    expect(ids(single)).toEqual(['preferences', 'notifications', 'general', 'types', 'templates', 'import', 'about'])
   })
   it('the engine of several local spaces adds sync, which the engine of one space does not have', () => {
     expect(ids({ ...single, localSync: true })).toEqual([
       'preferences',
+      'notifications',
       'general',
       'types',
       'templates',
@@ -44,12 +45,13 @@ describe('which sections are shown', () => {
     ])
     expect(ids(single)).not.toContain('sync')
     // No space, nothing to sync.
-    expect(ids({ ...single, localSync: true, hasSpace: false })).toEqual(['preferences', 'about'])
+    expect(ids({ ...single, localSync: true, hasSpace: false })).toEqual(['preferences', 'notifications', 'about'])
   })
   it('a member has the account and the space, with its members and sync', () => {
     expect(ids(member)).toEqual([
       'profile',
       'preferences',
+      'notifications',
       'security',
       'blocked',
       'tokens',
@@ -70,6 +72,7 @@ describe('which sections are shown', () => {
     expect(ids(viewer)).toEqual([
       'profile',
       'preferences',
+      'notifications',
       'security',
       'blocked',
       'tokens',
@@ -120,6 +123,7 @@ describe('which sections are shown', () => {
     expect(ids({ ...member, canRead: false, canWrite: false })).toEqual([
       'profile',
       'preferences',
+      'notifications',
       'security',
       'blocked',
       'tokens',
@@ -136,6 +140,7 @@ describe('which sections are shown', () => {
     expect(ids({ ...member, canRead: false, canWrite: false, disabled: true })).toEqual([
       'profile',
       'preferences',
+      'notifications',
       'security',
       'blocked',
       'tokens',
@@ -157,6 +162,7 @@ describe('which sections are shown', () => {
     expect(ids({ ...member, hasSpace: false })).toEqual([
       'profile',
       'preferences',
+      'notifications',
       'security',
       'blocked',
       'tokens',
@@ -166,14 +172,17 @@ describe('which sections are shown', () => {
       'storage',
       'about',
     ])
-    expect(ids({ ...single, hasSpace: false })).toEqual(['preferences', 'about'])
+    expect(ids({ ...single, hasSpace: false })).toEqual(['preferences', 'notifications', 'about'])
   })
   it('shows nothing until the session is known', () => {
     expect(ids({ mode: undefined, signedIn: false, hasSpace: true, canRead: true, canWrite: true })).toEqual([])
   })
   it('groups the navigation: account, space', () => {
     expect(groupsOf(visibleSections(member)).map((g) => [g.group, g.sections.map((s) => s.id)])).toEqual([
-      ['account', ['profile', 'preferences', 'security', 'blocked', 'tokens', 'connections', 'organizations']],
+      [
+        'account',
+        ['profile', 'preferences', 'notifications', 'security', 'blocked', 'tokens', 'connections', 'organizations'],
+      ],
       ['space', ['general', 'types', 'templates', 'members', 'sync', 'publishing', 'import']],
       ['app', ['storage', 'about']],
     ])

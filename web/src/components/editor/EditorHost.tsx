@@ -52,6 +52,8 @@ import { loadMode } from '@/source/editMode'
 import { t } from '@/i18n'
 import { tcn } from '@/i18n/connection'
 import { inPlace } from '@/lib/place'
+import { useNewerPage } from '@/lib/newerPage'
+import { isNewerFormat } from '@/lib/pageFormat'
 
 const isAway = () => connection.state() === 'away'
 const inDoubt = () => connection.state() === 'doubt'
@@ -61,7 +63,8 @@ const onReach = (fn: () => void) => {
 }
 
 // What says nothing of the page itself: no answer, or a fault of the server's.
-const isPassing = (e: Error) => isLost(e) || (e instanceof ApiError && (e.status >= 500 || e.status === 429))
+const isPassing = (e: Error) =>
+  isLost(e) || (e instanceof ApiError && (e.status >= 500 || e.status === 429 || e.status === 426))
 
 export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; id: string; frame?: EditorFrame }) {
   // The line of a page that is shown as it was kept comes and goes under whichever bar the page has by then.
@@ -143,6 +146,13 @@ function PageLoader({
   const { page: seen, at, looking } = useSeenPage(space, id, !page)
   // In an app it stands there whole, to read, when the answer is late or does not come. (Not where this device has text
   // that the page would not show, unless it cannot be opened either.)
+  const newer = isNewerFormat(seen)
+  const shown = page ?? seen
+  // (The page can become one while it is open: its session says so.)
+  const [told, setTold] = useState<{ key: string; newer: boolean } | null>(null)
+  const onNewer = useCallback((now: boolean) => setTold({ key: sessionKey, newer: now }), [sessionKey])
+  const asRead = shown ? isNewerFormat(shown) : error ? false : undefined
+  useNewerPage(sessionKey, told?.key === sessionKey ? told.newer : asRead)
   const late = useLate(inShell() && !!seen, sessionKey)
   const kept =
     inShell() &&
@@ -157,8 +167,8 @@ function PageLoader({
     // (Whether it opens to be written on is about to be known.)
     if (opened !== undefined) onKept({ at: opened, asking: false, write: true, open: true })
     else if (!kept) onKept(null)
-    else if (!looksHere) onKept({ at, asking, write })
-  }, [onKept, opened, kept, looksHere, at, asking, write])
+    else if (!looksHere) onKept({ at, asking, write: write && !newer })
+  }, [onKept, opened, kept, looksHere, at, asking, write, newer])
   // The editor takes its place where it was read.
   const scrolled = useRef(0)
   const leaves = useCallback((y: number) => void (scrolled.current = y), [])
@@ -186,7 +196,7 @@ function PageLoader({
     head,
     space,
     userId,
-    write,
+    write: write && !isNewerFormat(page ?? seen),
     onPress: (text, at) => tap.press(text, at),
   })
 
@@ -205,6 +215,7 @@ function PageLoader({
         unread={unread}
         onRead={noteRead}
         onRefused={giveUp}
+        onNewer={onNewer}
         frame={frame}
         tap={tap}
       />
@@ -214,7 +225,14 @@ function PageLoader({
     return (
       <>
         <FrameBar frame={frame} space={space} id={id} known={known} fixed />
-        <KeptPage page={seen} space={space} head={head} width={width} write={write} onLeave={leaves} />
+        <KeptPage
+          page={seen}
+          space={space}
+          head={head}
+          width={width}
+          write={write && !isNewerFormat(seen)}
+          onLeave={leaves}
+        />
       </>
     )
   if (error && !looking) {
@@ -306,8 +324,10 @@ function useFreshPage(
     current = { ...current, page: fresh }
     setOpen(current)
   }
-  const kept = (error: ApiError, here?: Here, seen?: Page) =>
-    unreadPage(qc, { space, id, userId, mayWrite }, error, here, seen)
+  const kept = (error: ApiError, here?: Here, seen?: Page) => {
+    const unread = unreadPage(qc, { space, id, userId, mayWrite }, error, here, seen)
+    return unread && isNewerFormat(unread.page) ? null : unread
+  }
   if (!current.page && !query.isFetching && isLost(query.error)) {
     const unread = kept(query.error)
     if (unread) {

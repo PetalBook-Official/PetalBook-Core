@@ -218,6 +218,9 @@ func (s *Space) PutTemplate(by Author, name, baseRev string, meta page.Meta, bod
 		return nil, err
 	}
 	// A template is judged as a page is, so a page made from it is never refused for its header.
+	if meta.Newer() {
+		return nil, ErrNewerFormat
+	}
 	if err := checkCover(nil, meta); err != nil {
 		return nil, err
 	}
@@ -263,6 +266,9 @@ func (s *Space) PutTemplate(by Author, name, baseRev string, meta page.Meta, bod
 		}
 		if (curT == nil && baseRev != "") || (curT != nil && curT.Rev != baseRev) {
 			return nil, &TemplateConflictError{curT}
+		}
+		if page.Newer(cur) {
+			return nil, ErrNewerFormat
 		}
 		if curT == nil && len(names) >= MaxTemplates {
 			return nil, &TemplateError{"template_limit", "a space has at most 200 templates"}

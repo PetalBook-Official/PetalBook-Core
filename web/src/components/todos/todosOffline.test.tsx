@@ -406,6 +406,22 @@ describe('each change stands for itself', () => {
     expect(ops()).toEqual([])
   }, 60_000)
 
+  it('keeps a tick while the app is too old for the server, and sends it once it no longer is', async () => {
+    await visited()
+    const old = { code: 'client_too_old', min: '2.0.0' }
+    fx.fail('PATCH', '/api/todos/T2', 426, old, { times: 1000 })
+    const { keptTodos } = await mod()
+    await act(async () => void keptTodos.change('T2', { done: true }, undefined, () => false))
+    await settle(() => writes().length > 0, 'the refusal', 1500)
+    await nap(300)
+    expect(ops()).toHaveLength(1)
+    expect(said()).not.toContain('改第一页')
+    fx.clear()
+    await act(async () => void keptTodos.change('T1', { done: true }, undefined, () => false))
+    await settle(() => !!titled('改第一页')[0]!.done, 'the tick', 1500)
+    expect(ops()).toEqual([])
+  }, 60_000)
+
   it('says that a tick was refused, late or with the page gone', async () => {
     await visited()
     fx.fail('PATCH', '/api/todos/T1', 404, { code: 'not_found' })
@@ -928,6 +944,20 @@ describe('the reminders of an account on a phone', () => {
     await act(async () => engine.shell.emit('app.state', { active: true }))
     await settle(() => sent().length > before, 'told again')
     expect(net.asked.filter((a) => /todos/.test(a.path))).toEqual([])
+  }, 60_000)
+
+  it('are none once the account turned reminders off, and the time of a change is read again', async () => {
+    await visited()
+    await settle(() => titles()?.length === 3, 'the list', 1000)
+    const was = Date.parse(sent().at(-1)!.asOf!)
+    await nap(20)
+    await tick('买牛奶')
+    // What changed here the phone knows, so the server's time of the list is a later one (no push comes for it).
+    await settle(() => titles()?.length === 2 && Date.parse(sent().at(-1)!.asOf!) > was, 'read again', 1000)
+    fx.data.push.prefs[me().id] = { groups: { reminders: false } }
+    const { activeTenantClient } = await import('@/lib/tenantClient')
+    await act(() => activeTenantClient()!.invalidateQueries({ queryKey: ['account', 'notifications'] }))
+    await settle(() => titles()?.length === 0, 'none')
   }, 60_000)
 
   it('are none when nobody is signed in', async () => {

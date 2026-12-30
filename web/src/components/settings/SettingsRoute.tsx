@@ -32,6 +32,7 @@ import { GeneralPanel } from './GeneralPanel'
 import { ConnectionsPanel } from './ConnectionsPanel'
 import { ImportPanel } from './ImportPanel'
 import { PreferencesPanel } from './PreferencesPanel'
+import { NotificationSettings } from '@/components/notifications/NotificationSettings'
 import { OrganizationsPanel } from './OrganizationsPanel'
 import { ProfilePanel } from './ProfilePanel'
 import { SecurityPanel } from './SecurityPanel'
@@ -369,6 +370,9 @@ export default function SettingsRoute() {
       case 'preferences':
         body = <PreferencesPanel />
         break
+      case 'notifications':
+        body = <NotificationSettings />
+        break
       case 'general':
         body = <GeneralPanel space={sp} />
         break
@@ -426,10 +430,13 @@ export default function SettingsRoute() {
             data-slot="settings-dialog"
             data-layer="window"
             ref={popup}
-            // The first entry, not the field: a phone's keyboard does not come up by itself.
+            // The open section's entry (a ring on another one would read as a second selection), not the field: a
+            // phone's keyboard does not come up by itself.
             initialFocus={() => {
               const dialog = document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
-              return dialog?.querySelector<HTMLElement>(narrow ? '[data-slot="settings-back"]' : 'nav a') ?? dialog
+              const first = narrow ? '[data-slot="settings-back"]' : 'nav a[aria-current="page"]'
+              // (An entry that is not listed yet takes the focus from the dialog when it comes, below.)
+              return dialog?.querySelector<HTMLElement>(first) ?? dialog
             }}
             onKeyDown={trapTab}
             onKeyDownCapture={() => (acted.current = true)}
@@ -498,6 +505,14 @@ export default function SettingsRoute() {
                                     back()
                                   }}
                                   aria-current={s.id === section ? 'page' : undefined}
+                                  ref={(a) => {
+                                    if (
+                                      s.id === section &&
+                                      !acted.current &&
+                                      document.activeElement?.getAttribute('data-slot') === 'settings-dialog'
+                                    )
+                                      a?.focus()
+                                  }}
                                   className={`flex h-8 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
                                 >
                                   <SectionIcon id={s.id} name={session?.user?.name} />
