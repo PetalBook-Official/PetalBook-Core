@@ -34,7 +34,7 @@ const (
 var publicTop = []string{
 	indexFile, versionFile, navFile, "assets/",
 	"apple-touch-icon.png", "favicon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
-	"manifest.webmanifest", "theme-init.js",
+	"manifest.webmanifest", "push-worker.js", "theme-init.js",
 }
 
 // public refuses a file that must not be published, whatever an app would say.
