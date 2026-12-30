@@ -312,6 +312,36 @@ describe('what was not sent, and pages kept twice', () => {
     expect(button(t.longList.showMore(100))).toBeUndefined()
   })
 
+  it('fades what scrolls under its title', async () => {
+    await start({ kept: true, online: () => false })
+    const items = Array.from({ length: 40 }, (_, i) => ({ page: `P${i}`, path: `题 ${i}.md`, kind: 'changed' }))
+    const conflicts = [{ kind: 'body', page: id, path: '一页.md', copyPage: 'C' }]
+    await act(async () => engine!.says(space, { items, conflicts }))
+    await settle(() => button(tk.notice.view) !== undefined, 'the notice', 750)
+    await click(button(tk.notice.view)!)
+    await settle(() => $('[data-slot="device-changes"] li') !== null, 'the rows')
+    const head = $('[data-slot="device-changes"] [data-slot="dialog-header"]')!
+    const body = $('[data-slot="device-changes"] [data-slot="dialog-body"]')!
+    const scroll = (top: number) => {
+      body.scrollTop = top
+      body.dispatchEvent(new Event('scroll'))
+    }
+    expect(head.textContent).toContain(tk.list.help)
+    // Its end fades as well, while there is more.
+    expect(body.className).toContain('--fade-bottom')
+    Object.defineProperties(body, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } })
+    scroll(10)
+    expect(body.style.getPropertyValue('--fade-bottom')).toBe('24px')
+    scroll(600)
+    expect(body.style.getPropertyValue('--fade-bottom')).toBe('0px')
+    scroll(0)
+    expect(head.hasAttribute('data-scrolled')).toBe(false)
+    scroll(30)
+    expect(head.hasAttribute('data-scrolled')).toBe(true)
+    scroll(0)
+    expect(head.hasAttribute('data-scrolled')).toBe(false)
+  })
+
   it('says nothing of two places or names, of which no second page was kept', async () => {
     await start({ kept: true })
     await act(async () =>

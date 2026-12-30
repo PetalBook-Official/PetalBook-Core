@@ -7,6 +7,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ListEnd, useLongList } from '@/components/ui/long-list'
 import { Arrive, Rows, Swap } from '@/components/ui/motion'
+import { scrollFadeDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
 import { useCopies } from '@/hooks/use-copies'
 import { unsentOf } from '@/editor/unsentOf'
 import { t } from '@/i18n'
@@ -35,13 +36,9 @@ export function DeviceChanges({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const { list } = tk
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent scroll data-slot="device-changes" className="sm:max-w-md">
-        <DialogHeader className="pr-9">
-          <DialogTitle>{list.title}</DialogTitle>
-        </DialogHeader>
         {/* (Drawn, and its pages looked up, only while the dialog is there.) */}
         <Changes space={space} onLeave={() => onOpenChange(false)} />
       </DialogContent>
@@ -61,6 +58,8 @@ function Changes({ space, onLeave }: { space: string; onLeave: () => void }) {
   const more = useLongList(items, (x) => x.path ?? '', { first: STEP, from: Infinity })
   const drawn = more.shown.length
   const listed = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  useScrollFadeDown(body)
   const conflicts = useMemo(() => keptTwice(got?.conflicts), [got])
   // What the lists have read of these pages.
   const qc = useQueryClient()
@@ -119,10 +118,14 @@ function Changes({ space, onLeave }: { space: string; onLeave: () => void }) {
   const says = n > 0 || waits ? list.help : list.none
   return (
     <>
-      <DialogDescription className="-mt-2">
-        <Swap on={says}>{says}</Swap>
-      </DialogDescription>
-      <DialogBody className="grid-cols-[minmax(0,1fr)]">
+      {/* (Right before what scrolls, which fades under it.) */}
+      <DialogHeader className="pr-9">
+        <DialogTitle>{list.title}</DialogTitle>
+        <DialogDescription>
+          <Swap on={says}>{says}</Swap>
+        </DialogDescription>
+      </DialogHeader>
+      <DialogBody ref={body} className={cn('grid-cols-[minmax(0,1fr)]', scrollFadeDownClass)}>
         <Arrive waiting={waits && <p className="text-muted-foreground">{list.loading}</p>}>
           {n > 0 && (
             <div
