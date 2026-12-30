@@ -136,6 +136,8 @@ export function createArea(): AreaData {
     connects: {},
     connections: {
       providers: [],
+      // Any server, so that a made-up address can be tried; a test names the hosts it is about.
+      remoteHosts: [{ host: '*' }],
       owners: {},
       repos: {},
       forges: [],
