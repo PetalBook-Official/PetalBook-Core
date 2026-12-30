@@ -401,8 +401,8 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    server: the "To move" part (存储与同步 → 待迁移) lists them, and a space's sync settings offer the move; a move
 //                    lasts five seconds. MOCK_MOVES=unusable: the target is missing, so nothing can be moved;
 //                    MOCK_MOVES=many: a hundred spaces, all of them on their way (some done, two failed, two uploading)
-//   MOCK_TRAFFIC=empty  no public site has sent anything (Administration, Spaces, Public traffic); otherwise a few have
-//   MOCK_USAGE=empty|off|many  the usage overview (Administration, Users, Usage) has counted nothing yet, or is switched off;
+//   MOCK_TRAFFIC=empty  no public site has sent anything (Administration, Statistics, Public traffic); otherwise a few have
+//   MOCK_USAGE=empty|off|many  the usage overview (Administration, Statistics, Usage) has counted nothing yet, or is switched off;
 //                    otherwise it has two months of made-up counts
 //   MOCK_WORK=1|many  the system's status (Administration, System status) has something in every place, and 40 background jobs;
 //                    `many`: 400 of them. Without it the server is quiet

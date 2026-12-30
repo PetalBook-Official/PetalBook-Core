@@ -6,6 +6,9 @@ import type { FixtureServer } from '@/api/fixtures/server'
 import { addDays, monthGrid, monthOfDay, todayDay, weekDays, weekStart } from '@/lib/dateViews'
 import { t } from '@/i18n'
 import { tcal } from '@/i18n/calendar'
+import { apiErrorText } from '@/i18n/apiErrors'
+import { ApiError } from '@/api/client'
+import { Notes } from '@/components/calendar/DateViewKit'
 
 // The calendar and the timeline of a folder's saved view against the fixture server: where the pages are, what is asked
 // of the listing, the settings that choose the fields, a phone's layouts, and making a page on a day.
@@ -397,4 +400,25 @@ describe('a tag', () => {
     await settle(() => document.querySelector('input#view-date') !== null, 'the key field')
     expect(document.querySelector<HTMLInputElement>('input#view-date')!.value).toBe('due')
   })
+})
+
+it('offers no other try of what a newer version of the app made', async () => {
+  const notes = (code: 'newer' | 'internal') => (
+    <Notes
+      loading={false}
+      error={new ApiError(503, code, 'x')}
+      capped={false}
+      cap={0}
+      loadingText=""
+      failedText="failed"
+      cappedText={String}
+      retryText="again"
+      onRetry={() => undefined}
+    />
+  )
+  m = await mount(notes('internal'), { fixtures: true })
+  expect(document.querySelector('[role="alert"]')!.textContent).toBe('failedagain')
+  await m.unmount()
+  m = await mount(notes('newer'), { fixtures: true })
+  expect(document.querySelector('[role="alert"]')!.textContent).toBe(apiErrorText('newer', {}))
 })

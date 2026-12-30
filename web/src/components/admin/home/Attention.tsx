@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowRight, ChevronRight, CircleCheck } from 'lucide-react'
+import { ArrowRight, ChevronRight } from 'lucide-react'
 import type { Dashboard, DashboardItem, DashboardRef } from '@/api/types'
 import { useSession } from '@/api/hooks'
 import { Badge } from '@/components/ui/badge'
@@ -11,7 +11,7 @@ import { relativeTime } from '@/lib/time'
 import { useAdminPaths } from '../TenantScope'
 import { StatusBadge } from '../StatusBadge'
 import { absoluteDay, countText } from './format'
-import { HomeCard } from './HomeCard'
+import { HomeCard, QuietCard } from './HomeCard'
 import { rowPath, viewAllKey, viewAllPath } from './kindLinks'
 import { bySeverity, knownAttention, SEVERITIES, SEVERITY_UI, severityOf, type Severity } from './severity'
 import { PILL, PILL_GROUP } from '@/lib/density'
@@ -19,9 +19,10 @@ import { PILL, PILL_GROUP } from '@/lib/density'
 const td = tc.dashboard.attention
 const detailOf = (d: string): string => (td.detail as Record<string, string>)[d] ?? d
 
-// What a sample is called: the mail check's name is a key for which of the senders failed.
+// What a sample is called: the mail check's name is a key for which of the senders failed, an organization's own limits
+// are named by theirs.
 const nameOf = (kind: DashboardItem['kind'], r: DashboardRef): string =>
-  kind === 'mailNotSent' ? detailOf(r.name) : r.name
+  kind === 'mailNotSent' || kind === 'orgOver' ? detailOf(r.name) : r.name
 
 function when(kind: DashboardItem['kind'], at: string): string {
   return kind === 'certificateExpiring' || kind === 'tokenExpiring'
@@ -167,7 +168,7 @@ function Row({
       data-slot="attention-item"
       className={`min-w-0 border-l-4 ${ui.bar} px-3 pt-1 pb-1.5 max-md:px-4 forced-colors:border-l-[CanvasText]`}
     >
-      <div className="grid min-w-0 grid-cols-1 gap-x-2 @min-[32rem]/body:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="grid min-w-0 grid-cols-1 gap-x-2 @min-[32rem]/body:grid-cols-[minmax(0,1fr)_auto] @min-[52rem]/body:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_auto]">
         {expandable ? (
           <button
             type="button"
@@ -184,17 +185,18 @@ function Row({
         )}
         {line && !open && (
           <p
-            className="min-w-0 pb-1 pl-6 text-xs break-words text-muted-foreground @min-[32rem]/body:pb-2"
+            className="min-w-0 pb-1 pl-6 text-xs break-words text-muted-foreground @min-[32rem]/body:pb-2 @min-[52rem]/body:col-start-2 @min-[52rem]/body:row-start-1 @min-[52rem]/body:self-center @min-[52rem]/body:py-1 @min-[52rem]/body:pl-0"
             data-slot="attention-line"
           >
             {line}
           </p>
         )}
         {all !== null && (
-          // Under the muted line where the card is narrow, at the right of the title where it is wide.
+          // Under the muted line where the card is narrow, at the right of the title where it is wide; where it is across
+          // the page the line stands between the two, and a row is one line.
           <Link
             to={all}
-            className="ml-4 touch-hit-y inline-flex w-fit pointer-fine:min-h-11 pointer-fine:md:min-h-9 pointer-coarse:mt-1 pointer-coarse:h-9 items-center gap-1 rounded-md px-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 @min-[32rem]/body:col-start-2 @min-[32rem]/body:row-start-1 @min-[32rem]/body:ml-0 @min-[32rem]/body:self-start"
+            className="ml-4 touch-hit-y inline-flex w-fit pointer-fine:min-h-11 pointer-fine:md:min-h-9 pointer-coarse:mt-1 pointer-coarse:h-9 items-center gap-1 rounded-md px-2 text-sm font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 @min-[32rem]/body:col-start-2 @min-[32rem]/body:row-start-1 @min-[32rem]/body:ml-0 @min-[32rem]/body:self-start @min-[52rem]/body:col-start-3"
             data-slot="view-all"
           >
             {it.count > it.sample.length ? td.viewAll : td.review}
@@ -239,7 +241,7 @@ function Chip({
 }
 
 // What needs acting on, as one list graded by severity (critical, warning, notice; inside a grade the server's order), with
-// chips that narrow it to one grade. With nothing, one quiet line and a muted list of what was looked at (so it never
+// chips that narrow it to one grade. With nothing, one quiet line, and what was looked at behind its "?" (so it never
 // claims more than the caller may check).
 export function Attention({ data }: { data: Dashboard }) {
   const { path } = useAdminPaths()
@@ -254,63 +256,58 @@ export function Attention({ data }: { data: Dashboard }) {
   // A filter whose grade has since emptied (the data was refreshed) shows everything.
   const chips = SEVERITIES.filter((s) => n(s) > 0).length > 1
   const shown = filter === 'all' || n(filter) === 0 ? sorted : sorted.filter((it) => severityOf(it.kind) === filter)
+  if (items.length === 0)
+    return (
+      <QuietCard
+        id="home-attention"
+        slot="home-attention"
+        title={td.title}
+        text={checked.length === 0 ? td.checkedNothing : td.nothing}
+        help={
+          names.length > 0 && (
+            <div className="grid gap-2" data-slot="attention-checked">
+              <p>{td.checked(names.join(' · '))}</p>
+              {data.capacity?.people?.count === 0 && <p>{tc.dashboard.capacity.nobody}</p>}
+            </div>
+          )
+        }
+      />
+    )
   return (
     <HomeCard id="home-attention" slot="home-attention" title={td.title} help={td.help} flush>
-      {items.length === 0 ? (
-        <div data-slot="attention-quiet" className="flex min-w-0 flex-col gap-1.5 p-4">
-          <p className="flex items-center gap-2 text-sm font-medium">
-            <CircleCheck className="size-4 shrink-0 text-success" aria-hidden="true" />
-            {checked.length === 0 ? td.checkedNothing : td.nothing}
-          </p>
-          {names.length > 0 && (
-            <p className="text-xs break-words text-muted-foreground" data-slot="attention-checked">
-              {td.checked(names.join(' · '))}
-            </p>
-          )}
-        </div>
-      ) : (
-        <>
-          {chips && (
-            <div className="min-w-0 p-4" data-slot="attention-chips">
-              <div
-                role="group"
-                aria-label={td.filterLabel}
-                className={`flex min-w-0 flex-wrap gap-2 ${PILL_GROUP}`}
-                data-slot="attention-filter"
-              >
-                <Chip on={shown === sorted} filter="all" onClick={() => setFilter('all')}>
-                  {`${td.filterAll} ${sorted.length}`}
-                </Chip>
-                {SEVERITIES.filter((s) => n(s) > 0).map((s) => (
-                  <Chip key={s} on={shown !== sorted && filter === s} filter={s} onClick={() => setFilter(s)}>
-                    {`${td.severity[s]} ${n(s)}`}
-                  </Chip>
-                ))}
-              </div>
-            </div>
-          )}
-          {/* The list runs edge to edge: under the chips it has a rule over it, and without them it is the card's first block. */}
-          <Rows
-            className={`grid min-w-0 divide-y divide-border/60 ${chips ? 'border-t' : ''}`}
-            data-slot="attention-list"
+      {chips && (
+        <div className="min-w-0 p-4 pb-2" data-slot="attention-chips">
+          <div
+            role="group"
+            aria-label={td.filterLabel}
+            className={`flex min-w-0 flex-wrap gap-2 ${PILL_GROUP}`}
+            data-slot="attention-filter"
           >
-            {shown.map((it) => (
-              // The list is linked only for whom may open it.
-              <Row
-                key={it.kind}
-                it={it}
-                site={site}
-                all={
-                  knownAttention(it.kind) && can(me, viewAllKey(it.kind, site))
-                    ? viewAllPath(it.kind, site, path)
-                    : null
-                }
-                to={(id) => rowPath(it.kind, id, site, path)}
-              />
+            <Chip on={shown === sorted} filter="all" onClick={() => setFilter('all')}>
+              {`${td.filterAll} ${sorted.length}`}
+            </Chip>
+            {SEVERITIES.filter((s) => n(s) > 0).map((s) => (
+              <Chip key={s} on={shown !== sorted && filter === s} filter={s} onClick={() => setFilter(s)}>
+                {`${td.severity[s]} ${n(s)}`}
+              </Chip>
             ))}
-          </Rows>
-        </>
+          </div>
+        </div>
       )}
+      <Rows className="grid min-w-0" data-slot="attention-list">
+        {shown.map((it) => (
+          // The list is linked only for whom may open it.
+          <Row
+            key={it.kind}
+            it={it}
+            site={site}
+            all={
+              knownAttention(it.kind) && can(me, viewAllKey(it.kind, site)) ? viewAllPath(it.kind, site, path) : null
+            }
+            to={(id) => rowPath(it.kind, id, site, path)}
+          />
+        ))}
+      </Rows>
     </HomeCard>
   )
 }

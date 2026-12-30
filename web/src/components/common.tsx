@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { CloudOff, Copy, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { tryAgain } from '@/lib/tryAgain'
 import { cn } from 'cn'
-import { ApiError } from '@/api/client'
+import { ApiError, isNewer } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { LargeLogo } from '@/components/brand/Logo'
 import { Button } from '@/components/ui/button'
@@ -139,6 +140,9 @@ export function ErrorState({
     else setTries((n) => n + 1)
   }
 
+  // What a newer version of the app made is opened by an update alone.
+  const newer = isNewer(error)
+  const again = onRetry && !newer
   const Title = place === 'screen' ? 'h1' : place === 'part' ? 'p' : 'h2'
   const large = place !== 'part'
   // The whole window is never blank, not even for the first frames of a fade: this stands at once in the place of the wait.
@@ -182,14 +186,16 @@ export function ErrorState({
             <p className="mt-1.5 max-w-xs text-sm text-balance text-muted-foreground">{body}</p>
           </>
         ) : (
-          <p className="max-w-md text-sm text-muted-foreground">{stale ? tcn.part : message}</p>
+          <p className="max-w-md text-sm text-muted-foreground">
+            {newer ? apiErrorText('newer', {}) : stale ? tcn.part : message}
+          </p>
         )}
       </div>
       {error instanceof ApiError && error.request && <RequestDetails error={error} number={error.request} />}
-      {(onRetry || (more && !away) || elsewhere) && (
+      {(again || (more && !away) || elsewhere) && (
         // Outside what is keyed above: the button that was pressed stays, with the focus.
         <div className={cn('flex flex-col items-center gap-3', !whole && 'pb-fade')}>
-          {onRetry && (
+          {again && (
             <Button
               ref={button}
               variant="outline"
