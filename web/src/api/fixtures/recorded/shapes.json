@@ -1157,7 +1157,7 @@
  "GET /api/account/notifications 404": {
   "error": "string",
   "message": "string",
-  "request": "string"
+  "request?": "string"
  },
  "GET /api/account/passkeys 403": {
   "error": "string",
@@ -2858,7 +2858,7 @@
  "GET /api/admin/push 404": {
   "error": "string",
   "message": "string",
-  "request": "string"
+  "request?": "string"
  },
  "GET /api/admin/recycle 200": {
   "items": [
@@ -5019,7 +5019,7 @@
  "GET /api/notifications/push 404": {
   "error": "string",
   "message": "string",
-  "request": "string"
+  "request?": "string"
  },
  "GET /api/notifications/unread 200": {
   "bars?": [
