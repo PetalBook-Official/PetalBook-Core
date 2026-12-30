@@ -42,7 +42,7 @@ export function problemsOf(form: AdminSiteLink): Problems {
   out.en = long(names['en-US'])
   if (kind === 'own' && !names['zh-CN'] && !names['en-US']) out.zh = p.name
   if (url === '') out.address = kind === 'own' ? p.noAddress : undefined
-  else if (kind === 'rules') out.address = isPage(url) ? undefined : p.page
+  else if (kind === 'rules' || kind === 'apps') out.address = isPage(url) ? undefined : p.page
   else out.address = isLinkAddress(url) ? undefined : p.address
   if (kind === 'own' && Object.keys(places).length === 0) out.places = p.places
   return out

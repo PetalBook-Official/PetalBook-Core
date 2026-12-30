@@ -74,7 +74,7 @@ export const findZhCN = {
     'mail/mail': '发信 SMTP 发件 邮件服务器 测试邮件',
     'daily/settings': '设置 每日一句 名言',
     'daily/sources': '每日一句 来源 接口',
-    'links/links': '链接 帮助中心 内容规则 外部链接 图标 页脚 侧栏',
+    'links/links': '链接 帮助中心 内容规则 下载应用 外部链接 图标 页脚 侧栏',
     'audit/audit': '审计日志 日志 操作记录',
     'audit/places': 'IP 归属地 地理位置',
     'reports/reports': '举报 投诉 违规',

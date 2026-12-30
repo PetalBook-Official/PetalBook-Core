@@ -189,7 +189,7 @@ export interface AdminData {
   // The database of places, and the addresses whose details were asked (an answer is kept).
   ipPlaces: IpPlacesRec
   ipAsked: string[]
-  // The links of the site, the built-in two among them, in their order.
+  // The links of the site, the built-in three among them, in their order.
   links: SiteLinksInput
   recycle: RecycleItem[]
   exports: ExportRec[]

@@ -9,7 +9,7 @@ import { api, ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { FeatureKey, MySettings, SiteLink } from '@/api/types'
 import { readyIcons } from './linkIcons'
-import { keepLinks, lastLinks } from './siteLinks'
+import { keepLinks, lastLinks, linksHere } from './siteLinks'
 import { isKnown, known, useOrgPlace, usePresence, type Known } from './known'
 
 export const featuresKey = ['settings', 'features'] as const
@@ -55,7 +55,7 @@ export function useMenuLinks(): readonly SiteLink[] {
   useEffect(() => {
     if (data) keepLinks(data)
   }, [data])
-  return data ?? lastLinks() ?? (isError ? BUILT_IN : NONE)
+  return linksHere(data ?? lastLinks() ?? (isError ? BUILT_IN : NONE))
 }
 const NONE: readonly SiteLink[] = []
 const BUILT_IN: readonly SiteLink[] = [
