@@ -172,14 +172,15 @@ export async function listPlaces(): Promise<Place[]> {
   }
 }
 // Shows another place, at `path` of the interface or where it was last. The page has saved what it holds before this.
-// True: the shell takes over, and the page goes. False: nothing was done.
-export async function openPlace(id: string, path?: string): Promise<boolean> {
-  if (!has('places.open')) return false
+// `opened`: the shell takes over, and the page goes. `newer`: a newer version of the app made what is there, and only an
+// update opens it. In both other cases nothing was done.
+export async function openPlace(id: string, path?: string): Promise<'opened' | 'newer' | 'failed'> {
+  if (!has('places.open')) return 'failed'
   try {
     await current()!.call('places.open', path === undefined ? { id } : { id, path })
-    return true
-  } catch {
-    return false
+    return 'opened'
+  } catch (e) {
+    return (e as { code?: unknown } | null)?.code === 'newer' ? 'newer' : 'failed'
   }
 }
 // The page is the local place of a phone, for what its engine alone needs: there everything it asks for is below
@@ -334,10 +335,13 @@ export const renewSession = () => account('account.renew')
 // as files first, and rejects when that was not done. `discard`: the person deletes them, as they were shown them.
 // `everything`: they were told that nothing can be shown, and have all of it deleted. Only a shell that says so is told; it
 // passes that on at once, and never notes it (docs/design/apps.md, §7.2).
-export type LeaveChanges = 'send' | 'export' | 'discard'
+// `leave`: a newer version of the app made what is kept, which nobody can look at here. The spaces stay on the device as they
+// are, and the person is signed out. For a shell that says so.
+export type LeaveChanges = 'send' | 'export' | 'discard' | 'leave'
 export const signsOutByShell = () => has('account.signOut')
 export const keepsAtSignOut = () => !signsOutByShell() || has('account.signOut.keep')
 export const exportsAtSignOut = () => keepsSpaces() && has('account.signOut.export')
+export const leavesAtSignOut = () => keepsSpaces() && has('account.signOut.leave')
 export async function signOutByShell(keep: boolean, changes: LeaveChanges = 'send', everything = false): Promise<void> {
   const said = {
     ...(has('account.signOut.keep') ? { keep } : {}),

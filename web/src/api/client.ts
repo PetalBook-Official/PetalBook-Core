@@ -284,6 +284,9 @@ const reasonOf = (b: { error: string; header?: unknown; field?: unknown }): Reas
 // The `reason` of a 401: one of the four, or nothing.
 const endedReasonOf = (v: unknown): EndedReason | undefined => ENDED_REASONS.find((r) => r === v)
 
+// A newer version of the app made what was asked for: only an update opens it, so nothing offers another try.
+export const isNewer = (e: unknown): boolean => e instanceof ApiError && e.code === 'newer'
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: ErrorCode
@@ -2158,7 +2161,8 @@ export const api = {
       await signOutByShell(keep, changes, everything).catch((e: { code?: unknown } | null) => {
         const unsent = e?.code === 'unsent'
         const refused = typeof e?.code === 'string' ? e.code : undefined
-        throw Object.assign(new ApiError(0, 'unknown', unsent ? tk.signOut.unsent : t.auth.failed), { unsent, refused })
+        const why = refused === 'newer' ? apiErrorText('newer', {}) : unsent ? tk.signOut.unsent : undefined
+        throw Object.assign(new ApiError(0, 'unknown', why ?? t.auth.failed), { unsent, refused })
       })
       forgetLastAccount()
       rememberUser(null)

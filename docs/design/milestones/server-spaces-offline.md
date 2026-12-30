@@ -1246,6 +1246,7 @@ From the server, or from a device:
 | `account.signOut.export` | listed only | | The shell takes `changes: 'export'` of `account.signOut` | "Save as files" is not offered |
 | `account.signOut.cancel` | call | none | none, at once. The `account.signOut` that is under way ends with `code: 'canceled'` and the person stays signed in, or as it would have when something was deleted already | Stop cannot be pressed while the shell signs out |
 | `account.signOut.everything` | listed only | | The shell takes `everything` of `account.signOut` (apps.md §7.2) | An account whose database is damaged stays on the device |
+| `account.signOut.leave` | listed only | | The shell takes `changes: 'leave'` of `account.signOut` (apps.md §7.2) | Whoever has content of a newer version of the app on the device cannot sign out until the app is updated |
 | `engine.restart` | call | none | none, once the engine that stayed stopped is there again; rejects when it is not | The row has no Restart |
 | `copies.export` | call | `{space}` | none, once the changes of that space that were not sent, and the texts kept beside it, are saved as files where the person chose; rejects with `code: 'canceled'` when they chose nothing, and with another when it failed | The page says nothing of texts kept beside a space |
 | `net.changed` | event | `{online}` | | `navigator.onLine` |

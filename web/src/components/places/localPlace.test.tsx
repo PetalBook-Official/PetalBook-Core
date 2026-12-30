@@ -4,6 +4,9 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
+import { apiErrorText } from '@/i18n/apiErrors'
+import { tpl } from '@/i18n/places'
 import { fixtureFetch } from '@/api/fixtures/fetch'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
@@ -33,6 +36,7 @@ async function boot(options: {
   path: string
   place: 'local' | 'account'
   places: Place[]
+  answers?: Record<string, unknown>
   // Whether spaces can be folders and follow repositories, as the desktop's engine says.
   more?: boolean
   width?: number
@@ -47,7 +51,7 @@ async function boot(options: {
     platform,
     place: options.place,
     calls: options.calls ?? ['places.list', 'places.open'],
-    answers: { 'places.list': options.places },
+    answers: { 'places.list': options.places, ...options.answers },
   })
   const fx: FixtureServer = createFixtureServer(
     options.place === 'local' ? { mode: 'single', local: true } : { mode: 'accounts' },
@@ -118,6 +122,28 @@ describe("Me in a phone's local place", () => {
     expect(button('登录')).toBeUndefined()
     await click(button('Danika')!)
     await waitFor(() => expect(fake.calls).toContainEqual({ name: 'places.open', payload: { id: 'account' } }))
+  })
+
+  it.each([
+    ['newer', apiErrorText('newer', {}), tpl.openFailed],
+    ['failed', tpl.openFailed, apiErrorText('newer', {})],
+  ])('says why it does not open: %s', async (code, said, not) => {
+    const open = () => {
+      throw Object.assign(new Error(code), { code })
+    }
+    await boot({
+      path: '/me',
+      place: 'local',
+      places: [pages(true), account(true, 'Danika')],
+      answers: { 'places.open': open },
+    })
+    await waitFor(() => expect(button('Danika')).toBeTruthy())
+    await click(button('Danika')!)
+    await waitFor(() => expect(text()).toContain(said))
+    expect(text()).not.toContain(not)
+    // (It would stay on into the next test.)
+    toast.dismiss()
+    await waitFor(() => expect(text()).not.toContain(said))
   })
 })
 
