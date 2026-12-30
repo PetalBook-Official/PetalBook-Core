@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SETTING_DEFS } from '@/api/fixtures/data/settingDefs'
-import type { RemoteHost } from '@/api/types'
+import type { Remote, RemoteHost } from '@/api/types'
 import { apiErrorsEn } from '@/i18n/apiErrors/en-US'
 import { apiErrorsZhCN } from '@/i18n/apiErrors/zh-CN'
 import { t } from '@/i18n'
@@ -26,11 +26,11 @@ const field = () => document.querySelector<HTMLInputElement>('input[inputmode="u
 const radio = (label: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => b.textContent === label)!
 
-async function open(hosts: RemoteHost[] | undefined, plain = true) {
+async function open(hosts: RemoteHost[] | undefined, plain = true, existing: Remote | null = null) {
   m = await mount(
     <ConnectForm
       space="default"
-      existing={null}
+      existing={existing}
       typed={null}
       onTyped={() => {}}
       onRefused={() => {}}
@@ -139,6 +139,32 @@ describe('an address while it is typed', () => {
     expect(text()).toContain(tgs.full('git.example.org'))
     await type(field(), 'https://github.com/a/b.git')
     expect(text()).not.toContain(tgs.full('github.com'))
+  })
+  it('does not say it of the host the space is connected to, whose settings may be changed', async () => {
+    await open(
+      [
+        { host: 'git.example.org', partialSync: 'no' },
+        { host: 'git.other.org', partialSync: 'no' },
+      ],
+      false,
+      {
+        url: 'https://git.example.org/a/b.git',
+        branch: 'main',
+        provider: 'git',
+        state: 'ok',
+        error: '',
+        errorCode: '',
+      rewritten: null,
+        credential: { type: 'token', username: 'me' },
+      },
+    )
+    await settle(() => !!field(), 'the form of the connection')
+    expect(text()).not.toContain(tgs.full('git.example.org'))
+    await type(field(), 'https://git.example.org/a/other.git')
+    expect(text()).not.toContain(tgs.full('git.example.org'))
+    // Another host is a new connection.
+    await type(field(), 'https://git.other.org/a/b.git')
+    expect(text()).toContain(tgs.full('git.other.org'))
   })
   it('says it of sourcehut under *', async () => {
     await open([{ host: '*' }])

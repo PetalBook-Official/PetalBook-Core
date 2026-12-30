@@ -1,7 +1,7 @@
 // Connecting a space to a repository of the person's own: a guide of a few steps, or the plain form for who has the values.
 // It lives in a dialog (ChangePlace, ManageRemote), and what was typed is there again when that is opened again.
 
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { KeyRound, Save } from 'lucide-react'
 import { toast } from 'sonner'
@@ -140,6 +140,7 @@ export function ConnectForm({
   onDone,
   foot,
   onPlain,
+  lead,
 }: {
   space: string
   existing: Remote | null
@@ -154,6 +155,8 @@ export function ConnectForm({
   foot?: HTMLElement | null
   // Whether the plain form is what shows, so the dialog has a foot for it.
   onPlain?: (plain: boolean) => void
+  // The way back out of a new connection: it shares the row that leads between the guide and the plain form.
+  lead?: ReactNode
 }) {
   const known = useKnownConnect(space)
   const connect = useConnectRemote(space)
@@ -324,7 +327,9 @@ export function ConnectForm({
 
   const refused = refusal(url)
   const typedHost = hostOfAddress(url)
-  const inFull = !refused && keptInFull(typedHost, hosts, providers)
+  // What the space is connected to already may be changed on its host; only a new connection is refused.
+  const connectedThere = existing !== null && typedHost === hostOfAddress(existing.url)
+  const inFull = !refused && !connectedThere && keptInFull(typedHost, hosts, providers)
   const accepted = <AcceptedServices hosts={hosts} providers={providers} />
   const urlField = (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -618,6 +623,7 @@ export function ConnectForm({
     <GuideSwitch
       initial={way[0]}
       way={way}
+      lead={lead}
       guide={
         <Guide
           bare

@@ -34,6 +34,8 @@ export interface GuideStepDef {
 }
 
 const Way = createContext<(() => void) | null>(null)
+// What stands at the start of the row that leads to the other view (a way out of the whole step), see GuideSwitch.
+const Lead = createContext<ReactNode>(null)
 
 export function Guide({
   title,
@@ -59,6 +61,7 @@ export function Guide({
   const [at, setAt] = place ?? own
   const headingId = useId()
   const way = useContext(Way)
+  const lead = useContext(Lead)
   const advanced = onAdvanced ?? way
   const last = steps.length - 1
   const i = Math.min(at, last)
@@ -79,7 +82,12 @@ export function Guide({
       aria-labelledby={bare ? undefined : headingId}
       className={`grid gap-4 @container ${bare ? '' : 'rounded-lg border p-4'}`}
     >
-      {bare ? (
+      {bare && lead ? (
+        <>
+          <LeadRow lead={lead} end={direct} />
+          {count}
+        </>
+      ) : bare ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {count}
           {direct}
@@ -156,6 +164,16 @@ export function Guide({
         ))}
       </ol>
     </section>
+  )
+}
+
+// Both ends are ghost buttons: each is drawn out by its own padding, so the words stand at the edges of the text.
+function LeadRow({ lead, end }: { lead: ReactNode; end: ReactNode }) {
+  return (
+    <div className="-mx-2 flex flex-wrap items-center gap-x-2">
+      {lead}
+      <span className="ml-auto">{end}</span>
+    </div>
   )
 }
 
@@ -309,16 +327,16 @@ const Back = createContext<(() => void) | null>(null)
 // own (so the button belongs inside it) sets `inline` on the switch and places this itself.
 export function UseGuideButton() {
   const back = useContext(Back)
+  const lead = useContext(Lead)
   if (!back) return null
-  return (
-    // The pair of the guide's way to the form: at the same end of the row, with a mark of its own.
-    <div className="flex justify-end">
-      <Button type="button" variant="ghost" size="sm" onClick={back}>
-        <ListOrdered aria-hidden="true" />
-        {tgd.useGuide}
-      </Button>
-    </div>
+  const button = (
+    <Button type="button" variant="ghost" size="sm" onClick={back}>
+      <ListOrdered aria-hidden="true" />
+      {tgd.useGuide}
+    </Button>
   )
+  // The pair of the guide's way to the form: at the same end of the row, with a mark of its own.
+  return lead ? <LeadRow lead={lead} end={button} /> : <div className="flex justify-end">{button}</div>
 }
 
 // The guide, or the plain form of the same setting: the guide offers the way to the form, the form the way back.
@@ -328,6 +346,7 @@ export function GuideSwitch({
   form,
   inline = false,
   way,
+  lead,
 }: {
   initial: 'guide' | 'form'
   guide: ReactNode
@@ -335,26 +354,30 @@ export function GuideSwitch({
   inline?: boolean
   // Which of the two it is, for a choice that outlives it (lib/kept).
   way?: ['guide' | 'form', (way: 'guide' | 'form') => void]
+  // Shares the row of the way between the two, at its start. Only a `bare` guide draws it.
+  lead?: ReactNode
 }) {
   const own = useState(initial)
   const [mode, setMode] = way ?? own
   const root = useOpening<HTMLDivElement>(mode)
   return (
     <div ref={root}>
-      {mode === 'guide' ? (
-        <Way.Provider value={() => setMode('form')}>{guide}</Way.Provider>
-      ) : (
-        <Back.Provider value={() => setMode('guide')}>
-          {inline ? (
-            form
-          ) : (
-            <div className="grid gap-3">
-              <UseGuideButton />
-              {form}
-            </div>
-          )}
-        </Back.Provider>
-      )}
+      <Lead.Provider value={lead}>
+        {mode === 'guide' ? (
+          <Way.Provider value={() => setMode('form')}>{guide}</Way.Provider>
+        ) : (
+          <Back.Provider value={() => setMode('guide')}>
+            {inline ? (
+              form
+            ) : (
+              <div className="grid gap-3">
+                <UseGuideButton />
+                {form}
+              </div>
+            )}
+          </Back.Provider>
+        )}
+      </Lead.Provider>
     </div>
   )
 }

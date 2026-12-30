@@ -20588,8 +20588,10 @@ Notes:
   fetch the host then refuses answers the same, not a full clone. A repository
   the server made on such a host is listed as a leftover, as for any other
   failure. **Nothing is migrated**: a space that is connected already keeps its
-  remote and keeps syncing when the policy turns to `refuse`; only a new
-  connection (also reconnecting, or changing the remote) is looked at.
+  remote and keeps syncing when the policy turns to `refuse`, and its
+  credentials, branch or address may still be changed on the same host. Only a
+  new connection is looked at: of a space with none (also after a disconnect),
+  or to another host.
   Attachment repositories are not looked at. With `allow` a host that cannot
   filter is cloned in full.
 - **Exemptions** (3.1's `remoteExempt` on a user, `exempt` on a space) are
@@ -23281,7 +23283,7 @@ exist, a `before` that is not a time, or a `dry_run` that is not a boolean.
 | `takeover_required` | 403 | an administrator who is not a member of the space asked for what only taking it over gives (see "Taking over a space") |
 | `confirm_required` | 409 | a change of a feature, a plan or its assignment that stops something in use (`features.domains`, `features.ownSso`, `features.ownCaptcha`, and `storage.mode` or `storage.assets` for a tenant that has spaces at its storage target), now or at a later start or end of a rule, without the confirmation of `change_capabilities`; turning a domain's join off, or removing the domain, while requests to join by it wait, without the confirmation of `domain_join_off`; with `plan` |
 | `plan_in_use` | 409 | deleting a plan that tenants use; with `tenants` |
-| `partial_unsupported` | 409 | connecting a space to a host that cannot sync partially while `storage.partial.unsupported` is `refuse`; with `host` and `provider` |
+| `partial_unsupported` | 409 | a new connection of a space to a host that cannot sync partially while `storage.partial.unsupported` is `refuse`; with `host` and `provider` |
 | `repo_in_use` | 409 | connecting a space (or making one) with a repository that another space already follows, in either role (found by the repository id its host gave it, through any provider on that host, else by its address), or that was made at a storage target for another space; a space's attachment repository is not its own content repository either; the same space connecting the repository it has again is fine |
 | `no_storage_target` | 409 | making a space in `tenant` mode when the organization has no usable storage target |
 | `no_site_storage` | 409 | making a space in, or moving one to, `site` mode when the site has no usable storage organization |

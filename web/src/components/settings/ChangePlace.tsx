@@ -117,18 +117,6 @@ export function ChangePlace({
             </div>
           ) : (
             <div key="own" className="flex min-w-0 flex-col gap-2" data-slot="change-own">
-              <div className="-ml-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  data-back=""
-                  disabled={connecting}
-                  onClick={() => setStage('list')}
-                >
-                  <ChevronLeft aria-hidden="true" />
-                  {tm.change.back}
-                </Button>
-              </div>
               {tokenFor && <FormMessage tone="info">{tm.connect.tokenBody}</FormMessage>}
               <ConnectForm
                 key={tokenFor?.id ?? 'form'}
@@ -141,6 +129,19 @@ export function ChangePlace({
                 onDone={onDone}
                 foot={foot}
                 onPlain={setPlain}
+                lead={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    data-back=""
+                    disabled={connecting}
+                    onClick={() => setStage('list')}
+                  >
+                    <ChevronLeft aria-hidden="true" />
+                    {tm.change.back}
+                  </Button>
+                }
               />
             </div>
           )}

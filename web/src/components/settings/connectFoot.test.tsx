@@ -63,6 +63,14 @@ describe('the dialog that connects a repository', () => {
     await click(byText('button', tgd.useGuide))
     await settle(() => !slot('dialog-footer'), 'the guide again')
   })
+  it('has the way back and the way to the other view on one row', async () => {
+    await openOwn()
+    const row = () => document.querySelector<HTMLElement>('[data-back]')!.parentElement!
+    expect(row().textContent).toBe(`${tm.change.back}${tgd.advanced}`)
+    await click(byText('button', tgd.advanced))
+    await settle(() => row()?.textContent === `${tm.change.back}${tgd.useGuide}`, 'the plain form')
+    expect(document.querySelectorAll('[data-back]')).toHaveLength(1)
+  })
   it('brings what went wrong into view, which the button in the foot may be far from', async () => {
     await openOwn()
     await click(byText('button', tgd.advanced))
