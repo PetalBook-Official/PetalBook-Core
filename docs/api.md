@@ -14662,7 +14662,9 @@ site keeps the app out. An organization's rules count for its spaces alone.
 and `client_id`, which is `<origin>/oauth/clients/` and the platform. It does not depend
 on MCP being switched on. Each answer has a new refresh token; the one before stays good
 until the new one is presented, as an answer can be lost. One that is older ends the
-sign-in. A device may refresh 10 times a minute (`429 temporarily_unavailable`).
+sign-in. A device may refresh 10 times a minute, and one refresh token is looked
+up at most 60 times a minute, whatever comes of it (`429 temporarily_unavailable`;
+`rate_limited` where a route of the app takes the token).
 
 When the server knows the token, a refusal is `400 invalid_grant` with more than OAuth's
 members:
@@ -15746,11 +15748,13 @@ is not open to tokens. So:
 token is bound to has switched tokens off (see "Machine access" under
 "Administration"; from 3.7 a token is bound to one tenant, whichever the person
 is acting in); the tokens are kept. After 10
-failed tokens (`token_invalid`, `token_expired`, `token_revoked`) from one
-client address in a minute, further token requests from it answer
-`429 rate_limited` with `Retry-After`, as sign-in does. OAuth access tokens on
+tokens this server never issued (`token_invalid`) from one client address in a
+minute, further ones from it answer `429 rate_limited` with `Retry-After`, as
+sign-in does. A token that expired or was revoked does not count. An address over
+that limit is still answered for an API token the server has in memory (one in
+use); any other API token waits with it. OAuth access tokens on
 `/mcp` are counted on their own, so one address may try up to 10 of each in a
-minute.
+minute, and one whose signature is good is always looked at.
 
 A token is checked once, when a request arrives: revoking it, or demoting its
 owner, while a request is already being handled lets that request finish (at
@@ -16125,7 +16129,10 @@ refused and changes nothing. Clients treat the token as opaque.
 `invalid_grant` for a bad, used or ended code or refresh token, a verifier that
 does not match, and when the owner is disabled or the grant was revoked (the
 client must authorize again). A disabled owner does not end the grant: it works
-again when the account does.
+again when the account does. A grant is refreshed at most 10 times a minute, and one
+refresh token is looked up at most 60 times a minute whatever comes of it: over
+that `429` with `error: "temporarily_unavailable"` and `Retry-After`, and the refresh
+token that was sent stays the grant's.
 
 ### Grants
 
@@ -17867,6 +17874,24 @@ the user, whose `quota` is the person's own limits as they are now.
   ones are counted approximately, in a fixed 1 MiB, erring only toward refusing
   early. The messages only the holder of an account can cause are counted in a
   table of their own, which strangers cannot fill.
+- **The routes that cost the most** have an allowance of each person, however they
+  ask (a session, the app, a token), on top of any other limit. Over it:
+  `429 rate_limited` with `Retry-After`. It is spent before the body is read and
+  before the space is opened, so a request that is then refused for something else
+  has spent one too. Not in single-user mode.
+
+  | Allowance | A minute | At once | Routes |
+  |---|---|---|---|
+  | searches | 240 | 60 | `GET /api/search`; `GET /api/spaces/{space}/pages` and `…/pages/groups` with `q` |
+  | uploads | 600 | 2,000 | `POST …/pages/{id}/assets`, `POST …/import` |
+  | work on a whole space | 120 | 300 | `POST …/pages/batch`, `…/folders/move`, `…/tags/rename`, `…/types/{name}/rename-field`, `…/reindex`, `…/attachments/cleanup`, `…/attachments/restore`, `…/remote/sync`, `…/remote/accept`, `…/remote/job/retry`, `…/storage/move`, `…/remote/assets/move`, `…/remote/assets/move-back`, `…/publishing/github-pages/publish`; `DELETE …/folders`, `…/tags` |
+
+  The tools of `/mcp` spend them too: `pages_search` and `pages_search_all` a search,
+  `tag_rename` and `tag_merge` work on a whole space. Over it the tool answers the
+  error `rate_limited` with `details.retryAfter`, in seconds.
+- **Where the counts are**: in the memory of the server process, unless a section
+  says otherwise. A restart starts them again, and of several processes on one
+  database each counts for itself.
 - **Domains**: `registration.domains` limits who may register by address.
 - Tokens are 32 random bytes, sent only in the link's fragment (never a query:
   not in logs or `Referer`), stored only as a SHA-256 hash, single use.
