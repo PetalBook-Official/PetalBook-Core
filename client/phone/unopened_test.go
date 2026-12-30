@@ -15,6 +15,7 @@ import (
 	"petalbook.app/core/client/copies"
 	"petalbook.app/core/client/localstate"
 	"petalbook.app/core/engine/filestore"
+	"petalbook.app/core/internal/convert"
 )
 
 // closedWith is an account that is not open, with something unsent in it that the
@@ -183,16 +184,8 @@ func TestADamagedAccountGoesWithEverythingAlone(t *testing.T) {
 			}
 		},
 		// What Forget opens it with does not read this one; what the app opens it with does.
-		"damaged where only the app looks": func(t *testing.T, file string) { spoilIndex(t, file, "sqlite_autoindex_accounts_1") },
-		"another version": func(t *testing.T, file string) {
-			db, err := sql.Open("sqlite", file)
-			if err == nil {
-				_, err = db.Exec(`PRAGMA user_version = 99`)
-			}
-			if err := errors.Join(err, db.Close()); err != nil {
-				t.Fatal(err)
-			}
-		},
+		"damaged where only the app looks":         func(t *testing.T, file string) { spoilIndex(t, file, "sqlite_autoindex_accounts_1") },
+		"a version that is not converted any more": func(t *testing.T, file string) { setVersion(t, file, 1) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -210,6 +203,90 @@ func TestADamagedAccountGoesWithEverythingAlone(t *testing.T) {
 			}
 			w.nothing(t)
 		})
+	}
+}
+
+// An account of a newer version of the app is whole: an update opens it. So nothing that a person answers in this one
+// deletes it, and the word for it is always the same.
+func TestANewerAccountIsNeverDeleted(t *testing.T) {
+	t.Parallel()
+	w, file := closedWith(t)
+	w.writeMore(t)
+	was := version(t, file)
+	setVersion(t, file, 99)
+	for _, how := range []copies.Leaving{copies.NotAsked, copies.SendFirst, copies.ExportFirst, copies.DiscardThem, copies.Everything} {
+		for _, first := range []error{nil, fullDisk(t)} { // also where something else is in the way of opening it
+			o := Options{Dir: w.dir, Origin: w.srv.URL, Person: "bo", Host: nobody{}, Logger: slog.New(slog.DiscardHandler)}
+			if first != nil {
+				if how != copies.DiscardThem && how != copies.Everything {
+					continue // nothing looks at it then
+				}
+				o.openState = func(context.Context, string) (*localstate.State, error) { return nil, first }
+			}
+			err := forget(t.Context(), o, how, t.TempDir())
+			if !errors.Is(err, convert.ErrNewer) || errors.Is(err, copies.ErrUnsent) {
+				t.Errorf("%d, %v: %v", how, first, err)
+			}
+			w.all(t, fmt.Sprint(how, first))
+		}
+	}
+	// With the version that made it all is there.
+	setVersion(t, file, was)
+	if err := w.open(t, "bo").Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w.all(t, "after the update")
+}
+
+// Also one that this version of SQLite does not read at all.
+func TestANewerAccountInAFormatOfALaterSQLiteIsNeverDeleted(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]struct {
+		at   int64
+		byte byte
+	}{"the schema": {47, 5}, "the file": {19, 3}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w, file := closedWith(t)
+			setVersion(t, file, 99)
+			f, err := os.OpenFile(file, os.O_RDWR, 0)
+			if err == nil {
+				_, err = f.WriteAt([]byte{change.byte}, change.at)
+			}
+			if err := errors.Join(err, f.Close()); err != nil {
+				t.Fatal(err)
+			}
+			for _, how := range []copies.Leaving{copies.DiscardThem, copies.Everything} {
+				o := Options{Dir: w.dir, Origin: w.srv.URL, Person: "bo", Host: nobody{}, Logger: slog.New(slog.DiscardHandler)}
+				if err := forget(t.Context(), o, how, ""); !errors.Is(err, convert.ErrNewer) {
+					t.Errorf("%d: %v", how, err)
+				}
+				w.all(t, fmt.Sprint(how))
+			}
+		})
+	}
+}
+
+func version(t *testing.T, file string) (v int) {
+	t.Helper()
+	db, err := sql.Open("sqlite", file)
+	if err == nil {
+		err = db.QueryRow(`PRAGMA user_version`).Scan(&v)
+	}
+	if err := errors.Join(err, db.Close()); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func setVersion(t *testing.T, file string, v int) {
+	t.Helper()
+	db, err := sql.Open("sqlite", file)
+	if err == nil {
+		_, err = db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, v))
+	}
+	if err := errors.Join(err, db.Close()); err != nil {
+		t.Fatal(err)
 	}
 }
 

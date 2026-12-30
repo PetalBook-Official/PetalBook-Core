@@ -11,8 +11,11 @@ package convert
 import (
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"strconv"
 	"time"
 
@@ -82,7 +85,18 @@ func (s Steps) Check(ctx context.Context, q Queryer) (v int, err error) {
 // ask this before a file is taken for damaged. The file is closed by now.
 func (s Steps) Refused(ctx context.Context, path string, err error) error {
 	var se *sqlite.Error
-	if !errors.As(err, &se) || se.Code()&0xff != sqlite3.SQLITE_CORRUPT {
+	if !errors.As(err, &se) {
+		return err
+	}
+	switch se.Code() & 0xff {
+	case sqlite3.SQLITE_CORRUPT:
+	case sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_ERROR:
+		// A later SQLite may have written it in a format that this one does not read at all.
+		if v, ok := headerVersion(path); ok && v > s.Version() {
+			return fmt.Errorf("%w: it is of version %d, this app reads up to %d (%v)", ErrNewer, v, s.Version(), err) // no damage either
+		}
+		return err
+	default:
 		return err
 	}
 	// Nothing is set on this connection: that reads the tables, and this alone does not.
@@ -106,6 +120,25 @@ func (s Steps) Refused(ctx context.Context, path string, err error) error {
 		return err
 	}
 	return fmt.Errorf("%w: it is of version %d, this app reads up to %d (%v)", ErrNewer, v, s.Version(), err)
+}
+
+// headerVersion is the user_version in the first page of the file, read without SQLite.
+// What only the write-ahead log has is not seen: that is no reason to call a file newer.
+func headerVersion(path string) (int, bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, false
+	}
+	defer f.Close()
+	var head [100]byte
+	if _, err := io.ReadFull(f, head[:]); err != nil || string(head[:16]) != "SQLite format 3\x00" {
+		return 0, false
+	}
+	// These three are the same in every file. Else it is damage that left the first words.
+	if head[21] != 64 || head[22] != 32 || head[23] != 32 {
+		return 0, false
+	}
+	return int(int32(binary.BigEndian.Uint32(head[60:64]))), true
 }
 
 // Queryer is what a database and a transaction both are.

@@ -16,7 +16,7 @@ import { ROW_ICON, ROW_ONE } from '@/lib/listRow'
 import { touchHit } from '@/lib/touch'
 import { spaceUrls } from '@/lib/urls'
 import { cn } from '@/lib/utils'
-import { keptTwice, kindOf, shownName, whyHeld, type ShownName } from './reasons'
+import { isClosed, keptTwice, kindOf, shownName, whyHeld, type ShownName } from './reasons'
 
 const STEP = 100
 const ICONS: Partial<Record<DeviceItem['kind'], LucideIcon>> = { new: FilePlus2, moved: FolderInput, deleted: Trash2 }
@@ -139,7 +139,7 @@ function Changes({ space, onLeave }: { space: string; onLeave: () => void }) {
                     x.kind === 'deleted' ? undefined : x.page,
                     nameOf(x.page, x.path),
                     whyHeld(x) ? TriangleAlert : (ICONS[x.kind] ?? FilePen),
-                    x.kind === 'unreadable' ? '' : kindOf(x),
+                    isClosed(x) ? '' : kindOf(x),
                     whyHeld(x),
                   ),
                 )}

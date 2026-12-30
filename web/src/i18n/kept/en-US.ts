@@ -80,6 +80,7 @@ export const keptEn = {
     copySetting: 'settings of a space can only be changed online.',
     missing: 'its content is neither on this device nor on the server.',
     unreadable: 'it cannot be read on this device.',
+    newer: 'a newer version of the app saved it. Update the app to open it.',
     several: (n: number) => `${n} files cannot be sent.`,
     readonly: 'you can no longer edit this space.',
     unshared: 'this space is no longer shared with you.',
@@ -108,6 +109,7 @@ export const keptEn = {
       deleted: 'Deleted',
       draft: 'Draft',
       unreadable: 'Cannot be read',
+      newer: 'Saved by a newer version',
     },
     conflicts: 'Two versions kept',
     conflictsHelp: 'Compare them, then delete the one you do not need.',
@@ -179,6 +181,13 @@ export const keptEn = {
       help: 'Signing out did not complete on this device. Deleting its data signs you out. Changes that were not sent are lost.',
       delete: 'Delete and sign out',
       stay: 'Stay signed in',
+    },
+    // After "A newer version of the app saved what is on this device. …" (apiErrors).
+    newer: {
+      title: 'Update the app first',
+      stays: 'You can also sign out, and it stays on this device.',
+      between: ' ',
+      leave: 'Keep it and sign out',
     },
   },
 }

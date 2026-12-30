@@ -8,6 +8,7 @@ import { onceSavesHadTheirTime, onScreenAlone } from '@/editor/leaveRule'
 import { flushAllSaves } from '@/editor/saveController'
 import { notesSaved } from '@/lib/capture'
 import { didNotLeave, mayLeave } from '@/lib/leaving'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { hasPlaces, inLocalPlace, listPlaces, openPlace, type Place } from '@/lib/shell'
 import { tpl } from '@/i18n/places'
 
@@ -52,7 +53,8 @@ export async function goToPlace(place: Place): Promise<void> {
   await Promise.race([saved, new Promise((done) => setTimeout(done, 4000))])
   if (onScreenAlone().length && !(await onceSavesHadTheirTime(() => mayLeave()))) return didNotLeave()
   const path = place.kind === 'account' && !place.used ? '/login' : undefined
-  if (!(await openPlace(place.id, path))) toast.error(tpl.openFailed)
+  const now = await openPlace(place.id, path)
+  if (now !== 'opened') toast.error((now === 'newer' && apiErrorText('newer', {})) || tpl.openFailed)
   // The page may be shown again later, as it was.
   didNotLeave()
 }
