@@ -1382,8 +1382,11 @@ nothing. A shell lists `reminders.set` and `reminders.settings` together, with t
   It remembers the `id` and `at` of what it posted and posts none twice. A notice whose
   to-do is no longer in the list is taken away. `account.signOut` clears the account's
   list; nothing of an account clears the local one.
-- A notice is shown with the app in front too. On a locked screen iOS follows the person's
-  setting for previews; Android marks it private.
+- A notice is shown with the app in front too. It says the to-do's name and its space's,
+  also on a locked screen, unless the person's phone hides details there: then it says only
+  that it is a reminder. Android: private visibility, with a public version of that one word;
+  iOS: a category whose placeholder for hidden previews is that word. An organization has no
+  setting for it, and the server's notices to a phone do the same.
 - **iOS** schedules the 60 soonest that are still to come, by the calendar in UTC.
 - **Android** sets one alarm, for the next due; what is due then is all posted and the next
   one set. Exact with the permission, else both a window of 10 minutes and an inexact
