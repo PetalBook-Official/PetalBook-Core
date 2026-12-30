@@ -1,5 +1,6 @@
 // Which Git services a repository may be on, said by the address, and which of them each way of connecting works with.
 
+import { GitBranch } from 'lucide-react'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import type { RemoteHost } from '@/api/types'
 import { tgs } from '@/i18n/gitServices'
@@ -11,17 +12,19 @@ export function AcceptedServices({ hosts, providers = [] }: { hosts?: RemoteHost
   const any = hosts?.some((h) => h.host === '*')
   if (!hosts?.length || any) return <p className="text-xs text-muted-foreground">{any ? tgs.any : tgs.unknown}</p>
   return (
-    <div
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
-      data-slot="accepted-services"
-    >
+    <div className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground" data-slot="accepted-services">
       <span>{tgs.accepted}</span>
-      <ul className="contents">
+      <ul className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {hosts.map(({ host }) => {
           const { name, brand } = serviceOf(host)
           return (
             <li key={host} className="inline-flex min-w-0 items-center gap-1">
-              {brand && <BrandIcon type={brand} className="size-3.5 shrink-0" />}
+              {/* A host without a brand mark has that of a repository, so none stands bare. */}
+              {brand ? (
+                <BrandIcon type={brand} className="size-3.5 shrink-0" />
+              ) : (
+                <GitBranch aria-hidden="true" className="size-3.5 shrink-0" />
+              )}
               <span className="min-w-0 break-all">
                 {name}
                 {keptInFull(host, hosts, providers) && tgs.fullMark}

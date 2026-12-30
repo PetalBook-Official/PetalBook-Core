@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, useState, type ReactNode } from 'react'
-import { Check, Copy, ExternalLink, Wrench } from 'lucide-react'
+import { Check, Copy, ExternalLink, ListOrdered, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { tgd } from '@/i18n/guide'
@@ -311,8 +311,10 @@ export function UseGuideButton() {
   const back = useContext(Back)
   if (!back) return null
   return (
-    <div>
+    // The pair of the guide's way to the form: at the same end of the row, with a mark of its own.
+    <div className="flex justify-end">
       <Button type="button" variant="ghost" size="sm" onClick={back}>
+        <ListOrdered aria-hidden="true" />
         {tgd.useGuide}
       </Button>
     </div>

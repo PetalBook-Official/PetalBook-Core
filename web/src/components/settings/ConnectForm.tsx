@@ -1,7 +1,8 @@
 // Connecting a space to a repository of the person's own: a guide of a few steps, or the plain form for who has the values.
 // It lives in a dialog (ChangePlace, ManageRemote), and what was typed is there again when that is opened again.
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { KeyRound, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, spaceApi } from '@/api/client'
@@ -137,6 +138,8 @@ export function ConnectForm({
   onTyped,
   onRefused,
   onDone,
+  foot,
+  onPlain,
 }: {
   space: string
   existing: Remote | null
@@ -147,6 +150,10 @@ export function ConnectForm({
   // The server refused what was sent, and the form says why.
   onRefused: () => void
   onDone: () => void
+  // The foot of the dialog around it, where the button of the plain form stays in view; null until that is there.
+  foot?: HTMLElement | null
+  // Whether the plain form is what shows, so the dialog has a foot for it.
+  onPlain?: (plain: boolean) => void
 }) {
   const known = useKnownConnect(space)
   const connect = useConnectRemote(space)
@@ -207,6 +214,23 @@ export function ConnectForm({
   const [rotateOpen, setRotateOpen] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [fieldError, setFieldError] = useState<{ url?: string; token?: string; key?: string }>({})
+
+  const plain = existing !== null || way[0] === 'form'
+  useEffect(() => {
+    onPlain?.(plain)
+    return () => onPlain?.(false)
+  }, [plain, onPlain])
+  const formId = useId()
+  const formRef = useRef<HTMLFormElement>(null)
+  // The button stays in view and what went wrong may not: it is brought there, once it has opened.
+  useEffect(() => {
+    if (!error && !Object.values(fieldError).some(Boolean)) return
+    const at = window.setTimeout(() => {
+      const said = formRef.current?.querySelector('[aria-invalid="true"], [role="alert"]')
+      said?.scrollIntoView?.({ block: 'nearest' })
+    }, 250)
+    return () => window.clearTimeout(at)
+  }, [error, fieldError])
 
   const hadToken = existing?.credential.type === 'token' && !tokenNeeded
   const pickByAddress = (next: string) => {
@@ -472,8 +496,15 @@ export function ConnectForm({
       </Swap>
     </>
   )
+  // Words only in a foot, as everywhere.
+  const send = (
+    <Button type="submit" form={formId} busy={connecting && t.remote.connecting}>
+      {foot === undefined && <Save aria-hidden="true" />}
+      {existing ? t.remote.saveChanges : t.remote.connect}
+    </Button>
+  )
   const form = (
-    <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
+    <form ref={formRef} id={formId} className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
       {urlField}
       {branchField}
       {credentialPicker}
@@ -481,12 +512,7 @@ export function ConnectForm({
       <Reveal open={!!error}>
         <Problem error={error} />
       </Reveal>
-      <div className="flex items-center gap-3">
-        <Button type="submit" busy={connecting && t.remote.connecting}>
-          <Save aria-hidden="true" />
-          {existing ? t.remote.saveChanges : t.remote.connect}
-        </Button>
-      </div>
+      {foot === undefined ? <div className="flex items-center gap-3">{send}</div> : foot && createPortal(send, foot)}
     </form>
   )
   // An existing connection is edited in the plain form; a new one starts with the guide.

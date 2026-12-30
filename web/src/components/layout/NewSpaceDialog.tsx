@@ -448,7 +448,10 @@ function NewSpaceForm({
         </label>
       )}
       <Reveal open={where === OTHER}>
-        <AcceptedServices hosts={connections.data?.remoteHosts} providers={providers} />
+        {/* Under the words of its option, not under the mark that picks it. */}
+        <div className="pl-6.5">
+          <AcceptedServices hosts={connections.data?.remoteHosts} providers={providers} />
+        </div>
       </Reveal>
       {!canServer && canOwn && (
         <p className="text-xs break-words text-muted-foreground">

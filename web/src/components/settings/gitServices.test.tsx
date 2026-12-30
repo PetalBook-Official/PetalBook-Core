@@ -103,6 +103,22 @@ describe('the services named', () => {
   })
 })
 
+describe('the marks and their place', () => {
+  it('give a host without a brand mark the mark of a repository, so that none stands bare', async () => {
+    await open([{ host: 'github.com' }, { host: 'bitbucket.org' }, { host: 'git.example.org' }])
+    for (const li of document.querySelectorAll('[data-slot="accepted-services"] li'))
+      expect(li.querySelector('svg')).not.toBeNull()
+  })
+  it('put the names on a line of their own under the words that lead them', async () => {
+    await open([{ host: 'github.com' }])
+    const box = document.querySelector('[data-slot="accepted-services"]')!
+    expect(box.className).toContain('flex-col')
+    expect(box.firstElementChild!.textContent).toBe(tgs.accepted)
+    expect(box.querySelector('ul')!.className).toContain('flex-wrap')
+    expect(box.querySelector('ul')!.className).not.toContain('contents')
+  })
+})
+
 describe('an address while it is typed', () => {
   it('says at the field that the host is not accepted', async () => {
     await open([{ host: 'github.com' }])
