@@ -20,6 +20,7 @@ import { FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { SettingsTableSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
+import { siteRows, tenantRows } from './settings/rows'
 import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from './settings/rowLayout'
 import { Badge, badgeWraps } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -105,9 +106,6 @@ function forTenant(key: string, value: unknown): unknown {
   const doc = value as Record<string, unknown>
   return Object.fromEntries(CAPTCHA_TENANT_FORMS.filter((f) => doc[f] !== undefined).map((f) => [f, doc[f]]))
 }
-
-// Settings with a page of their own (the welcome pages' space is picked there, not typed as an id).
-const OWN_PAGE = new Set(['welcome.space'])
 
 // The most characters of a rule's note.
 export const NOTE_MAX = 200
@@ -1301,7 +1299,7 @@ function SiteLayer({ group }: { group?: SettingGroupId }) {
   const q = useSiteSettings()
   if (q.isPending) return <SettingsTableSkeleton groups={[7, 3]} />
   if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
-  const items = q.data.settings.filter((s) => !OWN_PAGE.has(s.key) && inGroup(s.key, group))
+  const items = siteRows(q.data.settings).filter((s) => inGroup(s.key, group))
   if (items.length === 0) return null
   return (
     <SettingsSection title={ts.siteLayer} id="settings-site-heading" description={ts.siteHelp} help={<p>{ts.help}</p>}>
@@ -1333,9 +1331,7 @@ export function TenantLayer({
   const q = useTenantSettings(tenant)
   if (q.isPending) return <SettingsTableSkeleton groups={[7, 3]} />
   if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
-  const items = q.data.settings.filter(
-    (s) => s.layers.includes('tenant') && !OWN_PAGE.has(s.key) && inGroup(s.key, group),
-  )
+  const items = tenantRows(q.data.settings).filter((s) => inGroup(s.key, group))
   if (items.length === 0) return null
   return (
     <SettingsSection
