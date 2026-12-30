@@ -242,6 +242,15 @@ export const click = (el: Element | null | undefined) => {
   })
 }
 
+// Opens a submenu with the arrow key: jsdom has no pointer that rests on its entry.
+export const openSubmenu = (el: Element | null | undefined) => {
+  if (!el) throw new Error('nothing to open')
+  return act(async () => {
+    ;(el as HTMLElement).focus()
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+  })
+}
+
 // Types into a controlled input the way a person would.
 export const type = (input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, value: string) =>
   act(async () => {

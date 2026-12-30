@@ -2364,10 +2364,10 @@ export interface PublicProvider {
 // for one that was left out. `icon` is a Lucide name or an emoji, `''` for the default one. `url` is an https page or a
 // mailto: address; `''` is the built-in /rules, for the content rules only.
 export type SiteLinkKind = 'help' | 'rules' | 'own'
-// Where a link is shown: the account menu (on a phone "Me"), the help menu, About, the foot of the sign-in page, and the
-// foot of a page opened by its link for somebody who is not signed in.
-export type SiteLinkPlace = 'menu' | 'help' | 'about' | 'signIn' | 'shared'
-// `label`: icon and name. `icon`: the icon alone, at the foot of a page only.
+// Where a link is shown: the account menu (on a phone "Me"), the foot of the sidebar, About, the foot of the sign-in
+// page, and the foot of a page opened by its link for somebody who is not signed in.
+export type SiteLinkPlace = 'menu' | 'sidebar' | 'about' | 'signIn' | 'shared'
+// `label`: icon and name. `icon`: the icon alone, at the foot of the sidebar or of a page.
 export type SiteLinkLook = 'label' | 'icon'
 export type SiteLinkPlaces = Partial<Record<SiteLinkPlace, SiteLinkLook>>
 export interface SiteLink {
@@ -4399,7 +4399,7 @@ export interface MySettings {
   // `legal.contact` in effect for the organization the request acts in: an email address or an https page, '' for none.
   contact: string
   // The site's links for the signed-in app, in their order: the help center where it has an address, the content rules,
-  // and the ones that stand in the account menu, the help menu or About.
+  // and the ones that stand in the account menu, at the foot of the sidebar or in About.
   links: SiteLink[]
 }
 // How far the administrators ask for repositories of people's own (`storage.remotes.scope`): `off` keeps every space in

@@ -13,7 +13,7 @@ import { Reveal } from '@/components/ui/motion'
 import { Segmented } from '@/components/ui/segmented'
 import { SwitchField } from '@/components/ui/switch-field'
 import { failureText } from '@/lib/failure'
-import { hasLooks, LINK_PLACES, placesAmong } from '@/lib/linkPlaces'
+import { firstLook, hasLooks, LINK_PLACES, placesAmong } from '@/lib/linkPlaces'
 import { builtInName, linkName } from '@/lib/siteLinks'
 import { tsl } from '@/i18n/siteLinks'
 import { fromForm, isSound, problemsOf, toForm, type Problems } from './linkForm'
@@ -148,7 +148,7 @@ export function LinkDialog({
               label={tf.place[p]}
               help={tf.placeHelp[p]}
               checked={!!form.places[p]}
-              onCheckedChange={(on) => show(p, on ? 'label' : undefined)}
+              onCheckedChange={(on) => show(p, on ? firstLook(p) : undefined)}
             />
             {hasLooks(p) && (
               <Reveal open={!!form.places[p]}>

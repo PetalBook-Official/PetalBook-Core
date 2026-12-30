@@ -19,7 +19,7 @@ export const newSiteLinks = (): SiteLinksInput => ({
       icon: '',
       url: '',
       on: true,
-      places: { menu: 'label', help: 'label', signIn: 'icon' },
+      places: { menu: 'label', sidebar: 'icon', signIn: 'icon' },
     },
     {
       id: 'rules',
@@ -57,7 +57,7 @@ const SAMPLES: [zh: string, en: string, icon: string, url: string, places: SiteL
   ['信息技术服务台', 'IT service desk', '🛠️', 'mailto:it@example.test', WIDE],
   ['员工手册', 'Staff handbook', 'notebook', 'https://handbook.example.test/', { menu: 'label', about: 'label' }],
   ['申请访问权限与开通新系统账号的办理流程及常见问题', 'How to request access and have an account opened in a new system', 'key-round', 'https://intranet.example.test/services/accounts/requests/new-system-access?from=notes', WIDE],
-  ['培训课程', 'Training', 'graduation-cap', 'https://learn.example.test/', { menu: 'label', help: 'label' }],
+  ['培训课程', 'Training', 'graduation-cap', 'https://learn.example.test/', { menu: 'label', sidebar: 'icon' }],
 ] // prettier-ignore
 
 /** `own` links beside the built-in two; the third is switched off once there are more than three. */
@@ -95,7 +95,7 @@ export const linksFor = (c: Ctx, seen: readonly SiteLinkPlace[]): SiteLink[] =>
       places: placesAmong(places, seen),
     }))
 
-export const APP_PLACES: readonly SiteLinkPlace[] = ['menu', 'help', 'about']
+export const APP_PLACES: readonly SiteLinkPlace[] = ['menu', 'sidebar', 'about']
 export const PUBLIC_PLACES: readonly SiteLinkPlace[] = ['signIn', 'shared']
 
 const answer = (c: Ctx): SiteLinks => ({ ...structuredClone(c.data.admin.links), max: OWN_LINKS_MAX })

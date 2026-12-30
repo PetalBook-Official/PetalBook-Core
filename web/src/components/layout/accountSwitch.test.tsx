@@ -34,7 +34,7 @@ import {
   text,
   wait,
 } from '@/testing/appScene'
-import { click, installDomShims, settle, type } from '@/testing/harness'
+import { click, installDomShims, settle, type, openSubmenu } from '@/testing/harness'
 import { answer, answerSignOut, question, signOutQuestion } from '@/testing/question'
 
 beforeAll(installDomShims)
@@ -773,6 +773,9 @@ it('groups picked for a space are not added in the name of the next', async () =
 async function openUserMenu(item: string) {
   await click(document.querySelector<HTMLElement>(`[aria-label^="${t.fmt.labeled(t.userMenu.label, '')}"]`))
   const found = () => [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === item)
+  // It is in the menu's help.
+  await settle(() => document.querySelector('[data-slot="dropdown-menu-sub-trigger"]') !== null, 'the menu')
+  await openSubmenu(document.querySelector('[data-slot="dropdown-menu-sub-trigger"]'))
   await settle(() => found() !== undefined, item)
   await click(found())
 }

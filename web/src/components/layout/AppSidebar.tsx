@@ -77,7 +77,7 @@ import { buildFolderTree, ancestorsOf, isSameOrUnder, pathAfter, type FileItem, 
 import { t } from '@/i18n'
 import { SidebarFavorites } from '@/components/favorites/SidebarFavorites'
 import { SidebarTodos } from '@/components/todos/SidebarTodos'
-import { HelpMenu } from '@/components/onboarding/HelpMenu'
+import { SidebarLinks } from '@/components/links/SidebarLinks'
 import { useQuickCapture } from './QuickCapture'
 import { SidebarToggle } from './SidebarToggle'
 import { AppMenuButton } from './AppMenuButton'
@@ -1048,7 +1048,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
                 <Settings className="size-4" />
               </Button>
             )}
-            <HelpMenu />
+            <SidebarLinks />
             <ThemeToggle />
           </div>
         </SidebarFooter>

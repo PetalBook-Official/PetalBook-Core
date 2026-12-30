@@ -1,6 +1,16 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { CopyPlus, Ellipsis, HardDrive, LogOut, Mail, MessageSquareText, Settings, ShieldCheck } from 'lucide-react'
+import {
+  CircleHelp,
+  CopyPlus,
+  Ellipsis,
+  HardDrive,
+  LogOut,
+  Mail,
+  MessageSquareText,
+  Settings,
+  ShieldCheck,
+} from 'lucide-react'
 import { useSession } from '@/api/hooks'
 import {
   DropdownMenu,
@@ -21,12 +31,14 @@ import { tnav } from '@/i18n/nav'
 import { tpl } from '@/i18n/places'
 import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
+import { to } from '@/i18n/onboard'
 import { settingsItem } from '@/i18n/menuWords'
 import { useContact } from '@/lib/features'
 import { useItemsWhileClosed, useWhileClosed } from '@/lib/known'
 import { fewLinks } from '@/lib/fewLinks'
 import { LinkMenuItems } from '@/components/links/LinkMenuItems'
 import { useSiteLinks } from '@/components/links/useSiteLinks'
+import { useHelpItems } from '@/components/onboarding/useHelpItems'
 import { contactHref } from '@/components/moderation/ContactLink'
 import { adminPreload, preloadAdmin, settingsPreload } from '@/lib/preload'
 import { useSignOut } from './useSignOut'
@@ -54,6 +66,7 @@ export function UserMenu() {
   const feedback = useWhileClosed(open, useFeedbackAvailable())
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const contact = useWhileClosed(open, contactHref(useContact()))
+  const help = useItemsWhileClosed(open, useHelpItems())
   const links = fewLinks(useItemsWhileClosed(open, useSiteLinks('menu')), LINKS_SHOWN)
   if (!user) return null
 
@@ -84,12 +97,6 @@ export function UserMenu() {
               {t.userMenu.admin}
             </DropdownMenuItem>
           )}
-          {feedback && (
-            <DropdownMenuItem onClick={() => setFeedbackOpen(true)}>
-              <MessageSquareText />
-              {tfb.menu}
-            </DropdownMenuItem>
-          )}
           {/* In a new tab: the links and the contact lead out of the app. */}
           <LinkMenuItems links={links.first} />
           {links.rest.length > 0 && (
@@ -103,12 +110,32 @@ export function UserMenu() {
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           )}
-          {contact && (
-            <DropdownMenuItem render={<a href={contact} target="_blank" rel="noreferrer" />}>
-              <Mail />
-              {tmo.contact.label}
-            </DropdownMenuItem>
-          )}
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <CircleHelp />
+              {to.help.label}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="max-w-80">
+              {help.map(({ key, label, Icon, run }) => (
+                <DropdownMenuItem key={key} onClick={run} {...(key === 'admin' ? adminPreload : {})}>
+                  <Icon />
+                  {label}
+                </DropdownMenuItem>
+              ))}
+              {contact && (
+                <DropdownMenuItem render={<a href={contact} target="_blank" rel="noreferrer" />}>
+                  <Mail />
+                  {tmo.contact.label}
+                </DropdownMenuItem>
+              )}
+              {feedback && (
+                <DropdownMenuItem onClick={() => setFeedbackOpen(true)}>
+                  <MessageSquareText />
+                  {tfb.menu}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
           {copyPages && (
             <DropdownMenuItem onClick={() => showCopy(true)}>
               <CopyPlus />

@@ -62,8 +62,13 @@ describe('what the device remembers', () => {
 
   // A later server may have places and looks this build does not know.
   it('leaves out a place it does not know, and shows an unknown look with the name', () => {
-    const places = { menu: 'icon', signIn: 'icon', shared: 'big', footer: 'label' }
-    expect(readLinks([{ ...link(), places }])![0].places).toEqual({ menu: 'label', signIn: 'icon', shared: 'label' })
+    const places = { menu: 'icon', sidebar: 'label', signIn: 'icon', shared: 'big', footer: 'label' }
+    expect(readLinks([{ ...link(), places }])![0].places).toEqual({
+      menu: 'label',
+      sidebar: 'icon',
+      signIn: 'icon',
+      shared: 'label',
+    })
   })
 })
 

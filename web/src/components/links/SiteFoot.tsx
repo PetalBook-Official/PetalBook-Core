@@ -6,20 +6,19 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Rows } from '@/components/ui/motion'
 import { fewLinks } from '@/lib/fewLinks'
-import { linkName } from '@/lib/siteLinks'
+import { linkHref, linkName } from '@/lib/siteLinks'
+import { useAuthTenant } from '@/pages/auth/authTenant'
 import { to } from '@/i18n/onboard'
 import { tnav } from '@/i18n/nav'
 import { LinkIcon } from './LinkIcon'
 import { LinkMenuItems } from './LinkMenuItems'
+import { IconLink, iconLinks, newTab } from './iconLinks'
 
 // Named links beside each other before the others wait behind one more.
 const NAMES_SHOWN = 3
 // The buttons one row holds in the narrowest window (320px), with those that stand there already.
 const ROW_HOLDS = 6
 const NAMED = 'max-w-48 text-muted-foreground'
-
-const entry = (l: SiteLink) => ({ key: l.id, link: l, label: linkName(l), href: l.url })
-const newTab = (href: string) => (href.startsWith('mailto:') ? undefined : '_blank')
 
 // The foot of a page before the app: the links with a name in lines, under them one row of buttons, with what the page
 // puts there first (`lead`: language and theme) and then the links that are an icon alone. That row never becomes two.
@@ -39,6 +38,9 @@ export function SiteFoot({
   // The size of the buttons the page puts in `lead`, for those of the links beside them.
   iconClass?: string
 }) {
+  // (The content rules without an address are the app's own page, of the organization the page is for.)
+  const tenant = useAuthTenant()
+  const entry = (l: SiteLink) => ({ key: l.id, link: l, label: linkName(l), href: linkHref(l, tenant) })
   const here = links.filter((l) => l.places[place])
   const names = fewLinks(
     here.filter((l) => l.places[place] !== 'icon'),
@@ -46,7 +48,6 @@ export function SiteFoot({
   )
   const icons = here.filter((l) => l.places[place] === 'icon')
   const fallback = contact && !links.some((l) => l.kind === 'help') ? contact : ''
-  const { first, rest } = fewLinks(icons, ROW_HOLDS - lead.length - (fallback ? 1 : 0) - 1)
   if (lead.length === 0 && here.length === 0 && !fallback) return null
   return (
     <div data-slot="site-foot" className="flex flex-col items-center">
@@ -55,11 +56,11 @@ export function SiteFoot({
         className="flex max-w-3xl flex-wrap items-center justify-center gap-x-1 px-4 pt-4 empty:hidden pointer-coarse:gap-x-3 pointer-coarse:gap-y-2"
         data-slot="auth-links"
       >
-        {names.first.map((l) => (
+        {names.first.map(entry).map(({ key, link: l, href }) => (
           <a
-            key={l.id}
-            href={l.url}
-            target={newTab(l.url)}
+            key={key}
+            href={href}
+            target={newTab(href)}
             rel="noreferrer"
             title={linkName(l)}
             className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), NAMED)}
@@ -92,58 +93,8 @@ export function SiteFoot({
         {fallback && (
           <IconLink key="contact" href={fallback} name={to.help.label} icon={<CircleHelp />} className={iconClass} />
         )}
-        {first.map((l) => (
-          <IconLink key={l.id} href={l.url} name={linkName(l)} icon={<LinkIcon link={l} />} className={iconClass} />
-        ))}
-        {rest.length > 0 && (
-          <div key="more">
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className={iconClass}
-                    aria-label={tnav.moreLinks}
-                    title={tnav.moreLinks}
-                  />
-                }
-              >
-                <Ellipsis aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" side="top" className="max-w-80 min-w-48">
-                <LinkMenuItems links={rest.map(entry)} />
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        )}
+        {iconLinks(icons.map(entry), ROW_HOLDS - lead.length - (fallback ? 1 : 0) - 1, iconClass)}
       </Rows>
     </div>
-  )
-}
-
-// A link that is an icon alone, made as the buttons beside it; its name is what it is called and its tooltip.
-function IconLink({
-  href,
-  name,
-  icon,
-  className,
-}: {
-  href: string
-  name: string
-  icon: ReactNode
-  className?: string
-}) {
-  return (
-    <a
-      href={href}
-      target={newTab(href)}
-      rel="noreferrer"
-      aria-label={name}
-      title={name}
-      className={cn(buttonVariants({ variant: 'ghost', size: 'icon', className }))}
-    >
-      {icon}
-    </a>
   )
 }

@@ -34,6 +34,8 @@ import { useOpenSettings } from '@/components/settings/useSettings'
 import { copyWords } from '@/components/places/CopyDialog'
 import { copyAll, keepHere, type CopyAsked } from '@/lib/copyRun'
 import { useQueryClient } from '@tanstack/react-query'
+import { useSession } from '@/api/hooks'
+import { viewAsId } from '@/lib/viewAs'
 import { CopyChoice } from './CopyAsk'
 import { RepoSteps } from './RepoSteps'
 
@@ -110,7 +112,9 @@ export function Tour({
   const phone = useIsMobile()
   const touch = useCoarsePointer()
   const here = phone ? to.tour.phone : touch ? to.tour.tablet : null
-  // An action leaves the tour (it shows the thing itself): the tour counts as seen, and the help menu opens it again.
+  // Where there is no account menu, the last step names the place the tour is opened from then. (A phone has "Me".)
+  const noMenu = useSession().data?.mode !== 'accounts' || viewAsId() !== null
+  // An action leaves the tour (it shows the thing itself): the tour counts as seen, and "Help" opens it again.
   const leave = (then: () => void) => {
     onClose(false)
     then()
@@ -176,13 +180,15 @@ export function Tour({
               </>
             ) : (
               <DialogDescription className="text-sm leading-relaxed">
-                {here && id in here
-                  ? here[id as keyof typeof here]
-                  : 'body' in text
-                    ? typeof text.body === 'function'
-                      ? text.body(shortcutText('Mod-k'))
-                      : text.body
-                    : ''}
+                {id === 'done' && noMenu && !phone
+                  ? to.tour.doneAlone
+                  : here && id in here
+                    ? here[id as keyof typeof here]
+                    : 'body' in text
+                      ? typeof text.body === 'function'
+                        ? text.body(shortcutText('Mod-k'))
+                        : text.body
+                      : ''}
               </DialogDescription>
             )}
             {id === 'copy' && <CopyChoice copy={copies} disabled={copied} onChange={setCopies} />}

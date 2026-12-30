@@ -3,13 +3,25 @@
 
 import type { SiteLinkLook, SiteLinkPlace, SiteLinkPlaces } from '../api/types.ts'
 
-export const LINK_PLACES: readonly SiteLinkPlace[] = ['menu', 'help', 'about', 'signIn', 'shared']
+// The looks each place has; the first is the one a link begins with there. A menu and a list always have the name; the
+// foot of the sidebar has room for icons alone; the rows at the foot of a page have either.
+const LOOKS: Record<SiteLinkPlace, readonly SiteLinkLook[]> = {
+  menu: ['label'],
+  sidebar: ['icon'],
+  about: ['label'],
+  signIn: ['label', 'icon'],
+  shared: ['label', 'icon'],
+}
 
-// The rows of buttons at the foot of a page have room for an icon alone; a menu and a list always have the name.
-export const hasLooks = (place: SiteLinkPlace): boolean => place === 'signIn' || place === 'shared'
+export const LINK_PLACES = Object.keys(LOOKS) as readonly SiteLinkPlace[]
+
+/** Whether there is a look to choose there. */
+export const hasLooks = (place: SiteLinkPlace): boolean => LOOKS[place].length > 1
+
+export const firstLook = (place: SiteLinkPlace): SiteLinkLook => LOOKS[place][0]!
 
 export const isLook = (place: SiteLinkPlace, look: unknown): look is SiteLinkLook =>
-  look === 'label' || (look === 'icon' && hasLooks(place))
+  LOOKS[place].includes(look as SiteLinkLook)
 
 /** The places of `places` that are among `only`, in their one order. */
 export function placesAmong(places: SiteLinkPlaces, only: readonly SiteLinkPlace[] = LINK_PLACES): SiteLinkPlaces {

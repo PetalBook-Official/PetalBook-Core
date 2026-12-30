@@ -14,7 +14,9 @@ import { fewLinks } from '@/lib/fewLinks'
 import { browserOs, systemName, webBuild } from '@/lib/clientInfo'
 import { ROW_LIST, ROW_LIST_OUT, ROW_MARK, ROW_SECOND } from '@/lib/listRow'
 import { LinkIcon } from '@/components/links/LinkIcon'
+import { useHelpItems } from '@/components/onboarding/useHelpItems'
 import { useSiteLinks } from '@/components/links/useSiteLinks'
+import { viewAsId } from '@/lib/viewAs'
 import { shellIdentity, shellInfo, type ShellInfo } from '@/lib/shell'
 import { t } from '@/i18n'
 import { tab } from '@/i18n/about'
@@ -49,6 +51,9 @@ export default function AboutPanel() {
   const { places, current } = useTenant()
   const slug = places.find((p) => p.id === current)?.slug
   const links = useSiteLinks('about')
+  // Without an account menu (no accounts, or a view as another person) the tour and the guides are opened from here.
+  const help = useHelpItems()
+  const noMenu = session?.mode !== 'accounts' || viewAsId() !== null
   const [allLinks, setAllLinks] = useState(false)
   const { first, rest } = fewLinks(links, allLinks ? Infinity : LINKS_SHOWN)
   const legal = useQuery({
@@ -110,6 +115,16 @@ export default function AboutPanel() {
       </div>
 
       <UpdateAbout />
+
+      {noMenu && (
+        <Rows className={`${ROW_LIST} ${ROW_LIST_OUT} empty:hidden`}>
+          {help.map(({ key, label, Icon, run }) => (
+            <li key={key}>
+              <MeRow Icon={Icon} label={label} onClick={run} />
+            </li>
+          ))}
+        </Rows>
+      )}
 
       <Rows className={`${ROW_LIST} ${ROW_LIST_OUT} empty:hidden`}>
         {rows.map((v) => (

@@ -24653,7 +24653,7 @@ places and place in the order can be changed:
 
 | `kind` | `id` | Address | Without an address | `places` at first |
 |---|---|---|---|---|
-| `help` (Help Center) | `help` | `https` or `mailto:` | not shown anywhere | `menu`, `help`, and `signIn` as an icon |
+| `help` (Help Center) | `help` | `https` or `mailto:` | not shown anywhere | `menu`, `sidebar`, and `signIn` as an icon |
 | `rules` (content rules) | `rules` | `https` only, as `/rules` forwards to it | the page `/rules` of the app | `menu`, `about` |
 | `own` | made by the server | `https` or `mailto:` | refused | as sent; the web begins with `menu` |
 
@@ -24670,15 +24670,18 @@ the link.
 | Place | Where | Looks |
 |---|---|---|
 | `menu` | the account menu and, on a phone, "Me" | `label` |
-| `help` | the menu of the "Help" button and, on a phone, "Me" | `label` |
+| `sidebar` | the foot of the sidebar, beside the appearance button, and, on a phone, "Me" | `icon` |
 | `about` | "About" in Settings | `label` |
 | `signIn` | the foot of the sign-in page; for the help center the foot of every page before the app | `label`, `icon` |
 | `shared` | the foot of a page opened by its link, for somebody who is not signed in | `label`, `icon` |
 
 - `label` is the icon with the name. `icon` is the icon alone, in one row of
-  buttons; its name is what the button is called and its tooltip. Only the two
-  places with such a row have it.
-- "Me" has a link once that is in both `menu` and `help`.
+  buttons; its name is what the button is called and its tooltip. Only the places
+  with such a row have it; the foot of the sidebar has nothing else.
+- "Me" has a link once that is in both `menu` and `sidebar`, with its name.
+- The account's name keeps its room at the foot of the sidebar: two links stand
+  there as icons, and of more only the first, with a button that opens a menu of
+  the rest.
 - At the foot of the sign-in page the icons stand in the row of the language and
   theme buttons. That row is never two: at most six buttons stand in it, and where
   there would be more, the last one opens a menu of the rest.
@@ -24686,7 +24689,7 @@ the link.
   "?" in its stead, which leads to the contact address (`legal.contact`) where
   there is one.
 - A client leaves out a place it does not know, and shows a look it does not know
-  with the name. A new place is a new key: no other change of shape.
+  as the first one of the place above. A new place is a new key: no other change of shape.
 
 ### `GET /api/admin/links`
 
@@ -24696,7 +24699,7 @@ the link.
 {"rev": 4,
  "max": 20,
  "links": [
-   {"id": "help", "kind": "help", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "https://help.example.com/", "on": true, "places": {"menu": "label", "help": "label", "signIn": "icon"}},
+   {"id": "help", "kind": "help", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "https://help.example.com/", "on": true, "places": {"menu": "label", "sidebar": "icon", "signIn": "icon"}},
    {"id": "rules", "kind": "rules", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "", "on": true, "places": {"menu": "label", "about": "label"}},
    {"id": "01JD3K8Q7Z", "kind": "own", "names": {"zh-CN": "服务状态", "en-US": "Service status"}, "icon": "activity", "url": "https://status.example.com/", "on": true, "places": {"menu": "label", "signIn": "icon", "shared": "label"}}
  ]}
@@ -24731,7 +24734,7 @@ changes nothing and keeps it.
     or of another `kind`, or there are more than `max` own links;
   - `links[2].names` (an own link without a name), `links[2].names.en-US` (too
     long, or a control character), `links[2].icon`, `links[2].places` (an unknown
-    place or look, `icon` for a place that has no such look, or none for an own
+    place or look, a look the place does not have, or none for an own
     link);
   - `links[2].url`: neither of the two kinds of address, longer than 500
     characters, with a username or a password in it, or with a space, a control
@@ -24755,7 +24758,7 @@ has only the places named for that answer:
   each with those two places at most. What is only in the app, and that there is
   anything else, is not told to a visitor who is not signed in.
 - `GET /api/settings`, for the person who is signed in: the same two built-in
-  ones, and the own links that are on and have `menu`, `help` or `about`, each
+  ones, and the own links that are on and have `menu`, `sidebar` or `about`, each
   with those three places at most.
 
 Every link opens in a new tab; an app opens it outside itself. The web shows

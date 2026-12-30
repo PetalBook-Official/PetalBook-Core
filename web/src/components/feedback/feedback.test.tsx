@@ -9,10 +9,11 @@ import { TenantProvider } from '@/components/layout/TenantProvider'
 import { UserMenu } from '@/components/layout/UserMenu'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { addTenant, setSite } from '@/testing/adminScene'
-import { click, installDomShims, mount, settle, type, type FxMounted, press } from '@/testing/harness'
+import { click, installDomShims, mount, settle, type, type FxMounted, press, openSubmenu } from '@/testing/harness'
 import { t } from '@/i18n'
 import { tcn } from '@/i18n/connection'
 import { tfb } from '@/i18n/feedback'
+import { to } from '@/i18n/onboard'
 import { tmo } from '@/i18n/moderation'
 import { MAX_CHARS } from './FeedbackDialog'
 import { ownClientName, webBuild } from '@/lib/clientInfo'
@@ -80,8 +81,15 @@ async function openMenu() {
   await click(trigger())
   await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the menu')
 }
+async function openHelp() {
+  const n = menuItems().length
+  await openSubmenu(document.querySelector('[data-slot="dropdown-menu-sub-trigger"]'))
+  await settle(() => menuItems().length > n, 'the help')
+}
 async function openDialog() {
   await openMenu()
+  await openHelp()
+  await settle(() => menuItems().includes(tfb.menu), 'the feedback')
   await click([...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === tfb.menu))
   await settle(() => form() !== null, 'the dialog')
 }
@@ -111,7 +119,15 @@ describe('where it is offered', () => {
   it('is in the account menu', async () => {
     await boot()
     await openMenu()
-    expect(menuItems()).toEqual([t.userMenu.settings, t.userMenu.admin, tfb.menu, tmo.rules.title, t.userMenu.signOut])
+    expect(menuItems()).toEqual([
+      t.userMenu.settings,
+      t.userMenu.admin,
+      tmo.rules.title,
+      to.help.label,
+      t.userMenu.signOut,
+    ])
+    await openHelp()
+    expect(menuItems()).toContain(tfb.menu)
   })
 
   it('has the content rules of the organization the person acts in beside it', async () => {
@@ -127,6 +143,7 @@ describe('where it is offered', () => {
     await boot((d) => setSite(d, 'features.feedback', false))
     await settle(() => m!.requests.some((r) => r.url === '/api/settings'), 'the features')
     await openMenu()
+    await openHelp()
     await settle(() => !menuItems().includes(tfb.menu), 'the entry to go')
     expect(menuItems()).not.toContain(tfb.menu)
   })

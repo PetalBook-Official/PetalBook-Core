@@ -41,7 +41,7 @@ describe('the links of the site', () => {
       ...read().links,
       own({ places: { signIn: 'icon' } }),
       own({ places: { shared: 'label' } }),
-      own({ places: { help: 'label' } }),
+      own({ places: { sidebar: 'icon' } }),
       own({ places: { about: 'label' } }),
       own({ on: false }),
     ])
@@ -66,9 +66,9 @@ describe('the links of the site', () => {
 
   it('take each place with its look, in one order, and an icon alone only at the foot of a page', () => {
     const { read, put } = start()
-    const places = { shared: 'icon', signIn: 'label', about: 'label', help: 'label', menu: 'label' } as const
+    const places = { shared: 'icon', signIn: 'label', about: 'label', sidebar: 'icon', menu: 'label' } as const
     const r = put([...read().links, own({ places })])
-    expect(Object.keys(r.body.links[2].places)).toEqual(['menu', 'help', 'about', 'signIn', 'shared'])
+    expect(Object.keys(r.body.links[2].places)).toEqual(['menu', 'sidebar', 'about', 'signIn', 'shared'])
     expect(r.body.links[2].places).toEqual(places)
   })
 
@@ -80,6 +80,8 @@ describe('the links of the site', () => {
     ['url', own({ url: 'https://me:secret@example.test/' })],
     ['places', own({ places: {} })],
     ['places', own({ places: { menu: 'icon' } })],
+    ['places', own({ places: { sidebar: 'label' } })],
+    ['places', own({ places: { help: 'label' } as AdminSiteLink['places'] })],
     ['places', own({ places: { signIn: 'big' as 'icon' } })],
     ['places', own({ places: { footer: 'label' } as AdminSiteLink['places'] })],
   ])('refuse a wrong %s and say where it is', (field, link) => {

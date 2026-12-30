@@ -18,7 +18,16 @@ import { tfb } from '@/i18n/feedback'
 import { tg } from '@/i18n/github'
 import { tg as tm } from '@/i18n/manage'
 import { addPerson, addSpace, addTenant, asTenantAdmin } from '@/testing/adminScene'
-import { byLabel, click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
+import {
+  byLabel,
+  click,
+  installDomShims,
+  locationText,
+  mount,
+  settle,
+  type FxMounted,
+  openSubmenu,
+} from '@/testing/harness'
 
 // The rule for what an administrator may have switched off: unknown while the answer is on its way is not shown;
 // known off is not shown; and an answer that cannot be read (500, 403) is shown, and the server decides. Nothing
@@ -195,7 +204,11 @@ describe('the account menu, when the features cannot be read', () => {
     await idle()
     await click(document.querySelector('[aria-haspopup="menu"]'))
     await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the items')
-    expect([...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent?.trim())).toContain(tfb.menu)
+    await openSubmenu(document.querySelector('[data-slot="dropdown-menu-sub-trigger"]'))
+    await settle(
+      () => [...document.querySelectorAll('[role="menuitem"]')].some((e) => e.textContent?.trim() === tfb.menu),
+      'the feedback in the help',
+    )
   })
 })
 

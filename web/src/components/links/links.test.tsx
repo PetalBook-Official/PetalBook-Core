@@ -6,7 +6,7 @@ import type { AdminSiteLink, SiteLinkPlaces } from '@/api/types'
 import { addSiteLink, setLinkAddress } from '@/api/fixtures/siteLinks'
 import { Agreement } from '@/components/auth/Agreement'
 import { UserMenu } from '@/components/layout/UserMenu'
-import { HelpMenu } from '@/components/onboarding/HelpMenu'
+import { SidebarLinks } from '@/components/links/SidebarLinks'
 import { ReaderFrame } from '@/components/shared/ReaderFrame'
 import AboutPanel from '@/components/settings/AboutPanel'
 import LoginPage from '@/pages/auth/LoginPage'
@@ -20,7 +20,7 @@ import { tnav } from '@/i18n/nav'
 import { to } from '@/i18n/onboard'
 import { t } from '@/i18n'
 import { setSite } from '@/testing/adminScene'
-import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, settle, type FxMounted, openSubmenu } from '@/testing/harness'
 import { barShown, entry, openApp, type PhoneApp } from '@/testing/phoneApp'
 
 // Where the site's links are (docs/api.md, "Links"): the account menu, "Me", About, the sign-in page and the box at
@@ -232,27 +232,90 @@ describe('a shared page opened by its link', () => {
   })
 })
 
-describe('the help menu and About', () => {
-  const words = () => items().map((e) => e.textContent)
+describe('the foot of the sidebar', () => {
+  const at = async (...scenes: ((d: FixtureData) => void)[]) => {
+    m = await mount(<SidebarLinks />, { signIn: true, fixtures: { mode: 'accounts', data: all(...scenes) } })
+    await settle(() => !m!.qc.isFetching(), 'the settings')
+  }
+  const names = () => [...document.querySelectorAll('a, button')].map((e) => e.getAttribute('aria-label'))
+  const sidebar = (id: string) => own(id, { sidebar: 'icon' })
 
-  it('the help menu has those that are for it', async () => {
-    m = await mount(<HelpMenu />, {
-      signIn: true,
-      fixtures: {
-        mode: 'accounts',
-        data: all(helpAt({ menu: 'label' }), own('Guide', { help: 'label' }), own('Desk', { menu: 'label' })),
-      },
-    })
-    const button = () => document.querySelector(`[aria-label="${to.help.label}"]`)
+  it('has a link as an icon that opens its address, called and explained by its name', async () => {
+    await at(sidebar('Status'), own('Desk', { menu: 'label' }))
+    await settle(() => names().length > 0, 'the link')
+    expect(names()).toEqual(['Status'])
+    const a = document.querySelector<HTMLAnchorElement>('a')!
+    expect(a.title).toBe('Status')
+    expect(a.textContent).toBe('')
+    expect(a.href).toBe('https://status.example.test/')
+    expect(a.target).toBe('_blank')
+    expect(a.rel).toContain('noreferrer')
+  })
+
+  it('has the help center there by itself', async () => {
+    await at(helpAt())
+    await settle(() => names().length > 0, 'the link')
+    expect(names()).toEqual([to.help.center])
+  })
+
+  it('has two as icons', async () => {
+    await at(sidebar('A'), sidebar('B'))
+    await settle(() => names().length > 0, 'the links')
+    expect(names()).toEqual(['A', 'B'])
+  })
+
+  it('has one icon of more, and the others behind "…"', async () => {
+    await at(...['A', 'B', 'C', 'D', 'E'].map(sidebar))
+    await settle(() => names().length > 0, 'the links')
+    expect(names()).toEqual(['A', tnav.moreLinks])
+    await click(document.querySelector(`[aria-label="${tnav.moreLinks}"]`))
+    await settle(() => items().length > 0, 'the menu')
+    expect(items().map((e) => e.textContent)).toEqual(['B', 'C', 'D', 'E'])
+  })
+
+  it('has nothing without a link for it', async () => {
+    await at(own('Desk', { menu: 'label' }))
+    expect(names()).toEqual([])
+  })
+})
+
+it('the content rules without an address lead to /rules from the foot of a page too', async () => {
+  await open('/login', (d) => {
+    d.admin.links.links.find((l) => l.kind === 'rules')!.places = { signIn: 'icon' }
+  })
+  const rules = () => document.querySelector(`[data-slot="site-foot-icons"] a[aria-label="${tmo.rules.title}"]`)
+  await settle(() => rules() !== null, 'the icon')
+  expect(rules()!.getAttribute('href')).toBe('/rules')
+})
+
+describe('the account menu`s help', () => {
+  const words = () => items().map((e) => e.textContent)
+  const submenu = async (data: (d: FixtureData) => void) => {
+    m = await mount(<UserMenu />, { signIn: true, fixtures: { mode: 'accounts', data } })
+    const button = () => document.querySelector(`[aria-label^="${t.userMenu.label}"]`)
     await settle(() => button() !== null, 'the button')
     await settle(() => !m!.qc.isFetching(), 'the settings')
     await click(button())
     await settle(() => items().length > 0, 'the menu')
-    expect(words()).toContain('Guide')
-    expect(words()).not.toContain('Desk')
-    expect(words()).not.toContain(to.help.center)
-  })
+    const top = words()
+    await openSubmenu(items().find((e) => e.textContent === to.help.label))
+    await settle(() => items().length > top.length, 'the submenu')
+    return { top, sub: words().slice(top.length) }
+  }
 
+  it('holds the tour, the guide, the notes for administrators and the contact, with no links at all', async () => {
+    const { top, sub } = await submenu((d) => {
+      d.admin.links.links.find((l) => l.kind === 'rules')!.places = {}
+      setSite(d, 'legal.contact', 'ask@example.test')
+    })
+    for (const w of [to.help.tour, to.help.repo, to.help.admin, tmo.contact.label]) {
+      expect(sub).toContain(w)
+      expect(top).not.toContain(w)
+    }
+  })
+})
+
+describe('About', () => {
   it('About has those that are for it', async () => {
     m = await mount(<AboutPanel />, {
       signIn: true,
@@ -265,9 +328,9 @@ describe('the help menu and About', () => {
     expect(row('Desk')).toBeUndefined()
   })
 
-  it('"Me" has a link once that is in both menus', async () => {
+  it('"Me" has a link once that is in both', async () => {
     app = await openApp((fx) => `/s/${fx.data.spaces[0].info.id}/`, {
-      data: all(own('Both', { menu: 'label', help: 'label' }), own('Guide', { help: 'label' })),
+      data: all(own('Both', { menu: 'label', sidebar: 'icon' }), own('Guide', { sidebar: 'icon' })),
     })
     await barShown()
     await click(entry('me'))
@@ -332,4 +395,15 @@ it('About leads to the rules too', async () => {
   const row = () => document.querySelector<HTMLAnchorElement>(`a[href="${RULES}"]`)
   await settle(() => row() !== null, 'the row')
   expect(row()!.textContent).toContain(tmo.rules.title)
+})
+
+it('About opens the tour where there is no account menu, and only there', async () => {
+  const tour = () =>
+    [...document.querySelectorAll('[data-slot="about"] button')].find((b) => b.textContent === to.help.tour)
+  m = await mount(<AboutPanel />, { fixtures: { mode: 'single' } })
+  await settle(() => tour() !== undefined, 'the row')
+  await m.unmount()
+  m = await mount(<AboutPanel />, { signIn: true, fixtures: { mode: 'accounts' } })
+  await settle(() => !m!.qc.isFetching(), 'the answers')
+  expect(tour()).toBeUndefined()
 })

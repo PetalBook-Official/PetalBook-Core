@@ -8,7 +8,7 @@ import { to } from '@/i18n/onboard'
 import { lastingStorage } from './lastingStorage'
 import { isLeaving } from './leftBehind'
 import { isLinkAddress, isPage } from './linkAddress'
-import { isLook, LINK_PLACES } from './linkPlaces'
+import { firstLook, isLook, LINK_PLACES } from './linkPlaces'
 import { rulesHref } from './rulesHref'
 import { viewAsId } from './viewAs'
 
@@ -39,10 +39,10 @@ export function readLinks(kept: unknown): SiteLink[] | null {
     if (kind === 'rules' ? url !== '' && !isPage(url) : !isLinkAddress(url)) return null
     if (typeof l.places !== 'object' || l.places === null || Array.isArray(l.places)) return null
     const places: SiteLinkPlaces = {}
-    // A look this build does not know is shown with the name.
+    // A look this build does not know is the place's own.
     for (const p of LINK_PLACES) {
       const look = l.places[p]
-      if (look !== undefined) places[p] = isLook(p, look) ? look : 'label'
+      if (look !== undefined) places[p] = isLook(p, look) ? look : firstLook(p)
     }
     out.push({ id, kind, names: names as SiteLink['names'], icon, url, places })
   }
