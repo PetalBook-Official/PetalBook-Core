@@ -9,6 +9,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { tn } from '@/i18n/notify'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import { NotificationRow } from './NotificationRow'
+import { useAskAtBell } from './useAskAtBell'
 import { viewAsId } from '@/lib/viewAs'
 import { ScrollDown } from '@/components/ui/scroll-down'
 
@@ -37,11 +38,12 @@ export function NotificationBell() {
   const signedIn = !!session?.user && viewAsId() === null && !mobile
   const count = useUnreadCount(signedIn).data ?? 0
   const [open, setOpen] = useState(false)
+  const ask = useAskAtBell()
   if (!signedIn) return null
   const label = count > 0 ? tn.bell.unread(count) : tn.bell.label
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger aria-label={label} data-slot="bell" data-stands="all" className={triggerCls}>
+      <PopoverTrigger aria-label={label} data-slot="bell" data-stands="all" className={triggerCls} onClick={ask}>
         <Bell className="size-[18px]" />
         <Dot count={count} />
       </PopoverTrigger>

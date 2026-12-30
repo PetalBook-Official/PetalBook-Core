@@ -79,9 +79,10 @@ describe('turning on the notices of this browser', () => {
     await syncBrowserPush(who)
     expect(browser.made).toHaveLength(2)
     expect(browser.made[0]!.unsubscribed).toBe(true)
-    // Another person, who did not ask for it: the one before is not left behind.
+    // Another person: the one before is not left behind, theirs is another.
     await syncBrowserPush('someone-else')
-    expect(browser.subscription()).toBeNull()
+    expect(browser.made[1]!.unsubscribed).toBe(true)
+    expect(browser.made).toHaveLength(3)
     await syncBrowserPush(who)
     expect(browser.subscription()).not.toBeNull()
     await endBrowserPush()
@@ -97,8 +98,8 @@ describe('turning on the notices of this browser', () => {
     await endBrowserPush()
     await api.logout(false)
     expect(browser.subscription()).toBeNull()
-    // The wish stays for their next sign-in.
-    expect(Object.keys(localStorage).some((k) => k.startsWith('pb.push.to.'))).toBe(true)
+    // Nothing says that they turned it off: their next sign-in subscribes again.
+    expect(Object.keys(localStorage).some((k) => k.startsWith('pb.push.off.'))).toBe(false)
   })
 })
 
@@ -188,7 +189,8 @@ describe('a subscription is one person’s', () => {
     expect(localStorage.getItem('pb.push.owner')).toBe('person-A')
     sub.unsubscribe = real
     await syncBrowserPush('person-B')
-    expect(browser.subscription()).toBeNull()
+    expect(browser.made[0]!.unsubscribed).toBe(true)
+    expect(localStorage.getItem('pb.push.owner')).toBe('person-B')
   })
 
   it('is ended at a sync that does not want it, whatever was noted of it', async () => {
@@ -196,6 +198,7 @@ describe('a subscription is one person’s', () => {
     m = await mount(<p />, { signIn: true, fixtures: { mode: 'accounts' } })
     await leftBy('person-A')
     localStorage.removeItem('pb.push.owner')
+    localStorage.setItem('pb.push.off.person-B', '1')
     await syncBrowserPush('person-B')
     expect(browser.subscription()).toBeNull()
   })
@@ -229,7 +232,6 @@ describe('a subscription is one person’s', () => {
     browser = fakePushBrowser('granted')
     m = await mount(<p />, { signIn: true, fixtures: { mode: 'accounts' } })
     const who = me()
-    localStorage.setItem('pb.push.to.' + who, '1')
     await leftBy('person-A')
     localStorage.removeItem('pb.push.owner')
     vi.resetModules()
@@ -261,7 +263,7 @@ describe('a subscription is one person’s', () => {
 })
 
 describe('the notices of an open page', () => {
-  async function counts(refuse: (reg: ServiceWorkerRegistration) => void, preset: boolean) {
+  async function counts(refuse: (reg: ServiceWorkerRegistration) => void, off = false) {
     browser = fakePushBrowser('granted')
     const shown: string[] = []
     vi.stubGlobal(
@@ -275,15 +277,18 @@ describe('the notices of an open page', () => {
       },
     )
     refuse(await (navigator.serviceWorker.ready as Promise<ServiceWorkerRegistration>))
-    if (preset) localStorage.setItem('pb.notify.browser', 'true')
     m = await mount(
       <>
         <BrowserNotifier />
         {page}
       </>,
-      { signIn: true, fixtures: { mode: 'accounts' } },
+      {
+        signIn: true,
+        fixtures: { mode: 'accounts' },
+        entries: (fx) => (off && localStorage.setItem('pb.push.off.' + fx.data.auth.signedIn, '1'), ['/']),
+      },
     )
-    await settle(() => !!button(tn.push.enable), 'the button')
+    await settle(() => !!(button(tn.push.enable) || button(tn.push.disable)), 'the button')
     return async () => {
       await settle(() => m!.qc.getQueryData(keys.unread) !== undefined, 'the count')
       vi.spyOn(document, 'hasFocus').mockReturnValue(false)
@@ -296,33 +301,23 @@ describe('the notices of an open page', () => {
     reg.pushManager.subscribe = async () => Promise.reject(new DOMException('no push service', 'AbortError'))
   }
 
-  it('stay, with their own row, where push is possible and this browser is not registered', async () => {
+  it('stay, with their own row, where push is off for this browser', async () => {
     const comes = await counts(() => undefined, true)
     expect(button(tn.push.disable)).toBeTruthy()
     await comes()
   })
 
-  it('stay where the push service refuses', async () => {
-    const comes = await counts(refusing, true)
+  it('stay where the push service refuses, at the start and at the press', async () => {
+    const comes = await counts(refusing)
+    await settle(() => !!document.getElementById('pref-page-notices'), 'their row')
     await click(button(tn.push.enable))
     await pause()
-    await comes()
-  })
-
-  it('are offered where the push service refused', async () => {
-    const comes = await counts(refusing, false)
-    expect(document.getElementById('pref-page-notices')).toBeNull()
-    await click(button(tn.push.enable))
-    await settle(() => !!document.getElementById('pref-page-notices'), 'the offer')
-    await click(document.getElementById('pref-page-notices')!)
     await comes()
   })
 
   it('are there without a PushManager', async () => {
     browser = undefined
-    const comes = await counts(() => delete (window as { PushManager?: unknown }).PushManager, false)
-    await click(button(tn.push.enable))
-    await pause()
+    const comes = await counts(() => delete (window as { PushManager?: unknown }).PushManager)
     await comes()
   })
 })

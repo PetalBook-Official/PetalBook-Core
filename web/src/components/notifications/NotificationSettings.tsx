@@ -15,11 +15,19 @@ import {
   disableBrowserNotify,
   enableBrowserNotify,
   setAppNotify,
+  setBrowserNotify,
   setBrowserNoticeDetails,
 } from '@/lib/browserNotify'
 import { recall, remember, SITE_PLACE } from '@/lib/known'
 import { canPush } from '@/lib/pushSubscription'
-import { browserPushState, disableBrowserPush, enableBrowserPush } from '@/lib/webPush'
+import {
+  askedAboutNotices,
+  browserPushState,
+  browserPushWorking,
+  disableBrowserPush,
+  enableBrowserPush,
+  onBrowserPush,
+} from '@/lib/webPush'
 import {
   enablePush,
   inShell,
@@ -68,7 +76,14 @@ function DeviceNotices({
   else if (push.who !== null && here === 'homeScreen') row = <HomeScreen />
   else if (push.who !== null && here === 'yes' && push.offered.webpush === 'on')
     row = <BrowserPush who={push.who} onChange={onOpenNotices} />
-  else row = <PageNotices notOffered={here === 'yes' && push.offered.webpush === 'off'} onChange={onOpenNotices} />
+  else
+    row = (
+      <PageNotices
+        who={push.who}
+        notOffered={here === 'yes' && push.offered.webpush === 'off'}
+        onChange={onOpenNotices}
+      />
+    )
   return (
     <SettingsSection title={tn.push.device}>
       <SettingsRows>
@@ -92,7 +107,16 @@ function HomeScreen() {
 // This browser, pushed to also while the app is closed. Where it is not, and notices of an open page are on or are
 // all that is left (subscribing was refused), those have their own row below: nobody loses them unsaid.
 function BrowserPush({ who, onChange }: { who: string; onChange: (on: boolean) => void }) {
-  const [state, setState] = useState(() => browserPushState(who))
+  const read = () => ({ state: browserPushState(who), working: browserPushWorking() })
+  const [{ state, working }, setHeld] = useState(read)
+  // The subscription is also made without a press here: at the start, and after the bell's question.
+  useEffect(() => {
+    const again = () => setHeld(read())
+    again()
+    return onBrowserPush(again)
+    // `read` is of this person.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [who])
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState(false)
   const run = (work: Promise<unknown>) => {
@@ -104,12 +128,13 @@ function BrowserPush({ who, onChange }: { who: string; onChange: (on: boolean) =
         toast.error(tn.push.failed)
       })
       .finally(() => {
-        setState(browserPushState(who))
+        setHeld(read())
         setBusy(false)
       })
   }
   const on = state === 'on'
-  const page = !on && (refused || browserNotifyState() === 'on')
+  // (Not while the subscription is still being made.)
+  const page = !on && (refused || (!working && browserNotifyState() === 'on'))
   return (
     <>
       <SettingsRow
@@ -127,24 +152,29 @@ function BrowserPush({ who, onChange }: { who: string; onChange: (on: boolean) =
               if (on) {
                 disableBrowserNotify()
                 run(disableBrowserPush(who))
-              } else run(enableBrowserPush(who))
+              } else {
+                setBrowserNotify(true)
+                run(enableBrowserPush(who))
+              }
             }}
           >
             {on ? tn.push.disable : tn.push.enable}
           </Button>
         )}
       </SettingsRow>
-      {page && <PageNotices id="pref-page-notices" notOffered={false} onChange={onChange} />}
+      {page && <PageNotices id="pref-page-notices" who={who} notOffered={false} onChange={onChange} />}
     </>
   )
 }
 
 // A browser without push, or a server that offers none: notices while a page is open.
 function PageNotices({
+  who,
   notOffered,
   onChange,
   id = ID,
 }: {
+  who: string | null
   notOffered: boolean
   onChange: (on: boolean) => void
   id?: string
@@ -169,7 +199,11 @@ function PageNotices({
           id={id}
           type="button"
           variant={on ? 'outline' : 'default'}
-          onClick={() => (on ? to(disableBrowserNotify()) : void enableBrowserNotify().then(to))}
+          onClick={() => {
+            if (on) return to(disableBrowserNotify())
+            if (who) askedAboutNotices(who)
+            void enableBrowserNotify().then(to)
+          }}
         >
           {on ? tn.push.disable : tn.push.enable}
         </Button>

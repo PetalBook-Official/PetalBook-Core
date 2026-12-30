@@ -6,8 +6,10 @@ import { inShell } from './shell'
 import { viewAsId } from './viewAs'
 
 export const WORKER_URL = '/push-worker.js'
-// Whether this browser is to be pushed to, by the person's id: kept through a sign-out (lib/leftBehind).
-export const WISH = 'pb.push.to.'
+// Notifications are on wherever the system allows them. What is kept, by the person's id and through a sign-out
+// (lib/leftBehind): that they turned them off for this browser, and that the system's question was put to them.
+export const OFF = 'pb.push.off.'
+export const ASKED = 'pb.push.asked.'
 // Whose the browser's subscription is. It is the device's: kept until the subscription is gone.
 const OWNER = 'pb.push.owner'
 // The same for the service worker, which has no local storage (public/push-worker.js reads it by these names), and the

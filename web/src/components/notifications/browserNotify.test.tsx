@@ -99,7 +99,7 @@ describe('the opt-in in the settings, where nothing is pushed', () => {
     expect(document.getElementById('pref-notify-details')).not.toBeNull()
     await click(buttonNamed(tn.push.disable))
     await settle(() => !!buttonNamed(tn.push.enable), 'off again')
-    expect(localStorage.getItem('pb.notify.browser')).toBeNull()
+    expect(localStorage.getItem('pb.notify.browser')).toBe('false')
   })
 
   it('is not there in an app, where no notice can be shown', async () => {
@@ -129,7 +129,7 @@ describe('the opt-in in the settings, where nothing is pushed', () => {
   })
 })
 
-describe('the opt-in follows the person', () => {
+describe('the switching off follows the person', () => {
   it('is kept in the person’s preferences, not in this browser alone', async () => {
     fakeNotification('granted')
     const kept: Record<string, unknown> = {}
@@ -140,12 +140,12 @@ describe('the opt-in follows the person', () => {
     }
     setPrefsStore(store)
     try {
-      expect(await enableBrowserNotify()).toBe('on')
-      expect(kept['pb.notify.browser']).toBe(true)
+      expect(disableBrowserNotify()).toBe('off')
+      expect(kept['pb.notify.browser']).toBe(false)
       expect(localStorage.getItem('pb.notify.browser')).toBeNull()
-      // Another person signs in on this browser: their preferences say nothing, so it is off for them.
+      // Another person signs in on this browser: their preferences say nothing, so it is on for them.
       for (const k of Object.keys(kept)) delete kept[k]
-      expect(browserNotifyState()).toBe('off')
+      expect(browserNotifyState()).toBe('on')
     } finally {
       setPrefsStore(browserPrefs)
     }

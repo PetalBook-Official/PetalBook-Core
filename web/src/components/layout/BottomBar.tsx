@@ -1,4 +1,5 @@
 import { UpdateDot } from '@/components/update/UpdateDot'
+import { useAskAtBell } from '@/components/notifications/useAskAtBell'
 import { useUpdateWaits } from '@/lib/appUpdate'
 import { tup } from '@/i18n/update'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
@@ -120,6 +121,7 @@ function useBar(mobile: boolean) {
     setCreateOn(open ? place : null)
   }
   const search = useSearchDialog()
+  const ask = useAskAtBell()
   const viewing = viewAsId() !== null
   // The person's own notifications: none without an account, nor in a view as another person (as for the bell).
   const signedIn = !!session?.user && session.mode === 'accounts'
@@ -156,6 +158,8 @@ function useBar(mobile: boolean) {
     }
     later.current = null
     if (id !== 'new') setCreating(false)
+    // The phone's bell (components/notifications/useAskAtBell).
+    if (id === 'notifications') ask()
     if (id === 'search') {
       if (!search.isOpen && !leaveSettings(id)) search.open()
     } else if (id === 'new') {
