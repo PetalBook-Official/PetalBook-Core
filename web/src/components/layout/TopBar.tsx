@@ -9,7 +9,7 @@ import { BackButton, useCanGoBack, type Up } from './BackButton'
 import { useBarMove } from './topBarMove'
 import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { isDocumentPath, isFolderPath, isHomePath } from '@/lib/navEntries'
+import { isDocumentPath, isHomePath, isInnerPath } from '@/lib/navEntries'
 import { WindowButtons } from './WindowButtons'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { BarRecount, countGroups, FOLD_MAX, pickFold } from './topBarFold'
@@ -52,7 +52,6 @@ export function TopBar({
   under,
   up = '/',
   onBack,
-  ownBack = false,
   drawer = true,
 }: {
   children?: ReactNode
@@ -66,8 +65,6 @@ export function TopBar({
   up?: Up
   // Closes what is open over the page, in the place of going back.
   onBack?: () => void
-  // The page has Back on a phone though it is no document.
-  ownBack?: boolean
   // False where a phone's bar has no button for the drawer: a space's home has its capsule there (SpaceCapsule).
   drawer?: boolean
 }) {
@@ -100,10 +97,9 @@ export function TopBar({
   const coarse = useCoarsePointer()
   const canGoBack = useCanGoBack()
   const doc = isDocumentPath(pathname)
-  // What has a path on a wide screen has Back alone on a narrow one, whatever it is worked with.
-  const backOnly = doc || isFolderPath(pathname) || ownBack
   // A window without a title bar has its own Back and Forward in the group of its buttons (WindowButtons).
-  const back = !panel && !titleBar.on && (phone ? backOnly : coarse && !isHomePath(pathname) && (doc || canGoBack))
+  const back =
+    !panel && !titleBar.on && (phone ? isInnerPath(pathname) : coarse && !isHomePath(pathname) && (doc || canGoBack))
   // ...and a part free of buttons to drag the window by, unless a banner is what drags it.
   const grab = titleBar.on && !titleBar.banner && !panel
 
