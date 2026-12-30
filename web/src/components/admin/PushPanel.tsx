@@ -307,22 +307,20 @@ function Test() {
   const results = test.data?.results
   return (
     <div>
-      <SettingsRow title={tpa.test} help={tpa.testHelp}>
+      <SettingsRow inline title={tpa.test} help={tpa.testHelp}>
         <Button type="button" busy={test.isPending && tpa.sendTest} onClick={() => test.mutate()}>
           {tpa.sendTest}
         </Button>
       </SettingsRow>
       <Reveal open={!!results || test.isError}>
-        <div role="status" className="pb-3 text-sm" data-slot="push-test">
+        <div role="status" className="-mt-2 pb-3 text-xs text-muted-foreground" data-slot="push-test">
           {test.isError && <p className="text-destructive">{said(test.error)}</p>}
-          {results?.length === 0 && <p className="text-muted-foreground">{tpa.noDevices}</p>}
+          {results?.length === 0 && <p>{tpa.noDevices}</p>}
           <ul className="flex flex-col gap-2">
             {results?.map((r, i) => (
               <li key={i} className="min-w-0 break-words">
-                <span className="font-medium">{r.device}</span>
-                <span className={`block text-xs ${r.ok ? 'text-muted-foreground' : 'text-destructive'}`}>
-                  {answer(r)}
-                </span>
+                <span className="block">{r.device}</span>
+                <span className={`block ${r.ok ? '' : 'text-destructive'}`}>{answer(r)}</span>
               </li>
             ))}
           </ul>

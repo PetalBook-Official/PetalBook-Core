@@ -429,10 +429,12 @@ export default function SettingsRoute() {
             data-slot="settings-dialog"
             data-layer="window"
             ref={popup}
-            // The first entry, not the field: a phone's keyboard does not come up by itself.
+            // The open section's entry (a ring on another one would read as a second selection), not the field: a
+            // phone's keyboard does not come up by itself.
             initialFocus={() => {
               const dialog = document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
-              return dialog?.querySelector<HTMLElement>(narrow ? '[data-slot="settings-back"]' : 'nav a') ?? dialog
+              const first = narrow ? '[data-slot="settings-back"]' : 'nav a[aria-current="page"]'
+              return dialog?.querySelector<HTMLElement>(first) ?? dialog?.querySelector<HTMLElement>('nav a') ?? dialog
             }}
             onKeyDown={trapTab}
             onKeyDownCapture={() => (acted.current = true)}

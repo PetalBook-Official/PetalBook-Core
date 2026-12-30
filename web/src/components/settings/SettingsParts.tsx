@@ -77,7 +77,15 @@ export function SettingsSection({
                   {title}
                 </h3>
               )}
-              {help && <HelpPopover>{help}</HelpPopover>}
+              {help && (
+                // The "?" adds no height to the heading's line, and at its end the picture ends where the rows'
+                // controls do: the button's room round it (8 px; 10 on a touch screen) hangs out.
+                <div
+                  className={`-my-1.5 shrink-0 pointer-coarse:-my-2 ${said || actions ? '' : '-mr-2 pointer-coarse:-mr-2.5'}`}
+                >
+                  <HelpPopover>{help}</HelpPopover>
+                </div>
+              )}
               {actions && <div className="ml-auto shrink-0">{actions}</div>}
             </div>
           )}

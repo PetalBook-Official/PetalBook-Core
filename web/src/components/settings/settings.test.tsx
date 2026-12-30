@@ -179,6 +179,14 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect([...foot!.querySelectorAll('button')]).toHaveLength(2)
   })
 
+  it('opened at a section, puts the focus on that section’s entry', async () => {
+    await open('/settings/preferences')
+    await settle(
+      () => document.activeElement?.getAttribute('href') === '/settings/preferences',
+      'the focus on the open section',
+    )
+  })
+
   it('the navigation has an icon for each entry', async () => {
     await open('/settings/profile')
     // Entries that depend on what the server offers come and go with their answers: wait for all of them.
