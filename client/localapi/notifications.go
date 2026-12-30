@@ -18,6 +18,14 @@ const derivedPrefix = "problems:"
 // unreadCap is where the badge stops counting.
 const unreadCap = 100
 
+// noticeRows is which notifications beside those of its tenant the call has.
+func (c *Call) noticeRows() userstate.NotifyRows {
+	if c.TenantOnly {
+		return userstate.TenantOnly
+	}
+	return userstate.WithAccount
+}
+
 type notificationResp struct {
 	ID      string `json:"id"`
 	Kind    string `json:"kind"`
@@ -124,7 +132,7 @@ func (h *Handlers) ListNotifications(c *Call) {
 		var rows []userstate.Notification
 		if kind != userstate.NotifyAnnouncement {
 			rows, err = userstate.ListNotifications(c.R.Context(), h.state.Q(), c.UserID, c.Tenant,
-				userstate.NotifyFilter{Kind: kind, UnreadOnly: unreadOnly, Before: cursor, Limit: limit})
+				userstate.NotifyFilter{Kind: kind, UnreadOnly: unreadOnly, Before: cursor, Limit: limit}, c.noticeRows())
 			if err != nil {
 				h.fail(c.W, err)
 				return
@@ -162,7 +170,7 @@ func unreadOf(items []notificationResp) int {
 // unreadCap) and the derived ones (problems and announcements) the caller has
 // not read as they are now.
 func (h *Handlers) unreadCount(c *Call, derivedUnread int) (int, error) {
-	n, err := userstate.UnreadCapped(c.R.Context(), h.state.Q(), c.UserID, c.Tenant, unreadCap)
+	n, err := userstate.UnreadCapped(c.R.Context(), h.state.Q(), c.UserID, c.Tenant, unreadCap, c.noticeRows())
 	if err != nil {
 		return 0, err
 	}
@@ -218,7 +226,7 @@ func (h *Handlers) MarkNotificationsRead(c *Call) {
 	}
 	ctx, now := c.R.Context(), h.now()
 	if len(stored) > 0 {
-		if _, err := userstate.MarkNotificationsRead(ctx, h.state.Q(), c.UserID, c.Tenant, stored, now); err != nil {
+		if _, err := userstate.MarkNotificationsRead(ctx, h.state.Q(), c.UserID, c.Tenant, stored, now, c.noticeRows()); err != nil {
 			h.fail(c.W, err)
 			return
 		}
@@ -279,7 +287,7 @@ func (h *Handlers) MarkAllNotificationsRead(c *Call) {
 	}
 	ctx, now := c.R.Context(), h.now()
 	if req.Kind != userstate.NotifyProblems {
-		if _, err := userstate.MarkAllNotificationsRead(ctx, h.state.Q(), c.UserID, c.Tenant, req.Kind, now); err != nil {
+		if _, err := userstate.MarkAllNotificationsRead(ctx, h.state.Q(), c.UserID, c.Tenant, req.Kind, now, c.noticeRows()); err != nil {
 			h.fail(c.W, err)
 			return
 		}

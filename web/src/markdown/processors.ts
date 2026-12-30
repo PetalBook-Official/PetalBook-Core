@@ -218,6 +218,27 @@ export const printer = unified()
     const definitions = (node: any) => node.value
     toMarkdownExtensions(this).push({ handlers: { emptyLink, definitions } })
   })
+  // Text runs on into a list that starts with an empty item or with a number other than 1, unless an empty line parts
+  // them. The writer knows this of the list itself, and not of one that starts its first item (`- 3. x`).
+  .use(function listsAfterText(this: Processor) {
+    const join = (left: any, right: any) => {
+      if (left.type !== 'paragraph') return
+      for (let node = right; node; node = node.children?.[0]) {
+        if (node.type === 'listItem' && !node.children.length) return 1
+        if (node.type === 'list' && node.ordered && (node.start ?? 1) !== 1) return 1
+        if (!['list', 'listItem', 'blockquote'].includes(node.type)) return
+      }
+    }
+    toMarkdownExtensions(this).push({ join: [join] })
+  })
+  // HTML in a text (see `keepInText` in toMdast.ts). Where it starts a further line, four spaces keep the line in the
+  // text. The reader takes up to three from each further line of the HTML itself, so one that has some left had them.
+  .use(function htmlInText(this: Processor) {
+    const lineHtml = (node: any, _parent: any, _state: any, info: any) =>
+      (node.ends && /[\r\n]/.test(info.before) ? '    ' : '') + node.value.replace(/([\r\n])(?=[ \t])/g, '$1   ')
+    lineHtml.peek = () => '<'
+    toMarkdownExtensions(this).push({ handlers: { lineHtml } })
+  })
   // Unpadded tables keep diffs to the edited row, but the serializer then
   // writes one-dash delimiter cells. Widen them to the conventional three.
   .use(function tableDelimiters(this: Processor) {

@@ -1,12 +1,13 @@
 // The search at the top of a list of sections, the person's settings' and the administration's: a field, and in the
 // list's place what it finds.
 
-import { useEffect, useRef, type KeyboardEvent, type Ref } from 'react'
+import { useEffect, type KeyboardEvent, type Ref } from 'react'
 import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ROWS } from '@/components/layout/menuParts'
-import { scrollFadeUpDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
+import { ScrollDown } from '@/components/ui/scroll-down'
+import { bringRow } from '@/components/ui/scroll-fade'
 import { tfd } from '@/i18n/find'
 import { ROW, ROW_SECOND, ROW_TITLE, ROW_TWO } from '@/lib/listRow'
 import type { Entry } from './types'
@@ -88,7 +89,7 @@ export function FindField({
   )
 }
 
-// `scrolls`: it has a scroll of its own, with the fade at its ends; otherwise it lies in the page's.
+// `scrolls`: it has a scroll of its own, with the fade at its end (the field over it has the other); otherwise it lies in the page's.
 export function FindHits({
   find,
   onChoose,
@@ -100,17 +101,14 @@ export function FindHits({
   scrolls?: boolean
   className?: string
 }) {
-  const box = useRef<HTMLDivElement>(null)
-  useScrollFadeDown(box)
-  useEffect(() => {
-    box.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
-  }, [find.active])
+  const active = optionId(find, find.active)
+  useEffect(() => bringRow(document.getElementById(active)), [active])
   if (!find.searching || !find.ready) return null
+  const Box = scrolls ? ScrollDown : 'div'
   return (
-    <div
-      ref={box}
+    <Box
       data-slot="find-hits"
-      className={`${scrolls ? `${scrollFadeUpDownClass} [scrollbar-width:none] [&::-webkit-scrollbar]:hidden` : ''} ${className}`}
+      className={`${scrolls ? '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden' : ''} ${className}`}
     >
       {find.hits.length === 0 ? (
         <p className="pb-fade px-2 py-2 text-sm text-muted-foreground">{tfd.none}</p>
@@ -141,6 +139,6 @@ export function FindHits({
           ))}
         </ul>
       )}
-    </div>
+    </Box>
   )
 }

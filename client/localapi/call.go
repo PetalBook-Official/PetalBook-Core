@@ -19,6 +19,9 @@ type Call struct {
 	UserID string
 	// Tenant is the tenant the request acts in; "" in the engine, which has none.
 	Tenant string
+	// TenantOnly: the caller's session is for Tenant only, so the person's own
+	// notifications (the personal home's) are not among those it has.
+	TenantOnly bool
 	// Space is the {space} of a space route, opened for the caller.
 	Space *Opened
 	// OwnDrafts: the caller is the person themselves, so the call may read

@@ -1,3 +1,4 @@
+import { OverList } from '@/components/ui/layerHead'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import {
@@ -38,6 +39,7 @@ import { useSession } from '@/api/hooks'
 import { viewAsId } from '@/lib/viewAs'
 import { CopyChoice } from './CopyAsk'
 import { RepoSteps } from './RepoSteps'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const ICONS: Record<TourStep, typeof Sparkles> = {
   welcome: Sparkles,
@@ -173,10 +175,12 @@ export function Tour({
             <DialogTitle className="text-lg font-semibold">{text.title}</DialogTitle>
             {id === 'repo' ? (
               <>
-                <DialogDescription>{to.tour.steps.repo.bodyAsked}</DialogDescription>
-                <div className="max-h-[50svh] overflow-y-auto overscroll-contain">
+                <OverList>
+                  <DialogDescription>{to.tour.steps.repo.bodyAsked}</DialogDescription>
+                </OverList>
+                <ScrollDown className="max-h-[50svh] overscroll-contain">
                   <RepoSteps onNavigate={() => onClose(false)} />
-                </div>
+                </ScrollDown>
               </>
             ) : (
               <DialogDescription className="text-sm leading-relaxed">
