@@ -44,3 +44,20 @@ describe('the paragraphs of the text', () => {
     style.remove()
   })
 })
+
+// The box is as high as a line, so it is in the middle of the first one as long as the text starts at its item's top.
+describe('the text of a task', () => {
+  it('starts at the height of its box', () => {
+    const rules = [...css.matchAll(/^\.pb-prose (?:ul\[data-type="taskList"\] )?li[^{]*\{[^}]*\}/gm)].map((m) => m[0])
+    const style = document.createElement('style')
+    style.textContent = rules.join(' ')
+    document.head.append(style)
+    document.body.innerHTML =
+      '<div class="pb-prose"><ul data-type="taskList"><li><label><input type="checkbox"></label><div><p>1</p></div></li></ul>' +
+      '<ul><li><p>2</p><p>3</p></li></ul></div>'
+    const top = (selector: string) => getComputedStyle(document.querySelector(selector)!).marginTop
+    expect(top('li > div')).toBe('0px')
+    expect(top('li > p + p')).toBe('4.8px')
+    style.remove()
+  })
+})

@@ -16,6 +16,7 @@ import (
 	_ "modernc.org/sqlite" // the driver
 
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/internal/osfile"
 	"petalbook.app/core/internal/sqlitefile"
 )
@@ -71,7 +72,7 @@ CREATE TABLE state (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 var errLayout = errors.New("the database is of another layout")
 
 // errNewerLayout is an errLayout: a later version of this package made it.
-var errNewerLayout = fmt.Errorf("%w, of a newer version of the app", errLayout)
+var errNewerLayout = fmt.Errorf("%w: %w", errLayout, convert.ErrNewer)
 
 // errDamaged: what is in the database cannot be right, though SQLite reads it.
 var errDamaged = errors.New("the database is damaged")
@@ -87,9 +88,10 @@ func scanned(err error) error {
 // copyTables are the tables of copy.db.
 var copyTables = []string{"file", "text", "theirs", "move", "coming", "was", "ahead", "state"}
 
-// openFile opens a database of a layout with these tables, made when it is not
-// there. made says that it is new.
-func openFile(ctx context.Context, path string, layout int, schema string, names ...string) (db *sql.DB, made bool, err error) {
+// openFile opens a database with these tables, made when it is not there; made says
+// that it is new. One of an earlier version is converted, as far as steps has that. When
+// the conversion fails, the file is as it was, and the error is none of a layout.
+func openFile(ctx context.Context, path string, steps convert.Steps, names ...string) (db *sql.DB, made bool, err error) {
 	// One connection: SQLite has one writer anyway. FULL and, on Apple's systems,
 	// fullfsync: a note has to be on the disk before the first file is touched.
 	uri, err := sqlitefile.URI(path, "_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=fullfsync(1)&_pragma=checkpoint_fullfsync(1)"+
@@ -105,27 +107,23 @@ func openFile(ctx context.Context, path string, layout int, schema string, names
 		if err != nil {
 			db.Close()
 			db = nil
+			if err = steps.Refused(ctx, path, err); errors.Is(err, convert.ErrNewer) {
+				err = errNewerLayout
+			}
 		}
 	}()
 	err = inTx(ctx, db, func(tx *sql.Tx) error {
-		var v, tables int
-		if err := tx.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err != nil {
-			return err
-		}
-		if v == layout {
-			return checkLayout(ctx, tx, layout, names)
-		}
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master`).Scan(&tables); err != nil {
-			return err
-		}
-		if v > layout {
+		from, err := steps.Do(ctx, tx)
+		switch {
+		case errors.Is(err, convert.ErrNewer):
 			return errNewerLayout
-		} else if v != 0 || tables != 0 {
-			return errLayout
+		case errors.Is(err, convert.ErrOlder), errors.Is(err, convert.ErrNoVersion):
+			return fmt.Errorf("%w: %w", errLayout, err)
+		case err != nil:
+			return err
 		}
-		made = true
-		_, err := tx.ExecContext(ctx, schema+fmt.Sprintf("PRAGMA user_version = %d;", layout))
-		return err
+		made = from == 0
+		return checkLayout(ctx, tx, steps.Version(), names)
 	})
 	if err != nil {
 		return db, false, err

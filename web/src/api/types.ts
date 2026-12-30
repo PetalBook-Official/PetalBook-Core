@@ -1856,6 +1856,8 @@ export type ErrorCode =
   | 'not_cached'
   // A space that is asked of the device (docs/api.md, "Kept spaces on a device"): only the server does this.
   | 'online_only'
+  // Of the engine in an app: a newer version of the app made what is asked for (503).
+  | 'newer'
   // Of the engine in an app: its device has no room left (507).
   | 'device_full'
   // The same, for a file: those that wait to be sent take all the room for attachments (507).

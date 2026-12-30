@@ -7,6 +7,9 @@ import { matchRange } from '@/lib/spaceList'
 
 // A finger needs more room than a pointer.
 export const ROW = 'gap-2.5 max-md:min-h-11 pointer-coarse:min-h-11'
+// The rows one under the other. The space in use keeps its ground, so the ground of the row under the pointer needs a gap
+// to it: without one the two are a single block.
+export const ROWS = 'flex flex-col gap-0.5'
 const NOTE = 'truncate text-xs text-muted-foreground'
 
 // The menu's search box: a box of its own in the menu, not one of its items.

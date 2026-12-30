@@ -710,6 +710,18 @@ describe('after a failure that another try can change', () => {
     expect(t.api.commit).toHaveBeenCalledTimes(2)
   })
 
+  it('what only an update of the app opens is not tried again', async () => {
+    const t = setup()
+    t.edit({ title: 'A' })
+    void t.c.commit()
+    await t.settle()
+    const asked = t.calls.length
+    t.calls.at(-1)!.reject(new ApiError(503, 'newer', ''))
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(t.calls).toHaveLength(asked)
+    expect(t.c.hasUnsaved()).toBe(true)
+  })
+
   describe('a version that fails, while drafts work', () => {
     const versionFailing = async (t: T, times: number, e: () => unknown = fault) => {
       t.edit({ title: 'A' })

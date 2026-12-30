@@ -929,9 +929,49 @@ versions in a file of its own.
   put aside and the spaces under `spaces/` are registered again.
 - An app update never makes `local.db`, `versions.db`, `todos.db` or `handover.json` anew. From the
   first test build on, a change of their form converts them: testers' pages are nowhere
-  else.
+  else. "Files of another version of the app", below, has the rules.
 - Deleting the app, or clearing its data in Android's settings, deletes the pages and
   to-dos.
+
+*Files of another version of the app.* What is on a device, in an account's folder or in
+the local place, and what becomes of it when another version of the app opens it:
+
+| File | Something in it that is nowhere else | Made by an earlier version | Made by a newer one |
+|---|---|---|---|
+| `local.db` | Yes: drafts, the list of accounts and copies | Converted, from version 6 on | Refused: `newer` |
+| `versions.db` | Yes: older versions of the pages of this device | Converted | The space is refused: `newer` |
+| `todos.db` | Yes: the to-dos of the local place | Converted | The to-dos are refused: `newer` |
+| `handover.json` | Yes: what was copied, without which a copy is sent twice | Form 1 is the only one so far; the next one reads it | Refused: `newer` |
+| `<id>.unsent` | Yes: a change that is not sent | The same | Kept; its page cannot be changed: `newer` |
+| `pending.journal` | Until the change is in the files | Read. It has no version: a record keeps its meaning, and a new meaning is a new kind of record | Not told apart |
+| `<id>.sent` | No: the changes in it are in `.unsent` too | Read | As one that cannot be read: the server is asked whether it has the change, and nothing in `.unsent` is given up |
+| `copy.db` | No page or change: made of the files, `.unsent` and the server's side. It alone has the texts the server replaced in the last 7 days, on which a save is merged | Made anew. A save on such a text is then refused as a conflict, and the text stays with the person | The same |
+| `index.db` | No: made of the pages | Made anew | Made anew |
+
+- A database is converted by steps, one for each version, all in one transaction
+  (`internal/convert`). A stop leaves it as it was or converted. When a step fails or there is
+  no room, the file stays as it was (SQLite takes in the log that a stop left beside it), and
+  the error says why: it is not opened empty, not put aside as damaged, and not deleted by a
+  sign-out, also with `everything`. An account that cannot be converted can be signed out
+  when there is room, or with a version of the app that converts it.
+- A step is never changed. Each version has two files in `testdata` beside its package: what
+  it is made of, and a sample with something in every table. Tests fail when the tables
+  change without a new version, when a version has no step or no files, and when a step
+  changes a value that was there without saying so. A new version's
+  files are written by `go test <package> -run Forms -write-forms`. For the files that are
+  no databases there are samples too, and two whole devices as the first test build left
+  them in the middle of a change (`engine/filestore/testdata`).
+- `copy.db` and `index.db` have only the first of the two: other tables need another number.
+
+What a shell does with the word `newer` (`docs/api.md`, "The words"), in both apps:
+
+- It comes from `open`, of an account and of the local place. (Of to-dos, one space or the
+  record of what was copied alone the page has the `503`, and the rest works.) It is not tried again by itself,
+  and there is no button for that; the app is of no use with this data until it is updated.
+- The text is zh-CN "此设备上的内容由更新版本的应用保存。请更新应用后再打开。", en-US "A
+  newer version of the app saved what is on this device. Update the app to open it."
+- Nothing is deleted for it, and nothing is made anew. The other place opens as always.
+- A shell that does not know the word shows it as `failed`, as before.
 
 *The places.* The place a page is in is `place` (§7.1), fixed for the life of the page.
 **Each place has its own web storage** (iOS: a `WKWebsiteDataStore` with a fixed
