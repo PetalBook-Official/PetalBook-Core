@@ -13,6 +13,9 @@ export const tenantMovesZhCN = {
     conflict: '当前无法执行此操作，请稍后重试。',
     quota: (what: string, used: string, limit: string) => `超出目标组织的配额：${what}已用 ${used}，上限 ${limit}。`,
     failed: '操作未成功。',
+    attachmentsNotAllowed: '目标组织不允许附件保存在当前位置。请先将附件迁回 PetalBook 服务器。',
+    attachmentsUnreachable:
+      '附件所在的仓库在目标组织中无法访问。请先将附件迁回 PetalBook 服务器，或将空间迁移至 PetalBook 服务器。',
   },
   space: {
     action: '迁移到其他组织…',
@@ -39,6 +42,9 @@ export const tenantMovesZhCN = {
     storageMove: (from: string, to: string, size: string) => `存储位置将随之迁移：${from} → ${to}（${size}）。`,
     storageBlocked: (from: string, to: string) => `此空间的存储位置当前无法从${from}迁移到${to}，迁移无法开始。`,
     storageStay: '存储位置不变。',
+    attachments: (files: number, size: string) => `附件 ${files} 个（${size}），保存位置不变。`,
+    attachmentsBlocked:
+      '目标组织不允许附件保存在当前位置，或无法访问附件所在的仓库，迁移无法开始。请先将附件迁回 PetalBook 服务器，或将空间迁移至 PetalBook 服务器。',
     quotaOk: '目标组织的配额足够。',
     quotaOver: (what: string, used: string, limit: string) =>
       `超出目标组织的配额：${what}已用 ${used}，上限 ${limit}。`,
@@ -75,6 +81,11 @@ export const tenantMovesZhCN = {
     openEnds: (n: number, org: string) => withName(`${n} 个空间将不再对`, org, '开放。'),
     ended: (invitations: number, requests: number) => `${invitations} 个邀请和 ${requests} 个加入申请将结束。`,
     quotaOk: '目标组织的总配额足够。',
+    blockers: (n: number) => `${n} 个空间的附件无法随空间迁入，合并无法开始`,
+    blockersHelp: '请先将这些空间的附件迁回 PetalBook 服务器，或将空间迁移至 PetalBook 服务器。',
+    blockersMore: (n: number) => `另有 ${n} 个空间`,
+    blocker: (name: string, reason: string, files: string) => `「${name}」${files}：${reason}`,
+    blockerFiles: (files: number, size: string) => `（附件 ${files} 个，${size}）`,
     quotaOver: (what: string, used: string, limit: string) =>
       `超出目标组织的配额：${what}已用 ${used}，上限 ${limit}。`,
     notCarried: '不会迁入的内容',

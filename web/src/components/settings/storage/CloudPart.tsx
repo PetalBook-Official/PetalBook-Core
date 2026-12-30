@@ -171,8 +171,12 @@ function Notices({ notices }: { notices: UsageNotice[] }) {
 
 const takesRoom = (x: UsageSpace) => x.location === 'server' || x.location === 'site'
 const sizeOf = (x: UsageSpace): Size => x.bytes ?? 'waiting'
-const noteOf = (x: UsageSpace): string | undefined =>
-  !takesRoom(x) ? (x.location === 'own' ? c.ownRepository : c.ownStorage) : x.bytes === null ? c.notMeasured : undefined
+// Pages stored elsewhere take no room here, but attachments that stayed on the server do.
+const noteOf = (x: UsageSpace): string | undefined => {
+  if (takesRoom(x)) return x.bytes === null ? c.notMeasured : undefined
+  if (x.location === 'own') return x.assets > 0 ? c.ownRepositoryAttachments : c.ownRepository
+  return x.assets > 0 ? c.ownStorageAttachments : c.ownStorage
+}
 
 function CloudSpaces({ at }: { at: string }) {
   // An older server does not say them: null, and there is no list.
@@ -260,7 +264,13 @@ function Body({ space: x, opens, onClose }: { space: UsageSpace; opens: boolean;
           ],
           ['attachments', tds.localAttachments, <SizeText key="s" size={x.bytes === null ? 'waiting' : x.assets} />],
         ] as [string, string, ReactNode][])
-      : []),
+      : x.assets > 0
+        ? ([['attachments', tds.localAttachments, <SizeText key="s" size={x.assets} />]] as [
+            string,
+            string,
+            ReactNode,
+          ][])
+        : []),
     ['pages', c.counts.pages, <span key="s">{x.pages.toLocaleString()}</span>],
   ]
   const note = noteOf(x)

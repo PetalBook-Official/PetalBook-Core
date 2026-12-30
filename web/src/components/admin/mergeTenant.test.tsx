@@ -7,6 +7,7 @@ import type { TenantMergePlan } from '@/api/types'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tg } from '@/i18n/manage'
 import { tt } from '@/i18n/tenants'
+import { tm } from '@/i18n/moves'
 import { tmv } from '@/i18n/tenantMoves'
 import { tenantMovesEn } from '@/i18n/tenantMoves/en-US'
 import { tenantMovesZhCN } from '@/i18n/tenantMoves/zh-CN'
@@ -110,6 +111,33 @@ describe('Merge into…', () => {
     const values = [...targetSelect().options].map((o) => o.value).filter(Boolean)
     expect(values).toEqual([globex])
     expect(sentTo('POST', '/api/admin/tenants/')).toHaveLength(0)
+    expect(proceed().disabled).toBe(true)
+  })
+
+  it('names the spaces whose attachments cannot come along, and does not go on', async () => {
+    await open()
+    const at = { place: 'repository' as const, message: '' }
+    m!.fx.reply(
+      'POST',
+      '/api/admin/tenants/:id/merge-into',
+      mergePlan({
+        blockers: [
+          { ...at, space: 'S1', name: '手册', reason: 'attachments_not_allowed', files: 3, bytes: 2048 },
+          { ...at, space: 'S2', name: 'Films', reason: 'attachments_unreachable', files: null, bytes: null },
+        ],
+        blockerCount: 5,
+      }),
+    )
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    const text = plan()!.querySelector('[data-slot="merge-blockers"]')!.textContent!
+    expect(text).toContain(tmv.merge.blockers(5))
+    expect(text).toContain(
+      tmv.merge.blocker('手册', tm.failures.attachments_not_allowed, tmv.merge.blockerFiles(3, '2 KB')),
+    )
+    expect(text).toContain(tmv.merge.blocker('Films', tm.failures.attachments_unreachable, ''))
+    expect(text).toContain(tmv.merge.blockersMore(3))
     expect(proceed().disabled).toBe(true)
   })
 

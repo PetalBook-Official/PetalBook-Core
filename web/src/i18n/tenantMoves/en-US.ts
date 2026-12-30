@@ -10,6 +10,10 @@ export const tenantMovesEn: TenantMovesMessages = {
     conflict: 'This cannot be done right now. Try again shortly.',
     quota: (what, used, limit) => `Over the target organization's quota: ${what} ${used} used, limit ${limit}.`,
     failed: 'The action did not succeed.',
+    attachmentsNotAllowed:
+      'The target organization does not allow the place where the attachments are kept. Move them back to the PetalBook server first.',
+    attachmentsUnreachable:
+      'The attachments are in a repository that cannot be read from the target organization. Move them back to the PetalBook server first, or move the space there.',
   },
   space: {
     action: 'Move to another organization…',
@@ -37,6 +41,10 @@ export const tenantMovesEn: TenantMovesMessages = {
     storageBlocked: (from, to) =>
       `The space's storage cannot be moved from ${from} to ${to} now, so the move cannot start.`,
     storageStay: 'Its storage stays where it is.',
+    attachments: (files, size) =>
+      `${files === 1 ? '1 attachment' : `${files} attachments`} (${size}), kept where they are.`,
+    attachmentsBlocked:
+      'The target organization does not allow the place where the attachments are kept, or cannot read the repository they are in, so the move cannot start. Move them back to the PetalBook server first, or move the space there.',
     quotaOk: "Within the target organization's quota.",
     quotaOver: (what, used, limit) => `Over the target organization's quota: ${what} ${used} used, limit ${limit}.`,
     publishingOff: 'Publishing is turned off, and the files it pushed are taken away.',
@@ -76,6 +84,12 @@ export const tenantMovesEn: TenantMovesMessages = {
     openEnds: (n, org) => `${n} ${n === 1 ? 'space' : 'spaces'} will no longer be open to ${org}.`,
     ended: (invitations, requests) =>
       `${invitations} ${invitations === 1 ? 'invitation' : 'invitations'} and ${requests} join ${requests === 1 ? 'request' : 'requests'} will end.`,
+    blockers: (n) =>
+      `The attachments of ${n === 1 ? '1 space' : `${n} spaces`} cannot move along, so the merge cannot start`,
+    blockersHelp: 'Move the attachments of these spaces back to the PetalBook server first, or move the spaces there.',
+    blockersMore: (n) => `and ${n} more`,
+    blocker: (name, reason, files) => `${name}${files}: ${reason}`,
+    blockerFiles: (files, size) => ` (${files === 1 ? '1 attachment' : `${files} attachments`}, ${size})`,
     quotaOk: "Within the target organization's totals.",
     quotaOver: (what, used, limit) => `Over the target organization's quota: ${what} ${used} used, limit ${limit}.`,
     notCarried: 'Not carried over',

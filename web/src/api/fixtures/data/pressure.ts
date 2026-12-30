@@ -23,10 +23,11 @@ export function pressureOf(band: PressureBand, siteBudget: number | null, at: nu
   const used = {
     clones: part(0.6),
     indexes: part(0.15),
-    attachmentCache: part(0.12),
+    attachments: part(0.05),
+    attachmentCache: part(0.07),
     recycle: part(0.08),
     exports: part(0.04),
-    temp: usedBytes - part(0.6) - part(0.15) - part(0.12) - part(0.08) - part(0.04),
+    temp: usedBytes - part(0.6) - part(0.15) - part(0.05) - part(0.07) - part(0.08) - part(0.04),
   }
   const diskFreeBytes = DISK - usedBytes
   const share = usedBytes / Math.min(budget, diskFreeBytes + usedBytes)

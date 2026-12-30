@@ -1136,9 +1136,11 @@ type txn struct {
 	undo []func() []string
 	// parent is the commit the change started from (a remote space).
 	parent string
-	// assets are uploads that go to the attachment repository before the
-	// change is committed (attachments.go).
+	// assets are uploads that go to where the attachments are kept before the
+	// change is committed, and wrote says that the change has written or
+	// journaled something of the space (pushAssets).
 	assets []pendingAsset
+	wrote  bool
 	// txs are the journal transactions of the change: an undo gives them up.
 	txs []uint64
 	// writes are the transactions of journalFiles (see endWrites).
@@ -1170,11 +1172,15 @@ func (t *txn) runUndo() {
 }
 
 // record journals what the change is about to do, as the change of its author.
-func (t *txn) record(recs ...jrec) error { return t.s.cm.Record(t.by, recs...) }
+func (t *txn) record(recs ...jrec) error {
+	t.wrote = true
+	return t.s.cm.Record(t.by, recs...)
+}
 
 // prepareBuild journals a transaction put together file by file
 // (committer.PrepareBuild) as one of the change.
 func (t *txn) prepareBuild(b *txBuild) (uint64, error) {
+	t.wrote = true
 	for _, f := range b.files() {
 		if err := t.s.serversOwn(f.Path); err != nil {
 			b.discard()
@@ -1320,6 +1326,7 @@ func (s *Space) removeFileIn(tx *txn, rel string) error {
 // prepare journals the files the change is about to write as one transaction
 // (committer.Prepare). journaled is false only for a space with no journal.
 func (t *txn) prepare(files []txFile) (tx uint64, journaled bool, err error) {
+	t.wrote = true
 	for _, f := range files {
 		if err := t.s.serversOwn(f.path); err != nil {
 			return 0, false, err
@@ -1337,6 +1344,7 @@ func (t *txn) prepare(files []txFile) (tx uint64, journaled bool, err error) {
 }
 
 func (t *txn) touch(paths ...string) {
+	t.wrote = true
 	if !t.remote {
 		t.s.cm.Touch(t.by, paths...)
 		return

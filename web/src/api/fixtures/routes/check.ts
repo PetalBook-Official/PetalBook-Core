@@ -136,11 +136,11 @@ export const checkRoutes: Route[] = [
             bytes: r.bytes,
             removedAt: new Date(Date.now()).toISOString(),
             removedBy: 'Olive',
-            commit,
+            commit: s.apart ? null : commit,
           })
         }
       }
-      return { removed, kept, commit, ...(all && listed.length > 1000 ? { more: true } : {}) }
+      return { removed, kept, commit: s.apart ? null : commit, ...(all && listed.length > 1000 ? { more: true } : {}) }
     },
   ],
   [

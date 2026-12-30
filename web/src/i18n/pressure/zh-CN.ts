@@ -37,6 +37,7 @@ export const pressureZhCN: PressureMessages = {
   used: {
     clones: '空间',
     indexes: '索引',
+    attachments: '附件',
     attachmentCache: '附件缓存',
     recycle: '回收站',
     exports: '导出',
