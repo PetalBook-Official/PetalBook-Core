@@ -1002,11 +1002,14 @@ describe('a wide bar above the keyboard', () => {
     wide = 1200
     await up('甲\n')
     await click(byLabel('图片'))
-    await tick()
+    await settle(() => document.querySelector('[data-choice]') !== null, 'the two ways')
     expect([...document.querySelectorAll('[data-choice]')].map((e) => e.textContent)).toEqual(['上传…', '链接…'])
     expect(document.activeElement).toBe(editorOf().view.dom)
     await click(document.querySelector<HTMLElement>('[data-choice="imageLink"]')!)
-    expect(document.querySelector('[role="dialog"] [data-slot="picture-link"]')).not.toBeNull()
+    await settle(
+      () => document.querySelector('[role="dialog"] [data-slot="picture-link"]') !== null,
+      'the question for the address',
+    )
   })
 
   it('has no such tiles in the swiped row’s sheet', async () => {
