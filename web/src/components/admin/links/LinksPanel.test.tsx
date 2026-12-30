@@ -120,6 +120,21 @@ describe('the links of the site', () => {
     expect(stored().links[1]).toMatchObject({ kind: 'rules', url: 'https://rules.example.test/' })
   })
 
+  it('lists a link of a kind it does not know by its id, without an editor, and keeps it as it is', async () => {
+    await open((d) => {
+      const names = { 'zh-CN': '', 'en-US': '' }
+      addSiteLink(d.admin.links, { id: 'changelog', kind: 'changelog' as 'own', names, url: '', places: {} })
+    })
+    const newer = () => stored().links.find((l) => l.id === 'changelog')
+    const before = structuredClone(newer())
+    expect(row(3).textContent).toContain('changelog')
+    expect(row(3).querySelector(`[aria-label="${tsl.row.edit('changelog')}"]`)).toBeNull()
+    expect(await menuOf(row(3))).toEqual([t.sort.up, t.sort.down])
+    await pickFromMenu(row(3), t.sort.up)
+    await settle(() => ids().join() === 'help,rules,changelog,apps', 'moved')
+    expect(newer()).toEqual(before)
+  })
+
   it('moves one by the arrow keys on its handle, and by the menu', async () => {
     await open((d) => void addSiteLink(d.admin.links, { id: 'A' }))
     await press(row(3).querySelector('button')!, 'ArrowUp')

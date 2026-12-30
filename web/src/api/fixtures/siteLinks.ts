@@ -116,6 +116,8 @@ const answer = (c: Ctx): SiteLinks => ({ ...structuredClone(c.data.admin.links),
 const invalid = (field: string) => new Refusal(400, 'invalid', `${field} is not valid.`, { field })
 
 function checked(c: Ctx, l: AdminSiteLink, i: number): AdminSiteLink {
+  // A kind these fixtures do not know stands for a newer server's: it is kept as it was sent.
+  if (!['help', 'rules', 'apps', 'own'].includes(l.kind)) return l
   const at = `links[${i}]`
   const names = { 'zh-CN': '', 'en-US': '' }
   for (const tag of ['zh-CN', 'en-US'] as const) {

@@ -25195,6 +25195,11 @@ has only the places named for that answer:
   places, and the own links that are on and have `menu`, `sidebar` or `about`,
   each with those three places at most.
 
+A client leaves out a link of a `kind` it does not know, wherever it reads one:
+in either answer, in what it remembers and in what came with the page. The
+administration lists such a link by its name or `id`, offers no editor for it and
+sends it back unchanged.
+
 Every link opens in a new tab; an app opens it outside itself. The web shows
 nothing until it knows the links, and remembers the last ones on the device: those
 of the sign-in page for everybody, those of the app until the person signs out.

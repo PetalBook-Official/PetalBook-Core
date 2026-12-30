@@ -13,7 +13,8 @@ export function LinkIcon({
   link: Pick<SiteLink, 'kind' | 'icon'>
   className?: string
 }) {
-  const Usual = OF_KIND[link.kind]
+  // (A kind of a newer server has the icon of a link.)
+  const Usual = OF_KIND[link.kind] ?? Link2
   const kept = keptIcon(link.icon)
   if (kept) return <Icon iconNode={kept} data-icon={link.icon} aria-hidden="true" className={`shrink-0 ${className}`} />
   return (

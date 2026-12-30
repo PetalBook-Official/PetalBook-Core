@@ -506,6 +506,18 @@ describe('the link to download the apps', () => {
       })
   }
 
+  // A newer server's: an app that is not updated meets it.
+  const newer = (d: FixtureData) => {
+    everywhere(d)
+    d.admin.links.links.find((l) => l.id === 'apps')!.kind = 'changelog' as 'own'
+  }
+  for (const [name, , show] of surfaces)
+    it(`of a kind this build does not know is left out of ${name}`, async () => {
+      await show(newer)
+      await settle(() => document.querySelector(`[href="${BESIDE}"]`) !== null, 'the other link')
+      expect(found()).toHaveLength(0)
+    })
+
   it('is not shown anywhere without an address', async () => {
     await surfaces[0]![2](() => {})
     expect(items().map((e) => e.textContent)).not.toContain(to.help.apps)

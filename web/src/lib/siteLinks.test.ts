@@ -54,7 +54,6 @@ describe('what the device remembers', () => {
     for (const bad of [
       { url: 'javascript:alert(1)' },
       { url: '' },
-      { kind: 'x' },
       { names: {} },
       { icon: 3 },
       { places: ['menu'] as unknown },
@@ -70,6 +69,11 @@ describe('what the device remembers', () => {
     keepLinks([apps])
     expect(lastLinks()).toEqual([apps])
     for (const url of ['', 'mailto:it@example.test']) expect(readLinks([{ ...apps, url }])).toBeNull()
+  })
+
+  it('leaves out a kind it does not know, whatever else that entry has, and keeps the others', () => {
+    const newer = { ...link(), id: 'B', kind: 'changelog', url: 'app://somewhere', names: undefined }
+    expect(readLinks([newer, link()])).toEqual([link()])
   })
 
   // A later server may have places and looks this build does not know.
