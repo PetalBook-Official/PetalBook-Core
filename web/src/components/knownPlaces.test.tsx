@@ -125,6 +125,32 @@ describe('the user menu', () => {
     await click(trigger())
     await settle(() => items().includes(tfb.menu), 'the item')
   })
+
+  it('has the items of last time the first time it is opened, before the server has said anything', async () => {
+    const menu = (
+      <SidebarProvider>
+        <UserMenu />
+      </SidebarProvider>
+    )
+    const scene = { mode: 'accounts' as const, data: (d: FixtureData) => void (d.features['features.feedback'] = true) }
+    const trigger = () => document.querySelector<HTMLElement>('[aria-haspopup="menu"]')!
+    m = await mount(menu, { signIn: true, fixtures: scene })
+    await settle(
+      () => m!.qc.getQueriesData({ queryKey: ['settings', 'features'] }).some(([, data]) => data !== undefined),
+      'the answer',
+    )
+    await rest()
+    await m.unmount()
+    m = await mount(menu, {
+      signIn: true,
+      fixtures: scene,
+      delay: (_method, url) => (url.startsWith('/api/settings') ? Infinity : 0),
+    })
+    await settle(() => trigger() !== null, 'the button')
+    await click(trigger())
+    await settle(() => items().length > 0, 'the menu')
+    expect(items()).toContain(tfb.menu)
+  })
 })
 
 describe('a new space', () => {
