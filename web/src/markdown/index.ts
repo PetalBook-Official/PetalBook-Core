@@ -9,7 +9,7 @@
 
 import { parser, printer } from './processors'
 import { blocksToMdast } from './toMdast'
-import { blocksFromMdast, collectDefinitions } from './fromMdast'
+import { blocksFromMdast, collectDefinitions, sourceOf } from './fromMdast'
 import { normalizeDoc } from './normalize'
 import type { DocJSON, MdNode } from './types'
 
@@ -26,6 +26,6 @@ export function docToMarkdown(json: DocJSON): string {
 
 export function markdownToDoc(markdown: string): DocJSON {
   const tree = parser.runSync(parser.parse(markdown)) as MdNode
-  const content = blocksFromMdast(tree.children, collectDefinitions(tree))
+  const content = blocksFromMdast(tree.children, collectDefinitions(tree), sourceOf(tree, markdown))
   return { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] }
 }
