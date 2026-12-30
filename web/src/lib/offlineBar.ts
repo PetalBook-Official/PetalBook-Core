@@ -6,7 +6,8 @@
 //     it moves the page, and must not come and go with every hiccup
 //
 // The same bar says that the app's own engine for the spaces kept here stays stopped, and that the app is too old for the
-// server (lib/appTooOld).
+// server (lib/appTooOld). When it has none of these to say, it says of the page that is open that a newer version made it
+// (lib/newerPage).
 
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { engineStopped } from '@/api/engine'
@@ -15,6 +16,7 @@ import { useAppTooOld } from './appTooOld'
 import type { Label } from './connectionLabel'
 import { connectionLabel } from './connectionWatch'
 import { onSides, spacesHere } from './deviceSides'
+import { useNewerPageSaid } from './newerPage'
 
 // wobble: away, and the label says still that the connection is unstable.
 export type Told = 'away' | 'back' | 'wobble' | null
@@ -100,8 +102,9 @@ export const offlineBarHere = {
     return () => void placeListeners.delete(fn)
   },
 }
-// engine: it is that one that is spoken of. old: that the app has to be updated, once there is a connection.
-export function useOfflineBar(): { told: Told; here: boolean; engine: boolean; old: boolean } {
+// engine: it is that one that is spoken of. old: that the app has to be updated, once there is a connection. newer: that
+// a newer version made the page, when there is nothing else; `wobble` is then still the label's to say.
+export function useOfflineBar() {
   const server = useSyncExternalStore(offlineBar.subscribe, offlineBar.get)
   const own = useSyncExternalStore(engineBar.subscribe, engineBar.get)
   const stopped = useSyncExternalStore(engineStopped.subscribe, engineStopped.get)
@@ -109,5 +112,8 @@ export function useOfflineBar(): { told: Told; here: boolean; engine: boolean; o
   // (No matter any more, and yet not there again: nothing is said of that.)
   const engine = own === 'away' || (own === 'back' && !stopped)
   const old = useAppTooOld() && !engine && server === null
-  return { told: engine ? own : old ? 'away' : server, here, engine, old }
+  const wobble = !engine && server === 'wobble'
+  const newer = useNewerPageSaid() && !engine && !old && (server === null || wobble)
+  const told: Told = engine ? own : old || newer ? 'away' : server
+  return { told, here, engine, old, newer, wobble }
 }

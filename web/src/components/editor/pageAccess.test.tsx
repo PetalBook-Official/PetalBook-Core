@@ -3,11 +3,13 @@ import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Editor } from '@tiptap/react'
 import { sharedSpace, type SpaceData } from '@/api/fixtures/data/model'
+import { OfflineBar } from '@/components/OfflineBar'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { draftRef, loadDraft, saveDraft } from '@/editor/draftStore'
 import { t } from '@/i18n'
+import { useOfflineBarPlace } from '@/lib/offlineBar'
 import PageEditor from '@/pages/PageEditor'
 import { click as menuClick } from './pageTestKit'
 import { byLabel, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
@@ -21,6 +23,11 @@ afterEach(async () => {
   await m?.unmount()
   m = undefined
 })
+
+function Place() {
+  useOfflineBarPlace()
+  return null
+}
 
 const typed = {
   baseRev: 'gone',
@@ -65,6 +72,8 @@ async function open(by: 'nothing' | 'name' | 'format') {
         path: '/s/:space/p/:id',
         element: (
           <SidebarProvider>
+            <Place />
+            <OfflineBar />
             <QuickCaptureProvider>
               <FileOpsProvider>
                 <PageEditor />
@@ -103,8 +112,11 @@ describe('a page of a space that is only read', () => {
 describe('a page that a newer version made', () => {
   it('is shown and not edited, says why, and is still moved and deleted', async () => {
     await open('format')
-    await settle(() => !!document.querySelector('[data-slot="newer-format"]'), 'why')
-    expect(document.querySelector('[data-slot="newer-format"]')!.textContent).toBe(t.permissions.newerFormat)
+    const row = () => document.querySelector('[data-slot="offline-bar"]')
+    await settle(() => row() !== null, 'why')
+    expect(row()!.textContent).toContain(t.permissions.newerFormat)
+    // In that row alone: nothing stands between the page's bar and its text.
+    expect(document.querySelectorAll('[data-slot="newer-format"]')).toHaveLength(0)
     expect(text().getAttribute('contenteditable')).toBe('false')
     expect(text().textContent).toContain('Agenda')
     expect(title()?.readOnly ?? true).toBe(true)

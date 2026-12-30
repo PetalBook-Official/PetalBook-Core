@@ -191,7 +191,8 @@ export default function SharedEditor({
   useSaveNotices(controller, snapshot, id)
   const refused = snapshot.state === 'error' && snapshot.error instanceof ApiError ? snapshot.error : null
   // Reading is left, or nothing.
-  const stopped = refused !== null && (refused.status === 403 || refused.status === 404)
+  const stopped =
+    refused !== null && (refused.status === 403 || refused.status === 404 || refused.code === 'page_format_newer')
   const readOnly = data.access !== 'edit' || stopped
   const readOnlyRef = useRef(readOnly)
   useEffect(() => {
@@ -277,6 +278,8 @@ export default function SharedEditor({
     if (editor) setEditableQuietly(editor, !readOnly)
   }, [editor, readOnly])
   const pending = snapshot.state === 'error' || controller.hasUnsaved()
+  // That a newer version made it is said at the top of the window (SharedView); text to be copied is said here.
+  const toldAbove = data.newerFormat && !pending
   useEffect(() => {
     unsavedRef.current = () =>
       controller.hasUnsaved() || controller.state === 'error' ? words.current().trim() || null : null
@@ -414,17 +417,15 @@ export default function SharedEditor({
             data-keyboard-scroller
             className="flex min-w-0 flex-1 flex-col group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain"
           >
-            <Reveal edge open={readOnly} className="shrink-0">
-              {readOnly && (
+            <Reveal edge open={readOnly && !toldAbove} className="shrink-0">
+              {readOnly && !toldAbove && (
                 <LostBar
                   says={
-                    data.newerFormat
-                      ? t.permissions.newerFormat
-                      : data.readOnly === 'quota'
-                        ? tps.editing.quota
-                        : pending
-                          ? tps.editing.toReadText
-                          : tps.editing.toRead
+                    data.readOnly === 'quota'
+                      ? tps.editing.quota
+                      : pending
+                        ? tps.editing.toReadText
+                        : tps.editing.toRead
                   }
                   text={pending ? () => words.current() : null}
                 />

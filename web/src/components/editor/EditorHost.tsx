@@ -52,6 +52,7 @@ import { loadMode } from '@/source/editMode'
 import { t } from '@/i18n'
 import { tcn } from '@/i18n/connection'
 import { inPlace } from '@/lib/place'
+import { useNewerPage } from '@/lib/newerPage'
 import { isNewerFormat } from '@/lib/pageFormat'
 
 const isAway = () => connection.state() === 'away'
@@ -146,6 +147,8 @@ function PageLoader({
   // In an app it stands there whole, to read, when the answer is late or does not come. (Not where this device has text
   // that the page would not show, unless it cannot be opened either.)
   const newer = isNewerFormat(seen)
+  const shown = page ?? seen
+  useNewerPage(sessionKey, shown ? isNewerFormat(shown) : error ? false : undefined)
   const late = useLate(inShell() && !!seen, sessionKey)
   const kept =
     inShell() &&

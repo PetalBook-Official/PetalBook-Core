@@ -22,7 +22,6 @@ import { MS } from '@/lib/motion'
 import { drawnNow } from '@/lib/swiped'
 import { clearCurrentPage, publishCurrentPage } from '@/lib/currentPage'
 import { getSplitRatio } from '@/lib/editPrefs'
-import { NewerFormatBar } from './NewerFormatBar'
 import { editorBar, SPLIT_GRID, SplitDivider } from './SplitDivider'
 import { composeFile, headerText } from '@/source/fileText'
 import {
@@ -1486,7 +1485,6 @@ export function EditorSession({
           )}
         </TopBar>
         <UnderBar />
-        {newer && <NewerFormatBar />}
         <Reveal edge open={lost} className="shrink-0">
           {lost && <LostBar text={controller.hasUnsaved() || snapshot.state === 'error' ? readBodyText : null} />}
         </Reveal>

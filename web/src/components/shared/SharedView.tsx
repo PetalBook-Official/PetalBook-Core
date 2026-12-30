@@ -15,6 +15,7 @@ import { NoCopies } from '@/components/layout/NoCopies'
 import { CopyText } from '@/components/sharing/LostBar'
 import { PanelSkeleton } from '@/components/skeletons'
 import { chunk } from '@/lib/chunk'
+import { useNewerPage } from '@/lib/newerPage'
 import { noCopies } from '@/lib/sendOut'
 import { tps } from '@/i18n/pageSharing'
 import { Invited } from './Invited'
@@ -114,8 +115,12 @@ export function SharedView({
 
   const redirect =
     query.data && isRedirect(query.data) ? query.data : state.data && isRedirect(state.data) ? state.data : undefined
-  if (redirect) return <Navigate to={inApp(redirect)} replace />
   const proof = proofOf(query.error) ?? proofOf(state.error)
+  useNewerPage(
+    `${space}/${page}`,
+    data && !redirect && !proof && !gone ? data.newerFormat === true : query.isPending ? undefined : false,
+  )
+  if (redirect) return <Navigate to={inApp(redirect)} replace />
   if (proof) return frame(null, <Proof tenant={proof} onVerified={() => void refetch()} />)
   if (gone)
     return frame(

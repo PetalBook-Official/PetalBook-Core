@@ -7195,7 +7195,9 @@ in; a page without it is format 1, the only one there is now ([data-model.md
 newer version, and this one cannot know what its text means:
 
 - `GET` answers it as any page, with its text as it is in the file, and
-  `"newerFormat": true` (left out otherwise). A client shows the text and does not edit it.
+  `"newerFormat": true` (left out otherwise). A client shows the text and does not edit it,
+  and says why in the row at the top of the window
+  ([connection.md](design/connection.md), "What is said").
 - Everything that would write its text or its properties is `409 page_format_newer`, and
   nothing is written: `PUT`, `PATCH …/props`, a draft and its commit, a bulk change (as that
   page's reason), a restore of such a version, a template, and a request whose own `meta`

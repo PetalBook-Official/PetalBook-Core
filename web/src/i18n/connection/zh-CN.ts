@@ -72,6 +72,13 @@ export const connectionZhCN = {
     update: '更新',
     updateFailed: '无法打开应用商店。请在应用商店中更新此应用。',
   },
+  // A newer version made the page that is open (lib/newerPage). With a button it has two lines of 320 px, `short` one.
+  newer: {
+    update: '此页面由较新版本的应用创建，当前版本只能查看。请更新应用后编辑。',
+    updateBrief: '此页面由较新版本创建，更新后可编辑。',
+    view: '此页面由较新版本的 PetalBook 创建，当前版本只能查看，不能修改。',
+    short: '此页面只能查看',
+  },
   tryAgain: '重试',
   // Starts what of the app has stopped.
   restart: '重新启动',

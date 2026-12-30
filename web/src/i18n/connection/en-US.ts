@@ -62,6 +62,13 @@ export const connectionEn: ConnectionMessages = {
     update: 'Update',
     updateFailed: 'Could not open the app store. Update this app in the store.',
   },
+  // A newer version made the page that is open (lib/newerPage). With a button it has two lines of 320 px, `short` one.
+  newer: {
+    update: 'This page was made by a newer version of the app. It can only be viewed until you update.',
+    updateBrief: 'Made by a newer version. Update to edit it.',
+    view: 'Made by a newer version. It can be viewed but not changed.',
+    short: 'This page can only be viewed',
+  },
   tryAgain: 'Try again',
   // Starts what of the app has stopped.
   restart: 'Restart',

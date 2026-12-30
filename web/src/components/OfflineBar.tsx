@@ -2,9 +2,10 @@
 // bar's, on a gray of its own. It comes and goes by itself (lib/offlineBar), under any other row that is there. To a
 // screen reader the state is told by the label's region (components/ConnectionLabel) alone. In the same row the app says that
 // its own engine stays stopped, in the words of this computer's pages, and starts it again; and that this version of it is
-// too old for the server (lib/appTooOld).
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
-import { CircleArrowUp, CircleCheck, CloudOff, ExternalLink, RotateCw } from 'lucide-react'
+// too old for the server (lib/appTooOld); and, when there is nothing of that, that the page that is open was made by a newer
+// version and is only read (lib/newerPage).
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { CircleArrowUp, CircleCheck, CloudOff, ExternalLink, Lock, RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { connection } from '@/api/exchange'
 import { HAIR_LINE, ON_PALE } from '@/components/announcements/levels'
@@ -19,6 +20,8 @@ import { tcn, tcnHere } from '@/i18n/connection'
 import { tup } from '@/i18n/update'
 import { checkForUpdate } from '@/lib/appUpdate'
 import { typing } from '@/lib/motion'
+import { newerPage } from '@/lib/newerPage'
+import { newerWords } from '@/lib/newerWords'
 import { hasUpdates, opensStore, openStore, restartsEngine } from '@/lib/shell'
 import { tryAgain, tryEngine, useTrying, useTryingEngine } from '@/lib/tryAgain'
 import { cn } from '@/lib/utils'
@@ -41,20 +44,23 @@ const LOOK_MS = 150
 
 // Whether the row is to be there, once the page may move: not while one page slides over another, nor while somebody types
 // a line that could not be held where it is. That the connection is back is said only where it was said that there is none.
-function useOnceStill(told: Told, atOnce: boolean, bar: RefObject<HTMLElement | null>): boolean {
-  const [now, setNow] = useState(false)
+// `placed`: it came or went in the step that drew the page, which has its place from the start.
+function useOnceStill(told: Told, atOnce: boolean, bar: RefObject<HTMLElement | null>) {
+  const [{ now, placed }, setNow] = useState({ now: false, placed: false })
   const want = told === 'away' || (told === 'back' && now)
-  useEffect(() => {
+  // (Before anything is drawn: see `placed`.)
+  useLayoutEffect(() => {
     if (want === now) return
     let timer: ReturnType<typeof setTimeout> | undefined
     const look = () => {
-      if (atOnce || !(sliding() || underPicture() || (typing() && !lineStays(want, bar.current)))) setNow(want)
+      if (atOnce || !(sliding() || underPicture() || (typing() && !lineStays(want, bar.current))))
+        setNow({ now: want, placed: newerPage.withPage() })
       else timer = setTimeout(look, LOOK_MS)
     }
     look()
     return () => clearTimeout(timer)
   }, [want, now, atOnce, bar])
-  return now
+  return { want: now, placed }
 }
 
 // Whether another row above the app has the window's top.
@@ -70,12 +76,12 @@ function watchOthers(fn: () => void) {
 const isKept = () => allGoByThemselves() && !anyStuck()
 
 export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
-  const { told, here, engine, old } = useOfflineBar()
+  const { told, here, engine, old, newer } = useOfflineBar()
   // A keyboard on the screen leaves no room for it, and the page is laid out for that: it comes when the keyboard goes.
   const keyboard = useKeyboardOpen()
   const el = useRef<HTMLDivElement>(null)
-  const want = useOnceStill(here && !keyboard ? told : null, keyboard, el)
-  const drawn = useTopRow('data-offline', el, want, keyboard)
+  const { want, placed } = useOnceStill(here && !keyboard ? told : null, keyboard, el)
+  const drawn = useTopRow('data-offline', el, want, keyboard, placed)
 
   const under = useSyncExternalStore(watchOthers, isUnder)
   const cause = useSyncExternalStore(connection.subscribe, connection.cause)
@@ -87,10 +93,11 @@ export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
   const saying = {
     engine,
     old,
+    newer,
     back: told === 'back',
     kept: goes,
     reason:
-      engine || old
+      engine || old || newer
         ? ''
         : cause === 'none'
           ? noNetwork
@@ -102,10 +109,11 @@ export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
   }
   const [last, setLast] = useState(saying)
   // (Back, but not said yet: the reason and the promise stay as they were.)
-  const next = told === 'back' ? saying : told === 'away' && (engine || old || cause !== null) ? saying : last
+  const next = told === 'back' ? saying : told === 'away' && (engine || old || newer || cause !== null) ? saying : last
   if (
     next.engine !== last.engine ||
     next.old !== last.old ||
+    next.newer !== last.newer ||
     next.back !== last.back ||
     next.kept !== last.kept ||
     next.reason !== last.reason
@@ -114,7 +122,7 @@ export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
   if (!drawn) return null
 
   const words = next.engine ? tcnHere : tcn
-  const trying = next.old ? null : next.engine ? ofEngine : ofServer
+  const trying = next.old || next.newer ? null : next.engine ? ofEngine : ofServer
   const away = next.old ? tcn.old.title : trying === null ? words.label.away : words.bar[trying]
   const promise = next.old ? tcn.old : words.bar
   // Under another row there is one line: what is written comes before the reason, which a narrow window has no room for.
@@ -122,22 +130,25 @@ export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
   const { reason } = next
   const kept = next.kept && (under ? promise.keptBrief : promise.kept)
   const rest = reason && kept && !under ? tcn.whole(reason, kept) : kept || reason
-  const wide = rest ? tcn.whole(away, rest) : away
+  const made = next.newer ? newerWords() : null
+  const wide = made ? (under ? made.narrow : made.wide) : rest ? tcn.whole(away, rest) : away
   const more = next.kept ? (under ? promise.keptShort : promise.keptBrief) : under ? '' : reason
-  const narrow = more ? tcn.whole(away, more) : away
+  const narrow = made ? (under ? made.short : made.narrow) : more ? tcn.whole(away, more) : away
   const busy = trying === 'trying'
-  const Icon = next.back ? CircleCheck : next.old ? CircleArrowUp : busy ? RotateCw : CloudOff
+  const Icon = next.back ? CircleCheck : next.old ? CircleArrowUp : made ? Lock : busy ? RotateCw : CloudOff
   return (
     <TopRow
       elRef={el}
       look={next.back ? BACK : LOOK}
       height="--offline-text"
-      on={next.old ? 'old' : `${next.engine ? 'engine ' : ''}${next.back ? 'back' : (trying ?? 'away')}`}
+      on={
+        next.old ? 'old' : made ? 'newer' : `${next.engine ? 'engine ' : ''}${next.back ? 'back' : (trying ?? 'away')}`
+      }
       leaving={!want}
       under={under}
       aria-label={words.bar.region}
       data-slot="offline-bar"
-      data-told={next.old ? 'old' : next.back ? 'back' : 'away'}
+      data-told={next.old ? 'old' : made ? 'newer' : next.back ? 'back' : 'away'}
       lead={
         <Icon
           className={cn('size-4 shrink-0', busy && !next.back && 'animate-spin motion-reduce:animate-none')}
@@ -155,7 +166,7 @@ export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
         )
       }
       actions={
-        next.old ? (
+        next.old || made ? (
           // A desktop app updates itself; a phone's comes from its store, which the app opens.
           hasUpdates() && onUpdate ? (
             <RowButton

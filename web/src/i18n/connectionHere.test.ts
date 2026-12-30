@@ -16,3 +16,15 @@ it.each([
   const wide = [...said].reduce((w, c) => w + (c > '\u2e7f' ? 14 : 7), 0)
   expect(wide).toBeLessThanOrEqual(2 * 220)
 })
+
+// That a newer version made the page (lib/newerPage), beside the icon alone of a button at 320 px and its word at 375.
+it.each([
+  ['zh-CN', connectionZhCN],
+  ['en-US', connectionEn],
+])('the words of a page of a newer format fit a narrow row: %s', (_, { newer }) => {
+  const wide = (s: string) => [...s].reduce((w, c) => w + (c > '\u2e7f' ? 14 : 7), 0)
+  expect(wide(newer.updateBrief)).toBeLessThanOrEqual(2 * 220)
+  // (Nothing to press beside it.)
+  expect(wide(newer.view)).toBeLessThanOrEqual(2 * 264)
+  expect(wide(newer.short)).toBeLessThanOrEqual(220)
+})
