@@ -34,7 +34,7 @@ import {
 import { printsHere, type ShareOut } from '@/lib/shell'
 import { t } from '@/i18n'
 import { tso } from '@/i18n/sendOut'
-import { STICKY_FOOT } from './ShareDialog'
+import { LayerFoot } from '@/components/ui/layerHead'
 
 export interface PageCopy {
   space: string
@@ -215,7 +215,7 @@ export function CopyPart({
           {said}
         </p>
       </Reveal>
-      <div data-slot="share-dialog-footer" className={`${STICKY_FOOT} mt-auto`}>
+      <LayerFoot data-slot="share-dialog-footer" className="mt-auto grid min-w-0">
         <Swap on={printView ? 'print' : sends && file ? 'both' : sends ? 'send' : 'file'}>
           <div className="dialog-foot">
             {file && (
@@ -253,7 +253,7 @@ export function CopyPart({
             )}
           </div>
         </Swap>
-      </div>
+      </LayerFoot>
     </div>
   )
 }
@@ -388,7 +388,7 @@ export function CopyFiles({
         />
       </div>
       {/* In view wherever the list is scrolled to: the boxes that can no longer be ticked are all over it. */}
-      <div data-slot="share-dialog-footer" className={STICKY_FOOT}>
+      <LayerFoot data-slot="share-dialog-footer" className="grid min-w-0">
         <Reveal open={full && problem === ''}>
           <p className="pb-3 text-sm text-muted-foreground">{tso.tooMany(FILES_MAX)}</p>
         </Reveal>
@@ -406,7 +406,7 @@ export function CopyFiles({
             {tso.send}
           </Button>
         </div>
-      </div>
+      </LayerFoot>
     </div>
   )
 }

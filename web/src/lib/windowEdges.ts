@@ -219,7 +219,9 @@ function showField(field: Element) {
     // (Under a head that sticks to the top nothing is seen: ui/layerHead says how far it reaches.)
     const head = parseFloat(getComputedStyle(box).scrollPaddingTop) || 0
     const top = box.getBoundingClientRect().top + box.clientTop + head
-    const room = box.clientHeight - head
+    // (Nor at an end that fades: ui/scroll-fade.)
+    const foot = parseFloat(getComputedStyle(box).scrollPaddingBottom) || 0
+    const room = box.clientHeight - head - foot
     const bottom = top + room
     const tall = at.height + 2 * FIELD_GAP > room
     // One taller than its room, and filling it, is in view.

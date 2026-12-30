@@ -12,6 +12,7 @@ import { Address, AddressMark } from './Address'
 import { Avatar } from './Avatar'
 import { MAIL_PICK } from './inviteRules'
 import type { Pick } from './PickBody'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // More chips than these are not drawn: the rest are in the list.
 const CHIPS = 6
@@ -186,12 +187,12 @@ function ChosenList({
         label={tp.searchChosen}
         className="sm:max-w-none"
       />
-      <div
+      <ScrollDown
         ref={boxRef}
         role="group"
         tabIndex={0}
         aria-label={tp.selected(all.length)}
-        className="-mx-2 max-h-[min(14rem,32dvh)] min-w-0 overflow-y-auto overscroll-contain rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-inset"
+        className="-mx-2 max-h-[min(14rem,32dvh)] min-w-0 overscroll-contain rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-inset"
       >
         <Rows className="grid min-w-0 grid-cols-[minmax(0,1fr)]" data-slot="picked-list">
           {long.shown.map((p, i) => (
@@ -232,7 +233,7 @@ function ChosenList({
           ))}
         </Rows>
         <ListEnd none={long.none} next={long.next} onMore={long.showMore} />
-      </div>
+      </ScrollDown>
       <Button type="button" variant="outline" size="sm" className="self-start rounded-full" onClick={onClose}>
         {tp.showFewer}
       </Button>

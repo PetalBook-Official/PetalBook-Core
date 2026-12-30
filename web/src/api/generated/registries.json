@@ -668,6 +668,11 @@
           "sensitive": true
         },
         {
+          "name": "push_keys_changed",
+          "site": true,
+          "sensitive": false
+        },
+        {
           "name": "rate_limited",
           "site": true,
           "sensitive": false
@@ -968,6 +973,11 @@
         {
           "name": "link_renewed",
           "site": false,
+          "sensitive": false
+        },
+        {
+          "name": "links_changed",
+          "site": true,
           "sensitive": false
         },
         {
@@ -1631,7 +1641,6 @@
     "legal.privacyUrl",
     "legal.version",
     "legal.contact",
-    "legal.helpUrl",
     "admin.viewAs.notify",
     "admin.viewAs.approval",
     "daily.own",
@@ -1704,6 +1713,7 @@
     "signin.lockout.scope",
     "signin.perMinute",
     "signin.maxFailures",
+    "signin.maxAddressFailures",
     "signin.windowMinutes",
     "sessions.idleDays",
     "sessions.maxDays",
@@ -1808,6 +1818,7 @@
     "signin.emailCode": "lower",
     "signin.lockout.enabled": "higher",
     "signin.lockout.minutes": "higher",
+    "signin.maxAddressFailures": "lower",
     "signin.maxFailures": "lower",
     "signin.passkeyRoles": "superset",
     "signin.perMinute": "lower",

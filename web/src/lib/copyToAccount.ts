@@ -28,6 +28,7 @@ import type {
 } from '@/api/types'
 import { sha256Hex } from '@/editor/digest'
 import { folderRuleMessage } from './folderRules'
+import { patiently } from './patiently'
 import { zipEntries, zipText } from './zipList'
 
 /** The local engine. */
@@ -71,9 +72,6 @@ export interface CopyPorts {
 const MAX_FILES = 20_000
 // How long after an import without an answer its folder is looked for: the server may still be at it.
 export const LOOKS = [1_000, 4_000, 10_000]
-// A refusal that asks to come back within this many seconds is waited for.
-const LONGEST_WAIT = 90
-const TRIES = 5
 const LACKING = 'NOT-INCLUDED.txt'
 // The name an import is sent with: always the same, as the server knows an id only at the address it came to.
 const FILE = 'pages.zip'
@@ -186,7 +184,7 @@ export function newFolder(base: string, tree: TreeResponse, used: string[]): str
 export async function outcome(p: Pick<CopyPorts, 'server' | 'wait'>, entry: HandoverSpace) {
   const { request, ...rest } = entry
   if (request)
-    await patiently(p, () => p.server.probe(entry.folder, FILE, request)).catch((e: unknown) => {
+    await asked(p, () => p.server.probe(entry.folder, FILE, request)).catch((e: unknown) => {
       if (!(e instanceof ApiError && !e.lost && e.status === 400)) throw e
     })
   const n = pagesIn(await p.server.tree(), entry.folder)
@@ -239,18 +237,7 @@ const refuses = (e: unknown) => e instanceof ApiError && !e.lost && (e.status ==
 /** A refusal of the import itself, which says that it was not made. */
 const decided = (e: unknown) => e instanceof ApiError && !e.lost && e.status !== 429 && e.status < 500
 
-/** Asks again while the server says how long to wait, which is before it did anything. */
-async function patiently<T>(p: Pick<CopyPorts, 'wait'>, ask: () => Promise<T>): Promise<T> {
-  for (let n = 1; ; n++) {
-    try {
-      return await ask()
-    } catch (e) {
-      const s = e instanceof ApiError && e.status === 429 ? (e.retryAfter ?? e.waits ?? 1) : null
-      if (s === null || s > LONGEST_WAIT || n >= TRIES) throw e
-      await p.wait(Math.max(1, s) * 1000)
-    }
-  }
-}
+const asked = <T>(p: Pick<CopyPorts, 'wait'>, ask: () => Promise<T>) => patiently(ask, { wait: (ms) => p.wait(ms) })
 
 /** What is said of an attempt whose folder has all its pages, without the server's report. */
 const copiedAs = (
@@ -365,7 +352,7 @@ export async function copyToAccount(
       before && before.state !== 'done' && tree && pagesIn(tree, before.folder) !== null
         ? { [before.state === 'partial' ? 'part' : 'twice']: before.folder }
         : {}
-    const ask = () => patiently(p, () => send(blob, folder, FILE))
+    const ask = () => asked(p, () => send(blob, folder, FILE))
     const arrived = async (report: ImportReport): Promise<SpaceResult> => {
       const skipped = [
         ...lacking,
@@ -537,8 +524,16 @@ export async function copyToAccount(
           copied++
           continue
         }
+        // (One that repeats keeps a time that has passed too: its next ones go by it.)
         const time =
-          t.remindAt && Date.parse(t.remindAt) > p.now() ? { remindAt: t.remindAt, tz: t.tz, email: p.email } : {}
+          t.remindAt && (t.repeat || Date.parse(t.remindAt) > p.now())
+            ? {
+                remindAt: t.remindAt,
+                tz: t.tz,
+                email: p.email,
+                ...(t.repeat ? { repeat: t.repeat, passed: true as const } : {}),
+              }
+            : {}
         const page = await copyOf(t)
         if (page !== null && onPages.has(page)) {
           await isMade(t, onPages.get(page)!)
@@ -546,7 +541,7 @@ export async function copyToAccount(
         }
         if (page !== null) {
           try {
-            const is = await patiently(p, () =>
+            const is = await asked(p, () =>
               p.server.pageTodo(page, { ...(t.title ? { title: t.title } : {}), ...time }),
             )
             onPages.set(page, is.id)
@@ -567,7 +562,7 @@ export async function copyToAccount(
           continue
         }
         try {
-          await patiently(p, () => p.server.todo({ id, title, ...time }))
+          await asked(p, () => p.server.todo({ id, title, ...time }))
           copied++
         } catch (e) {
           if (endsAll(e) || codeOf(e) === 'todos_full') throw e
@@ -589,7 +584,7 @@ export async function copyToAccount(
     let cursor: string | undefined
     do {
       const at = cursor
-      const list = await patiently(p, () => ask(at))
+      const list = await asked(p, () => ask(at))
       items.push(...list.items)
       cursor = list.next || undefined
     } while (cursor)
@@ -600,7 +595,7 @@ export async function copyToAccount(
     let cursor: string | undefined
     do {
       const at = cursor
-      const list = await patiently(p, () => ask(at))
+      const list = await asked(p, () => ask(at))
       items.push(...list.items)
       cursor = list.next || undefined
     } while (cursor)

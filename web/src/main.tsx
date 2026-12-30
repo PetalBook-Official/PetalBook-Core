@@ -2,13 +2,15 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './lib/viewAsBoot'
 import './index.css'
-import App, { queryClient } from './App.tsx'
+import App, { queryClient, readSignInPage } from './App.tsx'
 import { installAppReady } from './lib/appReady'
 import { installFieldInView } from './lib/fieldInView'
 import { installFocusRing } from './lib/focusRing'
 import { installIconSize } from './lib/iconSize'
 import { installKeyboardAway } from './lib/keyboardAway'
 import { installLastPointer } from './lib/lastPointer'
+import { readyIcons } from './lib/linkIcons'
+import { pageData } from './lib/pageData'
 import { startFromDevice } from './lib/lastAnswers'
 import { installOwnLinks } from './lib/ownLinks'
 import { inShell, setShellLanguage } from './lib/shell'
@@ -48,6 +50,24 @@ const draw = () =>
       <App />
     </StrictMode>,
   )
+// A page written for a visitor without a session: the first thing drawn has all that is known, and nothing in it comes
+// or moves afterwards. So the sign-in page's code, the links' pictures and the font are waited for, though not long.
+function beforeFirstDraw(): Promise<unknown> | null {
+  const data = pageData()
+  if (!data) return null
+  const ready = Promise.all([
+    readSignInPage(),
+    readyIcons(data.answer.links),
+    document.fonts?.load('500 1em "Geist Variable"'),
+  ])
+  return Promise.race([ready, new Promise((late) => setTimeout(late, FIRST_DRAW_MS))])
+}
+const FIRST_DRAW_MS = 3000
+
 // An app begins with what is on the device; reading that takes a moment, and never long. Its language may be among it.
 if (inShell()) void startFromDevice(queryClient).finally(() => (isOtherLanguage() ? window.location.reload() : draw()))
-else draw()
+else {
+  const first = beforeFirstDraw()
+  if (first) void first.then(draw, draw)
+  else draw()
+}

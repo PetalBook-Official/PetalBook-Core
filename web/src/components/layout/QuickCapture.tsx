@@ -47,6 +47,7 @@ import { browserCodec, heicToJpeg } from '@/lib/imageCompress'
 import { preparePicture } from '@/lib/preparePicture'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { cn } from '@/lib/utils'
+import { calledOff, patiently } from '@/lib/patiently'
 import { shortcutText } from '@/components/editor/shortcuts'
 import { t } from '@/i18n'
 import { Reveal } from '@/components/ui/motion'
@@ -326,9 +327,11 @@ function CaptureForm({
           const prepared = picture
             ? (await preparePicture(p.file, browserCodec, { original: getUploadOriginal(), rule: types.getTypes() }))!
             : { blob: p.file, name: p.file.name }
-          const asset = await api.uploadAsset(page.id, prepared.blob, prepared.name)
+          const asset = await patiently(() => api.uploadAsset(page.id, prepared.blob, prepared.name))
           lines.push(fileLine(p.file.name, asset.path, picture))
         } catch (e) {
+          // Somebody else is signed in: the rest is not theirs to send.
+          if (calledOff(e)) return setProgress(null)
           const allowed = allowedByRefusal(e)
           if (allowed) types.onTypesRefused(allowed)
           failed.push({ name: p.file.name, why: failureText(e) })

@@ -211,12 +211,16 @@ export interface Reminding {
 }
 export const remindsByShell = () => has('reminders.set') && has('reminders.settings')
 // `items` is the whole list of this place, soonest first, at most 100; [] clears it. `ask`: the person has just set a
-// time, so the system's question may be asked. Null: there is no such shell, or it failed, and nothing is known.
-export async function setReminders(items: ReminderItem[], ask?: boolean): Promise<Reminding | null> {
+// time, so the system's question may be asked. `asOf`: the server's time of the account's list, for the server's own notices
+// to a phone. Null: there is no such shell, or it failed, and nothing is known.
+export async function setReminders(items: ReminderItem[], ask?: boolean, asOf?: string): Promise<Reminding | null> {
   if (!remindsByShell()) return null
   try {
-    const a = (await current()!.call('reminders.set', ask ? { items, ask: true } : { items })) as
-      Partial<Reminding> | null | undefined
+    const a = (await current()!.call('reminders.set', {
+      items,
+      ...(ask ? { ask: true } : {}),
+      ...(asOf ? { asOf } : {}),
+    })) as Partial<Reminding> | null | undefined
     const notices = a?.notices
     if (notices !== 'on' && notices !== 'off' && notices !== 'unasked') return null
     return { notices, exact: a?.exact === true }
@@ -224,6 +228,49 @@ export async function setReminders(items: ReminderItem[], ask?: boolean): Promis
     return null
   }
 }
+// --- notices of the system (apps.md §7.2, "Notices") ---
+export interface Notice {
+  // The shell shows each once, whichever window it hears of it from.
+  id: string
+  title: string
+  body: string
+  // Where a click leads.
+  path: string
+}
+export const noticesByShell = () => has('notify.show')
+export const showNotice = (notice: Notice) => call('notify.show', notice)
+// Whether the person wants notices, and what the bell says: while no window of the place is open, the shell looks itself.
+export const watchNotices = (on: boolean, unread: number) => call('notify.watch', { on, unread })
+
+// --- notices to a closed app (apps.md §7.2, "Push") ---
+//
+// The app registers itself with the server; the page only says when, and shows how it stands. `unasked`: the system's
+// question was never answered; `unavailable`: the device has no service that brings notices, or the server none for it.
+const PUSH_STATES = ['on', 'off', 'unasked', 'unavailable'] as const
+export type PushState = (typeof PUSH_STATES)[number]
+export const pushesByShell = () => has('push.state') && has('push.enable')
+// Null: there is no such shell, or it failed, and nothing is known.
+async function pushAnswer(name: 'push.state' | 'push.enable'): Promise<PushState | null> {
+  if (!pushesByShell()) return null
+  try {
+    const a = (await current()!.call(name)) as { state?: unknown } | null | undefined
+    return PUSH_STATES.find((s) => s === a?.state) ?? null
+  } catch {
+    return null
+  }
+}
+export const pushState = () => pushAnswer('push.state')
+// Asks the system's one question where it was never answered, and registers.
+export const enablePush = () => pushAnswer('push.enable')
+// The notices still unread: the app takes the others off the screen.
+export const keepNotices = (unread: string[]) => {
+  if (has('notices.keep')) void call('notices.keep', { unread })
+}
+// A notice arrived while the page is up: the bell is read again.
+export function onNoticesChanged(handler: () => void): (() => void) | null {
+  return hasEvent('notices.changed') ? current()!.on('notices.changed', () => handler()) : null
+}
+
 // The system's page for the app's notices, or Android's for exact times.
 export const openReminderSettings = (of: 'notices' | 'exact') => void call('reminders.settings', { of })
 // A tapped notice, or a link, leads to `path` in the page that is up.

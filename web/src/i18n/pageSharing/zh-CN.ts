@@ -206,7 +206,7 @@ export const pageSharingZhCN = {
     noCopies: '此页面不允许打印或导出。',
     content: '页面内容',
     home: '返回首页',
-    invitedTitle: (by: string) => (by ? `${by} 与你分享了一个页面` : '有人与你分享了一个页面'),
+    invitedTitle: (by: string) => (by ? `${by} 与你分享了一个页面` : '收到新的页面分享'),
     invitedText: (email: string, edit: boolean) =>
       `邀请发送至 ${email}。接受后，你可以${edit ? '阅读和编辑' : '阅读'}此页面，分享者将看到你的姓名和用户名。`,
     accept: '接受',
@@ -246,7 +246,7 @@ export const pageSharingZhCN = {
     by: (name: string, date: string) => `${name} 于 ${date} 分享`,
     invitations: '邀请',
     pages: '页面',
-    invitedBy: (name: string) => (name ? `${name} 与你分享了一个页面` : '有人与你分享了一个页面'),
+    invitedBy: (name: string) => (name ? `${name} 与你分享了一个页面` : '收到新的页面分享'),
     sentTo: (email: string) => `发送至 ${email}`,
     accept: '接受',
     decline: '不需要',

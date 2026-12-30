@@ -1078,7 +1078,10 @@ memory, without a database query.
   "passkey": true,
   "emailCode": true,
   "contact": "help@example.com",
-  "helpUrl": "https://help.example.com/"
+  "links": [
+    {"id": "help", "kind": "help", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "https://help.example.com/"},
+    {"id": "rules", "kind": "rules", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": ""}
+  ]
 }
 ```
 
@@ -1102,8 +1105,8 @@ memory, without a database query.
   and whenever no provider is enabled).
 - `contact`: `legal.contact` of the page's organization (`?tenant=`; the site's
   without one), `""` for none; see "Reports and content rules".
-- `helpUrl`: `legal.helpUrl` of the same organization, the help center's `https`
-  address, `""` for none.
+- `links`: the site's links for the pages before the app, the same for every
+  organization; see "Links".
 - `passkey`: whether passkey sign-in is available (passkeys are switched on and
   the server has a public URL they can work with, see "Passkeys").
 - From 3.3, `register` and `forgot`: whether the page links to registration and
@@ -1129,6 +1132,24 @@ memory, without a database query.
 Whether password sign-in is refused (`ssoOnly`) is never in this answer, nor
 anything about a particular account: neither may help someone choose which
 accounts to guess.
+
+**The same answer in the page.** So that a first visit shows the ways in and the
+links in its first frame, a server may write what this route answers to a visitor
+without a session into the app's page (`client/webui`, `WithPublicData`), as
+data that is not run, with `<`, `>`, `&` and U+2028/9 escaped:
+
+```html
+<script type="application/json" id="pb-public">{"tenant":"","hosted":false,"answer":{…}}</script>
+```
+
+`answer` is this route's answer and nothing more. `tenant` is the `?tenant=` of
+the address the page was asked for (`""` without one), and `hosted` says that
+the address is an organization's own host, whose answer it then is. A request
+that carries a session cookie gets the page without it, and so does a server that
+nothing signs in to (single-user mode, or before the first account). The page's
+`ETag` covers it. The web draws what it finds there, else what the server said
+last, else, in an official app, its built-in defaults, and the answer of this
+route takes their place (`docs/design/apps.md`, "Before the first answer").
 
 #### The sign-in page
 
@@ -1270,8 +1291,8 @@ order, and stops at the first refusal:
 2. The captcha, when the `login` context requires one for this address or this
    username: `400 captcha_failed`. Nothing is counted against the password.
 3. The address's failures: `429 rate_limited`.
-4. With lockout on, the key the lockout scope names (see "Lockout"):
-   `429 rate_limited`.
+4. With lockout on, the key the lockout scope names (see "Lockout"), and always
+   the pair's failures: `429 rate_limited`.
 5. The password, against the stored hash (or a dummy hash for a username nobody
    has, so both take as long).
 6. A wrong password (or no such user, or a user with no password) counts one
@@ -1291,8 +1312,8 @@ order, and stops at the first refusal:
    `hold: "passkey"`.
 
 So the password is checked before anything that depends on the username, and a
-person who types their password right is not stopped by someone else's
-failures against their name, unless the administrators chose the lockout scope
+person who types their password right is not stopped by failures against their name
+from another address, unless the administrators chose the lockout scope
 `account`.
 
 ### Signing in with a mailed code
@@ -1396,7 +1417,7 @@ Spaces in `code` are ignored. Checked in this order:
 1. The address's requests this minute, `409 mail_not_configured`,
    `403 email_code_off`, `400 invalid`, as `begin`.
 2. The address's failures, shared with the password sign-in
-   (`signin.maxFailures` in `signin.windowMinutes`): `429 rate_limited`.
+   (`signin.maxAddressFailures` in `signin.windowMinutes`): `429 rate_limited`.
 3. The wrong codes given for this address, over all its codes: at most ten in
    fifteen minutes, then `429 rate_limited` with `Retry-After`.
 4. The code, for the address it was asked for: `email` must be that address
@@ -1999,7 +2020,7 @@ seen longest ago first (a key under lockout goes only when every other key is
 locked too), so made-up addresses and names cannot grow memory. Addresses are
 those of "Conventions" (`--trusted-proxy`; an IPv6 address counts by its /64).
 
-**Requests per minute, per address** (`limits.perMinute`, 10 by default). One
+**Requests per minute, per address** (`signin.perMinute`, 60 by default). One
 allowance per address shared by `POST /api/login`, `POST /api/setup`,
 `POST /api/invites/check`, `POST /api/invites/code/begin`, `POST /api/invites/code/finish`,
 `POST /api/invites/accept`, `GET /api/captcha`,
@@ -2008,19 +2029,25 @@ allowance per address shared by `POST /api/login`, `POST /api/setup`,
 `Retry-After` (for the ACS, a redirect to `/login?sso_error=rate_limited`). The
 starts of single sign-on keep their own allowance (30 a minute per address).
 
-**Failure caps** (`limits.maxFailures`, 10 by default, in a window of
-`limits.windowMinutes`, 15 by default). Failures are counted three ways: by
-address, by the identifier as typed, and by the pair. The identifier is
+**Failure caps** (in a window of `signin.windowMinutes`, 15 by default). Failures
+are counted three ways: by address (`signin.maxAddressFailures`, 50 by default, for
+everybody behind it together), by the identifier as typed, and by the pair
+(`signin.maxFailures`, 10 by default, for each of the two). The identifier is
 trimmed, lower-cased and without the `@` before a username; an address is
 compared as addresses are. It is counted **as typed and never under the account
 it finds**: a wrong password for somebody's address does not count for their
 username, nor the other way round, because a refusal of one after failures
 with the other would tell that the two are one person. So an account with an
 address and a username has two counts. A window starts at a key's first failure
-and ends `windowMinutes` later. The address's count is checked before any hash
-or token is looked at; the identifier's and the pair's only after the password
-turned out wrong. Over a cap: `429 rate_limited`, `Retry-After` until the
-window ends. Wrong setup and invite tokens count against the address.
+and ends `windowMinutes` later. The address's count and the pair's are checked
+before any hash or token is looked at, so past either no password is tried; the
+identifier's only after the password turned out wrong, so the right one from elsewhere
+still signs in. Over a cap: `429 rate_limited`, `Retry-After` until the
+window ends (a few seconds while it is only sign-ins still being checked that fill it). Wrong setup and invite tokens count against the address.
+
+**Passwords checked at once.** Checking a password (and making the hash of a new one)
+is dear on purpose, so the server runs few at a time and lets a bounded number wait.
+Past that it answers `429 rate_limited` with `Retry-After` before anything is checked, and counts no failure.
 
 **Lockout** (`lockout.enabled`, off by default). When a key reaches the cap it
 is locked for `lockout.minutes` (15 by default, 1 to 10,080), however the window
@@ -2515,7 +2542,7 @@ mailed code keep the purpose they were begun with). Such a verification
 - approve an OAuth grant (`POST /api/oauth/consent` with `approve: true`; refusing does not ask, and a request that is gone is `404` as before);
 - an organization's protected acts, in the organization's session of an administrator: designating or releasing an emergency account (`PUT /api/admin/tenants/{tenant}/members/{id}/emergency`), changing a rule of signing in or of who may join (`PUT /api/admin/tenants/{tenant}/settings/{key}` for any `signin.*` or `registration.*` key, `signin.ssoOnly` either way), making, changing or deleting a sign-in provider (`POST /api/admin/tenants/{tenant}/providers`, `PATCH` and `DELETE /api/admin/tenants/{tenant}/providers/{id}`) or a verified domain (`DELETE /api/admin/tenants/{tenant}/domains/{domain}`), and making, changing, deleting or giving an organization's custom role (`POST /api/admin/tenants/{tenant}/roles`, `PATCH` and `DELETE …/roles/{id}`, `PUT` and `DELETE …/roles/{id}/holders/{kind}/{subject}`). The confirmation step (`409 confirm_required`) stays: the session is asked first, and then the plan. For these a single sign-on of that organization made in the session within ten minutes counts too;
 - a site administrator acting on a person's account (another's, or their own through these routes), once found allowed: setting a temporary password (`POST /api/users/{id}/password`), mailing a reset link (`POST /api/users/{id}/password-reset`), deleting a passkey (`DELETE /api/users/{id}/passkeys/{passkey}`), deleting the account (`DELETE /api/users/{id}`), ending the person's sessions or one of them (`DELETE /api/users/{id}/sessions`, `DELETE /api/users/{id}/sessions/{session}`), removing a linked sign-in (`DELETE /api/users/{id}/links/{link}`), and any `PATCH /api/users/{id}` that changes how the person signs in or where their mail goes: `username`, `role`, `email`, `emailVerified` (and `emailMode: "mark"`), `passkeyRequired`, `disabled` (either way), `siteAdmin`. A patch of only `name`, `quota` or `remoteExempt` does not ask. The administrator of an organization does not act on accounts and is answered `403 account_not_held` as before;
-- what makes a way in for someone else at the site, asked of the session itself (no organization's single sign-on stands in): the sender of mail (`PUT /api/admin/mail`: every code and reset link goes through it), a sign-in provider of the site (`POST /api/admin/providers`, `PUT`, `PATCH` and `DELETE /api/admin/providers/{id}`, `POST /api/admin/providers/{id}/manifest` and `/manifest/retry`: whoever answers for a provider signs in as the people linked to it), the sign-in settings (`PUT /api/admin/security`, and `PUT /api/admin/settings/{key}` for any `signin.*` or `registration.*` key), and making a site administrator (`siteAdmin: true` in `POST /api/invites` or `POST /api/admin/users`);
+- what makes a way in for someone else at the site, asked of the session itself (no organization's single sign-on stands in): the sender of mail (`PUT /api/admin/mail`: every code and reset link goes through it), the keys of push (`PUT /api/admin/push`), a sign-in provider of the site (`POST /api/admin/providers`, `PUT`, `PATCH` and `DELETE /api/admin/providers/{id}`, `POST /api/admin/providers/{id}/manifest` and `/manifest/retry`: whoever answers for a provider signs in as the people linked to it), the sign-in settings (`PUT /api/admin/security`, and `PUT /api/admin/settings/{key}` for any `signin.*` or `registration.*` key), and making a site administrator (`siteAdmin: true` in `POST /api/invites` or `POST /api/admin/users`);
 - closing reports with `clear_profile` or `disable_account` (`POST /api/admin/reports/close`; see "Reports and content rules"), asked before any of them is closed;
 - an export of spaces by the administration (`POST /api/admin/exports`): it takes the data of many spaces out of the server, so it asks as taking one's own account data would;
 - a person's own account data (`POST /api/account/export`, see "Download my account data");
@@ -3949,7 +3976,7 @@ space stays as their role has it.
 
 Every answer is `Cache-Control: no-store` (files: `private, no-cache`) with `Referrer-Policy: no-referrer` and
 `X-Robots-Tag: noindex, nofollow, noarchive`. Requests without a full session are limited for each address, IPv6 by its
-/64: 600 a minute, and 8 files at a time (`429 rate_limited`, `Retry-After`).
+/64: 3,000 a minute, and 8 files at a time (`429 rate_limited`, `Retry-After`).
 
 ### Leaving the organization
 
@@ -10296,6 +10323,9 @@ they have not read. Every route here is the caller's own: rows are read by the
 caller's id and tenant, never by an id from the request, so another person's
 (in any tenant) cannot be listed or marked, and a token (`token_scope`) or an
 administrator's view of a space has no way in. Single-user mode has them too.
+A session has the person's own (those of the personal home) and those of the
+organization it acts in; a session for one organization only has that
+organization's alone, listed, counted and marked.
 Nothing is written as prose: a row says the kind, what it is about and the
 facts, and the web app writes the sentence in the person's language.
 
@@ -10393,6 +10423,13 @@ otherwise; `kind=problems` lists only the derived ones, which have no history).
 derived ones not read as they are now; at most 100 (the badge says "99+"). The
 web app asks once a minute while the window is in front.
 
+### `GET /api/notifications/{id}`
+
+One notification of the person's, as the list has it, for the address
+`/notifications/{id}` that a tap on a pushed notice opens. `404 not_found` for
+one that is gone, somebody else's, or of an organization that the session does
+not reach. Reading it marks nothing as read.
+
 ### `POST /api/notifications/read`
 
 `{"ids": ["…", "problems:6FAVM4ZE32"]}`, 1 to 100. Marks the caller's own rows
@@ -10418,11 +10455,256 @@ Notifications API: an open tab shows a notice when the unread count goes up
 while nobody is looking. By default the notice only says how many came ("You
 have N new notifications"), so no space or person is named on a screen others
 may see; with the preference `pb.notify.details` it says what the newest event
-is (not a problem of a space that was there before). There is
-no push server yet. **Reserved:** Web Push with a VAPID key would reach a
-browser with no tab open: a `GET /api/notifications/push` that gives the public
-key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; phone push
-comes with a later step of the to-do reminders (see "To-dos").
+is (not a problem of a space that was there before). Once push is built, an account's `details` (see "Push"), on
+at first, takes the place of that preference; a server without accounts keeps it. An app whose shell shows notices uses
+those instead (`docs/design/apps.md` §7.2, "Notices"): on unless the preference
+`pb.notify.app` is `false`. A browser with no tab open,
+and an app that is closed, are reached by push (see "Push").
+
+## Push
+
+Notices that reach an app or a browser that is closed. Accounts mode only: in
+single-user mode every route here is `404 not_found`. **The contract is written;
+the server, the apps and the browsers' part are not built yet.** What the page and
+an app say to each other is in [apps.md §7.2](design/apps.md#72-calls-and-events-version-1), "Push".
+
+Three services carry them, and the server talks to each itself: Apple's (`apns`; `apns_sandbox`
+for an app installed from Xcode), Google's (`fcm`), and those of the browsers (`webpush`).
+A notice always stays in the notification center too, which is the truth: no service
+promises that a push arrives.
+
+### What is pushed
+
+Each kind of notification belongs to a group, and a person turns groups on and off for
+all their devices together. The groups and the sentences are in Core, in `client/push`; a
+test fails for a kind that has no group.
+
+| Group | Kinds | At first |
+|---|---|---|
+| `shares` | `invite`, `page_shared`, `mention` | on |
+| `reminders` | `todo` | on |
+| `account` | `password_set`, `account_changed`, `email_released`, `viewed_as`, `emergency_signin`, `emergency_unready`, `emergency_action`, `account_deletion_canceled`, `offline_copy_removal`, `moderation_notice`, `join_approved` | on |
+| `announcements` | `announcement`, only with the level `urgent` | on |
+| `results` | every other kind but `problems` | off |
+
+`problems` is a state and is never pushed. An announcement of another level is not either.
+
+- A notice waits 10 seconds, and is not pushed when it was read meanwhile.
+- At most 20 in an hour for a person; then one that says only the sentence of `results`,
+  and no more until the hour is over. `reminders` and `account` neither count nor are held back.
+- When more than 20 reminders of one person are due at once, the others follow a minute later, 20 at a time.
+- What a person may be told is decided when the notice leaves, again for one that had to wait: by what they may read
+  and have chosen then, whether the session still holds, and whom they blocked. The organization of the notice counts, and the one its space is in now.
+- While terms of use wait for the person's agreement, or an organization asks for more before it opens, only the sentence is sent.
+- One older than 24 hours is not sent, a reminder not when it is more than an hour late, nor when its to-do was finished
+  or moved to a later time meanwhile. For a to-do that repeats, finishing it is going on to its next time.
+- A session or device that reaches one organization only gets that organization's. It can register, and open a notice; what is chosen below
+  is the whole account's, and answers `403 session_scoped` there.
+- **`reminders` off** silences the phones' own reminders of the account too: the page hands an app `reminders.set` with no items. The other groups
+  say only what reaches a closed app or browser; an open page and a running desktop app go by their own settings ("Browser notices").
+- **To-dos are not pushed to a phone that reminds of them itself**: see `asOf` and `until` below.
+
+### What a notice says
+
+Two things: a **sentence** that says no more than the group, and the **details**, who and what.
+
+| Group | 中文 | English |
+|---|---|---|
+| `shares` | 新的分享或邀请 | New share or invitation |
+| `reminders` | 待办提醒 | To-do reminder |
+| `account` | 账号与安全通知 | Account and security notice |
+| `announcements` | 紧急公告 | Urgent announcement |
+| `results` | 新通知 | New notification |
+
+- **Apple and Google see**: the address of the device, the time, the sentence, the group, the
+  opaque id of the notice, and two values that group and replace notices (`c` and `t` below). No name, title, space,
+  organization or address of a page. The details leave the server only sealed for the one device.
+- **On a locked device** that hides contents the sentence is shown, and after unlocking the
+  details. Whether it hides them is for the device's settings and, on Android, the app's channel to say
+  ([apps.md §7.2](design/apps.md#72-calls-and-events-version-1)).
+- **Details that cannot be opened** (the device was not unlocked since it started, other keys,
+  a damaged message) leave the sentence. That is never an error for the person.
+- **`details: false`** (the person's choice): no details are sent, except for a to-do, which is always named,
+  as in the reminders that a phone shows itself.
+- The details are written in the person's language, in the words of the notification center: `title`, and for a to-do
+  the name of its space as `body`. A few kinds have none and keep the sentence.
+
+### Sealing
+
+The details are encrypted for one device as a Web Push message is: RFC 8291, that is one record
+of `aes128gcm` (RFC 8188). A phone uses the same form as a browser.
+
+- **The device's keys**: at each sign-in the app makes a key pair of P-256 and a random secret of 16 bytes (`auth`), and
+  registers the public key and the secret. (A browser makes its own; see `PUT /api/notifications/push`.) The private key never leaves the device, and
+  is destroyed at the sign-out, so what is sent for one person never opens for the next.
+  On iPhone both are readable after the first unlock (`AfterFirstUnlockThisDeviceOnly`), for the app and its
+  extension only.
+- **The message**: 16 bytes of salt, the record size `4096` (4 bytes, big endian), the length `65`, the
+  sender's public key (65 bytes), and the ciphertext with its tag of 16 bytes. The sender's key pair
+  and the salt are new for each message.
+- **The plain text**, before the `2` that ends the record and the zeros after it, is JSON in UTF-8. For a phone:
+  `{"n": "…", "title": "…", "body"?: "…"}`; for a browser, whose whole message is sealed, with
+  `g`, `s` and `c` as well ("The messages"). `title` and `body` have at most 200 characters and no control characters. Members
+  that are not known are ignored.
+- With the `2` and the zeros the plain text is a multiple of 256 bytes, at most 2048, so its length says little.
+- **The device checks `n`** against the id of the message it came in, and shows the details only when they are the
+  same and `title` is not empty: otherwise details could be put on another notice.
+- In a message to a phone it is base64url without padding.
+
+**The test vectors** are `client/push/testdata/vectors.json`, for Go, Kotlin, Swift and the web
+alike: a list of `{name, private, public, auth, sender?, salt?, notice?, sealed, plain, shown}`,
+bytes in base64url without padding (`private` and `sender` are the 32 bytes of the number). An app opens
+`sealed` with `private` and `auth` and must get `plain`, or refuse where it is `null`; with `notice` as the id of the message it must
+show `shown`, or the sentence where that is `null`. The first is the example of RFC 8291.
+`go test ./client/push -run TestVectors -update-vectors` writes the file again.
+
+### The messages
+
+| Name | |
+|---|---|
+| `n` | The id of the notification. A tap opens `/notifications/{n}`. Of the notice that stands for several (above) and of a test: `""`, never with `e`, and a tap opens the notification page |
+| `g` | The group |
+| `s` | The sentence |
+| `e` | The sealed details; absent without any |
+| `c` | What replaces what: a later notice with the same value takes the place of the earlier one |
+| `t` | Notices with the same value are grouped |
+
+`c` and `t` are the first 8 bytes of HMAC-SHA256 in hex, with the device's `auth` as the key, over the text below in UTF-8. So a service
+cannot tell from them that two people were told of the same thing.
+
+- `c`: `todo:` and the to-do's id (`payload.todo`), so a later time of a to-do takes the place of the earlier one;
+  `<kind>:<ref>` for what is a state of one thing: `sync`, `quota_near`, `quota_over`, `link_reauth` and `publishing_failed`;
+  `<n>` for every other kind, as two of them are two things. The one that stands for several is `more`.
+- `t`: `space:` and the id of the space where the notice has one, else `group:` and the group.
+
+`n` says nothing of the person either. That of an announcement is `announcement:` and its id, the same for all: a service can tell
+that these devices were told of one announcement, not what it says.
+
+**How long a service keeps one** for a device that is off: a reminder until one hour after its time, everything else until 24 hours after
+the notice was made.
+
+**Apple** (`apns-push-type: alert`, `apns-priority: 10`, `apns-topic` the app, `apns-collapse-id` is `c`,
+`apns-expiration` as above):
+
+```json
+{"aps": {"alert": {"body": "New share or invitation"}, "category": "shares",
+  "thread-id": "5f0c…", "sound": "default", "mutable-content": 1},
+ "n": "019354a1b2c3000007", "g": "shares", "e": "…"}
+```
+
+`category` is the group, and `mutable-content` is there only with `e`. The app registers a category for each group, with the sentence as the placeholder for hidden previews.
+
+**Google**: a data message to a Firebase installation id (`fid`), high priority, `ttl` as above: the names above, all of them strings. The app
+always shows a notice for it.
+
+**A browser**: `{"n", "g", "s", "c", "title"?, "body"?}`, all strings, sealed as the body of the
+request; `TTL` as above, `Urgency: high`, `Topic` is `c`. The service worker always shows a notice: the details, or `s` without any. An open page
+of a browser that is registered shows none itself, so nothing comes twice.
+
+**Read elsewhere.** The phones are told to take notices away: `{"aps": {"content-available": 1}, "read": ["…"]}`
+(`apns-push-type: background`, `apns-priority: 5`, at most two an hour for a device), and at Google a data message of
+normal priority with `read`, the ids joined by commas. Neither is certain, so an app also does it when its page
+says what is unread. A browser is not told, as it may not get a push that shows nothing.
+
+### Where a person can be reached
+
+One address belongs to one device or browser, and one device or browser has one address: a second person who
+signs in there takes it over. At most 10 for a person; the oldest goes. The address goes with the session or the sign-in of the device, however
+that ends, and when the service says it is dead. No route answers an address.
+
+**`PUT /api/app/push`**, by the app itself, with the access token of its device:
+
+```json
+{"kind": "apns", "address": "…", "key": "…", "auth": "…",
+ "asOf": "2026-12-30T08:00:00.123Z", "until": "2027-01-14T09:00:00Z"}
+```
+
+`204`. `kind` is `apns` or `apns_sandbox` for `ios`, `fcm` for `android`; `address` is Apple's device token in hex or Firebase's installation id, 1 to 4096 characters;
+`key` the public key (65 bytes, uncompressed) and `auth` the secret, both in base64url without padding.
+The app sends it after the sign-in, at each start, and when one of them changed.
+
+- **`asOf` and `until`** say what the phone reminds of itself. `asOf` is that of the list of to-dos it scheduled last (`reminders.set`).
+  `until` is the time from which on it schedules nothing: that of the first reminder it had no room for, or, when it was handed
+  100 (there may be more), that of the last of them. It schedules none that is at `until` or later, and leaves `until` out when it has all there are.
+  The server pushes a reminder to the phone only when the to-do has an `updated` at or after `asOf`, or fires at `until` or later. Without
+  `asOf` the phone reminds of nothing itself, and each is pushed. A phone that is not registered schedules all it can.
+- **After a change made on the phone** its `asOf` is older than the change, and the server would push what the phone already has.
+  So once the change was answered, the page reads the list again and hands it over with the new `asOf`, without waiting for the next reading.
+- **Left over**: a to-do that was moved, renamed or finished elsewhere still rings as it was on a phone that was not opened since;
+  moved or renamed, it is pushed as it is now as well.
+- `400 invalid`: a kind of another system, a key that is no point of the curve, a secret of another length, a time that is none.
+- `409 provider_not_configured`: the server has no key for that service. The app shows that notices are unavailable and asks for no permission.
+- `401 unauthenticated` without the token of a device; a session of a page is not one.
+
+**`DELETE /api/app/push`**: `204`, also when there was none. The app sends it when notices are turned off in the system.
+
+**`GET /api/notifications/push`**: `{"key": "…"}`, the server's public key (VAPID) for `applicationServerKey`. The server makes the pair itself.
+
+**`PUT /api/notifications/push`**, by a page in a browser: `{"endpoint": "https://…", "keys": {"p256dh": "…", "auth": "…"}}`, what
+`PushSubscription.toJSON()` gives. `204`. The server only ever calls the known services, over https without a port in the address
+and without following a redirect: `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com` and names
+below `notify.windows.com`; anything else is `400 invalid`. In the page of an app it is `403 forbidden`: an app registers itself.
+
+- **When.** The page sends it at each start while the person wants notices in this browser, and after each sign-in, since the address went with the session before.
+  Where the server's `key` is not the one the browser subscribed with, it subscribes anew first.
+- **A subscription is one person's.** Its keys outlive a sign-out, so a message still on its way would open for whoever signs in next.
+  The page calls `unsubscribe()` at the sign-out and when it finds the session ended, and keeps with the subscription whose it is: for another
+  person it unsubscribes and subscribes anew before it sends anything.
+
+**`DELETE /api/notifications/push`**: `204`, for the browser of this session.
+
+### What the person chooses
+
+**`GET /api/account/notifications`**
+
+```json
+{"groups": {"shares": true, "reminders": true, "account": true, "announcements": true, "results": false},
+ "details": true, "kinds": ["apns", "fcm", "webpush"]}
+```
+
+`details` is on at first. `kinds` are the services this server can send through now; without the kind of a device
+the page offers nothing there. A device is silenced alone in its own system settings.
+
+**`PATCH /api/account/notifications`**: `{"groups"?: {…}, "details"?: bool}`, any part of them. Answers as `GET`. An unknown group, or a
+value that is no boolean, is `400 invalid`, and nothing is changed.
+
+For accounts `details` takes the place of the preference `pb.notify.details`, so one value counts for the notices of an open page and for push.
+There is no setting of an organization for either.
+
+### For the site's administrators
+
+With `site.settings.manage`.
+
+**`GET /api/admin/push`**
+
+```json
+{"apns": {"keyId": "ABCDE12345", "teamId": "TEAM123456", "topic": "app.petalbook.ios", "setAt": "…"},
+ "apns_sandbox": null,
+ "fcm": {"projectId": "…", "clientEmail": "…", "setAt": "…"},
+ "webpush": {"key": "…"},
+ "devices": {"apns": 12, "apns_sandbox": 0, "fcm": 7, "webpush": 3},
+ "missed": 0}
+```
+
+`missed` counts the addresses that were given up since the server started, as an urgent announcement could not be sent to them within 24 hours. A service
+that is far behind or does not answer holds up no other: its devices get the announcement when it takes messages again.
+
+`null` is a service that is not set up, also one whose stored key the server can no longer open: the other services
+go on, and new keys can be saved. The pair for browsers is then made anew, and browsers subscribe again with its `key`. No private key is ever answered, logged or put in the audit log.
+
+**`PUT /api/admin/push`** changes the services it names and answers as `GET`; `null` removes one. It asks for a
+verification (`reverify_required`): who holds these keys speaks for the app on everybody's phone.
+
+- `apns`, `apns_sandbox`: `{"key"?, "keyId", "teamId", "topic"}`. `key` is the text of Apple's `.p8` file; without it the
+  stored one stays, and `400 invalid` when there is none.
+- `fcm`: `{"account"}`, the text of the key file of a Google service account. The project and the address are read from it.
+- A key that cannot be read as one is `400 invalid`, and nothing is changed. The secrets are `push.apnsKey`, `push.apnsSandboxKey`, `push.fcmAccount` and `push.vapidKey`
+  (`GET /api/admin/secrets`); the routes that set and clear a secret by its name answer `409 conflict` for them.
+
+**`POST /api/admin/push/test`** sends the sentence of `results` to the caller's own devices, whatever their
+groups, and waits for the answers:
+`{"results": [{"kind", "device", "ok", "status", "reason"}]}`. `device` is the name of the device or browser; `status` what the service answered, `0` when it was not
+reached; `reason` its own word for a failure (`BadDeviceToken`). `[]` without a device.
 
 ## Announcements
 
@@ -10938,7 +11220,7 @@ the same machine; the local engine has no drop area).
 **As built (the drop area, 2026-12-11).** What the text above leaves open, as decided:
 
 - **The live channel did not exist.** The app had none: the bell polls once a
-  minute and there is "no push server yet". So the drop area adds the one stream
+  minute. So the drop area adds the one stream
   above (server-sent events, in memory: a map from person to the open streams of
   that person, each with a small buffer; a full buffer drops the event and sends
   `resync` instead, so a slow device never holds the server or the others). It
@@ -11054,7 +11336,7 @@ things to do, each with an optional time to be reminded. The design is
 `docs/design/milestones/todo-reminders.md` in the Server repository; this is its
 contract. A to-do is a row of the state database that belongs to one person. It
 may point at a page; it is never written into a page's file, makes no commit and
-is never synced. Phone push, repeats, snooze buttons and calendars are reserved
+is never synced. Push to a phone is in "Push"; calendars are reserved
 and not built in this step (what a phone itself shows of its own list is "A phone without
 an account").
 
@@ -11100,7 +11382,7 @@ to-do with no time. `tz` is the IANA zone the time was chosen in. `email` is the
 person's choice for this reminder; `emailAllowed` is `todos.email` in effect for
 the space's organization (for the site when there is no space or the space is a
 personal home), and when it is false the row keeps its choice but nothing is
-sent; `emailOffBy` (`"site"` or `"organization"`) then says who turned it off: the site when its value is off or locked there, otherwise the organization (the web names it in the picker; absent, it says only that email is off). `repeat` is always null in step 1. `done` is the time it was marked done,
+sent; `emailOffBy` (`"site"` or `"organization"`) then says who turned it off: the site when its value is off or locked there, otherwise the organization (the web names it in the picker; absent, it says only that email is off). `repeat` is the rule of one that comes again, else null ("Repeats"). `done` is the time it was marked done,
 or null. `firedAt` is when the reminder last fired, `late` whether that firing
 was more than an hour late (so it went in-app only). `rev` counts changes.
 
@@ -11108,13 +11390,13 @@ was more than an hour late (so it went in-app only). `rev` counts changes.
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET /api/todos?state=open\|done&cursor=&limit=&tenant=` | | `{"items": [To-do], "next": "…" \| null, "emailAllowed": bool, "emailOffBy"?: "site"}`. `emailAllowed` is `todos.email` in effect for the site (`emailOffBy` is `"site"` when it is false), which judges a to-do with no page (the quick add's picker reads it). `open` (default): by time, then id (overdue and upcoming by time, those with no time last); `done`: newest done first. `limit` 1 to 100, default 50. `tenant` (an organization id) lists only to-dos of that organization's spaces (the filter of the web's list). Page titles are refreshed from the indexes of spaces that are open; a closed space is not opened. |
+| `GET /api/todos?state=open\|done&cursor=&limit=&tenant=` | | `{"items": [To-do], "next": "…" \| null, "asOf": "…", "emailAllowed": bool, "emailOffBy"?: "site"}`. `asOf` is below. `emailAllowed` is `todos.email` in effect for the site (`emailOffBy` is `"site"` when it is false), which judges a to-do with no page (the quick add's picker reads it). `open` (default): by time, then id (overdue and upcoming by time, those with no time last); `done`: newest done first. `limit` 1 to 100, default 50. `tenant` (an organization id) lists only to-dos of that organization's spaces (the filter of the web's list). Page titles are refreshed from the indexes of spaces that are open; a closed space is not opened. |
 | `GET /api/todos/due?before=<RFC 3339>` | | `{"count": n}`: open to-dos with a time before `before` (the client sends the end of its local today), counted up to 100. The web asks it with the bell's poll. |
-| `POST /api/todos` | `{"title", "id"?, "remindAt"?, "tz"?, "email"?}` | `201 To-do`, with no page. `email` defaults to `true`. With an `id` it is made once: see below. |
+| `POST /api/todos` | `{"title", "id"?, "remindAt"?, "tz"?, "repeat"?, "passed"?, "email"?, "done"?}` | `201 To-do`, with no page. `email` defaults to `true`. With an `id` it is made once: see below. |
 | `GET /api/spaces/{space}/pages/{id}/todo` | | `{"todo": To-do \| null, "emailAllowed": bool, "emailOffBy"?: "site" \| "organization"}`: the caller's to-do on the page, and `todos.email` in effect for the page's organization (also when there is no to-do yet, so the picker knows before the first one is made whether to offer email). |
-| `PUT /api/spaces/{space}/pages/{id}/todo` | `{"remindAt"?, "tz"?, "email"?, "title"?, "done"?, "rev"?}` | `200 To-do`, made or changed (setting a time on a done one reopens it). One to-do for each person and page. Needs read permission in the space; the page must exist. |
+| `PUT /api/spaces/{space}/pages/{id}/todo` | `{"remindAt"?, "tz"?, "repeat"?, "passed"?, "email"?, "title"?, "done"?, "rev"?}` | `200 To-do`, made or changed (setting a time on a done one reopens it). One to-do for each person and page. Needs read permission in the space; the page must exist. |
 | `DELETE /api/spaces/{space}/pages/{id}/todo` | | `204`. |
-| `PATCH /api/todos/{id}` | `{"title"?, "remindAt"?: … \| null, "tz"?, "email"?, "done"?: bool, "rev"?}` | `200 To-do`. `remindAt: null` removes the reminder (the to-do stays). |
+| `PATCH /api/todos/{id}` | `{"title"?, "remindAt"?: … \| null, "tz"?, "repeat"?: … \| null, "passed"?, "email"?, "done"?: bool, "rev"?}` | `200 To-do`. `remindAt: null` removes the reminder and its rule (the to-do stays). |
 | `DELETE /api/todos/{id}` | | `204`. |
 | `POST /api/todos/email` | `{"email": false}` | `{"changed": n}`: the email choice of all the caller's open to-dos at once. |
 
@@ -11137,7 +11419,17 @@ was more than an hour late (so it went in-app only). `rev` counts changes.
 - A new reminder takes the email choice the client sends. The web sends the
   person's preference `pb.todos.email` (see "Preferences"), default `true`, which
   it sets to the last choice the person made in the picker.
-- A `repeat` or `rrule` in a body is `400 invalid` (reserved).
+- `passed: true` says that the time is known to have passed: it may then lie up to five
+  years back, is taken as it is, and does not fire. It is for what puts back an earlier
+  state, such as Undo after deleting an overdue to-do. Without it such a time is `400 invalid`.
+- **`updated` and `asOf`.** `updated` is the server's time of the last change of the text, the time,
+  the rule, the email choice or `done`, also when a to-do that repeats moves on; a firing, a new
+  title of the page and access that is lost or comes back leave it. `asOf`, in every answer of
+  the list, is the server's time in milliseconds just before the list was read: what
+  has an `updated` before it is in the list as it is. A list read in parts counts from the
+  `asOf` of its first part. An app hands it on with the reminders it schedules
+  (`docs/design/apps.md` §7.2), so that the server can tell what the phone does not know yet.
+- An `rrule` in a body is `400 invalid`.
 - Reading the list also finds the rows whose space the person can no longer read
   (`lost`); the daily cleanup deletes rows lost for more than 30 days.
 
@@ -11145,12 +11437,48 @@ Errors:
 
 | Code | Status | When |
 |---|---|---|
-| `invalid` | 400 | a bad title, time, zone or cursor, an `id` that cannot be used, a `repeat` / `rrule`, a scope header |
+| `invalid` | 400 | a bad title, time, zone, rule or cursor, an `id` that cannot be used, an `rrule`, a scope header |
 | `not_found` | 404 | not the caller's, gone, or a space or page the caller cannot read (the same answer for all) |
 | `todo_changed` | 409 | `rev` does not match; the body has the current To-do |
 | `todos_full` | 409 | the caller has 1,000 open to-dos; `{"limit": 1000}` |
 | `rate_limited` | 429 | more than 120 writes a minute by one person |
 | `token_scope`, `view_as_read_only` | 403 | as above |
+
+### Repeats
+
+```json
+{"unit": "week", "every": 2, "days": [1, 5], "until": "2027-06-30", "from": "2026-12-22T09:00"}
+```
+
+- `unit` is `day`, `week`, `month` or `year`, and `every` (1 to 99) how many of them lie
+  between two times. `days` (1 Monday to 7 Sunday, in order, at least one) is there for
+  weeks alone: every weekday is `week`, 1, `[1,2,3,4,5]`. Weeks are counted from Monday.
+  `until`, or null, is the last day on which it may come.
+- A body sends `unit`, `every`, `days` and `until` with `remindAt` and `tz`, which is the first
+  time. `from` is the server's: the first time as the clock in `tz` reads it. A `from` (and a `moved`, below) in
+  a body is read only with `passed: true`, which puts an earlier state back; otherwise it is ignored. `repeat: null` ends the repeats; the time stays. A `repeat` without
+  a time, in the body or in the to-do, is `400 invalid`; with the time of the to-do alone, the rule begins there.
+- **A new time alone** (`remindAt` without `repeat`) moves this one time and leaves the rule:
+  one put off from 9:00 to 11:00 is back at 9:00 the next time. The rule then has `moved`, the
+  time of the rule the to-do was given the other one for, as the clock in `tz` reads it
+  (`"moved": "2026-12-26T09:00"`), and goes on after that one: moved from the 26th to the 21st
+  and finished then, it does not come back on the 26th. `moved` is missing where the to-do is at its own time:
+  before it is moved, once it moves on, and when it is given that time again.
+- **A part of the rule alone.** To change the last day, the interval or the weekdays and leave the time, a client sends
+  the present `remindAt` and `tz` with the rule, its `from` and `moved`, and `passed: true`: the 31st stays
+  the 31st while the to-do stands at 28 February. With another interval the web sends as `from` the
+  present time of the rule, for months and years in the last month in step with it that has the day.
+- **Finishing one** (`done: true`) moves it to the next time of the rule that is after both
+  now, its present time and `moved`, and `done` stays null: what was missed is skipped. After
+  the last time it is done as any other. No list of the times it was finished is kept.
+- **The clock.** The next time is the same wall-clock time in `tz`, also after daylight saving
+  begins or ends. A time that a day does not have is an hour later; of one it has
+  twice, the first. A month without the day takes its last day, and the month after it the day
+  of `from` again (31 January, 28 February, 31 March); so does 29 February in other years.
+- **Not finished in time.** A firing changes neither the time nor the rule: the to-do is overdue
+  until it is finished, and it reminds again at each later time of the rule (after `moved` too) meanwhile. What
+  passed while the server was down comes as one reminder. The `at` of a notice is the time
+  of the rule it is for, also when it comes late.
 
 ### Reminders
 
@@ -11187,18 +11515,27 @@ center and, when its email choice is on, by email.
 - **Sidebar.** An entry "To-dos" / 待办 after "Recent", with a count of overdue and
   due-today to-dos (`GET /api/todos/due`, asked with the bell's poll while the
   window is in front); it opens `/todos`. The list's quick-add input
-  makes a to-do with no page.
+  makes a to-do with no page; what sets its time and adds it appears once something is typed.
 - **`/todos`.** One list of every organization's to-dos, each row labelled with its
   space, grouped Overdue, Today, Upcoming, No time and a collapsed Done; "today" is
   the browser's local day. When the person is in more than one organization there
-  is a filter by organization. A row: a checkbox, the title (it opens the page),
-  the time and the space. `lost` and `gone` rows are muted and say why.
+  is a filter by organization. A row: a checkbox, the title (it opens the to-do for
+  editing), the time (in the color of errors once it has passed; "Add time" where there is none),
+  the space (it opens the page) and a menu. `lost` and `gone` rows are muted and say why; a `lost` one
+  can only be deleted.
+- **Editing.** One form: the text, the page, the reminder with its repeats and email, done, and
+  delete. It sends only what changed, with `rev`; so do the checkbox and putting off, as a tick from a list that is old
+  would finish the next time of one that repeats. Deleting can be undone from the notice: the
+  to-do is made again, with `passed` where its time has passed.
+- **Putting off.** An overdue one can be moved to later today, tomorrow or next week, 9:00: a new
+  `remindAt`.
 - **On a page.** "Remind me…" in the page's actions; set, a line under the
   properties says "Reminder: … · Only you can see this", with Change and Remove. It
-  is no property of the page. The picker has quick picks (later today, tomorrow 9:00,
-  next Monday 9:00, and the page's `date` fields), a custom date and time, and
-  "Also send me an email" (hidden when `emailAllowed` is false, with the reason).
-- Phones: the picker is a bottom sheet; touch targets are 44px; no horizontal scroll.
+  is no property of the page. The picker is the same everywhere: quick picks (later today, tomorrow 9:00,
+  next Monday 9:00, and the page's `date` fields), a calendar, the time, the repeats and
+  "Also send me an email" (hidden when `emailAllowed` is false, with the reason). It
+  names the zone where that is not the person's: a repeating to-do keeps the one it was set in.
+- Phones: the picker and the form are bottom sheets; touch targets are 44px; no horizontal scroll.
 
 ### In an app
 
@@ -11211,10 +11548,11 @@ The window keeps them (`web/src/lib/keptTodos.ts`), and no page is read for it.
   sign-out. All are read shortly after a start, when the connection is back,
   when a space is kept or let go, and every 15 minutes in a window somebody looks
   at; between those, every answer is put into the copy. Of other spaces only that
-  there are some is noted, and the list says that they are missing.
+  there are some is noted, and the list says that they are missing. In an app that shows
+  reminders the next 100 of theirs with a time are kept too, for those alone.
 - **The changes.** Each is written to the device first (`localStorage`,
   `pb.todo-out.<person>`) and sent from there by one window. Several changes of one
-  to-do that was not sent yet are one. A change whose answer does not come within 3
+  to-do that was not sent yet are one; finishing one that repeats twice are two, and so are finishing it and giving the next one another time. A change whose answer does not come within 3
   seconds counts as made on the device. Where the device has no room for it, it goes
   straight to the server; without a connection the person is told.
 - **Once.** A new to-do has its `id` from the device, the same in every window, and is
@@ -11222,10 +11560,16 @@ The window keeps them (`web/src/lib/keptTodos.ts`), and no page is read for it.
   the first moment. One that was never sent is deleted on the device alone; one that
   may have arrived is deleted on the server. The to-do of a page is named by its page.
 - **Changed elsewhere meanwhile.** A change carries `rev`. On `409 todo_changed` it is
-  looked at field by field (title, time, email, done): what is as the person wanted
+  looked at field by field (title, time, rule, email, done): what is as the person wanted
   is made; the rest is sent on the new revision. Only a field that somebody else set after
   a sending whose answer was lost stays as it is, as nobody can tell which came last,
   and the person is told.
+- **One that repeats** moves on in the list at once when it is finished, by the same rule. What is
+  sent is what the device worked out from the time of the tick, the same for one of a page and for any other: the next
+  `remindAt` with `tz`, `repeat` (its `from`, no `moved`), `passed: true` and `done: false`, never `done: true` while
+  there is a next time. So a tick made on Monday and sent on Wednesday does not finish Tuesday's, which is overdue
+  then. When it was finished elsewhere meanwhile (its time of the rule is past the one the person saw; one that
+  was only put off is not finished), it is not finished a second time.
 - **Each to-do for itself.** What is about one to-do goes in order; one that the server
   cannot take now (an organization that asks for its sign-in, a fault) does not
   hold up the others, and goes after them the next time. After five in a row that
@@ -11233,7 +11577,8 @@ The window keeps them (`web/src/lib/keptTodos.ts`), and no page is read for it.
   its id is asked in the personal home, so that it does not depend on an organization
   the person may have left.
 - **What passed meanwhile.** A time that has passed goes out as the present minute,
-  so the reminder comes late, and comes. A new to-do that was given another time or
+  so the reminder comes late, and comes. One that repeats keeps its time, with `passed`:
+  its rule goes by it, and the next one comes. A new to-do that was given another time or
   finished since goes without the old time. A to-do of a page the server does not have
   yet waits for the page.
 - **Refused** (`todos_full` and the like): always said, where it was asked for if that is
@@ -11245,7 +11590,7 @@ The window keeps them (`web/src/lib/keptTodos.ts`), and no page is read for it.
 
 ### Not in this step
 
-Phone push and Web Push, repeats, snooze buttons, following a page's date field,
+Snooze buttons on a notice, following a page's date field,
 marking the page's status along with the to-do, reminders on a checklist line,
 assigning to others, calendars, MCP tools and one-click unsubscribe.
 
@@ -11417,19 +11762,18 @@ person `403 view_as_read_only`. The wire says `organisation` as feedback does.
   shows it in the account menu, on "Me", on `/rules` and on `/report`; notices
   about a report carry it. An address is shown as a `mailto:` link, a page as a
   link that opens in a new tab.
-- **`legal.helpUrl`** (Text, S, T, empty, rule below `allow`): the help center,
-  an `https` page (at most 500 characters); `400 invalid` for anything else.
-  `GET /api/auth/providers` and `GET /api/settings` carry it as `helpUrl`, by the
-  same rules as `contact`. The web opens it from the "?" at the foot of the pages
-  before the app and from the help in the app ("Help Center"). Without it the "?"
-  opens the contact, and with neither there is no "?".
 - **`/rules`** is a page of the web app, signed in or not: the content rules, the
   same on every server, in the language of the page, with the contact address.
-  It asks the server for nothing but `GET /api/auth/providers`.
+  It asks the server for nothing but `GET /api/auth/providers`. Where the site's
+  administrators gave the content rules an address (see "Links"), it forwards
+  there instead, without adding a history entry, so older links and links from
+  other sites lead to the same page. It goes by the server's answer, and shows the
+  built-in rules where the server cannot be reached.
 - **Agreeing at sign-up.** Making an account by `POST /api/register` (with an
   organization of one's own too) or `POST /api/auth/email/signup` always needs
   `acceptTerms: true`, else `400 terms_required`. With no `legal.termsUrl` in
-  force the box names the content rules (`/rules`) in place of the terms, beside
+  force the box names the content rules (their address under "Links", or `/rules`)
+  in place of the terms, beside
   the privacy policy when there is one. The acceptance is recorded as before; with
   nothing set it is the row of the layer `site` with an empty version and empty
   addresses, which stands for the content rules and asks for nothing later (a
@@ -14639,7 +14983,9 @@ site keeps the app out. An organization's rules count for its spaces alone.
 and `client_id`, which is `<origin>/oauth/clients/` and the platform. It does not depend
 on MCP being switched on. Each answer has a new refresh token; the one before stays good
 until the new one is presented, as an answer can be lost. One that is older ends the
-sign-in. A device may refresh 10 times a minute (`429 temporarily_unavailable`).
+sign-in. A device may refresh 10 times a minute, and one refresh token is looked
+up at most 60 times a minute, whatever comes of it (`429 temporarily_unavailable`;
+`rate_limited` where a route of the app takes the token).
 
 When the server knows the token, a refusal is `400 invalid_grant` with more than OAuth's
 members:
@@ -15158,8 +15504,9 @@ What differs:
   an `email` in a body is taken and ignored.
 - **The engine fires nothing.** `firedAt` is always null and `late` false. "Overdue" is by
   the time alone. The phone shows the reminders (`docs/design/apps.md` §7.2, "Reminders").
+- No `asOf` in the list: no server has to know what the phone reminds of.
 - No limit of writes a minute (`429` does not occur), no `token_scope`, no
-  `view_as_read_only`, no notification. `repeat` is always null.
+  `view_as_read_only`, no notification. `repeat` is as on the server.
 - **Pages and spaces.** A page that is moved or renamed keeps its to-do; titles are read
   anew where the space is open (from the draft of a page that has one, as in the lists), and
   a closed space is not opened. A deleted page is `access: "gone"`, and restoring it restores the link. Removing a space deletes its
@@ -15312,7 +15659,8 @@ one. `PUT` the record with `todos.state: "sending"`, then for each:
    the SHA-256 of `{account}/{local id}` in UTF-8: the same every time, so that a repeated
    copy makes nothing twice, and another for another account.
 
-`remindAt` and `tz` are sent only for a time that has not passed. `email` is the account's
+`remindAt` and `tz` are sent only for a time that has not passed, and for one that repeats always, with `repeat` as it is
+(`from` and `moved` too) and `passed: true`. `email` is the account's
 preference `pb.todos.email`. `429`: wait as long as the answer says and go on.
 `409 todos_full`: stop, and say how many were not copied. When the run is over, `PUT`
 `todos.state: "done"` with `copied`; while `sending` stays, the next run does the same
@@ -15761,11 +16109,13 @@ is not open to tokens. So:
 token is bound to has switched tokens off (see "Machine access" under
 "Administration"; from 3.7 a token is bound to one tenant, whichever the person
 is acting in); the tokens are kept. After 10
-failed tokens (`token_invalid`, `token_expired`, `token_revoked`) from one
-client address in a minute, further token requests from it answer
-`429 rate_limited` with `Retry-After`, as sign-in does. OAuth access tokens on
+tokens this server never issued (`token_invalid`) from one client address in a
+minute, further ones from it answer `429 rate_limited` with `Retry-After`, as
+sign-in does. A token that expired or was revoked does not count. An address over
+that limit is still answered for an API token the server has in memory (one in
+use); any other API token waits with it. OAuth access tokens on
 `/mcp` are counted on their own, so one address may try up to 10 of each in a
-minute.
+minute, and one whose signature is good is always looked at.
 
 A token is checked once, when a request arrives: revoking it, or demoting its
 owner, while a request is already being handled lets that request finish (at
@@ -16140,7 +16490,10 @@ refused and changes nothing. Clients treat the token as opaque.
 `invalid_grant` for a bad, used or ended code or refresh token, a verifier that
 does not match, and when the owner is disabled or the grant was revoked (the
 client must authorize again). A disabled owner does not end the grant: it works
-again when the account does.
+again when the account does. A grant is refreshed at most 10 times a minute, and one
+refresh token is looked up at most 60 times a minute whatever comes of it: over
+that `429` with `error: "temporarily_unavailable"` and `Retry-After`, and the refresh
+token that was sent stays the grant's.
 
 ### Grants
 
@@ -16861,7 +17214,7 @@ The settings of 3.3 (others join this table as they are made):
 | `registration.mode` | choice: `open`, `invite`, `closed` | site, tenant | `invite` | `allow` |
 | `registration.domains` | list of domains (`[]`: any) | site, tenant | `[]` | `allow` |
 | `registration.perHour` | limit, 1 to 10,000 | site, tenant | 50 | `restrict`, `max` 50 |
-| `legal.termsUrl`, `legal.privacyUrl`, `legal.helpUrl` | an `https` address or `""` | site, tenant | `""` | `allow` |
+| `legal.termsUrl`, `legal.privacyUrl` | an `https` address or `""` | site, tenant | `""` | `allow` |
 | `quota.spacesPerPerson` | limit, 0 (none) to 10,000 | site, tenant, person | 3 (`--max-spaces`) | `allow` |
 | `quota.bytesPerPerson` | limit in bytes, or `null` | site, tenant, person | `null` | `allow` |
 | `quota.pagesPerPerson` | limit, or `null` | site, tenant, person | `null` | `allow` |
@@ -17008,10 +17361,11 @@ or restored.
 {"features": {"features.tokens": true, "features.mcp": false},
  "settings": [{"key": "daily.own", "effective": false, "space": {"canChange": false, "inEffect": false, "source": "tenant"}}],
  "contact": "help@example.com",
- "helpUrl": "https://help.example.com/"}
+ "links": [{"id": "rules", "kind": "rules", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": ""}]}
 ```
 
-`helpUrl` is `legal.helpUrl` in effect for that organization, `""` for none.
+`links` are the site's links for the app, the same for every organization (see
+"Links").
 `contact` is `legal.contact` in effect for the organization the request acts in,
 `""` for none (see "Reports and content rules").
 
@@ -17019,8 +17373,9 @@ The answer carries the version of the tenant's settings as its `ETag`
 (`Cache-Control: private, no-cache`): a request with that `If-None-Match` is
 `304` with no body, and costs one read of the settings' cache. The version
 changes when the tenant's settings are computed again (a write by the tenant or
-the site, a rule's window starting or ending, a change by another process), and
-is never one another tenant or another run of the server answers.
+the site, a rule's window starting or ending, a change by another process) and
+when the site's links are changed, and is never one another tenant or another run
+of the server answers.
 
 `source` is the layer (`site` or `tenant`) whose lock, or whose value that
 switches it off, keeps the layer from changing it; absent when nothing does.
@@ -17408,14 +17763,15 @@ A tenant's secret also needs the key of the service it is for, to set or to clea
 Takes `{"value": "…"}` (not empty, at most 16 KiB) and answers the list as `GET`.
 The GitHub App's secrets answer `409 conflict`: they are changed with the
 connection (`/api/admin/providers/github`), which checks them with GitHub. So do
-those of the places of addresses, changed with `PUT /api/admin/ip-places`. The
-mail password and the captcha secret are also written by their own forms
+those of the places of addresses, changed with `PUT /api/admin/ip-places`, and
+those of push (`push.*`), changed with `PUT /api/admin/push`, which checks them
+and asks for a verification. The mail password and the captcha secret are also written by their own forms
 (`PUT /api/admin/mail` `password`, `PUT /api/admin/security`
 `captcha.secret`).
 
 #### `DELETE /api/admin/secrets/{name}`, `DELETE /api/admin/tenants/{tenant}/secrets/{name}`
 
-Clears it (`200`, with the list; also when there was none). A tenant may clear
+Clears it (`200`, with the list; also when there was none). What `PUT` answers `409 conflict` for is that here too. A tenant may clear
 what it left when the site took the feature away.
 
 ### Email verification
@@ -17850,7 +18206,7 @@ the user, whose `quota` is the person's own limits as they are now.
 
 ### Abuse basics
 
-- **Per-address allowance** (2.8's `limits.perMinute`, 10 by default): shared
+- **Per-address allowance** (`signin.perMinute`, 60 by default): shared
   with sign-in by `GET /api/register`, `POST /api/register`,
   `POST /api/register/confirm`, `POST /api/password/forgot`,
   `POST /api/password/reset/check`, `POST /api/password/reset`,
@@ -17880,6 +18236,24 @@ the user, whose `quota` is the person's own limits as they are now.
   ones are counted approximately, in a fixed 1 MiB, erring only toward refusing
   early. The messages only the holder of an account can cause are counted in a
   table of their own, which strangers cannot fill.
+- **The routes that cost the most** have an allowance of each person, however they
+  ask (a session, the app, a token), on top of any other limit. Over it:
+  `429 rate_limited` with `Retry-After`. It is spent before the body is read and
+  before the space is opened, so a request that is then refused for something else
+  has spent one too. Not in single-user mode.
+
+  | Allowance | A minute | At once | Routes |
+  |---|---|---|---|
+  | searches | 240 | 60 | `GET /api/search`; `GET /api/spaces/{space}/pages` and `…/pages/groups` with `q` |
+  | uploads | 600 | 2,000 | `POST …/pages/{id}/assets`, `POST …/import` |
+  | work on a whole space | 120 | 300 | `POST …/pages/batch`, `…/folders/move`, `…/tags/rename`, `…/types/{name}/rename-field`, `…/reindex`, `…/attachments/cleanup`, `…/attachments/restore`, `…/remote/sync`, `…/remote/accept`, `…/remote/job/retry`, `…/storage/move`, `…/remote/assets/move`, `…/remote/assets/move-back`, `…/publishing/github-pages/publish`; `DELETE …/folders`, `…/tags` |
+
+  The tools of `/mcp` spend them too: `pages_search` and `pages_search_all` a search,
+  `tag_rename` and `tag_merge` work on a whole space. Over it the tool answers the
+  error `rate_limited` with `details.retryAfter`, in seconds.
+- **Where the counts are**: in the memory of the server process, unless a section
+  says otherwise. A restart starts them again, and of several processes on one
+  database each counts for itself.
 - **Domains**: `registration.domains` limits who may register by address.
 - Tokens are 32 random bytes, sent only in the link's fragment (never a query:
   not in logs or `Referer`), stored only as a SHA-256 hash, single use.
@@ -17894,6 +18268,7 @@ the site's own kinds):
 | `tenant_created`, `tenant_changed`, `tenant_deleted` | a tenant was made, changed or deleted | `tenant`, `slug`, the changed fields |
 | `tenant_console_opened` | a site administrator entered a tenant's scope (see "Acting scope"; at most once an hour per session and tenant) | `tenant`, `slug`, `name` (the organization's id, slug and name when it was entered) |
 | `setting_changed` | a site or tenant setting changed | `key`, `layer`, `from`, `to` |
+| `links_changed` | the site's links changed (see "Links") | `added`, `removed`, `changed` (name and host), `moved` |
 | `mail_changed`, `mail_test` | the mail settings changed; a test was sent | the changed fields (password as `"changed"`); `to`, `ok` |
 | `tenant_mail_changed`, `tenant_mail_test` | a tenant's own sender changed or was removed (`removed: true`); a test was sent through it | as `mail_changed`, for the tenant; never the password |
 | `mail_not_sent` | a message of a tenant could not be sent because no sender is open to it: no sender of its own, and the site's not for it (`mail.useSite` off). At most once a day for the tenant | `reason` (`no_sender`) |
@@ -20559,7 +20934,6 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
 | `features.offline` | boolean (default on): whether devices may take in changes of the organization's spaces; what they wrote before is still accepted | S, T (see "Offline copies: the routes of a device") |
 | `legal.contact` | text: an email address or an `https` page, or empty (default) | S, T (see "Reports and content rules") |
-| `legal.helpUrl` | text: an `https` page, or empty (default): the help center | S, T (see "Reports and content rules") |
 | `groups.adminsAppoint` | boolean, default off | S, T (see "Group administrators") |
 | `welcome.space` | text: a space id, or empty (default); `lower` allow or lock only | S, T (see "Welcome pages") |
 | `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organization follow-ups") |
@@ -22799,6 +23173,7 @@ own organization**.
 | `POST /api/admin/spaces/{space}/view`, `/api/admin/exports…` (3.5) | their tenant's organization spaces, with `features.adminView` | every space |
 | `GET /api/admin/audit/download` | their tenant's rows, with `features.tenantAudit` and `features.auditDownload` | every row |
 | `POST /api/admin/audit/purge` (`site.audit.purge`) | `403 forbidden` | yes |
+| `GET` and `PUT /api/admin/links` (`site.settings.manage`) | `403 forbidden` | yes |
 | `POST /api/admin/audit/{id}/ip-details`, `GET` and `PUT /api/admin/ip-places`, `POST /api/admin/ip-places/update`, `POST /api/admin/ip-places/test` | `403 forbidden` | yes |
 | `POST /api/spaces/{space}/storage/move` | their tenant's spaces (and owners their own) | every space |
 | `POST /api/admin/spaces/{space}/move-tenant` | their tenant's spaces, to an organization they administer too | every space, to any organization or the personal home |
@@ -23905,7 +24280,8 @@ changes the account.
   `PUT /api/session/tenant` (to that organization only), `GET /api/spaces`,
   `GET /api/groups`, `GET /api/people`,
   `GET /api/settings`, `GET /api/notifications`, `GET /api/notifications/unread`,
-  `POST /api/notifications/read`, the sign-in starts and callbacks
+  `GET /api/notifications/{id}`, `POST /api/notifications/read`, `GET`, `PUT` and
+  `DELETE /api/notifications/push`, the sign-in starts and callbacks
   (`/api/auth/…`: providers, discover, `{kind}/{slug}/start`, the callbacks,
   the ACS and metadata, the passkey sign-in), `GET /api/captcha` and the
   verification of the session (`POST /api/session/verify/passkey/…`). A start
@@ -24687,6 +25063,147 @@ inbox: Quick/Notes
 `avatar_changed` (`user`), `space_icon_changed` (`space`, `kind`),
 `tenant_logo_changed` (`tenant`).
 
+## Links
+
+The links the site's administrators put in the menus of the app and at the foot
+of pages. There is one list for the whole site. It is not a layered setting:
+organizations neither see it in their administration nor have links of their own.
+Accounts mode only; in single-user mode the routes are `404 not_found`, and the
+answers below have no `links`.
+
+Two entries are built in and always in the list; their name, icon, address,
+places and place in the order can be changed:
+
+| `kind` | `id` | Address | Without an address | `places` at first |
+|---|---|---|---|---|
+| `help` (Help Center) | `help` | `https` or `mailto:` | not shown anywhere | `menu`, `sidebar`, and `signIn` as an icon |
+| `rules` (content rules) | `rules` | `https` only, as `/rules` forwards to it | the page `/rules` of the app | `menu`, `about` |
+| `own` | made by the server | `https` or `mailto:` | refused | as sent; the web begins with `menu` |
+
+The content rules can be neither removed nor switched off, and the agreement at
+sign-up names them whatever their places are: people agree to them there, so there
+is always a way to read them.
+
+### Places
+
+`places` says where a link is shown and how it looks there. It is an object: each
+key is a place, and its value is the look. A place that is not in it does not show
+the link.
+
+| Place | Where | Looks |
+|---|---|---|
+| `menu` | the account menu and, on a phone, "Me" | `label` |
+| `sidebar` | the foot of the sidebar, beside the appearance button, and, on a phone, "Me" | `icon` |
+| `about` | "About" in Settings | `label` |
+| `signIn` | the foot of the sign-in page; for the help center the foot of every page before the app | `label`, `icon` |
+| `shared` | the foot of a page opened by its link, for somebody who is not signed in | `label`, `icon` |
+
+- `label` is the icon with the name. `icon` is the icon alone, in one row of
+  buttons; its name is what the button is called and its tooltip. Only the places
+  with such a row have it; the foot of the sidebar has nothing else.
+- "Me" has a link once that is in both `menu` and `sidebar`, with its name.
+- The account's name keeps its room at the foot of the sidebar: two links stand
+  there as icons, and of more only the first, with a button that opens a menu of
+  the rest.
+- At the foot of the sign-in page the icons stand in the row of the language and
+  theme buttons. That row is never two: at most six buttons stand in it, and where
+  there would be more, the last one opens a menu of the rest.
+- While the help center has no address, the row of the pages before the app has a
+  "?" in its stead, which leads to the contact address (`legal.contact`) where
+  there is one.
+- A client leaves out a place it does not know, and shows a look it does not know
+  as the first one of the place above. A new place is a new key: no other change of shape.
+
+### `GET /api/admin/links`
+
+`site.settings.manage`.
+
+```json
+{"rev": 4,
+ "max": 20,
+ "links": [
+   {"id": "help", "kind": "help", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "https://help.example.com/", "on": true, "places": {"menu": "label", "sidebar": "icon", "signIn": "icon"}},
+   {"id": "rules", "kind": "rules", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "", "on": true, "places": {"menu": "label", "about": "label"}},
+   {"id": "01JD3K8Q7Z", "kind": "own", "names": {"zh-CN": "服务状态", "en-US": "Service status"}, "icon": "activity", "url": "https://status.example.com/", "on": true, "places": {"menu": "label", "signIn": "icon", "shared": "label"}}
+ ]}
+```
+
+- The order of `links` is the order everywhere.
+- `names`: a name for each language of the product, at most 60 characters. An own
+  link needs one of them, and goes by the other where one is empty. A built-in
+  link with an empty name goes by its usual one in that language.
+- `icon`: a name from the app's icon set or one emoji, by the rules of a page's
+  icon, or `""` for the usual one of its kind. It has no color.
+- `url`: `""`, an `https` address or `mailto:` with one e-mail address and nothing
+  after it; at most 500 characters.
+- `on`: an own link that is off is in no other answer.
+- `places`: see "Places". An own link has at least one; a built-in one may have
+  none.
+- `max`: how many own links there can be.
+
+### `PUT /api/admin/links`
+
+`site.settings.manage`. The body is `{"rev", "links"}`: the whole list as it is to
+be, with the `rev` that was read. A new link has the `id` `""`. It answers the
+document as `GET` does, with the next `rev`; a list that is the same as before
+changes nothing and keeps it.
+
+- `409 conflict` with the document as `current` when `rev` is not the current one:
+  another administrator wrote in between, and nothing is stored. The web reads the
+  list again, keeps what was typed, and applies the one change to the new list when
+  it is saved again.
+- `400 invalid` with `field`, the first thing that is wrong:
+  - `links`: a built-in link is missing or there twice, an `id` is unknown, twice
+    or of another `kind`, or there are more than `max` own links;
+  - `links[2].names` (an own link without a name), `links[2].names.en-US` (too
+    long, or a control character), `links[2].icon`, `links[2].places` (an unknown
+    place or look, a look the place does not have, or none for an own
+    link);
+  - `links[2].url`: neither of the two kinds of address, longer than 500
+    characters, with a username or a password in it, or with a space, a control
+    character or a backslash.
+- What is sent as `on` of a built-in link is ignored.
+- A request body is at most 64 KiB.
+- Audited as `links_changed` (category `admin`, a kind only the site's
+  administrators see): `{"added": [{"name", "host"}], "removed": [{"name",
+  "host"}], "changed": [{"name", "host", "fields": ["url"]}], "moved": true}`, each
+  only when there is something in it. The host alone is kept, never the whole
+  address, which may carry a key.
+
+### Where they are read
+
+No client asks for them separately. They are in two answers it reads anyway, as
+`links`, each `{"id", "kind", "names", "icon", "url", "places"}`, where `places`
+has only the places named for that answer:
+
+- `GET /api/auth/providers`, for anybody: the help center when it has an address,
+  the content rules, and the own links that are on and have `signIn` or `shared`,
+  each with those two places at most. What is only in the app, and that there is
+  anything else, is not told to a visitor who is not signed in.
+- `GET /api/settings`, for the person who is signed in: the same two built-in
+  ones, and the own links that are on and have `menu`, `sidebar` or `about`, each
+  with those three places at most.
+
+Every link opens in a new tab; an app opens it outside itself. The web shows
+nothing until it knows the links, and remembers the last ones on the device: those
+of the sign-in page for everybody, those of the app until the person signs out.
+Before a remembered address is used it is checked by the rules above.
+
+### Storage
+
+One row: the value of the key `links` in `site_records`, the server's table for
+site-wide values, as JSON (`{"rev", "links"}`). There are at most 22 entries, they
+are always read and written whole, and their order is the order of the array. Rows
+of their own would need an order column, several writes for one move and a
+transaction to compare `rev`, and nothing asks for a single one. No row means the
+two built-in links without an address.
+
+A write replaces the value only while it is still the one that was read, and moves
+the revision of the settings in the same transaction. The two lists above are kept
+in memory with the settings of the site, made when these are read, so a request
+costs no query; another process learns of a write the way it learns of a changed
+setting, and the `ETag` of `GET /api/settings` changes with it.
+
 ## Administration
 
 Accounts mode, administrators only; single-user mode answers `404`, anyone else
@@ -24911,7 +25428,7 @@ before any tenant is known). Written with `PUT /api/admin/settings/{key}` and re
 | `captcha.provider` | choice | `image` | `image`, `turnstile`, `recaptcha` or `hcaptcha` |
 | `captcha.contexts` | document | all off | `{"login", "invite", "setup", "forgot", "register": {"on", "when": "always"\|"after_failures", "failures": 1–100}}`; a partial document is merged over the current one, and the answer is the whole |
 | `signin.lockout.enabled`, `.minutes`, `.scope` | boolean, 1–10080, choice | `false`, 15, `ip_account` | `ip_account`, `ip` or `account` |
-| `signin.perMinute`, `signin.maxFailures`, `signin.windowMinutes` | limits | 10, 10, 15 | as in "Rate limit, failure caps and lockout" |
+| `signin.perMinute`, `signin.maxFailures`, `signin.maxAddressFailures`, `signin.windowMinutes` | limits | 60, 10, 50, 15 | as in "Rate limit, failure caps and lockout" |
 | `sessions.idleDays`, `sessions.maxDays` | limits | 30, 90 (the `--session-*` flags) | 1–365 and 1–3650, `maxDays` at least `idleDays` |
 
 The server works the policy out from them once for each set of their values (a
@@ -25666,7 +26183,7 @@ organization decides inside what the site allows, with the lower modes of
 `PUT /api/admin/tenants/{tenant}/settings/{key}` (its administrators, or a site
 administrator), and listed in `GET /api/settings`. What takes the server-wide
 decisions before any tenant is known stays the site's alone: `signin.lockout.*`,
-`signin.perMinute`, `.maxFailures`, `.windowMinutes` (a stricter value of a
+`signin.perMinute`, `.maxFailures`, `.maxAddressFailures`, `.windowMinutes` (a stricter value of a
 tenant would tell which tenant a username is in), `captcha.provider` and its
 keys, and `features.passkeys`.
 

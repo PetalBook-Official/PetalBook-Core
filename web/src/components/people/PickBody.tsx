@@ -16,6 +16,7 @@ import { addressesIn, splitAddresses } from '@/lib/addresses'
 import { Address } from './Address'
 import { Chosen } from './Chosen'
 import { addressPickId, type Adding } from './inviteRules'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // Something to pick: a person (by username, which is what a batch names) or a group (by id).
 export interface Pick {
@@ -239,7 +240,7 @@ export function PickList({
             ) : found.items.length === 0 ? (
               <p className="p-3 text-sm text-muted-foreground">{none}</p>
             ) : (
-              <ul className="max-h-[min(14rem,40dvh)] divide-y divide-border/60 overflow-y-auto">
+              <ScrollDown as="ul" className="max-h-[min(14rem,40dvh)] divide-y divide-border/60">
                 {found.items.map((p) => {
                   const already = excluded.has(p.id)
                   return (
@@ -269,7 +270,7 @@ export function PickList({
                     </li>
                   )
                 })}
-              </ul>
+              </ScrollDown>
             )}
           </Arrive>
         </div>

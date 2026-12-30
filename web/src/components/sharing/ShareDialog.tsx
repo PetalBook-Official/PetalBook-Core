@@ -37,6 +37,7 @@ import { tsh } from '@/i18n/sharing'
 import type { Question } from './general'
 import { GeneralAccessField, useGeneralControl, type GeneralControl } from './GeneralAccess'
 import { PeopleList, useListView, useSpaceMembers, type Holder, type ListView } from './People'
+import { LayerFoot } from '@/components/ui/layerHead'
 
 export function ShareDialog({
   open,
@@ -195,10 +196,6 @@ function removalQuestion(h: Holder, org?: string, space = ''): Question {
 
 const ACTIONS = 'dialog-foot'
 
-// The foot of a step of a sheet or dialog that scrolls as a whole: in view at its bottom edge.
-export const STICKY_FOOT =
-  'sticky -bottom-4 z-10 -mx-4 -mb-4 grid min-w-0 border-t bg-popover px-(--foot-side) pt-3 pb-(--foot-under)'
-
 // A question of its own step. The focus is on the way back.
 export function Ask({
   question,
@@ -298,10 +295,7 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
         {notice.text}
       </FormNotice>
       {/* In reach however many are found and chosen. */}
-      <div
-        data-slot="share-dialog-footer"
-        className="sticky -bottom-4 -mx-4 -mb-4 border-t bg-popover px-(--foot-side) pt-3 pb-(--foot-under) dialog-foot"
-      >
+      <LayerFoot data-slot="share-dialog-footer" className="dialog-foot">
         <Button type="button" variant="outline" disabled={busy} onClick={onBack}>
           {tsh.back}
         </Button>
@@ -314,7 +308,7 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
               ? tp.addSelected(selected.size)
               : tp.addPeople}
         </Button>
-      </div>
+      </LayerFoot>
     </div>
   )
 }
@@ -458,7 +452,7 @@ export function Footer({
   }
   const Icon = copied ? Check : Copy
   return (
-    <div data-slot="share-dialog-footer" className={`${STICKY_FOOT} mt-auto`}>
+    <LayerFoot data-slot="share-dialog-footer" className="mt-auto grid min-w-0">
       <FormNotice className="mb-3">{problem}</FormNotice>
       <div className="dialog-foot">
         {url !== null && (
@@ -484,6 +478,6 @@ export function Footer({
       <span role="status" className="sr-only">
         {copied ? tsh.linkCopied : ''}
       </span>
-    </div>
+    </LayerFoot>
   )
 }

@@ -1,10 +1,12 @@
+import { OverList } from '@/components/ui/layerHead'
 import { useCallback, useEffect, useLayoutEffect, type ReactNode, type RefObject, useRef } from 'react'
 import { SETTINGS_BODY, SETTINGS_DIALOG_SIZE, SETTINGS_HEAD, SETTINGS_NAV_WIDTH } from '@/components/layout/frames'
 import { FindField, FindHits } from '@/components/find/Find'
 import type { Entry } from '@/components/find/types'
 import { useFind } from '@/components/find/useFind'
 import { useFeature } from '@/lib/features'
-import { scrollFadeUpDownClass, useScrollCurrentIntoView, useScrollFadeDown } from '@/components/ui/scroll-fade'
+import { ScrollDown } from '@/components/ui/scroll-down'
+import { useScrollCurrentIntoView } from '@/components/ui/scroll-fade'
 import { Link, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { ArrowLeft, X } from 'lucide-react'
@@ -139,7 +141,6 @@ const SETTLE_MS = 10_000
 export default function SettingsRoute() {
   const navRef = useRef<HTMLElement>(null)
   useScrollCurrentIntoView(navRef)
-  useScrollFadeDown(navRef)
   // Narrower than 768 px the settings are a list, and a page of its own over it for each section.
   const narrow = useIsMobile()
   const popup = useSettingsWay(narrow, useNavigationType() === 'POP', useExitGhost())
@@ -457,18 +458,21 @@ export default function SettingsRoute() {
                 key="nav"
                 className={`flex shrink-0 flex-col ${SETTINGS_NAV_WIDTH} border-r bg-sidebar text-sidebar-foreground`}
               >
-                <div className="flex h-12 shrink-0 items-center gap-1 px-5">
-                  <DialogTitle className="text-base font-semibold">{t.settingsUi.title}</DialogTitle>
-                </div>
-                <div className="shrink-0 px-3 pb-1">
-                  <FindField find={find} onChoose={choose} />
-                </div>
+                <OverList className="[--fade-ground:var(--sidebar)]">
+                  <div className="flex h-12 items-center gap-1 px-5">
+                    <DialogTitle className="text-base font-semibold">{t.settingsUi.title}</DialogTitle>
+                  </div>
+                  <div className="px-3 pb-1">
+                    <FindField find={find} onChoose={choose} />
+                  </div>
+                </OverList>
                 {/* The list keeps its place under what is found. */}
                 <div className="relative flex min-h-0 flex-1 flex-col">
-                  <nav
+                  <ScrollDown
+                    as="nav"
                     ref={navRef}
                     aria-label={t.settingsUi.nav}
-                    className={`flex-1 px-3 pt-3 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${scrollFadeUpDownClass} ${find.searching && find.ready ? 'invisible' : ''}`}
+                    className={`flex-1 px-3 pt-3 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${find.searching && find.ready ? 'invisible' : ''}`}
                   >
                     <Rows as="div" className="flex flex-col gap-4">
                       {groupsOf(listed).map(({ group, sections }) => (
@@ -506,7 +510,7 @@ export default function SettingsRoute() {
                         </div>
                       ))}
                     </Rows>
-                  </nav>
+                  </ScrollDown>
                   <FindHits find={find} onChoose={choose} scrolls className="absolute inset-0 px-3 pt-3 pb-4" />
                 </div>
               </aside>

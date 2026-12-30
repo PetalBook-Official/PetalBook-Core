@@ -488,7 +488,6 @@ export const tenantsZhCN = {
       'groups.adminsAppoint': '组管理员可以指定管理员',
       'legal.version': '条款版本',
       'legal.contact': '联系方式',
-      'legal.helpUrl': '帮助中心地址',
       'moderation.respondHours': '举报的处理时限（小时）',
       'moderation.keepDays': '已关闭举报的保留天数',
       'moderation.filter': '公开文字与名称的词语过滤',
@@ -582,7 +581,8 @@ export const tenantsZhCN = {
       'signin.lockout.minutes': '单次锁定的时长（分钟）',
       'signin.lockout.scope': '锁定的范围',
       'signin.perMinute': '每分钟的登录尝试次数',
-      'signin.maxFailures': '锁定前允许的失败次数',
+      'signin.maxFailures': '每个用户名的失败上限',
+      'signin.maxAddressFailures': '每个 IP 的失败上限',
       'signin.windowMinutes': '失败统计时间窗（分钟）',
       'sessions.idleDays': '会话闲置失效天数',
       'sessions.maxDays': '会话最长保留天数',
@@ -673,7 +673,6 @@ export const tenantsZhCN = {
         '开启后，所有由用户自行发起的加入（注册、会导致加入的单点登录、会导致加入的邮箱域名）都需等待管理员批准；邀请不受影响。申请在「加入申请」中处理。',
       'legal.contact':
         '用户联系管理员的邮箱地址或 https 页面。显示在内容规则页面、举报页面，以及与举报有关的每条通知中；未设置帮助中心时，登录页面的帮助按钮会打开它。留空则不显示。',
-      'legal.helpUrl': '提供使用帮助的 https 页面。登录页面的帮助按钮和应用内的帮助会打开它。留空则没有帮助中心。',
       'moderation.respondHours':
         '向每位举报者显示。超过此时限仍未关闭的举报会标为已超时。涉及未成年人安全的举报需立即处理。',
       'moderation.keepDays':

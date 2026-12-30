@@ -7,6 +7,7 @@ import { isIconName, isTextIcon } from '@/lib/icons/useIcons'
 import { t } from '@/i18n'
 import { ColorSwatches } from './ColorSwatches'
 import { PageIcon } from './PageIcon'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const PAGE = 120
 
@@ -81,7 +82,7 @@ export default function IconPickerBody({
       />
       {/* A little room on every side inside the scroller: the chosen icon's frame and the focus ring are drawn outside
           the button, and the scroller would cut them off at its edge. */}
-      <div className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pt-0.5 pr-2">
+      <ScrollDown both className="-mx-1 min-h-0 flex-1 space-y-4 px-1 pt-0.5 pr-2">
         {q ? (
           found.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">{t.icons.noResults}</p>
@@ -130,7 +131,7 @@ export default function IconPickerBody({
             </section>
           </>
         )}
-      </div>
+      </ScrollDown>
       {colors && (!colorsOnlyForNames || isIconName(icon)) && (
         <div className="flex shrink-0 items-center gap-2 border-t pt-2" data-slot="icon-colors">
           <span className="shrink-0 text-xs text-muted-foreground">{t.icons.color}</span>

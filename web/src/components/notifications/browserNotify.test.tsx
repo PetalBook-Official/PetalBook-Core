@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { installFakeShell } from '@/testing/fakeShell'
+import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
+import type { Notice } from '@/lib/shell'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
@@ -9,6 +10,7 @@ import { browserNotifyState, disableBrowserNotify, enableBrowserNotify } from '@
 import { tn } from '@/i18n/notify'
 import { addProblems } from '@/api/fixtures/data/area'
 import { invitedBy } from '@/api/fixtures/data/scenes'
+import { addNotification } from '@/api/fixtures/data/area'
 import { useSession, useSpaces, useUnreadCount } from '@/api/hooks'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { browserPrefs, setPrefsStore, type PrefsStore } from '@/lib/prefsStore'
@@ -205,7 +207,7 @@ describe('the notice itself', () => {
     invitedBy(m!.fx, 'sharer', 'editor', '团队')
     await m!.qc.invalidateQueries({ queryKey: ['notifications', 'unread'] })
     await settle(() => f.shown.length === 2, 'the notice')
-    expect(f.shown[1].title).toContain('把你加入了「团队」')
+    expect(f.shown[1].title).toContain('将你加入「团队」')
     expect(f.shown[1].body).toContain('编辑者')
   })
 
@@ -249,5 +251,95 @@ describe('the notice itself', () => {
     invitedBy(m.fx, 'sharer', 'editor', '团队')
     await m.qc.invalidateQueries({ queryKey: ['notifications', 'unread'] })
     await settle(() => names().includes('团队'), 'the shared space in the list')
+  })
+})
+
+describe('the notices of an app whose shell shows them', () => {
+  let shell: FakeShell
+  const shown = () => shell.calls.filter((c) => c.name === 'notify.show').map((c) => c.payload as Notice)
+  const watched = () => shell.calls.filter((c) => c.name === 'notify.watch').at(-1)?.payload
+  const count = () => m!.qc.getQueryData(['notifications', 'unread'])
+  const open = async (calls = ['notify.show', 'notify.watch']) => {
+    shell = installFakeShell({ calls, place: 'account' })
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    m = await mount(<BrowserNotifier />, { signIn: true, fixtures: { mode: 'accounts' } })
+    await settle(() => count() !== undefined, 'the first count')
+    await act(() => new Promise((r) => setTimeout(r, 50)))
+  }
+  const comes = async () => {
+    const was = shown().length
+    await m!.qc.invalidateQueries({ queryKey: ['notifications', 'unread'] })
+    await settle(() => shown().length > was, 'the notice')
+  }
+  const due = (title: string, more: object = {}) =>
+    addNotification(m!.fx.data, 'todo', 'SPACE1', {
+      todo: 'T',
+      title,
+      space: '家',
+      page: 'P1',
+      at: '2026-12-22T09:00:00Z',
+      ...more,
+    })
+  afterEach(() => shell.remove())
+
+  it('are on without a question, say how many came, and name a to-do and its space', async () => {
+    await open()
+    expect(watched()).toEqual({ on: true, unread: 0 })
+    invitedBy(m!.fx, 'sharer', 'editor', '团队')
+    await comes()
+    expect(shown()).toMatchObject([{ title: tn.browser.count(1), body: '', path: '/notifications' }])
+    due('交房租')
+    await comes()
+    expect(shown()[1]).toMatchObject({ title: '交房租', body: '家', path: '/s/SPACE1/p/P1' })
+    expect(watched()).toEqual({ on: true, unread: 2 })
+    expect(new Set(shown().map((n) => n.id)).size).toBe(2)
+  })
+  it('are none once the person turned them off, and the shell is told', async () => {
+    browserPrefs.write('pb.notify.app', false)
+    await open()
+    expect(watched()).toEqual({ on: false, unread: 0 })
+    due('交房租')
+    await m!.qc.invalidateQueries({ queryKey: ['notifications', 'unread'] })
+    await settle(() => count() === 1, 'the count')
+    expect(shown()).toEqual([])
+  })
+  it('leave out the to-dos where the shell shows their reminders itself', async () => {
+    await open(['notify.show', 'notify.watch', 'reminders.set', 'reminders.settings'])
+    due('交房租')
+    invitedBy(m!.fx, 'sharer', 'editor', '团队')
+    await comes()
+    expect(shown().map((n) => n.title)).toEqual([tn.browser.count(1)])
+  })
+  it('are switched in the shell as soon as they are in the preferences', async () => {
+    shell = installFakeShell({ calls: ['notify.show', 'notify.watch'] })
+    const both = (
+      <>
+        <BrowserNotifier />
+        <PreferencesPanel />
+      </>
+    )
+    m = await mount(both, { signIn: true, fixtures: { mode: 'accounts' } })
+    await settle(() => watched() !== undefined, 'the first count')
+    await click(document.getElementById('pref-app-notify'))
+    expect(watched()).toEqual({ on: false, unread: 0 })
+    await click(document.getElementById('pref-app-notify'))
+    expect(watched()).toEqual({ on: true, unread: 0 })
+  })
+  it('have a switch in the preferences', async () => {
+    shell = installFakeShell({ calls: ['notify.show', 'notify.watch'] })
+    const routes = (
+      <Routes>
+        <Route path="*" element={<PreferencesPanel />} />
+      </Routes>
+    )
+    m = await mount(routes, { fixtures: { mode: 'single' } })
+    const sw = () => document.querySelectorAll<HTMLElement>('[role="switch"]')[1]!
+    expect(document.body.textContent).toContain(tn.app.heading)
+    expect(sw().getAttribute('aria-checked')).toBe('true')
+    await click(sw())
+    await settle(() => sw().getAttribute('aria-checked') === 'false', 'off')
+    expect(browserPrefs.read('pb.notify.app')).toBe(false)
+    await click(sw())
+    expect(browserPrefs.read('pb.notify.app')).toBeNull()
   })
 })

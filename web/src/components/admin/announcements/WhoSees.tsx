@@ -1,5 +1,6 @@
 // Who sees an announcement: its conditions as rows, a sentence that says them in words, and how many people meet them
 // now, from the devices' records.
+import { OverList } from '@/components/ui/layerHead'
 import { useRef, useState } from 'react'
 import { ChevronDown, Globe, Languages, Monitor, Plus, Smartphone, UserCog, X, type LucideIcon } from 'lucide-react'
 import {
@@ -296,19 +297,21 @@ function Versions({
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent align="start" sideOffset={10} className="w-72 max-w-[calc(100vw-2rem)] gap-1.5 p-1.5">
-        <Segmented
-          label={tv.mode}
-          value={bound}
-          onChange={(v) => setBound(v as 'below' | 'from')}
-          className="pointer-coarse:my-1.5"
-          options={[
-            { value: 'below', label: tv.below },
-            { value: 'from', label: tv.from },
-          ]}
-        />
-        <p key={bound} className="pb-fade px-2 pt-1 text-xs text-muted-foreground">
-          {bound === 'below' ? tv.belowHelp : tv.fromHelp}
-        </p>
+        <OverList className="grid gap-1.5">
+          <Segmented
+            label={tv.mode}
+            value={bound}
+            onChange={(v) => setBound(v as 'below' | 'from')}
+            className="pointer-coarse:my-1.5"
+            options={[
+              { value: 'below', label: tv.below },
+              { value: 'from', label: tv.from },
+            ]}
+          />
+          <p key={bound} className="pb-fade px-2 pt-1 text-xs text-muted-foreground">
+            {bound === 'below' ? tv.belowHelp : tv.fromHelp}
+          </p>
+        </OverList>
         <PickOrType
           key={`${bound}-list`}
           label={bound === 'below' ? tv.belowHelp : tv.fromHelp}

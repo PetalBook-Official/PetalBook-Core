@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Rows } from '@/components/ui/motion'
 import { tcl } from '@/i18n/clients'
+import { scrollFadeUpDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
 
 const words = tcl.devices
 // How many show before "View all", and from how many on there is a search.
@@ -39,6 +40,8 @@ export function SessionList<T extends { id: string; current?: boolean }>({
     shown = own && !few.includes(own) ? [...few.slice(0, FEW - 1), own] : few
   }
   const long = all && items.length > SEARCH_FROM
+  const box = useRef<HTMLDivElement>(null)
+  useScrollFadeDown(box)
   return (
     <>
       {long && (
@@ -59,7 +62,8 @@ export function SessionList<T extends { id: string; current?: boolean }>({
         </div>
       )}
       <Rows
-        className={`min-w-0 divide-y divide-border/60 empty:hidden ${long ? 'max-h-[min(28rem,60dvh)] overflow-y-auto overscroll-contain' : ''} ${className}`}
+        box={box}
+        className={`min-w-0 divide-y divide-border/60 empty:hidden ${long ? `max-h-[min(28rem,60dvh)] overscroll-contain ${scrollFadeUpDownClass}` : ''} ${className}`}
         data-slot={slot}
       >
         {shown.map(render)}
