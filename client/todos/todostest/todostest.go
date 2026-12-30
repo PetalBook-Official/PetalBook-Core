@@ -33,8 +33,12 @@ func Run(t *testing.T, h Host) {
 	now := h.Now().UTC()
 	in := func(d time.Duration) string { return now.Add(d).Format(time.RFC3339) }
 	minute := func(d time.Duration) string { return now.Add(d).Truncate(time.Minute).Format(time.RFC3339) }
+	clock := func(d time.Duration) string { return now.Add(d).Format("2006-01-02T15:04") }
+	day := func(d time.Duration) string { return now.Add(d).Format(time.DateOnly) }
+	daily := obj{"unit": "day", "every": 1}
 	const (
 		one, two, three, none = "0199aabbccdd000001", "0199aabbccdd000002", "0199aabbccdd000003", "0199aabbccdd0000ff"
+		four, five, six       = "0199aabbccdd000004", "0199aabbccdd000005", "0199aabbccdd000006"
 	)
 	page := "/api/spaces/" + h.Space + "/pages/" + h.Page + "/todo"
 	nowhere := "/api/spaces/" + h.Space + "/pages/0123456789/todo"
@@ -66,9 +70,10 @@ func Run(t *testing.T, h Host) {
 		{"POST", "/api/todos", obj{"title": "x", "remindAt": 5, "tz": "UTC"}, 400, obj{"error": "invalid"}, ""},
 		{"POST", "/api/todos", obj{"title": "x", "remindAt": in(-time.Hour), "tz": "UTC"}, 400, obj{"error": "invalid"}, ""},
 		{"POST", "/api/todos", obj{"title": "x", "remindAt": in(6 * 365 * 24 * time.Hour), "tz": "UTC"}, 400, obj{"error": "invalid"}, ""},
-		{"POST", "/api/todos", obj{"title": "x", "repeat": obj{"every": "day"}}, 400, obj{"error": "invalid"}, ""},
+		{"POST", "/api/todos", obj{"title": "x", "remindAt": in(time.Hour), "tz": "UTC", "repeat": obj{"every": "day"}}, 400, obj{"error": "invalid"}, ""},
+		{"POST", "/api/todos", obj{"title": "x", "repeat": daily}, 400, obj{"error": "invalid"}, ""},
+		{"POST", "/api/todos", obj{"title": "x", "remindAt": in(-6 * 365 * 24 * time.Hour), "tz": "UTC", "passed": true}, 400, obj{"error": "invalid"}, ""},
 		{"POST", "/api/todos", obj{"title": "x", "rrule": "FREQ=DAILY"}, 400, obj{"error": "invalid"}, ""},
-		{"POST", "/api/todos", obj{"title": "x", "done": true}, 400, obj{"error": "invalid"}, ""},
 		{"POST", "/api/todos", obj{"title": "x", "rev": 1}, 400, obj{"error": "invalid"}, ""},
 		{"POST", "/api/todos", obj{"title": "x", "id": "0199AABBCCDD000009"}, 400, obj{"error": "invalid"}, ""},
 		{"POST", "/api/todos", obj{"title": "x", "id": ""}, 400, obj{"error": "invalid"}, ""},
@@ -98,6 +103,26 @@ func Run(t *testing.T, h Host) {
 		{"DELETE", "/api/todos/" + one, nil, 204, nil, ""},
 		{"DELETE", "/api/todos/" + one, nil, 404, obj{"error": "not_found"}, ""},
 		{"POST", "/api/todos", obj{"id": one, "title": "Again"}, 201, obj{"id": one}, ""},
+		// One that repeats: finished, it is at its next time; one time that is put off leaves the rule.
+		{"POST", "/api/todos", obj{"id": four, "title": "Daily", "remindAt": in(time.Hour), "tz": "UTC", "repeat": daily}, 201,
+			obj{"repeat.unit": "day", "repeat.every": 1, "repeat.until": nil, "repeat.from": clock(time.Hour)}, ""},
+		{"PATCH", "/api/todos/" + four, obj{"done": true}, 200, obj{"done": nil, "remindAt": minute(25 * time.Hour), "rev": 2}, ""},
+		{"PATCH", "/api/todos/" + four, obj{"remindAt": in(26 * time.Hour), "tz": "UTC"}, 200, obj{"remindAt": minute(26 * time.Hour), "repeat.from": clock(time.Hour)}, ""},
+		{"PATCH", "/api/todos/" + four, obj{"done": true}, 200, obj{"done": nil, "remindAt": minute(49 * time.Hour)}, ""},
+		{"PATCH", "/api/todos/" + four, obj{"repeat": obj{"unit": "week", "every": 1, "days": []int{9}}}, 400, obj{"error": "invalid"}, ""},
+		{"PATCH", "/api/todos/" + four, obj{"repeat": obj{"unit": "day", "every": 1, "until": day(49 * time.Hour)}}, 200, obj{"repeat.from": clock(49 * time.Hour), "repeat.until": day(49 * time.Hour)}, ""},
+		{"PATCH", "/api/todos/" + four, obj{"done": true}, 200, obj{"remindAt": minute(49 * time.Hour), "repeat.unit": "day"}, ""}, // the last time: done as any other
+		{"GET", "/api/todos?state=done", nil, 200, nil, items(four)},
+		{"PATCH", "/api/todos/" + four, obj{"done": false, "remindAt": nil}, 200, obj{"done": nil, "remindAt": nil, "repeat": nil}, ""},
+		{"PATCH", "/api/todos/" + four, obj{"repeat": daily}, 400, obj{"error": "invalid"}, ""},
+		{"DELETE", "/api/todos/" + four, nil, 204, nil, ""},
+		// Put back as it was.
+		{"POST", "/api/todos", obj{"id": five, "title": "Back", "remindAt": in(-30 * time.Hour), "tz": "UTC", "passed": true, "repeat": obj{"unit": "day", "every": 1, "from": "2020-01-31T08:00"}}, 201,
+			obj{"remindAt": minute(-30 * time.Hour), "repeat.from": "2020-01-31T08:00"}, ""},
+		{"DELETE", "/api/todos/" + five, nil, 204, nil, ""},
+		{"POST", "/api/todos", obj{"id": six, "title": "Was done", "done": true}, 201, obj{"title": "Was done"}, ""},
+		{"GET", "/api/todos?state=done", nil, 200, nil, items(six)},
+		{"DELETE", "/api/todos/" + six, nil, 204, nil, ""},
 		// Of a page there is one.
 		{"GET", page, nil, 200, obj{"todo": nil}, ""},
 		{"PUT", page, obj{"rev": 1}, 404, obj{"error": "not_found"}, ""},

@@ -11095,7 +11095,7 @@ was more than an hour late (so it went in-app only). `rev` counts changes.
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET /api/todos?state=open\|done&cursor=&limit=&tenant=` | | `{"items": [To-do], "next": "…" \| null, "emailAllowed": bool, "emailOffBy"?: "site"}`. `emailAllowed` is `todos.email` in effect for the site (`emailOffBy` is `"site"` when it is false), which judges a to-do with no page (the quick add's picker reads it). `open` (default): by time, then id (overdue and upcoming by time, those with no time last); `done`: newest done first. `limit` 1 to 100, default 50. `tenant` (an organization id) lists only to-dos of that organization's spaces (the filter of the web's list). Page titles are refreshed from the indexes of spaces that are open; a closed space is not opened. |
+| `GET /api/todos?state=open\|done&cursor=&limit=&tenant=` | | `{"items": [To-do], "next": "…" \| null, "asOf": "…", "emailAllowed": bool, "emailOffBy"?: "site"}`. `asOf` is below. `emailAllowed` is `todos.email` in effect for the site (`emailOffBy` is `"site"` when it is false), which judges a to-do with no page (the quick add's picker reads it). `open` (default): by time, then id (overdue and upcoming by time, those with no time last); `done`: newest done first. `limit` 1 to 100, default 50. `tenant` (an organization id) lists only to-dos of that organization's spaces (the filter of the web's list). Page titles are refreshed from the indexes of spaces that are open; a closed space is not opened. |
 | `GET /api/todos/due?before=<RFC 3339>` | | `{"count": n}`: open to-dos with a time before `before` (the client sends the end of its local today), counted up to 100. The web asks it with the bell's poll. |
 | `POST /api/todos` | `{"title", "id"?, "remindAt"?, "tz"?, "repeat"?, "passed"?, "email"?, "done"?}` | `201 To-do`, with no page. `email` defaults to `true`. With an `id` it is made once: see below. |
 | `GET /api/spaces/{space}/pages/{id}/todo` | | `{"todo": To-do \| null, "emailAllowed": bool, "emailOffBy"?: "site" \| "organization"}`: the caller's to-do on the page, and `todos.email` in effect for the page's organization (also when there is no to-do yet, so the picker knows before the first one is made whether to offer email). |
@@ -11127,6 +11127,13 @@ was more than an hour late (so it went in-app only). `rev` counts changes.
 - `passed: true` says that the time is known to have passed: it may then lie up to five
   years back, is taken as it is, and does not fire. It is for what puts back an earlier
   state, such as Undo after deleting an overdue to-do. Without it such a time is `400 invalid`.
+- **`updated` and `asOf`.** `updated` is the server's time of the last change of the text, the time,
+  the rule, the email choice or `done`, also when a to-do that repeats moves on; a firing, a new
+  title of the page and access that is lost or comes back leave it. `asOf`, in every answer of
+  the list, is the server's time in milliseconds just before the list was read: what
+  has an `updated` before it is in the list as it is. A list read in parts counts from the
+  `asOf` of its first part. An app hands it on with the reminders it schedules
+  (`docs/design/apps.md` §7.2), so that the server can tell what the phone does not know yet.
 - An `rrule` in a body is `400 invalid`.
 - Reading the list also finds the rows whose space the person can no longer read
   (`lost`); the daily cleanup deletes rows lost for more than 30 days.
@@ -11165,7 +11172,10 @@ Errors:
   begins or ends. A time that a day does not have is an hour later; of one it has
   twice, the first. A month without the day takes its last day, and the month after it the day
   of `from` again (31 January, 28 February, 31 March); so does 29 February in other years.
-- A firing changes neither the time nor the rule: the to-do is overdue until it is finished.
+- **Not finished in time.** A firing changes neither the time nor the rule: the to-do is overdue
+  until it is finished, and it reminds again at each later time of the rule meanwhile. What
+  passed while the server was down comes as one reminder. The `at` of a notice is the time
+  it is for.
 
 ### Reminders
 
@@ -11245,10 +11255,14 @@ The window keeps them (`web/src/lib/keptTodos.ts`), and no page is read for it.
   the first moment. One that was never sent is deleted on the device alone; one that
   may have arrived is deleted on the server. The to-do of a page is named by its page.
 - **Changed elsewhere meanwhile.** A change carries `rev`. On `409 todo_changed` it is
-  looked at field by field (title, time, email, done): what is as the person wanted
+  looked at field by field (title, time, rule, email, done): what is as the person wanted
   is made; the rest is sent on the new revision. Only a field that somebody else set after
   a sending whose answer was lost stays as it is, as nobody can tell which came last,
   and the person is told.
+- **One that repeats** moves on in the list at once when it is finished, by the same rule. What is
+  sent is `done: true`, and the server finds the next time by its own clock. When it was
+  finished elsewhere meanwhile (it has moved past the time the person saw), it is not finished
+  a second time.
 - **Each to-do for itself.** What is about one to-do goes in order; one that the server
   cannot take now (an organization that asks for its sign-in, a fault) does not
   hold up the others, and goes after them the next time. After five in a row that
@@ -15142,6 +15156,7 @@ What differs:
   an `email` in a body is taken and ignored.
 - **The engine fires nothing.** `firedAt` is always null and `late` false. "Overdue" is by
   the time alone. The phone shows the reminders (`docs/design/apps.md` §7.2, "Reminders").
+- No `asOf` in the list: no server has to know what the phone reminds of.
 - No limit of writes a minute (`429` does not occur), no `token_scope`, no
   `view_as_read_only`, no notification. `repeat` is as on the server.
 - **Pages and spaces.** A page that is moved or renamed keeps its to-do; titles are read
