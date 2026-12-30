@@ -70,6 +70,7 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{"notifications are listed newest first", notificationsList},
 		{"notifications are read and counted", notificationsRead},
 		{"notifications are the tenant's", notificationsTenant},
+		{"notifications of the tenant alone", notificationsTenantOnly},
 		{"the seen marks of derived notifications", notificationsSeen},
 		{"a transaction commits or rolls back", transactions},
 	}
@@ -867,6 +868,33 @@ func notificationsTenant(t *testing.T, b Backend) {
 	}
 	if n, err := userstate.UnreadCapped(ctx, b.Q, "A", "ORG0000002", 99); err != nil || n != 1 {
 		t.Fatalf("the other organization's is left: %d %v", n, err)
+	}
+}
+
+func notificationsTenantOnly(t *testing.T, b Backend) {
+	home := userstate.DefaultTenantID
+	org := "ORG0000001"
+	b.seedRows(t, Rows{Users: []string{"A"}, Tenants: []string{org}})
+	notify(t, b, "n1", "A", home, userstate.NotifyInvite, false)
+	notify(t, b, "n2", "A", org, userstate.NotifyInvite, false)
+	notify(t, b, "n3", "A", org, userstate.NotifyInvite, false)
+	const only = userstate.TenantOnly
+	l, err := userstate.ListNotifications(ctx, b.Q, "A", org, userstate.NotifyFilter{}, only)
+	must(t, err)
+	if ids(l) != "[n3 n2]" {
+		t.Fatalf("the organization's alone: %s", ids(l))
+	}
+	if n, err := userstate.UnreadCapped(ctx, b.Q, "A", org, 99, only); err != nil || n != 2 {
+		t.Fatalf("count: %d %v", n, err)
+	}
+	if n, err := userstate.MarkNotificationsRead(ctx, b.Q, "A", org, []string{"n1", "n2"}, at(1), only); err != nil || n != 1 {
+		t.Fatalf("marked by id: %d %v", n, err)
+	}
+	if n, err := userstate.MarkAllNotificationsRead(ctx, b.Q, "A", org, "", at(1), only); err != nil || n != 1 {
+		t.Fatalf("marked: %d %v", n, err)
+	}
+	if n, err := userstate.UnreadCapped(ctx, b.Q, "A", home, 99); err != nil || n != 1 {
+		t.Fatalf("the account's is left unread: %d %v", n, err)
 	}
 }
 

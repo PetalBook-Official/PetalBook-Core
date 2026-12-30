@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -431,6 +432,18 @@ func TestAWrongDateMakesNoAttachmentOld(t *testing.T) {
 	}
 }
 
+// withoutShared is a folder without the shared memory of its databases (-shm), which
+// Windows does not let another read while they are open. It holds nothing of its own:
+// SQLite makes it again from the log (-wal), which is there.
+type withoutShared struct{ fs.FS }
+
+func (w withoutShared) ReadDir(name string) ([]fs.DirEntry, error) {
+	all, err := fs.ReadDir(w.FS, name)
+	return slices.DeleteFunc(all, func(e fs.DirEntry) bool {
+		return strings.HasSuffix(e.Name(), ".db-shm")
+	}), err
+}
+
 // What was opened is known after the app was ended in the background, also when nobody
 // waits for the pause, as when the system says that it goes there, and while something is
 // still being done.
@@ -469,15 +482,16 @@ func TestWhatWasOpenedOutlivesTheApp(t *testing.T) {
 				pause()
 			}
 			dir := filepath.Join(t.TempDir(), "copy")
-			// (What was cut off puts its files away in its own time.)
-			err := os.CopyFS(dir, os.DirFS(d.dir))
+			// (What was cut off puts its files away in its own time: one is gone, or on
+			// Windows refused while it goes.)
+			err := os.CopyFS(dir, withoutShared{os.DirFS(d.dir)})
 			for range 20 {
-				if !errors.Is(err, fs.ErrNotExist) {
+				if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
 					break
 				}
 				time.Sleep(20 * time.Millisecond)
 				if err = os.RemoveAll(dir); err == nil {
-					err = os.CopyFS(dir, os.DirFS(d.dir))
+					err = os.CopyFS(dir, withoutShared{os.DirFS(d.dir)})
 				}
 			}
 			if err != nil {
