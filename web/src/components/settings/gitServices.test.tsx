@@ -154,7 +154,7 @@ describe('an address while it is typed', () => {
         state: 'ok',
         error: '',
         errorCode: '',
-      rewritten: null,
+        rewritten: null,
         credential: { type: 'token', username: 'me' },
       },
     )
