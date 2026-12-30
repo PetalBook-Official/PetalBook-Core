@@ -618,6 +618,9 @@ export const tenantsEn: TenantsMessages = {
       'apps.platforms': 'Platforms the apps may be used on',
       'apps.idleDays': 'Days an app sign-in may sit idle',
       'apps.maxDays': 'Days an app sign-in may last',
+      'apps.minVersion.desktop': 'Lowest version of the desktop app',
+      'apps.minVersion.ios': 'Lowest version of the iOS and iPadOS app',
+      'apps.minVersion.android': 'Lowest version of the Android app',
       'captcha.provider': 'Captcha provider',
       'captcha.contexts': 'Where the captcha is asked',
       'storage.remotes.require': 'Remote repository required for spaces',
@@ -692,7 +695,8 @@ export const tenantsEn: TenantsMessages = {
         'Off by default: the server has only the default organization. Switching it off leaves the organizations that exist as they are; it only stops new ones. Organizations are kept apart by query conditions in one process and one database.',
       'storage.remotes.require':
         'Empty, "any", or the id of a connection such as "github". The sort of remote every space must follow.',
-      'storage.hosts': 'One host per line; * allows any. Read only when the server was started with --remote-host.',
+      'storage.hosts':
+        'One host per line; * allows any. A host that cannot send contents on demand (such as git.sr.ht; * allows such hosts too) is refused by default; see “Remotes that cannot sync partially”. Read only when the server was started with --remote-host.',
       'daily.languages': 'Full language tags, such as zh-CN and en-US.',
       'language.default':
         "The language of an account made with none, and the last resort when a text is looked up by language. A person's own language always wins. An organization may set its own default unless the site locks this one.",
@@ -780,6 +784,12 @@ export const tenantsEn: TenantsMessages = {
         'Days without use after which the sign-in of an app ends, from 1 to 90. An organization’s value determines when its members must sign in again to open its spaces in the app; it applies to sign-ins that exist already.',
       'apps.maxDays':
         'Days the sign-in of an app may last in all, however often it is used. Empty is no limit. It applies to sign-ins that exist already.',
+      'apps.minVersion.desktop':
+        'An app below this version has to be updated before it can connect again, for example 1.2.0. What is on the device is kept and is sent after the update. Its pre-releases count as below it. Empty is no limit. The web version is not affected.',
+      'apps.minVersion.ios':
+        'An app below this version has to be updated before it can connect again, for example 1.2.0. What is on the device is kept and is sent after the update. Its pre-releases count as below it. Empty is no limit. The web version is not affected.',
+      'apps.minVersion.android':
+        'An app below this version has to be updated before it can connect again, for example 1.2.0. What is on the device is kept and is sent after the update. Its pre-releases count as below it. Empty is no limit. The web version is not affected.',
       'captcha.contexts':
         "Where a captcha is asked of this organization's people: signing in, password reset and registration, when the form is opened for this organization (?tenant=). A form opened without one has the site's settings, and a form the site asks stays asked.",
       'audit.signins':
@@ -837,7 +847,7 @@ export const tenantsEn: TenantsMessages = {
       'storage.assets.ownStorageExempt':
         "On (the default): in an organization that uses its own storage target, the site's default and lock for where attachments go do not apply to new spaces; the organization's own settings do. Off: they apply there too.",
       'storage.partial.unsupported':
-        'What happens when a space is connected to a remote that cannot sync partially. Allow (the default): the space is cloned in full. Refuse: connecting it is refused; spaces already connected keep working. Refuse is the stricter. A host not found out yet is let through.',
+        'What happens when a space is connected to a remote that cannot sync partially. Refuse (the default): connecting it is refused, and a host not found out yet is asked as it is connected; spaces already connected keep working. Allow: the space is cloned in full, which takes more room. Refuse is the stricter.',
       'mail.useSite':
         "On (the default): an organization with no mail sender of its own sends through the site's, under the organization's name. Off: it sends nothing until it sets one up. To force it off, the site must lock it off (for all, or by a rule for one organization); an off that is not locked can be turned back on by the organization. An organization with a sender of its own always uses it.",
       'daily.useSiteApis':
@@ -864,6 +874,10 @@ export const tenantsEn: TenantsMessages = {
       'mail.password': 'Mail password (SMTP)',
       'captcha.secret': 'Captcha secret',
       'signin.appleKey': 'Sign in with Apple key (.p8)',
+      'push.apnsKey': 'Apple push key (production)',
+      'push.apnsSandboxKey': 'Apple push key (development)',
+      'push.fcmAccount': 'Google push service account key',
+      'push.vapidKey': 'Web push key',
       'maxmind.licenseKey': 'MaxMind license key',
       'ipinfo.token': 'IPinfo token',
       'ip2location.key': 'IP2Location.io key',
@@ -882,6 +896,7 @@ export const tenantsEn: TenantsMessages = {
     clearFor: (name: string) => `Clear: ${name}`,
     managedBy: 'Changed through the GitHub connection, which checks it.',
     managedByApple: 'Changed with the Apple sign-in provider (Security, Sign-in providers).',
+    managedByPush: 'Managed under Push.',
     managedByPlaces: 'Changed under Audit log, IP locations.',
     featureOff: 'This organization does not have the feature this secret belongs to, so it cannot be set.',
     replaceTitle: (name: string) => `Replace ${name}`,

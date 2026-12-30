@@ -4,6 +4,7 @@ export const onboardEn: OnboardMessages = {
   help: {
     label: 'Help',
     center: 'Help Center',
+    apps: 'Download the Apps',
     tour: 'Take the tour',
     repo: 'Connect your own repository, step by step',
     admin: 'For administrators',

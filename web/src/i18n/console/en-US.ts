@@ -32,6 +32,7 @@ export const consoleEn: ConsoleMessages = {
     storage: 'Storage & sync',
     exports: 'Exports',
     security: 'Sign-in & security',
+    push: 'Push',
     mail: 'Mail',
     daily: 'Daily text',
     links: 'Links',
@@ -234,6 +235,7 @@ export const consoleEn: ConsoleMessages = {
     'security/signin': 'How people sign in, and the rules for passwords and sessions.',
     'security/providers': 'Which outside accounts people may sign in with.',
     'security/access': 'Access tokens for machines and scripts.',
+    'push/push': 'The keys of the services that send notifications to closed apps and web pages.',
     'mail/mail': 'The mail service the server sends from.',
     'links/links': 'Links in the menus of the app, on the sign-in page and elsewhere, for the whole site.',
     'daily/settings': 'What spaces may do, the languages, and the server default.',
@@ -526,7 +528,6 @@ export const consoleEn: ConsoleMessages = {
     more: 'More actions',
     tabs: {
       profile: 'Profile',
-      roles: 'Roles',
       security: 'Security & sign-in',
       sessions: 'Sessions',
       spaces: 'Spaces & groups',

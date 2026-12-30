@@ -1,4 +1,5 @@
-// The links of the site (docs/api.md, "Links"): one list, in which the help center and the content rules always are.
+// The links of the site (docs/api.md, "Links"): one list, in which the help center, the content rules and the link to
+// download the apps always are.
 
 import { addressTyped, isLinkAddress, isPage } from '../../lib/linkAddress.ts'
 import { isLook, LINK_PLACES, placesAmong } from '../../lib/linkPlaces.ts'
@@ -30,11 +31,20 @@ export const newSiteLinks = (): SiteLinksInput => ({
       on: true,
       places: { menu: 'label', about: 'label' },
     },
+    {
+      id: 'apps',
+      kind: 'apps',
+      names: { ...ALL },
+      icon: '',
+      url: '',
+      on: true,
+      places: { menu: 'label', signIn: 'icon' },
+    },
   ],
 })
 
 // Scenes: the address of a built-in link, and a link of the administrators' own.
-export const setLinkAddress = (s: SiteLinksInput, id: 'help' | 'rules', url: string): void => {
+export const setLinkAddress = (s: SiteLinksInput, id: 'help' | 'rules' | 'apps', url: string): void => {
   s.links.find((l) => l.id === id)!.url = addressTyped(url)
 }
 export function addSiteLink(s: SiteLinksInput, link: Partial<AdminSiteLink> & { id: string }): AdminSiteLink {
@@ -60,7 +70,7 @@ const SAMPLES: [zh: string, en: string, icon: string, url: string, places: SiteL
   ['培训课程', 'Training', 'graduation-cap', 'https://learn.example.test/', { menu: 'label', sidebar: 'icon' }],
 ] // prettier-ignore
 
-/** `own` links beside the built-in two; the third is switched off once there are more than three. */
+/** `own` links beside the built-in three; the third is switched off once there are more than three. */
 export function seedSiteLinks(s: SiteLinksInput, help: string, own: number): void {
   setLinkAddress(s, 'help', help)
   for (let i = 0; i < own; i++) {
@@ -79,13 +89,16 @@ export function seedSiteLinks(s: SiteLinksInput, help: string, own: number): voi
 
 /**
  * What a reader gets who sees these places: the signed-in app, or the pages before it. The content rules are always
- * among them, and the help center while it has an address; each is told with those of its places that the reader has.
+ * among them, the help center while it has an address, and the link to the apps while it has an address and one of
+ * these places; each is told with those of its places that the reader has.
  */
 export const linksFor = (c: Ctx, seen: readonly SiteLinkPlace[]): SiteLink[] =>
   c.data.admin.links.links
-    .filter((l) =>
-      l.kind === 'help' ? l.url !== '' : l.kind === 'rules' || (l.on && seen.some((p) => l.places[p] !== undefined)),
-    )
+    .filter((l) => {
+      if (l.kind === 'help') return l.url !== ''
+      if (l.kind === 'rules') return true
+      return l.on && (l.kind !== 'apps' || l.url !== '') && seen.some((p) => l.places[p] !== undefined)
+    })
     .map(({ id, kind, names, icon, url, places }) => ({
       id,
       kind,
@@ -103,6 +116,8 @@ const answer = (c: Ctx): SiteLinks => ({ ...structuredClone(c.data.admin.links),
 const invalid = (field: string) => new Refusal(400, 'invalid', `${field} is not valid.`, { field })
 
 function checked(c: Ctx, l: AdminSiteLink, i: number): AdminSiteLink {
+  // A kind these fixtures do not know stands for a newer server's: it is kept as it was sent.
+  if (!['help', 'rules', 'apps', 'own'].includes(l.kind)) return l
   const at = `links[${i}]`
   const names = { 'zh-CN': '', 'en-US': '' }
   for (const tag of ['zh-CN', 'en-US'] as const) {
@@ -111,8 +126,8 @@ function checked(c: Ctx, l: AdminSiteLink, i: number): AdminSiteLink {
   }
   const { kind, icon = '', url = '' } = l
   if (icon.length > 64) throw invalid(`${at}.icon`)
-  const address =
-    kind === 'own' ? isLinkAddress(url) : url === '' || (kind === 'help' ? isLinkAddress(url) : isPage(url))
+  const mail = kind === 'help' || kind === 'own'
+  const address = (url === '' && kind !== 'own') || (mail ? isLinkAddress(url) : isPage(url))
   if (!address) throw invalid(`${at}.url`)
   const sent: Record<string, unknown> = l.places ?? {}
   const places = placesAmong(sent as SiteLinkPlaces)
@@ -134,8 +149,8 @@ function put(c: Ctx): SiteLinks {
   const known = links.every((l) =>
     l.id === '' ? l.kind === 'own' : now.links.some((x) => x.id === l.id && x.kind === l.kind),
   )
-  const whole = ids.includes('help') && ids.includes('rules') && new Set(ids).size === ids.length
-  if (!known || !whole || links.length > OWN_LINKS_MAX + 2) throw invalid('links')
+  const whole = ['help', 'rules', 'apps'].every((id) => ids.includes(id)) && new Set(ids).size === ids.length
+  if (!known || !whole || links.length > OWN_LINKS_MAX + 3) throw invalid('links')
   const next = links.map((l, i) => checked(c, l, i))
   if (JSON.stringify(next) === JSON.stringify(now.links)) return answer(c)
   c.data.admin.audit.unshift({

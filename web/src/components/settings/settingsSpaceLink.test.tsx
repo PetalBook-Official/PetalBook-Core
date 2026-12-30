@@ -323,7 +323,13 @@ describe('a save that is refused after the person has gone to another space', ()
         const url = await field(t.remote.url)
         await type(url, 'https://example.test/a.git')
         await type(await field(t.remote.tokenField), 'x')
-        await click(url.closest('form')!.querySelector('button[type="submit"]'))
+        // Its button is in the foot of the dialog, and belongs to the form all the same.
+        await click(
+          await until(
+            () => [...url.form!.elements].find((e) => (e as HTMLButtonElement).type === 'submit') as HTMLElement,
+            'the button',
+          ),
+        )
       },
     ],
     [

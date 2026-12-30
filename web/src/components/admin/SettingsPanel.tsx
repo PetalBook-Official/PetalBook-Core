@@ -734,6 +734,10 @@ function makeSender(put: ReturnType<typeof usePutSetting>, setMessage: (m: RowMe
   }
 }
 
+// A value of the site alone (`serverWide`) has no layer below that could change it, and so no rule. One that was stored for
+// it all the same is shown, as it holds the value.
+const hasRule = (s: SiteSetting) => !s.serverWide || s.site.lower.mode !== 'allow'
+
 // One setting at the site layer: its value and the rule for everything below. Another page may show one with its own
 // words (title, help, the label of the value); with lockWhenOff, switching a feature off makes the rule a lock (off for
 // every organization) until the administrator picks another rule. Under a SettingsDraft the page saves the row; alone it
@@ -884,25 +888,27 @@ export function SiteRow({
             />
           )}
         </Cell>
-        <Cell label={ts.canChange} phone={onLine ? 'wide' : undefined}>
-          {s.ownPeopleOnly ? (
-            <p className="text-xs text-muted-foreground" data-slot="own-people-only">
-              {ts.ownPeopleOnly}
-            </p>
-          ) : (
-            <RuleEditor
-              kind={s.kind}
-              lower={lower}
-              disabled={busy}
-              label={`${name}: ${ts.canChange}`}
-              choices={choices}
-              words={ts.choices[s.key]}
-              strictness={s.layers.includes('tenant') ? s.strictness : undefined}
-              size={isSizeKey(s.key)}
-              onChange={changeLower}
-            />
-          )}
-        </Cell>
+        {hasRule(s) && (
+          <Cell label={ts.canChange} phone={onLine ? 'wide' : undefined}>
+            {s.ownPeopleOnly ? (
+              <p className="text-xs text-muted-foreground" data-slot="own-people-only">
+                {ts.ownPeopleOnly}
+              </p>
+            ) : (
+              <RuleEditor
+                kind={s.kind}
+                lower={lower}
+                disabled={busy}
+                label={`${name}: ${ts.canChange}`}
+                choices={choices}
+                words={ts.choices[s.key]}
+                strictness={s.layers.includes('tenant') ? s.strictness : undefined}
+                size={isSizeKey(s.key)}
+                onChange={changeLower}
+              />
+            )}
+          </Cell>
+        )}
         {!managed && <OwnSave busy={busy} dirty={dirty} wide={onLine} onSave={() => void saveAlone()} />}
       </>
     </li>
@@ -1226,7 +1232,7 @@ function Grouped<T extends { key: string }>({
   param,
   rowId,
   render,
-  rule = true,
+  rule = () => true,
   tenant = false,
 }: {
   items: T[]
@@ -1235,7 +1241,8 @@ function Grouped<T extends { key: string }>({
   param: string
   rowId: (item: T) => string
   render: (item: T) => ReactNode
-  rule?: boolean
+  // Whether a row has a rule for the layers below: a section where none has one has no column of that name.
+  rule?: (item: T) => boolean
   // The layer of an organization, whose columns are worded for it.
   tenant?: boolean
 }) {
@@ -1276,7 +1283,7 @@ function Grouped<T extends { key: string }>({
             </div>
             {id === 'sharing' && <p className="text-xs text-muted-foreground">{tsh.cardNote}</p>}
             <div data-columns="" className="overflow-hidden rounded-lg border">
-              <ColumnHeader rule={rule} tenant={tenant} />
+              <ColumnHeader rule={rows.some(rule)} tenant={tenant} />
               <ul className="divide-y divide-border/60">{rows.map(render)}</ul>
             </div>
           </section>
@@ -1301,6 +1308,7 @@ function SiteLayer({ group }: { group?: SettingGroupId }) {
         idPrefix="site"
         param="category"
         rowId={(s) => `site:${s.key}`}
+        rule={hasRule}
         render={(s) => (
           <SiteRow key={`${s.key}:${JSON.stringify(s.site)}`} s={s} forced={siteForced(q.data.settings)} />
         )}

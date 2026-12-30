@@ -1,7 +1,7 @@
 // The dialog that changes where a space is stored: the places it may go to, then either a word before it is moved, or
 // connecting a repository of the person's own.
 
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useConnecting } from '@/api/hooks'
 import type { Job, StorageMode } from '@/api/types'
@@ -68,6 +68,9 @@ export function ChangePlace({
   const connecting = useConnecting(space)
   const busy = connecting || moving
   const body = useRef<HTMLDivElement>(null)
+  // The plain form of one's own repository has its button in the foot.
+  const [plain, setPlain] = useState(false)
+  const [foot, setFoot] = useState<HTMLDivElement | null>(null)
   // From step to step focus goes along: to the way back, and back to the place that was looked at.
   const was = useRef(stage)
   useEffect(() => {
@@ -86,6 +89,8 @@ export function ChangePlace({
       onOpenChange={(next) => (next || !busy) && onOpenChange(next)}
       title={stage === 'own' ? tsg.remote.title : place ? tm.change.moveTo(tm.to[place]) : tm.change.title}
       finalFocus={finalFocus}
+      fade
+      footRef={stage === 'own' && plain ? setFoot : undefined}
       footer={
         place && (
           <>
@@ -126,18 +131,6 @@ export function ChangePlace({
             </div>
           ) : (
             <div key="own" className="flex min-w-0 flex-col gap-2" data-slot="change-own">
-              <div className="-ml-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  data-back=""
-                  disabled={connecting}
-                  onClick={() => setStage('list')}
-                >
-                  <ChevronLeft aria-hidden="true" />
-                  {tm.change.back}
-                </Button>
-              </div>
               {tokenFor && <FormMessage tone="info">{tm.connect.tokenBody}</FormMessage>}
               <ConnectForm
                 key={tokenFor?.id ?? 'form'}
@@ -148,6 +141,21 @@ export function ChangePlace({
                 onTyped={onTyped}
                 onRefused={onRefused}
                 onDone={onDone}
+                foot={foot}
+                onPlain={setPlain}
+                lead={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    data-back=""
+                    disabled={connecting}
+                    onClick={() => setStage('list')}
+                  >
+                    <ChevronLeft aria-hidden="true" />
+                    {tm.change.back}
+                  </Button>
+                }
               />
             </div>
           )}

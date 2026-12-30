@@ -1139,6 +1139,11 @@
     "type": "string",
     "userAuthorization": "boolean"
    }
+  ],
+  "remoteHosts": [
+   {
+    "host": "string"
+   }
   ]
  },
  "GET /api/account/notifications 200": {
@@ -4888,6 +4893,7 @@
   "request?": "string"
  },
  "GET /api/meta 200": {
+  "api": "number",
   "maxImport": "number",
   "maxUpload": "number",
   "publicUrl?": "string",

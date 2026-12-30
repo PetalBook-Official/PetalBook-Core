@@ -119,6 +119,26 @@ describe('a page with unsent text, while nothing answers', () => {
     expect(asks()).toBe(false)
   }, 40_000)
 
+  it('opens on it as well while the app is too old for the server, and sends it when it no longer is', async () => {
+    await start(false)
+    net.clear()
+    const old = { code: 'client_too_old', min: '2.0.0' }
+    const all = `/api/spaces/${app!.space}/pages/${id}`
+    app!.fx.fail('PUT', `${all}/draft`, 426, old, { times: 1000 })
+    app!.fx.fail('GET', all, 426, old, { times: 1000 })
+    await write('<p>旧版本写的</p>')
+    await settle(() => puts().length > 0, 'the refusal', 750)
+    await back()
+    expect(kept()).toContain('旧版本写的')
+    await open()
+    expect(words()).toBe('第一段第二段旧版本写的')
+    expect(prose().getAttribute('contenteditable')).toBe('true')
+    app!.fx.clear()
+    await write('<p>更新后写的</p>')
+    await settle(() => !!page().draft?.body.includes('更新后写的'), 'the draft', 1000)
+    expect(page().draft!.body).toContain('旧版本写的')
+  }, 40_000)
+
   it('opens with a title that was written, over the text as it was last read', async () => {
     await start(false)
     await type(title(), '新的标题')

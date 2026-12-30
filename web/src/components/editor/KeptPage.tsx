@@ -6,6 +6,7 @@ import { StaticBody } from '@/components/reading/StaticBody'
 import { editorColumn } from '@/components/layout/frames'
 import { ToolbarRoom, type KnownHead } from '@/components/skeletons'
 import { Swap, useStays } from '@/components/ui/motion'
+import { useAppTooOld } from '@/lib/appTooOld'
 import { momentText } from '@/lib/time'
 import type { PageWidth } from '@/lib/pageWidth'
 import { tcn } from '@/i18n/connection'
@@ -91,7 +92,9 @@ export interface KeptNote {
 /** The line under the bar of a page that is shown as it was kept. */
 export function KeptBar({ note }: { note: KeptNote }) {
   const { kept } = tcn
-  const next = note.open ? '' : note.asking ? kept.asking : note.write ? kept.later : ''
+  const old = useAppTooOld()
+  const later = old === 'interface' ? tcn.old.interface.later : old ? tcn.old.later : kept.later
+  const next = note.open ? '' : note.asking ? kept.asking : note.write ? later : ''
   return (
     <div
       role="status"

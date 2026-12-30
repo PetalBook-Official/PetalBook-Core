@@ -6,6 +6,7 @@ import { attachmentTypesOf } from '../data/attachmentTypes.ts'
 import { allows, extOf } from '../../../lib/fileTypes.ts'
 import { withSharing } from '../data/sharing.ts'
 import { excerptOf } from '../../../lib/excerpt.ts'
+import { isNewerFormat } from '../../../lib/pageFormat.ts'
 import { fits, folderTypeName, partialPropsOf, propsOfMeta } from '../../../lib/pageTypes.ts'
 import type {
   Favorite,
@@ -243,7 +244,17 @@ export function pageView(s: SpaceData, p: StoredPage): Page {
     ...(p.editor ? { lastEditor: { name: p.editor.name, at: rfc3339(p.editor.at) } } : {}),
     ...(partial.length ? { partialProps: partial } : {}),
     public: publicOf(s, p),
+    ...(isNewerFormat(p) ? { newerFormat: true } : {}),
   }
+}
+// A page that a newer version made is not written, nor any page as one (docs/api.md, "Pages of a newer format").
+export function refuseNewer(...metas: PageMeta[]) {
+  if (metas.some((meta) => isNewerFormat({ meta })))
+    throw new Refusal(
+      409,
+      'page_format_newer',
+      'This page was made by a newer version of PetalBook, and this version cannot change it.',
+    )
 }
 
 // What the server did with the draft that is gone (null when it applied none).
@@ -336,6 +347,7 @@ export const keepIdentity = (old: PageMeta, given: PageMeta): PageMeta => {
 
 // Writes the given content to a page; the file name follows the title. Returns the page.
 export function writePage(now: number, s: SpaceData, p: StoredPage, meta: PageMeta, body: string): StoredPage {
+  refuseNewer(p.meta, meta)
   const next = keepIdentity(p.meta, meta)
   if (JSON.stringify([next, body]) === JSON.stringify([p.meta, p.body])) return p
   p.meta = next

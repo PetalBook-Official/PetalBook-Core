@@ -687,8 +687,8 @@ describe('the roles of a person and of a group', () => {
   })
 })
 
-describe("a person's page in the person's own organization", () => {
-  it('has a Roles tab with their roles, while roles are on', async () => {
+describe("a member of the administrator's own organization", () => {
+  it('has their roles in a dialog of the members list, while roles are on', async () => {
     m = await mount(
       <SidebarProvider>
         <Routes>
@@ -708,6 +708,16 @@ describe("a person's page in the person's own organization", () => {
             // The administrator's own organization is Acme: its administrator, with none of the site's keys.
             asTenantAdmin(d)
             d.auth.users[0].tenant = { id: ids.tenant, slug: 'acme', name: 'Acme' }
+            d.admin.members[ids.tenant] = [
+              {
+                userId: bob.id,
+                role: 'member',
+                via: 'invite',
+                state: 'active',
+                emergency: false,
+                joined: '2026-01-01T00:00:00Z',
+              },
+            ]
             d.features['features.customRoles'] = true
             ids.auditors = addRole(d, ids.tenant, {
               name: 'Auditors',
@@ -716,8 +726,14 @@ describe("a person's page in the person's own organization", () => {
             }).id
           },
         },
-        entries: () => [`/admin/user/${ids.bob}/roles`],
+        entries: () => ['/admin/users/all'],
       },
+    )
+    await settle(() => document.querySelector(`[data-member="${ids.bob}"]`) !== null, 'bob')
+    await click(
+      document.querySelector(
+        `[data-member="${ids.bob}"] button[aria-label="${t.fmt.labeled(onButton(tr.subject.manage), '名 bob')}"]`,
+      ),
     )
     await settle(() => document.querySelector('[data-slot="subject-roles"] [data-role]') !== null, "bob's roles")
     expect(document.querySelector('[data-slot="subject-roles"]')!.textContent).toContain('Auditors')

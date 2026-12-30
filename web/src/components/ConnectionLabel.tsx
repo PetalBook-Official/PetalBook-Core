@@ -3,6 +3,7 @@ import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { useBarPresence } from '@/components/ui/floating-bar'
 import { tcn, tcnHere } from '@/i18n/connection'
+import { newerTextWords, newerWords } from '@/lib/newerWords'
 import { awayNotice } from '@/lib/awayNotice'
 import { connectionLabel, longLoading } from '@/lib/connectionWatch'
 import { useOfflineBar } from '@/lib/offlineBar'
@@ -21,7 +22,7 @@ export function ConnectionLabel() {
   // still hears it from here, and only from here.
   const said = useSyncExternalStore(awayNotice.subscribe, awayNotice.said)
   const [hidden, setHidden] = useState(said)
-  const { told, here, engine } = useOfflineBar()
+  const { told, here, engine, old, newer, text, wobble } = useOfflineBar()
   const [ofServer, ofEngine] = [useTrying(), useTryingEngine()]
   const trying = engine ? ofEngine : ofServer
   const top = engine ? tcnHere : tcn
@@ -31,7 +32,7 @@ export function ConnectionLabel() {
   // That it cannot be reached says more than that something takes long; that something takes long, with its button,
   // says more than that the line is slow, and than what the page says already.
   const what: keyof typeof tcn.label | null = atTop
-    ? told === 'wobble'
+    ? told === 'wobble' || wobble
       ? 'unstable'
       : null
     : (label === 'away' && !(said && long)) || label === 'unstable'
@@ -53,7 +54,15 @@ export function ConnectionLabel() {
     >
       {here && (told === 'away' || told === 'back') && (
         <span className="sr-only">
-          {told === 'back' ? top.bar.back : trying === null ? top.label.away : top.bar[trying]}
+          {old
+            ? tcn.old.title
+            : newer
+              ? (text ? newerTextWords() : newerWords()).wide
+              : told === 'back'
+                ? top.bar.back
+                : trying === null
+                  ? top.label.away
+                  : top.bar[trying]}
         </span>
       )}
       {bar.render && bar.last && (

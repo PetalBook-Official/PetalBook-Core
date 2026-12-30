@@ -25,7 +25,7 @@ export async function offerKeptDrafts(drafts: StoredDraft[], wanted: () => boole
       try {
         if ((await isLeftOver(draft, spaces)) && wanted()) offer(draft)
       } catch (e) {
-        if (e instanceof ApiError && [0, 401, 429].includes(e.status)) return
+        if (e instanceof ApiError && [0, 401, 426, 429].includes(e.status)) return
       }
     }
   } catch {

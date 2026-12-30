@@ -1259,7 +1259,7 @@ func (s *Service) sweepOne(ctx context.Context, d userstate.Draft, now time.Time
 	switch {
 	case err == nil:
 		r.Applied++
-	case errors.Is(err, space.ErrNotFound), errors.As(err, &ce), errors.As(err, &inv), errors.As(err, &ftl):
+	case errors.Is(err, space.ErrNotFound), errors.Is(err, space.ErrNewerFormat), errors.As(err, &ce), errors.As(err, &inv), errors.As(err, &ftl):
 		// Kept, held: its person sees it, and a commit of theirs says why (a
 		// file over files.maxBytes answers 413 file_too_large).
 		userstate.HoldDraft(bk, s.db.Q(), cur.SpaceID, cur.PageID, cur.UserID, cur.Version)

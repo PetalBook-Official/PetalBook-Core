@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { appTooOld } from '@/lib/appTooOld'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, useState } from 'react'
 import { useParams, type RouteObject } from 'react-router'
@@ -584,6 +585,40 @@ describe('when the server fails', () => {
     await nap(250)
     expect(puts()).toHaveLength(1)
     expect(mark()).toBe('waiting')
+  })
+
+  it('keeps the text while the app is too old for the server, and sends it when it no longer is', async () => {
+    await start(() => {
+      keep('我的')
+      at.fx.fail(
+        'PUT',
+        `/api/spaces/${at.space.info.id}/pages/${at.id}/draft`,
+        426,
+        {
+          code: 'client_too_old',
+          min: '2.0.0',
+        },
+        { times: 1 },
+      )
+    })
+    await settle(() => puts().length === 1, 'the first')
+    await settle(() => appTooOld.get() === 'app', 'what is said')
+    expect(loadDraft(at.ref)).not.toBeNull()
+    expect(mark()).toBe('waiting')
+    await settle(() => draft() !== undefined, 'the draft', 800)
+    expect(draft().body).toBe('我的\n')
+    expect(appTooOld.get()).toBe(false)
+  })
+
+  it('leaves a text beside a page that a newer version has made since', async () => {
+    await start(() => {
+      keep('我的')
+      const page = at.space.pages.find((p) => p.id === at.id)!
+      page.meta = { ...page.meta, petalbook_format: 2 }
+    })
+    await settle(() => mark() === 'attention', 'the mark')
+    expect(puts()).toHaveLength(0)
+    expect(loadDraft(at.ref)).not.toBeNull()
   })
 
   it('does not double a text whose answer was lost', async () => {
