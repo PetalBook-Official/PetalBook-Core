@@ -140,7 +140,6 @@ export const keptEn = {
     title: (n: number) => `Sign out with ${n} ${n === 1 ? 'change' : 'changes'} not sent?`,
     help: 'Only on this device. Deleted changes cannot be recovered.',
     view: 'View changes',
-    more: (n: number) => `and ${n} more`,
     // Of the spaces below nobody can say whether something was not sent.
     unchecked: {
       title: 'Sign out without knowing whether all changes were sent?',
