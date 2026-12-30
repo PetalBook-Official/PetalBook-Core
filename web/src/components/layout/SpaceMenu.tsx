@@ -49,7 +49,7 @@ import { isBuiltInRole, spaceRoleName } from '@/lib/roleNames'
 import { inLocalPlace } from '@/lib/shell'
 import { LIST_ALL_UP_TO, pinnedSpaces, recentSpaces, SEARCH_SHOWN, searchSpaces } from '@/lib/spaceList'
 import { ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
-import { inSearch, intoSearch, ROW, ScrollList, SEARCH, Words } from './menuParts'
+import { inSearch, intoSearch, ROW, ROWS, ScrollList, SEARCH, Words } from './menuParts'
 import { OrgRow, OrgStep } from './TenantSwitcher'
 import { useTenant } from './TenantProvider'
 import { useSpaceActions, type SpaceAction } from './useSpaceActions'
@@ -148,7 +148,7 @@ function SpaceGroup({
   return (
     <DropdownMenuGroup aria-label={label}>
       {title && <DropdownMenuLabel>{title}</DropdownMenuLabel>}
-      <Rows as="div">
+      <Rows as="div" className={ROWS}>
         {spaces.map((s) => (
           <SpaceRow key={s.id} space={s} query={query} current={s.id === current} />
         ))}
@@ -304,7 +304,7 @@ export function SpaceMenu({
             {step === 'orgs' ? (
               <OrgStep key="orgs" onBack={(key) => go('spaces', key)} />
             ) : (
-              <div key="spaces" className="flex min-h-0 shrink! flex-col *:shrink-0">
+              <div key="spaces" className={cn(ROWS, 'min-h-0 shrink! *:shrink-0')}>
                 {orgs && (
                   <>
                     <OrgRow onOpen={(key) => go('orgs', key)} />
