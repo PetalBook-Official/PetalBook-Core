@@ -279,10 +279,11 @@ here). The UI supports Chinese and English from the first phase.
   and type properties, then the body.
 - The body has a limited width, with line height and letter spacing tuned for
   reading Chinese; two body fonts are offered, sans-serif and serif.
-- Code and raw HTML have the same space above and below their frame (0.9em of the text), on
-  a phone as on a wide window, and wherever a page is shown: editing, reading, a shared page
-  and the history. (One that ends a quote ends with it, and after a list within a task there is
-  the space between the tasks as well.)
+- What stands apart from the text (code, raw HTML, a table, a formula, a diagram, a quote, a
+  paragraph with a picture) has the same space above and below it (0.9em of the text), on a
+  phone as on a wide window, and wherever a page is shown: editing, reading, a shared page,
+  the history and in print. (A quote and a cell end with what stands last in them, and after a
+  list within a task there is the space between the tasks as well.)
 - The save state is one icon beside the page's title in the top bar: in the title's
   capsule on a phone, after the path on a wider window, at the start of a peek's
   actions, and there while the history is open. A cloud is a server, a laptop this

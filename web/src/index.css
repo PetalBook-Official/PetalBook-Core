@@ -724,33 +724,76 @@ input.pb-check.pb-check-disc::before {
 .pb-prose p {
     margin: 0;
 }
-/* Code and raw HTML stand in a frame: the same space above and below it whatever comes there, on a phone as on a wide
-   screen, and in an item or a quote. (`pre` has smaller letters: 1em there is 0.9em of the text.) */
-.pb-prose :is(.node-codeBlock, .pb-code) {
+/* What stands apart from the text (code, raw HTML, a table, a formula, a quote, a paragraph with a picture) has the same
+   space above and below it whatever comes there, on a phone as on a wide screen, and in an item or a quote. */
+.pb-prose
+    :is(
+        .node-codeBlock,
+        .pb-code,
+        pre[data-raw-block],
+        .tableWrapper,
+        .node-mathBlock,
+        .pb-math-block,
+        blockquote,
+        p:has(.pb-picture, .pb-math-inline:where([data-display]))
+    ) {
     margin-block: 0.9em;
 }
+/* (Its letters are smaller: this is 0.9em of the text.) */
 .pb-prose pre[data-raw-block] {
     margin-block: 1em;
 }
-.pb-prose :is(.node-codeBlock, .pb-code, pre[data-raw-block]):first-child,
-.pb-prose .node-codeBlock > .pb-code {
+.pb-prose
+    :is(
+        .node-codeBlock,
+        .pb-code,
+        pre[data-raw-block],
+        .tableWrapper,
+        .node-mathBlock,
+        .pb-math-block,
+        blockquote,
+        p:has(.pb-picture, .pb-math-inline:where([data-display]))
+    ):first-child {
     margin-top: 0;
 }
-.pb-prose .node-codeBlock > .pb-code {
-    margin-bottom: 0;
-}
-/* The bar of a quote ends with it. */
-.pb-prose blockquote > :is(.node-codeBlock, .pb-code, pre[data-raw-block]):last-child {
-    margin-bottom: 0;
-}
-/* (A task lies in a row, out of which no margin reaches: the task has it.) */
-.pb-prose li > label + div > :is(.node-codeBlock, .pb-code, pre[data-raw-block]):last-child {
+/* The bar of a quote and the edge of a cell end with it. And a task lies in a row, out of which no margin reaches: the
+   task has it. */
+.pb-prose
+    :is(blockquote, td, th, li > label + div)
+    > :is(
+        .node-codeBlock,
+        .pb-code,
+        pre[data-raw-block],
+        .tableWrapper,
+        .node-mathBlock,
+        .pb-math-block,
+        blockquote,
+        p:has(.pb-picture, .pb-math-inline:where([data-display]))
+    ):last-child {
     margin-bottom: 0;
 }
 .pb-prose
     ul[data-type="taskList"]
-    li:has(> label + div > :is(.node-codeBlock, .pb-code, pre[data-raw-block]):last-child) {
+    li:has(
+        > label
+            + div
+            > :is(
+                .node-codeBlock,
+                .pb-code,
+                pre[data-raw-block],
+                .tableWrapper,
+                .node-mathBlock,
+                .pb-math-block,
+                blockquote
+            ):last-child,
+        > label + div > p:last-child :is(.pb-picture, .pb-math-inline:where([data-display]))
+    ) {
     margin-bottom: 0.9em;
+}
+/* (The editor has a box around these, which has it.) */
+.pb-prose .node-codeBlock > .pb-code,
+.pb-prose .node-mathBlock .pb-math-block {
+    margin-block: 0;
 }
 .pb-prose h1,
 .pb-prose h2,
@@ -2592,7 +2635,6 @@ html:has([data-own-scroll]) {
 }
 .pb-prose .pb-math-block {
     position: relative;
-    margin: 1em 0;
     border-radius: var(--radius-lg);
 }
 .pb-prose .pb-math-block .pb-math-view {

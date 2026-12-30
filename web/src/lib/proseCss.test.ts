@@ -63,11 +63,30 @@ describe('the text of a task', () => {
 })
 
 // Read and edited they are other elements: the editor has a box around code.
-describe('the frame of code and raw HTML', () => {
-  const rules = css.slice(css.indexOf('/* Code and raw HTML stand in a frame'), css.indexOf('.pb-prose h1,'))
+describe('what stands apart from the text', () => {
+  const rules = css.slice(css.indexOf('/* What stands apart from the text'), css.indexOf('.pb-prose h1,'))
   const read = '<div class="pb-code"><pre><code>x</code></pre></div>'
   const edited = `<div class="react-renderer node-codeBlock">${read}</div>`
   const raw = '<pre data-raw-block></pre>'
+  const formula = '<div class="pb-math-block"></div>'
+  // Each as it is read, and as it is edited.
+  const blocks: [string, string][] = [
+    [read, edited],
+    [raw, raw],
+    [formula, `<div class="react-renderer node-mathBlock">${formula}</div>`],
+    ...[
+      '<div class="tableWrapper"><table><tbody><tr><td><p>1</p></td></tr></tbody></table></div>',
+      '<blockquote><p>q</p></blockquote>',
+      '<p><span class="pb-picture"><img /></span></p>',
+      '<p><span class="pb-math-inline" data-display></span></p>',
+    ].map((html): [string, string] => [html, html]),
+  ]
+  const APART = '.node-codeBlock, .pb-code, pre[data-raw-block], .node-mathBlock, .pb-math-block, .tableWrapper'
+  // (A quote around it is not it.)
+  const block = () =>
+    document.querySelector(APART) ??
+    document.querySelector('.pb-picture, .pb-math-inline')?.closest('p') ??
+    [...document.querySelectorAll('blockquote')].at(-1)!
   // The space above and below the first frame in this text, in its own em.
   const spaces = (html: string) => {
     document.head.innerHTML = `<style>${rules}</style>`
@@ -77,8 +96,8 @@ describe('the frame of code and raw HTML', () => {
       expect(by.length).toBeGreaterThan(0)
       return getComputedStyle(el)[side]
     }
-    const el = document.querySelector('.node-codeBlock, .pb-code, pre[data-raw-block]')!
-    const inner = el.querySelector('.pb-code')
+    const el = block()
+    const inner = el.querySelector('.pb-code, .pb-math-block')
     if (inner) expect([em(inner, 'marginTop'), em(inner, 'marginBottom')].map(parseFloat)).toEqual([0, 0])
     return [em(el, 'marginTop'), em(el, 'marginBottom')]
   }
@@ -90,24 +109,24 @@ describe('the frame of code and raw HTML', () => {
     ['at the end of an item', (x: string) => `<ul><li><p>a</p>${x}</li><li><p>b</p></li></ul>`],
     ['in a quote', (x: string) => `<blockquote><p>a</p>${x}<p>b</p></blockquote>`],
   ])('has the same space above and below, read and edited: %s', (_, around) => {
-    for (const frame of [read, edited, raw]) {
-      const [above, below] = spaces(around(frame))
-      expect(parseFloat(above)).toBeGreaterThan(0)
-      expect(below).toBe(above)
+    for (const [as, whenEdited] of blocks) {
+      const [above, below] = spaces(around(as))
+      expect(parseFloat(above), as).toBeGreaterThan(0)
+      expect(below, as).toBe(above)
+      expect(spaces(around(whenEdited)), whenEdited).toEqual([above, below])
     }
-    expect(spaces(around(edited))).toEqual(spaces(around(read)))
   })
 
   // A task is a row, and keeps the margins of what is in it: it has that of a frame at its end itself, and nobody twice.
   it('has it once at the end of a task, and of an item in a task', () => {
     const below = (html: string) => {
       const [, own] = spaces(html)
-      const li = document.querySelector('.node-codeBlock, .pb-code, pre[data-raw-block]')!.closest('li')!
+      const li = block().closest('li')!
       return [parseFloat(own), parseFloat(getComputedStyle(li).marginBottom) || 0].map((x) => x > 0)
     }
     const task = (x: string) =>
       `<ul data-type="taskList"><li><label><input type="checkbox" /></label><div><p>a</p>${x}</div></li></ul>`
-    for (const frame of [read, edited, raw]) {
+    for (const frame of blocks.flat()) {
       expect(below(task(frame))).toEqual([false, true])
       expect(below(task(`<ul><li><p>b</p>${frame}</li></ul>`))).toEqual([true, false])
       expect(spaces(`<blockquote><p>a</p>${frame}</blockquote><p>b</p>`).map(parseFloat)[1]).toBe(0)
