@@ -15149,6 +15149,7 @@
  "PUT /api/spaces/{}/sharing 409": {
   "current?": {
    "canChange": "boolean",
+   "canLink": "boolean",
    "choices": [
     {
      "access": [
@@ -15165,6 +15166,16 @@
     "access": "string",
     "who": "string"
    },
+   "link": {
+    "$or": [
+     "null",
+     {
+      "ends": "null|string",
+      "opened": "number",
+      "url": "string"
+     }
+    ]
+   },
    "narrowOnly": "boolean",
    "organization": {
     "id": "string",
@@ -15175,7 +15186,8 @@
     "key": "string",
     "mode": "string",
     "note": "string"
-   }
+   },
+   "takenDown": "boolean"
   },
   "error": "string",
   "message": "string",
