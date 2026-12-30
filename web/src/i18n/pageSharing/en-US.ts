@@ -219,7 +219,7 @@ export const pageSharingEn: PageSharingMessages = {
     noCopies: 'This page cannot be printed or exported.',
     content: 'Page text',
     home: 'Go to the start page',
-    invitedTitle: (by) => (by ? `${by} shared a page with you` : 'A page was shared with you'),
+    invitedTitle: (by) => (by ? `${by} shared a page with you` : 'New page shared with you'),
     invitedText: (email, edit) =>
       `The invitation was sent to ${email}. Once you accept, you can ${edit ? 'read and edit' : 'read'} the page, and the person who shared it sees your name and username.`,
     accept: 'Accept',
@@ -261,7 +261,7 @@ export const pageSharingEn: PageSharingMessages = {
     by: (name, date) => `Shared by ${name} on ${date}`,
     invitations: 'Invitations',
     pages: 'Pages',
-    invitedBy: (name) => (name ? `${name} shared a page with you` : 'A page was shared with you'),
+    invitedBy: (name) => (name ? `${name} shared a page with you` : 'New page shared with you'),
     sentTo: (email) => `Sent to ${email}`,
     accept: 'Accept',
     decline: 'Not wanted',

@@ -42,6 +42,8 @@ export interface UnsentText {
   name: string
   // Whether it can be sent without the person looking at it.
   goes: 'send' | 'stays'
+  // Of a change in a kept space: which one, for who looks at it.
+  item?: { page?: string; path?: string; kind?: string }
 }
 
 const NAME_MOST = 80

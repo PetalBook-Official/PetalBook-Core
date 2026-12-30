@@ -226,6 +226,10 @@ var clientPackages = []string{
 	"client/phone", "client/phone/wire",
 }
 
+// sharedPackages keep to the rules of the client set, but only the server
+// imports them: the apps have the same in their own languages.
+var sharedPackages = []string{"client/push"}
+
 // phoneRoot is what the apps on phones are built from in place of the command,
 // which reaches it too ("account").
 const phoneRoot = "client/phone"
@@ -260,13 +264,13 @@ func TestClientTestsDoNotImportServer(t *testing.T) { checkClient(t, true) }
 func checkClient(t *testing.T, tests bool) {
 	readModule(t)
 	const root = "cmd/petalbook-engine"
-	roots := append(append([]string{root}, enginePackages...), clientPackages...)
+	roots := append(append(append([]string{root}, enginePackages...), clientPackages...), sharedPackages...)
 	if tests {
 		roots = append(roots, testSupportPackages...)
 	}
 	graph := importGraph(t, roots, tests)
 	allowed := map[string]bool{}
-	for _, p := range append(append([]string{}, enginePackages...), clientPackages...) {
+	for _, p := range append(append(append([]string{}, enginePackages...), clientPackages...), sharedPackages...) {
 		allowed[module+p] = true
 	}
 	if tests {
@@ -355,7 +359,7 @@ func TestEveryPackageIsInASet(t *testing.T) {
 		t.Fatalf("go list %s...: %v", module, err)
 	}
 	known := map[string]bool{}
-	for _, set := range [][]string{enginePackages, clientPackages, testSupportPackages, outsideTheSets} {
+	for _, set := range [][]string{enginePackages, clientPackages, sharedPackages, testSupportPackages, outsideTheSets} {
 		for _, p := range set {
 			known[p] = true
 		}

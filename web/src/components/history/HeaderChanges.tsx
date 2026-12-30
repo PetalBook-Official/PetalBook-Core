@@ -1,5 +1,6 @@
 import type { HeaderChange, TextPart } from '@/diff'
 import { t } from '@/i18n'
+import { cn } from '@/lib/utils'
 import { isPageWidth, PAGE_WIDTH_KEY, widthName } from '@/lib/pageWidth'
 
 const shown = (v: unknown): string =>
@@ -32,11 +33,15 @@ function Parts({ parts }: { parts: TextPart[] }) {
 }
 
 // What changed above the body: title, subtitle, source, tags and any other header field.
-export function HeaderChanges({ changes }: { changes: HeaderChange[] }) {
+// `quiet`: in lines alone, marked as lightly as the text under them.
+export function HeaderChanges({ changes, quiet = false }: { changes: HeaderChange[]; quiet?: boolean }) {
   if (changes.length === 0) return null
   return (
-    <section aria-label={t.history.headerChanges} className="mb-6 rounded-lg border bg-muted/30 p-3 text-sm">
-      <h2 className="mb-2 text-xs font-medium text-muted-foreground">{t.history.headerChanges}</h2>
+    <section
+      aria-label={t.history.headerChanges}
+      className={cn('text-sm', quiet ? 'pb-diff-quiet mb-5' : 'mb-6 rounded-lg border bg-muted/30 p-3')}
+    >
+      {!quiet && <h2 className="mb-2 text-xs font-medium text-muted-foreground">{t.history.headerChanges}</h2>}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5">
         {changes.map((c, i) => (
           <div key={i} className="contents">
@@ -56,15 +61,15 @@ export function HeaderChanges({ changes }: { changes: HeaderChange[] }) {
               {c.kind === 'tags' && (
                 <span className="flex flex-wrap gap-1.5">
                   {c.removed.map((tag) => (
-                    <del key={`-${tag}`} className="rounded-full px-2 py-0.5 text-xs">
+                    <del key={`-${tag}`} className={quiet ? undefined : 'rounded-full px-2 py-0.5 text-xs'}>
                       <span className="sr-only">{t.history.tagRemoved(tag)}</span>
-                      <span aria-hidden>− {tag}</span>
+                      <span aria-hidden>{quiet ? tag : `− ${tag}`}</span>
                     </del>
                   ))}
                   {c.added.map((tag) => (
-                    <ins key={`+${tag}`} className="rounded-full px-2 py-0.5 text-xs">
+                    <ins key={`+${tag}`} className={quiet ? undefined : 'rounded-full px-2 py-0.5 text-xs'}>
                       <span className="sr-only">{t.history.tagAdded(tag)}</span>
-                      <span aria-hidden>+ {tag}</span>
+                      <span aria-hidden>{quiet ? tag : `+ ${tag}`}</span>
                     </ins>
                   ))}
                 </span>

@@ -91,6 +91,11 @@ set's own rule is unchanged: it may not import the client set, and not
   `client/cmdenv`: the import of Markdown, the server for the web app, the
   embedded build it serves, and the reading of `PETALBOOK_<FLAG>`.
 
+**Shared, and not built into the client**: `client/push`, what the server and the apps' own code agree on about
+pushed notices: the groups, the sentences and the sealing with its test vectors. Only the server imports it, as the apps test
+themselves against its files. It keeps to the rules of the client set, and is on a list of its own
+(`sharedPackages`), since neither root reaches it.
+
 `internal/perm` stays server-only, as above: the engine has no roles. Roles and
 permissions are decided in `internal/authz` and `internal/api`, never in the
 client set. The settings of tenants and sites are read by the host, outside

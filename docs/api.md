@@ -2542,7 +2542,7 @@ mailed code keep the purpose they were begun with). Such a verification
 - approve an OAuth grant (`POST /api/oauth/consent` with `approve: true`; refusing does not ask, and a request that is gone is `404` as before);
 - an organization's protected acts, in the organization's session of an administrator: designating or releasing an emergency account (`PUT /api/admin/tenants/{tenant}/members/{id}/emergency`), changing a rule of signing in or of who may join (`PUT /api/admin/tenants/{tenant}/settings/{key}` for any `signin.*` or `registration.*` key, `signin.ssoOnly` either way), making, changing or deleting a sign-in provider (`POST /api/admin/tenants/{tenant}/providers`, `PATCH` and `DELETE /api/admin/tenants/{tenant}/providers/{id}`) or a verified domain (`DELETE /api/admin/tenants/{tenant}/domains/{domain}`), and making, changing, deleting or giving an organization's custom role (`POST /api/admin/tenants/{tenant}/roles`, `PATCH` and `DELETE …/roles/{id}`, `PUT` and `DELETE …/roles/{id}/holders/{kind}/{subject}`). The confirmation step (`409 confirm_required`) stays: the session is asked first, and then the plan. For these a single sign-on of that organization made in the session within ten minutes counts too;
 - a site administrator acting on a person's account (another's, or their own through these routes), once found allowed: setting a temporary password (`POST /api/users/{id}/password`), mailing a reset link (`POST /api/users/{id}/password-reset`), deleting a passkey (`DELETE /api/users/{id}/passkeys/{passkey}`), deleting the account (`DELETE /api/users/{id}`), ending the person's sessions or one of them (`DELETE /api/users/{id}/sessions`, `DELETE /api/users/{id}/sessions/{session}`), removing a linked sign-in (`DELETE /api/users/{id}/links/{link}`), and any `PATCH /api/users/{id}` that changes how the person signs in or where their mail goes: `username`, `role`, `email`, `emailVerified` (and `emailMode: "mark"`), `passkeyRequired`, `disabled` (either way), `siteAdmin`. A patch of only `name`, `quota` or `remoteExempt` does not ask. The administrator of an organization does not act on accounts and is answered `403 account_not_held` as before;
-- what makes a way in for someone else at the site, asked of the session itself (no organization's single sign-on stands in): the sender of mail (`PUT /api/admin/mail`: every code and reset link goes through it), a sign-in provider of the site (`POST /api/admin/providers`, `PUT`, `PATCH` and `DELETE /api/admin/providers/{id}`, `POST /api/admin/providers/{id}/manifest` and `/manifest/retry`: whoever answers for a provider signs in as the people linked to it), the sign-in settings (`PUT /api/admin/security`, and `PUT /api/admin/settings/{key}` for any `signin.*` or `registration.*` key), and making a site administrator (`siteAdmin: true` in `POST /api/invites` or `POST /api/admin/users`);
+- what makes a way in for someone else at the site, asked of the session itself (no organization's single sign-on stands in): the sender of mail (`PUT /api/admin/mail`: every code and reset link goes through it), the keys of push (`PUT /api/admin/push`), a sign-in provider of the site (`POST /api/admin/providers`, `PUT`, `PATCH` and `DELETE /api/admin/providers/{id}`, `POST /api/admin/providers/{id}/manifest` and `/manifest/retry`: whoever answers for a provider signs in as the people linked to it), the sign-in settings (`PUT /api/admin/security`, and `PUT /api/admin/settings/{key}` for any `signin.*` or `registration.*` key), and making a site administrator (`siteAdmin: true` in `POST /api/invites` or `POST /api/admin/users`);
 - closing reports with `clear_profile` or `disable_account` (`POST /api/admin/reports/close`; see "Reports and content rules"), asked before any of them is closed;
 - an export of spaces by the administration (`POST /api/admin/exports`): it takes the data of many spaces out of the server, so it asks as taking one's own account data would;
 - a person's own account data (`POST /api/account/export`, see "Download my account data");
@@ -10423,6 +10423,13 @@ otherwise; `kind=problems` lists only the derived ones, which have no history).
 derived ones not read as they are now; at most 100 (the badge says "99+"). The
 web app asks once a minute while the window is in front.
 
+### `GET /api/notifications/{id}`
+
+One notification of the person's, as the list has it, for the address
+`/notifications/{id}` that a tap on a pushed notice opens. `404 not_found` for
+one that is gone, somebody else's, or of an organization that the session does
+not reach. Reading it marks nothing as read.
+
 ### `POST /api/notifications/read`
 
 `{"ids": ["…", "problems:6FAVM4ZE32"]}`, 1 to 100. Marks the caller's own rows
@@ -10448,13 +10455,256 @@ Notifications API: an open tab shows a notice when the unread count goes up
 while nobody is looking. By default the notice only says how many came ("You
 have N new notifications"), so no space or person is named on a screen others
 may see; with the preference `pb.notify.details` it says what the newest event
-is (not a problem of a space that was there before). An app whose shell shows notices uses
+is (not a problem of a space that was there before). Once push is built, an account's `details` (see "Push"), on
+at first, takes the place of that preference; a server without accounts keeps it. An app whose shell shows notices uses
 those instead (`docs/design/apps.md` §7.2, "Notices"): on unless the preference
-`pb.notify.app` is `false`. There is
-no push server yet. **Reserved:** Web Push with a VAPID key would reach a
-browser with no tab open: a `GET /api/notifications/push` that gives the public
-key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; phone push
-comes with a later step of the to-do reminders (see "To-dos").
+`pb.notify.app` is `false`. A browser with no tab open,
+and an app that is closed, are reached by push (see "Push").
+
+## Push
+
+Notices that reach an app or a browser that is closed. Accounts mode only: in
+single-user mode every route here is `404 not_found`. **The contract is written;
+the server, the apps and the browsers' part are not built yet.** What the page and
+an app say to each other is in [apps.md §7.2](design/apps.md#72-calls-and-events-version-1), "Push".
+
+Three services carry them, and the server talks to each itself: Apple's (`apns`; `apns_sandbox`
+for an app installed from Xcode), Google's (`fcm`), and those of the browsers (`webpush`).
+A notice always stays in the notification center too, which is the truth: no service
+promises that a push arrives.
+
+### What is pushed
+
+Each kind of notification belongs to a group, and a person turns groups on and off for
+all their devices together. The groups and the sentences are in Core, in `client/push`; a
+test fails for a kind that has no group.
+
+| Group | Kinds | At first |
+|---|---|---|
+| `shares` | `invite`, `page_shared`, `mention` | on |
+| `reminders` | `todo` | on |
+| `account` | `password_set`, `account_changed`, `email_released`, `viewed_as`, `emergency_signin`, `emergency_unready`, `emergency_action`, `account_deletion_canceled`, `offline_copy_removal`, `moderation_notice`, `join_approved` | on |
+| `announcements` | `announcement`, only with the level `urgent` | on |
+| `results` | every other kind but `problems` | off |
+
+`problems` is a state and is never pushed. An announcement of another level is not either.
+
+- A notice waits 10 seconds, and is not pushed when it was read meanwhile.
+- At most 20 in an hour for a person; then one that says only the sentence of `results`,
+  and no more until the hour is over. `reminders` and `account` neither count nor are held back.
+- When more than 20 reminders of one person are due at once, the others follow a minute later, 20 at a time.
+- What a person may be told is decided when the notice leaves, again for one that had to wait: by what they may read
+  and have chosen then, whether the session still holds, and whom they blocked. The organization of the notice counts, and the one its space is in now.
+- While terms of use wait for the person's agreement, or an organization asks for more before it opens, only the sentence is sent.
+- One older than 24 hours is not sent, a reminder not when it is more than an hour late, nor when its to-do was finished
+  or moved to a later time meanwhile. For a to-do that repeats, finishing it is going on to its next time.
+- A session or device that reaches one organization only gets that organization's. It can register, and open a notice; what is chosen below
+  is the whole account's, and answers `403 session_scoped` there.
+- **`reminders` off** silences the phones' own reminders of the account too: the page hands an app `reminders.set` with no items. The other groups
+  say only what reaches a closed app or browser; an open page and a running desktop app go by their own settings ("Browser notices").
+- **To-dos are not pushed to a phone that reminds of them itself**: see `asOf` and `until` below.
+
+### What a notice says
+
+Two things: a **sentence** that says no more than the group, and the **details**, who and what.
+
+| Group | 中文 | English |
+|---|---|---|
+| `shares` | 新的分享或邀请 | New share or invitation |
+| `reminders` | 待办提醒 | To-do reminder |
+| `account` | 账号与安全通知 | Account and security notice |
+| `announcements` | 紧急公告 | Urgent announcement |
+| `results` | 新通知 | New notification |
+
+- **Apple and Google see**: the address of the device, the time, the sentence, the group, the
+  opaque id of the notice, and two values that group and replace notices (`c` and `t` below). No name, title, space,
+  organization or address of a page. The details leave the server only sealed for the one device.
+- **On a locked device** that hides contents the sentence is shown, and after unlocking the
+  details. Whether it hides them is for the device's settings and, on Android, the app's channel to say
+  ([apps.md §7.2](design/apps.md#72-calls-and-events-version-1)).
+- **Details that cannot be opened** (the device was not unlocked since it started, other keys,
+  a damaged message) leave the sentence. That is never an error for the person.
+- **`details: false`** (the person's choice): no details are sent, except for a to-do, which is always named,
+  as in the reminders that a phone shows itself.
+- The details are written in the person's language, in the words of the notification center: `title`, and for a to-do
+  the name of its space as `body`. A few kinds have none and keep the sentence.
+
+### Sealing
+
+The details are encrypted for one device as a Web Push message is: RFC 8291, that is one record
+of `aes128gcm` (RFC 8188). A phone uses the same form as a browser.
+
+- **The device's keys**: at each sign-in the app makes a key pair of P-256 and a random secret of 16 bytes (`auth`), and
+  registers the public key and the secret. (A browser makes its own; see `PUT /api/notifications/push`.) The private key never leaves the device, and
+  is destroyed at the sign-out, so what is sent for one person never opens for the next.
+  On iPhone both are readable after the first unlock (`AfterFirstUnlockThisDeviceOnly`), for the app and its
+  extension only.
+- **The message**: 16 bytes of salt, the record size `4096` (4 bytes, big endian), the length `65`, the
+  sender's public key (65 bytes), and the ciphertext with its tag of 16 bytes. The sender's key pair
+  and the salt are new for each message.
+- **The plain text**, before the `2` that ends the record and the zeros after it, is JSON in UTF-8. For a phone:
+  `{"n": "…", "title": "…", "body"?: "…"}`; for a browser, whose whole message is sealed, with
+  `g`, `s` and `c` as well ("The messages"). `title` and `body` have at most 200 characters and no control characters. Members
+  that are not known are ignored.
+- With the `2` and the zeros the plain text is a multiple of 256 bytes, at most 2048, so its length says little.
+- **The device checks `n`** against the id of the message it came in, and shows the details only when they are the
+  same and `title` is not empty: otherwise details could be put on another notice.
+- In a message to a phone it is base64url without padding.
+
+**The test vectors** are `client/push/testdata/vectors.json`, for Go, Kotlin, Swift and the web
+alike: a list of `{name, private, public, auth, sender?, salt?, notice?, sealed, plain, shown}`,
+bytes in base64url without padding (`private` and `sender` are the 32 bytes of the number). An app opens
+`sealed` with `private` and `auth` and must get `plain`, or refuse where it is `null`; with `notice` as the id of the message it must
+show `shown`, or the sentence where that is `null`. The first is the example of RFC 8291.
+`go test ./client/push -run TestVectors -update-vectors` writes the file again.
+
+### The messages
+
+| Name | |
+|---|---|
+| `n` | The id of the notification. A tap opens `/notifications/{n}`. Of the notice that stands for several (above) and of a test: `""`, never with `e`, and a tap opens the notification page |
+| `g` | The group |
+| `s` | The sentence |
+| `e` | The sealed details; absent without any |
+| `c` | What replaces what: a later notice with the same value takes the place of the earlier one |
+| `t` | Notices with the same value are grouped |
+
+`c` and `t` are the first 8 bytes of HMAC-SHA256 in hex, with the device's `auth` as the key, over the text below in UTF-8. So a service
+cannot tell from them that two people were told of the same thing.
+
+- `c`: `todo:` and the to-do's id (`payload.todo`), so a later time of a to-do takes the place of the earlier one;
+  `<kind>:<ref>` for what is a state of one thing: `sync`, `quota_near`, `quota_over`, `link_reauth` and `publishing_failed`;
+  `<n>` for every other kind, as two of them are two things. The one that stands for several is `more`.
+- `t`: `space:` and the id of the space where the notice has one, else `group:` and the group.
+
+`n` says nothing of the person either. That of an announcement is `announcement:` and its id, the same for all: a service can tell
+that these devices were told of one announcement, not what it says.
+
+**How long a service keeps one** for a device that is off: a reminder until one hour after its time, everything else until 24 hours after
+the notice was made.
+
+**Apple** (`apns-push-type: alert`, `apns-priority: 10`, `apns-topic` the app, `apns-collapse-id` is `c`,
+`apns-expiration` as above):
+
+```json
+{"aps": {"alert": {"body": "New share or invitation"}, "category": "shares",
+  "thread-id": "5f0c…", "sound": "default", "mutable-content": 1},
+ "n": "019354a1b2c3000007", "g": "shares", "e": "…"}
+```
+
+`category` is the group, and `mutable-content` is there only with `e`. The app registers a category for each group, with the sentence as the placeholder for hidden previews.
+
+**Google**: a data message to a Firebase installation id (`fid`), high priority, `ttl` as above: the names above, all of them strings. The app
+always shows a notice for it.
+
+**A browser**: `{"n", "g", "s", "c", "title"?, "body"?}`, all strings, sealed as the body of the
+request; `TTL` as above, `Urgency: high`, `Topic` is `c`. The service worker always shows a notice: the details, or `s` without any. An open page
+of a browser that is registered shows none itself, so nothing comes twice.
+
+**Read elsewhere.** The phones are told to take notices away: `{"aps": {"content-available": 1}, "read": ["…"]}`
+(`apns-push-type: background`, `apns-priority: 5`, at most two an hour for a device), and at Google a data message of
+normal priority with `read`, the ids joined by commas. Neither is certain, so an app also does it when its page
+says what is unread. A browser is not told, as it may not get a push that shows nothing.
+
+### Where a person can be reached
+
+One address belongs to one device or browser, and one device or browser has one address: a second person who
+signs in there takes it over. At most 10 for a person; the oldest goes. The address goes with the session or the sign-in of the device, however
+that ends, and when the service says it is dead. No route answers an address.
+
+**`PUT /api/app/push`**, by the app itself, with the access token of its device:
+
+```json
+{"kind": "apns", "address": "…", "key": "…", "auth": "…",
+ "asOf": "2026-12-30T08:00:00.123Z", "until": "2027-01-14T09:00:00Z"}
+```
+
+`204`. `kind` is `apns` or `apns_sandbox` for `ios`, `fcm` for `android`; `address` is Apple's device token in hex or Firebase's installation id, 1 to 4096 characters;
+`key` the public key (65 bytes, uncompressed) and `auth` the secret, both in base64url without padding.
+The app sends it after the sign-in, at each start, and when one of them changed.
+
+- **`asOf` and `until`** say what the phone reminds of itself. `asOf` is that of the list of to-dos it scheduled last (`reminders.set`).
+  `until` is the time from which on it schedules nothing: that of the first reminder it had no room for, or, when it was handed
+  100 (there may be more), that of the last of them. It schedules none that is at `until` or later, and leaves `until` out when it has all there are.
+  The server pushes a reminder to the phone only when the to-do has an `updated` at or after `asOf`, or fires at `until` or later. Without
+  `asOf` the phone reminds of nothing itself, and each is pushed. A phone that is not registered schedules all it can.
+- **After a change made on the phone** its `asOf` is older than the change, and the server would push what the phone already has.
+  So once the change was answered, the page reads the list again and hands it over with the new `asOf`, without waiting for the next reading.
+- **Left over**: a to-do that was moved, renamed or finished elsewhere still rings as it was on a phone that was not opened since;
+  moved or renamed, it is pushed as it is now as well.
+- `400 invalid`: a kind of another system, a key that is no point of the curve, a secret of another length, a time that is none.
+- `409 provider_not_configured`: the server has no key for that service. The app shows that notices are unavailable and asks for no permission.
+- `401 unauthenticated` without the token of a device; a session of a page is not one.
+
+**`DELETE /api/app/push`**: `204`, also when there was none. The app sends it when notices are turned off in the system.
+
+**`GET /api/notifications/push`**: `{"key": "…"}`, the server's public key (VAPID) for `applicationServerKey`. The server makes the pair itself.
+
+**`PUT /api/notifications/push`**, by a page in a browser: `{"endpoint": "https://…", "keys": {"p256dh": "…", "auth": "…"}}`, what
+`PushSubscription.toJSON()` gives. `204`. The server only ever calls the known services, over https without a port in the address
+and without following a redirect: `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com` and names
+below `notify.windows.com`; anything else is `400 invalid`. In the page of an app it is `403 forbidden`: an app registers itself.
+
+- **When.** The page sends it at each start while the person wants notices in this browser, and after each sign-in, since the address went with the session before.
+  Where the server's `key` is not the one the browser subscribed with, it subscribes anew first.
+- **A subscription is one person's.** Its keys outlive a sign-out, so a message still on its way would open for whoever signs in next.
+  The page calls `unsubscribe()` at the sign-out and when it finds the session ended, and keeps with the subscription whose it is: for another
+  person it unsubscribes and subscribes anew before it sends anything.
+
+**`DELETE /api/notifications/push`**: `204`, for the browser of this session.
+
+### What the person chooses
+
+**`GET /api/account/notifications`**
+
+```json
+{"groups": {"shares": true, "reminders": true, "account": true, "announcements": true, "results": false},
+ "details": true, "kinds": ["apns", "fcm", "webpush"]}
+```
+
+`details` is on at first. `kinds` are the services this server can send through now; without the kind of a device
+the page offers nothing there. A device is silenced alone in its own system settings.
+
+**`PATCH /api/account/notifications`**: `{"groups"?: {…}, "details"?: bool}`, any part of them. Answers as `GET`. An unknown group, or a
+value that is no boolean, is `400 invalid`, and nothing is changed.
+
+For accounts `details` takes the place of the preference `pb.notify.details`, so one value counts for the notices of an open page and for push.
+There is no setting of an organization for either.
+
+### For the site's administrators
+
+With `site.settings.manage`.
+
+**`GET /api/admin/push`**
+
+```json
+{"apns": {"keyId": "ABCDE12345", "teamId": "TEAM123456", "topic": "app.petalbook.ios", "setAt": "…"},
+ "apns_sandbox": null,
+ "fcm": {"projectId": "…", "clientEmail": "…", "setAt": "…"},
+ "webpush": {"key": "…"},
+ "devices": {"apns": 12, "apns_sandbox": 0, "fcm": 7, "webpush": 3},
+ "missed": 0}
+```
+
+`missed` counts the addresses that were given up since the server started, as an urgent announcement could not be sent to them within 24 hours. A service
+that is far behind or does not answer holds up no other: its devices get the announcement when it takes messages again.
+
+`null` is a service that is not set up, also one whose stored key the server can no longer open: the other services
+go on, and new keys can be saved. The pair for browsers is then made anew, and browsers subscribe again with its `key`. No private key is ever answered, logged or put in the audit log.
+
+**`PUT /api/admin/push`** changes the services it names and answers as `GET`; `null` removes one. It asks for a
+verification (`reverify_required`): who holds these keys speaks for the app on everybody's phone.
+
+- `apns`, `apns_sandbox`: `{"key"?, "keyId", "teamId", "topic"}`. `key` is the text of Apple's `.p8` file; without it the
+  stored one stays, and `400 invalid` when there is none.
+- `fcm`: `{"account"}`, the text of the key file of a Google service account. The project and the address are read from it.
+- A key that cannot be read as one is `400 invalid`, and nothing is changed. The secrets are `push.apnsKey`, `push.apnsSandboxKey`, `push.fcmAccount` and `push.vapidKey`
+  (`GET /api/admin/secrets`); the routes that set and clear a secret by its name answer `409 conflict` for them.
+
+**`POST /api/admin/push/test`** sends the sentence of `results` to the caller's own devices, whatever their
+groups, and waits for the answers:
+`{"results": [{"kind", "device", "ok", "status", "reason"}]}`. `device` is the name of the device or browser; `status` what the service answered, `0` when it was not
+reached; `reason` its own word for a failure (`BadDeviceToken`). `[]` without a device.
 
 ## Announcements
 
@@ -10970,7 +11220,7 @@ the same machine; the local engine has no drop area).
 **As built (the drop area, 2026-12-11).** What the text above leaves open, as decided:
 
 - **The live channel did not exist.** The app had none: the bell polls once a
-  minute and there is "no push server yet". So the drop area adds the one stream
+  minute. So the drop area adds the one stream
   above (server-sent events, in memory: a map from person to the open streams of
   that person, each with a small buffer; a full buffer drops the event and sends
   `resync` instead, so a slow device never holds the server or the others). It
@@ -11086,7 +11336,7 @@ things to do, each with an optional time to be reminded. The design is
 `docs/design/milestones/todo-reminders.md` in the Server repository; this is its
 contract. A to-do is a row of the state database that belongs to one person. It
 may point at a page; it is never written into a page's file, makes no commit and
-is never synced. Push to a phone and calendars are reserved
+is never synced. Push to a phone is in "Push"; calendars are reserved
 and not built in this step (what a phone itself shows of its own list is "A phone without
 an account").
 
@@ -11340,7 +11590,7 @@ The window keeps them (`web/src/lib/keptTodos.ts`), and no page is read for it.
 
 ### Not in this step
 
-Phone push and Web Push, snooze buttons on a notice, following a page's date field,
+Snooze buttons on a notice, following a page's date field,
 marking the page's status along with the to-do, reminders on a checklist line,
 assigning to others, calendars, MCP tools and one-click unsubscribe.
 
@@ -14996,6 +15246,44 @@ When the server was put back to an older state and does not have what an edit be
 that names the first one in `conflict_of` if it is another, and as the page itself if
 there is none.
 
+### `GET /device/api/copies/{space}/unsent/item`
+
+The difference of one entry of that list: the version the server had last, and the one on
+the device. `?page={id}` names an entry that has a `page`, `?path={path}` one that has none:
+exactly one of the two. An entry with neither, as of a damaged record, cannot be asked for. It needs no network, and a space that does not open is looked at on
+the disk, as for the list.
+
+```json
+{"kind": "moved", "path": "Moved/Page.md", "from": "Page.md",
+ "server": {"path": "Page.md", "size": 120, "meta": {"title": "Page"}, "body": "One.\n"},
+ "device": {"path": "Moved/Page.md", "size": 131, "meta": {"title": "Page"}, "body": "Two.\n", "draft": true}}
+```
+
+- `kind`, `path` and `from` mean what they mean in the list, so `path` is left out for
+  `draft`, `unreadable` and `newer`.
+- `server` is left out when the server does not have it, and `device` when it is deleted
+  here.
+- `meta` and `body` are as `GET /api/spaces/{space}/pages/{id}` gives them. A file that is
+  no page, as an attachment or a setting, has only `path` and `size`, the bytes of the file.
+- `draft` is `true` when the text is that of a draft, which is newer than the file. A page
+  with a draft shows the draft as `device`, and its `size` is the bytes of the draft's meta
+  and body as they are kept. For the kind `draft` the server's side is the page's file as it
+  is on the device, as nothing of the file is unsent. It is left out when there is no such
+  file, and then the draft has no `path`.
+- A side whose text cannot be given has `why` in place of `meta` and `body`: `too_large`
+  (over 2 MiB, which the size says before anything is read), `missing` (it is not on the
+  device or cannot be read, also the device's side of `unreadable` and `newer`) or `not_text` (it is
+  not valid UTF-8).
+
+`400 invalid` for neither or both of `page` and `path`. `404 not_found` for a space that is
+not kept or whose first copy is not whole, and when nothing of that page or file is unsent,
+as when it was sent meanwhile. An engine that does not have this route answers `404` as for
+any route it does not know: the page then says that the difference cannot be shown.
+
+**Looking at a difference is not agreeing to have it deleted.** It changes nothing: not the
+list, its count or its `seen`, and nothing that is kept of the space. What is to be deleted is agreed to
+as the next section says.
+
 ### What a person has deleted: `POST /device/api/copies/{space}/unsent/seen`
 
 **What is not sent is deleted only as the person was shown it.** After they have said so,
@@ -17475,14 +17763,15 @@ A tenant's secret also needs the key of the service it is for, to set or to clea
 Takes `{"value": "…"}` (not empty, at most 16 KiB) and answers the list as `GET`.
 The GitHub App's secrets answer `409 conflict`: they are changed with the
 connection (`/api/admin/providers/github`), which checks them with GitHub. So do
-those of the places of addresses, changed with `PUT /api/admin/ip-places`. The
-mail password and the captcha secret are also written by their own forms
+those of the places of addresses, changed with `PUT /api/admin/ip-places`, and
+those of push (`push.*`), changed with `PUT /api/admin/push`, which checks them
+and asks for a verification. The mail password and the captcha secret are also written by their own forms
 (`PUT /api/admin/mail` `password`, `PUT /api/admin/security`
 `captcha.secret`).
 
 #### `DELETE /api/admin/secrets/{name}`, `DELETE /api/admin/tenants/{tenant}/secrets/{name}`
 
-Clears it (`200`, with the list; also when there was none). A tenant may clear
+Clears it (`200`, with the list; also when there was none). What `PUT` answers `409 conflict` for is that here too. A tenant may clear
 what it left when the site took the feature away.
 
 ### Email verification
@@ -23991,7 +24280,8 @@ changes the account.
   `PUT /api/session/tenant` (to that organization only), `GET /api/spaces`,
   `GET /api/groups`, `GET /api/people`,
   `GET /api/settings`, `GET /api/notifications`, `GET /api/notifications/unread`,
-  `POST /api/notifications/read`, the sign-in starts and callbacks
+  `GET /api/notifications/{id}`, `POST /api/notifications/read`, `GET`, `PUT` and
+  `DELETE /api/notifications/push`, the sign-in starts and callbacks
   (`/api/auth/…`: providers, discover, `{kind}/{slug}/start`, the callbacks,
   the ACS and metadata, the passkey sign-in), `GET /api/captcha` and the
   verification of the session (`POST /api/session/verify/passkey/…`). A start

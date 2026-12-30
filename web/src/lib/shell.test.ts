@@ -34,6 +34,10 @@ import {
   setShellTheme,
   shellGoesBack,
   setTitleBar,
+  enablePush,
+  keepNotices,
+  onNoticesChanged,
+  pushState,
 } from './shell'
 
 let fake: FakeShell | null = null
@@ -346,6 +350,38 @@ describe('reminders', () => {
     onNavOpen(seen)
     for (const path of ['/todos', '//elsewhere', 'https://elsewhere', 5]) fake.emit('nav.open', { path })
     expect(seen.mock.calls).toEqual([['/todos']])
+  })
+})
+
+describe('push', () => {
+  const calls = ['push.state', 'push.enable', 'notices.keep']
+
+  it('is unknown where the shell does not list both calls, fails, or answers something else', async () => {
+    await expect(pushState()).resolves.toBeNull()
+    keepNotices(['1'])
+    expect(onNoticesChanged(() => {})).toBeNull()
+    fake = installFakeShell({ calls: ['push.state'], answers: { 'push.state': { state: 'on' } } })
+    await expect(pushState()).resolves.toBeNull()
+    fake.remove()
+    fake = installFakeShell({ calls, reject: true })
+    await expect(enablePush()).resolves.toBeNull()
+    fake.remove()
+    fake = installFakeShell({ calls, answers: { 'push.state': { state: 'later' } } })
+    await expect(pushState()).resolves.toBeNull()
+  })
+
+  it('says how it stands, is turned on, and hears of notices', async () => {
+    const answers = { 'push.state': { state: 'unasked' }, 'push.enable': { state: 'on' } }
+    fake = installFakeShell({ calls, events: ['notices.changed'], answers })
+    await expect(pushState()).resolves.toBe('unasked')
+    await expect(enablePush()).resolves.toBe('on')
+    keepNotices(['019354a1b2c3000007'])
+    expect(fake.calls.map((c) => c.name)).toEqual(calls)
+    expect(fake.calls[2]!.payload).toEqual({ unread: ['019354a1b2c3000007'] })
+    const seen = vi.fn()
+    onNoticesChanged(seen)
+    fake.emit('notices.changed')
+    expect(seen).toHaveBeenCalledOnce()
   })
 })
 

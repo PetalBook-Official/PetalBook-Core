@@ -207,7 +207,7 @@ describe('the notice itself', () => {
     invitedBy(m!.fx, 'sharer', 'editor', '团队')
     await m!.qc.invalidateQueries({ queryKey: ['notifications', 'unread'] })
     await settle(() => f.shown.length === 2, 'the notice')
-    expect(f.shown[1].title).toContain('把你加入了「团队」')
+    expect(f.shown[1].title).toContain('将你加入「团队」')
     expect(f.shown[1].body).toContain('编辑者')
   })
 

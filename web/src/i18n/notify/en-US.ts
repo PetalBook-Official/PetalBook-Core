@@ -67,7 +67,7 @@ export const notifyEn: NotifyMessages = {
   markRead: 'Mark as read',
   historyHelp: 'Earlier updates are here. Read ones are kept for 30 days, and every one for six months at most.',
   items: {
-    unknown: 'An update',
+    unknown: 'New notification',
     problems: {
       title: (space: string, n: number) => (n === 1 ? `“${space}” has 1 problem` : `“${space}” has ${n} problems`),
       body: (what: string) => `${what}. Open it to fix.`,
@@ -88,7 +88,7 @@ export const notifyEn: NotifyMessages = {
     },
     invite: {
       title: (by: string, space: string) => `${by} added you to “${space}”`,
-      titleNoName: (space: string) => `You were added to “${space}”`,
+      titleNoName: (space: string) => `Added to the space “${space}”`,
       body: (role: string) => `You are ${role} there. Open it to go in.`,
       roles: { owner: 'an owner', editor: 'an editor', viewer: 'a viewer' },
     },
@@ -106,7 +106,7 @@ export const notifyEn: NotifyMessages = {
         fallback: 'An error occurred while reaching the remote. Open it for details.',
       },
     },
-    mention: { title: 'Someone mentioned you', body: 'Open it to view.' },
+    mention: { title: 'You were mentioned in a page', body: 'Open it to view.' },
     pageShared: {
       title: (by, title) => `${by} shared “${title}” with you`,
       invited: (by) => `${by} shared a page with you`,
@@ -127,25 +127,25 @@ export const notifyEn: NotifyMessages = {
       pageGone: 'This page was deleted.',
     },
     accountChanged: {
-      title: (by: string) => (by ? `${by} changed your account` : 'Your account was changed'),
+      title: (by: string) => (by ? `${by} changed your account` : 'Account details changed'),
       body: (fields: string) => `What changed: ${fields}. Open your profile to see it.`,
       fields: { name: 'name', username: 'username', email: 'email address', emailVerified: 'email verification' },
       join: ', ',
     },
     passwordSet: {
-      title: (by: string) => (by ? `${by} set a temporary password for you` : 'A temporary password was set for you'),
+      title: (by: string) => (by ? `${by} set a temporary password for you` : 'Temporary password set'),
       body: 'You were signed out everywhere. Sign in with it, then choose a password of your own.',
     },
     deletionCanceled: {
-      title: 'The deletion of your account was canceled',
+      title: 'Account deletion canceled',
       body: 'It was scheduled after Sign in with Apple was ended, and canceled when you signed in. Add another way to sign in to keep access to your account.',
     },
     emailReleased: {
-      title: (email: string) => `Your email address “${email}” moved to another account`,
-      body: 'It was not verified, and someone proved it is theirs. Set an address of your own in your profile.',
+      title: (email: string) => `Email address “${email}” moved to another account`,
+      body: 'It was not verified here, and another account has verified it. Set a new address in your profile.',
     },
     linkReauth: {
-      title: (name: string) => `Connect your ${name} account again`,
+      title: (name: string) => `The ${name} account needs to be connected again`,
       body: (login: string) =>
         login
           ? `${login} could not be renewed: the access was revoked or has ended. Spaces that sync through it wait until you connect again.`
@@ -208,7 +208,7 @@ export const notifyEn: NotifyMessages = {
         `They signed up with an address on ${domain}. Approve or deny the request in the organization's sign-in settings.`,
     },
     joinApproved: {
-      title: (tenant: string) => `Welcome to ${tenant}`,
+      title: (tenant: string) => `Joined the organization ${tenant}`,
       body: (by: string) => (by ? `${by} approved your request to join.` : 'Your request to join was approved.'),
       byDomain: (domain: string) => `Your verified address on ${domain} joined you to it.`,
     },
@@ -253,7 +253,7 @@ export const notifyEn: NotifyMessages = {
             : `${n} new feedback items for your organization`,
     },
     exportReady: {
-      title: (name: string) => `Your export of “${name}” is ready`,
+      title: (name: string) => `The export of “${name}” is ready`,
       body: (size: string, until: string, missing: number) =>
         (until ? `${size}. Kept until ${until}.` : `${size}.`) +
         (missing === 0
@@ -263,13 +263,13 @@ export const notifyEn: NotifyMessages = {
             : ` ${missing} attachments could not be included.`),
     },
     exportFailed: {
-      title: (name: string) => `Your export of “${name}” could not be generated`,
+      title: (name: string) => `The export of “${name}” could not be generated`,
     },
     accountDataReady: {
-      title: 'Your account data is ready',
+      title: 'Account data is ready',
     },
     accountDataFailed: {
-      title: 'Your account data could not be generated',
+      title: 'Account data could not be generated',
     },
     feedbackReply: {
       title: (kind: string) => `Your ${kind} was answered`,
@@ -282,6 +282,27 @@ export const notifyEn: NotifyMessages = {
     help: 'While PetalBook is running, your system shows new updates and to-dos that are due, also when the window is hidden. The notification settings of your system apply too.',
     detailsHelp:
       'Off: a notice only says how many came, so names of spaces and people are not shown on the screen. A to-do always shows its name and its space.',
+  },
+  // Notices to a closed app or browser (docs/api.md, "Push").
+  push: {
+    heading: 'Notifications while PetalBook is closed',
+    help: 'New updates reach this device also while PetalBook is closed. The notification settings of your system apply too.',
+    enable: 'Turn on notifications',
+    unavailable: 'This device cannot receive notifications while PetalBook is closed. Reminders still appear.',
+    settings: 'Open system settings',
+    groupsHeading: 'What to notify about',
+    groupsHelp:
+      'Applies to every device you are signed in on. To-do reminders off: your phones do not remind you either.',
+    groups: {
+      shares: 'Shares, invitations and mentions',
+      reminders: 'To-do reminders',
+      account: 'Account and security',
+      announcements: 'Urgent announcements',
+      results: 'Other notifications',
+    },
+    details: 'Show details',
+    detailsHelp:
+      'On: a notification says who and what it is about. Details are encrypted, so Apple and Google cannot read them. Whether they show on a locked screen depends on the settings of your device. Off: a notification only says what kind it is. A to-do always shows its name and its space.',
   },
   browser: {
     heading: 'Browser notifications',
@@ -300,7 +321,7 @@ export const notifyEn: NotifyMessages = {
       cancel: 'Not now',
     },
     granted: 'Browser notifications are on',
-    count: (n: number) => (n === 1 ? 'You have 1 new update' : `You have ${n} new updates`),
+    count: (n: number) => (n === 1 ? '1 new notification' : `${n} new notifications`),
     details: 'Show what the update is about',
     detailsHelp: 'Off: a notice only says how many came, so names of spaces and people are not shown on the screen.',
   },
