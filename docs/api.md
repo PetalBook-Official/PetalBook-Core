@@ -11175,22 +11175,30 @@ Errors:
   weeks alone: every weekday is `week`, 1, `[1,2,3,4,5]`. Weeks are counted from Monday.
   `until`, or null, is the last day on which it may come.
 - A body sends `unit`, `every`, `days` and `until` with `remindAt` and `tz`, which is the first
-  time. `from` is the server's: the first time as the clock in `tz` reads it. A `from` in
+  time. `from` is the server's: the first time as the clock in `tz` reads it. A `from` (and a `moved`, below) in
   a body is read only with `passed: true`, which puts an earlier state back; otherwise it is ignored. `repeat: null` ends the repeats; the time stays. A `repeat` without
   a time, in the body or in the to-do, is `400 invalid`; with the time of the to-do alone, the rule begins there.
 - **A new time alone** (`remindAt` without `repeat`) moves this one time and leaves the rule:
-  one put off from 9:00 to 11:00 is back at 9:00 the next time.
+  one put off from 9:00 to 11:00 is back at 9:00 the next time. The rule then has `moved`, the
+  time of the rule the to-do was given the other one for, as the clock in `tz` reads it
+  (`"moved": "2026-12-26T09:00"`), and goes on after that one: moved from the 26th to the 21st
+  and finished then, it does not come back on the 26th. `moved` is missing where the to-do is at its own time:
+  before it is moved, once it moves on, and when it is given that time again.
+- **A part of the rule alone.** To change the last day, the interval or the weekdays and leave the time, a client sends
+  the present `remindAt` and `tz` with the rule, its `from` and `moved`, and `passed: true`: the 31st stays
+  the 31st while the to-do stands at 28 February. With another interval the web sends as `from` the
+  present time of the rule, for months and years in the last month in step with it that has the day.
 - **Finishing one** (`done: true`) moves it to the next time of the rule that is after both
-  now and its present time, and `done` stays null: what was missed is skipped. After
+  now, its present time and `moved`, and `done` stays null: what was missed is skipped. After
   the last time it is done as any other. No list of the times it was finished is kept.
 - **The clock.** The next time is the same wall-clock time in `tz`, also after daylight saving
   begins or ends. A time that a day does not have is an hour later; of one it has
   twice, the first. A month without the day takes its last day, and the month after it the day
   of `from` again (31 January, 28 February, 31 March); so does 29 February in other years.
 - **Not finished in time.** A firing changes neither the time nor the rule: the to-do is overdue
-  until it is finished, and it reminds again at each later time of the rule meanwhile. What
+  until it is finished, and it reminds again at each later time of the rule (after `moved` too) meanwhile. What
   passed while the server was down comes as one reminder. The `at` of a notice is the time
-  it is for.
+  of the rule it is for, also when it comes late.
 
 ### Reminders
 
@@ -11236,7 +11244,8 @@ center and, when its email choice is on, by email.
   the space (it opens the page) and a menu. `lost` and `gone` rows are muted and say why; a `lost` one
   can only be deleted.
 - **Editing.** One form: the text, the page, the reminder with its repeats and email, done, and
-  delete. It sends only what changed, with `rev`. Deleting can be undone from the notice: the
+  delete. It sends only what changed, with `rev`; so do the checkbox and putting off, as a tick from a list that is old
+  would finish the next time of one that repeats. Deleting can be undone from the notice: the
   to-do is made again, with `passed` where its time has passed.
 - **Putting off.** An overdue one can be moved to later today, tomorrow or next week, 9:00: a new
   `remindAt`.
@@ -11263,7 +11272,7 @@ The window keeps them (`web/src/lib/keptTodos.ts`), and no page is read for it.
   reminders the next 100 of theirs with a time are kept too, for those alone.
 - **The changes.** Each is written to the device first (`localStorage`,
   `pb.todo-out.<person>`) and sent from there by one window. Several changes of one
-  to-do that was not sent yet are one; finishing one that repeats twice are two. A change whose answer does not come within 3
+  to-do that was not sent yet are one; finishing one that repeats twice are two, and so are finishing it and giving the next one another time. A change whose answer does not come within 3
   seconds counts as made on the device. Where the device has no room for it, it goes
   straight to the server; without a connection the person is told.
 - **Once.** A new to-do has its `id` from the device, the same in every window, and is
@@ -11276,9 +11285,11 @@ The window keeps them (`web/src/lib/keptTodos.ts`), and no page is read for it.
   a sending whose answer was lost stays as it is, as nobody can tell which came last,
   and the person is told.
 - **One that repeats** moves on in the list at once when it is finished, by the same rule. What is
-  sent is `done: true`, and the server finds the next time by its own clock. When it was
-  finished elsewhere meanwhile (it has moved past the time the person saw), it is not finished
-  a second time.
+  sent is what the device worked out from the time of the tick, the same for one of a page and for any other: the next
+  `remindAt` with `tz`, `repeat` (its `from`, no `moved`), `passed: true` and `done: false`, never `done: true` while
+  there is a next time. So a tick made on Monday and sent on Wednesday does not finish Tuesday's, which is overdue
+  then. When it was finished elsewhere meanwhile (its time of the rule is past the one the person saw; one that
+  was only put off is not finished), it is not finished a second time.
 - **Each to-do for itself.** What is about one to-do goes in order; one that the server
   cannot take now (an organization that asks for its sign-in, a fault) does not
   hold up the others, and goes after them the next time. After five in a row that
@@ -15329,7 +15340,8 @@ one. `PUT` the record with `todos.state: "sending"`, then for each:
    the SHA-256 of `{account}/{local id}` in UTF-8: the same every time, so that a repeated
    copy makes nothing twice, and another for another account.
 
-`remindAt` and `tz` are sent only for a time that has not passed. `email` is the account's
+`remindAt` and `tz` are sent only for a time that has not passed, and for one that repeats always, with `repeat` as it is
+(`from` and `moved` too) and `passed: true`. `email` is the account's
 preference `pb.todos.email`. `429`: wait as long as the answer says and go on.
 `409 todos_full`: stop, and say how many were not copied. When the run is over, `PUT`
 `todos.state: "done"` with `copied`; while `sending` stays, the next run does the same

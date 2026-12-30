@@ -805,6 +805,40 @@ describe('to-dos that repeat', () => {
     for (const r of [titled('浇花')[0]!, the('T1'), the('T2')]) expect(r).toMatchObject({ remindAt: at, repeat: daily })
   }, 60_000)
 
+  it('are finished once by a tick that is sent after the next time has come', async () => {
+    const minute = (ms: number) => new Date(Math.floor(ms / 60_000) * 60_000).toISOString()
+    const due = minute(Date.now() - 3_600_000)
+    const next = Date.parse(due) + 86_400_000
+    for (const id of ['T1', 'T2'])
+      Object.assign(the(id), { remindAt: due, tz: 'UTC', repeat: { ...daily, from: due.slice(0, 16) } })
+    await visited()
+    await cut()
+    await act(async () => (await mod()).change('T1', { done: true }))
+    await act(async () => (await mod()).change('T2', { done: true }))
+    const real = Date.now
+    vi.spyOn(Date, 'now').mockImplementation(() => real() + 2 * 86_400_000)
+    await returns()
+    await settle(() => outbox().length === 0, 'settled', 1500)
+    for (const id of ['T1', 'T2']) {
+      expect(Date.parse(the(id).remindAt!)).toBe(next)
+      expect(the(id).done).toBeNull()
+    }
+  }, 60_000)
+
+  it('are not finished twice by a tick from a screen that is old', async () => {
+    Object.assign(the('T1'), { remindAt: at, repeat: daily })
+    await visited()
+    await cut()
+    const old = structuredClone(the('T1'))
+    const todos = await mod()
+    await act(async () => todos.change('T1', { done: true, rev: old.rev }, old))
+    await act(async () => todos.change('T1', { done: true, rev: old.rev }, old))
+    expect(JSON.parse(localStorage.getItem(outbox()[0]!)!)).toHaveLength(1)
+    await returns()
+    await settle(() => outbox().length === 0, 'settled', 1500)
+    expect(the('T1').remindAt).toBe('2030-01-03T09:00:00Z')
+  }, 60_000)
+
   it('keep the time a rule goes by when it passed on the way', async () => {
     await visited()
     await cut()

@@ -141,6 +141,13 @@ func (c Change) Apply(cur Todo, now time.Time) (Todo, error) {
 	if err != nil {
 		zone = time.UTC
 	}
+	if timed && len(c.Repeat) == 0 {
+		was, err := time.LoadLocation(cur.TZ)
+		if err != nil {
+			was = time.UTC
+		}
+		next.Repeat = cur.Repeat.Move(was, cur.RemindAt, zone, next.RemindAt)
+	}
 	if len(c.Repeat) > 0 {
 		if next.Repeat, err = repeat.Read(c.Repeat, next.RemindAt, zone, c.Passed); err != nil {
 			return cur, Invalid(err.Error())
@@ -149,14 +156,10 @@ func (c Change) Apply(cur Todo, now time.Time) (Todo, error) {
 	switch {
 	case c.Done != nil && *c.Done:
 		next.DoneAt = now
-		if cur.DoneAt.IsZero() && next.Repeat != nil {
+		if cur.DoneAt.IsZero() {
 			// One that repeats goes on to its next time, while there is one.
-			after := now
-			if next.RemindAt.After(now) {
-				after = next.RemindAt
-			}
-			if at, ok := next.Repeat.Next(zone, after); ok {
-				next.RemindAt, next.DoneAt = at.UTC(), time.Time{}
+			if rule, at, ok := next.Repeat.Finish(zone, next.RemindAt, now); ok {
+				next.Repeat, next.RemindAt, next.DoneAt = rule, at.UTC(), time.Time{}
 			}
 		}
 	case c.Done != nil, timed: // a time for one that is done opens it again

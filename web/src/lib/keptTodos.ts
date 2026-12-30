@@ -24,7 +24,7 @@ import { HOME_TENANT, runInTenant, tenantOfRequest } from './currentTenant'
 import { copyOf, deviceCopies, opens } from './deviceCopies'
 import { isHere } from './deviceSides'
 import { keepOfPerson, keepsAnswers, ofPerson, readOfPerson, tenantsOfSpaces } from './lastAnswers'
-import { nextRepeat, wallOf } from './repeat'
+import { wallOf } from './repeat'
 import { keepsSpaces, remindsByShell } from './shell'
 import {
   aboutOf,
@@ -33,6 +33,8 @@ import {
   addPut,
   addUnput,
   editOps,
+  finished,
+  isDone,
   isOutboxOf,
   newTodoId,
   onto,
@@ -313,7 +315,8 @@ async function sendOne(person: string, o: TodoOp): Promise<'done' | 'again' | 'l
     case 'change': {
       put(person, o.key, (x) => ({ ...x, sent: true }) as TodoOp)
       try {
-        noteTodo(person, await own(person, () => api.todoChange(o.id, timely(o.change), undefined, once())))
+        const change = timely(finished(o.was, o.change, o.at))
+        noteTodo(person, await own(person, () => api.todoChange(o.id, change, undefined, once())))
       } catch (e) {
         const now = e instanceof ApiError && e.code === 'todo_changed' ? (e.body as { todo?: Todo })?.todo : undefined
         if (!now) throw e
@@ -579,16 +582,14 @@ export const keptTodos = {
   async change(id: string, change: TodoChange, shown?: Todo, there = yes): Promise<void> {
     if (!keepsTodos()) return void (await api.todoChange(id, change))
     const t = here(id) ?? shown
+    // What was on the screen may be old: the one the person finished is finished, and not the next one with it.
+    if (change.done && t && shown && !shown.done && isDone(t, shown)) {
+      change = { ...change, done: undefined }
+      if (Object.values({ ...change, rev: undefined }).every((v) => v === undefined)) return tell()
+    }
     const page = pageOfId(id)
     if (page) {
-      // Such a change may go twice, so one that repeats is given the time it goes on to.
-      const { remindAt, tz, repeat } = t ?? {}
-      const next =
-        change.done && !t!.done && remindAt && tz && repeat
-          ? nextRepeat(repeat, tz, Math.max(Date.now(), Date.parse(remindAt)))
-          : null
-      const moved = next && { remindAt: new Date(next).toISOString(), tz, repeat, passed: true, done: false }
-      const input = moved ? { ...change, ...moved } : change
+      const input = t ? finished(wasOf(t, change), change, Date.now()) : change
       return keptTodos.putPage(page.space, page.page, nameOf(t), input as TodoPut, there)
     }
     const [key, sending] = [newTodoId(), t ? { ...change, rev: t.rev } : change]

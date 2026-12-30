@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Todo, TodoChange } from '@/api/types'
-import { addChange, onto, wasOf, withOps, type TodoOp } from './todoOutbox'
+import { addChange, finished, onto, wasOf, withOps, type TodoOp } from './todoOutbox'
 
 // Changes of a to-do that repeats, before the server has them (docs/api.md, "To-dos", "In an app").
 
@@ -80,6 +80,59 @@ describe('a to-do that repeats, changed on the device', () => {
     const other = { ...t, repeat: { ...daily, every: 2 }, rev: 2 }
     expect(onto(other, { ...o, sent: true })).toEqual({ left: null, lost: true })
   })
+  it('is sent with the time it goes on to from when it was finished', () => {
+    const o = last(made({ done: true }))
+    // Sent two days later, the times that came meanwhile are not finished with it.
+    vi.setSystemTime(Date.parse('2026-12-24T10:00:00Z'))
+    expect(finished(o.was, o.change, o.at)).toEqual({
+      done: false,
+      remindAt: '2026-12-23T09:00:00.000Z',
+      tz: 'UTC',
+      repeat: daily,
+      passed: true,
+    })
+    // Finished after another change was made, it is the time of the tick that counts.
+    const late = last(
+      [
+        () => addChange(op(t, { title: 'y' })),
+        () => {
+          vi.setSystemTime(Date.parse('2026-12-26T10:00:00Z'))
+          return addChange(op(t, { done: true }))
+        },
+      ].reduce<TodoOp[]>((ops, add) => add()(ops), []),
+    )
+    expect(finished(late.was, late.change, late.at)).toMatchObject({ title: 'y', remindAt: '2026-12-27T09:00:00.000Z' })
+    // One without a next time is done.
+    const ends = { ...t, repeat: { ...daily, until: '2026-12-22' } }
+    expect(finished(wasOf(ends, { done: true }), { done: true }, Date.now())).toEqual({ done: true })
+  })
+  it('does not come back at the time it was moved from', () => {
+    const weekly = { unit: 'week' as const, every: 1, days: [1], until: null, from: '2026-12-21T09:00' }
+    const due = { ...t, remindAt: '2026-12-28T09:00:00Z', repeat: weekly }
+    const move = { remindAt: '2026-12-23T09:00:00Z', tz: 'UTC' }
+    const [o] = addChange(op(due, move))([]) as [Extract<TodoOp, { op: 'change' }>]
+    const moved = withOps([due], [o], [due], true)[0]!
+    expect(moved.repeat).toEqual({ ...weekly, moved: '2026-12-28T09:00' })
+    const ops = addChange(op(moved, { done: true }))([o])
+    const next = { remindAt: '2027-01-04T09:00:00.000Z', repeat: weekly }
+    expect(withOps([due], ops, [due], true)[0]).toMatchObject(next)
+    const both = last(ops)
+    expect(finished(both.was, both.change, both.at)).toMatchObject(next)
+    // The answer that it is finished was lost; and nothing arrived, but the text is another.
+    const sent = { ...both, sent: true as const }
+    expect(onto({ ...due, ...next, rev: 3 }, sent)).toEqual({ left: null, lost: false })
+    expect(onto({ ...due, title: 'y', rev: 3 }, sent).left).toMatchObject({ done: true, ...move })
+    // Put off elsewhere it is not finished.
+    const later = { ...due, remindAt: '2026-12-30T09:00:00Z', repeat: { ...weekly, moved: '2026-12-28T09:00' }, rev: 4 }
+    expect(onto(later, last(addChange(op(due, { done: true }))([]))).left).toEqual({ done: true, rev: 4 })
+  })
+  it('is another one after it is finished: what it is given then is sent apart', () => {
+    const later = { remindAt: '2026-12-22T20:00:00Z', tz: 'UTC' }
+    const ops = made({ done: true }, later)
+    expect(ops).toHaveLength(2)
+    expect(shown(ops)).toMatchObject({ remindAt: later.remindAt, repeat: { ...daily, moved: '2026-12-23T09:00' } })
+    expect(made({ done: true }, { remindAt: null })).toHaveLength(2)
+  })
   it('keeps the times after one that is put off, also where nothing was sent yet', () => {
     const add: TodoOp = {
       op: 'add',
@@ -98,7 +151,11 @@ describe('a to-do that repeats, changed on the device', () => {
     const later = { remindAt: '2026-12-22T15:00:00Z', tz: 'UTC' }
     const o = { key: 'b', about: 'N', at: 0, name: 'n', id: 'N', was: {} }
     const [put] = addChange({ ...o, change: later })([add]) as [typeof add]
-    expect(put.input).toMatchObject({ ...later, passed: true, repeat: { from: '2026-12-22T11:00' } })
+    expect(put.input).toMatchObject({
+      ...later,
+      passed: true,
+      repeat: { from: '2026-12-22T11:00', moved: '2026-12-22T11:00' },
+    })
     const [none] = addChange({ ...o, change: { remindAt: null } })([put]) as [typeof add]
     expect(JSON.parse(JSON.stringify(none.input))).toEqual({ title: 'n' })
     // A time that was taken off and given again is without a rule.

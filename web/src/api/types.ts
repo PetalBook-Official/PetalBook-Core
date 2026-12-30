@@ -5530,8 +5530,11 @@ export type TodoAccess = 'ok' | 'lost' | 'gone'
 export type RepeatUnit = 'day' | 'week' | 'month' | 'year'
 // How a to-do comes again (docs/api.md, "Repeats").
 export interface TodoRepeatRule {
-  // Read only where `passed` puts an earlier state back.
+  // These two are read only where `passed` puts an earlier state back.
   from?: string
+  // The time of the rule that the to-do was given another one for, by the same clock: the rule goes on after it. Missing
+  // where the to-do is at its own time.
+  moved?: string
   unit: RepeatUnit
   every: number
   // For weeks alone: 1 is Monday, 7 Sunday, in order.

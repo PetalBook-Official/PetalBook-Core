@@ -109,6 +109,18 @@ func Run(t *testing.T, h Host) {
 		{"PATCH", "/api/todos/" + four, obj{"done": true}, 200, obj{"done": nil, "remindAt": minute(25 * time.Hour), "rev": 2}, ""},
 		{"PATCH", "/api/todos/" + four, obj{"remindAt": in(26 * time.Hour), "tz": "UTC"}, 200, obj{"remindAt": minute(26 * time.Hour), "repeat.from": clock(time.Hour)}, ""},
 		{"PATCH", "/api/todos/" + four, obj{"done": true}, 200, obj{"done": nil, "remindAt": minute(49 * time.Hour)}, ""},
+		// Moved to an earlier time, that one time does not come again.
+		{"PATCH", "/api/todos/" + four, obj{"remindAt": in(2 * time.Hour), "tz": "UTC"}, 200, obj{"remindAt": minute(2 * time.Hour), "repeat.from": clock(time.Hour), "repeat.moved": clock(49 * time.Hour)}, ""},
+		{"PATCH", "/api/todos/" + four, obj{"remindAt": in(3 * time.Hour), "tz": "UTC"}, 200, obj{"repeat.moved": clock(49 * time.Hour)}, ""},
+		{"PATCH", "/api/todos/" + four, obj{"title": "Each day"}, 200, obj{"repeat.moved": clock(49 * time.Hour)}, ""},
+		{"PATCH", "/api/todos/" + four, obj{"done": true}, 200, obj{"done": nil, "remindAt": minute(73 * time.Hour), "repeat.moved": nil}, ""},
+		// Back at its own time it is not moved; and what a device worked out is taken as it is.
+		{"PATCH", "/api/todos/" + four, obj{"remindAt": in(2 * time.Hour), "tz": "UTC"}, 200, obj{"repeat.moved": clock(73 * time.Hour)}, ""},
+		{"PATCH", "/api/todos/" + four, obj{"remindAt": in(73 * time.Hour), "tz": "UTC"}, 200, obj{"repeat.moved": nil}, ""},
+		{"PATCH", "/api/todos/" + four, obj{"remindAt": in(-2 * time.Hour), "tz": "UTC", "passed": true, "done": false, "repeat": obj{"unit": "day", "every": 1, "from": clock(time.Hour), "moved": clock(49 * time.Hour)}}, 200,
+			obj{"done": nil, "remindAt": minute(-2 * time.Hour), "repeat.moved": clock(49 * time.Hour)}, ""},
+		{"PATCH", "/api/todos/" + four, obj{"remindAt": in(-2 * time.Hour), "tz": "UTC", "passed": true, "repeat": obj{"unit": "day", "every": 1, "moved": "soon"}}, 400, obj{"error": "invalid"}, ""},
+		{"PATCH", "/api/todos/" + four, obj{"remindAt": in(49 * time.Hour), "tz": "UTC", "repeat": obj{"unit": "day", "every": 1, "moved": clock(time.Hour)}}, 200, obj{"repeat.from": clock(49 * time.Hour), "repeat.moved": nil}, ""},
 		{"PATCH", "/api/todos/" + four, obj{"repeat": obj{"unit": "week", "every": 1, "days": []int{9}}}, 400, obj{"error": "invalid"}, ""},
 		{"PATCH", "/api/todos/" + four, obj{"repeat": obj{"unit": "day", "every": 1, "until": day(49 * time.Hour)}}, 200, obj{"repeat.from": clock(49 * time.Hour), "repeat.until": day(49 * time.Hour)}, ""},
 		{"PATCH", "/api/todos/" + four, obj{"done": true}, 200, obj{"remindAt": minute(49 * time.Hour), "repeat.unit": "day"}, ""}, // the last time: done as any other
@@ -168,7 +180,8 @@ func Run(t *testing.T, h Host) {
 					break
 				}
 			}
-			if !ok || fmt.Sprint(at) != fmt.Sprint(want) {
+			// (A field of a rule that is nil is not there.)
+			if absent := field == "repeat.moved" && want == nil; absent && ok || !absent && (!ok || fmt.Sprint(at) != fmt.Sprint(want)) {
 				t.Errorf("%s: %s is %v, not %v", what, field, at, want)
 			}
 		}

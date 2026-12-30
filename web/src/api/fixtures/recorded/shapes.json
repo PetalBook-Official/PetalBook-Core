@@ -7124,6 +7124,7 @@
        {
         "every": "number",
         "from": "string",
+        "moved?": "string",
         "unit": "string",
         "until": "null|string"
        }
@@ -7548,6 +7549,7 @@
       {
        "every": "number",
        "from": "string",
+       "moved?": "string",
        "unit": "string",
        "until": "null|string"
       }
@@ -8779,6 +8781,7 @@
     {
      "every": "number",
      "from": "string",
+     "moved?": "string",
      "unit": "string",
      "until": "null|string"
     }
@@ -8825,6 +8828,7 @@
      {
       "every": "number",
       "from": "string",
+      "moved?": "string",
       "unit": "string",
       "until": "null|string"
      }
@@ -12249,6 +12253,7 @@
     {
      "every": "number",
      "from": "string",
+     "moved?": "string",
      "unit": "string",
      "until": "null|string"
     }
@@ -12286,6 +12291,7 @@
     {
      "every": "number",
      "from": "string",
+     "moved?": "string",
      "unit": "string",
      "until": "null|string"
     }
@@ -14648,6 +14654,7 @@
     {
      "every": "number",
      "from": "string",
+     "moved?": "string",
      "unit": "string",
      "until": "null|string"
     }
