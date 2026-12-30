@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useStartTenantMerge, useTenantMergePlan, useTenants } from '@/api/admin'
 import { keys } from '@/api/hooks'
@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
+import { scrollFadeUpDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
 import { formatBytes } from '@/lib/bytes'
 import { tmv } from '@/i18n/tenantMoves'
 import { tt } from '@/i18n/tenants'
@@ -28,6 +29,7 @@ import { moveReason } from '@/components/settings/jobView'
 import { moveError, PlanBox, planBody, planDialog, QuotaLine } from './moveParts'
 import { fitScreen, manageError } from './shared'
 import { CARD_EDGE } from '@/lib/density'
+import { cn } from '@/lib/utils'
 
 // "Merge into…" (docs/api.md, "Moving spaces and organizations"; site administrators only): the target, the dry run the
 // server makes when it is chosen with what will not carry over, one more confirmation, and then the job.
@@ -218,10 +220,12 @@ function Plan({ plan }: { plan: TenantMergePlan }) {
 function Blockers({ list, count }: { list: NonNullable<TenantMergePlan['blockers']>; count: number }) {
   const t = tmv.merge
   const more = count - list.length
+  const box = useRef<HTMLUListElement>(null)
+  useScrollFadeDown(box)
   return (
-    <section role="alert" className="grid gap-1" data-slot="merge-blockers">
+    <section role="alert" className="grid gap-1.5" data-slot="merge-blockers">
       <p className="font-medium text-destructive">{t.blockers(count)}</p>
-      <ul className="grid max-h-40 gap-0.5 overflow-auto text-xs">
+      <ul ref={box} className={cn('grid max-h-40 gap-0.5 text-xs', scrollFadeUpDownClass)}>
         {list.map((b) => (
           <li key={b.space} className="min-w-0 [overflow-wrap:anywhere]">
             {t.blocker(
