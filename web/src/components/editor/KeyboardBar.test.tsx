@@ -89,6 +89,7 @@ const ORDER = [
   '增加缩进',
   '插入表格',
   '图片…',
+  '图片链接…',
   '分割线',
   '链接到页面…',
   '附件…',
@@ -995,6 +996,20 @@ describe('a wide bar above the keyboard', () => {
     await up('甲\n')
     await click(byLabel('这一块的操作'))
     expect(tiles()).toEqual(ORDER)
+  })
+
+  it('has the two ways of a picture in a menu of its button, the keyboard staying up', async () => {
+    wide = 1200
+    await up('甲\n')
+    await click(byLabel('图片'))
+    await settle(() => document.querySelector('[data-choice]') !== null, 'the two ways')
+    expect([...document.querySelectorAll('[data-choice]')].map((e) => e.textContent)).toEqual(['上传…', '链接…'])
+    expect(document.activeElement).toBe(editorOf().view.dom)
+    await click(document.querySelector<HTMLElement>('[data-choice="imageLink"]')!)
+    await settle(
+      () => document.querySelector('[role="dialog"] [data-slot="picture-link"]') !== null,
+      'the question for the address',
+    )
   })
 
   it('has no such tiles in the swiped row’s sheet', async () => {

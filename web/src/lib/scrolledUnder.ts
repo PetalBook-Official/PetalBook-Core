@@ -45,12 +45,13 @@ export function useScrolledUnder(bar: RefObject<HTMLElement | null>, under: Unde
 /**
  * The same for a head that stays at the top of what scrolls and is not a bar: the title of a dialog, a search field over
  * its list. Under it goes what a box around it scrolls, or the box right after it. Its class `pb-fade-under` (motion.css)
- * draws the rest. Gives back what ends it.
+ * draws the rest. The page itself never goes under it: a menu that floats over a scrolled page has nothing under its
+ * search field. Gives back what ends it.
  */
 export function fadesUnder(head: HTMLElement): () => void {
   const look = () => {
     let under = (head.nextElementSibling?.scrollTop ?? 0) > 0
-    for (let box = head.parentElement; box && !under; box = box.parentElement) {
+    for (let box = head.parentElement; box && box !== document.body && !under; box = box.parentElement) {
       under = box.scrollTop > 0
       if (box.hasAttribute('data-layer')) break
     }

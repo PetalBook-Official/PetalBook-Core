@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { Printer } from 'lucide-react'
-import { ApiError } from '@/api/client'
+import { ApiError, isNewer } from '@/api/client'
 import { pageReadAfter, pageReadMark, usePage, useTypes, useActiveSpace } from '@/api/hooks'
 import type { Page } from '@/api/types'
 import { PageFallback } from '@/components/common'
@@ -15,6 +15,7 @@ import { RowMenuButton } from '@/components/layout/AppMenuButton'
 import { Button } from '@/components/ui/button'
 import { fieldsOf } from '@/editor/saveController'
 import { createExtensions, markdownToDoc } from '@/markdown'
+import { forReading } from '@/markdown/kept'
 import { useWatchedPicture } from '@/hooks/use-watched-picture'
 import { addressToUrl } from '@/lib/fileAddress'
 import { usePageStyle } from '@/lib/icons/useStyles'
@@ -85,7 +86,7 @@ function Failed({ space, id, error, onRetry }: { space: string; id: string; erro
         >
           {t.exporting.back}
         </Link>
-        {!refused && (
+        {!refused && !isNewer(error) && (
           <Button type="button" variant="outline" size="sm" onClick={onRetry}>
             {t.list.retry}
           </Button>
@@ -131,7 +132,7 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
       mathBlock: MathBlockWithView,
     }),
   )
-  const content = useMemo(() => markdownToDoc(page.body), [page.body])
+  const content = useMemo(() => forReading(markdownToDoc(page.body)), [page.body])
   const editor = useEditor({
     extensions,
     content,

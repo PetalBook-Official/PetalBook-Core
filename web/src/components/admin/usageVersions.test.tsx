@@ -90,7 +90,7 @@ const scene = (d: FixtureData) => {
   )
 }
 
-const PAGE = '/admin/users/usage'
+const PAGE = '/admin/statistics/usage'
 const SPREAD = `${PAGE}?view=spread`
 
 async function open(path = SPREAD, data: (d: FixtureData) => unknown = scene) {
@@ -623,7 +623,7 @@ describe('a platform’s drawer', () => {
     expect(address().has('since')).toBe(false)
     await click($('[data-testid="back"]'))
     await settle(() => slot('usage-drawer') === null, 'closed')
-    expect(locationText()).toMatch(/\/admin\/users\/usage$/)
+    expect(locationText()).toMatch(/\/admin\/statistics\/usage$/)
   })
 
   it('takes its filters out of the address when a linked one closes', async () => {
@@ -632,7 +632,7 @@ describe('a platform’s drawer', () => {
     expect($('[data-slot="usage-drawer"] [data-figure="inside"]')).not.toBeNull()
     await click($('[data-slot="usage-drawer"] [data-slot="sheet-close"]'))
     await settle(() => slot('usage-drawer') === null, 'closed')
-    expect(locationText()).toMatch(/\/admin\/users\/usage$/)
+    expect(locationText()).toMatch(/\/admin\/statistics\/usage$/)
   })
 
   it('has no distribution for a web client', async () => {

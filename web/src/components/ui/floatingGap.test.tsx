@@ -2,7 +2,7 @@
 // @ts-expect-error: a test runs in Node, whose types the app does not load
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { capsuleOf, edgeRoom, fitOverKeyboard, gapFrom } from './floatingGap'
+import { capsuleOf, edgeRoom, fitOverKeyboard, gapFrom, placedBy } from './floatingGap'
 
 // The room around what floats and around what opens from it (jsdom does no layout: the boxes are said here).
 
@@ -139,5 +139,19 @@ describe('a popover over the keyboard', () => {
     expect(open(200, 510)).toBe('0px -192px')
     expect(open(-40, 200)).toBe('0px 48px')
     expect(open(20, 300)).toBe('')
+  })
+})
+
+describe('what opens from a bar that stays while the page scrolls', () => {
+  it('stays with it, and from a button of the page it goes with the page', () => {
+    for (const [position, method] of [
+      ['sticky', 'fixed'],
+      ['fixed', 'fixed'],
+      ['relative', 'absolute'],
+    ]) {
+      document.body.innerHTML = `<div style="position:${position}"><span><button>x</button></span></div>`
+      expect(placedBy(document.querySelector('button'))).toBe(method)
+    }
+    expect(placedBy(null)).toBe('absolute')
   })
 })

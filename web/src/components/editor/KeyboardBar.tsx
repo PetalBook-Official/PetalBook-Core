@@ -581,7 +581,11 @@ function BlockSheet({
   onDone: () => void
 }) {
   const tools = useEditTools(editor, { seen: () => true, pickers })
-  const more = sheetTools(gone, tools.state.table).map((id): Tile => tools.items[id])
+  // (A tool with more than one way has a tile for each.)
+  const more = sheetTools(gone, tools.state.table).flatMap((id): Tile[] => {
+    const item = tools.items[id]
+    return item.choices ? item.choices.map((c) => ({ ...item, ...c, id: c.id })) : [item]
+  })
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({

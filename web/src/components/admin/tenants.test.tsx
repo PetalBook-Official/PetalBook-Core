@@ -602,6 +602,7 @@ describe('administrators and tenants in the Users page and the navigation', () =
     await settle(() => navLabels().length > 0, 'the navigation')
     expect(navLabels()).toEqual([
       tc.sections.home,
+      tc.sections.statistics,
       tc.sections.users,
       tc.sections.groups,
       tc.sections.tenants,
@@ -627,6 +628,7 @@ describe('administrators and tenants in the Users page and the navigation', () =
     await settle(() => navLabels().length > 0, 'the navigation')
     expect(navLabels()).toEqual([
       tc.sections.home,
+      tc.sections.statistics,
       tc.sections.users,
       tc.sections.groups,
       tc.sections.spaces,

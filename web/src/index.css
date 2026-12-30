@@ -930,6 +930,18 @@ input.pb-check.pb-check-disc::before {
     border: 1px dashed var(--border);
     background: transparent;
     color: var(--muted-foreground);
+    /* (The editor's own style for what is not edited in place would join its lines.) */
+    white-space: pre;
+}
+/* Link definitions that nothing uses: there to be kept or deleted, and said quietly. */
+.pb-prose pre[data-definitions] {
+    border: none;
+    padding-block: 0;
+    font-size: 0.8em;
+    white-space: pre-wrap;
+}
+.pb-prose pre[data-definitions]:not(:last-child) {
+    margin-bottom: 0.9em;
 }
 .pb-prose code[data-raw-inline] {
     border: 1px dashed var(--border);
@@ -2648,12 +2660,18 @@ html[data-floating-bar] .pb-connection {
     .pb-prose .pb-code pre {
         overflow: visible !important;
     }
+    /* What a reader is not shown is not on the paper of the person who edits the page either. */
+    .pb-prose [data-definitions],
+    .pb-prose [data-empty-link] {
+        display: none;
+    }
     .pb-prose pre code,
     .pb-prose .pb-code pre code {
         white-space: pre-wrap !important;
         overflow-wrap: anywhere;
     }
-    .pb-prose pre {
+    .pb-prose pre,
+    .pb-prose pre[data-raw-block] {
         white-space: pre-wrap;
         background: #f6f6f7;
         color: #111;
@@ -2778,5 +2796,13 @@ html[data-bottom-bar="away"] {
         background-image:
             repeating-linear-gradient(0deg, transparent 0 3px, var(--color-card) 3px 4px),
             repeating-linear-gradient(90deg, transparent 0 3px, var(--color-card) 3px 4px);
+    }
+}
+/* A list that scrolls by itself keeps the wheel from the page behind it. With `contain` a Mac also lets it be pulled past
+   its ends, and Firefox does so even where all of it is shown: it moves although there is nothing to scroll. With a
+   pointer it therefore stands still at its ends; under a finger the system's own give stays. */
+@media (pointer: fine) {
+    .overscroll-contain {
+        overscroll-behavior: none;
     }
 }

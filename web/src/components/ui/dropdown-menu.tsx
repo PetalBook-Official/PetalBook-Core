@@ -1,7 +1,15 @@
 import * as React from 'react'
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import { cn } from 'cn'
-import { gapFrom, TriggerContext, useEdgeRoom, useTriggerPlace, useTriggerRef, useUnderBar } from './floatingGap'
+import {
+  gapFrom,
+  TriggerContext,
+  placedBy,
+  useEdgeRoom,
+  useTriggerPlace,
+  useTriggerRef,
+  useUnderBar,
+} from './floatingGap'
 import { ChevronRightIcon, CheckIcon } from 'lucide-react'
 import { useLayerPart } from '@/lib/backing'
 import { useClosingCopy } from '@/components/ui/exitGhost'
@@ -30,7 +38,9 @@ function DropdownMenuTrigger({ ref, ...props }: MenuPrimitive.Trigger.Props) {
 // layout of the page.)
 function Positioner({ collisionPadding, ...props }: MenuPrimitive.Positioner.Props) {
   const edges = useEdgeRoom()
-  return <MenuPrimitive.Positioner collisionPadding={collisionPadding ?? edges} {...props} />
+  const place = React.useContext(TriggerContext)
+  const [method] = React.useState(() => placedBy(place?.get() ?? null))
+  return <MenuPrimitive.Positioner collisionPadding={collisionPadding ?? edges} positionMethod={method} {...props} />
 }
 
 function DropdownMenuContent({
