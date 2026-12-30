@@ -177,6 +177,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   connection_not_allowed: '本服务器的规则不允许此操作。',
   both_have_content: '空间与仓库各有内容。',
   attachments_differ: '空间与另一位置的部分附件不一致。',
+  attachments_not_allowed: '目标组织不允许附件保存在当前位置。请先迁移附件，或更改该组织的设置。',
+  attachments_unreachable: '附件所在的仓库仅能在空间当前所属的组织中访问。请先将空间或其附件迁移至 PetalBook 服务器。',
   attachments_stay: '此空间的附件仍保存在 PetalBook 服务器上，确认后方可继续。',
   attachment_too_large: '附件仓库因文件过大拒绝接收。附件仍保存在服务器上。',
   attachment_missing: '服务器上有附件缺失或损坏。请以相同名称重新上传或将其移除，然后重新开始迁移。',

@@ -214,6 +214,10 @@ export const apiErrorsEn: ApiErrorTexts = {
   connection_not_allowed: 'A rule of this server does not allow it.',
   both_have_content: 'The space and the repository each have content of their own.',
   attachments_differ: 'Some attachments in the space and at the other location do not match.',
+  attachments_not_allowed:
+    'The organization does not allow the place where the attachments are kept. Move the attachments first, or change the setting of the organization.',
+  attachments_unreachable:
+    'The attachments are in a repository that the space can only read where it is now. Move the space or its attachments to the PetalBook server first.',
   attachments_stay: 'The attachments of this space stay on the PetalBook server. Confirm this to go on.',
   attachment_too_large:
     'The attachment repository refused a file because of its size. The attachments are still on the server.',

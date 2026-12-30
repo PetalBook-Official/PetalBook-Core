@@ -1484,5 +1484,27 @@ looks for spaces where nothing was started.
   space. For a space that has attachments, a repository with other files is
   refused at the start.
 
+- All attachments of a space are in one place, so one file that the host refuses stops the move. The failure
+  names it. A host that only says no is asked again with halves of the files until one is left.
+
 *Rejected: moving the attachments into the space's `assets/` first and from there as before.* They would be
 in the history of the notes for ever.
+
+**Back from an attachment repository.** The way back leads to the disk, never into the history of the notes.
+
+- The repository stays the place until the end. What arrives has rows that are `writing`: nobody reads
+  it, and what a stop leaves is used by the next try or deleted a day later.
+- A file is fetched, flushed and compared with its content id, before its row says that it is there.
+- For the switch the space's own changes wait. The branch is fetched, what came is copied, and one
+  transaction checks that the files that arrived are those of the repository, makes them `live` and changes the
+  space's place. If it is not known whether it was made, the database is asked.
+- A request that was given the repository before the switch asks where the attachments are before it reads or
+  writes, so nothing goes to the place that was left.
+- Only after the transaction is the repository let go, and only its record: the repository and its history
+  are not touched.
+- A space that moves to the server takes its attachments along in the same way, and both its remotes go
+  in that one transaction.
+
+**Another organization.** Its rule says which places it allows. Attachments stay in theirs, or the move is
+refused before it begins: moving them as a part of it would make a move of rows one that waits for the network,
+and could end with a space in one organization and its files in the other's.

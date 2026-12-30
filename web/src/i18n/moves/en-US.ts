@@ -158,6 +158,9 @@ export const movesEn: MovesMessages = {
       'The attachment repository refused a file because of its size. The attachments are still on the server.',
     attachment_missing:
       'An attachment is missing or damaged on the server. Upload it again under the same name or remove it, then start the move again.',
+    insufficient_storage: 'The server does not have enough room for the attachments. They stay where they are.',
+    attachments_not_allowed: 'The organization does not allow the place where the attachments are kept.',
+    attachments_unreachable: 'The attachments are in a repository that the space cannot read there.',
     conflict: 'It cannot be moved there now.',
     quota_exceeded: 'Moving it would exceed a quota.',
     space_full: 'The server does not have enough room for it.',

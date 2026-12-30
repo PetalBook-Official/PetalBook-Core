@@ -6603,7 +6603,8 @@ minute at least, and does not count. While it waits the job is `queued` and its
 object goes on saying `copying`, or `switching` where the switch may have
 arrived, with `waiting` and `notBefore` while the move waits. What another try cannot change
 ends the move at once: a repository that refuses the credential or the push, a
-full disk. A move back (`…/move-back`) is not tried again; `POST` it once more.
+full disk. A move back into `assets/` of the space is not tried again; `POST` it once more. One to the
+server's disk is, like a move in.
 
 `409 busy` while the space itself is being connected to a repository or moved to
 another storage place, or waits for that. After a move of the attachments that
@@ -6651,6 +6652,9 @@ policy locks attachments to a repository (`storage.assets` locked to
 recorded as a job, not in the audit log. Cost: the attachments come through the
 server's disk once (the scratch tree is removed after each commit); the space's
 repository grows by their size, as it was before the move.
+
+**Planned** with "Attachments on the server's disk": where new spaces keep their attachments on the disk,
+the way back leads there, and nothing is written into the space's repository (see there, "The way back").
 
 
 #### With a new space
@@ -6759,9 +6763,10 @@ they stay on the server, which is never silent.
 - `409 attachments_stay` has `files` and `bytes`, and comes before anything is made or changed.
 - `POST …/storage/move` to `server` and `DELETE …/remote` work, and attachments on the disk are there as
   before; a repository they were to go to is let go (`409 conflict` while they are moving).
-- A space whose attachments are in an attachment repository gets them back as in `…/move-back`: into
-  `assets/` of the space, not to the disk. `…/move-back` of a space on the disk, and a move between the
-  disk and the bucket, are `409 conflict` and change nothing.
+- A space whose attachments are in an attachment repository gets them back on the disk, with
+  `…/move-back` or as it moves to `server` ("The way back" below). `…/move-back` of a space whose
+  attachments came back already is `200` with nothing to do. A move between the disk and the bucket is
+  `409 conflict` and changes nothing.
 - The space's own repository never gets the attachments. `/assets/` is in its `.gitignore`.
 
 **The move.** `move` of the Remote object (`GET …/remote/assets`) says how far it is, as for the
@@ -6787,13 +6792,42 @@ goes on. For its people the Remote object has the same in `move`:
 ```
 
 `waiting` and `notBefore` are there only while a move, of any kind, waits to be tried again. One that failed is
-started again with `POST …/remote/assets/move`. Its `code` is one of those of the other moves, or
+started again with `POST …/remote/assets/move`. All attachments of a space are in one place: when one file
+cannot go, none does. When it failed for one file, `attachment` names it, so that it can be removed or
+replaced:
+
+```json
+"move": {"direction": "in", "state": "failed", "code": "attachment_too_large", "attachment": {"path": "assets/6JHSN35C73/film-cb1ad211.mp4", "bytes": 157286400}, "error": "…"}
+```
+
+A failed job has the same as `path` and `bytes` in its `failed`. `code` is one of those of the other moves, or
 
 | `code` | What happened |
 |---|---|
-| `attachment_too_large` | the repository's host refused a file for its size; `error` names the largest one sent |
-| `attachment_missing` | a file is missing or damaged on the server's disk; `error` names it. Upload it again under its name or remove it, and start the move again |
-| `attachments_differ` | the repository has another file under the name of one of the space's |
+| `attachment_too_large` | the repository's host refused a file for its size; `attachment` is that file. The server finds it when the host does not name it |
+| `attachment_missing` | a file is missing or damaged on the server's disk; `attachment` is that file. Upload it again under its name or remove it, and start the move again |
+| `attachments_differ` | the repository has another file under the name of one of the space's; on the way back, it kept changing while its files were copied |
+| `insufficient_storage` | on the way back: the server's disk has no room for the attachments |
+
+**The way back.** `POST …/remote/assets/move-back` brings the attachments of an attachment repository to
+the server's disk. Nothing is written into the space's repository, and the attachment repository is left as
+it is, with its history.
+
+- Before anything moves the room is looked at (`507 insufficient_storage`), and the limits of the person
+  and the organization (`507 quota_exceeded`): on the disk the attachments count, wherever the text is.
+  Sizes that nobody knew are looked at again as the files arrive. Then the answer is `202`, with
+  `"direction": "back"` in `move`.
+- *Copying*: the files are fetched in groups and checked by their content ids. The space goes on in the
+  repository. Equal contents are fetched once.
+- *Switching*: uploads and removals wait, at most half a minute (`503 unavailable` then), what the
+  repository gained is copied, and when the disk has exactly its files, one change says that the
+  attachments are on the disk. `storage.assets` is `disk` from then on.
+- The repository stays connected until `DELETE …/remote/assets` (`204`), and what others push there is not
+  looked at any more. A file that was removed in it can be brought back while it is connected.
+- A failure changes nothing for the space. What had arrived is used by the next try, for a day; on a
+  full disk or over a limit it is deleted at once. Waiting, the restart of the server and the cooldown are as for
+  the way in.
+- `POST …/storage/move` to `server` does the same as a part of its job, and then lets both repositories go.
 
 **For the administration** (`site.storage.manage`). `GET /api/admin/storage/attachments`:
 
@@ -6896,6 +6930,8 @@ case.
 | `not_cached` | 503 | an old version or an attachment is not on the server and cannot be fetched now; `fetching` says whether a fetch is still running; `Retry-After` |
 | `restoring` | 503 | an evicted space is still being restored, or a space's index rebuilt, after the request's wait; `phase` (`waiting`, `fetching`, `checkout`, `light`, `indexing`, `rebuilding`), `eta` (seconds); `Retry-After` |
 | `space_full` | 507 | an upload or import would take a local space over `localSpaces.maxBytes` |
+| `attachments_not_allowed` | 409 | a space or an organization is to go to another organization, whose `storage.assets` does not allow the place of the attachments; `place`, `files`, `bytes`, `spaces` (see "Moving spaces and organizations") |
+| `attachments_unreachable` | 409 | the same, for an attachment repository that the space could not read there |
 | `attachments_stay` | 409 | the space is to follow a repository and its attachments would stay on the server's disk; `files`, `bytes`. Sent again with `"attachments": "stay"` it goes on |
 | `unavailable` | 503 | as everywhere: the remote cannot be reached or refuses the credential; for an evicted space, it cannot be restored now (`Retry-After` while a failed restore is not tried again) |
 | `busy` | 409 | an eviction asked for while the space is in use or holds what its remote does not |
@@ -13486,7 +13522,8 @@ whole organizations, and the safeguards of administrators' views.
   `move` when the space's storage mode is not one the target allows or it is at
   the old organization's own storage target, `to` the place the target's rules
   would put it, `blocked` when there is none), `quota` (`{ok: true}` or
-  `{ok: false, quota, scope: "tenant", limit, used}`), `publishing`
+  `{ok: false, quota, scope: "tenant", limit, used}`), `attachments`
+  (`{place, files, bytes, blocked}`, see "Attachments" below), `publishing`
   (`{off, site, githubPages}`) and `general` (`{who, access}`: the general access the move
   ends, see "Sharing: a space open to its organization"). It changes nothing and makes no job.
 - **Quota.** What the space counts (one space, its bytes, its pages) is
@@ -13495,6 +13532,16 @@ whole organizations, and the safeguards of administrators' views.
   `limit` and `used`. People's own limits are not judged: the person the space
   is counted for is looked at afterwards like after any change of owner (the
   usual `quota_near`/`quota_over` marks and notices).
+- **Attachments** stay where they are; a move to another organization never moves them by itself, except
+  with the files of the space (below). `place` is where they are to be afterwards, in the words of
+  `storage.assets`: `space` (in the space, or on the server's disk), `repository` or `bucket`. `files` and
+  `bytes` are `null` when nobody has counted them. When the target's `storage.assets` does not allow the
+  place, and there are any, `blocked` is `true` and the move is `409 attachments_not_allowed` with `place`,
+  `files`, `bytes` and `spaces` (how many spaces, 1 here). It is `409 attachments_unreachable`
+  when they are in a repository that is read through the old organization's installation or storage target,
+  or as a person who loses their place in the space. Move the attachments first (`…/remote/assets/move-back`,
+  or the space to `server`), then the space. A space that is on the server without a remote is never
+  blocked: `storage.assets` is about spaces that have one. The job looks again when it starts.
 - **Publishing is turned off** on every move to another organization (decided
   here): the section is committed to the space as a person saving it with no name
   and no target would, so what the site served stops at once and what was pushed
@@ -13546,12 +13593,15 @@ whole organizations, and the safeguards of administrators' views.
   (`{total, alsoInTarget, raised}`), `groups` (`{total, renamed}`), `spaces`
   (`{total, bytes, pages, open}`: `bytes` and `pages` as last measured, `open` how many of them have a stored general
   access that the merge ends, 0 for none), `invitations` and `requests` (what will end),
-  `quota` (as above, against the target's totals) and `notCarried`
+  `quota` (as above, against the target's totals), `blockers` (the first 200 spaces whose attachments keep the
+  merge from being made: `{space, name, reason, message, place, files, bytes}`, `reason` one of
+  `attachments_not_allowed` and `attachments_unreachable`) with `blockerCount`, and `notCarried`
   (`{settings: [keys], providers: [{id, name}], domains, hosts, roles,
   storageTargets}`): the source's settings, sign-in providers, email domains,
   hosts, custom roles and storage target do not carry over. Over the target's
   totals: `507 quota_exceeded` (the target's `quota.people` is not judged: the
-  usual marks and notices follow a count over it). The job (`tenant.merge`, site administrators'
+  usual marks and notices follow a count over it). With `blockers`: `409` with the `reason` of the first,
+  `files` and `bytes` of all and `spaces`. The job (`tenant.merge`, site administrators'
   jobs only, subject the source) works in phases, each from the rows as they
   are: invitations and requests end, the source's emergency marks are cleared and
   the source is disabled (nothing new arrives); memberships are copied (the higher
@@ -13575,7 +13625,7 @@ whole organizations, and the safeguards of administrators' views.
   or put in a merge of its own meanwhile (two merges accepted before either ran:
   the one that runs first goes on), the job ends `failed` without changing more,
   and a source that an earlier run of it had switched off is switched on again.
-  The target's totals are looked at again too, before the merge changes anything: over one, the job ends `failed` with
+  The target's totals and the places of the attachments are looked at again too, before the merge changes anything: over one, or blocked, the job ends `failed` with
   the reason the request would have been refused with. A merge that has begun is not stopped by them when it is taken
   up again.
 - **The recycle bin** holds the source as an item of kind `tenant` (see "Recycle
