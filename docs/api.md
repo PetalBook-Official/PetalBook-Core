@@ -10673,8 +10673,12 @@ With `site.settings.manage`.
  "apns_sandbox": null,
  "fcm": {"projectId": "…", "clientEmail": "…", "setAt": "…"},
  "webpush": {"key": "…"},
- "devices": {"apns": 12, "apns_sandbox": 0, "fcm": 7, "webpush": 3}}
+ "devices": {"apns": 12, "apns_sandbox": 0, "fcm": 7, "webpush": 3},
+ "missed": 0}
 ```
+
+`missed` counts the addresses that were given up since the server started, as an urgent announcement could not be sent to them within 24 hours. A service
+that is far behind or does not answer holds up no other: its devices get the announcement when it takes messages again.
 
 `null` is a service that is not set up, also one whose stored key the server can no longer open: the other services
 go on, and new keys can be saved. The pair for browsers is then made anew, and browsers subscribe again with its `key`. No private key is ever answered, logged or put in the audit log.
