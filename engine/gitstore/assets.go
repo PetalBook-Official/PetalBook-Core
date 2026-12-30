@@ -387,7 +387,7 @@ func (r *Repo) CommitWithout(ctx context.Context, dir string, ignoreLine string,
 			if err := r.CatBlob(ctx, e.id, &b); err != nil {
 				return "", err
 			}
-			add, text := ensureLine(b.String(), ignoreLine)
+			add, text := EnsureLine(b.String(), ignoreLine)
 			if add {
 				id, err := r.hashText(ctx, text)
 				if err != nil {
@@ -430,9 +430,9 @@ func hasName(es []treeNode, name string) bool {
 	return false
 }
 
-// ensureLine appends line to text when no line of it is that; reports whether
+// EnsureLine appends line to text when no line of it is that; reports whether
 // it did.
-func ensureLine(text, line string) (bool, string) {
+func EnsureLine(text, line string) (bool, string) {
 	for _, l := range strings.Split(text, "\n") {
 		if strings.TrimSpace(l) == line {
 			return false, text
