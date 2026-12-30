@@ -7,10 +7,11 @@ import { XIcon } from 'lucide-react'
 import { t } from '@/i18n'
 import { useExitGhost } from '@/components/ui/exitGhost'
 import { trapTab } from '@/components/ui/focusTrap'
+import { scrollFadeDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
 import { useSheetHeight } from '@/components/ui/sheetHeight'
 import { CornerRoom, headGround, useHeadRoom } from '@/components/ui/layerHead'
 import { useLayerEdges } from '@/lib/windowEdges'
-import { useLayerPart } from '@/lib/backing'
+import { give, useLayerPart } from '@/lib/backing'
 import { useLayerRoot, type Asks } from '@/lib/layers'
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props & Asks) {
@@ -132,12 +133,23 @@ function DialogHeader({ className, ref, ...props }: React.ComponentProps<'div'>)
   )
 }
 
-// The part of a `scroll` dialog that scrolls: the header above it and the footer below it stay where they are.
-function DialogBody({ className, ...props }: React.ComponentProps<'div'>) {
+// The part of a `scroll` dialog that scrolls: the header above it and the footer below it stay where they are. Where
+// there is more below, it fades above the footer (scroll-fade); under the header, the header's own ground does it.
+function DialogBody({ className, ref, ...props }: React.ComponentProps<'div'>) {
+  const body = React.useRef<HTMLDivElement>(null)
+  useScrollFadeDown(body)
   return (
     <div
       data-slot="dialog-body"
-      className={cn('-mx-4 grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-4', className)}
+      ref={(el) => {
+        body.current = el
+        give(ref, el)
+      }}
+      className={cn(
+        '-mx-4 grid min-h-0 flex-1 content-start gap-4 overscroll-contain px-4',
+        scrollFadeDownClass,
+        className,
+      )}
       {...props}
     />
   )
