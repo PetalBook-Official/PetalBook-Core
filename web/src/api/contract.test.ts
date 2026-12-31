@@ -1871,7 +1871,11 @@ function suite(target: Target) {
           const row = await call(owner.browser, 'GET', at)
           expect([row.status, row.json]).toEqual([
             200,
-            { access: { value: null, effective: 'write', max: 'write', by: expect.any(String) }, people: 0, grants: 0 },
+            {
+              access: { value: null, effective: 'write', max: 'write', by: expect.any(String), locked: false },
+              people: 0,
+              grants: 0,
+            },
           ])
           const read = await call(owner.browser, 'PUT', `${at}/access`, { value: 'read' })
           expect([read.status, read.json.access.value, read.json.access.effective]).toEqual([200, 'read', 'read'])
