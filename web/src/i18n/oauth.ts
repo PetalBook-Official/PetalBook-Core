@@ -5,6 +5,7 @@ import { oauthEn } from './oauth/en-US.ts'
 import { oauthZhCN } from './oauth/zh-CN.ts'
 import type { OAuthMessages } from './oauthTypes.ts'
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 
 export type { OAuthMessages }
-export const oa: OAuthMessages = pick({ 'en-US': oauthEn, 'zh-CN': oauthZhCN })
+export const oa: OAuthMessages = pick({ 'en-US': oauthEn, 'zh-CN': oauthZhCN, 'zh-TW': zhTW.oauthZhTW })

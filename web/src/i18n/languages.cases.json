@@ -149,8 +149,8 @@
     ["zh-CN", "zh-CN"],
     ["en-GB", "en-US"],
     ["zh-SG", "zh-CN"],
-    ["zh-TW", "zh-CN"],
-    ["zh-HK", "zh-CN"],
+    ["zh-TW", "zh-TW"],
+    ["zh-HK", "zh-TW"],
     ["", ""],
     ["fr-FR", ""],
     ["en", ""],
@@ -180,7 +180,7 @@
     {
       "tag": "zh-HK",
       "default": "en-GB",
-      "want": ["zh-HK", "zh-CN", "en-GB", "en-US"]
+      "want": ["zh-HK", "zh-TW", "zh-CN", "en-GB", "en-US"]
     },
     {
       "tag": "",

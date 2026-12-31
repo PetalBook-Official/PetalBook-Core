@@ -12,7 +12,7 @@ export type Language = (typeof LANGUAGE_TAGS)[number]
 
 // The tags with content: the ones with dictionaries. Adding one here makes every `pick` and every dictionary table
 // that does not have it a type error.
-export const CONTENT_TAGS = ['en-US', 'zh-CN'] as const
+export const CONTENT_TAGS = ['en-US', 'zh-CN', 'zh-TW'] as const
 export type Content = (typeof CONTENT_TAGS)[number]
 
 export interface LanguageInfo {
@@ -21,6 +21,8 @@ export interface LanguageInfo {
   name: string
   english: string
   contentOf?: Content
+  // What is read where a text is missing in this one.
+  next?: Content
   offered: boolean
 }
 
@@ -43,15 +45,18 @@ export const offered = (): readonly LanguageInfo[] => LANGUAGES.filter((l) => l.
 // The tag with content whose texts a language reads: itself for one with content, its `contentOf` otherwise.
 export const contentOf = (tag: Language): Content => byTag.get(tag)?.contentOf ?? (tag as Content)
 
-// The tags a text is looked for in, first to last: the tag, its content, the default language and its content, and
-// en-US. What is not a registry tag is left out, and no tag is listed twice.
+// What is read next to the content of a language: zh-CN for zh-TW and zh-HK.
+export const nextOf = (tag: Language): Content | undefined => byTag.get(contentOf(tag))?.next
+
+// The tags a text is looked for in, first to last: the tag, its content and what is read next to it, the same of the
+// default language, and en-US. What is not a registry tag is left out, and no tag is listed twice.
 export function fallback(tag: string, def: string): Language[] {
   const out: Language[] = []
   for (const t of [
     tag,
-    isLanguage(tag) ? contentOf(tag) : '',
+    ...(isLanguage(tag) ? [contentOf(tag), nextOf(tag)] : []),
     def,
-    isLanguage(def) ? contentOf(def) : '',
+    ...(isLanguage(def) ? [contentOf(def), nextOf(def)] : []),
     DEFAULT_LANGUAGE,
   ]) {
     if (isLanguage(t) && !out.includes(t)) out.push(t)

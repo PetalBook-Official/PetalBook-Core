@@ -4,10 +4,11 @@ import { connectionEn } from './connection/en-US.ts'
 import { connectionZhCN } from './connection/zh-CN.ts'
 import type { ConnectionMessages } from './connectionTypes.ts'
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 import { inPlace } from '../lib/place.ts'
 
 export type { ConnectionMessages }
-const words: ConnectionMessages = pick({ 'en-US': connectionEn, 'zh-CN': connectionZhCN })
+const words: ConnectionMessages = pick({ 'en-US': connectionEn, 'zh-CN': connectionZhCN, 'zh-TW': zhTW.connectionZhTW })
 
 // Of the app itself, wherever the page's data is: its engine for the spaces kept here does not answer (api/engine).
 export function wordsHere(of: ConnectionMessages): ConnectionMessages {

@@ -5,6 +5,7 @@ import { tenantsEn } from './tenants/en-US.ts'
 import { tenantsZhCN } from './tenants/zh-CN.ts'
 import type { TenantsMessages } from './tenantsTypes.ts'
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 
 export type { TenantsMessages }
-export const tt: TenantsMessages = pick({ 'en-US': tenantsEn, 'zh-CN': tenantsZhCN })
+export const tt: TenantsMessages = pick({ 'en-US': tenantsEn, 'zh-CN': tenantsZhCN, 'zh-TW': zhTW.tenantsZhTW })

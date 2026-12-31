@@ -70,10 +70,10 @@ func TestRegistryShape(t *testing.T) {
 	for _, l := range locale.Offered() {
 		offered = append(offered, l.Tag)
 	}
-	if !reflect.DeepEqual(offered, []string{"en-US", "zh-CN"}) {
+	if !reflect.DeepEqual(offered, []string{"en-US", "zh-CN", "zh-TW"}) {
 		t.Fatalf("offered = %v", offered)
 	}
-	if l, _ := locale.Lookup("zh-TW"); l.Name != "繁體中文（台灣）" || l.ContentOf != "zh-CN" {
+	if l, _ := locale.Lookup("zh-TW"); l.Name != "繁體中文" || l.ContentOf != "" || l.Next != "zh-CN" {
 		t.Fatalf("zh-TW = %+v", l)
 	}
 	// Every tag is written in its canonical case, so Resolve returns what is stored.
@@ -161,12 +161,13 @@ func TestWordsFor(t *testing.T) {
 	t.Parallel()
 	en := locale.Words{PersonalSpace: "My notes", Inbox: "Inbox", WelcomeFolder: "Getting started", WelcomeSpace: "Welcome pages"}
 	zh := locale.Words{PersonalSpace: "我的笔记", Inbox: "收件箱", WelcomeFolder: "开始使用", WelcomeSpace: "欢迎页"}
+	tw := locale.Words{PersonalSpace: "我的筆記", Inbox: "收件匣", WelcomeFolder: "開始使用", WelcomeSpace: "歡迎頁"}
 	for _, c := range []struct {
 		tag, def string
 		want     locale.Words
 	}{
-		{"en-US", "", en}, {"zh-CN", "", zh}, {"en-GB", "zh-CN", en}, {"zh-TW", "en-US", zh},
-		{"", "zh-HK", zh}, {"", "", en}, {"fr-FR", "", en}, {"fr-FR", "zh-CN", zh},
+		{"en-US", "", en}, {"zh-CN", "", zh}, {"en-GB", "zh-CN", en}, {"zh-TW", "en-US", tw},
+		{"", "zh-HK", tw}, {"", "", en}, {"fr-FR", "", en}, {"fr-FR", "zh-CN", zh},
 	} {
 		if got := locale.WordsFor(c.tag, c.def); got != c.want {
 			t.Errorf("WordsFor(%q, %q) = %+v, want %+v", c.tag, c.def, got, c.want)

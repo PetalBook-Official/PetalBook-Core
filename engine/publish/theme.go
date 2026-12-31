@@ -213,6 +213,7 @@ func rows(s Site, entries []Entry) []pageRow {
 var footers = map[string]struct{ made, report string }{
 	locale.EnUS: {"Made with PetalBook", "Report this page"},
 	locale.ZhCN: {"使用 PetalBook 制作", "举报此页面"},
+	locale.ZhTW: {"使用 PetalBook 製作", "檢舉此頁面"},
 }
 
 type pageData struct {

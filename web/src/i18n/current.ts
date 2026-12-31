@@ -93,8 +93,12 @@ export const isOtherLanguage = (): boolean =>
 // (Outside a browser, the fixture server in Node, there is no shell to ask.)
 const local = typeof window !== 'undefined' && inDevicePlace()
 
-// Picks the one of the texts (or anything else that differs by language) that is the page's.
-export const pick = <T>(by: ByContent<T>): T => (local ? onDevice(by[content]) : by[content])
+// Picks the one of the texts (or anything else that differs by language) that is the page's. Where those of zh-TW did not
+// come (zhTW.ts) they are the Simplified ones.
+export const pick = <T>(by: ByContent<T>): T => {
+  const own = by[content] ?? by['zh-CN']
+  return local ? onDevice(own) : own
+}
 
 // Outside a browser (the fixture server in Node) there is no document or location.
 const dom = globalThis as { document?: { documentElement: { lang: string } }; location?: { reload(): void } }

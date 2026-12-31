@@ -1,6 +1,7 @@
 // The words of My exports and of the background export, in the language of the page.
 
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 import { myExportsEn } from './myExports/en-US.ts'
 import { myExportsZhCN } from './myExports/zh-CN.ts'
 import type { MyExportsMessages } from './myExportsTypes.ts'
@@ -18,4 +19,8 @@ export function exportLackText(line: string, lack?: { code: string; space?: stri
   return tmx.lackLine([lack.space ?? '', lack.path ?? ''].filter(Boolean), tmx.lacks[lack.code]!)
 }
 
-export const tmx: MyExportsMessages = pick({ 'en-US': myExportsEn, 'zh-CN': myExportsZhCN })
+export const tmx: MyExportsMessages = pick({
+  'en-US': myExportsEn,
+  'zh-CN': myExportsZhCN,
+  'zh-TW': zhTW.myExportsZhTW,
+})
