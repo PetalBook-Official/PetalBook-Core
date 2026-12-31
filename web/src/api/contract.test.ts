@@ -6398,6 +6398,9 @@ function suite(target: Target) {
         rev: done.rev,
         textRev: done.textRev,
         merged: true,
+        // Typed on the text that was sent, which never had what the first save was merged with.
+        mergedSelf: true,
+        mergedAt: expect.any(String),
       })
     })
 
