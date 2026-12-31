@@ -168,7 +168,7 @@ export const storageZhCN: StorageMessages = {
     moving: '正在迁移',
     unread: '无法读取',
     progressLabel: '附件迁移进度',
-    onServer: '空间存放在本服务器时，附件随笔记存放。连接自己的仓库后，可以将附件单独存放。',
+    onServer: '将空间连接到自己的仓库后，可以将附件存放在单独的仓库中。',
     introDisk:
       '此空间的附件保存在 PetalBook 服务器上。连接第二个 Git 仓库后，附件将自动迁移至该仓库。迁移期间空间可正常使用，页面中的链接不变。',
     intro:

@@ -3789,6 +3789,25 @@ function suite(target: Target) {
               'bytes',
               'pages',
             ])
+            // When a person was here, or was measured, is told across the site only.
+            for (const [path, keys] of [
+              ['/api/admin/usage', ['measuredAt']],
+              ['/api/admin/storage/people', ['measuredAt', 'lastActive', 'firstWrite']],
+            ] as const) {
+              const theirs = (await call(b, 'GET', path)).json.items as object[]
+              const all = (await call(admin, 'GET', path)).json.items as object[]
+              expect(theirs.length, path).toBeGreaterThan(0)
+              for (const k of keys) {
+                expect(
+                  theirs.filter((p) => k in p),
+                  `${path} ${k}`,
+                ).toEqual([])
+                expect(
+                  all.filter((p) => !(k in p)),
+                  `${path} ${k}`,
+                ).toEqual([])
+              }
+            }
             // A member holds no administrator's key.
             const member = await newMember(uniq('qm'))
             const refused = await call(member.browser, 'GET', '/api/admin/dashboard')

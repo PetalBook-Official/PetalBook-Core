@@ -537,11 +537,7 @@ describe("a person's sessions and connected accounts", () => {
     await settle(() => document.querySelector('[data-slot="person-profile"]') !== null, 'the profile')
     expect(
       [...document.querySelectorAll(`nav[aria-label="${tc.person.tabsLabel}"] a`)].map((a) => a.textContent),
-    ).not.toContain(tc.person.tabs.sessions)
-    await click([...document.querySelectorAll('nav a')].find((a) => a.textContent === tc.person.tabs.security))
-    await settle(() => document.querySelector('[data-slot="person-security"]') !== null, 'security')
-    expect(document.querySelector('[data-slot="links"]')).toBeNull()
-    expect(text()).not.toContain(tc.person.security.connected)
-    expect(m!.requests.filter((r) => /\/(sessions|links)/.test(r.url))).toEqual([])
+    ).toEqual([tc.person.tabs.profile, tc.person.tabs.spaces, tc.person.tabs.usage, tc.person.tabs.audit])
+    expect(m!.requests.filter((r) => /\/(sessions|links|passkeys)/.test(r.url))).toEqual([])
   })
 })
