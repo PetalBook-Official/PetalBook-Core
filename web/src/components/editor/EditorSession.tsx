@@ -164,6 +164,7 @@ import { inShell, sharesPdf } from '@/lib/shell'
 import { byLinkOnly, seesHistory } from '@/lib/permissions'
 import { pageAttachments, sendsFiles } from '@/lib/sendOut'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
+import { useReachable } from '@/components/admin/useConsolePath'
 import { tp } from '@/i18n/pressure'
 import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
@@ -293,6 +294,7 @@ export function EditorSession({
   const inPeek = peek !== null
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const storagePage = useReachable()(STORAGE_BUDGET_PATH)
   const location = useLocation()
   const urls = useUrls()
   const client: SpaceApi = useSpaceApiOf(space)
@@ -595,8 +597,8 @@ export function EditorSession({
         notify: (message, error) =>
           void toast.error(
             message,
-            isStorageCause(error)
-              ? { action: { label: tp.refused.storageLink, onClick: () => void navigate(STORAGE_BUDGET_PATH) } }
+            isStorageCause(error) && storagePage
+              ? { action: { label: tp.refused.storageLink, onClick: () => void navigate(storagePage) } }
               : undefined,
           ),
         beforeInsert: settleRich.call,

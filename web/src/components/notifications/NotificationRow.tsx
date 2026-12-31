@@ -1,4 +1,5 @@
 import { adminPreload } from '@/lib/preload'
+import { useReachable } from '@/components/admin/useConsolePath'
 import { isAdminPath } from '@/lib/realm'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -94,7 +95,8 @@ export function NotificationRow({
   const open = invited ? invites?.find((i) => i.space.id === item.ref) : undefined
   const waiting = !!open
   const spaces = useSpaces().data?.spaces
-  const to = invited && (waiting || !spaces?.some((s) => s.id === item.ref)) ? '' : d.to
+  const reach = useReachable()
+  const to = invited && (waiting || !spaces?.some((s) => s.id === item.ref)) ? '' : reach(d.to)
   const answer = useAnswerInvite()
   const person = usePersonActions()
   // Who reached the person with it, to block or report from here.

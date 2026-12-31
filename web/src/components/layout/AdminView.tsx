@@ -1,4 +1,5 @@
 import { adminPreload } from '@/lib/preload'
+import { useNoConsole } from '@/api/admin'
 import { Link } from 'react-router'
 import { Eye, ShieldAlert } from 'lucide-react'
 import { manageApi } from '@/api/manage'
@@ -22,6 +23,8 @@ export function AdminViewGate({ space }: { space: SpaceInfo }) {
   // open, and the page says so instead of showing a form the server would refuse.
   const user = useSession().data?.user
   const viewing = useFeature('features.adminView')
+  // A view is opened from the administration's side: without it there is neither the form nor the way back there.
+  const none = useNoConsole()
   // Until it is known the form is not offered: it would be shown and then taken away.
   const known = isKnown(viewing) || acrossSite(user)
   const allowed = isOn(viewing) || acrossSite(user)
@@ -36,14 +39,16 @@ export function AdminViewGate({ space }: { space: SpaceInfo }) {
           <h2 className="text-base font-medium">{tg.view.gateTitle}</h2>
           <p className="text-sm text-muted-foreground">{!known ? '' : allowed ? tg.view.gateHelp : tg.view.gateOff}</p>
         </div>
-        {known && allowed && <ViewForm space={space.id} name={space.name} onStarted={() => undefined} />}
-        <Link
-          to={adminPath('spaces')}
-          {...adminPreload}
-          className="text-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
-        >
-          {tg.view.back}
-        </Link>
+        {!none && known && allowed && <ViewForm space={space.id} name={space.name} onStarted={() => undefined} />}
+        {!none && (
+          <Link
+            to={adminPath('spaces')}
+            {...adminPreload}
+            className="text-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          >
+            {tg.view.back}
+          </Link>
+        )}
       </div>
     </>
   )

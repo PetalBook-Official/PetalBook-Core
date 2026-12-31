@@ -39,6 +39,7 @@ import { levelOf, ownFirst } from '@/lib/ownLevel'
 import { tp } from '@/i18n/pressure'
 import { useTold } from '@/lib/kept'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
+import { useReachable } from '@/components/admin/useConsolePath'
 import { ts } from '@/i18n/storage'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
@@ -255,6 +256,7 @@ function NewSpaceForm({
   const [description, setDescription] = useState('')
   const [error, setError] = useState('')
   // The refusal says storage is full and the person administers the site: where to look.
+  const storagePage = useReachable()(STORAGE_BUDGET_PATH)
   const [storageFull, setStorageFull] = useState(false)
   const [fieldError, setFieldError] = useState<{ name?: string; repo?: string; description?: string }>({})
   // A repository the server made and could not use yet, or one that was there already: the retry connects to it.
@@ -824,9 +826,9 @@ function NewSpaceForm({
           >
             {error}
           </p>
-          {storageFull && (
+          {storageFull && storagePage && (
             <Link
-              to={STORAGE_BUDGET_PATH}
+              to={storagePage}
               onClick={onClose}
               className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
             >

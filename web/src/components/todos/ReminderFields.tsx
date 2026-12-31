@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { useSession } from '@/api/hooks'
 import type { TodoEmailOffBy, TodoRepeatRule } from '@/api/types'
 import { categoryOf, groupOfKey } from '@/components/admin/settings/categories'
-import { useConsoleOffered } from '@/components/admin/useConsolePath'
+import { useConsoleOffered, useReachable } from '@/components/admin/useConsolePath'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DateGrid } from '@/components/ui/date-grid'
@@ -33,6 +33,9 @@ function EmailOff({ by }: { by?: TodoEmailOffBy }) {
   const overSite = acrossSite(useSession().data?.user)
   // The site's value is the site administrators'; an organization's, those who open the console.
   const mayChange = by === 'site' ? overSite : consoleOpen
+  const setting = useReachable()(
+    `${adminPath('settings', groupOfKey(SETTING))}?${by === 'site' || !overSite ? 'category' : 'tenantCategory'}=${categoryOf(SETTING)}`,
+  )
   const text =
     by === 'site'
       ? ttd.picker.emailOffSite
@@ -42,13 +45,10 @@ function EmailOff({ by }: { by?: TodoEmailOffBy }) {
   return (
     <p data-slot="reminder-email-off" className="text-xs text-muted-foreground">
       {text}
-      {mayChange && (
+      {mayChange && setting && (
         <>
           {' '}
-          <Link
-            to={`${adminPath('settings', groupOfKey(SETTING))}?${by === 'site' || !overSite ? 'category' : 'tenantCategory'}=${categoryOf(SETTING)}`}
-            className="underline underline-offset-4 hover:text-foreground"
-          >
+          <Link to={setting} className="underline underline-offset-4 hover:text-foreground">
             {ttd.picker.emailSetting}
           </Link>
         </>

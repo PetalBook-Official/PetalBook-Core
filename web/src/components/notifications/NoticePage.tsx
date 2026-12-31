@@ -12,6 +12,7 @@ import { openAnnouncement } from '@/components/announcements/open'
 import { NARROW_COLUMN } from '@/components/layout/frames'
 import { ListSkeleton } from '@/components/skeletons'
 import { tn } from '@/i18n/notify'
+import { useReachable } from '@/components/admin/useConsolePath'
 import { describeNotification } from './notifyText'
 
 const LIST = '/notifications'
@@ -29,6 +30,7 @@ export default function NoticePage() {
   const spaces = useSpaces()
   const mark = useMarkNotificationsRead()
   const navigate = useNavigate()
+  const reach = useReachable()
   const went = useRef('')
   const { data: item, error } = notice
   // An invitation leads nowhere before it is accepted: that depends on the spaces the person has.
@@ -56,7 +58,7 @@ export default function NoticePage() {
     }
     const unanswered =
       item.kind === 'invite' && item.payload.invited === true && !spaces.data?.spaces.some((s) => s.id === item.ref)
-    go(unanswered ? LIST : d.to || LIST)
+    go(unanswered ? LIST : reach(d.to) || LIST)
   })
   return (
     <main className={NARROW_COLUMN} data-slot="notice-page">
