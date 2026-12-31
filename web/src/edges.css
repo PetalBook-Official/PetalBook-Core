@@ -293,6 +293,19 @@ html[data-corner]:not([data-status-row]) [data-slot="sidebar-container"] [data-s
 .space-banners:has(> :first-child [data-ground="red"]) {
     --banner-ground: color-mix(in oklab, var(--destructive) 10%, transparent);
 }
+/* (The grounds of the rows above the app: announcements/levels.) */
+.space-banners:has(> :first-child [data-ground="row-amber"]) {
+    --banner-ground: #fdeec8;
+}
+.dark .space-banners:has(> :first-child [data-ground="row-amber"]) {
+    --banner-ground: #3d2e10;
+}
+.space-banners:has(> :first-child [data-ground="row-red"]) {
+    --banner-ground: var(--color-red-700);
+}
+.dark .space-banners:has(> :first-child [data-ground="row-red"]) {
+    --banner-ground: var(--color-red-900);
+}
 .space-banners:has(> :first-child [data-ground="gray"]) {
     --banner-ground: color-mix(in oklab, var(--muted) 50%, transparent);
 }

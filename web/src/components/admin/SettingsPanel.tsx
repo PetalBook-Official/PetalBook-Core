@@ -1082,6 +1082,7 @@ function TenantRow({
   // What following gives: while a value of its own is in effect, what the site asks instead.
   const ruled = mine?.rules?.find((r) => r.inEffect)?.value
   const followed = base.follow || forcing ? s.effective : (floor ?? ruled ?? s.site.value)
+  const own = !follow && value === only ? ts.onlyOwn[s.key] : undefined
   const onlyRefused = only !== undefined && reason?.mode === 'restrict' && !(reason.options ?? []).includes(only)
   // Where the site fixes the value, the controls are not there to be tried: a line says what it is and who holds it.
   const fixed = locked || frozen
@@ -1167,8 +1168,8 @@ function TenantRow({
                   >
                     {only !== undefined ? (
                       <OnlyValue
-                        name={ts.choices[s.key]?.[String(follow ? followed : value)]}
-                        help={!follow && value === only ? ts.onlyOwn[s.key] : undefined}
+                        name={own?.name ?? ts.choices[s.key]?.[String(follow ? followed : value)]}
+                        help={own?.help}
                         muted={follow}
                       />
                     ) : (

@@ -124,7 +124,8 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
           {kept && failed && <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />}
         </Reveal>
         <ReadOnlyBar key={`readonly:${space}`} />
-        <StorageNoticeBanner key={`storage:${space}`} />
+        {/* (Its button opens a guide of the app around the page.) */}
+        {!bare && <StorageNoticeBanner key={`storage:${space}`} />}
         <DeviceNotice key={`device:${space}`} space={shown} />
         <SettingsNoticeBanner key={`notice:${space}`} />
       </div>

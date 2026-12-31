@@ -309,16 +309,14 @@ export const storageEn = {
   },
   // What the people who use a space see.
   notice: {
-    graceTitle: 'This space needs a remote repository',
-    graceHelp: (when: string) =>
-      `This server asks every space to follow a remote repository. This one has until ${when}; after that it is read only (nothing is deleted).`,
-    overdueTitle: 'This space is read only',
-    overdueHelp: (when: string) =>
-      `It was due to follow a remote repository by ${when}. You can read and search it, and drafts are kept; connect a remote repository and it can be changed again.`,
-    providerHelp: (name: string) => `It must sync to ${name}.`,
-    connect: 'Connect a remote',
+    grace: (day: string) => `Connect this space to your own repository by ${day}. After that it becomes read-only.`,
+    overdue: 'This space is read-only. Connect it to your own repository to make changes again.',
+    // For who may not connect it.
+    graceAsk: (day: string) =>
+      `This space has to be connected to its own repository by ${day}. After that it becomes read-only. Contact the owner of the space.`,
+    overdueAsk: 'This space is read-only until it is connected to its own repository. Contact the owner of the space.',
+    connect: 'Connect repository',
     dismiss: 'Dismiss',
-    personalConnect: 'Connect your account, then create a private location for your notes.',
   },
   // The space a member opens while it is archived or being restored.
   restoring: {

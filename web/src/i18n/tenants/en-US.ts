@@ -674,9 +674,11 @@ export const tenantsEn: TenantsMessages = {
     },
     // What the one value an organization may set means for it.
     onlyOwn: {
-      'storage.remotes.scope':
-        'New spaces need their own repository from the start, and spaces that have one do not go back to the server. This sets no deadline for other existing spaces.',
-    } as Partial<Record<string, string>>,
+      'storage.remotes.scope': {
+        name: 'Own repository required',
+        help: 'New spaces need their own repository from the start, and spaces that have one do not go back to the server. This sets no deadline for other existing spaces.',
+      },
+    } as Partial<Record<string, { name: string; help: string }>>,
     helps: {
       'attachments.types':
         'Applies to files added from now on. Existing attachments stay usable. Files that arrive through a connected repository are not checked. The drop area is not affected. A file’s type is told by its extension. Unless all types are allowed, some files whose content clearly does not match their extension are refused as well. This keeps pages orderly. It is not a protection against harmful files.',

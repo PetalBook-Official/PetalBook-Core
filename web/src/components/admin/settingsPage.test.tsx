@@ -611,7 +611,7 @@ describe("the settings on a tenant's own page", () => {
     expect(said()).toBe(ts.choices[key].suggest)
     expect(choices()).toBeNull()
     await click(toggle())
-    expect(said()).toBe(ts.choices[key].all + ts.onlyOwn[key])
+    expect(said()).toBe(ts.onlyOwn[key]!.name + ts.onlyOwn[key]!.help)
     expect(choices()).toBeNull()
     expect(org().querySelector('[data-slot="rule-floor"]')).toBeNull()
     // Followed again, nothing is left to save.
@@ -628,7 +628,7 @@ describe("the settings on a tenant's own page", () => {
     await click(toggle())
     expect(said()).toBe(ts.choices[key].suggest)
     await click(toggle())
-    expect(said()).toBe(ts.choices[key].all + ts.onlyOwn[key])
+    expect(said()).toBe(ts.onlyOwn[key]!.name + ts.onlyOwn[key]!.help)
     expect(saveBar()).toBeNull()
     await click(toggle())
     await savePage()

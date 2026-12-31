@@ -10,6 +10,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import { ta } from '@/i18n/admin'
 import { tc } from '@/i18n/console'
+import { longDate } from '@/lib/time'
 import { ts } from '@/i18n/storage'
 import { tt } from '@/i18n/tenants'
 import {
@@ -466,8 +467,11 @@ describe('the notice of a space that needs a remote', () => {
     await settle(() => document.querySelector('[data-slot="storage-notice"]') !== null, 'the notice')
     const note = document.querySelector<HTMLElement>('[data-slot="storage-notice"]')!
     expect(note.dataset.overdue).toBe('false')
-    expect(note.textContent).toContain(ts.notice.graceTitle)
-    expect(note.querySelector('a')!.getAttribute('href')).toBe('/settings/sync?space=default')
+    // One sentence with the day (no time), and one button.
+    const day = longDate(m.fx.data.spaces[0].info.storage!.remote!.deadline)
+    expect(note.querySelector('p')!.textContent).toBe(ts.notice.grace(day))
+    expect(note.querySelector('a')).toBeNull()
+    expect([...note.querySelectorAll('button')].map((b) => b.textContent)).toEqual([ts.notice.connect, ''])
     await click(note.querySelector(`button[aria-label="${ts.notice.dismiss}"]`))
     await settle(() => document.querySelector('[data-slot="storage-notice"]') === null, 'the notice put away')
   })
@@ -477,8 +481,8 @@ describe('the notice of a space that needs a remote', () => {
     await settle(() => document.querySelector('[data-slot="storage-notice"]') !== null, 'the notice')
     const note = document.querySelector<HTMLElement>('[data-slot="storage-notice"]')!
     expect(note.dataset.overdue).toBe('true')
-    expect(note.textContent).toContain(ts.notice.overdueTitle)
-    // Nothing puts it away (the step-by-step button is not that).
+    expect(note.textContent).toBe(ts.notice.overdue + ts.notice.connect)
+    // Nothing puts it away.
     expect(note.querySelector(`button[aria-label="${ts.notice.dismiss}"]`)).toBeNull()
   })
 
@@ -495,6 +499,19 @@ describe('the notice of a space that needs a remote', () => {
     }, '/s/01FSHARE1')
     await settle(() => document.querySelector('[data-slot="storage-notice"]') !== null, 'the notice')
     const note = document.querySelector<HTMLElement>('[data-slot="storage-notice"]')!
-    expect(note.textContent).toContain(ts.notice.graceTitle)
+    const { deadline } = m.fx.data.spaces.find((s) => s.info.id === '01FSHARE1')!.info.storage!.remote!
+    expect(note.textContent).toBe(ts.notice.graceAsk(longDate(deadline)))
+    expect([...note.querySelectorAll('button')].map((b) => b.title)).toEqual([ts.notice.dismiss])
+  })
+
+  it('a member of a space that is read-only is sent to its owner, with nothing to press', async () => {
+    m = await openSpace((d) => {
+      const shared = sharedSpace(d, 'viewer', '共享')
+      shared.info.storage = { cache: 'local', assets: 'space', remote: notice(true) }
+    }, '/s/01FSHARE1')
+    await settle(() => document.querySelector('[data-slot="storage-notice"]') !== null, 'the notice')
+    const note = document.querySelector<HTMLElement>('[data-slot="storage-notice"]')!
+    expect(note.textContent).toBe(ts.notice.overdueAsk)
+    expect(note.querySelector('button')).toBeNull()
   })
 })

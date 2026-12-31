@@ -289,16 +289,13 @@ export const storageZhCN: StorageMessages = {
     },
   },
   notice: {
-    graceTitle: '此空间需要连接远端仓库',
-    graceHelp: (when) =>
-      `服务器要求每个空间跟随一个远端仓库。此空间的期限为 ${when}，之后将变为只读（不会删除任何内容）。`,
-    overdueTitle: '此空间当前为只读',
-    overdueHelp: (when) =>
-      `它应当在 ${when} 前连接远端仓库。当前可以阅读和搜索，草稿也照常保存；连接远端仓库后即可再次修改。`,
-    providerHelp: (name: string) => `要同步到 ${name}。`,
-    connect: '连接远端',
+    grace: (day) => `此空间须在 ${day}前连接你自己的仓库，之后将变为只读。`,
+    overdue: '此空间已变为只读。连接你自己的仓库后即可继续修改。',
+    // For who may not connect it.
+    graceAsk: (day) => `此空间须在 ${day}前连接自己的仓库，之后将变为只读。请联系空间的所有者。`,
+    overdueAsk: '此空间已变为只读。连接自己的仓库后即可继续修改，请联系空间的所有者。',
+    connect: '连接仓库',
     dismiss: '收起',
-    personalConnect: '请先连接你的账号，再为你的笔记创建私有存放位置。',
   },
   // The space a member opens while it is archived or being restored.
   restoring: {

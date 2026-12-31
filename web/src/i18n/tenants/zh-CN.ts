@@ -645,9 +645,11 @@ export const tenantsZhCN = {
     } as Record<string, string>,
     // What the one value an organization may set means for it.
     onlyOwn: {
-      'storage.remotes.scope':
-        '新空间从一开始就须使用自己的仓库；已使用自己仓库的空间不能再搬回服务器。这不会给其他已有空间设定期限。',
-    } as Partial<Record<string, string>>,
+      'storage.remotes.scope': {
+        name: '必须使用自己的仓库',
+        help: '新空间从一开始就须使用自己的仓库；已使用自己仓库的空间不能再搬回服务器。这不会给其他已有空间设定期限。',
+      },
+    } as Partial<Record<string, { name: string; help: string }>>,
     helps: {
       'attachments.types':
         '仅对此后添加的文件生效，已有附件仍可使用。通过已连接的仓库进入的文件不受检查，中转站不受影响。文件类型按扩展名判断；除非允许所有类型，内容与扩展名明显不符的部分文件也会被拒绝。此设置用于保持内容整齐，不能防范有害文件。',

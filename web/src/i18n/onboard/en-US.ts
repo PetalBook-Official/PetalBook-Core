@@ -86,7 +86,7 @@ export const onboardEn: OnboardMessages = {
     title: 'Connect your own repository',
     whyTitle: 'Why',
     whyAsked: (when: string) =>
-      `This site suggests that your space follows a Git repository of your own, so a copy of your writing stays in your hands. Connect it before ${when}; writing is not affected now.`,
+      `This site requires your space to follow a Git repository of your own, so a copy of your writing stays in your hands. Connect it before ${when}; writing is not affected now.`,
     whyForced:
       'This site requires your space to follow a Git repository of your own. Until it does, the space is read-only; once it does, you can write again at once.',
     byProvider: (name: string) => `It has to be on ${name}.`,
@@ -122,7 +122,5 @@ export const onboardEn: OnboardMessages = {
     nothing:
       'No space needs connecting right now: the site does not ask for it, or your spaces are connected already. You can connect one yourself at any time under Sync in the settings.',
     close: 'Close',
-    bannerLeft: (step: string) => `Still to do: ${step}`,
-    bannerAction: 'Step by step',
   },
 }
