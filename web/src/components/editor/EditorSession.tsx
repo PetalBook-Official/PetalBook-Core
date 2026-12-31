@@ -41,7 +41,7 @@ import {
   useTree,
   useUrls,
 } from '@/api/hooks'
-import type { Page, PageMeta } from '@/api/types'
+import type { MergeAttribution, Page, PageMeta } from '@/api/types'
 import type { VersionContent } from '@/diff'
 import { docToMarkdown, markdownToDoc, type DocJSON } from '@/markdown'
 import { planRestore, planReturn, type Content, type RestorePlan, type UnreadPlan } from '@/editor/draftRestore'
@@ -69,7 +69,6 @@ import {
   waitForSaves,
   type ConflictInfo,
   type Fields,
-  type Merge,
 } from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
 import { actingPersonId } from '@/lib/currentPerson'
@@ -396,8 +395,7 @@ export function EditorSession({
   // Called when another tab or device changed the server's copy and this one has
   // nothing unsaved.
   const [reload] = useState(() => new LateBound<[Page]>())
-  const [mergeShown] = useState(() => new LateBound<[Merge]>())
-  const [savedOnMerge] = useState(() => new LateBound<[from: string, rev: string]>())
+  const [mergeShown] = useState(() => new LateBound<[MergeAttribution | undefined]>())
   const [wasRead] = useState(() => new LateBound<[Page, RestorePlan, boolean]>())
   const [refused] = useState(() => new LateBound<[]>())
   // What the person's listings name the page by now: the draft's label while there is one, else the file's. A listing
@@ -436,7 +434,6 @@ export function EditorSession({
         },
         onExternalChange: reload.call,
         onMerge: mergeShown.call,
-        onSavedOn: savedOnMerge.call,
         reachable: () => connection.state() !== 'away' || sideOf(space, initial.id) === 'device',
         read: live.read,
         api: {
@@ -1350,30 +1347,18 @@ export function EditorSession({
     trying,
     ask,
   } = useAskedRetry(snapshot, controller.keptHere || !controller.hasUnsaved())
-  const [mergeReads] = useState(() => ({
-    history: (limit: number) => client.history(initial.id, { limit }),
-    spaces: () => api.spaces(),
-    session: () => api.session(),
-  }))
   const saidAway = useSaidAway()
   // Not over the text while the top bar is away: it is said when the bar is back.
   const {
     show: showMerge,
-    savedOn,
     ...merged
   } = useMergeNews(
     low || saidAway || sv.broken || shownSave.state === 'error' || shownSave.state === 'conflict',
-    space,
-    mergeReads,
   )
   useEffect(() => {
     mergeShown.bind(showMerge)
-    savedOnMerge.bind(savedOn)
-    return () => {
-      mergeShown.bind(null)
-      savedOnMerge.bind(null)
-    }
-  }, [mergeShown, showMerge, savedOnMerge, savedOn])
+    return () => mergeShown.bind(null)
+  }, [mergeShown, showMerge])
   const saveState = {
     snapshot: shownSave,
     draftSafe: !controller.hasUnsaved(),

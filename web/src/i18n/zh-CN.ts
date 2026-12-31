@@ -374,7 +374,7 @@ export const zhCN = {
       mergedText: '你编辑期间，此页面另有修改，已合并到这里。',
       mergedWith: (name: string, people: number) =>
         spaced(people > 1 ? `已与 ${name} 等 ${people} 人的更改合并。` : `已与 ${name} 的更改合并。`),
-      mergedOwn: '已与你在其他设备上的更改合并。',
+      mergedOwn: '已与你在别处的更改合并。',
     },
     saveVersion: '保存版本',
     saveVersionHint: (keys: string) => `把草稿写入页面并在列表里更新（${keys}）`,

@@ -84,54 +84,123 @@ func TestAMergeFollowsTheNameOthersGaveThePage(t *testing.T) {
 	}
 }
 
-// A save typed on the text of a merged save has what that one was merged with.
-func TestASecondMergeNamesOnlyWhatIsNew(t *testing.T) {
+// What came in by another way than a save made here has nobody's name, whatever
+// the commit says, and with it the saves before and after it.
+func TestAMergeWithACommitFromOutsideSaysNothing(t *testing.T) {
+	t.Parallel()
+	for _, by := range []Author{{Name: "Out Sider", Email: "out@example.test"}, ann} {
+		s, root, p := base(t)
+		q := saveAs(t, s, bo, p, edited(p.Body, "Three"))
+		flushed(t, s)
+		file := filepath.Join(root, q.Path)
+		if err := os.WriteFile(file, []byte(strings.Replace(readFile(t, file), "Two.", "Two, outside.", 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		git(t, root, "-c", "user.name=x", "-c", "user.email=x@example.test", "commit", "-q",
+			"--author="+by.Name+" <"+by.Email+">", "-am", "outside")
+		s.refresh(p.ID)
+		if q, err := s.Get(p.ID); err != nil {
+			t.Fatal(err)
+		} else {
+			saveAs(t, s, cy, q, edited(q.Body, "Four"))
+		}
+		if got := who(t, saveAs(t, s, ann, p, edited(p.Body, "One"))); got != "unknown" {
+			t.Fatalf("merged with %q", got)
+		}
+	}
+}
+
+// The names are of the saves made since the last start.
+func TestAMergeAcrossARestartSaysNothing(t *testing.T) {
+	t.Parallel()
+	s, root, p := base(t)
+	saveAs(t, s, bo, p, edited(p.Body, "Two"))
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = openTwoAuthors(t, root)
+	if got := who(t, saveAs(t, s, ann, p, edited(p.Body, "One"))); got != "unknown" {
+		t.Fatalf("merged with %q", got)
+	}
+}
+
+// While the changes before are being committed they are in no version yet: the
+// answer is the same.
+func TestAMergeDuringTheBackgroundCommitNamesEverybody(t *testing.T) {
+	t.Parallel()
+	s, _, p := base(t)
+	q := saveAs(t, s, bo, p, edited(p.Body, "Two"))
+	saveAs(t, s, ann, q, edited(q.Body, "Three")) // the other device
+	var got string
+	s.cm.snapshotted = func() {
+		s.cm.snapshotted = nil
+		cur, err := s.Get(p.ID)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if f := s.mb.mergedFrom(ann, p.ID, cur.Rev, p.Rev, ""); f != nil && f.Self && len(f.Changes) == 1 {
+			got = f.Changes[0].Name
+		}
+	}
+	flushed(t, s)
+	if got != "Bo Chen" {
+		t.Fatalf("merged with %q", got)
+	}
+}
+
+// Ann's save is sent once more, its answer lost. That makes the text a base, and
+// it was the file too: who saved after it is still named, everybody.
+func TestASaveSentTwiceIsNoChangeFromElsewhere(t *testing.T) {
+	t.Parallel()
+	s, _, p := base(t)
+	text := edited(p.Body, "One")
+	a := saveAs(t, s, ann, p, text)
+	q := saveAs(t, s, bo, a, edited(a.Body, "Two"))
+	if got := who(t, saveAs(t, s, ann, p, text)); got != "Bo Chen" {
+		t.Fatalf("sent again: merged with %q", got)
+	}
+	saveAs(t, s, Author{Name: "Dee", Email: "dee@example.test"}, q, edited(q.Body, "Three"))
+	if got := who(t, saveAs(t, s, cy, a, edited(a.Body, "Four"))); got != "Dee,Bo Chen" {
+		t.Fatalf("on the text it was: merged with %q", got)
+	}
+}
+
+// Typed on while a merged save was out: the text on the screen has nothing of
+// what that one was merged with, so the next one says it again.
+func TestASaveOnTheTextOfAMergedOneNamesThoseOfBoth(t *testing.T) {
 	t.Parallel()
 	s, _, p := base(t)
 	saveAs(t, s, bo, p, edited(p.Body, "Two"))
-	sent := edited(p.Body, "One")
-	a := saveAs(t, s, ann, p, sent)
-	flushed(t, s)
-	saveAs(t, s, cy, a, edited(a.Body, "Three"))
-	next := *p
-	next.Rev = a.TextRev
-	b := saveAs(t, s, ann, &next, edited(sent, "Five"))
-	if got := who(t, b); got != "Cy Wu" {
-		t.Fatalf("merged with %q", got)
+	text := edited(p.Body, "One")
+	a := saveAs(t, s, ann, p, text)
+	if got := who(t, a); got != "Bo Chen" {
+		t.Fatalf("the first: %q", got)
+	}
+	on := *p
+	on.Rev = a.TextRev
+	text = edited(text, "Four")
+	b := saveAs(t, s, ann, &on, text)
+	if got := who(t, b); got != "Bo Chen" {
+		t.Fatalf("the second: %q", got)
+	}
+	saveAs(t, s, cy, b, edited(b.Body, "Three"))
+	on.Rev = b.TextRev
+	if got := who(t, saveAs(t, s, ann, &on, edited(text, "Five"))); got != "Cy Wu,Bo Chen" {
+		t.Fatalf("the third: %q", got)
 	}
 }
 
-func TestACommitMadeWithGitOutsideHasItsAuthorsName(t *testing.T) {
+// Somebody whose name was changed meanwhile is one person, and the saver is
+// never given as somebody else.
+func TestAMergeKnowsAPersonByMoreThanTheName(t *testing.T) {
 	t.Parallel()
-	s, root, p := base(t)
-	file := filepath.Join(root, p.Path)
-	if err := os.WriteFile(file, []byte(strings.Replace(readFile(t, file), "Two.", "Two, outside.", 1)), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	git(t, root, "-c", "user.name=x", "-c", "user.email=x@example.test", "commit", "-q",
-		"--author=Out Sider <out@example.test>", "-am", "outside")
-	s.refresh(p.ID)
-	a := saveAs(t, s, ann, p, edited(p.Body, "One"))
-	if got := who(t, a); got != "Out Sider" {
-		t.Fatalf("merged with %q", got)
-	}
-}
-
-// Nothing is said of a base further back than the commits looked at.
-func TestAMergeFurtherBackThanIsLookedSaysNothing(t *testing.T) {
 	s, _, p := base(t)
-	defer func(n int) { mergedWindow = n }(mergedWindow)
-	mergedWindow = 2
-	q := p
-	for _, step := range []struct {
-		by   Author
-		word string
-	}{{bo, "Two"}, {cy, "Three"}, {bo, "Four"}} {
-		q = saveAs(t, s, step.by, q, edited(q.Body, step.word))
-		flushed(t, s)
-	}
-	a := saveAs(t, s, ann, p, edited(p.Body, "One"))
-	if got := who(t, a); got != "unknown" {
+	as := func(name, email string) Author { return Author{Name: name, Email: email} }
+	q := saveAs(t, s, as("Old", "7+old@example.test"), p, edited(p.Body, "Two"))
+	q = saveAs(t, s, as("Bo", "8+bo@example.test"), q, edited(q.Body, "Three"))
+	saveAs(t, s, as("Bo Chen", "8+chen@example.test"), q, edited(q.Body, "Four"))
+	if got := who(t, saveAs(t, s, as("New", "7+new@example.test"), p, edited(p.Body, "One"))); got != "Bo Chen+self" {
 		t.Fatalf("merged with %q", got)
 	}
 }

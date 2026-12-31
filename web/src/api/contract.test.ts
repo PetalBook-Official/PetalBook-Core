@@ -1483,7 +1483,7 @@ function suite(target: Target) {
           const saved = await save(a.browser, '一\n\n二，我\n')
           expect(saved.json).toMatchObject({
             merged: true,
-            mergedBy: [{ id: b.user.id, name: b.user.name, at: expect.any(String) }],
+            mergedBy: [{ name: b.user.name, at: expect.any(String) }],
             mergedAt: expect.any(String),
           })
           expect('mergedSelf' in saved.json).toBe(false)

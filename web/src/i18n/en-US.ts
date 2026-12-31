@@ -373,7 +373,7 @@ export const en: Messages = {
         people > 1
           ? `Merged with changes by ${name} and ${plural(people - 1, 'other', 'others')}.`
           : `Merged with changes by ${name}.`,
-      mergedOwn: 'Merged with your changes from another device.',
+      mergedOwn: 'Merged with your own changes made elsewhere.',
     },
     saveVersion: 'Save version',
     saveVersionHint: (keys) => `Write the draft to the page and update the list (${keys})`,

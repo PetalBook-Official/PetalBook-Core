@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 
 	"petalbook.app/core/client/drafts"
 	"petalbook.app/core/engine/index"
@@ -25,41 +24,19 @@ func ToDraftResp(d *drafts.Draft) *DraftResp {
 // mergedShown is the most people a merge names.
 const mergedShown = 5
 
-// attribution is from as the caller is told it. What is named is what the
-// page's history names: the commit's author name. The host says which account
-// an address is, for the id and to know the caller's own.
-func (h *Handlers) attribution(c *Call, from *space.MergedFrom) (a MergeAttribution) {
+// attribution is from as the API shows it.
+func attribution(from *space.MergedFrom) (a MergeAttribution) {
 	if from == nil {
 		return a
 	}
 	a.MergedSelf = from.Self
-	if !from.At.IsZero() {
-		a.MergedAt = RFC3339(from.At)
-	}
-	seen := map[string]bool{}
-	for _, ch := range from.Changes {
-		id, ok := h.host.Account(c, ch.Email)
-		key := strings.ToLower(ch.Email)
-		if ok {
-			if id == c.UserID {
-				a.MergedSelf = true
-				continue
-			}
-			key = id
+	a.MergedAt = RFC3339(from.At)
+	for i, ch := range from.Changes {
+		if i == mergedShown {
+			a.MergedMore = len(from.Changes) - i
+			break
 		}
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		if len(a.MergedBy) == mergedShown {
-			a.MergedMore++
-			continue
-		}
-		p := MergedPerson{Name: ch.Name, At: RFC3339(ch.At)}
-		if ok && !from.Outside {
-			p.ID = id
-		}
-		a.MergedBy = append(a.MergedBy, p)
+		a.MergedBy = append(a.MergedBy, MergedPerson{Name: ch.Name, At: RFC3339(ch.At)})
 	}
 	return a
 }
@@ -67,15 +44,15 @@ func (h *Handlers) attribution(c *Call, from *space.MergedFrom) (a MergeAttribut
 // saved is ToSaved for the caller.
 func (h *Handlers) saved(c *Call, p *space.Page) PageResp {
 	r := ToSaved(p)
-	r.MergeAttribution = h.attribution(c, p.MergedFrom)
+	r.MergeAttribution = attribution(p.MergedFrom)
 	return h.withPublic(c, r)
 }
 
 // committedResp is ToCommittedResp with whose changes its merge brought in.
-func (h *Handlers) committedResp(c *Call, d *drafts.Committed) *CommittedResp {
+func committedResp(d *drafts.Committed) *CommittedResp {
 	r := ToCommittedResp(d)
 	if r != nil {
-		r.MergeAttribution = h.attribution(c, d.MergedFrom)
+		r.MergeAttribution = attribution(d.MergedFrom)
 	}
 	return r
 }
@@ -86,7 +63,7 @@ func (h *Handlers) failDraft(c *Call, err error) {
 	var dc *drafts.Conflict
 	if errors.As(err, &dc) && dc.Committed != nil {
 		body := draftConflict(dc)
-		body.Committed = h.committedResp(c, dc.Committed)
+		body.Committed = committedResp(dc.Committed)
 		WriteJSON(c.W, http.StatusConflict, body)
 		return
 	}
@@ -159,7 +136,7 @@ func (h *Handlers) GetPage(c *Call) {
 	if d != nil {
 		out.Draft = ToDraftResp(d)
 	} else {
-		out.Committed = h.committedResp(c, h.drafts.Committed(c.Space.ID, id, c.UserID))
+		out.Committed = committedResp(h.drafts.Committed(c.Space.ID, id, c.UserID))
 	}
 	WriteJSON(c.W, http.StatusOK, out)
 }

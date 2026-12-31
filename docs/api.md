@@ -7520,43 +7520,36 @@ it, also say whose changes came into the text:
 
 ```json
 {"merged": true,
- "mergedBy": [{"id": "01JD3K8Q7Z", "name": "Li Wen", "at": "2026-11-21T08:30:00Z"},
-              {"name": "Ann Outside", "at": "2026-11-21T08:12:00Z"}],
+ "mergedBy": [{"name": "Li Wen", "at": "2026-11-21T08:30:00Z"},
+              {"name": "Ann Baker", "at": "2026-11-21T08:12:00Z"}],
  "mergedMore": 2, "mergedSelf": true, "mergedAt": "2026-11-21T08:31:10Z"}
 ```
 
-- `mergedBy`: the others who changed this page after the version the save was
-  based on, each person once, newest first, at most 5; `at` is the time of
+- `mergedBy`: the others whose changes the sent text did not have, each person once, newest first, at most 5; `at` is the time of
   their newest such change. `mergedMore` is how many more people there are.
-- `name` is the name on the commit, the one `GET …/history` shows, never an
-  e-mail address: an account that was renamed or deleted since, or an
-  organization's rules about its member list, change nothing here that they do
-  not change in the history. A commit made with Git outside PetalBook has its
-  author's name.
-- `id` is the account of this server that made the change, when the commit's
-  address names one that is not deleted. A space that follows or synchronizes
-  with a repository has no `id` at all: whoever can push there can write any id
-  into a commit ("The author of a commit").
-- `mergedSelf` is `true` when the caller's own changes, made elsewhere (another
-  device, a token, MCP), are among them. They are not listed in `mergedBy`.
+- `name` is the name the person had when they saved, never an e-mail address,
+  and no account is named.
+- `mergedSelf` is `true` when other saves of the caller's own (from another
+  device or tab, a token, MCP) are among them; the same save sent again is not. They are not listed in `mergedBy`.
 - `mergedAt` is the time of the newest of all these changes, the caller's own
   included.
 
 Every one of these keys is left out when there is nothing for it. All of them
-are left out when the server cannot tell: the version the save was based on is
-not among the last 200 commits of the space (or, for a text that was never
-committed, the server restarted since it was made). A change that is not
-committed yet counts. `GET …/pages/{id}` shows them in `committed` only, so an
+are left out when the server is not certain of all the changes. It knows the
+saves of the page's text and header it made itself since it last opened the space
+(the last 1000 or more), which it closes when nobody uses it. A change that came
+in another way (a remote, a commit made with Git, a restored or imported version,
+a rewritten link, a change of many pages at once, a device that was offline) says
+nothing of whose it is, and then nothing is said of the others either. The author a commit
+names is never used: anybody who can push can write any name there.
+`GET …/pages/{id}` shows them in `committed` only, so an
 API token and a view as a person never get them there; a draft shown merged
 (`draft.merged`) has none. No answer under `/api/shared` has any of them, neither
 of a save nor in `committed`: a person who has one page by a link or by name is
-not told who else writes on it. An offline copy of a device and a space that is
-on one device only may say `merged` without any of them.
+not told who else writes on it.
 
-The cost is one `git log` of at most 200 commits for a save that has to be
-merged (again for each time the file changed while it was being merged), made
-while other pages can be saved, and for a space with accounts one read of each
-person's row. Nothing is added to any other save.
+They are read from memory: no save takes longer, is refused or comes out
+differently for them.
 
 The rules of a save (sizes, header values) are applied to the merged page.
 A file that one person took out of the page stays out: the text of the other,

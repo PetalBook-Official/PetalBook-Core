@@ -305,25 +305,14 @@ here). The UI supports Chinese and English from the first phase.
 - That others' changes were merged into the text is said there too, never by a notice
   over the text: another icon, and in one sentence who changed the page: the newest
   person by name, with how many there are when there are several, or that it was the
-  person's own change from another device. A
+  person's own change made elsewhere. A
   screen reader hears each merge once. It goes when it has been read, or after 30
   seconds in which it could be seen; a failure or a conflict comes before it, and what
   that hid has not been read. Merges that come before the first was read are said
   together.
 - The names are those the answer to the save gives ("Who made the merged changes",
-  [../api.md](../api.md)). Where it gives none (a draft the server shows merged, or a
-  save that was made on top before the file was read), they come from the page's
-  history, read when the sentence is opened (`web/src/components/editor/mergeNews.ts`):
-  the versions between the one the text was on and the one it is now. A name is then
-  given only when it is certain, and with any doubt there is none, only the sentence.
-  So there is none in a space that follows a remote (its commits come in by their
-  dates and under any name), in single-user mode, when a version is not in the last
-  100 or is there twice, or when the person's own save may have been put together
-  with a later one. Whoever has the person's name, but for signs and capitals, counts
-  as the person. Two cases are known in which a name from the history is wrong: a name
-  the person had before and still has in versions saved from another device counts as
-  somebody else; and when the person's own save never became a version, one that
-  somebody made right after it can be taken for part of the merge.
+  [../api.md](../api.md)), and nothing else is asked: the history can have any name.
+  With any doubt there is no name, only the sentence.
 - Focus mode: hide the side columns and leave only the text.
 
 ### 8.4 Folder view

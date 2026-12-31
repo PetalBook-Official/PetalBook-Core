@@ -475,10 +475,8 @@ export interface PageDraft {
   textRev?: string
 }
 
-// Someone whose changes a merge brought into the text (docs/api.md, "Who made the merged changes"). `name` is the one
-// the history shows; `id` is there for an account of this server.
+// Someone whose changes a merge brought into the text (docs/api.md, "Who made the merged changes").
 export interface MergedPerson {
-  id?: string
   name: string
   at: string
 }

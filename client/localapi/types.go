@@ -57,9 +57,8 @@ type MergeAttribution struct {
 	MergedAt   string         `json:"mergedAt,omitempty"`
 }
 
-// MergedPerson is one of them: the name the history shows, never the address.
+// MergedPerson is one of them: by name alone.
 type MergedPerson struct {
-	ID   string `json:"id,omitempty"`
 	Name string `json:"name"`
 	At   string `json:"at"`
 }

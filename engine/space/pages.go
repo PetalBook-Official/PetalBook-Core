@@ -51,6 +51,8 @@ type Page struct {
 	// MergedFrom says whose changes a merge brought in (mergedfrom.go); nil
 	// when Merged is not set or that is not known.
 	MergedFrom *MergedFrom
+	// before is the rev a save found the file at, "" when it wrote nothing.
+	before string
 	// LastEditor is who last changed the page in Git and when, as the index
 	// has it (no git call); nil when no commit of it is known, such as a page
 	// that is not committed yet.
@@ -629,6 +631,7 @@ func (s *Space) Save(by Author, id, baseRev string, meta page.Meta, body string)
 		})
 		var need *needMerge
 		if !errors.As(err, &need) {
+			s.wrote(by, p, err)
 			return p, err
 		}
 		if n == 0 {
@@ -658,7 +661,9 @@ func (s *Space) saveLocked(tx *txn, id, baseRev string, with *preparedMerge, met
 // edit may be called more than once, and must give the same answer.
 func (s *Space) Update(by Author, id, baseRev string, edit func(meta page.Meta, body string) (page.Meta, string, error)) (*Page, error) {
 	s.refresh(id)
-	return mutate(s, by, func(tx *txn) (*Page, error) { return s.saveWith(tx, id, baseRev, rebaseNone, nil, edit) })
+	p, err := mutate(s, by, func(tx *txn) (*Page, error) { return s.saveWith(tx, id, baseRev, rebaseNone, nil, edit) })
+	s.wrote(by, p, err)
+	return p, err
 }
 
 // UpdateBody is Update for an edit whose body is text of the caller's own,
@@ -667,7 +672,9 @@ func (s *Space) Update(by Author, id, baseRev string, edit func(meta page.Meta, 
 // makes them. The header edit returns is taken as it is.
 func (s *Space) UpdateBody(by Author, id, baseRev string, edit func(meta page.Meta, body string) (page.Meta, string, error)) (*Page, error) {
 	s.refresh(id)
-	return mutate(s, by, func(tx *txn) (*Page, error) { return s.saveWith(tx, id, baseRev, rebaseBody, nil, edit) })
+	p, err := mutate(s, by, func(tx *txn) (*Page, error) { return s.saveWith(tx, id, baseRev, rebaseBody, nil, edit) })
+	s.wrote(by, p, err)
+	return p, err
 }
 
 // rebaseMode says what of a write is based on baseRev, so gets the link
@@ -765,8 +772,9 @@ func (s *Space) saveWith(tx *txn, id, baseRev string, mode rebaseMode, with *pre
 			if err := s.mb.keep(id, merged.sent); err != nil {
 				s.log.Warn("could not keep the text of a merged save; what is typed on it may have to be chosen", "error", err)
 			}
-			// A save on that text has what this one was merged with.
-			s.mb.anchor(id, textRev, page.Rev(newData), page.Rev(data))
+			// The person goes on from their own text: the next save on it is
+			// merged with what this one was merged with, too.
+			s.mb.anchor(id, textRev, textBase{base: baseRev, saved: page.Rev(newData)})
 		}
 	}
 	isMerged := merged != nil && textRev != page.Rev(newData)
@@ -837,7 +845,7 @@ func (s *Space) saveWith(tx *txn, id, baseRev string, mode rebaseMode, with *pre
 	}
 	p, err := s.afterWrite(tx, newRel, newData, rel)
 	if p != nil {
-		p.TextRev, p.Merged, p.MergedFrom = textRev, isMerged, from
+		p.TextRev, p.Merged, p.MergedFrom, p.before = textRev, isMerged, from, page.Rev(data)
 	}
 	return p, err
 }

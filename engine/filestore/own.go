@@ -1345,10 +1345,6 @@ func (o *Own) LastEdits(ctx context.Context, _ string, _ func(string) bool, _ fu
 	return map[string]gitstore.Edit{}, head, err
 }
 
-// Recent is empty: a change of this store has no author, so a merged save has
-// nobody to name.
-func (o *Own) Recent(context.Context, int) ([]gitstore.RecentCommit, error) { return nil, nil }
-
 // Removals are the attachments that were removed. The marker is not asked for: only
 // the cleanup removes any, and that is known also when a stop came before its
 // message.

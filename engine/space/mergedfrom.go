@@ -1,188 +1,129 @@
 package space
 
-// Whose changes a merged save brought into the text. It is read from the last
-// commits of the space, and from what is not committed yet, outside the space's
-// lock. It is told only when it is certain: the walk has to come to a version
-// the base has all of, or nothing is said.
+// Whose changes a merged save brought into the text. The saves made here are
+// remembered, in memory alone, with who made each; the answer goes from one to
+// the one before it, from the file as it is back to the base. Where one is
+// missing (a change made in another way, or before the space was opened) nothing
+// is said. The history is not asked: anybody can write a name into a commit.
 
 import (
-	"context"
 	"slices"
 	"strings"
 	"time"
-
-	"petalbook.app/core/engine/gitstore"
-	"petalbook.app/core/engine/page"
 )
 
-// MergedFrom is whose changes a merge brought in. Email is what the commit has:
-// it is for the host to tell accounts and people apart, and no answer of the
-// API may carry it.
+// MergedFrom is whose changes a merge brought in.
 type MergedFrom struct {
-	// Changes are the others', newest first, at most one for each address.
+	// Changes are the others', newest first, one for each person.
 	Changes []MergedChange
 	// Self: changes of the saver's own, made elsewhere, are among them.
 	Self bool
 	// At is the time of the newest change, the saver's own included.
 	At time.Time
-	// Outside: the space follows or synchronizes with a repository, so an
-	// address in a commit may be anybody's writing.
-	Outside bool
 }
 
-// MergedChange is the newest merged change of one author.
+// MergedChange is the newest merged change of one person.
 type MergedChange struct {
-	Name, Email string
-	At          time.Time
+	Name string
+	At   time.Time
 }
-
-// mergedWindow bounds the commits of the space looked at (a variable for the
-// tests).
-var mergedWindow = 200
 
 const (
-	// mergedRenames bounds the files read to find the name a page had before.
-	mergedRenames = 5
-	// keptAnchors bounds the bases in no commit whose anchors are remembered.
+	// keptWrites bounds the saves remembered.
+	keptWrites = 2000
+	// keptAnchors bounds the bases in no version of a file that are remembered.
 	keptAnchors = 1000
 )
 
-// anchor remembers that a text kept as a base, at rev, has all the file had at
-// revs: it is in no commit, so the history does not say where it stands.
-func (b *mergeBases) anchor(id, rev string, revs ...string) {
+// pageWrite is a save that made page id's file at old the one at rev.
+type pageWrite struct {
+	id, old, rev string
+	who, name    string
+	at           time.Time
+}
+
+// personOf tells people apart by the address their changes are made under. What
+// follows a "+" may change with the person's name.
+func personOf(by Author) string {
+	local, domain, _ := strings.Cut(strings.ToLower(by.Email), "@")
+	local, _, _ = strings.Cut(local, "+")
+	return local + "@" + domain
+}
+
+// wrote remembers the save by made that was answered with p and err.
+func (s *Space) wrote(by Author, p *Page, err error) {
+	if err != nil || p == nil || p.before == "" || p.before == p.Rev || s.mb == nil {
+		return
+	}
+	b := s.mb
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.writes) >= keptWrites {
+		b.writes = slices.Delete(b.writes, 0, keptWrites/2)
+	}
+	b.writes = append(b.writes, pageWrite{p.ID, p.before, p.Rev, personOf(by), by.Name, time.Now().UTC()})
+}
+
+// textBase is what a text kept as a base stands on: it has all the file had at
+// base, and was saved as the file at saved, "" for one that was not saved.
+type textBase struct{ base, saved string }
+
+// anchor remembers that a text kept as a base, at rev, stands on t: it was never
+// the file, so no save leads to it.
+func (b *mergeBases) anchor(id, rev string, t textBase) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.anchors == nil || len(b.anchors) >= keptAnchors {
-		b.anchors = map[string][]string{}
+		b.anchors = map[string]textBase{}
 	}
-	b.anchors[id+"-"+rev] = revs
+	b.anchors[id+"-"+rev] = t
 }
 
-func (b *mergeBases) anchored(id, rev string) []string {
+// mergedFrom is whose changes page id's file at cur has that the text at
+// baseRev does not, for a save by by of the text at sent. nil when it is not
+// known.
+func (b *mergeBases) mergedFrom(by Author, id, cur, baseRev, sent string) *MergedFrom {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.anchors[id+"-"+rev]
-}
-
-// pendingAuthor is who changed rel last, when that is not committed yet, and
-// the path the file had at the last commit when it has moved since.
-func (c *committer) pendingAuthor(rel string) (by Author, from string, ok bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	by, ok = c.paths[rel]
-	return by, c.moves[rel], ok
-}
-
-// mergedFrom is whose changes page id's file, at rel and rev cur, has that the
-// text at baseRev does not, for a save by by. nil when it is not known.
-func (s *Space) mergedFrom(by Author, id, rel, cur, baseRev string, mtime time.Time) *MergedFrom {
-	if s.cm == nil {
-		return nil
+	from := []string{baseRev}
+	// The text has these saves of the person's own: a save sent once more is no
+	// change made elsewhere.
+	had := []string{sent, b.anchors[id+"-"+sent].saved}
+	for t, ok := b.anchors[id+"-"+baseRev]; ok && !slices.Contains(from, t.base); t, ok = b.anchors[id+"-"+t.base] {
+		from, had = append(from, t.base), append(had, t.saved)
 	}
-	stop := append([]string{baseRev}, s.mb.anchored(id, baseRev)...)
-	if slices.Contains(stop, cur) {
-		return nil
-	}
-	repo, err := s.cm.git.versions()
-	if err != nil {
-		return nil
-	}
-	self, _ := s.cm.git.identities(by)
-	f := &MergedFrom{Outside: s.Syncs() || s.rem.Load() != nil}
+	self := personOf(by)
+	f := &MergedFrom{}
 	seen := map[string]bool{}
-	add := func(name, email string, at time.Time) {
-		key := strings.ToLower(email)
-		own := key == strings.ToLower(self.Email)
-		if !own && email == s.cm.git.email {
-			return // the service's own writing is nobody's change
+	for _, w := range slices.Backward(b.writes) {
+		if slices.Contains(from, cur) {
+			break
+		}
+		if w.id != id {
+			continue
+		}
+		if w.rev != cur {
+			return nil
+		}
+		cur = w.old
+		if w.who == self && slices.Contains(had, w.rev) {
+			continue
 		}
 		if f.At.IsZero() {
-			f.At = at
+			f.At = w.at
 		}
 		switch {
-		case own: // also where nobody is named and the service is the author
+		case w.who == self:
 			f.Self = true
-		case !seen[key]:
-			seen[key] = true
-			f.Changes = append(f.Changes, MergedChange{Name: name, Email: email, At: at})
+		case w.name == "":
+			return nil
+		case !seen[w.who]:
+			seen[w.who] = true
+			f.Changes = append(f.Changes, MergedChange{Name: w.name, At: w.at})
 		}
 	}
-
-	ctx, cancel := context.WithTimeout(s.ctx, baseReadTime)
-	defer cancel()
-	pending, from, isPending := s.cm.pendingAuthor(rel)
-	commits, err := repo.Recent(ctx, mergedWindow)
-	if err != nil {
-		s.log.Warn("could not read who made the changes a save is merged with", "error", err)
+	if f.At.IsZero() || !slices.Contains(from, cur) {
 		return nil
 	}
-	path := rel
-	if isPending {
-		a, _ := s.cm.git.identities(pending)
-		add(a.Name, a.Email, mtime.UTC())
-		if from != "" {
-			path = from
-		}
-	}
-	for _, c := range commits {
-		i := slices.IndexFunc(c.Files, func(f gitstore.RecentFile) bool { return f.Path == path })
-		if i < 0 {
-			continue
-		}
-		file := c.Files[i]
-		if file.Status == 'D' {
-			continue
-		}
-		if slices.Contains(stop, file.NewID) {
-			return f
-		}
-		before := file.OldID
-		if file.Status == 'A' {
-			// The page had another name, or this is where it was made.
-			old, ok := renamedFrom(ctx, repo, id, stop, file, c.Files)
-			if !ok {
-				return nil
-			}
-			path, before = old.Path, old.OldID
-		}
-		if before != file.NewID {
-			add(c.Author, c.Email, c.Time)
-		}
-		if slices.Contains(stop, before) {
-			return f
-		}
-	}
-	return nil // the base is further back than was looked, or in no commit
-}
-
-// renamedFrom is the file a commit deleted that added, at file, page id's file
-// under another name.
-func renamedFrom(ctx context.Context, repo gitstore.Versions, id string, stop []string, file gitstore.RecentFile, all []gitstore.RecentFile) (gitstore.RecentFile, bool) {
-	var deleted []gitstore.RecentFile
-	for _, f := range all {
-		if f.Status != 'D' || !isPagePath(f.Path) {
-			continue
-		}
-		if f.OldID == file.NewID || slices.Contains(stop, f.OldID) {
-			return f, true
-		}
-		deleted = append(deleted, f)
-	}
-	if len(deleted) == 0 || len(deleted) > mergedRenames {
-		return gitstore.RecentFile{}, false
-	}
-	ids := make([]string, len(deleted))
-	for i, f := range deleted {
-		ids[i] = f.OldID
-	}
-	blobs, err := repo.ReadBlobsByID(ctx, ids)
-	if err != nil {
-		return gitstore.RecentFile{}, false
-	}
-	for _, f := range deleted {
-		if page.Parse(blobs[f.OldID]).Meta().ID() == id {
-			return f, true
-		}
-	}
-	return gitstore.RecentFile{}, false
+	return f
 }

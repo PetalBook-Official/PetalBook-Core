@@ -641,8 +641,6 @@ func (h localHost) AttachmentTypes(c *Call, name string) []string {
 // Opened: the engine keeps no audit.
 func (h localHost) Opened(*Call, Read) {}
 
-func (h localHost) Account(*Call, string) (string, bool) { return "", false }
-
 // ExportAllowed: the engine's one person may export what they have, as they
 // like.
 func (h localHost) ExportAllowed(*Call) (export.Limits, error) { return export.Limits{}, nil }
