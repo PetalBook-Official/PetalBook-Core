@@ -234,6 +234,7 @@ export function addGrant(d: FixtureData, owner: UserRec, client: string, extra: 
     needsRemake: false,
     access: 'write',
     effective: 'write',
+    reason: null,
     ends: null,
     spaces: [],
     created: '2026-11-20T08:00:00Z',

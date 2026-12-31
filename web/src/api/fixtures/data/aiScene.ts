@@ -51,6 +51,7 @@ export function seedAI(d: FixtureData, flags: string[]) {
       needsRemake: false,
       access: who % 3 ? 'write' : 'read',
       effective: who % 3 ? 'write' : 'read',
+      reason: null,
       ends: null,
       spaces: on(1),
       created: at(who),

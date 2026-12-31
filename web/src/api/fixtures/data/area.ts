@@ -186,6 +186,7 @@ export function approveApp(d: Scene, name: string, access: 'read' | 'write' = 'w
     tenant: '0000000000',
     access,
     effective: access,
+    reason: null,
     ends: null,
     spaces: [{ id: space.id, name: space.name, effective: access }],
     created: SETTLED,

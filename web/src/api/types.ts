@@ -2355,7 +2355,7 @@ export interface Grant {
   // What was chosen; `effective` is what it can do now, and `reason` why that is less.
   access: TokenAccess
   effective: AccessLevel
-  reason?: AIReason
+  reason: AIReason | null
   // When the longest time a connection lasts ends it; null without such a limit.
   ends: string | null
   spaces: GrantSpace[]

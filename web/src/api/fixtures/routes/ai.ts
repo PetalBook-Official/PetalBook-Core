@@ -87,20 +87,18 @@ export function grantView<T extends Grant>(c: Ctx, g: T): T {
   const days = maxDaysIn(c, g.tenant)
   const ends = days === null ? null : rfc3339(Date.parse(g.created) + days * DAY)
   let effective = stricter(g.access, level)
-  let reason: AIReason | undefined = effective !== g.access ? (level === 'off' ? 'ai_off' : 'ai_read') : undefined
+  let reason: AIReason | null = effective !== g.access ? (level === 'off' ? 'ai_off' : 'ai_read') : null
   if (!appAllowed(c, g.tenant, g.app)) [effective, reason] = ['off', 'app_not_allowed']
   else if (ends !== null && Date.parse(ends) <= c.now()) [effective, reason] = ['off', 'expired']
   // What the data itself says of it (sso, role, export) stands: the fixture has no rules that would work it out.
-  if (reason === undefined && g.reason && ['sso', 'role', 'export'].includes(g.reason)) {
+  if (reason === null && g.reason && ['sso', 'role', 'export'].includes(g.reason)) {
     ;[effective, reason] = [g.effective, g.reason]
   }
   const spaces = g.spaces.map((s) => {
     const own = c.data.area.spaceAI[s.id]
     return { ...s, effective: own ? stricter(effective, own) : effective }
   })
-  const out = { ...g, effective, reason, ends, spaces }
-  if (reason === undefined) delete out.reason
-  return out
+  return { ...g, effective, reason, ends, spaces }
 }
 
 const mine = (c: Ctx): Grant[] => {
