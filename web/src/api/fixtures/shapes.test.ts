@@ -91,12 +91,6 @@ AHEAD.push(/^GET \/api\/admin\/jobs 200: \$\.items\[\d+\]\.(step|started|code|re
 AHEAD.push(/^GET \/api\/admin\/audit 200: \$\.(items\[\d+\]\.place|places): a new key$/)
 // No day is told while nothing is asked (docs/api.md, "The storage policy"), where the recorded server still says null.
 AHEAD.push(/^GET \/api\/admin\/storage 200: \$\.remotes\.since: missing$/)
-// The setting that holds a list of apps (docs/api.md, "AI apps and tokens"), which the recorded answers of the settings
-// know no shape for.
-AHEAD.push(
-  /^GET \/api\/admin(\/tenants\/\{\})?\/settings 200: \$\.settings\[\d+\]\.(effective|site\.value)\.(mode|allow|block): a new key$/,
-  /^GET \/api\/admin\/tenants\/\{\}\/settings 200: \$\.settings\[\d+\]\.(effective|site\.value)\.(forgot|invite|login|register|setup): missing$/,
-)
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
 
 const OPEN_ORG = '01TNOPEN01'
