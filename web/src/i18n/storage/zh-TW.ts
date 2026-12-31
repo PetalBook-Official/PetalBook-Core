@@ -16,14 +16,25 @@ export const storageZhTW: StorageMessages = {
     remotes: {
       title: '遠端儲存庫',
       help: '跟隨遠端儲存庫的空間，其頁面在遠端另有一份，因此伺服器可以清除本機的副本。',
-      require: '要求有遠端',
-      requireOptions: { none: '不要求', any: '允許的主機上的任何儲存庫', provider: (name: string) => `僅限 ${name}` },
-      requireHelp: '選擇僅限某個平台時，空間必須透過連線同步到該平台；須先在下方的「連線」中設定該平台。',
-      scope: '適用於',
-      scopeOptions: { new: '從現在起新增的空間', all: '所有空間' },
-      scopeHelp: '已有的空間設有寬限期，期滿後才受此要求約束。',
+      require: '平台',
+      requireOptions: { any: '允許的主機上的任何儲存庫', provider: (name: string) => `僅限 ${name}` },
+      requireHelp:
+        '哪些儲存庫符合要求。選擇僅限某個平台時，空間必須透過連線同步到該平台；須先在下方的「連線」中設定該平台。',
+      scope: '存放要求',
+      scopeOptions: {
+        off: '統一存放',
+        suggest: '推薦使用自己的儲存庫',
+        new: '新空間使用自己的儲存庫',
+        all: '所有空間使用自己的儲存庫',
+      },
+      scopeHelp: {
+        off: '空間由伺服器統一存放；需要時仍可自行連接儲存庫。',
+        suggest: '先推薦連接自己的儲存庫，也可以跳過。',
+        new: '從現在起新增的空間須使用自己的儲存庫，已有空間保持原樣。',
+        all: '已有空間也須在寬限期內改用自己的儲存庫。',
+      },
       graceDays: '寬限期（天）',
-      graceHelp: '要求生效後，已有空間連線遠端的期限。超過期限後空間變為唯讀，不會刪除任何內容。',
+      graceHelp: '被要求的空間連接儲存庫的期限。超過期限後空間變為唯讀，不會刪除任何內容。',
       since: (when) => `目前的要求自 ${when} 起生效。`,
       affected: (inGrace, overdue, exempt) => `${inGrace} 個在寬限期內，${overdue} 個已過期限，${exempt} 個例外。`,
       overdueWarning: (n) => `依目前設定，將有 ${n} 個空間變為唯讀。`,
@@ -59,8 +70,9 @@ export const storageZhTW: StorageMessages = {
     errors: {
       failed: '無法儲存設定。',
       codes: {
-        provider_not_configured: '伺服器尚未設定該平台，不能要求使用它。請先在下方的「連線」中設定。',
-        conflict: '目前無法修改此設定。',
+        provider_not_configured:
+          '尚未設定任何平台，或所選平台尚未設定，不能要求使用自己的儲存庫。請先在下方的「連線」中設定。',
+        conflict: '儲存位置的設定沒有保留可放自己儲存庫的位置，不能要求使用自己的儲存庫。請先在「設定」中放開。',
       },
     },
   },
@@ -279,16 +291,13 @@ export const storageZhTW: StorageMessages = {
     },
   },
   notice: {
-    graceTitle: '此空間需要連接遠端儲存庫',
-    graceHelp: (when) =>
-      `伺服器要求每個空間跟隨一個遠端儲存庫。此空間的期限為 ${when}，之後將變為唯讀（不會刪除任何內容）。`,
-    overdueTitle: '此空間目前為唯讀',
-    overdueHelp: (when) =>
-      `它應當在 ${when} 前連接遠端儲存庫。目前可以閱讀和搜尋，草稿也照常儲存；連接遠端儲存庫後即可再次修改。`,
-    providerHelp: (name: string) => `要同步到 ${name}。`,
-    connect: '連線遠端',
+    grace: (day) => `此空間須在 ${day}前連接你自己的儲存庫，之後將變為唯讀。`,
+    overdue: '此空間已變為唯讀。連接你自己的儲存庫後即可繼續修改。',
+    // For who may not connect it.
+    graceAsk: (day) => `此空間須在 ${day}前連接自己的儲存庫，之後將變為唯讀。請聯絡空間的擁有者。`,
+    overdueAsk: '此空間已變為唯讀。連接自己的儲存庫後即可繼續修改，請聯絡空間的擁有者。',
+    connect: '連接儲存庫',
     dismiss: '收合',
-    personalConnect: '請先連接你的帳號，再為你的筆記建立私人存放位置。',
   },
   // The space a member opens while it is archived or being restored.
   restoring: {

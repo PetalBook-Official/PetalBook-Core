@@ -600,6 +600,42 @@ describe("the settings on a tenant's own page", () => {
     expect(document.querySelector('[data-slot="tenant-logo"]')).toBeNull()
   })
 
+  it('says the one level an organization may set in words, and sends it, with no list to choose from', async () => {
+    const key = 'storage.remotes.scope'
+    m = await here('/admin/tenants/@/settings?group=storage')
+    await ready(key)
+    const org = () => [...document.querySelectorAll<HTMLElement>(`[data-key="${key}"]`)].at(-1)!
+    const toggle = () => org().querySelector<HTMLElement>(`[role="switch"][aria-label="${names[key]}: ${ts.follow}"]`)!
+    const said = () => org().querySelector('[data-slot="only-value"]')!.textContent
+    const choices = () => org().querySelector(`select[aria-label="${names[key]}"]`)
+    expect(said()).toBe(ts.choices[key].suggest)
+    expect(choices()).toBeNull()
+    await click(toggle())
+    expect(said()).toBe(ts.onlyOwn[key]!.name + ts.onlyOwn[key]!.help)
+    expect(choices()).toBeNull()
+    expect(org().querySelector('[data-slot="rule-floor"]')).toBeNull()
+    // Followed again, nothing is left to save.
+    await click(toggle())
+    expect(said()).toBe(ts.choices[key].suggest)
+    expect(saveBar()).toBeNull()
+    await click(toggle())
+    await savePage()
+    await settle(() => tenantPuts().length > 0, 'saved')
+    expect(tenantPuts().map((r) => [r.url.split('/').pop(), JSON.parse(r.body!)])).toEqual([[key, { value: 'all' }]])
+    // Back to the site's: the row says what that is before it is saved, and nothing is kept of its own.
+    await settle(() => saveBar() === null, 'the bar gone')
+    expect(toggle().getAttribute('aria-checked')).toBe('false')
+    await click(toggle())
+    expect(said()).toBe(ts.choices[key].suggest)
+    await click(toggle())
+    expect(said()).toBe(ts.onlyOwn[key]!.name + ts.onlyOwn[key]!.help)
+    expect(saveBar()).toBeNull()
+    await click(toggle())
+    await savePage()
+    await settle(() => tenantPuts().length > 1, 'saved again')
+    expect(JSON.parse(tenantPuts()[1]!.body!)).toEqual({ value: null })
+  })
+
   it('says the force switch once, under the heading of the tenant layer, and keeps the label of each row short', async () => {
     m = await here('/admin/tenants/@/settings?group=people')
     await ready('registration.approval')

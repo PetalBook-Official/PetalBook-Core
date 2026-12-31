@@ -10,6 +10,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import { ta } from '@/i18n/admin'
 import { tc } from '@/i18n/console'
+import { longDate } from '@/lib/time'
 import { ts } from '@/i18n/storage'
 import { tt } from '@/i18n/tenants'
 import {
@@ -101,6 +102,19 @@ async function openMenu(name: string) {
 const storagePage = (delay?: (method: string) => number) =>
   mount(routes, { entries: ['/admin/storage/rules'], signIn: true, fixtures: { mode: 'accounts' }, delay })
 
+const select = (label: string) => byLabel(label) as HTMLSelectElement
+const values = (label: string) => [...select(label).options].map((o) => o.value)
+// The page of a site whose level is already this one.
+const storedLevel = (level: 'new' | 'all') =>
+  mount(routes, {
+    entries: (fx) => {
+      fx.call('PUT', '/api/admin/settings/storage.remotes.scope', { value: level })
+      return ['/admin/storage/rules']
+    },
+    signIn: true,
+    fixtures: { mode: 'accounts' },
+  })
+
 describe('the storage page', () => {
   it('is a section of the administration, with the defaults of the policy', async () => {
     m = await storagePage()
@@ -109,28 +123,68 @@ describe('the storage page', () => {
     const input = (label: string) => byLabel(label) as HTMLInputElement
     expect(input(ts.admin.remotes.graceDays).value).toBe('30')
     expect(input(ts.admin.local.maxBytes).value).toBe('')
-    expect((byLabel(ts.admin.remotes.require) as HTMLSelectElement).value).toBe('')
+    expect(select(ts.admin.remotes.scope).value).toBe('suggest')
+    expect(select(ts.admin.remotes.require).value).toBe('any')
+    // Nothing is asked: no platform and no days to choose.
+    expect(select(ts.admin.remotes.require).disabled).toBe(true)
+    expect(input(ts.admin.remotes.graceDays).disabled).toBe(true)
     expect(text()).toContain(ts.admin.git('2.53.0', true))
   })
 
-  it('saves only what changed, then shows the new state and how many spaces it touches', async () => {
+  it('puts the level first, offers off, suggest and new, and explains the one chosen', async () => {
     m = await storagePage()
-    await settle(() => byLabel(ts.admin.remotes.require) !== null, 'the form')
-    await type(byLabel(ts.admin.remotes.require) as HTMLSelectElement, 'any')
-    await type(byLabel(ts.admin.remotes.scope) as HTMLSelectElement, 'all')
+    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
+    const row = byLabel(ts.admin.remotes.scope)!.closest('[data-slot="settings-row"]')!
+    expect(row.parentElement!.firstElementChild).toBe(row)
+    expect(values(ts.admin.remotes.scope)).toEqual(['off', 'suggest', 'new'])
+    expect(values(ts.admin.remotes.require)).not.toContain('')
+    expect(row.textContent).toContain(ts.admin.remotes.scopeHelp.suggest)
+    await type(select(ts.admin.remotes.scope), 'off')
+    expect(row.textContent).toContain(ts.admin.remotes.scopeHelp.off)
+    expect(select(ts.admin.remotes.require).disabled).toBe(true)
+    await type(select(ts.admin.remotes.scope), 'new')
+    expect(row.textContent).toContain(ts.admin.remotes.scopeHelp.new)
+    expect(select(ts.admin.remotes.require).disabled).toBe(false)
+    expect((byLabel(ts.admin.remotes.graceDays) as HTMLInputElement).disabled).toBe(false)
+  })
+
+  it('offers every space only where it is what is stored', async () => {
+    m = await storedLevel('all')
+    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
+    expect(values(ts.admin.remotes.scope)).toEqual(['off', 'suggest', 'new', 'all'])
+    expect(select(ts.admin.remotes.scope).value).toBe('all')
+    expect(select(ts.admin.remotes.require).disabled).toBe(false)
+    // Choosing another keeps it there to go back to.
+    await type(select(ts.admin.remotes.scope), 'new')
+    expect(values(ts.admin.remotes.scope)).toContain('all')
+  })
+
+  it('writes the platform and the days before a level that asks, and shows how many spaces it touches', async () => {
+    m = await mount(routes, {
+      entries: (fx) => {
+        platforms(fx)
+        return ['/admin/storage/rules']
+      },
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+    })
+    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
+    await type(select(ts.admin.remotes.scope), 'new')
+    await settle(() => values(ts.admin.remotes.require).includes('github'), 'the platform')
+    await type(select(ts.admin.remotes.require), 'github')
     await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '10')
     await type(byLabel(ts.admin.local.maxBytes) as HTMLInputElement, '5')
     // How many spaces the requirement asks something of is the server's to count.
-    const stored = m.fx.call('GET', '/api/admin/storage').body
+    const stored = m.fx.call('GET', '/api/admin/storage').body as object
     m.fx.reply('GET', '/api/admin/storage', { ...stored, affected: { inGrace: 1, overdue: 0, exempt: 0 } })
     // Two parts of the policy are changed (the remote's rules, the limit of local spaces).
     expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
     await savePage()
     await settle(() => puts().length === 4, 'the save')
     expect(puts()).toEqual([
-      ['storage.remotes.require', 'any'],
-      ['storage.remotes.scope', 'all'],
+      ['storage.remotes.require', 'github'],
       ['storage.remotes.graceDays', 10],
+      ['storage.remotes.scope', 'new'],
       ['storage.localSpaces.maxBytes', 5 * 1024 ** 2],
     ])
     await settle(() => text().includes(ts.admin.remotes.affected(1, 0, 0)), 'the count of spaces in their grace period')
@@ -138,6 +192,29 @@ describe('the storage page', () => {
     // Saved: nothing is changed any more, so there is no bar and nothing more is sent.
     await settle(() => saveBar() === null, 'the bar gone')
     expect(puts()).toHaveLength(4)
+  })
+
+  it('writes the level first when it stops asking', async () => {
+    m = await storedLevel('new')
+    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
+    await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '10')
+    await type(select(ts.admin.remotes.scope), 'suggest')
+    await savePage()
+    await settle(() => puts().length === 2, 'the save')
+    expect(puts()).toEqual([
+      ['storage.remotes.scope', 'suggest'],
+      ['storage.remotes.graceDays', 10],
+    ])
+  })
+
+  it('drops what was typed for a level that was only tried', async () => {
+    m = await storagePage()
+    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
+    await type(select(ts.admin.remotes.scope), 'new')
+    await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '10')
+    await type(select(ts.admin.remotes.scope), 'suggest')
+    expect((byLabel(ts.admin.remotes.graceDays) as HTMLInputElement).value).toBe('30')
+    expect(saveBar()).toBeNull()
   })
 
   it('disables the form while the page saves, so that nothing typed is lost', async () => {
@@ -152,7 +229,7 @@ describe('the storage page', () => {
 
   it('marks the fields that differ, and Discard puts them back without a request', async () => {
     m = await storagePage()
-    await settle(() => byLabel(ts.admin.remotes.require) !== null, 'the form')
+    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
     const mark = (label: string) =>
       byLabel(label)!.closest('[data-slot="settings-row"]')!.querySelector('[data-slot="changed-mark"]')
     expect(mark(ts.admin.local.maxBytes)).toBeNull()
@@ -161,6 +238,7 @@ describe('the storage page', () => {
     // Typed back to what the server has: no change.
     await type(byLabel(ts.admin.local.maxBytes) as HTMLInputElement, '')
     expect(saveBar()).toBeNull()
+    await type(select(ts.admin.remotes.scope), 'new')
     await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '10')
     await type(byLabel(ts.admin.local.maxBytes) as HTMLInputElement, '5')
     await click(saveBar()!.querySelector('[data-slot="save-bar-discard"]'))
@@ -180,19 +258,16 @@ describe('the storage page', () => {
       signIn: true,
       fixtures: { mode: 'accounts' },
     })
-    await settle(() => byLabel(ts.admin.remotes.require) !== null, 'the form')
-    await settle(
-      () => (byLabel(ts.admin.remotes.require) as HTMLSelectElement).querySelector('option[value="github"]') !== null,
-      'the platform',
-    )
-    await type(byLabel(ts.admin.remotes.require) as HTMLSelectElement, 'github')
-    await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '10')
+    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
+    await type(select(ts.admin.remotes.scope), 'new')
+    await settle(() => values(ts.admin.remotes.require).includes('github'), 'the platform')
+    await type(select(ts.admin.remotes.require), 'github')
     await savePage()
     await settle(() => text().includes(ts.admin.errors.codes.provider_not_configured), 'the refusal')
-    // The first write was refused, so the second was not made, and the form still has what was typed.
+    // The first write was refused, so the level was not written, and the form still has what was typed.
     expect(puts()).toEqual([['storage.remotes.require', 'github']])
-    expect((byLabel(ts.admin.remotes.graceDays) as HTMLInputElement).value).toBe('10')
-    expect((byLabel(ts.admin.remotes.require) as HTMLSelectElement).value).toBe('github')
+    expect(select(ts.admin.remotes.scope).value).toBe('new')
+    expect(select(ts.admin.remotes.require).value).toBe('github')
   })
 
   it('no longer edits the settings the storage budget replaced', async () => {
@@ -254,6 +329,7 @@ describe('the storage page', () => {
   it('refuses numbers outside their ranges before asking the server', async () => {
     m = await storagePage()
     await settle(() => byLabel(ts.admin.remotes.graceDays) !== null, 'the form')
+    await type(select(ts.admin.remotes.scope), 'new')
     await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '400')
     await pressSave()
     await settle(() => text().includes(ts.admin.cache.invalid), 'the message')
@@ -265,25 +341,20 @@ describe('the storage page', () => {
     expect(puts()).toHaveLength(0)
   })
 
-  it('shows what the server refuses in its own words', async () => {
+  it.each(['provider_not_configured', 'conflict'] as const)('says why the level is refused: %s', async (code) => {
     m = await mount(routes, {
       entries: (fx) => {
-        platforms(fx)
-        fx.fail('PUT', '/api/admin/settings/storage.remotes.require', 409, { code: 'provider_not_configured' })
+        fx.fail('PUT', '/api/admin/settings/storage.remotes.scope', 409, { code, message: 'raw words' })
         return ['/admin/storage/rules']
       },
       signIn: true,
       fixtures: { mode: 'accounts' },
     })
-    await settle(() => byLabel(ts.admin.remotes.require) !== null, 'the form')
-    // The platforms come from the connections; the server lists GitHub, not set up.
-    await settle(
-      () => (byLabel(ts.admin.remotes.require) as HTMLSelectElement).querySelector('option[value="github"]') !== null,
-      'the platform',
-    )
-    await type(byLabel(ts.admin.remotes.require) as HTMLSelectElement, 'github')
+    await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
+    await type(select(ts.admin.remotes.scope), 'new')
     await pressSave()
-    await settle(() => text().includes(ts.admin.errors.codes.provider_not_configured), 'the refusal')
+    await settle(() => text().includes(ts.admin.errors.codes[code]), 'the refusal')
+    expect(text()).not.toContain('raw words')
   })
 })
 
@@ -396,8 +467,11 @@ describe('the notice of a space that needs a remote', () => {
     await settle(() => document.querySelector('[data-slot="storage-notice"]') !== null, 'the notice')
     const note = document.querySelector<HTMLElement>('[data-slot="storage-notice"]')!
     expect(note.dataset.overdue).toBe('false')
-    expect(note.textContent).toContain(ts.notice.graceTitle)
-    expect(note.querySelector('a')!.getAttribute('href')).toBe('/settings/sync?space=default')
+    // One sentence with the day (no time), and one button.
+    const day = longDate(m.fx.data.spaces[0].info.storage!.remote!.deadline)
+    expect(note.querySelector('p')!.textContent).toBe(ts.notice.grace(day))
+    expect(note.querySelector('a')).toBeNull()
+    expect([...note.querySelectorAll('button')].map((b) => b.textContent)).toEqual([ts.notice.connect, ''])
     await click(note.querySelector(`button[aria-label="${ts.notice.dismiss}"]`))
     await settle(() => document.querySelector('[data-slot="storage-notice"]') === null, 'the notice put away')
   })
@@ -407,8 +481,8 @@ describe('the notice of a space that needs a remote', () => {
     await settle(() => document.querySelector('[data-slot="storage-notice"]') !== null, 'the notice')
     const note = document.querySelector<HTMLElement>('[data-slot="storage-notice"]')!
     expect(note.dataset.overdue).toBe('true')
-    expect(note.textContent).toContain(ts.notice.overdueTitle)
-    // Nothing puts it away (the step-by-step button is not that).
+    expect(note.textContent).toBe(ts.notice.overdue + ts.notice.connect)
+    // Nothing puts it away.
     expect(note.querySelector(`button[aria-label="${ts.notice.dismiss}"]`)).toBeNull()
   })
 
@@ -425,6 +499,19 @@ describe('the notice of a space that needs a remote', () => {
     }, '/s/01FSHARE1')
     await settle(() => document.querySelector('[data-slot="storage-notice"]') !== null, 'the notice')
     const note = document.querySelector<HTMLElement>('[data-slot="storage-notice"]')!
-    expect(note.textContent).toContain(ts.notice.graceTitle)
+    const { deadline } = m.fx.data.spaces.find((s) => s.info.id === '01FSHARE1')!.info.storage!.remote!
+    expect(note.textContent).toBe(ts.notice.graceAsk(longDate(deadline)))
+    expect([...note.querySelectorAll('button')].map((b) => b.title)).toEqual([ts.notice.dismiss])
+  })
+
+  it('a member of a space that is read-only is sent to its owner, with nothing to press', async () => {
+    m = await openSpace((d) => {
+      const shared = sharedSpace(d, 'viewer', '共享')
+      shared.info.storage = { cache: 'local', assets: 'space', remote: notice(true) }
+    }, '/s/01FSHARE1')
+    await settle(() => document.querySelector('[data-slot="storage-notice"]') !== null, 'the notice')
+    const note = document.querySelector<HTMLElement>('[data-slot="storage-notice"]')!
+    expect(note.textContent).toBe(ts.notice.overdueAsk)
+    expect(note.querySelector('button')).toBeNull()
   })
 })

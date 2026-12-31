@@ -1,8 +1,8 @@
 import { useSaveAdminStorage, useSiteSettings, useStoragePolicy } from '@/api/admin'
-import { K } from '@/api/settingsFold'
+import { asksForRepositories, K } from '@/api/settingsFold'
 import { useConnections } from '@/api/hooks'
 import { ApiError } from '@/api/client'
-import type { AdminStorage, PutAdminStorage } from '@/api/types'
+import type { AdminStorage, OwnLevel, PutAdminStorage } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { ParagraphSkeleton, SectionSkeleton, StackSkeleton } from '@/components/skeletons'
 import { SettingsRow, SettingsRows, SettingsSection } from '@/components/settings/SettingsParts'
@@ -19,8 +19,8 @@ import { SECTION_STACK } from '@/lib/density'
 
 const MIB = 1024 ** 2
 
-// The site's storage policy (docs/api.md, "Server storage"): whether spaces must
-// follow a remote, the hosts they may be on, the limit on spaces that have none,
+// The site's storage policy (docs/api.md, "Server storage"): how far repositories
+// of people's own are asked for, the hosts they may be on, the limit on spaces that have none,
 // and how much disk the server may use and what it reclaims is the budget part
 // (StorageBudget). It is the "rules" tab of the storage section.
 export function StorageRules() {
@@ -48,7 +48,7 @@ export function StorageRules() {
 // What is typed in the form; numbers stay text, so a field can be half typed.
 interface Values {
   require: string
-  scope: string
+  scope: OwnLevel
   grace: string
   hosts: string
   maxMiB: string
@@ -111,12 +111,10 @@ function StorageForm({ data }: { data: AdminStorage }) {
     .map((p) => ({ id: p.id, name: p.name }))
   const stored = data.remotes.require
   const platforms =
-    stored && stored !== 'any' && !listed.some((p) => p.id === stored)
-      ? [...listed, { id: stored, name: stored }]
-      : listed
+    stored !== 'any' && !listed.some((p) => p.id === stored) ? [...listed, { id: stored, name: stored }] : listed
   const a = ts.admin
   const base: Values = {
-    require: data.remotes.require ?? '',
+    require: data.remotes.require,
     scope: data.remotes.scope,
     grace: String(data.remotes.graceDays),
     hosts: data.hosts.allowed.join('\n'),
@@ -126,6 +124,17 @@ function StorageForm({ data }: { data: AdminStorage }) {
   const { require, scope, grace, hosts, maxMiB } = form.values
   const set = form.set
   const isChanged = (k: keyof Values) => form.changed.includes(k)
+  // The platform and the days are chosen only with a level that asks for repositories.
+  const asks = asksForRepositories(scope)
+  const chooseLevel = (next: OwnLevel) =>
+    // Where neither the stored level nor the chosen one asks, what was typed for a level only tried is dropped.
+    set(
+      asksForRepositories(next) || asksForRepositories(data.remotes.scope)
+        ? { scope: next }
+        : { scope: next, require: base.require, grace: base.grace },
+    )
+  // `all` is not offered yet: it is listed where it is what is stored.
+  const levels: OwnLevel[] = ['off', 'suggest', 'new', ...(data.remotes.scope === 'all' ? (['all'] as const) : [])]
 
   // Save writes what differs from the server, one setting after the other; a number out of its range is refused here,
   // before the server is asked, and the first refusal stops the rest. What was written before it stays written.
@@ -148,8 +157,8 @@ function StorageForm({ data }: { data: AdminStorage }) {
         problems.push(['hosts', a.hosts.invalid])
       if (problems.length === 0) {
         const remotes: NonNullable<PutAdminStorage['remotes']> = {}
-        if ((data.remotes.require ?? '') !== v.require) remotes.require = v.require === '' ? null : v.require
-        if (data.remotes.scope !== v.scope) remotes.scope = v.scope as 'new' | 'all'
+        if (data.remotes.require !== v.require) remotes.require = v.require
+        if (data.remotes.scope !== v.scope) remotes.scope = v.scope
         if (data.remotes.graceDays !== g) remotes.graceDays = g!
         if (Object.keys(remotes).length > 0) body.remotes = remotes
         if (!data.hosts.fromFlag && list.join('\n') !== data.hosts.allowed.join('\n')) body.hosts = { allowed: list }
@@ -187,31 +196,33 @@ function StorageForm({ data }: { data: AdminStorage }) {
         <SettingsSection title={a.remotes.title} description={a.remotes.help}>
           <BlockError id={partId('remotes')} />
           <SettingsRows>
-            <SettingsRow title={a.remotes.require} help={a.remotes.requireHelp} changed={isChanged('require')}>
+            <SettingsRow title={a.remotes.scope} help={a.remotes.scopeHelp[scope]} changed={isChanged('scope')}>
               <NativeSelect
                 disabled={saving}
+                aria-label={a.remotes.scope}
+                value={scope}
+                onChange={(e) => chooseLevel(e.target.value as OwnLevel)}
+              >
+                {levels.map((level) => (
+                  <option key={level} value={level}>
+                    {a.remotes.scopeOptions[level]}
+                  </option>
+                ))}
+              </NativeSelect>
+            </SettingsRow>
+            <SettingsRow title={a.remotes.require} help={a.remotes.requireHelp} changed={isChanged('require')}>
+              <NativeSelect
+                disabled={!asks || saving}
                 aria-label={a.remotes.require}
                 value={require}
                 onChange={(e) => set({ require: e.target.value })}
               >
-                <option value="">{a.remotes.requireOptions.none}</option>
                 <option value="any">{a.remotes.requireOptions.any}</option>
                 {platforms.map((p) => (
                   <option key={p.id} value={p.id}>
                     {a.remotes.requireOptions.provider(p.name)}
                   </option>
                 ))}
-              </NativeSelect>
-            </SettingsRow>
-            <SettingsRow title={a.remotes.scope} help={a.remotes.scopeHelp} changed={isChanged('scope')}>
-              <NativeSelect
-                aria-label={a.remotes.scope}
-                value={scope}
-                onChange={(e) => set({ scope: e.target.value })}
-                disabled={require === '' || saving}
-              >
-                <option value="new">{a.remotes.scopeOptions.new}</option>
-                <option value="all">{a.remotes.scopeOptions.all}</option>
               </NativeSelect>
             </SettingsRow>
             <SettingsRow title={a.remotes.graceDays} help={a.remotes.graceHelp} changed={isChanged('grace')}>
@@ -221,7 +232,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
                 value={grace}
                 onChange={(e) => set({ grace: e.target.value })}
                 className="w-28"
-                disabled={require === '' || saving}
+                disabled={!asks || saving}
               />
             </SettingsRow>
           </SettingsRows>

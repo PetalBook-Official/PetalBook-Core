@@ -89,6 +89,8 @@ AHEAD.push(/\/sharing[\w/{}]* 200: \$\.invited\[\d+\]\.resend: string, recorded 
 AHEAD.push(/^GET \/api\/admin\/jobs 200: \$\.items\[\d+\]\.(step|started|code|retryable): a new key$/)
 // The places of addresses (docs/api.md), until the server's own contract run records them.
 AHEAD.push(/^GET \/api\/admin\/audit 200: \$\.(items\[\d+\]\.place|places): a new key$/)
+// No day is told while nothing is asked (docs/api.md, "The storage policy"), where the recorded server still says null.
+AHEAD.push(/^GET \/api\/admin\/storage 200: \$\.remotes\.since: missing$/)
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
 
 const OPEN_ORG = '01TNOPEN01'

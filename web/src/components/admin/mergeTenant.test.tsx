@@ -138,6 +138,26 @@ describe('Merge into…', () => {
     )
     expect(text).toContain(tmv.merge.blocker('Films', tm.failures.attachments_unreachable, ''))
     expect(text).toContain(tmv.merge.blockersMore(3))
+    expect(text).toContain(tmv.merge.blockersHelp)
+    expect(text).not.toContain(tmv.merge.blockersOwn)
+    expect(proceed().disabled).toBe(true)
+  })
+
+  it('names the spaces that would leave a repository of their own', async () => {
+    await open()
+    const at = { place: 'space' as const, files: null, bytes: null, message: '' }
+    m!.fx.reply(
+      'POST',
+      '/api/admin/tenants/:id/merge-into',
+      mergePlan({ blockers: [{ ...at, space: 'S1', name: '手册', reason: 'one_way' }], blockerCount: 1 }),
+    )
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    const text = plan()!.querySelector('[data-slot="merge-blockers"]')!.textContent!
+    expect(text).toContain(tmv.merge.blocker('手册', tm.blockers.one_way, ''))
+    expect(text).toContain(tmv.merge.blockersOwn)
+    expect(text).not.toContain(tmv.merge.blockersHelp)
     expect(proceed().disabled).toBe(true)
   })
 

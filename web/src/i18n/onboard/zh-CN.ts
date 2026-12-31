@@ -87,7 +87,7 @@ export const onboardZhCN = {
     title: '连接你自己的仓库',
     whyTitle: '为什么要连',
     whyAsked: (when: string) =>
-      `站点建议你的空间连接你自己的 Git 仓库，使内容在你自己手中保留一份。请在 ${when} 之前完成连接，目前不影响写作。`,
+      `站点要求你的空间连接你自己的 Git 仓库，使内容在你自己手中保留一份。请在 ${when} 之前完成连接，目前不影响写作。`,
     whyForced: '站点要求你的空间连接你自己的 Git 仓库。连接之前，这个空间为只读；连接后即可继续写入。',
     byProvider: (name: string) => `要求使用的平台是 ${name}。`,
     anyProvider: '可以使用站点支持的任何平台。',
@@ -119,7 +119,5 @@ export const onboardZhCN = {
     nothing:
       '当前没有需要连接仓库的空间：站点没有此要求，或你的空间均已连接。如需自行连接，可随时在设置的「同步」中操作。',
     close: '关闭',
-    bannerLeft: (step: string) => `待完成：${step}`,
-    bannerAction: '逐步操作',
   },
 }

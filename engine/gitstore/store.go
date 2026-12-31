@@ -223,6 +223,7 @@ func AsVersions(st Store) (Versions, bool) {
 // cannot do that is only a Repository, and the space code asks for it with Partial.
 type PartialStore interface {
 	Repository
+	CommitTreeOn(ctx context.Context, tree, parent, message string, author, committer Identity) (string, error)
 	EnsureBlobs(ctx context.Context, ids []string, f EnsureFunc) error
 	FetchBlobs(ctx context.Context, ids []string) error
 	FetchFiltered(ctx context.Context, branch string, initial bool) error
@@ -236,6 +237,7 @@ type PartialStore interface {
 	RemoveTempPacks(ctx context.Context)
 	SetEnsure(f EnsureFunc)
 	StopFilter(ctx context.Context) error
+	TreeOf(ctx context.Context, commit string) string
 }
 
 // Partial returns st as a PartialStore when it can do partial clones.

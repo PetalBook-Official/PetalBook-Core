@@ -41,6 +41,7 @@ import { ManageRemote } from './ManageRemote'
 import { RemoteTrouble } from './RemoteTrouble'
 import { SettingsSection } from './SettingsParts'
 import { choicesFrom, destinationOf, modeOf, rememberMove, repositoryOf } from './storagePlaces'
+import { StartAgainDialog } from './StartAgainDialog'
 
 export function StorageCard({ current }: { current: SpaceInfo }) {
   const remote = useRemote(current.id)
@@ -488,13 +489,15 @@ function ConnectFailed({
   const me = useSession().data?.user?.id
   const retry = useRetryConnect(space)
   const mine = job.madeBy.id === me
-  const again = (by: HTMLButtonElement) =>
-    retry.mutate(undefined, {
+  const [asking, setAsking] = useState(false)
+  const startOver = useRef<HTMLButtonElement>(null)
+  const again = (by: HTMLButtonElement | null, startAgain?: boolean) =>
+    retry.mutate(startAgain, {
       onSuccess: (r) => {
         if (!('job' in r)) toast.success(t.remote.connected)
       },
       onError: (e) => {
-        if (e instanceof ApiError && e.code === 'credential_needed') onTokenNeeded(by)
+        if (e instanceof ApiError && e.code === 'credential_needed') onTokenNeeded(by ?? startOver.current!)
       },
     })
   // A retry that ran and failed has a job of its own, which says why. While the job is still this one, the retry did not
@@ -535,10 +538,22 @@ function ConnectFailed({
             </Button>
           )
         )}
+        {job.startAgain && mine && !tokenNeeded && (
+          <Button
+            ref={startOver}
+            type="button"
+            variant="outline"
+            disabled={retry.isPending}
+            onClick={() => setAsking(true)}
+          >
+            {t.remote.startAgain}
+          </Button>
+        )}
         <Button type="button" variant="outline" disabled={retry.isPending} onClick={onClose}>
           {tm.card.close}
         </Button>
       </div>
+      <StartAgainDialog open={asking} onOpenChange={setAsking} onConfirm={() => again(null, true)} />
     </div>
   )
 }

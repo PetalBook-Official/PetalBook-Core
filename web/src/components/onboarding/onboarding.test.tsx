@@ -9,6 +9,7 @@ import { githubProvider } from '@/api/fixtures/data/connections'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { t } from '@/i18n'
 import { to } from '@/i18n/onboard'
+import { ts } from '@/i18n/storage'
 import { click, installDomShims, locationText, mount, settle, type FxMounted, openSubmenu } from '@/testing/harness'
 import { setWidth } from '@/testing/phoneApp'
 import type { FixtureServer } from '@/api/fixtures/server'
@@ -279,19 +280,19 @@ describe('connecting one’s own repository', () => {
     expect(document.querySelector('[data-slot="repo-steps"]')!.getAttribute('data-forced')).toBe('false')
   })
 
-  it('is told as required, and shows the step that remains in the notice instead of only blocking', async () => {
+  it('is told as required, and the notice opens the steps instead of only blocking', async () => {
     await openApp(ask(0))
     await settle(() => tour() !== null, 'the tour')
     await click(buttonNamed(to.tour.skip))
     await settle(() => document.querySelector('[data-slot="storage-notice"]') !== null, 'the notice')
     const note = document.querySelector<HTMLElement>('[data-slot="storage-notice"]')!
     expect(note.dataset.overdue).toBe('true')
-    const left = note.querySelector('[data-slot="storage-notice-step"]')!
-    expect(left.textContent).toContain(to.repo.bannerLeft(to.repo.connect.title('…')).slice(0, 5))
-    await click(buttonNamed(to.repo.bannerAction, note))
+    await click(buttonNamed(ts.notice.connect, note))
     await settle(() => guide() !== null, 'the guide')
     expect(guide()!.querySelector('[data-slot="repo-steps"]')!.getAttribute('data-forced')).toBe('true')
     expect(guide()!.textContent).toContain(to.repo.whyForced)
+    // A repository by its address needs no account: the sync settings can be opened before one is connected.
+    expect(buttonNamed(to.repo.repo.action, guide()!)).toBeTruthy()
     // The button of the step to take now goes to where it is done.
     await click(buttonNamed(to.repo.connect.action, guide()!))
     await settle(() => locationText().startsWith('/settings/connections'), 'the connections')
@@ -312,16 +313,11 @@ describe('connecting one’s own repository', () => {
     })
     await settle(() => tour() !== null, 'the tour')
     await click(buttonNamed(to.tour.skip))
-    await settle(() => document.querySelector('[data-slot="storage-notice-step"]') !== null, 'the notice')
-    expect(document.querySelector('[data-slot="storage-notice-step"]')!.textContent).toContain('GitHub')
+    await settle(() => document.querySelector('[data-slot="storage-notice"]') !== null, 'the notice')
     // The person connects their GitHub account.
     githubProvider(m.fx.data, 'connected')
     await m.qc.invalidateQueries({ queryKey: ['connections'] })
-    await settle(
-      () => document.querySelector('[data-slot="storage-notice-step"]')!.textContent!.includes(to.repo.repo.title),
-      'the next step',
-    )
-    await click(buttonNamed(to.repo.bannerAction))
+    await click(buttonNamed(ts.notice.connect))
     await settle(() => guide() !== null, 'the guide')
     const items = [...guide()!.querySelectorAll<HTMLElement>('li')]
     expect(items.map((s) => s.dataset.state)).toEqual(['done', 'now', 'todo'])

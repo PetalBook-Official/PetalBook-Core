@@ -624,6 +624,7 @@ export const securityZhTW = {
       space_archived: '封存空間',
       space_unarchived: '從封存中還原空間',
       space_storage_moved: '空間的儲存位置已移轉',
+      remote_connected: '空間換了儲存庫，從目前版本重新開始',
       space_moved_tenant: '空間移轉到了其他組織',
       tenant_merged: '組織合併到了另一個組織',
       attachments_removed: '移除了未被頁面引用的附件',

@@ -52,6 +52,7 @@ export const movesZhTW = {
     busy: '正在移轉，或有其他工作在修改其存放位置。',
     conflict: '目前無法移轉到該位置。',
     no_storage_target: '組織尚無可用的儲存目標。',
+    one_way: '該空間已存放在自己的儲存庫中，不能改回統一存放。',
     no_site_storage: '網站尚無可用的儲存組織。',
     setting_restricted: '管理員不允許這種存放位置。',
     space_full: '伺服器空間不足，無法容納該空間。',

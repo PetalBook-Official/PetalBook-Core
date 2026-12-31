@@ -619,6 +619,7 @@ export const securityZhCN = {
       space_archived: '归档空间',
       space_unarchived: '从归档中恢复空间',
       space_storage_moved: '空间的存储位置已迁移',
+      remote_connected: '空间换了仓库，从当前版本重新开始',
       space_moved_tenant: '空间迁移到了其他组织',
       tenant_merged: '组织合并到了另一个组织',
       attachments_removed: '移除了未被页面引用的附件',

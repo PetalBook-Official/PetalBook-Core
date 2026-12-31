@@ -49,6 +49,7 @@ import { dropKept, keep, useKept } from '@/lib/kept'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { AcceptedServices, WayServices } from './GitServices'
 import { PublicKey } from './RemoteParts'
+import { StartAgainDialog } from './StartAgainDialog'
 
 // The step of the guide that asks for the key, the token or the account.
 const CREDENTIAL_STEP = 2
@@ -219,6 +220,10 @@ export function ConnectForm({
   const [keyError, setKeyError, told] = useRefusal()
   const [rotateOpen, setRotateOpen] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  // The server said the old repository is gone: what was sent then, and what was in the form. It is offered only while
+  // the form still holds the same.
+  const [again, setAgain] = useState<{ input: ConnectRemoteInput; typed: string } | null>(null)
+  const [asking, setAsking] = useState(false)
   // The server has asked for the person's word: what they send from now on has it.
   const [stay, setStay] = useState<StayingFiles | null>(null)
   const [fieldError, setFieldError] = useState<{ url?: string; token?: string; key?: string }>({})
@@ -294,6 +299,14 @@ export function ConnectForm({
             ? { type: 'connection', provider: 'github', via }
             : { type: 'token', ...(username.trim() ? { username: username.trim() } : {}), ...(token ? { token } : {}) },
     }
+    await run(input)
+  }
+
+  const typedNow = JSON.stringify([url, branch, kind, via, username, token])
+
+  const run = async (input: ConnectRemoteInput) => {
+    setError(null)
+    setAgain(null)
     const made = () => {
       dropKept(connectForm(space))
       toast.success(existing ? t.remote.updated : t.remote.connected)
@@ -330,6 +343,12 @@ export function ConnectForm({
       if (asked) return setStay(asked)
       onRefused()
       setError(err)
+      if (
+        err instanceof ApiError &&
+        err.code === 'history_incomplete' &&
+        (err.body as { startAgain?: unknown } | undefined)?.startAgain === true
+      )
+        setAgain({ input, typed: typedNow })
     } finally {
       // The mutation holds the request, token included: let go of it at once.
       connect.reset()
@@ -344,6 +363,26 @@ export function ConnectForm({
         </div>
       )}
     </Reveal>
+  )
+  const startOver = (
+    <>
+      <Reveal open={again?.typed === typedNow}>
+        {again?.typed === typedNow && (
+          <div>
+            <Button type="button" variant="outline" disabled={connecting} onClick={() => setAsking(true)}>
+              {t.remote.startAgain}
+            </Button>
+          </div>
+        )}
+      </Reveal>
+      <StartAgainDialog
+        open={asking}
+        onOpenChange={setAsking}
+        onConfirm={() => {
+          if (again) void run({ ...again.input, startAgain: true })
+        }}
+      />
+    </>
   )
   const refused = refusal(url)
   const typedHost = hostOfAddress(url)
@@ -538,6 +577,7 @@ export function ConnectForm({
       <Reveal open={!!error}>
         <Problem error={error} />
       </Reveal>
+      {startOver}
       {foot === undefined ? <div className="flex items-center gap-3">{send}</div> : foot && createPortal(send, foot)}
     </form>
   )
@@ -637,6 +677,7 @@ export function ConnectForm({
           <Reveal open={!!error}>
             <Problem error={error} />
           </Reveal>
+          {startOver}
         </>
       ),
     },

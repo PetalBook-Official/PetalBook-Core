@@ -273,6 +273,22 @@ describe('a connection the server carries out as a job', () => {
     expect(asked('/remote/job/retry', 'POST')).toBe(1)
   })
 
+  it('offers to start again where the job says so, and asks first', async () => {
+    await open((d, id) => {
+      Object.assign(sceneOfConnect(d, id, 'unreached', Date.now()), { code: 'history_incomplete', startAgain: true })
+    })
+    await settle(() => button(t.remote.startAgain) !== undefined, 'the offer')
+    await click(button(t.remote.startAgain))
+    const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
+    await settle(() => dialog() !== null, 'the question')
+    expect(dialog()!.textContent).toContain(t.remote.startAgainBody)
+    expect(asked('/remote/job/retry', 'POST')).toBe(0)
+    await click(button(t.remote.startAgainConfirm, dialog()!))
+    await settle(() => asked('/remote/job/retry', 'POST') === 1, 'the request')
+    const sent = m!.requests.find((r) => r.method === 'POST' && r.url.endsWith('/remote/job/retry'))!
+    expect(JSON.parse(sent.body!)).toEqual({ startAgain: true })
+  })
+
   it('offers no retry for a refusal, and says which it was', async () => {
     await open(connect('denied'))
     await settle(() => slot('connect-failed') !== null, 'the failure')
@@ -932,5 +948,64 @@ describe('the form and what comes after it', () => {
     await settle(() => text().includes(t.remote.unreachableTitle), 'the refusal')
     expect(text()).toContain(t.remote.unreachableAdvice)
     expect(text().includes(message)).toBe(shown)
+  })
+})
+
+// docs/api.md, "When the old repository is gone": the space can begin again in the new repository, once the person has
+// been told that earlier versions are lost.
+describe('a repository that cannot give the old versions', () => {
+  const refuse = (more: Record<string, unknown>) =>
+    m!.fx.fail(
+      'PUT',
+      '/api/spaces/:space/remote',
+      409,
+      { code: 'history_incomplete', message: 'raw words', ...more },
+      { times: 1 },
+    )
+  const sent = () =>
+    m!.requests
+      .filter((r) => r.method === 'PUT' && r.url === `/api/spaces/${space}/remote`)
+      .map((r) => JSON.parse(r.body!) as Record<string, unknown>)
+  const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
+  const offered = async () => {
+    await open()
+    await send('https://git.example.com/kazuha/notes.git', () => refuse({ startAgain: true }))
+    await settle(() => button(t.remote.startAgain) !== undefined, 'the offer')
+  }
+
+  it('offers to start again from the current version, and sends the same request with the word', async () => {
+    await offered()
+    expect(dialog()).toBeNull()
+    await click(button(t.remote.startAgain))
+    await settle(() => dialog() !== null, 'the question')
+    expect(dialog()!.textContent).toContain(t.remote.startAgainTitle)
+    expect(dialog()!.textContent).toContain(t.remote.startAgainBody)
+    expect(sent()).toHaveLength(1)
+    await click(button(t.remote.startAgainConfirm, dialog()!))
+    await settle(() => sent().length === 2, 'the request')
+    expect(sent()[1]).toEqual({ ...sent()[0], startAgain: true })
+    await settle(() => button(tm.card.manage) !== undefined, 'the remote')
+  })
+
+  it('sends nothing when the person does not agree', async () => {
+    await offered()
+    await click(button(t.remote.startAgain))
+    await settle(() => dialog() !== null, 'the question')
+    await click(button(t.remote.disconnectCancel, dialog()!))
+    await settle(() => dialog() === null, 'closed')
+    expect(sent()).toHaveLength(1)
+  })
+
+  it('takes the offer away once what would be sent has changed', async () => {
+    await offered()
+    await type(input(t.remote.url), 'https://git.example.com/kazuha/other.git')
+    await settle(() => button(t.remote.startAgain) === undefined, 'no offer')
+  })
+
+  it('offers nothing when the server does not', async () => {
+    await open()
+    await send('https://git.example.com/kazuha/notes.git', () => refuse({}))
+    await settle(() => text().includes(apiErrorText('history_incomplete', {})!), 'the refusal')
+    expect(button(t.remote.startAgain)).toBeUndefined()
   })
 })
