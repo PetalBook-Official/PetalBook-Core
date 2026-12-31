@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { ScopeSwitch } from '@/components/search/AllSpaces'
 import { Segmented, type SegmentedOption } from './segmented'
 
 // The roving stop for Tab and the arrow keys with a choice that cannot be picked.
@@ -163,5 +164,40 @@ describe('equal shares', () => {
       vi.restoreAllMocks()
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe('the highlight under the chosen one', () => {
+  it('is one that moves, also in the search of a phone, and stays still for reduced motion', () => {
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    const show = (value: 'here' | 'all') =>
+      act(() => root!.render(<ScopeSwitch compact value={value} onChange={() => {}} />))
+    show('here')
+    const mark = host.querySelector<HTMLElement>('[data-slot="segmented-indicator"]')!
+    expect(mark.dataset.index).toBe('0')
+    const was = mark.style.transform
+    show('all')
+    expect(host.querySelector('[data-slot="segmented-indicator"]')).toBe(mark)
+    expect(mark.dataset.index).toBe('1')
+    expect(mark.style.transform).not.toBe(was)
+    expect(mark.className).toContain('motion-reduce:transition-none')
+    // The ground is the highlight's alone.
+    for (const b of host.querySelectorAll('button')) expect(b.className).not.toMatch(/(^| )(dark:)?bg-|(^| )shadow/)
+  })
+
+  // A capsule with choices in it (a track 2 px wider all round than what is chosen in it).
+  it('is the shared one wherever such a group is drawn', () => {
+    const sources = import.meta.glob<string>(['/src/**/*.tsx', '!/src/**/*.test.*', '!/src/testing/**'], {
+      eager: true,
+      query: '?raw',
+      import: 'default',
+    })
+    const tracks = Object.entries(sources).filter(([, code]) =>
+      code.split('\n').some((line) => /\brounded-full\b/.test(line) && /(^|[\s"'`])p-0\.5\b/.test(line)),
+    )
+    expect(tracks.length).toBeGreaterThan(1)
+    expect(tracks.filter(([, code]) => !code.includes('<SegmentedIndicator')).map(([file]) => file)).toEqual([])
   })
 })

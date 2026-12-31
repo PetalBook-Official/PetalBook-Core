@@ -16,15 +16,26 @@ func SyncDir(dir string) error {
 		return err
 	}
 	defer d.Close()
-	return flushed(dir, synced(d.Sync()))
+	if err = d.Sync(); unknown(err) { // macOS: no F_FULLFSYNC there
+		err = fsync(d)
+	}
+	return flushed(dir, Full, synced(err))
 }
 
 // WriteOut puts on the disk what the system holds of a file, or of the entries
-// of a folder. On macOS the disk itself may still hold it in its cache, where
-// each file made to leave it takes milliseconds: a SyncDir (F_FULLFSYNC) after
-// many files does it for all of them. Anything else than a file or a folder has
-// nothing to write but its name, which is its folder's.
-func WriteOut(name string) error {
+// of a folder: before anything that is written after it, but on macOS not at
+// once. There the disk itself may still hold it in its cache, where each file
+// made to leave it takes milliseconds: a SyncDir (F_FULLFSYNC) after many files
+// does it for all of them. Anything else than a file or a folder has nothing to
+// write but its name, which is its folder's.
+func WriteOut(name string) error { return out(name, Ordered, inOrder) }
+
+// HandOver is WriteOut for one of many, where nothing that is written before the
+// next WriteOut or SyncDir, of whatever, needs it: on macOS the disk may write
+// what comes later first. That next one puts all of them before what follows it.
+func HandOver(name string) error { return out(name, Handed, fsync) }
+
+func out(name string, how Flush, flush func(f *os.File) error) error {
 	fi, err := os.Lstat(name)
 	if err != nil || !fi.Mode().IsRegular() && !fi.IsDir() {
 		return err
@@ -34,15 +45,23 @@ func WriteOut(name string) error {
 		return err
 	}
 	defer f.Close()
-	for {
-		if err = syscall.Fsync(int(f.Fd())); !errors.Is(err, syscall.EINTR) {
-			break
-		}
-	}
-	if err = synced(err); err != nil {
+	if err = synced(flush(f)); err != nil {
 		return &os.PathError{Op: "sync", Path: name, Err: err}
 	}
-	return flushed(name, nil)
+	return flushed(name, how, nil)
+}
+
+func fsync(f *os.File) error {
+	for {
+		if err := syscall.Fsync(int(f.Fd())); !errors.Is(err, syscall.EINTR) {
+			return err
+		}
+	}
+}
+
+// unknown says that a file system does not know a way to flush.
+func unknown(err error) bool {
+	return errors.Is(err, syscall.ENOTSUP) || errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTTY)
 }
 
 // synced is the error of a sync, but for a file system that has none (some of

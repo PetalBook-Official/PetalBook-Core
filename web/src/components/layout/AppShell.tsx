@@ -75,9 +75,12 @@ export function AppShell() {
   // (On a touch screen it starts open from another width than the class's.)
   const at = `${cls} ${useWideTouch()}`
   const [seen, setSeen] = useState(at)
+  // It is as it is by the width, until it is pressed (ui/sidebar moves it otherwise then).
+  const [byWidth, setByWidth] = useState(false)
   if (seen !== at) {
     setSeen(at)
     setOpen(sidebarOpenAt(cls))
+    setByWidth(true)
   }
   return (
     <SidebarProvider
@@ -88,7 +91,9 @@ export function AppShell() {
       onOpenChange={(next) => {
         rememberSidebar(cls, next)
         setOpen(next)
+        setByWidth(false)
       }}
+      byWidth={byWidth}
     >
       <QuickCaptureProvider>
         <SharedNoteProvider>

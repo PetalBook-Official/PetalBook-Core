@@ -360,9 +360,15 @@ func TestAnAnswerComesAfterTheFlush(t *testing.T) {
 	w := newWriter(t)
 	var mu sync.Mutex
 	var flushed []string
-	osfile.Watch(func(name string) {
+	full := 0 // how many of them were flushed when the last full flush ended
+	osfile.Watch(func(name string, how osfile.Flush) {
 		mu.Lock()
 		defer mu.Unlock()
+		defer func() {
+			if how == osfile.Full {
+				full = len(flushed)
+			}
+		}()
 		if rel, err := filepath.Rel(w.e.root, name); err == nil && filepath.IsLocal(rel) {
 			flushed = append(flushed, filepath.ToSlash(rel))
 		}
@@ -374,11 +380,11 @@ func TestAnAnswerComesAfterTheFlush(t *testing.T) {
 		"a page": func() { w.ok(t, "POST", w.at+"/pages", obj{"meta": obj{"title": "New"}, "body": "new\n"}) },
 	} {
 		mu.Lock()
-		flushed = nil
+		flushed, full = nil, 0
 		mu.Unlock()
 		f()
 		mu.Lock()
-		names := slices.Clone(flushed)
+		names, full := slices.Clone(flushed), full
 		mu.Unlock()
 		// The record, its name, and then the name of the file, whose text is there.
 		at := 0
@@ -392,6 +398,9 @@ func TestAnAnswerComesAfterTheFlush(t *testing.T) {
 				t.Fatalf("%s: answered with only %q flushed", what, names)
 			}
 			at += i
+		}
+		if full <= at {
+			t.Errorf("%s: answered with no full flush after %q", what, names)
 		}
 		if !slices.ContainsFunc(names[:at], func(name string) bool { return strings.HasPrefix(name, space+"/") }) {
 			t.Errorf("%s: the file has a name and no text: %q", what, names)

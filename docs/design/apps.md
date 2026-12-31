@@ -1278,6 +1278,7 @@ Calls (web to shell):
 | `nav.changed` | `{path, title}` | none | `document.title` only |
 | `notify.show` | `{id, title, body, path}` ("Notices", below) | none | In a browser its `Notification`, as `BrowserNotifier` does; in an app nothing |
 | `notify.watch` | `{on, unread}` ("Notices", below) | none | Nothing: no notices while no window is open |
+| `notices.state` | none | `{state: 'on' \| 'off' \| 'unknown'}` ("Notices", below) | Nothing is said of the system's setting |
 | `badge.set` | `{count}` (0 clears) | none | Nothing |
 | `theme.set` | `{mode: 'light' \| 'dark' \| 'system'}` | none | Nothing (the page's own theme still applies) |
 | `theme.colors` | `{light, dark}`, each `{ground, text, muted, accent, onAccent, bar, chosen, onChosen, danger, onDanger}`: `#rrggbb` (below) | none | Nothing: the shell draws in the default palette |
@@ -1364,6 +1365,15 @@ grown and nobody looks at the window, it reads what came and calls `notify.show`
   rest how many. It stops with `on: false`, a window and the sign-out.
 - **The setting** is the person's preference `pb.notify.app`, on unless it is `false`; the
   system's own setting applies as well, and the shell asks for nothing.
+- **What the system does with them.** A shell may list `notices.state`, with the event
+  `notices.stateChanged`. One that can read the system's own setting answers by it: `on` or
+  `off`. One that cannot answers by the last notice it gave to the system: `on`, it was shown;
+  `off`, it was not; `unknown`, none was given yet. Its `off` holds until the app comes to the
+  front again, where the person may have changed the setting: from then on it answers
+  `unknown`, and sends the event, until the next notice has an outcome. Where the switch is,
+  the page asks as it appears and each time the app comes to the front, and on `off` says that
+  they are turned off in the system's settings; `unknown` looks as `on`. What was said last is
+  kept on the device (`pb.notify.system`, not a person's) for the first frame.
 - **No to-do comes twice.** A shell that lists `reminders.set` shows the to-dos from that
   list, and the page leaves them out of its notices. A desktop lists no `reminders.set`:
   there they come from the bell, up to a minute after their time.
@@ -1474,6 +1484,7 @@ Events (shell to web):
 |---|---|---|
 | `nav.open` | `{path}` | A deep link, a notice clicked, a menu item that opens a page |
 | `notices.changed` | none | A pushed notice arrived while the page is up: the web reads the bell again |
+| `notices.stateChanged` | `{state}`, as `notices.state` answers | It changed |
 | `menu.command` | `{id}`: `preferences`; later `newPage`, `search`, `quickCapture` | A menu item or its shortcut. `preferences` opens the settings, as the item "Settings" ("Settings…" on a Mac) with Command or Ctrl and the comma; nothing happens while they are open. A page that can open them listens to this event, and one that cannot (the sign-in page) does not: the desktop's item is off while nobody listens |
 | `app.quitting` | none | Before quit or update; the web saves what is pending, then calls `app.readyToQuit` |
 | `downloads.changed` | `{state: 'none' \| 'idle' \| 'active' \| 'paused' \| 'attention' \| 'done', progress: 0..1 or null}` | What the download icon shows changed (§7.7) |
