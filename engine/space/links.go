@@ -358,7 +358,7 @@ func (s *Space) planLinks(mv []movedPage, moves []stepMove) ([]fileEdit, error) 
 			}
 			return nil, err
 		}
-		if edits := rl.edits(data, oldAt, newAt, true); len(edits) > 0 {
+		if edits := rl.edits(data, oldAt, newAt, true); len(edits) > 0 && !page.Newer(data) {
 			nd := links.Apply(data, edits)
 			out = append(out, fileEdit{rel: newAt, old: page.Rev(data), data: nd, step: &rebaseStep{
 				ID: src.ID, Old: page.Rev(data), New: page.Rev(nd), OldAt: oldAt, NewAt: newAt, Moves: moves,
@@ -765,7 +765,7 @@ func (s *Space) repairStale(tx *txn, ids []string) ([]string, error) {
 	var edits []fileEdit
 	for _, src := range order {
 		data, _, err := s.readFile(src)
-		if err != nil {
+		if err != nil || page.Newer(data) {
 			continue
 		}
 		var es []links.Edit

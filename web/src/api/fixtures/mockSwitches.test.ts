@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createFixtureServer, type FixtureServer } from './server'
 import type { FixtureOptions } from './data/model'
+import { createLocalPlace } from './localPlace'
 import { isHighRisk, reverifyData } from './routes/reverify'
 
 // The dev mock's switches (dev/mock.ts) and the routes the fixtures ask to verify again on (routes/reverify.ts).
@@ -16,6 +17,7 @@ const env = process.env
 
 const KEYS = [
   'MOCK_NO_SPACES',
+  'MOCK_PHONE',
   'MOCK_MODE',
   'MOCK_ORGS',
   'MOCK_EMERGENCY',
@@ -23,6 +25,10 @@ const KEYS = [
   'MOCK_HOME',
   'MOCK_MOVES',
   'MOCK_VIEWAS',
+  'MOCK_BLOCKING',
+  'MOCK_FILTER',
+  'MOCK_PUBLISH',
+  'MOCK_INVITE',
 ]
 afterEach(() => {
   for (const k of KEYS) delete env[k]
@@ -198,6 +204,31 @@ describe('MOCK_MODE=local', () => {
     delete env.MOCK_NO_SPACES
   })
 
+  it('plays a phone’s engine with MOCK_PHONE: no folders, and to-dos of its own', () => {
+    const fx = mock({ MOCK_MODE: 'local', MOCK_PHONE: '1' })
+    expect((get(fx, '/api/session').body as { local?: object }).local).toEqual({ multiSpace: true, todos: true })
+    expect(get(fx, '/api/todos').status).toBe(200)
+    delete env.MOCK_PHONE
+  })
+
+  it('has a phone’s own place beside the account with MOCK_PHONE in accounts mode', () => {
+    const place = createLocalPlace()
+    const spaces = (place.handle('GET', '/api/spaces').body as { spaces: { id: string }[] }).spaces
+    expect(spaces).toHaveLength(2)
+    expect((place.handle('GET', '/api/todos?state=open').body as { items: [] }).items).toHaveLength(3)
+    expect(place.handle('GET', '/api/handover/ann').body).toEqual({ asked: false, spaces: {} })
+    place.handle('PUT', '/api/handover/ann', JSON.stringify({ asked: true, spaces: {} }))
+    expect(place.handle('GET', '/api/handover/ann').body).toMatchObject({ asked: true })
+    expect(place.handle('POST', '/api/todos', '{}').status).toBe(404)
+    // Its export can be imported.
+    const zip = place.handle('GET', `/api/spaces/${spaces[0]!.id}/export?folder=&format=md`).bytes!
+    const own = mock({ MOCK_PHONE: '1' })
+    const to = own.data.spaces.find((s) => s.info.personal)!.info.id
+    own.data.auth.signedIn = own.data.auth.users[0]!.id
+    const made = own.handle('POST', `/api/spaces/${to}/import?folder=A/B`, undefined, null, zip)
+    expect(made.body).toMatchObject({ pages: 3 })
+  })
+
   it('answers the refusals of the engine: a folder that is a space, files of a folder that is not the engine’s', () => {
     const fx = mock({ MOCK_MODE: 'local' })
     expect(
@@ -245,5 +276,87 @@ describe('MOCK_VIEWAS', () => {
 
   it('refuses a token it does not know', () => {
     expect(() => mock({ MOCK_VIEWAS: 'approval,nonsense' })).toThrow(/nonsense/)
+  })
+})
+
+describe('MOCK_BLOCKING', () => {
+  it('has blocked people, invitations that wait and people invited to a space', () => {
+    const fx = mock({ MOCK_BLOCKING: '1' })
+    fx.data.auth.signedIn = fx.data.auth.users[0]!.id
+    expect((get(fx, '/api/account/blocks').body as { blocks: [] }).blocks).toHaveLength(3)
+    expect((get(fx, '/api/account/space-invites').body as { invites: [] }).invites).toHaveLength(3)
+    const mine = fx.data.spaces.find((s) => s.info.name === '家庭账本')!
+    expect((get(fx, `/api/spaces/${mine.info.id}/members`).body as { invited: [] }).invited).toHaveLength(4)
+  })
+})
+
+describe('MOCK_FILTER', () => {
+  const sign = (fx: FixtureServer) =>
+    fx.handle('POST', '/api/login', JSON.stringify({ identifier: 'admin', password: 'petalbook-admin' }))
+  const send = (fx: FixtureServer, method: string, path: string, body: unknown) =>
+    fx.handle(method, path, JSON.stringify(body))
+
+  it('has words, withheld pages and a report by the filter; many has full lists', () => {
+    const fx = mock({ MOCK_FILTER: '1', MOCK_PUBLISH: '1' })
+    sign(fx)
+    const words = get(fx, '/api/admin/moderation/words').body as { refuse: string[]; limit: number }
+    expect(words.refuse).toContain('zzblocked')
+    const space = fx.data.spaces[0].info.id
+    const publishing = get(fx, `/api/spaces/${space}/publishing`).body as {
+      withheldCount: number
+      titleWithheld: string[]
+      pages: { id: string }[]
+      withheld: { id: string }[]
+    }
+    expect(publishing.withheldCount).toBe(2)
+    expect(publishing.titleWithheld).toHaveLength(1)
+    expect(publishing.pages.map((p) => p.id)).not.toContain(publishing.withheld[0].id)
+    expect(fx.data.admin.reports.items.some((r) => r.entries.some((e) => e.filter))).toBe(true)
+
+    for (const k of KEYS) delete env[k]
+    const many = mock({ MOCK_FILTER: 'many', MOCK_PUBLISH: '1' })
+    expect(many.data.admin.filter.site.refuse).toHaveLength(1000)
+  })
+
+  it('refuses the invented words in names, and not once the filter only flags', () => {
+    const fx = mock({})
+    sign(fx)
+    const refused = send(fx, 'POST', '/api/spaces', { name: 'zzrefuse' })
+    expect(refused.status).toBe(422)
+    expect(refused.body).toMatchObject({ error: 'content_refused', field: 'name', words: ['zzrefuse'] })
+    expect(send(fx, 'PATCH', '/api/account', { name: '违禁示例' }).status).toBe(422)
+    fx.data.admin.settings.find((s) => s.key === 'moderation.filter')!.site.value = 'flag'
+    expect(send(fx, 'POST', '/api/spaces', { name: 'zzrefuse' }).status).toBeLessThan(300)
+  })
+
+  it('answers the lists as the contract says', () => {
+    const fx = mock({ MOCK_ORGS: '1' })
+    sign(fx)
+    const change = (path: string, body: unknown) => send(fx, 'PATCH', path, body)
+    expect(change('/api/admin/moderation/words', { list: 'flag', add: ['Zz a', 'zz a', '!!'] }).body).toMatchObject({
+      flag: ['Zz a'],
+      changed: { added: 1, present: 1, skippedCount: 1, skipped: [{ word: '!!', reason: 'characters' }] },
+    })
+    expect(change('/api/admin/moderation/words', { list: 'refuse', add: ['zz a'] }).body).toMatchObject({
+      flag: [],
+      changed: { moved: 1 },
+    })
+    expect(change('/api/admin/tenants/0000000000/moderation/words', { list: 'refuse', add: ['zz'] }).status).toBe(409)
+    const acme = fx.data.admin.tenants.find((t) => t.slug === 'acme')!
+    expect(change(`/api/admin/tenants/${acme.id}/moderation/words`, { list: 'allow', add: ['zz'] }).status).toBe(400)
+  })
+})
+
+describe('MOCK_INVITE', () => {
+  const check = (value: string) =>
+    mock({ MOCK_INVITE: value }).handle('POST', '/api/invites/check', JSON.stringify({ token: 'invite-token' })).body
+
+  it('plays an invitation that names an address, as each way it stands', () => {
+    expect(check('mailed')).toMatchObject({ proof: 'done', account: 'none' })
+    expect(check('mailed-held')).toMatchObject({ proof: 'done', account: 'exists' })
+    expect(check('copied')).toMatchObject({ proof: 'code', account: null })
+    expect(check('held')).toMatchObject({ proof: 'code', account: null })
+    expect(check('off')).toMatchObject({ proof: 'off', account: null })
+    expect(() => mock({ MOCK_INVITE: 'other' })).toThrow(/MOCK_INVITE/)
   })
 })

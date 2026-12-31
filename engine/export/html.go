@@ -3,6 +3,7 @@ package export
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net/url"
 	"path"
@@ -48,22 +49,23 @@ func (x *exporter) pageHTML(p *space.Page, e entry, assetURL func(rel string) (s
 
 // prepareHTML is one page as HTML: a standalone file when its images fit in
 // it, else a zip.
-func (x *exporter) prepareHTML(_ context.Context, e entry) (*Export, error) {
+func (x *exporter) prepareHTML(ctx context.Context, e entry) (*Export, error) {
 	p, err := x.sp.Get(e.id)
 	if err != nil {
 		return nil, err
 	}
 	// The first pass finds what the page refers to.
-	u := &used{size: map[string]int64{}}
+	u := newUsed()
+	x.u = u
 	// An image is written where it is shown, as many times as it is shown, so what a
 	// standalone file holds is the size of each times how often it appears.
 	shown := map[string]int64{}
 	first, body := x.pageHTML(p, e, func(rel string) (string, bool) {
-		u.note(x, rel)
+		u.note(ctx, x, e.path, rel)
 		shown[rel]++
 		return "x", u.size[rel] >= 0
 	}, "")
-	inline := !body.HasMath && !u.remote
+	inline := !body.HasMath && u.fetched == 0
 	var total, inlined int64
 	for _, rel := range u.assets {
 		size := u.size[rel]
@@ -89,12 +91,22 @@ func (x *exporter) prepareHTML(_ context.Context, e entry) (*Export, error) {
 			Filename: name + ".html",
 			lim:      x.lim,
 			run: func(ctx context.Context, w io.Writer) error {
-				html, _ := x.pageHTML(p, e, func(rel string) (string, bool) { return x.dataURI(ctx, rel) }, "")
+				var failed error
+				html, _ := x.pageHTML(p, e, func(rel string) (string, bool) {
+					u, ok, err := x.dataURI(ctx, rel)
+					if err != nil && failed == nil {
+						failed = err
+					}
+					return u, ok
+				}, "")
+				if failed != nil {
+					return failed // one file has no place for a list of what it lacks
+				}
 				_, err := w.Write(html)
 				return err
 			},
 		}
-		if x.over(1, est, false) {
+		if x.over(1, est, 0) {
 			ex.Mode = ModeJob
 			ex.run = nil
 		}
@@ -108,7 +120,7 @@ func (x *exporter) prepareHTML(_ context.Context, e entry) (*Export, error) {
 		est += size
 	}
 	ex := &Export{Plan: Plan{Mode: ModeStream, Files: files, Bytes: est, Type: typeZip}, Filename: name + ".zip", lim: x.lim}
-	if x.over(ex.Files, ex.Bytes, u.remote) {
+	if x.over(ex.Files, ex.Bytes, u.fetched) {
 		ex.Mode = ModeJob
 		return ex, nil
 	}
@@ -116,26 +128,33 @@ func (x *exporter) prepareHTML(_ context.Context, e entry) (*Export, error) {
 	return ex, nil
 }
 
-// dataURI is an attachment as a data: address, for an image that fits.
-func (x *exporter) dataURI(ctx context.Context, rel string) (string, bool) {
+// dataURI is an attachment as a data: address, for an image that fits. ok is
+// false for one that is not there; an image that cannot be read is an error.
+func (x *exporter) dataURI(ctx context.Context, rel string) (uri string, ok bool, err error) {
 	ct, ok := inlineTypes[strings.ToLower(path.Ext(rel))]
 	if !ok {
-		return "", false
+		return "", false, nil
 	}
-	// Only the space's own files: never one fetched from an attachment repository.
+	// Only the space's own files: one that has to be fetched goes beside the page.
 	if size, local, ok := x.assetInfo(rel); !ok || !local || size > MaxInlineImage {
-		return "", false
+		return "", false, nil
 	}
-	f, _, _, err := x.sp.OpenFileTag(ctx, rel)
+	f, _, err := x.open(ctx, rel)
+	if errors.Is(err, space.ErrNotFound) {
+		return "", false, nil
+	}
 	if err != nil {
-		return "", false
+		return "", false, err
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, MaxInlineImage+1))
-	if err != nil || len(data) > MaxInlineImage {
-		return "", false
+	if err != nil {
+		return "", false, err
 	}
-	return "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(data), true
+	if len(data) > MaxInlineImage {
+		return "", false, ErrOverPlan
+	}
+	return "data:" + ct + ";base64," + base64.StdEncoding.EncodeToString(data), true, nil
 }
 
 func escPath(p string) string { return (&url.URL{Path: p}).EscapedPath() }
@@ -158,7 +177,7 @@ func (x *exporter) zipHTML(ctx context.Context, w io.Writer, p *space.Page, e en
 		return err
 	}
 	for _, rel := range order {
-		if err := x.zipAsset(ctx, zo, rel, lay.assets[rel]); err != nil {
+		if err := x.zipAsset(ctx, zo, e.path, rel, lay.assets[rel]); err != nil {
 			return err
 		}
 	}
@@ -170,6 +189,9 @@ func (x *exporter) zipHTML(ctx context.Context, w io.Writer, p *space.Page, e en
 				}
 			}
 		}
+	}
+	if err := x.writeMissing(zo); err != nil {
+		return err
 	}
 	return zo.close()
 }
@@ -216,13 +238,16 @@ func (x *exporter) writeSite(ctx context.Context, w io.Writer, es []entry, top s
 		// What the pages use was found for the plan: they are rendered once, as they are written.
 		Known: &publish.KnownSite{Assets: u.assets, Math: u.math},
 		AssetSize: func(rel string) (int64, bool) {
-			size, local, ok := x.assetInfo(rel)
-			// An attachment that is not a file of the space is never fetched for a download,
-			// and a name a system refuses cannot be written.
-			if !ok || !local || !validName(rel) || !windowsSafe(rel) {
+			size, _, ok := x.assetInfo(rel)
+			if !ok {
 				return 0, false
 			}
-			return size, true
+			// A name that a system refuses cannot be written: the site has the names of the space.
+			if !validName(rel) || !windowsSafe(rel) {
+				x.leaveOut(u.page[rel], rel, nil)
+				return 0, false
+			}
+			return max(size, 0), true
 		},
 	})
 	zo := newZip(w, top, x.req.Now)
@@ -235,13 +260,16 @@ func (x *exporter) writeSite(ctx context.Context, w io.Writer, es []entry, top s
 		}
 		var err error
 		if f.Asset != "" {
-			err = x.zipAsset(ctx, zo, f.Asset, f.Path)
+			err = x.zipAsset(ctx, zo, u.page[f.Asset], f.Asset, f.Path)
 		} else {
 			err = zo.bytes(f.Path, f.Bytes(), x.req.Now)
 		}
 		if err != nil {
 			return err
 		}
+	}
+	if err := x.writeMissing(zo); err != nil {
+		return err
 	}
 	return zo.close()
 }

@@ -1,24 +1,21 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type DragEvent,
-  type KeyboardEvent,
-  type RefObject,
-} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { scrollFadeTouchClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { Link } from 'react-router'
-import { MoveRight } from 'lucide-react'
+import { ArrowDown, ArrowUp, MoveRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useBoardColumn, useGroups, usePatchProps, useSpacePermissions, useUrls } from '@/api/hooks'
 import type { ListParams, PageSummary, PageType, PropFilter } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { TagChip } from '@/components/TagChip'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cardTitleLine } from '@/lib/listView'
 import {
@@ -31,7 +28,8 @@ import {
 } from '@/lib/savedViews'
 import { hasValue, showValue } from '@/lib/pageTypes'
 import { arrangeBy, MANUAL, placeBefore } from '@/lib/manualOrder'
-import { SortHandle, SortLive, SortMoves, sortStateClass, useSortable, type Sorting } from '@/components/views/sortable'
+import { SortLive, useSortable, type Sorting } from '@/components/ui/sortable'
+import { useBoardDrag, useCardRef, type BoardDrag } from '@/components/board/useCardDrag'
 import type { ManualOrder } from '@/components/views/useManualOrder'
 import { t } from '@/i18n'
 import { tb } from '@/i18n/boards'
@@ -123,13 +121,20 @@ export default function BoardView({
   const shown = cardFieldsOf(type, cardFields, group)
 
   const patch = usePatchProps()
-  // The card being dragged and the column it comes from.
-  const drag = useRef<{ row: PageSummary; column: string } | null>(null)
-  const [over, setOver] = useState<string | null>(null)
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
 
-  // `said`: the move was asked for without a mouse, and the column it went to is told when it is done.
-  const move = (row: PageSummary, from: string, to: BoardColumn, said?: string): Promise<boolean> => {
+  // The cards that are on their way to another column: they are drawn there at once, until that column was read again.
+  const [crossings, setCrossings] = useState<readonly Crossing[]>([])
+  const arrived = useCallback((id: string) => setCrossings((list) => list.filter((c) => c.row.id !== id)), [])
+
+  // `said`: the move was asked for without a mouse, and the column it went to is told when it is done. `seq`: the order of
+  // that column with the card in it.
+  const move = (
+    row: PageSummary,
+    from: string,
+    to: BoardColumn,
+    { said, seq = null }: { said?: string; seq?: string[] | null } = {},
+  ): Promise<boolean> => {
     if (
       !row.rev ||
       from === to.id ||
@@ -146,6 +151,7 @@ export default function BoardView({
         return next
       })
     mark(true)
+    setCrossings((list) => [...list.filter((c) => c.row.id !== row.id), { row, from, to: to.id, seq, done: 0 }])
     // Not the callbacks of mutate(): the observer keeps only those of its latest call, so a card whose move was
     // overtaken by another would stay marked as busy, and its failure would not be told.
     return patch
@@ -156,11 +162,13 @@ export default function BoardView({
       })
       .then(
         () => {
+          setCrossings((list) => list.map((c) => (c.row.id === row.id ? { ...c, done: Date.now() } : c)))
           if (said) toast.success(tb.board.moved(name, said))
           return true
         },
         (e: unknown) => {
           // The hook has read the card again; nothing of the move was kept.
+          arrived(row.id)
           if (e instanceof ApiError && e.code === 'conflict') toast.error(tb.board.conflict(name))
           else toast.error(tb.board.moveFailed(name, e instanceof Error ? e.message : ''))
           return false
@@ -185,9 +193,25 @@ export default function BoardView({
       if (manual?.enabled) await commitColumn(to.id, seq)
       return
     }
-    if (!(await move(row, from, to)) || !manual?.enabled) return
+    if (!(await move(row, from, to, { seq })) || !manual?.enabled) return
     await commitColumn(to.id, seq)
   }
+
+  const drag = useBoardDrag({
+    ordered: !!manual?.enabled,
+    takes: (row, from, to) => {
+      const column = columns.find((c) => c.id === to)
+      if (!write || !column) return false
+      if (from === to) return !!manual?.enabled
+      return columnDroppable(column, options !== null) && cardMovable(row.props, row.partialProps, group)
+    },
+    onDrop: (row, from, to, before) => {
+      const column = columns.find((c) => c.id === to)
+      if (!column) return
+      if (before !== undefined) void place(row, from, column, before)
+      else void move(row, from, column)
+    },
+  })
 
   if (group === '') return <p className="py-16 text-center text-sm text-muted-foreground">{tb.board.needsGroup}</p>
 
@@ -230,31 +254,14 @@ export default function BoardView({
               shown={shown.map((f) => ({ key: f.key, label: f.title || f.key }))}
               write={write}
               busy={busy}
-              droppable={columnDroppable(c, options !== null)}
-              canDrop={(from) =>
-                drag.current !== null && (from === c.id ? !!manual?.enabled : columnDroppable(c, options !== null))
-              }
-              over={over === c.id}
-              onOver={(on) => setOver((prev) => (on ? c.id : prev === c.id ? null : prev))}
-              onDragStart={(row) => (drag.current = { row, column: c.id })}
-              onDragEnd={() => {
-                drag.current = null
-                setOver(null)
-              }}
-              onDrop={(before) => {
-                const d = drag.current
-                drag.current = null
-                setOver(null)
-                if (!d) return
-                if (manual?.enabled && before !== undefined) void place(d.row, d.column, c, before)
-                else void move(d.row, d.column, c)
-              }}
+              drag={drag}
               manual={manual}
               pending={pending?.column === c.id ? pending.seq : null}
               onReorder={(seq) => void commitColumn(c.id, seq)}
-              dragSource={() => drag.current}
               targets={targets}
-              onMove={(row, to) => move(row, c.id, to, label(to))}
+              onMove={(row, to) => void move(row, c.id, to, { said: label(to) })}
+              crossings={crossings}
+              onArrived={arrived}
               onRows={noteRows}
             />
           ))}
@@ -264,6 +271,15 @@ export default function BoardView({
       {options === null && write && <p className="text-xs text-muted-foreground">{tb.board.valuesReadOnly}</p>}
     </div>
   )
+}
+
+interface Crossing {
+  row: PageSummary
+  from: string
+  to: string
+  seq: string[] | null
+  // When the server had taken it; 0 until then.
+  done: number
 }
 
 function Column({
@@ -276,14 +292,7 @@ function Column({
   shown,
   write,
   busy,
-  droppable: dropTarget,
-  canDrop,
-  over,
-  onOver,
-  onDragStart,
-  onDragEnd,
-  onDrop,
-  dragSource,
+  drag,
   targets,
   onMove,
   onRows,
@@ -292,6 +301,8 @@ function Column({
   manual,
   pending,
   onReorder,
+  crossings,
+  onArrived,
 }: {
   column: BoardColumn
   scroller: RefObject<HTMLElement | null>
@@ -302,16 +313,7 @@ function Column({
   shown: { key: string; label: string }[]
   write: boolean
   busy: ReadonlySet<string>
-  droppable: boolean
-  canDrop: (from: string) => boolean
-  over: boolean
-  onOver: (on: boolean) => void
-  onDragStart: (row: PageSummary) => void
-  onDragEnd: () => void
-  // The card is dropped on the column: before `before` (last when null), or, when the columns are not in a manual
-  // order, anywhere (undefined).
-  onDrop: (before: string | null | undefined) => void
-  dragSource: () => { column: string; row: PageSummary } | null
+  drag: BoardDrag
   targets: { column: BoardColumn; title: string }[]
   onMove: (row: PageSummary, to: BoardColumn) => void
   onRows: (column: string, ids: string[]) => void
@@ -322,13 +324,24 @@ function Column({
   manual: ManualOrder | null
   pending: string[] | null
   onReorder: (seq: string[]) => void
+  crossings: readonly Crossing[]
+  onArrived: (id: string) => void
 }) {
   const box = useRef<HTMLElement>(null)
   const near = useSeenIn(scroller, box, COLUMN_AHEAD_PX)
   const asked = enabled && near
   const query = useBoardColumn(params, asked)
   const read = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data])
-  const rows = useMemo(() => arrangeBy(read, pending), [read, pending])
+  const rows = useMemo(() => {
+    const here = read.filter((r) => !crossings.some((c) => c.row.id === r.id && c.from === column.id))
+    const coming = crossings.filter((c) => c.to === column.id)
+    const all = [...coming.filter((c) => !here.some((r) => r.id === c.row.id)).map((c) => c.row), ...here]
+    return arrangeBy(all, pending ?? coming.findLast((c) => c.seq)?.seq ?? null)
+  }, [read, pending, crossings, column.id])
+  const readAt = Math.max(query.dataUpdatedAt, query.errorUpdatedAt)
+  useEffect(() => {
+    for (const c of crossings) if (c.to === column.id && c.done > 0 && readAt >= c.done) onArrived(c.row.id)
+  }, [crossings, column.id, readAt, onArrived])
   // The pages of the columns are selected as in the list; the listing is told which they are, column by column.
   usePublishRows(bulk, `${String(order).padStart(3, '0')}${column.id}`, rows)
   useEffect(
@@ -340,14 +353,11 @@ function Column({
     [onRows, column.id, rows],
   )
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query
-  const droppable = write && (dropTarget || !!manual?.enabled)
-  // Where a card carried over the column would land: before the card `before` (the end when null), as the line shows.
-  const [landing, setLanding] = useState<{ id: string; after: boolean } | null>(null)
-  const landBefore = useRef<string | null | undefined>(undefined)
+  // By the keyboard and the menu of a card; by hand it is the board's, which takes a card to other columns too.
   const sorting = useSortable({
     ids: rows.map((r) => r.id),
     enabled: !!manual?.enabled && write,
-    group: column.id,
+    handle: true,
     nameOf: (id) => {
       const r = rows.find((x) => x.id === id)
       return r ? r.title || r.label || tb.board.untitled : ''
@@ -360,44 +370,7 @@ function Column({
       ref={box}
       data-column={column.id}
       aria-label={tb.board.columnLabel(title, column.count ?? '…')}
-      className={`flex w-72 shrink-0 flex-col rounded-xl border bg-muted/30 transition-colors pb-fade ${over ? 'border-ring bg-muted/60' : ''}`}
-      onDragOver={(e: DragEvent) => {
-        if (!droppable || !dragSource() || !canDrop(dragSource()!.column)) return
-        e.preventDefault()
-        onOver(true)
-        if (!manual?.enabled) return
-        // Over a card: before it in its upper half, before the next one in its lower half; elsewhere, last.
-        const card = (e.target as HTMLElement).closest<HTMLElement>('[data-card]')
-        if (!card) {
-          landBefore.current = null
-          setLanding(null)
-          return
-        }
-        const r = card.getBoundingClientRect()
-        const after = e.clientY > r.top + r.height / 2
-        const ids = rows.map((x) => x.id).filter((x) => x !== dragSource()!.row?.id)
-        const at = ids.indexOf(card.dataset.card ?? '')
-        landBefore.current = at < 0 ? null : after ? (ids[at + 1] ?? null) : ids[at]
-        setLanding((prev) =>
-          prev?.id === card.dataset.card && prev?.after === after ? prev : { id: card.dataset.card ?? '', after },
-        )
-      }}
-      onDragLeave={(e: DragEvent) => {
-        if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) {
-          onOver(false)
-          landBefore.current = undefined
-          setLanding(null)
-        }
-      }}
-      onDrop={(e: DragEvent) => {
-        if (!droppable || !dragSource()) return
-        e.preventDefault()
-        const before = manual?.enabled ? (landBefore.current ?? null) : undefined
-        landBefore.current = undefined
-        setLanding(null)
-        if (canDrop(dragSource()!.column)) onDrop(before)
-        else onDragEnd()
-      }}
+      className={`flex w-72 shrink-0 flex-col rounded-xl border bg-muted/30 transition-colors pb-fade ${drag.over === column.id ? 'bg-muted/70' : ''}`}
     >
       <header className="flex items-center justify-between gap-2 px-3 py-2 text-sm font-medium">
         <span className={`truncate ${column.kind !== 'option' ? 'text-muted-foreground' : ''}`}>{title}</span>
@@ -411,7 +384,8 @@ function Column({
       <Rows
         as="div"
         // Under a hand that puts the cards in order they stay where they are.
-        still={sorting.dragging !== null}
+        still={sorting.still || drag.held}
+        data-slot="column-cards"
         className="flex max-h-[calc(100dvh-17rem-var(--bottom-inset))] min-h-16 flex-col gap-2 overflow-y-auto px-2 pb-2 *:shrink-0"
         onScroll={(e) => {
           const el = e.currentTarget
@@ -448,26 +422,22 @@ function Column({
               columnId={column.id}
               bulk={bulk}
               sorting={manual?.enabled ? sorting : null}
-              landing={landing?.id === row.id ? (landing.after ? 'after' : 'before') : undefined}
-              reorderable={!!manual?.enabled}
-              onDragStart={onDragStart}
-              onDragEnd={onDragEnd}
+              drag={drag}
               targets={targets.filter((x) => x.column.id !== column.id)}
               onMove={(to) => onMove(row, to)}
             />
           ))
         )}
-        {manual?.enabled && <SortLive text={sorting.said} />}
+        {manual?.enabled && <SortLive sorting={sorting} />}
         {hasNextPage && (
           <Button
             variant="ghost"
             size="sm"
             className="w-full"
             onClick={() => void fetchNextPage()}
-            disabled={isFetchingNextPage}
+            busy={isFetchingNextPage && tb.board.loadingMore}
           >
-            {isFetchingNextPage ? <Spinner /> : null}
-            {isFetchingNextPage ? tb.board.loadingMore : tb.board.loadMore}
+            {tb.board.loadMore}
           </Button>
         )}
         {isFetchNextPageError && (
@@ -514,10 +484,7 @@ function Card({
   columnId,
   bulk,
   sorting,
-  landing,
-  reorderable,
-  onDragStart,
-  onDragEnd,
+  drag,
   targets,
   onMove,
 }: {
@@ -528,13 +495,9 @@ function Card({
   busy: boolean
   columnId: string
   bulk: BulkSelect | null
-  // Cards of a view sorted by hand: how they are put in order by pointer and keyboard (null when they cannot be), where a
-  // card carried over this one would land, and whether a card can be dragged to another place in its own column.
+  // Cards of a view sorted by hand: how they are put in order (null when they cannot be).
   sorting: Sorting | null
-  landing: 'before' | 'after' | undefined
-  reorderable: boolean
-  onDragStart: (row: PageSummary) => void
-  onDragEnd: () => void
+  drag: BoardDrag
   targets: { column: BoardColumn; title: string }[]
   onMove: (to: BoardColumn) => void
 }) {
@@ -545,11 +508,29 @@ function Card({
   const movable = write && !!row.rev && cardMovable(row.props, row.partialProps, group)
   const values = shown.map((f) => ({ ...f, value: row.props?.[f.key] })).filter((f) => hasValue(f.value))
   const name = row.title || row.label || tb.board.untitled
+  const order = write ? sorting : null
+  const cardRef = useCardRef(drag, row, (movable || order !== null) && !busy)
+  const item = order?.itemProps(row.id)
+  const itemRef = item?.ref
+  const ref = useCallback(
+    (el: HTMLDivElement | null) => {
+      const off = [cardRef(el), itemRef?.(el)]
+      return () => off.forEach((f) => f?.())
+    },
+    [cardRef, itemRef],
+  )
+  const at = order ? order.ids.indexOf(row.id) : -1
+  const goes = movable && targets.length > 0
   return (
     <div
+      {...item}
+      ref={ref}
       role="group"
       tabIndex={0}
-      onKeyDown={focusNear}
+      onKeyDown={(e) => {
+        item?.onKeyDown?.(e)
+        focusNear(e)
+      }}
       data-card={row.id}
       data-column-of={columnId}
       data-movable={movable || undefined}
@@ -557,18 +538,8 @@ function Card({
       aria-busy={busy || undefined}
       aria-label={name}
       title={write && partial ? tb.board.partial : undefined}
-      draggable={(movable || reorderable) && !busy}
-      onDragStart={(e) => {
-        if (!(movable || reorderable) || busy) return e.preventDefault()
-        onDragStart(row)
-        e.dataTransfer?.setData('application/x-petalbook-card', row.id)
-        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
-      }}
-      onDragEnd={onDragEnd}
       aria-selected={bulk?.selected.has(row.id) || undefined}
-      {...(sorting ? sorting.itemProps(row.id) : {})}
-      data-landing={landing}
-      className={`group/sort relative rounded-lg border p-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-[landing=before]:shadow-[inset_0_2px_0_0_var(--color-primary)] data-[landing=after]:shadow-[inset_0_-2px_0_0_var(--color-primary)] ${sorting ? sortStateClass : ''} ${bulk?.selected.has(row.id) ? 'border-primary/60 bg-primary/10' : 'bg-background'} ${movable ? 'cursor-grab active:cursor-grabbing' : ''} ${busy ? 'opacity-60' : ''}`}
+      className={`relative rounded-lg border p-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${bulk?.selected.has(row.id) ? 'border-primary/60 bg-primary/10' : 'bg-background'} ${busy ? 'opacity-60' : ''}`}
     >
       {bulk && (
         <RowCheck
@@ -578,25 +549,15 @@ function Card({
           className="float-left -my-2 -ml-2.5 pointer-coarse:-my-3"
         />
       )}
-      {sorting && (
-        <>
-          <span className="float-left -mt-2 -ml-2.5">
-            <SortHandle sorting={sorting} id={row.id} name={name} />
-          </span>
-          <span className="float-right -mt-2 -mr-1.5">
-            <SortMoves sorting={sorting} id={row.id} name={name} />
-          </span>
-        </>
-      )}
-      {movable && targets.length > 0 && (
+      {(goes || order) && (
         <DropdownMenu>
           <DropdownMenuTrigger
             disabled={busy}
             render={
               <button
                 type="button"
-                aria-label={tb.board.moveTo(name)}
-                title={tb.board.moveTo(name)}
+                aria-label={goes ? tb.board.moveTo(name) : tb.board.move(name)}
+                title={goes ? tb.board.moveTo(name) : tb.board.move(name)}
                 className="float-right -mt-1 -mr-1 ml-1 flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
               />
             }
@@ -604,7 +565,24 @@ function Card({
             <MoveRight className="size-3.5" />
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-auto min-w-40" aria-label={tb.board.moveTo(name)}>
-            {targets.map((x) => (
+            {order && (
+              <>
+                <DropdownMenuItem data-sort-move={-1} disabled={at <= 0} onClick={() => order.move(row.id, -1)}>
+                  <ArrowUp />
+                  {t.sort.up}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  data-sort-move={1}
+                  disabled={at < 0 || at >= order.ids.length - 1}
+                  onClick={() => order.move(row.id, 1)}
+                >
+                  <ArrowDown />
+                  {t.sort.down}
+                </DropdownMenuItem>
+                {goes && <DropdownMenuSeparator />}
+              </>
+            )}
+            {(goes ? targets : []).map((x) => (
               <DropdownMenuItem key={x.column.id} data-target={x.column.id} onClick={() => onMove(x.column)}>
                 {x.title}
               </DropdownMenuItem>
@@ -614,7 +592,6 @@ function Card({
       )}
       <Link
         to={urls.page(row.id)}
-        draggable={false}
         onClick={(e) => peekClick(e, peek)}
         className="flex min-w-0 flex-col justify-center outline-none focus-visible:underline"
       >

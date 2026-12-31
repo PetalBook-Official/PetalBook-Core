@@ -5,21 +5,24 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 // the bar's fit. On a touch screen it is a capsule of its own (bars.css). `of` is the big title; `under` is what is stuck
 // under the bar and covers the page too (the editor's tools), if there is such a thing now; `within` is the scroller the
 // page scrolls in, while it is not the window. `end` stays whether the title is away or not (a page's save state): the
-// capsule is then that alone, and opens out for the name.
+// capsule is then that alone, and opens out for the name. `away`: the title is out of view from the start (the page is shown
+// as Markdown, which has none).
 export function BarPageTitle({
   of,
   under,
   within,
   text,
   end,
+  away: from = false,
 }: {
   of: RefObject<HTMLElement | null>
   under?: HTMLElement | null
   within?: RefObject<HTMLElement | null> | null
   text: string
   end?: ReactNode
+  away?: boolean
 }) {
-  const [away, setAway] = useState(false)
+  const [away, setAway] = useState(from)
   const self = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
@@ -46,9 +49,10 @@ export function BarPageTitle({
       )
       seen.observe(title)
     }
-    look()
-    // The heights are read, never assumed: the bar's and the tools' may change.
+    // The heights are read, never assumed: the bar's and the tools' may change. (An observer says them first with the next
+    // frame, when the page is laid out anyway. Asked now, it would be laid out once more, as a keyboard comes.)
     const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(look)
+    if (!sizes) look()
     sizes?.observe(bar)
     if (under) sizes?.observe(under)
     return () => {
@@ -78,7 +82,7 @@ export function BarPageTitle({
     <span
       ref={self}
       data-slot="bar-page-title"
-      className={`max-w-full min-w-0 truncate ${words} transition-[opacity,translate,visibility] duration-base motion-reduce:transition-none ${away ? '' : 'invisible translate-y-1 opacity-0'}`}
+      className={`max-w-full min-w-0 truncate ${words} transition-[opacity,translate,visibility] duration-base ease-move motion-reduce:transition-none ${away ? '' : 'invisible translate-y-1 opacity-0'}`}
     >
       {text}
     </span>

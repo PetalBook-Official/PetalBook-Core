@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   b64urlToBytes,
@@ -9,6 +10,7 @@ import {
   passkeyFailure,
   requestOptionsFromJSON,
 } from './webauthn'
+import { installFakeShell } from '@/testing/fakeShell'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -100,5 +102,31 @@ describe('the ceremonies', () => {
     expect(passkeyFailure(new Error('x'))).toBe('failed')
     vi.stubGlobal('PublicKeyCredential', undefined)
     expect(passkeyFailure(new Error('x'))).toBe('unsupported')
+  })
+})
+
+describe('in an app that asks the system for passkeys', () => {
+  const calls = ['passkey.get', 'passkey.create']
+  it('hands it the options of the server, and hands back the credential', async () => {
+    const answers = { 'passkey.get': { id: 'got' }, 'passkey.create': { id: 'made' } }
+    const shell = installFakeShell({ platform: 'ios', calls, answers })
+    expect(await getCredential({ publicKey: { challenge: 'AQID' } })).toEqual({ id: 'got' })
+    expect(await createCredential({ challenge: 'BAUG' })).toEqual({ id: 'made' })
+    expect(shell.calls).toEqual([
+      { name: 'passkey.get', payload: { challenge: 'AQID' } },
+      { name: 'passkey.create', payload: { challenge: 'BAUG' } },
+    ])
+    shell.remove()
+  })
+  it('a closed sheet is no fault, anything else is', async () => {
+    const no = (code: string) => () => Promise.reject({ code, message: '' })
+    const shell = installFakeShell({
+      platform: 'android',
+      calls,
+      answers: { 'passkey.get': no('canceled'), 'passkey.create': no('failed') },
+    })
+    expect(await getCredential({}).catch(passkeyFailure)).toBe('canceled')
+    expect(await createCredential({}).catch(passkeyFailure)).toBe('failed')
+    shell.remove()
   })
 })

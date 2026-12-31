@@ -8,6 +8,7 @@ import { t } from '@/i18n'
 import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { to } from '@/i18n/onboard'
+import { onButton } from '@/i18n/menuWords'
 import { byLabel, click, installDomShims, settle } from '@/testing/harness'
 import { barShown, entry, openApp, setWidth, where, type PhoneApp } from '@/testing/phoneApp'
 
@@ -48,6 +49,12 @@ describe('on a phone', () => {
     app = await openApp((fx) => `/s/${fx.data.spaces[0].info.id}/`, { data: scene })
     await barShown()
     await settle(() => links('[data-slot="home-places"]').some((h) => h.endsWith('/folders')), 'the places')
+    // (The recent pages beside the first of them.)
+    const have = links('[data-slot="home"]')
+    // Home's bar has the space's capsule where the drawer's button is on other pages.
+    await app.close()
+    app = await openApp((fx) => `/s/${fx.data.spaces[0].info.id}/recent`, { data: scene })
+    await settle(() => document.querySelector(`[aria-label="${t.nav.toggleSidebar}"]`) !== null, 'the toggle')
     await click(byLabel(t.nav.toggleSidebar))
     await settle(() => document.querySelector('[data-mobile="true"] [role="tree"]') !== null, 'the drawer')
     await settle(() => links('[data-mobile="true"]').some((h) => h.endsWith('/tags')), 'its tags')
@@ -61,7 +68,6 @@ describe('on a phone', () => {
     // Home itself, the space's own home is the bar's first entry, and an import is on "Me".
     const inside = new RegExp(`^${base}/(f/.+|t/.+|p/.+|import.*)$`)
     const wanted = links('[data-mobile="true"]').filter((h) => !inside.test(h) && h !== `${base}/`)
-    const have = links('[data-slot="home-places"]')
     expect(wanted.length).toBeGreaterThan(5)
     expect(wanted.filter((h) => !have.includes(h))).toEqual([])
   })
@@ -69,19 +75,19 @@ describe('on a phone', () => {
   it('has on "Me" the person, the spaces and the foot of the sidebar', async () => {
     app = await openApp((fx) => `/s/${fx.data.spaces[0].info.id}/`, { data: scene })
     await openMe()
-    await settle(() => (me()!.textContent ?? '').includes(tfb.menu), 'the feedback')
+    await settle(() => (me()!.textContent ?? '').includes(onButton(tfb.menu)), 'the feedback')
     const words = me()!.textContent!
     for (const w of [
       'Research',
       t.spaces.allSpaces,
-      t.spaces.new,
+      onButton(t.spaces.new),
       t.userMenu.settings,
-      t.nav.import,
+      onButton(t.nav.import),
       t.userMenu.admin,
       to.help.tour,
       to.help.repo,
       to.help.admin,
-      tfb.menu,
+      onButton(tfb.menu),
       tmo.rules.title,
       t.theme.dark,
       t.userMenu.signOut,
@@ -117,7 +123,8 @@ describe('on a phone', () => {
     await openMe()
     const words = rowsOf(me()).join('\n')
     for (const w of [t.userMenu.signOut, t.userMenu.admin, t.spaces.allSpaces]) expect(words).not.toContain(w)
-    for (const w of [t.userMenu.settings, to.help.tour, t.theme.dark, t.spaces.new]) expect(words).toContain(w)
+    for (const w of [t.userMenu.settings, to.help.tour, t.theme.dark, onButton(t.spaces.new)])
+      expect(words).toContain(w)
     await click(document.querySelector(`[data-slot="me-page"] button[aria-label^="${t.spaces.current}"]`))
     await settle(() => items().length > 0, 'the menu of the space')
     expect(items()).toContain(t.spaces.removeFromApp)
@@ -132,6 +139,8 @@ describe('on a wider page', () => {
     expect(document.body.textContent).toContain(t.nav.quickNote)
     expect(byLabel(t.nav.search)).not.toBeNull()
     expect(document.querySelector('[data-slot="sidebar-footer"]')).not.toBeNull()
+    // There is no "?" of its own: what it held is in the account menu.
+    expect(document.querySelector(`[data-slot="sidebar-footer"] button[aria-label="${to.help.label}"]`)).toBeNull()
     expect(document.querySelector('[data-slot="bell"]')).not.toBeNull()
     await act(async () => setWidth(390))
     expect(document.querySelector('[data-slot="home-places"]')).not.toBeNull()

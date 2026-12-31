@@ -10,6 +10,7 @@ import {
   Heading3,
   Heading4,
   ImagePlus,
+  Link2,
   List,
   ListChecks,
   ListOrdered,
@@ -52,6 +53,7 @@ export const COMMAND_ICONS: Record<CommandId, LucideIcon> = {
   table: Table2,
   rule: Minus,
   image: ImagePlus,
+  imageLink: Link2,
   file: Paperclip,
   page: FileText,
   footnote: Superscript,
@@ -101,8 +103,10 @@ function Open({
   query: string
 }) {
   const storage = slashOf(editor)
-  const features = { files: Boolean(env.pickImage && env.pickFile), links: 'pageLinkPicker' in editor.storage }
-  const here = availableCommands(editor, features)
+  const features = { files: Boolean(env.pickFile), links: 'pageLinkPicker' in editor.storage }
+  const here = availableCommands(editor, features).filter(
+    (c) => (c.id !== 'image' || env.pickImage) && (c.id !== 'imageLink' || env.linkImage),
+  )
   const items = matchCommands(query, here)
   const [active, setActive] = useState(0)
   const [prevQuery, setPrevQuery] = useState(query)
@@ -120,10 +124,13 @@ function Open({
       const at = storage.trigger
       if (!at) return
       storage.settle()
-      if (!runCommand(editor, c, { from: at.from, to: at.to }, env)) storage.settle(false)
+      if (!runCommand(editor, c, { from: at.from, to: at.to }, env)) return storage.settle(false)
+      // (The menu of a button has no slash whose going closes it.)
+      if (at.origin === 'button') storage.dismiss()
     }
-    // Nothing is written while an input method is composing: the choice waits for its end.
-    if (editor.view.composing) {
+    // Nothing is written while an input method is composing: the choice waits for its end. (With nothing typed what is
+    // composed is the word before the menu, which no choice changes.)
+    if (editor.view.composing && storage.trigger?.from !== storage.trigger?.to) {
       const dom = editor.view.dom
       const done = () => {
         dom.removeEventListener('compositionend', done)
@@ -255,7 +262,7 @@ function Open({
         ref={list}
         role="listbox"
         aria-label={t.slash.label}
-        className={cn('overflow-y-auto overscroll-contain p-1', dock ? 'min-h-0 px-2 pt-0 pb-2' : 'max-h-72 min-h-0')}
+        className={cn('overflow-y-auto overscroll-contain p-1', dock ? 'min-h-0 px-2 pt-0 pb-3' : 'max-h-72 min-h-0')}
       >
         {body}
       </div>
@@ -288,7 +295,8 @@ function Floating({ editor, to, children }: { editor: Editor; to: number; childr
   return createPortal(
     <div
       className="fixed z-50 flex w-[min(22rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"
-      style={pos ?? { left: 8, top: 56 }}
+      style={pos?.style ?? { left: 8, top: 56 }}
+      data-tight={pos?.tight || undefined}
       // Pressing on the list must not take the focus from the text.
       onMouseDown={(e) => e.preventDefault()}
       data-testid="slash-menu"

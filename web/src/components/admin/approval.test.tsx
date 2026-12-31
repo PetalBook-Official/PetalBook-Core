@@ -183,7 +183,7 @@ describe('the requests to join as a list', () => {
     await open(() => '/admin/users/requests', site)
     await settle(() => rows().length === 1, 'the waiting one')
     expect([...rows()[0].querySelectorAll('button')]).toHaveLength(1)
-    expect(await menuOf(rows()[0])).toEqual([tdom.requests.approve, tdom.requests.deny])
+    expect(await menuOf(rows()[0])).toEqual([tdom.requests.approve, tdom.requests.denyAsk])
   })
 
   it('is stacked cards on a phone', async () => {
@@ -196,7 +196,7 @@ describe('the requests to join as a list', () => {
       const card = document.querySelector<HTMLElement>('[data-slot="data-cards"] li[data-row]')!
       expect(card.textContent).toContain('dana')
       expect(card.querySelector('[data-slot="status-dot"]')).not.toBeNull()
-      expect(await menuOf(card)).toEqual([tdom.requests.approve, tdom.requests.deny])
+      expect(await menuOf(card)).toEqual([tdom.requests.approve, tdom.requests.denyAsk])
     } finally {
       back()
     }

@@ -1,21 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
-import { useCreateLocalSpace } from '@/api/hooks'
+import { useCreateLocalSpace, useSession } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
 import { Field } from '@/components/auth/Field'
 import { useFaultInView } from '@/lib/faultInView'
+import { hasFolders } from '@/lib/localSpaces'
 import { useTold } from '@/lib/kept'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { useQuestion } from '@/components/ui/question'
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { t } from '@/i18n'
 import { useToldByToast } from './useSpaceState'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -36,17 +30,23 @@ export function NewLocalSpaceDialog({
   // What the form holds that closing would lose, and whether the space is being made.
   const entered = useRef(false)
   const making = useRef(false)
-  const close = () => {
-    if (making.current || (entered.current && !window.confirm(t.spaces.discardNew))) return
+  const { ask, question } = useQuestion(open)
+  const close = async () => {
+    if (making.current || (entered.current && !(await ask(t.spaces.discardNew)))) return
     onOpenChange(false)
   }
   return (
-    <Dialog open={open} asks onOpenChange={(o) => (o ? onOpenChange(true) : close())}>
+    <Dialog
+      open={open}
+      asks={() => making.current || entered.current}
+      onOpenChange={(o) => (o ? onOpenChange(true) : void close())}
+    >
+      {question}
       {open && (
         <NewLocalSpaceForm
           entered={entered}
           making={making}
-          onCancel={close}
+          onCancel={() => void close()}
           onClose={() => onOpenChange(false)}
           onCreated={onCreated}
         />
@@ -69,6 +69,7 @@ function NewLocalSpaceForm({
   onCreated: (space: SpaceInfo) => void
 }) {
   const create = useCreateLocalSpace()
+  const folders = hasFolders(useSession().data)
   const [name, setName] = useState('')
   const [adopt, setAdopt] = useState(false)
   const [path, setPath] = useState('')
@@ -121,7 +122,7 @@ function NewLocalSpaceForm({
 
   return (
     // Not all of it fits over a keyboard: the fields scroll, and the buttons stay in view.
-    <DialogContent className="flex flex-col overflow-hidden">
+    <DialogContent scroll className="flex flex-col overflow-hidden">
       <form
         ref={form}
         className="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
@@ -130,11 +131,11 @@ function NewLocalSpaceForm({
       >
         <DialogHeader>
           <DialogTitle>{t.spaces.newTitle}</DialogTitle>
-          <DialogDescription>{t.spaces.localNameHelp}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           <Field
             label={t.spaces.nameLabel}
+            help={folders ? t.spaces.nameFromFolder : undefined}
             inputRef={nameInput}
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -142,27 +143,31 @@ function NewLocalSpaceForm({
             autoFocus
             autoComplete="off"
           />
-          <label className={`${CHECK_LABEL} min-h-10 cursor-pointer gap-x-2 text-sm pointer-coarse:min-h-11`}>
-            <Checkbox className={CHECK_LINE} checked={adopt} onChange={(e) => setAdopt(e.target.checked)} />
-            <span className="min-w-0">
-              <span className="block font-medium">{t.spaces.useFolder}</span>
-              <span className="block text-xs text-muted-foreground">{t.spaces.useFolderHelp}</span>
-            </span>
-          </label>
-          <Reveal open={adopt}>
-            <Field
-              label={t.spaces.pathLabel}
-              help={t.spaces.pathHelp}
-              value={path}
-              onChange={(e) => setPath(e.target.value)}
-              error={fieldError.path}
-              autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              inputMode="url"
-            />
-          </Reveal>
+          {folders && (
+            <>
+              <label className={`${CHECK_LABEL} min-h-10 cursor-pointer gap-x-2 text-sm pointer-coarse:min-h-11`}>
+                <Checkbox className={CHECK_LINE} checked={adopt} onChange={(e) => setAdopt(e.target.checked)} />
+                <span className="min-w-0">
+                  <span className="block font-medium">{t.spaces.useFolder}</span>
+                  <span className="block text-xs text-muted-foreground">{t.spaces.useFolderHelp}</span>
+                </span>
+              </label>
+              <Reveal open={adopt}>
+                <Field
+                  label={t.spaces.pathLabel}
+                  help={t.spaces.pathHelp}
+                  value={path}
+                  onChange={(e) => setPath(e.target.value)}
+                  error={fieldError.path}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  inputMode="url"
+                />
+              </Reveal>
+            </>
+          )}
           <Field
             label={t.spaces.inboxLabel}
             help={t.spaces.inboxHelp}
@@ -181,7 +186,7 @@ function NewLocalSpaceForm({
           <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
             {t.spaces.cancel}
           </Button>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" busy={busy && t.spaces.create}>
             {t.spaces.create}
           </Button>
         </DialogFooter>

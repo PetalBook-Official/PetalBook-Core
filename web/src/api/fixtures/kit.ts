@@ -72,7 +72,13 @@ export function match(pattern: string, path: string): Record<string, string> | n
 // A list in pages of `limit`; the cursor is only an offset.
 export function paged<T>(all: T[], query: URLSearchParams, limit = 50): { items: T[]; next: string } {
   const size = Number(query.get('limit')) || limit
-  const from = Number(query.get('cursor') ? atob(query.get('cursor')!) : 0) || 0
+  const cursor = query.get('cursor')
+  let from = 0
+  if (cursor) {
+    const at = /^[A-Za-z0-9+/]+=*$/.test(cursor) && cursor.length % 4 === 0 ? atob(cursor) : ''
+    if (!/^\d+$/.test(at)) throw new Refusal(400, 'invalid', 'That cursor is not one this listing gave.')
+    from = Number(at)
+  }
   const items = all.slice(from, from + size)
   return { items, next: from + items.length < all.length ? btoa(String(from + items.length)) : '' }
 }

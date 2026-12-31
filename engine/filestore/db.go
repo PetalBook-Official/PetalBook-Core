@@ -16,6 +16,7 @@ import (
 	_ "modernc.org/sqlite" // the driver
 
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/internal/osfile"
 	"petalbook.app/core/internal/sqlitefile"
 )
@@ -27,8 +28,9 @@ const layoutVersion = 1
 // schema: only what the server has. What is not sent is in the records.
 //
 //	file    each page by its id, each other file by its path. commit_id is the
-//	        commit it is from, '' while that is not confirmed. here is 0 for what
-//	        is listed and not in the folder: attachments, links.
+//	        commit it is from, '' while that is not confirmed, and change_id the
+//	        change it was sent in when that commit has something else (side.Change).
+//	        here is 0 for what is listed and not in the folder: attachments, links.
 //	text    contents by id, that the other tables refer to; packed says whether
 //	        they are compressed
 //	theirs  the server's newer version of what is left alone here; blocked is for
@@ -38,11 +40,14 @@ const layoutVersion = 1
 //	coming  a set that is being received (receive.go), and what of it is not
 //	        placed yet
 //	was     the pages' texts that were replaced, and when, in Unix seconds
+//	ahead   what an answer has brought further than the tip (answer.go): pages by
+//	        their keys, and other files with what the server had at the tip, a
+//	        blob '' for nothing
 //	state   tip and flags, by name
 const schema = `
 CREATE TABLE file (
 	key TEXT PRIMARY KEY, path TEXT NOT NULL, mode TEXT NOT NULL, size INTEGER NOT NULL, blob TEXT NOT NULL, commit_id TEXT NOT NULL,
-	here INTEGER NOT NULL
+	change_id TEXT NOT NULL, here INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE INDEX file_path ON file(path);
 CREATE INDEX file_blob ON file(blob);
@@ -57,11 +62,17 @@ CREATE TABLE coming (
 	part INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE TABLE was (blob TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (blob, key)) WITHOUT ROWID;
+CREATE TABLE ahead (
+	key TEXT PRIMARY KEY, mode TEXT NOT NULL, size INTEGER NOT NULL, blob TEXT NOT NULL
+) WITHOUT ROWID;
 CREATE TABLE state (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 `
 
 // errLayout: the database is of another layout, or no database of this package.
 var errLayout = errors.New("the database is of another layout")
+
+// errNewerLayout is an errLayout: a later version of this package made it.
+var errNewerLayout = fmt.Errorf("%w: %w", errLayout, convert.ErrNewer)
 
 // errDamaged: what is in the database cannot be right, though SQLite reads it.
 var errDamaged = errors.New("the database is damaged")
@@ -74,8 +85,13 @@ func scanned(err error) error {
 	return err
 }
 
-// openDB opens copy.db, made when it is not there. made says that it is new.
-func openDB(ctx context.Context, path string) (db *sql.DB, made bool, err error) {
+// copyTables are the tables of copy.db.
+var copyTables = []string{"file", "text", "theirs", "move", "coming", "was", "ahead", "state"}
+
+// openFile opens a database with these tables, made when it is not there; made says
+// that it is new. One of an earlier version is converted, as far as steps has that. When
+// the conversion fails, the file is as it was, and the error is none of a layout.
+func openFile(ctx context.Context, path string, steps convert.Steps, names ...string) (db *sql.DB, made bool, err error) {
 	// One connection: SQLite has one writer anyway. FULL and, on Apple's systems,
 	// fullfsync: a note has to be on the disk before the first file is touched.
 	uri, err := sqlitefile.URI(path, "_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=fullfsync(1)&_pragma=checkpoint_fullfsync(1)"+
@@ -91,25 +107,23 @@ func openDB(ctx context.Context, path string) (db *sql.DB, made bool, err error)
 		if err != nil {
 			db.Close()
 			db = nil
+			if err = steps.Refused(ctx, path, err); errors.Is(err, convert.ErrNewer) {
+				err = errNewerLayout
+			}
 		}
 	}()
 	err = inTx(ctx, db, func(tx *sql.Tx) error {
-		var v, tables int
-		if err := tx.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err != nil {
+		from, err := steps.Do(ctx, tx)
+		switch {
+		case errors.Is(err, convert.ErrNewer):
+			return errNewerLayout
+		case errors.Is(err, convert.ErrOlder), errors.Is(err, convert.ErrNoVersion):
+			return fmt.Errorf("%w: %w", errLayout, err)
+		case err != nil:
 			return err
 		}
-		if v == layoutVersion {
-			return checkLayout(ctx, tx)
-		}
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master`).Scan(&tables); err != nil {
-			return err
-		}
-		if v != 0 || tables != 0 {
-			return errLayout
-		}
-		made = true
-		_, err := tx.ExecContext(ctx, schema+fmt.Sprintf("PRAGMA user_version = %d;", layoutVersion))
-		return err
+		made = from == 0
+		return checkLayout(ctx, tx, steps.Version(), names)
 	})
 	if err != nil {
 		return db, false, err
@@ -134,7 +148,7 @@ func lookDB(ctx context.Context, path string) (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if err := checkLayout(ctx, db); err != nil {
+	if err := checkLayout(ctx, db, layoutVersion, copyTables); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -142,15 +156,15 @@ func lookDB(ctx context.Context, path string) (*sql.DB, error) {
 }
 
 // checkLayout says whether a database is of this layout, with all its tables.
-func checkLayout(ctx context.Context, q asker) error {
+func checkLayout(ctx context.Context, q asker, layout int, names []string) error {
 	var v, tables int
 	if err := q.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err != nil {
 		return err
 	}
-	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('file', 'text', 'theirs', 'move', 'coming', 'was', 'state')`).Scan(&tables); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('`+strings.Join(names, "', '")+`')`).Scan(&tables); err != nil {
 		return err
 	}
-	if v != layoutVersion || tables != 7 {
+	if v != layout || tables != len(names) {
 		return errLayout
 	}
 	return nil
@@ -213,16 +227,16 @@ type row struct {
 	here bool
 }
 
-const rowColumns = `key, path, mode, size, blob, commit_id, here`
+const rowColumns = `key, path, mode, size, blob, commit_id, change_id, here`
 
 func scanRow(sc interface{ Scan(...any) error }) (r row, err error) {
-	err = sc.Scan(&r.key, &r.side.Path, &r.side.Mode, &r.side.Size, &r.side.Blob, &r.side.Commit, &r.here)
+	err = sc.Scan(&r.key, &r.side.Path, &r.side.Mode, &r.side.Size, &r.side.Blob, &r.side.Commit, &r.side.Change, &r.here)
 	return r, scanned(err)
 }
 
 func putRow(ctx context.Context, q asker, r row) error {
-	_, err := q.ExecContext(ctx, `INSERT OR REPLACE INTO file (`+rowColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		r.key, r.side.Path, r.side.Mode, r.side.Size, r.side.Blob, r.side.Commit, r.here)
+	_, err := q.ExecContext(ctx, `INSERT OR REPLACE INTO file (`+rowColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.key, r.side.Path, r.side.Mode, r.side.Size, r.side.Blob, r.side.Commit, r.side.Change, r.here)
 	return err
 }
 

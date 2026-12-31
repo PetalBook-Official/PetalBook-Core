@@ -19,7 +19,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { formatBytes } from '@/lib/bytes'
-import { tmx } from '@/i18n/myExports'
+import { exportErrorText, tmx } from '@/i18n/myExports'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal } from '@/components/ui/motion'
@@ -132,7 +132,9 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
               <span className="text-muted-foreground [overflow-wrap:anywhere]">{statusText(last)}</span>
             )}
             {last.state === 'failed' && last.error !== '' && (
-              <span className="text-destructive [overflow-wrap:anywhere]">{tmx.reason(last.error)}</span>
+              <span className="text-destructive [overflow-wrap:anywhere]">
+                {tmx.reason(exportErrorText(last.error, last.errorCode))}
+              </span>
             )}
           </p>
         )}
@@ -148,9 +150,15 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
         <div className="flex flex-col gap-3 text-sm" data-slot="account-data">
           {includes}
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" disabled={busy} onClick={ask} data-account-data-ask>
+            <Button
+              type="button"
+              disabled={busy}
+              busy={start.isPending && a.starting}
+              onClick={ask}
+              data-account-data-ask
+            >
               <FileArchive aria-hidden="true" />
-              {start.isPending ? a.starting : a.button}
+              {a.button}
             </Button>
             {download}
           </div>
@@ -182,10 +190,11 @@ export function AccountDataSection({ restricted = false }: { restricted?: boolea
               type="button"
               variant="outline"
               disabled={busy}
+              busy={start.isPending && a.starting}
               onClick={() => setAsking(true)}
               data-account-data-open
             >
-              {start.isPending ? a.starting : a.open}
+              {a.open}
             </Button>
           </div>
         </div>

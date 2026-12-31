@@ -5,17 +5,18 @@
 
 import { act } from 'react'
 import { toast } from 'sonner'
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { SessionInfo } from '@/api/types'
 import { t } from '@/i18n'
+import { tt } from '@/i18n/tenants'
 import { tfb } from '@/i18n/feedback'
 import { tp } from '@/i18n/people'
 import { tp as tpr } from '@/i18n/props'
-import { tr as trv } from '@/i18n/reverify'
 import { tr } from '@/i18n/roles'
 import { ts } from '@/i18n/signin'
+import { onButton } from '@/i18n/menuWords'
 import { addPerson, addRole, tenancyOn } from '@/testing/adminScene'
 import { addGroup, addPerson as addAccount } from '@/api/fixtures/data/scenes'
 import { sharedSpace } from '@/api/fixtures/data/model'
@@ -33,11 +34,18 @@ import {
   text,
   wait,
 } from '@/testing/appScene'
-import { click, installDomShims, settle, type } from '@/testing/harness'
+import { appFeaturesAnswered, click, installDomShims, settle, type, openSubmenu } from '@/testing/harness'
+import { answer, answerSignOut, question, signOutQuestion } from '@/testing/question'
 
 beforeAll(installDomShims)
+// The app reads the code of this page when it is first opened, and making it ready takes longest on a busy machine: not
+// within the wait of the test that opens it.
+beforeAll(() => import('@/pages/ImportPage').then(() => undefined), 30_000)
 beforeEach(() => localStorage.clear())
 afterEach(closeApp)
+// A message dismissed by the last test is taken down by a timer a moment later: the file waits for it, as a timer that
+// runs after the window is gone fails the whole run.
+afterAll(() => new Promise((r) => setTimeout(r, 300)))
 
 it('terms: the personal home is entered even when the session answers late', async () => {
   let acme = ''
@@ -60,7 +68,6 @@ it('terms: the personal home is entered even when the session answers late', asy
 })
 
 it('import: choosing an organization asks before it stops the import', async () => {
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
   await boot((d) => void member(d, 'acme', 'Acme', 'Acme space'))
   await enter(t.tenantSwitcher.home)
   await settle(() => at() === '/s/default', 'the home')
@@ -75,12 +82,12 @@ it('import: choosing an organization asks before it stops the import', async () 
   await click(send())
   await wait()
   await enter('Acme')
+  await answer(t.import.leaveWhileRunning, 'keep')
   await wait(500)
-  expect({ asked: ask.mock.calls.length, aborted }).toEqual({ asked: 1, aborted: [] })
+  expect({ question: question(), aborted }).toEqual({ question: null, aborted: [] })
 })
 
 it('import in an organization: once the person agrees to leave, the tab is in the one they chose', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   const fx = await boot((d) => {
     member(d, 'acme', 'Acme', 'Acme space')
     member(d, 'globex', 'Globex', 'Globex space')
@@ -97,6 +104,7 @@ it('import in an organization: once the person agrees to leave, the tab is in th
   await click(send())
   await wait()
   await enter('Globex')
+  await answer(t.import.leaveWhileRunning, 'discard')
   await wait(800)
   const put = fx.requests.findLast((r) => r.method === 'PUT' && r.url === '/api/session/tenant')
   expect(JSON.parse(put!.body!).tenant).toBe(fx.data.admin.tenants.find((x) => x.slug === 'globex')!.id)
@@ -249,18 +257,17 @@ it('what an editor sends after a switch is sent for the organization of its page
 
 it('signing out during an import asks once, before the session ends', async () => {
   const said = vi.spyOn(toast, 'error')
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
   const fx = await boot(twoOrgs)
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   await startImport()
   await signOut()
-  expect(ask.mock.calls).toEqual([[t.import.leaveWhileRunning]])
+  await answer(t.import.leaveWhileRunning, 'keep')
   expect(fx.requests.filter((r) => r.url === '/api/logout')).toEqual([])
   expect(aborted).toEqual([])
-  ask.mockReturnValue(true)
   await signOut()
+  await answer(t.import.leaveWhileRunning, 'discard')
   await settle(() => at() === '/login', 'the sign-in page')
-  expect(ask).toHaveBeenCalledTimes(2)
+  expect(question()).toBeNull()
   expect(said).not.toHaveBeenCalled()
 })
 
@@ -392,7 +399,6 @@ it('the same person signed in again elsewhere changes nothing', async () => {
 })
 
 it('back to the other organization, refused during an import, sends nothing for it', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(false)
   const fx = await boot(twoOrgs)
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   await enter('Globex')
@@ -401,6 +407,7 @@ it('back to the other organization, refused during an import, sends nothing for 
   await startImport()
   const n = fx.requests.length
   await act(async () => window.history.back())
+  await answer(t.import.leaveWhileRunning, 'keep')
   await wait(800)
   expect(at()).toMatch(/^\/o\/globex\/.*\/import$/)
   expect(fx.requests.slice(n).filter((r) => r.tenant === tenantId(fx, 'acme'))).toEqual([])
@@ -408,19 +415,19 @@ it('back to the other organization, refused during an import, sends nothing for 
 })
 
 it('a switch refused once is not remembered when the tab gets there another way', async () => {
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
   const fx = await boot(twoOrgs)
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   await startImport()
   await enter('Globex')
+  await answer(t.import.leaveWhileRunning, 'keep')
   await wait(300)
-  ask.mockReturnValue(true)
   const n = fx.requests.length
   await act(async () => {
     const idx = ((window.history.state as { idx?: number } | null)?.idx ?? 0) + 1
     window.history.pushState({ idx }, '', `/o/globex/s/${spaceId(fx, 'Globex space')}`)
     window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
   })
+  await answer(t.import.leaveWhileRunning, 'discard')
   await settle(() => at().startsWith('/o/globex/s/'), 'Globex')
   await wait(500)
   expect(fx.requests.slice(n).filter((r) => r.url === '/api/session/tenant')).toEqual([])
@@ -482,7 +489,6 @@ it('the terms of the remembered organization are not asked at the address of ano
 })
 
 it('an agreed switch into an organization whose terms are due shows them there', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   await boot((d) => {
     member(d, 'globex', 'Globex', 'Globex space')
     orgTerms(d)
@@ -490,6 +496,7 @@ it('an agreed switch into an organization whose terms are due shows them there',
   await settle(() => at().startsWith('/o/globex/s/'), 'Globex')
   await startImport()
   await enter('Acme')
+  await answer(t.import.leaveWhileRunning, 'discard')
   await settle(() => text().includes(ts.terms.title), 'the terms of Acme')
   expect(at()).toMatch(/^\/o\/acme\//)
 })
@@ -518,7 +525,6 @@ it('two choices one after the other leave the tab in the second', async () => {
 it('import: the way from the verification step to the security settings asks before it stops the import', async () => {
   vi.stubGlobal('PublicKeyCredential', class {})
   Object.defineProperty(navigator, 'credentials', { configurable: true, value: {} })
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
   const fx = await boot((d) => {
     twoOrgs(d)
     const globex = d.admin.tenants.find((x) => x.slug === 'globex')!
@@ -535,15 +541,14 @@ it('import: the way from the verification step to the security settings asks bef
   await click(button(t.tenantVerify.usePasskey))
   await settle(() => button(t.tenantVerify.openSecurity) !== undefined, 'the way to the settings')
   await click(button(t.tenantVerify.openSecurity))
+  await answer(t.import.leaveWhileRunning, 'keep')
   await wait(500)
-  expect({ asked: ask.mock.calls.length, aborted, at: at() }).toEqual({ asked: 1, aborted: [], at: page })
-  ask.mockReturnValue(true)
+  expect({ question: question(), aborted, at: at() }).toEqual({ question: null, aborted: [], at: page })
   vi.unstubAllGlobals()
   Reflect.deleteProperty(navigator, 'credentials')
 })
 
 it('changed settings are asked about when the history jumps to the same page of another organization', async () => {
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
   await boot(twoOrgs, '/o/acme/admin/security')
   const field = () => document.querySelector<HTMLInputElement>('#security-limit-maxFailures')
   await settle(() => field() !== null, 'the form')
@@ -555,8 +560,7 @@ it('changed settings are asked about when the history jumps to the same page of 
     window.history.pushState({ idx, key: 'globex' }, '', '/o/globex/admin/security')
     window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }))
   })
-  await wait(500)
-  expect(ask).toHaveBeenCalledTimes(1)
+  await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'keep')
 })
 
 // Unreadable source text on a new page of Acme, while other such text already waits under the page's key.
@@ -594,12 +598,12 @@ it('signing out sets aside unreadable source text that is only on screen', async
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   const ref = await breakSource(fx)
   await signOut()
+  await answerSignOut('keep')
   await settle(() => at() === '/login', 'the sign-in page')
   expect(localStorage.getItem(`pb.source.old.${ref}`)).toContain('only on screen')
 })
 
 it('signing out asks when unreadable source text cannot be set aside', async () => {
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
   const fx = await boot(twoOrgs)
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   await breakSource(fx)
@@ -609,9 +613,29 @@ it('signing out asks when unreadable source text cannot be set aside', async () 
     set.call(this, k, v)
   })
   await signOut()
-  expect(ask.mock.calls).toEqual([[t.modes.leaveBroken]])
+  await answer(t.modes.leaveBroken, 'keep')
+  expect(document.querySelector('.cm-content')).not.toBeNull()
   expect(fx.requests.filter((r) => r.url === '/api/logout')).toEqual([])
 })
+
+it('signing out asks what is to become of text that is on this device alone, and keeps it there', async () => {
+  const fx = await boot(twoOrgs)
+  await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
+  fx.fail('PUT', '/api/spaces/:space/pages/:id/draft', 500, { code: 'internal', message: 'it broke' })
+  const space = /\/s\/([^/]+)/.exec(at())![1]
+  const made = fx.call('POST', `/api/spaces/${space}/pages`, { title: 'Kept', folder: '' })
+  await go(`/o/acme/s/${space}/p/${(made.body as { id: string }).id}`)
+  const title = () => document.querySelector<HTMLTextAreaElement>('.pb-title')
+  await settle(() => title() !== null, 'the page')
+  await type(title()!, 'Typed here')
+  await settle(() => fx.requests.some((r) => r.method === 'PUT' && r.url.endsWith('/draft')), 'the save')
+  await wait()
+  await signOut()
+  await settle(() => signOutQuestion() !== null, 'the question', 500)
+  await answerSignOut('keep')
+  await settle(() => at() === '/login', 'the sign-in page', 15_000)
+  expect(Object.values(localStorage).join('')).toContain('Typed here')
+}, 30_000)
 
 it('an organization can be chosen at a plain http address, where crypto.randomUUID is missing', async () => {
   await boot(twoOrgs)
@@ -696,7 +720,7 @@ it('roles picked for several people are not given in the name of the next', asyn
     addRole(d, org.id, { name: 'Auditors', keys: ['tenant.audit.read'] })
     addPerson(d, 'dora', { password })
   }, `/admin/t/${acme}/roles`)
-  const edit = () => button(t.fmt.labeled(tr.edit, 'Auditors'))
+  const edit = () => button(t.fmt.labeled(onButton(tr.edit), 'Auditors'))
   await settle(() => edit() !== null, 'the role')
   await click(edit())
   const top = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!
@@ -731,7 +755,8 @@ it('groups picked for a space are not added in the name of the next', async () =
   }, '/settings/members')
   const dialog = () => pageIn('[data-slot="settings-dialog"]')
   const add = () => [...(dialog()?.querySelectorAll('button') ?? [])].filter((b) => b.textContent?.trim() === tp.add)
-  await settle(() => add().length === 2, 'the groups of the members')
+  // The members' own button says Invite in the personal home.
+  await settle(() => add().length === 1, 'the groups of the members')
   await click(add().at(-1)!)
   const adder = () => pageIn('[data-slot="dialog-content"]')
   await settle(() => adder() !== null, 'the add dialog')
@@ -749,8 +774,12 @@ it('groups picked for a space are not added in the name of the next', async () =
 })
 
 async function openUserMenu(item: string) {
+  await appFeaturesAnswered()
   await click(document.querySelector<HTMLElement>(`[aria-label^="${t.fmt.labeled(t.userMenu.label, '')}"]`))
   const found = () => [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.trim() === item)
+  // It is in the menu's help.
+  await settle(() => document.querySelector('[data-slot="dropdown-menu-sub-trigger"]') !== null, 'the menu')
+  await openSubmenu(document.querySelector('[data-slot="dropdown-menu-sub-trigger"]'))
   await settle(() => found() !== undefined, item)
   await click(found())
 }
@@ -801,10 +830,14 @@ it('a passkey is not registered for the person who signed in while the page chec
   vi.stubGlobal('PublicKeyCredential', class {})
   Object.defineProperty(navigator, 'credentials', { configurable: true, value: {} })
   const fx = await boot(withOthers, '/settings/security')
-  const add = () => button(ts.passkeys.add)
+  const add = () => button(ts.methods.addTitle)
   await settle(() => add() !== null, 'the passkeys')
-  const asked = gate('GET', /^\/api\/session\/reverify$/)
   await click(add())
+  const passkey = () =>
+    [...document.querySelectorAll('[data-slot="methods-add"] button')].find((b) => b.textContent === ts.methods.passkey)
+  await settle(() => passkey() !== undefined, 'what can be added')
+  const asked = gate('GET', /^\/api\/session\/reverify$/)
+  await click(passkey()!)
   await settle(() => asked.tried.length === 1, 'the check')
   await become(fx, fx.data.auth.users.at(-1)!.id)
   await asked.letGo()
@@ -1125,22 +1158,11 @@ it('a profile saved by one person, answered after another signed in elsewhere, i
   })
 })
 
-// Signs out from the verification dialog's "sign in again", and stays on the page (as the browser's Back brings it
-// back, or a "stay" to its question about unsaved work).
-async function signInAgainAndStay(fx: FixtureServer) {
+// The session is ended on purpose while the page stays (as the browser's Back brings one back that was left for a
+// provider's own sign-out).
+async function endAndStay() {
   const { api } = await import('@/api/client')
-  const { reverifyLeave } = await import('@/components/auth/ReverifyDialog')
-  const { reverifyData } = await import('@/api/fixtures/routes/reverify')
-  const to = vi.spyOn(reverifyLeave, 'to').mockImplementation(() => undefined)
-  fx.data.auth.reverify = reverifyData({ stale: true, methods: ['signin'], signin: [] })
-  await act(async () => {
-    void api.makePrimaryEmail('a@example.test').catch(() => undefined)
-  })
-  const again = () => button(trv.signInAgain)
-  await settle(() => again() !== null, 'the dialog')
-  await click(again())
-  await settle(() => to.mock.calls.length === 1, 'the navigation')
-  await click(button(trv.cancel, pageIn('[data-testid="reverify-dialog"]')!))
+  await act(async () => void (await api.logout(false)))
 }
 async function refreshShown() {
   const { activeTenantClient } = await import('@/lib/tenantClient')
@@ -1152,7 +1174,7 @@ it('a page left to sign in again, and come back to, goes on for the person who d
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   await wait(500)
   const me = fx.data.auth.signedIn!
-  await signInAgainAndStay(fx)
+  await endAndStay()
   await become(fx, me)
   const from = fx.requests.length
   await refreshShown()
@@ -1162,10 +1184,10 @@ it('a page left to sign in again, and come back to, goes on for the person who d
 })
 
 it('the same, with nobody signed in since, leads to the sign-in page', async () => {
-  const fx = await boot(twoOrgs)
+  await boot(twoOrgs)
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   await wait(500)
-  await signInAgainAndStay(fx)
+  await endAndStay()
   await refreshShown()
   await settle(() => at().startsWith('/login'), 'the sign-in page')
 })
@@ -1177,7 +1199,7 @@ it('the same, with another person signed in since, shows theirs', async () => {
   })
   await settle(() => at().startsWith('/o/acme/s/'), 'Acme')
   await wait(500)
-  await signInAgainAndStay(fx)
+  await endAndStay()
   const emil = fx.data.auth.users.at(-1)!
   await become(fx, emil.id)
   await refreshShown()
@@ -1195,7 +1217,7 @@ it('what is sent from a page left so is not sent in the name of another who sign
   await click(edit())
   const name = () => document.querySelector<HTMLInputElement>('[role="dialog"] form input[value]:not([type="file"])')
   await settle(() => name() !== null, 'the form')
-  await signInAgainAndStay(fx)
+  await endAndStay()
   await type(name()!, 'New name')
   const emil = fx.data.auth.users.at(-1)!
   const before = emil.name
@@ -1292,15 +1314,19 @@ it('a passkey asked for on a page left so is not registered for another who sign
   const create = passkeyPrompt()
   const said = vi.spyOn(toast, 'success')
   const fx = await boot(withOthers, '/settings/security')
-  const add = () => button(ts.passkeys.add)
+  const add = () => button(ts.methods.addTitle)
   await settle(() => add() !== null, 'the passkeys')
   await wait(500)
   const before = fx.data.auth.reverify
-  await signInAgainAndStay(fx)
+  await endAndStay()
   fx.data.auth.reverify = before
   const emil = fx.data.auth.users.at(-1)!
   await become(fx, emil.id)
   await click(add())
+  const passkey = () =>
+    [...document.querySelectorAll('[data-slot="methods-add"] button')].find((b) => b.textContent === ts.methods.passkey)
+  await settle(() => passkey() !== undefined, 'what can be added')
+  await click(passkey()!)
   await settle(() => text().includes(t.auth.otherPerson(emil.name)), 'the other person')
   await wait(800)
   expect({ calls: passkeyCalls(fx), prompts: create.mock.calls.length }).toEqual({ calls: [], prompts: 0 })
@@ -1313,7 +1339,7 @@ it('the check before a high-risk action does not let it go on when another perso
   await settle(() => at().startsWith('/s/'), 'the app')
   await wait(500)
   const before = fx.data.auth.reverify
-  await signInAgainAndStay(fx)
+  await endAndStay()
   fx.data.auth.reverify = before
   await become(fx, fx.data.auth.users.at(-1)!.id)
   const { ensureFresh } = await import('@/api/client')
@@ -1343,7 +1369,7 @@ it('a write sent again for want of an answer is not sent in the name of the next
   await settle(() => at().startsWith('/s/'), 'the app')
   await wait(500)
   const me = fx.data.auth.signedIn!
-  await signInAgainAndStay(fx)
+  await endAndStay()
   await become(fx, me)
   const { api } = await import('@/api/client')
   const answer = loseAccountAnswer()
@@ -1372,7 +1398,7 @@ it.each([
   await settle(() => at().startsWith('/s/'), 'the app')
   await wait(500)
   const me = fx.data.auth.signedIn!
-  await signInAgainAndStay(fx)
+  await endAndStay()
   const next = other ? fx.data.auth.users.at(-1)!.id : me
   await become(fx, next)
   const n = fx.requests.length
@@ -1395,7 +1421,7 @@ it('a sign-out pressed on a page left so by the same person ends the session, wi
   await settle(() => at().startsWith('/s/'), 'the app')
   await wait(500)
   const me = fx.data.auth.signedIn!
-  await signInAgainAndStay(fx)
+  await endAndStay()
   await become(fx, me)
   const { prefsStore } = await import('@/lib/prefsStore')
   await act(async () => prefsStore().write('pb.table.x', { w: 1 }))
@@ -1408,7 +1434,7 @@ it('what was begun in a space on a page left so stays the shown person’s throu
   const fx = await boot(withOthers)
   await settle(() => at().startsWith('/s/'), 'the app')
   await wait(500)
-  await signInAgainAndStay(fx)
+  await endAndStay()
   const { spaceApi } = await import('@/api/client')
   const begun = spaceApi('default')
   await become(fx, fx.data.auth.users.at(-1)!.id)

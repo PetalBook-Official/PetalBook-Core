@@ -1,3 +1,5 @@
+import { createContext } from 'react'
+
 // How a top bar gives up room. It has steps, 0 (everything shown) to FOLD_MAX (only what cannot be missing); each
 // control says from which step it folds away. The bar takes the smallest step at which it fits, by measuring itself,
 // so the choice follows what is really in it (a long title, a translation with longer words) and not a guess at the
@@ -14,10 +16,12 @@
 export const FOLD_MAX = 4
 
 /** The step a bar takes: the smallest one at which `fits` says yes, else the last. `fits(step)` lays the bar out at
- *  that step and says whether nothing runs over. */
-export function pickFold(fits: (step: number) => boolean, max: number = FOLD_MAX): number {
-  for (let step = 0; step < max; step++) if (fits(step)) return step
-  return max
+ *  that step and says whether nothing runs over; a bar that fits at one step fits at every later one. `from`: the step
+ *  it is likely to be, looked at first, for each look is a layout. */
+export function pickFold(fits: (step: number) => boolean, max: number = FOLD_MAX, from = 0): number {
+  const below = from > 0 && fits(from - 1)
+  for (let step = below ? 0 : from; step < (below ? from - 1 : max); step++) if (fits(step)) return step
+  return below ? from - 1 : max
 }
 
 /** The names of the steps, for the places that decide in code what the menu holds. */
@@ -44,3 +48,21 @@ export const hideBefore = {
   3: 'calm-3:hidden',
   4: 'calm-4:hidden',
 } as const
+
+/** Counts again what each group of the bar shows (TopBar), for a part of one that comes or goes. */
+export const BarRecount = createContext<() => void>(() => {})
+
+// How many buttons each group of the bar shows at this step: one alone is a circle, and none is nothing (bars.css).
+export function countGroups(bar: HTMLElement) {
+  for (const group of bar.querySelectorAll<HTMLElement>('[data-slot="bar-group"]')) {
+    const shown = [...group.children].filter((el) => {
+      const { display, position } = getComputedStyle(el)
+      // (A menu that is open puts guards for the focus beside its button, out of the flow.)
+      return display !== 'none' && position !== 'fixed' && position !== 'absolute'
+    })
+    // A choice counts as the buttons in it: two of them are no circle.
+    group.dataset.n = String(
+      shown.reduce((n, el) => n + (el.matches('.bar-choice') ? el.querySelectorAll(':scope > button').length : 1), 0),
+    )
+  }
+}

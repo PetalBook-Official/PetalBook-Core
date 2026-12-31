@@ -269,3 +269,24 @@ func random(t *testing.T, seed uint64) {
 		}
 	}
 }
+
+// The loop passes over a copy that somebody syncs by hand, and may sleep for long
+// then. When that fails it is woken, or nobody would come back to a first copy.
+func TestTheLoopIsWokenAfterASyncByHand(t *testing.T) {
+	t.Parallel()
+	k := newKept(t, 2, 100).noted(t)
+	k.srv.Next(copiestest.Changes, copiestest.Fault{Status: 503, Code: "unavailable"})
+	k.d.svc.Woken()
+	if err := k.d.svc.SyncNow(t.Context(), k.id); err == nil {
+		t.Fatal("it did not fail")
+	}
+	if !k.d.svc.Woken() {
+		t.Error("the loop sleeps on")
+	}
+	if wait := k.d.svc.Poll().Sub(k.d.now()); wait > 2*time.Minute {
+		t.Errorf("tried again in %v", wait)
+	}
+	k.d.pass(2 * time.Minute)
+	k.d.svc.Poll()
+	k.whole(t, k.d)
+}

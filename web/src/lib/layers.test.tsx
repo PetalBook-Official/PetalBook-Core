@@ -9,7 +9,8 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { leaveBy } from './layers'
+import { leaveBy, openLayer } from './layers'
+import { underPicture } from './pageBack'
 import { createOrgRouter, rewriteAddress, writeAddressOrg } from './orgAddress'
 
 // Open layers as steps of the history (jsdom's own, with the app's router on it).
@@ -340,6 +341,31 @@ describe('back on a narrow screen', () => {
     await act(async () => void away(-1))
     await still()
     expect(at()).toBe('one')
+  })
+
+  // A layer's step is made on the page, and a page opened from the layer takes that step: what the page's own entry says
+  // then holds for the swipe that comes back to it.
+  it('leaves the system its own picture of the page under a layer on an iPhone', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)')
+    let mode = 'manual'
+    Object.defineProperty(window.history, 'scrollRestoration', {
+      configurable: true,
+      get: () => mode,
+      set: (to: string) => (mode = to),
+    })
+    const left: string[] = []
+    const { pushState } = window.history
+    window.history.pushState = function (this: History, ...args) {
+      left.push(mode)
+      return pushState.apply(this, args)
+    }
+    await boot()
+    left.length = 0
+    mode = 'manual'
+    await press('open a')
+    expect([left, mode, step()]).toEqual([['auto'], 'manual', 1])
+    delete (window.history as Partial<History>).pushState
+    delete (window.history as Partial<History>).scrollRestoration
   })
 
   it('forward does not come to a layer that is gone', async () => {
@@ -1223,6 +1249,94 @@ describe('a shell that goes back itself', () => {
           Object.assign(new Event(type), { pointerType: 'touch', isPrimary: true, pointerId: 1, clientX: 4 }),
         ),
     )
+
+  it('is told that Back works at an address of a heading, an entry the browser made, and it does', async () => {
+    inShell({ calls: ['nav.layers', 'nav.back.state'] })
+    await boot()
+    const { idx } = window.history.state as { idx: number }
+    const keys = new Set<unknown>()
+    for (const [n, hash] of ['#a', '#b', '#a'].entries()) {
+      await act(async () => void (window.location.hash = hash))
+      await still()
+      expect(window.history.state).toMatchObject({ idx: idx + n + 1, key: expect.any(String) })
+      keys.add((window.history.state as { key: string }).key)
+      expect(shell!.calls.findLast((c) => c.name === 'nav.back.state')!.payload).toMatchObject({ does: 'shell' })
+    }
+    expect(keys.size).toBe(3)
+    await navBack()
+    expect(window.location.hash).toBe('#b')
+    await navBack()
+    await navBack()
+    expect(window.location.hash).toBe('')
+    expect(at()).toBe('two')
+  })
+
+  it('says when its picture is gone, and is listened to only where it lists that', async () => {
+    const calls = ['nav.layers', 'nav.back.state', 'nav.back.done']
+    for (const says of [true, false]) {
+      inShell({ calls, events: says ? ['nav.back', 'nav.back.gone'] : ['nav.back'] })
+      await boot()
+      await swipe()
+      expect(at()).toBe('one')
+      expect(underPicture()).toBe(true)
+      shell!.emit('nav.back.gone')
+      expect(underPicture()).toBe(!says)
+      await act(async () => root!.unmount())
+      root = undefined
+      host.remove()
+      shell!.remove()
+    }
+  })
+
+  it('goes back once for each back, also where the picture is said to be gone too often', async () => {
+    inShell({ calls: ['nav.layers', 'nav.back.state', 'nav.back.done'], events: ['nav.back', 'nav.back.gone'] })
+    await boot()
+    shell!.emit('nav.back.gone')
+    await still()
+    expect(at()).toBe('two')
+    await act(async () => {
+      shell!.emit('nav.back', { began: Date.now() })
+      shell!.emit('nav.back.gone')
+      shell!.emit('nav.back.gone')
+    })
+    await still()
+    expect(at()).toBe('one')
+    expect(underPicture()).toBe(false)
+  })
+
+  describe('two backs, of which the second comes before the page has taken the first', () => {
+    const calls = ['nav.layers', 'nav.back.state', 'nav.back.done']
+    const both = (between?: () => void) =>
+      act(async () => {
+        shell!.emit('nav.back', { began: Date.now() })
+        shell!.emit('nav.back', { began: Date.now() })
+        between?.()
+      })
+
+    it('are two pages', async () => {
+      inShell({ calls })
+      await boot()
+      await both()
+      await still()
+      expect(at()).toBe('zero')
+    })
+
+    it('are a page and the layer that has opened meanwhile, and not a page more', async () => {
+      inShell({ calls })
+      await boot()
+      let closed = 0
+      let gone = () => {}
+      await both(() => {
+        gone = openLayer(() => {
+          closed++
+          gone()
+        })
+      })
+      await still()
+      expect(closed).toBe(1)
+      expect(at()).toBe('one')
+    })
+  })
 
   it('is told at load, when a layer opens and when the last one closes, and at no other time', async () => {
     await start()

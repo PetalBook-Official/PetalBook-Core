@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react'
+import { SortHandle, SortKeys, SortLive, useSortable } from '@/components/ui/sortable'
+import { keepKey, objectKey } from '@/lib/objectKeys'
+import { Rows } from '@/components/ui/motion'
 import { Eraser, Pencil, Plus } from 'lucide-react'
 import type { AdminDaily, DailyOptionChoice, KnownLanguage } from '@/api/types'
-import { ListButtons, moved, OptionChoices } from '@/components/settings/DailyChoices'
+import { OptionChoices, RemoveSource } from '@/components/settings/DailyChoices'
 import { SourceFields } from '@/components/settings/SourceFields'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -13,6 +16,7 @@ import { LanguagePicker } from './LanguagePicker'
 import { OptionMulti, optionSummary } from './OptionMulti'
 import { d } from './words'
 import { CARD_EDGE } from '@/lib/density'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const keyOf = (l: string) => l || 'rest'
 
@@ -165,13 +169,13 @@ export function SourceRows({
             data-lang={editing}
             className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
           >
-            <SheetHeader className="gap-1 border-b p-4 pr-14">
+            <SheetHeader className="gap-1 p-4 pr-14">
               <SheetTitle className="text-base leading-snug">
                 {d.sourcePanelTitle(editing === '' ? d.defaultApiRest : `${labelOfLang(editing)} ${editing}`.trim())}
               </SheetTitle>
               <SheetDescription>{d.sourcePanelHelp}</SheetDescription>
             </SheetHeader>
-            <div className="scroll-gutter grid min-h-0 min-w-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto overscroll-contain p-4">
+            <ScrollDown className="scroll-gutter grid min-h-0 min-w-0 flex-1 grid-cols-1 content-start gap-3 overscroll-contain p-4">
               <SourcePanel
                 l={editing}
                 items={apis[editing] ?? []}
@@ -185,7 +189,7 @@ export function SourceRows({
                 itemLabel={itemLabel}
                 nameOf={nameOf}
               />
-            </div>
+            </ScrollDown>
           </SheetContent>
         </Sheet>
       )}
@@ -220,7 +224,17 @@ function SourcePanel({
   nameOf: (id: string) => string
 }) {
   const setItem = (i: number, patch: Partial<Item>) =>
-    setItems(items.map((x, at) => (at === i ? ({ ...x, ...patch } as Item) : x)))
+    setItems(items.map((x, at) => (at === i ? keepKey(x, { ...x, ...patch } as Item) : x)))
+  const sorting = useSortable({
+    ids: items.map(objectKey),
+    enabled: !disabled && items.length > 1,
+    handle: true,
+    nameOf: (id) => {
+      const it = items.find((x) => objectKey(x) === id)
+      return it ? itemLabel(it) : ''
+    },
+    onChange: (seq) => setItems([...items].sort((a, b) => seq.indexOf(objectKey(a)) - seq.indexOf(objectKey(b)))),
+  })
   const setChoice = (id: string, key: string, values: string[]) => {
     const out = { ...options }
     const next = { ...out[id] }
@@ -250,33 +264,33 @@ function SourcePanel({
           {note(items.map((it) => (it.kind === 'api' ? nameOf(it.id) : '')).join(', '), items.length)}
         </p>
       )}
+      <SortLive sorting={sorting} />
       {items.length > 0 && (
-        <ol className="grid gap-2" data-slot="default-api-list">
+        <Rows as="ol" className="grid gap-2" data-slot="default-api-list" still={sorting.still}>
           {items.map((it, i) => {
             const known = it.kind === 'api' ? allApis.find((a) => a.id === it.id) : undefined
             const opts = it.kind === 'api' ? (providers.find((p) => p.id === it.id)?.options ?? []) : []
-            const key = it.kind === 'api' ? it.id : `${it.kind}-${i}`
+            const key = objectKey(it)
             return (
               <li
                 key={key}
+                {...sorting.itemProps(key)}
                 data-api-item={it.kind === 'api' ? it.id : undefined}
                 data-source-kind={it.kind}
-                className={`grid min-w-0 gap-2 rounded-lg border p-2 ${CARD_EDGE}`}
+                className={`relative grid min-w-0 gap-2 rounded-lg border p-2 ${CARD_EDGE}`}
               >
-                <div className="flex min-w-0 items-center justify-between gap-2">
-                  <span className="min-w-0 text-sm break-words">
+                <SortKeys sorting={sorting} id={key} />
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <SortHandle sorting={sorting} id={key} />
+                  <span className="min-w-0 flex-1 text-sm break-words">
                     {i + 1}. {itemLabel(it)}
                     {it.kind === 'api' && (!known || !known.enabled) && (
                       <span className="text-xs text-muted-foreground"> ({d.defaultApiOff})</span>
                     )}
                   </span>
-                  <ListButtons
+                  <RemoveSource
                     name={itemLabel(it)}
-                    first={i === 0}
-                    last={i === items.length - 1}
                     disabled={disabled}
-                    onUp={() => setItems(moved(items, i, -1))}
-                    onDown={() => setItems(moved(items, i, 1))}
                     onRemove={() => setItems(items.filter((_, at) => at !== i))}
                     words={d.choice}
                   />
@@ -333,7 +347,7 @@ function SourcePanel({
               </li>
             )
           })}
-        </ol>
+        </Rows>
       )}
       <NativeSelect
         id={`daily-default-api-${l || 'rest'}`}

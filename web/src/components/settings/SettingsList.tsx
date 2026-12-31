@@ -10,12 +10,19 @@ import { DialogTitle } from '@/components/ui/dialog'
 import { Rows } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ROW, ROW_ICON, ROW_LIST, ROW_LIST_OUT, ROW_SECOND } from '@/lib/listRow'
+import type { Under } from '@/lib/scrolledUnder'
 import { lang, t } from '@/i18n'
 import { languageName } from '@/i18n/languages'
 import { ProblemDot } from './ProblemDot'
 import { SectionIcon } from './SettingsParts'
-import { groupsOf, settingsPath, type SectionDef, type SectionId } from './sections'
+import { groupsOf, groupTitle, settingsPath, type SectionDef, type SectionId } from './sections'
 import type { SettingsState } from './useSettings'
+
+// What goes under the bar fades into its ground, as under the bar of a page.
+const underSettings: Under = (bar) => ({
+  box: bar.parentElement?.querySelector(':scope > [data-slot="settings-scroll"]'),
+  window: false,
+})
 
 const TITLE = 'truncate text-sm font-medium outline-none'
 
@@ -23,7 +30,7 @@ const TITLE = 'truncate text-sm font-medium outline-none'
 // under an open page does not).
 export function SettingsBar({ title, named = true, onBack }: { title: string; named?: boolean; onBack: () => void }) {
   return (
-    <TopBar variant="panel">
+    <TopBar variant="panel" under={underSettings}>
       <button
         type="button"
         data-slot="settings-back"
@@ -55,80 +62,93 @@ export function SettingsList({
   under,
   ready,
   listed,
-  pending,
   user,
   space,
   spaceName,
   state,
   onBack,
+  near,
+  search,
+  found,
 }: {
   ref: Ref<HTMLDivElement>
   // A page lies over it.
   under: boolean
   ready: boolean
   listed: readonly SectionDef[]
-  // Those not yet known to be offered: they keep their room.
-  pending: readonly SectionId[]
   user: SessionUser | null | undefined
   space: string
   spaceName?: string
   state: SettingsState
   onBack: () => void
+  // What an entry is given, to read its section as it is pointed at.
+  near: (id: SectionId) => object
+  // The search field, over the list; `found` stands in the list's place while something is searched for.
+  search?: ReactNode
+  found?: ReactNode
 }) {
   const person = user && listed.some((s) => s.id === 'profile') ? user : null
   const rest = person ? listed.filter((s) => s.id !== 'profile') : listed
-  const opened: SettingsState = { ...state, list: true }
+  const opened: SettingsState = { ...state, list: true, steps: (state.steps ?? 0) + 1 }
   return (
-    <div ref={ref} data-slot="settings-list" inert={under} className="absolute inset-0 flex flex-col bg-background">
+    <div
+      ref={ref}
+      data-slot="settings-list"
+      inert={under}
+      className="absolute inset-0 isolate flex flex-col bg-background"
+    >
       <SettingsBar title={t.settingsUi.title} named={!under} onBack={onBack} />
       <div
         data-slot="settings-scroll"
         data-pane-scroll=""
+        data-under-bar=""
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
+        {search && <div className="mx-auto w-full max-w-2xl px-4 pt-3">{search}</div>}
+        {found && <div className={NARROW_COLUMN}>{found}</div>}
         {ready ? (
-          <nav aria-label={t.settingsUi.nav} className={`${NARROW_COLUMN} flex flex-col gap-6`}>
-            {person && (
-              <div className={ROW_LIST_OUT}>
-                <Link
-                  to={settingsPath('profile')}
-                  state={opened}
-                  data-section="profile"
-                  aria-label={t.fmt.labeled(
-                    t.settingsUi.sections.profile,
-                    [person.name, person.email || person.username].join(' '),
-                  )}
-                  className={`${FACE} py-3`}
+          <nav aria-label={t.settingsUi.nav} className={`${NARROW_COLUMN} ${found ? 'hidden' : ''}`}>
+            <Rows as="div" className="flex flex-col gap-6">
+              {person && (
+                <div key="person" className={ROW_LIST_OUT}>
+                  <Link
+                    to={settingsPath('profile')}
+                    state={opened}
+                    data-section="profile"
+                    {...near('profile')}
+                    aria-label={t.fmt.labeled(
+                      t.settingsUi.sections.profile,
+                      [person.name, person.email || person.username].join(' '),
+                    )}
+                    className={`${FACE} py-3`}
+                  >
+                    <Avatar
+                      id={person.id}
+                      name={person.name}
+                      username={person.username}
+                      avatar={person.avatar}
+                      size={40}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className={`${LABEL} font-medium`}>{person.name}</span>
+                      <span className={`block ${ROW_SECOND}`}>{person.email || person.username}</span>
+                    </span>
+                    <Onward />
+                  </Link>
+                </div>
+              )}
+              {groupsOf(rest).map(({ group, sections }) => (
+                <Group
+                  key={group}
+                  title={groupTitle(group) + (group === 'space' && spaceName ? ` · ${spaceName}` : '')}
                 >
-                  <Avatar
-                    id={person.id}
-                    name={person.name}
-                    username={person.username}
-                    avatar={person.avatar}
-                    size={40}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className={`${LABEL} font-medium`}>{person.name}</span>
-                    <span className={`block ${ROW_SECOND}`}>{person.email || person.username}</span>
-                  </span>
-                  <Onward />
-                </Link>
-              </div>
-            )}
-            {groupsOf(rest).map(({ group, sections }) => (
-              <Group
-                key={group}
-                title={t.settingsUi.groups[group] + (group === 'space' && spaceName ? ` · ${spaceName}` : '')}
-              >
-                {sections.map((s) => (
-                  <li key={s.id} aria-hidden={pending.includes(s.id) || undefined}>
-                    {pending.includes(s.id) ? (
-                      <Pending />
-                    ) : (
+                  {sections.map((s) => (
+                    <li key={s.id} data-listed={s.id}>
                       <Link
                         to={settingsPath(s.id, group === 'space' ? space : undefined)}
                         state={opened}
                         data-section={s.id}
+                        {...near(s.id)}
                         className={`${FACE} min-h-11 py-1`}
                       >
                         <span className={ROW_ICON}>
@@ -141,11 +161,11 @@ export function SettingsList({
                         )}
                         <Onward />
                       </Link>
-                    )}
-                  </li>
-                ))}
-              </Group>
-            ))}
+                    </li>
+                  ))}
+                </Group>
+              ))}
+            </Rows>
           </nav>
         ) : (
           <div className={`${NARROW_COLUMN} flex flex-col gap-px`}>

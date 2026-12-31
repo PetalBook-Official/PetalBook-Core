@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Switch } from '@/components/ui/switch'
+import { SwitchField } from '@/components/ui/switch-field'
 import { t } from '@/i18n'
 import { tm } from '@/i18n/mail'
 import { useScope } from './TenantScope'
@@ -32,7 +32,6 @@ import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from '.
 import { ownTenantOf } from '@/lib/access'
 import { SECTION_STACK } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
-import { CHECK_LABEL } from '@/lib/listRow'
 
 const to = tm.orgCaptcha
 const OWN_CAPTCHA = 'features.ownCaptcha'
@@ -185,37 +184,33 @@ function ProviderForm({ tenant, captcha }: { tenant: string; captcha: TenantCapt
       <BlockPart id={part}>
         <div className="grid gap-4" data-slot="org-captcha-form">
           <Changed on={changed('enabled')}>
-            <label className={`${CHECK_LABEL} gap-x-3 text-sm`}>
-              <Switch
-                disabled={saving}
-                checked={enabled}
-                onCheckedChange={(on) => set({ enabled: on })}
-                aria-label={to.enabled}
-                className="mt-0.5"
-              />
-              <span>
-                {to.enabled}
-                <span className="block text-xs text-muted-foreground">{to.enabledHelp}</span>
-              </span>
-            </label>
-          </Changed>
-          <Changed on={changed('provider')} className="grid gap-1.5">
-            <label className="text-sm font-medium" htmlFor={`org-captcha-provider-${tenant}`}>
-              {to.provider}
-            </label>
-            <NativeSelect
+            <SwitchField
+              label={to.enabled}
+              help={to.enabledHelp}
               disabled={saving}
-              id={`org-captcha-provider-${tenant}`}
-              value={provider}
-              onChange={(e) => pick(e.target.value as CaptchaProvider)}
-            >
-              {PROVIDERS.map((k) => (
-                <option key={k} value={k}>
-                  {to.providerOptions[k]}
-                </option>
-              ))}
-            </NativeSelect>
-            <p className="text-xs text-muted-foreground">{to.providerHelp}</p>
+              checked={enabled}
+              onCheckedChange={(on) => set({ enabled: on })}
+            />
+          </Changed>
+          <Changed on={changed('provider')}>
+            <div className="grid gap-1.5 min-w-0">
+              <label className="text-sm font-medium" htmlFor={`org-captcha-provider-${tenant}`}>
+                {to.provider}
+              </label>
+              <NativeSelect
+                disabled={saving}
+                id={`org-captcha-provider-${tenant}`}
+                value={provider}
+                onChange={(e) => pick(e.target.value as CaptchaProvider)}
+              >
+                {PROVIDERS.map((k) => (
+                  <option key={k} value={k}>
+                    {to.providerOptions[k]}
+                  </option>
+                ))}
+              </NativeSelect>
+              <p className="text-xs text-muted-foreground">{to.providerHelp}</p>
+            </div>
           </Changed>
           {third && (
             <>
@@ -324,9 +319,9 @@ function TryIt({ tenant, captcha }: { tenant: string; captcha: TenantCaptchaSett
               onToken={setToken}
             />
             <div>
-              <Button type="submit" disabled={busy || !token}>
+              <Button type="submit" busy={busy && to.testSending} disabled={!token}>
                 <ShieldCheck aria-hidden="true" />
-                {busy ? to.testSending : to.testSend}
+                {to.testSend}
               </Button>
             </div>
           </form>

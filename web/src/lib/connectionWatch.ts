@@ -4,7 +4,9 @@
 import { focusManager, type Query, type QueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/api/client'
 import { connection, holding } from '@/api/exchange'
+import { isBare } from './bareWait'
 import { createLabel } from './connectionLabel'
+import { inDevicePlace, onAppState } from './shell'
 
 export const connectionLabel = createLabel(connection)
 
@@ -16,8 +18,10 @@ export const again = {
   shown: 15_000,
   // An event stream that ended is opened again after 1 to 5 seconds, for the same reason.
   stream: [1_000, 5_000],
-  // Loading for this long is said.
+  // Loading for this long is said, and sooner where there is nothing else to see (lib/bareWait): an app takes its launch
+  // screen away by itself after ten seconds, and something is to be read then.
   long: 10_000,
+  bare: 5_000,
 }
 
 const hidden = () => document.visibilityState === 'hidden'
@@ -59,8 +63,9 @@ function failed(qc: QueryClient, query: Query, e: unknown) {
   const f = failing.get(query) ?? { qc, tries: 0 }
   failing.set(query, f)
   const step = again.steps[Math.min(f.tries++, again.steps.length - 1)]
-  // What the server asks for, and up to a quarter more, so that not everybody comes at that second.
-  const asked = (e.waits ?? 0) * 1000 * (1 + Math.random() / 4)
+  // What the server asks for, and up to a quarter more, so that not everybody comes at that second. (Not what a proxy
+  // before it says: it does not know.)
+  const asked = (e.answered === undefined ? (e.waits ?? 0) : 0) * 1000 * (1 + Math.random() / 4)
   readLater(query, Math.max(step, asked))
 }
 
@@ -82,14 +87,15 @@ function doneLoading(query: Query) {
 }
 function startsLoading(qc: QueryClient, query: Query) {
   if (loading.has(query) || query.state.status !== 'pending') return
-  const timer = setTimeout(() => {
+  const look = (last: boolean) => {
     const l = loading.get(query)
     if (!l) return
     if (!isLoading(query)) return doneLoading(query)
+    if (!last && !isBare()) return void (l.timer = setTimeout(look, again.long - again.bare, true))
     l.long = true
     lookAtLoading()
-  }, again.long)
-  loading.set(query, { qc, timer, long: false })
+  }
+  loading.set(query, { qc, timer: setTimeout(look, again.bare, false), long: false })
 }
 
 export const longLoading = {
@@ -136,6 +142,8 @@ export function watchConnection(unsent: () => boolean): void {
   if (installed || typeof window === 'undefined') return
   installed = true
   holding.text = unsent
+  // A phone's local place has no connection that could come and go.
+  if (inDevicePlace()) return
   const check = () => connection.check()
   window.addEventListener('online', check)
   // The browser's word is a reason to ask, not an answer.
@@ -144,6 +152,8 @@ export function watchConnection(unsent: () => boolean): void {
   document.addEventListener('visibilitychange', () => {
     if (!hidden()) check()
   })
+  // A window beside others is seen all the time: that somebody comes back to it is told by the focus alone.
+  window.addEventListener('focus', check)
 
   // React Query asks its polls only while the page has the focus: it has none while PetalBook is away.
   focusManager.setEventListener((focus) => {
@@ -165,7 +175,16 @@ export function watchConnection(unsent: () => boolean): void {
       spread = setTimeout(look, serverWasAway ? Math.random() * again.shown : 0)
     })
     window.addEventListener('visibilitychange', look)
-    return () => window.removeEventListener('visibilitychange', look)
+    // A phone's app that comes to the front says so also where its web view was never hidden.
+    const offApp = onAppState((active) => {
+      if (!active) return
+      check()
+      look()
+    })
+    return () => {
+      window.removeEventListener('visibilitychange', look)
+      offApp?.()
+    }
   })
 
   connection.onBack((serverWasAway) => {

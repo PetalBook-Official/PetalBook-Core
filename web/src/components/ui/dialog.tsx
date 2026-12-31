@@ -7,8 +7,12 @@ import { XIcon } from 'lucide-react'
 import { t } from '@/i18n'
 import { useExitGhost } from '@/components/ui/exitGhost'
 import { trapTab } from '@/components/ui/focusTrap'
+import { useSheetHeight } from '@/components/ui/sheetHeight'
+import { CornerRoom, headGround, useHeadRoom } from '@/components/ui/layerHead'
 import { useLayerEdges } from '@/lib/windowEdges'
+import { useLayerPart } from '@/lib/backing'
 import { useLayerRoot, type Asks } from '@/lib/layers'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props & Asks) {
   return <DialogPrimitive.Root data-slot="dialog" {...useLayerRoot(props)} />
@@ -28,17 +32,24 @@ function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
 
 // `page`: on a phone what it lies under takes the whole screen as a page does (the settings, the search), so a bar at
 // the side of the screen stays (layout/BottomBar).
-function DialogOverlay({ className, page, ...props }: DialogPrimitive.Backdrop.Props & { page?: boolean }) {
+// `sheet`: on a phone what lies on it is a sheet, and it fades along with that.
+function DialogOverlay({
+  className,
+  page,
+  sheet,
+  ...props
+}: DialogPrimitive.Backdrop.Props & { page?: boolean; sheet?: boolean }) {
   useLayerEdges()
-  const ghost = useExitGhost()
+  const scrim = useLayerPart('scrim', useExitGhost())
   return (
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       data-page={page ? '' : undefined}
-      ref={ghost}
+      ref={scrim}
       forceRender
       className={cn(
-        'fixed inset-0 isolate z-50 bg-black/10 duration-base ease-out data-closed:duration-fast supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0',
+        'fixed inset-0 isolate z-50 bg-black/10 duration-base ease-enter data-closed:duration-fast data-closed:ease-out supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0',
+        sheet && 'max-sm:pb-rise-ground',
         className,
       )}
       {...props}
@@ -54,6 +65,7 @@ function DialogContent({
   scroll = false,
   full = false,
   onKeyDown,
+  ref,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
@@ -67,21 +79,23 @@ function DialogContent({
   full?: boolean
 }) {
   const ghost = useExitGhost()
+  const popup = useLayerPart('popup', useSheetHeight(ref ?? ghost))
+  const rises = sheet || scroll
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay sheet={rises} />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
-        ref={ghost}
+        ref={popup}
         className={cn(
-          'group/depth @container/dialog fixed z-50 grid grid-cols-[minmax(0,1fr)] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/10 duration-base ease-enter data-closed:duration-fast data-closed:ease-out outline-none data-nested-dialog-open:brightness-75 sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 data-closed:zoom-out-95',
-          (sheet || scroll) &&
-            'max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:data-open:slide-in-from-bottom-8 max-sm:data-open:zoom-in-100 max-sm:data-closed:slide-out-to-bottom-8 max-sm:data-closed:zoom-out-100',
+          // (A column, not a grid: in a grid the head could not stick. What it holds keeps its height, and it scrolls.)
+          'group/depth @container/dialog fixed z-50 flex flex-col [&>*]:min-w-0 max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-xl bg-popover p-4 text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/10 duration-base ease-enter data-closed:duration-fast data-closed:ease-out outline-none data-nested-dialog-open:brightness-75 sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 data-closed:zoom-out-95',
+          rises && 'max-sm:pb-rise max-sm:max-w-none max-sm:rounded-b-none',
           full && 'max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none',
-          scroll && 'flex flex-col overflow-hidden overflow-y-hidden',
+          scroll ? 'overflow-hidden overflow-y-hidden' : !full && '[&>*]:shrink-0',
           className,
         )}
-        data-sheet={sheet || scroll ? '' : undefined}
+        data-sheet={rises ? '' : undefined}
         data-full={full ? '' : undefined}
         {...props}
         // What it is, whatever `data-slot` the caller gives it: where it stands and what it keeps clear of (edges.css).
@@ -93,29 +107,44 @@ function DialogContent({
       >
         {children}
         {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm" />}
-          >
-            <XIcon />
-            <span className="sr-only">{t.common.close}</span>
-          </DialogPrimitive.Close>
+          <CornerRoom>
+            <DialogPrimitive.Close
+              data-slot="dialog-close"
+              render={
+                <Button
+                  variant="ghost"
+                  className="absolute top-2.5 right-(--press-side) pointer-coarse:top-1.5"
+                  size="icon-sm"
+                />
+              }
+            >
+              <XIcon />
+              <span className="sr-only">{t.common.close}</span>
+            </DialogPrimitive.Close>
+          </CornerRoom>
         )}
       </DialogPrimitive.Popup>
     </DialogPortal>
   )
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot="dialog-header" className={cn('flex shrink-0 flex-col gap-2', className)} {...props} />
+function DialogHeader({ className, ref, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot="dialog-header"
+      ref={useHeadRoom(ref)}
+      className={cn('flex shrink-0 flex-col gap-2', headGround, className)}
+      {...props}
+    />
+  )
 }
 
 // The part of a `scroll` dialog that scrolls: the header above it and the footer below it stay where they are.
 function DialogBody({ className, ...props }: React.ComponentProps<'div'>) {
   return (
-    <div
+    <ScrollDown
       data-slot="dialog-body"
-      className={cn('-mx-4 grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-4', className)}
+      className={cn('-mx-4 grid min-h-0 flex-1 content-start gap-4 overscroll-contain px-4', className)}
       {...props}
     />
   )
@@ -132,7 +161,10 @@ function DialogFooter({
   return (
     <div
       data-slot="dialog-footer"
-      className={cn('dialog-foot -mx-4 -mb-4 shrink-0 rounded-b-xl border-t bg-muted/50 p-4 phone:py-3', className)}
+      className={cn(
+        'dialog-foot -mx-4 -mb-4 shrink-0 rounded-b-xl border-t bg-muted/50 px-(--foot-side) pt-4 pb-(--foot-under) phone:pt-3',
+        className,
+      )}
       {...props}
     >
       {children}

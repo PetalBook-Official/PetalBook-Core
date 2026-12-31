@@ -244,7 +244,10 @@ func commandLine(dir string, args []string) []string {
 	// Hooks never run (not even pre-push) and files are committed byte for
 	// byte, whatever the platform default is.
 	full := []string{"-C", dir, "-c", "core.quotepath=off", "-c", "core.hooksPath=" + os.DevNull,
-		"-c", "core.autocrlf=false", "-c", "safe.directory=*"}
+		"-c", "core.autocrlf=false", "-c", "safe.directory=*",
+		// On Windows Git refuses a path of more than 260 characters without this: a page name of up to 255
+		// bytes in the folder of a space is soon one. Elsewhere it says nothing.
+		"-c", "core.longpaths=true"}
 	// While a commit is being built, names are taken as they are written. A
 	// file system may ignore case; Git must not then, or a file renamed to
 	// another spelling of its own name keeps the old one in the repository:

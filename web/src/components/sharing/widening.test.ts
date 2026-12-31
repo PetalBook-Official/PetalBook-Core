@@ -17,6 +17,16 @@ describe('the question before a sharing setting opens something', () => {
     }
   })
 
+  it('knows the steps of links, which force no space open', () => {
+    const key = 'sharing.maxOpen'
+    const t = (v: string) => at(v, 'tighten')
+    const forced = { value: 'organizationRead', maxOpen: 'anyone', maxEdit: 'organization' }
+    expect(widening(key, t('organization'), t('signedIn'), 'Acme', forced)!.title).toBe(tsh.loosenTitle)
+    expect(widening(key, t('signedIn'), t('anyone'))!.title).toBe(tsh.loosenTitle)
+    expect(widening(key, t('members'), t('anyone'), 'Acme', forced)!.title).toBe(tsh.forceTitle('Acme'))
+    expect(widening(key, t('anyone'), t('signedIn'))).toBeNull()
+  })
+
   it('asks before existing spaces are forced open, naming the organization', () => {
     const key = 'sharing.spaceDefault'
     expect(title(key, at('members'), at('organizationRead', 'lock'), 'Acme')).toBe(tsh.forceTitle('Acme'))

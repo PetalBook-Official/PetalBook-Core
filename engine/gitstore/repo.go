@@ -1514,7 +1514,9 @@ func (r *Repo) FastForward(ctx context.Context, branch string) error {
 	})
 }
 
-// IsAncestor reports whether a is an ancestor of (or equal to) b.
+// IsAncestor reports whether a is an ancestor of (or equal to) b. A commit the
+// repository does not have is none; a git that could not read what it needed to
+// know is an error.
 func (r *Repo) IsAncestor(ctx context.Context, a, b string) (bool, error) {
 	if !commitRe.MatchString(a) || !commitRe.MatchString(b) {
 		return false, errors.New("not a commit id")
@@ -1524,10 +1526,20 @@ func (r *Repo) IsAncestor(ctx context.Context, a, b string) (bool, error) {
 		return true, nil
 	}
 	var ge *GitError
-	if errors.As(err, &ge) && (ge.ExitCode() == 1 || ge.ExitCode() == 128) {
-		return false, nil
+	if !errors.As(err, &ge) || ge.ExitCode() != 1 && ge.ExitCode() != 128 {
+		return false, err
 	}
-	return false, err
+	if ge.ExitCode() == 128 { // also for a commit that is not there
+		for _, c := range []string{a, b} {
+			if at, ferr := r.FindCommit(ctx, c); ferr != nil {
+				return false, ferr
+			} else if at == "" {
+				return false, nil
+			}
+		}
+		return false, err
+	}
+	return false, nil
 }
 
 // Landed answers "did the push go through after all?" when its answer was

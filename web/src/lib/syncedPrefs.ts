@@ -12,10 +12,13 @@
 //     out at sign-out, and anything left is taken out when someone else signs in.
 //   - What was written and not sent (offline, the tab closed, the session ended) is kept for that person alone: at their
 //     next sign-in on this browser it wins over the file (it is newer than the file this browser last saw) and is sent.
-//     Nobody else's sign-in reads or removes it.
+//     Nobody else's sign-in reads it. A sign-out sends it first and then takes it away, sent or not (lib/leftBehind). What
+//     is asked once stays here, under the person's id, and is sent at their next sign-in where the file lacks it.
 //   - A write the server refuses for good (a 4xx: the file would be too large) is not tried again; this browser keeps it.
 
 import { ApiError, api } from '@/api/client'
+import { isAskedOnce } from './leftBehind'
+import { onboardingKey } from './onboarding'
 import { browserPrefs, setPrefsStore, type PrefsStore } from './prefsStore'
 
 export interface PrefsApi {
@@ -35,6 +38,8 @@ export interface SyncedPrefs extends PrefsStore {
   reset(): void
   // hydrated: the file was read; settled: an attempt to read it ended (read, or not: this browser's copy stands).
   status(): { hydrated: boolean; settled: boolean; personal: boolean; waiting: number }
+  // Whether this device has the person's file as it was last read.
+  has(userId: string): boolean
   // Called when the status changes.
   subscribe(fn: () => void): () => void
   // Asks for the file again now, when it could not be read before.
@@ -45,7 +50,10 @@ const MIRROR_KEY = 'pb.prefs.mirror'
 // What one person wrote and has not sent yet, by key (null: a removal).
 const unsentKey = (user: string) => `pb.prefs.unsent/${user}`
 // What older versions kept in this browser alone, adopted into the person's file the first time they sign in.
-const ADOPT_PREFIXES = ['pb.table.', 'pb.files.', 'pb.onboarding']
+// (The answers that are asked once stay here when a person signs out: only their own are theirs.)
+const ADOPT_PREFIXES = ['pb.table.', 'pb.files.']
+const isToAdopt = (key: string, user: string) =>
+  key === onboardingKey(user) || ADOPT_PREFIXES.some((p) => key.startsWith(p))
 
 interface Mirror {
   user: string
@@ -67,8 +75,9 @@ function writeUnsent(local: PrefsStore, user: string, set: Record<string, unknow
   else local.write(unsentKey(user), set)
 }
 
-// A refusal that will not change by trying again: the server said no to this write.
-const refusedForGood = (e: unknown) => e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401
+// A refusal that will not change by trying again: the server said no to this write. (426: once the app is updated.)
+const refusedForGood = (e: unknown) =>
+  e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 426
 
 function localKeys(): string[] {
   try {
@@ -225,7 +234,7 @@ export function createSyncedPrefs(o: {
       const mirror = readMirror(local)
       // What a person before copied here is not this person's.
       if (mirror && mirror.user !== userId) {
-        for (const k of mirror.keys) local.remove(k)
+        for (const k of mirror.keys) if (!isAskedOnce(k)) local.remove(k)
         local.remove(MIRROR_KEY)
       }
       // What this person wrote here and did not send is newer than the file.
@@ -243,7 +252,7 @@ export function createSyncedPrefs(o: {
         const adopt: Record<string, unknown> = {}
         if (!had) {
           for (const k of localKeys())
-            if (ADOPT_PREFIXES.some((p) => k.startsWith(p)) && !(k in answer.prefs)) {
+            if (isToAdopt(k, userId) && !(k in answer.prefs)) {
               const v = local.read(k)
               if (v !== null) adopt[k] = v
             }
@@ -277,14 +286,14 @@ export function createSyncedPrefs(o: {
         writeUnsent(local, user, { ...readUnsent(local, user), ...inflight, ...waiting, ...early })
         // Not in the mirror yet, so taken out here: the next person's first read would take them for their own.
         for (const k of Object.keys(early)) {
-          local.remove(k)
+          if (!isAskedOnce(k)) local.remove(k)
           delete early[k]
         }
       }
       // This person's copy of their file goes with them.
       const mirror = readMirror(local)
       if (mirror && (mirror.user === user || user === '')) {
-        for (const k of mirror.keys) local.remove(k)
+        for (const k of mirror.keys) if (!isAskedOnce(k)) local.remove(k)
         local.remove(MIRROR_KEY)
       }
       user = ''
@@ -297,6 +306,7 @@ export function createSyncedPrefs(o: {
       changed()
     },
     status: () => ({ hydrated, settled, personal, waiting: Object.keys(waiting).length }),
+    has: (userId) => readMirror(local)?.user === userId,
     subscribe(fn) {
       listeners.add(fn)
       return () => void listeners.delete(fn)

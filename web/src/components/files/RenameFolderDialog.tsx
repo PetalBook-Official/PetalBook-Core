@@ -48,7 +48,7 @@ export function RenameFolderDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent sheet>
         <form
           className="grid gap-4"
           onSubmit={(e) => {
@@ -78,7 +78,7 @@ export function RenameFolderDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {t.manage.cancel}
             </Button>
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" busy={busy && t.manage.renameConfirm}>
               {t.manage.renameConfirm}
             </Button>
           </DialogFooter>

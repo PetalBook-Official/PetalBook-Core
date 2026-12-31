@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef } from 'react'
 import type { HistoryItem } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Spinner } from '@/components/common'
 import { absoluteTime, clockTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
 import { inPlace } from '@/lib/place'
@@ -118,10 +117,9 @@ export function VersionList({
           variant="ghost"
           size="xs"
           onClick={onRefresh}
-          disabled={refreshing}
+          busy={refreshing && t.history.refresh}
           title={inPlace(t.history.refreshHint, t.local.refreshHint)}
         >
-          {refreshing ? <Spinner className="size-3" /> : null}
           {t.history.refresh}
         </Button>
       </div>
@@ -135,6 +133,8 @@ export function VersionList({
               {g.rows.map(({ item, index }) => {
                 const { kind, detail } = describeVersion(item, items[index + 1])
                 const on = item.commit === selected
+                // How the change was made, when not in the app. One made offline has no words of its own.
+                const via = item.via === 'mcp' ? t.history.viaMcp : item.via === 'token' ? t.history.viaApi : undefined
                 return (
                   <li key={item.commit}>
                     <button
@@ -153,7 +153,13 @@ export function VersionList({
                         {on && <span className="sr-only">{t.history.selected}</span>}
                         <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{item.author}</span>
                       </span>
-                      {detail && <span className="truncate text-xs text-muted-foreground">{detail}</span>}
+                      {(detail || via) && (
+                        <span className="flex min-w-0 gap-x-1 text-xs text-muted-foreground">
+                          {detail && <span className="truncate">{detail}</span>}
+                          {detail && via && <span aria-hidden="true">·</span>}
+                          {via && <span className="shrink-0">{via}</span>}
+                        </span>
+                      )}
                     </button>
                   </li>
                 )
@@ -164,8 +170,8 @@ export function VersionList({
       </Rows>
       <div ref={end} className="px-3 pb-6 text-center text-xs text-muted-foreground">
         {hasMore ? (
-          <Button variant="outline" size="sm" onClick={onLoadMore} disabled={loadingMore}>
-            {loadingMore ? t.history.loadingMore : t.history.loadMore}
+          <Button variant="outline" size="sm" onClick={onLoadMore} busy={loadingMore && t.history.loadingMore}>
+            {t.history.loadMore}
           </Button>
         ) : (
           items.length > 0 && t.history.allLoaded

@@ -49,8 +49,8 @@ export function SiteStorageRebuild({ target }: { target: SiteStorageTarget }) {
     <SettingsSection title={tss.rebuild.title} description={tss.rebuild.help}>
       <div data-slot="site-rebuild" className="grid min-w-0 gap-3">
         <div>
-          <Button type="button" disabled={running} onClick={() => setAsking(true)}>
-            {running ? <Spinner /> : <LifeBuoy aria-hidden="true" />}
+          <Button type="button" busy={running && tss.rebuild.button} onClick={() => setAsking(true)}>
+            <LifeBuoy aria-hidden="true" />
             {tss.rebuild.button}
           </Button>
         </div>
@@ -129,7 +129,7 @@ function Ask({
   const lines = plan ? planLines(plan) : []
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-lg`} data-slot="rebuild-dialog">
+      <DialogContent sheet className={`${fitScreen} sm:max-w-lg`} data-slot="rebuild-dialog">
         <DialogHeader>
           <DialogTitle>{tss.rebuild.dialogTitle}</DialogTitle>
           <DialogDescription>{tss.rebuild.dialogBody}</DialogDescription>
@@ -186,9 +186,13 @@ function Ask({
           <Button type="button" variant="outline" onClick={onClose}>
             {tss.rebuild.cancel}
           </Button>
-          <Button type="button" disabled={!plan || !matches || start.isPending || stale} onClick={go}>
-            {start.isPending && <Spinner />}
-            {start.isPending ? tss.rebuild.starting : tss.rebuild.start}
+          <Button
+            type="button"
+            busy={start.isPending && tss.rebuild.starting}
+            disabled={!plan || !matches || stale}
+            onClick={go}
+          >
+            {tss.rebuild.start}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -216,7 +220,7 @@ function RebuildJob({ job }: { job: Job }) {
         aria-valuenow={job.done}
       >
         <div
-          className={`h-full transition-all ${bad ? 'bg-destructive' : 'bg-primary'}`}
+          className={`h-full transition-[width] duration-base ease-move ${bad ? 'bg-destructive' : 'bg-primary'}`}
           style={{ width: `${pct}%` }}
         />
       </div>

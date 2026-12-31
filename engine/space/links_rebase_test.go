@@ -35,9 +35,15 @@ func TestSaveBasedBeforeALinkRewriteIsRebased(t *testing.T) {
 	if _, err := s.Save(Author{}, ref.ID, ref.Rev, meta("title", "引用"), "again\n"); !errors.As(err, new(*ConflictError)) {
 		t.Fatalf("want a conflict, got %v", err)
 	}
+}
 
-	// The moved page itself, open in an editor, after a move: its relative
-	// links are written from where it is now. The steps survive a restart.
+// The moved page itself, open in an editor, after a move: its relative links are
+// written from where it is now. The steps survive a restart.
+func TestSaveBasedBeforeAMoveIsRebasedAfterARestart(t *testing.T) {
+	t.Parallel()
+	needGit(t)
+	root := t.TempDir()
+	s := openAt(t, root)
 	o := mustCreate(t, s, "O", meta("title", "外"), "x\n")
 	m := mustCreate(t, s, "A", meta("title", "移"), "[o](../O/外.md)\n")
 	m2, err := s.Move(Author{}, m.ID, "B/C")
@@ -49,7 +55,7 @@ func TestSaveBasedBeforeALinkRewriteIsRebased(t *testing.T) {
 	if !s.Rebasable(m.ID, m.Rev, m2.Rev) {
 		t.Fatal("the rewrite was forgotten at the restart")
 	}
-	p, err = s.Save(Author{}, m.ID, m.Rev, meta("title", "移"), "[o](../O/外.md) 加一句\n")
+	p, err := s.Save(Author{}, m.ID, m.Rev, meta("title", "移"), "[o](../O/外.md) 加一句\n")
 	if err != nil {
 		t.Fatal(err)
 	}

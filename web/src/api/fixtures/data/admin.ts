@@ -3,6 +3,8 @@
 // records, declared here; routes/admin.ts lists, reads and writes them and checks nothing.
 
 import registries from '../../generated/registries.json' with { type: 'json' }
+import { newIpPlaces, type IpPlacesRec } from '../ipPlaces.ts'
+import { newSiteLinks } from '../siteLinks.ts'
 import type {
   Role,
   JoinRequest,
@@ -18,6 +20,7 @@ import type {
   SecurityNotice,
   ExportRec,
   Job,
+  ServerWork,
   Group,
   GroupSpaceRef,
   Invite,
@@ -36,6 +39,7 @@ import type {
   TenantDomain,
   TenantHost,
   ScimToken,
+  SiteLinksInput,
   SiteSetting,
   Tenant,
   TenantSetting,
@@ -46,7 +50,7 @@ import type { UsageStore } from './usage.ts'
 import { DAILY_LANGUAGES, DAILY_PROVIDERS } from './dailyRegistry.ts'
 import { SETTING_DEFS } from './settingDefs.ts'
 import { emptyHome, type HomeData } from './home.ts'
-import type { PressureBand, StorageMode } from '../../types.ts'
+import type { OwnLevel, OwnQuota, PressureBand, StorageMode } from '../../types.ts'
 import type { MoveRun } from './moves.ts'
 import type { TenantRun } from './tenantMoves.ts'
 import { emptySafeguards, type SafeguardData } from './safeguards.ts'
@@ -54,6 +58,7 @@ import { newSiteBucket, type SiteBucketState } from './bucket.ts'
 import { newSiteStorage, type SiteStorageState } from './siteStorage.ts'
 import { createFeedback, type FeedbackStore } from './feedback.ts'
 import { createReports, type ReportStore } from './reports.ts'
+import { createFilter, type FilterStore } from './words.ts'
 
 export const DEFAULT_TENANT = '0000000000'
 
@@ -86,7 +91,7 @@ export interface PersonRec {
   lastActive?: string
   // What the person holds, as measured, and the totals they are over.
   usage?: Partial<Pick<PersonUsage, 'spaces' | 'bytes' | 'pages' | 'measuredAt' | 'over' | 'near'>>
-  quota?: { spaces: number | null; bytes: number | null; pages: number | null }
+  quota?: OwnQuota
   // What the server holds for the person (the storage lists' `heldBytes`); none is 0.
   held?: number
 }
@@ -157,6 +162,7 @@ export interface AdminData {
   feedback: FeedbackStore
   // What people reported (data/reports.ts).
   reports: ReportStore
+  filter: FilterStore
   // The hosts whose TXT record "Check now" finds.
   publishedHosts: string[]
   // The site's wildcard base (`{slug}.{base}` serves every organization) and the host a CNAME points at; '' for none.
@@ -180,9 +186,16 @@ export interface AdminData {
   security: { passkeysAvailable: boolean; notices: SecurityNotice[] }
   providers: AuthProvider[]
   audit: AuditItem[]
+  // The database of places, and the addresses whose details were asked (an answer is kept).
+  ipPlaces: IpPlacesRec
+  ipAsked: string[]
+  // The links of the site, the built-in three among them, in their order.
+  links: SiteLinksInput
   recycle: RecycleItem[]
   exports: ExportRec[]
   jobs: Job[]
+  // What GET /api/admin/status/work says other than the quiet server the route makes up.
+  work: Partial<ServerWork>
   tokens: AdminToken[]
   grants: AdminGrant[]
   daily: AdminDailyBody
@@ -200,8 +213,13 @@ export interface AdminData {
   // Where new spaces go (the effective storage mode of the organizations; the server when a scene sets none), the mode
   // a space was set to by a scene or a move, and the moves that run, by space (data/moves.ts).
   storageEffective?: { mode: StorageMode; target: string; usable: boolean }
+  // What /api/settings says beside storage.mode when a scene sets it: how far repositories of people's own are asked for,
+  // and the wait after a move. A server does not say either yet.
+  storageRules?: { level?: OwnLevel; cooldownHours?: number }
   spaceModes: Record<string, { mode: StorageMode; target: string }>
   storageMoves: Record<string, MoveRun>
+  // The moves (job ids) an administrator made of a space they do not own: they start no cooldown.
+  exemptMoves: string[]
   // The moves of spaces to another organization and the merges of organizations that run (data/tenantMoves.ts).
   tenantRuns: TenantRun[]
   // The restores that run, by space (data/archive.ts).
@@ -214,7 +232,10 @@ export interface AdminData {
   // The plan a confirmation was asked for, by token.
   // A test sign-in's result, kept until it is read once.
   providerTests: Record<string, ProviderTestResult>
-  confirms: Record<string, { action: string; spaces: string[]; users: string[]; items: string[]; mode?: StorageMode }>
+  confirms: Record<
+    string,
+    { action: string; spaces: string[]; users: string[]; items: string[]; mode?: StorageMode; attachments?: 'stay' }
+  >
 }
 
 const stamp = (now: number) => new Date(now).toISOString().replace(/\.\d{3}Z$/, 'Z')
@@ -265,6 +286,14 @@ export function createAdminData(now: number, admin: { id: string; username: stri
           'mail.password',
           'captcha.secret',
           'signin.appleKey',
+          'maxmind.licenseKey',
+          'ipinfo.token',
+          'ip2location.key',
+          'ipregistry.key',
+          'ipgeolocation.key',
+          'ipdata.key',
+          'ipPlaces.onlineSecret',
+          'ipPlaces.databaseSecret',
         ].map((n) => [n, { name: n, set: false }]),
       ),
       tenants: {},
@@ -277,6 +306,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     scimTokens: {},
     feedback: createFeedback(),
     reports: createReports(),
+    filter: createFilter(),
     publishedHosts: [],
     hostBase: '',
     serverHost: '',
@@ -339,9 +369,13 @@ export function createAdminData(now: number, admin: { id: string; username: stri
         detail: {},
       })),
     ],
+    ipPlaces: newIpPlaces(),
+    ipAsked: [],
+    links: newSiteLinks(),
     recycle: [],
     exports: [],
     jobs: [],
+    work: {},
     tokens: [],
     grants: [],
     daily: {
@@ -360,6 +394,7 @@ export function createAdminData(now: number, admin: { id: string; username: stri
     restores: {},
     spaceModes: {},
     storageMoves: {},
+    exemptMoves: [],
     tenantRuns: [],
     people: {},
     views: {},

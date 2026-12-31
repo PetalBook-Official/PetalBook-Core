@@ -12,6 +12,7 @@ import (
 // moved: the client was about to give its draft up believing its text was the
 // file's, and it is not any more.
 func TestDeleteWithARevIsRefusedOnceTheFileMoved(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")

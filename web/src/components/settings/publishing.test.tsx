@@ -8,9 +8,10 @@ import { AdminGate } from '@/components/admin/AdminGate'
 import { describeNotification } from '@/components/notifications/notifyText'
 import { t } from '@/i18n'
 import { ta } from '@/i18n/admin'
+import { tfl } from '@/i18n/filter'
 import { tgd } from '@/i18n/guide'
 import { tp } from '@/i18n/publish'
-import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { byLabel, click, installDomShims, mount, pickFromMenu, settle, type, type FxMounted } from '@/testing/harness'
 import SettingsRoute from './SettingsRoute'
 
 // Public pages (docs/api.md, "Public pages"): the space's publishing panel, the page menu's switch, the marker in lists,
@@ -100,12 +101,13 @@ describe('the publishing panel of a space', () => {
       s.publishing.order = ['01PAGEAAAA', '01PAGEBBBB']
     })
     await settle(() => dialog().textContent!.includes('Second'), 'the list')
-    expect(dialog().textContent).toContain('/p/handbook/welcome')
-    expect(dialog().textContent).toContain('/p/handbook/second')
-    const unpublish = [...dialog().querySelectorAll('button')].filter((b) => b.textContent?.trim() === a.unpublish)
-    expect(unpublish).toHaveLength(2)
-    await click(unpublish[0])
-    await settle(() => !dialog().textContent!.includes('/p/handbook/welcome'), 'one page less')
+    // The address of the site stands above the list; a row shows what sets its own apart, and copies the whole.
+    const row = (name: string) => [...dialog().querySelectorAll('li')].find((l) => l.textContent?.includes(name))
+    expect(row('Second')!.querySelector('p')!.textContent).toBe('/second')
+    expect(row('Second')!.querySelector('p')!.title).toMatch(/\/p\/handbook\/second$/)
+    expect(row('Second')!.querySelector(`button[aria-label="${t.fmt.labeled(tp.menu.copy, 'Second')}"]`)).not.toBeNull()
+    await pickFromMenu(row('Welcome'), a.unpublish)
+    await settle(() => row('Welcome') === undefined, 'one page less')
     expect(m!.fx.data.spaces[0].pages[0].meta.publish).toBeUndefined()
   })
 
@@ -521,5 +523,60 @@ describe('the GitHub Pages part of the publishing panel', () => {
     })
     await settle(() => dialog().textContent!.includes('https://tang.github.io/site/'), 'the address')
     expect(button(g.publishNow)).toBeUndefined()
+  })
+})
+
+describe('the word filter and public pages', () => {
+  // A public site with one page the filter refuses now. The words are the mock's invented ones.
+  const withheld = (d: any) => {
+    const s = d.spaces[0]
+    s.publishing.section = { ...s.publishing.section, site: true, slug: 'handbook', title: 'Notes zzrefuse' }
+    s.pages.push({ ...page('01FPHELD01', 'Spring', { publish: true }), body: 'It says zzrefuse here.' })
+    s.publishing.order.push('01FPHELD01')
+  }
+  const list = () => dialog().querySelector<HTMLElement>('#withheld-pages')?.closest('section') ?? dialog()
+  const rowOf = (title: string) => [...list().querySelectorAll('li')].find((li) => li.textContent?.includes(title))
+
+  it('lists what is not shown with its words, says why on checking again, and shows it once mended', async () => {
+    await open(withheld)
+    await settle(() => rowOf('Spring') !== undefined, 'the withheld page')
+    expect(dialog().textContent).toContain(tfl.withheld.contains('zzrefuse'))
+    expect(dialog().textContent).toContain(tfl.withheld.publicTitle('zzrefuse'))
+    await pickFromMenu(rowOf('Spring'), tfl.withheld.checkAgain)
+    await settle(() => document.querySelector('[data-slot="refused-notice"] mark') !== null, 'the refusal')
+    expect(document.querySelector('[data-slot="refused-notice"] mark')!.textContent).toContain('zzrefuse')
+    const toPage = [...document.querySelectorAll('a')].find((l) => l.textContent?.trim() === tfl.refused.open)
+    expect(toPage?.getAttribute('href')).toContain('01FPHELD01')
+    await click([...document.querySelectorAll('button')].findLast((b) => b.textContent?.trim() === t.common.close))
+    m!.fx.data.spaces[0].pages.find((p) => p.id === '01FPHELD01')!.body = 'Mended.'
+    await pickFromMenu(rowOf('Spring'), tfl.withheld.checkAgain)
+    await settle(() => !dialog().textContent!.includes(tfl.withheld.title), 'shown again')
+  })
+
+  it('says at its field that a public title is refused', async () => {
+    await open()
+    await click(switches()[0])
+    await type(field('publishing-slug'), 'handbook')
+    await type(field('publishing-title-field'), 'Zzrefuse notes')
+    await click(button(a.save))
+    await settle(() => field('publishing-title-field').getAttribute('aria-invalid') === 'true', 'the refusal')
+    expect(m!.fx.data.spaces[0].publishing.section.site).toBe(false)
+  })
+})
+
+describe('the notice of pages that are not shown', () => {
+  it('names the first page, counts the rest and leads to the publishing settings', () => {
+    const d = describeNotification({
+      id: 'N3',
+      kind: 'publishing_withheld',
+      ref: 'SP1',
+      payload: { space: 'Tang', page: 'P1', title: 'Spring', words: ['zzrefuse'], count: 3 },
+      read: false,
+      created: '2026-12-10T00:00:00Z',
+    } as never)
+    expect(d.title).toContain('Spring')
+    expect(d.title).toContain('3')
+    expect(d.body).toContain('zzrefuse')
+    expect(d.to).toBe('/settings/publishing?space=SP1')
   })
 })

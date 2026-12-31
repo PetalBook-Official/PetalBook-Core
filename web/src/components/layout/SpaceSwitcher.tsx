@@ -1,188 +1,64 @@
-import { useState } from 'react'
-import { Logo } from '@/components/brand/Logo'
-import { NavLink, useNavigate } from 'react-router'
-import { ChevronsUpDown, Pin } from 'lucide-react'
+import { NavLink } from 'react-router'
+import { ChevronsUpDown } from 'lucide-react'
 import { syncOf, useActiveSpace } from '@/api/hooks'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
-import { LIST_ALL_UP_TO, SEARCH_SHOWN, searchSpaces, switcherSpaces } from '@/lib/spaceList'
-import { usePinToggle } from '@/components/spaces/usePinToggle'
-import { cn } from 'cn'
-import { t } from '@/i18n'
-import { ts } from '@/i18n/storage'
+import { Logo } from '@/components/brand/Logo'
 import { ProblemDot } from '@/components/settings/ProblemDot'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
+import { t } from '@/i18n'
+import { tpl } from '@/i18n/places'
+import { inLocalPlace } from '@/lib/shell'
+import { spaceUrls } from '@/lib/urls'
+import { SpaceMenu } from './SpaceMenu'
 import { SyncIndicator } from './SyncIndicator'
-import { OrgSection } from './TenantSwitcher'
 import { useTenant } from './TenantProvider'
-import { useSpaceActions } from './useSpaceActions'
-import { settingsPreload } from '@/lib/preload'
-import { Rows } from '@/components/ui/motion'
 
 // Accounts mode, and the engine of several local spaces: the space in use, the others to switch to, and making,
 // renaming or (local only) removing one. The space is in the address, so switching is navigating.
 export function SpaceSwitcher() {
   const { id, spaces } = useActiveSpace()
-  const { current: place, places, switching } = useTenant()
-  // The organizations are listed once the person has more than their own home.
+  const { current: place, places } = useTenant()
   const orgs = places.length >= 2
   const here = places.find((p) => p.id === place) ?? places[0]
-  const navigate = useNavigate()
   const current = spaces.find((s) => s.id === id)
-  const { actions, dialogs } = useSpaceActions()
-  // A finger needs more room than a pointer.
-  const row = 'max-md:min-h-11 pointer-coarse:min-h-11'
-  const togglePin = usePinToggle()
-  // With many spaces the list is the pinned ones and the last visited, and a search box finds the rest; the page of
-  // all of them is one choice away. Up to LIST_ALL_UP_TO the list is every space, as it always was.
-  const many = spaces.length > LIST_ALL_UP_TO
-  const [query, setQuery] = useState('')
-  const searching = many && query.trim() !== ''
-  const shown = !many
-    ? spaces
-    : searching
-      ? searchSpaces(spaces, query).slice(0, SEARCH_SHOWN)
-      : switcherSpaces(spaces, id)
+  // What stands above the space's name: the organization, or that these pages are on this device alone.
+  const above = orgs ? here?.name : inLocalPlace() ? tpl.onlyHere : undefined
 
   return (
-    <>
-      <div className="flex items-center gap-1">
-        <NavLink
-          to={id ? spaceUrls(id).home() : '/'}
-          className="flex shrink-0 items-center px-1 max-md:pt-0.5"
-          aria-label={t.nav.home}
-        >
-          <Logo />
-        </NavLink>
-        <DropdownMenu onOpenChange={(open) => !open && setQuery('')}>
-          <DropdownMenuTrigger
-            aria-label={
-              orgs && here
-                ? t.fmt.labeled(t.spaces.switcherOrg, `${here.name} / ${current?.name ?? ''}`)
-                : t.fmt.labeled(t.spaces.switcher, current?.name ?? '')
-            }
-            disabled={switching}
-            data-slot="switcher"
-            className="relative flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-left text-sm font-semibold outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 touch-hit-y"
-          >
-            <SpaceMark icon={current?.icon} />
-            <span className="flex min-w-0 flex-col leading-tight">
-              {orgs && here && (
-                <span className="truncate text-xs font-normal text-muted-foreground" data-slot="switcher-org">
-                  {here.name}
-                </span>
-              )}
-              {/* Alone it has the line of the top bar's title, so the two stand level. */}
-              <span className={`truncate ${orgs ? '' : 'md:leading-5'}`}>{current?.name ?? t.appName}</span>
-            </span>
-            <ProblemDot />
-            <ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="start"
-            className="max-w-[min(24rem,calc(100vw-1rem))] min-w-[min(18rem,calc(100vw-1rem))]"
-          >
-            {orgs && (
-              <>
-                <OrgSection row={row} />
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuGroup>
-              {orgs && <DropdownMenuLabel>{t.spaces.section}</DropdownMenuLabel>}
-              {many && (
-                <input
-                  type="search"
-                  data-ghost-text=""
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  // The menu finds an item by the letters typed; here they are the search's.
-                  onKeyDown={(e) => {
-                    if (e.key !== 'Escape' && e.key !== 'ArrowDown' && e.key !== 'Tab') e.stopPropagation()
-                  }}
-                  placeholder={t.spaces.searchSpaces}
-                  aria-label={t.spaces.searchSpaces}
-                  data-slot="space-search"
-                  className="mb-1 h-9 w-full rounded-md border border-input bg-background px-2.5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 max-md:pointer-fine:h-11 md:text-sm"
-                />
-              )}
-              <div className="max-h-[min(26rem,60dvh)] overflow-y-auto">
-                <DropdownMenuRadioGroup value={id ?? ''} onValueChange={(v) => navigate(spaceUrls(String(v)).home())}>
-                  <Rows as="div">
-                    {shown.map((s) => (
-                      <div key={s.id} className="flex items-center" data-slot="space-row">
-                        <DropdownMenuRadioItem value={s.id} className={cn(row, 'min-w-0 flex-1')}>
-                          <SpaceMark icon={s.icon} className="size-4" />
-                          <span className="truncate">{s.name}</span>
-                          {s.personal && <span className="text-xs text-muted-foreground">{t.spaces.personal}</span>}
-                          {(s.storage?.cache === 'archived' || s.storage?.cache === 'restoring') && (
-                            <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
-                              {ts.restoring.archivedHint}
-                            </span>
-                          )}
-                          {s.disabled && (
-                            <span className="rounded border px-1 text-[0.65rem] leading-4 text-muted-foreground">
-                              {t.spaces.disabledMark}
-                            </span>
-                          )}
-                        </DropdownMenuRadioItem>
-                        {/* A separate item, so the arrow keys reach it; it keeps the menu open. */}
-                        <DropdownMenuItem
-                          closeOnClick={false}
-                          aria-label={s.pinned ? t.spaces.unpin(s.name) : t.spaces.pin(s.name)}
-                          title={s.pinned ? t.spaces.unpin(s.name) : t.spaces.pin(s.name)}
-                          data-slot="space-pin"
-                          className={cn(
-                            row,
-                            'size-8 shrink-0 justify-center p-0 max-md:size-11 pointer-coarse:size-11',
-                          )}
-                          onClick={() => togglePin(s)}
-                        >
-                          {s.pinned ? <Pin className="fill-current" /> : <Pin className="text-muted-foreground" />}
-                        </DropdownMenuItem>
-                      </div>
-                    ))}
-                  </Rows>
-                </DropdownMenuRadioGroup>
-                {searching && shown.length === 0 && (
-                  <p className="px-2 py-3 text-sm text-muted-foreground">{t.spaces.noMatchSpaces}</p>
+    <div className="flex items-center gap-1">
+      <NavLink
+        to={id ? spaceUrls(id).home() : '/'}
+        className="flex shrink-0 items-center px-1 max-md:pt-0.5"
+        aria-label={t.nav.home}
+      >
+        <Logo />
+      </NavLink>
+      <SpaceMenu
+        trigger={{
+          slot: 'switcher',
+          className:
+            'relative flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-left text-sm font-semibold outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 touch-hit-y',
+          children: (
+            <>
+              <SpaceMark icon={current?.icon} />
+              <span className="flex min-w-0 flex-col leading-tight">
+                {above && (
+                  <span
+                    className="truncate text-xs font-normal text-muted-foreground"
+                    data-slot={orgs ? 'switcher-org' : 'switcher-place'}
+                  >
+                    {above}
+                  </span>
                 )}
-              </div>
-              {/* In an organization that page also has the spaces open to everyone in it, however few are one's own. */}
-              {(many || (here && !here.home)) && (
-                <DropdownMenuItem className={row} onClick={() => navigate(ALL_SPACES_PATH)}>
-                  {t.spaces.allSpaces}
-                </DropdownMenuItem>
-              )}
-              {actions.length > 0 && <DropdownMenuSeparator />}
-              {actions.map(({ key, label, disabled, run }) => (
-                <DropdownMenuItem
-                  key={key}
-                  className={row}
-                  disabled={disabled}
-                  onClick={run}
-                  {...(key === 'settings' ? settingsPreload : {})}
-                >
-                  {label}
-                  {key === 'settings' && <ProblemDot className="ml-auto" />}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {id && <SyncIndicator space={id} sync={syncOf(current)} />}
-      </div>
-      {dialogs}
-    </>
+                {/* Alone it has the line of the top bar's title, so the two stand level. */}
+                <span className={`truncate ${above ? '' : 'md:leading-5'}`}>{current?.name ?? t.appName}</span>
+              </span>
+              <ProblemDot />
+              <ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
+            </>
+          ),
+        }}
+      />
+      {id && <SyncIndicator space={id} sync={syncOf(current)} />}
+    </div>
   )
 }

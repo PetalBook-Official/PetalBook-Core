@@ -17,12 +17,13 @@ import type { Group, GroupSource } from '@/api/types'
 import { AddPeopleDialog } from '@/components/people/AddPeopleDialog'
 import { RowMenu } from '@/components/people/RowMenu'
 import { Field, FormNotice } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { AdminPageActions } from './AdminPageHeader'
 import { GroupRoles } from './roles/SubjectRoles'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import { DataTable, RowAction, type Column } from '@/components/ui/data-table'
 import { FilterChip } from '@/components/ui/filter-chip'
 import { ListToolbar } from '@/components/ui/list-toolbar'
@@ -199,11 +200,10 @@ export function GroupsPanel() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={groups.isFetchingNextPage}
+                  busy={groups.isFetchingNextPage && ta.loadingMore}
                   onClick={() => void groups.fetchNextPage()}
                 >
-                  {groups.isFetchingNextPage && <Spinner />}
-                  {groups.isFetchingNextPage ? ta.loadingMore : ta.loadMore}
+                  {ta.loadMore}
                 </Button>
               )}
               <span className="text-xs text-muted-foreground">
@@ -241,7 +241,7 @@ function CreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent sheet className="sm:max-w-md">
         <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
           <DialogHeader>
             <DialogTitle>{ta.createTitle}</DialogTitle>
@@ -284,9 +284,8 @@ function CreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
             <Button type="button" variant="outline" onClick={onClose}>
               {ta.cancel}
             </Button>
-            <Button type="submit" disabled={create.isPending}>
-              {create.isPending && <Spinner />}
-              {create.isPending ? ta.creating : ta.create}
+            <Button type="submit" busy={create.isPending && ta.creating}>
+              {ta.create}
             </Button>
           </DialogFooter>
         </form>
@@ -304,8 +303,9 @@ function GroupDialog({ group, onClose }: { group: Group; onClose: () => void }) 
   const [description, setDescription] = useState(group.description)
   const [error, setError] = useState('')
   const dirty = name.trim() !== group.name || description.trim() !== group.description
-  const close = () => {
-    if (dirty && !window.confirm(ta.discardEdits)) return
+  const { ask, question } = useQuestion(dirty)
+  const close = async () => {
+    if (dirty && !(await ask(ta.discardEdits))) return
     onClose()
   }
   const submit = async (e: { preventDefault: () => void }) => {
@@ -321,7 +321,8 @@ function GroupDialog({ group, onClose }: { group: Group; onClose: () => void }) 
     }
   }
   return (
-    <Dialog open asks onOpenChange={(o) => !o && close()}>
+    <Dialog open asks onOpenChange={(o) => !o && void close()}>
+      {question}
       <DialogContent scroll className="sm:max-w-2xl">
         <DialogHeader className="pr-8">
           <DialogTitle className="leading-snug break-words">{group.name}</DialogTitle>
@@ -348,16 +349,11 @@ function GroupDialog({ group, onClose }: { group: Group; onClose: () => void }) 
             {ta.delete}
           </Button>
           <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={close}>
+            <Button type="button" variant="outline" onClick={() => void close()}>
               {ta.close}
             </Button>
-            <Button
-              type="submit"
-              form={DETAILS_FORM}
-              disabled={!dirty || update.isPending}
-              aria-busy={update.isPending || undefined}
-            >
-              {update.isPending ? ta.saving : ta.save}
+            <Button type="submit" form={DETAILS_FORM} busy={update.isPending && ta.saving} disabled={!dirty}>
+              {ta.save}
             </Button>
           </div>
         </DialogFooter>
@@ -469,7 +465,6 @@ function People({ group }: { group: Group }) {
       </p>
       <Input
         type="search"
-        data-ghost-text=""
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder={ta.peopleSearch}
@@ -536,10 +531,10 @@ function People({ group }: { group: Group }) {
             type="button"
             variant="outline"
             size="sm"
-            disabled={people.isFetchingNextPage}
+            busy={people.isFetchingNextPage && ta.loadingMore}
             onClick={() => void people.fetchNextPage()}
           >
-            {people.isFetchingNextPage ? ta.loadingMore : ta.loadMore}
+            {ta.loadMore}
           </Button>
         </div>
       )}
@@ -618,10 +613,10 @@ function GroupSpaces({ group }: { group: Group }) {
             type="button"
             variant="outline"
             size="sm"
-            disabled={spaces.isFetchingNextPage}
+            busy={spaces.isFetchingNextPage && ta.loadingMore}
             onClick={() => void spaces.fetchNextPage()}
           >
-            {spaces.isFetchingNextPage ? ta.loadingMore : ta.loadMore}
+            {ta.loadMore}
           </Button>
         </div>
       )}
@@ -663,8 +658,12 @@ function DeleteDialog({ group, onClose, onDeleted }: { group: Group; onClose: ()
           <Button type="button" variant="outline" onClick={onClose}>
             {ta.cancel}
           </Button>
-          <Button type="button" variant="destructive" disabled={del.isPending} onClick={() => void run(inUse !== null)}>
-            {del.isPending && <Spinner />}
+          <Button
+            type="button"
+            variant="destructive"
+            busy={del.isPending && (inUse ? ta.deleteForce : ta.deleteConfirm)}
+            onClick={() => void run(inUse !== null)}
+          >
             {inUse ? ta.deleteForce : ta.deleteConfirm}
           </Button>
         </DialogFooter>

@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { Link } from 'react-router'
 import { scrollFadeClass, useScrollCurrentIntoView, useScrollFade } from '@/components/ui/scroll-fade'
+import { goLevel } from '@/lib/pageMotion'
 import { tc } from '@/i18n/console'
 
 // The pages of a section (or of a tenant) along the top of an administration page: a horizontal strip that scrolls
@@ -28,6 +29,8 @@ export function AdminTabs({
             <Link
               to={x.to}
               replace={replace}
+              // One tab is as deep as another.
+              onClick={goLevel}
               onPointerEnter={x.preload}
               onPointerDown={x.preload}
               onFocus={x.preload}

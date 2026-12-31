@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { exitGhostSwitch } from './exitGhost'
 import { SaveBar } from '@/components/admin/settings/SaveBar'
 import { BulkBar } from '@/components/admin/manage/BulkBar'
-import { floatingBarClass, useBarPresence } from './floating-bar'
+import { BAR_EXIT_MS, floatingBarClass, useBarPresence } from './floating-bar'
 
 // A floating bar fades in with a slight rise and out again; while it goes it is still in the page, but nothing in it can
 // be reached, and it keeps what it said.
@@ -62,9 +62,9 @@ describe('the exit of a floating bar', () => {
     expect(bar()!.dataset.state).toBe('closed')
     expect(bar()!.hasAttribute('inert')).toBe(true)
     expect(bar()!.textContent).toBe('3 changed')
-    act(() => void vi.advanceTimersByTime(120))
+    act(() => void vi.advanceTimersByTime(BAR_EXIT_MS - 30))
     expect(bar()).not.toBeNull()
-    act(() => void vi.advanceTimersByTime(120))
+    act(() => void vi.advanceTimersByTime(60))
     expect(bar()).toBeNull()
   })
 

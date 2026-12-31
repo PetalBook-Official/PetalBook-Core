@@ -36,8 +36,8 @@ export const rolesZhCN = {
   },
   create: '新建角色',
   open: '查看',
-  edit: '编辑',
-  delete: '删除',
+  edit: '编辑…',
+  delete: '删除…',
   more: '更多操作',
   keysCount: (n: number) => `${n} 项权限`,
   heldBy: (people: number, groups: number) => `${people} 位成员 · ${groups} 个组`,
@@ -47,7 +47,7 @@ export const rolesZhCN = {
   limit: (n: number) => `每一类最多 ${n} 个自定义角色。`,
 
   editor: {
-    discardEdits: '为这个角色填写的内容尚未保存，确定要放弃吗？',
+    discardEdits: { title: '放弃为这个角色填写的内容？', text: '这些内容尚未保存。' },
     createTitle: '新建组织角色',
     createSpaceTitle: '新建空间角色',
     editTitle: '编辑角色',
@@ -111,6 +111,7 @@ export const rolesZhCN = {
 
   holders: {
     title: '持有者',
+    menu: '持有者…',
     help: '被直接授予此角色的成员和组。组内的所有成员也拥有此角色。',
     people: '成员',
     groups: '组',
@@ -168,7 +169,7 @@ export const rolesZhCN = {
     loadFailed: '无法加载角色',
     limit: (n: number) => `每位成员最多可被直接授予 ${n} 个角色。`,
     openFor: (name: string) => `${name}的角色`,
-    manage: '角色',
+    manage: '角色…',
     close: '关闭',
     cancel: '取消',
     confirm: '添加',
@@ -179,8 +180,6 @@ export const rolesZhCN = {
   space: {
     custom: '自定义',
     roleOf: (name: string) => `${name}的角色`,
-    builtInGroup: '内置角色',
-    customGroup: '组织的空间角色',
     notAssignable: '该角色包含当前账号在此空间中不具备的权限',
     outranked: '当前账号无权执行此操作：不能授予在此空间中不具备的权限，也不能更改权限高于自身的成员。',
     takeover: '仅该空间的成员可更改管理它的角色。请先接管该空间。',

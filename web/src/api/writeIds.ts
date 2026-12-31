@@ -87,6 +87,10 @@ export function createWriteIds(now: () => number) {
       }
       return { id: randomId(), since: now(), order, before: null }
     },
+    // The id of a write whose sender remembers it: that of an earlier sending, or a new one.
+    given(was: Pick<WriteId, 'id' | 'since'> | null, before: WriteId['before']): WriteId {
+      return { id: was?.id ?? randomId(), since: was?.since ?? now(), order: ++count, before }
+    },
     // No answer came: the next identical write is this one. Says whether it can be.
     keep(place: string, body: string | Blob | undefined, w: WriteId, instance: string | null): boolean {
       if (instance === null || now() - w.since >= KEEP_MS) return false
@@ -107,7 +111,7 @@ export function createWriteIds(now: () => number) {
       }
     },
     // Whether the server, if it is the same, still remembers the write.
-    remembered: (w: WriteId) => now() - w.since < KEEP_MS,
+    remembered: (w: Pick<WriteId, 'since'>) => now() - w.since < KEEP_MS,
     clear: () => kept.clear(),
   }
 }

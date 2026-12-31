@@ -150,12 +150,25 @@ describe('good, doubt, away', () => {
 })
 
 describe('while it is away', () => {
-  it('asks after 5, 10, 20, 40 and then every 60 seconds, each up to half longer or shorter', async () => {
-    await away()
+  const steps = async (cause: 'none' | 'network' | 'server') => {
+    await away(cause)
     const start = at()
     await pass(200_000)
-    const steps = pings.map((p, i) => p.at - (i ? pings[i - 1].at : start))
-    expect(steps.slice(0, 5).map((s) => Math.round(s / 1000))).toEqual([5, 10, 20, 40, 60])
+    return pings.slice(0, 5).map((p, i) => Math.round((p.at - (i ? pings[i - 1].at : start)) / 1000))
+  }
+
+  it('asks a server that has a fault after 5, 10, 20, 40 and then every 60 seconds', async () => {
+    expect(await steps('server')).toEqual([5, 10, 20, 40, 60])
+  })
+
+  it('so does a hidden window with unsent text, whatever the cause', async () => {
+    visible = false
+    waiting = true
+    expect(await steps('none')).toEqual([5, 10, 20, 40, 60])
+  })
+
+  it('a window that is looked at waits 15 seconds at most, each up to half longer or shorter', async () => {
+    expect(await steps('none')).toEqual([5, 10, 15, 15, 15])
     expect(pings.every((p) => p.limit === 10_000)).toBe(true)
     c.heard('one', 10)
     random = 0
@@ -270,6 +283,16 @@ describe('sleep', () => {
     skipped = 60_000
     await pass(1_000)
     expect(slept).not.toHaveBeenCalled()
+  })
+})
+
+describe('what was heard a moment ago', () => {
+  it('is an answer, and not the bytes of an upload that go out to a server that is gone', async () => {
+    c.heard('one', 10)
+    expect(c.heardWithin(1_000)).toBe(true)
+    await pass(1_500)
+    c.progress()
+    expect(c.heardWithin(1_000)).toBe(false)
   })
 })
 

@@ -8,13 +8,14 @@ import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { t } from '@/i18n'
-import { tfb } from '@/i18n/feedback'
+import { tm } from '@/i18n/moves'
 import { tmo } from '@/i18n/moderation'
+import { to } from '@/i18n/onboard'
 import { oa } from '@/i18n/oauth'
 import { keys } from '@/api/hooks'
 import { tcn } from '@/i18n/connection'
 import { tg } from '@/i18n/manage'
-import { click, installDomShims, settle, startView } from '@/testing/harness'
+import { appFeaturesAnswered, click, installDomShims, settle, startView } from '@/testing/harness'
 import { addPage, addPerson, addSpace } from '@/testing/adminScene'
 
 // The real route table, in the real app shell: where the addresses go, who gets
@@ -165,6 +166,7 @@ describe('the page an MCP client sends a person to', () => {
 describe('the way into the administration', () => {
   const openUserMenu = async () => {
     await settle(() => document.querySelector(`[aria-label^="${t.userMenu.label}"]`) !== null, 'the user menu')
+    await appFeaturesAnswered()
     await click(document.querySelector(`[aria-label^="${t.userMenu.label}"]`))
     await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the menu')
     return [...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent?.trim())
@@ -181,8 +183,8 @@ describe('the way into the administration', () => {
     expect(await openUserMenu()).toEqual([
       t.userMenu.settings,
       t.userMenu.admin,
-      tfb.menu,
       tmo.rules.title,
+      to.help.label,
       t.userMenu.signOut,
     ])
     await click(
@@ -193,7 +195,7 @@ describe('the way into the administration', () => {
 
   it('a member does not have the item', async () => {
     await boot('/s/x/recent', { mode: 'accounts', as: 'dora', scene: (d) => void addPerson(d, 'dora') })
-    expect(await openUserMenu()).toEqual([t.userMenu.settings, tfb.menu, tmo.rules.title, t.userMenu.signOut])
+    expect(await openUserMenu()).toEqual([t.userMenu.settings, tmo.rules.title, to.help.label, t.userMenu.signOut])
   })
 
   it('an accounts server keeps Settings in the account menu: no second button for it in the sidebar footer', async () => {
@@ -202,6 +204,14 @@ describe('the way into the administration', () => {
     expect(document.querySelector(`button[aria-label="${t.nav.settings}"]`)).toBeNull()
     expect(await openUserMenu()).toContain(t.userMenu.settings)
   })
+
+  it('Settings of the account menu has the "…" of a Mac there, and nowhere else', async () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10)')
+    onTestFinished(() => agent.mockRestore())
+    await boot('/s/x/recent', { mode: 'accounts', as: 'dora', scene: (d) => void addPerson(d, 'dora') })
+    expect((await openUserMenu())[0]).toBe('设置…')
+  })
+
   it('a single-user server has no user menu at all, and no link to the administration anywhere', async () => {
     await boot('/s/default/recent', { mode: 'single' })
     await settle(() => document.querySelector(`[aria-label="${t.nav.settings}"]`) !== null, 'the shell')
@@ -376,7 +386,7 @@ describe('an administrator in a space they are not a member of', () => {
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
     await settle(
-      () => where() === '/settings/sync' && dialog() !== null && dialog()!.textContent!.includes(t.remote.title),
+      () => where() === '/settings/sync' && dialog() !== null && dialog()!.textContent!.includes(tm.card.title),
       'the sync section',
     )
     expect(dialog()!.textContent).not.toContain(t.remote.ownerOnly)
@@ -544,7 +554,7 @@ describe('without a connection', () => {
     await settle(() => link() !== null, 'the list')
     net.down = true
     await click(link())
-    await settle(() => text().includes(tcn.notKept), 'the notice in the page')
+    await settle(() => text().includes(tcn.under.page.title), 'the notice in the page')
     expect(document.querySelector('header')).not.toBeNull()
     expect(document.querySelector('[data-slot="sidebar"]')).not.toBeNull()
     net.down = false

@@ -47,7 +47,7 @@ export function SourcesEditor({
           aria-label={t.sources.editPresets}
           title={t.sources.editPresets}
           onClick={() => setEditing(true)}
-          className="flex size-6 shrink-0 touch-hit items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity outline-none hover:bg-muted focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:opacity-60 [.group\/title:hover_&]:opacity-100"
+          className="flex size-6 shrink-0 touch-hit items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity outline-none hover:bg-muted focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:opacity-60 pointer-fine:[.group\/title:hover_&]:opacity-100"
         >
           <Settings2 className="size-3.5" aria-hidden />
         </button>

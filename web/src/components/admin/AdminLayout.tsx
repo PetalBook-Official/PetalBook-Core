@@ -1,4 +1,6 @@
+import { OverList } from '@/components/ui/layerHead'
 import {
+  useCallback,
   useContext,
   useId,
   useLayoutEffect,
@@ -10,23 +12,28 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
-import { ArrowLeft, ChevronRight, PanelLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { ArrowLeft, ChevronRight, PanelLeft, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
 import { useActiveSpace, useSession } from '@/api/hooks'
 import { can } from '@/lib/access'
+import { goLevel, goUp } from '@/lib/pageMotion'
 import { adminReturn, returnTo, type AdminReturn } from '@/lib/navPlaces'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { has } from '@/lib/shell'
 import { underWindow, useScrolledUnder } from '@/lib/scrolledUnder'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { FindField, FindHits } from '@/components/find/Find'
+import { tfd } from '@/i18n/find'
 import { RowMenuButton } from '@/components/layout/AppMenuButton'
 import { AdminWindowButtons } from '@/components/layout/WindowButtons'
+import { BackButton, justWentBack } from '@/components/layout/BackButton'
 import { Logo } from '@/components/brand/Logo'
 import { ADMIN_MAIN, ADMIN_MAX } from '@/components/layout/frames'
 import { SideHost } from '@/components/layout/sideHost'
 import { topBarFrame } from '@/components/layout/topBarStyles'
 import { arrive } from '@/components/ui/arrive'
 import { Rows, useChanging } from '@/components/ui/motion'
+import { useStillUnderPointer } from '@/lib/known'
 import { useSidebar } from '@/components/ui/sidebar'
 import { cn } from 'cn'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -36,9 +43,12 @@ import { spaceUrls, type AdminSection } from '@/lib/urls'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { NAV_GROUPS, type NavSection } from './adminNav'
+import { BarBackContext, useBackInBar } from './listBack'
 import { VersionBadge } from './VersionBadge'
+import { useAdminFind } from './useAdminFind'
 import { useAdminPaths, useScope } from './TenantScope'
 import { ScopeSelector, useCurrentScope } from './ScopeSelector'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // A row of the rail: 32 px with a mouse, 44 px on a touch screen and in the phone's drawer. Collapsed, a row is a
 // square centered in the rail, so the icon is on the rail's center line and the highlight is a square round it; open,
@@ -58,6 +68,7 @@ export function AdminLayout({
   banner,
   tab,
   detail,
+  onBack,
   children,
 }: {
   sections: NavSection[]
@@ -66,6 +77,8 @@ export function AdminLayout({
   tab?: string
   // The name of the person or the tenant whose page is open (what the page is, until it is known).
   detail?: string
+  // Leaves that page for its list.
+  onBack?: () => void
   // The bar that says the console is in a tenant's scope (ScopeBanner): under the header, in the page's column, so the
   // sidebar and the header never move for it.
   banner?: ReactNode
@@ -76,6 +89,12 @@ export function AdminLayout({
   const collapsed = state === 'collapsed'
   const host = useContext(SideHost)
   const [open, setOpen] = useState(false)
+  const drawer = useRef<HTMLDivElement>(null)
+  // What the drawer leads to is as deep as where the person was (but for the way out).
+  const picked = () => {
+    goLevel()
+    setOpen(false)
+  }
   const { id, spaces } = useActiveSpace()
   const space = spaces.find((s) => s.id === id)
   // Only the administrators of the whole server may read the build (it is in the server's status).
@@ -95,7 +114,14 @@ export function AdminLayout({
   // With controls at the left the window's buttons follow them at one place, over the sidebar's head or, while it is
   // folded and narrower than the controls, over the trail, which then starts at the window's edge.
   const lead = wide && bar.start
+  // The system's buttons alone in that row (a tablet's window): the brand stands beside them, or under them when folded.
+  const beside = !bar.on && bar.start && !bar.banner && !phone
   const current = sections.find((s) => s.key === active)
+  // One thing at the top left of a phone: Back on a page opened from a list, the sections everywhere else.
+  const [told, setTold] = useState<{ back: () => void } | null>(null)
+  const tell = useCallback((back: (() => void) | null) => setTold(back && { back }), [])
+  const leave = told?.back ?? onBack
+  const inBar = useBackInBar()
   // The sections come into the app's sidebar, which stands.
   const side = useRef<HTMLElement>(null)
   const phoneBar = useRef<HTMLElement>(null)
@@ -117,12 +143,14 @@ export function AdminLayout({
       }
     >
       {lead && <div className="h-14 shrink-0" />}
+      {beside && collapsed && <div data-slot="controls-room" className="h-(--topbar-row) shrink-0" />}
       <Nav
         sections={sections}
         active={active}
         back={back}
         collapsed={collapsed}
-        head={wide && !lead ? titleRow : undefined}
+        unfold={toggleSidebar}
+        head={(wide && !lead) || (beside && !collapsed) ? titleRow : undefined}
         scopeControl={<ScopeSelector variant="side" collapsed={collapsed} active={active} />}
         version={<VersionBadge site={site} collapsed={collapsed} />}
         fold={
@@ -153,7 +181,7 @@ export function AdminLayout({
       {lead && (
         <div
           data-slot="admin-lead"
-          className="fixed top-0 left-[max(0.75rem,var(--row-l))] z-30 flex h-14 items-center pb-px"
+          className="fixed top-0 left-[max(var(--bar-side),var(--row-l))] z-30 flex h-[calc(3.5rem+var(--bar-raise))] items-center pb-px"
           {...titleRow}
         >
           <AdminWindowButtons menu />
@@ -165,6 +193,8 @@ export function AdminLayout({
           <header
             ref={phoneBar}
             data-stands="frame"
+            // Its round button is as big as in the app's own bar (bars.css); nothing in it folds.
+            data-fold="0"
             className={`${topBarFrame} md:hidden`}
             {...(phone ? titleRow : {})}
           >
@@ -182,11 +212,14 @@ export function AdminLayout({
                   <PanelLeft aria-hidden="true" />
                 </Button>
               </AdminWindowButtons>
+            ) : inBar && leave ? (
+              <BackButton up="/admin" onBack={leave} />
             ) : (
               // The app's own sidebar button (SidebarTrigger), in its place and at its size.
               <button
                 type="button"
-                onClick={() => setOpen(true)}
+                // Not by the second press of a double press on Back, which stood here. (The keyboard's has no count.)
+                onClick={(e) => (e.detail > 0 && justWentBack()) || setOpen(true)}
                 aria-label={tc.menu}
                 aria-haspopup="dialog"
                 className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'bar-button size-9 shrink-0')}
@@ -208,7 +241,7 @@ export function AdminLayout({
               !bar.on
                 ? 'pl-8'
                 : lead
-                  ? `transition-[margin-left,padding-left] duration-base motion-reduce:transition-none ${collapsed ? `-ml-16 ${has('menu.popup') ? 'pl-[calc(var(--row-l)+6.75rem)]' : 'pl-[calc(var(--row-l)+4.75rem)]'}` : 'pl-8'}`
+                  ? `transition-[margin-left,padding-left] duration-base ease-move motion-reduce:transition-none ${collapsed ? `-ml-16 ${has('menu.popup') ? 'pl-[calc(var(--row-l)+6.75rem)]' : 'pl-[calc(var(--row-l)+4.75rem)]'}` : 'pl-8'}`
                   : 'gap-4 pl-3'
             }
           >
@@ -216,11 +249,13 @@ export function AdminLayout({
           </Crumbs>
           {banner}
           <div data-slot="admin-main" className={`@container/admin ${ADMIN_MAIN} ${ADMIN_MAX}`}>
-            {children}
+            <BarBackContext.Provider value={tell}>{children}</BarBackContext.Provider>
           </div>
         </div>
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetContent
+            ref={drawer}
+            initialFocus={() => drawer.current?.querySelector<HTMLElement>('nav a') ?? drawer.current}
             side="left"
             showCloseButton
             className="flex flex-col data-[side=left]:w-[min(calc(20rem+var(--safe-left)),calc(100vw-3rem))] gap-0 bg-sidebar p-0 text-sidebar-foreground md:hidden"
@@ -233,8 +268,8 @@ export function AdminLayout({
               collapsed={false}
               version={<VersionBadge site={site} collapsed={false} />}
               closeRoom
-              scopeControl={<ScopeSelector variant="drawer" active={active} onNavigate={() => setOpen(false)} />}
-              onNavigate={() => setOpen(false)}
+              scopeControl={<ScopeSelector variant="drawer" active={active} onNavigate={picked} />}
+              onNavigate={picked}
             />
           </SheetContent>
         </Sheet>
@@ -279,6 +314,7 @@ function Nav({
   closeRoom,
   head,
   onNavigate,
+  unfold,
 }: {
   sections: NavSection[]
   active: AdminSection | null
@@ -295,10 +331,34 @@ function Nav({
   // The brand row is the window's top row, as tall, with the shell's menu in it.
   head?: { 'data-titlebar-row'?: '' }
   onNavigate?: () => void
+  // Opens the folded rail, for the field.
+  unfold?: () => void
 }) {
   const { path } = useAdminPaths()
   const labelId = useId()
-  const groups = NAV_GROUPS.map((g) => ({ ...g, sections: sections.filter((s) => s.group === g.key) })).filter(
+  // In the order they stand. None comes at or above the one under the pointer.
+  const all = [undefined, ...NAV_GROUPS.map((g) => g.key)].flatMap((g) => sections.filter((s) => s.group === g))
+  const nav = useRef<HTMLElement>(null)
+  const { find, choose } = useAdminFind(sections)
+  const picked = (hit: Parameters<typeof choose>[0]) => {
+    choose(hit)
+    onNavigate?.()
+  }
+  // The field is what a press of the folded rail's button was for.
+  const asked = useRef(false)
+  const field = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    if (!asked.current || collapsed) return
+    asked.current = false
+    field.current?.focus()
+  }, [collapsed])
+  const hidden = find.searching && find.ready && !collapsed
+  const still = useStillUnderPointer(
+    nav,
+    all.map((s) => s.key),
+  )
+  const shown = still.flatMap((key) => all.find((s) => s.key === key) ?? [])
+  const groups = NAV_GROUPS.map((g) => ({ ...g, sections: shown.filter((s) => s.group === g.key) })).filter(
     (g) => g.sections.length > 0,
   )
   const item = ({ key, label, Icon, badge, tabs }: NavSection) => {
@@ -306,7 +366,7 @@ function Nav({
     // The section opens at its first page.
     const preload = tabs[0]?.preload
     return (
-      <li key={key}>
+      <li key={key} data-listed={key}>
         <Link
           to={path(key)}
           onClick={onNavigate}
@@ -327,11 +387,11 @@ function Nav({
   }
   return (
     <>
-      <div className={`shrink-0 px-2 pb-1 ${head ? '' : 'pt-2'}`}>
+      <OverList className={`px-2 pb-1 [--fade-ground:var(--sidebar)] ${head ? '' : 'pt-2'}`}>
         <div
           data-slot="admin-brand"
           {...head}
-          className={`flex items-center ${head ? 'h-14 pb-px' : 'h-10'} ${collapsed ? 'mx-auto w-10 justify-center md:w-8 pointer-coarse:w-11' : `gap-2 ${head && has('menu.popup') ? 'pl-1' : 'pl-3'} ${closeRoom ? 'pr-12' : 'pr-3'}`}`}
+          className={`flex items-center ${head ? 'h-14 pb-px' : 'h-10'} ${collapsed ? 'mx-auto w-10 justify-center md:w-8 pointer-coarse:w-11' : `gap-2 ${head && has('menu.popup') ? 'pl-1' : head || closeRoom ? 'pl-[max(0.75rem,calc(var(--row-l,0px)-0.5rem))]' : 'pl-3'} ${closeRoom ? 'pr-12' : 'pr-3'}`}`}
         >
           {head && !collapsed && <RowMenuButton className="size-7 pointer-coarse:size-7" />}
           <Logo />
@@ -348,36 +408,64 @@ function Nav({
           )}
         </div>
         {scopeControl}
-      </div>
-      <nav aria-label={tc.nav} className="scroll-gutter scroll-thin min-h-0 flex-1 overflow-y-auto py-1.5 pr-2 pl-2">
-        <Rows className="grid gap-0.5 pointer-coarse:gap-0">
-          {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose
+        {collapsed ? (
+          <button
+            type="button"
+            aria-label={tfd.label}
+            title={tfd.label}
+            data-slot="find-open"
+            onClick={() => {
+              asked.current = true
+              unfold?.()
+            }}
+            className={`${FOOT_ITEM} mx-auto mt-1 size-8 justify-center`}
+          >
+            <Search className="size-4 shrink-0" aria-hidden="true" />
+          </button>
+        ) : (
+          <div className="pt-2.5">
+            <FindField ref={field} find={find} onChoose={picked} />
+          </div>
+        )}
+      </OverList>
+      {/* The list keeps its place under what is found. */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <ScrollDown
+          as="nav"
+          ref={nav}
+          aria-label={tc.nav}
+          className={`scroll-gutter scroll-thin min-h-0 flex-1 py-1.5 pr-2 pl-2 ${hidden ? 'invisible' : ''}`}
+        >
+          <Rows className="grid gap-0.5 pointer-coarse:gap-0">
+            {/* The home stands first, outside every group; the groups follow under their labels. A group none of whose
               sections the person may open is not drawn. On the folded rail the labels are for a screen reader and a thin
               line parts the groups. */}
-          {sections.filter((s) => !s.group).map(item)}
-          {groups.map((g) => (
-            <li
-              key={g.key}
-              data-slot="nav-group"
-              data-group={g.key}
-              className={collapsed ? 'mt-1 border-t pt-1' : 'mt-2.5'}
-            >
-              <p
-                id={`${labelId}-${g.key}`}
-                className={
-                  collapsed ? 'sr-only' : 'px-3 pb-0.5 text-[11px] leading-4 font-medium text-muted-foreground'
-                }
-                data-slot="nav-group-label"
+            {shown.filter((s) => !s.group).map(item)}
+            {groups.map((g) => (
+              <li
+                key={g.key}
+                data-slot="nav-group"
+                data-group={g.key}
+                className={collapsed ? 'mt-1 border-t pt-1' : 'mt-2.5'}
               >
-                {g.label}
-              </p>
-              <Rows aria-labelledby={`${labelId}-${g.key}`} className="grid gap-0.5 pointer-coarse:gap-0">
-                {g.sections.map(item)}
-              </Rows>
-            </li>
-          ))}
-        </Rows>
-      </nav>
+                <p
+                  id={`${labelId}-${g.key}`}
+                  className={
+                    collapsed ? 'sr-only' : 'px-3 pb-0.5 text-[11px] leading-4 font-medium text-muted-foreground'
+                  }
+                  data-slot="nav-group-label"
+                >
+                  {g.label}
+                </p>
+                <Rows aria-labelledby={`${labelId}-${g.key}`} className="grid gap-0.5 pointer-coarse:gap-0">
+                  {g.sections.map(item)}
+                </Rows>
+              </li>
+            ))}
+          </Rows>
+        </ScrollDown>
+        {!collapsed && <FindHits find={find} onChoose={picked} scrolls className="absolute inset-0 px-2 py-1.5" />}
+      </div>
       <div data-slot="admin-foot" className="grid shrink-0 gap-0.5 border-t p-2">
         {version}
         {/* Back and fold share one row of small items; on the folded rail they stack, as icons. */}
@@ -385,8 +473,9 @@ function Nav({
           <Link
             to={back.to}
             onClick={(e) => {
-              back.press?.(e)
               onNavigate?.()
+              goUp()
+              back.press?.(e)
             }}
             title={collapsed ? back.text : undefined}
             aria-label={back.text}

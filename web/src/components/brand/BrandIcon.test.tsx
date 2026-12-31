@@ -80,6 +80,9 @@ describe('brand icons', () => {
     )
     await settle(() => document.querySelector('svg') !== null, 'the icons')
     expect(document.querySelectorAll('svg[data-brand]')).toHaveLength(8)
+    // In their own colors wherever a provider is named.
+    for (const b of ['google', 'microsoft'])
+      expect(document.querySelectorAll(`svg[data-brand="${b}"] path`), b).toHaveLength(4)
     expect(document.querySelector('svg[data-icon="okta"]')).not.toBeNull()
   })
 

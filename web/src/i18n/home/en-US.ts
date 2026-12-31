@@ -137,7 +137,7 @@ export const homeEn: HomeMessages = {
     saving: 'Saving…',
     saved: 'Put in the inbox',
     failed: 'Could not save',
-    hint: 'Ctrl or ⌘ plus Enter saves',
+    hint: (keys) => `${keys} to save`,
   },
   cont: {
     title: 'Continue writing',
@@ -154,7 +154,8 @@ export const homeEn: HomeMessages = {
   },
   favorites: {
     title: 'Favorites',
-    empty: 'No favorites yet. Click the star at the top right of a page, or right-click a folder.',
+    empty:
+      'No favorites yet. Use the star at the top right of a page, or “Favorite” in a folder’s “More actions” menu.',
   },
   settings: {
     help: 'Where the text of the day at the top of the home page comes from. One page per language; a language with nothing set uses the "All languages" page.',
@@ -194,8 +195,6 @@ export const homeEn: HomeMessages = {
     choice: {
       all: 'All',
       optionName: (key: string) => ({ categories: 'Categories', category: 'Category' })[key] ?? key,
-      up: (name: string) => `Move ${name} up`,
-      down: (name: string) => `Move ${name} down`,
       remove: (name: string) => `Remove ${name}`,
     },
     apiFor: (name: string, lang: string) => (lang ? `${name} (${lang})` : `${name} (all languages)`),

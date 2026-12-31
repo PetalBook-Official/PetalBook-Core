@@ -150,14 +150,8 @@ describe('the administration frame', () => {
   it("puts a section's pages along its top, and none when it has one", async () => {
     m = await open('/admin/users')
     await settle(() => locationText() === '/admin/users', 'the section')
-    await settle(() => tabs().length === 5, 'the tabs')
-    expect(tabs()).toEqual([
-      tc.tabs.users.all,
-      tc.tabs.users.invites,
-      tc.tabs.users.usage,
-      tc.tabs.users.deleted,
-      tc.tabs.users.approvals,
-    ])
+    await settle(() => tabs().length === 4, 'the tabs')
+    expect(tabs()).toEqual([tc.tabs.users.all, tc.tabs.users.invites, tc.tabs.users.deleted, tc.tabs.users.approvals])
     expect(document.querySelector('nav a[aria-current="page"][href="/admin/users/all"]')).not.toBeNull()
     await click([...document.querySelectorAll('nav a')].find((a) => a.textContent === tc.tabs.users.deleted))
     await settle(() => locationText() === '/admin/users/deleted', 'the page')
@@ -166,6 +160,10 @@ describe('the administration frame', () => {
     m = await open('/admin/groups')
     await settle(() => document.querySelector('[data-slot="admin-layout"]') !== null, 'groups')
     expect(tabs()).toEqual([])
+    await m.unmount()
+    m = await open('/admin/statistics')
+    await settle(() => tabs().length === 2, 'the statistics')
+    expect(tabs()).toEqual([tc.tabs.statistics.usage, tc.tabs.statistics.traffic])
   })
 
   it("opens the home at /admin, and takes an unknown address there, or a section's own to the section", async () => {
@@ -305,7 +303,7 @@ describe('the trail along the top', () => {
 
   it('follows the page chosen from the tabs, and has no search box', async () => {
     m = await open('/admin/users')
-    await settle(() => tabs().length === 5, 'the tabs')
+    await settle(() => tabs().length === 4, 'the tabs')
     await click([...document.querySelectorAll('nav a')].find((a) => a.textContent === tc.tabs.users.deleted))
     await settle(() => crumbs().at(-1) === tc.tabs.users.deleted, 'the trail follows')
     expect(bar()!.querySelector('input')).toBeNull()
@@ -395,16 +393,31 @@ describe('the sidebar in groups', () => {
     const nav = document.querySelector(`aside nav[aria-label="${tc.nav}"]`)!
     // The first item is the home, a direct child of the list; the groups follow.
     expect(nav.querySelector('ul > li:first-child > a')!.textContent).toBe(tc.sections.home)
+    // The statistics are under it, in no group either.
+    expect(nav.querySelector('ul > li:nth-child(2) > a')!.textContent).toBe(tc.sections.statistics)
     expect(groupsOf(nav)).toEqual([
       { label: tc.groups.people, items: [tc.sections.users, tc.sections.groups, tc.sections.tenants] },
       { label: tc.groups.content, items: [tc.sections.spaces, tc.sections.storage, tc.sections.exports] },
       {
         label: tc.groups.settings,
-        items: [tc.sections.settings, tc.sections.security, tc.sections.mail, tc.sections.daily],
+        items: [
+          tc.sections.settings,
+          tc.sections.security,
+          tc.sections.mail,
+          tc.sections.push,
+          tc.sections.daily,
+          tc.sections.links,
+        ],
       },
       {
         label: tc.groups.oversight,
-        items: [tc.sections.audit, tc.sections.reports, tc.sections.feedback, tc.sections.status],
+        items: [
+          tc.sections.audit,
+          tc.sections.reports,
+          tc.sections.announcements,
+          tc.sections.feedback,
+          tc.sections.status,
+        ],
       },
     ])
     // A list under each label, named by it.
@@ -419,9 +432,11 @@ describe('the sidebar in groups', () => {
       addPerson(d, 'second', { role: 'admin', siteAdmin: true })
       asTenantAdmin(d)
       d.features['features.tenantAudit'] = false
+      d.auth.users[0].permissions = d.auth.users[0].permissions!.filter((k) => k !== 'tenant.settings.read')
     })
     await settle(() => document.querySelector('[data-slot="nav-group"]') !== null, 'the groups')
-    // A tenant administrator has no tenants, no server status and, with the audit withheld, nothing under Oversight.
+    // A tenant administrator has no tenants and no server status; without the settings there are no words of the filter
+    // either, and with the audit withheld there is nothing under Oversight.
     expect(groupsOf().map((g) => g.label)).toEqual([tc.groups.people, tc.groups.content, tc.groups.settings])
     expect(groupsOf()[0].items).toEqual([tc.sections.users, tc.sections.groups])
   })

@@ -34,7 +34,12 @@ export function holdAnswer(match: Held['match'], until: Promise<unknown>) {
 }
 
 export async function closeApp() {
+  // A message on its way out has a timer of its own, which would outlive the page.
+  if (document.querySelector('[data-sonner-toast][data-removed="true"]')) await wait(250)
   if (root) await act(async () => root!.unmount())
+  // A read of the preferences that failed is made again after 30 seconds, and would send what the next test wrote.
+  const { syncedPrefs } = await import('@/lib/syncedPrefs')
+  syncedPrefs()?.reset()
   host?.remove()
   document.body.innerHTML = ''
   globalThis.fetch = realFetch
@@ -49,8 +54,12 @@ export async function closeApp() {
 
 export const wait = (ms = 200) => act(async () => void (await new Promise((r) => setTimeout(r, ms))))
 
-// The app, signed in as the fixtures' administrator, at `path`.
-export async function boot(scene: (d: FixtureData) => void, path = '/'): Promise<FixtureServer> {
+// The app, signed in as the fixtures' administrator, at `path`. `signedIn`: changes the session that the sign-in made.
+export async function boot(
+  scene: (d: FixtureData) => void,
+  path = '/',
+  signedIn?: (d: FixtureData) => void,
+): Promise<FixtureServer> {
   held = late = null
   restoreXhr = installFakeXhr()
   const fx = createFixtureServer({ now: () => Date.now(), mode: 'accounts', data: scene })
@@ -76,6 +85,7 @@ export async function boot(scene: (d: FixtureData) => void, path = '/'): Promise
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password }),
   })
+  signedIn?.(fx.data)
   window.history.pushState({}, '', path)
   const { default: App } = await import('@/App')
   host = document.createElement('div')
@@ -118,6 +128,10 @@ const switcher = () => document.querySelector<HTMLElement>('[data-slot="switcher
 export async function enter(name: string) {
   await settle(() => switcher() !== null, 'the switcher')
   await click(switcher())
+  // The organizations are the menu's second step.
+  const row = () => document.querySelector('[data-slot="space-org"]')
+  await settle(() => row() !== null, 'the organization row')
+  await click(row())
   const place = () => [...document.querySelectorAll('[data-place]')].find((e) => e.textContent?.includes(name))
   await settle(() => place() !== undefined, name)
   await click(place())

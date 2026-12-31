@@ -163,7 +163,8 @@ export const PageLinks = Extension.create<PageLinksOptions, PageLinksStorage>({
     return { refresh: () => {}, openHref: () => false, isPage: () => false }
   },
 
-  onCreate() {
+  // Before the editor is in the page, not after (`onCreate`): the answer to refresh with may be there already.
+  onBeforeCreate() {
     this.storage.isPage = (href) => resolveHref(this.options.getFolder(), href) !== null
     this.storage.openHref = (href, title) => {
       const r = resolveHref(this.options.getFolder(), href)

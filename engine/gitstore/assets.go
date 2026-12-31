@@ -21,6 +21,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"petalbook.app/core/internal/osfile"
 	"sort"
 	"strings"
 )
@@ -243,6 +244,20 @@ func BlobIDFrom(r io.Reader, size int64) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+// BlobIDOf is BlobIDFrom for the file named name, of whatever size.
+func BlobIDOf(name string) (string, error) {
+	f, err := osfile.Open(name)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	return BlobIDFrom(f, fi.Size())
+}
+
 // CommitTree makes a commit of the tree on top of parent ("" for the first),
 // and moves HEAD to it from parent (a compare-and-swap).
 func (r *Repo) CommitTree(ctx context.Context, tree, parent, message string, author, committer Identity) (string, error) {
@@ -372,7 +387,7 @@ func (r *Repo) CommitWithout(ctx context.Context, dir string, ignoreLine string,
 			if err := r.CatBlob(ctx, e.id, &b); err != nil {
 				return "", err
 			}
-			add, text := ensureLine(b.String(), ignoreLine)
+			add, text := EnsureLine(b.String(), ignoreLine)
 			if add {
 				id, err := r.hashText(ctx, text)
 				if err != nil {
@@ -415,9 +430,9 @@ func hasName(es []treeNode, name string) bool {
 	return false
 }
 
-// ensureLine appends line to text when no line of it is that; reports whether
+// EnsureLine appends line to text when no line of it is that; reports whether
 // it did.
-func ensureLine(text, line string) (bool, string) {
+func EnsureLine(text, line string) (bool, string) {
 	for _, l := range strings.Split(text, "\n") {
 		if strings.TrimSpace(l) == line {
 			return false, text

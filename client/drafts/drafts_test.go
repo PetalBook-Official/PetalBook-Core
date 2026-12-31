@@ -82,6 +82,7 @@ func (f *fixture) count() int {
 }
 
 func TestConfigValidation(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		if _, err := New(ctx, st, nil, Config{Idle: time.Hour, Max: time.Minute}, nil); err == nil {
 			t.Fatal("a maximum shorter than the idle time was accepted")
@@ -94,6 +95,7 @@ func TestConfigValidation(t *testing.T) {
 }
 
 func TestACommitJustBeforeTheSweepIsNotUndone(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")
@@ -119,6 +121,7 @@ func TestACommitJustBeforeTheSweepIsNotUndone(t *testing.T) {
 }
 
 func TestAnEditDuringTheApplyIsKept(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")
@@ -141,6 +144,7 @@ func TestAnEditDuringTheApplyIsKept(t *testing.T) {
 }
 
 func TestSweepIsBoundedAndTakesTheRestNextTime(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		const n = batch + 5
@@ -162,6 +166,7 @@ func TestSweepIsBoundedAndTakesTheRestNextTime(t *testing.T) {
 }
 
 func TestAFailureIsRetriedLaterNotInATightLoop(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		// A draft in a space this server cannot open.
@@ -187,6 +192,7 @@ func TestAFailureIsRetriedLaterNotInATightLoop(t *testing.T) {
 }
 
 func TestChangedFlagsApplyToStoredDrafts(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{Idle: time.Hour, Max: 2 * time.Hour})
 		p := f.page("T", "x\n")
@@ -204,6 +210,7 @@ func TestChangedFlagsApplyToStoredDrafts(t *testing.T) {
 }
 
 func TestRunSweepsAndStopsWithoutForcingTheRest(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		// Real time: one draft falls due within milliseconds, one an hour away.
 		f := newFixture(t, st, Config{Idle: 30 * time.Millisecond, Max: time.Hour, Tick: 5 * time.Millisecond, Now: time.Now})
@@ -246,6 +253,7 @@ func TestRunSweepsAndStopsWithoutForcingTheRest(t *testing.T) {
 }
 
 func TestGetReportsStaleness(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "x\n")
@@ -263,6 +271,7 @@ func TestGetReportsStaleness(t *testing.T) {
 }
 
 func TestADraftIsNeverDeletedBecauseItsPageIsMissing(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "x\n")
@@ -297,6 +306,7 @@ func TestADraftIsNeverDeletedBecauseItsPageIsMissing(t *testing.T) {
 }
 
 func TestADraftThatSaysWhatTheFileSaysIsNotAConflict(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		// Through commit.
@@ -336,6 +346,7 @@ func TestADraftThatSaysWhatTheFileSaysIsNotAConflict(t *testing.T) {
 }
 
 func TestBookkeepingFinishesWhenTheClientGoesAway(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")
@@ -374,6 +385,7 @@ func TestBookkeepingFinishesWhenTheClientGoesAway(t *testing.T) {
 
 // A direct save never takes a draft away: the text may exist nowhere else.
 func TestSaveFileKeepsADraftThatSaysSomethingElse(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")
@@ -395,6 +407,7 @@ func TestSaveFileKeepsADraftThatSaysSomethingElse(t *testing.T) {
 }
 
 func TestSaveFileLeavesADraftStoredMeanwhile(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")
@@ -418,6 +431,7 @@ func TestSaveFileLeavesADraftStoredMeanwhile(t *testing.T) {
 }
 
 func TestPutAnswersAConflictWithTheDraftAndThePage(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")
@@ -461,6 +475,7 @@ func TestPutAnswersAConflictWithTheDraftAndThePage(t *testing.T) {
 }
 
 func TestAStoreWaitingOnTheLockSeesTheFileAsItIsWhenItRuns(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")
@@ -491,6 +506,7 @@ func TestAStoreWaitingOnTheLockSeesTheFileAsItIsWhenItRuns(t *testing.T) {
 }
 
 func TestAStoreRacingAPageDeleteLeavesNoDraftBehind(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		for range 5 {
 			f := newFixture(t, st, Config{})
@@ -527,6 +543,7 @@ func TestAStoreRacingAPageDeleteLeavesNoDraftBehind(t *testing.T) {
 }
 
 func TestDeletingAPageRemovesEveryUsersDrafts(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "one\n")
@@ -547,6 +564,7 @@ func TestDeletingAPageRemovesEveryUsersDrafts(t *testing.T) {
 }
 
 func TestAHeldDraftOfAMissingPageIsLoggedOnceWithoutItsText(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		var buf syncBuf
@@ -608,6 +626,7 @@ func (s *slowSpaces) Acquire(ctx context.Context, id string) (*space.Space, func
 }
 
 func TestASlowSpaceOpenInTheSweeperDoesNotBlockOtherDrafts(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}
@@ -667,6 +686,7 @@ func TestASlowSpaceOpenInTheSweeperDoesNotBlockOtherDrafts(t *testing.T) {
 // person is: one over the limit is not written, and the draft is kept (held,
 // so that its person sees it and is told why when they commit it).
 func TestABackgroundCommitIsJudgedByTheFileLimitAndKeepsTheDraft(t *testing.T) {
+	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
 		p := f.page("T", "short\n")

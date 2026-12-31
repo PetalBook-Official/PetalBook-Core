@@ -1,10 +1,10 @@
 // A page that asks before it is left is asked by the router, which knows of navigations only. What ends the page by
 // other means (signing out) asks here first, before anything is done.
 
-// `ask` answers whether the page may be left: true when it has nothing to lose, else what the person says. `stayed`
-// takes a yes back when what it was asked for failed.
+// `ask` answers whether the page may be left: true when it has nothing to lose, else what the person says, which may
+// take a while (components/layout/LeaveQuestion); when `signal` aborts, the question goes, answered no. `stayed` takes a yes back when what it was asked for failed.
 interface Question {
-  ask: () => boolean
+  ask: (signal?: AbortSignal) => boolean | Promise<boolean>
   stayed?: () => unknown
 }
 const questions = new Set<Question>()
@@ -16,11 +16,36 @@ export function onMayLeave(ask: Question['ask'], stayed?: Question['stayed']): (
   return () => void questions.delete(question)
 }
 
-// A no takes back the yes that another part was given before.
-export const mayLeave = (): boolean => {
-  const may = [...questions].every((q) => q.ask())
-  if (!may) didNotLeave()
-  return may
+let asked: object | null = null
+// One part is asked after the other. A no takes back the yes that another part was given before. Asked again before the
+// person has answered, it says no, and the first goes on. Who asks looks again at what may have changed meanwhile, and aborts
+// `signal` once it is gone itself (a dialog that was closed): the question lies on the page behind, and would stay. What
+// asks after that is asked afresh, at once.
+export async function mayLeave(signal?: AbortSignal): Promise<boolean> {
+  if (asked || signal?.aborted) return false
+  const mine = (asked = {})
+  const over = () => {
+    if (asked === mine) asked = null
+  }
+  const takeBack = () => {
+    over()
+    didNotLeave()
+  }
+  signal?.addEventListener('abort', takeBack, { once: true })
+  try {
+    for (const q of [...questions]) {
+      const yes = await q.ask(signal)
+      if (signal?.aborted) return false
+      if (!yes) {
+        didNotLeave()
+        return false
+      }
+    }
+    return true
+  } finally {
+    signal?.removeEventListener('abort', takeBack)
+    over()
+  }
 }
 
 export const didNotLeave = (): void => questions.forEach((q) => q.stayed?.())

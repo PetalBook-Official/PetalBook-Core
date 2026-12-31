@@ -22,6 +22,9 @@ export const pace = {
   second: 8_000,
   // While away: each wait is up to half longer or shorter at random; the last one repeats.
   away: [5_000, 10_000, 20_000, 40_000, 60_000],
+  // In a window somebody looks at the wait is no longer than this, unless it is a server's fault: a ping that reaches
+  // nothing costs nobody anything, and a network that returns is not always told of (a tunnel, a router).
+  near: 15_000,
   awayPing: 10_000,
   // Bytes that arrived prove the connection for this long; a request that is silent for as long is ended when the
   // state becomes away.
@@ -59,6 +62,7 @@ export class Connection {
   private slowly = false
   private quick = 0
   private proof = -Infinity
+  private lastAnswer = -Infinity
   private quietUntil = -Infinity
   // How often the computer slept, and the time asleep that is known.
   private naps = 0
@@ -107,7 +111,7 @@ export class Connection {
       if (this.running !== null && this.running !== instance) this.restarted = true
       this.running = instance
     }
-    this.proof = this.deps.now()
+    this.proof = this.lastAnswer = this.deps.now()
     const wasSlow = this.slowly
     this.quick = ms < pace.slow ? this.quick + 1 : 0
     if (ping && ms > pace.slow) this.slowly = true
@@ -216,7 +220,7 @@ export class Connection {
   woke() {
     this.naps++
     this.quietUntil = this.deps.now() + pace.wake
-    this.proof = -Infinity
+    this.proof = this.lastAnswer = -Infinity
     this.sleeps.forEach((fn) => fn())
     if (this.current === 'good') {
       this.current = 'doubt'
@@ -234,6 +238,15 @@ export class Connection {
     this.waiters.clear()
     all.forEach((fn) => fn(reached))
   }
+
+  // Whether the server can be reached now, for something that cannot be taken back: it is asked, also when all seems well.
+  sure(): Promise<boolean> {
+    if (this.current === 'away') return this.knock()
+    this.suspect(true)
+    return this.decided()
+  }
+  // It answered no longer than this ago. (Not `proof`: that holds what goes out as well.)
+  heardWithin = (ms: number): boolean => this.current === 'good' && this.deps.now() - this.lastAnswer < ms
 
   // The next ping, `ms` from now.
   private ask(ms: number) {
@@ -290,7 +303,8 @@ export class Connection {
   // While away: the next ping, later each time. A hidden window with nothing to send asks when it is looked at again.
   private wait() {
     if (!this.deps.visible() && !this.deps.waiting()) return
-    const ms = pace.away[Math.min(this.step++, pace.away.length - 1)]
+    const longest = this.deps.visible() && this.why !== 'server' ? pace.near : Infinity
+    const ms = Math.min(pace.away[Math.min(this.step++, pace.away.length - 1)]!, longest)
     this.ask(ms * (0.5 + this.deps.random()))
   }
 }

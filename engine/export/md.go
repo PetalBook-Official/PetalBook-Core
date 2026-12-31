@@ -83,9 +83,10 @@ func (x *exporter) preparePage(ctx context.Context, asHTML bool) (*Export, error
 		}
 		return nil, err
 	}
-	u := &used{size: map[string]int64{}, pages: int64(len(raw))}
+	u := newUsed()
+	u.pages, x.u = int64(len(raw)), u
 	for _, rel := range x.refsOf(e.path, raw, true).assets {
-		u.note(x, rel)
+		u.note(ctx, x, e.path, rel)
 	}
 	name := SafeSegment(e.title)
 	if len(u.assets) == 0 {
@@ -99,13 +100,13 @@ func (x *exporter) preparePage(ctx context.Context, asHTML bool) (*Export, error
 				return err
 			},
 		}
-		if x.over(1, ex.Bytes, false) {
+		if x.over(1, ex.Bytes, 0) {
 			ex.Mode = ModeJob
 		}
 		return ex, nil
 	}
 	ex := &Export{Plan: Plan{Mode: ModeStream, Files: 1 + len(u.assets), Bytes: u.bytes(), Type: typeZip}, Filename: name + ".zip", lim: x.lim}
-	if x.over(ex.Files, ex.Bytes, u.remote) {
+	if x.over(ex.Files, ex.Bytes, u.fetched) {
 		ex.Mode = ModeJob
 		return ex, nil
 	}
@@ -151,21 +152,29 @@ func (x *exporter) zipPages(ctx context.Context, w io.Writer, es []entry, lay *l
 				continue
 			}
 			written[rel] = true
-			if err := x.zipAsset(ctx, zo, rel, lay.asset(rel)); err != nil {
+			if err := x.zipAsset(ctx, zo, e.path, rel, lay.asset(rel)); err != nil {
 				return err
 			}
 		}
 	}
+	if err := x.writeMissing(zo); err != nil {
+		return err
+	}
 	return zo.close()
 }
 
-// zipAsset copies an attachment into the zip; one that cannot be read now is
-// left out (the page refers to a file that is not there).
-func (x *exporter) zipAsset(ctx context.Context, zo *zipOut, rel, name string) error {
-	f, fi, _, err := x.sp.OpenFileTag(ctx, rel)
+// zipAsset copies an attachment that the page at page uses into the zip. One
+// that cannot be read, asked for a few times, is left out and listed (the page
+// refers to a file that is not there); one that is gone since is a link to
+// nothing, as in the space.
+func (x *exporter) zipAsset(ctx context.Context, zo *zipOut, page, rel, name string) error {
+	f, fi, err := x.open(ctx, rel)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if !errors.Is(err, space.ErrNotFound) {
+			x.leaveOut(page, rel, err)
 		}
 		return nil
 	}

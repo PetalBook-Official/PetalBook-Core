@@ -1,14 +1,17 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
-import { ArrowRight, Loader2 } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { keys } from '@/api/hooks'
 import { api } from '@/api/client'
 import type { SearchGroup } from '@/api/types'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
+import { Segmented } from '@/components/ui/segmented'
 import { Button } from '@/components/ui/button'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
+import { FORCED_EDGE, FORCED_FOCUS, QUIET } from './capsule'
+import { withDrafts } from './searchModel'
 
 // The search over every space (docs/api.md, "Searching every space"): results by space, never one ranked list, since
 // relevance is only comparable inside one space's index. A request may stop early and give a cursor; "Search more
@@ -36,12 +39,18 @@ export function useAllSpacesSearch(text: string, enabled: boolean) {
   })
   const pages = query.data?.pages ?? []
   const last = pages.at(-1)
+  // In each group the pages that only a draft matches stand after the others.
+  const data = query.data
+  const groups = useMemo(
+    () => (data?.pages ?? []).flatMap((p) => p.groups).map((g) => ({ ...g, items: withDrafts(g.items, g.drafts) })),
+    [data],
+  )
   return {
     query,
     // Whether there is a text to ask for (a shorter one asks nothing).
     on,
     tooShort: enabled && length < MIN,
-    groups: pages.flatMap((p) => p.groups),
+    groups,
     searched: last?.searched ?? 0,
     total: last?.total ?? 0,
     skipped: last?.skipped ?? { archived: 0, disabled: 0 },
@@ -49,6 +58,10 @@ export function useAllSpacesSearch(text: string, enabled: boolean) {
   }
 }
 export type AllSpacesSearch = ReturnType<typeof useAllSpacesSearch>
+
+// On a phone the chosen one has the dialog's ground, or the page's darker one. With the system's own colors it has the system's color for it: its ground would not be seen.
+const CHOSEN =
+  'bg-popover dark:bg-background forced-colors:focus-visible:-outline-offset-4 forced-colors:focus-visible:outline-[HighlightText] forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]'
 
 // "In this space" / "In all spaces".
 export function ScopeSwitch({
@@ -60,16 +73,32 @@ export function ScopeSwitch({
   value: SearchScope
   onChange: (v: SearchScope) => void
   className?: string
-  // Lower to the eye (34 px in all), for the dialog on a phone.
+  // Lower to the eye (34 px in all), on the ground of the dialog on a phone. Large words take a second line.
   compact?: boolean
 }) {
+  const words = t.search.scope
+  if (!compact)
+    return (
+      <div data-slot="search-scope" className={`sm:w-fit ${className}`}>
+        <Segmented
+          label={words.label}
+          value={value}
+          options={[
+            { value: 'here', label: words.here },
+            { value: 'all', label: words.all },
+          ]}
+          onChange={(v) => onChange(v as SearchScope)}
+          className="sm:[&>button]:px-4 sm:[&>button]:whitespace-nowrap"
+        />
+      </div>
+    )
   const choice = (v: SearchScope, label: string) => (
     <button
       type="button"
       aria-pressed={value === v}
       onClick={() => onChange(v)}
-      className={`${compact ? 'h-7.5' : 'min-h-9'} flex-1 rounded-md px-3 text-[0.8rem] font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${
-        value === v ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+      className={`min-h-7.5 min-w-0 flex-1 rounded-full px-3 py-0.5 text-[0.8rem] leading-tight font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${FORCED_FOCUS} ${
+        value === v ? `text-foreground shadow-sm ${CHOSEN}` : `${QUIET} hover:text-foreground`
       }`}
     >
       {label}
@@ -78,12 +107,12 @@ export function ScopeSwitch({
   return (
     <div
       role="group"
-      aria-label={t.search.scope.label}
+      aria-label={words.label}
       data-slot="search-scope"
-      className={`inline-flex rounded-lg bg-muted p-0.5 ${className}`}
+      className={`inline-flex rounded-full bg-(--dialog-capsule) p-0.5 max-sm:w-full ${FORCED_EDGE} ${className}`}
     >
-      {choice('here', t.search.scope.here)}
-      {choice('all', t.search.scope.all)}
+      {choice('here', words.here)}
+      {choice('all', words.all)}
     </div>
   )
 }
@@ -133,9 +162,12 @@ export function AllSpacesFooter({ state }: { state: AllSpacesSearch }) {
     >
       <p>{t.search.all.progress(searched, total)}</p>
       {hasMore && (
-        <Button variant="outline" disabled={fetching} onClick={() => void query.fetchNextPage()}>
-          {fetching && <Loader2 className="animate-spin" />}
-          {fetching ? t.search.all.searchingMore : t.search.all.searchMore}
+        <Button
+          variant="outline"
+          busy={fetching && t.search.all.searchingMore}
+          onClick={() => void query.fetchNextPage()}
+        >
+          {t.search.all.searchMore}
         </Button>
       )}
       {skippedCount > 0 && <p>{t.search.all.notSearched(skipped.archived, skipped.disabled)}</p>}

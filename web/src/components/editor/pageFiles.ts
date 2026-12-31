@@ -11,22 +11,44 @@
 // paragraph of its own, which splits the text where it goes: the editor shows a
 // picture as a block, and in Markdown it is one only alone in its paragraph.
 //
+// However a file was chosen (either picker, a paste, a drop), a picture goes in as a picture and any other as a link.
 // What counts as an image is what a browser can show (PNG, JPEG, GIF, WebP,
-// AVIF, SVG, BMP, ICO). A HEIC or TIFF photo is a file: a link, not a broken
-// picture.
+// AVIF, SVG, BMP, ICO). A TIFF photo is a file: a link, not a broken picture.
+// A HEIC photo put in as a picture is made a JPEG (docs/api.md, "Which types
+// may be attached").
 
 import { Extension, type Editor } from '@tiptap/core'
-import { Fragment, type ResolvedPos } from '@tiptap/pm/model'
+import { Fragment, type Node as PMNode, type ResolvedPos } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { ApiError } from '@/api/client'
 import type { UploadedAsset } from '@/api/types'
-import { addressToUrl } from '@/lib/fileAddress'
+import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
+import { openAddress } from '@/lib/openFile'
+import { resolveHref } from '@/lib/pageLinks'
 import { failureText } from '@/lib/failure'
 import { formatBytes } from '@/lib/bytes'
-import { browserCodec, prepareImage, type ImageCodec } from '@/lib/imageCompress'
+import { browserCodec, type ImageCodec } from '@/lib/imageCompress'
+import { preparePicture } from '@/lib/preparePicture'
+import {
+  heicIsConverted,
+  isHeic,
+  namedByContent,
+  noneCanBeDropped,
+  notAdded,
+  sentName,
+  type Rule,
+} from '@/lib/attachmentTypes'
+import { allowedByRefusal } from '@/lib/refusedTypes'
+import { allows, extOf } from '@/lib/fileTypes'
+import { typeWords } from '@/lib/typeWords'
 import { t } from '@/i18n'
+import { docToMarkdown, type DocJSON } from '@/markdown'
 import { clipboardMeansFiles, escapeLabel, imageMarkdown, isImageFile, isImagePath, stemOf } from '@/lib/imageFiles'
+import { patiently } from '@/lib/patiently'
+
+// Refusals whose text names the file, or is about no single one: said as they are.
+const SAID_WHOLE = new Set(['temporarily_unavailable', 'file_type_not_allowed', 'file_content_mismatch'])
 
 export { clipboardMeansFiles, imageMarkdown, isImageFile, isImagePath, stemOf }
 
@@ -36,8 +58,15 @@ export interface PageFilesOptions {
   pageId: string | null
   // The folder of the page now; it changes when the page is moved.
   getFolder: () => string
+  // Where an address of the text leads, for a page that is shown without its space (components/shared); '' for nowhere.
+  // The default finds it from the folder.
+  resolve?: (address: string, title?: string | null) => string
   // The server's limit in bytes, once known.
   getMaxUpload: () => number | undefined
+  // The space's rule on types (docs/api.md, "Which types may be attached"), read for every file.
+  getTypes?: () => Rule
+  // The server refused a type that the rule here let through: it takes these.
+  onTypesRefused?: (allowed: string[]) => void
   upload: (file: Blob, name: string) => Promise<UploadedAsset>
   // The "upload originals" preference, read for every file.
   getOriginal: () => boolean
@@ -52,12 +81,6 @@ export interface PageFilesOptions {
   codec?: ImageCodec
 }
 
-// How the toolbar and the drop say what to make of a file:
-//   auto   a displayable image is an image, anything else a link (paste, drop)
-//   image  the same: the image button
-//   file   always a link, and never recompressed: "attach file"
-export type UploadMode = 'auto' | 'image' | 'file'
-
 interface Pending {
   id: number
   pos: number
@@ -67,7 +90,7 @@ interface Pending {
 
 interface Store {
   options: PageFilesOptions
-  resolveUrl: (address: string) => string
+  resolveUrl: (address: string, title?: string | null) => string
   // Uploads of one editor run one after another.
   tail: Promise<void>
   counter: number
@@ -82,8 +105,9 @@ const store = (editor: Editor) => (editor.storage as unknown as Record<string, S
 // only if it is one that opens a page or a program to write to someone; anything
 // else (`javascript:`, `data:` ...) goes nowhere.
 const OPENABLE = /^(https?|mailto|tel):/i
-export function resolveAddressIn(editor: Editor, address: string): string {
-  const url = (editor.storage as unknown as Record<string, Store | undefined>).pageFiles?.resolveUrl(address) ?? address
+export function resolveAddressIn(editor: Editor, address: string, title?: string | null): string {
+  const url =
+    (editor.storage as unknown as Record<string, Store | undefined>).pageFiles?.resolveUrl(address, title) ?? address
   return /^[a-z][a-z0-9+.-]*:/i.test(url) && !OPENABLE.test(url) ? '#' : url
 }
 
@@ -99,7 +123,7 @@ function placeholder(name: string): HTMLElement {
 export function uploadFiles(
   editor: Editor,
   files: File[],
-  opts: { mode?: UploadMode; pos?: number; replaceSelection?: boolean } = {},
+  opts: { pos?: number; replaceSelection?: boolean } = {},
 ): void {
   const st = store(editor)
   const o = st.options
@@ -107,13 +131,20 @@ export function uploadFiles(
     o.notify(t.files.noPage)
     return
   }
-  // Refused here, before anything is sent, with the limit in the message.
+  // Refused here, before anything is sent: the type first, in one message for all, then the limit.
   const max = o.getMaxUpload()
+  const rule = o.getTypes?.()
+  const original = o.getOriginal()
   const accepted: File[] = []
+  const refused: { name: string; sent: string }[] = []
   for (const f of files) {
-    if (max !== undefined && f.size > max) o.notify(t.files.tooLarge(f.name, formatBytes(f.size), formatBytes(max)))
+    const sent = sentName(f, { original, rule })
+    if (!allows(rule, extOf(sent))) refused.push({ name: f.name, sent })
+    else if (max !== undefined && f.size > max)
+      o.notify(t.files.tooLarge(f.name, formatBytes(f.size), formatBytes(max)))
     else accepted.push(f)
   }
+  if (refused.length) o.notify(notAdded(refused, rule))
   if (!accepted.length || editor.isDestroyed) return
 
   const tr = editor.state.tr
@@ -133,34 +164,44 @@ export function uploadFiles(
   const items: Pending[] = accepted.map((f, i) => ({ id: base + i + 1, pos: at, name: f.name, seq: base + i + 1 }))
   editor.view.dispatch(tr.setMeta(key, { add: items }))
 
-  const mode = opts.mode ?? 'auto'
-  st.tail = st.tail.then(() => runBatch(editor, accepted, items, mode))
+  st.tail = st.tail.then(() => runBatch(editor, accepted, items))
 }
 
-async function runBatch(editor: Editor, files: File[], items: Pending[], mode: UploadMode) {
+async function runBatch(editor: Editor, files: File[], items: Pending[]) {
   const o = store(editor).options
   let inserted = false
   for (let i = 0; i < files.length; i++) {
     if (editor.isDestroyed) return
     const file = files[i]
-    const asImage = mode !== 'file' && isImageFile(file)
+    const rule = o.getTypes?.()
+    const original = o.getOriginal()
+    // A HEIC picture kept as it is goes in as a link; every other one is made a JPEG.
+    const asImage = isHeic(file) ? heicIsConverted(original, rule) : isImageFile(file)
     try {
-      // Only a picture inserted as a picture is recompressed.
-      const prepared =
-        asImage && !o.getOriginal()
-          ? await prepareImage(file, o.codec ?? browserCodec)
-          : { blob: file as Blob, name: file.name }
-      const asset = await o.upload(prepared.blob, prepared.name)
+      // Only a picture inserted as a picture is made smaller, or a JPEG.
+      const prepared = asImage
+        ? await preparePicture(file, o.codec ?? browserCodec, { original, rule })
+        : { blob: file as Blob, name: namedByContent(file) }
+      if (!prepared) {
+        if (editor.isDestroyed) return
+        editor.view.dispatch(editor.state.tr.setMeta(key, { remove: items[i].id }))
+        o.notify(t.files.types.heic)
+        continue
+      }
+      const asset = await patiently(() => {
+        if (editor.isDestroyed) throw new DOMException('The page was closed.', 'AbortError')
+        return o.upload(prepared.blob, prepared.name)
+      })
       if (editor.isDestroyed) return
       insertUploaded(editor, items[i].id, asset, file.name, asImage, inserted)
       inserted = true
     } catch (e) {
       if (editor.isDestroyed) return
       editor.view.dispatch(editor.state.tr.setMeta(key, { remove: items[i].id }))
+      const allowed = allowedByRefusal(e)
+      if (allowed) o.onTypesRefused?.(allowed)
       o.notify(
-        e instanceof ApiError && e.code === 'temporarily_unavailable'
-          ? e.message
-          : t.files.failed(file.name, failureText(e)),
+        e instanceof ApiError && SAID_WHOLE.has(e.code) ? e.message : t.files.failed(file.name, failureText(e)),
         e,
       )
     }
@@ -186,21 +227,13 @@ function insertUploaded(
   const tr = state.tr
   const $pos = tr.doc.resolve(Math.min(item.pos, tr.doc.content.size))
   const meta: UploadsMeta = { remove: id }
-  if (!$pos.parent.inlineContent) {
-    tr.insert($pos.pos, schema.nodes.paragraph.create(null, node))
-  } else if (asImage && ownParagraph($pos)) {
-    // Below the text before the cursor and above the text after it; the files
-    // of the batch still on their way follow the picture.
-    let at: number
-    if ($pos.parentOffset === $pos.parent.content.size) at = $pos.after()
-    else if ($pos.parentOffset === 0) at = $pos.before()
-    else {
-      tr.split($pos.pos)
-      at = $pos.pos + 1
-    }
-    tr.insert(at, schema.nodes.paragraph.create(null, node))
+  if (asImage && $pos.parent.inlineContent && ownParagraph($pos)) {
+    // The files of the batch still on their way follow the picture.
+    const after = putAlone(tr, $pos, node)
     const rest = (key.getState(state) ?? []).filter((p) => p.id !== id && p.pos === item.pos).map((p) => p.id)
-    meta.move = { ids: rest, to: at + 1 + node.nodeSize }
+    meta.move = { ids: rest, to: after }
+  } else if (!$pos.parent.inlineContent) {
+    tr.insert($pos.pos, schema.nodes.paragraph.create(null, node))
   } else {
     // Files of one batch go on separate lines, not run together.
     tr.insert($pos.pos, afterAnother ? Fragment.from([schema.nodes.hardBreak.create(), node]) : node)
@@ -208,6 +241,41 @@ function insertUploaded(
   editor.view.dispatch(tr.setMeta(key, meta))
   ;(editor.storage as unknown as { pageFiles?: Store }).pageFiles?.options.afterInsert?.(
     asImage ? imageMarkdown(originalName, asset.path) : linkMarkdown(originalName, asset.path),
+  )
+}
+
+// A picture in a paragraph of its own: below the text before `$pos` and above the text after it. Answers where the
+// picture's paragraph ends.
+function putAlone(tr: Transaction, $pos: ResolvedPos, node: PMNode): number {
+  let at: number
+  if ($pos.parentOffset === $pos.parent.content.size) at = $pos.after()
+  else if ($pos.parentOffset === 0) at = $pos.before()
+  else {
+    tr.split($pos.pos)
+    at = $pos.pos + 1
+  }
+  tr.insert(at, $pos.parent.type.schema.nodes.paragraph.create(null, node))
+  return at + 1 + node.nodeSize
+}
+
+// A picture that is somewhere already, by its address: put at the cursor (after a selection), where an uploaded one
+// would go. It needs no upload, so it works where none is allowed.
+export function insertPicture(editor: Editor, src: string, alt: string): void {
+  if (editor.isDestroyed || !editor.isEditable) return
+  const options = store(editor)?.options
+  options?.beforeInsert?.()
+  const { state } = editor
+  const { schema } = state
+  const node = schema.nodes.image.create({ src, alt: alt || null })
+  const tr = state.tr
+  let $pos = state.selection.$to
+  if ($pos.parent.type.spec.code) $pos = tr.doc.resolve($pos.after())
+  if (!$pos.parent.inlineContent) tr.insert($pos.pos, schema.nodes.paragraph.create(null, node))
+  else if (ownParagraph($pos)) putAlone(tr, $pos, node)
+  else tr.insert($pos.pos, node)
+  editor.view.dispatch(tr.scrollIntoView())
+  options?.afterInsert?.(
+    docToMarkdown({ type: 'doc', content: [{ type: 'paragraph', content: [node.toJSON() as DocJSON] }] }).trim(),
   )
 }
 
@@ -270,7 +338,8 @@ export const PageFiles = Extension.create<PageFilesOptions>({
     const options = this.options
     return {
       options,
-      resolveUrl: (address: string) => addressToUrl(options.space, options.getFolder(), address),
+      resolveUrl: (address: string, title?: string | null) =>
+        options.resolve?.(address, title) ?? addressToUrl(options.space, options.getFolder(), address),
       tail: Promise.resolve(),
       counter: 0,
     } satisfies Store
@@ -278,6 +347,9 @@ export const PageFiles = Extension.create<PageFilesOptions>({
 
   addProseMirrorPlugins() {
     const editor = this.editor
+    const options = this.options
+    // Said once for one drag over the text.
+    let told = false
     return [
       new Plugin<Pending[]>({
         key,
@@ -334,6 +406,45 @@ export const PageFiles = Extension.create<PageFilesOptions>({
             event.preventDefault()
             uploadFiles(editor, files, { pos: at?.pos })
             return true
+          },
+          handleDOMEvents: {
+            // Nothing of what is dragged may be attached: said while it is over the text, with what may be.
+            dragenter: (_view, event) => {
+              const rule = options.getTypes?.()
+              if (!told && event.dataTransfer && noneCanBeDropped(event.dataTransfer.items, rule)) {
+                told = true
+                options.notify(t.files.types.cannotDrop(typeWords(rule!)))
+              }
+              return false
+            },
+            dragover: (_view, event) => {
+              if (!event.dataTransfer || !noneCanBeDropped(event.dataTransfer.items, options.getTypes?.())) return false
+              event.preventDefault()
+              event.dataTransfer.dropEffect = 'none'
+              return true
+            },
+            dragleave: (view, event) => {
+              if (!view.dom.contains(event.relatedTarget as Node | null)) told = false
+              return false
+            },
+            drop: () => {
+              told = false
+              return false
+            },
+            // A link to a file of the space has the address as it is written, which leads nowhere by itself. As with a
+            // link to a page (pageLinks.ts), a click opens it where the text cannot be written, and Ctrl/⌘ where it can.
+            // (A page shown without its space opens its links itself: SharedEditor.)
+            click: (view, event) => {
+              const a = (event.target as HTMLElement | null)?.closest?.('a[href]')
+              if (options.resolve || !a || !view.dom.contains(a)) return false
+              if (view.editable && !event.ctrlKey && !event.metaKey) return false
+              const href = a.getAttribute('href')!
+              const folder = options.getFolder()
+              if (resolveAddress(href, folder).kind !== 'file' || resolveHref(folder, href)) return false
+              event.preventDefault()
+              openAddress(addressToUrl(options.space, folder, href))
+              return true
+            },
           },
         },
       }),

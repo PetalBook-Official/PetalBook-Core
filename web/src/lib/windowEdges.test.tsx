@@ -3,7 +3,9 @@ import { act, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
-import { edgePadding, installWindowEdges, useLayerEdges } from './windowEdges'
+import { exitGhostSwitch } from '@/components/ui/exitGhost'
+import { installTitleBar, titleBarState } from './titleBar'
+import { edgePadding, installWindowEdges, keepBarRoom, useLayerEdges } from './windowEdges'
 
 // The insets a shell sends and the keyboard, as the variables of <html> the stylesheet lays the page out by (edges.css).
 
@@ -42,6 +44,60 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   Reflect.deleteProperty(window, 'visualViewport')
   Reflect.deleteProperty(root, 'clientHeight')
+})
+
+describe('the room for the bar of a shell', () => {
+  const BAR = { ...CLOSED, bottom: 83 }
+  const leave = () => {
+    start({ ...APP, insets: BAR })
+    keepBarRoom(true)
+    keepBarRoom(false)
+    shell!.emit('insets', CLOSED)
+    expect(v('--shell-bottom')).toBe('34px')
+  }
+  afterEach(() => void vi.useRealTimers())
+
+  it('is what it was, from the moment a page has it again, and then what the shell says', () => {
+    leave()
+    keepBarRoom(true)
+    expect(v('--shell-bottom')).toBe('83px')
+    shell!.emit('insets', { ...CLOSED, bottom: 76 })
+    expect(v('--shell-bottom')).toBe('76px')
+  })
+
+  it('is given up where the shell says nothing for a second, or the page goes again', () => {
+    vi.useFakeTimers()
+    leave()
+    keepBarRoom(true)
+    vi.advanceTimersByTime(999)
+    expect(v('--shell-bottom')).toBe('83px')
+    vi.advanceTimersByTime(1)
+    expect(v('--shell-bottom')).toBe('34px')
+    keepBarRoom(false)
+    keepBarRoom(true)
+    // (What it was then was no bar's.)
+    expect(v('--shell-bottom')).toBe('34px')
+  })
+
+  it('is not guessed in a window of another shape, for a bar at the side or under a keyboard', () => {
+    leave()
+    vi.stubGlobal('innerHeight', 402)
+    keepBarRoom(true)
+    expect(v('--shell-bottom')).toBe('34px')
+    vi.stubGlobal('innerHeight', 874)
+    stop!()
+    shell!.remove()
+    leave()
+    shell!.emit('insets', { ...CLOSED, bar: 'side' })
+    keepBarRoom(true)
+    expect(v('--shell-bottom')).toBe('34px')
+    stop!()
+    shell!.remove()
+    leave()
+    see({ height: 500 })
+    keepBarRoom(true)
+    expect(v('--shell-bottom')).toBe('34px')
+  })
 })
 
 describe('the insets', () => {
@@ -96,6 +152,21 @@ describe('the insets', () => {
     expect(v('--shell-top')).toBe('0px')
   })
 
+  it('keeps the bottom that the sidebar stands on while a keyboard lies over it', () => {
+    start({ ...APP, events: ['insets', 'keyboard'], insets: OPEN })
+    const bottoms = () => ['--shell-bottom', '--shell-rest'].map(v)
+    expect(bottoms()).toEqual(['34px', '34px'])
+    shell!.emit('keyboard', { height: 400, duration: 300, curve: 7 })
+    shell!.emit('insets', { ...OPEN, bottom: 0 })
+    expect(bottoms()).toEqual(['0px', '34px'])
+    shell!.emit('keyboard', { height: 0, duration: 300, curve: 7 })
+    shell!.emit('insets', OPEN)
+    expect(bottoms()).toEqual(['34px', '34px'])
+    // Nothing is at the bottom any more, and no keyboard is why.
+    shell!.emit('insets', { ...OPEN, bottom: 0 })
+    expect(bottoms()).toEqual(['0px', '0px'])
+  })
+
   it('takes only the bottom from an older shell, whose page is inside the safe area', () => {
     start({ ...APP, calls: ['nav.bar'], insets: CLOSED })
     expect(shell!.calls).toEqual([])
@@ -127,6 +198,76 @@ describe('the insets', () => {
   })
 })
 
+describe("the system's window buttons", () => {
+  const WINDOW = { top: 53, right: 0, bottom: 20, left: 0, controls: { top: 10, height: 43, left: 66, right: 0 } }
+  const FULL = { top: 32, right: 0, bottom: 20, left: 0, corner: 9 }
+  const vars = ['--tb-l', '--tb-r', '--controls-top', '--controls-h', '--shell-top']
+
+  it('make the first row their own, with the top as it was, and leave nothing behind', () => {
+    start({ ...APP, insets: WINDOW })
+    expect(vars.map(v)).toEqual(['74px', '', '10px', '43px', '53px'])
+    expect([root.hasAttribute('data-window-controls'), root.hasAttribute('data-status-row')]).toEqual([true, true])
+    expect(titleBarState()).toMatchObject({ on: false, start: true, end: false })
+    // Menus keep below the buttons.
+    expect(edgePadding()!.top).toBe(58)
+    shell!.emit('insets', { ...WINDOW, top: 75, controls: { top: 32, height: 43, left: 0, right: 66 } })
+    expect(vars.map(v)).toEqual(['', '74px', '32px', '43px', '75px'])
+    expect(titleBarState()).toMatchObject({ start: false, end: true })
+    shell!.emit('insets', FULL)
+    expect(vars.map(v)).toEqual(['', '', '', '', '32px'])
+    expect([root.hasAttribute('data-window-controls'), root.hasAttribute('data-status-row')]).toEqual([false, false])
+    expect(titleBarState()).toMatchObject({ start: false, end: false })
+  })
+
+  it('are not asked for in a window without a title bar, whose free area says it', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    shell = installFakeShell({ ...APP, calls: ['statusbar.share', 'titlebar.set'], controls: 'right', insets: WINDOW })
+    const stopBar = installTitleBar()
+    start()
+    expect(vars.slice(0, 4).map(v)).toEqual(['', '', '', ''])
+    expect(root.hasAttribute('data-window-controls')).toBe(false)
+    expect(titleBarState()).toMatchObject({ on: true, start: false, end: true })
+    stopBar()
+    vi.restoreAllMocks()
+  })
+
+  it('have the row run to its new place when they come or go, and only then', async () => {
+    const runs: { el: Element; from: string }[] = []
+    let x = 16
+    const frame = () => new Promise((done) => requestAnimationFrame(done))
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    vi.spyOn(exitGhostSwitch, 'off', 'get').mockReturnValue(false)
+    Element.prototype.animate = function (this: Element, frames: Keyframe[]) {
+      runs.push({ el: this, from: String(frames[0]!.transform) })
+      return {} as Animation
+    } as typeof Element.prototype.animate
+    document.body.innerHTML =
+      '<main data-slot="sidebar-inset"><header class="bar-strip"><button></button></header></main>'
+    const button = document.querySelector('button')!
+    button.getBoundingClientRect = () => new DOMRect(x, 10, 44, 44)
+    start({ ...APP, insets: FULL })
+    await frame()
+    expect(runs).toEqual([])
+    shell!.emit('insets', WINDOW)
+    x = 74
+    await frame()
+    expect(runs).toEqual([{ el: button, from: 'translate(-58px, 0px)' }])
+    // The window is resized by hand, or comes under the status.
+    shell!.emit('insets', { ...WINDOW, top: 75, controls: { ...WINDOW.controls, top: 32 } })
+    x = 80
+    await frame()
+    expect(runs).toHaveLength(1)
+    // With less motion it is simply there.
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    shell!.emit('insets', FULL)
+    x = 16
+    await frame()
+    expect(runs).toHaveLength(1)
+    Reflect.deleteProperty(Element.prototype, 'animate')
+    vi.restoreAllMocks()
+  })
+})
+
 describe('the line under a shared row', () => {
   it('is said to be wanted once the page is scrolled', () => {
     start({ ...APP, insets: OPEN })
@@ -136,6 +277,18 @@ describe('the line under a shared row', () => {
       return root.hasAttribute('data-scrolled')
     }
     expect([scroll(0), scroll(3), scroll(0)]).toEqual([false, true, false])
+    // A page that scrolls in a box of its own, and says so by a scroll of the window's.
+    const page = document.body.appendChild(document.createElement('div'))
+    page.innerHTML = '<div data-own-scroll><div data-keyboard-scroller></div></div>'
+    page.querySelector('[data-keyboard-scroller]')!.scrollTop = 5
+    expect(scroll(0)).toBe(true)
+    page.remove()
+    expect(scroll(0)).toBe(false)
+    // The insets that come with a keyboard have the page not laid out for that.
+    const asked = vi.fn(() => 0)
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: asked })
+    shell!.emit('insets', { ...OPEN, bottom: 0 })
+    expect(asked).not.toHaveBeenCalled()
     scroll(9)
     shell!.emit('insets', CLOSED)
     expect(root.hasAttribute('data-scrolled')).toBe(false)
@@ -207,6 +360,27 @@ describe('the keyboard', () => {
     expect(v('--keyboard')).toBe('300px')
     shell!.emit('keyboard.frame', { bottom: 0, duration: 0.25 })
     expect(root.hasAttribute('data-keyboard')).toBe(false)
+  })
+
+  it('says how it moves, for what the stylesheet moves with it', () => {
+    shell = installFakeShell({ platform: 'ios', events: ['keyboard'] })
+    stop = installWindowEdges()
+    shell.emit('keyboard', { height: 336, duration: 383, curve: 'system' })
+    const said = (name: string) => document.documentElement.style.getPropertyValue(name)
+    expect(said('--keyboard-ms')).toBe('383ms')
+    expect(said('--keyboard-ease')).toBe('cubic-bezier(0.38, 0.7, 0.125, 1)')
+    // It comes up a little after the message.
+    expect(parseFloat(said('--keyboard-delay'))).toBeGreaterThan(0)
+    stop()
+    stop = undefined
+    expect(said('--keyboard-ms')).toBe('')
+  })
+
+  it('is known from the start where it is up before the page listens', () => {
+    shell = installFakeShell({ ...APP, events: ['keyboard'] })
+    shell.emit('keyboard', { height: 336, duration: 383, curve: 'system' })
+    start()
+    expect([v('--keyboard'), v('--view-h')]).toEqual(['336px', '538px'])
   })
 
   it('follows a view pushed up only while something lies over the page', async () => {

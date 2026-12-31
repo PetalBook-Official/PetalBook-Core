@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { MS } from '@/lib/motion'
+import { SUNK } from '@/lib/rise'
 import { exitGhostSwitch } from './exitGhost'
 
 // A bar that floats at the bottom of the screen while the page scrolls under it (the actions on ticked rows, the save
@@ -27,8 +28,24 @@ export function useFloatingBar(shown: boolean) {
   }, [shown])
 }
 
-// How long a bar takes to go (index.css, .pb-bar): it is out of the page after that.
-export const BAR_EXIT_MS = MS.fast
+// How long a bar takes to go (index.css and, on a phone, sheets.css: .pb-bar): it is out of the page after that.
+export const BAR_EXIT_MS = MS.sink
+
+// On a phone a bar comes from under the window's edge, and goes back there (sheets.css): from where it stands, that is this
+// far. One that is on its way is measured where it will stand.
+function sendBars(opening: boolean) {
+  for (const bar of document.querySelectorAll<HTMLElement>('.pb-bar')) {
+    if (bar.style.getPropertyValue('--bar-way') && opening) continue
+    const moved = parseFloat(getComputedStyle(bar).translate.split(' ')[1] ?? '') || 0
+    const way = `${Math.ceil(window.innerHeight - bar.getBoundingClientRect().top + moved) + SUNK}px`
+    bar.style.setProperty('--bar-way', way)
+    if (!opening || !window.matchMedia?.('(width < 48rem) and (prefers-reduced-motion: no-preference)').matches)
+      continue
+    Object.assign(bar.style, { transition: 'none', translate: `0 ${way}` })
+    void bar.offsetWidth
+    Object.assign(bar.style, { transition: '', translate: '' })
+  }
+}
 
 // A bar that fades in with a slight rise and out again (the motion is CSS, `.pb-bar` by `data-state`). Wanted, it is
 // drawn open at once; no longer wanted, it stays `closed` for its exit and is then taken out of the page. While it goes
@@ -48,6 +65,9 @@ export function useBarPresence<T>(shown: boolean, content: T): { render: boolean
     setWas(shown)
     setLeaving(!shown && !still)
   }
+  useLayoutEffect(() => {
+    if (!still && (shown || leaving)) sendBars(shown)
+  }, [still, shown, leaving])
   useEffect(() => {
     if (!leaving) return
     const timer = setTimeout(() => setLeaving(false), BAR_EXIT_MS)

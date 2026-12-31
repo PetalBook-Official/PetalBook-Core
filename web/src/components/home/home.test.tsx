@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import { shareSpace } from '@/api/fixtures/data/scenes'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { DailyAnswer } from '@/api/types'
 import { SidebarProvider } from '@/components/ui/sidebar'
+import { t } from '@/i18n'
 import { th } from '@/i18n/home'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { sender, type Send } from '@/testing/listKit'
+import { saveCapture } from '@/lib/capture'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
 import { tzOffset } from '@/lib/templates'
 import HomePage from './HomePage'
@@ -131,15 +134,35 @@ describe('the home page, single-user mode', () => {
     expect(localStorage.getItem('pb.capture.local.default')).toBeNull()
   })
 
+  it('the quick note is cleared, kept text and all, and shows what is written over it', async () => {
+    m = await mount(routes, { entries: ['/s/default'], fixtures: { mode: 'single' } })
+    await ready()
+    await settle(() => section(th.quick.title)?.querySelector('textarea') != null, 'the box')
+    const box = section(th.quick.title)!.querySelector('textarea')!
+    const press = (words: string) =>
+      click([...section(th.quick.title)!.querySelectorAll('button')].find((b) => b.textContent === words))
+    const key = 'pb.capture.local.default'
+    await type(box, 'one\ntwo')
+    await press(t.capture.clear)
+    expect([box.value, localStorage.getItem(key)]).toEqual(['', null])
+    await press(t.capture.undoClear)
+    expect([box.value, localStorage.getItem(key)]).toEqual(['one\ntwo', 'one\ntwo'])
+    // The box over the page has the same note.
+    await act(async () => saveCapture(key, ''))
+    expect(box.value).toBe('')
+  })
+
   it('opens a page from the list and has links to the whole list and the inbox', async () => {
     m = await mount(routes, { entries: ['/s/default'], fixtures: { mode: 'single' } })
     await ready()
     await settle(() => section(th.cont.title)?.querySelector('li a') != null, 'the list')
     expect(section(th.cont.title)!.querySelector('a[href="/s/default/recent"]')).not.toBeNull()
     expect(section(th.inbox.title)!.querySelector('a[href="/s/default/f/Inbox"]')).not.toBeNull()
-    // The links beside the headings are drawn as their text and tapped 44 px high.
-    expect(section(th.cont.title)!.querySelector('a[href="/s/default/recent"]')!.className).toContain('touch-hit-y')
-    expect(section(th.inbox.title)!.querySelector('a[href="/s/default/f/Inbox"]')!.className).toContain('touch-hit-y')
+    // The ways to the whole lists look like what can be pressed.
+    for (const href of ['/s/default/recent', '/s/default/f/Inbox'])
+      expect(document.querySelector(`[data-slot="home"] section a[href="${href}"]`)!.className).toContain(
+        'bg-secondary',
+      )
     await click(section(th.cont.title)!.querySelector('li a'))
     expect(locationText()).toMatch(/^\/s\/default\/p\//)
   })

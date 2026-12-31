@@ -148,6 +148,48 @@ describe('the search dialog', () => {
     await settle(() => TIME_GROUPS.some((g) => dialog()!.textContent!.includes(t.search.groups[g])), 'groups')
   })
 
+  it('has a filter that is on as one chip, with its clear button in it', async () => {
+    await openSearch()
+    await click(chip(t.search.chips.tags))
+    await settle(() => popover()?.querySelector('[role="option"]') != null, 'the tags')
+    await click(popover()!.querySelector('[role="option"]'))
+    const whole = () => dialog()!.querySelector<HTMLElement>('[data-slot="search-chip"][data-on]')
+    await settle(() => whole() !== null, 'the chip')
+    expect(whole()!.className).toMatch(/items-stretch.*bg-\(--bar-pill\)/)
+    const [open, clear] = whole()!.querySelectorAll('button')
+    expect(clear.getAttribute('aria-label')).toBe(t.search.clear(t.search.chips.tags))
+    // The ground is the chip's: neither half has one, or a line, of its own.
+    for (const half of [open, clear]) {
+      expect(half.className).toContain('border-transparent')
+      expect(half.className).not.toMatch(/(^| )bg-/)
+    }
+    await click(clear)
+    await settle(() => whole() === null, 'cleared')
+  })
+
+  it('says its keys with a mouse, and on a wide touch screen only leads to all the results', async () => {
+    await openSearch()
+    expect(dialog()!.querySelector('[data-slot="search-keys"] kbd')).not.toBeNull()
+    await m!.unmount()
+    const real = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    })) as unknown as typeof window.matchMedia
+    try {
+      await openSearch()
+      expect(dialog()!.querySelector('kbd')).toBeNull()
+      const all = () => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === t.search.seeAll)
+      expect(all()).toBeUndefined()
+      await search('a')
+      await settle(() => all() !== undefined, 'the way to all of them')
+    } finally {
+      window.matchMedia = real
+    }
+  })
+
   it('says so when nothing matches, and offers the full results page', async () => {
     await openSearch()
     await search('这个词不会出现xyz')
@@ -338,10 +380,9 @@ describe('the filters', () => {
     await click(chip(t.search.chips.updated))
     await settle(() => popover() !== null, 'popover')
     const [from, to] = [...popover()!.querySelectorAll<HTMLInputElement>('input[type="date"]')]
-    // One below the other on a touch screen: its larger text needs the width of the popover for a whole date.
-    const pair = from.closest('.grid-cols-2')
-    expect(pair?.contains(to)).toBe(true)
-    expect(pair?.className.split(' ')).toContain('pointer-coarse:grid-cols-1')
+    // Each on a line of its own, its name beside it; a phone draws nothing in an empty one, so it says what to do.
+    expect(from.closest('label')!.textContent).toBe(t.search.from + t.search.pickDay)
+    expect(to.closest('label')!.textContent).toBe(t.search.to + t.search.pickDay)
     const apply = [...popover()!.querySelectorAll('button')].find(
       (b) => b.textContent === t.search.apply,
     ) as HTMLButtonElement
@@ -441,10 +482,10 @@ describe('the scope switch: in this space, in all spaces', () => {
 
   it('starts in this space, asks nothing of the other spaces, and switches to all of them', async () => {
     await openMany()
-    expect(switchButton(t.search.scope.here).getAttribute('aria-pressed')).toBe('true')
+    expect(switchButton(t.search.scope.here).getAttribute('aria-checked')).toBe('true')
     expect(allRequests()).toHaveLength(0)
     await click(switchButton(t.search.scope.all))
-    expect(switchButton(t.search.scope.all).getAttribute('aria-pressed')).toBe('true')
+    expect(switchButton(t.search.scope.all).getAttribute('aria-checked')).toBe('true')
     // The filters are of one space: they are not there.
     expect(dialog()!.querySelector('[aria-label="' + t.search.filters + '"]')).toBeNull()
     // Nothing to ask for yet: no text.
@@ -587,7 +628,7 @@ describe('the results page', () => {
   it('with scope=all lists the groups, each result a link to its page, and searches on', async () => {
     m = await mount(page, { entries: ['/s/default/search?q=notes&scope=all'], fixtures })
     await settle(() => groups().length > 0, 'groups')
-    expect(scopeButton(t.search.scope.all).getAttribute('aria-pressed')).toBe('true')
+    expect(scopeButton(t.search.scope.all).getAttribute('aria-checked')).toBe('true')
     const link = groups()[0].querySelector<HTMLAnchorElement>('ul a')!
     expect(link.getAttribute('href')).toMatch(/^\/s\/[^/]+\/p\//)
     const more = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="search-all-footer"] button')].find(
@@ -601,12 +642,168 @@ describe('the results page', () => {
   it('switches between this space and all spaces, in the address', async () => {
     m = await mount(page, { entries: ['/s/default/search?q=notes'], fixtures })
     await settle(() => scopeButton(t.search.scope.all) !== undefined, 'switch')
-    expect(scopeButton(t.search.scope.here).getAttribute('aria-pressed')).toBe('true')
+    expect(scopeButton(t.search.scope.here).getAttribute('aria-checked')).toBe('true')
     await click(scopeButton(t.search.scope.all))
     await settle(() => groups().length > 0, 'groups')
     expect(locationText()).toContain('scope=all')
     await click(scopeButton(t.search.scope.here))
     await settle(() => groups().length === 0 && !locationText().includes('scope=all'), 'back')
+  })
+})
+
+describe('the own drafts that alone match', () => {
+  type Data = Parameters<typeof addSpaces>[0]
+  // A word that no page of the fixtures has.
+  const WORD = 'quetzal'
+  const addPage = (d: Data, space: string, id: string, title: string, body: string, drafted?: string) => {
+    const s = d.spaces.find((x) => x.info.id === space)!
+    const meta = { id, title, created: '2026-11-20' }
+    s.pages.push({ id, folder: '', file: `${title}.md`, meta, body: `${body}\n`, updated: Date.now() })
+    if (drafted !== undefined)
+      s.drafts[id] = {
+        version: 'v1',
+        baseRev: 'r1',
+        meta,
+        body: `${drafted}\n`,
+        updated: Date.now(),
+        first: Date.now(),
+      }
+  }
+  const marks = () => options().map((o) => o.querySelector('[data-slot="draft-mark"]')?.textContent ?? '')
+
+  async function open(data: (d: Data) => void, mode: 'single' | 'accounts' = 'single') {
+    m = await mount(app, {
+      entries: ['/s/default/recent'],
+      fixtures: mode === 'single' ? { mode, data } : { mode, signedIn: true, data },
+    })
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true }))
+    })
+    await settle(() => dialog() !== null && options().length > 0, 'dialog with results')
+  }
+
+  it('lists a page whose text is only in the draft, marked, with the draft’s text, and opens it', async () => {
+    await open((d) => addPage(d, 'default', '01FDRAFTONE', 'Trip', 'Nothing yet.', `A ${WORD} in the garden.`))
+    await search(WORD)
+    await settle(() => options().length === 1, 'the draft')
+    expect(dialog()!.textContent).not.toContain(t.search.empty)
+    expect(marks()).toEqual([t.search.draft])
+    expect(options()[0].querySelector('mark')?.textContent).toBe(WORD)
+    expect(dialog()!.querySelector(`aside[aria-label="${t.search.preview}"]`)!.textContent).toContain(
+      `A ${WORD} in the garden.`,
+    )
+    expect(options()[0].getAttribute('aria-selected')).toBe('true')
+    await press(input(), 'Enter')
+    await settle(() => dialog() === null, 'closed')
+    expect(locationText()).toBe('/s/default/p/01FDRAFTONE')
+  })
+
+  it('stands after the pages that match, a page in both once, and the arrows go through both', async () => {
+    await open((d) => {
+      addPage(d, 'default', '01FDRAFTBOTH', 'Both', `The ${WORD}.`, `The ${WORD}, again.`)
+      addPage(d, 'default', '01FDRAFTONLY', 'Only', 'Nothing yet.', `The ${WORD}.`)
+    })
+    await search(WORD)
+    await settle(() => options().length === 2, 'both')
+    expect(options().map((o) => o.id)).toEqual(['search-option-01FDRAFTBOTH', 'search-option-01FDRAFTONLY'])
+    expect(marks()).toEqual(['', t.search.draft])
+    await press(input(), 'ArrowUp')
+    expect(options()[1].getAttribute('aria-selected')).toBe('true')
+    await press(input(), 'ArrowDown')
+    expect(options()[0].getAttribute('aria-selected')).toBe('true')
+    await press(input(), 'ArrowDown')
+    await press(input(), 'Enter')
+    await settle(() => dialog() === null, 'closed')
+    expect(locationText()).toBe('/s/default/p/01FDRAFTONLY')
+  })
+
+  it('has a heading of its own where the pages are grouped by time', async () => {
+    await open((d) => {
+      addPage(d, 'default', '01FDRAFTBOTH', 'Both', `The ${WORD}.`)
+      addPage(d, 'default', '01FDRAFTONLY', 'Only', 'Nothing yet.', `The ${WORD}.`)
+    })
+    await search(WORD)
+    await type(dialog()!.querySelector<HTMLSelectElement>(`select[aria-label="${t.search.sortLabel}"]`)!, 'updated')
+    await settle(() => lastList().get('sort') === '-updated' && options().length === 2, 'by time')
+    const headings = [...dialog()!.querySelectorAll('[role="listbox"] > li > div[role="presentation"]')]
+    expect(headings.map((h) => h.textContent)).toEqual([t.search.groups.today, t.search.groups.drafts])
+  })
+
+  it('over every space: a space where only a draft matches lists it, and it opens there', async () => {
+    let other = ''
+    await open((d) => {
+      addSpaces(d, 2, { pages: true })
+      other = d.spaces.at(-1)!.info.id
+      addPage(d, other, '01FDRAFTFAR', 'Far', 'Nothing yet.', `The ${WORD}.`)
+    }, 'accounts')
+    await click(
+      [...dialog()!.querySelectorAll<HTMLButtonElement>('[data-slot="search-scope"] button')].find(
+        (b) => b.textContent === t.search.scope.all,
+      )!,
+    )
+    await type(input(), WORD)
+    await settle(() => options().length === 1, 'the draft')
+    expect(dialog()!.textContent).not.toContain(t.search.all.none)
+    expect(marks()).toEqual([t.search.draft])
+    await press(input(), 'Enter')
+    await settle(() => dialog() === null, 'closed')
+    expect(locationText()).toBe(`/s/${other}/p/01FDRAFTFAR`)
+  })
+
+  const resultsPage = (
+    <SidebarProvider>
+      <QuickCaptureProvider>
+        <FileOpsProvider>
+          <Routes>
+            <Route path="/s/:space/search" element={<SearchList />} />
+          </Routes>
+        </FileOpsProvider>
+      </QuickCaptureProvider>
+    </SidebarProvider>
+  )
+  const main = () => document.body
+  const links = () =>
+    [...main().querySelectorAll<HTMLAnchorElement>('a[href*="/p/01F"]')].map((a) => a.getAttribute('href')!)
+
+  async function results(data: (d: Data) => void, query: string) {
+    m = await mount(resultsPage, {
+      entries: [`/s/default/search?${query}`],
+      fixtures: { mode: 'accounts', signedIn: true, data },
+    })
+  }
+
+  it('the results page lists it, and does not say that nothing matches', async () => {
+    await results((d) => addPage(d, 'default', '01FDRAFTONE', 'Trip', 'Nothing yet.', `A ${WORD}.`), `q=${WORD}`)
+    await settle(() => links().length === 1, 'the draft')
+    expect(links()).toEqual(['/s/default/p/01FDRAFTONE'])
+    expect(main().querySelector('[data-slot="draft-mark"]')?.textContent).toBe(t.search.draft)
+    expect(main().textContent).not.toContain(t.list.emptySearch(WORD))
+    expect(main().textContent).toContain(t.list.allLoaded(1))
+  })
+
+  it('the results page keeps it last while more pages are loaded, and counts it', async () => {
+    await results((d) => {
+      for (let i = 0; i < 60; i++) addPage(d, 'default', `01FMANYQ${100 + i}`, `Note ${i}`, `The ${WORD}.`)
+      addPage(d, 'default', '01FDRAFTONLY', 'Only', 'Nothing yet.', `The ${WORD}.`)
+    }, `q=${WORD}`)
+    await settle(() => links().length === 51, 'the first page')
+    expect(links().at(-1)).toBe('/s/default/p/01FDRAFTONLY')
+    expect(main().textContent).toContain(t.list.loaded(51))
+    await click([...main().querySelectorAll('button')].find((b) => b.textContent === t.list.loadMore)!)
+    await settle(() => links().length === 61, 'the rest')
+    expect(links().at(-1)).toBe('/s/default/p/01FDRAFTONLY')
+    expect(new Set(links()).size).toBe(61)
+    expect(main().textContent).toContain(t.list.allLoaded(61))
+  })
+
+  it('the results page over every space lists it under its space', async () => {
+    await results((d) => {
+      addSpaces(d, 2, { pages: true })
+      addPage(d, 'default', '01FDRAFTONE', 'Trip', 'Nothing yet.', `A ${WORD}.`)
+    }, `q=${WORD}&scope=all`)
+    await settle(() => links().length === 1, 'the draft')
+    expect(main().querySelector('[data-slot="search-group"] [data-slot="draft-mark"]')).not.toBeNull()
+    expect(main().textContent).not.toContain(t.search.all.none)
   })
 })
 
@@ -658,6 +855,33 @@ describe('on a phone', () => {
       expectCompactHit(b)
       expect(b.className).toMatch(/(^| )h-8( |$)/)
     }
+  })
+
+  it('has the field as a capsule and beside it a round button that closes, with no lines under them', async () => {
+    await openPhone()
+    const field = dialog()!.querySelector<HTMLElement>('[data-slot="search-field"]')!
+    expect(field.className).toMatch(/rounded-full/)
+    expect(field.contains(input())).toBe(true)
+    expect(document.activeElement).toBe(input())
+    const lines = [field.parentElement!, field.parentElement!.nextElementSibling!]
+    for (const el of lines) expect(el.className).not.toMatch(/(^| )border-b( |$)/)
+    for (const b of chipRow().querySelectorAll('button')) expect(b.className).toContain('border-transparent')
+    const close = field.nextElementSibling as HTMLElement
+    expect(close.textContent).toBe(t.common.close)
+    expect(close.className).toContain('rounded-full')
+    await click(close)
+    await settle(() => dialog() === null, 'closed')
+  })
+
+  it('has a ground of the dialog’s own under the capsules, and the pill of the bars under a filter that is on', async () => {
+    await openPhone()
+    expect(dialog()!.querySelector('[data-slot="search-field"]')!.className).toContain('bg-(--dialog-capsule)')
+    const title = chip(t.search.chips.titleOnly)
+    expect(title.className).toContain('bg-(--dialog-capsule)')
+    await click(title)
+    expect(chip(t.search.chips.titleOnly).className).toContain('bg-(--bar-pill)')
+    expect(chip(t.search.chips.titleOnly).className).not.toContain('bg-(--dialog-capsule)')
+    expect(chip(t.search.chips.titleOnly).className).toContain('forced-colors:bg-[Highlight]')
   })
 
   it('keeps no room for the sort, which joins the end of the row once there are words', async () => {

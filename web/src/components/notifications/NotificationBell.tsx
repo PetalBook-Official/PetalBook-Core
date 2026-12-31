@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { Bell } from 'lucide-react'
+import { PanelHead } from '@/components/ui/layerHead'
 import { useMarkAllNotificationsRead, useNotificationList, useSession, useUnreadCount } from '@/api/hooks'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Arrive, Rows } from '@/components/ui/motion'
@@ -8,7 +9,9 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { tn } from '@/i18n/notify'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import { NotificationRow } from './NotificationRow'
+import { useAskAtBell } from './useAskAtBell'
 import { viewAsId } from '@/lib/viewAs'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // How many of the latest the popover shows; the page has the rest.
 const POPOVER_ITEMS = 5
@@ -20,7 +23,7 @@ function Dot({ count }: { count: number }) {
     <span
       aria-hidden="true"
       data-slot="bell-dot"
-      className={`absolute top-1.5 right-1.5 size-2.5 rounded-full border-2 border-background bg-destructive transition-all duration-base ${count > 0 ? 'scale-100 opacity-100' : 'scale-0 opacity-0'}`}
+      className={`absolute top-1.5 right-1.5 size-2.5 rounded-full border-2 border-background bg-destructive transition-[scale,opacity] duration-base ease-move ${count > 0 ? 'scale-100 opacity-100' : 'scale-0 opacity-0'}`}
     />
   )
 }
@@ -35,16 +38,17 @@ export function NotificationBell() {
   const signedIn = !!session?.user && viewAsId() === null && !mobile
   const count = useUnreadCount(signedIn).data ?? 0
   const [open, setOpen] = useState(false)
+  const ask = useAskAtBell()
   if (!signedIn) return null
   const label = count > 0 ? tn.bell.unread(count) : tn.bell.label
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger aria-label={label} data-slot="bell" data-stands="all" className={triggerCls}>
+      <PopoverTrigger aria-label={label} data-slot="bell" data-stands="all" className={triggerCls} onClick={ask}>
         <Bell className="size-[18px]" />
         <Dot count={count} />
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={6} className="w-[min(24rem,calc(100vw-1.5rem))] gap-0 p-0">
-        {open && <BellPanel close={() => setOpen(false)} />}
+      <PopoverContent align="end" className="w-[min(24rem,var(--available-width))] gap-0 rounded-lg p-0">
+        <BellPanel close={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
   )
@@ -57,7 +61,7 @@ function BellPanel({ close }: { close: () => void }) {
   const unread = list.data?.pages[0]?.unread ?? 0
   return (
     <section aria-label={tn.title} data-slot="bell-panel">
-      <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+      <PanelHead className="justify-between px-4">
         <h2 className="text-[0.9375rem] font-semibold">{tn.title}</h2>
         <button
           type="button"
@@ -67,8 +71,8 @@ function BellPanel({ close }: { close: () => void }) {
         >
           {tn.markAll}
         </button>
-      </div>
-      <div className="max-h-[min(26rem,60vh)] overflow-y-auto overscroll-contain">
+      </PanelHead>
+      <ScrollDown className="max-h-[min(26rem,60vh)] overscroll-contain">
         {list.isPending && <Arrive waiting={<p className="px-4 py-6 text-sm text-muted-foreground">{tn.loading}</p>} />}
         {list.isError && (
           <div className="flex flex-col items-start gap-2 px-4 py-4 text-sm">
@@ -89,7 +93,7 @@ function BellPanel({ close }: { close: () => void }) {
             <NotificationRow key={n.id} item={n} onOpen={close} />
           ))}
         </Rows>
-      </div>
+      </ScrollDown>
       <div className="border-t px-4 py-2 text-[0.8125rem]">
         <Link
           to="/notifications"

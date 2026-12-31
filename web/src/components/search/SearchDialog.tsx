@@ -15,13 +15,13 @@ import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ArrowRight, ChevronDown, FileText, Loader2, Search, X } from 'lucide-react'
 import { keys, useSpaceId, useSpaces, useUrls } from '@/api/hooks'
-import { spaceApi } from '@/api/client'
+import { isNewer, spaceApi } from '@/api/client'
 import { useSpaceState } from '@/components/layout/useSpaceState'
 import type { PageSummary } from '@/api/types'
 import { TagChip, TagColorsScope } from '@/components/TagChip'
 import { Button } from '@/components/ui/button'
 import { DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
-import { Arrive } from '@/components/ui/motion'
+import { Arrive, Rows, Swap } from '@/components/ui/motion'
 import { NativeSelect } from '@/components/ui/native-select'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { FoundText, PlainText } from '@/components/files/EntryRows'
@@ -30,10 +30,12 @@ import { ROW_FOUND, ROW_ICON, ROW_ONE } from '@/lib/listRow'
 import { absoluteTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
 import { useDebounced } from '@/lib/useDebounced'
+import { LayerPartsContext, useLayerPart } from '@/lib/backing'
 import { useLayer } from '@/lib/layers'
+import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
-import { inShell, inPhoneApp } from '@/lib/shell'
+import { inShell, opensWindows } from '@/lib/shell'
 import {
   AllSpacesEmpty,
   AllSpacesFooter,
@@ -43,6 +45,8 @@ import {
   useAllSpacesSearch,
   type SearchScope,
 } from './AllSpaces'
+import { useScrolledUnder } from '@/lib/scrolledUnder'
+import { FORCED_EDGE, FORCED_FOCUS, QUIET, QUIET_PLACEHOLDER } from './capsule'
 import { FilterChips } from './FilterChips'
 import {
   buildSearchParams,
@@ -51,6 +55,7 @@ import {
   filtersToQuery,
   groupByTime,
   hasFilters,
+  withDrafts,
   type SearchFilters,
   type SearchSort,
 } from './searchModel'
@@ -85,7 +90,7 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
   // Its results are of the space it was opened in, and open there: it goes when another is shown.
   const [open, setOpen, close] = useSpaceState<true>()
   const show = useCallback(() => setOpen(true), [setOpen])
-  useLayer(open !== null, close)
+  const parts = useLayer(open !== null, close)
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       // The editor takes ⌘K for its link box: a handled key is not the search's too.
@@ -106,9 +111,11 @@ export function SearchDialogProvider({ children }: { children: ReactNode }) {
       {/* Mounted only while open: its state (text, filters) starts fresh each time and nothing is asked before then. */}
       {/* The tags' colors once for all its results' chips. */}
       {open && (
-        <TagColorsScope>
-          <SearchDialog onClose={close} />
-        </TagColorsScope>
+        <LayerPartsContext.Provider value={parts}>
+          <TagColorsScope>
+            <SearchDialog onClose={close} />
+          </TagColorsScope>
+        </LayerPartsContext.Provider>
       )}
     </Ctx.Provider>
   )
@@ -118,10 +125,15 @@ function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="rounded border bg-muted px-1 font-sans text-[10px] text-muted-foreground">{children}</kbd>
 }
 
+// The search field of a phone, 44 px high and higher only with large text; and the circle beside it, which large text
+// makes no wider than a round button of the top bar (bars.css).
+const FIELD = `flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-full bg-(--dialog-capsule) px-[14px] ${FORCED_EDGE} keys:forced-colors:has-[input:focus-visible]:outline-2`
+const CLOSE = `size-[min(2.75rem,max(12vw,44px))] rounded-full border-transparent bg-(--dialog-capsule) shadow-none pointer-coarse:size-[min(2.75rem,max(12vw,44px))] ${FORCED_FOCUS}`
+
 const optionId = (id: string) => `search-option-${id}`
 
 export function SearchDialog({ onClose }: { onClose: () => void }) {
-  const ghost = useExitGhost()
+  const popup = useLayerPart('popup', useExitGhost())
   const navigate = useNavigate()
   const urls = useUrls()
   const space = useSpaceId()
@@ -138,8 +150,13 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   // groups are worked out from it.
   const [now] = useState(() => new Date())
   const phone = useIsMobile()
+  // The keys are said where a keyboard and a mouse are what the person has first; a touch screen has none of that bar.
+  const touched = useCoarsePointer()
+  const keysBar = !phone && !touched
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  const chips = useRef<HTMLDivElement>(null)
+  useScrolledUnder(chips, () => ({ box: list.current, window: false }))
 
   // The request follows the text a moment after typing stops. A request that is
   // still on its way when the text changes again is canceled: the query layer
@@ -154,13 +171,15 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
     staleTime: 5_000,
   })
   const all = useAllSpacesSearch(debounced, scope === 'all')
+  // This space's answer: the pages, then those only the person's own draft matches.
+  const here = useMemo(() => withDrafts(query.data?.items ?? [], query.data?.drafts), [query.data])
   // What can be chosen and opened, in the order shown: a page of this space, or of any group.
   const rows = useMemo(
     () =>
       scope === 'all'
         ? all.groups.flatMap((g) => g.items.map((p) => ({ key: `${g.space.id}/${p.id}`, space: g.space.id, page: p })))
-        : (query.data?.items ?? []).map((p) => ({ key: p.id, space, page: p })),
-    [scope, all.groups, query.data, space],
+        : here.map((p) => ({ key: p.id, space, page: p })),
+    [scope, all.groups, here, space],
   )
   const items = useMemo(() => rows.map((r) => r.page), [rows])
   const typing = debounced !== text
@@ -168,10 +187,14 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   const pending = scope === 'all' ? all.on && all.query.isPending : query.isPending
   const refreshing = (scope === 'all' ? all.query.isFetching : query.isFetching) || typing
   const byTime = effectiveSort(debounced, sort) === 'updated'
-  const groups = useMemo(
-    () => (byTime && scope === 'here' ? groupByTime(items, now) : [{ group: null, items }]),
-    [byTime, scope, items, now],
-  )
+  // By time, the drafts keep their place after the pages, under a heading of their own.
+  const groups = useMemo(() => {
+    if (!byTime || scope !== 'here') return [{ group: null, items }]
+    const files = query.data?.items ?? []
+    const timed = groupByTime(files, now)
+    const drafts = items.slice(files.length)
+    return drafts.length ? [...timed, { group: 'drafts' as const, items: drafts }] : timed
+  }, [byTime, scope, items, query.data, now])
 
   const activeIndex = Math.max(
     0,
@@ -187,8 +210,8 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
 
   const open = (row: { space: string; page: PageSummary }, newTab: boolean) => {
     const to = spaceUrls(row.space).page(row.page.id)
-    // A phone app has one window: the page opens here.
-    if (newTab && !inPhoneApp()) {
+    // An app with one window: the page opens here.
+    if (newTab && opensWindows()) {
       window.open(to, '_blank', 'noopener')
       return
     }
@@ -227,8 +250,8 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
 
   const filtered = text.trim() !== '' || hasFilters(filters)
   const showSort = text.trim() !== '' && scope === 'here'
-  // On a phone, with no bar at the bottom, the way to the rest ends a list that has more than it shows.
-  // Only of the answer to what is typed now: while another is on screen, it is not known.
+  // With no bar at the bottom, the way to all the results ends the list: on a phone one that has more than it shows, only
+  // of the answer to what is typed now: while another is on screen, it is not known.
   const more = scope === 'here' && filtered && !typing && !query.isPlaceholderData && Boolean(query.data?.next)
 
   return (
@@ -237,53 +260,61 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
         <DialogOverlay page />
         <DialogPrimitive.Popup
           data-slot="search-dialog"
-          ref={ghost}
+          ref={popup}
           data-search-dialog=""
           data-layer="window"
           initialFocus={input}
           className="fixed inset-0 z-50 flex flex-col overflow-x-hidden overflow-y-auto bg-popover text-sm text-popover-foreground outline-none duration-base ease-enter data-closed:duration-fast data-closed:ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto md:h-[min(36rem,80dvh)] md:w-[min(58rem,calc(100vw-3rem))] md:-translate-x-1/2 md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95"
         >
           <DialogTitle className="sr-only">{t.search.title}</DialogTitle>
-          <div className="flex items-center gap-2 border-b px-3">
-            <Search className="size-4 shrink-0 text-muted-foreground" />
-            <input
-              ref={input}
-              type="text"
-              role="combobox"
-              aria-expanded="true"
-              aria-controls="search-results"
-              aria-activedescendant={activeRow ? optionId(activeRow.key) : undefined}
-              aria-autocomplete="list"
-              autoComplete="off"
-              spellCheck={false}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={onKeyDown}
-              placeholder={t.search.placeholder}
-              aria-label={t.search.title}
-              className="h-12 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
-            />
-            {refreshing && (
-              <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label={t.search.loading} />
-            )}
-            <DialogPrimitive.Close render={<Button variant="ghost" size="icon-sm" className="md:hidden" />}>
-              <X />
+          <div data-slot="search-head" className={`flex items-center gap-2 px-3 ${phone ? 'pt-2 pb-1' : 'border-b'}`}>
+            {/* On a phone the field is a capsule, and the button that closes a circle beside it, as Back is. */}
+            <div data-slot="search-field" className={phone ? FIELD : 'contents'}>
+              <Search className="size-4 shrink-0 text-muted-foreground" />
+              <input
+                ref={input}
+                type="text"
+                role="combobox"
+                aria-expanded="true"
+                aria-controls="search-results"
+                aria-activedescendant={activeRow ? optionId(activeRow.key) : undefined}
+                aria-autocomplete="list"
+                autoComplete="off"
+                spellCheck={false}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={onKeyDown}
+                placeholder={t.search.placeholder}
+                aria-label={t.search.title}
+                className={`min-w-0 flex-1 bg-transparent text-base outline-none md:text-sm ${phone ? `self-stretch ${QUIET_PLACEHOLDER}` : 'h-12 placeholder:text-muted-foreground'}`}
+              />
+              {refreshing && (
+                <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label={t.search.loading} />
+              )}
+            </div>
+            <DialogPrimitive.Close
+              render={<Button variant="ghost" size="icon-sm" className={phone ? CLOSE : 'md:hidden'} />}
+            >
+              <X className={phone ? 'size-[min(1.25rem,6.5vw)]' : undefined} />
               <span className="sr-only">{t.common.close}</span>
             </DialogPrimitive.Close>
           </div>
           <div
-            className={`flex flex-wrap items-center justify-between border-b px-3 ${phone ? 'gap-3 py-2.5' : 'gap-2 py-2'}`}
+            ref={chips}
+            className={`flex flex-wrap items-center justify-between px-3 ${phone ? 'bar-strip z-1 isolate gap-3 py-2.5 [--background:var(--popover)]' : 'gap-2 border-b py-2'}`}
           >
             {several && <ScopeSwitch value={scope} onChange={setChosen} compact={phone} className="max-md:w-full" />}
             {scope === 'here' && (
-              <ChipRow phone={phone}>
+              <ChipRow phone={phone} on={JSON.stringify(filters)}>
                 <FilterChips filters={filters} onChange={setFilters} />
                 {showSort ? (
                   <SortChoice phone={phone} value={sort} onChange={setSort} />
                 ) : (
                   // Its room is kept while there are no words to sort by, so nothing below moves when they are typed. A
                   // phone needs none: the sort joins the end of the chips' line.
-                  !phone && <div data-slot="sort-room" aria-hidden="true" className="h-7 w-36 pointer-coarse:h-9" />
+                  !phone && (
+                    <div data-slot="sort-room" aria-hidden="true" className="h-7 w-30 shrink-0 pointer-coarse:h-9" />
+                  )
                 )}
               </ChipRow>
             )}
@@ -295,117 +326,124 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
               className="min-w-0 flex-1 overflow-y-auto overscroll-contain @container"
               aria-busy={refreshing}
             >
-              {failed ? (
-                <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
-                  <p className="text-sm text-muted-foreground">
-                    {t.fmt.labeled(t.search.failed, (scope === 'all' ? all.query.error : query.error)?.message ?? '')}
-                  </p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void (scope === 'all' ? all.query.refetch() : query.refetch())}
+              <Swap on={scope}>
+                {failed ? (
+                  <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+                    <p className="text-sm text-muted-foreground">
+                      {t.fmt.labeled(t.search.failed, (scope === 'all' ? all.query.error : query.error)?.message ?? '')}
+                    </p>
+                    {!isNewer(scope === 'all' ? all.query.error : query.error) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void (scope === 'all' ? all.query.refetch() : query.refetch())}
+                      >
+                        {t.list.retry}
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <Arrive
+                    waiting={
+                      pending && (
+                        <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t.search.loading}</p>
+                      )
+                    }
                   >
-                    {t.list.retry}
-                  </Button>
-                </div>
-              ) : (
-                <Arrive
-                  waiting={
-                    pending && (
-                      <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t.search.loading}</p>
-                    )
-                  }
-                >
-                  {scope === 'all' ? (
-                    <div id="search-results" aria-label={t.search.all.groups}>
-                      {all.groups.map((g) => (
-                        <section key={g.space.id} aria-label={g.space.name} data-slot="search-group">
-                          <GroupHeading group={g} />
-                          <ul role="listbox" aria-label={g.space.name}>
-                            {g.items.map((p) => {
-                              const key = `${g.space.id}/${p.id}`
-                              return (
+                    {scope === 'all' ? (
+                      <div id="search-results" aria-label={t.search.all.groups}>
+                        {all.groups.map((g) => (
+                          <section key={g.space.id} aria-label={g.space.name} data-slot="search-group">
+                            <GroupHeading group={g} />
+                            <ul role="listbox" aria-label={g.space.name}>
+                              {g.items.map((p) => {
+                                const key = `${g.space.id}/${p.id}`
+                                return (
+                                  <Result
+                                    key={key}
+                                    rowKey={key}
+                                    page={p}
+                                    query={debounced}
+                                    selected={key === activeRow?.key}
+                                    onHover={() => setActiveId(key)}
+                                    onOpen={(newTab) => open({ space: g.space.id, page: p }, newTab)}
+                                  />
+                                )
+                              })}
+                            </ul>
+                            <MoreInSpace group={g} q={debounced.trim()} onNavigate={onClose} />
+                          </section>
+                        ))}
+                        {all.groups.length === 0 && (
+                          <p className="px-4 py-12 text-center text-sm text-muted-foreground">
+                            <AllSpacesEmpty state={all} />
+                          </p>
+                        )}
+                        <AllSpacesFooter state={all} />
+                      </div>
+                    ) : items.length === 0 ? (
+                      <p className="px-4 py-12 text-center text-sm text-muted-foreground">
+                        {filtered ? t.search.empty : t.search.emptyRecent}
+                      </p>
+                    ) : (
+                      <ul
+                        id="search-results"
+                        role="listbox"
+                        aria-label={filtered ? t.search.results : t.search.recent}
+                        className="py-1"
+                      >
+                        {groups.map((g) => (
+                          <li key={g.group ?? 'all'} role="presentation">
+                            <div
+                              role="presentation"
+                              className="px-4 pt-2.5 pb-1 text-xs font-medium text-muted-foreground"
+                            >
+                              {g.group ? t.search.groups[g.group] : text.trim() ? t.search.results : t.search.recent}
+                            </div>
+                            <ul role="presentation">
+                              {g.items.map((p) => (
                                 <Result
-                                  key={key}
-                                  rowKey={key}
+                                  key={p.id}
+                                  rowKey={p.id}
                                   page={p}
                                   query={debounced}
-                                  selected={key === activeRow?.key}
-                                  onHover={() => setActiveId(key)}
-                                  onOpen={(newTab) => open({ space: g.space.id, page: p }, newTab)}
+                                  selected={p.id === active?.id}
+                                  onHover={() => setActiveId(p.id)}
+                                  onOpen={(newTab) => open({ space, page: p }, newTab)}
                                 />
-                              )
-                            })}
-                          </ul>
-                          <MoreInSpace group={g} q={debounced.trim()} onNavigate={onClose} />
-                        </section>
-                      ))}
-                      {all.groups.length === 0 && (
-                        <p className="px-4 py-12 text-center text-sm text-muted-foreground">
-                          <AllSpacesEmpty state={all} />
-                        </p>
-                      )}
-                      <AllSpacesFooter state={all} />
-                    </div>
-                  ) : items.length === 0 ? (
-                    <p className="px-4 py-12 text-center text-sm text-muted-foreground">
-                      {filtered ? t.search.empty : t.search.emptyRecent}
-                    </p>
-                  ) : (
-                    <ul
-                      id="search-results"
-                      role="listbox"
-                      aria-label={filtered ? t.search.results : t.search.recent}
-                      className="py-1"
-                    >
-                      {groups.map((g) => (
-                        <li key={g.group ?? 'all'} role="presentation">
-                          <div
-                            role="presentation"
-                            className="px-4 pt-2.5 pb-1 text-xs font-medium text-muted-foreground"
-                          >
-                            {g.group ? t.search.groups[g.group] : text.trim() ? t.search.results : t.search.recent}
-                          </div>
-                          <ul role="presentation">
-                            {g.items.map((p) => (
-                              <Result
-                                key={p.id}
-                                rowKey={p.id}
-                                page={p}
-                                query={debounced}
-                                selected={p.id === active?.id}
-                                onHover={() => setActiveId(p.id)}
-                                onOpen={(newTab) => open({ space, page: p }, newTab)}
-                              />
-                            ))}
-                          </ul>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {/* After the list, not in it: it is no option, and the arrows go round the options alone. */}
-                  {phone && more && (
-                    <div className="px-1.5 pb-1.5">
-                      <Button variant="ghost" className="w-full text-muted-foreground" onClick={seeAll}>
-                        {t.search.seeAll}
-                        <ArrowRight />
-                      </Button>
-                    </div>
-                  )}
-                </Arrive>
-              )}
+                              ))}
+                            </ul>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {/* After the list, not in it: it is no option, and the arrows go round the options alone. */}
+                    {!keysBar && (phone ? more : filtered) && (
+                      <div className="px-1.5 pb-1.5">
+                        <Button variant="ghost" className="w-full text-muted-foreground" onClick={seeAll}>
+                          {t.search.seeAll}
+                          <ArrowRight />
+                        </Button>
+                      </div>
+                    )}
+                  </Arrive>
+                )}
+              </Swap>
             </div>
             <Preview page={active} />
           </div>
-          {!phone && (
-            <div className="flex items-center justify-between gap-3 border-t px-3 py-2 text-xs text-muted-foreground">
+          {keysBar && (
+            <div
+              data-slot="search-keys"
+              className="flex items-center justify-between gap-3 border-t px-3 py-2 text-xs text-muted-foreground"
+            >
               <span className="flex items-center gap-1.5">
                 <Kbd>↑</Kbd>
                 <Kbd>↓</Kbd>
                 {t.search.hintMove}
                 <Kbd>↵</Kbd>
                 {t.search.hintOpen}
-                {!inPhoneApp() && (
+                {opensWindows() && (
                   <>
                     <Kbd>{isMac ? '⌘↵' : 'Ctrl+↵'}</Kbd>
                     {inShell() ? t.search.hintNewTabInApp : t.search.hintNewTab}
@@ -438,23 +476,25 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
 }
 
 // The line of the chips and the sort. On a phone it is one row from edge to edge that scrolls sideways, fading where
-// there is more (the room above and below is the chips' tap area, which a scroller would cut); wider, it is no box of
-// its own, and the two lie in the row around them.
-function ChipRow({ phone, children }: { phone: boolean; children: ReactNode }) {
+// there is more (the room above and below is the chips' tap area, which a scroller would cut); wider, the
+// chips go onto more lines and the sort stays at their right.
+function ChipRow({ phone, on, children }: { phone: boolean; on: string; children: ReactNode }) {
   const strip = useRef<HTMLDivElement>(null)
   useScrollFade(strip)
   return (
-    <div
-      ref={strip}
+    <Rows
+      as="div"
+      box={strip}
+      on={on}
       data-slot="search-chips"
       className={
         phone
           ? `${scrollFadeClass} -mx-3 -my-1.5 flex w-[calc(100%+1.5rem)] items-center gap-1.5 px-3 py-1.5`
-          : 'contents'
+          : 'flex min-w-0 flex-1 basis-[32rem] items-center gap-2'
       }
     >
       {children}
-    </div>
+    </Rows>
   )
 }
 
@@ -473,14 +513,14 @@ function SortChoice({
     <div
       className={
         phone
-          ? 'relative h-8 shrink-0 rounded-full border pb-fade has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-ring/50'
-          : 'w-36 pb-fade'
+          ? 'relative h-8 shrink-0 rounded-full border border-transparent bg-(--dialog-capsule) pb-fade keys:has-[select:focus-visible]:ring-2 keys:has-[select:focus-visible]:ring-ring/50 keys:forced-colors:has-[select:focus-visible]:outline-2 keys:forced-colors:has-[select:focus-visible]:outline-solid'
+          : 'w-30 shrink-0 pb-fade'
       }
     >
       {phone && (
         <span
           aria-hidden="true"
-          className="flex h-full items-center gap-1.5 px-2.5 text-[0.8125rem] whitespace-nowrap text-muted-foreground"
+          className={`flex h-full items-center gap-1.5 px-2.5 text-[0.8125rem] whitespace-nowrap ${QUIET}`}
         >
           {t.search.sorts[value]}
           <ChevronDown className="size-3 opacity-60" />

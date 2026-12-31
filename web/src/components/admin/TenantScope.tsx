@@ -5,8 +5,10 @@ import { LogOut, UserCog } from 'lucide-react'
 import { consoleScopesQuery } from '@/api/admin'
 import { keys, useSession } from '@/api/hooks'
 import type { ConsoleScope, SessionInfo } from '@/api/types'
-import { acrossSite } from '@/lib/access'
+import { acrossSite, ownTenantOf } from '@/lib/access'
+import { HOME_TENANT } from '@/lib/currentTenant'
 import { scopedClient } from '@/lib/scopedClient'
+import { goUp } from '@/lib/pageMotion'
 import { adminPath, adminTenantPath, adminUserPath, type AdminSection } from '@/lib/urls'
 import { Button } from '@/components/ui/button'
 import { tt } from '@/i18n/tenants'
@@ -55,6 +57,16 @@ export function useAdminPaths() {
 export function useAcrossSite(): boolean {
   const scope = useScope()
   return acrossSite(useSession().data?.user) && scope === null
+}
+
+// The organization whose console this is: the one whose scope the page is in, else the administrator's own (an address
+// without a scope). Null across the site, and in the default organization, which has no memberships. An organization
+// manages its memberships only: the accounts are the persons', and the site's administrators act on them.
+export function useConsoleOrganization(): string | null {
+  const scope = useScope()
+  const me = useSession().data?.user
+  const tenant = scope ?? (acrossSite(me) ? undefined : ownTenantOf(me)?.id)
+  return tenant === undefined || tenant === HOME_TENANT ? null : tenant
 }
 
 // Shows its children in a tenant's scope (or, with null, the whole site's): under the tenant's QueryClient, one for
@@ -116,7 +128,14 @@ export function ManageAsButton({
   variant?: 'default' | 'outline'
 }) {
   return (
-    <Button render={<Link to={adminPath('users', 'all', tenant)} />} nativeButton={false} size={size} variant={variant}>
+    // It may reach 8 px into the page's padding: its words are that much wider than a 320 px phone's column.
+    <Button
+      render={<Link to={adminPath('users', 'all', tenant)} />}
+      nativeButton={false}
+      size={size}
+      variant={variant}
+      className="max-w-[calc(100%+8px)]"
+    >
       <UserCog aria-hidden="true" />
       {tt.scope.manageAs}
     </Button>
@@ -152,7 +171,7 @@ export function ScopeBanner({ tenantId, name }: { tenantId: string; name: string
       <UserCog className="size-4 shrink-0 text-info-text" aria-hidden="true" />
       <p className="min-w-0 flex-1 truncate">{name ? tt.scope.managing(name) : tt.scope.managingLoading}</p>
       <Button
-        render={<Link to={adminTenantPath(tenantId)} />}
+        render={<Link to={adminTenantPath(tenantId)} onClick={goUp} />}
         nativeButton={false}
         variant="outline"
         size="sm"

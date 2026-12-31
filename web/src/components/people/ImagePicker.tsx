@@ -74,7 +74,7 @@ export function ImagePicker({
   }
   const open = () => document.getElementById(id)?.click()
   return (
-    <div className="grid gap-3" data-slot="image-picker">
+    <div className="grid grid-cols-1 gap-3" data-slot="image-picker">
       <div className={cn('flex flex-wrap gap-2', row && 'items-center gap-3')}>
         <input
           id={id}
@@ -112,8 +112,8 @@ export function ImagePicker({
             <div className="grid min-w-0 flex-1 gap-2">
               <p className="text-xs text-muted-foreground">{words.previewTitle}</p>
               <div className="flex flex-wrap gap-2">
-                <Button type="button" disabled={busy} onClick={() => void submit()}>
-                  {busy ? words.saving : words.useThis}
+                <Button type="button" busy={busy && words.saving} onClick={() => void submit()}>
+                  {words.useThis}
                 </Button>
                 <Button type="button" variant="outline" disabled={busy} onClick={() => setPicked(null)}>
                   {words.cancel}

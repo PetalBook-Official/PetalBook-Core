@@ -11,9 +11,10 @@ import {
   useCleanupAttachments,
   useRemovedAttachments,
   useRestoreAttachments,
+  useSpaceStorage,
 } from '@/api/hooks'
 import type { CleanupAttachmentsResult, Problem } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,6 +34,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { keptInHistory } from '@/lib/attachmentPlace'
 import { formatBytes } from '@/lib/bytes'
 import { daysSince, relativeTime } from '@/lib/time'
 import { ct } from '@/i18n/checks'
@@ -70,6 +72,7 @@ export function CleanupDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
   const checks = useChecks(KIND)
   const cleanup = useCleanupAttachments()
+  const inHistory = keptInHistory(useSpaceStorage())
   const [phase, setPhase] = useState<Phase>('pick')
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [preview, setPreview] = useState<CleanupAttachmentsResult | null>(null)
@@ -138,7 +141,7 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
   const wasPreview = phase === 'preview' && preview
   return (
     <>
-      <Dialog open onOpenChange={(next) => !busy && onOpenChange(next)}>
+      <Dialog open busy={busy} onOpenChange={(next) => !busy && onOpenChange(next)}>
         <DialogContent sheet className="sm:max-w-xl" data-testid="cleanup-dialog">
           <DialogHeader>
             <DialogTitle>{ct.attachments.dialog.title}</DialogTitle>
@@ -271,9 +274,12 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
                 <Button variant="outline" onClick={() => onOpenChange(false)}>
                   {ct.attachments.dialog.close}
                 </Button>
-                <Button disabled={picked.length === 0 || busy} onClick={runPreview}>
-                  {busy && <Spinner />}
-                  {busy ? ct.attachments.dialog.previewing : ct.attachments.dialog.preview}
+                <Button
+                  busy={busy && ct.attachments.dialog.previewing}
+                  disabled={picked.length === 0}
+                  onClick={runPreview}
+                >
+                  {ct.attachments.dialog.preview}
                 </Button>
               </>
             )}
@@ -284,11 +290,11 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
                 </Button>
                 <Button
                   variant="destructive"
-                  disabled={preview.removed.length === 0 || busy}
+                  busy={busy && ct.attachments.dialog.removing}
+                  disabled={preview.removed.length === 0}
                   onClick={() => setAsking(true)}
                 >
-                  {busy && <Spinner />}
-                  {busy ? ct.attachments.dialog.removing : ct.attachments.dialog.remove(preview.removed.length)}
+                  {ct.attachments.dialog.remove(preview.removed.length)}
                 </Button>
               </>
             )}
@@ -301,7 +307,12 @@ function CleanupSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
           <AlertDialogHeader>
             <AlertDialogTitle>{ct.attachments.confirm.title}</AlertDialogTitle>
             <AlertDialogDescription>
-              {preview ? ct.attachments.confirm.help(preview.removed.length, formatBytes(sum(preview.removed))) : ''}
+              {preview
+                ? ct.attachments.confirm[inHistory ? 'help' : 'helpGone'](
+                    preview.removed.length,
+                    formatBytes(sum(preview.removed)),
+                  )
+                : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -354,6 +365,7 @@ export function RemovedDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
   const removed = useRemovedAttachments(true)
   const restore = useRestoreAttachments()
+  const inHistory = keptInHistory(useSpaceStorage())
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [error, setError] = useState('')
 
@@ -392,11 +404,11 @@ function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
   }
 
   return (
-    <Dialog open onOpenChange={(next) => !restore.isPending && onOpenChange(next)}>
+    <Dialog open busy={restore.isPending} onOpenChange={(next) => !restore.isPending && onOpenChange(next)}>
       <DialogContent sheet className="sm:max-w-xl" data-testid="removed-dialog">
         <DialogHeader>
           <DialogTitle>{ct.attachments.removed.title}</DialogTitle>
-          <DialogDescription>{ct.attachments.removed.help}</DialogDescription>
+          <DialogDescription>{ct.attachments.removed[inHistory ? 'help' : 'helpGone']}</DialogDescription>
         </DialogHeader>
         <Arrive
           waiting={
@@ -445,13 +457,12 @@ function RemovedSession({ onOpenChange }: { onOpenChange: (open: boolean) => voi
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {ct.attachments.dialog.close}
           </Button>
-          <Button disabled={picked.length === 0 || restore.isPending} onClick={run}>
-            {restore.isPending && <Spinner />}
-            {restore.isPending
-              ? ct.attachments.removed.restoring
-              : picked.length === 0
-                ? ct.attachments.removed.restoreNone
-                : ct.attachments.removed.restore(picked.length)}
+          <Button
+            busy={restore.isPending && ct.attachments.removed.restoring}
+            disabled={picked.length === 0}
+            onClick={run}
+          >
+            {picked.length === 0 ? ct.attachments.removed.restoreNone : ct.attachments.removed.restore(picked.length)}
           </Button>
         </DialogFooter>
       </DialogContent>

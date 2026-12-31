@@ -1,6 +1,7 @@
 package copies
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -36,10 +37,18 @@ func (e *NamesError) Error() string {
 	return fmt.Sprintf("%d files have names that cannot be stored on every system; rename them on the web (%s)", len(e.Paths), strings.Join(e.Paths[:min(3, len(e.Paths))], ", "))
 }
 
+// errSpaceID: Options.SameIDs, and the server's id cannot be one here.
+var errSpaceID = errors.New("the server's id of the space cannot be used on this device")
+
 // Keep makes a copy of a space of the server and keeps it in step from then on.
 // It answers once the copy is noted; it is made in the background (List says
 // how far it is). A copy that is there already is answered as it is.
 func (s *Service) Keep(ctx context.Context, accountID, spaceID string) (string, error) {
+	ctx, done, err := s.begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer done()
 	s.mu.Lock()
 	a := s.accounts[accountID]
 	var creds []*credential
@@ -72,7 +81,7 @@ func (s *Service) Keep(ctx context.Context, accountID, spaceID string) (string, 
 		}
 	}
 	if best == nil {
-		return "", last
+		return "", stopped(ctx, last)
 	}
 	return s.keep(ctx, a, best, in)
 }
@@ -84,9 +93,13 @@ func (s *Service) keep(ctx context.Context, a *account, cred *credential, in Inf
 	}
 	need := int64(spareDisk)
 	if in.Known {
-		need += in.Text + in.History
-		if in.Assets == AssetsInSpace {
-			need += in.Attachments
+		switch {
+		case s.opt.Stores != nil:
+			need += in.RoomWithoutGit()
+		case in.Assets == AssetsInSpace:
+			need += in.Text + in.History + in.Attachments
+		default:
+			need += in.Text + in.History
 		}
 	}
 	if free, err := s.opt.FreeDisk(s.opt.Layout.Dir); err == nil && free < need {
@@ -99,12 +112,18 @@ func (s *Service) keep(ctx context.Context, a *account, cred *credential, in Inf
 	if err := gitstore.ValidBranch(branch); err != nil {
 		return "", err
 	}
+	id := in.Space
+	if !s.opt.SameIDs {
+		id = s.newID()
+	} else if !page.ValidID(id) {
+		return "", errSpaceID // it names folders here
+	}
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
 		name = in.Space
 	}
-	state := row{ID: s.newID(), Account: a.ID, Space: in.Space, Credential: cred.ID, Name: name, Personal: in.Personal, Role: in.Role, Branch: branch,
-		Assets: in.Assets, MaxFile: in.MaxFile, State: stateMaking, Created: s.now()}
+	state := row{ID: id, Account: a.ID, Space: in.Space, Credential: cred.ID, Name: name, Personal: in.Personal, Role: in.Role, Branch: branch,
+		Assets: in.Assets, MaxFile: in.MaxFile, Types: in.AttachmentTypes, State: stateMaking, Created: s.now()}
 	if state.Assets == "" {
 		state.Assets = AssetsInSpace
 	}
@@ -120,9 +139,12 @@ func (s *Service) keep(ctx context.Context, a *account, cred *credential, in Inf
 	if err := putCopy(context.WithoutCancel(ctx), q, state); err != nil {
 		return "", err
 	}
+	c := newCopy(state)
+	c.own = s.ownIn(id)
 	s.mu.Lock()
-	s.copies[state.ID] = newCopy(state)
+	s.copies[state.ID] = c
 	s.mu.Unlock()
+	s.changed()
 	s.poke()
 	return state.ID, nil
 }
@@ -244,12 +266,17 @@ func (s *Service) makeLocked(ctx context.Context, id string, c *copyState, a *ac
 	if cred == nil || cred.Ended {
 		return noSignIn()
 	}
+	net, over := s.unmetered(ctx, c)
+	defer over()
+	if metered(net) && !s.allHere(ctx, id) {
+		return errMetered
+	}
 	s.at("make:row")
 	if err := cred.up.Register(ctx, r.Space, a.install, s.opt.Device); err != nil {
 		return err
 	}
 	s.at("make:registered")
-	tip, err := s.fill(ctx, r, a)
+	tip, err := s.fill(ctx, net, r, a)
 	if err != nil {
 		return err
 	}
@@ -268,10 +295,12 @@ func (s *Service) makeLocked(ctx context.Context, id string, c *copyState, a *ac
 	if err != nil {
 		return err
 	}
+	dirty, sending := s.unsentAtStart(id) // of one before it (nothingYet)
 	s.mu.Lock()
-	c.row = r
+	c.row, c.dirty, c.sending = r, dirty, sending
 	a.PersonalChosen = a.PersonalChosen || r.Personal
 	s.mu.Unlock()
+	tellOf(s.opt.Watch.Changed, id)
 	s.at("make:done")
 	s.log.Info("a copy of a server's space was made", "space", id)
 	return nil
@@ -302,7 +331,15 @@ func (s *Service) notMade(ctx context.Context, r row, err error) error {
 			return uerr
 		}
 	case errors.As(err, &re) && (re.Status == 403 || re.Status == 404):
-		// Nobody has the copy yet, and there is nothing in it but the server's.
+		// Nobody has the copy yet. What one before it had not sent stays with it,
+		// for the person to export or to delete, but for a removal that was asked for.
+		if re.Code != SaysCopyRemoved && !s.nothingYet(r) && s.onlyHere(ctx, r) != "" {
+			reason := re.Code
+			if re.Status == 404 {
+				reason = ReasonGone
+			}
+			return cmp.Or(s.update(ctx, r.ID, func(r *row) { r.stays(reason) }, nil), err)
+		}
 		if ferr := s.removeFolder(r.ID); ferr != nil {
 			return ferr
 		}
@@ -320,10 +357,11 @@ func (s *Service) accountOf(r row) *account {
 }
 
 // fill makes the folder of a copy: every commit and folder of the space, and
-// the contents of its files as they are now. It returns the commit.
-func (s *Service) fill(ctx context.Context, r row, a *account) (string, error) {
+// the contents of its files as they are now. It returns the commit. net is ctx for
+// what is asked of the server (unmetered); with Git nothing is cut off.
+func (s *Service) fill(ctx, net context.Context, r row, a *account) (string, error) {
 	if s.opt.Stores != nil {
-		return "", gitstore.ErrNoRepository // it is not filled by a fetch of Git's
+		return s.fillStore(ctx, net, r)
 	}
 	if free, err := s.opt.FreeDisk(s.opt.Layout.Dir); err == nil && free < lowDisk {
 		return "", ErrDiskFull
@@ -335,7 +373,7 @@ func (s *Service) fill(ctx context.Context, r row, a *account) (string, error) {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return "", err
 	}
-	u := s.dial(a.Origin, nil).Fetch(r.Space)
+	u := s.dial(a.Origin, nil, a.install).Fetch(r.Space)
 	st := gitstore.Open(gitstore.Options{Dir: root, Cred: s.gitToken(r.ID, u), NetTimeout: s.opt.NetTimeout, StallTimeout: s.opt.NetTimeout, AllowUnsafe: plain(a.Origin), Stop: s.stop, Flush: true})
 	repo, ok := gitstore.Partial(st)
 	if !ok {
@@ -405,7 +443,13 @@ func sameNames(files []string) (bad []string) {
 
 // removeFolder deletes what a copy that is not whole left behind.
 func (s *Service) removeFolder(id string) error {
-	return errors.Join(s.disk.remove(s.root(id)), s.disk.remove(s.opt.Layout.StateDir(id)))
+	err := errors.Join(s.disk.remove(s.root(id)), s.disk.remove(s.opt.Layout.StateDir(id)))
+	if s.opt.Beside != nil {
+		for _, dir := range s.opt.Beside(id) {
+			err = errors.Join(err, s.disk.remove(dir))
+		}
+	}
+	return err
 }
 
 // whyNot asks the server, in words this package can read, why Git failed: Git

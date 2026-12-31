@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useQueryClient } from '@tanstack/react-query'
 import { adminApi, useDeleteTenantMail, usePutTenantMail, useTenantMail, useTenantSettings } from '@/api/admin'
 import { ApiError } from '@/api/client'
-import { useSession } from '@/api/hooks'
+import { keys, useSession } from '@/api/hooks'
 import type { TenantMail as TenantMailSettings, TenantMailPatch, TenantMailSecurity } from '@/api/types'
 import { Field, FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
@@ -21,7 +22,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Switch } from '@/components/ui/switch'
+import { SwitchField } from '@/components/ui/switch-field'
 import { absoluteTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
 import { tm } from '@/i18n/mail'
@@ -35,7 +36,6 @@ import { UseSite } from './settings/UseSite'
 import { ownTenantOf } from '@/lib/access'
 import { SECTION_STACK } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
-import { CHECK_LABEL } from '@/lib/listRow'
 
 const to = tm.org
 const OWN_SENDER = 'mail.ownSender'
@@ -253,19 +253,13 @@ function ServerForm({ tenant, mail, s }: { tenant: string; mail: TenantMailSetti
       <BlockPart id={part}>
         <div className="grid gap-4" data-slot="org-mail-form">
           <Changed on={changed('enabled')}>
-            <label className={`${CHECK_LABEL} gap-x-3 text-sm`}>
-              <Switch
-                disabled={saving}
-                checked={enabled}
-                onCheckedChange={(on) => set({ enabled: on })}
-                aria-label={to.enabled}
-                className="mt-0.5"
-              />
-              <span>
-                {to.enabled}
-                <span className="block text-xs text-muted-foreground">{to.enabledHelp}</span>
-              </span>
-            </label>
+            <SwitchField
+              label={to.enabled}
+              help={to.enabledHelp}
+              disabled={saving}
+              checked={enabled}
+              onCheckedChange={(on) => set({ enabled: on })}
+            />
           </Changed>
           <div className="grid items-start gap-4 @xl:grid-cols-[1fr_8rem]">
             <Changed on={changed('host')}>
@@ -291,23 +285,25 @@ function ServerForm({ tenant, mail, s }: { tenant: string; mail: TenantMailSetti
               />
             </Changed>
           </div>
-          <Changed on={changed('security')} className="grid gap-1.5">
-            <label className="text-sm font-medium" htmlFor={`org-mail-security-${tenant}`}>
-              {to.security}
-            </label>
-            <NativeSelect
-              disabled={saving}
-              id={`org-mail-security-${tenant}`}
-              value={security}
-              onChange={(e) => set({ security: e.target.value as TenantMailSecurity })}
-            >
-              {(['starttls', 'tls'] as const).map((k) => (
-                <option key={k} value={k}>
-                  {to.securityOptions[k]}
-                </option>
-              ))}
-            </NativeSelect>
-            <p className="text-xs text-muted-foreground">{to.securityHelp}</p>
+          <Changed on={changed('security')}>
+            <div className="grid gap-1.5 min-w-0">
+              <label className="text-sm font-medium" htmlFor={`org-mail-security-${tenant}`}>
+                {to.security}
+              </label>
+              <NativeSelect
+                disabled={saving}
+                id={`org-mail-security-${tenant}`}
+                value={security}
+                onChange={(e) => set({ security: e.target.value as TenantMailSecurity })}
+              >
+                {(['starttls', 'tls'] as const).map((k) => (
+                  <option key={k} value={k}>
+                    {to.securityOptions[k]}
+                  </option>
+                ))}
+              </NativeSelect>
+              <p className="text-xs text-muted-foreground">{to.securityHelp}</p>
+            </div>
           </Changed>
           <div className="grid items-start gap-4 @xl:grid-cols-2">
             <Changed on={changed('username')}>
@@ -411,6 +407,7 @@ function ServerForm({ tenant, mail, s }: { tenant: string; mail: TenantMailSetti
 function TestMessage({ tenant }: { tenant: string }) {
   const [address, setAddress] = useState('')
   const [busy, setBusy] = useState(false)
+  const qc = useQueryClient()
   const [result, setResult] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
   const send = async (e: FormEvent) => {
     e.preventDefault()
@@ -423,6 +420,8 @@ function TestMessage({ tenant }: { tenant: string }) {
     } catch (err) {
       setResult({ tone: 'error', text: errorText(err) })
     }
+    // The test changed the last result shown above.
+    void qc.invalidateQueries({ queryKey: keys.tenantMail(tenant) })
     setBusy(false)
   }
   return (
@@ -440,9 +439,9 @@ function TestMessage({ tenant }: { tenant: string }) {
             required
           />
         </div>
-        <Button type="submit" disabled={busy || !address.trim()}>
+        <Button type="submit" busy={busy && to.testSending} disabled={!address.trim()}>
           <Send aria-hidden="true" />
-          {busy ? to.testSending : to.testSend}
+          {to.testSend}
         </Button>
       </form>
       <FormNotice tone={result?.tone}>{result?.text}</FormNotice>

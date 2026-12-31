@@ -5,6 +5,7 @@ import { Extension, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { headingsOfDoc } from '@/lib/anchors'
+import { scrollerOf, viewOf } from '@/lib/keepPlace'
 
 export interface HeadingAnchorsStorage {
   // Scrolls the heading with this anchor to the top of the view; false (and nothing moves) when there is none.
@@ -31,6 +32,15 @@ export const HeadingAnchors = Extension.create<Record<string, never>, HeadingAnc
       // (Before the view is on the page there is nothing to scroll.)
       if (!(dom instanceof HTMLElement) || !dom.isConnected) return false
       dom.scrollIntoView({ block: 'start' })
+      // How far down that is depends on the scroll padding, which is there while the text has the focus (keyboardShell):
+      // just below the bars, either way.
+      const at = dom.getBoundingClientRect()
+      if (at.height > 0) {
+        const scroller = scrollerOf(dom)
+        const by = { top: at.top - viewOf(scroller).top - 8, behavior: 'instant' } as const
+        if (scroller) scroller.scrollBy(by)
+        else window.scrollBy(by)
+      }
       return true
     }
   },

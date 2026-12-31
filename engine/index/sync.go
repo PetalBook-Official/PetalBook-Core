@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"modernc.org/sqlite"
+
 	"petalbook.app/core/engine/page"
 )
 
@@ -181,6 +183,8 @@ func (x *Index) sync(slotCtx context.Context, src Source, full bool, slice time.
 		}
 	}
 	if err != nil && full && !x.isClosed() {
+		x.log.Warn("the index could not be rebuilt a part at a time; it is rebuilt at once, and changes wait until it is done",
+			"reason", reason(err), "pages", len(b.todo))
 		err = b.whole(ctx, first)
 	}
 	if err != nil {
@@ -198,6 +202,35 @@ func (x *Index) sync(slotCtx context.Context, src Source, full bool, slice time.
 	x.pages.Store(int64(st.Pages))
 	st.Elapsed = time.Since(start)
 	return st, nil
+}
+
+// reason is err for a log. An error may quote what the pages say (a value that
+// could not be read, the message of a constraint), so of one that is not known
+// only the kind is given.
+func reason(err error) string {
+	var se *sqlite.Error
+	var pe *fs.PathError
+	var lacks lacksPages
+	switch {
+	case errors.As(err, &se):
+		name := sqlite.ErrorCodeString[se.Code()]
+		if name == "" {
+			name = sqlite.ErrorCodeString[se.Code()&0xff]
+		}
+		return fmt.Sprintf("SQLite: %d %s", se.Code(), name)
+	case errors.As(err, &pe):
+		return fmt.Sprintf("%s: %v", pe.Op, pe.Err)
+	case errors.As(err, &lacks):
+		return lacks.Error()
+	}
+	return fmt.Sprintf("%T", err)
+}
+
+// lacksPages is how many pages a new full-text table does not have.
+type lacksPages int
+
+func (n lacksPages) Error() string {
+	return fmt.Sprintf("the new full-text table lacks %d pages", int(n))
 }
 
 // build is one Sync: what the walk saw, and what is to be done about it.
@@ -563,7 +596,7 @@ func (w *writer) useNewText() error {
 		return err
 	}
 	if missing > 0 {
-		return fmt.Errorf("the new full-text table lacks %d pages", missing)
+		return lacksPages(missing)
 	}
 	for _, q := range []string{`DROP TABLE fts`, `ALTER TABLE fts_new RENAME TO fts`} {
 		if _, err := w.tx.ExecContext(w.ctx, q); err != nil {
@@ -1555,4 +1588,26 @@ func (x *Index) refresh(src Source, forget, forgetDirs, paths, dirs []string) (S
 	x.pages.Store(int64(st.Pages))
 	st.Elapsed = time.Since(start)
 	return st, nil
+}
+
+// PageRevs maps the blob id of each page's text to the page's id: which page a
+// text is can be told without reading it.
+func (x *Index) PageRevs() (map[string]string, error) {
+	out := map[string]string{}
+	err := x.one(func(db querier) error {
+		rows, err := db.Query(`SELECT rev, id FROM pages`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var rev, id string
+			if err := rows.Scan(&rev, &id); err != nil {
+				return err
+			}
+			out[rev] = id
+		}
+		return rows.Err()
+	})
+	return out, err
 }

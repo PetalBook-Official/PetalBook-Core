@@ -38,6 +38,16 @@ func TestChangedViaTrailerAndSeparateCommits(t *testing.T) {
 	if err != nil || len(hb) != 1 || hb[0].Via != "token" {
 		t.Fatalf("%+v %v", hb, err)
 	}
+	off, err := s.Create(Author{Name: ann.Name, Email: ann.Email, Via: ViaOffline}, CreateInput{Meta: meta("title", "Away"), Body: "c\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if h, _, err := s.History(t.Context(), off.ID, 10, ""); err != nil || len(h) != 1 || h[0].Via != "offline" {
+		t.Fatalf("%+v %v", h, err)
+	}
 	ha, _, err := s.History(t.Context(), a.ID, 10, "")
 	if err != nil || len(ha) != 1 || ha[0].Via != "" {
 		t.Fatalf("%+v %v", ha, err)

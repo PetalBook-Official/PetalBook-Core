@@ -1,7 +1,7 @@
 // 「发送反馈」对话框（docs/api.md，「Feedback」）：发给谁、类型、内容、当前页面、两个勾选项（诊断信息——发送前完整显示；截图）和服务器可能的答复。
 
 export const feedbackZhCN = {
-  menu: '发送反馈',
+  menu: '发送反馈…',
   title: '发送反馈',
   description: '提交一个问题、想法或疑问。内容仅保存在这台服务器上，由其运营者阅读。',
   to: {

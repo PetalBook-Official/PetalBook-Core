@@ -11,7 +11,7 @@ export function safeReturn(raw: string | null | undefined): string {
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(raw)) return '/'
   if (hasForeignInside(raw.split(/[?#]/)[0])) return '/'
-  if (/^\/(login|setup|invite|register|forgot|reset-password|verify-email)([/?#]|$)/.test(raw)) return '/'
+  if (/^\/(login|setup|invite|register|forgot|reset-password|verify-email|mail)([/?#]|$)/.test(raw)) return '/'
   return raw
 }
 

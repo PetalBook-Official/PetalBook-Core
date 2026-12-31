@@ -15,14 +15,18 @@ const sources = import.meta.glob(['/src/**/*.{ts,tsx}', '!/src/**/*.test.{ts,tsx
 const BIG = new RegExp(BIG_PATTERN, 'g')
 
 const ALLOWED: Record<string, { max: number; why: string }> = {
+  'components/settings/storage/AutoSections.tsx': { max: 1, why: 'a row of a list: a kind and its time' },
+  'components/settings/storage/KindRow.tsx': { max: 1, why: 'a row of a list, the label of its checkbox' },
   'components/editor/BubbleToolbar.tsx': { max: 1, why: 'the address field of the link bubble' },
-  'components/layout/SpaceSwitcher.tsx': {
-    max: 4,
-    why: 'rows of the switcher (a row has its phone and its touch class), and its menu item',
+  'components/layout/SpaceMenu.tsx': {
+    max: 5,
+    why: "rows of the space menu: the pin that is a row's second half, and the two buttons under the head (44 px anyway)",
   },
+  'components/layout/menuParts.tsx': { max: 4, why: 'rows of the space menu and its search field' },
+  'components/admin/announcements/PickOrType.tsx': { max: 1, why: 'rows of a menu' },
   'components/ui/filter-chip.tsx': { max: 1, why: 'rows of a menu' },
   'components/admin/usage/SpreadRing.tsx': { max: 1, why: 'rows of the version list (the whole row is the target)' },
-  'components/ui/dropdown-menu.tsx': { max: 4, why: 'rows of a menu' },
+  'components/ui/dropdown-menu.tsx': { max: 6, why: 'rows of a menu, a switch row and a button row among them' },
   'components/ui/context-menu.tsx': { max: 1, why: 'rows of a menu' },
   'components/ui/action-menu.tsx': { max: 2, why: 'rows of the action list and its search field' },
   'components/editor/slash/SlashMenu.tsx': { max: 1, why: 'rows of the slash menu' },
@@ -44,7 +48,6 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
     max: 3,
     why: 'the welcome on a phone fills the screen: its two large buttons at the bottom, as the owner asked, and the line at the top',
   },
-  'components/settings/LocalRemote.tsx': { max: 1, why: 'label rows of radios' },
   'components/admin/reports/CloseDialog.tsx': { max: 1, why: 'label rows of checkboxes' },
   'components/admin/ReportsPanel.tsx': { max: 1, why: 'the two lines of a table cell, which clips a larger tap area' },
   'components/feedback/FeedbackDialog.tsx': { max: 3, why: 'label rows of checkboxes' },
@@ -54,8 +57,8 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
   },
   'components/files/SetFieldDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
   'components/layout/AppSidebar.tsx': {
-    max: 7,
-    why: 'rows of the sidebar, and the chevron of a folder row (44 by 44 beside its icon, which the row is indented for: a box around a smaller one would cover the icon)',
+    max: 8,
+    why: 'rows of the sidebar and what stands for them, and the chevron of a folder row (44 by 44 beside its icon, which the row is indented for: a box around a smaller one would cover the icon)',
   },
   'components/layout/NewLocalSpaceDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
   'components/layout/RemoveSpaceDialog.tsx': { max: 1, why: 'a label row of a checkbox' },
@@ -71,10 +74,9 @@ const ALLOWED: Record<string, { max: number; why: string }> = {
     max: 1,
     why: "the wide sign-in buttons: 44 px for a mouse too, as the brands' guidelines ask, and not less on a touch screen",
   },
-  'components/todos/ReminderPicker.tsx': {
-    max: 2,
-    why: 'the label row of the email checkbox, and the rows of the quick picks',
-  },
+  'components/todos/TodosPage.tsx': { max: 1, why: 'the line a to-do is added in, which holds its two buttons' },
+  'components/todos/ReminderFields.tsx': { max: 1, why: 'the label row of the email checkbox' },
+  'components/ui/date-grid.tsx': { max: 1, why: 'the days of a month, side by side with no room between them' },
   'pages/auth/LoginPage.tsx': {
     max: 1,
     why: 'the row that shows the address in place of its field: as tall as the fields of the same card',

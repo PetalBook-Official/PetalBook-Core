@@ -13,6 +13,7 @@ import { sharedSpace, type FixtureData } from '@/api/fixtures/data/model'
 import { createFixtureServer } from '@/api/fixtures/server'
 import { forceLight, installPrintLight, pendingDrawing, printReady } from '@/lib/printReady'
 import { t } from '@/i18n'
+import { tso } from '@/i18n/sendOut'
 import { addPage } from '@/testing/adminScene'
 import { installFakeShell } from '@/testing/fakeShell'
 import { APP_PAGES, pageAt } from '@/testing/pageAddress'
@@ -60,6 +61,8 @@ interface Open {
   data?: (d: FixtureData) => void
   // The print address of a page that does not exist.
   missing?: boolean
+  // The view does not draw the page: not to be waited for.
+  withheld?: boolean
   // The read of the page fails with this status (true: 500).
   failRead?: boolean | number
 }
@@ -113,7 +116,7 @@ async function openPrint(options: Open = {}) {
     )
     return { space, id, fx, target }
   }
-  if (!options.missing && !options.failRead)
+  if (!options.missing && !options.failRead && !options.withheld)
     await settle(() => document.querySelector('[data-slot="print-view"] .pb-prose table') !== null, 'the print view')
   return { space, id, fx, target }
 }
@@ -127,6 +130,19 @@ async function goTo(address: string) {
 const q = (sel: string) => document.querySelector<HTMLElement>(sel)
 
 describe('the print view', () => {
+  it('has nothing of what a reader is not shown', async () => {
+    gate.ready = () => new Promise(() => {})
+    vi.spyOn(window, 'print').mockImplementation(() => {})
+    await openPrint({
+      scene: (s) => {
+        const page = s.pages.find((p) => p.meta.title === '打印的页面')!
+        page.body = `[//]: # (内部备注)\n\n${page.body}\n甲 [](https://hidden.example) 乙\n\n> [r]: secret.md\n`
+      },
+    })
+    const { innerHTML } = q('[data-slot="print-sheet"] .pb-prose')!
+    expect(innerHTML).toContain('甲')
+    expect(innerHTML).not.toMatch(/内部备注|hidden\.example|secret/)
+  })
   it('shows the page alone: title, properties and body, with none of the app around it', async () => {
     gate.ready = () => new Promise(() => {})
     vi.spyOn(window, 'print').mockImplementation(() => {})
@@ -209,6 +225,32 @@ describe('the print view', () => {
     } finally {
       shell.remove()
     }
+  })
+
+  it('where nothing may be exported, says so in place of the page, and neither prints nor offers to', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+    await openPrint({ withheld: true, scene: (s) => void (s.info.canExport = false) })
+    await settle(() => !!q('[data-slot="print-forbidden"]'), 'the sentence')
+    expect(q('[data-slot="print-forbidden"]')!.textContent).toBe(tso.noExport)
+    expect(q('[data-slot="print-sheet"]')).toBeNull()
+    expect(document.body.textContent).not.toContain('English text')
+    expect(document.body.textContent).not.toContain(t.exporting.printAction)
+    await act(async () => void (await new Promise((r) => setTimeout(r, 100))))
+    expect(print).not.toHaveBeenCalled()
+  })
+
+  // The system's print key, and a shell's own print, draw what is on screen with the print styles (index.css).
+  it("gives paper only the sentence, from any page of such a space: the system's print key too", async () => {
+    await openPrint({ from: 'editor', scene: (s) => void (s.info.canExport = false) })
+    await settle(() => 'noCopies' in document.documentElement.dataset, 'marked')
+    expect(document.querySelector('body > [data-slot="no-copies-print"]')!.textContent).toBe(tso.noExport)
+    const css = readFileSync('src/index.css', 'utf8') as string
+    expect(css).toMatch(/html\[data-no-copies\] body > \* \{\s*display: none !important;/)
+  })
+
+  it('leaves paper alone where copies may be made', async () => {
+    await openPrint({ from: 'editor' })
+    expect(document.documentElement.dataset.noCopies).toBeUndefined()
   })
 
   it('in a phone app that prints, asks the shell once the page is ready', async () => {

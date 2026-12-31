@@ -24,7 +24,7 @@ export function createPageExtensions(files: PageFilesOptions, links?: PageLinksO
     // address the page keeps, mapped to where the browser can load it.
     ...createExtensions({
       linkOpensOnClick: false,
-      resolveImageSrc: (src) => addressToUrl(files.space, files.getFolder(), src),
+      resolveImageSrc: (src) => files.resolve?.(src) ?? addressToUrl(files.space, files.getFolder(), src),
       codeBlock: CodeBlockWithView,
       mathInline: MathInlineWithView,
       mathBlock: MathBlockWithView,

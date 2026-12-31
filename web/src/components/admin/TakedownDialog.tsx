@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { useSetPublishingTakedown } from '@/api/admin'
 import { FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -37,7 +36,7 @@ export function TakedownDialog({ space, onClose }: { space: { id: string; name: 
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent sheet className="sm:max-w-md">
         <form
           className="grid gap-4"
           onSubmit={(e) => {
@@ -68,8 +67,12 @@ export function TakedownDialog({ space, onClose }: { space: { id: string; name: 
             <Button type="button" variant="ghost" onClick={onClose}>
               {a.cancel}
             </Button>
-            <Button type="submit" variant="destructive" disabled={down.isPending || reason.trim() === ''}>
-              {down.isPending && <Spinner />}
+            <Button
+              type="submit"
+              variant="destructive"
+              busy={down.isPending && a.confirm}
+              disabled={reason.trim() === ''}
+            >
               {a.confirm}
             </Button>
           </DialogFooter>

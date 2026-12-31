@@ -1,0 +1,23 @@
+[
+  ["report.docx", "docx"],
+  ["REPORT.DOCX", "docx"],
+  ["archive.tar.gz", "gz"],
+  ["a/b\\c.d/photo.JPG", "jpg"],
+  ["dir.txt/noext", ""],
+  ["noext", ""],
+  ["", ""],
+  [".png", "png"],
+  ["a.", ""],
+  ["a.abcdefghij", "abcdefghij"],
+  ["a.abcdefghijk", ""],
+  ["a.do cx", ""],
+  ["a.d-x", ""],
+  ["a.7z", "7z"],
+  ["a.\u212a", "k"],
+  ["a.\u0130", "i"],
+  ["a.\u00e9", ""],
+  ["a.pdf ", ""],
+  ["trailing/", ""],
+  ["x..y", "y"],
+  ["a.png?x=1", ""]
+]

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -37,13 +38,8 @@ func (r *Repo) FindTrailer(ctx context.Context, key, value, since, tip string) (
 		if !ok || !commitRe.MatchString(id) {
 			continue
 		}
-		// The same line in the middle of a message is somebody's text.
-		msg = strings.TrimRight(msg, "\n")
-		last := msg[strings.LastIndex(msg, "\n\n")+1:]
-		for _, l := range strings.Split(last, "\n") {
-			if l == line && strings.Contains(msg, "\n\n") {
-				return id, nil
-			}
+		if slices.Contains(trailerLines(msg), line) {
+			return id, nil
 		}
 	}
 	return "", nil

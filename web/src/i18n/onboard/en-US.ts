@@ -3,6 +3,8 @@ import type { OnboardMessages } from '../onboardTypes.ts'
 export const onboardEn: OnboardMessages = {
   help: {
     label: 'Help',
+    center: 'Help Center',
+    apps: 'Download the Apps',
     tour: 'Take the tour',
     repo: 'Connect your own repository, step by step',
     admin: 'For administrators',
@@ -14,11 +16,12 @@ export const onboardEn: OnboardMessages = {
     back: 'Back',
     skip: 'Skip',
     finish: 'Start using it',
-    skipHelp: 'You can skip it at any time, and open it again from Help.',
+    skipHelp: 'You can skip it at any time, and open it again later.',
+    doneAlone: 'To see it again, open About in Settings. Happy writing.',
     steps: {
       welcome: {
         title: 'Welcome to PetalBook',
-        body: 'A minute to see how to write your first page and find it again. Press Skip if you would rather not; Help opens this again.',
+        body: 'A minute to see how to write your first page and find it again. Press Skip if you would rather not.',
       },
       page: {
         title: 'Create a page',
@@ -35,7 +38,8 @@ export const onboardEn: OnboardMessages = {
       },
       search: {
         title: 'Search',
-        body: 'Press Ctrl+K (⌘K on a Mac), the search box at the top of the sidebar, or Search at the bottom of a phone’s screen. Search by title, text, tag and source, and narrow by date.',
+        body: (keys) =>
+          `Press ${keys}, the search box at the top of the sidebar, or Search at the bottom of a phone’s screen. Search by title, text, tag and source, and narrow by date.`,
         action: 'Open search',
       },
       repo: {
@@ -53,8 +57,29 @@ export const onboardEn: OnboardMessages = {
       },
       done: {
         title: 'That is all',
-        body: 'To see it again, open Help: at the bottom of the sidebar, or under Me on a phone. Happy writing.',
+        body: 'To see it again, open the account menu at the bottom of the sidebar and choose Help; on a phone it is under Me. Happy writing.',
       },
+    },
+    phone: {
+      welcome: 'A minute to see how to write your first page and find it again. Tap Skip if you would rather not.',
+      page: 'Tap New at the bottom of the screen to create a page or a quick note. A page created while a folder is open is saved in that folder. Every page is a plain Markdown file in the space’s repository: nothing is locked inside the app.',
+      editor:
+        'It saves as you type. The formatting tools are in the bar above the keyboard; the button at the top right switches to source mode; tags, sources and the other facts of a page are changed in its properties panel, which only lets you change values, so the header cannot be broken.',
+      favorites:
+        'Tap the star at the top right of a page to make it a favorite. In a list, touch and hold a page or a folder, then choose Favorite. Your favorites are listed on the home page.',
+      search: 'Tap Search at the bottom of the screen. Search by title, text, tag and source, and narrow by date.',
+      done: 'To see it again, tap Me at the bottom of the screen, then open Help. Happy writing.',
+    },
+    tablet: {
+      welcome: 'A minute to see how to write your first page and find it again. Tap Skip if you would rather not.',
+      page: 'Tap Quick note in the sidebar to jot something down; inside a folder, tap New to add a page to it. Every page is a plain Markdown file in the space’s repository: nothing is locked inside the app.',
+      editor:
+        'It saves as you type. The formatting tools are in the bar at the top of the page; the button at the top right switches to source mode; tags, sources and the other facts of a page are changed in its properties panel, which only lets you change values, so the header cannot be broken.',
+      favorites:
+        'Tap the star at the top right of a page to make it a favorite. In a list, touch and hold a page or a folder, then choose Favorite. Your favorites are listed at the top of the sidebar.',
+      search:
+        'Tap the search box at the top of the sidebar. Search by title, text, tag and source, and narrow by date.',
+      done: 'To see it again, open the account menu at the bottom of the sidebar and choose Help. Happy writing.',
     },
   },
   repo: {
@@ -82,7 +107,7 @@ export const onboardEn: OnboardMessages = {
     },
     repo: {
       title: 'Choose a repository, or let PetalBook create one',
-      what: 'Press Open sync settings, then Connect a repository: choose an empty repository you have, or let PetalBook create a new one under your account.',
+      what: 'Press Open sync settings, then Change and Your own repository: choose an empty repository you have, or let PetalBook create a new one under your account.',
       authorize:
         'On the platform’s authorization page, give PetalBook read and write access (contents) to this one repository only; it does not need all of them.',
       action: 'Open sync settings',

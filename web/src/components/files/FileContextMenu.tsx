@@ -1,6 +1,8 @@
 import { cn } from 'cn'
 import { createContext, useContext, useRef, useState, type MouseEvent, type ReactNode, type TouchEvent } from 'react'
 import {
+  ArrowDown,
+  ArrowUp,
   Download,
   ExternalLink,
   FilePlus2,
@@ -27,6 +29,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
+import { movesOf, type Moves } from '@/components/ui/sortable'
 import { toast } from 'sonner'
 import { useCanExport, useCanFavorite, usePinPage, useSpacePermissions, useUnpinPage } from '@/api/hooks'
 import { useToggleFavorite } from '@/components/favorites/StarButton'
@@ -34,7 +37,7 @@ import { failureText } from '@/lib/failure'
 import type { FileItem } from '@/lib/folders'
 import { t } from '@/i18n'
 import { useOpenBeside } from '@/components/peek/PeekProvider'
-import { inShell, inPhoneApp } from '@/lib/shell'
+import { inShell, opensWindows } from '@/lib/shell'
 import { useFileOps } from './FileOps'
 
 // One menu serves a whole listing (or the whole tree): entries only carry
@@ -74,7 +77,11 @@ export function FileContextMenu({
   const trigger = useRef<HTMLDivElement>(null)
   const [target, setTarget] = useState<{ key: string; items: FileItem[] } | null>(null)
 
+  // Of an entry in a list that is put in order by hand.
+  const [moves, setMoves] = useState<Moves | null>(null)
+
   const capture = (e: MouseEvent) => {
+    setMoves(movesOf(e.target as Element))
     const el = (e.target as Element).closest?.(`[${ENTRY_ATTR}]`)
     const key = el?.getAttribute(ENTRY_ATTR) ?? null
     const items = key ? resolve(key) : null
@@ -139,7 +146,7 @@ export function FileContextMenu({
                   {t.peek.openBeside}
                 </ContextMenuItem>
               )}
-              {one && !inPhoneApp() && (
+              {one && opensWindows() && (
                 <ContextMenuItem onClick={() => ops.openInNewTab(one)}>
                   <ExternalLink />
                   {inShell() ? t.manage.openNewTabInApp : t.manage.openNewTab}
@@ -183,6 +190,7 @@ export function FileContextMenu({
                   {t.manage.select}
                 </ContextMenuItem>
               )}
+              <MoveItems moves={moves} />
               {write && (
                 <ContextMenuItem onClick={() => ops.chooseMove(items, afterAction)}>
                   <FolderInput />
@@ -203,6 +211,7 @@ export function FileContextMenu({
             write &&
             emptyParent !== undefined && (
               <>
+                <MoveItems moves={moves} />
                 <ContextMenuItem onClick={() => void ops.newPage(emptyParent)}>
                   <FilePlus2 />
                   {t.manage.newPage}
@@ -217,6 +226,23 @@ export function FileContextMenu({
         </ContextMenuContent>
       </ContextMenu>
     </Open.Provider>
+  )
+}
+
+// "Move up" and "Move down", in a list that is put in order by hand (components/ui/sortable).
+function MoveItems({ moves }: { moves: Moves | null }) {
+  if (!moves) return null
+  return (
+    <>
+      <ContextMenuItem data-sort-move={-1} disabled={!moves.up} onClick={() => moves.up?.()}>
+        <ArrowUp />
+        {t.sort.up}
+      </ContextMenuItem>
+      <ContextMenuItem data-sort-move={1} disabled={!moves.down} onClick={() => moves.down?.()}>
+        <ArrowDown />
+        {t.sort.down}
+      </ContextMenuItem>
+    </>
   )
 }
 

@@ -135,7 +135,7 @@ export function SourceList({ data, tenant }: { data: SourceData; tenant?: string
             disabled: busy,
             onSelect: () => toggle(s, !on(s)),
           },
-          { label: d.delete, icon: <Trash2 />, danger: true, separated: true, onSelect: () => setDeleting(s) },
+          { label: d.deleteAsk, icon: <Trash2 />, danger: true, separated: true, onSelect: () => setDeleting(s) },
         ]
       : s.kind === 'lines'
         ? [{ label: d.list.deleteLines, icon: <Trash2 />, danger: true, onSelect: () => setDeleting(s) }]
@@ -394,7 +394,7 @@ function DeleteSource({
           <Button type="button" variant="outline" onClick={onClose}>
             {d.cancel}
           </Button>
-          <Button type="button" variant="destructive" disabled={pending} onClick={run}>
+          <Button type="button" variant="destructive" busy={pending && d.delete} onClick={run}>
             {d.delete}
           </Button>
         </DialogFooter>

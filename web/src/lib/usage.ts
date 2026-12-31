@@ -31,6 +31,16 @@ export const gbToBytes = (text: string): number | null | undefined => {
   if (!/^\d+(\.\d{1,2})?$/.test(v)) return undefined
   return Math.max(1, Math.round(Number(v) * GB))
 }
+// The largest file is typed in MB.
+const MB = 1024 ** 2
+export const bytesToMb = (n: number | null | undefined): string =>
+  n == null ? '' : String(Math.round((n / MB) * 100) / 100)
+export const mbToBytes = (text: string): number | null | undefined => {
+  const v = text.trim()
+  if (v === '') return null
+  if (!/^\d+(\.\d{1,2})?$/.test(v)) return undefined
+  return Math.max(1, Math.round(Number(v) * MB))
+}
 // A count typed in a field: empty is null (follow / none), a whole number otherwise, undefined for anything else.
 export const parseCount = (text: string): number | null | undefined => {
   const v = text.trim()

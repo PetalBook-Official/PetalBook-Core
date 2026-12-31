@@ -20,10 +20,12 @@ import type {
   TrafficSiteInfo,
 } from '../../types.ts'
 import registries from '../../generated/registries.json' with { type: 'json' }
-import type { SpaceData, StoredPage } from '../data/model.ts'
+import type { FixtureData, SpaceData, StoredPage } from '../data/model.ts'
+import { pageTexts, refusedIn, refuseText } from '../data/words.ts'
 import { find, paged, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { actsAsSite, HOME_ID, refuseSites, tenantOfSpace } from '../places.ts'
 import { pageOf, spaceOf } from './files.ts'
+import { openWithSite, stepAllowed } from '../data/pageSharing.ts'
 
 const ORIGIN = 'https://notes.example.test'
 
@@ -112,7 +114,7 @@ export function slugsOf(s: SpaceData): Map<string, string> {
 const urlOf = (s: SpaceData, slug: string) => `${ORIGIN}/p/${s.publishing.section.slug}/${encodeURIComponent(slug)}`
 
 // Where a page is public: on this server, else on GitHub Pages ("" until a push has made the site).
-const addressOf = (s: SpaceData, slug: string): string => {
+export const addressOf = (s: SpaceData, slug: string): string => {
   if (serving(s) || !pushing(s)) return urlOf(s, slug)
   const g = s.publishing.section.githubPages as GithubPagesTarget
   return s.publishing.gh ? `${pagesUrl(g)}${encodeURIComponent(slug)}/` : ''
@@ -128,9 +130,21 @@ export function publicOf(s: SpaceData, p: StoredPage): Page['public'] | PageSumm
   return { url: s.publishing.gh ? `${pagesUrl(g)}${encodeURIComponent(slug)}/` : '' }
 }
 
-function answer(s: SpaceData, after: string): Publishing {
+// The words that keep the latest version of a public page from being served, [] for none.
+export const withheldOf = (d: FixtureData, s: SpaceData, p: StoredPage): string[] =>
+  refusedIn(d, tenantOfSpace(s), pageTexts(s, p))?.words ?? []
+
+function answer(c: Ctx, s: SpaceData, after: string): Publishing {
   const slugs = slugsOf(s)
-  const order = s.publishing.order.filter((id) => slugs.has(id))
+  const all = s.publishing.order.filter((id) => slugs.has(id))
+  // A page the filter refuses keeps its address and is not in the list of the served ones.
+  const withheld = all.flatMap((id) => {
+    const p = s.pages.find((x) => x.id === id) as StoredPage
+    const words = withheldOf(c.data, s, p)
+    return words.length ? [{ id, title: titleOf(p), words }] : []
+  })
+  const held = new Set(withheld.map((w) => w.id))
+  const order = all.filter((id) => !held.has(id))
   const from = after ? order.indexOf(after) + 1 : 0
   const slice = order.slice(from, from + 200)
   const pages: PublishedPage[] = slice.map((id) => {
@@ -138,7 +152,7 @@ function answer(s: SpaceData, after: string): Publishing {
     const slug = slugs.get(id) as string
     return {
       id,
-      title: typeof p.meta.title === 'string' && p.meta.title ? p.meta.title : 'Untitled',
+      title: titleOf(p),
       slug,
       url: addressOf(s, slug),
     }
@@ -151,6 +165,9 @@ function answer(s: SpaceData, after: string): Publishing {
     serving: serving(s),
     url: section.slug ? `${ORIGIN}/p/${section.slug}/` : '',
     notPublished: s.publishing.notPublished ?? 0,
+    withheld: withheld.slice(0, 100),
+    withheldCount: withheld.length,
+    titleWithheld: refusedIn(c.data, tenantOfSpace(s), [{ field: 'title', value: section.title }])?.words ?? [],
     takenDown: takenDown ? { at: rfc3339(takenDown.at), reason: takenDown.reason, by: takenDown.by } : null,
     pages,
     next: from + 200 < order.length ? (slice[slice.length - 1] ?? '') : '',
@@ -159,6 +176,9 @@ function answer(s: SpaceData, after: string): Publishing {
 }
 
 const SLUG = /^[a-z0-9-]{1,63}$/
+
+const titleOf = (p: StoredPage): string =>
+  typeof p.meta.title === 'string' && p.meta.title ? p.meta.title : 'Untitled'
 
 // Whether another space is public under the name.
 const nameTaken = (c: Ctx, s: SpaceData, name: string): boolean =>
@@ -212,6 +232,11 @@ function setSection(c: Ctx, s: SpaceData) {
   if (next.site && !s.publishing.section.site && !s.publishing.targets.site)
     throw new Refusal(409, 'setting_locked', 'Serving public pages from this server is turned off.')
   if (nameTaken(c, s, next.slug)) throw new Refusal(409, 'slug_taken', 'Another space is public under that name.')
+  // The filter reads the public title and name when they change and something is served under them.
+  if (next.site || next.githubPages)
+    for (const field of ['title', 'slug'] as const)
+      if (next[field] !== s.publishing.section[field])
+        refuseText(c.data, tenantOfSpace(s), [{ field, value: next[field] }])
   const changed = JSON.stringify(next.githubPages) !== JSON.stringify(s.publishing.section.githubPages)
   s.publishing.section = next
   if (next.githubPages === null) delete s.publishing.gh
@@ -402,8 +427,26 @@ function ownTraffic(c: Ctx): PublishSiteTraffic {
   }
 }
 
+export function checkSlug(slug: string | undefined): void {
+  if (slug !== undefined && /[/\\?#%\s"<>]/.test(slug)) throw new Refusal(400, 'invalid', 'slug cannot be an address.')
+}
+// Puts a page on the space's public site; the answer is the slug it has there.
+export function putOnSite(s: SpaceData, p: StoredPage, slug?: string): string {
+  if (!serving(s) && !pushing(s)) throw new Refusal(409, 'publishing_off', 'Publishing is off for this space.')
+  if (slug && [...slugsOf(s)].some(([id, v]) => id !== p.id && v.toLowerCase() === slug.toLowerCase()))
+    throw new Refusal(409, 'slug_taken', 'Another public page of this space has that slug.')
+  p.meta.publish = true
+  if (slug) p.meta.slug = slug
+  if (!s.publishing.order.includes(p.id)) s.publishing.order.push(p.id)
+  return slugsOf(s).get(p.id) as string
+}
+export function takeOffSite(s: SpaceData, p: StoredPage): void {
+  delete p.meta.publish
+  s.publishing.order = s.publishing.order.filter((id) => id !== p.id)
+}
+
 export const publishRoutes: Route[] = [
-  ['GET', '/api/spaces/:space/publishing', (c): Publishing => answer(spaceOf(c), c.query.get('after') ?? '')],
+  ['GET', '/api/spaces/:space/publishing', (c): Publishing => answer(c, spaceOf(c), c.query.get('after') ?? '')],
   [
     'GET',
     '/api/spaces/:space/publishing/name',
@@ -412,7 +455,10 @@ export const publishRoutes: Route[] = [
       needManage(s)
       const name = (c.query.get('name') ?? '').trim()
       if (!SLUG.test(name)) return { available: false, reason: 'invalid' }
-      return nameTaken(c, s, name) ? { available: false, reason: 'taken' } : { available: true }
+      if (nameTaken(c, s, name)) return { available: false, reason: 'taken' }
+      if (name !== s.publishing.section.slug && refusedIn(c.data, tenantOfSpace(s), [{ field: 'slug', value: name }]))
+        return { available: false, reason: 'refused' }
+      return { available: true }
     },
   ],
   [
@@ -422,7 +468,7 @@ export const publishRoutes: Route[] = [
       const s = spaceOf(c)
       needManage(s)
       setSection(c, s)
-      return answer(s, '')
+      return answer(c, s, '')
     },
   ],
   [
@@ -434,22 +480,18 @@ export const publishRoutes: Route[] = [
       const p = pageOf(s, c.params.id)
       if (typeof c.body.publish !== 'boolean') throw new Refusal(400, 'invalid', 'Say whether the page is public.')
       const slug = typeof c.body.slug === 'string' ? c.body.slug.trim() : undefined
-      if (slug !== undefined && /[/\\?#%\s"<>]/.test(slug))
-        throw new Refusal(400, 'invalid', 'slug cannot be an address.')
-      if (c.body.publish) {
-        if (!serving(s) && !pushing(s)) throw new Refusal(409, 'publishing_off', 'Publishing is off for this space.')
-        const slugs = slugsOf(s)
-        if (slug && [...slugs].some(([id, v]) => id !== p.id && v.toLowerCase() === slug.toLowerCase()))
-          throw new Refusal(409, 'slug_taken', 'Another public page of this space has that slug.')
-        p.meta.publish = true
-        if (slug) p.meta.slug = slug
-        if (!s.publishing.order.includes(p.id)) s.publishing.order.push(p.id)
-        const now = slugsOf(s).get(p.id) as string
-        return { publish: true, slug: now, url: addressOf(s, now) }
+      checkSlug(slug)
+      if (!c.body.publish) {
+        takeOffSite(s, p)
+        return { publish: false, slug: typeof p.meta.slug === 'string' ? p.meta.slug : '', url: '' }
       }
-      delete p.meta.publish
-      s.publishing.order = s.publishing.order.filter((id) => id !== p.id)
-      return { publish: false, slug: typeof p.meta.slug === 'string' ? p.meta.slug : '', url: '' }
+      if (c.data.auth.mode === 'accounts' && !stepAllowed(c.data, s, 'anyone'))
+        throw new Refusal(409, 'setting_restricted', 'The settings do not allow this.')
+      // Checked also when the page is public already: how a withheld one is checked again.
+      refuseText(c.data, tenantOfSpace(s), pageTexts(s, p, slug))
+      const now = putOnSite(s, p, slug)
+      if (c.data.auth.mode === 'accounts') openWithSite(c.data, s, p.id)
+      return { publish: true, slug: now, url: addressOf(s, now) }
     },
   ],
   [

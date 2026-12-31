@@ -54,8 +54,8 @@ export const moderationEn: ModerationMessages = {
     page: 'Report page…',
     space: 'Report space…',
     person: 'Report…',
-    publicPage: 'Report this page…',
-    publisher: 'Report the publisher…',
+    publicPage: 'Report this page',
+    publisher: 'Report the publisher',
     title: {
       public_page: 'Report this public page',
       publisher: 'Report the publisher',

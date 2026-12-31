@@ -1,52 +1,99 @@
 import * as React from 'react'
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import { cn } from 'cn'
-import { useEdgePadding } from '@/lib/windowEdges'
+import {
+  gapFrom,
+  TriggerContext,
+  placedBy,
+  useEdgeRoom,
+  useTriggerPlace,
+  useTriggerRef,
+  useUnderBar,
+} from './floatingGap'
 import { ChevronRightIcon, CheckIcon } from 'lucide-react'
+import { useLayerPart } from '@/lib/backing'
+import { useClosingCopy } from '@/components/ui/exitGhost'
+import { useSheetHeight } from '@/components/ui/sheetHeight'
 import { useLayerRoot } from '@/lib/layers'
+import { SwitchMark } from './switch'
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" {...useLayerRoot(props)} />
+  const place = useTriggerPlace()
+  return (
+    <TriggerContext value={place}>
+      <MenuPrimitive.Root data-slot="dropdown-menu" {...useLayerRoot(props)} />
+    </TriggerContext>
+  )
 }
 
 function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {
   return <MenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />
 }
 
-function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {
-  return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
+function DropdownMenuTrigger({ ref, ...props }: MenuPrimitive.Trigger.Props) {
+  return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" ref={useTriggerRef(ref)} {...props} />
+}
+
+// (Asked for the edges only while it is open. What is closed is drawn anew too as a keyboard comes, and the answer costs a
+// layout of the page.)
+function Positioner({ collisionPadding, ...props }: MenuPrimitive.Positioner.Props) {
+  const edges = useEdgeRoom()
+  const place = React.useContext(TriggerContext)
+  const [method] = React.useState(() => placedBy(place?.get() ?? null))
+  return <MenuPrimitive.Positioner collisionPadding={collisionPadding ?? edges} positionMethod={method} {...props} />
 }
 
 function DropdownMenuContent({
   align = 'start',
   alignOffset = 0,
   side = 'bottom',
-  sideOffset = 4,
+  sideOffset,
   collisionPadding,
+  anchor,
   className,
+  ref,
   ...props
 }: MenuPrimitive.Popup.Props &
-  Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'collisionPadding'>) {
-  const edges = useEdgePadding()
+  Pick<
+    MenuPrimitive.Positioner.Props,
+    'align' | 'alignOffset' | 'side' | 'sideOffset' | 'collisionPadding' | 'anchor'
+  >) {
+  const height = useLayerPart('popup', useSheetHeight(ref))
+  const closing = useClosingCopy()
+  const popup = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      closing(node)
+      height(node)
+    },
+    [closing, height],
+  )
+  const place = React.useContext(TriggerContext)
+  // A submenu has no trigger in the bar.
+  const underBar = useUnderBar(() => (sideOffset === undefined ? (place?.get() ?? null) : null))
   return (
     <MenuPrimitive.Portal>
-      <MenuPrimitive.Positioner
+      <Positioner
+        ref={underBar}
         className="isolate z-50 outline-none"
+        anchor={anchor}
         align={align}
         alignOffset={alignOffset}
         side={side}
-        sideOffset={sideOffset}
-        collisionPadding={collisionPadding ?? edges}
+        sideOffset={sideOffset ?? (({ side }) => gapFrom(place?.get() ?? null, side))}
+        collisionPadding={collisionPadding}
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
+          ref={popup}
           className={cn(
             'z-50 max-h-(--available-height) w-max max-w-(--available-width) min-w-[max(8rem,var(--anchor-width))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-fast ease-enter data-closed:ease-out outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95',
+            // Short of room under the top bar it is a sheet (ui/floatingGap).
+            'in-data-bar-sheet:pb-rise',
             className,
           )}
           {...props}
         />
-      </MenuPrimitive.Positioner>
+      </Positioner>
     </MenuPrimitive.Portal>
   )
 }
@@ -188,16 +235,25 @@ function DropdownMenuRadioItem({
   className,
   children,
   inset,
+  // A choice of one is made with one press, so the menu closes; one that is to stay says `closeOnClick={false}`.
+  closeOnClick = true,
+  // `accent`: the chosen one also has the accent's ground, as a place one is in.
+  tone = 'default',
   ...props
 }: MenuPrimitive.RadioItem.Props & {
   inset?: boolean
+  tone?: 'default' | 'accent'
 }) {
   return (
     <MenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
       data-inset={inset}
+      closeOnClick={closeOnClick}
       className={cn(
         "relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm pointer-coarse:min-h-11 outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        // (The icons in the row have colors of their own; only the check is the accent's.)
+        tone === 'accent' &&
+          'data-checked:bg-primary/10 data-checked:focus:bg-primary/15 [&_[data-slot=dropdown-menu-radio-item-indicator]_svg]:text-primary!',
         className,
       )}
       {...props}
@@ -212,6 +268,67 @@ function DropdownMenuRadioItem({
       </span>
       {children}
     </MenuPrimitive.RadioItem>
+  )
+}
+
+// An item that is switched on or off where it stands: the row is the control, with the switch's look at its end.
+function DropdownMenuSwitchItem({
+  className,
+  children,
+  checked,
+  ...props
+}: MenuPrimitive.CheckboxItem.Props & { checked: boolean }) {
+  return (
+    <MenuPrimitive.CheckboxItem
+      data-slot="dropdown-menu-switch-item"
+      checked={checked}
+      className={cn(
+        "relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm pointer-coarse:min-h-11 outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <span className="ml-auto flex shrink-0 pl-2">
+        <SwitchMark checked={checked} />
+      </span>
+    </MenuPrimitive.CheckboxItem>
+  )
+}
+
+// Items that stand side by side as buttons. Up and down go through them as through any items; left and right too.
+function DropdownMenuActions({ className, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      role="presentation"
+      data-slot="dropdown-menu-actions"
+      className={cn('flex gap-2 *:min-w-0 *:flex-1', className)}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+        const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        const at = items.indexOf(e.target as HTMLElement)
+        // In a language written from the right, the next one stands at the left.
+        const forward = (e.key === 'ArrowRight') !== (getComputedStyle(e.currentTarget).direction === 'rtl')
+        const next = items[at + (forward ? 1 : -1)]
+        if (!next) return
+        e.preventDefault()
+        next.focus()
+      }}
+      {...props}
+    />
+  )
+}
+
+function DropdownMenuAction({ className, ...props }: MenuPrimitive.Item.Props) {
+  return (
+    <MenuPrimitive.Item
+      data-slot="dropdown-menu-action"
+      className={cn(
+        "relative flex min-h-9 cursor-default items-center justify-center gap-1.5 rounded-lg bg-muted px-2 py-1 text-sm font-medium outline-hidden select-none data-highlighted:bg-foreground/10 data-highlighted:ring-2 data-highlighted:ring-ring/50 data-disabled:pointer-events-none data-disabled:opacity-50 pointer-coarse:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        className,
+      )}
+      {...props}
+    />
   )
 }
 
@@ -254,4 +371,7 @@ export {
   DropdownMenuSub,
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
+  DropdownMenuSwitchItem,
+  DropdownMenuActions,
+  DropdownMenuAction,
 }

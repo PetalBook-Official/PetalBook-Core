@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { FileText, Folder as FolderIcon, Star } from 'lucide-react'
-import { useCanFavorite, useSpacePermissions, useUrls } from '@/api/hooks'
+import { useCanFavorite, useSpaceId, useSpacePermissions, useUrls } from '@/api/hooks'
 import type { PageSummary, PageType } from '@/api/types'
 import { DataTable, useRowActionsNarrow, type Column } from '@/components/ui/data-table'
 import { PageIcon } from '@/components/icons/PageIcon'
@@ -11,7 +11,7 @@ import { useTablePrefs } from '@/lib/tablePrefs'
 import { fromHeaderSort, rowKey, toHeaderSort, type TableRow } from '@/lib/folderTable'
 import { useFolderStyle, usePageStyle } from '@/lib/icons/useStyles'
 import { absoluteTime, relativeTime } from '@/lib/time'
-import { useDropTarget } from './useDropTarget'
+import { DROP_GROUND, useDropTarget } from './useDropTarget'
 import { ExcerptText } from './ExcerptText'
 import { MoreButton } from './FileContextMenu'
 import { OpenBesideButton, peekClick, useEntryPeek } from '@/components/peek/PeekProvider'
@@ -21,6 +21,7 @@ import { ENTRY_ATTR } from './FileContextMenu'
 import { useFileOps } from './FileOps'
 import { PinMark } from './PinMark'
 import { PublicMark } from './PublicMark'
+import { UnsentMark } from './UnsentMark'
 import { useDragSource, type EntryState } from './Entries'
 import { folderItem, pageItem } from './Entries'
 import { t } from '@/i18n'
@@ -99,6 +100,7 @@ function TableOpenBeside({ id, label }: { id: string; label: string }) {
 // The title cell: the icon and the title, with the number of pages of a folder beside its name, muted. Dragging it moves the
 // item; a folder takes what is dropped on it.
 function TitleCell({ row, state }: { row: TableRow; state: EntryState }) {
+  const space = useSpaceId()
   const urls = useUrls()
   const ops = useFileOps()
   const folderStyle = useFolderStyle()
@@ -126,7 +128,7 @@ function TitleCell({ row, state }: { row: TableRow; state: EntryState }) {
       onClick={(e) => peekClick(e, peek)}
       {...drag.props}
       {...(row.kind === 'folder' ? drop.props : {})}
-      className={`flex min-w-0 items-center gap-2.5 rounded-md py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${drop.over && row.kind === 'folder' ? 'bg-primary/15 ring-2 ring-primary/40' : ''} ${drag.dragging ? 'opacity-50' : ''}`}
+      className={`flex min-w-0 items-center gap-2.5 rounded-md py-1 outline-none in-data-[slot=carried]:px-2 focus-visible:ring-2 focus-visible:ring-ring/50 ${drop.over && row.kind === 'folder' ? DROP_GROUND : ''} ${drag.dragging ? 'opacity-50' : ''}`}
     >
       <PageIcon
         icon={style.icon}
@@ -152,6 +154,7 @@ function TitleCell({ row, state }: { row: TableRow; state: EntryState }) {
           )}
           {row.kind === 'page' && row.page.pinned && <PinMark />}
           {row.kind === 'page' && row.page.public && <PublicMark />}
+          {row.kind === 'page' && <UnsentMark space={space} page={row.page.id} short />}
         </span>
         {sub && (
           <span className="block truncate text-xs/4 text-muted-foreground transition-opacity duration-fast motion-reduce:transition-none starting:opacity-0">
@@ -189,6 +192,7 @@ export interface FolderTableProps {
 // order and how wide is the person's own, kept in this browser (see prefsStore); a click on a header sorts.
 export function FolderTable(props: FolderTableProps) {
   const prefs = useTablePrefs(`files:${props.folderPath}`)
+  const [details] = useListDetails()
   // Selecting is for moving and deleting: `erase` (the write permission, also while the space is read only over a quota).
   const { erase } = useSpacePermissions()
   const c = t.ftable.columns
@@ -277,6 +281,7 @@ export function FolderTable(props: FolderTableProps) {
         </>
       )}
       defaultHidden={props.defaultHidden}
+      rowsOn={String(details.has('text'))}
       footer={
         <div className="flex flex-col items-center gap-2 py-3">
           {props.hasNext && (

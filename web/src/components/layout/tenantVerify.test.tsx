@@ -108,6 +108,8 @@ const globexOf = (fx: FixtureServer) => fx.data.admin.tenants.find((x) => x.slug
 async function openPlaces() {
   await settle(() => switcher() !== null, 'the switcher')
   await click(switcher())
+  await settle(() => document.querySelector('[data-slot="space-org"]') !== null, 'the organization row')
+  await click(document.querySelector('[data-slot="space-org"]'))
   await settle(() => items().length === 3, 'the places')
   return items().find((e) => e.textContent?.includes('Globex'))!
 }
@@ -175,6 +177,33 @@ describe('an organization that needs verification', () => {
     // The server was told where the session is going, so the way back lands there.
     expect(fx.data.auth.currentTenant).toBe(globex.id)
     expect(fx.data.auth.signedIn).not.toBeNull()
+  })
+
+  it('in an app the system’s sheet proves it, and the organization opens', async () => {
+    let fx!: FixtureServer
+    const shell = installFakeShell({
+      platform: 'android',
+      calls: ['account.reauthenticate'],
+      answers: {
+        'account.reauthenticate': () => {
+          fx.data.auth.gates = {}
+          return { result: 'signedIn' }
+        },
+      },
+    })
+    try {
+      fx = await boot(scene(SSO))
+      await click(await openPlaces())
+      await settle(() => button(t.tenantVerify.continueWith('Globex ID')) !== null, 'the button')
+      await click(button(t.tenantVerify.continueWith('Globex ID')))
+      await settle(() => text().includes('Globex 公告'), "Globex's space")
+      expect(shell.calls).toEqual([
+        { name: 'account.reauthenticate', payload: { provider: 'globex-sso', tenant: 'globex' } },
+      ])
+      expect(fx.requests.some((r) => r.url.endsWith('/start'))).toBe(false)
+    } finally {
+      shell.remove()
+    }
   })
 
   it('takes a passkey in the same session, then lands in the organization', async () => {

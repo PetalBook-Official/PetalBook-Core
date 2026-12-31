@@ -1136,9 +1136,11 @@ type txn struct {
 	undo []func() []string
 	// parent is the commit the change started from (a remote space).
 	parent string
-	// assets are uploads that go to the attachment repository before the
-	// change is committed (attachments.go).
+	// assets are uploads that go to where the attachments are kept before the
+	// change is committed, and wrote says that the change has written or
+	// journaled something of the space (pushAssets).
 	assets []pendingAsset
+	wrote  bool
 	// txs are the journal transactions of the change: an undo gives them up.
 	txs []uint64
 	// writes are the transactions of journalFiles (see endWrites).
@@ -1151,6 +1153,9 @@ type txn struct {
 	// commit is that commit's id once it is made (a space that follows a remote).
 	message func([]gitstore.Change) string
 	commit  string
+	// always has a commit made also when the change comes to nothing: it is
+	// what says that the change was made.
+	always bool
 	// undoFailed is set by a step that could not do its part: what is wrong,
 	// for the administrator.
 	undoFailed string
@@ -1167,11 +1172,21 @@ func (t *txn) runUndo() {
 }
 
 // record journals what the change is about to do, as the change of its author.
-func (t *txn) record(recs ...jrec) error { return t.s.cm.Record(t.by, recs...) }
+func (t *txn) record(recs ...jrec) error {
+	t.wrote = true
+	return t.s.cm.Record(t.by, recs...)
+}
 
 // prepareBuild journals a transaction put together file by file
 // (committer.PrepareBuild) as one of the change.
 func (t *txn) prepareBuild(b *txBuild) (uint64, error) {
+	t.wrote = true
+	for _, f := range b.files() {
+		if err := t.s.serversOwn(f.Path); err != nil {
+			b.discard()
+			return 0, err
+		}
+	}
 	tx, err := t.s.cm.PrepareBuild(t.by, b)
 	if err != nil {
 		return 0, err
@@ -1194,8 +1209,9 @@ type fileWrite struct {
 	// ref says the content is not journaled but is the file itself, whose
 	// blob id is rev (an upload too large for a record): at the next start a
 	// file that has it is committed, and none is made.
-	ref bool
-	rev string
+	ref  bool
+	rev  string
+	size int64 // of a ref, for a space kept without a repository
 }
 
 // writeTx is a transaction journaled by journalFiles: applied once its
@@ -1220,7 +1236,7 @@ func (t *txn) journalFiles(ws ...fileWrite) (*writeTx, error) {
 		}
 		switch {
 		case w.ref:
-			f.rev, f.ref = w.rev, true
+			f.rev, f.ref, f.size = w.rev, true, w.size
 		case !w.del:
 			f.rev, f.data = page.Rev(w.data), w.data
 		}
@@ -1310,6 +1326,12 @@ func (s *Space) removeFileIn(tx *txn, rel string) error {
 // prepare journals the files the change is about to write as one transaction
 // (committer.Prepare). journaled is false only for a space with no journal.
 func (t *txn) prepare(files []txFile) (tx uint64, journaled bool, err error) {
+	t.wrote = true
+	for _, f := range files {
+		if err := t.s.serversOwn(f.path); err != nil {
+			return 0, false, err
+		}
+	}
 	if t.s.cm == nil || t.s.cm.j == nil {
 		return 0, false, nil
 	}
@@ -1322,6 +1344,7 @@ func (t *txn) prepare(files []txFile) (tx uint64, journaled bool, err error) {
 }
 
 func (t *txn) touch(paths ...string) {
+	t.wrote = true
 	if !t.remote {
 		t.s.cm.Touch(t.by, paths...)
 		return
@@ -1459,7 +1482,7 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 			return zero, err
 		}
 		tx.paths = uniq(tx.paths)
-		if len(tx.paths) == 0 {
+		if len(tx.paths) == 0 && !tx.always {
 			s.cm.clearJournal()
 			return res, nil
 		}
@@ -1468,7 +1491,14 @@ func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T
 		if message == nil {
 			message = messageVia(by.Via, nil)
 		}
-		made, err := r.repo.CommitPaths(ctx, tx.paths, message, author, committer)
+		made := false
+		if len(tx.paths) > 0 {
+			made, err = r.repo.CommitPaths(ctx, tx.paths, message, author, committer)
+		}
+		if err == nil && !made && tx.always {
+			_, err = r.repo.CommitEmpty(ctx, message(nil), author, committer)
+			made = err == nil
+		}
 		if err == nil {
 			err = s.stepped("remote committed")
 		}

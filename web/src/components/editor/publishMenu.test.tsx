@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act } from 'react'
+import { keys } from '@/api/hooks'
+import { tsh } from '@/i18n/sharing'
 import { toast } from 'sonner'
 import type { PublishSection } from '@/api/types'
 import { apiErrorText } from '@/i18n/apiErrors'
@@ -8,8 +11,9 @@ import { tp } from '@/i18n/publish'
 import { byLabel, click, settle } from '@/testing/harness'
 import { closeEditorPage, installPageShims, mountedPage, openEditorPage } from './editorPageKit'
 
-// The page menu's switch for making a page public, and its address with a way to copy it (docs/api.md, "Public pages"):
-// only for those who manage the space.
+// The page menu and public pages (docs/api.md, "Public pages"). Without accounts it has the switch that makes a page
+// public, and its address with a way to copy it, for those who manage the space; where there are accounts that switch is
+// in the Share dialog of the page ("Sharing one page, and links"), and the menu has "Share" in their place.
 
 beforeAll(installPageShims)
 beforeEach(() => localStorage.clear())
@@ -29,17 +33,32 @@ const open = async () => {
 const choose = async (label: string) => {
   await click(options().find((o) => o.textContent?.trim() === label))
 }
+// The page as the engine without accounts shows it: the switch is the menu's.
+const single = () =>
+  act(async () => {
+    mountedPage().qc.setQueryData(keys.session, (prev: object) => ({ ...prev, mode: 'single' }))
+  })
 const serving = (s: { publishing: { section: PublishSection } }) => {
   s.publishing.section = { ...s.publishing.section, site: true, slug: 'handbook' }
 }
 
 describe('the page menu and public pages', () => {
+  it('has Share and no switch of its own where there are accounts', async () => {
+    await openEditorPage('正文', 'owner', {}, undefined, serving)
+    await open()
+    expect(labels()).toContain(tsh.share)
+    expect(labels()).not.toContain(tp.menu.publish)
+    expect(labels()).not.toContain(tp.menu.copy)
+  })
+
   it('offers the switch to those who manage the space, and not to an editor', async () => {
     await openEditorPage('正文', 'editor')
+    await single()
     await open()
     expect(labels()).not.toContain(tp.menu.publish)
     await closeEditorPage()
     await openEditorPage('正文', 'owner')
+    await single()
     await open()
     expect(labels()).toContain(tp.menu.publish)
     expect(labels()).not.toContain(tp.menu.copy)
@@ -47,6 +66,7 @@ describe('the page menu and public pages', () => {
 
   it('says why a page cannot be made public while the space has no target on', async () => {
     await openEditorPage('正文', 'owner')
+    await single()
     await open()
     await choose(tp.menu.publish)
     await settle(
@@ -62,6 +82,7 @@ describe('the page menu and public pages', () => {
       value: { writeText: async (s: string) => void written.push(s) },
     })
     await openEditorPage('正文', 'owner', {}, undefined, serving)
+    await single()
     const theSpace = () => mountedPage().fx.data.spaces.find((x) => x.info.name === '团队')!
     await open()
     await choose(tp.menu.publish)

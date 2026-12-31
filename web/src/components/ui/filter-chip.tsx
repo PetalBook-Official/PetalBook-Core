@@ -1,3 +1,4 @@
+import { OverList } from '@/components/ui/layerHead'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { tc } from '@/i18n/console'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // A filter as a chip: "+ Role" while it is not set, "Role: Member" once it is, with a × that clears it. It opens a small
 // menu of the choices (or, for a text filter, a field). A chip is 32px with a pointer and 36px on a touch screen (the
@@ -21,7 +23,7 @@ import { tc } from '@/i18n/console'
 // (touch-hit-y: the chips sit side by side, so it grows no wider). The × grows the same way, so its box never reaches
 // the chip's own trigger.
 const FRAME =
-  'inline-flex max-w-full min-w-0 items-center rounded-lg border text-sm transition-colors select-none [-webkit-touch-callout:none] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50'
+  'inline-flex max-w-full min-w-0 items-center rounded-lg border text-sm transition-colors select-none [-webkit-touch-callout:none] keys:has-[:focus-visible]:ring-2 keys:has-[:focus-visible]:ring-ring/50'
 const UNSET = 'border-dashed border-border text-muted-foreground hover:bg-muted hover:text-foreground'
 const SET = 'border-solid border-border bg-secondary text-foreground'
 // The frame has a 1px border, so the body is 2px short of the chip's height: 30px inside a 32px chip, 34 inside 36.
@@ -100,7 +102,7 @@ function ChipFace({ label, value, set }: { label: string; value: string; set: bo
   return (
     <>
       {set ? (
-        <span data-slot="chip-text" className="min-w-0 truncate">
+        <span key={value} data-slot="chip-text" className="pb-fade min-w-0 truncate">
           {tc.chips.set(label, value)}
         </span>
       ) : (
@@ -122,7 +124,7 @@ function ClearChip({ label, onClear }: { label: string; onClear: () => void }) {
       type="button"
       aria-label={tc.chips.clear(label)}
       onClick={onClear}
-      className="mr-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:size-7 touch-hit-y"
+      className="pb-fade mr-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:size-7 touch-hit-y"
     >
       <X className="size-3.5" aria-hidden="true" />
     </button>
@@ -231,7 +233,7 @@ export function TextFilterChip({
         <PopoverTrigger className={`${BODY} ${set ? 'pr-1.5' : ''}`}>
           <ChipFace label={label} value={shown ?? value} set={set} />
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-72 max-w-[calc(100vw-1rem)] p-3">
+        <PopoverContent align="start" className="w-72">
           <form className="flex items-center gap-2" onSubmit={submit}>
             <Input
               name="value"
@@ -336,27 +338,30 @@ export function SearchFilterChip({
       >
         <PopoverTrigger className={`${BODY} ${set ? 'pr-1.5' : ''}`}>
           {set ? (
-            <span data-slot="chip-text" className="min-w-0 truncate">
+            <span key={shown} data-slot="chip-text" className="pb-fade min-w-0 truncate">
               {shown}
             </span>
           ) : (
             <ChipFace label={label} value="" set={false} />
           )}
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 max-w-[calc(100vw-1rem)] gap-1 p-1">
-          <div onKeyDown={onKey} className="flex min-w-0 flex-col gap-1">
+        <PopoverContent align="start" className="w-64 gap-1 rounded-lg p-1">
+          {/* (No box of its own: in a low window the list gets shorter, and the search stays.) */}
+          <div onKeyDown={onKey} className="contents">
             {options.length >= 10 && (
-              <Input
-                type="search"
-                aria-label={searchLabel}
-                placeholder={searchLabel}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-              />
+              <OverList>
+                <Input
+                  type="search"
+                  aria-label={searchLabel}
+                  placeholder={searchLabel}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </OverList>
             )}
-            <div role="listbox" aria-label={label} className="max-h-64 overflow-y-auto">
+            <ScrollDown role="listbox" aria-label={label} className="max-h-64">
               {choices.map((o) => (
                 <button
                   key={o.value}
@@ -371,7 +376,7 @@ export function SearchFilterChip({
                   {o.value === value && <Check className="size-4 shrink-0" aria-hidden="true" />}
                 </button>
               ))}
-            </div>
+            </ScrollDown>
             {found.length === 0 && <p className="px-2 py-2 text-sm text-muted-foreground">{noMatch}</p>}
           </div>
         </PopoverContent>

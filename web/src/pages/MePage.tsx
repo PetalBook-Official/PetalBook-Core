@@ -2,8 +2,8 @@ import { useId, useState, type ReactNode, useEffect } from 'react'
 import { Navigate } from 'react-router'
 import {
   Book,
-  BookOpen,
   Check,
+  Ellipsis,
   Layers,
   LogOut,
   Mail,
@@ -14,8 +14,10 @@ import {
   ShieldCheck,
   Upload,
 } from 'lucide-react'
-import { syncOf, useActiveSpace, useSession, useSpacePermissions, useUrls } from '@/api/hooks'
+import { syncOf, useActiveSpace, useSession } from '@/api/hooks'
 import { useConsolePath } from '@/components/admin/useConsolePath'
+import { ErrorState } from '@/components/common'
+import { UpdateCard } from '@/components/update/UpdateCard'
 import { FeedbackDialog, useFeedbackAvailable } from '@/components/feedback/FeedbackDialog'
 import { NARROW_COLUMN } from '@/components/layout/frames'
 import { MeRow } from '@/components/layout/MeRow'
@@ -30,20 +32,37 @@ import { TopBar } from '@/components/layout/TopBar'
 import { useSignOut } from '@/components/layout/useSignOut'
 import { useSpaceActions } from '@/components/layout/useSpaceActions'
 import { contactHref } from '@/components/moderation/ContactLink'
+import { LinkIcon } from '@/components/links/LinkIcon'
+import { useSiteLinks } from '@/components/links/useSiteLinks'
 import { useHelpItems } from '@/components/onboarding/useHelpItems'
 import { Avatar } from '@/components/people/Avatar'
+import { CopyPagesRow } from '@/components/places/CopyPagesRow'
+import { DeviceGroup, DevicePagesRow } from '@/components/places/PlaceRows'
 import { ProblemDot } from '@/components/settings/ProblemDot'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
+import { usePlaceholder, Waiting } from '@/components/ui/arrive'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Rows } from '@/components/ui/motion'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { exitViewAs } from '@/components/viewas/Banner'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { useContact } from '@/lib/features'
-import { ROW_LIST, ROW_LIST_OUT, ROW_MARK } from '@/lib/listRow'
+import { useContact, useContactToCome } from '@/lib/features'
+import { isOn, useItemsWhileClosed, useOrgPlace, usePresence } from '@/lib/known'
+import { keepSpaceRows, lastSpaceRows } from '@/lib/spaceRows'
+import { useSpaceRights } from '@/lib/spaceRights'
+import { ROW_LIST, ROW_LIST_OUT, ROW_MARK, ROW_ONE } from '@/lib/listRow'
 import { navLabel } from '@/lib/navEntries'
 import { adminPreload, preloadAdminWhenIdle, settingsPreload } from '@/lib/preload'
-import { rulesHref } from '@/lib/rulesHref'
+import { fewLinks } from '@/lib/fewLinks'
+import { inLocalPlace } from '@/lib/shell'
 import { switcherSpaces } from '@/lib/spaceList'
 import { ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
@@ -53,9 +72,12 @@ import { tfb } from '@/i18n/feedback'
 import { tmo } from '@/i18n/moderation'
 import { tnav } from '@/i18n/nav'
 import { to } from '@/i18n/onboard'
+import { onButton } from '@/i18n/menuWords'
 
 // Beside the space in use: the first of the switcher's, and the page of all of them has the rest.
 const OTHERS_SHOWN = 5
+// The site's links before the entry that shows all of them.
+const LINKS_SHOWN = 5
 
 function Group({ title, children }: { title?: string; children: ReactNode }) {
   const id = useId()
@@ -66,7 +88,9 @@ function Group({ title, children }: { title?: string; children: ReactNode }) {
           {title}
         </h2>
       )}
-      <div className={`${ROW_LIST} ${ROW_LIST_OUT}`}>{children}</div>
+      <Rows as="div" className={`${ROW_LIST} ${ROW_LIST_OUT}`}>
+        {children}
+      </Rows>
     </section>
   )
 }
@@ -82,20 +106,26 @@ function Me() {
   const session = useSession().data
   const user = session?.mode === 'accounts' ? session.user : null
   const viewing = viewAsId() !== null
-  const { write } = useSpacePermissions()
-  const urls = useUrls()
+  const { space, rights } = useSpaceRights()
   const openSettings = useOpenSettings()
   const consolePath = useConsolePath()
   // The row is a finger's press away, with no hover before it: the code is read while the page rests.
   const offered = !!user && !!consolePath
   useEffect(() => (offered ? preloadAdminWhenIdle() : undefined), [offered])
   const help = useHelpItems()
+  // Whether "Import" is there waits for the list of spaces; until then it keeps the room it had the last time.
+  const listed = useActiveSpace().spaces.length > 0
+  const importable = space && isOn(rights.write) ? space : null
+  const importComes = isOn(usePresence('me.import', listed ? !!importable : undefined, useOrgPlace())) && !listed
   const feedback = useFeedbackAvailable()
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const signOut = useSignOut()
   const contact = contactHref(useContact())
-  const { places, current } = useTenant()
-  const slug = places.find((p) => p.id === current)?.slug
+  // The room of a row whose address is not in yet, where there was one the last time.
+  const contactComes = useContactToCome()
+  const links = useSiteLinks('menu', 'sidebar')
+  const [allLinks, setAllLinks] = useState(false)
+  const { first, rest } = fewLinks(links, allLinks ? Infinity : LINKS_SHOWN)
   const title = navLabel('me')
   const named = useNamedBelow()
   useDocumentTitle(`${title} · ${t.appName}`)
@@ -109,6 +139,8 @@ function Me() {
         </TopBar>
       )}
       <div className={`${NARROW_COLUMN} flex flex-col gap-6`} data-slot="me-page">
+        <UpdateCard />
+        {inLocalPlace() && <DeviceGroup />}
         {user && (
           <Group>
             <MeRow
@@ -125,18 +157,40 @@ function Me() {
         <Spaces />
         <Group>
           <MeRow Icon={Settings} label={t.userMenu.settings} onClick={() => openSettings()} {...settingsPreload} />
-          {write && <MeRow Icon={Upload} label={t.nav.import} to={urls.import()} />}
+          {(importable || importComes) && (
+            <MeRow
+              Icon={Upload}
+              label={onButton(t.nav.import)}
+              to={importable ? spaceUrls(importable).import() : undefined}
+            />
+          )}
+          {!inLocalPlace() && <DevicePagesRow />}
+          <CopyPagesRow />
           {user && consolePath && (
             <MeRow Icon={ShieldCheck} label={t.userMenu.admin} to={consolePath} {...adminPreload} />
           )}
         </Group>
         <Group title={help.length > 0 || user ? to.help.label : undefined}>
+          {user &&
+            first.map(({ key, link, label, href }) => (
+              <MeRow
+                key={`link-${key}`}
+                mark={<LinkIcon link={link} className={ROW_MARK} />}
+                label={label}
+                href={href}
+              />
+            ))}
+          {user && rest.length > 0 && (
+            <MeRow key="links" Icon={Ellipsis} label={tnav.allLinks(links.length)} onClick={() => setAllLinks(true)} />
+          )}
           {help.map(({ key, label, Icon, run }) => (
             <MeRow key={key} Icon={Icon} label={label} onClick={run} />
           ))}
-          {user && <MeRow Icon={BookOpen} label={tmo.rules.title} href={rulesHref(slug)} />}
           {user && contact && <MeRow Icon={Mail} label={tmo.contact.label} href={contact} />}
-          {feedback && <MeRow Icon={MessageSquareText} label={tfb.menu} onClick={() => setFeedbackOpen(true)} />}
+          {user && contactComes && <MeRow Icon={Mail} label={tmo.contact.label} />}
+          {feedback && (
+            <MeRow Icon={MessageSquareText} label={onButton(tfb.menu)} onClick={() => setFeedbackOpen(true)} />
+          )}
         </Group>
         <Group title={tnav.appearance}>
           <div className="px-2">
@@ -153,7 +207,7 @@ function Me() {
           </Group>
         )}
       </div>
-      {feedback && <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
+      {(feedback || feedbackOpen) && <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
     </>
   )
 }
@@ -188,14 +242,51 @@ function Organizations() {
 
 const Here = () => <Check aria-hidden="true" className="size-4 shrink-0 text-brand" />
 
+// A row of a space while the list is on its way.
+function SpaceWaiting() {
+  return (
+    <div aria-busy="true" className={`flex items-center gap-2.5 px-2 ${ROW_ONE}`} {...usePlaceholder()}>
+      <Waiting.Provider value>
+        <Skeleton className="size-6" />
+        <Skeleton className="h-4 w-32" />
+      </Waiting.Provider>
+    </div>
+  )
+}
+
 function Spaces() {
-  const { id, spaces } = useActiveSpace()
+  const { id, spaces, resolving, failed } = useActiveSpace()
   const { actions, dialogs } = useSpaceActions()
   const current = spaces.find((s) => s.id === id)
   // Those of the switcher: the pinned and the last visited first, then the others.
   const ranked = [...new Set([...switcherSpaces(spaces, id), ...spaces])].filter((s) => s.id !== id)
   const make = actions.find((a) => a.key === 'new')
-  const own = actions.filter((a) => a.key !== 'new')
+  const [open, setOpen] = useState(false)
+  const own = useItemsWhileClosed(
+    open,
+    actions.filter((a) => a.key !== 'new'),
+  )
+  // The rows the list draws; the next time it keeps their room while it is read.
+  const who = useSession().data?.user?.id ?? ''
+  const place = useOrgPlace()
+  const drawn =
+    spaces.length === 0
+      ? 0
+      : (current ? 1 : 0) + Math.min(ranked.length, OTHERS_SHOWN) + (spaces.length > 1 ? 1 : 0) + (make ? 1 : 0)
+  useEffect(() => {
+    if (drawn > 0) keepSpaceRows(who, place, drawn)
+  }, [who, place, drawn])
+  // No list, so not known to be none: the section says that it waits, or why it could not be read.
+  if (spaces.length === 0 && (resolving || failed))
+    return (
+      <Group title={t.spaces.section}>
+        {failed ? (
+          <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />
+        ) : (
+          Array.from({ length: lastSpaceRows(who, place) }, (_, i) => <SpaceWaiting key={i} />)
+        )}
+      </Group>
+    )
   if (spaces.length === 0 && !make) return null
   return (
     <div className="pb-fade">
@@ -214,7 +305,7 @@ function Spaces() {
             </div>
             <SyncIndicator space={current.id} sync={syncOf(current)} />
             {own.length > 0 && (
-              <DropdownMenu>
+              <DropdownMenu open={open} onOpenChange={setOpen}>
                 <DropdownMenuTrigger
                   render={
                     <Button
@@ -229,12 +320,24 @@ function Spaces() {
                   <ProblemDot className="absolute top-1.5 right-1.5" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-48">
-                  {own.map(({ key, label, disabled, run }) => (
-                    <DropdownMenuItem key={key} disabled={disabled} onClick={run}>
-                      {label}
-                      {key === 'settings' && <ProblemDot className="ml-auto" />}
-                    </DropdownMenuItem>
-                  ))}
+                  {own.map(({ key, label, disabled, checked, run }) =>
+                    checked === undefined ? (
+                      <DropdownMenuItem key={key} disabled={disabled} onClick={run}>
+                        {label}
+                        {key === 'settings' && <ProblemDot className="ml-auto" />}
+                      </DropdownMenuItem>
+                    ) : (
+                      <DropdownMenuCheckboxItem
+                        key={key}
+                        checked={checked}
+                        disabled={disabled}
+                        closeOnClick
+                        onClick={run}
+                      >
+                        {label}
+                      </DropdownMenuCheckboxItem>
+                    ),
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
@@ -257,7 +360,7 @@ function Spaces() {
           />
         ))}
         {spaces.length > 1 && <MeRow Icon={Layers} label={t.spaces.allSpaces} to={ALL_SPACES_PATH} />}
-        {make && <MeRow Icon={Plus} label={make.label} onClick={make.run} />}
+        {make && <MeRow Icon={Plus} label={onButton(make.label)} onClick={make.run} />}
         {dialogs}
       </Group>
     </div>

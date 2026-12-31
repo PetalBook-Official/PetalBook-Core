@@ -1,16 +1,21 @@
-// The Share dialog of a space or a page, in three parts: the people with access, general access (who else may open it,
+// The Share dialog of a space, in three parts: the people with access, general access (who else may open it,
 // and what they may do), and the address to copy. Adding people, and each question before something becomes wider or is
-// taken away, is a second step of the same dialog. A page has no access of its own: its dialog shows that of its space.
+// taken away, is a second step of the same dialog. The dialog of a page (PageShareDialog) has the same frame.
 
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link } from 'react-router'
 import { Check, Copy } from 'lucide-react'
 import { toast } from 'sonner'
-import { useRemoveGroup, useRemoveMember } from '@/api/hooks'
-import { peopleApi, usePickRunner } from '@/api/people'
+import { useRemoveGroup, useRemoveMember, useWithdrawAddress } from '@/api/hooks'
+import { peopleApi, PickRefusal, usePickRunner } from '@/api/people'
+import { invitedIds, useInvitesTo } from '@/api/spaceInvites'
+import { tbl } from '@/i18n/blocking'
 import type { SpaceInfo } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
+import { InviteNotes } from '@/components/people/InviteNotes'
+import { ADDING_UNSAID, inviteRole } from '@/components/people/inviteRules'
 import { PickBody, type Pick } from '@/components/people/PickBody'
+import { RoleField } from '@/components/people/RoleField'
 import { groupMemberError, memberError } from '@/components/settings/memberErrors'
 import { settingsPath } from '@/components/settings/sections'
 import { startRole, useSpaceRoleChoices } from '@/components/settings/SpaceRolePicker'
@@ -19,30 +24,29 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Steps } from '@/components/ui/motion'
-import { NativeSelect } from '@/components/ui/native-select'
 import { can } from '@/lib/permissions'
 import { settingsPreload } from '@/lib/preload'
 import { usePublicOrigin } from '@/lib/publicAddress'
+import { canSendOut, failureWords, rectOf, sendable, sendOut } from '@/lib/sendOut'
 import { useLastingNotice, type Notice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
+import { tso } from '@/i18n/sendOut'
 import { tsh } from '@/i18n/sharing'
 import type { Question } from './general'
 import { GeneralAccessField, useGeneralControl, type GeneralControl } from './GeneralAccess'
-import { PeopleList, SpaceMembersRow, useListView, useSpaceMembers, type Holder, type ListView } from './People'
+import { PeopleList, useListView, useSpaceMembers, type Holder, type ListView } from './People'
+import { LayerFoot } from '@/components/ui/layerHead'
 
 export function ShareDialog({
   open,
   onOpenChange,
   space,
-  page,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   space: SpaceInfo
-  // The page shared, by its title; without one it is the space.
-  page?: string
 }) {
   // The first thing to do here is copying the link: the focus is on that button. In a field it would open the keyboard
   // of a phone over the sheet.
@@ -50,7 +54,7 @@ export function ShareDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent sheet className="sm:max-w-lg" initialFocus={copy}>
-        <Body space={space} page={page} copy={copy} onClose={() => onOpenChange(false)} />
+        <Body space={space} copy={copy} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   )
@@ -59,12 +63,10 @@ export function ShareDialog({
 // Mounted only while open (and while it closes): it starts on its first step each time.
 function Body({
   space,
-  page,
   copy,
   onClose,
 }: {
   space: SpaceInfo
-  page?: string
   copy: RefObject<HTMLButtonElement | null>
   onClose: () => void
 }) {
@@ -87,7 +89,7 @@ function Body({
       ) : step === 'remove' ? (
         <Ask
           key="remove"
-          question={removalQuestion(removal.asking!, stays)}
+          question={removalQuestion(removal.asking!, stays, space.name)}
           destructive
           onBack={removal.cancel}
           onConfirm={() => {
@@ -113,7 +115,6 @@ function Body({
               control.choose(g)
             },
           }}
-          page={page}
           copy={copy}
           back={back}
           people={people}
@@ -139,17 +140,26 @@ function Body({
 function useRemoval(space: SpaceInfo, notice: Notice) {
   const member = useRemoveMember(space.id)
   const group = useRemoveGroup(space.id)
+  const address = useWithdrawAddress(space.id)
   const [asking, setAsking] = useState<Holder | null>(null)
   const [leaving, setLeaving] = useState<string | null>(null)
   const remove = async (h: Holder) => {
     notice.say('')
     setLeaving(h.id)
     try {
-      if (h.kind === 'person') await member.mutateAsync(h.id)
-      else await group.mutateAsync(h.id)
-      toast.success(h.kind === 'person' ? t.members.removed(h.name) : tg.space.removed(h.name))
+      // Withdrawing an invitation is the same request as removing a member.
+      if (h.kind === 'group') await group.mutateAsync(h.id)
+      else if (h.kind === 'address') await address.mutateAsync(h.id)
+      else await member.mutateAsync(h.id)
+      toast.success(
+        h.kind === 'group'
+          ? tg.space.removed(h.name)
+          : h.kind === 'invited' || h.kind === 'address'
+            ? tbl.members.withdrawn
+            : t.members.removed(h.name),
+      )
     } catch (e) {
-      notice.say(h.kind === 'person' ? memberError(e) : groupMemberError(e))
+      notice.say(h.kind === 'group' ? groupMemberError(e) : memberError(e))
     } finally {
       setLeaving(null)
     }
@@ -167,7 +177,13 @@ function useRemoval(space: SpaceInfo, notice: Notice) {
 }
 
 // `org`: the space is open to it, so who is removed can go on opening the space. So can someone in a group that stays.
-function removalQuestion(h: Holder, org?: string): Question {
+function removalQuestion(h: Holder, org?: string, space = ''): Question {
+  if (h.kind === 'invited' || h.kind === 'address')
+    return {
+      title: tbl.members.withdrawTitle(h.name),
+      text: tbl.members.withdrawText(space),
+      confirm: tbl.members.withdrawConfirm,
+    }
   if (h.kind === 'group')
     return {
       title: tg.space.removeTitle,
@@ -181,13 +197,16 @@ function removalQuestion(h: Holder, org?: string): Question {
 const ACTIONS = 'dialog-foot'
 
 // A question of its own step. The focus is on the way back.
-function Ask({
+export function Ask({
   question,
   busy = false,
   destructive = false,
+  extra,
   onBack,
   onConfirm,
 }: {
+  // Another way on than the two, at the start of their row.
+  extra?: ReactNode
   question: Question
   busy?: boolean
   destructive?: boolean
@@ -203,6 +222,7 @@ function Ask({
         <DialogDescription className="break-words">{question.text}</DialogDescription>
       </DialogHeader>
       <div className={ACTIONS}>
+        {extra}
         <Button ref={back} type="button" variant="outline" disabled={busy} onClick={onBack}>
           {tsh.back}
         </Button>
@@ -223,20 +243,28 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
   const role = chosen ?? startRole(options, 'viewer')
   const [busy, setBusy] = useState(false)
   const notice = useLastingNotice()
+  const invites = useInvitesTo(space)
+  // What is said of the invitation waits for the answer; choosing an address does not.
+  const told = members.data && (members.data.adding ?? ADDING_UNSAID)
+  const invite = invites ? (told ?? ADDING_UNSAID) : undefined
+  const picked = inviteRole(options, role, selected.keys())
   const add = usePickRunner(
     (rows, dryRun) => peopleApi.spaceBatch(space.id, rows, dryRun),
     // Back in the list before it is read again: the new rows come in there.
     () => {
-      toast.success(tp.addedN(selected.size))
+      toast.success(invites ? tbl.members.sent(selected.size) : tp.addedN(selected.size))
       onBack()
     },
+    invites,
   )
   const submit = async () => {
     setBusy(true)
     notice.hold()
     try {
-      await add([...selected.values()], role)
+      await add([...selected.values()], picked.role)
     } catch (e) {
+      // What went in is not chosen any more.
+      if (e instanceof PickRefusal) setSelected((now) => new Map([...now].filter(([, x]) => !e.done.has(x.key))))
       notice.say(e instanceof Error ? e.message : tp.failed)
     }
     setBusy(false)
@@ -251,39 +279,42 @@ function AddPeople({ space, onBack }: { space: SpaceInfo; onBack: () => void }) 
         label={tsh.addPeople}
         selected={selected}
         setSelected={setSelected}
-        excluded={new Set(members.data?.members.map((m) => m.userId))}
+        excluded={
+          new Set([...(members.data?.members.map((m) => m.userId) ?? []), ...invitedIds(members.data?.invited)])
+        }
         scope={{ space: space.id }}
+        invite={invite}
       />
       <div className="grid gap-1.5 sm:max-w-56">
         <Label htmlFor="share-people-role">{tp.role}</Label>
-        <NativeSelect id="share-people-role" value={role} onChange={(e) => setRole(e.target.value)}>
-          {options.map((o) => (
-            <option key={o.value} value={o.value} disabled={o.disabled} title={o.title}>
-              {o.label}
-            </option>
-          ))}
-        </NativeSelect>
+        <RoleField id="share-people-role" value={picked.role} options={picked.options} onChange={setRole} />
       </div>
+      <InviteNotes address={picked.address} adding={invites ? told : undefined} />
       {/* It names everyone who was refused: many scroll. */}
       <FormNotice attempt={notice.attempt} stale={notice.stale} className="max-h-24 overflow-y-auto">
         {notice.text}
       </FormNotice>
       {/* In reach however many are found and chosen. */}
-      <div className="sticky -bottom-4 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-4 dialog-foot">
+      <LayerFoot data-slot="share-dialog-footer" className="dialog-foot">
         <Button type="button" variant="outline" disabled={busy} onClick={onBack}>
           {tsh.back}
         </Button>
         <Button type="button" busy={busy} disabled={selected.size === 0} onClick={() => void submit()}>
-          {selected.size > 0 ? tp.addSelected(selected.size) : tp.addPeople}
+          {invites
+            ? selected.size > 0
+              ? tbl.members.inviteSelected(selected.size)
+              : tbl.members.invite
+            : selected.size > 0
+              ? tp.addSelected(selected.size)
+              : tp.addPeople}
         </Button>
-      </div>
+      </LayerFoot>
     </div>
   )
 }
 
 function Main({
   control,
-  page,
   copy,
   back,
   people,
@@ -294,7 +325,6 @@ function Main({
   onClose,
 }: {
   control: GeneralControl
-  page?: string
   copy: RefObject<HTMLButtonElement | null>
   back: RefObject<string>
   people: Notice
@@ -305,7 +335,6 @@ function Main({
   onClose: () => void
 }) {
   const { space } = control
-  const ofSpace = page === undefined
   const manage = can(space, 'members') && !space.personal
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -313,14 +342,13 @@ function Main({
     const from = root.current?.querySelector<HTMLElement>(`[data-return="${CSS.escape(back.current)}"]`)
     ;(from ?? copy.current)?.focus()
   }, [back, copy])
-  const heading = ofSpace ? tsh.general : tsh.spaceAccess(space.name)
   return (
     <div ref={root} className="flex min-w-0 flex-col gap-4">
       <DialogHeader>
-        <DialogTitle className="pr-8 leading-snug break-words">{tsh.shareTitle(page ?? space.name)}</DialogTitle>
+        <DialogTitle className="pr-8 leading-snug break-words">{tsh.shareTitle(space.name)}</DialogTitle>
       </DialogHeader>
       {/* It looks like the field it opens, which is on a step of its own with what it finds. */}
-      {ofSpace && manage && (
+      {manage && (
         <button
           type="button"
           data-return="add"
@@ -351,55 +379,84 @@ function Main({
                 </Link>
               )}
             </div>
-            {ofSpace ? (
-              <PeopleList space={space} notice={people} leaving={leaving} view={view} onRemove={onRemove} />
-            ) : (
-              <SpaceMembersRow space={space} />
-            )}
+            <PeopleList space={space} notice={people} leaving={leaving} view={view} onRemove={onRemove} />
           </section>
           <section className="grid min-w-0 gap-2" aria-labelledby="share-general-title">
             <h3 id="share-general-title" className="text-sm font-medium break-words">
-              {heading}
+              {tsh.general}
             </h3>
-            {!ofSpace && <p className="-mt-1 text-xs text-muted-foreground">{tsh.allPages}</p>}
-            <GeneralAccessField control={control} label={heading} />
+            <GeneralAccessField control={control} label={tsh.general} />
           </section>
         </>
       )}
-      <Footer button={copy} onClose={onClose} />
+      <SpaceFooter title={space.name} button={copy} onClose={onClose} />
     </div>
   )
 }
 
-// Always in view at the bottom edge. The address copied is the one of what is shared: the page or the home of the space, at
-// the address other people reach (lib/publicAddress). Where there is none to give, there is no link.
-function Footer({ button, onClose }: { button: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+// The address of the space's home, at the address other people reach (lib/publicAddress).
+function SpaceFooter({
+  title,
+  button,
+  onClose,
+}: {
+  title: string
+  button: RefObject<HTMLButtonElement | null>
+  onClose: () => void
+}) {
   const origin = usePublicOrigin()
   const [path] = useState(() => window.location.pathname)
-  const url = origin === null ? null : origin + path
+  return <Footer url={origin === null ? null : origin + path} title={title} button={button} onClose={onClose} />
+}
+
+// Always in view at the bottom edge. Where there is no address to give, there is no link. Where there is a sheet to send
+// it with, "Send link" takes the place of "Done" (the dialog is closed by its corner).
+export function Footer({
+  url,
+  title,
+  off = false,
+  button,
+  onClose,
+}: {
+  url: string | null
+  // What the sheet calls the link.
+  title?: string
+  // The address opens nothing now (a link that has ended).
+  off?: boolean
+  button: RefObject<HTMLButtonElement | null>
+  onClose: () => void
+}) {
   const [copied, setCopied] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [problem, setProblem] = useState('')
   useEffect(() => {
     if (!copied) return
     const later = setTimeout(() => setCopied(false), 2000)
     return () => clearTimeout(later)
   }, [copied])
   const copy = () => {
-    setFailed(false)
+    setProblem('')
     Promise.resolve()
       .then(() => navigator.clipboard.writeText(url ?? ''))
       .then(
         () => setCopied(true),
-        () => setFailed(true),
+        () => setProblem(tsh.copyFailed),
       )
+  }
+  const sends = url !== null && sendable(url) && canSendOut()
+  // Called from the press itself: a browser opens its sheet for nothing else.
+  const send = (at: HTMLElement) => {
+    setProblem('')
+    void sendOut({ title, url: url!, at: rectOf(at) }).then(
+      (failure) => failure && setProblem(failureWords(tso.failed, failure)),
+    )
   }
   const Icon = copied ? Check : Copy
   return (
-    <div className="sticky -bottom-4 -mx-4 -mb-4 grid min-w-0 border-t bg-popover px-4 pt-3 pb-4">
-      <FormNotice className="mb-3">{failed ? tsh.copyFailed : ''}</FormNotice>
+    <LayerFoot data-slot="share-dialog-footer" className="mt-auto grid min-w-0">
+      <FormNotice className="mb-3">{problem}</FormNotice>
       <div className="dialog-foot">
         {url !== null && (
-          <Button ref={button} type="button" variant="outline" className="mr-auto" onClick={copy}>
+          <Button ref={button} type="button" variant="outline" className="mr-auto" disabled={off} onClick={copy}>
             <Icon key={String(copied)} aria-hidden="true" className="pb-fade" />
             {/* Both sets of words take the room of the longer: the button keeps its width. */}
             <span className="grid text-center *:[grid-area:1/1]">
@@ -408,13 +465,19 @@ function Footer({ button, onClose }: { button: RefObject<HTMLButtonElement | nul
             </span>
           </Button>
         )}
-        <Button ref={url === null ? button : undefined} type="button" onClick={onClose}>
-          {tsh.done}
-        </Button>
+        {sends ? (
+          <Button type="button" disabled={off} onClick={(e) => send(e.currentTarget)}>
+            {tso.sendLink}
+          </Button>
+        ) : (
+          <Button ref={url === null ? button : undefined} type="button" onClick={onClose}>
+            {tsh.done}
+          </Button>
+        )}
       </div>
       <span role="status" className="sr-only">
         {copied ? tsh.linkCopied : ''}
       </span>
-    </div>
+    </LayerFoot>
   )
 }

@@ -32,9 +32,18 @@ var FetchWait = 15 * time.Second
 type NotCachedError struct {
 	Fetching bool
 	Err      error
+	// RetryAfter is when to ask again, when that is known (a host that has
+	// limited the server says so); 0: the usual wait.
+	RetryAfter time.Duration
+	// Msg, when set, is the sentence in place of the usual one. It is shown to
+	// people: the server's own words, never a host's.
+	Msg string
 }
 
 func (e *NotCachedError) Error() string {
+	if e.Msg != "" {
+		return e.Msg
+	}
 	if e.Fetching {
 		return "This version is not on the server yet; it is being fetched from the remote repository."
 	}
@@ -235,6 +244,31 @@ func StateClean(stateDir string) string {
 		return "the journal of changes not yet committed is not empty"
 	case err != nil && !errors.Is(err, os.ErrNotExist):
 		return "the journal of changes could not be read"
+	}
+	return ""
+}
+
+// Unfinished is StateClean of a space kept without a repository: every change is
+// in the records of its store before a file is touched, so only one whose end the
+// journal does not have exists nowhere else. The others are in the journal until
+// it is trimmed, after a quiet period. The space may be open.
+func Unfinished(stateDir string) string {
+	data, err := osfile.ReadFile(filepath.Join(stateDir, "pending.journal"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "the journal of changes could not be read"
+	}
+	got := readJournal(data)
+	if got.cut != "" || len(got.damage) > 0 {
+		return "the journal of changes cannot be read to its end"
+	}
+	over := map[uint64]bool{}
+	for _, r := range got.recs {
+		over[r.Tx] = over[r.Tx] || r.Op == "a" || r.Op == "k"
+	}
+	for _, r := range got.recs {
+		if r.Op == "x" && !over[r.Tx] {
+			return "a change in the journal is not finished"
+		}
 	}
 	return ""
 }

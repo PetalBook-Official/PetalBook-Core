@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
+import { sceneOfMove } from '@/api/fixtures/data/moves'
 import { adminOf } from '@/api/fixtures/data/scenes'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { apiErrorText } from '@/i18n/apiErrors'
+import { tm } from '@/i18n/moves'
 import { ts } from '@/i18n/storage'
+import { momentText } from '@/lib/time'
 import SettingsRoute from './SettingsRoute'
 
 // The attachment repository in a space's sync settings, against the fixture server.
@@ -23,7 +27,9 @@ const routes = (
     <Route path="*" element={<div>elsewhere</div>} />
   </Routes>
 )
-const panel = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
+// The dialog that the row of the attachments opens, and the settings under it.
+const panel = () => document.querySelector<HTMLElement>('[data-slot="assets-dialog"]')
+const row = () => document.querySelector<HTMLElement>('[data-slot="assets-row"]')
 const text = () => panel()?.textContent ?? ''
 const button = (label: string) =>
   [...panel()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label)
@@ -64,14 +70,17 @@ async function open(follow: boolean, scene: Scene = {}) {
       return ['/settings/sync']
     },
   })
-  await settle(() => panel() !== null && text().length > 0, 'the sync settings')
+  await settle(() => row() !== null, 'the row of the attachments')
+  await click(row()!.querySelector('button'))
+  await settle(() => panel() !== null, 'its dialog')
 }
 
 describe('the attachment repository in the sync settings', () => {
   it('is offered only to a space that follows a remote', async () => {
     await open(false)
-    await settle(() => text().includes('Sync') || text().length > 20, 'settings')
-    expect(text()).not.toContain(ts.assets.title)
+    expect(row()!.textContent).toContain(ts.assets.where.space)
+    expect(text()).toBe(ts.assets.onServer)
+    expect(panel()!.querySelector('input')).toBeNull()
   })
 
   it('connects one, moves the attachments with progress, and cannot be taken away after', async () => {
@@ -93,12 +102,16 @@ describe('the attachment repository in the sync settings', () => {
       'the move request',
     )
     await settle(() => panel()!.querySelector('[data-slot="assets-progress"]') !== null, 'the progress')
+    // On the page too, once the dialog is closed.
+    expect(row()!.textContent).toContain(ts.assets.moving)
+    expect(row()!.querySelector('[role="progressbar"]')).not.toBeNull()
     // The server finishes the move; the page reads it again.
     const space = localStorage.getItem('pb.space')!
     const assets = m!.fx.data.area.remotes[space].assets!
     assets.move = { direction: 'in', state: 'done', files: 1, filesDone: 1, bytes: 3, bytesDone: 3, error: '' }
     await m!.qc.invalidateQueries()
     await settle(() => button(ts.assets.moveBackStart) !== undefined, 'the move to end', 400)
+    expect(row()!.textContent).toContain(ts.assets.where.repository)
     expect(button(ts.assets.disconnect)).toBeUndefined()
   })
 
@@ -155,6 +168,118 @@ describe('the attachment repository in the sync settings', () => {
   })
 })
 
+describe('a move of the attachments that failed', () => {
+  it.each(['attachments_differ', 'forbidden', undefined] as const)('says why by its code: %s', async (code) => {
+    await open(true)
+    const space = localStorage.getItem('pb.space')!
+    m!.fx.call('PUT', `/api/spaces/${space}/remote/assets`, {
+      url: 'https://github.com/kazuhahub/wiki-assets.git',
+      credential: { type: 'token', token: 'x' },
+    })
+    m!.fx.data.area.remotes[space].assets!.move = {
+      direction: 'in',
+      state: 'failed',
+      files: 2,
+      filesDone: 1,
+      bytes: 3,
+      bytesDone: 1,
+      error: 'raw text',
+      code,
+    }
+    await m!.qc.invalidateQueries()
+    await settle(() => text().includes(ts.assets.states.failed), 'the failure')
+    expect(row()!.textContent).toContain(ts.assets.states.failed)
+    expect(text()).toContain(tm.failures[code ?? 'internal'])
+    // Only the sentence that names the file is shown as the server wrote it.
+    expect(text().includes('raw text')).toBe(code === 'attachments_differ')
+  })
+})
+
+describe('an attachment action refused for a move of the space begun elsewhere', () => {
+  it.each(['move', 'move-back', 'disconnect', 'connect'])('shows that move: %s', async (what) => {
+    await open(true)
+    const space = localStorage.getItem('pb.space')!
+    const path = '/api/spaces/:space/remote/assets'
+    if (what !== 'connect') {
+      m!.fx.call('PUT', `/api/spaces/${space}/remote/assets`, {
+        url: 'https://github.com/kazuhahub/wiki-assets.git',
+        credential: { type: 'token', token: 'x' },
+      })
+      if (what === 'move-back')
+        m!.fx.data.area.remotes[space].assets!.move = {
+          direction: 'in',
+          state: 'done',
+          files: 1,
+          filesDone: 1,
+          bytes: 3,
+          bytesDone: 3,
+          error: '',
+        }
+      await m!.qc.invalidateQueries()
+    }
+    const label = {
+      move: ts.assets.moveStart,
+      'move-back': ts.assets.moveBackStart,
+      disconnect: ts.assets.disconnect,
+      connect: ts.assets.connect,
+    }[what]!
+    const field = () => panel()!.querySelector<HTMLInputElement>('input[placeholder*="-assets.git"]')
+    if (what === 'connect') {
+      await settle(() => field() !== null, 'the attachment section')
+      await type(field()!, 'https://github.com/kazuhahub/wiki-assets.git')
+    }
+    await settle(() => button(label) !== undefined, 'the action')
+    sceneOfMove(m!.fx.data, space, 'uploading', Date.now())
+    const [method, to] =
+      what === 'connect' ? ['PUT', path] : what === 'disconnect' ? ['DELETE', path] : ['POST', `${path}/${what}`]
+    m!.fx.fail(method, to, 409, { code: 'busy', message: 'x' })
+    await click(button(label))
+    const yes = () => document.querySelector<HTMLButtonElement>('[role="alertdialog"] button:last-of-type')
+    if (what === 'move-back' || what === 'disconnect') {
+      await settle(() => yes() !== null, 'the question')
+      await click([...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].at(-1))
+    }
+    await settle(() => document.querySelector('[data-slot="move-progress"]') !== null, 'the move')
+    expect(button(label)!.matches(':disabled')).toBe(true)
+  })
+})
+
+describe('a move of the attachments that has to wait', () => {
+  const at = '2026-12-24T08:00:00Z'
+  const cooling = (path: string) =>
+    m!.fx.fail('POST', path, 409, { code: 'move_cooldown', message: 'x', retryAt: at }, { times: 5 })
+  const said = () => document.body.textContent ?? ''
+
+  it('says so of the attachments, not of the space: into the repository and back', async () => {
+    await open(true)
+    const space = localStorage.getItem('pb.space')!
+    m!.fx.call('PUT', `/api/spaces/${space}/remote/assets`, {
+      url: 'https://github.com/kazuhahub/wiki-assets.git',
+      credential: { type: 'token', token: 'x' },
+    })
+    await m!.qc.invalidateQueries()
+    await settle(() => button(ts.assets.moveStart) !== undefined, 'the way in')
+    cooling('/api/spaces/:space/remote/assets/move')
+    await click(button(ts.assets.moveStart))
+    await settle(() => said().includes(ts.assets.cooldown(momentText(at))), 'the wait')
+    expect(said()).not.toContain(apiErrorText('move_cooldown', { when: momentText(at) }))
+    const assets = m!.fx.data.area.remotes[space].assets!
+    assets.move = { direction: 'in', state: 'done', files: 1, filesDone: 1, bytes: 3, bytesDone: 3, error: '' }
+    await m!.qc.invalidateQueries()
+    await settle(() => button(ts.assets.moveBackStart) !== undefined, 'the way back')
+    cooling('/api/spaces/:space/remote/assets/move-back')
+    await click(button(ts.assets.moveBackStart))
+    const yes = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(
+        (b) => b.textContent === ts.assets.moveBackStart,
+      )
+    await settle(() => yes() !== undefined, 'the question')
+    await click(yes())
+    await settle(() => said().split(ts.assets.cooldown(momentText(at))).length === 3, 'the refusal')
+    expect(said()).not.toContain(apiErrorText('move_cooldown', { when: momentText(at) }))
+  })
+})
+
 describe('the reminder that a large space keeps its attachments on the server', () => {
   const MB = 1024 * 1024
   const notice = () => panel()?.querySelector<HTMLElement>('[data-slot="assets-large"]') ?? null
@@ -204,7 +329,6 @@ describe('the reminder that a large space keeps its attachments on the server', 
 
   it('is not shown for a space with no remote', async () => {
     await open(false, { bytes: 900 * MB })
-    await settle(() => text().length > 20, 'settings')
     expect(notice()).toBeNull()
   })
 })

@@ -46,10 +46,13 @@ func TestACopyInUseGoesLater(t *testing.T) {
 		typed bool // with something that is only here
 		end   func(t *testing.T, o *solo) error
 	}{
-		"turned off":      {true, false, func(t *testing.T, o *solo) error { return o.d.svc.Unkeep(t.Context(), o.id, false) }},
-		"given up":        {false, true, func(t *testing.T, o *solo) error { return o.d.svc.Unkeep(t.Context(), o.id, true) }},
+		"turned off": {true, false, func(t *testing.T, o *solo) error { return o.d.svc.Unkeep(t.Context(), o.id, false) }},
+		"given up": {false, true, func(t *testing.T, o *solo) error {
+			o.d.svc.AgreeNow(t, o.id)
+			return o.d.svc.Unkeep(t.Context(), o.id, true)
+		}},
 		"the server asks": {false, true, func(t *testing.T, o *solo) error { o.srv.Remove(o.sp.ID, true); return nil }},
-		"not shared":      {true, false, func(t *testing.T, o *solo) error { o.srv.Grant("bo", o.sp.ID, ""); return nil }},
+		"not shared":      {true, false, func(t *testing.T, o *solo) error { o.srv.Unshare("bo", o.sp.ID, copies.UnsharedMembership); return nil }},
 	} {
 		for what, file := range map[string]func(o *solo) string{
 			"a page":    func(o *solo) string { return filepath.Join(o.d.svc.Root(o.id), "Page.md") },

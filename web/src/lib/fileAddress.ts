@@ -10,6 +10,9 @@
 // right when the page moves); only what the browser is asked to load is mapped.
 
 import { API_BASE, fileUrl } from '@/api/client'
+import { DEVICE_BASE } from '@/api/engine'
+import { isHere } from './deviceSides'
+import { isShownName } from './fileTypes'
 
 export type Resolved = { kind: 'external'; url: string } | { kind: 'file'; path: string; suffix: string }
 
@@ -52,14 +55,41 @@ export function addressToUrl(space: string, folder: string, address: string): st
   return r.kind === 'external' ? r.url : fileUrl(space, r.path) + r.suffix
 }
 
-// The extensions the files endpoint sends to be shown (`inlineTypes` in client/localapi/files.go). Everything else it
-// sends to be saved.
-const SHOWN = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico|mp3|m4a|ogg|wav|mp4|webm|mov|pdf|txt)$/i
+// The address of a file of a space as it is asked for now: the space may have gone from the server to the device since, or back.
+const OF_SPACE = /^(?:\/device)?\/api\/spaces\/([^/]+)\/files\//
+export function addressNow(url: string): string {
+  const space = OF_SPACE.exec(url)?.[1]
+  if (space === undefined) return url
+  const base = isHere(decodeURIComponent(space)) ? DEVICE_BASE : API_BASE
+  return base + url.slice(url.indexOf('/spaces/'))
+}
+
+/** The same file as the device has it. */
+export const addressOnDevice = (url: string): string =>
+  OF_SPACE.test(url) ? DEVICE_BASE + url.slice(url.indexOf('/spaces/')) : url
 
 // How a link to `url` opens. A file of the space that can only be saved is saved from the page the person is on (a new
 // window for it would open empty and close again), under the name the server sends; anything else opens a new window.
 export function linkOpening(url: string): { download: '' } | { target: '_blank' } {
   const path = url.split(/[?#]/, 1)[0]!
-  const saved = path.startsWith(`${API_BASE}/spaces/`) && path.includes('/files/') && !SHOWN.test(path)
+  const file = [`${API_BASE}/spaces/`, `${API_BASE}/shared/`, `${DEVICE_BASE}/spaces/`].some((at) =>
+    path.startsWith(at),
+  )
+  // The files endpoint sends what a page can show to be shown, and everything else to be saved.
+  const saved = file && path.includes('/files/') && !isShownName(path)
   return saved ? { download: '' } : { target: '_blank' }
+}
+
+/** The space and the path of a file at `url`, an address below `base`; null for any other address. */
+export function pathOfFile(url: string, base: string): { space: string; path: string } | null {
+  const [, api, space, path] = /^((?:\/device)?\/api)\/spaces\/([^/]+)\/files(\/[^?#]+)/.exec(url) ?? []
+  if (api !== base) return null
+  return { space: decodeSegment(space!), path: path!.split('/').map(decodeSegment).join('/') }
+}
+
+/** The name the server or the engine sends with a file (`filename*`), or the last part of its address. */
+export function nameOf(url: string, disposition: string): string {
+  return decodeSegment(
+    /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1] ?? url.split(/[?#]/, 1)[0]!.split('/').at(-1)!,
+  )
 }

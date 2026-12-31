@@ -2,20 +2,24 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
-import { loadMode } from '@/source/useSourceView'
+import { loadMode } from '@/source/editMode'
 import { UserMenu } from '@/components/layout/UserMenu'
 import { AppSidebar } from '@/components/layout/AppSidebar'
 import { QuickCaptureProvider } from '@/components/layout/QuickCapture'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
+import { tm } from '@/i18n/moves'
 import { tsg } from '@/i18n/setup'
-import { tfb } from '@/i18n/feedback'
+import { ts as tst } from '@/i18n/storage'
 import { tmo } from '@/i18n/moderation'
+import { to } from '@/i18n/onboard'
 import { tp } from '@/i18n/people'
 import { ts } from '@/i18n/signin'
 import {
+  featuresAnswered,
   byLabel,
+  byText,
   click,
   installDomShims,
   locationState,
@@ -47,12 +51,14 @@ afterEach(async () => {
 
 const routes = (
   <Routes>
-    <Route path="/settings/:section?" element={<SettingsRoute />} />
+    <Route path="/settings/*" element={<SettingsRoute />} />
     <Route path="*" element={<div data-testid="elsewhere">elsewhere</div>} />
   </Routes>
 )
 
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
+// What the page shows (the list beside it has the search field).
+const page = () => dialog()!.querySelector<HTMLElement>('[data-slot="settings-page"]:not([data-motion-ghost])')!
 const navLinks = () => [...(dialog()?.querySelectorAll('nav a') ?? [])].map((a) => a.textContent)
 const heading = () => dialog()?.querySelector('header h2')?.textContent
 const panelText = () => dialog()?.textContent ?? ''
@@ -87,9 +93,10 @@ describe('the settings dialog, accounts mode, administrator', () => {
     const want = [
       t.settingsUi.sections.profile,
       t.settingsUi.sections.preferences,
+      t.settingsUi.sections.notifications,
       t.settingsUi.sections.security,
+      t.settingsUi.sections.blocked,
       t.settingsUi.sections.tokens,
-      t.settingsUi.sections.usage,
       t.settingsUi.sections.organizations,
       t.settingsUi.sections.general,
       t.settingsUi.sections.types,
@@ -99,12 +106,14 @@ describe('the settings dialog, accounts mode, administrator', () => {
       t.settingsUi.sections.sync,
       t.settingsUi.sections.publishing,
       t.settingsUi.sections.import,
+      t.settingsUi.sections.storage,
+      t.settingsUi.sections.about,
     ]
-    // Entries that depend on what the server offers (tokens, usage…) arrive with their answers: wait for all of them.
+    // Entries that depend on what the server offers (tokens…) arrive with their answers: wait for all of them.
     await settle(() => JSON.stringify(navLinks()) === JSON.stringify(want), 'the sections')
     expect(navLinks()).toEqual(want)
     const groups = [...dialog()!.querySelectorAll('nav [role="group"]')].map((g) => g.getAttribute('aria-label'))
-    expect(groups).toEqual([t.settingsUi.groups.account, t.settingsUi.groups.space])
+    expect(groups).toEqual([t.settingsUi.groups.account, t.settingsUi.groups.space, t.settingsUi.groups.app])
   })
 
   it('scrolls the current tab into view when it opens, and again when another is chosen', async () => {
@@ -144,23 +153,23 @@ describe('the settings dialog, accounts mode, administrator', () => {
 
   it('security: the password form is not on the page until the button is pressed', async () => {
     await open('/settings/security')
-    await settle(() => panelText().includes(ts.identities.link('Company SSO')), 'security loaded')
+    await settle(() => panelText().includes(ts.methods.addTitle), 'security loaded')
     expect(heading()).toBe(t.settingsUi.sections.security)
-    expect(panelText()).toContain(ts.identities.link('Company SSO'))
     expect(document.querySelector('input[type="password"]')).toBeNull()
-    await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePassword)
+    await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePasswordMenu)
     await settle(() => document.querySelector('[data-slot="dialog-content"]') !== null, 'password dialog')
     const box = document.querySelector<HTMLElement>('[data-slot="dialog-content"]')!
-    expect(box.textContent).toContain(t.settings.current)
     expect(box.textContent).toContain(t.settings.newPassword)
     expect(box.textContent).toContain(t.auth.confirmPassword)
-    expect(box.querySelectorAll('input[type="password"]')).toHaveLength(3)
+    // Who it is, the verification asks for: no field for the password in use.
+    expect(box.querySelectorAll('input[type="password"]')).toHaveLength(2)
+    expect(box.querySelector('[autocomplete="current-password"]')).toBeNull()
   })
 
   it('security: the password dialog has its action in the footer, not in the form', async () => {
     await open('/settings/security')
-    await settle(() => panelText().includes(ts.identities.link('Company SSO')), 'security loaded')
-    await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePassword)
+    await settle(() => panelText().includes(ts.methods.addTitle), 'security loaded')
+    await pickFromMenu(document.querySelector('tbody [data-method="password"]'), t.settings.changePasswordMenu)
     await settle(() => document.querySelector('[data-slot="dialog-content"] input[type="password"]') !== null, 'dialog')
     const box = document.querySelector<HTMLElement>('[data-slot="dialog-content"]')!
     const foot = box.querySelector<HTMLElement>('[data-slot="dialog-footer"]')
@@ -170,15 +179,23 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect([...foot!.querySelectorAll('button')]).toHaveLength(2)
   })
 
+  it('opened at a section, puts the focus on that section’s entry', async () => {
+    await open('/settings/preferences')
+    await settle(
+      () => document.activeElement?.getAttribute('href') === '/settings/preferences',
+      'the focus on the open section',
+    )
+  })
+
   it('the navigation has an icon for each entry', async () => {
     await open('/settings/profile')
     // Entries that depend on what the server offers come and go with their answers: wait for all of them.
     await settle(
-      () => navLinks().length === 14 && !navLinks().includes(t.settingsUi.sections.connections),
+      () => navLinks().length === 17 && !navLinks().includes(t.settingsUi.sections.connections),
       'the sections',
     )
     const items = [...dialog()!.querySelectorAll('nav a')]
-    expect(items).toHaveLength(14)
+    expect(items).toHaveLength(17)
     for (const a of items) expect(a.querySelector('[data-slot="section-icon"]'), a.textContent ?? '').not.toBeNull()
   })
 
@@ -195,7 +212,7 @@ describe('the settings dialog, accounts mode, administrator', () => {
   it('general: the space name and its inbox folder, both editable for the owner', async () => {
     await open('/settings/general')
     await settle(() => panelText().includes(t.inboxSetting.title), 'general')
-    const inputs = [...dialog()!.querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')]
+    const inputs = [...page().querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')]
     expect(inputs.map((i) => i.value)).toEqual(['我的笔记', expect.any(String)])
     expect(inputs.every((i) => !i.readOnly)).toBe(true)
   })
@@ -210,14 +227,14 @@ describe('the settings dialog, accounts mode, administrator', () => {
       },
     })
     await settle(() => panelText().includes(t.inboxSetting.title), 'general')
-    const inputs = [...dialog()!.querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')]
+    const inputs = [...page().querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')]
     expect(inputs.map((i) => i.readOnly)).toEqual([true, false])
   })
 
   it('general: renaming the space saves it', async () => {
     await open('/settings/general')
     await settle(() => panelText().includes(t.spaces.nameLabel), 'general')
-    const name = dialog()!.querySelector<HTMLInputElement>('input')!
+    const name = page().querySelector<HTMLInputElement>('input')!
     await type(name, '新名字')
     await click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === t.spaces.save))
     await settle(
@@ -227,12 +244,14 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect(JSON.parse(m!.requests.find((r) => r.method === 'PATCH')!.body!)).toEqual({ name: '新名字' })
   })
 
-  it('sync: the remote repository, as before', async () => {
+  it('sync: where the space is stored, and its attachments', async () => {
     await open('/settings/sync')
-    await settle(() => panelText().includes(t.remote.intro), 'sync')
+    await settle(() => panelText().includes(tm.card.now.server), 'sync')
     expect(heading()).toBe(t.settingsUi.sections.sync)
-    expect(panelText()).toContain(t.remote.intro)
-    expect(dialog()!.textContent).toContain(tsg.remote.title)
+    expect(panelText()).toContain(tm.card.title)
+    expect(panelText()).toContain(tst.assets.title)
+    // The guide is behind the button.
+    expect(dialog()!.textContent).not.toContain(tsg.remote.repo.title)
   })
 
   it('import: the way to the import page', async () => {
@@ -283,6 +302,75 @@ describe('the settings dialog, accounts mode, administrator', () => {
     expect(locationText()).toBe('/s/default/recent')
   })
 
+  describe('the page below Security', () => {
+    const names = () => [...dialog()!.querySelectorAll('header h2')].filter((h) => !h.closest('[inert]'))
+    const start = async (entries: Parameters<typeof mount>[1]['entries']) => {
+      m = await mount(routes, { entries, index: entries!.length - 1, signIn: true, fixtures: { mode: 'accounts' } })
+      await settle(() => navLinks().length > 0, 'dialog')
+    }
+    const from = { from: '/s/default/recent' }
+    const opened = async () => {
+      await start(['/s/default/recent', { pathname: '/settings/security', state: from }])
+      await settle(() => byText('button', ts.methods.addTitle) != null, 'Security')
+      await click(byText('button', ts.methods.addTitle))
+      await settle(() => locationText() === '/settings/security/add', 'the page')
+    }
+    const arrow = () => dialog()!.querySelector<HTMLElement>('[data-slot="settings-back"]')
+
+    it('has a name and a way back in the header, once, with Security selected beside it', async () => {
+      await opened()
+      expect(names().map((h) => h.textContent)).toEqual([ts.methods.addTitle])
+      expect(document.activeElement).toBe(names()[0])
+      expect(document.title).toContain(ts.methods.addTitle)
+      expect(dialog()!.querySelector('nav [aria-current="page"]')!.textContent).toBe(t.settingsUi.sections.security)
+      const shown = [...dialog()!.querySelectorAll('h1, h2, h3, h4')].filter((h) => !h.closest('[inert]'))
+      expect(shown.filter((h) => h.textContent === ts.methods.addTitle)).toHaveLength(1)
+      const scroller = dialog()!.querySelector('[data-slot="settings-scroll"]')!
+      scroller.scrollTop = 90
+      await click(arrow())
+      await settle(() => locationText() === '/settings/security', 'back on Security')
+      expect(names().map((h) => h.textContent)).toEqual([t.settingsUi.sections.security])
+      expect(dialog()!.querySelector('[data-slot="settings-scroll"]')).toBe(scroller)
+      expect(scroller.scrollTop).toBe(90)
+      expect(document.activeElement).toBe(byText('button', ts.methods.addTitle))
+      // The step was taken back: one Close leaves.
+      await click(byText('button', t.settingsUi.close))
+      await settle(() => locationText() === '/s/default/recent', 'closed')
+    })
+
+    it('Escape and Close leave the settings from it, to where the person was', async () => {
+      await opened()
+      await press(dialog()!, 'Escape')
+      await settle(() => locationText() === '/s/default/recent', 'closed')
+    })
+
+    it('another section takes its place, and Close still leads to where the person was', async () => {
+      await opened()
+      const link = (name: string) => [...dialog()!.querySelectorAll('nav a')].find((a) => a.textContent === name)
+      await click(link(t.settingsUi.sections.preferences))
+      await settle(() => locationText() === '/settings/preferences', 'the section')
+      expect(names().map((h) => h.textContent)).toEqual([t.settingsUi.sections.preferences])
+      await click(byText('button', t.settingsUi.close))
+      await settle(() => locationText() === '/s/default/recent', 'closed')
+    })
+
+    it('Security beside it is the way back', async () => {
+      await opened()
+      await click(dialog()!.querySelector('nav [aria-current="page"]'))
+      await settle(() => locationText() === '/settings/security', 'back on Security')
+      await click(byText('button', t.settingsUi.close))
+      await settle(() => locationText() === '/s/default/recent', 'closed')
+    })
+
+    it('opened by a link, back puts Security in its place', async () => {
+      await start([{ pathname: '/settings/security/add', state: null }])
+      await settle(() => names()[0]?.textContent === ts.methods.addTitle, 'the page')
+      await click(arrow())
+      await settle(() => locationText() === '/settings/security', 'Security')
+      await settle(() => byText('button', ts.methods.addTitle) != null, 'its button')
+    })
+  })
+
   it('Escape closes it; a deep link with nowhere to return to closes to the top', async () => {
     await open('/settings/preferences')
     await press(dialog()!, 'Escape')
@@ -301,12 +389,19 @@ describe('the settings dialog, single-user mode', () => {
     await open('/settings/preferences')
     expect(navLinks()).toEqual([
       t.settingsUi.sections.preferences,
+      t.settingsUi.sections.notifications,
       t.settingsUi.sections.general,
       t.settingsUi.sections.types,
       t.settingsUi.sections.templates,
       t.settingsUi.sections.home,
       t.settingsUi.sections.import,
+      t.settingsUi.sections.about,
     ])
+  })
+
+  it('the page below a section that is not there goes where the section does', async () => {
+    await open('/settings/security/add')
+    await settle(() => locationText() === '/settings/preferences', 'the preferences')
   })
 
   it('/settings opens the preferences; the account, sync and users sections are not there', async () => {
@@ -323,7 +418,7 @@ describe('the settings dialog, single-user mode', () => {
     await open('/settings/general')
     await settle(() => panelText().includes(t.inboxSetting.title), 'general')
     // (the automatic cleanup's switch and days are the space's own settings and are editable here too)
-    const inputs = [...dialog()!.querySelectorAll<HTMLInputElement>('input:not([type="file"])')].filter(
+    const inputs = [...page().querySelectorAll<HTMLInputElement>('input:not([type="file"])')].filter(
       (i) => !i.closest('[aria-labelledby="auto-cleanup-title"]'),
     )
     expect(inputs).toHaveLength(2)
@@ -411,12 +506,13 @@ describe('where settings are opened from', () => {
     )
     const trigger = () => document.querySelector<HTMLElement>('[aria-haspopup="menu"]')
     await settle(() => trigger() !== null, 'user menu')
+    await featuresAnswered(m!.qc)
     await click(trigger())
     await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'menu open')
     const items = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].map((e) =>
       e.textContent?.trim(),
     )
-    expect(items).toEqual([t.userMenu.settings, t.userMenu.admin, tfb.menu, tmo.rules.title, t.userMenu.signOut])
+    expect(items).toEqual([t.userMenu.settings, t.userMenu.admin, tmo.rules.title, to.help.label, t.userMenu.signOut])
     await click(byLabelText(t.userMenu.admin))
     await settle(() => locationText() === '/admin', 'administration')
   })

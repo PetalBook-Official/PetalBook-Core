@@ -1,6 +1,8 @@
 import { ApiError } from '@/api/client'
 import type { SaveSnapshot } from '@/editor/saveController'
 import { t } from '@/i18n'
+import { tk } from '@/i18n/kept'
+import { tps } from '@/i18n/pageSharing'
 import { tu } from '@/i18n/usage'
 import { fileTooLargeText } from '@/lib/fileTooLarge'
 import { relativeTime } from '@/lib/time'
@@ -25,6 +27,8 @@ export interface SaveLook {
   // The state in short, without the time: a name that stands on the page for hours must not say "just now".
   name?: string
   action?: 'retry' | 'resolve'
+  // The device is full: the page about what takes the room is offered too.
+  storage?: boolean
 }
 
 // A save failed, and neither the server nor this device's storage has all of what was typed. Text that is only on its
@@ -39,7 +43,10 @@ export function saveLook({
   kept,
   savedAt,
   local,
+  device = false,
   headerBroken = false,
+  trying = false,
+  away = false,
   now = Date.now(),
 }: {
   snapshot: SaveSnapshot
@@ -49,11 +56,21 @@ export function saveLook({
   kept: boolean
   savedAt: string
   local: boolean
+  // The page is with the engine in the app (lib/deviceSides), which sends it: what is saved is on this device.
+  device?: boolean
   // The source view has a header that cannot be read: what depends on it is not sent (source/useSourceView).
   headerBroken?: boolean
+  // Another try after a failure is out.
+  trying?: boolean
+  // The server cannot be reached, whether or not anything waits for it.
+  away?: boolean
   now?: number
 }): SaveLook {
-  const s = local ? { ...t.editor.save, ...t.local.save } : t.editor.save
+  const s = local
+    ? { ...t.editor.save, ...t.local.save }
+    : device
+      ? { ...t.editor.save, ...tk.save.failing }
+      : t.editor.save
   // A server's clock that runs ahead counts as now.
   const when = () => relativeTime(Date.parse(savedAt) > now ? new Date(now).toISOString() : savedAt, now)
   const look = (
@@ -63,7 +80,7 @@ export function saveLook({
     text: string,
     action?: SaveLook['action'],
   ) => ({
-    icon: local ? here : server,
+    icon: local || device ? here : server,
     tone,
     text,
     ...(action ? { action } : {}),
@@ -71,16 +88,44 @@ export function saveLook({
   const sending = (text: string) => look('cloud-upload', 'laptop-minimal', 'muted', text)
   const failed = (tone: SaveLook['tone'], text: string, action?: SaveLook['action']) =>
     look('cloud-alert', 'triangle-alert', tone, text, action)
-  // Only of a server that cannot be reached.
+  // Only of a server that cannot be reached, or an engine that does not answer.
   const off = (text: string) => look('cloud-off', 'triangle-alert', 'warning', text, 'retry')
 
   // What was typed is on the open page alone: more urgent than why it was refused, and no sentence may say otherwise.
+  // The engine in the app has no room on the device (507): another try by itself changes nothing.
+  if (snapshot.state === 'error' && snapshot.error instanceof ApiError && snapshot.error.code === 'device_full')
+    return {
+      ...failed(
+        textLost(snapshot, draftSafe, kept) ? 'destructive' : 'warning',
+        draftSafe ? s.deviceFullDrafted : s.deviceFull,
+        'retry',
+      ),
+      storage: true,
+    }
+
   if (textLost(snapshot, draftSafe, kept))
     return look('triangle-alert', 'triangle-alert', 'destructive', t.fmt.labeled(s.notKept, s.notKeptHint), 'retry')
 
   // The controller knows nothing of this text, and may well say "saved".
   if (headerBroken && snapshot.state !== 'error' && snapshot.state !== 'conflict')
     return failed('warning', s.headerBroken)
+
+  if (device && (snapshot.state === 'saved' || snapshot.state === 'drafted'))
+    return {
+      icon: away ? 'cloud-off' : 'cloud-upload',
+      tone: 'muted',
+      text: tk.save.saved(when()),
+      name: tk.save.savedName,
+    }
+
+  if (away && !local && !device) {
+    if (snapshot.state === 'saved')
+      return { ...off(s.offlineUpToDate(when())), name: s.offlineUpToDateName, action: undefined }
+    if (snapshot.state === 'drafted')
+      return { ...off(s.offlineDrafted(when())), name: s.offlineDraftedName, action: undefined }
+    if (snapshot.state === 'committing') return off(s.noNetworkDrafted)
+    if (kept && (snapshot.state === 'dirty' || snapshot.state === 'storing')) return off(s.noNetwork)
+  }
 
   switch (snapshot.state) {
     case 'saved':
@@ -96,6 +141,13 @@ export function saveLook({
       return failed('warning', s.conflicted, 'resolve')
     case 'error': {
       const e = snapshot.error
+      // The controller tries again by itself.
+      if (snapshot.again && trying)
+        return look('cloud-upload', 'laptop-minimal', 'warning', draftSafe ? s.tryingDrafted : s.trying, 'retry')
+      if (snapshot.again === 'offline') return off(draftSafe ? s.noNetworkDrafted : s.noNetwork)
+      // The budget of who edits a shared page: its time is known, and longer than that of a fault.
+      if (e instanceof ApiError && e.code === 'link_limit') return failed('warning', tps.editing.limit, 'retry')
+      if (snapshot.again) return failed('warning', draftSafe ? s.waitingDrafted : s.waiting, 'retry')
       const code = e instanceof ApiError ? e.code : ''
       // A 5xx is an answer: the network is there, whatever failed behind it.
       const fault = e instanceof ApiError && (e.answered ?? e.status) >= 500
@@ -109,9 +161,12 @@ export function saveLook({
       if (e instanceof ApiError && e.status === 401) return failed('destructive', s.signInAgain, 'retry')
       // The space is read only over a quota: a version is refused, the text stays as a draft.
       if (code === 'quota_exceeded') return failed('warning', draftSafe ? tu.readOnly.refused : tu.readOnly.draftKept)
+      // On a page that is shared: what cannot be stored from outside.
+      if (code === 'share_reference') return failed('destructive', tps.editing.reference, 'retry')
       const big = fileTooLargeText(e)
       if (big) return failed('destructive', big, 'retry')
-      // The controller does not send it again by itself (editor/saveController), and no sentence may say it does.
+      // One that another try does not change: it is not sent again by itself, and no sentence may say it is.
+      if (code === 'newer') return failed('warning', t.fmt.note(draftSafe ? s.failedDrafted : s.newerKept, e!.message))
       if (fault) return failed('warning', draftSafe ? s.failedDrafted : s.faultKept, 'retry')
       const text = draftSafe ? s.failedDrafted : s.failed
       return failed('destructive', e?.message ? t.fmt.note(text, e.message) : text, 'retry')

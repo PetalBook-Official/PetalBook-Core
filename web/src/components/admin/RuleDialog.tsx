@@ -120,6 +120,8 @@ export function RuleDialog({
   onClose: () => void
 }) {
   const s = setting
+  // Both buttons wait for one request: the one that was pressed shows it.
+  const [removing, setRemoving] = useState(false)
   const offered = useAssetsChoices(s.key, s.choices)
   const first = rule && rule.value != null ? rule.value : start
   const capped = capRequired && s.kind === 'limit' && !!s.tenantSets
@@ -144,6 +146,7 @@ export function RuleDialog({
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    setRemoving(false)
     setProblem('')
     const out: RuleWrite = {}
     if (giveValue) {
@@ -277,7 +280,17 @@ export function RuleDialog({
           </Reveal>
           <DialogFooter>
             {onRemove && (
-              <Button type="button" variant="outline" className="mr-auto" disabled={pending} onClick={onRemove}>
+              <Button
+                type="button"
+                variant="outline"
+                className="mr-auto"
+                busy={pending && removing && (removeLabel ?? tx.remove)}
+                disabled={pending}
+                onClick={() => {
+                  setRemoving(true)
+                  onRemove()
+                }}
+              >
                 <Trash2 aria-hidden="true" />
                 {removeLabel ?? tx.remove}
               </Button>
@@ -285,8 +298,8 @@ export function RuleDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {tt.list.cancel}
             </Button>
-            <Button type="submit" disabled={pending}>
-              {pending ? tx.saving : tx.save}
+            <Button type="submit" busy={pending && !removing && tx.saving} disabled={pending}>
+              {tx.save}
             </Button>
           </DialogFooter>
         </form>

@@ -38,18 +38,13 @@ function* texts(v: unknown, path: string): Generator<[string, string]> {
 // A web-only entry has a text for the app beside it (its key with InApp, which is checked), or says why no app shows
 // it. That the code chooses between them is for the tests of each place.
 const twin = 'web only: the app has its own text (…InApp)'
-const hidden = 'web only: the preferences have no such section in an app'
+const hidden = 'web only: no app shows the notices of a browser'
 const own = "the app's own tabs, or the Tab key"
 const searchWords = 'search words, never shown'
 const allowed: Record<string, string> = {
   'notify.browser.heading': hidden,
-  'notify.browser.help': hidden,
-  'notify.browser.switch': hidden,
-  'notify.browser.denied': hidden,
   'notify.browser.unsupported': hidden,
-  'notify.browser.pre.title': hidden,
-  'notify.browser.pre.body': hidden,
-  'notify.browser.granted': hidden,
+  'notify.push.denied': hidden,
   'app.manage.openNewTab': twin,
   'app.search.hintNewTab': twin,
   'app.tenantVerify.passkeyUnsupported': twin,
@@ -99,4 +94,13 @@ describe('words that an app must not say', () => {
     const paths = new Set(all('en-US').map(([path]) => path))
     expect(Object.keys(allowed).filter((p) => allowed[p] === twin && !paths.has(`${p}InApp`))).toEqual([])
   })
+})
+
+// A shortcut is shown as the system's own keys (components/editor/shortcuts), never both systems' in one text.
+it('no message names the keys of a system itself', () => {
+  const found: string[] = []
+  for (const [file, module] of Object.entries(modules))
+    for (const v of Object.values(module))
+      for (const [path, text] of texts(v, file)) if (/Ctrl|⌘/.test(text)) found.push(`${path}: ${text}`)
+  expect(found).toEqual([])
 })

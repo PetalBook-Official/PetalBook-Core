@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/internal/osfile"
@@ -26,6 +27,8 @@ type keptTxs struct {
 	// left are transactions whose files may be written in part, or whose end is
 	// not on the disk: no change is made before they are put right.
 	left map[uint64]leftTx
+	// told is Space.OnKept's.
+	told func()
 }
 
 // leftTx is a transaction to put right: made whole, or, with undo, taken back
@@ -51,6 +54,8 @@ func noted(recs []jrec, tx uint64, read func(r jrec) ([]byte, error)) []gitstore
 		n := gitstore.Noted{Path: r.Path, From: r.From, ID: r.Rev, Old: r.Old}
 		if !r.Ref && r.Rev != "" {
 			n.Data = func() ([]byte, error) { return read(r) }
+		} else if r.Ref {
+			n.Size = r.Size
 		}
 		out = append(out, n)
 	}
@@ -58,10 +63,14 @@ func noted(recs []jrec, tx uint64, read func(r jrec) ([]byte, error)) []gitstore
 }
 
 // contentGone is the first of the files whose content the journal had and has no
-// more: its staged file is not there, or holds something else.
-func contentGone(files []gitstore.Noted) (string, error) {
+// more, as its staged file is not there or holds something else, or that did not
+// get its name before the stop (Noted.Size).
+func contentGone(root string, files []gitstore.Noted) (string, error) {
 	for _, f := range files {
 		if f.Data == nil {
+			if f.Size > 0 && revOf(filepath.Join(root, filepath.FromSlash(f.Path))) != f.ID {
+				return f.Path, errors.New("the file had not got its name")
+			}
 			continue
 		}
 		data, err := f.Data()
@@ -160,6 +169,21 @@ func (c *committer) noteDone(tx uint64) {
 		c.log.Error("a change is not in place on the disk yet; it is put right before the next one", "transaction", tx, "error", err)
 		k.left[tx] = leftTx{n, false}
 	}
+	if k.told != nil {
+		k.told() // it is in the records either way
+	}
+}
+
+// OnKept sets what is told of every change of a space kept without a repository
+// once it is noted for good; not of what the space takes in. f runs under the
+// space's lock and must return quickly. nil removes it.
+func (s *Space) OnKept(f func()) {
+	if s.cm == nil {
+		return
+	}
+	s.cm.mu.Lock()
+	defer s.cm.mu.Unlock()
+	s.cm.kept.told = f
 }
 
 // leave keeps tx for mend: its writing stopped part way. Hold mu.
@@ -207,6 +231,9 @@ func (c *committer) mend(ctx context.Context) (moved []string, err error) {
 			return moved, err
 		}
 		delete(c.kept.left, tx)
+		if c.kept.told != nil {
+			c.kept.told()
+		}
 	}
 	return moved, nil
 }
@@ -232,6 +259,7 @@ func recoverKept(ctx context.Context, keep gitstore.Keeper, h *healer, root stri
 		names[i].Ref = r.Ref || r.Op == "p" && !r.Dir
 	}
 	recoverJournal(h, root, names)
+	takeBackCopies(root, recs)
 	var open []gitstore.Noted
 	for _, r := range recs {
 		if r.Op == "x" && !over[r.Tx] {
@@ -248,9 +276,9 @@ func recoverKept(ctx context.Context, keep gitstore.Keeper, h *healer, root stri
 			continue
 		}
 		files := noted(recs, r.Tx, jrec.content)
-		if p, err := contentGone(files); err != nil {
-			// Damage of the disk. It was not answered, and trying again gives
-			// nothing: the space opens without it.
+		if p, err := contentGone(root, files); err != nil {
+			// Damage of the disk, or an upload that was cut short. It was not
+			// answered, and trying again gives nothing: the space opens without it.
 			log.Error("a change an earlier run journaled cannot be finished; it is given up", "path", p, "transaction", r.Tx, "error", err)
 			ends = append(ends, jrec{Op: "k", Tx: r.Tx})
 			continue
@@ -293,4 +321,38 @@ func recoverKept(ctx context.Context, keep gitstore.Keeper, h *healer, root stri
 		return err
 	}
 	return jrn.trim(jrn.lastSeq(), nil)
+}
+
+// takeBackCopies gives back the names moves took ("mr") that recoverJournal does
+// not know for second names of their pages, as they are copies: Android gives
+// apps no hard links, and a backup that is put back has none. Only where nobody
+// else writes files: elsewhere the copy may be a person's. It holds what the page
+// at its old place holds, so no text goes with it.
+func takeBackCopies(root string, recs []jrec) {
+	given := map[uint64]bool{}
+	for _, r := range recs {
+		if r.Op == "k" {
+			given[r.Tx] = true
+		}
+	}
+	written := map[string]bool{} // by a transaction after the record looked at
+	for _, r := range slices.Backward(recs) {
+		switch {
+		case r.Op == "p" && !given[r.Tx]:
+			written[r.Path] = true
+		case r.Op == "mr" && !written[r.To] && fs.ValidPath(r.From) && fs.ValidPath(r.To) && !strings.EqualFold(r.From, r.To):
+			from, to := filepath.Join(root, filepath.FromSlash(r.From)), filepath.Join(root, filepath.FromSlash(r.To))
+			if fi, err := os.Lstat(to); err != nil || !fi.Mode().IsRegular() || !listedPath(from) || !listedPath(to) {
+				continue
+			}
+			// One file under both names is no copy: a file system can take two ways to write a name for the same.
+			was, err := os.Lstat(from)
+			if now, e := os.Lstat(to); err != nil || e != nil || os.SameFile(was, now) {
+				continue
+			}
+			if id := revOf(from); id != "" && revOf(to) == id {
+				os.Remove(to)
+			}
+		}
+	}
 }

@@ -1,0 +1,145 @@
+{
+  "groups": {
+    "shares": "新的分享或邀请",
+    "reminders": "待办提醒",
+    "account": "账号与安全通知",
+    "announcements": "紧急公告",
+    "results": "新通知"
+  },
+  "details": {
+    "invite": [
+      "{by}将你加入「{space}」",
+      "已加入空间「{space}」"
+    ],
+    "invite:invited": [
+      "{by} 邀请你加入空间「{space}」"
+    ],
+    "page_shared": [
+      "{by} 与你分享了「{title}」",
+      "{by} 与你分享了「未命名页面」",
+      "{byUsername} 与你分享了「{title}」",
+      "{byUsername} 与你分享了「未命名页面」"
+    ],
+    "page_shared:invited": [
+      "{by} 与你分享了一个页面",
+      "{byUsername} 与你分享了一个页面"
+    ],
+    "join_approved": [
+      "已加入组织 {tenant}"
+    ],
+    "mention": [
+      "页面中提到了你"
+    ],
+    "password_set": [
+      "{by} 为你设置了临时密码",
+      "临时密码已设置"
+    ],
+    "account_changed": [
+      "{by} 修改了你的账号",
+      "账号信息已修改"
+    ],
+    "email_released": [
+      "邮箱「{email}」已转至其他账号"
+    ],
+    "viewed_as": [
+      "{by} 以你的身份查看了应用",
+      "管理员以你的身份查看了应用"
+    ],
+    "viewed_as:pending": [
+      "{by} 想以你的身份查看应用"
+    ],
+    "emergency_signin": [
+      "{name} 用应急账号进入了组织",
+      "{username} 用应急账号进入了组织"
+    ],
+    "emergency_unready": [
+      "{name} 不再是可用的应急账号",
+      "{username} 不再是可用的应急账号"
+    ],
+    "emergency_action": [
+      "{name} 在应急进入时更改了登录方式",
+      "{username} 在应急进入时更改了登录方式"
+    ],
+    "account_deletion_canceled": [
+      "账号删除已取消"
+    ],
+    "offline_copy_removal": [
+      "「{name}」的离线副本将被移除",
+      "离线副本将被移除"
+    ],
+    "moderation_notice": [
+      "管理员对「{title}」采取了措施"
+    ],
+    "moderation_notice:overturned": [
+      "关于「{title}」的处理决定已撤销"
+    ],
+    "announcement": [
+      "{title}"
+    ],
+    "sync:event=failed": [
+      "「{space}」的同步出现问题"
+    ],
+    "sync:event=ok": [
+      "「{space}」的同步已恢复"
+    ],
+    "space_taken_over": [
+      "{by} 接管了「{space}」"
+    ],
+    "space_transferred": [
+      "{by} 转让了「{space}」"
+    ],
+    "space_refetched": [
+      "「{space}」已从远程仓库重新拉取"
+    ],
+    "link_reauth": [
+      "需要重新连接 {name} 账号",
+      "需要重新连接 {provider} 账号"
+    ],
+    "domain_lapsed": [
+      "{domain} 已不再处于已验证状态"
+    ],
+    "join_requested": [
+      "{name} 申请加入",
+      "{username} 申请加入"
+    ],
+    "publishing_taken_down": [
+      "「{space}」的公开页面被管理员下线了"
+    ],
+    "publishing_failed": [
+      "「{space}」无法发布到 GitHub Pages"
+    ],
+    "pages_left_on_github": [
+      "页面还留在 GitHub 上：{repository}（{branch}）"
+    ],
+    "attachments_auto_removed": [
+      "{space} 的附件已自动清理"
+    ],
+    "space_moved_tenant": [
+      "「{space}」已从 {from} 迁移到 {to}"
+    ],
+    "space_moved_tenant:removed": [
+      "「{space}」已从 {from} 迁移到 {to}，你不再有权访问它"
+    ],
+    "tenant_merged": [
+      "{from} 已合并到 {to}"
+    ],
+    "export_ready": [
+      "「{name}」的导出已就绪"
+    ],
+    "export_ready:format=account": [
+      "账号数据已就绪"
+    ],
+    "export_failed": [
+      "「{name}」的导出生成失败"
+    ],
+    "export_failed:format=account": [
+      "账号数据生成失败"
+    ],
+    "report_closed": [
+      "你对「{title}」的举报已处理"
+    ],
+    "todo": [
+      "{title}"
+    ]
+  }
+}

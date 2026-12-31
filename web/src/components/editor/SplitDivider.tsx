@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { t } from '@/i18n'
 import { SPLIT_DEFAULT, SPLIT_STEP, SPLIT_STEP_BIG, clampSplit, setSplitRatio, splitBounds } from '@/lib/editPrefs'
+import { whenSized } from '@/lib/sized'
 
 // The one height of the bars above the two panes of the split view (the source side's header toggle, the editor side's
-// formatting toolbar): 36 px (--editor-bar-h, index.css), the border added around it; on a touch screen the strip it is in
+// formatting toolbar): --editor-bar-h (index.css), the border added around it; on a touch screen the strip it is in
 // adds 4 px above and below (editorStrip). Both sides use this, so they end on one line.
 export const editorBar = 'box-content min-h-(--editor-bar-h)'
 
@@ -33,9 +34,7 @@ export function SplitDivider({
     const el = gridRef.current
     if (!el) return
     setWidth(el.getBoundingClientRect().width)
-    const ro = new ResizeObserver(() => setWidth(el.getBoundingClientRect().width))
-    ro.observe(el)
-    return () => ro.disconnect()
+    return whenSized(el, () => setWidth(el.getBoundingClientRect().width))
   }, [gridRef])
 
   const apply = useCallback(
@@ -131,7 +130,7 @@ export function SplitDivider({
       {/* The line itself: the pane border is 1 px; this one grows to 3 on hover, while dragged and with the focus. */}
       <span
         aria-hidden
-        className="w-px bg-transparent transition-[width,background-color] group-hover/divider:w-[3px] group-hover/divider:bg-primary/60 group-focus-visible/divider:w-[3px] group-focus-visible/divider:bg-primary group-active/divider:w-[3px] group-active/divider:bg-primary"
+        className="w-px bg-transparent transition-[width,background-color] duration-fast ease-move group-hover/divider:w-[3px] group-hover/divider:bg-primary/60 group-focus-visible/divider:w-[3px] group-focus-visible/divider:bg-primary group-active/divider:w-[3px] group-active/divider:bg-primary"
       />
     </div>
   )

@@ -473,3 +473,6 @@ func isPagePath(p string) bool {
 	}
 	return !strings.HasPrefix(p, "assets/")
 }
+
+// IsPagePath says whether a file at p is a page.
+func IsPagePath(p string) bool { return isPagePath(p) }

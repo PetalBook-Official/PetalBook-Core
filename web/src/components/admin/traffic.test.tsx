@@ -9,6 +9,7 @@ import type { PublishSiteTraffic, PublishTraffic } from '@/api/types'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
 import { tp } from '@/i18n/publish'
+import { onButton } from '@/i18n/menuWords'
 import { formatBytes } from '@/lib/bytes'
 import {
   asPhone,
@@ -33,6 +34,8 @@ import { gridOf } from '@/components/stats/grid'
 // that shows it: figures, a chart, the list and one site's drawer.
 
 beforeAll(installDomShims)
+// The page's own chunk is loaded before the first test, which would otherwise wait for it within its own time.
+beforeAll(async () => void (await import('./TrafficPanel')), 30_000)
 beforeEach(() => {
   localStorage.clear()
   resetChartChoice()
@@ -63,7 +66,7 @@ const routes = (
   </SidebarProvider>
 )
 
-async function open(scene: (d: FixtureData) => unknown = (d) => seedTraffic(d), path = '/admin/spaces/traffic') {
+async function open(scene: (d: FixtureData) => unknown = (d) => seedTraffic(d), path = '/admin/statistics/traffic') {
   m = await mount(routes, {
     signIn: true,
     fixtures: { mode: 'accounts', empty: true, data: (d) => void scene(d) },
@@ -260,7 +263,7 @@ describe('the figures', () => {
     m = await mount(routes, {
       signIn: true,
       fixtures: { mode: 'accounts', empty: true, data: one({ 0: [1], 3: [2], 10: [8] }) },
-      entries: ['/admin/spaces/traffic'],
+      entries: ['/admin/statistics/traffic'],
       delay: (_method, url) => (url.includes('period=days7') ? held : 0),
     })
     await listed()
@@ -446,7 +449,7 @@ describe('the list', () => {
     expect(spark.textContent).toContain(formatBytes(30 * MB))
     expect(row('B').textContent).toContain(words.noAddress)
     expect(row('B').textContent).toContain(words.nothingBefore.today)
-    expect(document.body.textContent).toContain(tc.pageHelp['spaces/traffic'])
+    expect(document.body.textContent).toContain(tc.pageHelp['statistics/traffic'])
   })
 
   it('says in the change what the tiles say for zero and for nothing before', async () => {
@@ -641,8 +644,18 @@ describe('the list', () => {
     await m!.unmount()
     await open(only(['tenant.users.read']))
     await settle(() => document.querySelector('h1') !== null, 'another page')
-    expect(byText('a', tc.tabs.spaces.traffic)).toBeNull()
+    // Its section has no other page for them, so it is not offered either.
+    expect(byText('a', tc.tabs.statistics.traffic)).toBeNull()
+    expect(byText('nav a', tc.sections.statistics)).toBeNull()
     expect(queries()).toEqual([])
+  })
+
+  it('is the only page of the statistics in an organization’s console, with no strip of tabs', async () => {
+    await open(only(['tenant.spaces.read']), '/admin/statistics')
+    await listed()
+    expect($$(`nav[aria-label="${tc.tabsLabel}"] a`)).toEqual([])
+    expect(byText('nav a', tc.sections.statistics)!.getAttribute('aria-current')).toBe('page')
+    expect(document.body.textContent).not.toContain(tc.tabs.statistics.usage)
   })
 
   it('says when nothing was sent', async () => {
@@ -659,7 +672,7 @@ describe('the list', () => {
       fixtures: { mode: 'accounts', empty: true, data: seedTraffic },
       entries: (fx) => {
         fx.fail('GET', '/api/admin/publishing/traffic', 500, { code: 'internal' }, { times: 1 })
-        return ['/admin/spaces/traffic']
+        return ['/admin/statistics/traffic']
       },
       delay: (_method, url) => (url.startsWith('/api/admin/publishing/traffic') ? held : 0),
     })
@@ -697,17 +710,17 @@ describe('one site', () => {
     await listed()
     await click(byText('[data-row="01SPSITE01"] button', 'Team handbook'))
     await opened()
-    expect(locationText()).toBe('/admin/spaces/traffic?site=01SPSITE01')
+    expect(locationText()).toBe('/admin/statistics/traffic?site=01SPSITE01')
     await click($('[data-testid="back"]'))
     await settle(() => drawer() === null, 'closed')
-    expect(locationText()).toBe('/admin/spaces/traffic')
+    expect(locationText()).toBe('/admin/statistics/traffic')
   })
 
   it('goes back once when closed twice before the address has changed', async () => {
     m = await mount(routes, {
       signIn: true,
       fixtures: { mode: 'accounts', empty: true, data: seedTraffic },
-      entries: ['/elsewhere', '/admin/spaces/traffic'],
+      entries: ['/elsewhere', '/admin/statistics/traffic'],
     })
     await listed()
     await click(byText('[data-row="01SPSITE01"] button', 'Team handbook'))
@@ -718,21 +731,21 @@ describe('one site', () => {
       x.click()
     })
     await settle(() => drawer() === null, 'closed')
-    expect(locationText()).toBe('/admin/spaces/traffic')
+    expect(locationText()).toBe('/admin/statistics/traffic')
   })
 
   it('closes with its button, the address following', async () => {
-    await open(undefined, '/admin/spaces/traffic?site=01SPSITE01')
+    await open(undefined, '/admin/statistics/traffic?site=01SPSITE01')
     await opened()
     await click(drawer()!.querySelector('[data-slot="sheet-close"]'))
     await settle(() => drawer() === null, 'closed')
-    expect(locationText()).toBe('/admin/spaces/traffic')
+    expect(locationText()).toBe('/admin/statistics/traffic')
   })
 
   it('shows its name, state, address, figures, chart and actions', async () => {
     await open(
       one({ 0: [1, 0, 0, 2], 1: [4], 5: [8], 20: [16] }, { icon: { emoji: '📷' } }),
-      '/admin/spaces/traffic?site=A',
+      '/admin/statistics/traffic?site=A',
     )
     await opened()
     const d = drawer()!
@@ -752,7 +765,7 @@ describe('one site', () => {
     }
     expect(d.querySelectorAll('[data-slot="chart-day"]')).toHaveLength(30)
     expect(d.querySelector('a[href="/admin/spaces/all?q=Alpha"]')!.textContent).toContain(words.drawer.allSpaces)
-    await click(byText('[data-slot="traffic-drawer"] button', tp.admin.action))
+    await click(byText('[data-slot="traffic-drawer"] button', onButton(tp.admin.action)))
     await settle(() => $$('[role="dialog"] input').length > 0, 'the dialog')
     await type($<HTMLInputElement>('[role="dialog"] input'), 'spam')
     await click(byText('[role="dialog"] button', tp.admin.confirm))
@@ -762,7 +775,7 @@ describe('one site', () => {
   })
 
   it('says so for one that is not there', async () => {
-    await open(undefined, '/admin/spaces/traffic?site=NOPE')
+    await open(undefined, '/admin/statistics/traffic?site=NOPE')
     await settle(() => drawer()?.textContent?.includes(words.drawer.notFound) === true, 'not found')
   })
 
@@ -772,7 +785,7 @@ describe('one site', () => {
       fixtures: { mode: 'accounts', empty: true, data: seedTraffic },
       entries: (fx) => {
         fx.fail('GET', '/api/admin/publishing/traffic/01SPSITE01', 500, { code: 'internal' }, { times: 1 })
-        return ['/admin/spaces/traffic?site=01SPSITE01']
+        return ['/admin/statistics/traffic?site=01SPSITE01']
       },
     })
     await settle(() => drawer()?.textContent?.includes(words.drawer.loadFailed) === true, 'the error')

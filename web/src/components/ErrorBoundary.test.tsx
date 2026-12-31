@@ -24,6 +24,7 @@ beforeEach(() => {
   root = createRoot(host)
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
   vi.spyOn(stale.env, 'reload').mockImplementation(reload)
+  vi.spyOn(stale.env, 'served').mockResolvedValue(true)
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -58,5 +59,23 @@ describe('ErrorBoundary and a chunk that is gone', () => {
     expect(button.textContent).toBe(t.errors.reloadPage)
     act(() => button.click())
     expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('says that nothing answers when nothing does, and shows the page again when it is asked for', async () => {
+    vi.mocked(stale.env.served).mockResolvedValue(false)
+    let there = false
+    const Page = () => (there ? <p>the page</p> : <Boom />)
+    await act(async () =>
+      root.render(
+        <ErrorBoundary>
+          <Page />
+        </ErrorBoundary>,
+      ),
+    )
+    expect(reload).not.toHaveBeenCalled()
+    expect(host.querySelector('[data-slot="error-state"]')).not.toBeNull()
+    there = true
+    await act(async () => host.querySelector('button')!.click())
+    expect(host.textContent).toBe('the page')
   })
 })

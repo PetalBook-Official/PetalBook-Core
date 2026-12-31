@@ -1,6 +1,7 @@
 // What a fixture server holds for the person's own account and what is around it: passkeys, linked sign-ins, addresses,
 // tokens and connected apps. Plain records; the routes (routes/account.ts) read and write them.
 
+import type { ConnectRun } from './connect.ts'
 import type {
   AccountEmail,
   ApiToken,
@@ -15,7 +16,9 @@ import type {
   NotificationItem,
   Passkey,
   Provider,
+  RemoteHost,
   RoleRef,
+  SpaceRole,
   AdminForge,
   AssetsRemote,
   Remote,
@@ -32,7 +35,7 @@ export interface AccountData {
   // The addresses beyond the one on the account (the account's own address is always listed first).
   emails: AccountEmail[]
   tokens: ApiToken[]
-  // The address a PATCH /api/account waits on because another account holds it unverified (GET's emailPending).
+  // The address a PATCH /api/account waits on until its link is followed (GET's emailPending).
   emailPending?: string
   // null: the server has no authorization server, and the grants answer 404.
   grants: Grant[] | null
@@ -61,6 +64,8 @@ export interface DailyData {
 // The platforms the server syncs spaces with (GitHub, GitLab, Gitea...), and what a person sees of them.
 export interface ConnectionsData {
   providers: Provider[]
+  // The hosts the site takes repositories on; absent: a server that does not say.
+  remoteHosts?: RemoteHost[]
   // The accounts a repository can be made under, by provider id.
   owners: Record<string, ConnectionOwner[]>
   // The repositories a connection can reach, by `<provider>:<installation id | mine>`.
@@ -90,6 +95,8 @@ export interface AreaData {
   connections: ConnectionsData
   // The remote repository a space follows and its attachment repository, by space id.
   remotes: Record<string, { remote: Remote | null; assets: AssetsRemote | null }>
+  // The connections that run or failed, by space id (data/connect.ts).
+  connects: Record<string, ConnectRun>
   account: AccountData
   daily: DailyData
   // The notifications of the signed-in person, and the preferences they keep.
@@ -99,6 +106,22 @@ export interface AreaData {
   // the role the space's info says.
   members: Record<string, { userId: string; role: RoleRef }[]>
   spaceGroups: Record<string, { groupId: string; role: RoleRef }[]>
+  // Who blocked whom (user ids), and the invitations to spaces that wait; `name` is the space's (data/blocks.ts).
+  blocks: { by: string; user: string; at: string }[]
+  spaceInvites: { space: string; name: string; userId: string; role: SpaceRole; by: string; at: string }[]
+  // The invitations to addresses: `sent` and `last` count the mails of one, `declined` ones look as if they waited.
+  addressInvites: {
+    id: string
+    space: string
+    email: string
+    role: 'editor' | 'viewer'
+    by: string
+    at: string
+    expires: number
+    sent: number
+    last: number
+    declined?: boolean
+  }[]
 }
 
 export function createArea(): AreaData {
@@ -110,8 +133,11 @@ export function createArea(): AreaData {
       site: { available: [], languages: ['zh-CN', 'en-US'], default: null, unavailable: {} },
     },
     remotes: {},
+    connects: {},
     connections: {
       providers: [],
+      // Any server, so that a made-up address can be tried; a test names the hosts it is about.
+      remoteHosts: [{ host: '*' }],
       owners: {},
       repos: {},
       forges: [],
@@ -129,6 +155,9 @@ export function createArea(): AreaData {
     prefs: {},
     members: {},
     spaceGroups: {},
+    blocks: [],
+    spaceInvites: [],
+    addressInvites: [],
   }
 }
 

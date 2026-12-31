@@ -6,7 +6,17 @@
 import type { DraftReceipt } from '../../types.ts'
 import type { DraftRec, FixtureData, SpaceData, StoredPage } from '../data/model.ts'
 import { Refusal, rfc3339, type Route } from '../kit.ts'
-import { committedView, draftView, pageOf, pageView, revOf, sameParsed, spaceOf, writePage } from './files.ts'
+import {
+  committedView,
+  draftView,
+  pageOf,
+  pageView,
+  refuseNewer,
+  revOf,
+  sameParsed,
+  spaceOf,
+  writePage,
+} from './files.ts'
 
 // The 409 of a request that names a draft the server does not have: the draft as it is (or null) and the page.
 const conflict = (s: SpaceData, p: StoredPage) => {
@@ -19,9 +29,9 @@ const conflict = (s: SpaceData, p: StoredPage) => {
   })
 }
 
-const newVersion = (data: FixtureData) => `v${(++data.counter).toString(36)}`
+export const newVersion = (data: FixtureData) => `v${(++data.counter).toString(36)}`
 
-function commitDraft(now: number, s: SpaceData, p: StoredPage, d: DraftRec) {
+export function commitDraft(now: number, s: SpaceData, p: StoredPage, d: DraftRec) {
   writePage(now, s, p, d.meta, d.body)
   delete s.drafts[p.id]
   s.swept[p.id] = { version: d.version, rev: revOf(p) }
@@ -34,6 +44,7 @@ export const draftRoutes: Route[] = [
     (c): DraftReceipt => {
       const s = spaceOf(c)
       const p = pageOf(s, c.params.id)
+      refuseNewer(p.meta, c.body.meta)
       const before = s.drafts[p.id]
       if ((before?.version ?? '') !== (c.body.prev ?? '')) throw conflict(s, p)
       const mark: string = c.body.mark ?? ''

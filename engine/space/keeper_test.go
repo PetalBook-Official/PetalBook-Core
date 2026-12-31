@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -215,4 +216,113 @@ func killedAt(t *testing.T, root string) string {
 		}
 	}
 	return at
+}
+
+// A copy at the name a move took goes only while it is that and nothing else:
+// the page is at its old place with the same text, and no transaction wrote it.
+func TestOnlyTheCopyOfAMoveIsTakenBack(t *testing.T) {
+	t.Parallel()
+	took := jrec{Op: "mr", From: "a/x.md", To: "b/x.md"}
+	wrote := jrec{Op: "p", Tx: 1, Path: "b/x.md"}
+	for _, c := range []struct {
+		name     string
+		old, new string // "" for no file
+		recs     []jrec
+		goes     bool
+	}{
+		{"a copy", "text", "text", []jrec{took}, true},
+		{"written before", "text", "text", []jrec{wrote, took}, true},
+		{"written by a change given up", "text", "text", []jrec{took, wrote, {Op: "k", Tx: 1}}, true},
+		{"written since", "text", "text", []jrec{took, wrote}, false},
+		{"another text", "text", "other", []jrec{took}, false},
+		{"the only one", "", "text", []jrec{took}, false},
+		{"outside", "text", "text", []jrec{{Op: "mr", From: "a/x.md", To: "../b/x.md"}}, false},
+	} {
+		root := t.TempDir()
+		for p, text := range map[string]string{"a/x.md": c.old, "b/x.md": c.new} {
+			file := filepath.Join(root, filepath.FromSlash(p))
+			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if text == "" {
+				continue
+			}
+			if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		takeBackCopies(root, c.recs)
+		if got := revOf(filepath.Join(root, "b", "x.md")) == ""; got != c.goes {
+			t.Errorf("%s: gone: %v", c.name, got)
+		}
+		if c.old != "" && revOf(filepath.Join(root, "a", "x.md")) == "" {
+			t.Errorf("%s: the page is gone", c.name)
+		}
+	}
+}
+
+// A page whose old and new name are one file to the file system (iOS and macOS take
+// two ways to write "é" for the same name) stays: there is no copy to take back.
+func TestAPageThatIsBothNamesOfAMoveStays(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	page, same := filepath.Join(root, "e1.md"), filepath.Join(root, "e2.md")
+	if err := os.WriteFile(page, []byte("text"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(page, same); err != nil {
+		t.Skip("no second names here:", err)
+	}
+	takeBackCopies(root, []jrec{{Op: "mr", From: "e1.md", To: "e2.md"}})
+	if revOf(same) == "" {
+		t.Error("the page is gone")
+	}
+}
+
+// Each change is told of once it is noted for good, and one that was refused is
+// not. What WhileStill reads is of no change that is half made.
+func TestAChangeOfAKeptSpaceIsToldOf(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "s")
+	st := &refusing{Store: keptStore(root)}
+	s, err := Open(Options{Root: root, StateDir: filepath.Join(root+"-kept", "state"), Store: st, CommitIdle: time.Hour, CommitMax: 2 * time.Hour, ResyncInterval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	told := 0
+	s.OnKept(func() {
+		if told++; len(s.cm.kept.open) != 0 {
+			t.Error("told of before it was over")
+		}
+	})
+	make := func(title string) error {
+		_, err := s.Create(Author{}, CreateInput{Meta: page.Meta{{Key: "title", Value: title}}, Body: "text\n"})
+		return err
+	}
+	if err := make("Alder"); err != nil || told != 1 {
+		t.Fatalf("told %d times: %v", told, err)
+	}
+	st.full = true
+	if err := make("Birch"); err == nil || told != 1 {
+		t.Fatalf("told %d times: %v", told, err)
+	}
+	st.full = false
+	if _, _, err := s.TakeIn(t.Context(), nil); err != nil || told != 1 {
+		t.Fatalf("told %d times: %v", told, err)
+	}
+	if err := s.WhileStill(t.Context(), func() error {
+		files, err := st.Unsent(t.Context())
+		if !slices.Contains(files, "Alder.md") || len(s.cm.kept.open) != 0 || len(s.cm.kept.left) != 0 {
+			t.Errorf("%q", files)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	if err := s.WhileStill(stopped, func() error { t.Error("called"); return nil }); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
 }

@@ -4,7 +4,6 @@ import { useCreateExport } from '@/api/manage'
 import { approvalOf } from '@/api/safeguards'
 import type { ExportRequest, Job } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -61,7 +60,7 @@ export function ExportDialog({
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-md`} data-slot="export-dialog">
+      <DialogContent sheet className={`${fitScreen} sm:max-w-md`} data-slot="export-dialog">
         <DialogHeader>
           <DialogTitle>
             {tg.exports.dialogTitle}：{name}
@@ -72,6 +71,7 @@ export function ExportDialog({
                 ? tg.exports.dialogHelpPerson
                 : tg.exports.dialogHelpPersonOrg
               : tg.exports.dialogHelp}
+            <span className="mt-1 block">{tg.exports.otherDrafts}</span>
           </DialogDescription>
         </DialogHeader>
         {made ? (
@@ -127,8 +127,11 @@ export function ExportDialog({
               <Button type="button" variant="outline" onClick={onClose}>
                 {tg.cancel}
               </Button>
-              <Button type="button" disabled={make.isPending} onClick={go}>
-                {make.isPending && <Spinner />}
+              <Button
+                type="button"
+                busy={make.isPending && (held ? tsg.exportWaiting.again : tg.exports.start)}
+                onClick={go}
+              >
                 {held ? tsg.exportWaiting.again : tg.exports.start}
               </Button>
             </>

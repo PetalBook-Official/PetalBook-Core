@@ -403,6 +403,7 @@ func subcommand(args []string) (string, []string) {
 //	log          --follow, --name-status, -z, --no-color, --format=*: page history.
 //	ls-remote    --heads: whether the remote has the branch yet (connecting).
 //	ls-tree      -r, -z, --name-only: which of the discarded files exist in the parent commit.
+//	diff-tree    --stdin: what many commits have at some paths, in one command.
 //	rev-list     --left-right: how far ahead and behind in one command.
 //	rev-list     --parents: whether the stretch of history a page of a file's
 //	             history walked had a merge (where the next page starts).
@@ -484,6 +485,7 @@ var allowedOptions = map[string][]string{
 	"rm":           {"--", "--cached", "-r", "-q", "--ignore-unmatch", "--pathspec-from-file=-", "--pathspec-file-nul"},
 	"cat-file":     {"--batch", "--batch-check"},
 	"checkout":     {"--quiet", "--", "--pathspec-from-file=-", "--pathspec-file-nul"},
+	"diff-tree":    {"--stdin", "-r", "-z", "--no-renames"},
 	"diff":         {"--cached", "--name-status", "-z", "-M", "--no-renames", "--raw", "--no-abbrev", "--"},
 	"fetch":        {"--quiet", "--no-tags", "--filter=blob:none", "--stdin", "--no-write-fetch-head"},
 	"init":         {"--quiet", "-q", "--initial-branch=*", "--object-format=sha256"},

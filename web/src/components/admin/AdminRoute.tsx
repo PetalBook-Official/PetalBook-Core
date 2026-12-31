@@ -2,6 +2,9 @@ import { Fragment, type ReactNode } from 'react'
 import { Navigate, useLocation, type NavigateProps } from 'react-router'
 import { useHoldCover } from '@/components/ui/cover'
 import { useOpening } from '@/components/ui/motion'
+import { sliding } from '@/components/ui/slide'
+import { isKnown, isOn, SITE_PLACE, usePresence } from '@/lib/known'
+import { drawnPage } from '@/lib/pageMotion'
 import { shapeOfPath } from './adminShapes'
 import { TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/api/client'
@@ -17,6 +20,9 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { AdminLayout } from './AdminLayout'
+import { chunk } from '@/lib/chunk'
+import { useAdminAnnouncement } from '@/api/announcements'
+import { tan } from '@/i18n/announcements'
 import { DefaultSettings } from './DefaultSettings'
 import { AdminPage } from './AdminPage'
 import { emergencyNav, HOME_KEYS, NAV, navFor, type NavSection, type NavTab } from './adminNav'
@@ -25,12 +31,18 @@ import { useRolesAccess } from './roles/useRolesAccess'
 import { useScopesState } from './ScopeSelector'
 import { GROUP_IDS, groupOfCategory } from './settings/categories'
 
+// An announcement's page is a chunk of its own, as the other large pages are.
+const AnnouncementPage = chunk<{ id: string }>(() =>
+  import('./announcements/AnnouncementPage').then((m) => ({ default: m.AnnouncementPage })),
+)
+
 // The server counts overdue reports up to here, which stands for this many or more.
 const OVERDUE_MAX = 100
 
 // The tenant made with the server: its people are no organization's (their spaces are their own).
 const DEFAULT_TENANT_ID = '0000000000'
-import { bannerExpected, ScopeBanner, TenantScope, useAdminPaths } from './TenantScope'
+import { bannerExpected, ScopeBanner, TenantScope, useAdminPaths, useConsoleOrganization } from './TenantScope'
+import { useBackToList, useListEntries } from './listBack'
 import { TenantPage } from './TenantPage'
 import { PersonPage } from './users/PersonPage'
 import { CARD_EDGE } from '@/lib/density'
@@ -41,10 +53,11 @@ function Redirect(props: NavigateProps) {
   return <Navigate {...props} />
 }
 
-// A person's or an organization's own page, and the list it was opened from, take each other's place with a fade.
+// A person's or an organization's own page, and the list it was opened from, take each other's place with a
+// fade; on a phone as every page (ui/slide).
 function Arriving({ of, children }: { of: string; children: ReactNode }) {
   return (
-    <div ref={useOpening<HTMLDivElement>(of)}>
+    <div ref={useOpening<HTMLDivElement>(of, undefined, () => sliding() || drawnPage())}>
       <Fragment key={of}>{children}</Fragment>
     </div>
   )
@@ -141,14 +154,13 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // default tenant's, which is no organization.
   // The default organization's console: a site administrator's in its scope, or its own administrator's.
   const inDefault = !site && (scope ?? ownTenant?.id) === DEFAULT_TENANT_ID
-  const org =
-    !site &&
-    (scope !== null ? scope !== DEFAULT_TENANT_ID : ownTenant !== undefined && ownTenant.id !== DEFAULT_TENANT_ID)
+  const org = useConsoleOrganization() !== null
   // The audit log is the console's tenant's only while the site gives it (features.tenantAudit): a tenant's own
   // administrator's, and a site administrator's in that tenant's scope; the whole site's console always has it.
-  // Until it is known to be on it is not listed (nothing is listed and then taken away); an address of it waits.
+  // Until it is known to be on it is not listed (nothing is listed and then taken away); an address of it waits for the
+  // server's own answer.
   const auditFeature = useConsoleFeature('features.tenantAudit')
-  const auditOff = auditFeature !== true && !site
+  const auditOff = !isOn(auditFeature.shown) && !site
   // A session that holds the organization by its emergency proof is offered its administration only.
   const holding = usePlace().emergency !== null
   // The roles page is the organization's, while roles are on and the person may read them.
@@ -157,7 +169,14 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // never for an emergency proof, which does not reach it.
   // The site's list of requests to join is a page only while the site holds new members for approval.
   const siteSettings = useSiteSettings(site && first === 'users')
-  const requestsOn = siteSettings.data?.settings.find((x) => x.key === 'registration.approval')?.site.value === true
+  const requestsOn = isOn(
+    usePresence(
+      'registration.approval',
+      siteSettings.data &&
+        siteSettings.data.settings.find((x) => x.key === 'registration.approval')?.site.value === true,
+      SITE_PLACE,
+    ),
+  )
   // The requests that wait for this administrator, counted while the users pages are open.
   const approvals = useApprovals(first === 'users' && (can(me, 'tenant.users.viewAs') || can(me, 'tenant.data.export')))
   const waiting = approvals.data?.approvals.length ?? 0
@@ -194,7 +213,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       .filter((s) => s.tabs.length > 0),
   )
   // How many open reports are past their time, at the item of the section (the list's own count, asked with one row).
-  const overdue = useReportsOverdue(sections.some((s) => s.key === 'reports')).data ?? 0
+  const overdue = useReportsOverdue(sections.some((s) => s.tabs.some((x) => x.key === 'reports'))).data ?? 0
   const person = first === 'user' && second !== undefined
   // The organization picked on the settings stays picked from one group to the next.
   const picked = new URLSearchParams(search).get('tenant')
@@ -202,9 +221,14 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // A tenant's own page: `/admin/tenants/<id>/<tab>`; the section's own pages are tenants, plans and domains.
   const ofTenant =
     site && first === 'tenants' && second !== undefined && !['tenants', 'plans', 'domains'].includes(second)
+  // One announcement's own page: `/admin/announcements/<id>`.
+  const ofAnnouncement = site && first === 'announcements' && second !== undefined && second !== 'announcements'
   // The console's own address is the home (when it is offered); the first section otherwise.
   const section = person ? sections.find((s) => s.key === 'users') : sections.find((s) => s.key === (first ?? 'home'))
   const tabs = section?.tabs ?? []
+  const detailed = person || ofTenant
+  useListEntries(detailed)
+  const toList = useBackToList(person ? 'users' : 'tenants')
   // What the address needs is still being read: the frame is drawn with what is known and only the content waits.
   // What leads elsewhere, and what is not there, are decided once the answers are. Without the list of places it is not
   // known what the person holds in this one: the page says so in place of its content.
@@ -214,7 +238,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     // (An answer that failed is one too: it is asked for again beside the page, not in place of it.)
     (scope !== null && !tenant.isFetched) ||
     (!section && first === 'roles' && roles.pending) ||
-    (!section && first === 'audit' && auditFeature === undefined) ||
+    (!section && first === 'audit' && !isKnown(auditFeature.told)) ||
     (site && first === 'users' && second === 'requests' && siteSettings.isPending)
   // A section that is not listed yet is named all the same.
   const named = section ?? (reading ? NAV.find((s) => s.key === first) : undefined)
@@ -222,7 +246,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   const personRow = useUserRow(second ?? '', person)
   const tenantRow = useTenantOverview(second ?? '', ofTenant)
   // The frame is one width for every page; a page that is a form keeps its own readable width inside it.
-  const tab = person || ofTenant ? undefined : (tabs.find((x) => x.key === second) ?? tabs[0])
+  const tab = person || ofTenant || ofAnnouncement ? undefined : (tabs.find((x) => x.key === second) ?? tabs[0])
+  const announced = useAdminAnnouncement(second ?? '', ofAnnouncement)
+  const announcedTitle = announced.data ? announced.data.texts[announced.data.lang]?.title || tan.list.untitled : ''
   useDocumentTitle(
     `${(person || ofTenant ? named?.label : tab && tabs.length > 1 && tab.label !== named?.label ? `${tab.label} · ${named?.label}` : named?.label) ?? tc.title} · ${tc.title} · ${t.appName}`,
   )
@@ -258,8 +284,8 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     if (!section) return <Redirect to={path(sections[0]?.key)} replace />
     // A person's page is their account's, which only the site's administrators act on: an organization's console lists
     // its members and has no page of a person (3.7).
-    if (person && scope !== null) return <Redirect to={path('users')} replace />
-    if (!person && !ofTenant && second !== undefined && tab?.key !== second)
+    if (person && (scope !== null || org)) return <Redirect to={path('users')} replace />
+    if (!person && !ofTenant && !ofAnnouncement && second !== undefined && tab?.key !== second)
       return <Redirect to={path(section.key)} replace />
     if (!person && !ofTenant && third !== undefined) return <Redirect to={path(section.key, tab?.key)} replace />
   }
@@ -289,8 +315,11 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
           ? (personRow.data?.user.name ?? tc.crumbPerson)
           : ofTenant
             ? (tenantRow.data?.tenant.name ?? tc.crumbTenant)
-            : undefined
+            : ofAnnouncement
+              ? announcedTitle
+              : undefined
       }
+      onBack={detailed ? toList : undefined}
       // Acting beyond one's own rights says so, and leads out to the organization's page: a site administrator's entry from
       // the list or the search, or a scope where something is held across the site only. Whoever administers the
       // organization by its own roles (capacity tenant_admin) is in their console, not acting, and has none.
@@ -301,11 +330,13 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       }
     >
       {/* Keyed: nothing typed or asked for one person or organization stays on another's page. */}
-      <Arriving of={person || ofTenant ? (second ?? '') : ''}>
+      <Arriving of={person || ofTenant || ofAnnouncement ? (second ?? '') : ''}>
         {!reading && person ? (
           <PersonPage key={second} id={second} tab={third} />
         ) : !reading && ofTenant ? (
           <TenantPage key={second} id={second} tab={third} />
+        ) : !reading && ofAnnouncement ? (
+          <AnnouncementPage key={second} id={second} waiting={<AdminContentSkeleton content="form" />} />
         ) : (
           <AdminPage
             title={named?.label ?? tc.title}

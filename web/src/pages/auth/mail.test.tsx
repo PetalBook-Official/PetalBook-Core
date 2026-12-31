@@ -6,11 +6,13 @@ import type { FixtureOptions } from '@/api/fixtures/data/model'
 import { DEMO_MEMBER } from '@/api/fixtures/data/people'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { tm } from '@/i18n/mail'
+import { tbl } from '@/i18n/blocking'
 import { tmo } from '@/i18n/moderation'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import LoginPage from './LoginPage'
 import {
   ForgotPage,
+  MailStopPage,
   RegisterConfirmPage,
   RegisterPage,
   RegisterWaitingPage,
@@ -38,10 +40,13 @@ const routes = (
     <Route path="/verify-email" element={<VerifyEmailPage />} />
     <Route path="/forgot" element={<ForgotPage />} />
     <Route path="/reset-password" element={<ResetPasswordPage />} />
+    <Route path="/mail/stop" element={<MailStopPage />} />
     <Route path="*" element={<div data-testid="elsewhere">elsewhere</div>} />
   </Routes>
 )
 const text = () => document.body.textContent ?? ''
+const location = () => document.querySelector('[data-testid="location"]')?.textContent
+const button = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label)
 const input = (selector: string) => document.querySelector<HTMLInputElement>(selector)!
 const submit = () => click(document.querySelector('form button[type="submit"]'))
 
@@ -282,6 +287,47 @@ describe('registration', () => {
     await settle(() => text().includes(tm.register.mismatch), 'the mismatch')
     expect(text()).toContain(tm.register.nameRequired)
     expect(m!.requests.some((r) => r.url === '/api/register' && r.method === 'POST')).toBe(false)
+  })
+})
+
+describe('a registration that an invitation waits for', () => {
+  it('goes to the spaces, where the invitation is', async () => {
+    await open('/register/confirm', {
+      mail: true,
+      registration: true,
+      token: 'tok',
+      leaves: true,
+      scene: (fx) => {
+        fx.reply('POST', '/api/register/confirm', signedIn())
+        fx.reply('GET', '/api/account/space-invites', {
+          invites: [{ space: { id: 's', name: 'Trip' }, role: 'viewer', by: { id: 'u', username: 'o', name: 'O' } }],
+        })
+      },
+    })
+    await settle(() => location() === '/spaces', 'the spaces')
+  })
+})
+
+describe('the page that stops invitation mail', () => {
+  const stopped = () => m!.requests.filter((r) => r.url === '/api/mail/stop').map((r) => JSON.parse(r.body!))
+
+  it('does nothing until its button is pressed, and can undo it', async () => {
+    await open('/mail/stop', { token: 'tok' })
+    await settle(() => !!button(tbl.mailStop.stop), 'the button')
+    expect(stopped()).toEqual([])
+    expect(window.location.hash).toBe('')
+    await click(button(tbl.mailStop.stop))
+    await settle(() => text().includes(tbl.mailStop.stopped), 'stopped')
+    expect(stopped()).toEqual([{ token: 'tok', stop: true }])
+    await click(button(tbl.mailStop.allow))
+    await settle(() => text().includes(tbl.mailStop.allowed), 'allowed again')
+    expect(stopped()[1]).toEqual({ token: 'tok', stop: false })
+  })
+
+  it('without a token says that the link is not whole', async () => {
+    await open('/mail/stop')
+    expect(text()).toContain(tbl.mailStop.noToken)
+    expect(button(tbl.mailStop.stop)).toBeUndefined()
   })
 })
 

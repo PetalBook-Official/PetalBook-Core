@@ -69,7 +69,7 @@ function MoveForm({
   }
 
   return (
-    <DialogContent>
+    <DialogContent sheet>
       <form
         className="grid gap-4"
         onSubmit={(e) => {
@@ -107,7 +107,7 @@ function MoveForm({
           <Button type="button" variant="outline" onClick={onClose}>
             {t.move.cancel}
           </Button>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" busy={busy && t.move.confirm}>
             {t.move.confirm}
           </Button>
         </DialogFooter>

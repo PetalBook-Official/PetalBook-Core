@@ -16,11 +16,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { ExportLacks } from '@/components/export/ExportLacks'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { spaceUrls } from '@/lib/urls'
-import { tmx } from '@/i18n/myExports'
+import { exportErrorText, tmx } from '@/i18n/myExports'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal } from '@/components/ui/motion'
 
@@ -104,21 +105,10 @@ export function MyExportRow({
         {!account && !item.space.open && <p className="mt-1 text-xs text-muted-foreground">{tmx.spaceGone}</p>}
         <Reveal open={item.state === 'failed' && item.error !== ''}>
           <p className="mt-1 text-xs text-destructive [overflow-wrap:anywhere]" data-slot="reason">
-            {tmx.reason(item.error)}
+            {tmx.reason(exportErrorText(item.error, item.errorCode))}
           </p>
         </Reveal>
-        {item.warnings.length > 0 && (
-          <details className="pb-fade mt-1 text-xs text-muted-foreground" data-slot="warnings">
-            <summary className="cursor-pointer touch-hit-y">{tmx.warnings(item.warnings.length)}</summary>
-            <ul className="mt-1 list-disc space-y-0.5 pl-5">
-              {item.warnings.map((w, i) => (
-                <li key={i} className="[overflow-wrap:anywhere]">
-                  {w}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
+        <ExportLacks missing={item.missing} warnings={item.warnings} lacks={item.lacks} slot="warnings" />
       </div>
       <StatusDot key={item.state} tone={TONE[item.state]} className="pb-fade shrink-0 text-xs">
         {tmx.state[item.state] ?? item.state}

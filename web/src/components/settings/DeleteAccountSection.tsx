@@ -16,7 +16,7 @@ import {
 } from '@/api/accountDeletion'
 import { applySession } from '@/api/hooks'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { fitScreen } from '@/components/admin/manage/shared'
 import { Button } from '@/components/ui/button'
 import {
@@ -204,7 +204,7 @@ function DeleteAccountDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-xl`} data-slot="delete-account-dialog">
+      <DialogContent sheet className={`${fitScreen} sm:max-w-xl`} data-slot="delete-account-dialog">
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
@@ -223,7 +223,7 @@ function DeleteAccountDialog({
               {(['scheduled', 'now'] as const).map((m) => (
                 <label
                   key={m}
-                  className={`${CHECK_LABEL} cursor-pointer touch-hit-y gap-x-3 rounded-lg border px-3 py-2 text-sm transition-colors duration-fast has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${mode === m ? (m === 'now' ? 'border-destructive bg-destructive/5' : 'border-brand bg-brand/5') : ''} ${CARD_EDGE}`}
+                  className={`${CHECK_LABEL} cursor-pointer touch-hit-y gap-x-3 rounded-lg border px-3 py-2 text-sm transition-colors duration-fast keys:has-[:focus-visible]:ring-3 keys:has-[:focus-visible]:ring-ring/50 ${mode === m ? (m === 'now' ? 'border-destructive bg-destructive/5' : 'border-brand bg-brand/5') : ''} ${CARD_EDGE}`}
                 >
                   <Radio
                     name="delete-account-mode"
@@ -262,8 +262,13 @@ function DeleteAccountDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {tda.cancel}
             </Button>
-            <Button type="submit" variant="destructive" disabled={!ok || ask.isPending} data-delete-account-confirm>
-              {ask.isPending && <Spinner />}
+            <Button
+              type="submit"
+              variant="destructive"
+              busy={ask.isPending && tda.confirm}
+              disabled={!ok}
+              data-delete-account-confirm
+            >
               {tda.confirm}
             </Button>
           </DialogFooter>

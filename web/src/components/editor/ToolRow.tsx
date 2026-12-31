@@ -5,18 +5,22 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type ReactElement,
   type ReactNode,
   type RefObject,
 } from 'react'
 import type { Editor } from '@tiptap/core'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Rows } from '@/components/ui/motion'
 import { touchDense } from '@/lib/touch'
 import { cn } from '@/lib/utils'
 import { LEAVES, WORDS, type ToolId, type ToolItem } from './editTools'
-import { keepFocus } from './keepFocus'
+import { keepFocus, menuProps } from './keepFocus'
 import { withShortcut } from './shortcuts'
 import { fitTools } from './toolbarFit'
+import { onButton } from '@/i18n/menuWords'
+import { whenSized } from '@/lib/sized'
 
 // A button of the bar above a phone's keyboard, or of one of its sheets.
 export function BarButton({
@@ -53,7 +57,7 @@ export function BarButton({
       onClick={onClick}
       className={cn(
         // (A finger has no hover: the press itself has to show.)
-        'size-11 shrink-0 transition-all active:scale-90 active:bg-muted',
+        'size-11 shrink-0 transition-[background-color,color,scale] duration-fast active:scale-90 active:bg-muted',
         active || expanded ? 'bg-muted text-foreground' : 'text-muted-foreground',
         className,
       )}
@@ -67,7 +71,8 @@ export function BarButton({
 // A button above the keyboard on a touch screen: the box of the format bar at the top, with a clear border for boxes
 // that touch (bars.css).
 // (The rows cut what overflows them, so a box laid around a smaller button, as `touch-hit` does, would be cut.)
-export const touchPlace = 'pointer-coarse:size-(--bar-tool) pointer-coarse:border-(length:--bar-inset-touching)'
+export const touchPlace =
+  "pointer-coarse:size-(--bar-tool) pointer-coarse:border-(length:--bar-inset-touching) pointer-coarse:[&_svg:not([class*='size-'])]:size-5"
 
 // "Mod-k" as ARIA writes it.
 const keysOf = (shortcut: string) =>
@@ -84,23 +89,51 @@ export function ToolButton({
   item,
   keyboard,
   word,
+  away = false,
 }: {
   editor: Editor
   item: ToolItem
   keyboard?: 'swiped' | 'fitted'
   // What it says beside its icon.
   word?: string
+  // Its bar is out of sight: a menu of it does not stay open.
+  away?: boolean
 }) {
-  const { id, label, hint, shortcut, active, disabled, icon, run, opened } = item
+  const { id, hint, shortcut, active, disabled, icon, run, opened, choices } = item
+  const [open, setOpen] = useState(false)
+  if (away && open) setOpen(false)
+  const label = onButton(item.label)
   const opens = opened === undefined ? {} : ({ 'aria-haspopup': 'dialog', 'aria-expanded': opened } as const)
+  // With more than one way the button opens a menu of them; its press is the menu's.
+  const press = choices ? undefined : run
+  // (Above a keyboard the menu leaves the focus in the text, so the keyboard stays up.)
+  const menu = choices && menuProps(editor, !!keyboard)
+  const withMenu = (button: ReactElement) =>
+    menu ? (
+      <DropdownMenu {...menu.root} open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger render={button} disabled={disabled} />
+        <DropdownMenuContent data-editor-menu="" {...menu.content} align="start" className="min-w-40">
+          {choices.map((c) => (
+            <DropdownMenuItem key={c.id} data-choice={c.id} onClick={c.run} className="pr-8">
+              {c.icon}
+              <span className="whitespace-nowrap">{c.short}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : (
+      button
+    )
   if (keyboard)
-    return (
+    return withMenu(
       <BarButton
         editor={editor}
+        // (Said here too, so that the menu's own handlers are joined with these and do not take their place.)
+        {...(menu ? keepFocus(editor) : {})}
         label={label}
         active={active}
         disabled={disabled}
-        onClick={run}
+        onClick={press}
         data-tool={id}
         data-words={word ? '' : undefined}
         {...opens}
@@ -113,9 +146,9 @@ export function ToolButton({
       >
         {icon}
         {word && <span>{word}</span>}
-      </BarButton>
+      </BarButton>,
     )
-  return (
+  return withMenu(
     <Button
       type="button"
       variant="ghost"
@@ -130,7 +163,7 @@ export function ToolButton({
       {...opens}
       // Keep the text selection and focus in the editor while clicking.
       onMouseDown={(e) => e.preventDefault()}
-      onClick={run}
+      onClick={press}
       className={cn(
         touchDense,
         'size-8',
@@ -140,11 +173,12 @@ export function ToolButton({
     >
       {icon}
       {word && <span>{word}</span>}
-    </Button>
+    </Button>,
   )
 }
 
-export const Sep = () => <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden />
+// (A bar that wants no lines gives `--sep`: the groups keep their distance.)
+export const Sep = () => <span className="mx-1 h-4 w-px shrink-0 bg-(--sep,var(--border))" aria-hidden />
 
 // What a divider with the gaps on both sides of it takes, and the gap, where they cannot be measured.
 const BETWEEN = 13
@@ -240,8 +274,8 @@ export function useToolFit(groups: Groups, { from = 0, pad = 0 }: { from?: numbe
 
   useLayoutEffect(() => {
     const el = row.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver((entries) => {
+    if (!el) return
+    return whenSized(el, (entries) => {
       const box = entries?.at(-1)?.contentRect
       const width = Math.floor(box?.width ?? innerWidth(el))
       const height = Math.round(box?.height ?? 0)
@@ -253,8 +287,6 @@ export function useToolFit(groups: Groups, { from = 0, pad = 0 }: { from?: numbe
       if ((height > 0 && was > 0 && height !== was) || (width > 0 && latest.current.sizes === 'none')) setStale(true)
       else recompute()
     })
-    ro.observe(el)
-    return () => ro.disconnect()
     // (`from` is a constant of the bar that asks.)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { moveKey } from '@/testing/drag'
 import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
@@ -9,6 +10,7 @@ import { ta } from '@/i18n/admin'
 import { adminEn } from '@/i18n/admin/en-US'
 import { adminZhCN } from '@/i18n/admin/zh-CN'
 import { chooseChip, click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
+import { answer, question } from '@/testing/question'
 import { pressSave, saveBar } from '@/testing/settingsPage'
 import { tt } from '@/i18n/tenants'
 import { AdminGate } from './AdminGate'
@@ -430,7 +432,7 @@ describe("the administrators' daily text page", () => {
     await type(panelSelect('zh-CN'), 'hitokoto')
     expect(panelItems()).toEqual(['quotes', 'hitokoto'])
     // Moved up, it goes first.
-    await click(panel()!.querySelector('[data-api-item="hitokoto"] [data-action="up"]'))
+    await click(moveKey(panel()!.querySelector('[data-api-item="hitokoto"]')!, -1))
     expect(panelItems()).toEqual(['hitokoto', 'quotes'])
     // Categories: one dropdown that says All until some are chosen; two are sent in the order they are declared.
     const trigger = () => panel()!.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-slot="option-multi"]')!
@@ -534,7 +536,7 @@ describe("the administrators' daily text page", () => {
     // The lines can be in the list once.
     expect([...add('rest').querySelectorAll('option')].some((o) => o.value === '@list')).toBe(false)
     expect(panelItems()).toEqual(['quotes', 'list'])
-    await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
+    await click(moveKey(panel()!.querySelector('[data-source-kind="list"]')!, -1))
     expect(panelItems()).toEqual(['list', 'quotes'])
     expect(chipsOf('')).toEqual([d.sourceLines, '语录'])
     await closePanel()
@@ -601,7 +603,7 @@ describe("the administrators' daily text page", () => {
       expect(saveBar()).toBeNull()
       await editRow('zh-CN')
       expect(panelItems()).toEqual(['hitokoto', 'list'])
-      await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
+      await click(moveKey(panel()!.querySelector('[data-source-kind="list"]')!, -1))
       expect(chipsOf('zh-CN')).toEqual([d.sourceLines, d.sourceChip('一言', d.choice.allTypes)])
       await settle(() => saveBar()?.textContent?.includes(tt.settings.unsaved(1)) === true, 'one change')
       // Added, then removed again: back to what the server has, so no change is left.
@@ -655,7 +657,7 @@ describe("the administrators' daily text page", () => {
       await open(seed)
       await editRow('zh-CN')
       // A change to send along: the lines go first.
-      await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
+      await click(moveKey(panel()!.querySelector('[data-source-kind="list"]')!, -1))
       const trigger = panel()!.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-slot="option-multi"]')!
       await click(trigger)
       await settle(() => document.querySelector('[role="menuitemcheckbox"][data-value="a"]') !== null, 'the menu')
@@ -680,7 +682,7 @@ describe("the administrators' daily text page", () => {
       await open(seed)
       await editRow('zh-CN')
       // A change to send along: the lines go first.
-      await click(panel()!.querySelector('[data-source-kind="list"] [data-action="up"]'))
+      await click(moveKey(panel()!.querySelector('[data-source-kind="list"]')!, -1))
       const trigger = panel()!.querySelector<HTMLElement>('[data-api-item="hitokoto"] [data-slot="option-multi"]')!
       await click(trigger)
       const item = (v: string) => document.querySelector<HTMLElement>(`[role="menuitemcheckbox"][data-value="${v}"]`)!
@@ -928,13 +930,13 @@ describe("the administrators' daily text page", () => {
       await pickMenu(rowMenu('quotes', '语录'), d.list.switchOn)
       await settle(() => sw().getAttribute('aria-checked') === 'true', 'on again')
       // Delete asks first, and only then removes.
-      await pickMenu(rowMenu('quotes', '语录'), d.delete)
+      await pickMenu(rowMenu('quotes', '语录'), d.deleteAsk)
       await settle(() => document.querySelector('[data-slot="daily-delete"]') !== null, 'the question')
       expect(calls().some((c) => c.method === 'DELETE')).toBe(false)
       await click(byText('button', d.cancel))
       await settle(() => document.querySelector('[data-slot="daily-delete"]') === null, 'closed')
       expect(api('quotes')).not.toBeNull()
-      await pickMenu(rowMenu('quotes', '语录'), d.delete)
+      await pickMenu(rowMenu('quotes', '语录'), d.deleteAsk)
       await settle(() => document.querySelector('[data-slot="daily-delete"]') !== null, 'the question again')
       await click(byText('button', d.delete))
       await settle(() => api('quotes') === null, 'deleted')
@@ -1410,47 +1412,44 @@ describe('closing a drawer with input in it', () => {
   const gone = (slot: string) => document.querySelector(`[data-slot="${slot}"]`) === null
 
   it('lines: Esc and Cancel ask first when something is typed, and keep the text on no', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await openLines()
     await type(linesBox(), 'half a line')
     esc()
+    await answer(d.discardInput, 'keep')
     await click(byText('button', d.cancel))
-    expect(ask).toHaveBeenCalledTimes(2)
-    expect(ask).toHaveBeenCalledWith(d.discardInput)
+    await answer(d.discardInput, 'keep')
     expect(gone('lines-drawer')).toBe(false)
     expect(linesBox().value).toBe('half a line')
-    ask.mockReturnValue(true)
     await click(byText('button', d.cancel))
+    await answer(d.discardInput, 'discard')
     await settle(() => gone('lines-drawer'), 'closed')
   })
 
   it('lines: closes without asking when nothing is typed', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await openLines()
     await click(byText('button', d.cancel))
     await settle(() => gone('lines-drawer'), 'closed')
-    expect(ask).not.toHaveBeenCalled()
+    expect(question()).toBeNull()
   })
 
   it('interface: Esc and Cancel ask first when the form was changed, and close freely when it was not', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await onSources()
     await addApi()
     await settle(() => input('api-name') !== null, 'form')
     await click(byText('button', d.cancel))
     await settle(() => gone('api-drawer'), 'closed')
-    expect(ask).not.toHaveBeenCalled()
+    expect(question()).toBeNull()
     await addApi()
     await settle(() => input('api-name') !== null, 'form')
     await type(input('api-name'), 'Quotes')
     esc()
+    await answer(d.discardInput, 'keep')
     await click(byText('button', d.cancel))
-    expect(ask).toHaveBeenCalledTimes(2)
-    expect(ask).toHaveBeenCalledWith(d.discardInput)
+    await answer(d.discardInput, 'keep')
     expect(gone('api-drawer')).toBe(false)
     expect(input('api-name').value).toBe('Quotes')
-    ask.mockReturnValue(true)
     await click(byText('button', d.cancel))
+    await answer(d.discardInput, 'discard')
     await settle(() => gone('api-drawer'), 'closed')
   })
 })

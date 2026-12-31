@@ -6,6 +6,9 @@ export interface ErrorParams {
   limit?: string
   used?: string
   size?: string
+  // A refused type (415 file_type_not_allowed): the file's extension ("" for none) and the types allowed, in words.
+  type?: string
+  types?: string
   // What it is about: a file name, a provider, a permission an App lacks, a request header, a field.
   name?: string
   provider?: string
@@ -14,6 +17,8 @@ export interface ErrorParams {
   permission?: string
   header?: string
   field?: string
+  // The words a refusal is about (422 content_refused), joined for the language.
+  words?: string
   // The quota that ran out, and how many spaces or accounts a refusal counts.
   quota?: string
   // Whose it is (507 quota_exceeded of bytes or pages): `person` (the first owner's own limit) or `tenant`.
@@ -32,6 +37,8 @@ export interface ErrorParams {
   eta?: string
   // The day something may be done again (409 username_change_limit).
   date?: string
+  // The time something may be done again (409 move_cooldown).
+  when?: string
 }
 
 export type ErrorText = string | ((p: ErrorParams) => string)

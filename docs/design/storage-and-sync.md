@@ -143,6 +143,42 @@ somebody who pauses often already makes. The factor of 20 keeps the conversion
 to Markdown, half a second for 200,000 characters, under a twentieth of the
 page's time.
 
+**When a store fails** (`web/src/editor/saveController.ts`). A refusal that another
+try does not change (401, 403, 404, 413, 501, 505, 507; a 409 is a question to the
+person) is said and not repeated. No answer, 408, 429 and every other 5xx are tried
+again while the page is open:
+
+- after 1 second, then 2, 4, 8 … up to 60, each up to half longer at random, and
+  not before the time in `Retry-After`, in seconds or as a date, whoever names it, the
+  server or a proxy before it, but for 2 minutes at most and up to a quarter more at
+  random. That the server can be reached again, or "Try now", ends the wait at once,
+  and so does a look at the window, once: another look does it again only when the
+  time of that wait is over, so that looks that follow each other are not each a
+  request. The waits are counted by a clock that is never set back
+  (`web/src/lib/clock.ts`). The client repeats a question that met a fault once by
+  itself, so a try can be two requests;
+- one try at a time and one timer, the one typing uses, so typing makes no more
+  tries;
+- not while the server cannot be reached ([connection.md](connection.md)): it goes on
+  when it can; not in a window hidden for more than 5 minutes: it goes on when it is
+  looked at; not after the page was left, which sends once more as always;
+- each try first asks what the server holds, since the failed one may have landed,
+  and then stores the text as it is by then on the base it has by then. Whatever is
+  newer there is met as at any store;
+- a version ("Save version") that failed is tried in the same way, unless the remote
+  is away (`unavailable`): the server has the draft and writes it later. It holds back
+  no draft: what is typed while it is out or after it is stored at the usual pace, and
+  ends its tries. That is said, "Version not saved", with "Try again", which stores
+  the text and then makes the version. It stays until a version is made or the person
+  puts it away; it makes room for the question of a conflict, and is back after it
+  when the person kept their own text, which is stored as a draft;
+- leaving the page, also by signing out or for another organization, asks in that
+  time, also while a try is out (`notSafe`), only when the text is not on this device
+  ("Leaving a page", below).
+
+The browser's copy stays until the server has the text. After a reload the page opens
+with it and stores it.
+
 **Which of two texts is newer.** On opening a page there may be the file, the
 draft on the server and the copy in the browser, and after a crash the copy may
 be from before stores the server has. Clocks do not decide it, since they differ
@@ -170,15 +206,135 @@ and nothing on the server remembers it. Nothing is lost by that.
 days, and earlier, oldest first, when the browser's storage is full. A text no
 server confirmed goes only when the server is found to have it, or when the
 person decides: neither its age nor the clock nor a full storage removes it, nor
-another person's use of the same browser. When such texts alone fill the storage,
+another person's use of the same browser. There is one exception: in an app, the
+person signed in can delete what other accounts left on the device, their unsent
+texts included, from the Storage page and after a question that says so
+([apps.md §9.5](apps.md#95-show-then-renew)). When such texts alone fill the storage,
 a new copy is refused; the editor then says that the text is on the open page
 only, and shows it to copy if the page is left before the server has it.
 
-This holds for one tab at a time. The browser keeps one copy per page, so when
-two tabs type on the same page the copy is that of the tab that wrote last. The
-other tab still has its own text, and the server gets it as a draft, or refuses
-it with the question which of the two to keep. It is lost only when that tab is
-closed before it has reached the server.
+**Two tabs on one page.** A page has one copy of its own, that of the tab that
+wrote last. A tab that finds there an unsent text whose edits its own does not
+contain (by the marks) first puts it beside the page's copy, under a key of its
+own; without room for that the new copy is refused. So a text that was left in
+one tab is not lost when another goes on typing. Each tab has one text stored at
+most, and the one put aside goes when that tab writes again or the server has it.
+When the page is opened and its own copy is none or is on the server, the latest
+text put aside is taken for the copy, with the rules above: a text that met a
+conflict is asked about again. The others, or all of them while the page's own
+copy is unsent, are shown to copy or to discard.
+
+**Leaving a page.** Text that is on this device holds nobody back: a page left
+inside the app asks nothing, whether its save failed, waits for the server or met
+a conflict, and a message says where the text is. (In an app the row above it says
+that there is no connection, and the lists mark the page: no message then.) It asks only when the browser
+could not keep the text, from a save that failed until the text is stored or while
+the server cannot be reached, and for source text whose header does not read when
+that cannot be set aside. The question is the app's own
+(`components/layout/LeaveQuestion.tsx`), says why, and goes by itself once the text is
+stored. One function decides it for buttons, the system's swipe, links, signing out
+and another organization (`editor/leaveRule.ts`, `losesText`), after writing the text
+once more. Signing out sends what it can first, and asks what is to become of the rest
+("Signing out", below). Closing the window still asks about everything the server does not
+have. A text that was left like this is sent by itself once the server can be reached,
+or when its page is opened again.
+
+**Sent by itself.** While somebody is signed in, the app sends their texts that no
+editor stored (`editor/draftSender.ts`): after it has started, when the server is back,
+and when its window is shown again. It writes what the editor would have written, a
+draft and no version.
+
+- **Nothing is decided there.** The page is read first, and the table above says which
+  text wins. Only a text that is typed on top of what the server has goes up; one the
+  server has already is removed here. In every other case the copy stays as it is until
+  the page is opened: the page has another version, or a draft this copy does not know;
+  it is gone; the person may no longer write it; the space is archived, switched off, or
+  read only over a quota. An archived space is not restored for this.
+- **Stored is not yet in the page.** When the page moved on and the server cannot merge
+  the text, it keeps the draft beside the page (`stale`) and never writes it into the
+  page by itself. The copy stays then too, and the page is marked until somebody opens
+  it and chooses.
+- **What was taken out stays out.** The table lets a text go up on a file that has not
+  moved on, also when the draft it was typed after is gone. When a page is opened that
+  happens in front of the person. Here nobody looks, so the copy also names the draft
+  the server had (`held`) and a store that was never answered (`lost`), and the rule of
+  an open editor applies (`editor/reconcile.ts`): if that draft is gone and the file does
+  not say what it said, it was discarded on another device, or made a version that
+  somebody took back, and the copy waits for the person.
+- **Whose.** Only the texts of the person signed in now, which is checked again before
+  each request; each request is bound to them as well. A text put aside is never sent.
+- **Once.** A store names the draft it replaces (`prev`), so the server takes one of two
+  that name the same. The copy goes after the server confirmed, and only when it is still
+  the text that was sent; before a store it notes what goes out. When the window ends
+  between the two, the next look finds the text on the server by its mark, and sends
+  nothing.
+- **Beside other windows** (`editor/pageLock.ts`). An open editor shares its page's lock,
+  the sender takes it alone and leaves the page when it cannot; one window sends for all.
+  An editor that opens waits up to 4 seconds for a text on its way. With
+  `navigator.locks` the browser lets go of the locks of a window that was killed. Without
+  them (no https, an old web view) each window leaves a note in the storage every 20
+  seconds, which counts for two and a half minutes. A window that is frozen with a lock
+  delays a text and loses none: opening the page sends it whoever has the lock. The locks
+  spare requests and questions; `prev` and the mark are what the text relies on.
+- **Pace.** One page at a time. The first goes 1 to 3 seconds after the connection is
+  back, or 3 to 20 when the server had been away for everybody. After a failure of the
+  server it waits 5 seconds, twice as long each time up to 5 minutes, up to half longer
+  at random, and never less than `Retry-After`. A refusal concerns one text, and the
+  next goes on. Saving data does not hold it back: it is text only.
+- **Not covered.** A page that is shared with somebody outside its space has an editor
+  and a store of its own; its text goes when that page is opened. A page that itself
+  lets somebody edit, in a space they only read, is covered. In the apps that hold
+  spaces on the device it is the same code: their engines send the files they hold, and
+  not what a window keeps in its storage.
+
+**Signing out.** With texts on this device that the server does not have, signing out asks
+first (`components/layout/useSignOut.ts`, `SignOutQuestion.tsx`): send them first, keep
+them on this device, or delete them. Closing the question means that nobody signs out;
+with nothing unsent nothing is asked. Every button that signs out does this, also those of
+the pages a held session stops at, where nothing can be sent, and "Sign in again" when an
+action asks the person to verify. A session that ended by
+itself, and signing out other devices, ask nothing.
+
+- **What counts** (`editor/unsentOf.ts`), whatever its age: a page's draft without
+  `confirmed`, one put aside, one of a page that is shared on its own, source text whose
+  header does not read, a quick note, a template that met a newer version. Of the person
+  who signs out alone. A draft in a format this version cannot read is neither counted nor
+  deleted, since nothing says whether it was sent; only an app that cannot keep texts would
+  take it away, so there it counts. Open text that neither the server took within 4 seconds
+  nor this device can store is asked about by its page, as when that page is left
+  (`onceSavesHadTheirTime` in `editor/leaveRule.ts`). What is only half filled in (a report,
+  feedback) is not stored, and goes as it always has.
+- **Send first** (`sendNow` in `editor/draftSender.ts`) follows the rules of "Sent by
+  itself", for drafts and quick notes; a quick note becomes a page in the inbox by the
+  ordinary `POST /pages`. The id of that request is kept beside the note
+  (`pb.note-sent.<person>.<space>`, `makeNote` in `lib/capture.ts`) until the note is gone,
+  for whichever window sends it next. While the server surely remembers the id (10 minutes,
+  the same `PetalBook-Instance`), sending again makes no second page. After that the note is
+  not sent: the question says that it may already be saved. The note's own Save says so too,
+  once, and then saves it. The other kinds need the person: the question says that they stay. If something that can be sent
+  was not, nobody is signed out, and the question comes back with the reasons.
+- **Delete** removes exactly the texts that were counted, after the server ended the
+  session: when that fails nothing is gone. A text is known by its token or its mark, so
+  what was typed since stays. A window that still shows a deleted text would write it once
+  more as it goes; a note (`pb.letgo.<page>`, 30 days) keeps it from that, for that very
+  text only (`editor/letGo.ts`).
+- **What stays** after any sign-out is the text no server has, the answers that are
+  asked once, and what is the device's own. Copies of text the
+  server has, and all else of the person, go once the sign-out is certain
+  (`lib/leftBehind.ts`; [apps.md §7.2](apps.md#72-calls-and-events-version-1)).
+- **In an app** the page says whether anything stays (`textsStay` in `editor/unsentOf.ts`):
+  any text on this device that is on no server, whoever typed it and in whatever format.
+  Otherwise one person's sign-out would take away what another was told is kept. The same
+  holds when a sign-in that failed is begun again, where nothing is asked.
+- **Without a connection** sending is not offered. Signing out itself needs the server in a
+  browser, so there the person stays signed in, with every text.
+
+**The marks.** In the lists, on the home page and in the favorites a page whose text the
+server does not have says "Not sent", or "Needs attention" when it does not go by itself
+(`components/files/UnsentMark.tsx`). Text counts once nothing of the page reached the
+server for 10 seconds, at once while the server cannot be reached. A text put aside
+counts as one that needs attention. What was found out about a text is looked at again
+after half an hour, or when it changes.
 
 A page that is still there offers an unsent text when it is opened. When the page
 or its space is gone, the person may only read it now, or this version cannot
@@ -188,8 +344,8 @@ are a day old, one request each, removes those the server has, and shows those
 left over to copy or to discard. A text that cannot be checked is left for the
 next start and does not hold up the others. A page opens without a draft whose
 format it cannot read and offers its words at once; typing there puts that draft
-under a key of its own first, and without room for it the new copy is refused. They are never shown to anybody else. The texts
-of a person who does not come back to this browser stay in it.
+under a key of its own first, in the same way. They are never shown to anybody
+else. The texts of a person who does not come back to this browser stay in it.
 
 **Searching drafts.** A person's search also finds what only their own draft
 says (`docs/api.md`, "Drafts: in search"). The drafts are matched when the
@@ -239,7 +395,8 @@ excerpts and has a covering index of its own (see §5.2 of the server's database
   downloaded in advance). A separate attachment repository is the default for
   a new space on a provider (the layered setting `storage.assets`: site lock >
   site lock for one tenant > site default > tenant default > the space's
-  owner); a space with no remote keeps its attachments in the space, and a
+  owner); a space with no remote keeps its attachments on
+  the server's disk, §4.14, and a
   default that cannot get a second repository falls back to the space without
   an error. See "Where attachments go" in the server's phase 3 tenants milestone document.
   Network requests are kept to one per need: bringing the table of files up
@@ -399,7 +556,7 @@ the server's phase 3 milestone document.
   have: it goes out on `textRev` and is merged again. With nothing typed the
   editor takes the merged page block by block, so the caret, the scroll position
   and the undo history stay the person's own; undo never takes out what others
-  wrote.
+  wrote. The save state says it ([editor-and-frontend.md](editor-and-frontend.md), 8.3).
 
 ### 4.7 Two devices using the same repository of their own (owner, 2026-11-23)
 
@@ -1065,7 +1222,9 @@ rollback of an unpushed change.
   add -p`). The same old locks are removed only when no git is seen working there
   (`Options.ClearStaleGitLocksIfNoGit`, `gitstore.GitWorkingIn`), and only looked for when
   there is one: on Linux, no process named `git` whose working directory is in the work tree
-  or its Git directories (one whose directory cannot be read counts); on macOS and Windows,
+  or its Git directories (one whose directory cannot be read counts, unless its owner,
+  groups and capabilities show that it cannot write where a lock may be; on a file system of
+  another computer, or an unknown one, that is never shown); on macOS and Windows,
   no process named `git` at all; elsewhere the locks are left. Left locks are logged.
 - **Known issues.**
   - On macOS and the BSDs a git can outlive a crashed server; a lock it holds is removed
@@ -1148,3 +1307,206 @@ checked again at the moment it matters.
     messages, and `gitstore.Repo.AddedTimes`, `Removals`, `BlobSizes` and `BlobIDAt` do
     the reading of the history. The space calls them with its lock held and does the
     7-day and reference judging itself.
+
+### 4.13 No temporary files
+
+The engine needs no folder for temporary files of the system: an app on Android has
+none.
+
+- **SQLite keeps in memory what it puts aside** (`temp_store=MEMORY`, set for every
+  database in `internal/sqlitefile`): what a statement can take back, big sorts. By
+  itself it looks in `SQLITE_TMPDIR`, `TMPDIR`, `/var/tmp`, `/usr/tmp`, `/tmp` and the
+  working directory. Where it may write in none of them, a big change of a table fails
+  with 6410 (`SQLITE_IOERR_GETTEMPPATH`), such as the end of a rebuild of the index,
+  where the old full-text table goes.
+- **Why no folder of our own.** The driver copies the environment once, when the
+  process opens its first database, so a variable set later is not seen.
+  `PRAGMA temp_store_directory` counts for the whole process and may not be changed
+  while another connection works, but one process has several spaces open. Files would
+  also hold text of pages, and have to be kept private and out of backups, removed after
+  a process that was killed, and would fail on a full disk.
+- **What it costs**: nothing that can be measured. At 20,000 pages a rebuild takes at
+  most 46 MB with the limits of a phone and 82 MB without, searches and lists the same,
+  as with files (47 and 82 MB). A sort of all rows is in memory whole; lists are read in
+  the order of an index, or keep only the rows they return.
+- **Everything else** is written beside its place (4.9). The system's folder is used
+  only for the key a `git` over ssh reads, and to ask `git` for its version: a phone has
+  no `git`.
+- **A rebuild that cannot go on in parts** is made in one transaction, and saves wait
+  for it. The log then has one line with the reason: the kind of the error, never its
+  words, which may be of a page.
+- The tests of these packages run with no such folder (`testguard/notemp`).
+
+**The first copy of a space on a device** (`engine/filestore`) holds the lock a save
+waits for only for short parts, and none of them has more to do in a larger space:
+
+- **Planning** (`plan.go`). `Space.TakeIn` calls `Taker.Plan` before each `Place`,
+  without the space's lock. It copies what is known of the unsent changes, reads the
+  tables 100 lines at a time, each part in a hold of the store's own lock, and thinks
+  without any. The size of each text comes with its line, not by a question of its own:
+  those questions were nearly all of the time.
+- **What changes meanwhile counts.** The plan is of the moment it began. A save, move,
+  deletion or new page after that is what one between two batches is: `Place` looks at
+  the records when it comes to a file, and brings the names it knows up to date for the
+  pages that changed. All is planned again when the database was changed by something
+  else (more texts received, or built anew), when a deletion the plan takes back is not
+  as it was, and when a file changed that the server knows only by its path: that may be
+  a second file with a page's id. So it is when a page became free that the server's
+  version waited for, and when another `TakeIn` used the plan. The third time in a row
+  that `Place` has no plan it can use, it plans in one hold.
+- **Nothing in the folder changes before it has begun.** Up to then the database says
+  the same as before, so a stop leaves the set as it came. That it has begun is one
+  small transaction in the first `Place`.
+- **Batches.** One begins with 40 files and has more, up to 400, as long as one takes
+  about 0.2 s together with the index; it has at most 1 MB of text. So a slow phone does
+  little at a time, and a computer much.
+- **On the disk** the files are put at the end, by path, in parts of the same size. What
+  has or had a record since is put there again before the copy is complete, by its key.
+- **The end.** Once the copy is complete, texts nobody needs any more are looked for
+  1,000 at a time. What a stop leaves of them goes after the next set. A set that is
+  here whole goes before the rest of them; one that has come only in part does not.
+- **Without a limit yet**: files that have to change together (a folder renamed only in
+  its capitals) are one batch, and a set with many files that are only listed has up to
+  5,000 of them in one.
+
+Pages of 2 KB, on a server with 4 cores, three runs each:
+
+| | 10,000 pages | 20,000 pages |
+| --- | --- | --- |
+| Placing and indexing | 5.6 s | 11.7 s |
+| Longest wait of a save | 0.4 s | 0.4 s |
+| Wait of a save made while it is planned | 5 ms | 6 ms |
+| Most memory over the start | 33 MB | 44 to 46 MB |
+
+Planned in one hold, with all rows read again after each save, it was 6.2 s and 14 s, a
+first save waited 0.3 s and 0.6 s, and the memory was 45 MB and 73 MB. Where each call
+for a file takes 0.2 ms longer (20,000 pages), that first save waited 15.8 s, and now
+0.1 s; the longest wait is 0.8 to 0.9 s there. `TestMeasureAFirstCopy` prints these.
+
+### 4.14 Attachments on the server's disk
+
+Every space made on the server without a remote keeps its attachments there. The contract is
+`docs/api.md`, "Attachments on the server's disk".
+
+**Why.** In a space without a remote the attachments are in the Git history, so a file that is
+removed still takes its room, for ever. Kept beside the history it can be deleted, its bytes can be
+counted, and the history holds only text. Spaces that exist keep what they have: taking files out of
+a history would mean to rewrite it.
+
+**One record for each file, there before the file and gone after it.** The server's database has one
+row for each attachment on the disk or in the bucket, with one state:
+
+    writing → live ⇄ removed → deleting
+       └────────────────────────↑
+
+- `writing`: the file is being made and nobody may read it. `live`: the attachment at its path.
+  `removed`: taken away, to be brought back for 30 days. `deleting`: nobody can bring it back; the
+  file goes, then the row. A space that is purged takes all its rows there at once.
+- A step changes the row only from the state before it, so of two that come at once one does
+  nothing.
+- A stop at any point leaves a row that says what is to be done. A sweeper goes through the rows that
+  are due. Neither the disk nor the bucket is listed for it.
+- **A file has a random name that is never used again.** Its path in the space is only in the row. A
+  file that is removed and added again is another file, and a late delete cannot hit it.
+
+**The order.** *Adding*: the rows (`writing`), the files, each flushed, the folder flushed, the rows
+(`live`) in one transaction, then the page or the answer. An import puts all its files before its first
+page. *Removing*: the row only. *Deleting*: the row (`deleting`), the file, the row. What can be left
+over is a file no page names, which the cleanup lists after 7 days as ever. What cannot be is a page
+whose file is not there.
+
+**On the disk**: `DATA/attachments/<space>/<random name>`, folders 0700 and files 0600. A large upload
+is linked into its place and not copied. The folder has an id that the database knows too: a disk that
+is not mounted is not an empty store, and nothing is written or deleted then.
+
+**What is not known fails.** Where a space's attachments are is a value of the space without a default.
+When it cannot be read, the space does not open, and nothing is put or looked for elsewhere.
+
+**In the engine** (`engine/space`, built) the store is one more `AssetBackend` and `AssetCleaner`:
+
+- A backend that is `Direct()` takes uploads also in a space that follows no remote.
+- In such a space a change is in the journal as it is made. So files go to the backend before
+  anything of the change is written: an upload writes nothing else, an import gives all its files first
+  (its pages' ids are known by then), in one call. A change that has written something and then has a
+  file for the backend is refused as a fault of the program, before the file is stored.
+- `Options.Assets` gives the backend when the space is opened, so neither the index nor the recovery
+  sees the space without it.
+- `AssetFile` has the SHA-256 of a streamed upload beside Git's id; for contents in memory the store
+  makes it. `Put` may link the file it is given, which is not written to again.
+- `AssetLoser` is how the store says that it knows a file whose contents are gone. Without it the
+  same upload would count as stored already and never reach `Put`, so the file could not come back.
+- A file that lies in the space's own `assets/` does not stand for a stored one: Git leaves it out.
+- A removal in a space without a remote makes no commit. The store names it (`AssetRemoval.Removal`)
+  and gets that name back for the undo; the answers have `commit: null`.
+- **The engine on a device does not change**: it gives its own spaces no backend, and each changed line
+  asks for one. Its copies of a server's spaces get such attachments as they get those of an attachment
+  repository (`files`), and what it sends is stored before the pages that name it.
+
+**Cost.** A read is one lookup and one open file. The list of an open space's files is read when it is
+first needed (about 3 MB for 20,000) and let go with the space; a public page asks for one row. An
+upload is two small transactions and two flushes, however large the space is. Bytes are a sum of rows
+and no walk.
+
+**Wrong clocks.** The 30 days go by the server's clock. When it went back, or on by more than two days
+since the sweeper's last round, nothing is deleted for 24 hours, and the administration says so.
+
+**Backup.** The database's copy comes first, then the files its rows name. A file never changes, so
+uploads can go on; the sweeper waits. A later backup could leave out files the one before has, for the
+same reason. That is not planned yet.
+
+**Rejected**:
+
+- *The path, or the hash of the contents, as the name of the file*: both come back when the same file
+  is added again.
+- *Separate tables for what is there, what was removed and what is to be deleted*: a file moves between
+  them, and one forgotten step deletes a file that is in use.
+- *The file first, the row after it*: what a stop leaves is then found only by going through everything.
+- *A Git repository of its own for the attachments, or Git LFS*: the first keeps what is removed as well,
+  the second is one more store with the same questions.
+- *A copy in the cache*: the files are on the disk already.
+
+**Moving into an attachment repository.** A space on the disk whose record names an attachment
+repository is one that is to move there. The server starts the move as soon as it is so, and at its start
+looks for spaces where nothing was started.
+
+- The disk stays the place of the attachments until the end. Reading, adding, removing and undoing do not
+  know of the move, so a move that fails or waits for days costs nobody anything.
+- What lets the files on the disk go is the remote itself: its branch is fetched after the last push
+  and compared, name by name and by the hash of the contents, with the records. One transaction then checks
+  that the records are still those that were compared, changes the space's place, and marks the files
+  `deleting`. If it is not known whether that transaction was made, the database is asked, never guessed.
+- Uploads wait from the last push to that transaction; a removal does not, and makes the comparison start
+  again.
+- The files are deleted a minute after it, for a reader that had just looked one up.
+- Files in their 30 days of undo stay on the disk. Putting them into the repository would keep them for
+  ever, which is what a removal is not to do.
+- A file is read from the disk by Git as it is pushed. Contents that are not those of the record end the
+  move before anything is sent.
+- The server takes out of the repository only what a move of this space put there: each of its commits names the
+  space. For a space that has attachments, a repository with other files is
+  refused at the start.
+
+- All attachments of a space are in one place, so one file that the host refuses stops the move. The failure
+  names it. A host that only says no is asked again with halves of the files until one is left.
+
+*Rejected: moving the attachments into the space's `assets/` first and from there as before.* They would be
+in the history of the notes for ever.
+
+**Back from an attachment repository.** The way back leads to the disk, never into the history of the notes.
+
+- The repository stays the place until the end. What arrives has rows that are `writing`: nobody reads
+  it, and what a stop leaves is used by the next try or deleted a day later.
+- A file is fetched, flushed and compared with its content id, before its row says that it is there.
+- For the switch the space's own changes wait. The branch is fetched, what came is copied, and one
+  transaction checks that the files that arrived are those of the repository, makes them `live` and changes the
+  space's place. If it is not known whether it was made, the database is asked.
+- A request that was given the repository before the switch asks where the attachments are before it reads or
+  writes, so nothing goes to the place that was left.
+- Only after the transaction is the repository let go, and only its record: the repository and its history
+  are not touched.
+- A space that moves to the server takes its attachments along in the same way, and both its remotes go
+  in that one transaction.
+
+**Another organization.** Its rule says which places it allows. Attachments stay in theirs, or the move is
+refused before it begins: moving them as a part of it would make a move of rows one that waits for the network,
+and could end with a space in one organization and its files in the other's.

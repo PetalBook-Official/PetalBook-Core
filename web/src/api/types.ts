@@ -65,6 +65,9 @@ export interface SpaceInfo {
   // How the space is open to its organization (docs/api.md, "Sharing: a space open to its organization"): the
   // organization's access is part of what the caller may do; the caller is no member and put it in their list; and what
   // the organization has now (null: not open). Absent from a server that does not say: not open.
+  // What may be attached: extensions or ["*"]; absent where there is no rule (docs/api.md, "Which types may be
+  // attached").
+  attachmentTypes?: string[]
   viaOrganization?: boolean
   added?: boolean
   openTo?: OpenTo
@@ -76,8 +79,8 @@ export interface SpaceInfo {
 // --- sharing (docs/api.md, "Sharing: a space open to its organization") -------------------------------------------------
 
 // Who may open a space beside the people with a role in it, and what they may do there: '' with `members` (nobody
-// else), 'read' or 'edit' with every other. Later steps (people who have a link) are further values of `who`.
-export type GeneralWho = 'members' | 'organization'
+// else), 'read' or 'edit' with every other. The last two steps are those of a page only, for people who have its link.
+export type GeneralWho = 'members' | 'organization' | 'signedIn' | 'anyone'
 export type GeneralLevel = '' | 'read' | 'edit'
 export interface GeneralAccess {
   who: GeneralWho
@@ -111,6 +114,185 @@ export interface SpaceSharing {
   // An administrator who is not a member: only what is narrower than `general` can be saved.
   narrowOnly: boolean
 }
+
+// --- sharing one page (docs/api.md, "Sharing one page, and links") ----------------------------------------------------
+
+// GET and PUT /api/spaces/{space}/pages/{id}/sharing, and what the routes of its link answer.
+export type PageLevel = 'read' | 'edit'
+export interface PagePerson {
+  id: string
+  username: string
+  name: string
+  // The address the page's people know them by; absent when there is none.
+  email?: string
+  access: PageLevel
+  // '' while the settings let the name open nothing, or the person cannot sign in.
+  inEffect: PageLevel | ''
+  outside: boolean
+}
+export interface PageInvite {
+  id: string
+  email: string
+  access: PageLevel
+  state: 'waiting' | 'ended'
+  expires: string
+  // When the mail can be sent again; null: not any more.
+  resend: string | null
+}
+// What can be given to a person of the organization, and to everybody else ([]: nobody else can be added).
+export interface PageAdding {
+  access: PageLevel[]
+  outside: PageLevel[]
+  mail: boolean
+  registration: boolean
+  max: number
+}
+export interface FoundPerson {
+  id: string
+  username: string
+  name: string
+  // '' when the caller is told none.
+  email: string
+  outside: boolean
+}
+export type PersonToAdd = { id: string } | { username: string } | { email: string }
+export interface PageSharing {
+  // null for a page of a personal space and of the personal home: it has no step `organization`.
+  organization: { id: string; name: string } | null
+  // The choice stored for the page, and what counts now.
+  general: GeneralAccess
+  inEffect: GeneralAccess
+  choices: GeneralChoice[]
+  reason: SharingReason | null
+  // An administrator took the space's publishing down: no link opens until it is lifted.
+  takenDown: boolean
+  link: SharingLink | null
+  // The space's public site, a switch of the step `anyone`; `url` and `slug` while the page is on it.
+  // `withheld`: the words that keep the public version from being served, [] for none; `on` stays true.
+  site: { offered: boolean; on: boolean; url: string; slug: string; withheld: string[] }
+  // The people added by name, the last one first. `outside`: not in the space's organization.
+  people: PagePerson[]
+  // The addresses that wait, the last one first; none for who may not change the people.
+  invited: PageInvite[]
+  adding: PageAdding
+  // Who has the page through its space.
+  space: { members: number; general: GeneralAccess }
+  // `people`: may choose `members` and `organization`. `link`: may choose and leave the link steps, and use the link's
+  // own routes.
+  can: { people: boolean; link: boolean }
+  // An administrator who is not a member: only what is narrower than `general` can be saved.
+  narrowOnly: boolean
+}
+export interface SharingLink {
+  // With the key after the `#`; '' for who may not change the link.
+  url: string
+  ends: string | null
+  // How many people with an account opened the page by it (at most 1,000).
+  opened: number
+}
+// The body of the PUT. `site` left out leaves the site as it is; `slug` only with `site: true`.
+export interface PageSharingChange extends GeneralAccess {
+  site?: boolean
+  slug?: string
+}
+// GET …/sharing/opened: who opened the page by its link, and who is blocked, newest first.
+export interface PageOpener {
+  id: string
+  username: string
+  name: string
+  at: string
+  blocked: boolean
+}
+export interface PageOpeners {
+  people: PageOpener[]
+  next: string
+}
+// POST /api/links/{link}/open. `guest`: read without an account, by a pass the browser keeps.
+export interface OpenedLink {
+  kind: 'page'
+  space: string
+  page: string
+  access: PageLevel
+  guest: boolean
+}
+// GET /api/shared/{space}/{id}: a page for a reader who has only that page. `body` names nothing of the space: a link to
+// a page is `hidden:{code}`, with the page's id as its title when it is in `openLinks`; files are under `files/`.
+export interface SharedPage {
+  id: string
+  // null for everybody who does not stand in the space's organization.
+  space: { id: string; name: string } | null
+  title: string
+  body: string
+  cover: string
+  updated: string
+  rev: string
+  access: PageLevel
+  guest: boolean
+  openLinks: string[]
+  // Whether the reader may take a copy of the page: the rule of its space (exports.members), as for one who reads the
+  // space and does not manage it. Absent from a server that does not say: taken as not allowed.
+  canExport?: boolean
+  // Why somebody who may edit only reads: the text cannot be given whole, or a quota takes nothing of theirs.
+  readOnly?: 'text' | 'quota'
+  // With `edit`: whether the title too, how many seconds to wait at least between two stores of the draft, the largest
+  // file in bytes they may write here (not the one of `/api/meta`), and the caller's own draft (or how the last one was
+  // written).
+  editTitle?: boolean
+  storeAfter?: number
+  maxUpload?: number
+  attachmentTypes?: string[]
+  draft?: SharedDraft
+  committed?: CommittedDraft
+  // In the answer to a save, as in `Page`.
+  textRev?: string
+  merged?: true
+  // As in `Page`; `access` is then `read`.
+  newerFormat?: boolean
+}
+// A draft of a shared page: `PageDraft` with the title in place of the header.
+export type SharedDraft = Omit<PageDraft, 'meta'> & { title: string }
+export type SharedDraftInput = Omit<DraftInput, 'meta'> & { title?: string }
+// All that a person is told of a page an address of theirs was invited to.
+export interface PageInvitation {
+  by: string
+  // The inviter's account, '' when it is gone; absent from a server that does not say.
+  byId?: string
+  email: string
+  access: PageLevel
+}
+export interface SharedInvited {
+  invited: PageInvitation
+}
+export interface SharedPageState {
+  rev: string
+  access: PageLevel
+  // Seconds until the next question.
+  pollAfter: number
+  // As in `SharedPage`.
+  canExport?: boolean
+}
+// What both answer to a person who can read the space: the page's address in the app.
+export interface SharedRedirect {
+  redirect: string
+}
+// GET /api/shared: the pages the person opened by a link and can read now.
+export interface SharedItem {
+  kind: 'page'
+  space: string
+  page: string
+  title: string
+  at: string
+  access: PageLevel
+  // Who added them by name; '' for a page they opened by its link.
+  by: string
+}
+export interface SharedList {
+  items: SharedItem[]
+  next: string
+  // On the first page only: the invitations that wait for an address the person holds, without a title.
+  invited?: (PageInvitation & { space: string; page: string; at: string })[]
+}
+
 // One space of GET /api/spaces/open; `access` is the caller's own, `listed` says it is in their list already.
 export interface OpenSpace {
   id: string
@@ -142,14 +324,38 @@ export interface RemoteNotice {
   deadline: string
   overdue: boolean
 }
+// Where the attachments of a space are (docs/api.md, "Attachments on the server's disk"): files of its repository, an
+// attachment repository, the site's bucket, or files on the server's disk. A server may come to say another word, which
+// means that they are kept apart (lib/attachmentPlace).
+export type StorageAssets = 'space' | 'repository' | 'bucket' | 'disk'
+// What a request that connects or moves a space says once the person has agreed that its attachments on the server stay
+// there; without it, such a space is refused (409 attachments_stay).
+export type AttachmentsChoice = 'stay'
+// What GET /api/admin/storage/attachments answers: the files on the server's disk.
+export interface AttachmentStoreStatus {
+  state: 'ok' | 'unavailable'
+  files: number
+  bytes: number
+  // Removed by a cleanup, in their 30 days.
+  removedFiles: number
+  removedBytes: number
+  owed: number
+  owedError: string
+  holdUntil: string | null
+  missing: number
+  missingFiles: { space: string; path: string }[]
+}
 export interface SpaceStorage {
   cache: CacheState
-  assets: 'space' | 'repository'
+  assets: StorageAssets
   // null unless the policy asks something of this space that it does not have yet.
   remote: RemoteNotice | null
   // The space's measured size on the server. Only a caller with `manage` is told it, and not while the space was never
   // measured.
   bytes?: number | null
+  // What the attachments a cleanup removed still take until their 30 days end, in none of the sizes. Told like `bytes`,
+  // and absent when there are none.
+  removedBytes?: number
   // While the space is archived or restoring: when it was archived, and how far a restore that runs for it stands.
   archivedAt?: string | null
   restore?: RestoreNote
@@ -162,6 +368,10 @@ export interface RestoreNote {
 export interface MetaResponse {
   // The build's version: told to site administrators only (and in single-user mode); absent for everyone else.
   version?: string
+  // The number of the interface between an app and a server, 1 now; and the lowest version of each kind of app that the
+  // site talks to, where there is one (docs/api.md, "An app that is too old").
+  api?: number
+  clients?: Partial<Record<'desktop' | 'ios' | 'android', { min: string }>>
   // The largest file, in bytes, the server accepts as an upload.
   maxUpload: number
   // The largest body, in bytes, the server accepts for an import.
@@ -172,13 +382,25 @@ export interface MetaResponse {
   spaces: SpaceInfo[]
 }
 
+// Something an import left out. `code`: why, as a word; `reason` says it in English and is not for the interface. `limit`:
+// how large it may be, in bytes, where it was too large. `page`: the page in the zip whose link to it stays as written.
+export interface ImportSkipped {
+  path: string
+  reason: string
+  code?: string
+  limit?: number
+  page?: string
+}
+
 // What an import did (docs/api.md, "Import"). `skipped` is at most 200 entries;
 // `skippedMore` counts the ones beyond that and is absent when there are none.
 export interface ImportReport {
   pages: number
   files: number
-  skipped: { path: string; reason: string }[]
+  skipped: ImportSkipped[]
   skippedMore?: number
+  // How many files were left out for their type, by extension ("" for none).
+  refusedTypes?: Record<string, number>
 }
 
 // The answer to storing a file for a page: `path` is what goes into the page.
@@ -312,10 +534,15 @@ export interface Page extends MergeAttribution {
   // The keys of `meta` that a listing holds only in part (the summary's list, judged by the server from
   // the file); absent when none. A cell must not write such a key back.
   partialProps?: string[]
+  // Only `GET .../pages/{id}` carries it: the page lets a person edit it who only reads the space (docs/api.md, "Editing
+  // in the space").
+  pageAccess?: { access: 'edit'; editTitle: boolean }
   // Only `GET .../pages/{id}` carries it, and only when true: the page is pinned in the folder it is in.
   pinned?: boolean
   // Where anyone can read the page, null when it is not public (see "Public pages").
   public?: PublicRef | null
+  // Only when true: a newer version made the page, and the server changes nothing in it (lib/pageFormat).
+  newerFormat?: boolean
 }
 
 export interface DraftReceipt {
@@ -585,7 +812,8 @@ export interface RemovedAttachment {
   bytes: number
   removedAt: string
   removedBy: string
-  commit: string
+  // null where no commit was made: the files are on the server's disk or in the bucket.
+  commit: string | null
 }
 // The automatic cleanup of those files (docs/api.md, "Automatic cleanup"): the space's own values (null follows the
 // layers above) and what is in force. A layer above may lock a value (409 setting_locked) or cap the days.
@@ -652,6 +880,12 @@ export interface Publishing {
   takenDown: { at: string; reason: string; by: HandledBy } | null
   // How many public pages could not be stored (too large) and are not served.
   notPublished: number
+  // The public pages that are not served because the filter refuses their latest version, at most 100, and how many
+  // there are. They are not in `pages`.
+  withheld: WithheldPage[]
+  withheldCount: number
+  // The words of a public title that is not shown (the slug stands for it), [] otherwise.
+  titleWithheld: string[]
   pages: PublishedPage[]
   // The `after` of the next 200 pages, "" for none.
   next: string
@@ -659,7 +893,12 @@ export interface Publishing {
   githubPages: GithubPagesState | null
 }
 // GET .../publishing/name?name=: whether the space may be public under that name, as a save would say.
-export type PublishNameCheck = { available: true } | { available: false; reason: 'invalid' | 'taken' }
+export type PublishNameCheck = { available: true } | { available: false; reason: 'invalid' | 'taken' | 'refused' }
+export interface WithheldPage {
+  id: string
+  title: string
+  words: string[]
+}
 // The state of the GitHub Pages target (GET .../publishing, POST .../publishing/github-pages/publish).
 export interface GithubPagesState {
   repository: string
@@ -813,11 +1052,11 @@ export interface FolderStyle {
 }
 // What renaming a field of a type did (docs/api.md): the type now, how many pages were rewritten, and the pages of
 // the type left as they were: `has_key` when one already has a value under the new key, `unreadable` when its header
-// cannot be read (such a file has no id).
+// cannot be read (such a file has no id), `newer_format` for a page that a newer version made.
 export interface FieldRename {
   type: PageType
   pages: number
-  skipped: { id?: string; path: string; reason: 'has_key' | 'unreadable' }[]
+  skipped: { id?: string; path: string; reason: 'has_key' | 'unreadable' | 'newer_format' }[]
 }
 
 export interface Appearance {
@@ -875,7 +1114,7 @@ export interface HistoryItem {
   rev?: string
   change: VersionChange
   // How the change was made, when it did not come from the web app.
-  via?: 'mcp' | 'token'
+  via?: 'mcp' | 'token' | 'offline'
 }
 export interface HistoryList {
   items: HistoryItem[]
@@ -990,7 +1229,7 @@ export interface SyncResult {
 
 // How far moving the attachments of a space into its attachment repository has come.
 export type AssetMoveState = 'copying' | 'switching' | 'done' | 'failed'
-// `in` moves them into the attachment repository, `back` out of it into the space.
+// `in` moves them into the attachment repository, `back` out of it to the server's disk (from the bucket: into the space).
 export type AssetMoveDirection = 'in' | 'back'
 export interface AssetMove {
   direction: AssetMoveDirection
@@ -1000,6 +1239,12 @@ export interface AssetMove {
   bytes: number
   bytesDone: number
   error: string
+  // Why it failed, and the attachment it failed for when it was one.
+  code?: ErrorCode
+  attachment?: { path: string; bytes: number }
+  // It could not go on, and is tried again by itself at `notBefore`.
+  waiting?: boolean
+  notBefore?: string
 }
 // The attachment repository of a space: a Remote, and the move.
 export interface AssetsRemote extends Remote {
@@ -1026,6 +1271,7 @@ export interface RemoteKey {
 }
 
 export interface ConnectRemoteInput {
+  attachments?: AttachmentsChoice
   url: string
   branch?: string
   // A token left out while the space already has one keeps it.
@@ -1068,6 +1314,13 @@ export interface ProviderCapabilities {
 }
 
 // A platform the server syncs spaces with, and the caller's connection to it.
+// A host the site takes repositories on (`*`: any). `partialSync` is told only when the host is known not to send
+// contents on demand.
+export interface RemoteHost {
+  host: string
+  partialSync?: 'no'
+}
+
 export interface Provider {
   id: string
   type: string
@@ -1493,10 +1746,26 @@ export interface ReasonCode {
 }
 
 export type ErrorCode =
+  | 'attachments_stay'
+  | 'attachments_not_allowed'
+  | 'attachments_unreachable'
+  | 'ip_places_off'
+  | 'ip_details_off'
+  | 'ip_not_public'
+  | 'ip_details_token'
+  | 'ip_details_limit'
+  | 'ip_details_unreachable'
+  | 'ip_places_key_required'
+  | 'ip_places_secret_again'
   | 'temporarily_unavailable'
   | 'tag_changed'
   | 'views_full'
+  | 'content_refused'
+  | 'words_full'
   | 'pin_limit'
+  | 'page_people_limit'
+  | 'share_reference'
+  | 'link_limit'
   | 'list_limit'
   | 'no_organization'
   | 'too_large'
@@ -1504,6 +1773,8 @@ export type ErrorCode =
   | 'template_limit'
   | 'template_too_large'
   | 'file_too_large'
+  | 'file_type_not_allowed'
+  | 'file_content_mismatch'
   | 'drop_file_too_large'
   | 'drop_quota_exceeded'
   | 'drop_full'
@@ -1523,6 +1794,8 @@ export type ErrorCode =
   | 'viewer_cannot_own'
   | 'owns_spaces'
   | 'confirm_stale'
+  | 'announcement_state'
+  | 'announcement_problems'
   | 'exports_full'
   | 'export_forbidden'
   | 'export_limit'
@@ -1622,6 +1895,24 @@ export type ErrorCode =
   | 'last_owner'
   | 'personal_space'
   | 'busy'
+  | 'move_cooldown'
+  | 'no_connect'
+  | 'no_move'
+  | 'credential_needed'
+  | 'remote_unavailable'
+  | 'stalled'
+  | 'remote_refused'
+  | 'connection_refused'
+  | 'connection_not_allowed'
+  | 'both_have_content'
+  | 'attachments_differ'
+  | 'attachment_missing'
+  | 'attachment_too_large'
+  | 'may_follow_either'
+  | 'saved_here_only'
+  | 'remote_changed'
+  | 'space_changed'
+  | 'space_gone'
   | 'remote_required'
   | 'partial_unsupported'
   | 'no_storage_target'
@@ -1631,6 +1922,14 @@ export type ErrorCode =
   | 'device_flow_pending'
   | 'device_flow_expired'
   | 'not_cached'
+  // A space that is asked of the device (docs/api.md, "Kept spaces on a device"): only the server does this.
+  | 'online_only'
+  // Of the engine in an app: a newer version of the app made what is asked for (503).
+  | 'newer'
+  // Of the engine in an app: its device has no room left (507).
+  | 'device_full'
+  // The same, for a file: those that wait to be sent take all the room for attachments (507).
+  | 'device_files_full'
   | 'restoring'
   | 'archive_needs_remote'
   | 'space_full'
@@ -1646,6 +1945,8 @@ export type ErrorCode =
   | 'key_invalid'
   | 'app_rejected'
   | 'client_rejected'
+  | 'client_too_old'
+  | 'page_format_newer'
   | 'provider_in_use'
   | 'provider_host_mismatch'
   | 'rotation_in_progress'
@@ -1679,6 +1980,14 @@ export type ErrorCode =
   | 'email_code_failed'
   | 'email_code_off'
   | 'signup_expired'
+  | 'signin_expired'
+  | 'signin_unfinished'
+  | 'signin_failed'
+  | 'app_session_scope'
+  | 'join_waiting'
+  | 'app_refused'
+  | 'device_limit'
+  | 'copy_removed'
   | 'no_password'
   | 'no_verified_email'
   | 'too_many_passkeys'
@@ -1710,9 +2019,17 @@ export type ErrorCode =
   // An account that exists joining an organization (3.7).
   | 'already_member'
   | 'last_admin'
+  | 'already_invited'
+  | 'blocked_person'
+  | 'blocks_full'
+  | 'invites_full'
+  | 'address_cannot_own'
   | 'invite_new_account'
   | 'invite_other_address'
   | 'sign_in_required'
+  | 'invite_code_required'
+  | 'account_in_recycle_bin'
+  | 'address_needs_invite'
   | 'join_not_allowed'
   | 'join_address_changed'
   | 'join_person_gone'
@@ -1782,9 +2099,10 @@ export interface User {
   sso?: number
   // The users list only: when the person was last active (absent: never).
   lastActive?: string
-  // A site administrator's lists only: when the person's own deletion of their account is carried out, while one is
-  // scheduled (docs/api.md, "Deleting your own account").
+  // A site administrator's lists only: when the account is deleted, while that is scheduled (docs/api.md, "Deleting your
+  // own account"), and why when the person did not ask for it: Apple ended their only way in.
   deletionDue?: string
+  deletionCause?: 'apple'
   // The storage policy does not ask the spaces this user owns for a remote (absent when false).
   remoteExempt?: boolean
   // One person's page only (GET /api/users/{id}): their addresses, as GET /api/account shows them.
@@ -1816,6 +2134,7 @@ export const ENDED_REASONS: readonly EndedReason[] = ['expired', 'signed_out_els
 
 // A permission key (docs/api.md, "Permission keys"): what a route outside spaces needs. The type is generated from the
 // server's registry, so a renamed or removed key fails the typecheck.
+import type { Content } from '../i18n/languages.ts'
 import type { PermissionKey } from './generated/permissionKeys.ts'
 export type { PermissionKey }
 
@@ -1856,6 +2175,9 @@ export interface SessionInfo {
   endedReason?: EndedReason
   // `passkey`: the signed-in person must register a passkey before anything else.
   hold?: 'passkey' | 'password' | null
+  // `app`: the page's session in an app, made from the app's credential. `signin`: a sign-in in an app that is not
+  // finished yet, which reaches only what that needs. Absent in a browser.
+  client?: 'app' | 'signin'
   // Present (true) while the session is a restricted one: the account was disabled by the site's administrator, and the
   // session reaches only its own account data and signing out (every other request answers 403 `account_disabled`).
   restricted?: boolean
@@ -1868,9 +2190,11 @@ export interface SessionInfo {
   token?: { id: string; name: string; access: TokenAccess; spaces: string[] } | null
   // In a tab that views the app as a person: the view (`user` is then the person, with no permissions).
   viewAs?: ViewAsInfo
-  // Only an engine that serves several spaces from a data folder (`serve --data`) says it: the person manages
-  // their own spaces here (docs/api.md, "Several spaces (--data)").
-  local?: { multiSpace: boolean }
+  // Only an engine that serves several spaces from a data folder says it (a desktop's `serve --data`, a phone's local
+  // place): the person manages their own spaces here (docs/api.md, "Several spaces (--data)"). `folders`: a space can
+  // be an existing folder, and has a path worth showing. `sync`: a space can follow a repository. `todos`: the engine
+  // has to-dos (a phone's). Absent is no.
+  local?: { multiSpace: boolean; folders?: boolean; sync?: boolean; todos?: boolean }
   // Present only when the page is served on an organization's own host (docs/api.md, "An organization's own address"):
   // the organization, and `app`, the host name[:port] of the app itself, where the personal home and the organizations
   // without a host of their own are.
@@ -2074,8 +2398,8 @@ export interface AccountInfo {
   // The organizations of which the person is the only ready emergency account while they require single sign-on:
   // deleting the last passkey that presents leaves them without a usable one (the person is their administrator).
   lastEmergency?: { id: string; slug: string; name: string }[]
-  // An address the person asked to make their primary one that another account holds unverified: a link was sent to
-  // it, and the account keeps its own address until it is followed (docs/api.md, "PATCH /api/account").
+  // The address the person asked to make their primary one, while it waits for its link: any address they type, whoever
+  // holds it. The account keeps its own until then (docs/api.md, "PATCH /api/account").
   emailPending?: string
 }
 
@@ -2086,10 +2410,12 @@ export interface AccountEmail {
   primary: boolean
   verified: boolean
   markedByAdmin?: boolean
-  // A claim of an address another account holds unverified: it has no row until its link is followed, and can be
-  // removed (withdrawn).
+  // An address the person asked to add, waiting for its link whoever holds it: it is not on the account yet, can be
+  // sent its message again and can be removed (withdrawn).
   pending?: boolean
   created: string
+  // Apple said that this relay address is no longer forwarded: nothing is sent to it.
+  undeliverable?: boolean
 }
 
 // --- signing in (docs/api.md, "Signing in") -------------------------------------------
@@ -2101,7 +2427,42 @@ export interface PublicProvider {
   name: string
   // `''` or `preset:<name>`.
   icon: string
+  // The server can also take the answer of the system's own sheet for this provider (an app for iOS shows it).
+  native?: 'apple'
 }
+// The links of the site (docs/api.md, "Links"), as everybody gets them. `names` is by the language of the content; `''`
+// for one that was left out. `icon` is a Lucide name or an emoji, `''` for the default one. `url` is an https page or a
+// mailto: address; `''` is the built-in /rules, for the content rules only.
+export type SiteLinkKind = 'help' | 'rules' | 'apps' | 'own'
+// Where a link is shown: the account menu (on a phone "Me"), the foot of the sidebar, About, the foot of the sign-in
+// page, and the foot of a page opened by its link for somebody who is not signed in.
+export type SiteLinkPlace = 'menu' | 'sidebar' | 'about' | 'signIn' | 'shared'
+// `label`: icon and name. `icon`: the icon alone, at the foot of the sidebar or of a page.
+export type SiteLinkLook = 'label' | 'icon'
+export type SiteLinkPlaces = Partial<Record<SiteLinkPlace, SiteLinkLook>>
+export interface SiteLink {
+  // `help`, `rules`, `apps`, or the id of one the administrators added.
+  id: string
+  kind: SiteLinkKind
+  names: Record<Content, string>
+  icon: string
+  url: string
+  // In an answer about where links are read: only the places its reader can see.
+  places: SiteLinkPlaces
+}
+// GET and PUT /api/admin/links. A new link is sent with the id `''`.
+export interface AdminSiteLink extends SiteLink {
+  on: boolean
+}
+export interface SiteLinksInput {
+  rev: number
+  links: AdminSiteLink[]
+}
+export interface SiteLinks extends SiteLinksInput {
+  // The most links of the administrators' own.
+  max: number
+}
+
 export interface AuthProviders {
   providers: PublicProvider[]
   loginMode: LoginMode
@@ -2122,6 +2483,9 @@ export interface AuthProviders {
   emailCode?: boolean
   // `legal.contact` of the page's organization (the site's without one): an email address or an https page, '' for none.
   contact: string
+  // The site's links an unauthenticated visitor may see, in their order: the help center where it has an address, the
+  // content rules, and those that stand at the foot of a page seen without signing in.
+  links: SiteLink[]
 }
 
 // What the callbacks of a new sign-in provider are built on, as the server will build them: `site` is the public address
@@ -2307,11 +2671,18 @@ export interface PasskeyCeremony {
 // for high-risk actions"): a passkey, the password, a code mailed to a verified address, or signing in again through
 // a linked provider.
 export type ReverifyMethod = 'passkey' | 'password' | 'email' | 'signin'
+// What a verification is made for when it counts for that act alone, once (changing the password); any other action
+// takes a verification of any kind.
+export type ReverifyPurpose = 'password'
 export interface ReverifySignIn {
   slug: string
   name: string
+  // The provider's mark, as in `GET /api/auth/providers`.
+  icon: string
   // The provider's sign-in address (an /api path).
   start: string
+  // As in `GET /api/auth/providers`.
+  native?: 'apple'
 }
 // GET /api/session/reverify, and what each way answers with once it worked.
 export interface ReverifyState {
@@ -2325,6 +2696,7 @@ export interface ReverifyState {
 }
 // What a refused high-risk request carries: what to verify with.
 export interface ReverifyOffer {
+  purpose?: ReverifyPurpose
   methods: ReverifyMethod[]
   signin: ReverifySignIn[]
 }
@@ -2359,11 +2731,26 @@ export interface CreatedAccount {
 export interface InviteCheck {
   role: Role
   expires: string
-  // What the invite starts the form with ("" when it says nothing); the address becomes the account's, not verified.
+  // What the invite starts the form with ("" when it says nothing); `email` is the address the invitation is for.
   name?: string
   email?: string
   // The organization the invitation is for (null: none, the personal home).
   tenant?: TenantRef | null
+  // How the invitation's address stands (docs/api.md, "An invitation that names an address"): "" it names none;
+  // "done" it is proved; "code" a mailed code has to prove it; "off" it cannot be proved, and an account made here
+  // gets no address.
+  proof: InviteProof
+  // Who holds the address, said only once it is proved (else null).
+  account: InviteAccount | null
+}
+export type InviteProof = '' | 'done' | 'code' | 'off'
+export type InviteAccount = 'none' | 'exists' | 'deleted'
+// A right code for an invitation (POST /api/invites/code/finish): a token of the page's own, for 30 minutes, wherever
+// the invitation's token is taken.
+export interface InviteCodeAnswer {
+  token: string
+  expires: string
+  account: InviteAccount
 }
 
 // --- joining and leaving organizations as an account that exists (3.7, docs/api.md "Joining, leaving, and creating organizations") ---
@@ -2392,6 +2779,9 @@ export interface MembershipRemovalPlan {
   // The plan of leaving: the organization's own sign-in is the only way the person signs in. Its link stays after they
   // leave but no longer signs them in, so they set a password or a passkey first. False otherwise.
   onlyWayIn: boolean
+  // Pages of the organization's spaces they opened by a link, at most 50 of `count`, so that the links can be replaced.
+  // In the plan of a removal `title` is '' for a page the administrator cannot read.
+  openedByLink: { count: number; pages: { space: string; spaceName: string; page: string; title: string }[] }
   // Asked under an emergency proof, which reads nothing of spaces: the spaces the person only leaves are not named
   // (a removal that hands on or recycles spaces is refused to it, 403 emergency_scope).
   spacesWithheld?: boolean
@@ -2547,11 +2937,37 @@ export interface GroupMember {
   // The caller is in the group.
   yours: boolean
 }
+// An invitation to a space of the personal home that was not accepted: of a person, invited by username, or of an
+// address. Nothing says whether an address has an account. `by` is null when that account is gone.
+export interface PersonInvite {
+  user: { id: string; username: string; name: string }
+  role: SpaceRole
+  by: { id: string; username: string; name: string } | null
+  created: string
+}
+export interface AddressInvite {
+  id: string
+  email: string
+  role: Exclude<SpaceRole, 'owner'>
+  by: { id: string; username: string; name: string } | null
+  created: string
+  state: 'waiting' | 'ended'
+  expires: string
+  // When the mail can be sent again; null: not any more.
+  resend: string | null
+}
+export type MemberInvite = PersonInvite | AddressInvite
 export interface MembersResponse {
   members: Member[]
   groups: GroupMember[]
   // Absent from a server that does not say.
   general?: OpenTo
+  // The invitations of a space of the personal home, those that wait first; [] for whoever may not manage members, and
+  // elsewhere. Absent from a server that does not say.
+  invited?: MemberInvite[]
+  // Whether the server sends mail, and whether a person without an account can make one here. Absent from a server that
+  // does not say.
+  adding?: { mail: boolean; registration: boolean }
 }
 
 // --- custom roles (docs/api.md, "Custom roles of an organization" and "Space roles") ----------------------------------
@@ -2788,7 +3204,9 @@ export interface AdminSpaceStorage {
   cloneBytes: number
   indexBytes: number
   assetCacheBytes: number
-  assets: 'space' | 'repository'
+  // What removed attachments still take until their days are over; not counted in the usage.
+  removedBytes: number
+  assets: StorageAssets
   remote: RemoteNotice | null
   // Where the space is stored (docs/api.md, "Storage modes") and, for `tenant`, the storage target it is at ('' for the
   // others).
@@ -2852,7 +3270,15 @@ export interface StoragePressure {
   allocatedBytes: number
   overcommitted: boolean
   usedBytes: number
-  used: { clones: number; indexes: number; attachmentCache: number; recycle: number; exports: number; temp: number }
+  used: {
+    clones: number
+    indexes: number
+    attachments: number
+    attachmentCache: number
+    recycle: number
+    exports: number
+    temp: number
+  }
   diskFreeBytes: number
   reserveBytes: number
   attachmentCacheCapBytes: number
@@ -2879,6 +3305,7 @@ export interface TenantStorageUsage {
 }
 // The value of `storage.advanced`: a document whose fields may be left out or null (null: the preset's value).
 export type PresetName = 'conservative' | 'balanced' | 'aggressive'
+export type AttachmentCacheMode = 'small' | 'all' | 'none'
 export interface StorageAdvancedDoc {
   preset?: PresetName | null
   mode?: 'auto' | 'manual' | null
@@ -2886,6 +3313,10 @@ export interface StorageAdvancedDoc {
   hysteresis?: number | null
   reserveBytes?: number | null
   attachmentCacheBytes?: number | null
+  // What the attachment cache keeps: files up to attachmentCacheMaxFileBytes, every file, or none.
+  attachmentCacheMode?: AttachmentCacheMode | null
+  attachmentCacheMaxFileBytes?: number | null
+  attachmentCacheDays?: number | null
   evictDays?: number | null
   evictDaysElevated?: number | null
   archiveDays?: number | null
@@ -2976,6 +3407,62 @@ export interface ServerStatus {
   build: BuildInfo
   storage: StorageStatus
   legal: LegalStatus
+}
+// The work of the server (GET /api/admin/status/work): its queues, what it does by itself, and what needs a look. A key
+// or a kind this app does not know may come from a later server.
+export type WorkQueueKey = 'mail' | 'connect' | 'changes' | 'exports' | 'recycle' | 'other' | 'restores' | 'indexes'
+export interface WorkQueue {
+  key: WorkQueueKey
+  running: number
+  waiting: number
+  // Those of `waiting` that wait for a time of their own.
+  later: number
+  // How long the one that could have begun for longest has waited; null: none, or the queue does not say.
+  waitSeconds: number | null
+  // What failed in the last `failedHours`; null where nobody counts.
+  failed: number | null
+  failedHours?: number
+  // The queue this one waits for now.
+  behind?: WorkQueueKey
+}
+export type PeriodicState = 'never' | 'running' | 'ok' | 'failed'
+export interface PeriodicWork {
+  key: string
+  // 0: it runs when something is due.
+  everySeconds: number
+  state: PeriodicState
+  startedAt: string | null
+  tookMs: number | null
+  error: string
+  nextAt: string | null
+  late: boolean
+}
+export type WorkKind =
+  | 'restoreHeld'
+  | 'storageCritical'
+  | 'mailFailing'
+  | 'queueSlow'
+  | 'workFailed'
+  | 'workLate'
+  // Jobs of the server's own that no list shows; jobsFailed are those of the list.
+  | 'serverJobsFailed'
+  | 'jobsFailed'
+export interface WorkItem {
+  kind: WorkKind
+  // The queue or the piece of work.
+  key?: string
+  count?: number
+  more?: boolean
+  message?: string
+  at?: string
+}
+export interface ServerWork {
+  at: string
+  startedAt: string
+  attention: { checked: WorkKind[]; items: WorkItem[] }
+  queues: WorkQueue[]
+  periodic: PeriodicWork[]
+  memory: { used: number; budget: number }
 }
 // What the site's terms and contact address lack (docs/api.md, "Reports and content rules").
 export interface LegalStatus {
@@ -3245,6 +3732,7 @@ export interface SecuritySettings {
   limits: {
     perMinute: number
     maxFailures: number
+    maxAddressFailures: number
     windowMinutes: number
     sessionIdleDays: number
     sessionMaxDays: number
@@ -3443,6 +3931,9 @@ export interface AuditItem {
   user: string | null
   username: string | null
   ip: string
+  // Where the address is, worked out as the log is read (docs/api.md, "Places of addresses"); absent where the row has no
+  // address, there is no database or it does not know the address.
+  place?: AuditPlace
   // Flagged when the server wrote the row (always-sensitive kinds, or by the row's detail); never worked out here.
   sensitive: boolean
   detail: Record<string, unknown>
@@ -3479,6 +3970,131 @@ export interface AuditKinds {
 export interface AuditList {
   items: AuditItem[]
   next: string
+  places: AuditPlaces
+}
+
+// --- the places of addresses (docs/api.md, "Places of addresses") ---
+
+// A public address's country (ISO 3166-1, two letters), region and city, any of them; or `private` alone.
+export type AuditPlace = { private: true } | { private?: false; country?: string; region?: string; city?: string }
+export type PlaceSource = 'dbip-city' | 'dbip-country' | 'maxmind-city' | 'ipinfo-lite' | 'url' | 'own'
+// `source`: of the database in use (what the attribution names), `credit` the line written for it (`own`, `url`).
+// `details`: whether this reader may ask the online source.
+export interface AuditPlaces {
+  source: PlaceSource | null
+  credit: string
+  details: boolean
+}
+export type IpPlacesError =
+  | 'unreachable'
+  | 'refused'
+  | 'limited'
+  | 'not_found'
+  | 'missing_key'
+  | 'missing_file'
+  | 'too_large'
+  | 'not_a_database'
+  | 'no_space'
+  | 'failed'
+export interface IpPlacesDatabase {
+  source: PlaceSource
+  granularity: 'city' | 'country'
+  built: string
+  fetched: string
+  bytes: number
+  credit: string
+}
+export type OnlineProvider =
+  | 'ipinfo'
+  | 'geolite'
+  | 'geoip-city'
+  | 'geoip-insights'
+  | 'ip2location'
+  | 'ipregistry'
+  | 'ipgeolocation'
+  | 'ipdata'
+  | 'custom'
+// The names of the secrets as `/api/admin/ip-places` says them.
+export type IpSecretName =
+  'ipinfo' | 'maxmind' | 'ip2location' | 'ipregistry' | 'ipgeolocation' | 'ipdata' | 'custom' | 'database'
+export type IpMark = 'hosting' | 'vpn' | 'proxy' | 'tor' | 'relay' | 'mobile' | 'satellite' | 'anycast'
+// Where a value is in the JSON a custom source answers with.
+export type IpFieldName =
+  | 'country'
+  | 'region'
+  | 'city'
+  | 'postalCode'
+  | 'latitude'
+  | 'longitude'
+  | 'timezone'
+  | 'asn'
+  | 'name'
+  | 'domain'
+  | 'type'
+  | 'hostname'
+  | 'service'
+  | IpMark
+// The document `audit.places`.
+export interface IpPlacesSettings {
+  database: { source: PlaceSource | 'off'; automatic: boolean; address: string; header: string; credit: string }
+  online: {
+    on: boolean
+    provider: OnlineProvider
+    address: string
+    header: string
+    credit: string
+    fields: Partial<Record<IpFieldName, string>>
+  }
+  maxmindAccount: string
+  // The mail about a sign-in on a new device says where its address is. Absent: a server from before there was a choice.
+  mail?: boolean
+}
+// GET /api/admin/ip-places: the settings, which secrets are set, and the state of the database.
+export interface IpPlacesState {
+  settings: IpPlacesSettings
+  secrets: Record<IpSecretName, boolean>
+  database: IpPlacesDatabase | null
+  automatic: 'on' | 'off' | 'local'
+  running: boolean
+  lastTry: { at: string; error: IpPlacesError | null } | null
+  nextTry: string | null
+}
+// The body of PUT and of the test. A secret: a text sets it, null clears it, absent leaves it.
+export interface IpPlacesInput {
+  settings?: IpPlacesSettings
+  secrets?: Partial<Record<IpSecretName, string | null>>
+}
+// POST /api/admin/ip-places/test, when a request went out.
+export interface IpPlacesTest {
+  ok: boolean
+  // What the source answered with; null when it did not answer.
+  status: number | null
+  details?: IpDetails
+  error?: 'ip_details_token' | 'ip_details_limit' | 'ip_details_unreachable' | 'ip_details_empty'
+  // For `custom`: the values of its JSON and their paths.
+  answer?: { path: string; value: string }[]
+}
+// POST /api/admin/audit/{id}/ip-details: what the provider said, the rest absent.
+export interface IpDetails {
+  ip: string
+  provider: OnlineProvider
+  // The source's own name, to show; for `custom` the host of its address.
+  source: string
+  credit: string
+  asked: string
+  place?: {
+    country?: string
+    region?: string
+    city?: string
+    postalCode?: string
+    latitude?: number
+    longitude?: number
+    timezone?: string
+  }
+  network?: { asn?: string; name?: string; domain?: string; type?: string }
+  hostname?: string
+  marks?: IpMark[]
+  service?: string
 }
 // POST /api/admin/audit/purge (site administrators): `category` is a category or "all", `before` a time or a day, both
 // optional. With dry_run it only counts (`AuditPurgeCount`); otherwise it starts a job of kind `audit.purge` (202 `{job}`)
@@ -3622,8 +4238,10 @@ export interface ClearedRule {
 // --- quotas and usage (3.3) ---
 
 export type PersonQuotaKey = 'spaces' | 'bytes' | 'pages'
+// What a person may have limits of their own for: the quotas, and the largest file they may write.
+export type PersonLimitKey = PersonQuotaKey | 'fileBytes'
 // A person's own limits: a number, or null to follow the tenant and the site.
-export type OwnQuota = Record<PersonQuotaKey, number | null>
+export type OwnQuota = Record<PersonLimitKey, number | null>
 // A quota that is over: the person's own (scope person) or the tenant's total (scope tenant).
 export interface UsageNotice {
   quota: TenantQuotaKey
@@ -3640,17 +4258,34 @@ export interface AccountUsage {
   measuredAt: string | null
   notices: UsageNotice[]
 }
+// GET /api/account/usage/spaces: the spaces those numbers are made of, the largest first. `more`: there are smaller ones
+// that are left out.
+export interface UsageSpace {
+  space: string
+  name: string
+  // null: not measured yet.
+  bytes: number | null
+  // The part of bytes that is attachments.
+  assets: number
+  pages: number
+  // Where it is stored: only `server` and `site` take room there; the bytes of the others are 0.
+  location: 'server' | 'own' | 'tenant' | 'site'
+}
+export interface UsageSpaces {
+  items: UsageSpace[]
+  more: boolean
+}
 export interface PersonUsage {
   user: { id: string; username: string; name: string }
   tenant: string
   spaces: number
   bytes: number
   pages: number
-  limits: Record<PersonQuotaKey, number | null>
+  limits: Record<PersonLimitKey, number | null>
   // The person's own limits (null follows the tenant), what the edit form starts with.
   own: OwnQuota
   // false for an own limit a lock or restriction put on the setting later forbids (kept, in force again when lifted).
-  ownInEffect: Record<PersonQuotaKey, boolean>
+  ownInEffect: Record<PersonLimitKey, boolean>
   over: PersonQuotaKey[]
   // The quotas the person is at 80 % of or more and not over.
   near: PersonQuotaKey[]
@@ -3772,6 +4407,7 @@ export type FeatureKey =
   | 'features.customRoles'
   | 'features.scim'
   | 'features.feedback'
+  | 'features.offline'
   | 'mail.ownSender'
   | 'accounts.multipleEmails'
   | 'features.orgCreation'
@@ -3843,7 +4479,13 @@ export interface MySettings {
   settings: MySetting[]
   // `legal.contact` in effect for the organization the request acts in: an email address or an https page, '' for none.
   contact: string
+  // The site's links for the signed-in app, in their order: the content rules, the help center and the link to the apps
+  // where they have an address, and the ones that stand in the account menu, at the foot of the sidebar or in About.
+  links: SiteLink[]
 }
+// How far the administrators ask for repositories of people's own (`storage.remotes.scope`): `off` keeps every space in
+// one place, `suggest` leaves the choice to each person, `new` and `all` ask for one.
+export type OwnLevel = 'off' | 'suggest' | 'new' | 'all'
 // What GET /api/settings says of a setting that a space or a person can change.
 export interface MySetting {
   key: string
@@ -4020,6 +4662,8 @@ export interface ConfirmRequest {
   heir?: string
   // move_storage: where the spaces move to (`tenant` or `server`).
   mode?: Exclude<StorageMode, 'own'>
+  // move_storage: the spaces with attachments on the server move and those stay there; without it they are skipped.
+  attachments?: AttachmentsChoice
   transfers?: Record<string, string>
   key?: string
   tenant?: string
@@ -4076,8 +4720,8 @@ export interface ConfirmResult {
   bytes: number
   // The people (ids) whose shared spaces have nobody to inherit them, with those spaces.
   needsHeir: { user: string; spaces: PlanSpace[] }[]
-  // Why something cannot be done: `user` or `space` is an id.
-  blockers: { user?: string; space?: string; reason: string; message?: string }[]
+  // Why something cannot be done: `user` or `space` is an id; `retryAt` is when a `move_cooldown` ends.
+  blockers: { user?: string; space?: string; reason: string; message?: string; retryAt?: string }[]
 }
 // A background action: one shape for every kind (docs/api.md, "Jobs"). `total` and `done` count the items (the spaces of
 // an export), `bytesDone` the bytes written; `subject` is what a recycle job works on; `action` is a bulk job's;
@@ -4094,6 +4738,10 @@ export type JobKind =
   | 'storage.rebuild'
   | 'tenant.move'
   | 'tenant.merge'
+  | 'remote.connect'
+// What a `remote.connect` and a `storage.move` job are doing, in the order of the steps.
+export type ConnectStep = 'check' | 'history' | 'upload' | 'confirm' | 'switch'
+export type MoveStep = 'history' | 'create' | 'attachments' | 'upload' | 'switch' | 'verify'
 export interface Job {
   id: string
   kind: JobKind
@@ -4104,7 +4752,8 @@ export interface Job {
   done: number
   bytesTotal: number
   bytesDone: number
-  failed: { id: string; error: string; code?: string }[]
+  // `path` and `bytes`: the file of the item it failed for, when it was one.
+  failed: { id: string; error: string; code?: string; path?: string; bytes?: number }[]
   error: string
   // A `storage.rebuild` job's, once it has made what it made.
   result?: SiteRebuildResult
@@ -4112,6 +4761,27 @@ export interface Job {
   updated: string
   expires: string | null
   madeBy: { id: string; username: string }
+  // Of a connection and of a move: the step it is at. When its last run began, and, while it waits for a time, when it
+  // goes on.
+  step?: ConnectStep | MoveStep
+  started?: string
+  notBefore?: string
+  // Of a connection or a move that failed: why. Of a connection, whether it can be tried again as it is.
+  code?: ErrorCode
+  retryable?: boolean
+  // Of a connection, for those who manage the space's remote: the repository it is for. Never with a password or token.
+  address?: string
+  branch?: string
+  // In the list only: the name of the space it works on, and, across organizations, whose job it is.
+  subjectName?: string
+  tenant?: { id: string; name: string }
+}
+// What connecting answers: the remote when it was done within a few seconds, else the job that goes on with it.
+export type ConnectAnswer = Remote | { job: Job }
+// The latest move of a space; `retryAt` is when it may be moved again, while an earlier move holds that back.
+export interface SpaceMove {
+  job: Job
+  retryAt?: string
 }
 export interface JobList {
   items: Job[]
@@ -4119,12 +4789,21 @@ export interface JobList {
 }
 export interface JobsParams {
   kind?: JobKind
-  state?: JobState
+  // `trouble`: failed, or done with items that failed.
+  state?: JobState | 'trouble'
   tenant?: string
   cursor?: string
   limit?: number
 }
 export type ExportState = 'queued' | 'running' | 'ready' | 'failed'
+// One line of an export's warnings: `code` says why ("" when only the line says it), `space` the space (an export of
+// several), `path` the attachment, `count` how many more there are (`more`).
+export interface ExportLack {
+  code: string
+  space?: string
+  path?: string
+  count?: number
+}
 export interface ExportRec {
   id: string
   tenant: string
@@ -4134,8 +4813,14 @@ export interface ExportRec {
   spaces: { space?: string; item?: string; name: string; spaceId: string; open: boolean }[]
   history: boolean
   state: ExportState
+  // Why it failed, in English, and the code the web has a text for (exportErrorText).
   error?: string
+  errorCode?: string
+  // What it could not include, a line each (of many, the first), and how many attachments are missing.
   warnings: string[]
+  // The same line for line, for the web to say in the language of the page (exportLackText).
+  lacks?: ExportLack[]
+  missing: number
   bytes: number
   created: string
   expires: string
@@ -4415,6 +5100,7 @@ export const NOTIFY_KINDS = [
   'attachments_auto_removed',
   'publishing_taken_down',
   'publishing_failed',
+  'publishing_withheld',
   'pages_left_on_github',
   'space_moved_tenant',
   'tenant_merged',
@@ -4425,6 +5111,10 @@ export const NOTIFY_KINDS = [
   'report_received',
   'report_closed',
   'moderation_notice',
+  'announcement',
+  'page_shared',
+  'offline_copy_removal',
+  'account_deletion_canceled',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 
@@ -4440,6 +5130,78 @@ export interface NotificationItem {
   at: string | null
   read: boolean
   derived?: boolean
+}
+
+// --- push (docs/api.md, "Push") ---
+
+// What a person turns on or off, in the order the settings list them (client/push).
+export const PUSH_GROUPS = ['shares', 'reminders', 'account', 'announcements', 'results'] as const
+export type PushGroup = (typeof PUSH_GROUPS)[number]
+// The services that carry a notice: Apple's, Apple's for apps built for testing, Google's, and those of browsers.
+export type PushKind = 'apns' | 'apns_sandbox' | 'fcm' | 'webpush'
+
+export interface PushPrefs {
+  groups: Record<PushGroup, boolean>
+  // Notices name who and what. Off: only the sentence of the group.
+  details: boolean
+  // What this server can send through now.
+  kinds: PushKind[]
+}
+export interface PushPrefsPatch {
+  groups?: Partial<Record<PushGroup, boolean>>
+  details?: boolean
+}
+// What `PushSubscription.toJSON()` gives, without `expirationTime`.
+export interface WebPushSubscription {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+}
+
+export interface ApnsService {
+  keyId: string
+  teamId: string
+  // The app's bundle id.
+  topic: string
+  setAt: string
+}
+export interface FcmService {
+  projectId: string
+  clientEmail: string
+  setAt: string
+}
+// No key is ever answered. Null: not set up.
+export interface PushServices {
+  apns: ApnsService | null
+  apns_sandbox: ApnsService | null
+  fcm: FcmService | null
+  // Browsers need nothing from anybody: the server makes its key itself.
+  webpush: { key: string }
+  devices: Record<PushKind, number>
+  // The addresses that urgent announcements did not reach in time, since the server started.
+  missed: number
+}
+// `key`: the text of Apple's .p8 file; without it the stored key stays.
+export interface ApnsInput {
+  key?: string
+  keyId: string
+  teamId: string
+  topic: string
+}
+// A service that is left out stays as it is; null removes it.
+export interface PushServicesInput {
+  apns?: ApnsInput | null
+  apns_sandbox?: ApnsInput | null
+  // `account`: the text of Google's service account file.
+  fcm?: { account: string } | null
+}
+export interface PushTestResult {
+  kind: PushKind
+  // The name of the device or browser.
+  device: string
+  ok: boolean
+  // What the service answered, 0 when it was not reached, and its own word for why.
+  status: number
+  reason: string
 }
 export interface NotificationList {
   items: NotificationItem[]
@@ -4723,6 +5485,12 @@ export interface MoveSide {
   name: string
   personal?: boolean
 }
+// Where the attachments of a space are, and how many (null: nobody has counted them).
+export interface AttachmentsAt {
+  place: StorageAssets
+  files: number | null
+  bytes: number | null
+}
 export interface SpaceMovePlan {
   dryRun: true
   space: { id: string; name: string }
@@ -4737,6 +5505,9 @@ export interface SpaceMovePlan {
   // No owner of the space stays: one must be named.
   ownerRequired: boolean
   storage: { move: boolean; from: string; to: string; blocked: boolean; bytes: number }
+  // `blocked`: the organization does not allow that place, or could not read them there. Absent from a server that does
+  // not say.
+  attachments?: AttachmentsAt & { blocked: boolean }
   quota: { ok: true } | { ok: false; quota: string; scope: string; limit: number; used: number }
   publishing: { off: boolean; site: boolean; githubPages: boolean }
   // The general access the move ends (`members`: there is nothing to end). Absent from a server that does not say.
@@ -4754,10 +5525,15 @@ export interface TenantMergePlan {
   target: { id: string; name: string }
   members: { total: number; alsoInTarget: number; raised: number }
   groups: { total: number; renamed: number }
-  spaces: { total: number; bytes: number; pages: number }
+  // `open`: for how many of them the merge ends a stored general access. Absent from a server that does not say.
+  spaces: { total: number; bytes: number; pages: number; open?: number }
   invitations: number
   requests: number
   quota: { ok: true } | { ok: false; quota: string; scope: string; limit: number; used: number }
+  // The first 200 spaces whose attachments keep the merge from being made, and how many there are. Absent from a server
+  // that does not say.
+  blockers?: (AttachmentsAt & { space: string; name: string; reason: string; message: string })[]
+  blockerCount?: number
   notCarried: {
     settings: string[]
     providers: { id: string; name: string }[]
@@ -4785,6 +5561,8 @@ export interface DropItem {
   // When it is deleted (null for never, and always while pinned).
   expires: string | null
   created: string
+  // The sender's own name for it, when it gave one.
+  key?: string
 }
 export interface DropUsage {
   bytes: number
@@ -4802,7 +5580,10 @@ export interface DropList {
 }
 export type DropExpiryDays = 0 | 1 | 7 | 30
 // POST /api/drop: a text or a link.
-export type DropInput = { kind: 'text'; text: string } | { kind: 'link'; url: string; title?: string }
+// `key` (1 to 80 of a-z, 0-9, -) names what is sent: sent again, the item that is there is answered and nothing added.
+export type DropInput = ({ kind: 'text'; text: string } | { kind: 'link'; url: string; title?: string }) & {
+  key?: string
+}
 // POST /api/drop/{id}/inbox.
 export interface DropMoved {
   space: string
@@ -4883,7 +5664,11 @@ export interface MyExport {
   finished?: string
   expires: string
   error: string
+  // These as ExportRec's.
+  errorCode?: string
   warnings: string[]
+  lacks?: ExportLack[]
+  missing: number
 }
 // What a person may have, and what they use now.
 export interface MyExportLimits {
@@ -4947,6 +5732,25 @@ export interface AccountDeletionAnswer {
 
 // `lost`: the person can no longer read the space (the row has no space, page or page title); `gone`: the page was deleted.
 export type TodoAccess = 'ok' | 'lost' | 'gone'
+export type RepeatUnit = 'day' | 'week' | 'month' | 'year'
+// How a to-do comes again (docs/api.md, "Repeats").
+export interface TodoRepeatRule {
+  // These two are read only where `passed` puts an earlier state back.
+  from?: string
+  // The time of the rule that the to-do was given another one for, by the same clock: the rule goes on after it. Missing
+  // where the to-do is at its own time.
+  moved?: string
+  unit: RepeatUnit
+  every: number
+  // For weeks alone: 1 is Monday, 7 Sunday, in order.
+  days?: number[]
+  // The last day it may come on.
+  until: string | null
+}
+export interface TodoRepeat extends TodoRepeatRule {
+  // The first time, as the clock of the to-do's zone reads it: "2026-12-22T09:00".
+  from: string
+}
 export interface Todo {
   id: string
   // The person's own text; '' on a to-do made from a page (the page's title is shown then).
@@ -4965,8 +5769,7 @@ export interface Todo {
   emailAllowed: boolean
   // Who turned email off, present when `emailAllowed` is false: the site (off or locked there) or the organization.
   emailOffBy?: TodoEmailOffBy
-  // Reserved: always null in step 1.
-  repeat: null
+  repeat: TodoRepeat | null
   done: string | null
   firedAt: string | null
   late: boolean
@@ -4979,26 +5782,41 @@ export type TodoEmailOffBy = 'site' | 'organization'
 export interface TodoList {
   items: Todo[]
   next: string | null
-  // `todos.email` in effect for the site: what a to-do with no page is judged by.
-  emailAllowed: boolean
+  // The server's time just before the list was read, in milliseconds. Missing only in a list of the device's own that was
+  // never read.
+  asOf?: string
+  // `todos.email` in effect for the site: what a to-do with no page is judged by. Missing only in a list of the device's own
+  // that the server never told it for.
+  emailAllowed?: boolean
   emailOffBy?: TodoEmailOffBy
+  // Never the server's: the list is an app's own, without a connection (lib/keptTodos). `all`: no other is known of.
+  here?: { all: boolean }
 }
 export interface TodoPageAnswer {
   todo: Todo | null
-  // `todos.email` in effect for the page's organization, also when the page has no to-do yet.
-  emailAllowed: boolean
+  // `todos.email` in effect for the page's organization, also when the page has no to-do yet. Missing as in
+  // `TodoList`.
+  emailAllowed?: boolean
   emailOffBy?: TodoEmailOffBy
 }
 export interface TodoCreate {
+  // Of the server's own form (lib/todoOutbox). Sent again with it, it is the same to-do.
+  id?: string
   title: string
   remindAt?: string
   tz?: string
+  repeat?: TodoRepeatRule
+  // The time is known to have passed: it is put back, and does not fire.
+  passed?: true
   email?: boolean
+  done?: true
 }
 export interface TodoChange {
   title?: string
   remindAt?: string | null
   tz?: string
+  repeat?: TodoRepeatRule | null
+  passed?: true
   email?: boolean
   done?: boolean
   rev?: number
@@ -5006,6 +5824,8 @@ export interface TodoChange {
 export interface TodoPut {
   remindAt?: string
   tz?: string
+  repeat?: TodoRepeatRule | null
+  passed?: true
   email?: boolean
   title?: string
   done?: boolean
@@ -5117,9 +5937,11 @@ export interface ReportList {
   overdue: number
 }
 export interface ReportEntry {
-  // Null for a purged account.
+  // Null for a purged account, and for the word filter's entry.
   user: ReportPerson | null
   category: ReportCategory
+  // The word filter's entry: `text` is the words that matched, one a line.
+  filter: boolean
   text: string
   created: string
 }
@@ -5178,4 +6000,143 @@ export interface ReportCloseResult {
   action?: ReportAction
   // The new username, after `clear_profile`.
   username?: string
+}
+
+// --- the word filter (docs/api.md, "The filter") ---------------------------------------------------------------------
+
+export type RefusedNameField = 'name' | 'username' | 'organizationName' | 'organizationSlug'
+export type RefusedField = 'title' | 'slug' | 'folder' | 'body' | `field:${string}` | RefusedNameField
+// A match in a line of the visible text; `start` and `end` count UTF-16 units in `text`.
+export interface RefusedPlace {
+  field: RefusedField
+  word: string
+  text: string
+  start: number
+  end: number
+}
+// The body of 422 content_refused. A name has no `places`.
+export interface ContentRefused {
+  error: 'content_refused'
+  message: string
+  field: RefusedField
+  words: string[]
+  places?: RefusedPlace[]
+}
+export type WordList = 'refuse' | 'flag' | 'allow'
+// GET .../moderation/words. An organization has no `allow` and has `site`, how many of the site's words apply too.
+export interface ModerationWords {
+  refuse: string[]
+  flag: string[]
+  allow?: string[]
+  limit: number
+  // How many words of the server's own list there are; they are never listed.
+  builtin: number
+  site?: { refuse: number; flag: number }
+}
+export interface ModerationWordsChange {
+  list: WordList
+  add?: string[]
+  remove?: string[]
+}
+export interface ModerationWordsChanged extends ModerationWords {
+  changed: {
+    added: number
+    present: number
+    moved: number
+    removed: number
+    // At most 20 of `skippedCount`.
+    skipped: { word: string; reason: 'short' | 'long' | 'characters' }[]
+    skippedCount: number
+  }
+}
+
+// The body that names a file sent in parts to a phone's engine, in place of its bytes (docs/api.md, "A picture or a
+// file" and "A phone without an account").
+export interface UploadRef {
+  upload: string
+  size: number
+}
+
+// What was copied from the local place of a phone to one account (docs/api.md, "A phone without an account"):
+// `GET` and `PUT /api/handover/{account}` of the local engine.
+export interface Handover {
+  // The person was asked whether to copy.
+  asked: boolean
+  // By the id of the local space; one that was never sent has no entry.
+  spaces: Record<string, HandoverSpace>
+  // The open to-dos of the device; absent when none was ever sent. `copied`: how many the account has, once `done`.
+  // `pages`: those on a page that were copied, by their id on the device: the id the account gave.
+  todos?: { state: 'sending' | 'done'; at: string; copied?: number; pages?: Record<string, string> }
+  // What the person chose to copy, as far as it has not come to an end: noted before the first request, and absent once
+  // nothing is open. `stopped`: the server refused to go on, so it does not by itself.
+  chosen?: { spaces: string[]; todos: boolean; stopped?: boolean }
+  // Only in an answer: pages of the device with text that is not in their files, which a copy lacks. `title` is ''
+  // where there is none.
+  unsaved?: { space: string; page: string; title: string }[]
+}
+export interface HandoverSpace {
+  // `sending`: sent, and what became of it is not known. `partial`: the folder was read and holds fewer pages.
+  state: 'sending' | 'done' | 'partial'
+  // The folder of the last attempt, from the root of the personal space.
+  folder: string
+  // The id of the import (`PetalBook-Request`), with `sending`.
+  request?: string
+  // How many pages were sent, and, once known, how many are in the folder.
+  pages: number
+  copied?: number
+  // How many items were left out; absent while that is not known.
+  skipped?: number
+  // When this state was noted (RFC 3339, UTC).
+  at: string
+  // Every folder that was ever sent to: none is sent to again.
+  used: string[]
+}
+
+// --- the room a device gives (docs/api.md, "The room a device gives: `/device/api/storage`") ---
+
+// Sizes are bytes on the disk, what is free again when it goes.
+export interface DeviceStorage {
+  // When the oldest of the numbers of the spaces was taken, in ms; 0 when there is none.
+  measured: number
+  // Some of it is being measured, or will be in a moment.
+  measuring: boolean
+  // What belongs to no space.
+  base: number
+  // Of all spaces together. Not there in a local place.
+  // `limit` 0: no limit. `keepDays`: how long one that is not used stays, 0 for ever; not there from an engine that
+  // cannot be set.
+  attachments?: { bytes: number; removable: number; limit: number; keepDays?: number }
+  spaces: DeviceStorageSpace[]
+  // The disk the app's folder is on; not there when the system does not say.
+  device?: { total: number; free: number }
+  // The folders other accounts left on this device; not there from a local place, or an engine that does not list them.
+  others?: DeviceStorageOther[]
+}
+// `bytes` is left out while it is not known.
+export interface DeviceStorageOther {
+  id: string
+  bytes?: number
+}
+// What `PUT /device/api/storage/attachments` takes, each optional, and answers.
+export interface DeviceStorageKeeping {
+  limit?: number
+  keepDays?: number
+}
+export type DeviceStorageKept = Required<DeviceStorageKeeping> & DeviceStorageFreed
+export interface DeviceStorageSpace {
+  space: string
+  // Pages, index and what else can be made again; left out while it is not known.
+  bytes?: number
+  attachments?: number
+  // The account place: what only this device has.
+  onlyHere?: number
+  // A local place: older versions and removed attachments.
+  versions?: number
+  // A folder the person chose on a computer: it has no sizes.
+  folder?: boolean
+}
+// What `DELETE /device/api/storage/attachments` answers.
+export interface DeviceStorageFreed {
+  freed: number
+  kept: number
 }

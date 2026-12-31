@@ -6,7 +6,6 @@ import { click, installDomShims, settle } from '@/testing/harness'
 import { openApp, where, type PhoneApp } from '@/testing/phoneApp'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { tnav } from '@/i18n/nav'
-import { navLabel } from '@/lib/navEntries'
 import type { FixtureServer } from '@/api/fixtures/server'
 
 // What a phone's document has in its bar and in its "…" menu: no path anywhere, the folder as one item, Search and New,
@@ -82,9 +81,9 @@ describe('Search and New in the page’s menu', () => {
     await openMenu()
     expect(
       rows()
-        .slice(1, 3)
+        .slice(1, 4)
         .map((r) => r.textContent),
-    ).toEqual([navLabel('search'), navLabel('new')])
+    ).toEqual([t.pageMenu.openSearch, t.manage.newPage, t.nav.quickNote])
     await click(rows()[1]!)
     await settle(
       () => document.querySelector('[data-slot="search-dialog"], input[type="search"], [role="combobox"]') !== null,
@@ -94,7 +93,7 @@ describe('Search and New in the page’s menu', () => {
 
   it('open the quick note', async () => {
     await openMenu()
-    await click(rows()[2]!)
+    await click(rows()[3]!)
     await settle(
       () => (document.querySelector('[role="dialog"]')?.textContent ?? '').includes(t.nav.quickNote),
       'the note',
@@ -103,14 +102,16 @@ describe('Search and New in the page’s menu', () => {
 
   it('dim New, and say why, where the space can only be read', async () => {
     await openMenu(undefined, (d) => Object.assign(d.spaces[0].info, { role: 'viewer', permissions: ['read'] }))
-    const row = rows()[2]!
-    expect(row.getAttribute('aria-disabled')).toBe('true')
-    expect(row.textContent).toContain(tnav.readOnly)
+    for (const row of rows().slice(2, 4)) {
+      expect(row.getAttribute('aria-disabled')).toBe('true')
+      expect(row.textContent).toContain(tnav.readOnly)
+    }
     expect(rows()[1]!.getAttribute('aria-disabled')).toBeNull()
   })
 
   it('are not there from 768 px', async () => {
     await openMenu(1024)
-    expect(rows().map((r) => r.textContent)).not.toContain(navLabel('new'))
+    expect(names()).not.toContain(t.nav.quickNote)
+    expect(names()).not.toContain(t.manage.newPage)
   })
 })

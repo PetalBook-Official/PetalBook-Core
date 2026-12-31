@@ -34,6 +34,7 @@ const cases: Record<string, [ConflictInfo, 'mine' | 'theirs' | null]> = {
   'the file, while editing': [{ ...base }, 'mine'],
   'the file, from an older copy': [{ ...base, older: { savedAt: 1 } }, 'theirs'],
   'the file, from a copy of which nothing is known': [{ ...base, unsure: true }, null],
+  'a text that was let go in another window': [{ ...base, unsure: true, gone: true }, null],
   'another draft': [{ ...base, kind: 'draft' }, null],
 }
 

@@ -2,10 +2,11 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, isConflict, setTermsNeeded, type TermsNeeded } from '@/api/client'
-import { applySession, keys, useSession } from '@/api/hooks'
+import { keys, useSession } from '@/api/hooks'
 import type { SessionInfo } from '@/api/types'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { FormMessage, FormNotice } from '@/components/auth/Field'
+import { useSignOut } from '@/components/layout/useSignOut'
 import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
 import { useNotice } from '@/lib/useNotice'
@@ -46,6 +47,8 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
   const [busy, setBusy] = useState(false)
   // Which button the wait is for: it alone shows it.
   const [asked, setAsked] = useState<'agree' | 'leave' | null>(null)
+  // The place being gone to.
+  const [going, setGoing] = useState('')
   const { text: error, attempt, stale, say: setError, hold, settle } = useNotice()
   const [changed, setChanged] = useState(false)
 
@@ -112,6 +115,7 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
   // for that layer.
   const goTo = async (place: { id: string; slug: string | null }) => {
     setAsked(null)
+    setGoing(place.id)
     setBusy(true)
     hold()
     try {
@@ -128,21 +132,14 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
     void navigate('/', { replace: true, mask: addressFor(place.slug, '/') })
   }
 
+  const endSession = useSignOut()
   const signOut = async () => {
     setAsked('leave')
     setBusy(true)
     hold()
-    let idp: string | null
-    try {
-      idp = await api.logout()
-    } catch (e) {
-      setBusy(false)
-      return setError(e instanceof ApiError ? e.message : t.auth.failed)
-    }
-    applySession(qc, null)
-    // A SAML identity provider's own logout comes next, and sends the browser back to the sign-in page.
-    if (idp) return window.location.assign(idp)
-    navigate('/login', { replace: true })
+    if (await endSession({ held: true, onError: setError })) return
+    settle()
+    setBusy(false)
   }
 
   return (
@@ -166,6 +163,7 @@ export default function TermsPage({ needed }: { needed: TermsNeeded }) {
                 type="button"
                 variant="secondary"
                 className="max-w-full min-w-0"
+                busy={busy && going === p.id && p.name}
                 disabled={busy}
                 data-place={p.id}
                 onClick={() => void goTo(p)}

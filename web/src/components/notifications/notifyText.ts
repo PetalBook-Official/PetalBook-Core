@@ -1,9 +1,13 @@
 import type { NotificationItem } from '@/api/types'
-import { ACCOUNT_DATA_PATH, MY_EXPORTS_PATH, settingsPath } from '@/components/settings/sections'
+import { ACCOUNT_DATA_PATH, CLOUD_STORAGE_PATH, MY_EXPORTS_PATH, settingsPath } from '@/components/settings/sections'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime, shortDate } from '@/lib/time'
-import { adminPath, spaceUrls } from '@/lib/urls'
+import { adminPath, ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
 import { whenText } from '@/lib/todoTime'
+import type { Notice } from '@/lib/shell'
+import { exportErrorText } from '@/i18n/myExports'
+import { tan } from '@/i18n/announcements'
+import { tbl } from '@/i18n/blocking'
 import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
 import { tp } from '@/i18n/publish'
@@ -40,6 +44,33 @@ const PROBLEM_ORDER = [
 const exportTarget = (p: { admin?: unknown; format?: unknown }): string =>
   p.admin === true ? adminPath('exports') : p.format === 'account' ? ACCOUNT_DATA_PATH : MY_EXPORTS_PATH
 
+// What the notices of the system say of `items`, the newest events that came: each to-do by its name and its space, as a
+// phone's reminder does; of the rest how many, or with `details` what the only one is.
+const MOST_TODOS = 5
+// `unread`: all there are, which names a notice of nothing in `items`.
+export function noticesOf(items: NotificationItem[], count: number, unread: number, details: boolean): Notice[] {
+  const todos = items.filter((n) => n.kind === 'todo').slice(0, MOST_TODOS)
+  const others = items.filter((n) => !todos.includes(n))
+  const left = count - todos.length
+  const out = todos.map((n): Notice => {
+    const gone = n.payload.pageGone === true
+    return {
+      id: n.id,
+      title: str(n.payload.title) || tn.items.unknown,
+      body: gone ? '' : str(n.payload.space),
+      path: describeNotification(n).to,
+    }
+  })
+  if (left <= 0) return out
+  const only = details && left === 1 ? others[0] : undefined
+  const d = only && describeNotification(only)
+  const id = others[0]?.id ?? `unread-${unread}`
+  return [
+    ...out,
+    { id, title: d?.title ?? tn.browser.count(left), body: d?.body ?? '', path: d?.to || '/notifications' },
+  ]
+}
+
 export function describeNotification(n: NotificationItem): Described {
   const p = n.payload
   const p2 = tn.items
@@ -57,6 +88,13 @@ export function describeNotification(n: NotificationItem): Described {
       const space = str(p.space)
       const by = str(p.by)
       const roles = p2.invite.roles as Record<string, string>
+      // In the personal home it asks; it leads into the space once it was accepted.
+      if (p.invited === true)
+        return {
+          title: tbl.invites.noticeTitle(by, space),
+          body: tbl.invites.noticeBody((tbl.invites.roles as Record<string, string>)[str(p.role)] ?? str(p.role)),
+          to: spaceUrls(n.ref).home(),
+        }
       return {
         title: by ? p2.invite.title(by, space) : p2.invite.titleNoName(space),
         body: p2.invite.body(roles[str(p.role)] ?? str(p.role)),
@@ -127,7 +165,7 @@ export function describeNotification(n: NotificationItem): Described {
         body: p.domain ? p2.joinApproved.byDomain(str(p.domain)) : p2.joinApproved.body(str(p.by)),
         to: '',
       }
-    // A usage row came to 80 % of a limit, or went over one: the person's own (scope person) or the organization's
+    // A usage row came close to a limit (for spaces: has all of them), or went over one: the person's own (scope person) or the organization's
     // total, told to its administrators (scope tenant).
     case 'quota_near':
     case 'quota_over': {
@@ -138,9 +176,16 @@ export function describeNotification(n: NotificationItem): Described {
       const used = fmt(num(p.used))
       const limit = fmt(num(p.limit))
       const org = str(p.tenant)
-      const to = scope === 'tenant' ? adminPath('storage', 'usage') : settingsPath('usage')
+      // Too many spaces: where they are, all of them. Too much in them: what takes the room.
+      const [own, all] =
+        quota === 'spaces'
+          ? [ALL_SPACES_PATH, adminPath('spaces')]
+          : [CLOUD_STORAGE_PATH, adminPath('storage', 'usage')]
+      const to = scope === 'tenant' ? all : own
       if (n.kind === 'quota_near')
-        return { title: p2.quotaNear.title(what, scope), body: p2.quotaNear.body(used, limit, org), to }
+        return quota === 'spaces'
+          ? { title: p2.quotaNear.spacesTitle(scope), body: p2.quotaNear.spaces(limit, org), to }
+          : { title: p2.quotaNear.title(what, scope), body: p2.quotaNear.body(used, limit, org), to }
       return {
         title: p2.quotaOver.title(what, scope),
         body: (quota === 'spaces' ? p2.quotaOver.spaces : p2.quotaOver.body)(used, limit, org),
@@ -196,6 +241,14 @@ export function describeNotification(n: NotificationItem): Described {
         body: tp.notify.failed.body(str(p.target), str(p.error)),
         to: n.ref ? settingsPath('publishing', n.ref) : '',
       }
+    case 'publishing_withheld': {
+      const words = Array.isArray(p.words) ? p.words.filter((w) => typeof w === 'string') : []
+      return {
+        title: tp.notify.withheld.title(str(p.title), Math.max(0, num(p.count) - 1)),
+        body: tp.notify.withheld.body(words.join(tp.notify.withheld.join)),
+        to: n.ref ? settingsPath('publishing', n.ref) : '',
+      }
+    }
     // The files of a deleted space could not be removed from GitHub: for the site's administrators.
     case 'pages_left_on_github':
       return {
@@ -239,13 +292,17 @@ export function describeNotification(n: NotificationItem): Described {
     case 'export_ready':
       return {
         title: p.format === 'account' ? p2.accountDataReady.title : p2.exportReady.title(str(p.name)),
-        body: p2.exportReady.body(formatBytes(num(p.bytes)), str(p.expires) ? shortDate(new Date(str(p.expires))) : ''),
+        body: p2.exportReady.body(
+          formatBytes(num(p.bytes)),
+          str(p.expires) ? shortDate(new Date(str(p.expires))) : '',
+          num(p.missing),
+        ),
         to: exportTarget(p),
       }
     case 'export_failed':
       return {
         title: p.format === 'account' ? p2.accountDataFailed.title : p2.exportFailed.title(str(p.name)),
-        body: str(p.error),
+        body: exportErrorText(str(p.error), str(p.errorCode)),
         to: exportTarget(p),
       }
     // Reports for the administrators who handle them: `count` is how many opened in the hour the notification stands for.
@@ -282,6 +339,9 @@ export function describeNotification(n: NotificationItem): Described {
         to: '',
       }
     }
+    // An announcement of the site's administrators: its title is their own text.
+    case 'announcement':
+      return { title: str(p.title) || tn.filters.announcement, body: p.test === true ? tan.bar.onlyYou : '', to: '' }
     // Someone else changed the person's name, username or address: the fields, never the values.
     case 'account_changed': {
       const names = p2.accountChanged.fields as Record<string, string>
@@ -295,6 +355,30 @@ export function describeNotification(n: NotificationItem): Described {
     // An administrator gave the person a temporary password.
     case 'password_set':
       return { title: p2.passwordSet.title(str(p.by)), body: p2.passwordSet.body, to: settingsPath('profile') }
+    // Apple had ended the person's only way in, and their sign-in canceled the deletion that followed.
+    case 'account_deletion_canceled':
+      return { title: p2.deletionCanceled.title, body: p2.deletionCanceled.body, to: settingsPath('security') }
+    // Somebody shared a page with the person by name, or invited an address of theirs: then it names no title, and leads
+    // to where the invitation is accepted.
+    case 'page_shared': {
+      const by = str(p.by, str(p.byUsername))
+      const [space = '', page = ''] = n.ref.split('/')
+      const to = space && page ? spaceUrls(space).page(page) : ''
+      return p.invited === true
+        ? { title: p2.pageShared.invited(by), body: p2.pageShared.accept, to }
+        : {
+            title: p2.pageShared.title(by, str(p.title) || p2.pageShared.untitled),
+            body: p2.pageShared.body(p.access === 'edit'),
+            to,
+          }
+    }
+    // An administrator asked for the removal of the offline copy of a space on one of the person's devices.
+    case 'offline_copy_removal':
+      return {
+        title: p2.offlineCopyRemoval.title(str(p.name)),
+        body: p2.offlineCopyRemoval.body(str(p.device), num(p.unsent) > 0),
+        to: n.ref ? spaceUrls(n.ref).home() : '',
+      }
     case 'mention':
       return { title: p2.mention.title, body: p2.mention.body, to: n.ref ? spaceUrls(n.ref).home() : '' }
     // A reminder fired: the to-do's own words (or its page's title), where it is and when it was for. It leads to the page,

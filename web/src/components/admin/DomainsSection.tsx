@@ -33,12 +33,11 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Switch } from '@/components/ui/switch'
+import { SwitchField } from '@/components/ui/switch-field'
 import { Arrive, Reveal, Rows } from '@/components/ui/motion'
 import { tdom } from '@/i18n/domains'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { CARD_EDGE } from '@/lib/density'
-import { CHECK_LABEL } from '@/lib/listRow'
 
 // A tenant's claimed email domains (3.6 d2): claim one, publish the record it shows, check it, keep others from making
 // organizations on it, remove it. One component for the site's page of a tenant (its Sign-in tab) and the tenant's own
@@ -448,19 +447,14 @@ function DomainCard({
       {held && d.nextCheckAt && (
         <p className="text-xs text-muted-foreground">{td.check.nextDaily(absoluteTime(d.nextCheckAt))}</p>
       )}
-      <div className="grid min-w-0 gap-1">
-        <label htmlFor={restrictId} className={`${CHECK_LABEL} min-h-10 min-w-0 gap-x-2 text-sm lg:min-h-0`}>
-          <Switch
-            id={restrictId}
-            className="mt-0.5 shrink-0"
-            checked={d.restrictOrgs}
-            disabled={busy}
-            onCheckedChange={restrict}
-          />
-          <span className="min-w-0 break-words">{td.restrict.label}</span>
-        </label>
-        <p className="text-xs text-muted-foreground">{td.restrict.help}</p>
-      </div>
+      <SwitchField
+        label={td.restrict.label}
+        help={td.restrict.help}
+        id={restrictId}
+        checked={d.restrictOrgs}
+        disabled={busy}
+        onCheckedChange={restrict}
+      />
       {held && ((providers?.length ?? 0) > 0 || (offered?.length ?? 0) > 0) && (
         <div className="grid min-w-0 gap-1.5" data-slot="domain-route">
           <Label htmlFor={routeId}>{td.route.short}</Label>
@@ -528,18 +522,26 @@ function DomainCard({
         <Button
           type="button"
           size="sm"
+          busy={busy && change.variables?.op === 'verify' && td.check.checking}
           disabled={busy || wait > 0 || (!held && d.codeExpired)}
           onClick={check}
           data-slot="check-now"
           aria-live="polite"
         >
           <RefreshCw aria-hidden="true" />
-          {busy ? td.check.checking : wait > 0 ? td.check.again(wait) : td.check.now}
+          {wait > 0 ? td.check.again(wait) : td.check.now}
         </Button>
         <Reveal open={!held}>
           {!held && (
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={renew}>
-              {busy ? td.code.renewing : td.code.renew}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              busy={busy && change.variables?.op === 'code' && td.code.renewing}
+              disabled={busy}
+              onClick={renew}
+            >
+              {td.code.renew}
             </Button>
           )}
         </Reveal>

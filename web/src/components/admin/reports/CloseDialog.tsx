@@ -13,7 +13,7 @@ import {
   type ReportPerson,
 } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import {
@@ -380,8 +380,7 @@ function Form({
         <Button type="button" variant="ghost" disabled={close.isPending || finding} onClick={cancel}>
           {t.cancel}
         </Button>
-        <Button type="submit" disabled={close.isPending || finding}>
-          {(close.isPending || finding) && <Spinner />}
+        <Button type="submit" busy={(close.isPending || finding) && t.confirm(reports.length)}>
           {t.confirm(reports.length)}
         </Button>
       </DialogFooter>

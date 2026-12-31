@@ -39,6 +39,7 @@ import type {
   ReportList,
   ReportsClose,
   ReportState,
+  SessionUser,
   FeedbackDetail,
   FeedbackList,
   FeedbackState,
@@ -110,6 +111,10 @@ import type {
   AuditFilters,
   AuditKinds,
   AuditList,
+  IpDetails,
+  IpPlacesInput,
+  IpPlacesState,
+  IpPlacesTest,
   AuditPurgeInput,
   AuditPurgeCount,
   AuditPurgeStarted,
@@ -134,6 +139,7 @@ import type {
   LinesFormat,
   Role,
   ServerStatus,
+  ServerWork,
   SpaceSize,
   User,
   UsersPage,
@@ -421,6 +427,7 @@ export const adminApi = {
   adminDeleteSpace: (id: string, reason = '') =>
     request<RecycleItem>(`/admin/spaces/${enc(id)}`, { method: 'DELETE', body: reason ? { reason } : {} }),
   adminStatus: (signal?: AbortSignal) => request<ServerStatus>('/admin/status', { signal }),
+  serverWork: (signal?: AbortSignal) => request<ServerWork>('/admin/status/work', { signal }),
   dashboard: (signal?: AbortSignal) => request<Dashboard>('/admin/dashboard', { signal }),
 
   // --- usage (3.3): people by bytes, in the caller's scope; a site administrator may narrow to one tenant ---
@@ -780,6 +787,15 @@ export const adminApi = {
     const qs = q.toString()
     return request<AuditList>(`/admin/audit${qs ? `?${qs}` : ''}`, { signal })
   },
+  // The database of places and the online details (docs/api.md, "Places of addresses").
+  ipPlaces: (signal?: AbortSignal) => request<IpPlacesState>('/admin/ip-places', { signal }),
+  updateIpPlaces: () => request<IpPlacesState>('/admin/ip-places/update', { method: 'POST' }),
+  // The settings and the secrets together, all or nothing.
+  saveIpPlaces: (input: IpPlacesInput) => request<IpPlacesState>('/admin/ip-places', { method: 'PUT', body: input }),
+  testIpPlaces: (input: IpPlacesInput) =>
+    request<IpPlacesTest>('/admin/ip-places/test', { method: 'POST', body: input }),
+  // By the row's id: only an address the asker can already read can be asked for.
+  ipDetails: (id: string) => request<IpDetails>(`/admin/audit/${enc(id)}/ip-details`, { method: 'POST' }),
   // The registry of kinds with their categories, and which optional categories are on in the caller's scope.
   auditKinds: (signal?: AbortSignal) => request<AuditKinds>('/admin/audit/kinds', { signal }),
   // Counts what a purge by hand would delete (site administrators), at most a million; deletes nothing.
@@ -1355,7 +1371,8 @@ function sharingChanged(qc: QueryClient, tenant: string | undefined): Promise<vo
     c.invalidateQueries({ queryKey: keys.openSpaces }),
     c.invalidateQueries({ queryKey: ['openedSpace'] }),
     c.invalidateQueries({
-      predicate: (q) => q.queryKey[0] === 'space' && (q.queryKey[2] === 'sharing' || q.queryKey[2] === 'members'),
+      predicate: (q) =>
+        q.queryKey[0] === 'space' && ['sharing', 'members', 'pageSharing'].includes(String(q.queryKey[2])),
     }),
   ])
 }
@@ -1853,6 +1870,26 @@ export function useAdminStatus(enabled = true, staleTime = 5_000) {
   })
 }
 
+// The queues and the work of the server, read again every ten seconds while the page is visible. A server from before it
+// answers 404: that is no error, there is nothing to show.
+export function useServerWork() {
+  return useQuery({
+    queryKey: keys.serverWork,
+    queryFn: ({ signal }) =>
+      adminApi.serverWork(signal).catch((e: unknown) => {
+        if (e instanceof ApiError && e.status === 404) return null
+        throw e
+      }),
+    staleTime: 5_000,
+    // Nor is it asked again of a server that says this person may not see it.
+    refetchInterval: (q) =>
+      q.state.data === null || (q.state.error instanceof ApiError && [401, 403].includes(q.state.error.status))
+        ? false
+        : 10_000,
+    refetchIntervalInBackground: false,
+  })
+}
+
 // What an administrator does to a space changes the administration's list, and
 // what the members see of it (the space list: a marker, a new owner, gone).
 function useAdminSpaceChanged() {
@@ -1893,6 +1930,13 @@ export function useTransferSpace() {
   const changed = useAdminSpaceChanged()
   return useMutation({
     mutationFn: ({ id, userId }: { id: string; userId: string }) => adminApi.adminTransferSpace(id, userId),
+    onSuccess: (_r, { id }) => changed(id),
+  })
+}
+export function useTakeOverSpace() {
+  const changed = useAdminSpaceChanged()
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => adminApi.adminTakeOverSpace(id, reason),
     onSuccess: (_r, { id }) => changed(id),
   })
 }
@@ -2223,6 +2267,56 @@ export function useAuditKinds() {
     queryFn: ({ signal }) => adminApi.auditKinds(signal),
     staleTime: 30_000,
   })
+}
+
+export const ipPlacesKey = ['admin', 'ipPlaces'] as const
+
+// The state is read again while the server fetches, and not otherwise.
+export function useIpPlaces() {
+  return useQuery({
+    queryKey: ipPlacesKey,
+    queryFn: ({ signal }) => adminApi.ipPlaces(signal),
+    refetchInterval: (q) => (q.state.data?.running ? 2000 : false),
+    staleTime: 5_000,
+  })
+}
+
+export function useUpdateIpPlaces() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => adminApi.updateIpPlaces(),
+    onSuccess: (state) => qc.setQueryData(ipPlacesKey, state),
+    // Somebody else's fetch (409 busy): the state says so.
+    onError: () => void qc.invalidateQueries({ queryKey: ipPlacesKey }),
+  })
+}
+
+export function useSaveIpPlaces() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: IpPlacesInput) => adminApi.saveIpPlaces(input),
+    onSuccess: (state) => {
+      qc.setQueryData(ipPlacesKey, state)
+      // The secrets are also listed with the site's others.
+      void qc.invalidateQueries({ queryKey: keys.secrets('') })
+    },
+    // What was typed holds a secret: it is not kept once the page goes.
+    gcTime: 0,
+  })
+}
+
+// Asks the online source once with what is on the page; nothing is stored.
+export function useTestIpPlaces() {
+  return useMutation({
+    mutationFn: (input: IpPlacesInput) => adminApi.testIpPlaces(input),
+    retry: false,
+    gcTime: 0,
+  })
+}
+
+// A mutation, never a query: nothing asks the provider by itself (no retry, no reading again on focus).
+export function useIpDetails() {
+  return useMutation({ mutationFn: (id: string) => adminApi.ipDetails(id), retry: false })
 }
 
 // How many rows a purge of this category and date would delete: asked again when either changes, never cached.
@@ -2588,14 +2682,23 @@ export const consoleScopesQuery = {
   staleTime: 60_000,
 }
 
+// Whether the person is in a tenant besides the one that their keys in the session are of.
+const isElsewhere = (user: SessionUser | null | undefined): boolean =>
+  user?.tenants?.some((x) => x.id !== user.current && x.state === 'active') ?? true
+
 // Whether the person has a console: they administer something in their own tenant (known from the session), or the
-// server lists a place they administer, which it is asked only of the rest (a member of one tenant may administer
-// another through a role). `pending` while that is asked; `retry` and `error` where it could not be read (asked for
+// server lists a place they administer, which it is asked only of who is in another tenant as well (a member of one may
+// administer another through a role; it refuses who administers nothing, and nobody holds a role where they are no
+// member). `pending` while that is asked; `retry` and `error` where it could not be read (asked for
 // again, the failure stays until there is an answer).
 export function useConsoleAccess(): { open: boolean; pending: boolean; retry?: () => void; error?: unknown } {
   const session = useSession().data
   const own = administers(session?.user)
-  const q = useQuery({ ...consoleScopesQuery, enabled: session?.mode === 'accounts' && !!session.user && !own })
+  const elsewhere = isElsewhere(session?.user)
+  const q = useQuery({
+    ...consoleScopesQuery,
+    enabled: session?.mode === 'accounts' && !!session.user && !own && elsewhere,
+  })
   const failed = !own && q.data === undefined && q.errorUpdateCount > 0
   return {
     open: own || (q.data?.length ?? 0) > 0,

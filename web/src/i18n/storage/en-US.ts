@@ -96,6 +96,7 @@ export const storageEn = {
     lastUsed: (when: string) => `Last used ${when}`,
     neverUsed: 'Never used',
     sizes: (clone: string, index: string) => `Clone ${clone}, index ${index}`,
+    assetsOnDisk: 'Attachments on the PetalBook server',
     assetsIn: (cached: string) => `Attachments in their own repository, ${cached} cached`,
     pinned: 'Pinned',
     exempt: 'Exempt',
@@ -111,7 +112,7 @@ export const storageEn = {
       'A kept space is never archived by the storage pressure controller; its index counts toward the organization’s storage allocation.',
     keepDone: 'Kept from archiving.',
     unkeepDone: 'Archiving is allowed.',
-    archive: 'Archive now',
+    archive: 'Archive now…',
     archiveTitle: (name: string) => `Archive “${name}”?`,
     archiveHelp:
       'Its files and index are removed from the server after checking that its remote has everything; only its record stays. Members, permissions, favorites and drafts are untouched, and nothing is changed on the remote. The next time someone opens it, or when you choose Restore now, it is fetched again; until then it cannot be searched and opening it takes a while.',
@@ -122,7 +123,7 @@ export const storageEn = {
     restoreDone: 'Restore started.',
     restoreFailed: 'Could not start the restore.',
     restoreEta: (eta: number) => `about ${eta} s`,
-    evict: 'Evict now',
+    evict: 'Evict now…',
     evictTitle: (name: string) => `Evict “${name}”?`,
     evictHelp:
       'Its files are removed from the server after checking that its remote has everything. Its index and records stay, and the next use fetches the clone again. Nothing is changed on the remote.',
@@ -166,10 +167,26 @@ export const storageEn = {
   },
   // The attachment repository, in a space's settings.
   assets: {
-    title: 'Attachment repository',
+    title: 'Attachments',
+    where: {
+      disk: 'PetalBook server',
+      other: 'Stored separately',
+      space: 'Stored with the notes',
+      repository: 'Separate repository',
+      bucket: "Site's bucket",
+    },
+    removed: 'Restorable attachments',
+    removedSize: (files: number, size: string) => `${files === 1 ? '1 file' : `${files} files`}, ${size}`,
+    notCounted: 'Not counted in the usage',
+    moving: 'Moving',
+    unread: 'Could not be read',
+    progressLabel: 'Progress of the attachments',
+    onServer:
+      'While the space is stored on this server, attachments are stored with the notes. After you connect your own repository, they can be stored separately.',
+    introDisk:
+      'The attachments of this space are on the PetalBook server. Once a second Git repository is connected, they move there automatically. The space stays usable throughout, and links in pages do not change.',
     intro:
       'Keep this space’s attachments in a second Git repository. The space’s own repository then holds only text and stays small; attachments are fetched when someone opens them and kept in a cache of limited size. Links in pages do not change.',
-    needsRemote: 'The space has to follow a remote repository first.',
     address: 'Repository address',
     token: 'Token',
     connect: 'Connect',
@@ -179,7 +196,7 @@ export const storageEn = {
     disconnect: 'Disconnect',
     disconnectTitle: 'Disconnect the attachment repository?',
     disconnectHelp:
-      'Only possible while no attachment has gone to it. The space goes on keeping its attachments in its own repository.',
+      'The repository can be disconnected only while it holds no attachments, or once they have all been moved back. The attachments then stay where they are.',
     disconnected: 'Disconnected.',
     disconnectFailed: 'Could not disconnect',
     state: { ok: 'Reachable', offline: 'Cannot be reached', rewritten: 'History rewritten', error: 'Needs attention' },
@@ -189,6 +206,8 @@ export const storageEn = {
     move: 'Move existing attachments',
     moveHelp:
       'Copies the files of assets/ to the attachment repository, checks that they are there, then removes assets/ from the space’s repository (its history keeps them). The space stays usable meanwhile.',
+    moveHelpDisk:
+      'Copies the attachments from the PetalBook server to the attachment repository, verifies that all of them arrived, and then removes them from the server. The space stays usable throughout.',
     moveStart: 'Move attachments',
     moveStarted: 'Moving the attachments.',
     moveFailed: 'Could not start the move',
@@ -196,30 +215,37 @@ export const storageEn = {
     progress: (done: number, total: number) => `${done} of ${total} files`,
     states: {
       copying: 'Copying to the attachment repository',
-      switching: 'Taking attachments out of the space’s repository',
+      switching: 'Switching to the attachment repository',
       done: 'Moved',
       failed: 'The move failed',
     },
     statesBack: {
-      copying: 'Copying into the space’s repository',
-      switching: 'Switching to the space’s repository',
+      copying: 'Copying to the PetalBook server',
+      switching: 'Switching to the PetalBook server',
       done: 'Moved back',
       failed: 'The move back failed',
     },
-    moveBack: 'Move attachments back into the space',
+    // Waiting for the platform or the network; it goes on by itself.
+    waiting: (when: string) => `The repository cannot be reached for now. It continues automatically at ${when}`,
+    waitingSoon: 'The repository cannot be reached for now. It continues automatically in a moment',
+    moveBack: 'Move attachments back to the PetalBook server',
     moveBackHelp:
-      'Copies the files of the attachment repository into assets/ of the space’s repository, then the space reads its attachments from there again. The attachment repository stays connected and untouched until you disconnect it. The space stays usable meanwhile.',
+      'Copies the files of the attachment repository to the PetalBook server, and the space reads them from there afterward. The attachment repository stays connected and unchanged until you disconnect it. The space stays usable throughout.',
     moveBackStart: 'Move attachments back',
     moveBackStarted: 'Moving the attachments back.',
     moveBackFailed: 'Could not start the move back',
-    moveBackTitle: 'Move the attachments back into the space?',
+    // Counted apart from the moves of the space itself.
+    cooldown: (when: string) => `The attachments were moved recently. They may be moved again after ${when}.`,
+    moveBackTitle: 'Move the attachments back to the PetalBook server?',
     moveBackConfirmHelp:
-      'The space’s repository grows by the size of the attachments, as it was before they moved. Nothing is deleted from the attachment repository.',
-    moveBackNothing: 'The attachment repository holds no attachments to move back.',
-    moveBackDone: 'The attachments are in the space again. You can disconnect the attachment repository now.',
+      'The attachments then take storage on the server and count toward its usage. Nothing is deleted from the attachment repository.',
+    moveBackNothing: 'There are no attachments to move back.',
+    moveBackDone:
+      'The attachments are on the PetalBook server again. You can disconnect the attachment repository now.',
     moveBackCancel: 'Cancel',
     retry: 'Try again',
     large: {
+      hint: (size: string) => `The space takes up ${size}. Attachments can be stored separately`,
       body: (size: string) =>
         `This space takes ${size} on the server. While its attachments are in the space’s own repository, every current attachment sits on the server’s disk; in an attachment repository or the site’s bucket the server keeps only a cache of limited size.`,
       toRepository: 'You can move the attachments to the attachment repository (below).',
@@ -260,6 +286,8 @@ export const storageEn = {
         done: 'Moved back',
         failed: 'Moving back failed',
       },
+      back: 'Move attachments back into the space',
+      backTitle: 'Move the attachments back into the space?',
       backHelp:
         'Copies the files from the bucket into assets/ of the space’s repository, after which the space reads them from there. The bucket is left as it is. The space works as usual while this runs.',
       backConfirmHelp:

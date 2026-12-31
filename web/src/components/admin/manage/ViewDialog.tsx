@@ -13,7 +13,7 @@ export function ViewDialog({ space, name, onClose }: { space: string; name: stri
   const sending = useRef(false)
   return (
     <Dialog open asks onOpenChange={(o) => !o && !sending.current && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-md`} data-slot="view-dialog">
+      <DialogContent sheet className={`${fitScreen} sm:max-w-md`} data-slot="view-dialog">
         <DialogHeader>
           <DialogTitle>{tg.view.title(name)}</DialogTitle>
           <DialogDescription>{tg.view.gateHelp}</DialogDescription>

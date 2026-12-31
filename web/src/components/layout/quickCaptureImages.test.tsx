@@ -5,6 +5,13 @@ import { act } from 'react'
 import { QuickCaptureProvider, useQuickCapture } from '@/components/layout/QuickCapture'
 import { t } from '@/i18n'
 import { click, installDomShims, mount, press, settle, type FxMounted } from '@/testing/harness'
+import { answer, question } from '@/testing/question'
+
+const heic = vi.hoisted(() => ({ made: null as Promise<{ blob: Blob; name: string } | null> | null }))
+vi.mock('@/lib/imageCompress', async (original) => {
+  const real = await original<typeof import('@/lib/imageCompress')>()
+  return { ...real, heicToJpeg: (...a: Parameters<typeof real.heicToJpeg>) => heic.made ?? real.heicToJpeg(...a) }
+})
 
 // The quick note takes pictures: pasted, dropped or chosen, shown as thumbnails, uploaded to the page once it is made.
 
@@ -71,21 +78,37 @@ const saves = () => m!.requests.filter((r) => r.method === 'PUT' && /\/pages\/[^
 
 describe('images in the quick note', () => {
   it('asks before closing over picked pictures, and not over text alone, which is kept', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await openBox()
+    await pasteFiles([png('shot.png')])
+    await press(text(), 'Escape')
+    await answer(t.capture.discardImages, 'keep')
+    expect(thumbs()).toHaveLength(1)
+    await click(document.querySelector(`[aria-label="${t.capture.removeImage('shot.png')}"]`))
+    await typeText('Only words')
+    await press(text(), 'Escape')
+    await settle(() => document.querySelector('textarea') === null, 'closed')
+    expect(question()).toBeNull()
+  })
+
+  it('waits for a HEIC picture that is still being made a JPEG, and asks before closing over it', async () => {
+    let done!: (made: { blob: Blob; name: string }) => void
+    heic.made = new Promise((r) => (done = r))
     try {
       await openBox()
-      await pasteFiles([png('shot.png')])
+      await typeText('hello')
+      await pasteFiles([new File([new Uint8Array(10)], 'IMG_1.HEIC', { type: 'image/heic' })])
+      expect(saveButton().disabled).toBe(true)
+      await press(text(), 'Enter', { ctrlKey: true })
+      expect(created()).toHaveLength(0)
       await press(text(), 'Escape')
-      expect(ask).toHaveBeenCalledWith(t.capture.discardImages)
-      expect(thumbs()).toHaveLength(1)
-      ask.mockClear()
-      await click(document.querySelector(`[aria-label="${t.capture.removeImage('shot.png')}"]`))
-      await typeText('Only words')
-      await press(text(), 'Escape')
-      await settle(() => document.querySelector('textarea') === null, 'closed')
-      expect(ask).not.toHaveBeenCalled()
+      await answer(t.capture.discardImages, 'keep')
+      await act(async () => done({ blob: new Blob(['jpeg'], { type: 'image/jpeg' }), name: 'IMG_1.jpg' }))
+      expect(thumbs().map((i) => i.alt)).toEqual(['IMG_1.jpg'])
+      await press(text(), 'Enter', { ctrlKey: true })
+      await settle(() => document.querySelector('[role="dialog"]') === null, 'the box closing')
+      expect(uploads()).toHaveLength(1)
     } finally {
-      ask.mockRestore()
+      heic.made = null
     }
   })
 
@@ -99,20 +122,28 @@ describe('images in the quick note', () => {
     expect(thumbs()).toHaveLength(0)
   })
 
-  it('takes pictures from a drop and from the file picker, and refuses what is not a picture', async () => {
+  it('takes pictures and files from a drop and from the file picker', async () => {
     await openBox()
     const drop = new Event('drop', { bubbles: true, cancelable: true }) as Event & { dataTransfer?: unknown }
     drop.dataTransfer = { types: ['Files'], files: [png('a.png')] }
     await act(async () => void document.querySelector('[role="dialog"]')!.dispatchEvent(drop))
     expect(thumbs().map((i) => i.alt)).toEqual(['a.png'])
     const input = document.querySelector<HTMLInputElement>('[data-testid="capture-file"]')!
-    expect(input.accept).toBe('image/*')
     expect(input.multiple).toBe(true)
     const doc = new File(['x'], 'notes.txt', { type: 'text/plain' })
     Object.defineProperty(input, 'files', { value: [png('b.png'), doc], configurable: true })
     await act(async () => void input.dispatchEvent(new Event('change', { bubbles: true })))
     expect(thumbs().map((i) => i.alt)).toEqual(['a.png', 'b.png'])
-    expect(document.body.textContent).toContain(t.capture.notImage('notes.txt'))
+    expect(document.querySelector(`[aria-label="${t.capture.removeImage('notes.txt')}"]`)).not.toBeNull()
+  })
+
+  it('attaches a file that is no picture as a link to it', async () => {
+    await openBox()
+    await pasteFiles([new File(['x'], 'a [1].txt', { type: 'text/plain' })])
+    await click(saveButton())
+    await settle(() => document.querySelector('[role="dialog"]') === null, 'the box closing')
+    const body = JSON.parse(saves()[0].body!).body as string
+    expect(body).toMatch(/^\[a \\\[1\\\]\.txt\]\(<\/assets\/[^>]+>\)\n$/)
   })
 
   it('saves the text with the pictures written as Markdown pointing at the uploaded assets', async () => {

@@ -42,7 +42,7 @@ export function DeleteItemsDialog({
         : null
 
   return (
-    <AlertDialog open onOpenChange={(o) => !o && !busy && onClose()}>
+    <AlertDialog open busy={busy} onOpenChange={(o) => !o && !busy && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
@@ -55,7 +55,7 @@ export function DeleteItemsDialog({
           <AlertDialogCancel disabled={busy}>{t.manage.cancel}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            disabled={busy}
+            busy={busy && t.manage.deleteConfirm}
             onClick={() => {
               setBusy(true)
               void onDelete().finally(onClose)

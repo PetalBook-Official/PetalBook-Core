@@ -11,6 +11,7 @@ import { t } from '@/i18n'
 import { click, installDomShims, press, settle, type } from '@/testing/harness'
 import { giveLogo } from '@/api/fixtures/data/avatars'
 import { addTenant, asTenantAdmin } from '@/testing/adminScene'
+import { onboardingKey } from '@/lib/onboarding'
 
 // The one switcher at the top of the sidebar: the space in use, with the organization above its name, and one menu with
 // the organizations and the spaces.
@@ -35,6 +36,9 @@ afterEach(async () => {
 async function boot(scene?: (d: FixtureData) => void, path = '/'): Promise<FixtureServer> {
   const fx = createFixtureServer({ now: () => Date.now(), mode: 'accounts', data: (d) => void scene?.(d) })
   globalThis.fetch = fixtureFetch(fx)
+  // The tour of a first sign-in would open over the menu and take the focus.
+  for (const u of fx.data.auth.users)
+    localStorage.setItem(onboardingKey(u.id), JSON.stringify({ state: 'done', at: '2026-01-01T00:00:00Z' }))
   const login = await globalThis.fetch('/api/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -57,7 +61,7 @@ const trigger = () => document.querySelector<HTMLElement>('[data-slot="switcher"
 const orgLine = () => trigger()?.querySelector<HTMLElement>('[data-slot="switcher-org"]') ?? null
 const entries = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"],[role="menuitemradio"]')]
 const entry = (label: string) => entries().find((e) => e.textContent?.includes(label))
-const manage = () => entry(t.tenantSwitcher.manage)
+const manage = () => document.querySelector<HTMLElement>('[data-action="manage"]') ?? undefined
 
 function organization(d: FixtureData, slug: string, name: string, space: string, role: 'admin' | 'member' = 'admin') {
   const org = addTenant(d, slug, name)
@@ -83,6 +87,16 @@ async function open() {
   await settle(() => trigger() !== null, 'the switcher')
   await click(trigger())
   await settle(() => entries().length > 0, 'the menu')
+  // It takes the focus a frame later. A step taken before that would lose its own to it.
+  await settle(() => document.activeElement?.closest('[data-menu="space"]') != null, 'the focus in the menu')
+}
+
+const places = () => [...document.querySelectorAll<HTMLElement>('[data-place]')]
+// The organizations are a step of the menu, behind the row of the current one.
+async function openOrgs() {
+  await settle(() => document.querySelector('[data-slot="space-org"]') !== null, 'the organization row')
+  await click(document.querySelector('[data-slot="space-org"]'))
+  await settle(() => places().length > 0, 'the places')
 }
 
 describe('the one switcher', () => {
@@ -108,18 +122,43 @@ describe('the one switcher', () => {
   it('has the organizations and the spaces in one menu, the current one checked', async () => {
     await boot(two)
     await open()
-    const heads = [...document.querySelectorAll('[data-slot="dropdown-menu-label"]')].map((e) => e.textContent)
-    expect(heads).toEqual([t.tenantSwitcher.sectionTitle, t.spaces.section])
-    const acme = entry('Acme')!
-    expect(acme.getAttribute('aria-checked')).toBe('true')
-    expect(entry('Globex')!.getAttribute('aria-checked')).toBe('false')
+    const heads = () => [...document.querySelectorAll('[data-slot="dropdown-menu-label"]')].map((e) => e.textContent)
+    expect(heads()).toEqual([t.spaces.section].slice(0, heads().length))
+    expect(document.querySelector('[data-slot="space-org"]')!.textContent).toContain('Acme')
     expect(entry(t.spaces.new)).toBeTruthy()
+    await openOrgs()
+    expect(entry('Acme')!.getAttribute('aria-checked')).toBe('true')
+    expect(entry('Globex')!.getAttribute('aria-checked')).toBe('false')
+    // The step has the organizations alone, and the way back.
+    expect(entry(t.spaces.new)).toBeUndefined()
+    await click(document.querySelector('[data-slot="org-back"]'))
+    await settle(() => places().length === 0, 'the first step')
+    await settle(
+      () => document.activeElement === document.querySelector('[data-slot="space-org"]'),
+      'the focus on its row',
+    )
+  })
+
+  it('goes back a step with Escape, and closes with the next', async () => {
+    await boot(two)
+    await settle(() => text().includes('Acme 手册'), "Acme's space")
+    await open()
+    await openOrgs()
+    expect(document.activeElement).toBe(document.querySelector('[data-slot="org-back"]'))
+    await press(document.activeElement!, 'Escape')
+    await settle(() => places().length === 0, 'the first step')
+    expect(document.querySelector('[role="menu"]')).not.toBeNull()
+    expect(document.activeElement).toBe(document.querySelector('[data-slot="space-org"]'))
+    await press(document.activeElement!, 'Escape')
+    await settle(() => entries().length === 0, 'the menu closing')
+    await settle(() => document.activeElement === trigger(), 'the trigger')
   })
 
   it('switches organization from the menu', async () => {
     const fx = await boot(two)
     await settle(() => text().includes('Acme 手册'), "Acme's space")
     await open()
+    await openOrgs()
     const globex = fx.data.admin.tenants.find((x) => x.slug === 'globex')!
     await click(entry('Globex'))
     await settle(() => text().includes('Globex 公告'), "Globex's space")
@@ -129,6 +168,8 @@ describe('the one switcher', () => {
 
   it('closes with Escape and gives the focus back to the trigger', async () => {
     await boot(two)
+    // Not while the space is still being read, as Escape may then come before the menu listens.
+    await settle(() => text().includes('Acme 手册'), "Acme's space")
     await open()
     await act(async () => {
       document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
@@ -140,6 +181,7 @@ describe('the one switcher', () => {
   it('leads a site administrator to the scoped console of the organization', async () => {
     await boot(two)
     await open()
+    await openOrgs()
     expect(manage()).toBeTruthy()
     await click(manage())
     await settle(() => where().startsWith('/admin/t/'), 'the console')
@@ -148,10 +190,12 @@ describe('the one switcher', () => {
   it('offers no management of the personal home', async () => {
     await boot(two)
     await open()
+    await openOrgs()
     await click(entry(t.tenantSwitcher.home))
     await settle(() => orgLine()?.textContent === t.tenantSwitcher.home, 'the home')
     await click(trigger())
     await settle(() => entries().length > 0, 'the menu')
+    await openOrgs()
     expect(manage()).toBeUndefined()
   })
 
@@ -163,6 +207,7 @@ describe('the one switcher', () => {
       organization(d, 'globex', 'Globex', 'Globex 公告', 'member')
     })
     await open()
+    await openOrgs()
     expect(manage()).toBeUndefined()
   })
 
@@ -174,6 +219,7 @@ describe('the one switcher', () => {
       d.admin.scopeTenants = [org.id]
     })
     await open()
+    await openOrgs()
     expect(manage()).toBeTruthy()
     await click(manage())
     await settle(() => where().startsWith('/admin'), 'the console')
@@ -196,6 +242,7 @@ describe('the account menu', () => {
   it('opens the site console when the person is at home', async () => {
     await boot(two)
     await open()
+    await openOrgs()
     await click(entry(t.tenantSwitcher.home))
     await settle(() => orgLine()?.textContent === t.tenantSwitcher.home, 'the home')
     await click(document.querySelector(`[aria-label^="${t.userMenu.label}"]`))
@@ -211,12 +258,12 @@ const many = (d: FixtureData) => {
   for (let i = 1; i <= 9; i++) organization(d, `org${i}`, `Organization ${i}`, `Space ${i}`)
 }
 const searchBox = () => document.querySelector<HTMLInputElement>('[data-slot="place-search"]')
-const places = () => [...document.querySelectorAll<HTMLElement>('[data-place]')]
 
 describe('many organizations', () => {
   it('has a search box that takes typed keys and narrows real menu radio items', async () => {
     await boot(many)
     await open()
+    await openOrgs()
     await settle(() => searchBox() !== null, 'the search box')
     expect(places()).toHaveLength(10)
     expect(places().every((e) => e.getAttribute('role') === 'menuitemradio')).toBe(true)
@@ -239,6 +286,7 @@ describe('many organizations', () => {
   it('reaches the organizations with the arrow keys', async () => {
     await boot(many)
     await open()
+    await openOrgs()
     await settle(() => searchBox() !== null, 'the search box')
     searchBox()!.focus()
     await press(searchBox()!, 'ArrowDown')
@@ -254,10 +302,15 @@ describe('the menu', () => {
     expect(trigger()!.getAttribute('aria-label')).toBe(t.fmt.labeled(t.spaces.switcherOrg, 'Acme / Acme 手册'))
   })
 
-  it('has the organizations and the spaces each in a group labeled by its heading', async () => {
-    await boot(two)
+  it('has the spaces in a group labeled by its heading, and the organizations in a named one', async () => {
+    // One space alone is no list.
+    await boot((d) => {
+      two(d)
+      const acme = d.admin.tenants.find((x) => x.slug === 'acme')!
+      sharedSpace(d, 'owner', 'Acme 周报').tenant = acme.id
+    })
     await open()
-    for (const head of [t.tenantSwitcher.sectionTitle, t.spaces.section]) {
+    for (const head of [t.spaces.section]) {
       const label = [...document.querySelectorAll('[data-slot="dropdown-menu-label"]')].find(
         (e) => e.textContent === head,
       )!
@@ -270,6 +323,8 @@ describe('the menu', () => {
       (e) => e.textContent === t.spaces.section,
     )!
     expect(label.parentElement!.contains(row)).toBe(true)
+    await openOrgs()
+    expect(places()[0]!.closest(`[role="group"][aria-label="${t.tenantSwitcher.sectionTitle}"]`)).not.toBeNull()
   })
 
   it("shows an organization's logo as its mark", async () => {
@@ -278,12 +333,14 @@ describe('the menu', () => {
       giveLogo(d, d.admin.tenants.find((x) => x.slug === 'acme')!.id)
     })
     await open()
+    await openOrgs()
     expect(document.querySelectorAll('[data-place] img')).toHaveLength(1)
   })
 
   it('closes when an organization is chosen', async () => {
     await boot(two)
     await open()
+    await openOrgs()
     await click(entry('Globex'))
     await settle(() => entries().length === 0, 'the menu closing')
   })

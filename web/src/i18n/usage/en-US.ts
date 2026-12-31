@@ -8,25 +8,8 @@ export const usageEn: UsageMessages = {
   measuredHelp:
     'Disk and pages are measured by the server in the background, one space at a time, so they can lag a little; the number of spaces is live.',
   account: {
-    title: 'Usage',
-    help: 'The spaces you own, the disk and the pages they take, and your limits. A space counts for its first owner; members, editors and viewers count nothing.',
-    loadFailed: 'Could not load your usage',
-    used: (used, limit) => `${used} / ${limit}`,
-    of: (used) => `${used} used`,
-    barLabel: (what, used, limit) => `${what}: ${used}, limit ${limit}`,
     createRefused: (limit) =>
       `You are at the limit of ${limit} spaces and cannot create another. Delete one you do not use, or ask an administrator to raise it.`,
-    overHelp:
-      'Over the disk or page limit, the spaces that count toward it become read only: you can read and delete but not save or add. You and the administrators are notified.',
-    assets: (n) => `of which attachments ${n}`,
-    spacesHelp: 'At the limit you cannot create another space.',
-    notices: {
-      title: 'Notices',
-      person: (what, used, limit) =>
-        `Your ${what} is ${used}, over your limit of ${limit}. The spaces that count toward it are read only now: delete a space you do not need, or contact an administrator.`,
-      tenant: (what, used, limit) =>
-        `Your organization's ${what} is ${used}, over its total of ${limit}. The organization's spaces are now read-only; its administrators can see this.`,
-    },
   },
   readOnly: {
     title: (quota, scope) =>
@@ -85,11 +68,14 @@ export const usageEn: UsageMessages = {
       "The most spaces this user may own. Leave empty to use the organization's and the site's settings; 0 means no limit.",
     bytesHelp: "The most disk space this user may use. Leave empty to use the organization's and the site's settings.",
     pagesHelp: "The most pages this user may have. Leave empty to use the organization's and the site's settings.",
+    fileMb: 'One file (MB)',
+    fileHelp:
+      "The largest single file this user may upload or save, at most 256 MB. Leave empty to use the organization's and the site's settings.",
     follow: "Use the organization's and the site's settings",
     save: 'Save limits',
     saving: 'Saving…',
     saved: 'Saved',
-    invalid: 'Enter a whole number, or leave it empty',
+    invalid: 'Enter a number within the range, or leave it empty',
     forbidden: 'Only a site administrator can give a user a limit above what their organization allows.',
     locked: 'This is locked by a higher level and cannot be changed here.',
     restricted: 'Above what the higher level allows.',
@@ -113,6 +99,6 @@ export const usageEn: UsageMessages = {
   },
   invite: {
     prefilled: 'An administrator filled in the fields below for you. You can change them.',
-    email: (address) => `Account email: ${address} (not verified yet)`,
+    email: (address) => `Account email: ${address}`,
   },
 }

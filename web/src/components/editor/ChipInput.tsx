@@ -1,12 +1,26 @@
-import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
+import type { ComponentProps, KeyboardEvent, ReactNode, RefObject } from 'react'
 import { X } from 'lucide-react'
+import { ListRoom } from '@/components/ui/list-room'
 import { Rows } from '@/components/ui/motion'
+import { LIST_GAP, listPlace, useListRoom } from '@/lib/listRoom'
+import { usePops } from './pop'
 
 // One suggestion: a value, how many pages use it (when it is a used one), and whether it is a preset.
 export interface Suggestion {
   value: string
   pages?: number
   preset?: boolean
+}
+
+// As high as the list gets, a row of it to a finger, and what is around the rows.
+const MOST = 240
+const ROW = 44
+const AROUND = 8
+
+function List({ ref, ...props }: ComponentProps<'ul'> & { ref: RefObject<HTMLUListElement | null> }) {
+  usePops(ref)
+  return <ul ref={ref} {...props} />
 }
 
 // Chips plus an input with a list of suggestions below it: the one control for tags and for sources.
@@ -18,7 +32,7 @@ export interface Suggestion {
 //   Backspace        in the empty box takes off the last chip
 //   Escape           closes the list
 //
-// The list sits under the input, as wide as the row on a phone.
+// The list sits under the input, as wide as the row on a phone; over it where there is more room (lib/listRoom).
 export function ChipInput({
   values,
   onChange,
@@ -47,6 +61,8 @@ export function ChipInput({
   const [open, setOpen] = useState(true)
   const [active, setActive] = useState(-1)
   const listId = useId()
+  const field = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLUListElement>(null)
 
   const matches = useMemo(() => {
     const q = text.trim().toLowerCase()
@@ -57,11 +73,20 @@ export function ChipInput({
     return [...first, ...rest].slice(0, maxSuggestions)
   }, [used, presets, values, text, maxSuggestions])
 
+  const showList = focused && open && matches.length > 0
+  useListRoom(field, list, showList, MOST)
+  const listRoom = matches.length > 0 ? LIST_GAP + Math.min(MOST, matches.length * ROW + AROUND) : 0
+
   const commit = (raw: string) => {
     const v = raw.replace(/[,，\r\n]+/g, ' ').trim()
     setText('')
     setActive(-1)
     if (v && !values.includes(v)) onChange([...values, v])
+  }
+
+  const leave = () => {
+    setFocused(false)
+    if (text.trim()) commit(text)
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -110,7 +135,6 @@ export function ChipInput({
     )
   }
 
-  const showList = focused && open && matches.length > 0
   return (
     <div className="relative">
       <Rows as="div" className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
@@ -125,11 +149,13 @@ export function ChipInput({
               // Drawn at 16px; on a touch screen the box of touch-hit makes 44px to hit.
               className="flex size-4 shrink-0 touch-hit items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
             >
-              <X className="size-3" />
+              <X className="size-3 shrink-0" />
             </button>
           </span>
         ))}
         <input
+          ref={field}
+          data-list-room={listRoom || undefined}
           role="combobox"
           aria-expanded={showList}
           aria-controls={listId}
@@ -152,9 +178,9 @@ export function ChipInput({
             setFocused(true)
             setOpen(true)
           }}
-          onBlur={() => {
-            setFocused(false)
-            if (text.trim()) commit(text)
+          onBlur={(e) => {
+            // The suggestions are read by scrolling (lib/keyboardAway): what is typed stays as it is.
+            if (e.relatedTarget?.id !== listId) leave()
           }}
           placeholder={values.length ? '' : placeholder}
           aria-label={placeholder}
@@ -162,10 +188,12 @@ export function ChipInput({
         />
       </Rows>
       {showList && (
-        <ul
+        <List
+          ref={list}
           id={listId}
           role="listbox"
-          className="absolute top-full left-0 z-40 mt-1 max-h-60 w-full overflow-auto rounded-lg bg-popover p-1 text-sm shadow-md ring-1 ring-foreground/10 sm:left-5 sm:w-64"
+          onBlur={(e) => e.relatedTarget !== field.current && leave()}
+          className={`${listPlace} origin-top max-h-60 w-full overflow-auto rounded-lg bg-popover p-1 text-sm shadow-md ring-1 ring-foreground/10 sm:left-5 sm:w-64`}
         >
           {matches.map((m, i) => (
             <li
@@ -177,6 +205,8 @@ export function ChipInput({
               onMouseDown={(e) => {
                 e.preventDefault()
                 commit(m.value)
+                // Chosen from the list alone, without the keyboard: that is all.
+                if (document.activeElement !== field.current) setFocused(false)
               }}
               className={`flex min-h-10 cursor-pointer items-center justify-between rounded-md px-2 py-1.5 transition-colors sm:min-h-0 ${i === active ? 'bg-muted' : 'hover:bg-muted/60'}`}
             >
@@ -184,8 +214,9 @@ export function ChipInput({
               {m.pages !== undefined && <span className="text-xs text-muted-foreground tabular-nums">{m.pages}</span>}
             </li>
           ))}
-        </ul>
+        </List>
       )}
+      {showList && <ListRoom px={listRoom} />}
     </div>
   )
 }

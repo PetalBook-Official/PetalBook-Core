@@ -39,7 +39,7 @@ export const reportsAdminEn: ReportsAdminMessages = {
   },
   bulk: {
     selected: (n) => `${n} selected`,
-    close: 'Close…',
+    close: 'Close',
     clear: 'Clear',
     tooMany: (max) => `At most ${max} can be closed at once.`,
   },
@@ -86,7 +86,7 @@ export const reportsAdminEn: ReportsAdminMessages = {
     release: 'Release hold',
     held: 'The report is held and will not be deleted.',
     released: 'The hold was released.',
-    withdraw: 'Withdraw decision…',
+    withdraw: 'Withdraw decision',
     withdrawTitle: 'Withdraw the decision?',
     withdrawHelp:
       'First undo the action with its own control. This records that the decision was withdrawn and tells those who were notified.',
@@ -94,7 +94,7 @@ export const reportsAdminEn: ReportsAdminMessages = {
     withdrawConfirm: 'Withdraw decision',
     withdrawn: 'The decision was withdrawn.',
     changeFailed: 'Could not save the change. Try again.',
-    close: 'Close report…',
+    close: 'Close report',
   },
   close: {
     title: (n) => (n === 1 ? 'Close report' : `Close ${n} reports`),

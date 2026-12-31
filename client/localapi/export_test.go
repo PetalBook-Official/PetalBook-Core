@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -75,8 +76,32 @@ func TestTheEngineExportsAPageAFolderAndASpace(t *testing.T) {
 		}
 	}
 
+	// Without the top folder, for an import into a folder that is chosen.
+	for q, want := range map[string]string{
+		"?folder=&format=md":           "Notes/Root.md Notes/Tang/暮雪 snow.md",
+		"?folder=&format=md&top=0":     "Root.md Tang/暮雪 snow.md",
+		"?folder=Tang&format=md&top=0": "暮雪 snow.md",
+	} {
+		_, body, _ = fetch(t, l, base+q)
+		z, err := zip.NewReader(strings.NewReader(body), int64(len(body)))
+		if err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		var names []string
+		for _, f := range z.File {
+			names = append(names, f.Name)
+		}
+		slices.Sort(names)
+		if got := strings.Join(names, " "); got != want {
+			t.Errorf("%s: %q, want %q", q, got, want)
+		}
+	}
+
 	// What is not asked rightly or is not there.
 	for q, want := range map[string]int{
+		"?folder=&format=md&top=1":             400,
+		"?folder=&format=site&top=0":           400,
+		"?page=" + a.ID + "&format=md&top=0":   400,
 		"?format=md":                           400,
 		"?page=" + a.ID:                        400,
 		"?page=" + a.ID + "&folder=&format=md": 400,
@@ -345,9 +370,8 @@ func TestEveryOutcomeOfADownloadIsReported(t *testing.T) {
 	if ev := h.eventsN(); ev[1].Outcome != ExportCut || ev[1].Sent <= 0 {
 		t.Errorf("cut: %+v", ev[1])
 	}
-	if h.releasedN() != 2 {
-		t.Errorf("released %d", h.releasedN())
-	}
+	// (The place is given back after the report.)
+	eventually(t, "both places are given back", func() bool { return h.releasedN() == 2 })
 }
 
 // A download that began and failed before its first byte went out is still reported, with nothing sent.
@@ -428,5 +452,39 @@ func TestThePlanOfAJobSaysHowLongTheFileIsKept(t *testing.T) {
 	l.h.host = h
 	if p := plan(); p["mode"] != "job" || p["days"] != nil {
 		t.Errorf("a host that keeps none: %v", p)
+	}
+}
+
+// The time an export takes for its files is not the reader's: only a slow
+// reader is cut.
+func TestTheRateOfADownloadIsTheReaders(t *testing.T) {
+	t.Parallel()
+	w := httptest.NewRecorder()
+	g := &guardWriter{w: w, rc: http.NewResponseController(w), g: exportGuard{Grace: 20 * time.Millisecond, MinRate: 1 << 30}}
+	for range 2 {
+		time.Sleep(50 * time.Millisecond) // an attachment is fetched
+		if _, err := g.Write([]byte("x")); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestTheRefusalOfALargeExportSaysWhy(t *testing.T) {
+	t.Parallel()
+	lim := export.Limits{MaxFiles: 10, MaxBytes: 100}
+	for _, c := range []struct {
+		req          export.Request
+		files        int
+		bytes        int64
+		want, wanted string
+	}{
+		{export.Request{}, 11, 1, "too large", "Prepare it in the background"},
+		{export.Request{Page: "P"}, 2, 101, "too large", "Export the folder of the page"},
+		{export.Request{Page: "P"}, 2, 10, "outside the server", "Export the folder of the page"},
+	} {
+		got := tooLargeText(c.req, &export.Export{Plan: export.Plan{Files: c.files, Bytes: c.bytes}}, lim)
+		if !strings.Contains(got, c.want) || !strings.Contains(got, c.wanted) {
+			t.Errorf("%+v: %s", c, got)
+		}
 	}
 }

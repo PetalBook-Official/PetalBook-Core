@@ -10,7 +10,7 @@ export function AccountCard({ account }: { account: LastAccount }) {
     <div
       role="group"
       aria-label={ts.ended.accountLabel}
-      className="flex min-w-0 items-center gap-3 rounded-lg border bg-muted/40 px-3 py-2.5 animate-in fade-in-0 duration-base motion-reduce:animate-none"
+      className="flex min-w-0 items-center gap-3 rounded-lg border bg-muted/40 px-3 py-2.5 animate-in fade-in-0 duration-base ease-out motion-reduce:animate-none"
     >
       {avatar ? (
         <img src={avatar} alt="" referrerPolicy="no-referrer" className="size-10 shrink-0 rounded-full object-cover" />

@@ -94,7 +94,7 @@ function NameForm({
   }
 
   return (
-    <DialogContent>
+    <DialogContent sheet>
       <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -113,7 +113,7 @@ function NameForm({
           <Button type="button" variant="outline" onClick={onClose}>
             {t.spaces.cancel}
           </Button>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" busy={busy && submitLabel}>
             {submitLabel}
           </Button>
         </DialogFooter>

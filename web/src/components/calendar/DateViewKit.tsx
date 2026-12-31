@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { FileText } from 'lucide-react'
+import { isNewer } from '@/api/client'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { useUrls } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
 import { PageIcon } from '@/components/icons/PageIcon'
@@ -60,7 +62,7 @@ export function Bar({ title, children, compact }: { title: ReactNode; children: 
       <h2 className="min-w-0 flex-1 basis-40 truncate text-base font-medium" aria-live="polite">
         {title}
       </h2>
-      <div className="flex items-center gap-1.5">{children}</div>
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">{children}</div>
     </div>
   )
 }
@@ -119,10 +121,12 @@ export function Notes({
     <>
       <Reveal open={!!error}>
         <p role="alert" className="mb-2 flex flex-wrap items-center gap-2 text-xs text-destructive">
-          {failedText}
-          <Button variant="outline" size="sm" onClick={onRetry}>
-            {retryText}
-          </Button>
+          {isNewer(error) ? apiErrorText('newer', {}) : failedText}
+          {!isNewer(error) && (
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              {retryText}
+            </Button>
+          )}
         </p>
       </Reveal>
       <Reveal open={capped}>

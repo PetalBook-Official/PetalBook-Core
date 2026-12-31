@@ -40,6 +40,7 @@ const made = (state: MyExport['state'], over: Partial<MyExport> = {}): MyExport 
   expires: state === 'queued' || state === 'running' ? '' : iso(Date.now() + 3 * DAY - 3_600_000),
   error: '',
   warnings: [],
+  missing: 0,
   ...over,
 })
 
@@ -208,9 +209,7 @@ describe('asking for it', () => {
     expect(status()).toBeNull()
     await type(dialog()!.querySelector<HTMLInputElement>('input[type="password"]')!, 'right')
     await click(
-      [...dialog()!.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
-        b.textContent?.includes(tr.passwordSubmit),
-      ),
+      [...dialog()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === tr.passwordSubmit),
     )
     await settle(() => status() !== null, 'the state')
     expect(dialog()).toBeNull()

@@ -19,6 +19,12 @@ import { bindFor, runFor } from './tenantClient'
 const scopedOf = new WeakMap<QueryClient, { tenant: string; main: QueryClient }>()
 export const scopeOfClient = (client: QueryClient): string | null => scopedOf.get(client)?.tenant ?? null
 
+// view is another way to hold qc (lib/readingClient): it reads in qc's scope.
+export function standInScope(view: QueryClient, qc: QueryClient): void {
+  const scoped = scopedOf.get(qc)
+  if (scoped) scopedOf.set(view, scoped)
+}
+
 type AnyFn = (...args: never[]) => unknown
 
 // fn as make has it run in a scope: the same function each time it is asked for (so options compare equal), and never

@@ -3,16 +3,16 @@
 // in index.css). Small enough to own: the usual library injects a <script> from
 // inside a React component, which React 19 logs as an error on every load.
 //
-// The light/dark class is also applied before first paint by
-// public/theme-init.js, so there is no flash of the wrong mode. That file knows
-// nothing of palettes: the palette is applied here, as this module loads, which
-// is as soon as the bundle runs. A person who chose another palette may see
-// the default colors for a moment before that, on the very first paint.
+// Both are also applied before first paint by public/theme-init.js, so there is
+// no flash of the wrong mode or of the default colors. That file does not know
+// which palettes there are: this module looks again as it loads.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isPaletteId, type PaletteId } from '@/lib/palettes'
+import { lastingStorage } from '@/lib/lastingStorage'
 import { motionOk } from '@/lib/motion'
-import { setShellTheme } from '@/lib/shell'
+import { setShellColors, setShellTheme } from '@/lib/shell'
+import { appColors } from '@/lib/appColors'
 
 export type Theme = 'light' | 'dark' | 'system'
 const KEY = 'theme'
@@ -114,13 +114,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     drawn.current = dark
   }, [dark])
 
+  // An app may have put the choice back after this file was read.
+  useEffect(() => applyPalette(storedPalette()), [])
+
   // A shell draws what is around the page (menus, dialogs, the window's controls) in the same light or dark.
   useEffect(() => setShellTheme(theme), [theme])
+  // And in the colors of the palette, at the start and as soon as another is chosen.
+  useEffect(() => setShellColors(appColors(palette)), [palette])
 
   const setTheme = useCallback((t: Theme) => {
     setThemeState(t)
     try {
-      localStorage.setItem(KEY, t)
+      lastingStorage()?.setItem(KEY, t)
     } catch {
       // Storage blocked: the choice lasts until the page is closed.
     }
@@ -130,8 +135,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setPaletteState(p)
     moveColors(() => applyPalette(p))
     try {
-      if (p === 'default') localStorage.removeItem(PALETTE_KEY)
-      else localStorage.setItem(PALETTE_KEY, p)
+      if (p === 'default') lastingStorage()?.removeItem(PALETTE_KEY)
+      else lastingStorage()?.setItem(PALETTE_KEY, p)
     } catch {
       // Storage blocked: the choice lasts until the page is closed.
     }

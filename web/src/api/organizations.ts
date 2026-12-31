@@ -34,7 +34,7 @@ export const orgApi = {
     request<void>(`/admin/tenants/${enc(tenant)}/members/${enc(user)}`, { method: 'DELETE', body }),
 }
 
-const joinableKey = ['account', 'joinable'] as const
+export const joinableKey = ['account', 'joinable'] as const
 
 // The organizations the person may join by an address of theirs. Read each time the panel opens.
 export function useJoinable(enabled = true) {

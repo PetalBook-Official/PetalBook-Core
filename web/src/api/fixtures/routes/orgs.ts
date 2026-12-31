@@ -6,8 +6,9 @@
 import type { MembershipRemovalPlan } from '../../types.ts'
 import type { Ctx, Route } from '../kit.ts'
 import { Refusal, add, find, newId, remove, reply, rfc3339 } from '../kit.ts'
-import { membershipsOf, tenantOfSpace } from '../places.ts'
-import { current } from './auth.ts'
+import { HOME_ID, membershipsOf, tenantOfSpace } from '../places.ts'
+import { current, inviteBy } from './auth.ts'
+import { refuseName } from '../data/words.ts'
 
 const me = (c: Ctx) => {
   const u = current(c.data.auth)
@@ -37,9 +38,22 @@ function planOf(c: Ctx, tenant: string, user: string): MembershipRemovalPlan {
     bytes: 0,
     recycleDays: 30,
     // The fixture's stand-in: a person leaving who has neither a password nor a passkey.
+    openedByLink: { count: 0, pages: [] },
     onlyWayIn: user === c.data.auth.signedIn && !target.password && !target.passkeys,
   }
   for (const s of mine) {
+    for (const [page, x] of Object.entries(s.pageSharing ?? {}))
+      if (x.link && x.openers.some((o) => o.user === user && o.link === x.link!.id)) {
+        const title = s.pages.find((p) => p.id === page)?.meta.title
+        plan.openedByLink.count++
+        if (plan.openedByLink.pages.length < 50)
+          plan.openedByLink.pages.push({
+            space: s.info.id,
+            spaceName: s.info.name,
+            page,
+            title: typeof title === 'string' && s.info.permissions.includes('read') ? title : '',
+          })
+      }
     const space = { id: s.info.id, name: s.info.name }
     if (s.info.role !== 'owner') plan.leave.push({ space, role: s.info.role })
     else if (rows.length <= 1) plan.recycle.push({ space, bytes: 0 })
@@ -146,8 +160,7 @@ export const orgRoutes: Route[] = [
     '/api/account/invites/accept',
     (c) => {
       const u = me(c)
-      const inv = c.data.auth.invite
-      if (!inv || inv.token !== c.body?.token) throw new Refusal(404, 'not_found', 'That invite is not valid.')
+      const { inv } = inviteBy(c, c.body?.token)
       if (!inv.tenant) throw new Refusal(403, 'invite_new_account', 'This invitation makes a new account.')
       if (membershipsOf(c.data, u.id).some((m) => m.id === inv.tenant!.id))
         throw new Refusal(409, 'already_member', 'You are in this organization already.')
@@ -171,6 +184,8 @@ export const orgRoutes: Route[] = [
       const slug = String(c.body?.slug ?? '')
       if (!/^[a-z0-9][a-z0-9-]{1,31}$/.test(slug) || !String(c.body?.name ?? '').trim())
         throw new Refusal(400, 'invalid', 'Slug is 2 to 32 characters of a-z, 0-9 and -.')
+      refuseName(c.data, HOME_ID, 'organizationName', c.body.name)
+      refuseName(c.data, HOME_ID, 'organizationSlug', slug)
       if (c.data.admin.tenants.some((t) => t.slug === slug))
         throw new Refusal(409, 'slug_taken', 'That organization address is taken.')
       const id = newId(c.data, 'tn')

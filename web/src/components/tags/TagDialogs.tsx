@@ -149,12 +149,13 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
     return (
       <ResponsiveDialog
         open
+        busy={busy}
         onOpenChange={(o) => !o && !busy && onClose()}
         title={t.tags.renameTitle(tag)}
         footer={
           <>
             {cancel}
-            <Button type="submit" form="tag-rename-form" disabled={busy}>
+            <Button type="submit" form="tag-rename-form" busy={busy && t.tags.renameConfirm}>
               {t.tags.renameConfirm}
             </Button>
           </>
@@ -209,12 +210,13 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
     return (
       <ResponsiveDialog
         open
+        busy={busy}
         onOpenChange={(o) => !o && !busy && onClose()}
         title={t.tags.mergeConfirmTitle(tag, into)}
         footer={
           <>
             {cancel}
-            <Button type="button" disabled={busy} onClick={() => void doRename(into, true)}>
+            <Button type="button" busy={busy && t.tags.mergeConfirm} onClick={() => void doRename(into, true)}>
               {t.tags.mergeConfirm}
             </Button>
           </>
@@ -236,12 +238,18 @@ export function TagDialog({ tag, action, onClose }: { tag: string; action: TagAc
   return (
     <ResponsiveDialog
       open
+      busy={busy}
       onOpenChange={(o) => !o && !busy && onClose()}
       title={t.tags.deleteTitle(tag)}
       footer={
         <>
           {cancel}
-          <Button type="button" variant="destructive" disabled={busy} onClick={() => void doDelete()}>
+          <Button
+            type="button"
+            variant="destructive"
+            busy={busy && t.tags.deleteConfirm}
+            onClick={() => void doDelete()}
+          >
             {t.tags.deleteConfirm}
           </Button>
         </>
@@ -299,7 +307,6 @@ function PickDialog({
           <>
             <Input
               type="search"
-              data-ghost-text=""
               autoFocus
               autoComplete="off"
               value={search}

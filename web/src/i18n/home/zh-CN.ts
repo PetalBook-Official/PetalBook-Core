@@ -97,7 +97,7 @@ export const homeZhCN = {
     saving: '正在保存…',
     saved: '已存入收件箱',
     failed: '保存失败',
-    hint: 'Ctrl 或 ⌘ 加回车保存',
+    hint: (keys: string) => `按 ${keys} 保存`,
   },
   cont: {
     title: '继续写',
@@ -114,7 +114,7 @@ export const homeZhCN = {
   },
   favorites: {
     title: '收藏',
-    empty: '还没有收藏。点击页面右上角的星标，或在文件夹上点击右键，即可收藏。',
+    empty: '还没有收藏。点击页面右上角的星标，或在文件夹的「更多操作」菜单中选择「收藏」。',
   },
   settings: {
     help: '设置首页顶部每日文案的来源。按语言分别设置；某种语言未设置时，使用「所有语言」的设置。',
@@ -153,8 +153,6 @@ export const homeZhCN = {
     choice: {
       all: '全部',
       optionName: (key: string) => ({ categories: '类型', category: '分类' })[key] ?? key,
-      up: (name: string) => `把 ${name} 上移`,
-      down: (name: string) => `把 ${name} 下移`,
       remove: (name: string) => `移除 ${name}`,
     },
     apiFor: (name: string, lang: string) => (lang ? `${name}（${lang}）` : `${name}（所有语言）`),

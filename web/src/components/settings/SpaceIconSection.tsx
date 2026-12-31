@@ -93,9 +93,15 @@ export function SpaceIconSection({ space, readOnly }: { space: SpaceInfo; readOn
                   {kind === 'emoji' || kind === 'icon' ? w.pickChange : w.pick}
                 </Button>
                 {current && (
-                  <Button type="button" variant="outline" disabled={busy} onClick={() => void remove()}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    busy={icon.remove.isPending && w.removing}
+                    disabled={busy}
+                    onClick={() => void remove()}
+                  >
                     <Trash2 aria-hidden="true" />
-                    {icon.remove.isPending ? w.removing : w.remove}
+                    {w.remove}
                   </Button>
                 )}
               </>

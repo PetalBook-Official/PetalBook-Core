@@ -1,14 +1,23 @@
 // @vitest-environment jsdom
+import { act } from 'react'
+import type { Editor } from '@tiptap/core'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetPlaces } from '@/lib/navPlaces'
 import type { FixtureServer } from '@/api/fixtures/server'
+import { typeText } from '@/markdown/testTyping'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { openApp, type PhoneApp } from '@/testing/phoneApp'
 import { t } from '@/i18n'
 
 // Where the save state stands on a page (docs/design/editor-and-frontend.md, 8.3).
 
-beforeAll(installDomShims)
+beforeAll(() => {
+  installDomShims()
+  // A toast is pressed like a card that can be swiped.
+  Element.prototype.setPointerCapture ??= () => undefined
+  Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect()
+})
 
 let app: PhoneApp | undefined
 beforeEach(() => {
@@ -63,5 +72,69 @@ describe('the save state of a page', () => {
     await click(document.querySelector(`header button[aria-label="${t.history.open}"]`))
     await settle(() => document.querySelector(`header button[aria-label="${t.history.open}"]`) === null, 'the history')
     expect(icons()).toHaveLength(1)
+  })
+})
+
+describe('a version that was not made', () => {
+  const editor = () => (document.querySelector('.pb-prose') as unknown as { editor: Editor }).editor
+  const typed = (text: string) =>
+    act(async () => {
+      editor().commands.focus('end')
+      typeText(editor(), text)
+    })
+  const save = () =>
+    act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true }))
+    })
+  const messages = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-sonner-toast]')].filter((el) =>
+      el.textContent!.includes(t.editor.save.versionLost),
+    )
+  const commits = () => app!.fx.requests.filter((r) => r.url.endsWith('/commit')).length
+  // Saved, refused, and typed on.
+  async function miss() {
+    app = await openApp(page)
+    await shown()
+    app.fx.fail('POST', `/api/spaces/${app.space}/pages/${inFolder(app.fx).id}/commit`, 500, { code: 'internal' })
+    await typed('甲')
+    await save()
+    await settle(() => commits() === 1, 'the refusal')
+    await typed('乙')
+    await settle(() => messages().length === 1, 'the message')
+  }
+
+  it('is said, in a region a screen reader hears, until it is tried again and made', async () => {
+    await miss()
+    expect(messages()[0].closest('[aria-live="polite"]')).not.toBeNull()
+    app!.fx.clear()
+    const again = [...messages()[0].querySelectorAll('button')].find((b) => b.textContent === t.editor.save.retry)!
+    await click(again)
+    await settle(() => icons()[0]!.dataset.icon === 'cloud-check' && messages().length === 0, 'the version')
+    expect(commits()).toBe(2)
+    const text = app!.fx.data.spaces[0].pages.find((p) => p.id === inFolder(app!.fx).id)
+    expect(JSON.stringify(text)).toContain('甲乙')
+  })
+
+  it('makes room for the question of a conflict, and is back when the own text was kept', async () => {
+    await miss()
+    await settle(() => icons()[0]!.dataset.icon === 'cloud-check', 'the draft')
+    const stored = app!.fx.data.spaces[0].drafts[inFolder(app!.fx).id]
+    const path = `/api/spaces/${app!.space}/pages/${inFolder(app!.fx).id}/draft`
+    const other = { baseRev: stored.baseRev, prev: stored.version, meta: stored.meta, body: '另一个窗口\n' }
+    expect(app!.fx.call('PUT', path, other).status).toBe(200)
+    await typed('丙')
+    const keep = () => [...document.querySelectorAll('button')].find((b) => b.textContent === t.conflict.draftKeepMine)
+    await settle(() => keep() !== undefined, 'the question')
+    await settle(() => messages().length === 0, 'room for it')
+    await click(keep())
+    await settle(() => messages().length === 1, 'the message again')
+    expect(commits()).toBe(1)
+  })
+
+  it('can be put away, and goes with the page', async () => {
+    await miss()
+    await click(messages()[0].querySelector('[data-close-button]'))
+    await settle(() => messages().length === 0, 'the message gone')
+    expect(commits()).toBe(1)
   })
 })

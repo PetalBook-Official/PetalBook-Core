@@ -2,28 +2,26 @@
 // manages the members changes here. In the dialog of a page it is one row for all of them. Everything else about members
 // (importing, adding groups, leaving) is in the space's settings, where "Manage members" leads.
 
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { ChevronDown, Users } from 'lucide-react'
+import { Users } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { putMember, useMembers, useSession, useSetGroupRole, useSetMemberRole } from '@/api/hooks'
-import type { Permission, RoleRef, SpaceInfo } from '@/api/types'
+import { ApiError } from '@/api/client'
+import { putMember, useMembers, useResendAddress, useSession, useSetGroupRole, useSetMemberRole } from '@/api/hooks'
+import { invitedPeople } from '@/api/spaceInvites'
+import type { RoleRef, SpaceInfo } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
+import { Address, AddressMark } from '@/components/people/Address'
 import { Avatar } from '@/components/people/Avatar'
+import { RoleMenu } from '@/components/people/RoleMenu'
+import { RowMenu } from '@/components/people/RowMenu'
+import { tbl } from '@/i18n/blocking'
+import { tps } from '@/i18n/pageSharing'
+import { tp } from '@/i18n/people'
 import { groupMemberError, memberError } from '@/components/settings/memberErrors'
 import { useSpaceRoleChoices } from '@/components/settings/SpaceRolePicker'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Rows } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { flow, motionOk } from '@/lib/motion'
@@ -34,12 +32,13 @@ import { touchField } from '@/lib/touch'
 import type { Notice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
-import { tr } from '@/i18n/roles'
 import { tsh } from '@/i18n/sharing'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // Someone in the list, or a group.
 export interface Holder {
-  kind: 'person' | 'group'
+  // 'address' is an invitation to an address, by the invitation's id.
+  kind: 'person' | 'group' | 'invited' | 'address'
   id: string
   name: string
   // Someone who is in one of the groups too.
@@ -74,7 +73,8 @@ export function useSpaceMembers(space: SpaceInfo) {
 
 const ROW = 'flex min-h-11 min-w-0 items-center gap-2.5'
 
-export function SpaceMembersRow({ space }: { space: SpaceInfo }) {
+// `end`: what stands at the end of the row.
+export function SpaceMembersRow({ space, end }: { space: SpaceInfo; end?: ReactNode }) {
   const members = useSpaceMembers(space)
   if (members.isPending) return <Waiting rows={1} />
   if (members.isError) return <Failed onRetry={() => void members.refetch()} />
@@ -87,6 +87,7 @@ export function SpaceMembersRow({ space }: { space: SpaceInfo }) {
         name={tsh.spaceMembers(space.name)}
         under={groups.length === 0 ? tsh.countByRole(people.length) : tsh.byRole}
       />
+      {end}
     </div>
   )
 }
@@ -114,15 +115,16 @@ export function PeopleList({
   const setGroup = useSetGroupRole(space.id)
   // The row whose role is on its way.
   const [busy, setBusy] = useState<string | null>(null)
-  const { all, setAll, q, setQ, topRef } = view
-  const box = useRef<HTMLDivElement>(null)
-  // It opens by its height alone: the rows stay where they are.
-  const [opening, setOpening] = useState(false)
-  // The room the list had when the search began: the dialog does not shrink and grow under the person's typing.
-  const [room, setRoom] = useState(0)
-  useLayoutEffect(() => {
-    if (box.current) box.current.scrollTop = topRef.current
-  }, [topRef])
+  const resend = useResendAddress(space.id)
+  const sendAgain = async (id: string) => {
+    notice.say('')
+    try {
+      await resend.mutateAsync(id)
+      toast.success(tps.people.resent)
+    } catch (e) {
+      notice.say(e instanceof ApiError && e.code === 'rate_limited' ? tps.people.resendLater : memberError(e))
+    }
+  }
   if (members.isPending) return <Waiting rows={2} />
   if (members.isError) return <Failed onRetry={() => void members.refetch()} />
   const change = async (h: Holder, role: RoleRef) => {
@@ -173,9 +175,148 @@ export function PeopleList({
     roleName: g.roleName,
     permissions: g.permissions,
   }))
-  const rows = [...people, ...groups]
+  const invited = invitedPeople(members.data.invited).map((i) => ({
+    key: i.user.id,
+    words: [i.user.name, i.user.username],
+    leaving: leaving === i.user.id,
+    node: (
+      <>
+        <span className="opacity-60">
+          <Avatar id={i.user.id} name={i.user.name} username={i.user.username} />
+        </span>
+        <Names name={i.user.name} under={i.user.username} note={tbl.members.invited} />
+        <span className="max-w-[30%] shrink-0 truncate text-sm text-muted-foreground">
+          {spaceRoleName(i.role, [], picker.names)}
+        </span>
+        <RowMenu
+          label={t.fmt.labeled(tp.list.more, i.user.name)}
+          actions={[
+            {
+              label: tbl.members.withdraw,
+              onSelect: () => onRemove({ kind: 'invited', id: i.user.id, name: i.user.name }),
+              destructive: true,
+            },
+          ]}
+        />
+      </>
+    ),
+  }))
+  // The addresses last: nothing joins one to a person, also where the person is a member.
+  const addresses = (members.data.invited ?? []).flatMap((i) =>
+    'user' in i
+      ? []
+      : [
+          {
+            key: i.id,
+            words: [i.email],
+            leaving: leaving === i.id,
+            node: (
+              <>
+                <AddressMark />
+                <div className="min-w-0 flex-1 text-sm">
+                  <Address value={i.email} />
+                  <div className="truncate text-xs text-muted-foreground">
+                    {i.state === 'ended' ? tbl.members.ended : tbl.members.invited}
+                  </div>
+                </div>
+                <RoleWords>{spaceRoleName(i.role, [], picker.names)}</RoleWords>
+                {manage && (
+                  <RowMenu
+                    label={t.fmt.labeled(tp.list.more, i.email)}
+                    actions={[
+                      ...(i.resend !== null && members.data.adding?.mail !== false
+                        ? [{ label: tps.people.resend, onSelect: () => void sendAgain(i.id) }]
+                        : []),
+                      {
+                        label: tbl.members.withdraw,
+                        onSelect: () => onRemove({ kind: 'address', id: i.id, name: i.email }),
+                        destructive: true,
+                      },
+                    ]}
+                  />
+                )}
+              </>
+            ),
+          },
+        ],
+  )
+  const rows = [...people, ...groups].map((r) => ({
+    key: r.holder.id,
+    words: [r.holder.name, r.username],
+    leaving: leaving === r.holder.id,
+    node: (
+      <>
+        {r.mark}
+        <Names name={r.holder.name} under={r.under} note={r.note} you={r.you} />
+        {manage && !r.you ? (
+          <RoleMenu
+            label={tsh.roleOf(r.holder.name)}
+            returnTo={r.holder.id}
+            role={r.role}
+            roleName={r.roleName}
+            permissions={r.permissions}
+            picker={picker}
+            busy={busy === r.holder.id || leaving === r.holder.id}
+            onChange={(role) => void change(r.holder, role)}
+            onRemove={() => onRemove(r.holder)}
+          />
+        ) : (
+          <RoleWords>{spaceRoleName(r.role, r.permissions, picker.names, r.roleName)}</RoleWords>
+        )}
+      </>
+    ),
+  }))
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <LongList rows={[...rows, ...invited, ...addresses]} view={view} />
+      <FormNotice attempt={notice.attempt} stale={notice.stale}>
+        {notice.text}
+      </FormNotice>
+    </div>
+  )
+}
+
+export interface ListRow {
+  key: string
+  // What a search looks through.
+  words: readonly string[]
+  // On its way out.
+  leaving?: boolean
+  node: ReactNode
+}
+
+// The rows of the list, with a search and "Show all" once there are many.
+export function LongList({
+  rows,
+  view,
+  search = tsh.searchPeople,
+  none = tsh.noPeopleMatch,
+  all: allWords = tsh.showAll,
+  labelledBy = 'share-people-title',
+  rowClass = '',
+}: {
+  rows: readonly ListRow[]
+  view: ListView
+  search?: string
+  none?: string
+  // The button that shows all of them.
+  all?: (n: number) => string
+  // The id of what names the list.
+  labelledBy?: string
+  // More classes of every row.
+  rowClass?: string
+}) {
+  const { all, setAll, q, setQ, topRef } = view
+  const box = useRef<HTMLDivElement>(null)
+  // It opens by its height alone: the rows stay where they are.
+  const [opening, setOpening] = useState(false)
+  // The room the list had when the search began: the dialog does not shrink and grow under the person's typing.
+  const [room, setRoom] = useState(0)
+  useLayoutEffect(() => {
+    if (box.current) box.current.scrollTop = topRef.current
+  }, [topRef])
   const words = fold(q.trim())
-  const found = words ? rows.filter((r) => [r.holder.name, r.username].some((x) => fold(x).includes(words))) : rows
+  const found = words ? rows.filter((r) => r.words.some((x) => fold(x).includes(words))) : rows
   // One more than fits is shown rather than counted.
   const shown = all || words || rows.length <= SHOWN + 1 ? found : rows.slice(0, SHOWN)
   // Once it is there it stays, whatever is removed.
@@ -197,7 +338,6 @@ export function PeopleList({
       {searchable && (
         <input
           type="search"
-          data-ghost-text=""
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
@@ -207,57 +347,40 @@ export function PeopleList({
             setQ(e.target.value)
             if (box.current) box.current.scrollTop = 0
           }}
-          placeholder={tsh.searchPeople}
-          aria-label={tsh.searchPeople}
+          placeholder={search}
+          aria-label={search}
           className={`mb-1 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 md:text-sm [&::-webkit-search-cancel-button]:hidden ${touchField}`}
         />
       )}
       {/* A long list scrolls in a box of its own, so what is below it stays in reach; the less room, the lower the box. */}
-      <div
+      <ScrollDown
         ref={box}
         role="group"
         tabIndex={searchable ? 0 : -1}
-        aria-labelledby="share-people-title"
+        aria-labelledby={labelledBy}
         data-slot="share-people-box"
         onScroll={(e) => (topRef.current = e.currentTarget.scrollTop)}
         style={q ? { minHeight: room } : undefined}
-        className="-mx-2 max-h-[max(5.75rem,min(40dvh,calc(100dvh-27rem)))] min-w-0 overflow-y-auto overscroll-contain rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-inset"
+        className="-mx-2 max-h-[max(5.75rem,min(40dvh,calc(100dvh-27rem)))] min-w-0 overscroll-contain rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-inset"
       >
         <Rows still={opening} className="grid min-w-0 grid-cols-[minmax(0,1fr)]" data-slot="share-people">
           {shown.map((r) => (
             <li
-              key={r.holder.id}
-              data-holder={r.holder.id}
-              aria-busy={leaving === r.holder.id || undefined}
-              className={`${ROW} transition-opacity duration-fast ${leaving === r.holder.id ? 'opacity-50' : ''}`}
+              key={r.key}
+              data-holder={r.key}
+              aria-busy={r.leaving || undefined}
+              className={`${ROW} ${rowClass} transition-opacity duration-fast ${r.leaving ? 'opacity-50' : ''}`}
             >
-              {r.mark}
-              <Names name={r.holder.name} under={r.under} note={r.note} you={r.you} />
-              {manage && !r.you ? (
-                <RoleMenu
-                  holder={r.holder}
-                  role={r.role}
-                  roleName={r.roleName}
-                  permissions={r.permissions}
-                  picker={picker}
-                  busy={busy === r.holder.id || leaving === r.holder.id}
-                  onChange={(role) => void change(r.holder, role)}
-                  onRemove={() => onRemove(r.holder)}
-                />
-              ) : (
-                <span className="max-w-[45%] shrink-0 truncate text-sm text-muted-foreground">
-                  {spaceRoleName(r.role, r.permissions, picker.names, r.roleName)}
-                </span>
-              )}
+              {r.node}
             </li>
           ))}
           {found.length === 0 && (
             <li key="none" className="py-3 text-sm text-muted-foreground">
-              {tsh.noPeopleMatch}
+              {none}
             </li>
           )}
         </Rows>
-      </div>
+      </ScrollDown>
       {!words && shown.length < rows.length && (
         <Button
           type="button"
@@ -266,87 +389,23 @@ export function PeopleList({
           className="self-start"
           onClick={(e) => openAll(e.currentTarget)}
         >
-          {tsh.showAll(rows.length)}
+          {allWords(rows.length)}
         </Button>
       )}
-      <FormNotice attempt={notice.attempt} stale={notice.stale}>
-        {notice.text}
-      </FormNotice>
     </div>
   )
 }
 
-function RoleMenu({
-  holder,
-  role,
-  roleName,
-  permissions,
-  picker,
-  busy,
-  onChange,
-  onRemove,
-}: {
-  holder: Holder
-  role: RoleRef
-  roleName?: string
-  permissions: readonly Permission[]
-  picker: ReturnType<typeof useSpaceRoleChoices>
-  busy: boolean
-  onChange: (role: RoleRef) => void
-  onRemove: () => void
-}) {
-  const [open, setOpen] = useState(false)
-  const now = spaceRoleName(role, permissions, picker.names, roleName)
-  return (
-    <DropdownMenu open={open && !busy} onOpenChange={(o) => setOpen(o && !busy)}>
-      <DropdownMenuTrigger
-        data-return={holder.id}
-        aria-label={t.fmt.labeled(tsh.roleOf(holder.name), now)}
-        aria-busy={busy || undefined}
-        className="-mr-2 flex min-h-8 max-w-[45%] shrink-0 touch-hit-y items-center gap-1 rounded-md px-2 text-sm outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted"
-      >
-        <span key={now} className="pb-fade min-w-0 truncate">
-          {now}
-        </span>
-        {busy ? (
-          <Spinner className="size-4 shrink-0" />
-        ) : (
-          <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto max-w-[min(18rem,var(--available-width))] min-w-40">
-        <DropdownMenuRadioGroup value={role} onValueChange={(v: string) => v !== role && onChange(v)}>
-          {picker.options.map((o) => (
-            <DropdownMenuRadioItem
-              key={o.value}
-              value={o.value}
-              closeOnClick
-              disabled={o.disabled && o.value !== role}
-              className="min-h-8 data-disabled:opacity-100"
-            >
-              <span className="min-w-0 flex-1 break-words">
-                <span className={o.disabled ? 'opacity-50' : ''}>{o.label}</span>
-                {o.disabled && <span className="block text-xs text-muted-foreground">{tr.space.notAssignable}</span>}
-              </span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" className="min-h-8" onClick={onRemove}>
-          {tsh.removeRow}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function Names({
+export function Names({
   name,
+  address = false,
   under,
   note = '',
   you = false,
 }: {
   name: string
+  // The name is an e-mail address: it is cut in the middle.
+  address?: boolean
   under: string
   // Beside what is under the name, or on a line of its own where there is no room.
   note?: string
@@ -355,9 +414,13 @@ function Names({
   return (
     <div className="min-w-0 flex-1 text-sm">
       <div className="flex min-w-0 items-center gap-1">
-        <span className="truncate" title={name}>
-          {name}
-        </span>
+        {address ? (
+          <Address value={name} className="flex-1" />
+        ) : (
+          <span className="truncate" title={name}>
+            {name}
+          </span>
+        )}
         {you && <span className="shrink-0 text-xs text-muted-foreground">{t.members.you}</span>}
       </div>
       <div className="flex min-w-0 flex-wrap gap-x-2 text-xs text-muted-foreground">
@@ -371,6 +434,20 @@ function Names({
         )}
       </div>
     </div>
+  )
+}
+
+// The role in a row where it is not changed.
+// `inColumn`: other rows of the page have a menu of roles here; the words end where theirs do, before its arrow. In a
+// narrow box (a `@container`) they take their own width only: what stands beside them needs the room.
+export function RoleWords({ children, inColumn = false }: { children: string; inColumn?: boolean }) {
+  return (
+    <span
+      className={`max-w-[45%] shrink-0 truncate text-sm text-muted-foreground ${inColumn ? 'pr-7 @max-md:pr-0' : ''}`}
+      title={children}
+    >
+      {children}
+    </span>
   )
 }
 

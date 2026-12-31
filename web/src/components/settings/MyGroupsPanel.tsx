@@ -80,7 +80,6 @@ export function MyGroupsPanel() {
               {mine.length >= 10 && (
                 <Input
                   type="search"
-                  data-ghost-text=""
                   className="min-h-11"
                   value={find}
                   onChange={(e) => setFind(e.target.value)}
@@ -185,7 +184,6 @@ function People({ group }: { group: MyGroup }) {
       </div>
       <Input
         type="search"
-        data-ghost-text=""
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder={ta.peopleSearch}
@@ -258,10 +256,10 @@ function People({ group }: { group: MyGroup }) {
           <Button
             type="button"
             variant="outline"
-            disabled={people.isFetchingNextPage}
+            busy={people.isFetchingNextPage && ta.loadingMore}
             onClick={() => void people.fetchNextPage()}
           >
-            {people.isFetchingNextPage ? ta.loadingMore : ta.loadMore}
+            {ta.loadMore}
           </Button>
         </div>
       )}
@@ -313,10 +311,10 @@ function Spaces({ group }: { group: MyGroup }) {
           <Button
             type="button"
             variant="outline"
-            disabled={spaces.isFetchingNextPage}
+            busy={spaces.isFetchingNextPage && ta.loadingMore}
             onClick={() => void spaces.fetchNextPage()}
           >
-            {spaces.isFetchingNextPage ? ta.loadingMore : ta.loadMore}
+            {ta.loadMore}
           </Button>
         </div>
       )}

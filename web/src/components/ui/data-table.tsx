@@ -1,3 +1,4 @@
+import { Segmented } from './segmented'
 import {
   cloneElement,
   createContext,
@@ -16,20 +17,12 @@ import { Link } from 'react-router'
 import { scrollFadeTouchClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { ToolbarSlot } from '@/components/ui/list-toolbar'
 import { usePhone } from '@/lib/usePhone'
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
-  ListFilter,
-} from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ListFilter } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Rows } from '@/components/ui/motion'
+import { SortHandle, SortKeys, SortLive, useSortable } from '@/components/ui/sortable'
 import { Skeleton } from '@/components/ui/skeleton'
 import { tc } from '@/i18n/console'
 import {
@@ -44,6 +37,7 @@ import {
 import { orderIds, PAGE_SIZES, useTablePrefs, type Density } from '@/lib/tablePrefs'
 import { CARD_EDGE } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
+import { whenSized } from '@/lib/sized'
 
 // A table of rows the server pages by cursor, for lists that grow to hundreds and thousands. What it does, so a list
 // does not have to:
@@ -126,7 +120,7 @@ export interface DataTableProps<T> {
     selected: ReadonlySet<string>
     onChange: (next: Set<string>, tick?: { id: string; shift: boolean }) => void
   }
-  // Shown above the table while something is ticked.
+  // The bar for what is ticked: it is drawn all along, and shows itself while something is (ui/floating-bar).
   bulk?: ReactNode
   // A row's common actions (at most one or two), at its right end.
   actions?: (row: T) => ReactNode
@@ -137,6 +131,8 @@ export interface DataTableProps<T> {
   footer?: ReactNode
   // The columns shown when the person has set none themselves (a saved view's choice, say): ids to hide.
   defaultHidden?: string[]
+  // What the height of the rows goes by, where a choice changes it: the rows go to their new places when it does.
+  rowsOn?: string
   // The bar above the table (a `ListToolbar`): the table draws its columns menu at the toolbar's right end, not in
   // the last cell of its header.
   toolbar?: ReactNode
@@ -276,7 +272,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     onSort,
     descendingOnly,
   } = props
-  const { selection, bulk, actions, rowAttrs, rowClass, footer, defaultHidden, toolbar, card } = props
+  const { selection, bulk, actions, rowAttrs, rowClass, footer, defaultHidden, toolbar, card, rowsOn } = props
   const phone = usePhone()
   const cards = Boolean(card) && phone
   const { id: prefsId, prefs, update, reset } = prefsApi
@@ -289,10 +285,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     const el = box.current
     if (!el) return
     setBoxW(el.clientWidth)
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => setBoxW(el.clientWidth))
-    ro.observe(el)
-    return () => ro.disconnect()
+    return whenSized(el, () => setBoxW(el.clientWidth))
   }, [])
 
   // Whether rows scroll under the sticky column (more to the right than shows): only then is it shaded.
@@ -844,7 +837,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                       }}
                       onDoubleClick={() => fitEdge(i)}
                       onKeyDown={(e) => nudge(i, e)}
-                      className={`group/grip absolute top-0 z-20 flex h-full cursor-col-resize touch-none items-center justify-center outline-none pointer-coarse:-right-0.5 pointer-coarse:w-8 pointer-coarse:justify-end ${i === shown.length - 1 && !hasLast ? 'right-0 w-3' : '-right-2 w-4'}`}
+                      className={`group/grip absolute top-0 z-20 flex h-full cursor-col-resize touch-none items-center justify-center outline-none pointer-coarse:w-8 pointer-coarse:justify-end ${i === shown.length - 1 && !hasLast ? 'right-0 w-3' : '-right-2 w-4 pointer-coarse:-right-0.5'}`}
                     >
                       <span className="h-5 w-0.5 rounded-full bg-muted-foreground/30 opacity-0 transition-opacity duration-fast group-focus-within/head:opacity-100 group-hover/head:opacity-100 group-hover/grip:bg-primary group-focus-visible/grip:bg-primary" />
                     </span>
@@ -861,7 +854,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
                 )}
               </tr>
             </thead>
-            <Rows as="tbody" className="divide-y divide-border/60">
+            <Rows as="tbody" on={rowsOn} className="divide-y divide-border/60">
               {busy &&
                 Array.from({ length: 5 }, (_, i) => (
                   <tr key={i} className={ROW_HEIGHT[prefs.density]} aria-hidden="true">
@@ -1034,14 +1027,17 @@ export function DataTable<T>(props: DataTableProps<T>) {
                     )}
                   </>
                 )
-                const face = `flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-3 text-left outline-none focus-visible:bg-muted/60 pointer-coarse:min-h-row ${CARD_EDGE} ${selection ? 'pl-0 max-md:pl-0' : ''} ${card.actions ? 'max-md:pr-2' : ''}`
+                // In large text (a phone at the normal size has 18rem) the box and the menu leave the words no room: they stand
+                // on a line of their own then, over the words.
+                const beside = Boolean(selection || card.actions)
+                const face = `flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-2 pl-3 text-left outline-none focus-visible:bg-muted/60 pointer-coarse:min-h-row ${CARD_EDGE} ${selection ? 'pl-0 max-md:pl-0' : ''} ${card.actions ? 'max-md:pr-2' : ''} ${beside ? '@max-[17rem]:order-last @max-[17rem]:basis-full @max-[17rem]:pl-4!' : ''}`
                 return (
                   <li
                     key={rid}
                     {...rowAttrs?.(row)}
                     data-row={rid}
                     aria-selected={selected?.has(rid) || undefined}
-                    className={`flex items-center transition-colors ${selected?.has(rid) ? 'bg-primary/5' : ''} ${rowClass?.(row) ?? ''}`}
+                    className={`flex items-center transition-colors ${beside ? '@max-[17rem]:flex-wrap @max-[17rem]:justify-between' : ''} ${selected?.has(rid) ? 'bg-primary/5' : ''} ${rowClass?.(row) ?? ''}`}
                   >
                     {selection && (
                       <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center max-md:w-12.5">
@@ -1126,7 +1122,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
         </div>
       )}
       {/* Last, so that it can stay at the bottom of the screen while the rows scroll (it is `sticky`). */}
-      {selection && selection.selected.size > 0 && bulk}
+      {/* Drawn with nothing ticked as well: the bar shows itself, and goes with its motion. */}
+      {selection && bulk}
     </div>
   )
 }
@@ -1160,13 +1157,13 @@ function TableSettings<T>({
   onResetColumns: () => void
   onResetWidths: () => void
 }) {
-  const move = (i: number, by: -1 | 1) => {
-    const next = [...order]
-    const j = i + by
-    if (j < 0 || j >= next.length) return
-    ;[next[i], next[j]] = [next[j], next[i]]
-    onOrder(next)
-  }
+  const byId = new Map(all.map((c) => [c.id, c]))
+  const sorting = useSortable({
+    ids: order,
+    handle: true,
+    nameOf: (id) => byId.get(id)?.header ?? '',
+    onChange: (seq) => onOrder(seq),
+  })
   // Closes on Escape and on a click outside (the popover does that); focus returns to the button.
   const [open, setOpen] = useState(false)
   useEffect(() => {
@@ -1184,14 +1181,15 @@ function TableSettings<T>({
       >
         <ListFilter className="size-4" strokeWidth={1.75} aria-hidden="true" />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 max-w-[calc(100vw-1rem)] gap-3 p-3">
+      <PopoverContent align="end" className="w-72 gap-3">
         {/* One column that may be narrower than a long name, which is then cut. */}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
           <h3 className="text-sm font-medium">{tc.table.columns}</h3>
           <p className="text-xs text-muted-foreground">{tc.table.columnsHelp}</p>
-          <ul className="mt-1 grid grid-cols-[minmax(0,1fr)] gap-0.5">
-            {all.map((c, i) => (
-              <li key={c.id} className="flex items-center gap-1">
+          <Rows className="mt-1 grid grid-cols-[minmax(0,1fr)] gap-0.5" still={sorting.still}>
+            {all.map((c) => (
+              <li key={c.id} className="relative flex items-center gap-1" {...sorting.itemProps(c.id)}>
+                <SortHandle sorting={sorting} id={c.id} />
                 <label className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-sm">
                   <Checkbox
                     checked={c.required || !hidden.includes(c.id)}
@@ -1200,27 +1198,11 @@ function TableSettings<T>({
                   />
                   <span className="truncate">{c.header}</span>
                 </label>
-                <button
-                  type="button"
-                  aria-label={tc.table.moveUp(c.header)}
-                  disabled={i === 0}
-                  onClick={() => move(i, -1)}
-                  className="inline-flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-30"
-                >
-                  <ChevronUp className="size-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={tc.table.moveDown(c.header)}
-                  disabled={i === all.length - 1}
-                  onClick={() => move(i, 1)}
-                  className="inline-flex size-8 pointer-coarse:size-9 touch-hit items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-30"
-                >
-                  <ChevronDown className="size-4" aria-hidden="true" />
-                </button>
+                <SortKeys sorting={sorting} id={c.id} />
               </li>
             ))}
-          </ul>
+          </Rows>
+          <SortLive sorting={sorting} />
           <Button type="button" variant="outline" className="mt-1" onClick={onResetColumns}>
             {tc.table.resetColumns}
           </Button>
@@ -1230,19 +1212,12 @@ function TableSettings<T>({
         </div>
         <fieldset className="grid gap-1">
           <legend className="mb-1 text-sm font-medium">{tc.table.density}</legend>
-          <div className="flex gap-1">
-            {(['compact', 'comfortable'] as const).map((d) => (
-              <button
-                key={d}
-                type="button"
-                aria-pressed={density === d}
-                onClick={() => onDensity(d)}
-                className={`h-8 pointer-coarse:h-9 flex-1 rounded-md border text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${density === d ? 'border-primary bg-primary/10 font-medium' : 'hover:bg-muted'}`}
-              >
-                {tc.table[d]}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label={tc.table.density}
+            value={density}
+            options={(['compact', 'comfortable'] as const).map((d) => ({ value: d, label: tc.table[d] }))}
+            onChange={(d) => onDensity(d as typeof density)}
+          />
         </fieldset>
         <label className="grid gap-1 text-sm font-medium">
           {tc.table.pageSize}

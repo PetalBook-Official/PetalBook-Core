@@ -4,8 +4,9 @@ import { toast } from 'sonner'
 import { useChangeSecret, useSecrets, useTenantSettings } from '@/api/admin'
 import { ApiError } from '@/api/client'
 import type { SecretMeta } from '@/api/types'
+import { isOn, known, type Known } from '@/lib/known'
 import { FormNotice } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
@@ -42,6 +43,18 @@ const MANAGED: Record<string, string> = {
   'github.clientSecret': ts.managedBy,
   'github.webhookSecret': ts.managedBy,
   'signin.appleKey': ts.managedByApple,
+  'push.apnsKey': ts.managedByPush,
+  'push.apnsSandboxKey': ts.managedByPush,
+  'push.fcmAccount': ts.managedByPush,
+  'push.vapidKey': ts.managedByPush,
+  'maxmind.licenseKey': ts.managedByPlaces,
+  'ipinfo.token': ts.managedByPlaces,
+  'ip2location.key': ts.managedByPlaces,
+  'ipregistry.key': ts.managedByPlaces,
+  'ipgeolocation.key': ts.managedByPlaces,
+  'ipdata.key': ts.managedByPlaces,
+  'ipPlaces.onlineSecret': ts.managedByPlaces,
+  'ipPlaces.databaseSecret': ts.managedByPlaces,
 }
 // A secret of a tenant that belongs to a feature, and the feature: the site has to allow it the tenant.
 const FEATURE_OF: Record<string, string> = { 'mail.password': 'mail.ownSender' }
@@ -58,10 +71,12 @@ export function SecretsSection({ tenant, name }: { tenant?: string; name?: strin
   const q = useSecrets(tenant)
   // What the tenant does not have the feature for cannot be set; the server says so too (403 feature_off).
   const settings = useTenantSettings(tenant ?? '', tenant !== undefined)
-  const off = (name: string) => {
+  const allowed = (name: string): Known => {
     const key = FEATURE_OF[name]
-    if (!tenant || !key) return false
-    return settings.data?.settings.find((s) => s.key === key)?.effective === false
+    // (The settings that cannot be read leave it to the server.)
+    if (!tenant || !key || settings.isError) return 'on'
+    // Absent in the answer is on.
+    return known(settings.data && settings.data.settings.find((s) => s.key === key)?.effective !== false)
   }
   const [replacing, setReplacing] = useState<SecretMeta | null>(null)
   const [clearing, setClearing] = useState<SecretMeta | null>(null)
@@ -76,7 +91,7 @@ export function SecretsSection({ tenant, name }: { tenant?: string; name?: strin
     >
       <ul className="w-full min-w-0 divide-y divide-border/60 rounded-lg border" data-slot="secrets">
         {q.data.map((s) => {
-          const gated = off(s.name)
+          const may = allowed(s.name)
           const managed = tenant ? undefined : MANAGED[s.name]
           return (
             <li
@@ -95,7 +110,7 @@ export function SecretsSection({ tenant, name }: { tenant?: string; name?: strin
                   <p className="text-xs text-muted-foreground">{ts.changed(absoluteTime(s.updatedAt))}</p>
                 )}
                 {managed && <p className="text-xs text-muted-foreground">{managed}</p>}
-                {gated && (
+                {may === 'off' && (
                   <p role="status" className="text-xs break-words text-muted-foreground" data-slot="feature-off">
                     {ts.featureOff}
                   </p>
@@ -108,7 +123,7 @@ export function SecretsSection({ tenant, name }: { tenant?: string; name?: strin
                     variant="outline"
                     size="sm"
                     aria-label={ts.replaceFor(nameOf(s.name))}
-                    disabled={gated}
+                    disabled={!isOn(may)}
                     onClick={() => setReplacing(s)}
                   >
                     <KeyRound aria-hidden="true" />
@@ -150,7 +165,7 @@ function ReplaceDialog({
 }) {
   return (
     <Dialog open={secret !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent sheet>
         {secret && <ReplaceForm key={secret.name} tenant={tenant} secret={secret} onClose={onClose} />}
       </DialogContent>
     </Dialog>
@@ -201,12 +216,11 @@ function ReplaceForm({ tenant, secret, onClose }: { tenant?: string; secret: Sec
         />
       </div>
       <FormNotice>{error}</FormNotice>
-      <DialogFooter className="gap-2">
+      <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           {ts.cancel}
         </Button>
-        <Button type="submit" disabled={value === '' || change.isPending}>
-          {change.isPending && <Spinner />}
+        <Button type="submit" busy={change.isPending && ts.save} disabled={value === ''}>
           {ts.save}
         </Button>
       </DialogFooter>
@@ -219,10 +233,15 @@ function ClearDialog({ tenant, secret, onClose }: { tenant?: string; secret: Sec
   const name = secret ? nameOf(secret.name) : ''
   const confirm = () => {
     if (!secret) return
-    // The dialog closes with the click, so a refusal is told as a message.
     change.mutate(
       { name: secret.name, value: null },
-      { onSuccess: () => toast.success(ts.cleared), onError: (e) => toast.error(explain(e)) },
+      {
+        onSuccess: () => {
+          toast.success(ts.cleared)
+          onClose()
+        },
+        onError: (e) => toast.error(explain(e)),
+      },
     )
   }
   return (
@@ -234,7 +253,7 @@ function ClearDialog({ tenant, secret, onClose }: { tenant?: string; secret: Sec
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{ts.cancel}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={change.isPending} onClick={confirm}>
+          <AlertDialogAction variant="destructive" busy={change.isPending && ts.confirmClear} onClick={confirm}>
             {ts.confirmClear}
           </AlertDialogAction>
         </AlertDialogFooter>

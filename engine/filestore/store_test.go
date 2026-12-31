@@ -14,31 +14,43 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/convert"
+	"petalbook.app/core/testguard/notemp"
 )
 
 // Under the race detector and on Windows the stop tests try a part of the cuts, another one in
-// each run: cutSeed says which, -1 for all.
+// each run: cutSeed says which, -1 for all. Of an owner's, whose rules are most of
+// them the same, they always do (ownSeed).
 const cutParts = 4
 
-var cutSeed = -1
+var cutSeed, ownSeed = -1, -1
 
 // leftOut says whether the n-th cut of a test is not tried in this run.
 func leftOut(n int) bool { return cutSeed >= 0 && n%cutParts != cutSeed }
 
+func (d *device) leftOut(n int) bool {
+	return leftOut(n) || d.own && ownSeed >= 0 && n%cutParts != ownSeed
+}
+
 // TestMain runs every test of the package with a git first in PATH that leaves a
-// mark: a space kept in files starts no program.
+// mark: a space kept in files starts no program. SQLite has no folder for
+// temporary files, as in an app on Android.
 func TestMain(m *testing.M) {
-	if raceDetector || runtime.GOOS == "windows" { // slow there, and no phone
-		cutSeed = rand.IntN(cutParts)
-		if v := os.Getenv("PB_TEST_CUTS"); v == "all" {
-			cutSeed = -1
-		} else if n, err := strconv.Atoi(v); err == nil {
-			cutSeed = n
-		}
-		fmt.Fprintf(os.Stderr, "of the cuts of a stop, part %d of %d is tried (PB_TEST_CUTS=%d; all for all of them)\n", cutSeed, cutParts, cutSeed)
+	notemp.Everywhere()
+	ownSeed = rand.IntN(cutParts)
+	if v := os.Getenv("PB_TEST_CUTS"); v == "all" {
+		ownSeed = -1
+	} else if n, err := strconv.Atoi(v); err == nil {
+		ownSeed = n
 	}
+	of := "of the cuts of an owner's stop"
+	if raceDetector || runtime.GOOS == "windows" { // slow there, and no phone
+		cutSeed = ownSeed
+		of = "of the cuts of a stop"
+	}
+	fmt.Fprintf(os.Stderr, "%s, part %d of %d is tried (PB_TEST_CUTS=%d; all for all of them)\n", of, ownSeed, cutParts, ownSeed)
 	os.Exit(func() int {
-		if runtime.GOOS == "windows" {
+		if runtime.GOOS == "windows" || os.Getenv(joinedEnv) != "" {
 			return m.Run()
 		}
 		dir, err := os.MkdirTemp("", "programs")
@@ -50,6 +62,7 @@ func TestMain(m *testing.M) {
 		if err := os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\necho \"$@\" >> '"+mark+"'\nexit 1\n"), 0o755); err != nil {
 			panic(err)
 		}
+		pathBefore = os.Getenv("PATH")
 		os.Setenv("PATH", dir)
 		code := m.Run()
 		if what, err := os.ReadFile(mark); err == nil {
@@ -196,8 +209,8 @@ func TestARecordOfANewerVersionIsKept(t *testing.T) {
 	}
 	want := d.files()
 	d.open()
-	if err := update(d, idA, body("by the lake\n")); err == nil {
-		t.Fatal("the page was changed")
+	if err := update(d, idA, body("by the lake\n")); !errors.Is(err, convert.ErrNewer) {
+		t.Fatalf("the page was changed, or it is not said why: %v", err)
 	}
 	mustUpdate(t, d, idB, "goes on\n")
 	want["Birch.md"] = d.files()["Birch.md"]
@@ -384,6 +397,13 @@ func TestWithoutARepository(t *testing.T) {
 	}
 	if _, _, err := d.s.History(context.Background(), idA, 10, ""); !errors.Is(err, gitstore.ErrNoVersions) {
 		t.Errorf("history: %v", err)
+	}
+	if _, err := d.s.Apply(context.Background(), space.Author{Name: "Bo", Email: "bo@example.test"}, "chg-1", []space.ApplyFile{{Page: idA, Path: "A.md", Data: []byte("x")}}); !errors.Is(err, gitstore.ErrNoRepository) {
+		t.Errorf("an apply: %v", err)
+	}
+	var out strings.Builder
+	if err := d.s.Changes(context.Background(), space.ChangesRequest{}, &out); !errors.Is(err, gitstore.ErrNoRepository) || out.Len() != 0 {
+		t.Errorf("changes: %v %q", err, out.String())
 	}
 	// Older versions are on the server: that is said, and not that there are none.
 	var nc *space.NotCachedError

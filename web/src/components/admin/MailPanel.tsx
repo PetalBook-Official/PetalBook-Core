@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Send } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { adminApi, useMail, usePutMail } from '@/api/admin'
+import { keys } from '@/api/hooks'
 import { ApiError } from '@/api/client'
 import type { MailPatch, MailSecurity, MailSettings } from '@/api/types'
 import { Field, FormNotice } from '@/components/auth/Field'
@@ -9,7 +11,7 @@ import { StepsCardSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Switch } from '@/components/ui/switch'
+import { SwitchField } from '@/components/ui/switch-field'
 import { absoluteTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
 import { tm } from '@/i18n/mail'
@@ -19,7 +21,6 @@ import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { SECTION_STACK } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
-import { CHECK_LABEL } from '@/lib/listRow'
 
 // The server's outgoing mail (docs/api.md, "Mail"): the SMTP settings (saved with the page's bar), the state of the queue,
 // and a test message to an address typed here (an action, with a button of its own, not part of Save). Nothing is sent
@@ -160,19 +161,13 @@ function MailForm({ mail, s }: { mail: MailSettings; s: MailState }) {
       <BlockPart id={PART}>
         <div className="grid gap-4" data-slot="mail-form">
           <Changed on={changed('enabled')}>
-            <label className={`${CHECK_LABEL} gap-x-3 text-sm`}>
-              <Switch
-                disabled={saving}
-                checked={enabled}
-                onCheckedChange={(on) => set({ enabled: on })}
-                aria-label={tm.admin.enabled}
-                className="mt-0.5"
-              />
-              <span>
-                {tm.admin.enabled}
-                <span className="block text-xs text-muted-foreground">{tm.admin.enabledHelp}</span>
-              </span>
-            </label>
+            <SwitchField
+              label={tm.admin.enabled}
+              help={tm.admin.enabledHelp}
+              disabled={saving}
+              checked={enabled}
+              onCheckedChange={(on) => set({ enabled: on })}
+            />
           </Changed>
           <div className="grid items-start gap-4 @xl:grid-cols-[1fr_8rem]">
             <Changed on={changed('host')}>
@@ -197,23 +192,25 @@ function MailForm({ mail, s }: { mail: MailSettings; s: MailState }) {
               />
             </Changed>
           </div>
-          <Changed on={changed('security')} className="grid gap-1.5">
-            <label className="text-sm font-medium" htmlFor="mail-security">
-              {tm.admin.security}
-            </label>
-            <NativeSelect
-              disabled={saving}
-              id="mail-security"
-              value={security}
-              onChange={(e) => set({ security: e.target.value as MailSecurity })}
-            >
-              {(['starttls', 'tls', 'none'] as const).map((k) => (
-                <option key={k} value={k}>
-                  {tm.admin.securityOptions[k]}
-                </option>
-              ))}
-            </NativeSelect>
-            <p className="text-xs text-muted-foreground">{tm.admin.securityHelp}</p>
+          <Changed on={changed('security')}>
+            <div className="grid gap-1.5 min-w-0">
+              <label className="text-sm font-medium" htmlFor="mail-security">
+                {tm.admin.security}
+              </label>
+              <NativeSelect
+                disabled={saving}
+                id="mail-security"
+                value={security}
+                onChange={(e) => set({ security: e.target.value as MailSecurity })}
+              >
+                {(['starttls', 'tls', 'none'] as const).map((k) => (
+                  <option key={k} value={k}>
+                    {tm.admin.securityOptions[k]}
+                  </option>
+                ))}
+              </NativeSelect>
+              <p className="text-xs text-muted-foreground">{tm.admin.securityHelp}</p>
+            </div>
           </Changed>
           <div className="grid items-start gap-4 @xl:grid-cols-2">
             <Changed on={changed('username')}>
@@ -305,6 +302,7 @@ function MailForm({ mail, s }: { mail: MailSettings; s: MailState }) {
 function TestMessage() {
   const [to, setTo] = useState('')
   const [busy, setBusy] = useState(false)
+  const qc = useQueryClient()
   const [result, setResult] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
   const send = async (e: FormEvent) => {
     e.preventDefault()
@@ -319,6 +317,8 @@ function TestMessage() {
     } catch (err) {
       setResult({ tone: 'error', text: errorText(err) })
     }
+    // The test changed the last result shown above.
+    void qc.invalidateQueries({ queryKey: keys.adminMail })
     setBusy(false)
   }
   return (
@@ -336,9 +336,9 @@ function TestMessage() {
             required
           />
         </div>
-        <Button type="submit" disabled={busy || !to.trim()}>
+        <Button type="submit" busy={busy && tm.admin.testSending} disabled={!to.trim()}>
           <Send aria-hidden="true" />
-          {busy ? tm.admin.testSending : tm.admin.testSend}
+          {tm.admin.testSend}
         </Button>
       </form>
       <FormNotice tone={result?.tone}>{result?.text}</FormNotice>

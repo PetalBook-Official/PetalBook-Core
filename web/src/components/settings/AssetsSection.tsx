@@ -1,6 +1,19 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { Archive, CircleAlert, CirclePause, Cloud, CloudOff, Link2, RefreshCw, Undo2, Unlink } from 'lucide-react'
+import {
+  Archive,
+  ChevronRight,
+  CircleAlert,
+  CirclePause,
+  Cloud,
+  CloudOff,
+  Link2,
+  Paperclip,
+  RefreshCw,
+  Undo2,
+  Unlink,
+} from 'lucide-react'
+import { ApiError } from '@/api/client'
 import {
   useActiveSpace,
   useAssetsRemote,
@@ -9,11 +22,12 @@ import {
   useMoveAssets,
   useMoveAssetsBack,
   useRemote,
+  useRemovedAttachments,
 } from '@/api/hooks'
 import { useBucketAllowed } from '@/api/siteBucket'
 import type { AssetMove, AssetsRemote, RemoteState } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
@@ -29,11 +43,17 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useRefusal } from '@/components/layout/useSpaceState'
 import { formatBytes } from '@/lib/bytes'
+import { momentText } from '@/lib/time'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
-import { SettingsSection } from './SettingsParts'
+import { RemovedDialog } from '@/components/checks/AttachmentCleanup'
+import { placeOf } from '@/lib/attachmentPlace'
+import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
+import { ProgressBar } from '@/components/ui/progress-bar'
+import { dropKept, useKept } from '@/lib/kept'
+import { moveReason, usePassed, withFile } from './jobView'
 import { CARD_EDGE } from '@/lib/density'
-import { Reveal, useOpening } from '@/components/ui/motion'
+import { Reveal, Swap, useOpening } from '@/components/ui/motion'
 
 const STATE_ICON: Record<RemoteState, typeof Cloud> = {
   ok: Cloud,
@@ -46,42 +66,189 @@ const STATE_ICON: Record<RemoteState, typeof Cloud> = {
 // gets a reminder to move them out.
 export const LARGE_SPACE_BYTES = 500 * 1024 * 1024
 
-// The attachment repository of a space (docs/api.md, "Server storage"): a second
-// repository for the files of assets/, with the move of the attachments that are
-// in the space already. Shown for a space that follows a remote.
-export function AssetsSection({ space }: { space: string }) {
+const underWay = (v: AssetsRemote | null | undefined) => v?.move?.state === 'copying' || v?.move?.state === 'switching'
+
+// Whether the attachments are somewhere else than in the space's own repository, and not on their way back only.
+export const assetsApart = (v: AssetsRemote | null | undefined): boolean => {
+  if (!v) return false
+  const back = v.move?.direction === 'back' && v.move.state === 'done'
+  return !back && (v.provider === 'bucket' || (!!v.move && (v.move.direction === 'back' || v.move.state === 'done')))
+}
+
+// Where the attachments of a space are (docs/api.md, "Server storage"), as one row under the place of the space, with the
+// progress of a move of them; pressed, it opens what can be done: a second repository or the site's bucket for the files
+// of assets/, and the way there and back. Where nothing can be done, the row only names the place. `held`: why nothing of
+// it can be changed now.
+export function AssetsRow({ space, held }: { space: string; held: string }) {
+  const a = ts.assets
   const remote = useRemote(space)
   const { spaces } = useActiveSpace()
   const storage = spaces.find((s) => s.id === space)?.storage
   // A space with no remote keeps its attachments in the space, so neither a repository nor the bucket is offered for it.
-  const offered = useBucketAllowed(remote.data !== null && remote.data !== undefined)
   const followed = remote.data !== null && remote.data !== undefined
-  const assets = useAssetsRemote(space, followed)
-  const a = ts.assets
-  const inBucket = assets.data?.provider === 'bucket'
+  // Somewhere this page does not know: nothing of it is changed here, and nothing is asked. On the server's disk they can
+  // go to a repository once the space has a remote of its own; the bucket takes none from there.
+  const kept = placeOf(storage?.assets)
+  const onDisk = kept === 'disk'
+  const apart = kept === 'other' || (onDisk && !followed)
+  const changeable = followed && !apart
+  const offered = useBucketAllowed(changeable && !onDisk)
+  const assets = useAssetsRemote(space, changeable)
+  const v = changeable ? assets.data : null
+  const [open, setOpen] = useState(false)
+  // Held here, so that it is there again when the dialog was closed by accident; gone with the page.
+  const [token, setToken] = useState('')
+  const row = useRef<HTMLButtonElement>(null)
+  const inBucket = v?.provider === 'bucket'
   const size = storage?.bytes ?? 0
-  const moving = assets.data?.move?.state === 'copying' || assets.data?.move?.state === 'switching'
+  const moving = underWay(v)
   const large =
-    storage?.assets === 'space' && size >= LARGE_SPACE_BYTES && !inBucket && !moving && assets.data !== undefined
-  // Nothing until the remote's answer says there is one: then the section opens its room.
+    followed && storage?.assets === 'space' && size >= LARGE_SPACE_BYTES && !inBucket && !moving && v !== undefined
+  const failed = v?.move?.state === 'failed'
+  const trouble = v && v.state !== 'ok' ? a.state[v.state] : ''
+  const label = failed ? (v?.move?.direction === 'back' ? a.statesBack.failed : a.states.failed) : ''
+  const value = apart
+    ? a.where[kept]
+    : followed && assets.isPending
+      ? onDisk
+        ? a.where.disk
+        : ''
+      : followed && assets.isError
+        ? a.unread
+        : moving
+          ? a.moving
+          : label ||
+            trouble ||
+            (v
+              ? inBucket
+                ? a.where.bucket
+                : onDisk
+                  ? a.where.disk
+                  : assetsApart(v) || !v.move
+                    ? a.where.repository
+                    : a.where.space
+              : onDisk
+                ? a.where.disk
+                : a.where.space)
+  const bad = failed || !!trouble || (changeable && assets.isError)
+  const told = (
+    <>
+      <Paperclip aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <span className="shrink-0">{a.title}</span>
+      <Swap
+        on={value}
+        className={`ml-auto min-w-0 text-right break-words ${bad ? 'text-destructive' : 'text-muted-foreground'}`}
+      >
+        {value}
+      </Swap>
+    </>
+  )
   return (
-    <Reveal open={followed}>
-      {followed && (
-        <SettingsSection title={a.title} id="assets-title">
-          {assets.isPending ? (
-            <PanelSkeleton />
-          ) : assets.isError ? (
-            <ErrorState
-              error={assets.error}
-              message={t.fmt.labeled(a.connectFailed, assets.error.message)}
-              onRetry={() => void assets.refetch()}
-            />
-          ) : (
-            <AssetsBody space={space} v={assets.data} offered={offered} large={large ? size : null} />
-          )}
-        </SettingsSection>
+    <div className="min-w-0" data-slot="assets-row">
+      {apart ? (
+        <div className="flex min-h-11 w-full min-w-0 items-center gap-3 px-4 py-2 text-sm">
+          {told}
+          {/* The room of the arrow, so that the value stands where those of the rows around it do. */}
+          <span aria-hidden="true" className="size-4 shrink-0" />
+        </div>
+      ) : (
+        <button
+          ref={row}
+          type="button"
+          aria-haspopup="dialog"
+          className="pb-press flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-4 py-2 text-left text-sm outline-none hover:bg-muted/70 focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted"
+          onClick={() => setOpen(true)}
+        >
+          {told}
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        </button>
       )}
-    </Reveal>
+      <Reveal open={moving}>
+        {moving && v?.move && (
+          <div className="px-4 pt-1 pb-2">
+            <Progress move={v.move} bucket={inBucket} />
+          </div>
+        )}
+      </Reveal>
+      <Reveal open={large}>
+        {large && (
+          <p className="px-4 pb-2 text-xs text-muted-foreground" data-slot="assets-hint">
+            {a.large.hint(formatBytes(size))}
+          </p>
+        )}
+      </Reveal>
+      {(onDisk || kept === 'bucket') && <RemovedRow bytes={storage?.removedBytes ?? 0} />}
+      <ResponsiveDialog open={open} onOpenChange={setOpen} title={a.title} finalFocus={() => row.current ?? true}>
+        <div className="flex min-w-0 flex-col gap-3 py-1" data-slot="assets-dialog">
+          <Reveal open={!!held}>
+            <p className="text-sm text-muted-foreground" data-slot="assets-held">
+              {held}
+            </p>
+          </Reveal>
+          <fieldset className="contents" disabled={!!held}>
+            {!followed ? (
+              <p className="text-sm text-muted-foreground">{a.onServer}</p>
+            ) : assets.isPending ? (
+              <PanelSkeleton />
+            ) : assets.isError ? (
+              <ErrorState
+                error={assets.error}
+                message={t.fmt.labeled(a.connectFailed, assets.error.message)}
+                onRetry={() => void assets.refetch()}
+              />
+            ) : (
+              <AssetsBody
+                space={space}
+                v={assets.data}
+                onDisk={onDisk}
+                offered={offered}
+                large={large ? size : null}
+                token={token}
+                setToken={setToken}
+              />
+            )}
+          </fieldset>
+        </div>
+      </ResponsiveDialog>
+    </div>
+  )
+}
+
+// What a cleanup took away and can still be put back (30 days): apart from what the space holds, as it is not counted.
+// `bytes` is what the space's own answer says of them, so that the row is there before the list is.
+function RemovedRow({ bytes }: { bytes: number }) {
+  const a = ts.assets
+  const removed = useRemovedAttachments(true)
+  const [open, setOpen] = useState(false)
+  const items = removed.data ?? []
+  const some = removed.data ? items.length > 0 : bytes > 0
+  return (
+    <>
+      <Reveal open={some}>
+        {some && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            data-slot="assets-removed"
+            className="pb-press flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-4 py-2 text-left text-sm outline-none hover:bg-muted/70 focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted"
+            onClick={() => setOpen(true)}
+          >
+            <Undo2 aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1">
+              <span className="block break-words">{a.removed}</span>
+              <span className="block text-xs text-muted-foreground">{a.notCounted}</span>
+            </span>
+            <span className="max-w-[45%] text-right break-words text-muted-foreground">
+              {removed.data
+                ? a.removedSize(items.length, formatBytes(items.reduce((n, i) => n + i.bytes, 0)))
+                : formatBytes(bytes)}
+            </span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          </button>
+        )}
+      </Reveal>
+      <RemovedDialog open={open} onOpenChange={setOpen} />
+    </>
   )
 }
 
@@ -89,14 +256,20 @@ export function AssetsSection({ space }: { space: string }) {
 function AssetsBody({
   space,
   v,
+  onDisk,
   offered,
   large,
+  token,
+  setToken,
 }: {
   space: string
   v: AssetsRemote | null
+  onDisk: boolean
   offered: boolean
   // The size of a space that is large enough to be told to move its attachments out.
   large: number | null
+  token: string
+  setToken: (token: string) => void
 }) {
   const a = ts.assets
   const inBucket = v?.provider === 'bucket'
@@ -106,8 +279,8 @@ function AssetsBody({
       {v === null ? (
         <>
           {large !== null && <LargeNotice size={large} how={offered ? 'toEither' : 'toConnect'} />}
-          <p className="text-sm text-muted-foreground">{a.intro}</p>
-          <ConnectAssets space={space} />
+          <p className="text-sm text-muted-foreground">{onDisk ? a.introDisk : a.intro}</p>
+          <ConnectAssets space={space} token={token} setToken={setToken} />
           {offered && <BucketOffer space={space} />}
         </>
       ) : inBucket ? (
@@ -115,7 +288,7 @@ function AssetsBody({
       ) : (
         <>
           {large !== null && <LargeNotice size={large} how="toRepository" />}
-          <Connected space={space} v={v} />
+          <Connected space={space} v={v} onDisk={onDisk} />
         </>
       )}
     </div>
@@ -173,15 +346,13 @@ function InBucket({ space, v }: { space: string; v: AssetsRemote }) {
       </Reveal>
       <div className={`flex flex-col gap-2 rounded-lg border p-3 ${CARD_EDGE}`}>
         <h3 className="text-sm font-medium">
-          {movedBack || (v.move?.direction === 'in' && !movedIn) ? b.move : a.moveBack}
+          {movedBack || (v.move?.direction === 'in' && !movedIn) ? b.move : b.back}
         </h3>
         <p className="text-xs text-muted-foreground">
           {movedBack ? b.backDone : v.move?.direction === 'in' && !movedIn ? b.moveHelp : b.backHelp}
         </p>
         {v.move && !movedIn && !movedBack && <Progress move={v.move} bucket />}
-        <Reveal open={failed}>
-          <FormMessage>{v.move?.error}</FormMessage>
-        </Reveal>
+        <Reveal open={failed}>{v.move?.state === 'failed' && <MoveFailed move={v.move} />}</Reveal>
         {movedBack && <MoveToBucketButton space={space} running={false} failed={false} />}
         {v.move?.direction === 'in' && !movedIn && (
           <MoveToBucketButton space={space} running={moving} failed={failed} />
@@ -194,11 +365,19 @@ function InBucket({ space, v }: { space: string; v: AssetsRemote }) {
   )
 }
 
-function ConnectAssets({ space }: { space: string }) {
+function ConnectAssets({
+  space,
+  token,
+  setToken,
+}: {
+  space: string
+  token: string
+  setToken: (token: string) => void
+}) {
   const connect = useConnectAssets(space)
   const a = ts.assets
-  const [url, setUrl] = useState('')
-  const [token, setToken] = useState('')
+  const form = `assets:${space}:`
+  const [url, setUrl] = useKept(`${form}url`, '')
   const [error, setError] = useRefusal()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -208,6 +387,7 @@ function ConnectAssets({ space }: { space: string }) {
     try {
       await connect.mutateAsync({ url: url.trim(), credential: { type: 'token', ...(token ? { token } : {}) } })
       setToken('')
+      dropKept(form)
       toast.success(a.connected)
     } catch (err) {
       setError(t.fmt.labeled(a.connectFailed, err instanceof Error ? err.message : ''))
@@ -234,16 +414,16 @@ function ConnectAssets({ space }: { space: string }) {
         <FormMessage>{error}</FormMessage>
       </Reveal>
       <div>
-        <Button type="submit" disabled={connect.isPending}>
-          {connect.isPending ? <Spinner /> : <Link2 aria-hidden="true" />}
-          {connect.isPending ? a.connecting : a.connect}
+        <Button type="submit" busy={connect.isPending && a.connecting}>
+          <Link2 aria-hidden="true" />
+          {a.connect}
         </Button>
       </div>
     </form>
   )
 }
 
-function Connected({ space, v }: { space: string; v: AssetsRemote }) {
+function Connected({ space, v, onDisk }: { space: string; v: AssetsRemote; onDisk: boolean }) {
   const a = ts.assets
   const disconnect = useDisconnectAssets(space)
   const [confirm, setConfirm] = useState(false)
@@ -288,13 +468,13 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
               ? a.moveBackHelp
               : v.move?.state === 'done'
                 ? a.states.done
-                : a.moveHelp}
+                : onDisk
+                  ? a.moveHelpDisk
+                  : a.moveHelp}
         </p>
-        {!v.move && <p className="text-xs text-muted-foreground">{a.keepsOld}</p>}
+        {!v.move && !onDisk && <p className="text-xs text-muted-foreground">{a.keepsOld}</p>}
         {v.move && v.move.state !== 'done' && <Progress move={v.move} />}
-        <Reveal open={v.move?.state === 'failed'}>
-          <FormMessage>{v.move?.error}</FormMessage>
-        </Reveal>
+        <Reveal open={v.move?.state === 'failed'}>{v.move?.state === 'failed' && <MoveFailed move={v.move} />}</Reveal>
         {!v.move && <MoveButton space={space} running={false} failed={false} />}
         {v.move?.direction === 'in' && v.move.state !== 'done' && (
           <MoveButton space={space} running={moving} failed={v.move.state === 'failed'} />
@@ -322,7 +502,7 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
             <AlertDialogCancel>{t.remote.disconnectCancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={disconnect.isPending}
+              busy={disconnect.isPending && a.disconnect}
               onClick={() => void doDisconnect()}
             >
               {a.disconnect}
@@ -337,22 +517,56 @@ function Connected({ space, v }: { space: string; v: AssetsRemote }) {
 function Progress({ move, bucket = false }: { move: AssetMove; bucket?: boolean }) {
   const a = ts.assets
   const words = bucket ? a.bucket : a
-  const label = (move.direction === 'back' ? words.statesBack : words.states)[move.state]
-  const pct =
-    move.bytes > 0
-      ? Math.min(100, Math.round((move.bytesDone / move.bytes) * 100))
-      : move.files > 0
-        ? Math.round((move.filesDone / move.files) * 100)
-        : 0
+  const soon = usePassed(move.notBefore)
+  const label =
+    move.waiting && move.notBefore
+      ? soon
+        ? a.waitingSoon
+        : a.waiting(momentText(move.notBefore))
+      : (move.direction === 'back' ? words.statesBack : words.states)[move.state]
+  const share = move.bytes > 0 ? move.bytesDone / move.bytes : move.files > 0 ? move.filesDone / move.files : 0
   return (
-    <div className="grid gap-1 pb-fade" data-slot="assets-progress">
-      <div className="text-sm">{label}</div>
-      <progress className="h-2 w-full accent-[var(--brand)]" max={100} value={pct} aria-label={label} />
-      <div className="text-xs text-muted-foreground">
-        {a.progress(move.filesDone, move.files)} · {formatBytes(move.bytesDone)} / {formatBytes(move.bytes)}
-      </div>
+    <div className="grid min-w-0 gap-1.5 pb-fade" data-slot="assets-progress">
+      <ProgressBar
+        done={move.bytes > 0 ? move.bytesDone : move.filesDone}
+        total={move.bytes > 0 ? move.bytes : move.files}
+        share={Math.min(1, share)}
+        label={a.progressLabel}
+        className="h-1.5"
+      />
+      <p className="flex min-w-0 flex-wrap justify-between gap-x-4 text-xs text-muted-foreground tabular-nums">
+        <span>{label}</span>
+        <span>
+          {move.bytes > 0
+            ? `${formatBytes(move.bytesDone)} / ${formatBytes(move.bytes)}`
+            : a.progress(move.filesDone, move.files)}
+        </span>
+      </p>
     </div>
   )
+}
+
+// Why a move of the attachments failed. Which attachment differs, or has a name of its own, only the server's sentence
+// says.
+function MoveFailed({ move }: { move: NonNullable<AssetsRemote['move']> }) {
+  return (
+    <div className="grid gap-1">
+      <FormMessage>{withFile(moveReason(move.code), move.attachment)}</FormMessage>
+      {move.code === 'attachments_differ' && move.error && (
+        <p className="text-xs break-words text-muted-foreground">{move.error}</p>
+      )}
+    </div>
+  )
+}
+
+// Why a move of the attachments was refused. Their cooldown is counted apart from that of the space, so it is told of
+// them (docs/api.md, "Cooldown").
+function moveProblem(e: unknown): string {
+  if (e instanceof ApiError && e.code === 'move_cooldown') {
+    const at = (e.body as { retryAt?: unknown } | undefined)?.retryAt
+    if (typeof at === 'string' && momentText(at)) return ts.assets.cooldown(momentText(at))
+  }
+  return e instanceof Error ? e.message : ''
 }
 
 function MoveButton({ space, running, failed }: { space: string; running: boolean; failed: boolean }) {
@@ -364,14 +578,17 @@ function MoveButton({ space, running, failed }: { space: string; running: boolea
       if (!r.move) toast(a.moveNothing)
       else toast(a.moveStarted)
     } catch (e) {
-      toast.error(t.fmt.labeled(a.moveFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(a.moveFailed, moveProblem(e)))
     }
   }
   return (
     <div>
-      <Button variant="outline" disabled={running || move.isPending} onClick={() => void start()}>
+      <Button
+        variant="outline"
+        busy={(running || move.isPending) && (failed ? a.retry : a.moveStart)}
+        onClick={() => void start()}
+      >
         <RefreshCw aria-hidden="true" />
-        {(running || move.isPending) && <Spinner />}
         {failed ? a.retry : a.moveStart}
       </Button>
     </div>
@@ -390,15 +607,18 @@ function MoveToBucketButton({ space, running, failed }: { space: string; running
       const r = await move.mutateAsync('bucket')
       toast(r.move ? b.moveStarted : b.moveNothing)
     } catch (e) {
-      toast.error(t.fmt.labeled(b.moveFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(b.moveFailed, moveProblem(e)))
     }
   }
   const busy = running || move.isPending
   return (
     <div>
-      <Button variant="outline" disabled={busy} onClick={() => (failed ? void start() : setConfirm(true))}>
+      <Button
+        variant="outline"
+        busy={busy && (failed ? ts.assets.retry : b.moveStart)}
+        onClick={() => (failed ? void start() : setConfirm(true))}
+      >
         <RefreshCw aria-hidden="true" />
-        {busy && <Spinner />}
         {failed ? ts.assets.retry : b.moveStart}
       </Button>
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
@@ -417,7 +637,7 @@ function MoveToBucketButton({ space, running, failed }: { space: string; running
   )
 }
 
-// Moving the attachments back into the space: confirmed first, as it makes the space's repository as large as it was.
+// Moving the attachments back to the server, or from the bucket into the space: confirmed first, as they take room there.
 function MoveBackButton({
   space,
   running,
@@ -439,21 +659,24 @@ function MoveBackButton({
       if (!r.move) toast(a.moveBackNothing)
       else toast(a.moveBackStarted)
     } catch (e) {
-      toast.error(t.fmt.labeled(a.moveBackFailed, e instanceof Error ? e.message : ''))
+      toast.error(t.fmt.labeled(a.moveBackFailed, moveProblem(e)))
     }
   }
   const busy = running || move.isPending
   return (
     <div>
-      <Button variant="outline" disabled={busy} onClick={() => (failed ? void start() : setConfirm(true))}>
+      <Button
+        variant="outline"
+        busy={busy && (failed ? a.retry : a.moveBackStart)}
+        onClick={() => (failed ? void start() : setConfirm(true))}
+      >
         <Undo2 aria-hidden="true" />
-        {busy && <Spinner />}
         {failed ? a.retry : a.moveBackStart}
       </Button>
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{a.moveBackTitle}</AlertDialogTitle>
+            <AlertDialogTitle>{bucket ? a.bucket.backTitle : a.moveBackTitle}</AlertDialogTitle>
             <AlertDialogDescription>{bucket ? a.bucket.backConfirmHelp : a.moveBackConfirmHelp}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

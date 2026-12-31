@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, lazy, StrictMode, Suspense, type ComponentType, type ReactNode } from 'react'
+import { act, lazy, StrictMode, Suspense, type ComponentType, type CSSProperties, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { installDomShims } from '@/testing/harness'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
 import { chunk, CodeWait } from '@/lib/chunk'
 import { arrive } from './arrive'
 import { exitGhostSwitch } from './exitGhost'
-import { Arrive, Reveal, Rows, Swap, useOpening } from './motion'
+import { Arrive, Reveal, Rows, Swap, useOpening, useStays } from './motion'
 import { Skeleton } from './skeleton'
 
 // What was waited for, and rows that come and go, with a recorded `animate`: what fades and what stands still, and that
@@ -160,6 +161,13 @@ describe('what was waited for', () => {
     expect(document.activeElement).toBe(field)
   })
 
+  it('leaves what shows at once as it is, also right after another wait', async () => {
+    await show(<Answer />)
+    await show(null)
+    await show(<Skeleton style={{ '--pb-late': '0s' } as CSSProperties} />)
+    expect(parseFloat(late())).toBeLessThanOrEqual(0)
+  })
+
   it('leaves what was there before alone', async () => {
     const page = (data?: string) => (
       <main>
@@ -171,6 +179,47 @@ describe('what was waited for', () => {
     await show(page())
     await show(page('a'))
     expect(names()).toEqual(['one', 'two'])
+  })
+
+  it('looks into a group that has no box and was not there before, and leaves one that was', async () => {
+    function Group({ on, children }: { on: string; children: ReactNode }) {
+      return (
+        <div style={{ display: 'contents' }} {...useStays(on)}>
+          {children}
+        </div>
+      )
+    }
+    const page = (on: string) => (
+      <Group on={on}>
+        <button id="b">b</button>
+      </Group>
+    )
+    const waits = <PanelSkeleton />
+    await show(waits)
+    await show(page('one'))
+    expect(names()).toEqual(['b'])
+    played = []
+    await show(
+      <Arrive waiting={page('two')}>
+        <i />
+      </Arrive>,
+    )
+    played = []
+    await show(page('two'))
+    expect(names()).toEqual([])
+  })
+
+  it('leaves what its placeholder came to show only later, too', async () => {
+    function Said({ on }: { on: boolean }) {
+      const stays = useStays('said')
+      return on ? <p id="said" {...stays} /> : null
+    }
+    const waits = (on: boolean) => <Arrive waiting={<Said on={on} />} />
+    await show(waits(false))
+    await show(waits(true))
+    played = []
+    await show(<Said on />)
+    expect(names()).toEqual([])
   })
 
   it('goes on with the same wait when one placeholder follows another', async () => {
@@ -209,6 +258,15 @@ describe('what was waited for', () => {
       </header>,
     )
     expect(names()).toEqual(['words'])
+  })
+
+  it('leaves no blank window where the whole of it says that the app cannot be reached', async () => {
+    await show(<PanelSkeleton />)
+    await show(<ErrorState place="screen" error={null} message="Failed." />)
+    expect(names()).toEqual([])
+    await show(<PanelSkeleton />)
+    await show(<ErrorState place="page" error={null} message="Failed." />)
+    expect(names()).toEqual(['error-state'])
   })
 
   it('works for what React.lazy waits for', async () => {
@@ -627,4 +685,66 @@ it('a section that opens onto a placeholder hands over in it as well', async () 
     </Reveal>,
   )
   expect(names()).toEqual(['answer'])
+})
+
+describe('a whole page that is opened', () => {
+  let there = false
+  function Pages({ page, ready }: { page: string; ready?: boolean }) {
+    const root = useOpening<HTMLDivElement>(page, undefined, () => there)
+    return (
+      <div ref={root}>
+        <header data-stands="frame" key={`bar ${page}`}>
+          <p id="tools">tools</p>
+        </header>
+        {page === 'late' && !ready ? <Skeleton key="s" /> : <section id={page} key={page} />}
+      </div>
+    )
+  }
+  beforeEach(() => void (there = false))
+
+  it('fades, with what is in its bar', async () => {
+    await show(<Pages page="one" />)
+    expect(played).toEqual([])
+    await show(<Pages page="two" />)
+    expect(names()).toEqual(['tools', 'two'])
+    expect(played.map((p) => p.frames[0])).toEqual([{ opacity: 0 }, { opacity: 0 }])
+  })
+
+  it('has no motion where it is there already, nor with less motion, and what it waited for still fades in', async () => {
+    await show(<Pages page="one" />)
+    there = true
+    await show(<Pages page="late" />)
+    expect(played).toEqual([])
+    await show(<Pages page="late" ready />)
+    expect(names()).toEqual(['late'])
+    played = []
+    there = false
+    less = true
+    await show(<Pages page="one" />)
+    expect(played).toEqual([])
+  })
+
+  it('keeps the title its placeholder showed, and brings in another one', async () => {
+    function Title({ words }: { words: string }) {
+      return <h1 id={words} {...useStays(words)} />
+    }
+    const Doc = ({ words }: { words?: string }) =>
+      words ? (
+        <div key="doc">
+          <Title words={words} />
+          <section id="text" />
+        </div>
+      ) : (
+        <Arrive key="wait" waiting={<Title words="known" />} />
+      )
+    for (const [words, comes] of [
+      ['known', ['text']],
+      ['other', ['other', 'text']],
+    ] as const) {
+      await show(<Doc />)
+      played = []
+      await show(<Doc words={words} />)
+      expect(names()).toEqual(comes)
+    }
+  })
 })

@@ -23,6 +23,7 @@ import { fixtureFetch } from '@/api/fixtures/fetch'
 import { installFakeXhr } from '@/testing/fakeXhr'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
 import { ReverifyHost } from '@/components/auth/ReverifyDialog'
+import { activeTenantClient } from '@/lib/tenantClient'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ThemeProvider } from '@/providers/theme'
 
@@ -39,6 +40,7 @@ export interface Mounted {
     signal?: AbortSignal | null
     scope?: string | null
     viewAs?: string | null
+    client?: string | null
   }[]
   unmount: () => Promise<void>
 }
@@ -63,6 +65,8 @@ export function installDomShims() {
     disconnect() {}
   }
   Element.prototype.scrollIntoView ??= () => {}
+  // Nothing is laid out, so nothing is at any point (lib/keepPlace asks a moment after a page was drawn).
+  document.elementFromPoint ??= () => null
 }
 
 // Shows where the router is, for assertions.
@@ -78,11 +82,13 @@ export const locationText = () => document.querySelector('[data-testid="location
 export const locationState = () =>
   JSON.parse(document.querySelector('[data-testid="location"]')?.getAttribute('data-state') ?? 'null')
 
-interface MountOptions {
+export interface MountOptions {
   // Where to start; a function is given the server, for a scene made first.
   entries?: InitialEntry[] | ((server: FixtureServer) => InitialEntry[])
   index?: number
   signIn?: boolean
+  // Reads nothing again only because the page is looked at again, as the app (App.tsx).
+  quietFocus?: boolean
   // How long a request is held back: a number of milliseconds, or until the promise settles (a request the test lets
   // go when it is ready, so no clock decides the order).
   delay?: (method: string, url: string) => number | Promise<unknown>
@@ -111,6 +117,7 @@ export async function mount(ui: ReactNode, options: MountOptions): Promise<Mount
       signal: init?.signal,
       scope: new Headers(init?.headers).get('petalbook-scope'),
       viewAs: new Headers(init?.headers).get('petalbook-view-as'),
+      client: new Headers(init?.headers).get('petalbook-client'),
     })
     const ms = options.delay?.(method, url) ?? 0
     // `Infinity` holds the request until it is canceled, so no clock decides whether it is still on its way.
@@ -135,7 +142,9 @@ export async function mount(ui: ReactNode, options: MountOptions): Promise<Mount
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, ...(options.quietFocus ? { refetchOnWindowFocus: false } : {}) } },
+  })
   const entries = typeof scene === 'function' ? scene(fx) : scene
   const router = options.routes
     ? createMemoryRouter(
@@ -208,6 +217,26 @@ export const settle = async (check: () => boolean, what: string, tries = 0) => {
   }
 }
 
+// The site's and the organization's switches are answered. A menu that is open takes nothing in (`useWhileClosed`), so what
+// they decide is in it only when it is opened after this; without it a test passes or fails by how fast the machine is.
+// (They are read in the cache of the organization the page is in, where there is one.)
+export const featuresAnswered = async (qc: QueryClient, active = activeTenantClient) => {
+  await settle(
+    () =>
+      (active() ?? qc).getQueriesData({ queryKey: ['settings', 'features'] }).some(([, data]) => data !== undefined),
+    'the features',
+  )
+  // The page hears of what is in the cache a moment later.
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0))
+  })
+}
+// The same in the whole app. (Its modules are made anew for every test: the ones it has now, not those of this file.)
+export const appFeaturesAnswered = async () => {
+  const [{ queryClient }, tenant] = await Promise.all([import('@/App'), import('@/lib/tenantClient')])
+  await featuresAnswered(queryClient, tenant.activeTenantClient)
+}
+
 // Sets a filter chip (a `FilterChip` named `name`) to the option written `option`: opens its menu, picks, and waits for the
 // menu to close. The "all" entry has the chip's own all-label.
 export async function chooseChip(name: string, option: string) {
@@ -231,6 +260,15 @@ export const click = (el: Element | null | undefined) => {
     el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
     el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
     ;(el as HTMLElement).click()
+  })
+}
+
+// Opens a submenu with the arrow key: jsdom has no pointer that rests on its entry.
+export const openSubmenu = (el: Element | null | undefined) => {
+  if (!el) throw new Error('nothing to open')
+  return act(async () => {
+    ;(el as HTMLElement).focus()
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
   })
 }
 
@@ -294,7 +332,7 @@ export function asPhone(): () => void {
 
 // The words of the actions in a row's "⋯" menu (opens it, reads it, and closes it with Escape).
 export async function menuOf(row: Element | null | undefined): Promise<string[]> {
-  const trigger = row?.querySelector<HTMLElement>('button[aria-haspopup="menu"]')
+  const trigger = row?.querySelector<HTMLElement>('button[aria-haspopup="menu"]:not([data-slot="role-menu"])')
   if (!trigger) throw new Error('no menu in the row')
   await click(trigger)
   await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the row menu')
@@ -306,9 +344,35 @@ export async function menuOf(row: Element | null | undefined): Promise<string[]>
   return words
 }
 
+// The words that open the choices of a role (components/people/RoleMenu); `label` is whose role it is.
+export const roleMenu = (label: string, root: ParentNode = document) =>
+  [...root.querySelectorAll<HTMLElement>('[data-slot="role-menu"]')].find((b) =>
+    b.getAttribute('aria-label')?.startsWith(label),
+  )
+
+// Opens it and picks the role written `role`.
+export async function pickRole(label: string, role: string) {
+  await click(roleMenu(label))
+  const items = () => [...document.querySelectorAll('[role="menuitemradio"]')]
+  await settle(() => items().length > 0, 'the roles')
+  const el = items().find((i) => i.textContent?.trim() === role)
+  if (!el) throw new Error(`no "${role}" among the roles`)
+  await click(el)
+}
+
+// Opens the role field of a form (people/RoleField) and picks the role whose words begin with `role`.
+export async function chooseRole(field: Element | null | undefined, role: string) {
+  await click(field)
+  const items = () => [...document.querySelectorAll('[role="menuitemradio"]')]
+  await settle(() => items().length > 0, 'the roles')
+  const el = items().find((i) => i.textContent?.startsWith(role))
+  if (!el) throw new Error(`no "${role}" among the roles`)
+  await click(el)
+}
+
 // Opens a row's "⋯" menu and picks the action written `item`.
 export async function pickFromMenu(row: Element | null | undefined, item: string) {
-  const trigger = row?.querySelector<HTMLElement>('button[aria-haspopup="menu"]')
+  const trigger = row?.querySelector<HTMLElement>('button[aria-haspopup="menu"]:not([data-slot="role-menu"])')
   if (!trigger) throw new Error('no menu in the row')
   await click(trigger)
   await settle(() => document.querySelector('[role="menuitem"]') !== null, 'the row menu')

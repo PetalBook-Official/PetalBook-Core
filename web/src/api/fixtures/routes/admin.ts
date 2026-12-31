@@ -3,6 +3,8 @@
 // records in data/admin.ts. None checks who asks, what a value may be, a quota or a name's form: a test that needs the
 // server's refusal says it with `fx.fail`.
 
+import { confirmAnnouncement } from './announcements.ts'
+import { stayRefusal } from '../data/apart.ts'
 import { canonicalTag } from '../../../lib/langTags.ts'
 import { resolveLanguage } from '../../../i18n/languages.ts'
 import { settleAvatars } from '../data/avatars.ts'
@@ -28,8 +30,15 @@ import type {
   GroupPerson,
   StorageMode,
   PermissionKey,
+  IpPlacesInput,
+  IpPlacesState,
+  IpSecretName,
   ExportRec,
   Job,
+  PeriodicWork,
+  ServerWork,
+  WorkQueue,
+  WorkQueueKey,
   PersonUsage,
   ProviderInput,
   RecycleItem,
@@ -55,7 +64,8 @@ import { welcomeCheck, WELCOME_KEY } from './welcome.ts'
 import { DAILY_PROVIDERS } from '../data/dailyRegistry.ts'
 import { isBand, pressureOf } from '../data/pressure.ts'
 import { restoreNote, settleRestore, startRestore } from '../data/archive.ts'
-import { arrive, effectiveStorage, isMoving, modeOfSpace, MOVE_STEPS } from '../data/moves.ts'
+import { effectiveStorage, isMoving, modeOfSpace, MOVE_STEPS, retryAtOf } from '../data/moves.ts'
+import { connectActive } from '../data/connect.ts'
 import { mergePlan, peopleOf, spaceMovePlan, tenantNamed, tenantOf, TENANT_JOB_STEPS } from '../data/tenantMoves.ts'
 import { HELD_INSTALLATION, PERSONAL_INSTALLATION, REBUILD_STEPS, siteTarget, siteUsable } from '../data/siteStorage.ts'
 import {
@@ -72,7 +82,8 @@ import type { FixtureData, SpaceData } from '../data/model.ts'
 import { openToOf } from '../data/sharing.ts'
 import type { UserRec } from '../data/people.ts'
 import { add, find, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
-import { actsAsSite, contactOf, refuseSites } from '../places.ts'
+import { actsAsSite, contactOf, HOME_ID, refuseSites } from '../places.ts'
+import { checkPlaces, databaseOf, detailsOf, hasSecretFor, IP_SECRETS, placeOf, testOf } from '../ipPlaces.ts'
 import { holdExport } from './safeguards.ts'
 import { serving } from './publish.ts'
 import {
@@ -88,10 +99,55 @@ import {
   isGitHubMore,
   repoItems,
 } from './connections.ts'
+import { refuseName } from '../data/words.ts'
 
 const now = (c: Ctx) => rfc3339(c.now())
 type ProviderInputLike = ProviderInput & { slug?: string }
 const A = (c: Ctx) => c.data.admin
+
+const ipStored = (c: Ctx) => (name: IpSecretName) => !!A(c).secrets.site[IP_SECRETS[name]]?.set
+
+// What GET /api/admin/ip-places answers. A fetch that was asked for is done by the next reading.
+function ipPlacesState(c: Ctx, finish = true): IpPlacesState {
+  const s = A(c).ipPlaces
+  const { source, automatic, credit } = s.settings.database
+  if (s.running && finish) {
+    s.running = false
+    s.lastTry = { at: now(c), error: s.updateError }
+    if (!s.updateError && source !== 'off') s.database = databaseOf(source, now(c), credit)
+  }
+  if (source === 'off') s.database = null
+  const stored = ipStored(c)
+  return {
+    settings: structuredClone(s.settings),
+    secrets: Object.fromEntries(
+      (Object.keys(IP_SECRETS) as IpSecretName[]).map((n) => [n, stored(n)]),
+    ) as IpPlacesState['secrets'],
+    database: s.database,
+    automatic: source === 'off' || !automatic ? 'off' : s.automatic,
+    running: s.running,
+    lastTry: s.lastTry,
+    nextTry: s.nextTry,
+  }
+}
+
+// PUT /api/admin/ip-places: all of it or none.
+function putIpPlaces(c: Ctx): IpPlacesState {
+  const s = A(c).ipPlaces
+  const input = c.body as IpPlacesInput
+  const next = input.settings ?? s.settings
+  const secrets = input.secrets ?? {}
+  checkPlaces(s.settings, next, secrets, ipStored(c), false)
+  const fetches = ['source', 'address', 'header'] as const
+  const moved = fetches.some((k) => next.database[k] !== s.settings.database[k])
+  s.settings = structuredClone(next)
+  for (const [name, value] of Object.entries(secrets) as [IpSecretName, string | null][]) {
+    const key = IP_SECRETS[name]
+    A(c).secrets.site[key] = value === null ? { name: key, set: false } : { name: key, set: true, updatedAt: now(c) }
+  }
+  if (moved && next.database.automatic && next.database.source !== 'off') s.running = true
+  return ipPlacesState(c, false)
+}
 
 // PUT of storage.advanced keeps the fields left out and a null puts a field back to its preset (docs/api.md): one level
 // down for `bands` and `prefetch`, which are documents of their own.
@@ -134,7 +190,7 @@ function userView(c: Ctx, u: UserRec, shown: 'list' | 'one' | 'change' = 'list')
   return {
     ...rest,
     lang: u.lang ?? '',
-    quota: rec.quota ?? { spaces: null, bytes: null, pages: null },
+    quota: rec.quota ?? { spaces: null, bytes: null, pages: null, fileBytes: null },
     ...(shown !== 'change' ? { passkeys: passkeys ?? rec.passkeys.length, sso: rec.links.length } : {}),
     ...(shown === 'list' ? { lastActive: rec.lastActive ?? u.created } : {}),
   }
@@ -185,7 +241,8 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
       cloneBytes: 0,
       indexBytes: 0,
       assetCacheBytes: 0,
-      assets: 'space',
+      removedBytes: s.removedAttachments.reduce((n, r) => n + r.bytes, 0),
+      assets: spacesOf(c).find((s) => s.info.id === id)?.apart ? 'disk' : 'space',
       remote: null,
       ...extra.storage,
       ...modeOfSpace(c.data, id),
@@ -223,6 +280,67 @@ function jobOf(c: Ctx, init: Pick<Job, 'kind'> & Partial<Job>): Job {
   })
 }
 
+// The work of a server with nothing to do: every queue empty, every piece of work done a while ago.
+function quietWork(c: Ctx): ServerWork {
+  const at = (ms: number) => rfc3339(c.now() + ms)
+  const queue = (key: WorkQueueKey, failedHours?: number): WorkQueue => ({
+    key,
+    running: 0,
+    waiting: 0,
+    later: 0,
+    waitSeconds: null,
+    failed: failedHours ? 0 : null,
+    ...(failedHours ? { failedHours } : {}),
+  })
+  const work = (key: string, everySeconds: number, ago: number, tookMs: number): PeriodicWork => ({
+    key,
+    everySeconds,
+    state: 'ok',
+    startedAt: at(-ago * 60_000),
+    tookMs,
+    error: '',
+    nextAt: everySeconds ? at(everySeconds * 1000 - ago * 60_000) : null,
+    late: false,
+  })
+  return {
+    at: now(c),
+    startedAt: at(-86_400_000),
+    attention: {
+      checked: [
+        'restoreHeld',
+        'storageCritical',
+        'mailFailing',
+        'queueSlow',
+        'workFailed',
+        'workLate',
+        'serverJobsFailed',
+        'jobsFailed',
+      ],
+      items: [],
+    },
+    queues: [
+      queue('mail', 1),
+      queue('connect', 24),
+      queue('changes', 24),
+      queue('exports', 24),
+      queue('recycle', 24),
+      queue('other', 24),
+      queue('restores'),
+      queue('indexes'),
+    ],
+    periodic: [
+      work('accountDeletions', 3600, 12, 4),
+      work('domains', 0, 50, 230),
+      work('recycle', 3600, 12, 1800),
+      work('reminders', 0, 3, 6),
+      work('sessions', 3600, 12, 35),
+      work('sizes', 60, 0, 90),
+      work('usage', 86_400, 700, 64_000),
+    ],
+    memory: { used: 180 * 1024 ** 2, budget: 1024 ** 3 },
+  }
+}
+
 // What the server tells of an export being made: its progress, and how it goes, only to a site administrator; anyone else
 // is told its state (docs/api.md, "Exports"). A ready export keeps its size for everyone.
 function exportFor(c: Ctx, e: ExportRec): ExportRec {
@@ -240,7 +358,11 @@ function exportFor(c: Ctx, e: ExportRec): ExportRec {
     },
   }
 }
-function jobFor(c: Ctx, j: Job): Job {
+function jobFor(c: Ctx, job: Job): Job {
+  // The repository a connection is for is told by the space's own routes only.
+  const j = { ...job }
+  delete j.address
+  delete j.branch
   if (j.kind !== 'export' || signedIn(c.data).siteAdmin) return j
   return { ...j, total: 0, done: 0, bytesTotal: 0, bytesDone: j.state === 'done' ? j.bytesDone : 0 }
 }
@@ -340,7 +462,8 @@ function tenantSetting(c: Ctx, tenant: string, def: SiteSetting): TenantSetting 
           reason: {
             by: above.byRule ? ('rule' as const) : ('site' as const),
             ...above.lower,
-            ...(above.lower.mode === 'tighten' ? { floor: above.floor } : {}),
+            // The server leaves out a floor that is no limit.
+            ...(above.lower.mode === 'tighten' && above.floor !== null ? { floor: above.floor } : {}),
           },
         }),
     // A rule that is not in effect leaves the site's value.
@@ -766,13 +889,29 @@ function confirmPlan(c: Ctx): ConfirmResult {
     }
   }
   const mode = (c.body as { mode?: StorageMode }).mode
-  A(c).confirms[token] = { action: b.action, spaces: b.spaces ?? [], users: b.users ?? [], items: b.items ?? [], mode }
+  const attachments = (c.body as { attachments?: 'stay' }).attachments
+  A(c).confirms[token] = {
+    action: b.action,
+    spaces: b.spaces ?? [],
+    users: b.users ?? [],
+    items: b.items ?? [],
+    mode,
+    attachments,
+  }
   const spaces = (b.spaces ?? []).map((id) => {
     const s = spacesOf(c).find((x) => x.info.id === id)
     if (s && b.action === 'delete_spaces') return spacePreview(c, s)
     if (s && b.action === 'move_storage') {
       const at = modeOfSpace(c.data, id)
-      return { space: { id, name: s.info.name }, action: b.action, from: at.mode, target: at.target, to: mode }
+      const held = mode === 'server' ? undefined : s.apart
+      return {
+        space: { id, name: s.info.name },
+        action: b.action,
+        from: at.mode,
+        target: at.target,
+        to: mode,
+        ...(held && { files: held.files, bytes: held.bytes, attachments: held.attachments ?? 'stay' }),
+      }
     }
     return { space: { id, name: s?.info.name ?? id }, action: b.action }
   })
@@ -782,7 +921,9 @@ function confirmPlan(c: Ctx): ConfirmResult {
   if (b.action === 'move_storage')
     for (const id of b.spaces ?? []) {
       const why = moveRefusal(c, id, mode)
+      const wait = why ? null : cooldownRefusal(c, id)
       if (why) blockers.push({ space: id, reason: why.code, message: why.message })
+      else if (wait) blockers.push({ space: id, reason: wait.code, message: wait.message, retryAt: wait.retryAt })
     }
   const users = (b.users ?? []).map((id) => {
     const u = c.data.auth.users.find((x) => x.id === id)
@@ -820,17 +961,27 @@ function confirmPlan(c: Ctx): ConfirmResult {
 // What a confirmed action does to the things it named: the job is done at once, and the records show the result.
 function applyBulk(
   c: Ctx,
-  plan: { action: string; spaces: string[]; users: string[]; items: string[]; mode?: StorageMode },
+  plan: {
+    action: string
+    spaces: string[]
+    users: string[]
+    items: string[]
+    mode?: StorageMode
+    attachments?: 'stay'
+  },
 ): Job['failed'] {
   const failed: Job['failed'] = []
   for (const id of plan.spaces) {
     const s = spacesOf(c).find((x) => x.info.id === id)
     if (!s) continue
     if (plan.action === 'move_storage') {
-      // The mock's bulk jobs are done at once: a space that can be moved is in its new mode, the others are failures.
-      const why = moveRefusal(c, id, plan.mode)
+      // Each space that can be moved gets a move of its own, which then runs as one started alone does.
+      const why =
+        moveRefusal(c, id, plan.mode) ??
+        (plan.mode === 'server' ? null : stayRefusal(s, plan)) ??
+        cooldownRefusal(c, id)
       if (why) failed.push({ id, error: why.message, code: why.code })
-      else if (plan.mode) arrive(c.data, id, plan.mode)
+      else if (plan.mode) startMove(c, id, plan.mode)
       continue
     }
     const extra = A(c).spaceExtra[id] ?? {}
@@ -869,12 +1020,34 @@ function applyBulk(
   return failed
 }
 
+function startMove(c: Ctx, id: string, to: StorageMode): Job {
+  const job = jobOf(c, { kind: 'storage.move', subject: id, state: 'queued', total: MOVE_STEPS, done: 0 })
+  A(c).storageMoves[id] = { job: job.id, space: id, to, since: c.now() }
+  if (!ownsSpace(c, id)) A(c).exemptMoves.push(job.id)
+  return job
+}
+
+const ownsSpace = (c: Ctx, id: string) => spacesOf(c).find((s) => s.info.id === id)?.info.role === 'owner'
+
+// The cooldown holds a space's owner; an administrator who does not own the space moves it for somebody else.
+function cooldownRefusal(c: Ctx, id: string): { code: string; message: string; retryAt: string } | null {
+  const retryAt = retryAtOf(c.data, id, c.now())
+  if (!retryAt || !ownsSpace(c, id)) return null
+  return {
+    code: 'move_cooldown',
+    message: 'The space was moved a short time ago: it can be moved again after the time given.',
+    retryAt,
+  }
+}
+
 // Why a space cannot be moved to the mode now, as the server's planning says (null: it can).
 function moveRefusal(c: Ctx, id: string, to: StorageMode | undefined): { code: string; message: string } | null {
   if (to !== 'tenant' && to !== 'server' && to !== 'own' && to !== 'site')
     return { code: 'invalid', message: 'Mode is server, own, tenant or site.' }
   if (isMoving(c.data, id))
     return { code: 'busy', message: 'it is being moved to another storage place; wait for the move to end' }
+  if (connectActive(c.data, id))
+    return { code: 'busy', message: 'it is being connected to a repository; wait for that to end' }
   const at = modeOfSpace(c.data, id)
   if (to === 'tenant') {
     const eff = effectiveStorage(c.data)
@@ -1054,7 +1227,15 @@ export const adminRoutes: Route[] = [
       }
       if (rest.username !== undefined) rest.username = chooseUsername(c, u, rest.username, true)
       Object.assign(u, rest)
-      if (quota) person(c, u.id).quota = { spaces: null, bytes: null, pages: null, ...person(c, u.id).quota, ...quota }
+      if (quota)
+        person(c, u.id).quota = {
+          spaces: null,
+          bytes: null,
+          pages: null,
+          fileBytes: null,
+          ...person(c, u.id).quota,
+          ...quota,
+        }
       return { user: userView(c, u, 'change') }
     },
   ],
@@ -1140,12 +1321,22 @@ export const adminRoutes: Route[] = [
     '/api/admin/users',
     (c) => {
       const { name, email = '', role = 'member' } = c.body
+      const acting = /^tenant:(.+)$/.exec(c.fx.requests.at(-1)?.scope ?? '')?.[1]
+      // An organization's administrator gives only an address of its verified domains, said before anybody is looked
+      // up (docs/api.md, "Creating an account", "Which address").
+      if (email && (acting || !signedIn(c.data).siteAdmin)) {
+        const own = c.body.tenant ?? acting ?? signedIn(c.data).tenant?.id ?? ''
+        const domain = String(email)
+          .slice(String(email).lastIndexOf('@') + 1)
+          .toLowerCase()
+        if (!(A(c).domains[own] ?? []).some((d) => d.verifiedAt && d.domain === domain))
+          throw new Refusal(403, 'address_needs_invite', 'Only addresses of the organization can be set.')
+      }
       const username = c.body.username || madeUsername(c.data.auth.users, name)
       if (c.data.auth.users.some((u) => u.username === username))
         throw new Refusal(409, 'exists', 'That username is taken.')
       if (email && c.data.auth.users.some((u) => u.email === email))
         throw new Refusal(409, 'email_taken', 'That address belongs to an account.')
-      const acting = /^tenant:(.+)$/.exec(c.fx.requests.at(-1)?.scope ?? '')?.[1]
       const tenant = A(c).tenants.find((t) => t.id === (c.body.tenant ?? acting ?? DEFAULT_TENANT))
       if (!tenant) throw new Refusal(404, 'not_found', 'No such tenant.')
       if (role === 'admin' && tenant.default && signedIn(c.data).siteAdmin && c.body.siteAdmin === undefined)
@@ -1404,6 +1595,7 @@ export const adminRoutes: Route[] = [
       legal: legalOf(c),
     }),
   ],
+  ['GET', '/api/admin/status/work', (c) => ({ ...quietWork(c), ...A(c).work })],
   ['GET', '/api/admin/permissions', () => ({ permissions: [] })],
   // Where the signed-in person may act: the site and the default organization for a site administrator, else their own
   // tenant, and every tenant they hold a role in besides (scopeTenants), the default organization first, then by name.
@@ -1555,15 +1747,11 @@ export const adminRoutes: Route[] = [
           by: 'owner',
           connect: `/api/spaces/${s.info.id}/remote`,
         }
-      const job = jobOf(c, {
-        kind: 'storage.move',
-        subject: s.info.id,
-        state: 'queued',
-        total: MOVE_STEPS,
-        done: 0,
-      })
-      A(c).storageMoves[s.info.id] = { job: job.id, space: s.info.id, to: to!, since: c.now() }
-      return reply(202, { job })
+      const staying = to === 'server' ? null : stayRefusal(s, c.body)
+      if (staying) throw staying
+      const cooling = cooldownRefusal(c, s.info.id)
+      if (cooling) throw new Refusal(409, 'move_cooldown', cooling.message, { retryAt: cooling.retryAt })
+      return reply(202, { job: startMove(c, s.info.id, to!) })
     },
   ],
   [
@@ -1574,8 +1762,9 @@ export const adminRoutes: Route[] = [
       const job = A(c)
         .jobs.filter((j) => j.kind === 'storage.move' && j.subject === c.params.id)
         .at(-1)
-      if (!job) throw new Refusal(404, 'no_move' as never, 'The space has not been moved since the server started.')
-      return { job }
+      if (!job) throw new Refusal(404, 'no_move', 'The space has not been moved.')
+      const retryAt = retryAtOf(c.data, c.params.id, c.now())
+      return { job, ...(retryAt ? { retryAt } : {}) }
     },
   ],
   // A space to another organization, or to the personal homes (docs/api.md, "Moving spaces and organizations"): the dry
@@ -1697,7 +1886,7 @@ export const adminRoutes: Route[] = [
       const rows = c.data.auth.users
         .map((u): PersonUsage => {
           const rec = person(c, u.id)
-          const own = rec.quota ?? { spaces: null, bytes: null, pages: null }
+          const own = rec.quota ?? { spaces: null, bytes: null, pages: null, fileBytes: null }
           return {
             user: who(u),
             tenant: u.tenant?.id ?? DEFAULT_TENANT,
@@ -1708,9 +1897,10 @@ export const adminRoutes: Route[] = [
               spaces: own.spaces ?? num('quota.spacesPerPerson'),
               bytes: own.bytes ?? num('quota.bytesPerPerson'),
               pages: own.pages ?? num('quota.pagesPerPerson'),
+              fileBytes: own.fileBytes ?? num('files.maxBytes'),
             },
             own,
-            ownInEffect: { spaces: true, bytes: true, pages: true },
+            ownInEffect: { spaces: true, bytes: true, pages: true, fileBytes: true },
             over: [],
             near: [],
             measuredAt: null,
@@ -1755,7 +1945,11 @@ export const adminRoutes: Route[] = [
       return reply(202, { ...item, state: 'purging', job: newId(c.data, '01JB') })
     },
   ],
-  ['POST', '/api/admin/confirm', (c) => confirmPlan(c)],
+  [
+    'POST',
+    '/api/admin/confirm',
+    (c) => (c.body.action === 'send_announcement' ? confirmAnnouncement(c) : confirmPlan(c)),
+  ],
   [
     'POST',
     '/api/admin/bulk',
@@ -1777,7 +1971,11 @@ export const adminRoutes: Route[] = [
           .map((j) => jobFor(c, j))
           .reverse()
           .filter((j) => !c.query.get('kind') || j.kind === c.query.get('kind'))
-          .filter((j) => !c.query.get('state') || j.state === c.query.get('state')),
+          .filter((j) =>
+            c.query.get('state') === 'trouble'
+              ? j.state === 'failed' || (j.state === 'done' && j.failed.length > 0)
+              : !c.query.get('state') || j.state === c.query.get('state'),
+          ),
       ),
   ],
   [
@@ -1823,6 +2021,7 @@ export const adminRoutes: Route[] = [
         history: !!c.body.history,
         state: 'ready' as const,
         warnings: [],
+        missing: 0,
         bytes: 0,
         created: now(c),
         expires: rfc3339(c.now() + 7 * 86_400_000),
@@ -1940,12 +2139,12 @@ export const adminRoutes: Route[] = [
   [
     'PATCH',
     '/api/admin/tenants/:id',
-    (c) =>
-      Object.assign(
-        find(A(c).tenants, (t) => t.id === c.params.id, 'the tenant'),
-        c.body,
-        { updated: now(c) },
-      ),
+    (c) => {
+      const t = find(A(c).tenants, (x) => x.id === c.params.id, 'the tenant')
+      // An organization's own administrator is held to the filter; the site's is not.
+      if (!actsAsSite(c) && c.body.name !== t.name) refuseName(c.data, HOME_ID, 'organizationName', c.body.name)
+      return Object.assign(t, c.body, { updated: now(c) })
+    },
   ],
   [
     'DELETE',
@@ -3048,6 +3247,63 @@ export const adminRoutes: Route[] = [
     },
   ],
 
+  // --- the places of addresses ---
+  ['GET', '/api/admin/ip-places', (c) => ipPlacesState(c)],
+  ['PUT', '/api/admin/ip-places', putIpPlaces],
+  [
+    'POST',
+    '/api/admin/ip-places/test',
+    (c) => {
+      const s = A(c).ipPlaces
+      const input = c.body as IpPlacesInput
+      const next = input.settings ?? s.settings
+      const secrets = input.secrets ?? {}
+      checkPlaces(s.settings, next, secrets, ipStored(c), true)
+      return testOf(next, secrets, now(c))
+    },
+  ],
+  [
+    'POST',
+    '/api/admin/ip-places/update',
+    (c) => {
+      const s = A(c).ipPlaces
+      if (s.running) throw new Refusal(409, 'busy', 'A fetch is going on.')
+      if (s.settings.database.source === 'off') throw new Refusal(409, 'ip_places_off', 'The source is off.')
+      s.running = true
+      return reply(202, { ...ipPlacesState(c, false), running: true })
+    },
+  ],
+  [
+    'POST',
+    '/api/admin/audit/:id/ip-details',
+    (c) => {
+      if (!actsAsSite(c)) throw new Refusal(403, 'forbidden', 'Only a site administrator may ask.')
+      const row = find(A(c).audit, (a) => a.id === c.params.id, 'the row')
+      const { settings } = A(c).ipPlaces
+      if (!settings.online.on) throw new Refusal(409, 'ip_details_off', 'Details online are off.')
+      if (row.ip === '' || placeOf(row.ip, false, null)?.private)
+        throw new Refusal(400, 'ip_not_public', 'The address is not a public one.')
+      if (hasSecretFor(settings, ipStored(c))) throw new Refusal(409, 'ip_details_token', 'The source needs a key.')
+      if (!A(c).ipAsked.includes(row.ip)) {
+        A(c).ipAsked.push(row.ip)
+        A(c).audit.unshift({
+          id: newId(c.data, '01AU'),
+          at: now(c),
+          kind: 'ip_details_viewed',
+          category: 'security',
+          capacity: 'site_admin',
+          actor: c.data.auth.users[0].id,
+          user: null,
+          username: null,
+          ip: '203.0.113.7',
+          sensitive: false,
+          detail: { address: row.ip, entry: row.id, provider: settings.online.provider, ok: true },
+        })
+      }
+      return detailsOf(row.ip, now(c), settings.online)
+    },
+  ],
+
   // --- the audit log ---
   [
     'GET',
@@ -3058,7 +3314,22 @@ export const adminRoutes: Route[] = [
         .audit.filter((a: AuditItem) => !cats.length || cats.includes(a.category))
         .filter((a) => !c.query.get('kind') || a.kind === c.query.get('kind'))
         .filter((a) => !c.query.get('user') || a.user === c.query.get('user'))
-      return page(c, rows)
+      const { database, settings } = A(c).ipPlaces
+      // The account's language, else the request's; the mock's names are Chinese or English.
+      const chinese = !(c.headers?.get('Accept-Language') ?? 'zh').startsWith('en')
+      const found = page(c, rows)
+      return {
+        items: found.items.map((a) => {
+          const place = placeOf(a.ip, chinese, database)
+          return place ? { ...a, place } : a
+        }),
+        next: found.next,
+        places: {
+          source: database?.source ?? null,
+          credit: database?.credit ?? '',
+          details: settings.online.on && actsAsSite(c),
+        },
+      }
     },
   ],
   ['GET', '/api/admin/audit/kinds', () => ({ categories: AUDIT_CATEGORIES })],

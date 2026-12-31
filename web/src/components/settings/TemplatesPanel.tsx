@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { dropTemplateDraft, TEMPLATE_KEYS, readTemplateDraft, writeTemplateDraft } from '@/lib/templateDrafts'
 import { Plus, Save, Trash2 } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import {
@@ -15,7 +16,7 @@ import {
   useTypes,
 } from '@/api/hooks'
 import type { PageMeta, PageTemplate, PutTemplateInput, TemplateDefaults } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
@@ -249,7 +250,7 @@ function DeleteTemplate({
             <AlertDialogCancel>{tt.cancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={del.isPending}
+              busy={del.isPending && tt.settings.deleteConfirm}
               onClick={() =>
                 void del.mutateAsync({ name: template.name, baseRev: template.rev }).then(
                   () => {
@@ -284,45 +285,6 @@ const nameText = {
   exists: tt.settings.nameExists,
 }
 
-// What is kept of a template that was typed on and met a conflict, until the person decides: in this browser, per
-// person, space and template, like the draft of a page.
-interface TemplateDraft {
-  base: { rev: string; meta: PageMeta; body: string }
-  header: HeaderDraft
-  body: string
-  savedAt: number
-}
-// However old: it was never saved, and is shown beside the template as it is now.
-const readDraft = (key: string): TemplateDraft | null => {
-  try {
-    const raw = localStorage.getItem(key)
-    if (raw === null) return null
-    const d = JSON.parse(raw) as TemplateDraft
-    if (typeof d?.base?.rev !== 'string' || typeof d.body !== 'string' || typeof d.header?.title !== 'string') {
-      return null
-    }
-    return d
-  } catch {
-    return null
-  }
-}
-// Whether it is kept: not when the storage is blocked or full, and then the form alone has the text.
-const writeDraft = (key: string, d: TemplateDraft): boolean => {
-  try {
-    localStorage.setItem(key, JSON.stringify(d))
-    return true
-  } catch {
-    return false
-  }
-}
-const dropDraft = (key: string) => {
-  try {
-    localStorage.removeItem(key)
-  } catch {
-    // Nothing to remove.
-  }
-}
-
 // My version as text, for the clipboard.
 function textOf(meta: PageMeta, body: string): string {
   const head = Object.keys(meta).length > 0 ? `${JSON.stringify(meta, null, 2)}\n\n` : ''
@@ -351,9 +313,9 @@ function TemplateEditor({
   const space = useSpaceId()
   const userId = useSession().data?.user?.id ?? 'local'
   const isNew = template === null
-  const draftKey = isNew ? '' : `pb.template-draft.${[userId, space, template.name].map(encodeURIComponent).join('/')}`
+  const draftKey = isNew ? '' : `${TEMPLATE_KEYS}${[userId, space, template.name].map(encodeURIComponent).join('/')}`
   // What was typed on a version the server has left, kept from before a reload.
-  const [kept] = useState(() => (isNew ? null : readDraft(draftKey)))
+  const [kept] = useState(() => (isNew ? null : readTemplateDraft(draftKey)))
   const [name, setName] = useState('')
   // The version the form was opened on (or last saved, or taken): what "changed" and the rev of a save are made from.
   const [base, setBase] = useState(
@@ -385,7 +347,7 @@ function TemplateEditor({
     setBody(t.body ?? '')
     setConflict(false)
     setError('')
-    if (draftKey !== '') dropDraft(draftKey)
+    if (draftKey !== '') dropTemplateDraft(draftKey)
   }
 
   // Someone else's save while nothing was typed: the form takes it. While something was typed it is kept, and the
@@ -395,8 +357,9 @@ function TemplateEditor({
   // While a conflict is open the text is kept in this browser, so a reload does not lose it.
   useEffect(() => {
     // Whether the browser took it is known only by writing.
+    if (!conflict || draftKey === '') return
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (conflict && draftKey !== '') setKeptHere(writeDraft(draftKey, { base, header, body, savedAt: Date.now() }))
+    setKeptHere(writeTemplateDraft(draftKey, { base, header, body, savedAt: Date.now() }))
   }, [conflict, draftKey, base, header, body])
 
   const submit = async (overwrite = false) => {
@@ -433,7 +396,7 @@ function TemplateEditor({
   }
 
   const cancel = () => {
-    if (draftKey !== '') dropDraft(draftKey)
+    if (draftKey !== '') dropTemplateDraft(draftKey)
     onClose()
   }
 
@@ -560,8 +523,12 @@ function TemplateEditor({
           <Button type="button" variant="outline" onClick={cancel}>
             {isNew || dirty ? tt.cancel : tt.close}
           </Button>
-          <Button type="submit" disabled={!dirty || invalid || save.isPending || conflict}>
-            {save.isPending ? <Spinner /> : <Save aria-hidden="true" />}
+          <Button
+            type="submit"
+            busy={save.isPending && !conflict && (isNew ? tt.settings.create : tt.settings.save)}
+            disabled={!dirty || invalid || save.isPending || conflict}
+          >
+            <Save aria-hidden="true" />
             {isNew ? tt.settings.create : tt.settings.save}
           </Button>
         </div>
@@ -670,7 +637,8 @@ function ConflictPanel({
         <Button
           type="button"
           size="sm"
-          disabled={theirs === null || busy}
+          busy={busy && c.overwrite}
+          disabled={theirs === null}
           onClick={onOverwrite}
           title={c.overwriteHint}
         >
@@ -748,6 +716,12 @@ function DefaultsSection({
                 <Button
                   variant="ghost"
                   size="sm"
+                  busy={
+                    setFolder.isPending &&
+                    setFolder.variables.folder === path &&
+                    !setFolder.variables.template &&
+                    tt.defaults.remove
+                  }
                   disabled={setFolder.isPending}
                   aria-label={tt.defaults.removeOf(path)}
                   onClick={() => void setFolder.mutateAsync({ folder: path, template: '' }).catch(fail)}
@@ -802,6 +776,7 @@ function DefaultsSection({
             type="submit"
             variant="outline"
             className="justify-self-end"
+            busy={setFolder.isPending && !!setFolder.variables.template && tt.defaults.setFolder}
             disabled={folder === '' || template === '' || setFolder.isPending}
           >
             {tt.defaults.setFolder}

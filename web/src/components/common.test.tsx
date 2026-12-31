@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/client'
+import { tryPace } from '@/lib/tryAgain'
 import { connection } from '@/api/exchange'
 import { tcn } from '@/i18n/connection'
 import { ErrorState } from './common'
@@ -66,6 +67,13 @@ describe('a notice that PetalBook cannot be reached', () => {
     expect(text()).not.toContain('Failed.')
     // The label at the bottom of the window is what a screen reader hears (ConnectionLabel).
     expect(host.querySelector('[role]:not(button)')).toBeNull()
+  })
+
+  it('stands at once where it is the whole window, which would be blank while it faded in', async () => {
+    await draw(<ErrorState place="screen" error={lost()} message="Failed." onRetry={() => {}} />)
+    expect(document.querySelector('[data-slot="error-state"] .pb-fade')).toBeNull()
+    await draw(<ErrorState place="page" error={lost()} message="Failed." onRetry={() => {}} />)
+    expect(document.querySelectorAll('[data-slot="error-state"] .pb-fade')).toHaveLength(2)
   })
 
   it('says there is no network when the system says so, and keeps its own title on the whole screen', async () => {
@@ -140,7 +148,11 @@ describe('a notice that PetalBook cannot be reached', () => {
     const pressed = button()
     pressed.focus()
     await act(async () => pressed.click())
+    // The answer is there at once, and is not said before the press was seen to do something.
     await pass(100)
+    expect(pressed.getAttribute('aria-busy')).toBe('true')
+    await pass(tryPace.least)
+    expect(pressed.hasAttribute('aria-busy')).toBe(false)
     expect(retry).not.toHaveBeenCalled()
     expect(button()).toBe(pressed)
     expect(document.activeElement).toBe(pressed)

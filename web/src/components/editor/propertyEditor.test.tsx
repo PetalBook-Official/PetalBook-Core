@@ -110,6 +110,7 @@ describe('the property panel in the page editor', () => {
     expect(
       panel.compareDocumentPosition(document.querySelector('.pb-prose')!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+    await click(panel.querySelector('[data-slot="not-in-type"] button'))
     expect(panel.querySelector('[data-slot="not-in-type"]')!.textContent).toContain('owner')
   })
 
@@ -130,6 +131,7 @@ describe('the property panel in the page editor', () => {
   it('clearing a key that is not in the type removes it from the file', async () => {
     const id = await open('typed')
     await settle(() => document.querySelector('[data-slot="not-in-type"]') !== null, 'the group')
+    await click(document.querySelector('[data-slot="not-in-type"] button'))
     await click(byLabel(tp.panel.clearKey('owner')))
     await click(byLabel(t.editor.saveVersion))
     await settle(() => !('owner' in (peek(id)?.meta ?? { owner: 1 })), 'the file')
@@ -172,7 +174,8 @@ describe('the property panel for someone who may only read', () => {
     await settle(() => document.querySelector('[data-slot="property-panel"] select') !== null, 'the panel')
     expect((byLabel('状态') as HTMLSelectElement).disabled).toBe(true)
     expect((byLabel('状态') as HTMLSelectElement).value).toBe('doing')
-    expect(document.querySelector('[data-slot="not-in-type"] button')).toBeNull()
+    await click(document.querySelector('[data-slot="not-in-type"] button'))
+    expect(document.querySelector('[data-slot="not-in-type"] li button')).toBeNull()
     expect(m.requests.filter((r) => r.method !== 'GET' && r.url !== '/api/login')).toEqual([])
   })
 })

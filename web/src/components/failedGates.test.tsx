@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
+import { activeTenantClient } from '@/lib/tenantClient'
 import { githubApp, githubInstallations, githubProvider } from '@/api/fixtures/data/connections'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { AdminGate } from '@/components/admin/AdminGate'
@@ -18,7 +19,16 @@ import { tfb } from '@/i18n/feedback'
 import { tg } from '@/i18n/github'
 import { tg as tm } from '@/i18n/manage'
 import { addPerson, addSpace, addTenant, asTenantAdmin } from '@/testing/adminScene'
-import { byLabel, click, installDomShims, locationText, mount, settle, type FxMounted } from '@/testing/harness'
+import {
+  byLabel,
+  click,
+  installDomShims,
+  locationText,
+  mount,
+  settle,
+  type FxMounted,
+  openSubmenu,
+} from '@/testing/harness'
 
 // The rule for what an administrator may have switched off: unknown while the answer is on its way is not shown;
 // known off is not shown; and an answer that cannot be read (500, 403) is shown, and the server decides. Nothing
@@ -46,6 +56,18 @@ async function openFailing(
   m = await mount(ui, { ...options, delay: (_method, url) => (hold(url) ? gate : 0) })
   if (fail) m.fx.fail('GET', fail.path, fail.status, { code: 'internal' }, { times: 20 })
   return release
+}
+// (In the cache of the organization, where the page is in one.)
+const readFailed = () =>
+  (activeTenantClient() ?? m!.qc)
+    .getQueryCache()
+    .getAll()
+    .some((q) => q.queryKey[1] === 'features' && q.state.error)
+// Closes a menu and opens it again.
+async function again(trigger: Element | null) {
+  await click(trigger)
+  await settle(() => document.querySelector('[role="menuitem"]') === null, 'the menu to close')
+  await click(trigger)
 }
 const idle = () => act(async () => void (await new Promise((r) => setTimeout(r, 50))))
 
@@ -107,6 +129,11 @@ describe('the administration, when the features cannot be read', () => {
     await settle(() => document.querySelector('[role="menu"] [role="menuitem"]') !== null, 'the menu')
     expect(document.querySelector('[data-slot="audit-download"]')).toBeNull()
     release()
+    // Nothing comes into a menu that is open.
+    await settle(() => readFailed(), 'the refusal')
+    await idle()
+    expect(document.querySelector('[data-slot="audit-download"]')).toBeNull()
+    await again(document.querySelector(`button[aria-label="${tsec.audit.moreActions}"]`))
     await settle(() => document.querySelector('[data-slot="audit-download"]') !== null, 'the download')
   })
 
@@ -129,6 +156,10 @@ describe('the administration, when the features cannot be read', () => {
     expect(items()).toContain(tm.spaces.export)
     expect(items()).not.toContain(tm.spaces.view)
     release()
+    await settle(() => readFailed(), 'the refusal')
+    await idle()
+    expect(items()).not.toContain(tm.spaces.view)
+    await again(byLabel(ta.spaces.moreFor('别人的空间')))
     await settle(() => items().includes(tm.spaces.view), 'the view action')
   })
 
@@ -172,10 +203,15 @@ describe('the account menu, when the features cannot be read', () => {
       },
     )
     release()
+    await settle(readFailed, 'the refusal')
     await idle()
     await click(document.querySelector('[aria-haspopup="menu"]'))
     await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the items')
-    expect([...document.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent?.trim())).toContain(tfb.menu)
+    await openSubmenu(document.querySelector('[data-slot="dropdown-menu-sub-trigger"]'))
+    await settle(
+      () => [...document.querySelectorAll('[role="menuitem"]')].some((e) => e.textContent?.trim() === tfb.menu),
+      'the feedback in the help',
+    )
   })
 })
 

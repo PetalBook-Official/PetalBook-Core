@@ -3,6 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
+import { tp } from '@/i18n/people'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { addPerson, asTenantAdmin } from '@/testing/adminScene'
@@ -50,6 +52,21 @@ async function open(scene?: (d: FixtureData) => unknown, options: { fx?: (m: FxM
 }
 
 describe('Create account', () => {
+  it("tells an organization's administrator to invite an address that is not its own, and opens that dialog with it", async () => {
+    await open((data) => asTenantAdmin(data))
+    await click(button(tc.users.create))
+    await settle(() => dlg() !== null, 'the dialog')
+    await type(input(d.email), 'stranger@example.org')
+    await click(button(d.submit, dlg()!))
+    await settle(() => dlg()!.textContent!.includes(apiErrorText('address_needs_invite', {})!), 'the refusal')
+    await settle(() => button(d.invite, dlg()!) !== undefined, 'the offer to invite')
+    await click(button(d.invite, dlg()!))
+    const box = () => document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${tp.csv.pasteLabel}"]`)
+    await settle(() => box() !== null, 'the invitation dialog')
+    expect(box()!.value).toBe('stranger@example.org')
+    expect(dlg()).toBeNull()
+  })
+
   it('sits beside Invite a user, and opens a dialog with the tenant to pick across the site', async () => {
     await open()
     const header = document.querySelector('[data-slot="admin-page-actions"]')!

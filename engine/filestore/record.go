@@ -13,6 +13,7 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/page"
+	"petalbook.app/core/internal/convert"
 )
 
 // A record is a file in the folder of what is not sent (Options.Unsent): one for
@@ -36,6 +37,10 @@ type side struct {
 	// Commit is the server's commit it is from, "" when that is not confirmed.
 	// Only of the server's side.
 	Commit string `json:"commit,omitempty"`
+	// Change is set when no commit has this: it is what was sent in the change of
+	// this id, which the server merged and made Commit for. Only of a page, and of
+	// the server's side.
+	Change string `json:"change,omitempty"`
 	Path   string `json:"path,omitempty"`
 	Blob   string `json:"blob,omitempty"`
 	Mode   string `json:"mode,omitempty"`
@@ -63,6 +68,9 @@ type record struct {
 	// is in the file only (an attachment kept beside the pages) is not.
 	FromText bool `json:"fromText,omitempty"`
 	ToText   bool `json:"toText,omitempty"`
+	// InFolder: the content of To is new, and only the file at To.Path has it, as
+	// it is too large to be here too.
+	InFolder bool `json:"inFolder,omitempty"`
 
 	from, to []byte
 }
@@ -133,7 +141,7 @@ func (r *record) encode() ([]byte, error) {
 }
 
 // errNewerRecord: a later version of this package wrote the record.
-var errNewerRecord = errors.New("the record is of a newer version")
+var errNewerRecord = fmt.Errorf("the record: %w", convert.ErrNewer)
 
 // decodeRecord reads a record. Everything in it is checked.
 func decodeRecord(data []byte) (*record, error) {

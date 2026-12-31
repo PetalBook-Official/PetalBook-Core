@@ -3,7 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SaveSnapshot } from '@/editor/saveController'
-import { QUIET_MS, useAskedRetry, useCalmSave } from './useCalmSave'
+import { QUIET_MS, TRYING_MS, useAskedRetry, useCalmSave } from './useCalmSave'
 
 // The icon keeps still while somebody types, and is late only in the safe direction.
 
@@ -158,5 +158,64 @@ describe('a retry the person asked for', () => {
     await w.to({ state: 'drafted' })
     await w.to({ state: 'storing' })
     expect(w.now().retrying).toBe(false)
+  })
+})
+
+describe('a failure that is tried again by itself', () => {
+  const failed = (again: SaveSnapshot['again']): SaveSnapshot => ({ state: 'error', error: new Error('500'), again })
+  async function watchAll(safe = true) {
+    let now!: ReturnType<typeof useAskedRetry>
+    function Probe({ snapshot }: { snapshot: SaveSnapshot }) {
+      now = useAskedRetry(snapshot, safe)
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    const to = (snapshot: SaveSnapshot) => act(async () => root.render(createElement(Probe, { snapshot })))
+    await to({ state: 'saved' })
+    return { to, wait: (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms))), now: () => now }
+  }
+
+  it('is no news while it is short: the text is on its way', async () => {
+    const w = await watchAll()
+    for (const s of [{ state: 'dirty' }, { state: 'storing' }, failed('soon'), { state: 'storing' }, failed('soon')]) {
+      await w.to(s as SaveSnapshot)
+      await w.wait(2000)
+      expect(['dirty', 'storing']).toContain(w.now().shown.state)
+    }
+    await w.to({ state: 'drafted' })
+    await w.wait(QUIET_MS)
+    expect(w.now().shown.state).toBe('drafted')
+  })
+
+  it('is said at once when nothing has the text but the page', async () => {
+    const w = await watchAll(false)
+    await w.to(failed('soon'))
+    expect(w.now().shown.state).toBe('error')
+  })
+
+  it('stays as it is while tries that end at once come and go', async () => {
+    const w = await watchAll()
+    await w.to(failed('later'))
+    for (let i = 0; i < 5; i++) {
+      await w.to({ state: 'storing' })
+      await w.wait(TRYING_MS - 100)
+      expect([w.now().shown.again, w.now().trying]).toEqual(['later', false])
+      await w.to(failed('later'))
+      await w.wait(1000)
+      expect([w.now().shown.again, w.now().trying]).toEqual(['later', false])
+    }
+  })
+
+  it('says a try that takes longer, for a second at least', async () => {
+    const w = await watchAll()
+    await w.to(failed('later'))
+    await w.to({ state: 'storing' })
+    await w.wait(TRYING_MS)
+    expect(w.now().trying).toBe(true)
+    await w.to(failed('later'))
+    await w.wait(QUIET_MS - 100)
+    expect(w.now().trying).toBe(true)
+    await w.wait(100)
+    expect(w.now().trying).toBe(false)
   })
 })

@@ -76,7 +76,7 @@ func newSlowServer(t *testing.T) *slowServer {
 		}
 		done()
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"tip":"`+strings.Repeat("a", 40)+`"}`)
+		io.WriteString(w, `{"commit":"`+strings.Repeat("a", 40)+`"}`)
 	}))
 	srv.Config.ConnState = func(c net.Conn, st http.ConnState) {
 		if st == http.StateNew {

@@ -44,6 +44,7 @@ export const notifyZhCN = {
     attachments_auto_removed: '附件已自动清理',
     publishing_taken_down: '公开页面被下线',
     publishing_failed: '发布失败',
+    publishing_withheld: '公开页面未显示',
     pages_left_on_github: '页面留在了 GitHub 上',
     space_moved_tenant: '空间迁移到其他组织',
     tenant_merged: '组织已合并',
@@ -54,7 +55,11 @@ export const notifyZhCN = {
     report_received: '新的举报',
     report_closed: '你的举报已处理',
     moderation_notice: '管理员的处理决定',
+    announcement: '公告',
     join_approved: '已加入',
+    page_shared: '页面分享',
+    offline_copy_removal: '移除离线副本',
+    account_deletion_canceled: '账号删除已取消',
   },
   unreadMark: '未读',
   moreProblems: (n: number) => `还有 ${n} 个空间有问题。`,
@@ -62,7 +67,7 @@ export const notifyZhCN = {
   markRead: '标为已读',
   historyHelp: '此处显示更早的通知。已读通知保留 30 天，所有通知最长保留半年。',
   items: {
-    unknown: '一条通知',
+    unknown: '新通知',
     problems: {
       title: (space: string, n: number) => `「${space}」有 ${n} 个问题`,
       body: (what: string) => `${what}。点击查看并处理。`,
@@ -82,9 +87,8 @@ export const notifyZhCN = {
     },
     invite: {
       // (A name that ends in Latin letters or digits has a space after it.)
-      title: (by: string, space: string) =>
-        `${by}${/[\p{Script=Latin}\d]$/u.test(by) ? ' ' : ''}把你加入了「${space}」`,
-      titleNoName: (space: string) => `你被加入了「${space}」`,
+      title: (by: string, space: string) => `${by}${/[\p{Script=Latin}\d]$/u.test(by) ? ' ' : ''}将你加入「${space}」`,
+      titleNoName: (space: string) => `已加入空间「${space}」`,
       body: (role: string) => `你在该空间的角色是${role}。点击即可打开。`,
       roles: { owner: '所有者', editor: '编辑者', viewer: '查看者' },
     },
@@ -102,7 +106,19 @@ export const notifyZhCN = {
         fallback: '连接远端时出错。点击查看详情。',
       },
     },
-    mention: { title: '有人提到了你', body: '点击查看。' },
+    mention: { title: '页面中提到了你', body: '点击查看。' },
+    pageShared: {
+      title: (by: string, title: string) => `${by} 与你分享了「${title}」`,
+      invited: (by: string) => `${by} 与你分享了一个页面`,
+      body: (edit: boolean) => (edit ? '你可以阅读和编辑此页面。' : '你可以阅读此页面。'),
+      accept: '打开以接受邀请。',
+      untitled: '未命名页面',
+    },
+    offlineCopyRemoval: {
+      title: (space: string) => (space ? `「${space}」的离线副本将被移除` : '离线副本将被移除'),
+      body: (device: string, unsent: boolean) =>
+        `组织管理员已要求移除。${device ? `「${device}」` : '该设备'}下次连接时，其上的副本将被删除${unsent ? '，尚未发送的改动将丢失' : ''}。`,
+    },
     todo: {
       title: (title: string) => `提醒：${title}`,
       body: (space: string, when: string) => (space ? `${space} · ${when}` : when),
@@ -110,21 +126,25 @@ export const notifyZhCN = {
       pageGone: '此页面已被删除。',
     },
     accountChanged: {
-      title: (by: string) => (by ? `${by} 修改了你的账号` : '你的账号被修改了'),
+      title: (by: string) => (by ? `${by} 修改了你的账号` : '账号信息已修改'),
       body: (fields: string) => `改动的内容：${fields}。打开个人资料查看。`,
       fields: { name: '姓名', username: '用户名', email: '邮箱', emailVerified: '邮箱验证状态' },
       join: '、',
     },
     passwordSet: {
-      title: (by: string) => (by ? `${by} 为你设置了临时密码` : '你的临时密码已设置'),
+      title: (by: string) => (by ? `${by} 为你设置了临时密码` : '临时密码已设置'),
       body: '你已在所有设备上退出登录。请使用该密码登录，然后设置你自己的密码。',
     },
+    deletionCanceled: {
+      title: '账号删除已取消',
+      body: '「通过 Apple 登录」终止后，账号曾计划删除；你登录后，删除已取消。建议添加其他登录方式，以免无法登录账号。',
+    },
     emailReleased: {
-      title: (email: string) => `你的邮箱「${email}」已转给另一个账号`,
-      body: '这个邮箱尚未验证，而另一个人已证明它属于自己。请在个人资料中设置你自己的邮箱。',
+      title: (email: string) => `邮箱「${email}」已转至其他账号`,
+      body: '该邮箱此前未经验证，现已由其他账号验证。请在个人资料中设置新的邮箱。',
     },
     linkReauth: {
-      title: (name: string) => `请重新连接你的 ${name} 账号`,
+      title: (name: string) => `需要重新连接 ${name} 账号`,
       body: (login: string) =>
         login
           ? `${login} 的授权无法续期：访问已被撤销或已到期。通过它同步的空间会等你重新连接后再继续。`
@@ -144,7 +164,7 @@ export const notifyZhCN = {
     },
     emergencyUnready: {
       title: (name: string) => `${name} 不再是可用的应急账号`,
-      body: '对方原本是唯一能用的应急账号，而这个组织要求单点登录：身份提供方出问题时，没有人能进来。请指定另一个应急账号，或者请对方重新添加通行密钥。',
+      body: '该账号原为唯一可用的应急账号，而组织要求单点登录：身份提供方出现故障时，将无法进入组织。请指定其他应急账号，或请对方重新添加通行密钥。',
     },
     emergencyAction: {
       title: (name: string) => `${name} 在应急进入时更改了登录方式`,
@@ -160,13 +180,15 @@ export const notifyZhCN = {
     quotaNear: {
       title: (what: string, scope: string) => (scope === 'tenant' ? `组织的${what}接近上限` : `你的${what}接近上限`),
       body: (used: string, limit: string, org: string) =>
-        `${org ? `${org}：` : ''}已用 ${used}，上限 ${limit}（80% 以上）。超过之后，计入它的空间会变成只读。`,
+        `${org ? `${org}：` : ''}已用 ${used}，上限 ${limit}。超过之后，计入它的空间会变成只读。`,
+      spacesTitle: (scope: string) => (scope === 'tenant' ? '组织的空间数已达上限' : '你的空间数已达上限'),
+      spaces: (limit: string, org: string) => `${org ? `${org}：` : ''}已有 ${limit} 个空间。如需新建，请先删除一个。`,
     },
     quotaOver: {
       title: (what: string, scope: string) =>
-        scope === 'tenant' ? `组织的${what}超出了上限` : `你的${what}超出了上限`,
+        scope === 'tenant' ? `组织的${what}已超出上限` : `你的${what}已超出上限`,
       body: (used: string, limit: string, org: string) =>
-        `${org ? `${org}：` : ''}已用 ${used}，上限 ${limit}。计入它的空间现在是只读的：能阅读和删除，不能保存或添加。`,
+        `${org ? `${org}：` : ''}已用 ${used}，上限 ${limit}。计入该用量的空间现为只读：可以阅读和删除，不能保存或添加。`,
       spaces: (used: string, limit: string, org: string) =>
         `${org ? `${org}：` : ''}已有 ${used} 个空间，上限 ${limit}，不能再新建空间。`,
     },
@@ -180,7 +202,7 @@ export const notifyZhCN = {
       body: (domain: string) => `对方使用 ${domain} 的邮箱注册。请在组织的登录设置中批准或拒绝。`,
     },
     joinApproved: {
-      title: (tenant: string) => `欢迎加入 ${tenant}`,
+      title: (tenant: string) => `已加入组织 ${tenant}`,
       body: (by: string) => (by ? `${by} 批准了你的加入申请。` : '你的加入申请已获批准。'),
       byDomain: (domain: string) => `你已验证的 ${domain} 邮箱地址使你加入了该组织。`,
     },
@@ -212,42 +234,63 @@ export const notifyZhCN = {
       title: (site: boolean, n: number) => (site ? `${n} 条发给服务器管理员的新反馈` : `${n} 条发给你所在组织的新反馈`),
     },
     exportReady: {
-      title: (name: string) => `你导出的「${name}」已就绪`,
-      body: (size: string, until: string) => (until ? `${size}，保留到 ${until}。` : `${size}。`),
+      title: (name: string) => `「${name}」的导出已就绪`,
+      body: (size: string, until: string, missing: number) =>
+        `${until ? `${size}，保留到 ${until}。` : `${size}。`}${missing > 0 ? `有 ${missing} 个附件未能包含在内。` : ''}`,
     },
     exportFailed: {
-      title: (name: string) => `你导出的「${name}」生成失败`,
+      title: (name: string) => `「${name}」的导出生成失败`,
     },
     accountDataReady: {
-      title: '你的账号数据已就绪',
+      title: '账号数据已就绪',
     },
     accountDataFailed: {
-      title: '你的账号数据生成失败',
+      title: '账号数据生成失败',
     },
     feedbackReply: {
-      title: (kind: string) => `你的${kind}有了回复`,
+      title: (kind: string) => `提交的${kind}已有回复`,
       kinds: { problem: '问题', idea: '想法', question: '疑问' } as Record<string, string>,
       fallbackKind: '反馈',
     },
   },
-  browser: {
-    heading: '浏览器通知',
-    help: '已打开 PetalBook 标签页时，有新通知会在浏览器中弹出提示。未打开页面时不会弹出提示（需要推送服务，暂不支持）。',
-    switch: '在此浏览器中显示通知',
+  app: {
+    heading: '系统通知',
+  },
+  // Notices to a closed app or browser (docs/api.md, "Push").
+  push: {
+    device: '此设备',
+    heading: '关闭后也接收通知',
+    enable: '开启通知',
+    disable: '关闭通知',
     on: '已开启',
     off: '未开启',
-    denied: '浏览器已阻止通知。请在地址栏旁的站点设置中允许通知，然后重新开启。',
+    denied: '已被浏览器阻止。请在地址栏旁的站点设置中允许。',
+    refused: '已在系统设置中关闭',
+    notOffered: '此服务器仅支持打开时通知',
+    homeScreen: '添加到主屏幕后可开启',
+    unavailable: '此设备无法在 PetalBook 关闭时接收通知。待办提醒仍会显示。',
+    settings: '打开系统设置',
+    failed: '无法开启通知',
+    saveFailed: '无法保存通知设置',
+    gone: '该通知已不存在或无权查看',
+    groupsHeading: '通知内容',
+    groupsHelp: '适用于你登录的所有设备。关闭待办提醒后，手机也不再提醒。',
+    groups: {
+      shares: '分享、邀请和提及',
+      reminders: '待办提醒',
+      account: '账号与安全',
+      announcements: '紧急公告',
+      results: '其他通知',
+    },
+    details: '显示详细内容',
+    detailsHelp:
+      '详细内容指相关的人和内容，经过加密，Apple 和 Google 无法读取；锁屏时是否显示取决于设备的设置。待办提醒始终显示待办名和空间名。',
+  },
+  browser: {
+    heading: '浏览器通知',
+    onWhileOpen: '已开启，仅在打开时通知',
     unsupported: '此浏览器不支持网页通知。',
     insecure: '网页通知仅可在 https 或 localhost 下使用。',
-    pre: {
-      title: '开启浏览器通知？',
-      body: '点击「继续」后，浏览器会询问是否允许 PetalBook 发送通知。仅对此浏览器生效，可随时在此关闭。',
-      continue: '继续',
-      cancel: '暂不开启',
-    },
-    granted: '浏览器通知已开启',
-    count: (n: number) => `你有 ${n} 条新通知`,
-    details: '通知里显示具体内容',
-    detailsHelp: '关闭后，提示只显示新通知的数量，不显示空间名和人名。',
+    count: (n: number) => `${n} 条新通知`,
   },
 }

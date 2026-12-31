@@ -23,7 +23,8 @@ describe('reading the settings ahead when idle', () => {
   it('is asked for by the app shell, and by nothing outside it', async () => {
     const idle: (() => void)[] = []
     ;(window as { requestIdleCallback?: unknown }).requestIdleCallback = (f: () => void) => idle.push(f)
-    vi.spyOn(chunks, 'settings').mockImplementation(() => Promise.resolve({ default: () => null }) as never)
+    for (const name of ['home', 'page', 'table', 'viewTools', 'settings'] as const)
+      vi.spyOn(chunks, name as 'home').mockResolvedValue({ default: () => null } as never)
     m = await mount(
       <Routes>
         <Route path="/login" element={<p data-testid="login">sign in</p>} />
@@ -45,7 +46,9 @@ describe('reading the settings ahead when idle', () => {
       { entries: ['/'], signIn: true, fixtures: { mode: 'accounts' } },
     )
     await settle(() => idle.length > 0, 'the shell asking to read ahead when idle')
-    idle.forEach((f) => f())
-    await settle(() => vi.mocked(chunks.settings).mock.calls.length > 0, 'the chunk being read')
+    await settle(() => {
+      idle.splice(0).forEach((f) => f())
+      return vi.mocked(chunks.settings).mock.calls.length > 0
+    }, 'the chunk being read')
   })
 })

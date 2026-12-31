@@ -23,6 +23,7 @@ import Bold from '@tiptap/extension-bold'
 import Italic from '@tiptap/extension-italic'
 import Strike from '@tiptap/extension-strike'
 import Code from '@tiptap/extension-code'
+import { codeGapPlugin } from './codeGap'
 
 // `inner` for a delimiter character `c`: no leading/trailing space, no `c` inside.
 const inner = (c: string) => `[^\\s${c}](?:[^${c}]*[^\\s${c}])?`
@@ -79,4 +80,5 @@ export const CjkCode = Code.extend({
     return [markInputRule({ find: codeRule, type: this.type })]
   },
   addPasteRules: () => [],
+  addProseMirrorPlugins: () => [codeGapPlugin()],
 })

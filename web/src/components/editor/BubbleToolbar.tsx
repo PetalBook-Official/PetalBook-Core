@@ -1,20 +1,66 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
-import { BubbleMenu } from '@tiptap/react/menus'
+import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus'
 import { Bold, Code, ExternalLink, Italic, Link2, Link2Off, Strikethrough, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { touchDense } from '@/lib/touch'
 import { cn } from 'cn'
 import { normalizeUrl } from '@/lib/url'
+import { pictureAddress } from '@/lib/pictureAddress'
 import { t } from '@/i18n'
+import { tps } from '@/i18n/pageSharing'
+import { onButton } from '@/i18n/menuWords'
 import { resolveAddressIn } from './pageFiles'
 import { linkOpening } from '@/lib/fileAddress'
+import { pressedFile } from '@/lib/openFile'
 import { pageLinksOf } from './pageLinks'
-import { Reveal } from '@/components/ui/motion'
+import { Reveal, Swap } from '@/components/ui/motion'
+import { popIn, popOut } from './pop'
+import { removeLink } from '@/editor/removeLink'
 
 const panel =
   'flex items-center gap-0.5 rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10'
+
+// When each of them is shown. (The same function each time the page is drawn: another one is told to the editor in a
+// transaction, which everything that listens to the editor then looks at, as a keyboard comes.)
+type ShouldShow = NonNullable<BubbleMenuProps['shouldShow']>
+// (With the focus in the text or in the panel: a page that is opened has its cursor at its start, where nobody put it, and
+// that is in the link of a page that begins with one.)
+const linkShown: ShouldShow = ({ editor: e, element, view, state }) =>
+  e.isEditable &&
+  state.selection.empty &&
+  e.isActive('link') &&
+  (view.hasFocus() || element.contains(document.activeElement))
+const imageShown: ShouldShow = ({ editor: e, state }) =>
+  e.isEditable && 'node' in state.selection && e.isActive('image')
+
+// A panel comes and goes as a popover does. What takes it off the page is the editor, not React, in the middle of a change:
+// a copy of it as it was goes out in its place.
+function usePop(options: BubbleMenuProps['options']) {
+  const menu = useRef<HTMLDivElement>(null)
+  // (The same object each time: another one is told to the editor.)
+  const [all] = useState<BubbleMenuProps['options']>(() => {
+    let around: HTMLElement | null = null
+    let clear = () => {}
+    return {
+      ...options,
+      onShow: () => {
+        clear()
+        const el = menu.current
+        around = el?.parentElement ?? null
+        // Placed by the width it will have: squeezed beside the text, it would reach over the edge of a phone's window.
+        if (el) el.style.width = 'max-content'
+        if (el?.firstElementChild instanceof HTMLElement) popIn(el.firstElementChild)
+      },
+      onHide: () => {
+        if (around?.isConnected && menu.current)
+          clear = popOut(menu.current, around, { box: { visibility: 'visible', opacity: '1' } })
+      },
+    }
+  })
+  return { ref: menu, options: all }
+}
 
 function Tool({
   label,
@@ -83,7 +129,7 @@ export function UrlInput({
         onKeyDown={onKeyDown}
         placeholder={t.link.urlPlaceholder}
         aria-label={t.link.edit}
-        className="h-7 w-[min(14rem,calc(100vw-10rem))] rounded-md border border-input bg-background px-2 text-sm outline-none pointer-coarse:h-11 pointer-coarse:text-base focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="h-7 w-[min(14rem,calc(100vw-10rem))] rounded-md border border-input bg-background px-2 text-sm outline-none pointer-coarse:h-11 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
       />
       <Button type="button" size="sm" variant="ghost" onClick={apply}>
         {t.link.apply}
@@ -103,6 +149,8 @@ const SELECTION_BUBBLE = 'selectionBubble'
 // up (`bar`): the bar has all of them, and the system's own menu (cut, copy, paste) comes up in the same place.
 export function SelectionBubble({ editor, bar }: { editor: Editor; bar: boolean }) {
   const [linkMode, setLinkMode] = useState(false)
+  const pop = usePop({ placement: 'top', offset: 8, shift: { padding: 8 } })
+  const shown = useCallback<ShouldShow>(({ editor: e }) => !bar && selectionShown(e), [bar])
   // The bar can come and go with the selection left as it is, which the menu does not look at by itself.
   const had = useRef(bar)
   useEffect(() => {
@@ -135,42 +183,39 @@ export function SelectionBubble({ editor, bar }: { editor: Editor; bar: boolean 
   }, [editor])
 
   return (
-    <BubbleMenu
-      editor={editor}
-      pluginKey={SELECTION_BUBBLE}
-      options={{ placement: 'top', offset: 8, shift: { padding: 8 } }}
-      shouldShow={({ editor: e }) => !bar && selectionShown(e)}
-    >
-      <div className={panel}>
-        {linkMode ? (
-          <UrlInput key={s.href} editor={editor} initial={s.href} autoFocus onDone={() => setLinkMode(false)} />
-        ) : (
-          <>
-            <Tool label={t.toolbar.bold} active={s.bold} onClick={() => editor.chain().focus().toggleBold().run()}>
-              <Bold />
-            </Tool>
-            <Tool
-              label={t.toolbar.italic}
-              active={s.italic}
-              onClick={() => editor.chain().focus().toggleItalic().run()}
-            >
-              <Italic />
-            </Tool>
-            <Tool
-              label={t.toolbar.strike}
-              active={s.strike}
-              onClick={() => editor.chain().focus().toggleStrike().run()}
-            >
-              <Strikethrough />
-            </Tool>
-            <Tool label={t.toolbar.code} active={s.code} onClick={() => editor.chain().focus().toggleCode().run()}>
-              <Code />
-            </Tool>
-            <Tool label={t.toolbar.link} active={s.link} onClick={() => setLinkMode(true)}>
-              <Link2 />
-            </Tool>
-          </>
-        )}
+    <BubbleMenu editor={editor} pluginKey={SELECTION_BUBBLE} {...pop} shouldShow={shown}>
+      <div className={cn(panel, 'origin-bottom')}>
+        <Swap on={String(linkMode)} className="flex items-center gap-0.5">
+          {linkMode ? (
+            <UrlInput key={s.href} editor={editor} initial={s.href} autoFocus onDone={() => setLinkMode(false)} />
+          ) : (
+            <>
+              <Tool label={t.toolbar.bold} active={s.bold} onClick={() => editor.chain().focus().toggleBold().run()}>
+                <Bold />
+              </Tool>
+              <Tool
+                label={t.toolbar.italic}
+                active={s.italic}
+                onClick={() => editor.chain().focus().toggleItalic().run()}
+              >
+                <Italic />
+              </Tool>
+              <Tool
+                label={t.toolbar.strike}
+                active={s.strike}
+                onClick={() => editor.chain().focus().toggleStrike().run()}
+              >
+                <Strikethrough />
+              </Tool>
+              <Tool label={t.toolbar.code} active={s.code} onClick={() => editor.chain().focus().toggleCode().run()}>
+                <Code />
+              </Tool>
+              <Tool label={onButton(t.toolbar.link)} active={s.link} onClick={() => setLinkMode(true)}>
+                <Link2 />
+              </Tool>
+            </>
+          )}
+        </Swap>
       </div>
     </BubbleMenu>
   )
@@ -179,6 +224,8 @@ export function SelectionBubble({ editor, bar }: { editor: Editor; bar: boolean 
 // Appears when the cursor rests inside a link: change the address, open it,
 // or take the link off (the text stays).
 export function LinkPopover({ editor }: { editor: Editor }) {
+  // Kept off the window's edge on a phone, where the panel is nearly as wide as the screen.
+  const pop = usePop({ placement: 'bottom-start', offset: 6, shift: { padding: 8 } })
   const { href, title } = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -189,18 +236,18 @@ export function LinkPopover({ editor }: { editor: Editor }) {
   // A link to a page of the space opens that page in the app.
   const pageLinks = pageLinksOf(editor)
   const isPage = !!pageLinks && href !== '' && pageLinks.isPage(href)
-  const url = resolveAddressIn(editor, href)
+  const url = resolveAddressIn(editor, href, title)
+  // On a page shown without its space, a link into the space stands for something the page does not name.
+  const hidden = href.startsWith('hidden:')
   return (
-    <BubbleMenu
-      editor={editor}
-      pluginKey="linkPopover"
-      // Kept off the window's edge on a phone, where the panel is nearly as wide as the screen.
-      options={{ placement: 'bottom-start', offset: 6, shift: { padding: 8 } }}
-      shouldShow={({ editor: e, state }) => e.isEditable && state.selection.empty && e.isActive('link')}
-    >
-      <div className={panel}>
-        <UrlInput key={href} editor={editor} initial={href} />
-        {isPage ? (
+    <BubbleMenu editor={editor} pluginKey="linkPopover" {...pop} shouldShow={linkShown}>
+      <div className={cn(panel, 'origin-top-left')}>
+        {hidden ? (
+          <span className="px-2 text-sm text-muted-foreground">{tps.editing.hiddenLink}</span>
+        ) : (
+          <UrlInput key={href} editor={editor} initial={href} />
+        )}
+        {hidden && url === '' ? null : isPage ? (
           <Button
             type="button"
             variant="ghost"
@@ -218,7 +265,9 @@ export function LinkPopover({ editor }: { editor: Editor }) {
             variant="ghost"
             size="icon-sm"
             // The address is kept as written in the page; a file of the space is opened through the files endpoint.
-            render={<a href={url} {...linkOpening(url)} rel="noopener noreferrer" />}
+            render={
+              <a href={url} {...linkOpening(url)} rel="noopener noreferrer" onClick={(e) => pressedFile(e, url)} />
+            }
             title={t.link.open}
             aria-label={t.link.open}
             className="text-muted-foreground"
@@ -227,7 +276,7 @@ export function LinkPopover({ editor }: { editor: Editor }) {
             <ExternalLink />
           </Button>
         )}
-        <Tool label={t.link.remove} onClick={() => editor.chain().focus().extendMarkRange('link').unsetLink().run()}>
+        <Tool label={t.link.remove} onClick={() => removeLink(editor)}>
           <Link2Off />
         </Tool>
       </div>
@@ -246,7 +295,9 @@ const imageField =
 export function ImageFields({ editor, alt, src }: { editor: Editor; alt: string; src: string }) {
   const [draftAlt, setDraftAlt] = useState<string | null>(null)
   const [draftSrc, setDraftSrc] = useState<string | null>(null)
-  const [refused, setRefused] = useState(false)
+  // Why the address typed last was not taken.
+  const [why, setWhy] = useState<'empty' | 'refused' | null>(null)
+  const refused = why !== null
 
   // Compared with the document at the moment of applying, not with what was drawn
   // last: leaving a field right after Enter must not apply twice.
@@ -261,12 +312,15 @@ export function ImageFields({ editor, alt, src }: { editor: Editor; alt: string;
     if (draftSrc === null) return true
     const next = draftSrc.trim()
     setDraftSrc(null)
-    if (!next) {
-      setRefused(true)
+    // What the page has already is left as it is, whatever it is.
+    if (next && next === editor.getAttributes('image').src) return true
+    const read = pictureAddress(next)
+    if (read.why) {
+      setWhy(read.why)
       return false
     }
-    setRefused(false)
-    if (next !== editor.getAttributes('image').src) editor.chain().updateAttributes('image', { src: next }).run()
+    setWhy(null)
+    editor.chain().updateAttributes('image', { src: read.value }).run()
     return true
   }
   const keys = (apply: () => boolean | void, revert: () => void) => (e: KeyboardEvent<HTMLInputElement>) => {
@@ -300,13 +354,13 @@ export function ImageFields({ editor, alt, src }: { editor: Editor; alt: string;
         <input
           value={draftSrc ?? src}
           onChange={(e) => {
-            setRefused(false)
+            setWhy(null)
             setDraftSrc(e.target.value)
           }}
           onBlur={() => void applySrc()}
           onKeyDown={keys(applySrc, () => {
             setDraftSrc(null)
-            setRefused(false)
+            setWhy(null)
           })}
           placeholder={t.files.addressPlaceholder}
           aria-label={t.files.addressLabel}
@@ -315,9 +369,9 @@ export function ImageFields({ editor, alt, src }: { editor: Editor; alt: string;
           className={`${imageField} font-mono text-xs`}
         />
       </label>
-      <Reveal open={!!refused}>
+      <Reveal open={refused}>
         <p role="alert" className="pl-12 text-xs text-destructive">
-          {t.files.addressRequired}
+          {why === 'refused' ? t.files.addressRefused : t.files.addressRequired}
         </p>
       </Reveal>
     </div>
@@ -328,6 +382,8 @@ export function ImageFields({ editor, alt, src }: { editor: Editor; alt: string;
 // screen readers read and which shows when the file cannot be loaded), its
 // address, or take the image out of the page.
 export function ImagePopover({ editor }: { editor: Editor }) {
+  // The panel is wider than most images; it starts at the image's left edge and is kept inside the window.
+  const pop = usePop({ placement: 'bottom-start', offset: 6, shift: { padding: 8 } })
   const { alt, src, from } = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -337,14 +393,8 @@ export function ImagePopover({ editor }: { editor: Editor }) {
     }),
   })
   return (
-    <BubbleMenu
-      editor={editor}
-      pluginKey="imagePopover"
-      // The panel is wider than most images; it starts at the image's left edge and is kept inside the window.
-      options={{ placement: 'bottom-start', offset: 6, shift: { padding: 8 } }}
-      shouldShow={({ editor: e, state }) => e.isEditable && 'node' in state.selection && e.isActive('image')}
-    >
-      <div className={`${panel} items-start`}>
+    <BubbleMenu editor={editor} pluginKey="imagePopover" {...pop} shouldShow={imageShown}>
+      <div className={cn(panel, 'origin-top-left items-start')}>
         {/* Another image starts from its own values. */}
         <ImageFields key={from} editor={editor} alt={alt} src={src} />
         <Tool label={t.files.removeImage} onClick={() => editor.chain().focus().deleteSelection().run()}>

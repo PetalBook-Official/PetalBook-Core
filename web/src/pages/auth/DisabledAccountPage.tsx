@@ -1,14 +1,11 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
-import { api, ApiError } from '@/api/client'
-import { applySession, useSession } from '@/api/hooks'
+import { useSession } from '@/api/hooks'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { FormNotice } from '@/components/auth/Field'
 import { AccountDataSection } from '@/components/settings/AccountDataSection'
+import { useSignOut } from '@/components/layout/useSignOut'
 import { Button } from '@/components/ui/button'
 import { useNotice } from '@/lib/useNotice'
-import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
 
 // The session of an account a site administrator disabled (`restricted: true`, docs/api.md, "A disabled account's
@@ -16,25 +13,16 @@ import { ts } from '@/i18n/signin'
 // profile has, with its states) and signing out. The server refuses every other request, so there is nothing else to show.
 export default function DisabledAccountPage() {
   const name = useSession().data?.user?.name ?? ''
-  const qc = useQueryClient()
-  const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
-  const { text: error, attempt, stale, say: setError, hold } = useNotice()
+  const { text: error, attempt, stale, say: setError, hold, settle } = useNotice()
 
+  const endSession = useSignOut()
   const signOut = async () => {
     setBusy(true)
     hold()
-    let idp: string | null
-    try {
-      idp = await api.logout()
-    } catch (e) {
-      setBusy(false)
-      return setError(e instanceof ApiError ? e.message : t.auth.failed)
-    }
-    applySession(qc, null)
-    // A SAML identity provider's own logout comes next, and sends the browser back to the sign-in page.
-    if (idp) return window.location.assign(idp)
-    navigate('/login', { replace: true })
+    if (await endSession({ held: true, onError: setError })) return
+    settle()
+    setBusy(false)
   }
 
   return (

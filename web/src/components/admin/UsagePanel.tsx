@@ -17,7 +17,7 @@ import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
 import { Rows } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Switch } from '@/components/ui/switch'
+import { SwitchField } from '@/components/ui/switch-field'
 import { formatBytes } from '@/lib/bytes'
 import { formatLimit, formatUsed, share } from '@/lib/usage'
 import { absoluteTime } from '@/lib/time'
@@ -173,14 +173,8 @@ function PeopleUsage({
             </div>
           </div>
         )}
-        <label className="flex items-center min-h-8 gap-2 text-sm pointer-coarse:-mb-1">
-          <Switch checked={overOnly} onCheckedChange={onOverOnly} aria-label={tu.admin.overOnly} />
-          {tu.admin.overOnly}
-        </label>
-        <label className="flex items-center min-h-8 gap-2 text-sm pointer-coarse:-mb-1">
-          <Switch checked={nearOnly} onCheckedChange={onNearOnly} aria-label={tu.admin.nearOnly} />
-          {tu.admin.nearOnly}
-        </label>
+        <SwitchField label={tu.admin.overOnly} checked={overOnly} onCheckedChange={onOverOnly} />
+        <SwitchField label={tu.admin.nearOnly} checked={nearOnly} onCheckedChange={onNearOnly} />
       </div>
       {list.isPending ? (
         <PanelSkeleton />
@@ -203,15 +197,15 @@ function PeopleUsage({
           variant="outline"
           size="sm"
           className="w-fit"
-          disabled={list.isFetchingNextPage}
+          busy={list.isFetchingNextPage && tu.admin.loading}
           onClick={() => void list.fetchNextPage()}
         >
-          {list.isFetchingNextPage ? tu.admin.loading : tu.admin.more}
+          {tu.admin.more}
         </Button>
       )}
       {editing && (
         <Dialog open onOpenChange={(o) => !o && setEditing(null)}>
-          <DialogContent>
+          <DialogContent sheet>
             <DialogHeader>
               <DialogTitle>{tu.admin.editLimitsFor(editing.user.name)}</DialogTitle>
               <DialogDescription>{editing.user.username}</DialogDescription>

@@ -21,6 +21,7 @@ import { addPerson } from '@/api/fixtures/data/scenes'
 import { addTenant } from '@/testing/adminScene'
 import { tc } from '@/i18n/console'
 import { adoptCurrentTenantId } from '@/lib/currentTenant'
+import { tfl } from '@/i18n/filter'
 import { tmo } from '@/i18n/moderation'
 import { tra } from '@/i18n/reportsAdmin'
 import { reportsAdminEn } from '@/i18n/reportsAdmin/en-US'
@@ -546,5 +547,18 @@ describe('the Reports page of an organization', () => {
     await settle(() => q('[data-slot="report-facts"]') !== null, 'the facts')
     expect(q('[data-slot="report-facts"]')!.textContent).toContain(tra.detail.icon)
     expect(q('[data-slot="report-facts"]')!.textContent).toContain('gift')
+  })
+})
+
+describe('a report the word filter opened', () => {
+  it('says the filter made it', async () => {
+    await open('site', (d) => {
+      const one = structuredClone(d.admin.reports.items.find((x) => x.id === '01RPSITE01')!)
+      one.entries = [{ user: null, category: 'other', filter: true, text: 'zzflag', at: Date.now() }]
+      d.admin.reports.items.splice(0, d.admin.reports.items.length, one)
+    })
+    await openItem('01RPSITE01')
+    expect(q('[data-slot="report-entries"]')!.textContent).toContain(tfl.words.reporter)
+    expect(q('[data-slot="report-entries"]')!.textContent).toContain('zzflag')
   })
 })

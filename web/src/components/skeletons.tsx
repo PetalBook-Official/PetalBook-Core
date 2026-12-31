@@ -1,9 +1,10 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, type ReactNode, type CSSProperties } from 'react'
 import { usePlaceholder, Waiting } from '@/components/ui/arrive'
 import { Skeleton } from '@/components/ui/skeleton'
 import { sidebarOpenAt } from '@/lib/sidebarMemory'
 import { SECTION_SHAPE, type AdminShape } from '@/components/admin/adminShapes'
-import { columns } from '@/components/admin/home/tileColumns'
+import { useBackInBar } from '@/components/admin/listBack'
+import { CARD_PAIRS, columns, HOME_GAP } from '@/components/admin/home/tileColumns'
 import { PANEL } from '@/components/admin/Panel'
 import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from '@/components/admin/settings/rowLayout'
 import { t } from '@/i18n'
@@ -23,6 +24,7 @@ import {
   NARROW_COLUMN,
   SETTINGS_BODY,
   SETTINGS_DIALOG_SIZE,
+  SETTINGS_HEAD,
   SETTINGS_NAV_WIDTH,
   sourceColumn,
 } from '@/components/layout/frames'
@@ -57,17 +59,27 @@ import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 // shapes drawn inside it (a page in a frame, its cards in the page) are only bars. It is also the placeholder of the motion
 // (ui/arrive): it shows after a moment, and what takes its place fades in.
 const Inside = createContext(false)
-function Busy({ slot, className, children }: { slot: string; className: string; children: ReactNode }) {
+function Busy({
+  slot,
+  className,
+  style,
+  children,
+}: {
+  slot: string
+  className: string
+  style?: CSSProperties
+  children: ReactNode
+}) {
   const inside = useContext(Inside)
   const place = usePlaceholder()
   if (inside)
     return (
-      <div data-skeleton={slot} className={className} {...place}>
+      <div data-skeleton={slot} className={className} style={style} {...place}>
         <Waiting.Provider value>{children}</Waiting.Provider>
       </div>
     )
   return (
-    <div data-skeleton={slot} role="status" aria-busy="true" className={className} {...place}>
+    <div data-skeleton={slot} role="status" aria-busy="true" className={className} style={style} {...place}>
       <span className="sr-only">{t.common.loading}</span>
       <Inside.Provider value>
         <Waiting.Provider value>{children}</Waiting.Provider>
@@ -102,7 +114,7 @@ function Line({
 // lines have the text's own heights (20 and 16 px), so the bars stand where the words will.
 function SectionHead({ description = true, help }: { description?: boolean; help?: boolean }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5 border-b pb-2">
+    <div className="grid grid-cols-1 gap-0.5 border-b pb-2">
       {/* With a "?" beside it the title's row is the button's own height (40 px). */}
       {help ? (
         <div className="flex h-10 items-center justify-between gap-2">
@@ -488,18 +500,18 @@ export function ListSkeleton({
   )
 }
 
-// A card of the overview (HomeCard): its header row of 48 px over a rule, then `rows` blocks of a title and a line under it.
+// A card of the overview (HomeCard): its header row of 48 px over a rule, then `rows` rows of a name and its facts.
 function CardSkeleton({ rows }: { rows: number }) {
   return (
     <div data-skeleton="card" className={`${PANEL} overflow-hidden`}>
       <div className="flex min-h-12 items-center border-b px-4 py-1">
         <Skeleton className="h-4 w-28" />
       </div>
-      <div className="grid gap-4 p-4">
+      <div className="grid gap-0.5 p-2">
         {Array.from({ length: rows }, (_, i) => (
-          <div key={i} className="grid gap-1">
-            <Line line="h-5" bar="h-4" w="w-2/5" />
-            <Line line="h-4" bar="h-3" w="w-3/5" />
+          <div key={i} className="flex h-11 items-center justify-between gap-4 px-2 pointer-fine:md:h-9">
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-3 w-1/4" />
           </div>
         ))}
       </div>
@@ -507,27 +519,33 @@ function CardSkeleton({ rows }: { rows: number }) {
   )
 }
 
-// The figures of a console page (the overview's) and the cards under them. The figures are in the columns the real ones
-// have (`columns`), in two rows of the real heights: a label over a number, and in the second row a line more; the cards
-// are the masonry's columns (one at least 28 rem wide each), the first card tall (what needs acting on), the others short.
+// The overview: the line of what needs acting on, the figures in the columns the real ones have (`columns`), each a label
+// over a number over a line, the chart of the days, and the pairs of cards of equal width (CARD_PAIRS).
 export function CardsSkeleton({ figures = 6 }: { figures?: number }) {
   return (
-    <Busy slot="cards" className="grid min-w-0 gap-6">
-      <div data-skeleton-row="" className={`grid min-w-0 gap-3 ${columns(figures)}`}>
+    <Busy slot="cards" className={`grid min-w-0 ${HOME_GAP}`}>
+      <div data-skeleton="line" className={`${PANEL} flex h-12 items-center px-4`}>
+        <Skeleton className="h-4 w-48 max-w-full" />
+      </div>
+      <div data-skeleton-row="" className={`grid min-w-0 ${HOME_GAP} ${columns(figures)}`}>
         {Array.from({ length: figures }, (_, i) => (
           <div key={i} className="grid content-start gap-1 rounded-lg border bg-card p-3">
             <Line line="h-4" bar="h-3" w="w-1/2" />
             <Line line="h-[1.5625rem]" bar="h-5" w="w-1/4" />
-            {i >= Math.ceil(figures / 2) && <Line line="h-4" bar="h-3" w="w-2/3" />}
+            <Line line="h-4" bar="h-3" w="w-2/3" />
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-1 items-start gap-x-6 gap-y-6 @min-[57.5rem]:grid-cols-2">
+      <div data-skeleton="chart" className={`${PANEL} p-4`}>
+        <Line line="h-14 @min-[30rem]:h-10" bar="h-4" w="w-28" />
+        {/* The switch, where it does not stand beside the title. */}
+        <Skeleton className="mt-2 h-9 w-full rounded-full @min-[66.5rem]:hidden" />
+        <Skeleton className="mt-3 h-[13.375rem] w-full" />
+        <Line line="mt-2 -mb-2 h-11 md:h-9" bar="h-4" w="w-40" />
+      </div>
+      <div className={`grid min-w-0 ${HOME_GAP} ${CARD_PAIRS}`}>
         <CardSkeleton rows={5} />
-        <div className="grid gap-6">
-          <CardSkeleton rows={3} />
-          <CardSkeleton rows={4} />
-        </div>
+        <CardSkeleton rows={5} />
       </div>
     </Busy>
   )
@@ -610,9 +628,11 @@ export function AdminPageSkeleton({
   // The content keeps the readable width (a form, a detail), at the left edge.
   readable?: boolean
 }) {
+  // Where the bar at the top has the way back, the page has no row for it.
+  const inBar = useBackInBar()
   return (
     <Busy slot="admin-page" className={detail ? 'grid min-w-0 gap-3' : 'min-w-0 space-y-5 phone:space-y-page-y'}>
-      {detail && (
+      {detail && !inBar && (
         <div data-skeleton="back" className="flex h-10 w-fit items-center lg:h-8">
           <Skeleton className="h-4 w-28" />
         </div>
@@ -690,7 +710,10 @@ export function AdminPagePlaceholder({ shape = SECTION_SHAPE.home }: { shape?: A
   return (
     <Busy slot="admin-frame" className="flex min-h-dvh w-full min-w-0 flex-col bg-background">
       {wide && start && (
-        <div className="fixed top-0 left-[max(0.75rem,var(--row-l))] z-30 flex h-14 items-center pb-px" {...row}>
+        <div
+          className="fixed top-0 left-[max(var(--bar-side),var(--row-l))] z-30 flex h-[calc(3.5rem+var(--bar-raise))] items-center pb-px"
+          {...row}
+        >
           <AdminWindowButtons menu />
         </div>
       )}
@@ -725,13 +748,18 @@ export function AdminPagePlaceholder({ shape = SECTION_SHAPE.home }: { shape?: A
 }
 
 // The strip of tools above the text (a page that can be written in has one), in the column of the text.
+const TOOLBAR_STRIP = `bar-strip border-b ${editorStrip} pointer-coarse:max-md:hidden`
+/** Its room alone, over a page that is only read until the server has given it. */
+export function ToolbarRoom() {
+  return (
+    <div className={TOOLBAR_STRIP} aria-hidden="true">
+      <div className="h-(--editor-bar-h)" />
+    </div>
+  )
+}
 function ToolbarBars({ width }: { width: PageWidth }) {
   return (
-    <div
-      data-skeleton="editor-toolbar"
-      className={`bar-strip border-b ${editorStrip} pointer-coarse:max-md:hidden`}
-      aria-hidden="true"
-    >
+    <div data-skeleton="editor-toolbar" className={TOOLBAR_STRIP} aria-hidden="true">
       <div className={editorToolbarColumn(width)}>
         <div className="bar-capsule flex h-(--editor-bar-h) items-center gap-2">
           <Skeleton className="h-5 w-48" />
@@ -741,26 +769,87 @@ function ToolbarBars({ width }: { width: PageWidth }) {
   )
 }
 
+// What is known of a page that is being read (editor/PageHead): it stands in the place of its bars.
+export interface KnownHead {
+  cover?: ReactNode
+  // The row above the title.
+  row: ReactNode
+  // Whether the person may write in it: then there is a line under the title.
+  writes: boolean
+  title: ReactNode
+  // (null: the page has none, and no room for one.)
+  subtitle?: ReactNode
+  // Its fields and its first lines, where the page itself has been read (editor/stillPage).
+  fields?: ReactNode
+  text?: ReactNode
+}
+
 // The title, the line under it, the properties and the first lines of text, in the editor's column.
-function RichBars({ width }: { width: PageWidth }) {
-  return (
-    <Busy slot="editor" className={editorColumn(width)}>
+// Shown at once, not after the moment a placeholder waits (motion.css).
+const SOON = { '--pb-late': '0s' } as CSSProperties
+
+// A tap on the bars of the text, by one who may write.
+type OnPress = (text: Element, at: { clientX: number; clientY: number }) => void
+
+function RichBars({
+  width,
+  head,
+  soon,
+  onPress,
+}: {
+  width: PageWidth
+  head?: KnownHead
+  soon?: boolean
+  onPress?: OnPress
+}) {
+  const style = soon ? SOON : undefined
+  const bars = (
+    <Busy slot="editor" className={`group/title ${editorColumn(width)}`} style={style}>
       {/* The row of the page's icon, above the title. */}
-      <div className="h-9" />
-      <Line line="h-[2.7rem]" bar="h-8" w="w-2/3" />
-      <Line line="mt-1 h-[1.76rem]" bar="h-5" w="w-1/2" />
-      <div className="mt-4 mb-6 flex flex-col gap-2">
-        <Skeleton className="h-6 w-1/3" />
-        <Skeleton className="h-6 w-1/4" />
-      </div>
-      <div className="grid gap-3">
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-5/6" />
-        <Skeleton className="mt-3 h-4 w-full" />
-        <Skeleton className="h-4 w-2/3" />
-      </div>
+      {head ? head.row : <div className="h-9" />}
+      {head?.title ?? <Line line="h-[2.7rem]" bar="h-8" w="w-2/3" />}
+      {typeof head?.subtitle === 'string' && head.subtitle !== '' ? (
+        <div className="pb-subtitle mt-1 break-words whitespace-pre-wrap pointer-coarse:min-h-9">{head.subtitle}</div>
+      ) : head?.fields ? (
+        head.subtitle
+      ) : (
+        (!head || head.writes) && <Line line="mt-1 h-[1.76rem] pointer-coarse:h-9" bar="h-5" w="w-1/2" />
+      )}
+      {head?.fields ?? (
+        <div className="mt-4 mb-6 flex flex-col gap-2">
+          <Skeleton className="h-6 w-1/3" />
+          <Skeleton className="h-6 w-1/4" />
+        </div>
+      )}
+      {head?.text ?? (
+        <div
+          className="grid gap-3"
+          data-pressable={onPress ? true : undefined}
+          onClick={onPress && ((e) => onPress(e.currentTarget, e))}
+        >
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-5/6" />
+          <Skeleton className="mt-3 h-4 w-full" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      )}
     </Busy>
+  )
+  if (!head?.cover) return bars
+  return (
+    <>
+      <Cover style={style}>{head.cover}</Cover>
+      {bars}
+    </>
+  )
+}
+
+function Cover({ style, children }: { style?: CSSProperties; children: ReactNode }) {
+  return (
+    <div style={style} {...usePlaceholder()}>
+      {children}
+    </div>
   )
 }
 
@@ -789,8 +878,15 @@ export function EditorSkeleton({
   toolbar,
   width = 'standard',
   mode = 'rich',
+  head,
+  soon,
+  onPress,
 }: {
   toolbar?: boolean
+  onPress?: OnPress
+  // What it shows is to be seen at once.
+  soon?: boolean
+  head?: KnownHead
   width?: PageWidth
   mode?: 'rich' | 'source' | 'split'
 }) {
@@ -801,14 +897,14 @@ export function EditorSkeleton({
         <SourceSkeleton width={width} className="max-md:hidden" />
         <div className="min-w-0">
           {toolbar && <ToolbarBars width={width} />}
-          <RichBars width={width} />
+          <RichBars width={width} head={head} soon={soon} onPress={onPress} />
         </div>
       </Busy>
     )
   return (
     <>
       {toolbar && <ToolbarBars width={width} />}
-      <RichBars width={width} />
+      <RichBars width={width} head={head} soon={soon} onPress={onPress} />
     </>
   )
 }
@@ -841,11 +937,7 @@ export function HomeSkeleton() {
   return (
     <Busy slot="home" className={HOME_COLUMN}>
       <div className="grid gap-4">
-        <div>
-          {/* The space's name over the greeting, on a phone. */}
-          <Line line="h-4 md:hidden" bar="h-3" w="w-24" />
-          <Line line={`h-9 ${GREETING_LINE}`} bar="h-7" w="w-1/2" />
-        </div>
+        <Line line={`h-9 ${GREETING_LINE}`} bar="h-7" w="w-1/2" />
       </div>
       {/* The note box: its title, the field of 80 px and the line under it. */}
       <div className="grid gap-2">
@@ -874,7 +966,7 @@ export function TopBarSkeleton() {
       <div
         data-skeleton="topbar"
         data-stands="all"
-        className="bar-strip flex h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pl-[max(0.75rem,calc(var(--row-l,0px)-var(--bar-l,0px)))]"
+        className="bar-strip flex h-(--topbar-h) shrink-0 items-center border-b pt-(--app-top) pl-[max(var(--bar-side),calc(var(--row-l,0px)-var(--bar-l,0px)))]"
         {...row}
       >
         <WindowButtons where="topbar" />
@@ -903,8 +995,10 @@ function SettingsDialogSkeleton() {
         className={`h-[6.3125rem] shrink-0 border-b md:h-auto md:border-r md:border-b-0 md:bg-sidebar ${SETTINGS_NAV_WIDTH}`}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex h-14 shrink-0 items-center border-b px-4 md:px-8 phone:sr-only">
-          <Skeleton className="h-4 w-28" />
+        <div className="scroll-gutter h-12 shrink-0 overflow-hidden border-b phone:sr-only">
+          <div className={`${SETTINGS_HEAD} h-full`}>
+            <Skeleton className="h-4 w-28" />
+          </div>
         </div>
         <div className="scroll-gutter min-h-0 flex-1 overflow-y-hidden">
           <div className={SETTINGS_BODY}>
@@ -926,8 +1020,11 @@ export function RouteSkeleton({
   bar = <TopBarSkeleton />,
   heading,
   above,
+  head,
 }: {
   kind: RouteKind
+  // Of a document.
+  head?: KnownHead
   bar?: ReactNode
   // The name a phone has over the page.
   heading?: ReactNode
@@ -939,7 +1036,7 @@ export function RouteSkeleton({
         <>
           {bar}
           {/* Most people who open a page can write in it, and their page has the strip of tools. */}
-          <EditorSkeleton toolbar />
+          <EditorSkeleton toolbar head={head} />
         </>
       )
     case 'home':

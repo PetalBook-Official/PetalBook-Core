@@ -38,7 +38,7 @@ export const dropEn: DropMessages = {
     showLess: 'Show less',
     copy: 'Copy',
     copied: 'Copied',
-    copyFailed: 'Could not copy automatically. The text is selected; press Ctrl+C (⌘+C).',
+    copyFailed: (keys) => `Could not copy automatically. The text is selected; press ${keys}.`,
     download: 'Download',
     pin: 'Pin',
     unpin: 'Unpin',
@@ -70,9 +70,11 @@ export const dropEn: DropMessages = {
     saved: 'Saved',
     confirmTitle: 'Delete items now?',
     confirmBody: (n: number, more: boolean) =>
-      more
-        ? `A shorter time permanently deletes at least ${n} items now. More items may be past it than the list has loaded.`
-        : `A shorter time permanently deletes ${n === 1 ? '1 item' : `${n} items`} now.`,
+      more && n === 0
+        ? 'A shorter time permanently deletes every item past it now. The list is not fully loaded, and there may be such items.'
+        : more
+          ? `A shorter time permanently deletes at least ${n} items now. More items may be past it than the list has loaded.`
+          : `A shorter time permanently deletes ${n === 1 ? '1 item' : `${n} items`} now.`,
     confirmAction: 'Delete and change',
     cancel: 'Cancel',
   },

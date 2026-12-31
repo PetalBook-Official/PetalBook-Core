@@ -1,7 +1,6 @@
 import { createContext, useContext, useId, useState, type ReactNode } from 'react'
-import { Check, Copy, ExternalLink, Wrench } from 'lucide-react'
+import { Check, Copy, ExternalLink, ListOrdered, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { tgd } from '@/i18n/guide'
 import { Reveal, useOpening } from '@/components/ui/motion'
@@ -35,6 +34,8 @@ export interface GuideStepDef {
 }
 
 const Way = createContext<(() => void) | null>(null)
+// What stands at the start of the row that leads to the other view (a way out of the whole step), see GuideSwitch.
+const Lead = createContext<ReactNode>(null)
 
 export function Guide({
   title,
@@ -42,6 +43,8 @@ export function Guide({
   steps,
   finish,
   onAdvanced,
+  bare = false,
+  place,
 }: {
   title: string
   intro?: string
@@ -49,38 +52,60 @@ export function Guide({
   // What the last step ends with (a save), where the guide is not only advice.
   finish?: { label: string; onClick: () => void; pending?: boolean; disabled?: boolean }
   onAdvanced?: () => void
+  // In a dialog that has its name already: no box and no heading of its own.
+  bare?: boolean
+  // The step it is at, for a guide whose place outlives it (lib/kept).
+  place?: [number, (at: number) => void]
 }) {
-  const [at, setAt] = useState(0)
+  const own = useState(0)
+  const [at, setAt] = place ?? own
   const headingId = useId()
   const way = useContext(Way)
+  const lead = useContext(Lead)
   const advanced = onAdvanced ?? way
   const last = steps.length - 1
   const i = Math.min(at, last)
+  const count = (
+    <p className="text-xs text-muted-foreground" aria-live="polite">
+      {tgd.stepOf(i + 1, steps.length)}
+    </p>
+  )
+  const direct = advanced && (
+    <Button type="button" variant="ghost" size="sm" onClick={advanced}>
+      <Wrench aria-hidden="true" />
+      {tgd.advanced}
+    </Button>
+  )
   return (
-    <section aria-labelledby={headingId} className="grid gap-4 rounded-lg border p-4 @container">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h4 id={headingId} className="text-sm font-semibold">
-            {title}
-          </h4>
-          {intro && <p className="mt-0.5 text-xs text-muted-foreground">{intro}</p>}
+    <section
+      aria-label={bare ? title : undefined}
+      aria-labelledby={bare ? undefined : headingId}
+      className={`grid gap-4 @container ${bare ? '' : 'rounded-lg border p-4'}`}
+    >
+      {bare && lead ? (
+        <>
+          <LeadRow lead={lead} end={direct} />
+          {count}
+        </>
+      ) : bare ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {count}
+          {direct}
         </div>
-        {advanced && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-
-            onClick={advanced}
-          >
-            <Wrench aria-hidden="true" />
-            {tgd.advanced}
-          </Button>
-        )}
-      </div>
-      <p className="text-xs text-muted-foreground" aria-live="polite">
-        {tgd.stepOf(i + 1, steps.length)}
-      </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h4 id={headingId} className="text-sm font-semibold">
+                {title}
+              </h4>
+              {intro && <p className="mt-0.5 text-xs text-muted-foreground">{intro}</p>}
+            </div>
+            {direct}
+          </div>
+          {count}
+        </>
+      )}
       <ol aria-label={tgd.steps} className="grid gap-3">
         {steps.map((s, n) => (
           <li
@@ -142,6 +167,16 @@ export function Guide({
   )
 }
 
+// Both ends are ghost buttons: each is drawn out by its own padding, so the words stand at the edges of the text.
+function LeadRow({ lead, end }: { lead: ReactNode; end: ReactNode }) {
+  return (
+    <div className="-mx-2 flex flex-wrap items-center gap-x-2">
+      {lead}
+      <span className="ml-auto">{end}</span>
+    </div>
+  )
+}
+
 function StepBody({
   s,
   back,
@@ -155,20 +190,20 @@ function StepBody({
 }) {
   const ready = s.ready !== false
   return (
-    <div className="mt-1 grid gap-3">
-      <div className="grid gap-2 text-sm text-muted-foreground">{s.body}</div>
+    <div className="mt-1 grid grid-cols-1 gap-3">
+      <div className="grid grid-cols-1 gap-2 text-sm break-words text-muted-foreground">{s.body}</div>
       {s.outside !== undefined && (
         <p className="text-xs text-muted-foreground">{s.outside ? tgd.outside : tgd.inside}</p>
       )}
       {s.links && (
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {s.links.map((l) => (
-            <li key={l.href}>
+            <li key={l.href} className="max-w-full">
               <a
                 href={l.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-7 touch-hit-y items-center gap-1 text-sm underline underline-offset-4"
+                className="inline-flex min-h-7 max-w-full touch-hit-y items-center gap-1 text-sm [overflow-wrap:anywhere] underline underline-offset-4"
               >
                 {l.label}
                 <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
@@ -209,10 +244,10 @@ function StepBody({
           <Button
             type="button"
 
-            disabled={!ready || finish.pending || finish.disabled}
+            busy={finish.pending && finish.label}
+            disabled={!ready || finish.disabled}
             onClick={finish.onClick}
           >
-            {finish.pending && <Spinner />}
             {finish.label}
           </Button>
         )}
@@ -264,11 +299,10 @@ function TestRun({ run }: { run: () => Promise<{ ok: boolean; message?: string }
           type="button"
           variant="outline"
 
-          disabled={state.pending}
+          busy={state.pending && tgd.testing}
           onClick={go}
         >
-          {state.pending && <Spinner />}
-          {state.pending ? tgd.testing : tgd.test}
+          {tgd.test}
         </Button>
       </div>
       <Reveal open={state.ok === true}>
@@ -293,14 +327,16 @@ const Back = createContext<(() => void) | null>(null)
 // own (so the button belongs inside it) sets `inline` on the switch and places this itself.
 export function UseGuideButton() {
   const back = useContext(Back)
+  const lead = useContext(Lead)
   if (!back) return null
-  return (
-    <div>
-      <Button type="button" variant="ghost" size="sm" onClick={back}>
-        {tgd.useGuide}
-      </Button>
-    </div>
+  const button = (
+    <Button type="button" variant="ghost" size="sm" onClick={back}>
+      <ListOrdered aria-hidden="true" />
+      {tgd.useGuide}
+    </Button>
   )
+  // The pair of the guide's way to the form: at the same end of the row, with a mark of its own.
+  return lead ? <LeadRow lead={lead} end={button} /> : <div className="flex justify-end">{button}</div>
 }
 
 // The guide, or the plain form of the same setting: the guide offers the way to the form, the form the way back.
@@ -309,30 +345,39 @@ export function GuideSwitch({
   guide,
   form,
   inline = false,
+  way,
+  lead,
 }: {
   initial: 'guide' | 'form'
   guide: ReactNode
   form: ReactNode
   inline?: boolean
+  // Which of the two it is, for a choice that outlives it (lib/kept).
+  way?: ['guide' | 'form', (way: 'guide' | 'form') => void]
+  // Shares the row of the way between the two, at its start. Only a `bare` guide draws it.
+  lead?: ReactNode
 }) {
-  const [mode, setMode] = useState(initial)
+  const own = useState(initial)
+  const [mode, setMode] = way ?? own
   const root = useOpening<HTMLDivElement>(mode)
   return (
     <div ref={root}>
-      {mode === 'guide' ? (
-        <Way.Provider value={() => setMode('form')}>{guide}</Way.Provider>
-      ) : (
-        <Back.Provider value={() => setMode('guide')}>
-          {inline ? (
-            form
-          ) : (
-            <div className="grid gap-3">
-              <UseGuideButton />
-              {form}
-            </div>
-          )}
-        </Back.Provider>
-      )}
+      <Lead.Provider value={lead}>
+        {mode === 'guide' ? (
+          <Way.Provider value={() => setMode('form')}>{guide}</Way.Provider>
+        ) : (
+          <Back.Provider value={() => setMode('guide')}>
+            {inline ? (
+              form
+            ) : (
+              <div className="grid gap-3">
+                <UseGuideButton />
+                {form}
+              </div>
+            )}
+          </Back.Provider>
+        )}
+      </Lead.Provider>
     </div>
   )
 }

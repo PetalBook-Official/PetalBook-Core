@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { dropFileUrl } from '@/api/client'
 import type { DropItem } from '@/api/types'
+import { shortcutText } from '@/components/editor/shortcuts'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime, relativeTime } from '@/lib/time'
@@ -22,7 +23,7 @@ import { tdr } from '@/i18n/drop'
 import { copyText, selectContents } from './clipboard'
 import { isShown, safeHref } from './helpers'
 import { CARD_EDGE } from '@/lib/density'
-import { Swap } from '@/components/ui/motion'
+import { Rows, Swap } from '@/components/ui/motion'
 
 // A text is shown in full to copy; a long one is folded to a few lines until asked.
 const FOLD_LINES = 6
@@ -40,6 +41,8 @@ export interface RowActions {
   remove: (id: string) => void
   toInbox: (id: string) => void
   busy: boolean
+  // Which request is running: `pin:`, `inbox:` or `remove:`, then the item.
+  running: string
 }
 
 // One item: what it is (always as plain text), and one tap each for copying it, downloading it, pinning, moving it to the
@@ -71,7 +74,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
       // The browser would not: what is shown is selected, for the person to copy by hand.
       setOpen(true)
       requestAnimationFrame(() => selectContents(body.current?.querySelector('[data-copy-source]') ?? null))
-      toast.message(tdr.item.copyFailed)
+      toast.message(tdr.item.copyFailed(shortcutText('Mod-c')))
     }
   }
   const long = item.kind === 'text' && isLong(item.text ?? '')
@@ -85,7 +88,8 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
       data-drop-item={item.id}
       data-kind={item.kind}
       data-pinned={item.pinned ? 'true' : 'false'}
-      className={`rounded-xl border bg-card p-3 text-card-foreground ${CARD_EDGE}`}
+      // (On a phone it always has the room of a card with a button of a ground in it: Delete becomes one when it asks.)
+      className={`rounded-xl border bg-card p-3 text-card-foreground ${CARD_EDGE} max-md:py-(--press-under)`}
     >
       <div className="mb-1.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         <KindIcon kind={item.kind} picture={item.kind === 'file' && isShown(item.type)} />
@@ -162,7 +166,8 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
       </div>
 
       {/* On a touch screen the buttons are big and drawn by their icons alone: their room is taken back, so an icon stands where the text does. */}
-      <div
+      <Rows
+        as="div"
         className="mt-2 flex flex-wrap pointer-coarse:-mx-2 pointer-coarse:mt-1 pointer-coarse:-mb-2 items-center gap-1"
         role="group"
         aria-label={kindLabel}
@@ -197,6 +202,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
           aria-label={item.pinned ? tdr.item.unpin : tdr.item.pin}
           aria-pressed={item.pinned}
           title={item.pinned ? tdr.item.unpin : tdr.item.pin}
+          busy={actions.running === `pin:${item.id}` && (item.pinned ? tdr.item.unpin : tdr.item.pin)}
           disabled={actions.busy}
           onClick={() => actions.pin(item.id, !item.pinned)}
         >
@@ -208,6 +214,7 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
           className={cell}
           aria-label={tdr.item.toInbox}
           title={tdr.item.toInbox}
+          busy={actions.running === `inbox:${item.id}` && tdr.item.toInbox}
           disabled={actions.busy}
           onClick={() => actions.toInbox(item.id)}
         >
@@ -225,9 +232,8 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
         {sure ? (
           <Button
             key="sure"
-            className="pb-fade"
             variant="destructive"
-
+            busy={actions.running === `remove:${item.id}` && tdr.item.deleteSure}
             disabled={actions.busy}
             onClick={() => actions.remove(item.id)}
           >
@@ -236,18 +242,20 @@ export function DropRow({ item, actions }: { item: DropItem; actions: RowActions
           </Button>
         ) : (
           <Button
+            key="delete"
             variant="ghost"
             size="icon"
             className={`${cell} text-muted-foreground hover:text-destructive`}
             aria-label={tdr.item.delete}
             title={tdr.item.delete}
+            busy={actions.running === `remove:${item.id}` && tdr.item.delete}
             disabled={actions.busy}
             onClick={() => setSure(true)}
           >
             <Trash2 aria-hidden="true" />
           </Button>
         )}
-      </div>
+      </Rows>
     </li>
   )
 }

@@ -18,6 +18,8 @@ import (
 	"petalbook.app/core/client/copies/copiestest"
 	"petalbook.app/core/client/localstate"
 	"petalbook.app/core/client/spaces"
+	"petalbook.app/core/engine/filestore"
+	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 )
@@ -39,10 +41,20 @@ type device struct {
 	ran   time.Duration // by the clock that nobody sets
 	// live: the service runs by itself.
 	live bool
+	// phone: there is no Git; the copies are kept by engine/filestore.
+	phone bool
+	// writes: it may be written in all the same (Options.Writes).
+	writes bool
+	// metered is Options.Metered.
+	metered bool
+	// app, when set, is the app's sign-in: a token is in no file.
+	app copies.Credential
 	// final, when set, bounds the last sending of a close.
 	final time.Duration
 	// step, when set, is told of every step.
 	step func(string)
+	// tell is Options.Watch.
+	tell copies.Watcher
 	// inUse are the files that hold keeps open.
 	inUse map[string]bool
 }
@@ -56,9 +68,30 @@ func newDevice(t *testing.T) *device {
 	return openDevice(t, filepath.Join(dir, "data"))
 }
 
-func openDevice(t *testing.T, dir string) *device {
+func newGitless(t *testing.T) *device {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return openDevice(t, filepath.Join(dir, "data"), func(d *device) { d.phone = true })
+}
+
+// newWriting is newGitless with the switch on: what is written goes to the server.
+func newWriting(t *testing.T) *device {
+	t.Helper()
+	d := newGitless(t)
+	d.writes = true
+	d.restart()
+	return d
+}
+
+func openDevice(t *testing.T, dir string, more ...func(*device)) *device {
 	t.Helper()
 	d := &device{t: t, dir: dir, free: 1 << 40, clock: time.Now()}
+	for _, f := range more {
+		f(d)
+	}
 	d.open()
 	t.Cleanup(d.close)
 	return d
@@ -66,6 +99,7 @@ func openDevice(t *testing.T, dir string) *device {
 
 func (d *device) open() {
 	d.t.Helper()
+	d.gone = false
 	ctx := context.Background()
 	if err := os.MkdirAll(d.dir, 0o700); err != nil {
 		d.t.Fatal(err)
@@ -90,7 +124,7 @@ func (d *device) open() {
 		svc.Attach(ctx, e, sp)
 		return sp, nil
 	}})
-	opt := copies.Options{DB: d.state, Registry: d.reg, Manager: d.mgr, Layout: lay, Inbox: "Inbox", Device: "laptop", Jitter: -1, Unsafe: true, Final: d.final,
+	opt := copies.Options{DB: d.state, Registry: d.reg, Manager: d.mgr, Layout: lay, Inbox: "Inbox", Device: "laptop", Client: copies.Client{Platform: "desktop", Version: "0.4.0", OS: "linux", Bridge: 1, Engine: "0.3.0"}, Jitter: -1, Unsafe: true, Final: d.final,
 		FreeDisk:    func(string) (int64, error) { d.mu.Lock(); defer d.mu.Unlock(); return d.free, nil },
 		CommitDelay: 100 * time.Millisecond,
 		Now: func() time.Time {
@@ -102,8 +136,21 @@ func (d *device) open() {
 			return d.clock
 		},
 		Running: func() time.Duration { d.mu.Lock(); defer d.mu.Unlock(); return d.ran }}
+	opt.Metered, opt.Watch = d.metered, d.tell
 	if runtime.GOOS != "windows" {
 		opt.SetInUse(func() []string { d.mu.Lock(); defer d.mu.Unlock(); return slices.Collect(maps.Keys(d.inUse)) })
+	}
+	if d.phone {
+		beside := func(id string) []string {
+			return []string{filepath.Join(d.dir, "unsent", id), filepath.Join(d.dir, "kept", id)}
+		}
+		opt.Beside, opt.Writes, opt.SameIDs = beside, d.writes, true
+		opt.Stores = func(id, root, state string, look bool) gitstore.Store {
+			return filestore.New(filestore.Options{Root: root, State: state, Unsent: beside(id)[0], Kept: beside(id)[1], Space: id, Look: look, Now: opt.Now})
+		}
+	}
+	if d.app != nil {
+		opt.Credentials = func(string, string) copies.Credential { return d.app }
 	}
 	if svc, err = copies.New(ctx, opt); err != nil {
 		d.t.Fatal(err)
@@ -141,7 +188,6 @@ func (d *device) close() {
 func (d *device) restart() {
 	d.t.Helper()
 	d.close()
-	d.gone = false
 	d.open()
 }
 
@@ -197,7 +243,7 @@ func (d *device) killAt(step string, nth int, f func()) (next *device) {
 	case <-dead:
 	}
 	d.gone = true
-	next = openDevice(d.t, to)
+	next = openDevice(d.t, to, func(n *device) { n.phone, n.writes, n.metered = d.phone, d.writes, d.metered })
 	// When all is over it goes on after all, on a disk nobody looks at any more,
 	// so that it can be closed: the test's folder is deleted next, and Windows
 	// deletes no open file.
@@ -413,6 +459,12 @@ func (d *device) same(id string, srv *copiestest.Space) {
 	d.t.Helper()
 	srv.Tip()
 	want, got := files(d.t, srv.Root), files(d.t, d.svc.Root(id))
+	for p := range want {
+		if _, ok := got[p]; !ok && d.phone && strings.HasPrefix(p, space.AssetsDir+"/") {
+			// Without Git the attachments of the server are in the cache.
+			d.in(id, func(sp *space.Space) { got[p], _ = read(d.t, sp, p) })
+		}
+	}
 	var paths []string
 	for p := range want {
 		paths = append(paths, p)

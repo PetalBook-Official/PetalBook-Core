@@ -65,6 +65,9 @@ const values = () => JSON.parse(document.querySelector('[data-testid="values"]')
 const control = (label: string) => document.querySelector<HTMLElement>(`[aria-label="${label}"]`)!
 const rowKeys = () => [...document.querySelectorAll('[data-field]')].map((e) => e.getAttribute('data-field'))
 
+// The keys that are not in the type are folded away.
+const openOthers = () => click(document.querySelector('[data-slot="not-in-type"] button[aria-expanded="false"]'))
+
 describe('the property panel', () => {
   it("has one control per field, in the type's order, of the kind the field asks for", async () => {
     await open({ home: 'https://example.com' })
@@ -193,9 +196,10 @@ describe('the property panel', () => {
       owner: 'Ann',
       估计: 3,
     })
-    const group = document.querySelector<HTMLDetailsElement>('[data-slot="not-in-type"]')!
-    expect(group.open).toBe(false)
-    expect(group.querySelector('summary')!.textContent).toContain(tp.panel.notInType(2))
+    const group = document.querySelector<HTMLElement>('[data-slot="not-in-type"]')!
+    expect(group.querySelector('li')).toBeNull()
+    expect(group.querySelector('button')!.textContent).toContain(tp.panel.notInType(2))
+    await openOthers()
     // Built-in keys and the two the server keeps back are not properties.
     expect([...group.querySelectorAll('li')].map((li) => li.getAttribute('data-key'))).toEqual(['owner', '估计'])
     await click(group.querySelector(`button[aria-label="${tp.panel.clearKey('owner')}"]`))
@@ -240,13 +244,15 @@ describe('the property panel', () => {
     expect((control('名称') as HTMLInputElement).readOnly).toBe(true)
     expect((control('完成') as HTMLInputElement).disabled).toBe(true)
     expect([...control('标签组').querySelectorAll('button')].every((b) => b.disabled)).toBe(true)
-    expect(document.querySelector('[data-slot="not-in-type"] button')).toBeNull()
+    await openOthers()
+    expect(document.querySelector('[data-slot="not-in-type"] li button')).toBeNull()
     expect(document.querySelector('[data-slot="not-in-type"]')!.textContent).toContain('Ann')
   })
 
   it("says so when the type is not there, and still lists the page's own keys", async () => {
     await open({ status: 'todo' }, { typeName: 'ghost' })
     expect(document.querySelector('[data-slot="property-panel"]')!.textContent).toContain(tp.panel.missingType('ghost'))
+    await openOthers()
     expect(document.querySelector('[data-slot="not-in-type"]')!.textContent).toContain('status')
   })
 

@@ -4,7 +4,7 @@
 import type { FeedbackMessages } from '../feedbackTypes.ts'
 
 export const feedbackEn: FeedbackMessages = {
-  menu: 'Send feedback',
+  menu: 'Send feedback…',
   title: 'Send feedback',
   description:
     'Tell us about a problem, an idea or a question. It stays on this server and is read by people who run it.',

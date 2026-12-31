@@ -12,7 +12,7 @@ import (
 	"petalbook.app/core/engine/space"
 )
 
-// One sync of one copy.
+// One sync of one copy with Git (send_files.go has that of one without).
 //
 // The words: shared is the last commit the copy and the server both have (S in
 // the design), tip the server's commit just fetched (T). What is not sent is
@@ -125,6 +125,9 @@ func (s *Service) sync(ctx context.Context, id string, v verdict, byHand bool) e
 		return err
 	}
 	defer release()
+	if s.opt.Stores != nil {
+		return stopped(ctx, s.syncFiles(ctx, r, cred.up, sp, v, byHand))
+	}
 	p := &pass{s: s, id: id, r: r, c: c, a: a, up: cred.up, sp: sp, byHand: byHand, send: v.Send, fetch: v.Fetch, last: !v.Fetch, current: v.Current, files: s.partFiles, text: maxPartText}
 	if err := p.run(ctx); err != nil {
 		// Whatever it stopped at, there may be something to send; but not when
@@ -246,14 +249,14 @@ func (p *pass) names(ctx context.Context, tip string, clash bool) error {
 // refreshLimits asks for the server's limit on a file when one is held for it:
 // the limit may have been raised.
 func (p *pass) refreshLimits(ctx context.Context) {
-	if !p.send || !p.byHand && !slices.ContainsFunc(p.r.Held, func(h Held) bool { return h.Reason == HeldTooLarge }) {
+	if !p.send || !p.byHand && !slices.ContainsFunc(p.r.Held, func(h Held) bool { return h.Reason == HeldTooLarge || h.Reason == HeldType || h.Reason == HeldContent }) {
 		return
 	}
 	in, err := p.up.Info(ctx, p.r.Space)
 	if err != nil {
 		return // what follows meets the same
 	}
-	if err := p.update(ctx, func(r *row) { r.MaxFile = in.MaxFile }, nil); err != nil {
+	if err := p.update(ctx, func(r *row) { r.MaxFile, r.Types = in.MaxFile, in.AttachmentTypes }, nil); err != nil {
 		p.s.log.Warn("the server's limit on a file could not be noted", "error", err)
 	}
 }
@@ -658,7 +661,7 @@ func (p *pass) deliver(ctx context.Context, snd *sendRow) error {
 // post sends a change and notes the answer; ok is false when its contents
 // cannot be read.
 func (p *pass) post(ctx context.Context, snd *sendRow) (ok bool, err error) {
-	c := Change{ID: snd.Change, Base: snd.Base, Files: make([]ChangeFile, len(snd.Files))}
+	c := Change{ID: snd.Change}
 	var ids, pages []string
 	for _, f := range snd.Files {
 		if !f.Delete {
@@ -675,11 +678,22 @@ func (p *pass) post(ctx context.Context, snd *sendRow) (ok bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	paths := make([]space.PathChange, len(snd.Files))
+	sums := map[string]string{}
 	for i, f := range snd.Files {
-		c.Files[i] = ChangeFile{Path: f.Path, ID: f.ID, BaseBlob: f.BaseBlob, Delete: f.Delete, SHA256: f.SHA256}
-		if !f.Delete && f.SHA256 == "" {
-			c.Files[i].Data = texts[f.Blob]
+		paths[i] = space.PathChange{File: space.ApplyFile{Path: f.Path, Page: f.ID, Delete: f.Delete}, WasBlob: f.BaseBlob, WasPage: f.Was}
+		if f.SHA256 != "" {
+			sums[f.Path] = f.SHA256
+		} else if !f.Delete {
+			paths[i].File.Data = texts[f.Blob]
 		}
+	}
+	for _, f := range space.FilesOfPaths(snd.Base, paths) {
+		cf := ChangeFile{Page: f.Page, Path: f.Path, Delete: f.Delete, Data: f.Data, Base: f.Base}
+		if !f.Delete {
+			cf.SHA256 = sums[f.Path]
+		}
+		c.Files = append(c.Files, cf)
 	}
 	for _, f := range snd.Files {
 		if f.SHA256 == "" {
@@ -699,11 +713,11 @@ func (p *pass) post(ctx context.Context, snd *sendRow) (ok bool, err error) {
 		return true, err
 	}
 	p.s.at("answered")
-	snd.Accepted = got.Tip
+	snd.Accepted = got.Commit
 	p.s.mu.Lock()
 	p.c.quotaAt = ""
-	if got.Conflicts > 0 {
-		p.c.conflicts = got.Conflicts
+	if len(got.Conflicts) > 0 {
+		p.c.conflicts = len(got.Conflicts)
 	}
 	p.s.mu.Unlock()
 	return true, p.save(ctx, snd)
@@ -861,6 +875,13 @@ func (p *pass) refusedWith(ctx context.Context, snd *sendRow, re *Refusal) error
 		h := Held{Path: f.Path, Reason: HeldRefused, Blob: f.Blob}
 		if re.Status == 413 {
 			h.Reason, h.Limit = HeldTooLarge, p.r.MaxFile
+		}
+		if re.Code == SaysType {
+			h.Reason = HeldType
+			p.s.refusedType(ctx, &p.r, re.Allowed)
+		}
+		if re.Code == SaysContent {
+			h.Reason = HeldContent
 		}
 		p.refused = append(p.refused, h)
 		if p.refusals++; p.refusals > maxRefusals {

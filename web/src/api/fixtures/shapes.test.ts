@@ -10,8 +10,9 @@ import { misfits, routeOf, type Shape } from '../contractShapes'
 import { addNotification, addToken, approveApp, withAuthorizationServer } from './data/area'
 import { seedDrop } from './data/drop'
 import { seedTodos } from './data/todos'
+import { makeZip } from './zip'
 import { githubInstallations, githubProvider, githubProviderMore, leaveRepository } from './data/connections'
-import { addGroup, addPerson, openedSpace } from './data/scenes'
+import { addGroup, addPerson, foreignSpace, openedSpace } from './data/scenes'
 import { DEMO_MEMBER } from './data/people'
 import { match } from './kit'
 import { EMAIL_CODE } from './routes/auth'
@@ -22,6 +23,9 @@ const recorded = JSON.parse(readFileSync('src/api/fixtures/recorded/shapes.json'
 
 // Where the recorded shape of a route may be: the real run used the space's own id or the word "default".
 function shapeFor(method: string, path: string, status: number): Shape | undefined {
+  // Every change of a page's people answers as GET …/sharing does, whose shape was recorded in more scenes.
+  const people = /^(.*\/sharing)\/(people|invited)\b/.exec(path)
+  if (people && status === 200) return shapeFor('GET', people[1], status)
   const parts = routeOf(path).split('/')
   const last = parts.length - 1
   const tries = [
@@ -79,10 +83,41 @@ AHEAD.push(
   /^GET \/api\/users\/\{\}\/sessions 200: \$\.sessions\[\d+\]\.client[\w.]*: a new key$/,
   /\/feedback[\w/{}-]* 200: [$.\w[\]]*diagnostics\.client[\w.]*: a new key$/,
 )
+// The contract server sends no mail, so no invitation of it can be sent again.
+AHEAD.push(/\/sharing[\w/{}]* 200: \$\.invited\[\d+\]\.resend: string, recorded null$/)
+// Where a job is, when its last run began, and why it failed (docs/api.md, "Jobs").
+AHEAD.push(/^GET \/api\/admin\/jobs 200: \$\.items\[\d+\]\.(step|started|code|retryable): a new key$/)
+// The places of addresses (docs/api.md), until the server's own contract run records them.
+AHEAD.push(/^GET \/api\/admin\/audit 200: \$\.(items\[\d+\]\.place|places): a new key$/)
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
 
 const OPEN_ORG = '01TNOPEN01'
 const OPEN_SPACE = '01FSOPEN01'
+
+const SHARED_SPACE = '01FSHARED1'
+const SHARED_PAGE = '01FPSHARE1'
+const SHARED = `/api/shared/${SHARED_SPACE}/${SHARED_PAGE}`
+// A page of somebody else's space that olive opened by its link; the space's manager is the signed-in person for the
+// first calls (the fixture has one caller), and nobody's of it when they open the link themselves.
+function sharedPageScene(fx: FixtureServer): () => undefined {
+  return () => {
+    const s = foreignSpace(fx)
+    Object.assign(s.info, { id: SHARED_SPACE, role: 'owner', permissions: ['read', 'members', 'manage'] })
+    const olive = fx.data.auth.users.find((u) => u.username === 'olive')!
+    s.pages.push({
+      id: SHARED_PAGE,
+      folder: '',
+      file: 'Shared.md',
+      meta: { title: 'Shared' },
+      body: '![](/assets/a.png)',
+      updated: 0,
+    })
+    const link = { id: '01FLSHARE1', key: 'k', ends: null }
+    const openers = [{ user: olive.id, at: 0, link: link.id, blocked: false }]
+    s.pageSharing = { [SHARED_PAGE]: { who: 'anyone', link, openers } }
+    return undefined
+  }
+}
 
 // The body is made when the call is, since an earlier call changes the rev.
 type Call = [method: string, path: string, body?: unknown | (() => unknown)]
@@ -96,8 +131,10 @@ function probes(fx: FixtureServer): Call[] {
   const olive = fx.data.auth.users.find((u) => u.username === 'olive')!
   const group = fx.data.admin.groups[0]
   const rev = () => fx.call('GET', P).body.rev as string
+  const sharedRev = () => fx.call('GET', SHARED).body.rev as string
   const meta = () => fx.call('GET', P).body.meta as Record<string, unknown>
   return [
+    ['POST', '/api/app/signin', { client: 'ios', os: 'ios', deviceName: 'A phone' }],
     ...adminProbes(fx),
     ['GET', '/api/session'],
     ['GET', '/api/meta'],
@@ -133,6 +170,7 @@ function probes(fx: FixtureServer): Call[] {
       },
     ],
     ['GET', '/api/spaces/default/export/plan?folder=%E5%B7%A5%E4%BD%9C&format=md'],
+    ['POST', '/api/spaces/default/import?folder=Probe'],
     ['GET', '/api/spaces/default/export/plan?folder=&format=site'],
     ['GET', `/api/spaces/default/export/plan?page=${page.id}&format=html`],
     // The person's exports made in the background: made, listed, read, downloaded once ready, and deleted.
@@ -183,6 +221,27 @@ function probes(fx: FixtureServer): Call[] {
     ['DELETE', '/api/account/sessions'],
     ['GET', '/api/spaces/default/publishing/traffic'],
     ['GET', '/api/account'],
+    // blocking, and an invitation that waits
+    ['POST', '/api/account/blocks', { user: '@olive' }],
+    ['PUT', `/api/account/blocks/${olive.id}`, {}],
+    ['GET', '/api/account/blocks'],
+    ['DELETE', `/api/account/blocks/${olive.id}`],
+    ...['GET', 'POST', 'DELETE'].map((method): Call => {
+      const invite = () => {
+        fx.data.area.spaceInvites = [
+          {
+            space: '01FSINVITE',
+            name: '邀请',
+            userId: fx.data.auth.signedIn!,
+            role: 'editor',
+            by: olive.id,
+            at: '2026-12-01T00:00:00Z',
+          },
+        ]
+        return undefined
+      }
+      return [method, `/api/account/space-invites${method === 'GET' ? '' : '/01FSINVITE'}`, invite]
+    }),
     ['GET', '/api/account/links'],
     ['GET', '/api/spaces'],
     ['POST', '/api/spaces', { name: '另一个空间' }],
@@ -249,6 +308,76 @@ function probes(fx: FixtureServer): Call[] {
         auth.currentTenant = undefined
       },
     ],
+    // One page and its link: the person's own page, and one of somebody else's that they opened (SHARED_*).
+    ['PUT', `${P}/sharing`, { who: 'anyone', access: 'read' }],
+    ['GET', `${P}/sharing`],
+    ['PATCH', `${P}/sharing/link`, { ends: '2030-01-01T00:00:00Z' }],
+    ['POST', `${P}/sharing/link/renew`],
+    ['GET', `/api/spaces/${SHARED_SPACE}/pages/${SHARED_PAGE}/sharing/opened`, sharedPageScene(fx)],
+    ['PUT', `/api/spaces/${SHARED_SPACE}/pages/${SHARED_PAGE}/sharing/blocked/${olive.id}`],
+    ['DELETE', `/api/spaces/${SHARED_SPACE}/pages/${SHARED_PAGE}/sharing/blocked/${olive.id}`],
+    [
+      'POST',
+      '/api/links/01FLSHARE1/open',
+      () => {
+        const shared = fx.data.spaces.find((s) => s.info.id === SHARED_SPACE)!
+        Object.assign(shared.info, { role: '', permissions: [] })
+        return { key: 'k' }
+      },
+    ],
+    ['GET', '/api/shared'],
+    ['GET', `/api/shared/${SHARED_SPACE}/${SHARED_PAGE}`],
+    ['GET', `/api/shared/${SHARED_SPACE}/${SHARED_PAGE}/state`],
+    ['GET', `/api/shared/${SHARED_SPACE}/${SHARED_PAGE}/files/assets/a.png`],
+    ['DELETE', `/api/shared/${SHARED_SPACE}/${SHARED_PAGE}/me`],
+    // People by name and addresses invited to the person's own page, and that page of somebody else's edited.
+    ['GET', `${P}/sharing/find?q=olive`],
+    ['POST', `${P}/sharing/people`, { people: [{ id: olive.id }, { email: 'sam@example.org' }], access: 'read' }],
+    ['PATCH', `${P}/sharing/people/${olive.id}`, { access: 'edit' }],
+    ['DELETE', `${P}/sharing/people/${olive.id}`],
+    [
+      'PATCH',
+      `${P}/sharing/invited/01FINVITE1`,
+      () => {
+        space.pageSharing![page.id].invited![0].id = '01FINVITE1'
+        return { access: 'edit' }
+      },
+    ],
+    [
+      'POST',
+      `${P}/sharing/invited/01FINVITE1/resend`,
+      () => void (space.pageSharing![page.id].invited![0].at = Date.now() - 3600_000),
+    ],
+    ['DELETE', `${P}/sharing/invited/01FINVITE1`],
+    [
+      'POST',
+      `${SHARED}/accept`,
+      () => {
+        const me = fx.data.auth.users.find((u) => u.id === fx.data.auth.signedIn)!
+        Object.assign(me, { email: me.email || 'me@example.org', emailVerified: true })
+        const at = Date.now()
+        const one = { id: '01FINVITE2', email: me.email, at, sent: 1, expires: at + 864e5, by: olive.id }
+        const s = fx.data.spaces.find((x) => x.info.id === SHARED_SPACE)!
+        s.pageSharing![SHARED_PAGE].invited = [{ ...one, access: 'read' }]
+      },
+    ],
+    ['DELETE', `${SHARED}/accept`],
+    [
+      'PUT',
+      SHARED,
+      () => {
+        const s = fx.data.spaces.find((x) => x.info.id === SHARED_SPACE)!
+        const me = fx.data.auth.signedIn!
+        s.pageSharing![SHARED_PAGE].people = [{ user: me, access: 'edit', at: 0, by: olive.id }]
+        return { baseRev: sharedRev(), body: 'Words' }
+      },
+    ],
+    ['PUT', `${SHARED}/draft`, () => ({ prev: '', baseRev: sharedRev(), body: 'A draft' })],
+    ['GET', SHARED],
+    ['POST', `${SHARED}/commit`, () => ({ version: fx.call('GET', SHARED).body.draft.version })],
+    ['POST', `${SHARED}/assets?name=a.txt`, 'words'],
+    ['PUT', `${SHARED}/draft`, () => ({ prev: '', baseRev: sharedRev(), body: 'Another draft' })],
+    ['DELETE', `${SHARED}/draft`],
     ['PUT', '/api/spaces/default/pin'],
     ['DELETE', '/api/spaces/default/pin'],
     ['POST', '/api/spaces/default/folders', { path: '新文件夹' }],
@@ -327,6 +456,16 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/setup', { token: 't', name: 'First', password: 'a-long-password' }],
     ['POST', '/api/invites/check', { token: 'inv' }],
     ['POST', '/api/invites/accept', { token: 'inv', name: 'Dave', password: 'a-long-password' }],
+    [
+      'POST',
+      '/api/invites/code/begin',
+      () => {
+        fx.data.auth.invite!.fill = { name: '', email: 'wu@acme.example' }
+        fx.data.auth.invite!.proof = 'code'
+        return { token: 'inv' }
+      },
+    ],
+    ['POST', '/api/invites/code/finish', { token: 'inv', code: EMAIL_CODE }],
     ['POST', '/api/auth/oidc/company/start', { intent: 'login' }],
     ['POST', '/api/auth/passkey/begin', {}],
     ['POST', '/api/auth/passkey/finish?ceremony=c&return=%2F', { id: 'cred' }],
@@ -335,6 +474,17 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/session/reverify/passkey/begin', {}],
     ['POST', '/api/session/reverify/passkey/finish?ceremony=c', { id: 'cred' }],
     ['POST', '/api/session/reverify/email/begin', {}],
+    [
+      'POST',
+      '/api/session/reverify/signin/start',
+      () => {
+        fx.data.auth.reverify!.methods = ['signin']
+        fx.data.auth.reverify!.signin = [
+          { slug: 'company', name: 'Company SSO', icon: 'preset:google', start: '/api/auth/oidc/company/start' },
+        ]
+        return { provider: 'company', purpose: 'password' }
+      },
+    ],
     ['POST', '/api/session/reverify/email/finish', { code: '123456' }],
     ['POST', '/api/session/verify/passkey/begin', {}],
     ['POST', '/api/session/verify/passkey/finish?ceremony=c', { id: 'cred' }],
@@ -452,17 +602,19 @@ function probes(fx: FixtureServer): Call[] {
     ['PUT', `/api/spaces/${fx.data.spaces[0].info.id}/icon`],
     ['GET', `/api/avatars/spaces/${fx.data.spaces[0].info.id}`],
     ['DELETE', `/api/spaces/${fx.data.spaces[0].info.id}/icon`],
-    ['POST', '/api/account/password', { current: 'x', new: 'a-long-password' }],
+    ['POST', '/api/session/reverify/password', { password: 'x', purpose: 'password' }],
+    ['POST', '/api/account/password', { new: 'a-long-password' }],
     ['DELETE', '/api/account/links/id1'],
     ['POST', '/api/account/links/company/start', { purpose: 'signin', return: '/settings' }],
     ['PATCH', '/api/account/passkeys/pk1', { name: 'Phone' }],
     ['DELETE', '/api/account/passkeys/pk1'],
     ['POST', '/api/account/emails', { email: 'second@example.test' }],
     ['POST', '/api/account/emails/verify', { email: 'second@example.test' }],
-    ['POST', '/api/account/emails/primary', { email: 'second@example.test' }],
+    ['POST', '/api/account/emails/primary', { email: 'third@example.test' }],
     ['DELETE', '/api/account/emails/second%40example.test'],
     ['POST', '/api/account/email/verify', {}],
     ['GET', '/api/account/usage'],
+    ['GET', '/api/account/usage/spaces'],
     ['GET', '/api/account/tokens'],
     ['POST', '/api/account/tokens', { name: 'n', spaces: ['default'], access: 'read' }],
     ['DELETE', '/api/account/tokens/token1'],
@@ -494,6 +646,12 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/todos/email', { email: false }],
     ['PATCH', '/api/todos/01FTODO003', { done: true }],
     ['DELETE', '/api/todos/01FTODO004'],
+    ['GET', '/api/account/notifications'],
+    ['PATCH', '/api/account/notifications', { groups: { results: true } }],
+    ['GET', '/api/notifications/push'],
+    ['GET', '/api/admin/push'],
+    ['PUT', '/api/admin/push', { fcm: null }],
+    ['POST', '/api/admin/push/test'],
     ['GET', `/api/spaces/default/pages/${fx.data.spaces[0].pages[0].id}/todo`],
     ['PUT', `/api/spaces/default/pages/${fx.data.spaces[0].pages[0].id}/todo`, { email: false }],
     ['DELETE', `/api/spaces/default/pages/${fx.data.spaces[0].pages[0].id}/todo`],
@@ -505,6 +663,24 @@ function probes(fx: FixtureServer): Call[] {
       '/api/spaces/default/members/batch',
       { rows: [{ user: 'pam' }, { user: 'pam' }, { user: 'admin' }, { user: 'nobody' }, { user: '' }], dryRun: true },
     ],
+    [
+      'POST',
+      '/api/spaces/default/invited/01FAI1/resend',
+      () =>
+        void fx.data.area.addressInvites.push({
+          id: '01FAI1',
+          space: 'default',
+          email: 'sam@example.org',
+          role: 'viewer',
+          by: fx.data.auth.users[0].id,
+          at: '2026-12-01T00:00:00Z',
+          expires: Date.now() + 86_400_000,
+          sent: 1,
+          last: 0,
+        }),
+    ],
+    ['DELETE', '/api/spaces/default/invited/01FAI1'],
+    ['POST', '/api/mail/stop', { token: 't', stop: true }],
     ['GET', '/api/spaces/default/members/effective'],
     ['PATCH', `/api/spaces/default/members/${olive.id}`, { role: 'editor' }],
     ['DELETE', `/api/spaces/default/members/${olive.id}`],
@@ -568,6 +744,17 @@ function probes(fx: FixtureServer): Call[] {
   ]
 }
 
+// These are nothing without what an earlier answer gave, sent as a header: appSignIn.test.ts asks them in their order.
+const IN_ORDER = [
+  'POST /api/app/signin/finish',
+  'POST /api/app/session',
+  // Answered without a body, and with a condition: push.test.ts.
+  'PUT /api/app/push',
+  'DELETE /api/app/push',
+  'PUT /api/notifications/push',
+  'DELETE /api/notifications/push',
+]
+
 // What the real server's answer is for a call that the contract suite cannot make (it needs a provider, a mail
 // server or an authorization client): nothing is recorded, so nothing is compared. Each says why.
 const UNRECORDED: Record<string, string> = {
@@ -587,23 +774,31 @@ const UNRECORDED: Record<string, string> = {
   'POST /api/session/reverify/passkey/finish 200': 'needs a passkey',
   'POST /api/session/reverify/email/begin 202': 'needs mail',
   'POST /api/session/reverify/email/finish 200': 'needs mail',
+  'POST /api/session/reverify/signin/start 200': 'needs a linked provider',
   'POST /api/session/emergency/begin 200': 'needs a passkey',
   'POST /api/account/passkeys/finish 200': 'needs a passkey',
+  'POST /api/spaces/default/invited/{}/resend 200': 'needs mail',
   'POST /api/register 202': 'needs mail',
   'POST /api/register/confirm 200': 'needs mail',
   'POST /api/register/request 200': 'needs mail and a domain verified by DNS',
   'POST /api/register/request/withdraw 200': 'needs mail and a domain verified by DNS',
   'POST /api/password/forgot 202': 'needs mail',
   'POST /api/auth/email/begin 202': 'needs mail',
+  'POST /api/invites/code/begin 202': 'needs mail',
+  'POST /api/invites/code/finish 200': 'needs mail',
   'POST /api/auth/email/finish 200': 'needs mail',
   'POST /api/auth/email/signup 201': 'needs mail',
   'POST /api/password/reset/check 200': 'needs mail',
   'GET /api/oauth/consent 200': 'needs an authorization client',
   'POST /api/oauth/consent 200': 'needs an authorization client',
   'POST /api/setup 200': 'needs a server with no account',
+  'POST /api/app/signin 200': 'needs a server with a public address',
   'POST /api/account/deletion 200':
     'signs its account out everywhere and deletes it a week later: the suite keeps its accounts',
   ...ADMIN_UNRECORDED,
+  'GET /api/admin/push 200': 'the contract suite keeps no keys of the push services',
+  'PUT /api/admin/push 200': 'the contract suite keeps no keys of the push services',
+  'POST /api/admin/push/test 200': 'the contract suite keeps no keys of the push services',
   'PATCH /api/account/passkeys/{} 200': 'needs a passkey',
   'POST /api/account/emails 202': 'needs mail',
   'POST /api/account/emails/verify 200': 'needs mail',
@@ -660,6 +855,15 @@ describe('the fixtures against the recorded shapes', () => {
     signedIn: true,
     data: (d) => {
       d.auth.invite = { token: 'inv', role: 'member' }
+      // Adding an address takes a server that sends mail.
+      d.auth.forgot = true
+      // Only a verified address can be made the primary one.
+      d.area.account.emails.push({
+        email: 'third@example.test',
+        primary: false,
+        verified: true,
+        created: '2026-01-01T00:00:00Z',
+      })
       d.auth.consents.r1 = {
         client: { name: 'c', id: 'https://c.example/', host: 'c.example' },
         redirectHost: 'c.example',
@@ -740,6 +944,7 @@ describe('the fixtures against the recorded shapes', () => {
         expires: '2026-12-08T08:00:00Z',
         error: '',
         warnings: [],
+        missing: 0,
       })
     },
   })
@@ -749,7 +954,8 @@ describe('the fixtures against the recorded shapes', () => {
     const problems: string[] = []
     for (const [method, path, body] of calls) {
       const made = typeof body === 'function' ? (body as () => unknown)() : body
-      const r = fx.handle(method, path, made === undefined ? undefined : JSON.stringify(made))
+      const zip = path.includes('/import?') ? makeZip({ 'Probe.md': 'probe' }) : undefined
+      const r = fx.handle(method, path, made === undefined ? undefined : JSON.stringify(made), null, zip)
       if (r.status === 404 && `${method} ${path}` in NOT_FOUND) continue
       if (r.status >= 400) {
         problems.push(`${method} ${path}: refused with ${r.status}`)
@@ -796,6 +1002,7 @@ describe('the fixtures against the recorded shapes', () => {
       .filter(([, pattern]) => pattern.startsWith('/api/'))
       .filter(([m, pattern]) => !calls.some(([cm, path]) => cm === m && match(pattern, path.split('?')[0])))
       .map(([m, pattern]) => `${m} ${pattern}`)
+      .filter((route) => !IN_ORDER.includes(route))
     expect(unprobed).toEqual([])
   })
 })

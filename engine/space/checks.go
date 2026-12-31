@@ -289,6 +289,9 @@ func (s *Space) FixNoID(by Author, rel, baseRev string) (*Page, error) {
 			return nil, &ConflictError{Current: s.pageFrom(rel, data, mtime)}
 		}
 		doc := page.Parse(data)
+		if doc.Meta().Newer() {
+			return nil, ErrNewerFormat
+		}
 		ps := doc.Problems()
 		if len(ps) == 0 {
 			// It has an id: the problem is gone (or is another one).

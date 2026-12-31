@@ -15,7 +15,7 @@ export const tokensEn: TokensMessages = {
   accessNames: { read: 'Read only', write: 'Read and write' },
   readOnlyAccount: 'Your role reads what is shared with you, so a token can only read.',
   accessHelp:
-    'Read only can look; read and write can also create, change and move pages. A token can never manage members or a space’s settings.',
+    'Read only can look; read and write can also create, change, move and delete pages. A token can never manage members or a space’s settings.',
   spaces: 'Spaces it may use',
   spacesHelp: 'The token works only in the spaces ticked.',
   spaceRequired: 'Tick at least one space',
@@ -34,7 +34,7 @@ export const tokensEn: TokensMessages = {
   secretHelp: 'Once you close this you cannot see it again. If you lose it, revoke it and create another.',
   copy: 'Copy',
   copied: 'Copied',
-  copyFailed: 'Could not copy; it is selected, press Ctrl+C.',
+  copyFailed: (keys) => `Could not copy; it is selected, press ${keys}.`,
   done: 'I have saved it',
   yours: 'Your tokens',
   none: 'You have no tokens yet.',

@@ -77,6 +77,7 @@ function SecurityCards({
   const [passkeys, setPasskeys] = useState<Passkey[] | null>(null)
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState<Passkey | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const mailOn = useAuthProviders(true).data?.forgot === true
   const [sending, setSending] = useState(false)
   const [resetMsg, setResetMsg] = useState('')
@@ -130,6 +131,7 @@ function SecurityCards({
   const remove = async () => {
     if (!removing) return
     const target = removing
+    setDeleting(true)
     try {
       await inScope(() => adminApi.deleteUserPasskey(u.id, target.id))
       setPasskeys((list) => list && list.filter((p) => p.id !== target.id))
@@ -138,6 +140,7 @@ function SecurityCards({
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t.auth.failed)
     }
+    setDeleting(false)
     setRemoving(null)
   }
 
@@ -221,9 +224,14 @@ function SecurityCards({
         <CardBody>
           <div className="flex flex-wrap items-center gap-2">
             {mailOn && u.email && u.emailVerified && (
-              <Button type="button" variant="outline" disabled={sending} onClick={() => void sendReset()}>
+              <Button
+                type="button"
+                variant="outline"
+                busy={sending && tm.users.sending}
+                onClick={() => void sendReset()}
+              >
                 <Mail aria-hidden="true" />
-                {sending ? tm.users.sending : tm.users.sendReset}
+                {tm.users.sendReset}
               </Button>
             )}
             {(site || adminKindOf(u) !== 'site') && (
@@ -252,7 +260,11 @@ function SecurityCards({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t.settings.cancel}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => void remove()}>
+            <AlertDialogAction
+              variant="destructive"
+              busy={deleting && tsec.users.deletePasskey}
+              onClick={() => void remove()}
+            >
               {tsec.users.deletePasskey}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -270,11 +282,13 @@ function ConnectedAccounts({ u }: { u: User }) {
     queryFn: ({ signal }) => adminApi.userLinks(u.id, signal),
   })
   const [removing, setRemoving] = useState<Link | null>(null)
+  const [disconnecting, setDisconnecting] = useState(false)
   const [error, setError] = useState('')
   const remove = async () => {
     if (!removing) return
     const target = removing
     setError('')
+    setDisconnecting(true)
     try {
       await inScope(() => adminApi.disconnectUserLink(u.id, target.id))
       void qc.invalidateQueries({ queryKey: keys.users })
@@ -282,6 +296,7 @@ function ConnectedAccounts({ u }: { u: User }) {
     } catch (e) {
       setError(e instanceof ApiError ? e.message : tc.person.security.failed)
     }
+    setDisconnecting(false)
     setRemoving(null)
   }
   const label = (i: Link) => [i.provider, i.label].filter(Boolean).join(' · ')
@@ -346,7 +361,11 @@ function ConnectedAccounts({ u }: { u: User }) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t.settings.cancel}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => void remove()}>
+            <AlertDialogAction
+              variant="destructive"
+              busy={disconnecting && tc.person.security.disconnect}
+              onClick={() => void remove()}
+            >
               {tc.person.security.disconnect}
             </AlertDialogAction>
           </AlertDialogFooter>

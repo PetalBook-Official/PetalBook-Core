@@ -2,6 +2,7 @@ package index
 
 import (
 	"fmt"
+	"log/slog"
 	"math/rand"
 	"os"
 	"path"
@@ -498,6 +499,8 @@ func TestWritesBeforeTheFallbackAreNotLost(t *testing.T) {
 	if _, err := x.wdb.Exec(`CREATE TRIGGER damaged BEFORE UPDATE ON pages WHEN NEW.path = 'f/p30.md' BEGIN SELECT RAISE(ABORT, 'damaged'); END`); err != nil {
 		t.Fatal(err)
 	}
+	var log strings.Builder
+	x.SetLog(slog.New(slog.NewTextHandler(&log, nil)))
 	n := 0
 	put := func(p string) {
 		if _, err := x.Put(p, src.files[p].data, src.files[p].mtime); err != nil {
@@ -524,6 +527,28 @@ func TestWritesBeforeTheFallbackAreNotLost(t *testing.T) {
 		t.Fatalf("%d slices", n)
 	}
 	sameAsFresh(t, "after the fallback", x, src, func(*Index) {})
+	// The log has one line with the reason, and not the words of the error, which
+	// may be of a page.
+	if got := log.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, "SQLITE_CONSTRAINT") || strings.Contains(got, "damaged") {
+		t.Errorf("the log: %q", got)
+	}
+}
+
+// A rebuild needs no folder for temporary files, which an app on Android does not
+// have (TestMain): SQLite puts more aside when the old full-text table goes than
+// it keeps in memory by itself.
+func TestARebuildNeedsNoTemporaryFolder(t *testing.T) {
+	t.Parallel()
+	x := slicedIndex(t)
+	x.sliceTime = sliceTime
+	var log strings.Builder
+	x.SetLog(slog.New(slog.NewTextHandler(&log, nil)))
+	src := bigSource(1200)
+	syncAll(t, x, src, false)
+	syncAll(t, x, src, true)
+	if log.Len() > 0 {
+		t.Errorf("the rebuild was not made a part at a time: %s", &log)
+	}
 }
 
 // A page is deleted whose id a copy got meanwhile: the copy stays the page.

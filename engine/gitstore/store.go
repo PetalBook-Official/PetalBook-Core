@@ -55,10 +55,12 @@ type Repository interface {
 	Versions
 	AcceptTip(ctx context.Context, branch, lastGood, commit string) (string, error)
 	AheadBehind(ctx context.Context, branch string) (ahead, behind int, err error)
+	BlobsIn(ctx context.Context, want map[string][]string) (map[string]map[string]string, error)
 	Busy(ctx context.Context) (string, error)
 	CatCheckedOut(ctx context.Context, id, path string, w io.Writer) error
 	CheckedIn(ctx context.Context, paths []string) (map[string]string, error)
 	CheckRemote(ctx context.Context, branch, lastGood string) (string, error)
+	CommitEmpty(ctx context.Context, message string, author, committer Identity) (string, error)
 	CommitPaths(ctx context.Context, paths []string, message func([]Change) string, author, committer Identity) (bool, error)
 	CommitSubject(ctx context.Context, commit string) string
 	CommitMerge(ctx context.Context, theirs string, put map[string]MergePut, remove []string, message string, author, committer Identity, moving func(commit string) error) (string, error)
@@ -71,8 +73,10 @@ type Repository interface {
 	ExistingPaths(ctx context.Context, commit string, paths []string) (map[string]bool, error)
 	FastForward(ctx context.Context, branch string) error
 	Fetch(ctx context.Context, branch string, initial bool) error
+	FindTrailer(ctx context.Context, key, value, since, tip string) (string, error)
 	HasBranch(ctx context.Context, branch string) (bool, error)
 	FindRemoteTip(ctx context.Context, branch string) (string, error)
+	InHistory(ctx context.Context, tip string, commits []string) (map[string]bool, error)
 	IsAncestor(ctx context.Context, a, b string) (bool, error)
 	KeepUnpushed(ctx context.Context, commit string, now time.Time) (string, error)
 	MendIndex(ctx context.Context) (bool, error)
@@ -92,6 +96,7 @@ type Repository interface {
 	StaleGitLocks(ctx context.Context, now time.Time) (left []string, err error)
 	Touch(files []string)
 	TouchesOutside(ctx context.Context, dir string) (bool, error)
+	Trailers(ctx context.Context, key string, commits []string) (map[string]string, error)
 	UntrackedAll(ctx context.Context) ([]string, error)
 	WriteLastGood(ctx context.Context, branch, hash string) error
 }
@@ -141,13 +146,21 @@ type Keeper interface {
 // already; what remains is to write the files, under the space's lock.
 type Taker interface {
 	Keeper
-	// Place writes the next few of them, with everything on the disk when it
-	// returns, and is called again until Done. What is not sent is never written
-	// over, nor is a page leave says is in use (a draft): the server's version of
-	// those is kept beside them and is placed by a later call, when they are free.
-	// After an error the space has to be put right (Unsound, PutRight) before the
-	// next change.
-	Place(ctx context.Context, leave func(page string) bool) (Placed, error)
+	// Plan works out what Place will have to do, which takes the longer the more
+	// files there are. It is called before each Place, without the space's lock:
+	// changes may come in between, and count. It has nothing to do while a plan is
+	// being carried out. What goes wrong Place says.
+	Plan(ctx context.Context)
+	// Place writes the next few of them, with everything on the disk when it returns,
+	// and is called again until Done. Without a plan it does nothing, and is not
+	// Done; after a few times it plans by itself, and a change waits for all of that.
+	// What is not sent is never written over, nor is a page leave says is in use (a
+	// draft): the server's version of those is kept beside them and is placed by a
+	// later call, when they are free. After an error the space has to be put right
+	// (Unsound, PutRight) before the next change. took is how long the caller held
+	// the lock for the part before, 0 for the first: by it Place chooses how much it
+	// does, so that a change that comes in between never waits long.
+	Place(ctx context.Context, leave func(page string) bool, took time.Duration) (Placed, error)
 }
 
 // Placed is what Place has done.
@@ -169,8 +182,12 @@ type Noted struct {
 	// set, "" when there was none.
 	Old string
 	// Data gives the content. nil: the file moves with its folder unchanged, or
-	// holds it already.
+	// holds it already, or gets its name as the change is made (Size).
 	Data func() ([]byte, error)
+	// Size is set, with Data nil, for a new file whose content is in no journal: a
+	// file that is whole already gets the name Path once the change is noted. After
+	// a stop there is a file with this content at Path, or the change was not made.
+	Size int64
 }
 
 // Noting is a change that was noted.

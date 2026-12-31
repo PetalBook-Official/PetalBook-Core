@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Rows } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/roles'
+import { onButton } from '@/i18n/menuWords'
 import { AdminTabs } from '../AdminTabs'
 import { BuiltInRoleDialog } from './BuiltInRoleDialog'
 import { DeleteRoleDialog } from './DeleteRoleDialog'
@@ -176,10 +177,10 @@ function Level({
                 type="button"
                 variant="outline"
                 className="shrink-0"
-                aria-label={t.fmt.labeled(canManage ? tr.edit : tr.open, r.name)}
+                aria-label={t.fmt.labeled(canManage ? onButton(tr.edit) : tr.open, r.name)}
                 onClick={() => onOpen(r)}
               >
-                {canManage ? tr.edit : tr.open}
+                {canManage ? onButton(tr.edit) : tr.open}
               </Button>
               {canManage && (
                 <RowMenu
@@ -188,7 +189,7 @@ function Level({
                     { label: tr.edit, icon: <Pencil />, onSelect: () => onOpen(r) },
                     // The holders of an organization role; a space role's are the members and groups of spaces.
                     ...(org
-                      ? [{ label: tr.holders.title, icon: <Users />, onSelect: () => onOpen(r, 'holders' as const) }]
+                      ? [{ label: tr.holders.menu, icon: <Users />, onSelect: () => onOpen(r, 'holders' as const) }]
                       : []),
                     {
                       label: tr.delete,

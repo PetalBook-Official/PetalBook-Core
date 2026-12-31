@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useAuthContact, useSession } from '@/api/hooks'
 import type { ReportKind } from '@/api/types'
+import { AuthContact } from '@/components/auth/AuthContact'
+import { AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout } from '@/components/auth/AuthLayout'
-import { PageFallback } from '@/components/common'
 import { ReportDialog } from '@/components/moderation/ReportDialog'
 import { useReportAvailable } from '@/components/moderation/useReportAvailable'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -21,7 +22,7 @@ export function publicPath(value: string | null): string {
 
 // /report (docs/api.md, "Reports and content rules"): where the "Report" link of a public page leads. A signed-in
 // person reports the page or its publisher; a signed-out visitor is told how to reach the administrators (the contact
-// address under the frame) and to sign in. Reports by visitors come later.
+// address under the page) and to sign in. Reports by visitors come later.
 export default function ReportPage() {
   const session = useSession()
   const [params] = useSearchParams()
@@ -29,12 +30,12 @@ export default function ReportPage() {
   const contact = useAuthContact(useAuthTenant())
   const available = useReportAvailable()
   const [kind, setKind] = useState<Extract<ReportKind, 'public_page' | 'publisher'> | null>(null)
-  if (session.isPending) return <PageFallback />
+  if (session.isPending) return <AuthFallback />
   if (session.data && session.data.mode !== 'accounts') return <NotFoundPage />
   const p = tmo.reportPage
   const signedIn = !!session.data?.user
   return (
-    <AuthLayout title={p.title}>
+    <AuthLayout title={p.title} foot={<AuthContact />}>
       <div className="grid gap-3 text-sm" data-slot="report-page">
         {!page && <p>{p.noPage}</p>}
         {page && <p className="break-all text-muted-foreground">{p.page(page)}</p>}

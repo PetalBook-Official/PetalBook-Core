@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
-import { Copy } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { CopyButton } from '@/components/ui/copy-button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { oa } from '@/i18n/oauth'
 import { tk } from '@/i18n/tokens'
-import { useFeature, useFeatures } from '@/lib/features'
+import { useFeature } from '@/lib/features'
+import { isOn, SITE_PLACE, usePresence } from '@/lib/known'
 import { useMcpEndpoint } from '@/lib/mcpEndpoint'
 import { SettingsSection } from './SettingsParts'
 import { Reveal } from '@/components/ui/motion'
@@ -20,7 +20,7 @@ export const mcpConfig = (address: string) =>
   )
 
 // A button that puts `text` on the clipboard and says so. Its target is 44px on a phone.
-function CopyButton({ text, label, onFailed }: { text: string; label: string; onFailed: () => void }) {
+function CopyText({ text, label, onFailed }: { text: string; label: string; onFailed: () => void }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try {
@@ -32,36 +32,34 @@ function CopyButton({ text, label, onFailed }: { text: string; label: string; on
     }
   }
   return (
-    <>
-      <Button type="button" variant="outline" className="shrink-0" aria-label={label} onClick={() => void copy()}>
-        <Copy aria-hidden="true" />
-        {copied ? tk.copied : tk.copy}
-      </Button>
-      {/* The button's name is fixed, so the result is said here. */}
-      <span role="status" className="sr-only">
-        {copied ? tk.copied : ''}
-      </span>
-    </>
+    <CopyButton
+      variant="outline"
+      className="shrink-0"
+      aria-label={label}
+      copied={copied}
+      words={tk}
+      onClick={() => void copy()}
+    />
   )
 }
 
 // How to connect an MCP client, on the page of API tokens. It is there only where /mcp is served and MCP is on for the
-// person; where an administrator switched MCP off one line says so; and while that is being found out a placeholder holds
-// the room, so that nothing is shown and then taken away.
+// person; where an administrator switched MCP off one line says so. While that is being found out nothing is, unless it was
+// there the last time: then a placeholder holds its room.
 export function McpGuide() {
   const g = tk.mcp
-  const features = useFeatures()
   const mcpOn = useFeature('features.mcp')
-  const tokensOn = useFeature('features.tokens') !== false
-  const mcp = useMcpEndpoint(mcpOn === true)
-  const pending = mcpOn === undefined || mcp.pending
-  // Not served, or what the server offers could not be read: the room that was held for it closes.
-  const there = !features.isError && (pending || mcpOn === false || mcp.served)
+  // (Of the same answer.)
+  const tokensOn = isOn(useFeature('features.tokens'))
+  const mcp = useMcpEndpoint(isOn(mcpOn))
+  const pending = isOn(mcpOn) && mcp.pending
+  const served = usePresence('mcp.served', isOn(mcpOn) && !pending ? mcp.served : undefined, SITE_PLACE)
+  const there = mcpOn === 'off' || (isOn(mcpOn) && isOn(served))
   return (
     <Reveal open={there}>
       {!there ? null : pending ? (
         <Skeleton data-slot="mcp-pending" aria-hidden="true" className="h-40 w-full" />
-      ) : mcpOn === false ? (
+      ) : mcpOn === 'off' ? (
         <SettingsSection title={g.title}>
           <p className="text-sm text-muted-foreground" data-slot="mcp-off">
             {g.off}
@@ -112,7 +110,7 @@ function Guide({
               aria-describedby="mcp-address-help"
               onFocus={(e) => e.currentTarget.select()}
             />
-            <CopyButton text={address} label={g.copyAddress} onFailed={failure} />
+            <CopyText text={address} label={g.copyAddress} onFailed={failure} />
           </div>
           <p id="mcp-address-help" className="text-xs break-words text-muted-foreground">
             {configured ? g.addressHelp : `${g.addressHelp} ${g.addressGuessed}`}
@@ -135,7 +133,7 @@ function Guide({
             </div>
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
               <h5 className="text-xs font-medium">{g.snippetTitle}</h5>
-              <CopyButton text={config} label={g.copySnippet} onFailed={() => setFailed(true)} />
+              <CopyText text={config} label={g.copySnippet} onFailed={() => setFailed(true)} />
             </div>
             <pre
               data-slot="mcp-snippet"

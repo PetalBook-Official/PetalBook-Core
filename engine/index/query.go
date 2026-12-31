@@ -326,7 +326,7 @@ func (x *Index) Unmatched(q Query, ids []string) ([]Summary, error) {
 	query := `SELECT ` + selectCols(q.Props) + ` FROM json_each(?) j CROSS JOIN pages p ON p.id = j.value WHERE ` +
 		strings.Join(where, ` AND `) + ` ORDER BY j.key`
 	var out []Summary
-	err = x.one(func(db querier) error {
+	err = x.search(func(db querier) error {
 		rows, err := db.Query(query, args...)
 		if err != nil {
 			return err
@@ -395,7 +395,11 @@ func (x *Index) listDirect(q Query, limit int, sortName string, order []sortKey,
 	}
 
 	res := Result{Items: []Summary{}}
-	err := x.one(func(db querier) error { // one query, read like the others (read.go)
+	read := x.one // one query, read like the others (read.go)
+	if relevance {
+		read = x.search
+	}
+	err := read(func(db querier) error {
 		rows, err := db.Query(query, args...)
 		if err != nil {
 			return err

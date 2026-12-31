@@ -54,6 +54,13 @@
 //  - Every store and every local copy says which edits its text contains
 //    (editMark.ts), so that when the page is next opened a copy the browser was
 //    late to write is recognized as older than what the server has.
+//  - What another try can change (no answer, a fault of the server's own, too many
+//    requests) is tried again by itself: after 1 s, then twice as long each time, up
+//    to a minute, each wait up to half longer at random, and never before the time
+//    the server names. There is one timer, the same that typing uses, so typing
+//    makes no more tries. None goes out while the server cannot be reached, while the
+//    tab has been hidden for long, or once the editor is left. A try is no blind
+//    repeat: it asks what the server holds, then stores the text as it is by then.
 //  - Only one store is ever outstanding without an answer: after one, the next
 //    step is to ask the server what it holds.
 //  - A notice that another tab changed the page while a request is out is kept
@@ -62,12 +69,15 @@
 //    person did not change is sent back exactly as the server served it, and
 //    the server alone decides key order.
 
+import { clock as steady } from '@/lib/clock'
 import { ApiError, isConflict, isUnauthenticated } from '@/api/client'
 import type { DraftInput, DraftReceipt, Page, PageDraft, PageMeta, SavePageInput } from '@/api/types'
+import { isNewerFormat } from '@/lib/pageFormat'
 import type { DocJSON } from '@/markdown'
 import { oursOf, reconcile, sameContent, type Ours } from './reconcile'
-import type { DraftContent, DraftStore } from './draftStore'
-import { formatMark, markOfVersion, mergeMarks, newEditorId, type Mark } from './editMark'
+import type { DraftContent, DraftStore, StoredDraft } from './draftStore'
+import type { RestorePlan } from './draftRestore'
+import { formatMark, markOfVersion, mergeMarks, newEditorId, parseMark, type Mark } from './editMark'
 
 // saved       the file has this content, nothing is waiting
 // dirty       typed, not yet on the server (only in the browser's draft)
@@ -104,6 +114,24 @@ export interface Draft extends Fields {
 export interface SaveSnapshot {
   state: SaveState
   error?: Error
+  // With `error`: the controller tries again by itself. `soon`: so shortly after the first failure that it is no news
+  // yet. `offline`: once the server can be reached.
+  again?: 'soon' | 'later' | 'offline'
+  // Without `error`: the last try failed, and this is on the way to the next one, or is it.
+  failing?: true
+}
+
+// Text may not have reached the server, or a conflict is open, also while a try is out. Leaving asks only when the text
+// is not on this device either (leaveRule.ts). (Signed out: the sign-in page takes over, and the browser keeps the text.)
+export const notSafe = (s: SaveSnapshot): boolean =>
+  s.state === 'conflict' || s.failing === true || (s.state === 'error' && !isUnauthenticated(s.error))
+
+// What the text got from others: it was on the version `from`, and is `upTo` now. `own`: the versions after `from` that
+// are known to be the person's own saves.
+export interface Merge {
+  from: string
+  upTo: string
+  own: string[]
 }
 
 // What the server holds as the caller's draft, as far as this controller knows.
@@ -144,6 +172,8 @@ export interface ConflictInfo {
   // For kind `file`: the text on the left comes from a copy in this browser of which nothing says whether it is newer
   // than the file. (For kind `draft` that is always so.)
   unsure?: true
+  // For kind `file`: the text on the left was let go in another window, and is only on this screen.
+  gone?: true
   // For kind `draft`, when the other draft is itself stale: after this is
   // settled, the chosen text still disagrees with this file, and that is asked
   // next.
@@ -164,6 +194,27 @@ export interface TextBase {
   rev: string
   base: string
   meta: PageMeta
+}
+
+// A page opened on the text this device keeps of it, without an answer of the server's. Nothing is sent before the page
+// has been read; then it goes on as if it had been opened with the text as it is by then.
+export interface Unread {
+  // Why it was not read.
+  error: ApiError
+  // The text as it was found.
+  copy: StoredDraft
+  // `copy` is the page as it was opened before, and nothing of it is stored: until somebody types there is nothing unsent,
+  // and the page is shown as the server has it once it is read. `now` is then an unsent text of another window, or null.
+  untouched?: true
+  // Such a page was refused.
+  onRefused?: () => void
+  // What has become of that copy by now (draftStore.ts, copyNow): null when it was let go in another window.
+  now?: () => StoredDraft | null
+  // `gone`: it was let go, and is only on this screen.
+  plan: (page: Page, now: StoredDraft, gone: boolean) => RestorePlan
+  // It has been read, and what becomes of the text: told before anything is shown, stored or asked. `later`: the text is
+  // not the one on screen, but one that goes on from it.
+  onRead?: (page: Page, plan: RestorePlan, later: boolean) => void
 }
 
 export interface SaveControllerOptions {
@@ -191,6 +242,8 @@ export interface SaveControllerOptions {
   // conversion); it returns nothing for the body unless the body was edited.
   drafts?: DraftStore
   readDraft?: () => { fields: Fields; bodyJson?: DocJSON; bodyText?: string }
+  // The local draft says what body it was written over when that was not edited (DraftContent.under).
+  keepsUnder?: boolean
   draftDebounceMs?: number
   // The same for the local draft.
   draftMaxWaitMs?: number
@@ -200,6 +253,15 @@ export interface SaveControllerOptions {
   // Another tab or device changed the server's copy and nothing is unsaved
   // here: the page as the server has it now.
   onExternalChange?: (page: Page) => void
+  // The page could not be read: `page` stands in for it, and the editor shows the unsent text this device keeps.
+  unread?: Unread
+  // What was just shown (onExternalChange) is the person's text merged with what others saved.
+  onMerge?: (merge: Merge) => void
+  // A save of the person's own, `rev`, that merged nothing and was made on the version `from`.
+  onSavedOn?: (from: string, rev: string) => void
+  // Whether the server can be reached, as far as is known: nothing is tried again while it cannot (see noticeAway).
+  reachable?: () => boolean
+  random?: () => number
   now?: () => number
   // The file was written (by us or, as far as we can tell, by the server).
   onCommitted?: (page: Page) => void
@@ -222,6 +284,18 @@ export const DEFAULT_DRAFT_MAX_WAIT_MS = 2000
 // twentieth of the time, up to a limit.
 const MAX_WAIT_WORK = 20
 const MAX_WAIT_LIMIT_MS = 30_000
+
+// Trying again after a failure: the first wait, doubled each time up to the longest.
+const RETRY_FIRST_MS = 1000
+export const RETRY_LONGEST_MS = 60_000
+// The longest a server is believed that names a time (in seconds).
+const RETRY_AFTER_MOST = 2 * 60
+// A failure is no news while the next try comes within this time of the first one.
+const SOON_MS = 10_000
+// A tab hidden for longer tries nothing until it is looked at.
+export const HIDDEN_LIMIT_MS = 5 * 60_000
+// Of the server's faults, those that another try does not change: not made for this, or no room.
+const FOR_GOOD = [501, 505, 507]
 
 // How long the next write waits after an edit at `now`: the pause, but no longer than until `longest` after `since`,
 // the first edit that is still to be written. Never outside 0 to `pause`, whatever the clock did in between.
@@ -454,8 +528,27 @@ const live = new Set<SaveController>()
 // against a short timeout of its own): a store sent at once would cross that save, come back stale and end in a
 // conflict the person never caused. The local draft holds the text meanwhile, whatever happens to the tab.
 export const anyUnsaved = (): boolean => [...live].some((c) => c.hasUnsaved())
+// An open text that does not go by itself once the server can be reached: it needs the person, or is on the page alone.
+export const anyStuck = (): boolean =>
+  [...live].some((c) => {
+    const { state, again } = c.getSnapshot()
+    return state === 'conflict' || (state === 'error' && !again) || (c.hasUnsaved() && !c.keptHere)
+  })
+export const unsavedEditors = (): SaveController[] => [...live].filter((c) => c.hasUnsaved())
 export function flushAllSaves(): Promise<void> {
   return Promise.all([...live].map((c) => (c.hasUnsaved() ? c.flush() : undefined))).then(() => undefined)
+}
+
+// The editor that is open in this window on a page, if any.
+export const openEditor = (scope: string, id: string): SaveController | undefined =>
+  [...live].find((c) => c.isFor(scope, id))
+export const editorsOf = (scope: string): SaveController[] => [...live].filter((c) => c.isFor(scope, c.page.id))
+// What editors of the space that were left are still saving.
+export const savesOf = (scope: string): Promise<unknown> =>
+  Promise.allSettled([...inflightByKey, ...heldByKey].filter(([k]) => k.startsWith(`${scope}/`)).map(([, p]) => p))
+// The person deleted texts as they signed out: an editor that still shows one of them neither writes nor sends it again.
+export function discardOpen(isDeleted: (mark: string) => boolean): void {
+  for (const c of [...live]) if (isDeleted(c.textMark)) c.discard()
 }
 
 // A save of a page's header alone is about to be made in this tab, beside the editors open on it (see hold): what they
@@ -487,7 +580,7 @@ export const HOLD_LIMIT_MS = 10_000
 // Editors left while a header-only save held them: not open any more, still to store and commit once it is done.
 const leaving = new Set<SaveController>()
 
-type Step = 'none' | 'delete' | 'store' | 'commit'
+type Step = 'none' | 'read' | 'delete' | 'store' | 'commit'
 type StepResult = 'ok' | 'stop'
 
 export class SaveController {
@@ -556,9 +649,19 @@ export class SaveController {
   private headerSaved: PageMeta = {}
   // The headers of the last stores, by the mark each was sent with.
   private sentHeaders: { mark: string; meta: PageMeta }[] = []
-  // Consecutive failed attempts to reach the server, and when the next one may start.
+  // Consecutive failed attempts that are tried again, and when the next one may start; and when a look at the tab
+  // may start one before that.
   private failures = 0
   private backoffUntil = 0
+  private lookAgain = 0
+  // The last of them, and when the first was. Set until something is stored. `version`: it was "save version" that
+  // failed, with nothing else owed: the next typing is stored as ever.
+  private trouble: { error: ApiError; since: number; version: boolean } | null = null
+  private hiddenAt: number | undefined
+  // Others' changes that were merged with the text and could not be shown yet, for the typing.
+  private unshown: Merge | undefined
+  // Set until the page has been read (see Unread).
+  private unread: Unread | null = null
   // Bumped by anything that changes what this controller knows or is about to
   // tell the server; a slow answer to an older question is not applied.
   private activity = 0
@@ -573,7 +676,12 @@ export class SaveController {
   // The rev of the file the person chose their text over, until that is stored.
   private chosenOver: string | null = null
   private wantCommit = false
+  // The edits "save version" was last pressed for.
+  private askedAt = 0
   private retryCommit = false
+  // See giveUpVersion.
+  versionLost = 0
+  private versionsLost = 0
   private keepaliveOnce = false
   private conflict: ConflictInfo | null = null
   // For a conflict with a newer file: the file the person's text was on (see rebaseOnto).
@@ -612,6 +720,15 @@ export class SaveController {
     if (this.textBase && opts.draft?.merged) this.stale = true
     else this.onMerged = mergedOnly(this.serverDraft)
     this.snapshot = { state: this.serverDraft && !this.stale ? 'drafted' : 'saved' }
+    if (!opts.unread) return
+    // As after a save that failed: the first try is what reads the page (attach sets its time).
+    const { error } = (this.unread = opts.unread)
+    const now = this.clock()
+    this.editSeq = opts.unread.untouched ? 0 : 1
+    this.failures = 1
+    this.backoffUntil = now + RETRY_FIRST_MS
+    this.trouble = { error, since: now, version: false }
+    if (!opts.unread.untouched) this.snapshot = { state: 'error', error, again: this.reachable() ? 'later' : 'offline' }
   }
 
   // --- observation (useSyncExternalStore) ---
@@ -629,6 +746,10 @@ export class SaveController {
   }
   // The file as the server has it. While the text is on an older rev of it, with the header of that one: what is shown
   // and edited goes with the text, and what others wrote is shown when the text has it too.
+  // Its page has been deleted: nothing of it is to be kept.
+  get isDiscarded(): boolean {
+    return this.discarded
+  }
   get page(): Page {
     const tb = this.typedOn()
     if (!tb) return this.file
@@ -646,6 +767,11 @@ export class SaveController {
   get shownBody(): string {
     return this.openBody
   }
+  // A newer version made the page (lib/pageFormat), as it was read last or as the server says that refuses a save of it.
+  get newer(): boolean {
+    const { error } = this.snapshot
+    return isNewerFormat(this.file) || (error instanceof ApiError && error.code === 'page_format_newer')
+  }
   // Typed text the server has not confirmed.
   hasUnsaved(): boolean {
     return this.editSeq > this.storedSeq
@@ -655,14 +781,37 @@ export class SaveController {
   get keptHere(): boolean {
     return !this.refused || this.discarded
   }
+  // The page has been read, by the opener or since.
+  get isRead(): boolean {
+    return this.unread === null
+  }
+  // The page as it was opened before, on which nobody has typed: nothing waits, whatever a try to read it says.
+  private untouched(): boolean {
+    return !!this.unread?.untouched && this.edits === 0
+  }
+  // The editor is gone.
+  get left(): boolean {
+    return this.detached
+  }
+  // The token of the copy this device has of the text.
+  get keptAs(): string | undefined {
+    return this.draftToken
+  }
+  // Which edits the text has in it now, as the copy on this device says it.
+  get textMark(): string {
+    return formatMark(this.mark())
+  }
   private noteKept(kept: boolean) {
     if (this.refused !== kept) return
     this.refused = !kept
     this.notify()
   }
-  private set(state: SaveState, error?: Error) {
-    if (this.snapshot.state === state && this.snapshot.error === error) return
-    this.snapshot = { state, error }
+  private set(state: SaveState, error?: Error, again?: SaveSnapshot['again']): void {
+    if (state !== 'saved' && this.untouched()) return this.set('saved')
+    const now = this.snapshot
+    const failing = this.trouble !== null && (state === 'dirty' || state === 'storing' || state === 'committing')
+    if (now.state === state && now.error === error && now.again === again && !now.failing === !failing) return
+    this.snapshot = { state, error, ...(again ? { again } : {}), ...(failing ? { failing } : {}) }
     this.listeners.forEach((l) => l())
   }
   private notify() {
@@ -674,26 +823,151 @@ export class SaveController {
   private settle() {
     if (this.conflict) return this.set('conflict')
     if (this.hasUnsaved() || this.forceStore) return this.set('dirty')
-    this.set(this.serverDraft && !this.stale ? 'drafted' : 'saved')
+    const drafted = this.serverDraft && !this.stale
+    if (!drafted) this.versionMade()
+    // (After a refusal the draft went by another way, and nothing tries the version.)
+    else if (this.retryCommit && !this.wantCommit && !this.trouble) this.giveUpVersion()
+    this.set(drafted ? 'drafted' : 'saved')
   }
 
   private clock(): number {
-    return (this.opts.now ?? Date.now)()
+    return (this.opts.now ?? steady.now)()
   }
 
-  private fail(e: unknown) {
+  private fail(e: unknown, version = false) {
     const err = e instanceof Error ? e : new Error(String(e))
     if (isUnauthenticated(err)) this.authLost = true
-    if (err instanceof ApiError && err.code === 'network') {
-      this.failures++
-      this.backoffUntil = this.clock() + Math.min(1000 * 2 ** (this.failures - 1), 30_000)
-    }
     // A failed "save version" is repeated by retry, not by the next autosave.
     if (this.wantCommit) {
       this.retryCommit = true
       this.wantCommit = false
     }
-    this.set('error', err)
+    // Typed while "save version" was out: that is stored by another route, at the pace of the typing, and the version is
+    // not of the text any more.
+    const typed = version && this.owes() && !this.closed
+    if (typed) this.giveUpVersion()
+    if (!this.worthTrying(err)) {
+      // (The same with a store before the version, which nothing tries again.)
+      if (this.retryCommit && this.timer !== undefined) this.giveUpVersion()
+      this.recovered()
+      return this.set('error', err)
+    }
+    if (typed) {
+      this.recovered()
+      this.timer ??= setTimeout(() => this.due(), this.opts.debounceMs ?? DEFAULT_DEBOUNCE_MS)
+      return this.set('error', err, 'soon')
+    }
+    const now = this.clock()
+    const random = this.opts.random ?? Math.random
+    const pause = Math.min(RETRY_FIRST_MS * 2 ** this.failures++, RETRY_LONGEST_MS) * (1 + random() / 2)
+    const asked = Math.min(err.waits ?? err.retryAfter ?? 0, RETRY_AFTER_MOST) * 1000 * (1 + random() / 4)
+    this.backoffUntil = now + Math.max(pause, asked)
+    this.trouble = { error: err, since: this.trouble?.since ?? now, version }
+    this.waitAgain()
+  }
+
+  // --- trying again ---
+  // Whether another try can change it. A version refused because the remote is away is left to the server, which has the
+  // draft and writes it when the remote is back.
+  private worthTrying(e: Error): e is ApiError {
+    if (!(e instanceof ApiError)) return false
+    if (e.code === 'unavailable' && !this.owes()) return false
+    if (e.code === 'newer') return false // until the app is updated
+    return (
+      e.code === 'network' ||
+      e.code === 'timeout' ||
+      e.status === 408 ||
+      // The app has to be updated first: the text waits on this device.
+      e.status === 426 ||
+      e.status === 429 ||
+      (e.status >= 500 && !FOR_GOOD.includes(e.status))
+    )
+  }
+  // Something the server does not have yet, besides a version.
+  private owes(): boolean {
+    return this.hasUnsaved() || this.forceStore || this.pendingDelete !== null
+  }
+  private recovered() {
+    this.failures = 0
+    this.backoffUntil = 0
+    this.lookAgain = 0
+    this.trouble = null
+    if (!this.snapshot.failing) return
+    const { failing: _, ...rest } = this.snapshot
+    void _
+    this.snapshot = rest
+    this.listeners.forEach((l) => l())
+  }
+
+  // --- a version that was not made ---
+  // The one asked for is given up, and that has to be said: `versionLost` is its number until a version is made, the
+  // person tries again, or puts the message away.
+  private giveUpVersion() {
+    this.retryCommit = false
+    this.versionLost = ++this.versionsLost
+    this.notify()
+  }
+  private versionMade() {
+    if (!this.versionLost) return
+    this.versionLost = 0
+    this.notify()
+  }
+  // Stores what is typed, then makes the version.
+  retryVersion(): Promise<void> {
+    this.versionMade()
+    this.backoffUntil = 0
+    return this.commit()
+  }
+  dismissVersion(nth: number) {
+    if (nth === this.versionLost) this.versionMade()
+  }
+  private reachable(): boolean {
+    return this.opts.reachable?.() ?? true
+  }
+  private hiddenLong(): boolean {
+    return this.hiddenAt !== undefined && this.clock() - this.hiddenAt > HIDDEN_LIMIT_MS
+  }
+
+  // After a failure: the next try is set, or waits for the server to be reached. An editor that is left, or stopped for
+  // a move or a delete, tries nothing.
+  private waitAgain() {
+    const { trouble } = this
+    if (!trouble) return
+    this.clearTimer()
+    if (this.closed) return this.set('error', trouble.error)
+    if (!this.reachable()) return this.set('error', trouble.error, 'offline')
+    this.timer = setTimeout(() => this.due(), Math.max(0, this.backoffUntil - this.clock()))
+    this.set('error', trouble.error, this.backoffUntil - trouble.since <= SOON_MS ? 'soon' : 'later')
+  }
+
+  // The timer: a pause in typing, or the wait after a failure.
+  private due() {
+    this.timer = undefined
+    const { trouble } = this
+    if (trouble) {
+      if (!this.reachable()) return this.set('error', trouble.error, 'offline')
+      if (this.hiddenLong()) return this.set('error', trouble.error, 'later')
+      if (this.retryCommit) this.wantCommit = true
+    }
+    void this.kick()
+  }
+
+  // What waits after a failure goes now, if its time has come.
+  private goOn() {
+    if (!this.trouble || this.closed || this.running || this.conflict) return
+    if (this.clock() < this.backoffUntil) return this.waitAgain()
+    this.clearTimer()
+    this.due()
+  }
+
+  // The server cannot be reached: what waits after a failure waits for noticeOnline.
+  noticeAway() {
+    if (this.trouble && !this.closed && !this.running && !this.conflict) this.waitAgain()
+  }
+
+  // The tab is not looked at from here on.
+  noticeHidden() {
+    this.hiddenAt ??= this.clock()
   }
 
   // --- input ---
@@ -707,8 +981,10 @@ export class SaveController {
     this.scheduleLocal()
     // Keep the text, stop talking to the server until the person decides.
     if (this.conflict) return
-    // Typing after a failed "save version" does not turn the next autosave into one.
-    this.retryCommit = false
+    // Typing after a failed "save version" does not turn the next autosave into one, nor wait for it. (One that is
+    // being tried goes on.)
+    if (this.retryCommit && !this.wantCommit) this.giveUpVersion()
+    if (this.trouble?.version) this.recovered()
     if (this.state !== 'storing' && this.state !== 'committing') this.set('dirty')
     this.clearTimer()
     const now = this.clock()
@@ -718,13 +994,13 @@ export class SaveController {
       this.opts.maxWaitMs ?? DEFAULT_MAX_WAIT_MS,
       Math.min(MAX_WAIT_WORK * this.pageWork, MAX_WAIT_LIMIT_MS),
     )
-    // After failures the next attempt waits (1 s, 2 s, 4 s … up to 30 s), so a long
-    // offline stretch is not a request per typing pause; going online resets it.
+    // After failures the next attempt keeps its time (see fail), so a long offline
+    // stretch is not a request per typing pause; going online resets it.
     const wait = Math.max(
       waitFor(this.opts.debounceMs ?? DEFAULT_DEBOUNCE_MS, longest, this.unsentSince, now),
       this.backoffUntil - now,
     )
-    this.timer = setTimeout(() => void this.flush(), wait)
+    this.timer = setTimeout(() => this.due(), wait)
   }
 
   private clearTimer() {
@@ -755,6 +1031,8 @@ export class SaveController {
 
   // The mark of the text in the editor.
   private mark(): Mark {
+    // Still the very text that was found: an editor that has it, and went on, has all of this one.
+    if (this.unread && this.edits === 0) return this.marks
     return mergeMarks([{ id: this.editorId, n: this.edits }], this.marks)
   }
 
@@ -774,32 +1052,20 @@ export class SaveController {
     const { drafts, readDraft } = this.opts
     if (this.discarded || (!force && !this.hasUnsaved())) return null
     if (!drafts || !readDraft) return false
+    // The text that was found is stored as it was, unless another window has sent it: writing it would bring it back.
+    if (this.unread && this.edits === 0) return true
     try {
-      const { fields, bodyJson, bodyText } = readDraft()
-      const at = (this.opts.now ?? Date.now)()
-      const token = `${at}-${++this.tokenSeq}-${Math.random().toString(36).slice(2, 8)}`
       // `sent` says what was sent on this rev, so the
       // next visit can tell "newer than the server's" from "unrelated to it".
       const confirmed =
         !this.hasUnsaved() && !this.uncertain && this.serverDraft && !this.stale
           ? { confirmed: this.serverDraft.version }
           : {}
-      const stored = drafts.write({
-        baseRev: this.lineageRev(),
-        fields,
-        header: this.baseHeader(),
-        bodyJson,
-        ...(bodyText === undefined ? {} : { bodyText }),
-        // An old copy that is only being asked about is as old as it was.
-        savedAt: (this.edits === 0 && this.conflict?.writtenAt) || at,
-        token,
-        sent: this.knownOurs(),
-        mark: formatMark(this.mark()),
-        ...confirmed,
-      } satisfies DraftContent)
+      const next = { ...this.content(readDraft()), ...confirmed }
+      const stored = drafts.write(next, this.olderToken ?? this.draftToken)
       if (stored) this.olderToken = undefined
       else this.olderToken ??= this.draftToken
-      this.draftToken = token
+      this.draftToken = next.token
       this.noteKept(stored)
       return stored
     } catch {
@@ -809,15 +1075,52 @@ export class SaveController {
     }
   }
 
+  // The text as it is now, with what the next visit needs to know of it.
+  private content({ fields, bodyJson, bodyText }: ReturnType<NonNullable<SaveControllerOptions['readDraft']>>) {
+    const at = (this.opts.now ?? Date.now)()
+    // Of a page that has not been read there is nothing newer to say than the copy did.
+    const found = this.unread?.copy
+    return {
+      baseRev: this.lineageRev(),
+      fields,
+      header: found ? found.header : this.baseHeader(),
+      bodyJson,
+      ...(bodyText === undefined ? {} : { bodyText }),
+      ...(this.opts.keepsUnder && !bodyJson && bodyText === undefined ? { under: this.openBody } : {}),
+      // An old copy that is only being asked about is as old as it was.
+      savedAt: (this.edits === 0 && this.conflict?.writtenAt) || at,
+      token: `${at}-${++this.tokenSeq}-${Math.random().toString(36).slice(2, 8)}`,
+      sent: found ? found.sent : this.knownOurs(),
+      ...(found?.opened === undefined ? {} : { opened: found.opened }),
+      mark: formatMark(this.mark()),
+      ...(found ? { held: found.held, lost: found.lost } : this.onServer()),
+    } satisfies DraftContent
+  }
+
   // The rest of the header of the file the text was typed on.
   private baseHeader(): PageMeta {
     return othersOf((this.typedOn() ?? this.file).meta)
   }
 
+  // The draft the server has as far as is known, and the store that may have replaced it.
+  private onServer(): { held?: string; lost?: string } {
+    const held = this.heldVersion()
+    const lost = this.lostMark()
+    return { ...(held ? { held } : {}), ...(lost ? { lost } : {}) }
+  }
+  // (Not one whose delete was asked for and never answered.)
+  private heldVersion(): string | undefined {
+    const version = this.serverDraft?.version
+    return version === this.lostDelete ? undefined : version
+  }
+  private lostMark(): string | undefined {
+    return this.uncertain ? this.sentHeaders.at(-1)?.mark : undefined
+  }
+
   // The browser's copy learns where its text is now and what was sent, without being read again.
   private rebaseLocal() {
     if (this.draftToken !== undefined)
-      this.opts.drafts?.rebase(this.draftToken, this.lineageRev(), this.knownOurs(), this.baseHeader())
+      this.opts.drafts?.rebase(this.draftToken, this.lineageRev(), this.knownOurs(), this.baseHeader(), this.onServer())
   }
 
   private clearLocal() {
@@ -863,9 +1166,10 @@ export class SaveController {
   // Another tab committed this page (its new rev arrives via the storage event).
   // Nothing unsaved here: show what the server has. Something unsaved: leave
   // everything alone and store now, so the person meets the conflict dialog
-  // straight away instead of at some later save.
+  // straight away instead of at some later save. (A page that has not been read yet has nothing to compare: it is read
+  // as it is by then.)
   noticeExternalSave(rev: string) {
-    if (this.closed || rev === this.file.rev) return
+    if (this.closed || this.unread || rev === this.file.rev) return
     if (this.running || this.conflict) {
       this.queued = { rev, draft: this.queued?.draft ?? this.serverDraft?.version ?? null }
       return
@@ -876,7 +1180,7 @@ export class SaveController {
 
   // Another tab stored (or deleted) a draft; `version` identifies it.
   noticeExternalDraft(version: string | null) {
-    if (this.closed || version === (this.serverDraft?.version ?? null)) return
+    if (this.closed || this.unread || version === (this.serverDraft?.version ?? null)) return
     if (this.running || this.conflict) {
       this.queued = { rev: this.file.rev, draft: version }
       return
@@ -901,17 +1205,39 @@ export class SaveController {
   // conflict. One request per return to the tab, and none while there is text
   // still to store: that goes through the loop, which finds out by itself.
   noticeVisible() {
-    this.noticeOnline()
-    if (this.closed || this.running || this.conflict || this.hasUnsaved() || this.uncertain || this.state === 'error')
+    this.hiddenAt = undefined
+    // What waits after a failure goes now, once in the time of a wait: a try that fails too makes a new wait, and looks
+    // that follow each other must not each be a request.
+    if (this.trouble && !this.running && this.clock() >= this.lookAgain) {
+      this.lookAgain = this.backoffUntil
+      this.backoffUntil = 0
+    }
+    this.goOn()
+    if (
+      this.unread ||
+      this.closed ||
+      this.running ||
+      this.conflict ||
+      this.hasUnsaved() ||
+      this.uncertain ||
+      this.state === 'error'
+    )
       return
     void this.refresh()
   }
 
-  // The browser is back online.
+  // The server can be reached again, or the browser is back online: whatever time was named, it was for before.
   noticeOnline() {
+    this.failures = 0
     this.backoffUntil = 0
-    if (this.state === 'error' && this.snapshot.error instanceof ApiError && this.snapshot.error.code === 'network')
-      void this.retry()
+    this.goOn()
+  }
+
+  // The engine in the app answers again, which has nothing to do with the server: what could not be saved is saved now,
+  // in a hidden window too, as one that is minimized keeps its page.
+  noticeEngine() {
+    this.failures = 0
+    if (this.trouble && !this.closed && !this.conflict) void this.retry()
   }
 
   private async refresh(again = 1) {
@@ -941,8 +1267,17 @@ export class SaveController {
     // caller raises that as the conflict it is.
     if (!this.hasUnsaved() && !this.uncertain) {
       // The editor is replaced with the server's page, so what is adopted is what is shown.
+      const { unshown, lineage } = this
+      // Our last draft, that the server saved by itself. (It goes on saying so of one that is known long since.)
+      const saved = page.committed && page.committed.version === this.serverDraft?.version ? page.committed : undefined
       this.resetTo(page)
       this.opts.onExternalChange?.(page)
+      if (unshown || saved?.merged || page.draft?.merged)
+        this.opts.onMerge?.({
+          from: unshown?.from ?? lineage,
+          upTo: page.rev,
+          own: [...(unshown?.own ?? []), ...(saved ? [saved.rev] : [])],
+        })
       return
     }
     // Otherwise the one decision. (A `proceed` is then carried out by the loop.)
@@ -1033,9 +1368,11 @@ export class SaveController {
 
   // "Save version": store what is typed, then write it to the file.
   commit(): Promise<void> {
+    if (this.untouched()) return this.inflight ?? Promise.resolve()
     this.clearTimer()
     if (this.conflict) return this.inflight ?? Promise.resolve()
     this.wantCommit = true
+    this.askedAt = this.editSeq
     return this.kick()
   }
 
@@ -1058,6 +1395,8 @@ export class SaveController {
   flushKeepalive() {
     // The local draft first: it is what survives if the request below does not.
     this.persistNow()
+    // After a failure this device has the text, and the next try keeps its time.
+    if (this.trouble && this.keptHere && (this.clock() < this.backoffUntil || !this.reachable())) return
     this.clearTimer()
     if (this.closed || this.conflict) return
     if (this.running) {
@@ -1079,6 +1418,13 @@ export class SaveController {
     if (this.discarded) return Promise.resolve()
     // The local draft first; then (below) the exact text of the requests that follow.
     this.persistNow()
+    // Never read: what is to become of the text is not known, and once the editor is gone nobody is there to be asked.
+    // It waits on this device, and goes by itself like any other (draftSender.ts).
+    if (this.unread) {
+      this.closed = this.detached = true
+      if (!this.running) this.set('error', this.unread.error)
+      return this.inflight ?? Promise.resolve()
+    }
     if (!this.conflict && this.hasUnsaved()) {
       try {
         this.frozen = this.opts.read()
@@ -1111,6 +1457,7 @@ export class SaveController {
     this.closed = false
     this.detached = false
     live.add(this)
+    if (!this.running && !this.conflict) this.waitAgain()
   }
   // Drop whatever is unsaved for good (the page has been deleted).
   discard() {
@@ -1126,9 +1473,12 @@ export class SaveController {
   // --- conflict resolution ---
   // `base`: the file the person's text was on, when the conflict is with a newer file.
   private raise(info: ConflictInfo, base?: Page) {
+    // The answer to the question stores a draft, not the version that was asked for.
+    if (this.retryCommit) this.giveUpVersion()
     this.conflict = info
     this.conflictBase = base
     this.clearTimer()
+    this.recovered()
     // The person's text is not on the server in a form that survives the choice
     // (the other side may replace or delete the draft that holds it), so while
     // the conflict is open it counts as unsaved and the browser keeps it.
@@ -1221,6 +1571,8 @@ export class SaveController {
     this.editSeq = 0
     this.storedSeq = 0
     this.forceStore = false
+    // The text it was asked for is given up.
+    this.versionMade()
     this.forgetLocal()
     if (!info) {
       this.settle()
@@ -1304,7 +1656,7 @@ export class SaveController {
   // have done after the save.
   async rebaseOnto(page: Page, change: HeaderChange): Promise<boolean> {
     if (this.inflight) await this.inflight.catch(() => {})
-    if (this.discarded || (this.closed && !this.detached)) return false
+    if (this.discarded || this.unread || (this.closed && !this.detached)) return false
     const { draft, ...file } = page
     this.headerSaved = { ...this.headerSaved }
     for (const k of change.kind === 'keys' ? change.keys : [change.from, change.to]) this.headerSaved[k] = file.meta[k]
@@ -1406,6 +1758,8 @@ export class SaveController {
     this.setOurs([])
     this.uncertain = false
     this.clearTimer()
+    this.recovered()
+    this.unshown = undefined
     this.unsentSince = undefined
     this.frozen = undefined
     // Replaces the editor's text with this page, so what is adopted is what is shown.
@@ -1427,6 +1781,7 @@ export class SaveController {
     this.pendingDelete = null
     this.wantCommit = false
     this.retryCommit = false
+    this.versionMade()
     this.settle()
   }
 
@@ -1449,11 +1804,13 @@ export class SaveController {
 
   private nextStep(): Step {
     if (this.conflict) return 'none'
+    if (this.unread) return this.closed ? 'none' : 'read'
     if (this.pendingDelete) return 'delete'
     if (this.forceStore || this.hasUnsaved()) {
       // Typed while a request was out: the debounce timer stores it once the
-      // person pauses.
-      return this.timer !== undefined ? 'none' : 'store'
+      // person pauses. (Not in the middle of a try after a failure, whose question
+      // has been answered: that goes on with the text as it is now.)
+      return this.timer !== undefined && !this.trouble ? 'none' : 'store'
     }
     if (this.wantCommit && this.serverDraft && !this.stale) return 'commit'
     // Asked to commit with nothing to commit: done.
@@ -1467,15 +1824,11 @@ export class SaveController {
       for (let guard = 0; guard < 12; guard++) {
         const step = this.nextStep()
         if (step === 'none') break
-        const r =
-          step === 'delete'
-            ? await this.deleteStep()
-            : step === 'store'
-              ? await this.storeStep()
-              : await this.commitStep()
+        const asks = step === 'store' && this.uncertain
+        const r = await this.take(step)
         if (r === 'stop') break
-        this.failures = 0
-        this.backoffUntil = 0
+        // That the server says what it holds does not mean that it stores again.
+        if (!asks || !this.owes()) this.recovered()
       }
     } finally {
       this.running = false
@@ -1485,6 +1838,99 @@ export class SaveController {
       if (p && inflightByKey.get(keyOf(this.scope, mine)) === p) inflightByKey.delete(keyOf(this.scope, mine))
       this.takeQueued()
     }
+  }
+
+  private take(step: Exclude<Step, 'none'>): Promise<StepResult> {
+    switch (step) {
+      case 'read':
+        return this.readStep()
+      case 'delete':
+        return this.deleteStep()
+      case 'store':
+        return this.storeStep()
+      case 'commit':
+        return this.commitStep()
+    }
+  }
+
+  // The page that could not be read when it was opened. Once it is there everything follows at once, so that nothing
+  // is typed in between: the text as it is now is weighed against the page as on any opening, and goes on from that.
+  // Where nothing was typed that is the text this device keeps by now, which another window may have gone on with, or let
+  // go: the older one on screen is not sent in its place.
+  private async readStep(): Promise<StepResult> {
+    const unread = this.unread!
+    this.activity++
+    this.set('storing')
+    let page: Page
+    let plan: RestorePlan
+    let later = false
+    try {
+      const look = () => (unread.now ? unread.now() : unread.copy)
+      let kept = look()
+      for (let again = 2; ; again--) {
+        page = await this.opts.api.getPage(this.file.id)
+        if (this.closed) {
+          this.settle()
+          return 'stop'
+        }
+        const before = kept
+        kept = look()
+        // Changed meanwhile: the page may have been as well (that window has sent it, say).
+        if (this.edits > 0 || again === 0 || kept?.token === before?.token) break
+      }
+      if (this.untouched() && !kept)
+        plan = { kind: 'file', dropLocal: true, seed: { lineage: page.rev, ours: [], marks: [] } }
+      else if (this.edits === 0) {
+        later = kept !== null && kept.token !== unread.copy.token
+        plan = unread.plan(page, kept ?? unread.copy, kept === null)
+        // The server has it merged with what others wrote: that is shown, as what is typed next is stored on it.
+        later ||= plan.kind === 'server' && !!page.draft?.merged
+        if (kept) {
+          // (Of a page only looked at, another window's: from here on it is this one's to send.)
+          this.editSeq = Math.max(this.editSeq, 1)
+          this.draftToken = kept.token
+          this.marks = parseMark(kept.mark)
+        }
+      } else {
+        const now = this.opts.readDraft?.() ?? { fields: this.opts.read() }
+        plan = unread.plan(page, { ...this.content(now), v: 1, id: unread.copy.id }, false)
+      }
+    } catch (e) {
+      const refused = this.untouched() && e instanceof Error && !this.worthTrying(e)
+      this.fail(e)
+      if (refused && !this.closed) unread.onRefused?.()
+      return 'stop'
+    }
+    this.unread = null
+    this.unsentSince = undefined
+    if ('dropLocal' in plan && plan.dropLocal) {
+      // The server has it, or a text that comes after it.
+      this.resetTo(page)
+      unread.onRead?.(page, plan, later)
+      this.opts.onExternalChange?.(page)
+      return 'ok'
+    }
+    const { draft, ...file } = page
+    this.file = file
+    this.serverDraft = draft ? toServerDraft(draft) : null
+    this.stale = !!draft?.stale
+    this.openBody = (draft ?? page).body
+    this.lineage = plan.seed.lineage
+    this.ours = [...plan.seed.ours]
+    this.textBase = plan.seed.textBase
+    if (this.textBase && draft?.merged) this.stale = true
+    else this.onMerged = mergedOnly(this.serverDraft)
+    // From here on it is a text of this editor's.
+    if (this.edits === 0) this.edits++
+    this.marks = mergeMarks(this.marks, plan.seed.marks)
+    unread.onRead?.(page, plan, later)
+    if (plan.kind === 'conflict') this.enterConflict(plan.info, plan.unsaved)
+    else if (plan.kind === 'server') {
+      this.markStored(this.editSeq, 'draft')
+      this.settle()
+    } else this.persistNow()
+    this.notify()
+    return 'ok'
   }
 
   private normalize(body: string): string {
@@ -1555,9 +2001,11 @@ export class SaveController {
       this.frozen = undefined
       if (where === 'file') this.clearLocal()
       else {
-        // Unless another tab has written a copy of its own under the same key.
+        // Unless another tab has written a copy of its own under the same key: then the one of this text, which that
+        // tab put aside, goes.
         const stored = this.opts.drafts?.tokenOf()
         if (stored == null || stored === this.draftToken || stored === this.olderToken) this.persistNow(true)
+        else this.clearLocal()
       }
     } else if (!this.detached) {
       // More was typed meanwhile: the local draft is rewritten on top of what
@@ -1622,7 +2070,7 @@ export class SaveController {
   // refused to delete a draft, which is asked for when the text is the file: what
   // is there now was typed on that file since.
   private diverged(server: { file: Page; draft: PageDraft | null }, seq: number, emptied = false): StepResult {
-    const lost = this.uncertain ? this.sentHeaders.at(-1)?.mark : undefined
+    const lost = this.lostMark()
     this.uncertain = false
     if (!this.detached) this.persistNow()
     const { draft: _d, committed: swept, ...file } = server.file
@@ -1648,7 +2096,7 @@ export class SaveController {
         ours: this.knownOurs(),
         // (Of a draft whose text is not known nothing can go on.)
         draftVersion: this.wentOnFrom() ? this.serverDraft!.version : null,
-        heldVersion: this.serverDraft?.version === this.lostDelete ? null : this.serverDraft?.version,
+        heldVersion: this.heldVersion(),
         lost,
         chosen: this.chosenOver === file.rev,
         mark: this.frozen ? this.frozenMark : this.mark(),
@@ -1679,6 +2127,7 @@ export class SaveController {
         this.setOurs([])
         this.serverDraft = dv ? toServerDraft(dv) : null
         this.stale = !!dv
+        if (this.wantCommit) this.giveUpVersion()
         this.wantCommit = false
         this.raise({ kind: 'file', theirs: swept ? { ...file, committed: swept } : file, mine }, base)
         return 'stop'
@@ -1686,14 +2135,18 @@ export class SaveController {
       case 'committed':
         // The server applied our last stored draft on its own. Treated as the
         // answer to a commit of ours: text typed since goes out on `textRev`.
-        this.committed({ ...file, textRev: d.textRev, ...(swept?.merged ? { merged: true } : {}) })
+        // (Others may have saved the page since: the file is then not what we saved.)
+        this.committed(
+          { ...file, textRev: d.textRev, ...(swept?.merged ? { merged: true } : {}) },
+          swept ? [swept.rev] : [],
+        )
         return 'ok'
       case 'holds':
         if (d.adoptFile) this.adoptFile(file)
         else this.file = file
         this.serverDraft = d.where === 'draft' && dv ? toServerDraft(dv) : null
         this.stale = false
-        this.wantCommit = this.wantCommit && d.where === 'draft'
+        this.wantCommit &&= d.where === 'draft' || this.askedAt > seq
         // Observed: what is still ours is the draft there, if any.
         this.setOurs(dv && d.where === 'draft' ? [oursOf(dv.baseRev, dv)] : [])
         this.markStored(seq, d.where)
@@ -1725,7 +2178,10 @@ export class SaveController {
     let sameAsFile: boolean
     // A store that was sent and never answered: before anything else, find out what
     // the server holds. (Offline the question fails too, so nothing new is sent.)
-    if (this.uncertain) return this.observe(seq)
+    if (this.uncertain) {
+      this.set('storing')
+      return this.observe(seq)
+    }
     const prev = this.serverDraft?.version ?? ''
     const started = this.clock()
     // The body is the editor's own writing: not one nobody edited, nor one typed as Markdown.
@@ -1885,7 +2341,7 @@ export class SaveController {
     } catch (e) {
       if (isConflict(e) && e.current && e.draft !== undefined)
         return this.diverged({ file: e.current, draft: e.draft }, this.editSeq)
-      this.fail(e)
+      this.fail(e, true)
       return 'stop'
     }
     this.committed(page)
@@ -1893,8 +2349,8 @@ export class SaveController {
   }
 
   // The file now has our draft's content, as `page`: the server committed the
-  // version we named.
-  private committed(page: Page) {
+  // version we named. `own`: the versions that are known to be this save.
+  private committed(page: Page, own = [page.rev]) {
     // 200 to a commit that named the version: the server checked it was that draft.
     const { textRev: sent, merged, ...file } = page
     const from = this.wentOnFrom()
@@ -1903,13 +2359,26 @@ export class SaveController {
     // what others saved: the file is not the text in the editor plus nothing.
     const rewritten = textRev !== page.rev
     const typing = this.hasUnsaved()
+    const { unshown, lineage } = this
+    // (Also when the server had nothing to merge with this save, and somebody saved after it.)
+    const merge: Merge | undefined =
+      merged || unshown || (own.length > 0 && !own.includes(page.rev))
+        ? { from: unshown?.from ?? lineage, upTo: page.rev, own: [...(unshown?.own ?? []), ...own] }
+        : undefined
+    this.unshown = typing ? merge : undefined
     this.file = file
     this.textBase = undefined
     this.lineage = page.rev
     this.setOurs([])
     this.serverDraft = null
     this.stale = false
-    this.wantCommit = false
+    if (this.askedAt > this.storedSeq) {
+      // Asked for again for what was typed since: that one is still to come, or still not made.
+      if (this.retryCommit) this.wantCommit = true
+    } else {
+      this.wantCommit = false
+      this.versionMade()
+    }
     this.retryCommit = false
     if (rewritten && typing) {
       // The text typed while the commit was out is on top of what was sent, not of
@@ -1936,7 +2405,11 @@ export class SaveController {
     this.settle()
     // Nothing typed: the editor takes the file as the server wrote it, so the old
     // link is not sent back by the next edit.
-    if (rewritten && !typing && !this.detached) this.opts.onExternalChange?.(merged ? { ...file, merged } : file)
+    if (rewritten && !typing && !this.detached) {
+      this.opts.onExternalChange?.(merged ? { ...file, merged } : file)
+      if (merge) this.opts.onMerge?.(merge)
+    }
+    if (!merge && own.includes(page.rev)) this.opts.onSavedOn?.(lineage, page.rev)
   }
 }
 

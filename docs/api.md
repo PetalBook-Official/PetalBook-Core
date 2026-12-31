@@ -46,7 +46,15 @@ The web app talks to the server only through this API.
   Requests with an API token or an OAuth access token have codes of their
   own: `token_invalid`, `token_expired`, `token_revoked`,
   `token_owner_disabled` (401), `token_scope`, `feature_off` and
-  `tenant_sso_required` (403); see "API tokens".
+  `tenant_sso_required` (403); see "API tokens". Apps on devices add
+  `app_refused`, `app_session_scope`, `copy_removed` (403), `device_limit`,
+  `signin_expired`, `signin_failed` and `signin_unfinished` (409); see "Offline copies: the routes of a device" and
+  "The sign-in of an app, and the copies an organization sees".
+  An engine on a phone adds `online_only` (409); see "Kept spaces on a device".
+  The engine of an app (desktop or phone) answers `device_full` (507) when its
+  device has no room left: what was to be written was not stored, and the page
+  keeps the text it sent. It answers `device_files_full` (507) to a file when
+  those that wait to be sent take all the room for attachments on the device.
 - **Cross-site requests.** These rules keep other web sites from using a
   browser to change pages, and in loopback-only mode from reading them. They
   apply to every request. With `--insecure-no-auth` a site that controls a DNS
@@ -159,10 +167,13 @@ sends the request again soon, with its id, and does not count on it later or whe
 `PetalBook-Instance` has changed.
 
 The header does nothing on routes that need no session, on saving a draft (which
-names the revision it follows), on an import, on a JSON body larger than the
-server takes, and at `/mcp`. An uploaded file is remembered as the rest is; one
+names the revision it follows), on a JSON body larger than the server takes, and
+at `/mcp`. An uploaded file, and an import, is remembered as the rest is; one
 that is sent again while the first request is still waiting for bytes takes its
-place, and the first ends with `408 timeout`.
+place, and the first ends with `408 timeout`. One that comes while the first is
+being worked on waits for its answer. Whether two files are the same is told by a
+digest made while each is read: of a repeat nothing is kept, in memory or on the
+disk, however large it is, and it is read to its end before it is answered.
 
 **Slow bodies.** The JSON body of a signed-in caller may take 2 minutes in all,
 with no more than 30 seconds between two bytes. Where no session is needed, a
@@ -178,23 +189,72 @@ every request:
 
 - `platform`: `web`, `desktop`, `ios` or `android`. `os`: `windows`, `macos`,
   `linux`, `ios`, `android`, `chromeos` or `other`.
-- `version` is the app's (`shell.info`), for `web` the interface build; `web` is
+- `version` is the app's (`version` of the shell, apps.md §7.1), for `web` the interface build; `web` is
   the interface build; `bridge` is sent in a shell only. A version or build is 1
   to 32 of `0-9 A-Z a-z . + -`, starting with a letter or a digit; `unknown`
   says that it is not known yet.
 - The whole header is at most 200 bytes. The parts in the parentheses come in
   any order, each at most once; a part the server does not know is ignored.
+- The engine of an app says `engine <version>` in place of `web <build>`, with
+  every request it makes itself. What it asks about offline copies also names the
+  installation, in `PetalBook-Install` (see "Offline copies: the routes of a
+  device").
 
 A header that is missing, given twice, too long or malformed reads as unknown:
 it is never an error and never written down as it was sent. **It is used for
-diagnosis and counts only, never for a permission, a lifetime or a limit**:
-anybody can write it. For the platform `web` the server works out the browser
+diagnosis, for counts, and for which of the site's announcements a device is
+shown (see "Announcements"), never for a permission, a lifetime or a limit**:
+anybody can write it. The one thing that is refused by it is an app that is too old
+(next section), which protects that app's own data and nothing else. For the platform `web` the server works out the browser
 (`chrome`, `edge`, `firefox`, `safari`, `opera`, `other`) from the
 `User-Agent`; its version is not read.
 
 Where the API answers with a client, it is
 `{"platform", "os", "browser", "version", "build"}` (strings, `""` when not
 known), or `null` when nothing is known.
+
+### An app that is too old
+
+The site can name the lowest version of each kind of app that it still talks to:
+`apps.minVersion.desktop`, `apps.minVersion.ios` and `apps.minVersion.android`
+(empty by default: no version is refused). They are the site's alone, as all
+organizations share the server: none has such a setting, and none can be given a
+value or a rule for it (`404`). A request whose `PetalBook-Client` names
+that kind of app with a lower version is answered
+
+`426` `{"error": "client_too_old", "message": "…", "min": "0.4.0"}`
+
+- **It comes before everything else**: before the credential is looked at, the body is
+  read or anything is stored. Nothing was done, and the same request is good after the
+  update.
+- Versions compare as in semantic versioning, so `0.4.0-beta.1` is below `0.4.0`.
+- **An app that does not say its version is too old as well**, while there is a lowest
+  version for its platform: `ios/unknown`, a version that is not one to four numbers with an
+  optional pre-release, or a header that begins with `desktop`, `ios` or `android` and is
+  malformed after it. Without a lowest version nothing of this is refused.
+- **Never refused**: the platform `web`, and a client that does not say it is one of these
+  apps (no header, another name). Other people's clients are allowed.
+- **Still answered to an app that is too old**: `GET /api/meta`, `GET /api/ping`,
+  `GET /api/session` and `POST /api/app/session` (the app knows whose device it is, so
+  what is on it can be read), `POST /api/logout`; `GET /api/app/copies`,
+  `POST /api/app/copies/heads`, `DELETE /api/app/copies/{space}` and
+  `POST /api/app/copies/removed` (a copy that has to go is heard of, and goes); reading a
+  shared page (`GET /api/shared/{space}/{id}`, its `state` and `files`, and
+  `POST /api/links/{link}/open`). What is not under `/api` is never asked: the public
+  pages, `/oauth/` (renewing and ending the sign-in) and the interfaces under
+  `/app/ui/`. An app gets its own update from its own source, not from this server.
+- The single-user engine refuses no version.
+- **A second code is reserved for `426`: `interface_too_old`**, for an app that is new enough
+  and carries a web interface that is not (apps.md §10). No server sends it yet. An app does
+  with it what it does with `client_too_old`, but says that a restart brings the update, and
+  leads to no store. **Any other code of a `426`** is taken for `client_too_old`, without the
+  button to the store.
+
+**What the app does.** It keeps everything that is on the device, says that it has to be
+updated, and goes on showing what is there. It does not sign out, does not take the answer
+for a refusal of a text or of any other change, and sends what is unsent after the
+update: a `426` means that nothing went out. The answer names no
+address to update from: an app takes one from nobody but its own source.
 
 **Request numbers.** Every answer of the API carries `PetalBook-Request-Number`:
 10 characters of Crockford's base 32, random, made by the server; one a client
@@ -330,10 +390,14 @@ registry tag): a choice saved there, else the browser's languages read as an
 `Accept-Language` list, else the default language the last `GET /api/session`
 reported (`defaultLanguage`, kept as `pb.lang.default`), else `en-US`. When the
 person picks a language, the web app saves it in the browser and, when signed
-in, sends `PATCH /api/account {"lang"}`. When a person signs in in a browser
-with no saved choice and their account's `lang` is another language, the web
-app takes the account's (it saves it and reloads once). The interface's texts
-are those of the language's content (`contentOf`); dates, numbers and lists are
+in, sends `PATCH /api/account {"lang"}`. Beside it `pb.lang.of` says whose
+choice it is: the person's id, or `""` when nobody was signed in, which makes it
+the choice of who signs in next. When a person signs in where they have chosen no
+language and their account's `lang` is another one, the web app takes the
+account's (it saves it, with `*` in `pb.lang.of`, and reloads once). So what
+somebody else chose, or what was only taken from an account, does not hold for the
+next person, and what a person chose here wins over their account. The
+interface's texts are those of the language's content (`contentOf`); dates, numbers and lists are
 formatted with the person's own tag (`en-GB` writes 17 December 2026); the
 page's `<html lang>` is the content's tag.
 
@@ -504,7 +568,12 @@ none of this exists: every route below answers as in `--space` mode (`404`),
 `GET /api/session` has no `local` field, and the Space has no `path`.
 
 - **Session.** `GET /api/session` is as in single-user mode (`mode` is
-  `"single"`) plus `"local": {"multiSpace": true}`. A client decides by this field.
+  `"single"`) plus `"local": {"multiSpace": true, "folders": true, "sync": true}`.
+  A client decides by these fields, never by what it runs on. `todos`: the engine has
+  to-dos (a phone's local engine; the desktop's not yet). `folders`: a space
+  can be an existing folder (`POST /api/spaces` with `path`), and has a path worth
+  showing. `sync`: a space can follow a repository. Each of the three is left out
+  where it is not so ("A phone without an account").
 - **Space** gains `path` (engine only): the folder the space is kept in on
   this machine, so the person can be told where files are; and `managed`
   (engine only, `true` or absent): the engine made the folder under its data
@@ -681,6 +750,102 @@ A desktop shell runs the engine as its child with the hidden flag
   than 30 seconds: `403`, no cookie. So the secret is never in a URL, and a
   ticket found later in a history is dead.
 
+### The engine of an account (`account`)
+
+`petalbook-engine account --dir DIR --app-launch [--listen 127.0.0.1:0]
+[--lock-wait 60s]` keeps the spaces of one signed-in person of one server for a
+desktop app: the engine of "Kept spaces on a device" over loopback. Only a shell
+runs it (contract version 1, the `api` of the ready line). The secret, `--listen`,
+the ready line and the end of stdin are those of `--app-launch` above. Before it
+listens it takes the lock of DIR, waiting up to `--lock-wait` for an older
+process. No account is open at the start. Logs go to standard error.
+
+**Every request** carries `Authorization: Bearer <secret>` and a loopback `Host`;
+otherwise `403 forbidden`. There is no cookie and no ticket.
+
+**The page's requests**, `/device/api/…`, are answered as "Kept spaces on a device"
+says, with `PetalBook-API: 1`. `503` without that header, with `closed` or another
+word as `error`, is no answer: no account is open, the process is stopping, or a
+write may or may not have been made.
+
+**The shell's calls** are `POST /account/<name>` with a JSON body, and
+`GET /account/state`. Success is `200` with the answer (`{}` where none is
+listed). A refusal is `409 {"code", "message", "server"}`: `code` is one of the
+words below, `message` is for a log only, and `server` is the server's own code
+with `refused` and `ended`. A body that cannot be read is `400`.
+
+`open`, `close`, `signOut` and `forget` run one at a time. `open` and `close` wait for
+their turn; `signOut` and `forget` never do, and are `canceled` at once while another
+of the four runs, so that nothing is deleted later than it was asked for. A call ends
+when the shell gives up on its request, but what had begun to delete goes on. `cancel`
+is for a sign-out of which the shell wants to hear the end.
+
+| Call | Body | Answer and notes |
+|---|---|---|
+| `open` | `origin`, `person`, `name`, `device`, `version`, `bridge`, `writes`, `metered`?, `proxy`?, `cacheLimit`? | Asks no server. `open` while an account is open. `disk_full` without room for the database, also to read, and to convert one of an earlier version of the app, which is then as it was. `newer` when a newer version of the app made the database: nothing is changed, and only an update of the app opens it. `left` when this account was signed out and its folder is still held by another program; no other account is stopped by that. `cacheLimit` 0 is 1 GiB |
+| `close` | none | Also when none is open |
+| `signOut` | `how`: `""`, `send`, `export`, `discard` or `everything`; `exportTo` for `export`, a new folder outside DIR | Deletes what is kept. `unsent` for `""` with something unsent, and for `discard` when that is not what the person was shown ("What a person has deleted", below). After `left` the account is gone too; after any other word nothing was deleted and it stays open. The engine asks for a token during the call. While it runs, pages can be read and saves are refused. With `send` it takes as long as the connection does, up to 5 minutes in which nothing moves |
+| `cancel` | none | Ends every `signOut` and `forget` that has deleted nothing yet: its own answer is then `canceled`, and all is as it was. One that is past that ends as it would have. Answers at once |
+| `forget` | `origin`, `person`, `how`, `exportTo`? | `signOut` of an account that is not open (`open` if it is). Tells and sends nothing. Also finishes a sign-out that was cut short. With `discard`, an account that does not open is read without writing and compared all the same; when that is not possible either, nothing is deleted: `unsent` when its database is damaged or of a version too old to be converted, `newer` when a newer version of the app made it, and another word when it may pass (`disk_full`, `failed`; also for the database of an earlier version that there is no room to convert). `left` while files of this person's signed-out account remain |
+| `keep` | `space` | `{"id"}`, the space's |
+| `drop` | `space`, `sure`? | Also when there is no copy. `unsent` when it may be the last copy of a change, unless `sure`; with `sure` too, when that is not what the person was shown |
+| `export` | `space`, `dir`, a new folder outside DIR | Deletes nothing |
+| `state` | | The body of `GET /device/api/copies` |
+| `event` | `event`: `inFront`, `networkBack`, `signedInAgain`, `unlocked`, `metered` with `on`, `proxy` with `proxy` | `inFront` asks the server now; `networkBack` after being offline. There is no pause |
+| `token` | `ask`, and `token`, `notNow`, `ended` (`code`, `message`, `copies`, `remove`) or none of them | The answer to a line below. Also for an ask nobody waits for |
+
+**`everything`** is the answer to one question alone, "Delete the data on this device and
+sign out?", which the page asks when the engine can show nothing (`account.signOut` with
+`everything`, `docs/design/apps.md` §7.2). It is `discard`, but it also deletes an account
+that will never open again, as its database is damaged or of a version too old to be
+converted. One that could not be converted stays, whatever the answer. Any other is
+compared as always. A shell passes it on once, at that answer. It never notes it: what goes
+on at the next start, and whatever is tried again by itself, is `discard`.
+
+**An account that a newer version of the app made is deleted by no `how`**, not by
+`everything` either: `signOut` and `forget` answer `newer`, and all of it stays. An update
+of the app opens it. A shell can end the sign-in without the engine and leave the folder as
+it is (`changes: 'leave'` of `account.signOut`, `docs/design/apps.md` §7.2); who wants it
+gone deletes the app, or, signed in with another account, clears it under "Content left by other
+accounts" in Settings, Storage, which says first that what was not sent is lost.
+That is so for the account's database (`local.db`), and also in an account that opens with a
+single change that a newer version wrote: it is listed with the `kind` `newer`, and every `how`
+of `signOut` and `forget` answers `newer`, also after the person agreed. Nothing is sent or
+exported by that call, and all of the account stays. (While that change cannot be read from the
+disk it is not known to be one: the answers are then those of a space that cannot be looked at.) Only who removes that space by itself from
+the device, and agreed to it, has the change deleted (`drop`).
+
+`proxy` is what the system names for the server: `""` for the environment's,
+`direct` for none, or an `http`, `https`, `socks5` or `socks5h` address. With any
+other the account works as without a network, until an `event` names one that can be
+used. A loopback server is never reached through one.
+
+**The words**: `not_now`, `other_person`, `open`, `closed`, `paused`, `left`,
+`unsent`, `no_copy`, `newer`, `disk_full`, `ended`, `refused`, `offline`, `canceled`,
+`failed`. The bindings of the phones have the same (`client/phone/wire`).
+`canceled` is only for a call that the shell or the end of the process ended, or
+that found another one under way; a network that does not answer in time is
+`offline`. `newer`: a newer version of the app made what is on this device, and this one
+leaves it as it is. After `left` the files that remain are in nobody's way: every later `open`
+and `forget` tries to delete them.
+
+**Lines on standard output** after the ready line, one JSON object each:
+
+- `{"type": "token", "ask": 7, "fresh": false}`: answer with the `token` call.
+  `fresh` says that the last token was refused. It is asked before every request
+  to the server; unanswered after 30 seconds is no token.
+- `{"type": "changed"}`, at most twice a second: `state` is another now.
+
+A shell ignores a line of another type, and reads all the time.
+
+**Ends.** At the end of stdin or at `SIGINT` or `SIGTERM` the engine takes no more
+requests, cancels a sign-out that has deleted nothing yet, and closes the account,
+which sends what it can for a few seconds. So it does when the shell was killed and
+nobody reads its output any more. The `token` call is answered until the
+process exits, so the shell goes on answering asks. After a kill every write that
+was answered is on the disk, and a sign-out that had begun to delete is finished
+by the next `open` or `forget`.
+
 `petalbook-engine version` prints `petalbook-engine <version>`, the version of
 the server built from the same commit. At `SIGINT` or `SIGTERM` the engine stops
 taking requests, waits for those in flight, writes the preferences kept in
@@ -704,9 +869,19 @@ the MCP `initialize` answer names the server `petalbook` with the version of its
 build. The server stamps the version on a feedback report itself (`POST /api/feedback`), so a client does not
 send it and does not need to know it.
 
+`api` is the number of the interface, an integer, now `1`. It rises only when something
+that released apps use changes in a way they cannot meet; what is added does not raise
+it. An app that finds a higher number than it knows goes on, and an app that finds none
+or a lower one leaves out what the server lacks.
+
+`clients` has the lowest version of each kind of app that the site talks to (see "An app
+that is too old"): `{"desktop": {"min": "0.4.0"}}`. A kind without one is left out, and
+so is `clients` when there is none.
+
 ```json
 {
   "version": "dev",
+  "api": 1,
   "maxUpload": 10485760,
   "maxImport": 104857600,
   "publicUrl": "https://notes.example.com",
@@ -715,9 +890,9 @@ send it and does not need to know it.
 ```
 
 `maxUpload` is the largest file, in bytes, the server accepts as an upload
-(`--max-upload`, 10 MiB by default, at most 256 MiB). From 3.5 it is the
-effective `files.maxBytes` of the caller's tenant (see "The size of one file"),
-at most `--max-upload`. `maxImport` is the same for an import
+(`--max-upload`, 10 MiB by default, at most 256 MiB). On a server with accounts it
+is what `files.maxBytes` allows the caller (see "The size of one file"), and
+`--max-upload` is only that setting's default. `maxImport` is the same for an import
 (`--max-import`, 100 MiB by default, at most 512 MiB).
 
 `publicUrl` is the address people reach the server at: scheme, host and port, with no trailing slash. It is
@@ -734,6 +909,31 @@ the scheme of `publicUrl`, for what belongs to the organization the person acts 
 always on `publicUrl` itself: an invitation (an organization's host answers `404` to one of another organization, and
 the console makes them for any) and the MCP endpoint (its `resource` is on `--public-url`, whichever host it is asked
 on). A browser on the server uses the address of its page.
+
+## Interface updates for the apps
+
+Two addresses outside `/api`, asked by an app's own process, not by the web app.
+What the files are, who signs them and what an app does with them is in
+[`design/apps.md`](design/apps.md) §10.
+
+| Address | Answer |
+|---|---|
+| `GET /app/ui/{platform}.list` | The signature and the list of the platform (`ios`, `android`, `desktop`), byte for byte as they were signed. `application/octet-stream`, `Cache-Control: public, max-age=60, no-transform` |
+| `GET /app/ui/{platform}/{version}.zip` | An archive that the present list names, and no other. `application/zip`, `Cache-Control: public, max-age=31536000, immutable, no-transform` |
+
+- **No session:** no cookie is read or set, and there is no redirect. `HEAD`, `ETag`
+  with `If-None-Match`, and `Range` with `If-Range` work for both.
+- **The answer is the same for every app.** `PetalBook-Client` chooses nothing: the list
+  names an interface for each line of app versions, and the app takes the newest one that
+  is for its own version. The bridge is not named in the list, as an app version has one.
+- **Nothing on offer** is `404 not_found`, never cached, and the message says which:
+  "This server offers no interface updates." (the server has none), "… for this
+  platform." (no list, or none that holds), "This interface is not on offer." (an archive
+  that the list does not name). An app keeps the interface it has. The reason a list is
+  not offered is in the server's log only.
+- Other methods get `405 invalid`, and more than 600 requests a minute from one
+  address `429 rate_limited` with `Retry-After`.
+- The single-user server and the engine never have any: `404`.
 
 ## Session
 
@@ -770,8 +970,8 @@ mark. See "When a passkey is required".
 #### Usernames
 
 A username is a public, unique id: what tells two people of the same name apart.
-People are found and invited by their address, and nobody is asked for a
-username when they sign up.
+People are invited by their address, and nobody is asked for a username when
+they sign up.
 
 **It is made by the server**, for everybody who comes in themselves (set-up,
 registration, a mailed code, an invite, single sign-on, SCIM, an approved
@@ -931,7 +1131,11 @@ memory, without a database query.
   "sso": true,
   "passkey": true,
   "emailCode": true,
-  "contact": "help@example.com"
+  "contact": "help@example.com",
+  "links": [
+    {"id": "help", "kind": "help", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "https://help.example.com/"},
+    {"id": "rules", "kind": "rules", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": ""}
+  ]
 }
 ```
 
@@ -940,6 +1144,13 @@ memory, without a database query.
   the icons the web app ships (`google`, `microsoft`, `apple`, `github`, `gitlab`,
   `gitea`, `forgejo`, `codeberg`, `okta`, `keycloak`, `authentik`, `key`); never an address, so the sign-in page
   never makes the browser ask another site for anything.
+- `native`: `"apple"` on a provider whose sign-in the server can also take from
+  the system's own sheet (see "Apple's own sheet, in an app"), else absent. All
+  of this holds: it is the site's provider made from the Apple template, it is
+  on, its key can be read, `serve` has `--apple-app-id`, and the team of that is
+  the provider's team. It says what the server can take, not what a device can
+  show. It is computed with the list, so it costs no query. Every client gets
+  it; only an app for iOS acts on it.
 - `loginMode` is the mode in effect: `dual`, `sso_first`, `sso_redirect` or
   `local_only`. With no enabled provider it is `local_only`, whatever is stored.
 - `local`: whether the page shows the password form without being asked
@@ -948,6 +1159,8 @@ memory, without a database query.
   and whenever no provider is enabled).
 - `contact`: `legal.contact` of the page's organization (`?tenant=`; the site's
   without one), `""` for none; see "Reports and content rules".
+- `links`: the site's links for the pages before the app, the same for every
+  organization; see "Links".
 - `passkey`: whether passkey sign-in is available (passkeys are switched on and
   the server has a public URL they can work with, see "Passkeys").
 - From 3.3, `register` and `forgot`: whether the page links to registration and
@@ -973,6 +1186,24 @@ memory, without a database query.
 Whether password sign-in is refused (`ssoOnly`) is never in this answer, nor
 anything about a particular account: neither may help someone choose which
 accounts to guess.
+
+**The same answer in the page.** So that a first visit shows the ways in and the
+links in its first frame, a server may write what this route answers to a visitor
+without a session into the app's page (`client/webui`, `WithPublicData`), as
+data that is not run, with `<`, `>`, `&` and U+2028/9 escaped:
+
+```html
+<script type="application/json" id="pb-public">{"tenant":"","hosted":false,"answer":{…}}</script>
+```
+
+`answer` is this route's answer and nothing more. `tenant` is the `?tenant=` of
+the address the page was asked for (`""` without one), and `hosted` says that
+the address is an organization's own host, whose answer it then is. A request
+that carries a session cookie gets the page without it, and so does a server that
+nothing signs in to (single-user mode, or before the first account). The page's
+`ETag` covers it. The web draws what it finds there, else what the server said
+last, else, in an official app, its built-in defaults, and the answer of this
+route takes their place (`docs/design/apps.md`, "Before the first answer").
 
 #### The sign-in page
 
@@ -1114,8 +1345,8 @@ order, and stops at the first refusal:
 2. The captcha, when the `login` context requires one for this address or this
    username: `400 captcha_failed`. Nothing is counted against the password.
 3. The address's failures: `429 rate_limited`.
-4. With lockout on, the key the lockout scope names (see "Lockout"):
-   `429 rate_limited`.
+4. With lockout on, the key the lockout scope names (see "Lockout"), and always
+   the pair's failures: `429 rate_limited`.
 5. The password, against the stored hash (or a dummy hash for a username nobody
    has, so both take as long).
 6. A wrong password (or no such user, or a user with no password) counts one
@@ -1135,8 +1366,8 @@ order, and stops at the first refusal:
    `hold: "passkey"`.
 
 So the password is checked before anything that depends on the username, and a
-person who types their password right is not stopped by someone else's
-failures against their name, unless the administrators chose the lockout scope
+person who types their password right is not stopped by failures against their name
+from another address, unless the administrators chose the lockout scope
 `account`.
 
 ### Signing in with a mailed code
@@ -1220,8 +1451,9 @@ answer tells nothing either:
   (below): a sign-up code goes to it.
 - Otherwise nothing is sent.
 
-Each message is held to the address's allowance of three an hour and the
-caller's of five (see "Abuse basics"), and to ten codes a day for the address
+Asking is held to the address's allowance of three an hour and the caller's of
+five (see "Abuse basics"): both are charged for the address that was typed, before
+anything is looked up, whether or not a message goes out. An address gets at most ten codes a day
 (so at most fifty tries at its codes a day), goes by the site's sender, and is never
 kept in the database while it waits. It names the account (sign-in), says the
 code works once and for ten minutes, and says from which network address and
@@ -1239,7 +1471,7 @@ Spaces in `code` are ignored. Checked in this order:
 1. The address's requests this minute, `409 mail_not_configured`,
    `403 email_code_off`, `400 invalid`, as `begin`.
 2. The address's failures, shared with the password sign-in
-   (`signin.maxFailures` in `signin.windowMinutes`): `429 rate_limited`.
+   (`signin.maxAddressFailures` in `signin.windowMinutes`): `429 rate_limited`.
 3. The wrong codes given for this address, over all its codes: at most ten in
    fifteen minutes, then `429 rate_limited` with `Retry-After`.
 4. The code, for the address it was asked for: `email` must be that address
@@ -1297,7 +1529,8 @@ it the account has its username for one, `user-` and a random number).
 the content rules. A
 ticket that is unknown, expired or used is `404 signup_expired`; it is used up
 only when the account (or the request) is made, so a refused name can be typed
-again.
+again. A name the filter refuses is `422 content_refused` ("The filter"), before
+anything is counted.
 
 The rules of registration are asked again, as they stand now: the address's
 domain joins its organization (`domains`' join mode, unless that
@@ -1505,7 +1738,8 @@ The body, for every kind:
 
 - `intent`: `login` (default); `setup` (create the first administrator;
   `token` is the setup token); `invite` (create an account; `token` is the
-  invite token); `link` (attach the identity to the signed-in user; needs a
+  invite's token, or the one a right code gave: see "An invitation that names
+  an address"); `link` (attach the identity to the signed-in user; needs a
   session).
 - `return`: a path inside the app to end up on. Anything that is not a plain
   absolute path (`/…`, not `//…`, no backslash) is replaced by `/`.
@@ -1562,7 +1796,9 @@ A `link` started over SAML also sets `__Host-petalbook_saml_link_<slug>`
 it. The session cookie is not sent with the cross-site post, and a sibling
 subdomain could set the `__Secure-` attempt cookie in someone else's browser,
 so the ACS links only when this cookie matches; otherwise it answers
-`sso_error=expired`.
+`sso_error=expired`. It answers the same when the session that started the link
+has ended meanwhile (signed out, ended by a new password, or expired): the
+attempt keeps which session it was, and nothing is linked or recorded.
 
 The server checks that `RelayState` equals the cookie, finds the attempt, and
 has the response validated against the provider's metadata (signature with
@@ -1623,6 +1859,74 @@ most 256 KiB; counts against the address's requests this minute). It takes:
   it changes nothing here, since the session ended before the request left,
   so it is not read: `302` to `/login`.
 
+#### Apple's tokens
+
+Every sign-in or link with the Apple template, on the web or through the
+system's sheet, gets a refresh token from Apple. The server keeps it, sealed, on
+the link (`refresh_enc`), one for each client it was issued to (the Services ID,
+the app's bundle id), since a token is revoked with the client that got it. A new
+one replaces the old without revoking it, which could end the person's consent.
+A sign-in that makes no link (refused, or waiting for approval) keeps none, and
+failing to keep one never fails the sign-in. Such a link is never renewed and
+connects no repositories.
+
+When the link goes (the person unlinks Apple, or the account is purged) the same
+transaction puts a job `apple.revoke` with the sealed tokens, which calls Apple's
+`/auth/revoke` for each. It is tried again for 7 days and then given up with a
+warning in the server's log; the tokens go with the job either way. It ends
+without revoking when the person has linked the same Apple account again
+meanwhile, and with a warning when the provider or its key is gone: **deleting the
+Apple provider means that its people's tokens can no longer be revoked**. Turning
+it off does not. A link with no token (made before this) is removed all the same.
+No deletion ever waits for Apple. The job is not listed to anyone
+(see "Jobs").
+
+#### Apple's notices
+
+`POST /api/auth/apple/{slug}/events` takes Apple's server-to-server
+notifications for that provider. Body `{"payload": "<JWS>"}`, at most 64 KiB; no
+session, no cookie, and it is not held to the cross-site check. An
+address may send 1,200 a minute, and 60 a minute of those that are answered
+`400`; over either it is `429 rate_limited` with `Retry-After`, and the server's
+log has a warning. The signature is checked against Apple's
+keys, the issuer against Apple, the audience against the Services ID or the app's
+bundle id, and the subject finds the link.
+
+| Answer | When |
+|---|---|
+| `200` | Handled, or nothing to do: an unknown subject, an unknown type, or an event older than the person's latest sign-in with Apple |
+| `400 invalid` | The signature, the issuer or the audience is wrong |
+| `404 not_found` | No Apple provider has that slug |
+| `5xx` | Only when the database or Apple's keys failed, so that Apple may send it again |
+
+`events` is read as an object or as a JSON string holding one, `event_time` as
+seconds or milliseconds, and `account-delete` as `account-deleted`: Apple's own
+pages differ. Handling an event again changes nothing.
+
+| Event | Effect |
+|---|---|
+| `email-disabled`, `email-enabled` | The person's relay address is marked `undeliverable`, or the mark is taken off, when the event is newer than the one before it |
+| `consent-revoked`, `account-deleted`, and the person can sign in some other way now | The link and its tokens are removed; the sessions and the devices of **this person** that signed in with this provider end; audit `identity_unlinked` with `by: "apple"`; they are told by mail where one can be delivered |
+| The same, and no other way works now | The link **stays**, so that signing in with Apple again leads to this account and not to a second one; the tokens are dropped; the sessions and the devices that signed in with this provider end; audit `identity_revoked` with `by: "apple"` |
+| The same, and the person has no other way at all | As in the row above, and the account is scheduled for deletion 30 days later (see "When Apple ends the only way in"); **every** session and device of the person ends; audit `account_deletion_scheduled` too. Not for a disabled account |
+
+A way that **works now** is a password, a passkey or another provider that the
+settings let the person sign in with at this moment. A mailed code is not counted:
+none may be sent to the address, or the code may lead to another account, so the
+link stays. A way the person **has** is any password, passkey or other provider,
+and any verified address that is not a relay address, whether or not it works now:
+what a setting switched off comes back with it. A link that an organization's
+single sign-on made by its domain rule is neither: it signs in to that
+organization only.
+
+Both audit rows have `event`, `consent-revoked` or `account-deleted`: a person
+whose Apple Account was deleted cannot allow it again, so with no other way in
+they do not come back by themselves, and the server's log says so too.
+
+The answer says nothing of accounts: it is the same `200` for a subject nobody
+has, for a person who keeps the account and for one whose account is scheduled for
+deletion.
+
 #### `?sso_error=` codes
 
 The codes a failed sign-in or link sends to `/login?sso_error=` or
@@ -1639,13 +1943,14 @@ own.
 | `invite_required` | nobody has this identity, and the registration mode of the tenant the account would land in is `invite`: the sign-in carries no invitation (see "Registration") |
 | `registration_closed` | the mode is `closed`: no sign-in makes an account, an invitation's included |
 | `people_limit` | the tenant the account would land in is at its `quota.people` |
-| `email_in_use` | from 3.6: nobody has this identity, the sign-in vouches for its address, and another account holds that address verified; sign in to that account and link the provider from its settings |
+| `email_in_use` | from 3.6: nobody has this identity, the sign-in vouches for its address, and another account holds that address verified; sign in to that account and link the provider from its settings. With `invite`: an account has the address the invitation is for |
 | `not_allowed` | the account or the tenant may not use this provider (a tenant's provider for another tenant's account, a social provider the tenant does not allow, a site SSO provider not offered to it) or the sign-in is not in `groups.allow` |
 | `disabled` | the account is disabled and `accounts.disabledData` is off (with it on, the identity provider's answer is the proof of a restricted session: see "A disabled account's data") |
 | `identity_in_use` | `link`: another person has linked this account at this provider |
 | `already_linked` | `link`: the person has an account linked at this provider already (one per provider per person; unlink it first to link another) |
 | `saml_no_email` | SAML: the assertion has no address, neither in the attribute the provider names for it (`mail` by default) nor, with a `NameID` in the `emailAddress` format, as the `NameID`; the administrator maps an email attribute |
 | `invite_invalid` | `invite`: the invite is unknown, used or expired |
+| `invite_code_required` | `invite`: the invitation names an address that is not proved, and the provider does not vouch for that address (see "An invitation that names an address") |
 | `setup_invalid` | `setup`: setup is done, or the token is wrong |
 | `rate_limited` | the address made too many requests (SAML ACS, starts) |
 | `sso_required` | from 3.6 d4: the site's social sign-in, for a person whose tenant requires its own single sign-on (`signin.ssoOnly`) |
@@ -1680,7 +1985,8 @@ For `intent: login`, in this order:
    `name` claim, or for SAML the attribute the provider maps; the username is
    made from it, see "Usernames"). Its `email` is the provider's address, verified (by
    `provider:<slug>`) when the sign-in vouches for it, and then taken from an
-   account that holds it unverified; left out when another account keeps it,
+   account that holds it unverified; left out when the sign-in does not vouch for it
+   (whether or not an account holds it), when another account keeps it,
    or when it is outside ASCII while `users.emailNonAscii` is off. Never the
    first account: that is made with the setup token (`no_account`). The tenant
    it would land in is, in this order: the tenant of a verified address on a
@@ -1712,7 +2018,7 @@ switched on by itself:
 | Context | Form | Counted failures |
 |---|---|---|
 | `login` | `POST /api/login` | wrong passwords, by address and by the identifier as typed |
-| `invite` | `POST /api/invites/check`, `POST /api/invites/accept` | the address's failures |
+| `invite` | `POST /api/invites/check`, `POST /api/invites/accept` (never `…/code/begin` and `…/code/finish`, which need a good link) | the address's failures |
 | `setup` | `POST /api/setup` | the address's failures |
 | `forgot` | `POST /api/password/forgot` (from 3.3; see "Password reset") | the address's failures |
 | `register` | `POST /api/register` (from 3.3; see "Registration") | the address's failures |
@@ -1768,27 +2074,34 @@ seen longest ago first (a key under lockout goes only when every other key is
 locked too), so made-up addresses and names cannot grow memory. Addresses are
 those of "Conventions" (`--trusted-proxy`; an IPv6 address counts by its /64).
 
-**Requests per minute, per address** (`limits.perMinute`, 10 by default). One
+**Requests per minute, per address** (`signin.perMinute`, 60 by default). One
 allowance per address shared by `POST /api/login`, `POST /api/setup`,
-`POST /api/invites/check`, `POST /api/invites/accept`, `GET /api/captcha`,
+`POST /api/invites/check`, `POST /api/invites/code/begin`, `POST /api/invites/code/finish`,
+`POST /api/invites/accept`, `GET /api/captcha`,
 `POST /api/auth/passkey/begin`, `POST /api/auth/passkey/finish` and
 `POST /api/auth/saml/{slug}/acs`. Over it: `429 rate_limited` with
 `Retry-After` (for the ACS, a redirect to `/login?sso_error=rate_limited`). The
 starts of single sign-on keep their own allowance (30 a minute per address).
 
-**Failure caps** (`limits.maxFailures`, 10 by default, in a window of
-`limits.windowMinutes`, 15 by default). Failures are counted three ways: by
-address, by the identifier as typed, and by the pair. The identifier is
+**Failure caps** (in a window of `signin.windowMinutes`, 15 by default). Failures
+are counted three ways: by address (`signin.maxAddressFailures`, 50 by default, for
+everybody behind it together), by the identifier as typed, and by the pair
+(`signin.maxFailures`, 10 by default, for each of the two). The identifier is
 trimmed, lower-cased and without the `@` before a username; an address is
 compared as addresses are. It is counted **as typed and never under the account
 it finds**: a wrong password for somebody's address does not count for their
 username, nor the other way round, because a refusal of one after failures
 with the other would tell that the two are one person. So an account with an
 address and a username has two counts. A window starts at a key's first failure
-and ends `windowMinutes` later. The address's count is checked before any hash
-or token is looked at; the identifier's and the pair's only after the password
-turned out wrong. Over a cap: `429 rate_limited`, `Retry-After` until the
-window ends. Wrong setup and invite tokens count against the address.
+and ends `windowMinutes` later. The address's count and the pair's are checked
+before any hash or token is looked at, so past either no password is tried; the
+identifier's only after the password turned out wrong, so the right one from elsewhere
+still signs in. Over a cap: `429 rate_limited`, `Retry-After` until the
+window ends (a few seconds while it is only sign-ins still being checked that fill it). Wrong setup and invite tokens count against the address.
+
+**Passwords checked at once.** Checking a password (and making the hash of a new one)
+is dear on purpose, so the server runs few at a time and lets a bounded number wait.
+Past that it answers `429 rate_limited` with `Retry-After` before anything is checked, and counts no failure.
 
 **Lockout** (`lockout.enabled`, off by default). When a key reaches the cap it
 is locked for `lockout.minutes` (15 by default, 1 to 10,080), however the window
@@ -1840,12 +2153,12 @@ decided by `auditlog.IsSensitive`, never when it is read). Always sensitive:
 `space_taken_over`, `space_transferred`, `space_viewed`, `view_as_started`,
 `view_as_requested`, `publishing_taken_down`, `report_closed`, `profile_cleared`, `approval_decided`,
 `role_created`, `role_changed`, `role_deleted`, `role_granted`, `role_revoked`,
-`scim_token_created`, `scim_token_revoked`,
+`scim_token_created`, `scim_token_revoked`, `offline_copy_removal_requested`,
 `emergency_set`, `emergency_cleared`, `emergency_signin`, `emergency_action`,
 `provider_created`, `provider_changed`, `provider_deleted`,
 `tenant_provider_created`, `tenant_provider_changed`, `tenant_provider_deleted`,
-`provider_saml_key`, `tenant_provider_saml_key`
-and `password_set_by_admin`. By the row's detail: `member_changed` when the role
+`provider_saml_key`, `tenant_provider_saml_key`,
+`announcement_sent` and `password_set_by_admin`. By the row's detail: `member_changed` when the role
 goes to or from `admin`, `user_changed` when the change names `siteAdmin`,
 `user_created` as an administrator, `domain_changed` when the sign-in provider
 the domain routes to changes, and `setting_changed` for a key of `signin.`.
@@ -1881,18 +2194,22 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `connection_provider_changed` | a provider was configured, changed or removed (administrators; secrets as `"changed"`) | `provider`, `type` |
 | `account_connected`, `account_disconnected` | a person connected or disconnected an account of a provider | `provider`, `login` |
 | `login` | a session was started. The row's `actor` and `user` are both the person who signed in (a refused sign-in, `login_failed`, has no `actor`) | `method` (`password`, `passkey`, `email_code`, `oidc`, `saml`, `github`), `provider` (slug), `created` (an account was made), `client` (such as `desktop.windows` or `web.chrome`, when the request said it), `clientVersion` (apps only) |
-| `email_code_sent` | a sign-in code was mailed (`POST /api/auth/email/begin`; written after the answer) | `email` (as stored), `purpose` (`signin`, with the account as `user`; `signup`) |
+| `email_code_sent` | a sign-in code was mailed (`POST /api/auth/email/begin`; written after the answer) | `email` (as stored), `purpose` (`signin`, with the account as `user`; `signup`; `invite`, for `POST /api/invites/code/begin`, with `invite`, the invitation's id, and never a `user`) |
 | `saml_logout` | a SAML identity provider's logout request ended sessions (category `signins`; one row per person, and one with no person when it found none) | `provider` (slug), `sessions` (how many), `by` (`identity_provider`) |
 | `provider_saml_key`, `tenant_provider_saml_key` | the rotation of a SAML provider's signing key moved | `slug`, `step` (`started`, `finished`, `cancelled`) |
-| `login_failed` | a sign-in was refused | `method`, `reason` (`bad_password`, `bad_code` (a mailed code; written at most once a minute per address), `disabled`, `local_login_refused`, `passkey_required`, `passkey_failed`, `captcha_failed`, `rate_limited` for an attempt turned away by a lockout or by the address's failure cap, an `sso_error` code), `provider`; the username as typed, also for a name nobody has; no `actor`. `captcha_failed` and an address's `rate_limited` are written at most once a minute per address (IPv6 by /64) and reason; a passkey sign-in whose ceremony was never begun, like a single sign-on callback that matches no sign-in, is not written; `client` and `clientVersion` as for `login` |
+| `login_failed` | a sign-in was refused | `method`, `reason` (`bad_password`, `bad_code` (a mailed code; written at most once a minute per address; with `method` `invite_code` for the code of an invitation, which has no username), `disabled`, `local_login_refused`, `passkey_required`, `passkey_failed`, `captcha_failed`, `rate_limited` for an attempt turned away by a lockout or by the address's failure cap, an `sso_error` code), `provider`; the username as typed, also for a name nobody has; no `actor`. `captcha_failed` and an address's `rate_limited` are written at most once a minute per address (IPv6 by /64) and reason; a passkey sign-in whose ceremony was never begun, like a single sign-on callback that matches no sign-in, is not written; `client` and `clientVersion` as for `login` |
 | `rate_limited` | a key first went over the per-minute limit or a failure cap in a window (once per key and window, not per request) | `limit` (`per_minute`, `ip`, `username`, `pair`) |
 | `lockout` | a key was locked | `scope`, `minutes` |
 | `passkey_clone` | a passkey's counter went backwards | `passkey` (id) |
-| `identity_linked`, `identity_unlinked` | an identity was attached or removed | `provider`, `by` (`user`, `email`, `admin`, `org` for a link removed when the person left its organization; `sso_domain` for a link the organization's single sign-on made by its domain rule, with `tenant`) |
+| `identity_linked`, `identity_unlinked` | an identity was attached or removed | `provider`, `by` (`user`, `email`, `admin`, `org` for a link removed when the person left its organization; `sso_domain` for a link the organization's single sign-on made by its domain rule, with `tenant`; `apple` when Apple said that the person stopped using it, with `event`) |
+| `identity_revoked` | Apple said the same of a person who has no other way to sign in: the identity stays, its tokens and sign-ins do not (see "Apple's notices") | `provider`, `by` (`apple`), `event` (`consent-revoked`, `account-deleted`) |
 | `sessions_ended` | a site administrator ended a person's session or all of them, or a person ended their own | `by` (`admin`, `self`), `count` |
+| `ip_details_viewed` | the server asked the online source about the address of a row, because a site administrator pressed the button (see "Places of addresses"); written whether or not the source answered, not for an answer kept from before; shown to the site's administrators only. The row's `ip` is the administrator's own | `address` (the one asked for), `entry` (the id of the row it is in), `provider` (as in "The online sources", `custom` included), `ok` |
+| `ip_places_changed` | the settings of the places of addresses, or one of their secrets, changed; shown to the site's administrators only | `fields` (the names of what changed, such as `online.provider`), `source`, `provider`, `hosts` (`{"database", "online"}`, the hosts of the site's own addresses when they changed; never the addresses), `secrets` (by name, `set` or `cleared`; never a value) |
+| `ip_places_tested` | the online source was tried (`POST /api/admin/ip-places/test`); shown to the site's administrators only | `provider`, `host` (for `custom`), `ok` |
 | `sessions_viewed` | a site administrator looked at another person's sessions; at most once an hour for the two; the audit log shows it to the site's administrators only, and the person's own account data has it too, saying only that an administrator looked | |
 | `passkey_added`, `passkey_removed` | a passkey was registered or deleted | `passkey`, `by` (`user`, `admin`) |
-| `reverified` | a signed-in person verified themselves again before a high-risk action | `method` (`password`, `passkey`, `email`) |
+| `reverified` | a signed-in person verified themselves again before a high-risk action | `method` (`password`, `passkey`, `email`, `signin`: at a linked provider) |
 | `secret_changed` | a secret of the site or of a tenant was set or cleared (see "Secrets") | `name`, `scope` (`site`, `tenant`), `change` (`set`, `cleared`); never the value. The captcha's secret and the mail password also write it, through their own forms, as `setting_changed` with `key` `captcha.secret` and `to` `"changed"`, and `mail_changed` |
 | `provider_created`, `provider_changed`, `provider_deleted` | a sign-in provider changed | `slug`, `kind`, the changed fields (secrets as `"changed"`) |
 | `tenant_provider_created`, `tenant_provider_changed`, `tenant_provider_deleted` | a tenant's own sign-in provider changed (3.6 d3; its tenant's rows) | as `provider_*` |
@@ -1900,6 +2217,11 @@ A site administrator can also purge by hand, see `POST /api/admin/audit/purge`.
 | `token_created` | an API token was made (`POST /api/account/tokens`) | `token` (id), `name`, `access`, `spaces` (ids); never the secret |
 | `token_revoked` | an API token was revoked through the server (once: revoking one already revoked writes nothing) | `token`, `name`, `by` (`user`, `admin`) |
 | `grant_revoked` | an OAuth grant was revoked through the server | `grant`, `client` (its name), `by` (`user`, `admin`) |
+| `device_added`, `device_reauthorized` | a person signed in in an app on a new device; again on one the server knew (see "The sign-in of an app, and the copies an organization sees") | `device` (id), `name`, `client` (`desktop`, `ios`, `android`), `by` (`device`) |
+| `device_signed_out` | the sign-in of an app was ended | as above, `by` (`device` for the app itself, `self`, `admin`) |
+| `device_expired`, `app_token_reuse` | the sign-in of an app ended for its age or for not being used; because a refresh token that had been replaced was used again | as above, `by` (`system`) |
+| `offline_copy_added`, `offline_copy_removed` | a device keeps an offline copy of a space from now on; it keeps it no more (in the log of the space's organization) | `space` (id), `device` (its name), `via` (`person`; `admin` when an administrator had asked for the removal) |
+| `offline_copy_removal_requested`, `offline_copy_allowed` | an administrator asked for the removal of an offline copy; allowed it again | `space`, `device` (its name) |
 | `dropped` | rows were lost because the queue was full | `count` |
 | `domain_added`, `domain_code_made`, `domain_changed`, `domain_removed` | a tenant's claim of an email domain was made, given a new code, changed (`restrictOrgs`, `provider`, `join`) or removed | `domain`; `restrictOrgs`, `provider`, `join`; `verified` (removed) |
 | `domain_checked`, `domain_verified` | a check by hand ("Check now") asked DNS; it verified the claim | `domain`, `result`, `via`, `seen`, `claimed` (another tenant holds it); `domain`, `via` |
@@ -1928,9 +2250,11 @@ The codes of this section, besides those of "Conventions":
 | `username_change_limit` | 409 | the person changed their username within 30 days (`PATCH /api/account`); `nextAt` says when they may again |
 | `username_reserved` | 400 | a username that cannot be chosen (see "Usernames") |
 | `local_login_refused` | 403 | `ssoOnly` is in effect and a non-administrator signed in with a password or a passkey, or accepted an invite with a password |
+| `invite_code_required` | 403 | `POST /api/invites/accept` for an invitation whose address is to be proved by a code first (`proof` `code`) |
+| `account_in_recycle_bin` | 409 | `POST /api/invites/accept`, once the address is proved: the account that has it is in the recycle bin |
 | `passkey_required` | 403 | the password was right but this person must use a passkey; or the session is held until a passkey is registered |
 | `passkey_failed` | 401 (sign-in), 400 (registration) | the ceremony is unknown or expired, or the credential did not verify |
-| `reverify_required` | 403 | the action is high-risk and the session is not fresh; `methods` says how to verify again (see "Re-verification for high-risk actions") |
+| `reverify_required` | 403 | the action is high-risk and the session is not fresh; `methods` says how to verify again, and `purpose`, where there is one, what the verification has to be made for (see "Re-verification for high-risk actions") |
 | `reverify_failed` | 403 | a password, code or passkey given to verify again did not verify |
 | `email_code_failed` | 401 | a mailed sign-in code was wrong, expired or used, or the address was sent none (one answer for all) |
 | `email_code_off` | 403 | signing in with a mailed code is off for the request's tenant (`signin.emailCode`), or for the organization a sign-up would join |
@@ -1970,18 +2294,23 @@ password, when it was last set); `lastUsed` is when it last signed the person
 in, `null` for never. The time is written at each sign-in (one `UPDATE`), after
 every check has passed: a refused attempt (wrong password, disabled account,
 `local_login_refused`, a provider's refusal) writes nothing. `removable` is whether the row may be removed
-now: removing a link or a passkey must leave a way that works now (the password, a passkey while passkeys are on, a link whose provider is on; one count, shared by these guards and by `removable`), otherwise it is
+now: removing a link or a passkey must leave a way that works now (the password, a passkey while passkeys are on, a link whose provider is on; one count, shared by these guards and by `removable`; a link that an organization's single sign-on made by its domain rule opens a session for that organization only, so it is none of them), otherwise it is
 `409 last_method` (an identity) or `409 conflict` (the last passkey), so the
 page can say why; the password is never removed, only changed. `canUnlink` is
 whether at least two ways work now. `passkeys` stays as above.
 
 `emailPending` is there only while an address waits for its link: the one the
-person asked to make their primary address through `PATCH /api/account`, which
-another account holds unverified (see there).
+person asked to make their primary address through `PATCH /api/account` (see
+there).
 
 `emails` are the account's addresses, the primary first (see "More than one
 email address"): its primary alone while the tenant's
 `accounts.multipleEmails` is off.
+An address has `"undeliverable": true`, and else no such member, while Apple has
+said that its relay no longer forwards (only an Apple relay address can; see
+"Apple's notices"). The server sends nothing to it: no notice, and no code or
+reset link, where the answer is the same as for any other address. It is in the
+administrators' view of a person's addresses too.
 
 `synced` is whether the authenticator says the passkey is backed up (synced
 between devices). The accounts the person linked to sign in are at
@@ -1995,57 +2324,71 @@ that the user has no linked account at.
 `{"name": "…", "username": "…", "email": "…", "lang": "zh-CN"}`, each optional. `200` with
 `{"user": {…}}`. `lang` is the account's language (see "Languages"): read
 loosely, stored as a registry tag, `400 invalid` when it reads as no language;
-it is not audited and sends no message. A changed `email` makes `emailVerified` `false` (ask for the
-link with `POST /api/account/email/verify`); the old address is sent a note, and
-stays on the account as another address when it was verified (see "More than one
-email address"). A changed `username` is `409 exists` when taken, `400 username_reserved`, and at most
+it is not audited and sends no message. A new `email` waits for its link (below).
+`""` removes the address, and another spelling of the primary one, or an address
+the account already holds verified, takes effect at once; the old address is then
+sent a note, and stays on the account as another address when it was verified
+(see "More than one email address"). A changed `username` is `409 exists` when taken, `400 username_reserved`, and at most
 once in 30 days (`409 username_change_limit` with `nextAt`; see "Usernames"); the
 old one signs in no more. Each change is audited as `user_changed` with `old`.
+A new name or username the filter refuses is `422 content_refused` with `field`
+`name` or `username` ("The filter").
 
-An `email` that **another account holds unverified** is not refused (whoever proves
-an address owns it). The account keeps its address, a link goes to the new one
-(its own message, `email_claim_primary`: it names the account, says the address
-becomes its primary one, and with `accounts.multipleEmails` off that it replaces
-the current one; 24 hours, once), and the answer is `200` with the account as it
-is and `"emailPending": "<the address>"` (also in `GET /api/account` until it is
-followed or withdrawn); the other fields of the request apply at once. Following
-the link (`POST /api/email/confirm`) makes the address the account's primary
-one, verified, taken from the account that held it (told, `email_released`):
-with `accounts.multipleEmails` off the old address is removed, as in an
-ordinary change (and told, as above); on, it stays as another address, as after
-`POST /api/account/emails/primary` (both are told).
+**Any other `email` is pending until its link is followed**, whether it is
+free, held by another account (verified or not) or kept by a deleted one. The
+account keeps its address, a link goes to the new one, and the answer is `200`
+with the account as it is and `"emailPending": "<the address>"` (also in
+`GET /api/account` until it is followed, withdrawn or expired); the other fields
+of the request apply at once. **The answer is the same for every address: it
+does not tell whether anybody has an account with it.** Only the mail differs:
 
-What this tells the caller, plainly: **the answer tells an address held
-verified (`409 email_taken`) from one held unverified (`200` with
-`emailPending`)**, and from a free one (the change applies at once, no
-`emailPending`). Each such request **mails the address** the caller typed, so
-it is held to the mail caps (3 messages an hour to an address, 5 from one
-caller): over them it is `429 rate_limited` and no link is sent or waited for.
-The cap is taken after the rest of the request was stored, so a request that
-fails on another field (`409 exists` for a username) spends none, and one over
-the cap keeps the other fields it changed.
+- an address nobody holds verified gets `email_claim_primary` (it names the
+  account and says the address becomes its primary one, and with
+  `accounts.multipleEmails` off that it replaces a verified current one);
+- an address another account holds verified, or a deleted account keeps, gets
+  `email_held`: it says that the address already belongs to an account, names
+  nobody, and has no link. Another spelling of the mailbox another account
+  holds unverified is answered this way too.
 
-There is one such claim at a time: another `email` (a claim or a change that
-applies at once), the current one again (`PATCH` with it withdraws the claim), a
-primary changed another way (`POST /api/account/emails/primary`, an
-administrator), or a link the queue refused (`503 unavailable`) leaves none
-waiting, and the earlier link stops working. A holder that proves the address
-first keeps it: the link is `409 email_taken`. An address held verified, or by
-a deleted account, is `409 email_taken` as before, and so is any address held
-by another account while mail is off (nothing could prove it). Audit:
-`email_added` with `primary: true` when the link is sent; when it is followed
-`email_verified` and `email_released`, and with `accounts.multipleEmails` off
-`user_changed` (with `old`), on `email_primary_changed` (with `old`).
+The current primary address is told of the request (`email_added`). Following
+the link (`POST /api/email/confirm`, 24 hours, once) makes the address the
+account's primary one, verified, taken from an account that held it unverified
+(told, `email_released`). The old primary stays as another address when the
+person holds it verified and `accounts.multipleEmails` is on; otherwise it is
+removed (and told when it was verified).
+
+There is one pending primary address at a time: another `email`, the current one
+again (`PATCH` with it withdraws the pending one), a primary changed another way
+(`POST /api/account/emails/primary`, an administrator), or a link the queue
+refused (`503 unavailable`) leaves none waiting, and the earlier link stops
+working. When another account proves the address first, it stays listed until
+its own expiry and nobody is told; its link then answers `409 email_taken`.
+
+`400 invalid`, `400 email_not_ascii`, `409 email_limit` (10 addresses, the
+pending ones counted). While mail is off nothing can prove an address: every new
+address is `409 mail_not_configured`, and a site administrator sets it. The
+limits of "Mail caps" apply (`429 rate_limited`). A request that fails on another
+field (`409 exists` for a username) spends none of them, and one over them
+changes nothing: neither its other fields nor what was pending before. Only at
+`503 unavailable` are the other fields stored. Audit: `email_added` with
+`primary: true` when the request is accepted; when the link is followed `email_verified`, `email_released` where an account
+lost it, and `user_changed` or `email_primary_changed` (with `old`).
 
 ### `POST /api/account/password`
 
-`{"current": "…", "new": "…"}`. `current` is required when the user has a
-password and must be left out when they have none (an account made through
-single sign-on). Wrong `current`: `403 forbidden`. `204`. The person's other
-sessions end; their API tokens and OAuth grants stay (they changed it
+`{"new": "…"}`: sets the first password or another. It takes no password: the
+session has to have been verified for this (`403 reverify_required` with
+`purpose: "password"` otherwise, see "A verification for one purpose"), and
+the change uses that verification up, so it is asked every time. A new
+password that is refused (`400 invalid`) uses nothing up. `204`. The person's
+other sessions end; their API tokens and OAuth grants stay (they changed it
 themselves and still hold the account; an administrator's temporary password,
-below, ends those too). In a session held for a new password, `new` equal to
-`current` (the temporary password) is `400 invalid`; a person who must have a
+below, ends those too). In a session held for a new password, nothing is asked
+within ten minutes of the sign-in: the person has just given the temporary
+password, and the session can do nothing else. After that it is asked as
+anywhere, and the re-verification routes are open to such a session for it
+(verifying does not lift the hold). There `new` equal to the temporary password
+is `400 invalid`; a person who must have a
 passkey and has none of this host stays held, now with `hold: "passkey"`,
 instead of the hold being lifted.
 
@@ -2077,21 +2420,62 @@ The provider's callback returns to `return` (default `/settings`), or to
 the site's). `409 already_linked` when the person has an account linked at that
 provider already, one per provider per person: to switch, unlink first (the
 callback says the same when another tab got there first). `404 not_found` for an
-unknown, disabled or organization-owned provider. `POST /api/auth/{kind}/{slug}/start`
-with `{"intent": "link"}` still starts the same attempt.
+unknown, disabled or organization-owned provider. In the page of an app `signin` answers
+`{"link": "…", "provider": "<slug>"}` in place of `url`: a ticket for the app, good once and
+for 10 minutes (see "A provider, in an app"). `POST /api/auth/{kind}/{slug}/start`
+with `{"intent": "link"}` starts the same attempt, and asks for a session
+verified in the last ten minutes as this route does (`403 reverify_required`).
 
-Linking ignores addresses: it attaches exactly the account the person proved.
-Linking the account the person has linked already changes nothing; one another
-person has linked at that provider is `identity_in_use`.
+Which account is linked never depends on an address: it is exactly the one the
+person proved. Linking the account the person has linked already changes nothing;
+one another person has linked at that provider is `identity_in_use`.
+
+**The provider's address** is recorded on the account when the sign-in vouches
+for it ("Which sign-ins vouch for an address"), by the rules of an account the
+same sign-in makes, verified by `provider:<slug>`:
+
+- an account without an address has it as its primary;
+- an account that has one gets it as a further address while
+  `accounts.multipleEmails` is on, never as the primary; while it is off nothing
+  changes;
+- one the account has already, not proved yet, is verified;
+- a claim of the same address that waits for its link (`emailPending`, or a
+  `pending` entry of `emails`) is settled: the claim is gone and its link stops
+  working. An address asked for as the new primary is then a further address,
+  which the person can make the primary;
+- one another account holds verified, or a deleted account keeps, is left out. The
+  link is made all the same, and no answer says that somebody holds it. One held
+  unverified moves, as in "Signing in by email address" (`email_released`); an
+  account that waits for its organization's single sign-on keeps its address;
+- it is left out also when the account has 10 addresses, and when it is outside
+  ASCII while `users.emailNonAscii` is off.
+
+A provider that vouches for nothing (an organization's own for an address off its
+verified domains, a SAML or configured provider without `mergeVerifiedEmail`)
+records nothing. A link that only connects repositories records nothing until the
+person links it for sign-in; a link an organization's single sign-on made by its
+domain rule, not until the person links it themself. A session for one organization
+only links nothing.
+
+The address signs in by itself (a mailed code, a reset), so it is a way in that
+outlives the link: unlinking leaves it, and the person removes it as any other
+(`DELETE /api/account/emails/{email}`). Only linking records it; a later sign-in
+through the link never adds it again. An address that is proved this way joins its
+domain's organization as one confirmed by its link does. Audit, beside
+`identity_linked`: `email_added` (for one the account did not have) and
+`email_verified` (with `primary`), both with `provider`.
 
 #### `DELETE /api/account/links/{id}`
 
 `204`. Refused with `409 last_method` when it would leave the user with no way
-to sign in (no password, no other linked account, no passkey): nothing is
+to sign in (no password, no other linked account, no passkey; a link of an
+organization's domain rule does not count, as in `removable`): nothing is
 changed then, the repository tokens included. `404 not_found` for one the person
 does not have. Whether it may go and its removal are one step, and the
 repository tokens it holds go with it; the platform is asked to revoke the
 grant afterwards (best effort). Linking again afterwards works. `DELETE /api/account/links/{id}/repos` drops only the tokens.
+A link to Apple holds tokens of its own, which are revoked by a job (see "Apple's
+tokens").
 
 ### Signed-in devices
 
@@ -2172,23 +2556,47 @@ nothing and is answered `403 reverify_required`:
 `methods` lists what this person has, the passkey first: `passkey` (a passkey
 this host can use that the session may present), `password` (the account has
 one), `email` (mail is on and the account has a verified address), and
-`signin`, with `signin: [{"slug", "name", "start"}]`, for someone with no
+`signin`, with `signin: [{"slug", "name", "icon", "start"}]`, for someone with no
 other way or whose way in is a linked provider: they sign in again through
-the provider (`start` is its sign-in address; a new session made by a
+the provider (`icon` and `native` as in `GET /api/auth/providers`, `start` is its sign-in address; a new session made by a
 sign-in is fresh), so nobody is shut out of their own account. The client
 repeats the request after one of the routes below succeeds.
 
+**A verification for one purpose.** Changing the password takes no password,
+so neither the sign-in, however recent, nor a verification made for something
+else is enough for it: whoever holds an unlocked device would have either. Its
+refusal carries `"purpose": "password"` beside the methods, and the client
+sends that `purpose` with the way the person chooses (`…/password`,
+`…/passkey/begin`, `…/email/begin`, `…/signin/start`; a passkey's ceremony and a
+mailed code keep the purpose they were begun with). Such a verification
+
+- counts for that one act, for five minutes, in the session that made it, and
+  is used up by the act in the same transaction: of two changes at once, one
+  is answered `reverify_required`;
+- also counts for every other action, as any verification does;
+- is made only by a way the account had when the session signed in. A passkey,
+  an address or a provider linked since is not offered and does not verify for
+  it, as a recent sign-in is enough to add one. After another sign-in it does. A
+  link that only connected repositories counts from when it was made to sign in;
+- is made at a provider only when the account has no password (`signin` is not
+  among the methods otherwise), as a browser still signed in there may come back
+  without a question;
+- at a provider is made by `…/signin/start`, in the same session: a new sign-in
+  is no verification for a purpose.
+
+`password` is the only purpose; another is `400 invalid`.
+
 **The actions that ask** (`reverify_required`):
 
-- set or change the password (`POST /api/account/password`);
+- set or change the password (`POST /api/account/password`), every time, by a verification made for it;
 - add a passkey (`POST /api/account/passkeys/begin` and `/finish`) or delete one (`DELETE /api/account/passkeys/{id}`);
 - add an address, make one the primary, remove one (`POST /api/account/emails`, `POST /api/account/emails/primary`, `DELETE /api/account/emails/{email}`), and change the primary address through `PATCH /api/account` (`email` other than the current);
-- link a sign-in provider (`POST /api/account/links/{provider}/start` with `purpose: "signin"`) or unlink one (`DELETE /api/account/links/{id}` of a sign-in; disconnecting repositories does not ask);
+- link a sign-in provider (`POST /api/account/links/{provider}/start` with `purpose: "signin"`, `POST /api/auth/{kind}/{slug}/start` with `intent: "link"`) or unlink one (`DELETE /api/account/links/{id}` of a sign-in; disconnecting repositories does not ask);
 - create an API token (`POST /api/account/tokens`);
 - approve an OAuth grant (`POST /api/oauth/consent` with `approve: true`; refusing does not ask, and a request that is gone is `404` as before);
 - an organization's protected acts, in the organization's session of an administrator: designating or releasing an emergency account (`PUT /api/admin/tenants/{tenant}/members/{id}/emergency`), changing a rule of signing in or of who may join (`PUT /api/admin/tenants/{tenant}/settings/{key}` for any `signin.*` or `registration.*` key, `signin.ssoOnly` either way), making, changing or deleting a sign-in provider (`POST /api/admin/tenants/{tenant}/providers`, `PATCH` and `DELETE /api/admin/tenants/{tenant}/providers/{id}`) or a verified domain (`DELETE /api/admin/tenants/{tenant}/domains/{domain}`), and making, changing, deleting or giving an organization's custom role (`POST /api/admin/tenants/{tenant}/roles`, `PATCH` and `DELETE …/roles/{id}`, `PUT` and `DELETE …/roles/{id}/holders/{kind}/{subject}`). The confirmation step (`409 confirm_required`) stays: the session is asked first, and then the plan. For these a single sign-on of that organization made in the session within ten minutes counts too;
 - a site administrator acting on a person's account (another's, or their own through these routes), once found allowed: setting a temporary password (`POST /api/users/{id}/password`), mailing a reset link (`POST /api/users/{id}/password-reset`), deleting a passkey (`DELETE /api/users/{id}/passkeys/{passkey}`), deleting the account (`DELETE /api/users/{id}`), ending the person's sessions or one of them (`DELETE /api/users/{id}/sessions`, `DELETE /api/users/{id}/sessions/{session}`), removing a linked sign-in (`DELETE /api/users/{id}/links/{link}`), and any `PATCH /api/users/{id}` that changes how the person signs in or where their mail goes: `username`, `role`, `email`, `emailVerified` (and `emailMode: "mark"`), `passkeyRequired`, `disabled` (either way), `siteAdmin`. A patch of only `name`, `quota` or `remoteExempt` does not ask. The administrator of an organization does not act on accounts and is answered `403 account_not_held` as before;
-- what makes a way in for someone else at the site, asked of the session itself (no organization's single sign-on stands in): the sender of mail (`PUT /api/admin/mail`: every code and reset link goes through it), a sign-in provider of the site (`POST /api/admin/providers`, `PUT`, `PATCH` and `DELETE /api/admin/providers/{id}`, `POST /api/admin/providers/{id}/manifest` and `/manifest/retry`: whoever answers for a provider signs in as the people linked to it), the sign-in settings (`PUT /api/admin/security`, and `PUT /api/admin/settings/{key}` for any `signin.*` or `registration.*` key), and making a site administrator (`siteAdmin: true` in `POST /api/invites` or `POST /api/admin/users`);
+- what makes a way in for someone else at the site, asked of the session itself (no organization's single sign-on stands in): the sender of mail (`PUT /api/admin/mail`: every code and reset link goes through it), the keys of push (`PUT /api/admin/push`), a sign-in provider of the site (`POST /api/admin/providers`, `PUT`, `PATCH` and `DELETE /api/admin/providers/{id}`, `POST /api/admin/providers/{id}/manifest` and `/manifest/retry`: whoever answers for a provider signs in as the people linked to it), the sign-in settings (`PUT /api/admin/security`, and `PUT /api/admin/settings/{key}` for any `signin.*` or `registration.*` key), and making a site administrator (`siteAdmin: true` in `POST /api/invites` or `POST /api/admin/users`);
 - closing reports with `clear_profile` or `disable_account` (`POST /api/admin/reports/close`; see "Reports and content rules"), asked before any of them is closed;
 - an export of spaces by the administration (`POST /api/admin/exports`): it takes the data of many spaces out of the server, so it asks as taking one's own account data would;
 - a person's own account data (`POST /api/account/export`, see "Download my account data");
@@ -2209,12 +2617,16 @@ joins it on purpose.
 "signin": []}`. `method` is how it became fresh (`signin` for the sign-in
 itself, else `password`, `passkey` or `email`); `until` is absent when the
 session was never fresh; `addresses` are the verified addresses a code can be
-mailed to, the primary first. The web asks before an action that it knows is
+mailed to, the primary first. With `?purpose=password` it answers for that
+purpose: `fresh` is whether a verification for it waits to be used,
+`windowSeconds` 300, and the methods are those that count for it. The web asks before an action that it knows is
 high-risk.
 
 #### `POST /api/session/reverify/password`
 
-`{"password": "…"}`. `200` with the answer of the `GET`. A wrong password is
+`{"password": "…", "purpose": "password"}` (`purpose` optional, as in the
+routes below). `200` with the answer of the `GET` (for the purpose, if there is
+one). A wrong password is
 `403 reverify_failed` and counts like a wrong password at sign-in: the same
 failure caps and lock-out (`429 rate_limited` with `Retry-After`), shared with
 the sign-in. `409 no_password` for an account that has none.
@@ -2222,7 +2634,8 @@ the sign-in. `409 no_password` for an account that has none.
 #### `POST /api/session/reverify/passkey/begin`, `…/finish?ceremony={id}`
 
 As presenting a passkey to one's session ("When a passkey is required"), for
-this purpose only: `begin` is `{"ceremony", "options"}` (`409 no_passkey`,
+re-verification only: `begin` takes `{"purpose"}` (optional) and answers
+`{"ceremony", "options"}` (`409 no_passkey`,
 `409 passkey_not_presentable`), `finish` takes the credential and answers as
 the password does. The ceremony is the session's own. Like a passkey sign-in,
 it is never stopped by the lock of the account's password sign-in (which
@@ -2231,8 +2644,8 @@ anyone can set off by typing wrong passwords), and a wrong passkey
 
 #### `POST /api/session/reverify/email/begin`, `…/finish`
 
-`begin` takes `{"address": "…"}` (optional; the primary when it is left out)
-and mails a six-digit code, by the site's sender, to an address the account
+`begin` takes `{"address": "…", "purpose": "password"}` (both optional; the
+primary address when it is left out) and mails a six-digit code, by the site's sender, to an address the account
 holds verified, never to another or to an unverified one (`404 not_found`;
 `409 no_verified_email` when the account has none; `409 mail_not_configured`).
 It answers `202 {"sent": true, "address": "…", "expires": "…"}`. The code
@@ -2249,6 +2662,23 @@ nothing, as it proves the mailbox). `finish` takes `{"code": "…"}` and
 answers as the password does; a wrong one is `403 reverify_failed`, counted by
 the code's own five tries and the caps below, never towards the sign-in's
 failures or lock, and the lock of the password sign-in does not stop it.
+
+#### `POST /api/session/reverify/signin/start`
+
+`{"provider": "<slug>", "purpose": "password", "return": "/settings/security"}`
+(`return` optional). For a purpose only (`400 invalid` without one), at a
+provider of `signin` for the purpose (`404 not_found` for any other, and for an
+account that has a password). `200` with
+`{"url": "…"}`, where to send the browser; the attempt cookies are set. The
+provider's callback verifies the session that asked, by the identity its person
+has linked there, makes no new session, and returns to `return`; when it
+fails, to `/settings/security?reverify_error=<code>` (the codes of `sso_error`;
+`different_account` for another person's identity, `expired` when the session is
+no longer the one that asked, the account has got a password meanwhile, or the
+provider says that the sign-in is an old one). An OpenID Connect provider other
+than Google and Apple is asked for a new sign-in (`prompt=login`, `max_age=0`). In the page of an app it answers
+`{"link": "…", "provider": "<slug>"}` in place of `url`, the ticket the app
+takes to the provider as for a link (see "A provider, in an app").
 
 Every attempt, by any method, is also held to a cap per session and per
 account over ten minutes. Each success is audited as `reverified` with the
@@ -2272,7 +2702,11 @@ primary address (when it is verified and mail is on), by the site's sender,
 and never fails the action: *the password was changed* (and the other sessions
 ended: one note for both), *a passkey was added*, *a passkey was removed*, *a
 sign-in provider was linked*, *unlinked*, *an API token was created*, *an
-application was given access*. A change of address is told as before (the old
+application was given access*. When linking recorded the provider's address, the
+note names the address, says that it stays when the provider is unlinked, and goes
+to every address the account held verified before (the primary alone while
+`accounts.multipleEmails` is off), or to the new address when there was none.
+A change of address is told as before (the old
 address, or the old and the new primary when an address is made primary, once
 each). They are held to the address's allowance of three an hour, like the
 other notes.
@@ -2280,7 +2714,7 @@ other notes.
 ## Users and invites
 
 Accounts mode. Everything here needs the `admin` role (`403 forbidden`
-otherwise) except the two invite endpoints marked public.
+otherwise) except the invite endpoints marked public.
 
 ### `GET /api/users`
 
@@ -2492,6 +2926,19 @@ is `409 exists` when taken and `400 username_reserved` when it is; the address i
 as in "Email as the unique UPN" (`409 email_taken` when any account holds it,
 verified or not).
 
+**Which address.** An organization's administrator gives only an address the organization can vouch for: one on a domain
+it verified, or on one routed to it. Every other address is `403 address_needs_invite`, whoever has it and whether or
+not anybody does: the person is invited instead ("Adding people in batches"). It is decided from the address and the
+organization's domains alone, before any account is looked up, the `username`'s included, and nothing is written. An
+account without an address can still be made. Who holds `tenant.users.manage` across the site is not limited; a site
+administrator who acts in an organization's scope (`PetalBook-Scope`) holds no site key there and is limited as its
+administrators are. The personal home has no domains, so an administrator of it alone can give no address.
+
+The other ways an address is set for somebody are closed to an organization's administrators or have this rule already:
+`PATCH /api/users/{id}` is `403 account_not_held` for them, whatever is in it; a batch only invites addresses; SCIM takes
+only addresses on the organization's verified domains, and says so before it looks anybody up; the first administrator of
+a new organization is named by a site administrator.
+
 `tenant` is the tenant the account belongs to; left out it is the acting one: the
 administrator's own, or the one the `PetalBook-Scope` header names (see "Acting
 scope"). A **site administrator** may make accounts in the default tenant (personal
@@ -2531,7 +2978,8 @@ The administrator never learns a password. The account starts with none and an
   password). No password link is made, since a password is refused there. The address
   is required (`400 invalid` without one) and must be one the organization's SSO can
   vouch for: on a domain the tenant verified, or one routed to it (`400
-  email_domain_not_verified` otherwise: any other address could never be claimed, and
+  email_domain_not_verified` otherwise, for a site administrator; an organization's
+  gets `403 address_needs_invite`: any other address could never be claimed, and
   would only be kept from every other sign-in). In the default tenant no such account
   is made (`400 sso_default_tenant`): with the site's own `ssoOnly`, personal accounts
   sign in through the SSO themselves, as the registration mode allows. The account is marked as
@@ -2557,8 +3005,10 @@ for (or to none) is `400 email_domain_not_verified`.
 
 Audit: `user_created` (the actor, the person, the tenant; `role`, `siteAdmin`, `email`,
 `signIn`, `mail`), and `password_reset` with `by: "welcome"` when the person sets the
-password. Errors: `400 invalid` (username, address, role), `403 forbidden`, `404
-not_found` (the tenant), `400 email_domain_not_verified`, `400 sso_default_tenant`, `400 site_admin_explicit`, `409 exists`, `409 email_taken`, `409 people_limit`.
+password. Errors: `400 invalid` (username, address, role), `403 forbidden`, `403
+address_needs_invite`, `404 not_found` (the tenant), `400
+email_domain_not_verified`, `400 sso_default_tenant`, `400 site_admin_explicit`,
+`409 exists`, `409 email_taken`, `409 people_limit`.
 
 ### `POST /api/invites`
 
@@ -2569,7 +3019,8 @@ not_found` (the tenant), `400 email_domain_not_verified`, `400 sso_default_tenan
 ```
 
 `token` is shown this once; the server keeps only a hash. The link to send is
-`<public url>/invite#<token>`. An invite works once.
+`<public url>/invite#<token>`. An invite works once. It carries no address: whoever
+holds the link uses it.
 
 ### `GET /api/invites`
 
@@ -2580,15 +3031,111 @@ neither used nor expired.
 
 `204`.
 
+### An invitation that names an address
+
+An invitation made by a batch ("Adding people in batches") or with an organization (`POST /api/admin/tenants`) carries
+the address it is for. One made with `POST /api/invites` carries none: whoever holds its link uses it.
+
+**Whoever makes an invitation never learns from it whether the address has an account**: not by making it, and not by
+opening its link. So the address is proved first, and only then is anybody looked up. `proof` in the answer of
+`POST /api/invites/check` says how it stands:
+
+| `proof` | When | What the page does |
+|---|---|---|
+| `""` | the invitation carries no address | the form, or accepting as the person who is signed in |
+| `done` | **the link itself proves the address**: the site's own sender mailed it and it was not handed to its maker; or `token` is the one a right code gave | by `account`, below |
+| `code` | any other link with an address: one that was handed over to be copied, or that an organization's own mail server sent | mails a code to the address and asks for it (`POST /api/invites/code/begin`, `…/finish`) |
+| `off` | any other link with an address, while the site sends no mail; and **every** link, a proving one and the `token` of a code included, whose address the site no longer takes (`users.emailNonAscii` was switched off) | offers to sign in, and the form. An account made here gets no address |
+
+- **A link proves the address** when it was mailed by the site's sender. The server records that (`invites.proves`) only
+  after the message was taken by that sender's queue. A link whose `token` is in an answer never proves anything, nor
+  does one sent by an organization's own server, which its administrators may read.
+  Such a link is always on the app's own address (`--public-url`), never on an organization's host, whose name its
+  administrators can point elsewhere.
+- **A proving link that is forwarded** proves the address for whoever follows it, as a reset link does. It works once.
+  The mailbox's owner can take the account back with a password reset.
+- **While `proof` is `code` or `off`, no account is looked up**, by any route here. Every answer, status and limit is the
+  same for an address of an account, of nobody, and of an account in the recycle bin.
+- **A right code does not change the invitation.** It gives the page that asked a `token` of its own, which works for 30
+  minutes wherever an invitation's token is taken (`check`, `accept`, `POST /api/account/invites/accept`, and a provider's
+  `start` with `intent: "invite"`). The link itself goes on asking for a code, because its maker may have it too:
+  somebody who opens it again asks for another code.
+- **A code that was mailed can be entered without asking for another**: the page offers it beside the button that sends
+  one, because a page that was opened again (a phone that went to the mail app and back) may meet the limits of `begin`
+  while the code still works.
+- **An invitation is used once**, whichever token used it.
+
 ### `POST /api/invites/check` (public)
 
 `{"token": "…", "captcha": {…}}`. `200` with
-`{"role": "member", "expires": "…", "name": "", "email": ""}`
-(the last two are what the invite fills in: see `POST /api/admin/tenants`; an
-ordinary invite has them empty), or `404 not_found` for a token that is
-unknown, used or expired (a failure of the address). `captcha` as for the
-`invite` context. The answer also has `tenant` (`{"id", "slug", "name"}`, or
-`null` for the personal home): the organization the invitation is for.
+
+```json
+{"role": "member", "expires": "…", "name": "", "email": "ann@example.org",
+ "tenant": {"id": "01JD3M9RTE", "slug": "acme", "name": "Acme"}, "proof": "code", "account": null}
+```
+
+- `name` is what the form starts with, `email` the address the invitation is for (each `""` when it has none); `tenant`
+  is the organization it is for, `null` for the personal home.
+- `proof` is as above.
+- `account` is `null` unless `proof` is `done`. Then it is `none` (no account holds the address verified: the form makes
+  one), `exists` (one does: the person signs in to it) or `deleted` (the account that has it is in the recycle bin).
+  `exists` is also said of a disabled account.
+
+`404 not_found` for a token that is unknown, used or expired (a failure of the caller's address). `403
+registration_closed` while the organization's `registration.mode` is `closed`. `captcha` as for the `invite` context.
+The answer does not depend on who is signed in.
+
+### `POST /api/invites/code/begin` (public)
+
+`{"token": "…", "lang": "en-US"}`: mails a six-digit code to the invitation's address. `lang` (optional) is the language
+of the message, else `Accept-Language`. `202 {"sent": true, "expires": "…", "resendAfter": 60}`, the same for every
+address: nobody is looked up, before the answer or after it, and the message (`invite_code`) is the same too. A client
+asks for it by a button, not when the page opens.
+
+Checked in this order:
+
+1. The caller's requests this minute, and the failures of the caller's address: `429 rate_limited`.
+2. The token: `404 not_found` (a failure of the caller's address).
+3. `403 registration_closed`.
+4. `400 invalid` when `proof` is `""` or `done`: there is nothing to prove. `409 mail_not_configured` when it is `off`.
+5. The limits below that are said: `429 rate_limited` with `Retry-After`.
+
+| Limit | Value | Over it |
+|---|---|---|
+| codes of one invitation | one a minute, 3 an hour | `429 rate_limited` |
+| messages one caller's address causes | the 5 an hour of "Abuse basics" | `429 rate_limited` |
+| codes to one address, over all invitations | 6 an hour, 10 a day | the usual `202`; nothing is sent, and the invitation's earlier code goes on working |
+
+The last is not said, since it would tell one organization that another has invited the address. It is above what one
+invitation may ask for, so that one does not use up another's. These counts are of invitation codes alone: they take
+nothing from sign-in codes, resets, registrations or invitation mail, and nothing of those shows in them. There is no
+captcha: only the holder of a good link can ask, and only for the address in it.
+
+The message goes by the site's sender always, as security mail, and is in no organization's day. It has the code, the
+name of the server, and the network address and time (UTC) of the request. It names neither the inviter nor the
+organization, whose names could carry a message to a stranger. It says not to give the code to anyone. An address that
+refused invitations (`POST /api/mail/stop`) still gets it.
+
+A code works once, for 10 minutes and five tries. An invitation has one at a time: a new one replaces the one before.
+Codes are kept as those of "Signing in with a mailed code" are: in memory, as a keyed hash, never in the database or a
+log. A restart forgets them and the tokens they gave, and the person asks for another. Each code sent is audited as
+`email_code_sent` with `purpose` `invite`.
+
+### `POST /api/invites/code/finish` (public)
+
+`{"token": "…", "code": "123456"}`, with the token the code was asked for. Spaces in `code` are ignored. `200` with
+
+```json
+{"token": "…", "expires": "…", "account": "none"}
+```
+
+`token` is the page's own, for 30 minutes (`expires`); `account` is as in `check`, and is read only after the code was
+right. No session is made and the invitation is not used.
+
+Steps 1 to 4 are those of `begin`. Then a wrong code, an expired or used one, and one for an invitation that was sent none
+are one answer, `401 email_code_failed`. A wrong code is a failure of the caller's address and a try of the code; the
+fifth ends it. It never counts against the address of the invitation, so that nobody can lock its owner out of signing
+in. With the limits of `begin` an address meets at most 50 tries a day.
 
 ### `POST /api/invites/accept` (public)
 
@@ -2596,17 +3143,42 @@ unknown, used or expired (a failure of the address). `captcha` as for the
 {"token": "…", "name": "Tang", "password": "…", "captcha": {…}}
 ```
 
-`201` with `{"user": {…}}` and a session cookie; the user gets a personal
-space. `409 sign_in_required` when the invite was sent to an address a live
-account holds verified: it is for that person, who signs in to the account and
-accepts it there (`POST /api/account/invites/accept`, "Joining as an account"
-below); it is told to the holder of the link only. A `name` left empty (or out) takes what the invite fills
-in; the username is made from it, and is in the answer: with no address on the
-account it is what the person signs in with. The invite's `email`, if it has one, becomes the account's (not verified).
-`404 not_found` for a bad token. While `ssoOnly` is in effect, an invite for
-the `member` role cannot be accepted with a password: `403 local_login_refused`
-(the page offers the providers instead, which accept it with
-`intent: "invite"`); an account made that way could never sign in.
+Makes an account and signs it in: `201` with `{"user": {…}, "hold": null}` and a session cookie; the user gets a personal
+space. With `proof` `done` the account has the invitation's address, **verified**: it is taken from an account that held it
+unverified, as a registration does (`email_released`). With `off` it has no address. A `name` left empty (or out) takes
+what the invitation fills in; the username is made from it, and is in the answer: with no address on the account it is
+what the person signs in with.
+
+Refused, in this order:
+
+1. `429 rate_limited`, `400 captcha_failed`, `404 not_found`, `403 registration_closed`, as `check`.
+2. `403 local_login_refused` while single sign-on is required of who would be made (`ssoOnly`): an account made with a
+   password could never sign in. The page offers the providers instead, which accept with `intent: "invite"`.
+3. `403 invite_code_required` when `proof` is `code`: before the name and the password are looked at, and the same for
+   every address.
+4. With `proof` `done` only: `409 sign_in_required` when an account holds the address verified, whose person signs in and
+   accepts there (`POST /api/account/invites/accept`, "Joining and leaving, as built"); `409 account_in_recycle_bin` when
+   the account that has it is in the recycle bin, where a site administrator can restore it.
+5. `400 invalid` (the name, the password), `422 content_refused` for a name the filter refuses ("The filter"), unless it is
+   the one the invitation filled in; `409 people_limit`.
+6. `409 email_taken` when somebody else came to have the address in the meantime, or holds it in a spelling that may be
+   another mailbox.
+
+**Through a provider** (`intent: "invite"`), after the checks of the provider and the organization:
+
+- An invitation without an address: as before, the account gets the address the provider vouches for, if it is free.
+- `proof` `done`: the account gets the invitation's address, verified. The provider's own address stays with the linked
+  account alone. `?sso_error=email_in_use` when an account has the address, the recycle bin included.
+- `proof` `code`: accepted, like `done`, only when the provider vouches for this very address, which is proof as well.
+  Else `?sso_error=invite_code_required`, before anybody is looked up.
+- `proof` `off`: as `code` when the provider vouches for this very address and the site takes it; else as an invitation
+  without an address.
+
+**A person who is signed in** accepts with `POST /api/account/invites/accept` and needs no code: the account must hold the
+address verified already. Only the caller's own addresses are read, so `403 invite_other_address` says nothing of others.
+
+**An invitation that only makes accounts** (into the personal home, or of a site administrator) follows the same rules. A
+person with `account` `exists` has nothing to accept there: they sign in as ever.
 
 ## Spaces
 
@@ -2660,6 +3232,8 @@ that opens it answers `403 space_disabled`. `icon` is the space's icon (3.9, see
 "/api/avatars/spaces/01JD3K8Q7Z?v=3f9c1a0b2d4e"}` or `null`; it is always there.
 `viaOrganization`, `added` and `openTo` say how the space is open to its organization; they are always there
 (see "Sharing: a space open to its organization").
+`attachmentTypes` is what may be attached in the space, as a list of extensions or `["*"]`; absent where there is no
+rule (single-user mode, the engine without an account; see "Which types may be attached").
 
 From milestone 3.1 a space also has `storage` (see "Server storage"):
 
@@ -2670,12 +3244,15 @@ From milestone 3.1 a space also has `storage` (see "Server storage"):
 
 `cache` is `local`, `full`, `partial`, `evicted`, `archived` or `restoring`; while it is `archived` or `restoring` the block also has `archivedAt` (RFC 3339) and, while a restore runs, `restore: {"phase", "eta"}`; `assets` is
 `space` (attachments are files of the space's repository) or `repository`
-(they are in an attachment repository). `remote` is `null` unless the storage
+(they are in an attachment repository), `bucket` (see "Attachments in an S3-compatible
+bucket") or `disk` (see "Attachments on the server's disk"). `remote` is `null` unless the storage
 policy requires something of this space that it does not have yet. `bytes` is
 the space's measured size on the server (what the administrators' list calls
 `sizeBytes`: the last stored measurement); it is there only for a caller with
 `manage` on the space, and absent otherwise, while the space was never
-measured, and in single-user mode.
+measured, and in single-user mode. `removedBytes`, for the same callers, is what the attachments a cleanup
+removed in the last 30 days still take: they count in no size and against no limit, and it is absent when there
+are none.
 
 ### `GET /api/spaces`
 
@@ -2854,7 +3431,9 @@ From milestone 3.1 (see "Server storage"):
 ### `PATCH /api/spaces/{space}`
 
 Accounts mode, needs `manage`. `{"name": "…", "inbox": "…"}`, each optional; at
-least one must be given. `200` with the space.
+least one must be given. `200` with the space. A new name of a shared space, here
+and in `POST /api/spaces`, is checked by the filter (`422 content_refused`, "The
+filter").
 
 ## Sharing: a space open to its organization
 
@@ -3045,6 +3624,8 @@ limit that came in between.
 - **`GET /api/admin/spaces`**, and every other answer with that object, gains `openTo`, as in the Space.
 - **The dry run of `POST /api/admin/spaces/{space}/move-tenant`** gains `general`: the stored choice that the move
   ends (members only: there is nothing to end).
+- **The dry run of `POST /api/admin/tenants/{id}/merge-into`** gains `spaces.open`: for how many of the spaces that
+  would move the merge ends a stored general access (0: there is nothing to end).
 
 ### The settings
 
@@ -3053,15 +3634,16 @@ strictest:
 
 | Key | Values | Layers | Default | Rule for the layers below |
 |---|---|---|---|---|
-| `sharing.maxOpen` | `organization`, `members` | site, organization | `organization` | `tighten` |
-| `sharing.maxEdit` | `organization`, `members` | site, organization | `organization` | `tighten` |
+| `sharing.maxOpen` | `anyone`, `signedIn`, `organization`, `members` | site, organization | `anyone` | `tighten` |
+| `sharing.maxEdit` | `signedIn`, `organization`, `members` | site, organization | `signedIn` | `tighten` |
 | `sharing.spaceDefault` | `organizationEdit`, `organizationRead`, `members` | site, organization, space | `members` | `allow` |
 
-They are three consecutive keys of the registry in this order, right after `publishing.githubPages`. Later versions add
-values for single pages and links; a client shows a value it does not know by its name.
+They are three consecutive keys of the registry in this order, right after `publishing.githubPages`, and followed by
+`sharing.newPeoplePerHour`, `sharing.peoplePerPage` and `people.showEmails` ("Sharing one page, and links"). A client shows a value it does not know by its name.
 
-- **Limits.** The value of `sharing.maxOpen` and `sharing.maxEdit` is the limit itself. `maxOpen: members` closes every
-  space to its organization. `maxEdit: members` makes "edit" count as "read"; it closes nothing. Neither touches the
+- **Limits.** The value of `sharing.maxOpen` and `sharing.maxEdit` is the limit itself. `maxOpen` is the widest step of a
+  page ("Sharing one page, and links"); a space goes to `organization` at most, so for spaces every value but `members`
+  is the same. `maxOpen: members` closes every space and every page to the organization. `maxEdit` is who may be given "edit": anyone with an account, the organization's people only, or nobody but the members of the space. Whoever it leaves out reads where "edit" was chosen; it closes nothing. For a space `signedIn` and `organization` are the same. Neither touches the
   members of a space.
 - **Default.** `sharing.spaceDefault`, as far as the limits allow it, is copied into a shared space of an organization
   when it is made. Changing it never opens or closes a space that exists. The space layer is the space's own choice.
@@ -3071,7 +3653,8 @@ values for single pages and links; a client shows a value it does not know by it
   its own choice. `members` is always allowed, also when a `restrict` rule does not name it.
 - Limits are applied when access is asked, never written into spaces: tightening stops access at the next request and
   loosening makes the earlier choices count again.
-- Personal spaces and the personal home are outside all of it, locked or not.
+- Personal spaces and the personal home cannot be opened as spaces, so the rules for spaces do not touch them. Their pages
+  follow the site's `sharing.maxOpen`.
 
 ### Audit
 
@@ -3085,6 +3668,414 @@ a setting is `setting_changed`, as for every key.
 |---|---|---|
 | `no_organization` | 409 | opening a space that belongs to no organization |
 | `list_limit` | 409 | adding a space past 1,000 (`current: {"max": 1000}`) |
+
+## Sharing one page, and links
+
+Accounts mode; single-user mode and the local engine answer `404` to every route of this section. Beside
+the people of its space, one page can be open to more people, to read or to edit: to people it is shared with **by
+name**, and by its **general access**, a pair as a space's:
+
+| `who` | `access` | Who else has the page |
+|---|---|---|
+| `"members"` | `""` | nobody by it: the people of the space, and those added by name |
+| `"organization"` | `"read"`, `"edit"` | everyone in the space's organization, by the page's address |
+| `"signedIn"` | `"read"`, `"edit"` | and everyone with an account of this server who has the **link** |
+| `"anyone"` | `"read"` | and everyone who has the link, signed in or not |
+
+They are in this order, from the narrowest to the widest; a wider one includes the narrower. The last two are the
+**link steps**. Editing always needs an account: `"edit"` with `anyone` is `400 invalid`. A client shows a `who` or
+an `access` it does not know by its name and leaves it alone.
+
+Pages of a personal space and of the personal home can be shared too; they have no organization, so the step
+`organization` does not exist for them (`409 no_organization`) and everybody but the people of the space is an outsider.
+
+### Who has a shared page
+
+| Person | What opens the page for them |
+|---|---|
+| Can read the space (a member, through a group, or the space is open to them) | the space. The routes under `/api/shared` answer `{"redirect": "/s/{space}/p/{id}"}`. When the page lets them edit and the space does not, see "Editing in the space" |
+| Added to the page by name | the page's address, while `sharing.maxOpen` allows it: not `members` for a person of the organization, `signedIn` or `anyone` for everybody else |
+| Stands in the space's organization (an active membership) | any step but `members`, by the page's address or by the link. Without the link the organization's own verification is asked first (`403 tenant_sso_required` and the others, with `tenant`); who opened the page by the link is not asked |
+| Suspended in the space's organization | nothing while signed in |
+| Any other person with an account | a link step, once they opened the page by its link |
+| Not signed in | `anyone`, with the link |
+
+- **A session that is not full** (held for a password or a passkey, of a disabled account, of a person who has not
+  agreed to the terms in force, or made by another organization's single sign-on) counts as not signed in.
+- An API token, an OAuth grant, MCP and a view as a person reach nothing through a page's sharing.
+- An administrator who is not a member gets nothing by it that another person would not get.
+- A page in the recycle bin, of a disabled space or of a disabled organization is open to nobody. A restore brings the
+  sharing and the link back, still under the settings.
+- **What they may do** is the most that one of these gives: "edit" by name or by the general access, as far as
+  `sharing.maxEdit` allows it for them (not `members` for a person of the organization, `signedIn` for everybody else),
+  else "read". A person whose role in the organization is viewer only reads.
+- **Every change acts at the next request**, for those who came by the link too: a new link, an end, a block, a narrower
+  access, a person removed, a tightened setting, a takedown, leaving the organization, a deleted page.
+- A deleted page loses its sharing and its link before the deletion is answered; a page that comes back is for members.
+- A page that a pull or a change outside the server removed keeps its sharing if it returns within 30 days.
+- A space that moves to another organization loses the links, the general access of its pages, the record of who
+  opened them, the invitations, and the people added by name who are not in the target, in the move's transaction.
+- A copy of a page, and a conflict copy, is not shared.
+
+### The link
+
+`https://{app}/l/{link}#{key}`: `link` is 10 characters like a page id, `key` 22 characters of base64url (16 random
+bytes). A page has at most one.
+
+- Choosing a link step makes it. Going between the two link steps keeps it. Leaving them deletes it, and a later one is
+  new: the old one never opens again.
+- **The key is sent once**, in the body of `POST /api/links/{link}/open`. No route takes it in a path, a query or a
+  header, no answer but those to who may change the link has it, and it is in no log and no audit row. The server keeps
+  its SHA-256, and the key itself sealed with the server's secret key to show the link again.
+- A client leaves out everything after the `#` when it says where the person is: in `return=`, in feedback, in reports,
+  in titles and in what it keeps of places visited.
+- `ends` is a moment, or `null` for none. After it the link opens nothing until it gets another end.
+- **Every link that does not open has one answer**, `404 not_found`: unknown, a wrong key, ended, stopped by a setting
+  or a takedown, its page or its space gone or disabled, and blocked for this person.
+- `GET /l/{link}` is the web app's page, the same for every `link`, with `Referrer-Policy: no-referrer`,
+  `X-Robots-Tag: noindex, nofollow, noarchive` and `Cache-Control: no-store`. On an organization's own host it answers
+  `302` to the app's address, and the host of `--publish-url` answers `404`.
+
+### `GET /api/spaces/{space}/pages/{id}/sharing`
+
+Needs `read`; also answered to an administrator who is not a member and has no view, like a space's sharing.
+`403 token_scope` for a token. An evicted space is not restored.
+
+```json
+{"organization": {"id": "01JD2M4T8W", "name": "Acme"},
+ "general": {"who": "anyone", "access": "read"}, "inEffect": {"who": "anyone", "access": "read"},
+ "choices": [{"who": "members", "access": [""]}, {"who": "organization", "access": ["read", "edit"]},
+             {"who": "signedIn", "access": ["read", "edit"]}, {"who": "anyone", "access": ["read"]}],
+ "reason": null, "takenDown": false,
+ "link": {"url": "https://notes.example.com/l/01JF6Q2R9T#pX3v…", "ends": null, "opened": 14},
+ "site": {"offered": true, "on": false, "url": "", "slug": ""},
+ "people": [{"id": "01JC8N4X2M", "username": "li-wen-k7m2q", "name": "Li Wen", "email": "li@acme.example",
+             "access": "edit", "inEffect": "edit", "outside": false}],
+ "invited": [{"id": "01JF7T3K9P", "email": "sam@example.com", "access": "read", "state": "waiting",
+              "expires": "2027-01-22T09:12:44Z", "resend": "2026-12-23T09:22:44Z"}],
+ "adding": {"access": ["read", "edit"], "outside": ["read", "edit"], "mail": true, "registration": true, "max": 100},
+ "space": {"members": 12, "general": {"who": "members", "access": ""}},
+ "can": {"people": true, "link": true}, "narrowOnly": false}
+```
+
+| Field | Meaning |
+|---|---|
+| `organization` | the space's organization, `null` when it has none: then `organization` is not among the `choices` |
+| `general` | the choice stored for the page. A page that is on the public site is at least `anyone` |
+| `inEffect` | what counts now, under the settings and a takedown. With "edit" it is what the people of the organization have; where `sharing.maxEdit` is `organization`, everybody else reads |
+| `choices` | the steps the settings leave, narrowest first; `members` is always one |
+| `reason` | the setting that leaves out a step, as in a space's sharing (`key` is `sharing.maxOpen`, or `sharing.maxEdit` when that leaves out an "edit"; `mode` `tighten`), or `null` |
+| `people` | the people added by name, the last one first. `email` is the address the page's people know the person by ("Which address is shown"), left out when there is none. `inEffect` is `""` while the settings let the name open nothing, or the person cannot sign in. `outside`: not in the space's organization |
+| `invited` | the addresses that wait ("Inviting an address"), the last one first, at most 1,000; `[]` for who has not `can.people`. `state` is `waiting` or `ended`. `resend` is when the mail can be sent again, `null` when it cannot any more |
+| `adding` | what a client offers when people are added: the access for a person of the organization, and for everybody else (`[]`: nobody else can be added). `mail`: the server sends mail. `registration`: a person without an account can make one here. `max`: `sharing.peoplePerPage` |
+| `takenDown` | an administrator took the space's publishing down: the link steps count as `organization` (`members` without one) until it is lifted |
+| `link` | `null` when there is none. `url` is `""` for who may not change the link. `ends` as above; the link can be past it. `opened`: how many people with an account opened the page by it, at most 1,000 |
+| `site` | the space's public site ("One choice with the public site"). `offered`: the page can be put on it, or is on it. `url` and `slug` while it is on |
+| `space` | who has the page through its space: the number of members (groups are not counted out), and the space's general access in effect |
+| `can` | `people`: the caller has `members` here and may choose `members` and `organization`. `link`: the caller has `manage` too, and is a member: they may choose and leave the link steps and use the routes of the link |
+| `narrowOnly` | the caller is an administrator who is not a member: only what is narrower than `general` can be saved |
+
+### `PUT /api/spaces/{space}/pages/{id}/sharing`
+
+`{"who": "anyone", "access": "read", "site": true, "slug": "intro"}`; `site` and `slug` are optional. Needs `members` and
+a session; `200` with what `GET` answers. The checks, in this order:
+
+1. `400 invalid`: not one of the six pairs; `site: true` with another `who` than `anyone`; a `slug` without
+   `site: true`, or one that cannot be an address. `404 not_found`: no such page in the last commit.
+2. `409 no_organization`: `organization` for a page whose space has none.
+3. What is stored given again, with nothing to change at the site: `200`, nothing written, no audit row.
+4. `403 takeover_required`: an administrator who is not a member would widen it. They may narrow from every step.
+5. `403 no_permission`: choosing or leaving a link step, or changing the site, without `manage`.
+6. `409 setting_restricted`: the pair is not among the `choices`.
+7. The refusals of `PUT …/publish` for the site: `publishing_off`, `slug_taken`, `publish_too_large`,
+   `422 content_refused` ("The filter"), and `507 quota_exceeded` while the space is read only over a quota.
+
+From 4 on, a refusal has `current`: what `GET` answers now.
+
+**Order inside a change.** Wider: the access and the link first, then the commit that publishes; if that fails, the access
+is again what it was and a link it made is gone. Narrower: the access first, then the commit that takes the page off the
+site, so access by the link ends even when the commit fails; the answer is then the error, with a `current` that has
+`site.on: true`. The same request again finishes it.
+
+`site` of the answer is `{"offered", "on", "url", "slug", "withheld"}`; `withheld` is the words that keep the
+public version from being served, `[]` for none (see "The filter").
+
+### People added by name
+
+All need `members` and a session; an administrator who is not a member can only take access away
+(`403 takeover_required`). Every change answers `200` with what `GET …/sharing` answers, and acts at the next request.
+
+| Route | Does |
+|---|---|
+| `GET …/pages/{id}/sharing/find?q=` | whom a client offers: `{"people": [{"id", "username", "name", "email", "outside"}]}`, at most 20. See below |
+| `POST …/pages/{id}/sharing/people` | `{"people": [{"id": "01JC8N4X2M"}, {"username": "sam-7xq4m"}, {"email": "sam@example.com"}], "access": "read"}`: adds from 1 to 20 people, all or none, or gives the access to those who are there |
+| `PATCH …/pages/{id}/sharing/people/{user}` `{"access"}` | changes one. `404 user_not_found` for a person who is not on the page |
+| `DELETE …/pages/{id}/sharing/people/{user}` | removes one; also when there was none |
+
+- **`find`** looks for `q`:
+  - `@name`, exactly this username, of any enabled account that may be added;
+  - anything else, in the names, the shown addresses and the usernames of the organization's active members; in a space
+    without an organization nobody is found this way. `q` has from 1 to 100 characters.
+
+  An exact username counts against `sharing.newPeoplePerHour`, found or not (`429 rate_limited`, `Retry-After`).
+  Someone outside the space's organization who blocked
+  the caller is not found (see "Blocking, and invitations to a space").
+- **The checks of `POST`**, in this order: `400 invalid` (an empty or too long list, an entry with other than one of the
+  three, an access that is no `read` or `edit`, an address that is none); `403 takeover_required`; `409
+  setting_restricted` when `adding` does not have the access for one of them, or nobody outside may be added; `404
+  user_not_found`, with `index`, for an account that is not there, is disabled, is suspended in the organization, or is
+  outside it, not on the page and has blocked the caller (unless the caller blocked them: below; asked **before** the `409 setting_restricted` of an outsider,
+  which would separate these from nobody; nothing of the request is written); `409 blocked_person`, with `index`, for
+  someone the caller blocked who is not on the page and is outside the organization, or whose account is disabled or
+  suspended there; `409
+  page_people_limit` with `current: {"max"}` when people and invitations would be more than `sharing.peoplePerPage`; `429
+  rate_limited` past `sharing.newPeoplePerHour` new people and invitations by the caller in an hour, or four times as
+  many in a day ("The lookup budget").
+- An address is a person's only when it is the one **shown** for an active member of the organization; every other one is
+  invited, and the answer never says whether it has an account.
+- Whoever is added gets the notification `page_shared`, and no mail; none when they blocked the caller.
+- What a person added by name has does not depend on the link, the general access or a takedown. It stays when the one who
+  added them leaves.
+
+**Which address is shown.** To the people of an organization, in it: the verified address on one of its verified domains
+(the primary one first, else the oldest); else the verified primary address, unless it is on a verified domain of another
+organization or is a relay address of Apple; else none. The setting `people.showEmails` off: none. Outside an
+organization nobody's address is shown, and nobody from outside sees one.
+
+| Setting | Values | Layers | Default | Below |
+|---|---|---|---|---|
+| `sharing.newPeoplePerHour` | 1 to 1,000 | site, organization | 50 | `tighten` |
+| `sharing.peoplePerPage` | 1 to 1,000 | site, organization | 100 | `tighten` |
+| `people.showEmails` | on, off | site, organization | on | `tighten` (off is stricter) |
+
+### Inviting an address
+
+An address that is not the shown one of a colleague waits as an invitation, for 30 days. The answer is the same whether
+the address has an account or not. The mail says who shares a page, not which one, and has the page's address with
+`?invited=1`; it has no secret (see "Invitations by mail"). If an account holds the address verified, or proves it while
+the invitation waits, its person also gets the notification `page_shared`, with `invited: true`.
+
+- **A holder who blocked the inviter.** The inviter gets the same answer, the same waiting row and the same counts. A
+  holder outside the organization gets no mail and no notice, the row is not in their `invited`, and
+  `GET /api/shared/{space}/{id}` and accepting answer `404 not_found`; after unblocking a row that still waits is shown.
+  An active member of the space's organization gets no mail and no notice, but sees the invitation and can accept it.
+  Where the address is one the caller blocked, nothing is said and the page is shared.
+- **The right is made when the invitation is accepted**, by an account that holds the address verified, as it holds then.
+  `GET /api/shared/{space}/{id}` answers such a person, when nothing else opens the page for them, with the invitation
+  only: `{"invited": {"by": "Li Wen", "byId": "01JC8N4X2M", "email": "sam@example.com", "access": "read"}}`; no title
+  and no text. `byId` is the inviter's account, `""` when it is gone: a block can start from it.
+- `POST /api/shared/{space}/{id}/accept`: they are on the page by name, `204`. The one who shares now sees their name and
+  username and not the address any more. The settings, the page and the number of people are asked again: `404
+  not_found` when it would not open. Only the invitation that was accepted goes; those to other addresses of the same
+  person are not shown to them any more, and go on waiting for the one who shares.
+- A person who is on the page by name keeps the access they have: the page is not offered to them, and an invitation to
+  an address of theirs goes on waiting.
+- `DELETE /api/shared/{space}/{id}/accept`: "not wanted". The invitation is not shown to them any more, `204`; for the
+  one who shares it goes on waiting.
+- An ended invitation stays in the list as `ended` for 30 days more; inviting the address again starts anew.
+
+| Route (needs `members`) | Does |
+|---|---|
+| `PATCH …/pages/{id}/sharing/invited/{invitation}` `{"access"}` | changes what it will give |
+| `DELETE …/pages/{id}/sharing/invited/{invitation}` | takes it back; also when it is gone |
+| `POST …/pages/{id}/sharing/invited/{invitation}/resend` | the mail again: at most once in 10 minutes and five times in all, `429 rate_limited`; `409 mail_not_configured` on a server without mail. The mail is queued after the answer, which does not depend on it |
+
+All answer as `GET …/sharing`; `404 not_found` for an invitation that is not of the page. An invitation gives no account:
+on a server that takes no registrations only people with an account can accept.
+
+### One choice with the public site
+
+A page is on the space's public site or its GitHub Pages while `publish: true` is in its header ("Public pages"). That is
+the switch `site` here, not a second access:
+
+- `site: true` needs `anyone`. `site: false`, or any other `who`, takes the page off the site. Left out with `anyone`, the
+  site stays as it is.
+- `PUT …/pages/{id}/publish` does the same change: `publish: true` also opens the page to `anyone` and makes the link;
+  `publish: false` takes it off the site and leaves the access.
+- What is taken off the site another way (a pull, a restore from the bin, the space's own switch) stays open by its link.
+- The public site and GitHub Pages need `sharing.maxOpen: anyone` beside their own settings. While it is stricter,
+  `publish: true` is `409 setting_restricted`. What GitHub Pages lost to a setting is pushed again within about a minute
+  once the setting allows it.
+- An administrator's takedown stops the links of the space's pages too, and lifting it brings them back.
+
+### The routes of the link
+
+All need `manage` and a session. An administrator who is not a member may use those that only take access away; for the
+others they get `403 takeover_required`.
+
+| Route | Does |
+|---|---|
+| `PATCH …/pages/{id}/sharing/link` `{"ends": "2027-02-01T07:59:59Z"}` | the end, or `null` for none. `400 invalid` for a moment that is past or more than ten years away, or a body without `ends`. The app sends the end of the chosen day where the person is. An administrator who is not a member can only bring it forward. `200` as `GET …/sharing` |
+| `POST …/pages/{id}/sharing/link/renew` | a new link with the same end (none, when that is past). The old one, and everybody who came by it, is out at the next request. Not for an administrator who is not a member. `200` as `GET …/sharing` |
+| `GET …/pages/{id}/sharing/opened?cursor=` | who opened the page by its link, and who is blocked, newest first, 50 at a time: `{"people": [{"id", "username", "name", "at", "blocked"}], "next": ""}`. Never an e-mail address |
+| `PUT …/pages/{id}/sharing/blocked/{user}` | blocks a person who opened it: this link and every later link of the page is `404` for their account. What they have as a member or through the organization stays. `204`; `404 user_not_found` for a person who is not in the list |
+| `DELETE …/pages/{id}/sharing/blocked/{user}` | ends the block: they open the link again. Not for an administrator who is not a member. `204`, also when there was none |
+
+`404 not_found` for the first two when the page has no link.
+
+### `POST /api/links/{link}/open`
+
+`{"key": "pX3v…"}`. Anyone, signed in or not; a token is `403 token_scope`, a view as a person `403 view_as_read_only`.
+
+```json
+{"kind": "page", "space": "01JD3K8Q7Z", "page": "01JE5N7P3W", "access": "read", "guest": false}
+```
+
+- **With a full session** the server notes that the person opened the page by this link. From then on the page's address
+  works for them, until the link is another one. The people who manage the page see their name. A person who can read the
+  space, or the page through its organization, is not noted.
+- **Without one**, at `anyone`: `guest: true`, and a **pass**: the cookie `pb_guest` for the path
+  `/api/shared/{space}/{page}`, `HttpOnly`, `SameSite=Strict`, `Secure` over https, for 12 hours. It has no name and
+  nothing of the person. Each request asks again whether the link still opens. Two pages in two tabs have two passes.
+- The right key at `signedIn` without a session: `401 sign_in_required`. With a session that is not full: the refusal
+  that says what is due (`password_change_required`, `passkey_required`, `terms_required` …), as on every other route.
+- `404 not_found` otherwise. `400 invalid` for a body without a `key`.
+- At most 120 a minute for one address, right or wrong (`429 rate_limited`, `Retry-After`).
+
+### `GET /api/shared/{space}/{id}`
+
+The page, for a person or a pass that may read it; everything else is `404 not_found`.
+
+```json
+{"id": "01JE5N7P3W", "space": null, "title": "Plan", "body": "…", "cover": "/assets/01JE5N7P3W/sea.jpg",
+ "updated": "2026-12-23T09:12:44Z", "rev": "9f2c…", "access": "read", "guest": true, "openLinks": [], "canExport": true}
+```
+
+- `access` is what the caller may do now. With `edit` there are also `editTitle` (only a person added by name may change
+  the title), `storeAfter` (how many seconds a client waits at least between two stores of the draft), `maxUpload` (the
+  largest file in bytes the caller may write here, see "The size of one file"), `attachmentTypes` (what may be attached,
+  see "Which types may be attached"), and `draft` or
+  `committed`, the caller's own, as in "Drafts" but with `title` in place of `meta`.
+- A page whose text cannot be given whole is only read here, also by a person who may edit: then `access` is `read` and
+  `readOnly` is `"text"`. `readOnly` is `"quota"` while the space takes no changes of theirs because of a quota.
+
+- It is the last commit, with its title, text, cover (`""` for none) and date. Nothing else of the header, not who edited
+  it, not its folder, and no draft. `rev` is the page's.
+- `canExport` says whether the reader may take a copy of the page: the rule of its space (`exports.members`, see "Policy:
+  `exports.members`") as it is for one who can read the space and not manage it. So it is true at `readers` and false at
+  `managers` and `off`, for everybody here: a visitor without an account, and a person who may edit the page, too. While it
+  is false a client offers no copy, print or download of the page. No route hands the page out as a file to somebody who
+  has it by a link or by name only, whatever the value.
+- `space` is `{"id", "name"}` for a person who stands in its organization, with a session that has passed the
+  organization's own verification, and `null` for everybody else.
+- `title` is `""` for a page without one; a client shows its own words for that.
+- `body` is the page's Markdown with every destination that names something of the space replaced; the words stay:
+  - **a link to a page** gets the destination `hidden:{code}`. When the reader can open that page, the link keeps the
+    page's id as its title and the id is in `openLinks`; otherwise it has no id, and a client shows the words as text. At
+    most 200 links are looked up; the others are hidden;
+  - **a file** under `assets/` is `/assets/…`; any other file of the space is `/_/{code}/{name}`. Both are used as they
+    are under `files/`. Any other address (a folder, one of the app, a file that is gone) is `hidden:{code}` too. `cover` has the same form, or is an `http(s)` address;
+  - an absolute address of the app, on its own host or an organization's, is hidden like the relative one, except a link to
+    a page (`/l/…`) and a public page (`/p/…`). Where it is only written out, it becomes a link with the host as its text,
+    `[https://notes.example.com/…](hidden:{code})`; in the text of another link, in a title and in HTML only that text is left;
+  - an address outside the space stays. The words of a comment, and a list of pictures (`srcset`), are `hidden:{code}`;
+    code is words: it stays as it is.
+  A `code` is the same for the same target in every answer of the space, and tells nothing of it.
+- A person who can read the space gets `{"redirect": "/s/{space}/p/{id}"}` and nothing else.
+
+| Route | Answer |
+|---|---|
+| `GET /api/shared/{space}/{id}/state` | `{"rev", "access", "pollAfter", "canExport"}`: whether the page changed, or what the caller may do with it, for a client that shows it; ask again after `pollAfter` seconds. Or `redirect`, as above |
+| `GET /api/shared/{space}/{id}/files/{path}` | a file that the text or the cover of the last commit uses, with the headers of "Files". Every other path is `404`, also that of a file that exists |
+| `DELETE /api/shared/{space}/{id}/me` | takes the page out of the caller's "Shared with me": their name comes off the page, and what the link gave them ends; the link opens it again. Needs a session. `204`; `404` when there was nothing, and for a blocked person |
+| `GET /api/shared?cursor=` | needs a session: the pages the caller was added to by name or opened by a link and has now, newest first: `{"items": [{"kind": "page", "space", "page", "title", "at", "access", "by"}], "next": "", "invited": [{"space", "page", "by", "byId", "email", "access", "at"}]}`. `at` is when they were added or opened it, `title` the last known one, `by` the name of who added them, `""` for a link, and `byId` of an invitation the inviter's account, `""` when it is gone. `invited`, on the first page only: the invitations that wait for an address the caller holds verified, without a title, for pages they are not on by name. A page of the list can have fewer than 50 items, or none, and still have a `next` |
+
+### Editing a page that is shared
+
+For a person whose `access` is `edit`, with a full session of their own: no token, no OAuth grant, no MCP, no view as a
+person, no pass. Everybody else gets `403 no_permission` when they can read the page, `404` when not.
+
+| Route | Does |
+|---|---|
+| `PUT /api/shared/{space}/{id}` | saves: `{"baseRev", "title", "body"}`. `200` with what `GET` answers, and `textRev`, `merged` as a save in the space ("Pages") |
+| `PUT /api/shared/{space}/{id}/draft` | stores the caller's draft: `{"prev", "mark", "chosen", "baseRev", "title", "body"}`. `200` as `PUT …/draft` in the space |
+| `DELETE /api/shared/{space}/{id}/draft?version=&rev=` | discards it, as in the space |
+| `POST /api/shared/{space}/{id}/commit` `{"version"}` | saves the draft. `200` as `PUT` |
+| `POST /api/shared/{space}/{id}/assets?name=` | an upload for the page, as in the space: into `assets/{id}/`. `201 {"path", "name", "size"}` |
+
+- A draft is the person's, and the one of "Drafts": it is written into the page after a while by itself, held when that
+  would need a person, merged as a save is. A conflict answers `409 conflict` as in the space, with `current` and `draft`
+  as this section gives a page.
+- **`title`** may be left out. Another title than the page has needs `editTitle`, `403 no_permission` otherwise. No other
+  field of the header can be changed here.
+- **The targets that were replaced are put back** when the text is saved: a `hidden:{code}` and a `/_/{code}/{name}` stand
+  for what they stood for in the text the person was given, also when the link was moved or copied. What was not touched is
+  saved byte for byte. The server remembers for a while what it gave this person of this page, as it does their uploads (in
+  memory: a restart forgets it), so what they cut can be put back after the page was saved without it. A code they were
+  not given, or a file that is neither of the page as they were given it nor an upload of theirs, is `409
+  share_reference`, and nothing is stored: the client keeps the text. A code in code or in words is words.
+- The right is asked again once the body has arrived: one that ended meanwhile writes nothing.
+- The largest file, for an upload and for the page itself, is `maxUpload` of the page's answer: for a person from outside
+  that of the page's space, not of their own organization ("The size of one file"). `413 file_too_large` past it. The types of an upload are
+  those of the page's space as well: `415 file_type_not_allowed`, `415 file_content_mismatch`.
+- An account that is not in the space's organization, was not added by name, and edits by a link has a **budget**:
+
+| For | Changes | Text and files |
+|---|---|---|
+| one account on one page | 12 drafts a minute, 60 changes an hour | 100 MB a day |
+| one account, all pages | 200 changes an hour | 200 MB a day |
+| one space, all such accounts | 600 changes an hour | 500 MB a day |
+
+  A change is a save, a commit, an upload, or a draft that is written into the page by itself; what is stored as a draft
+  counts for the text. All refill continuously. Past one: `429 link_limit` with `Retry-After`; a stored draft waits its
+  turn. Nobody added by name and nobody of the organization has a budget.
+- Everybody from outside the organization stops at 90 % of a quota of the space or its organization: `507
+  quota_exceeded`. So nobody from outside can fill what makes the space read only for its members.
+- When the right ends while a draft waits, the draft is kept and not written, until the right is back.
+
+### Editing in the space
+
+A person who can read the space and not write in it, and whom the page lets edit, works in the space. The page then has
+`"pageAccess": {"access": "edit", "editTitle": true}` in `GET /api/spaces/{space}/pages/{id}`, and for this page only
+`PUT …/pages/{id}`, `PUT` and `DELETE …/draft`, `POST …/commit` and `POST …/assets` are open to them; a header
+that differs in more than the title, or in the title without `editTitle`, is `403 no_permission`. Everything else of the
+space stays as their role has it.
+
+Every answer is `Cache-Control: no-store` (files: `private, no-cache`) with `Referrer-Policy: no-referrer` and
+`X-Robots-Tag: noindex, nofollow, noarchive`. Requests without a full session are limited for each address, IPv6 by its
+/64: 3,000 a minute, and 8 files at a time (`429 rate_limited`, `Retry-After`).
+
+### Leaving the organization
+
+The transaction that ends a membership (leaving, removal, an identity provider's) also takes the person's name off the
+pages of that organization's spaces, and deletes the record of what they opened by a link there, but not a block. The address of those pages stops working for them
+at once; a link they still have works as for any outsider. The plan of a removal
+(`GET …/members/{id}/removal`) and of leaving (`GET /api/account/tenants/{tenant}/leave`) has `openedByLink`:
+`{"count": 3, "pages": [{"space", "spaceName", "page", "title"}]}`, at most 50 pages, the last opened first, so that the
+links can be replaced. In the plan of a removal `title` is `""` when the caller cannot read the space; the plan of
+leaving has the titles, since the person leaving has read them.
+
+### Cost
+
+Whether a person or a pass may read a page is answered from memory once it was asked: no query. An invented link costs one
+read by its id. A page load inside a space asks nothing of this section.
+
+### Audit
+
+Category `admin`, not sensitive, in the space's organization, each with `space`, `page` and `via` (`member`; `admin`
+for an administrator who is not a member; `self` for a person who accepted an invitation or took themselves off):
+
+| Kind | When | And |
+|---|---|---|
+| `page_sharing_changed` | the general access or the site switch changed | `from`, `to` (pairs), `site` (boolean) |
+| `link_created`, `link_ended` | a link step was chosen, or left | `link` |
+| `link_renewed` | a new link | `link`, `old` |
+| `link_end_changed` | its end | `link`, `ends` |
+| `link_person_blocked`, `link_person_unblocked` | | `link` (`""` without one), `user` |
+| `page_person_added`, `page_person_changed`, `page_person_removed` | a person was added by name, given another access, or taken off the page (by themselves too) | `user`, `access`; `from` (changed), `outside` |
+| `page_invited`, `page_invitation_removed` | an address was invited, or its invitation given another access, or taken back | `invitation`, `access`; never the address |
+| `page_invitation_accepted` | it was accepted | `invitation`, `user`, `access` |
+
+`link` is the link's id, never its key. `page_published` and `page_unpublished` are written as before.
+
+### Error codes
+
+| Code | Status | When |
+|---|---|---|
+| `sign_in_required` | 401 | the link is right and needs an account |
+| `share_reference` | 409 | a text refers to something that is not in the page it was typed on |
+| `link_limit` | 429 | the budget of a person who edits by a link is used up; `Retry-After` |
+| `page_people_limit` | 409 | a page has as many people and invitations as it may (`current: {"max": 100}`) |
 
 ## Members
 
@@ -3175,18 +4166,63 @@ caller holds every permission of it (an administrator who is not a member is nev
 
 ### `GET /api/spaces/{space}/members`
 
-Needs `read`. `{"members": [{…}]}`: owners first, then by name. `general` beside it is
+Needs `read`. `{"members": [{…}], "invited": [{…}]}`: the members, owners first, then by name. `invited`,
+always there, is the invitations of a space of the personal home: those that wait first, then the newest first.
+A person invited by username and an address that was invited have two shapes:
+
+```json
+{"user": {"id": "01JC8N4X2M", "username": "bob", "name": "Bob"}, "role": "editor",
+ "by": {"id": "01JD3K8Q7Z", "username": "olive", "name": "Olive"}, "created": "2026-12-25T08:00:00Z"}
+{"id": "01JF7T3K9P", "email": "sam@example.org", "role": "viewer",
+ "by": {"id": "01JD3K8Q7Z", "username": "olive", "name": "Olive"}, "created": "2026-12-25T08:00:00Z",
+ "state": "waiting", "expires": "2027-01-24T08:00:00Z", "resend": "2026-12-25T08:10:00Z"}
+```
+
+`by` is null when that account is gone. `state` is `waiting` or `ended`; `resend` is when the mail can be sent again,
+`null` when it cannot any more. No row says that the two are one person, or that an address is a member's. The list is
+`[]` for a caller without `members`, and in an organization's or a personal space. `adding` beside them is
+`{"mail": true, "registration": false}`, as a page's sharing has it: whether the server sends mail, and whether a person
+without an account can make one here. `general` is
 the general access in effect, `{"who": "organization", "access": "read"}`, or `null` while only members have the space (see "Sharing: a
 space open to its organization").
 
 ### `POST /api/spaces/{space}/members`
 
 Needs `members`. `{"username": "tang", "role": "editor"}`. `201` with the member.
+In a space of the personal home `{"email": "sam@example.org", "role": "editor"}` invites an address instead; a
+body has exactly one of the two (`400 invalid`).
 `404 user_not_found` when no enabled user has that username; `409 exists` when
 they are a member already; `409 personal_space` for a personal space;
 `400 invalid` for a role that is neither one of the three nor a space role of the space's
 organization; `403 forbidden` (`outranked`) for a role holding permissions the caller lacks in the
-space.
+space. In an organization the person is added though they blocked the caller, and gets no notice; the
+answer says nothing of that.
+
+**A space of the personal home** invites instead, when a member adds someone else (not through the
+administration): `202 {"invited": true}`, and the person is a member only once they accept (see "Blocking,
+and invitations to a space"). Oneself, and an administrator acting through the administration, are `201` as
+above. The refusals of an invitation by username come in this order: `409 personal_space` and the role as above;
+`429 rate_limited` ("The lookup budget"), before anything is said of the person: once the budget is spent,
+every name the caller does not know is answered alike; `409 already_member` (in place of `exists`); `409
+already_invited`; `409 blocked_person` (the caller blocked them, whatever became of the account); `404
+user_not_found` (nobody, and a person who blocked the caller: byte for byte the same); `409 invites_full`
+with `limit` (a space has at most 1,000 invitations, by username and by address together, the ended ones included; a new one first
+takes the place of the oldest that have ended). Another role for an invited person or address: withdraw and invite
+again. An invitation by username sends no mail.
+
+**With `email`** the answer is the same whoever holds the address, also when the caller knows them: it is not looked up
+before the answer ("Inviting an address to a space"). In this order:
+
+1. `400 invalid` in every space that does not invite: an organization's, a personal one, and through the administration.
+2. `400 invalid` for an address that is none or that this server does not take, and for an unknown role; `409
+   address_cannot_own` for `owner`: a mistyped address must not get a space. They can be made an owner once they are a
+   member.
+3. An address the caller holds verified themselves: the answer of their own username.
+4. `409 already_invited` when the list shows this address as waiting. That the same person is invited by username is
+   not said.
+5. `409 invites_full`, as above.
+6. `429 rate_limited` ("The lookup budget").
+7. `202 {"invited": true}`.
 
 ### `PATCH /api/spaces/{space}/members/{user}`
 
@@ -3207,14 +4243,33 @@ remaining owner; the same goes for `PATCH`): make someone else an owner first.
 Removing someone else whose role holds permissions the caller lacks is `403 forbidden`
 (`outranked`). The removed member's very next request to the space answers `404 not_found`.
 
+For a person who is invited and not a member, it withdraws the invitation: `204`, needs `members`, and
+`outranked` as for a member with that role. Their own way is declining it. Nobody is told; the notice
+they got stays, without its buttons. An address that was invited has routes of its own:
+
+### `DELETE /api/spaces/{space}/invited/{id}`
+
+Needs `members`. Withdraws the invitation of an address, `{id}` being the `id` of its row. `204`, also when it is gone.
+An invitation of the same person by username stays.
+
+### `POST /api/spaces/{space}/invited/{id}/resend`
+
+Needs `members`; body `{}`. The mail again: at most once in 10 minutes and five times in all, `429 rate_limited`. `200` with the row
+as `invited` has it. `404 not_found` for an invitation that is not of the space, was withdrawn or has ended; `409
+mail_not_configured` on a server without mail. The mail is queued after the answer, which does not say what becomes of it.
+
 ### Direct members of a space: audit
 
+Inviting a person to a space of the personal home and withdrawing the invitation are audited as
+`space_member_invited` and `space_invite_withdrawn` (`space`, `role`, and for an address `invitation`, the id of its row,
+never the address); accepting it is
+`space_member_added` with `via` `invite` and the inviter. Declining is not.
 Adding a person to a space, changing their role and removing them (or their
 leaving) are audited, in the organization the space belongs to, as
 `space_member_added`, `space_member_role_changed` and `space_member_removed`
 (the audit table of "Groups"). `via` says how: `member` (a member with `members`
 in the space), `admin` (an administrator of the organization who is not a member of
-it, `tenant.spaces.manage`), `self` (the person leaving) and `move` (a space
+it, `tenant.spaces.manage`), `self` (the person leaving), `invite` (the person accepting an invitation) and `move` (a space
 moved to another organization: the people who are not people of the target lose
 their place; one row for the space, written in the organization the space left,
 as `space_moved_tenant`, and for a merge `merge`). A person added by file
@@ -3248,6 +4303,28 @@ share a space with (the same as the members lists of the spaces they are in
 already show). Disabled and deleted people are not listed; nothing but the id,
 username and name is.
 
+**In the personal home**, searching as a person (both routes; not with `group`, and not through the
+administration, which list as above), `q` is read like this, under the setting `people.homeSearch`:
+
+| `q` | `all` | `known` |
+|---|---|---|
+| `@name` | the person of the personal home with exactly this username | the same |
+| has `@` inside and is a valid address | nobody: an empty list, without a query. A client offers to invite the address | the same |
+| anything else, 2 to 80 characters | the match above, over all people | the same match, over the direct members of the spaces the caller is a direct member of |
+
+The answer keeps its shape. `@` followed by something no username can be (they have 2 to 32 characters)
+answers an empty list and costs nothing. "Direct" means not through a group, and only spaces of the personal
+home count. A person who blocked the caller is never listed; the caller's own blocks do not hide anyone
+here (adding then says `blocked_person`). `@name` counts against "The lookup budget"; an address does not
+here, only when it is invited.
+
+| Setting | Values | Layers | Default |
+|---|---|---|---|
+| `people.homeSearch` | `all` < `known` (the later the stricter) | site | `known` |
+
+`GET /api/settings` has `{"key": "people.homeSearch", "effective": "known"}` in `settings`, only while the
+organization the request acts in is the personal home; the web words the help of its field with it.
+
 `GET /api/people?q=&group={id}` searches the people of that group's tenant,
 for who holds `tenant.groups.manage` there or administers the group ("Group
 administrators"); anyone else (and a group that does not exist) is `404 not_found`. `GET /api/spaces/{space}/people?q=` searches
@@ -3270,31 +4347,48 @@ Three endpoints take rows and answer for each of them:
 The body is `{"dryRun": bool, "rows": [...], "tenant": "..."}` (`tenant` only on
 the last, default the caller's). `rows` holds 1 to 1000 rows (`400 invalid`),
 the body at most 1 MiB. A row's `user` is a username or an email address (any
-address the account holds, compared as addresses are). With `dryRun: true`
+address the account holds, compared as addresses are; in the batch of a space
+see "Addresses in the batch of a space"). With `dryRun: true`
 nothing is written and the answer is the one the same request would give.
 The three together take at most 5,000 rows in 10 minutes per person, dry runs
 included: past that, `429 rate_limited` with `Retry-After`.
 
 The answer is `{"dryRun", "results": [...], "summary": {status: count}}`, one
 result per row, in order: `{"row" (from 1), "user" (as sent), "role", "status",
-"userId", "username", "name", "detail"}`. A refused row never stops the others.
+"userId", "username", "name", "detail", "code"}`. A refused row never stops the others.
+`code`, in the batch of a space of the personal home, is the error code of a row that is `failed`, or
+`forbidden` for the role of an address, so that a client can say it in the person's language.
 `status`:
 
 | `status` | Meaning |
 |---|---|
 | `ok` | space or group batch: the person is (would be) added |
+| `blocked_person` | space batch of the personal home: the caller blocked this person, whatever became of the account. Never for an address |
 | `already_member` | already in the space or group (tenant batch: an account that exists, with no group to add) |
 | `not_found` | nobody has this username or address; in a space or group batch also an account of another tenant or a disabled one (as the single add tells them, so that a batch cannot ask the site which accounts exist) |
 | `other_tenant` | no longer answered (3.7): a person who is not in the organization is told no differently from nobody, so an address is invited and a username is `invalid` |
-| `disabled` | tenant batch: a disabled account of the tenant; it is not invited (it still holds its address) |
-| `email_taken` | tenant batch: a deleted account not yet purged holds the address; it is not invited (an address a live account holds is invited like any other: 3.7) |
-| `already_invited` | tenant batch: the address has an open, unexpired invite of the tenant; no new one is made or mailed |
+| `disabled` | tenant batch: a disabled account of the tenant, found by its username or an address the caller is shown; it is not invited (it still holds its address) |
+| `already_invited` | tenant batch: the address has an open, unexpired invite of the tenant; no new one is made or mailed. Space batch of the personal home: the person has an open invitation to the space, or the address is shown as waiting |
 | `invalid` | an empty or malformed `user`, an unknown `role`, an unknown group name, a username in a tenant batch for someone with no account |
 | `duplicate` | the same person (or address) as an earlier row |
-| `forbidden` | the caller's own row in a group batch (use the single add, which asks a reason); an owner added by an administrator who is not a member of the space (a takeover); a tenant batch row that names groups, for a caller without `tenant.groups.manage` in the tenant |
+| `forbidden` | the caller's own row in a group batch (use the single add, which asks a reason); an owner added by an administrator who is not a member of the space (a takeover); in a space of the personal home, an address with the role `owner` (`address_cannot_own`); a tenant batch row that names groups, for a caller without `tenant.groups.manage` in the tenant |
 | `added` | tenant batch: an existing person put into the groups of the row |
-| `invited` | tenant batch: a new address; an invite is (would be) made |
-| `failed` | tenant batch: the group could not take the person (`detail` says why) |
+| `invited` | tenant batch: an address of nobody the caller is shown among the people of the tenant; an invite is (would be) made, whoever has the address, an account in the recycle bin included. Space batch of the personal home, in place of `ok`: the person or the address is (would be) invited |
+| `failed` | tenant batch: the group could not take the person. Space batch of the personal home: the space has 1,000 invitations (`invites_full`), or the caller's limit of new people is reached (`rate_limited`); `detail` says why |
+
+**A space batch of the personal home** (by a member, not through the administration) invites as the single
+add does, by the same rule for each row: a username is `already_member`, `already_invited`, `blocked_person`,
+`not_found`, else `invited`; the caller's own row is as before. A `not_found` row has only `row`, `user`,
+`role` and `status`: a person who blocked the caller is answered as a name nobody has (there also when the
+caller blocked them too), and a second row for them is `not_found`, not `duplicate`. This is settled before duplicates are
+looked for and before any `userId`, `username` or `name` is filled in. In an organization's space a person
+who blocked the caller is added as anyone, without a notice.
+
+The limits of "The lookup budget" are counted **for each row**, in the order of the file. A row that costs and is
+past what is left is `failed` with `rate_limited`, before anything is said of the person; the rows that cost nothing and those before it go
+through, and the caller sends the others again later. A dry run says the same of each row. It spends
+nothing on addresses, and only looks at what is left; for usernames it pays as the batch does, since it looks them up
+(applying the same rows within the hour then costs nothing more).
 
 Tenant batch rows. `role` is `member` (default), `viewer` or `admin`; `name` is the name
 the invite starts with; `groups` are names of local groups of the tenant (an
@@ -3303,25 +4397,34 @@ tenant as well (a row with groups is `forbidden` without it, and no group is
 looked up). An existing person of the tenant is put into the
 groups, as `POST /api/admin/groups/{group}/members` would; their role is not
 changed by `role` (that is managing people, on their page), and a row whose
-`role` differs from theirs says so in `detail`. A new address gets an
+`role` differs from theirs says so in `detail`. An address finds such a person
+only when it is one the caller is shown for them (`GET /api/users/{id}`): the
+primary one, or one in the tenant's verified domains. Any other is a new address,
+also when a member has it, so that no row tells whose it is. A new address gets an
 invite (7 days) that names the groups, which the account joins when it is made.
+No account outside the tenant is looked up for it.
 The invitation goes by mail when mail is configured: `mail` on the result is
 `sent` (queued; the answer carries no token), `none` (no mail is configured
 anywhere: `token` is given, once, for the administrator to hand over as
-`/invite#{token}`), or `limited` (the cap below is spent: `token` is given). The
+`/invite#{token}`), or `limited` (a cap below is spent, or the address takes no
+invitations by mail: `token` is given, and which of these it was is not said).
+A link the site's sender mailed proves the address; one that is handed over (any
+row with a `token`), or that the organization's own server sent, asks for a code
+first ("An invitation that names an address"). The
 answer's `mail` is `{"configured": bool, "sender": "tenant" | "site" | ""}`. The
 sender is the organization's own SMTP when it has one in force, else the
 server's mail while `mail.useSite` is in effect for it, else none (see "Mail:
-`GET/PUT /api/admin/tenants/{tenant}/mail`"). Sending is capped: three messages
-per address per hour (as every account mail) and 300 invitations per
+`GET/PUT /api/admin/tenants/{tenant}/mail`"). Sending is capped by the limits of
+"Invitations by mail" for each address, and at 300 invitations per
 administrator per hour.
 
 Cost. One lookup per 200 rows for the people by username and one for the people
-by address (unique indexes, no scan), one for who is a member already, one for
-the group names; for a tenant batch's new addresses one lookup by key each for
-an account holding the address (as a single invite does) and one per 200 for
+by address (unique indexes, no scan; none for the addresses of a space of the
+personal home, which are written with one statement per 200 rows), one for who is a member already, one for
+the group names; for a tenant batch's new addresses one per 200 for
 open invites (the `invites_email` index); the writes are one transaction per 200 rows, under the space
-lock for a space (one insert by key per person) or one insert per invite, and
+lock for a space (one insert by key per person) or one insert per invite (and one
+update by key for each the site's sender mailed), and
 two calls of at most 500 for a group. Notifications of a space batch are one
 insert each.
 
@@ -3330,6 +4433,16 @@ applied one): `members_batch` (`space`, `name`), `group_members_batch`
 (`group`) or `invites_batch` (`tenant`, `sender`), each with `dryRun`, `rows`,
 `counts` (status to number) and `results` (`row`, `user`, `status`, `role`). No
 token is ever written.
+
+#### Addresses in the batch of a space
+
+- **In the personal home** an address is invited unseen, as `email` of the single add. Its row is, in this order,
+  `invalid`, `duplicate` (the same address in an earlier row), `forbidden` (the role `owner`), `already_invited`,
+  `failed`, else `invited`; the caller's own address is as their own username. It never has `userId`, `username` or
+  `name`, and an address and a username of one person are both `invited`.
+- **In an organization's space** an address finds the colleague who is shown with it ("Which address is shown"). While
+  `people.showEmails` is off it finds nobody: the row is `not_found`, and nothing is looked up.
+- **Through the administration**, in a space of the personal home, it finds the person who holds it verified.
 
 ## Groups
 
@@ -3699,6 +4812,12 @@ These rows join those of "Audit log":
 | `groups_claim_truncated` | more values than read, or more groups than a person may be in | `provider`, `limit` (`values`, `group_limit`) |
 | `space_group_added`, `space_group_changed`, `space_group_removed` | a group became a member of a space, changed role, or left | `space`, `group`, `role` (old and new for a change) |
 | `space_sharing_changed` | a space was opened to its organization, closed, or changed between reading and editing (see "Sharing: a space open to its organization") | `space`, `from`, `to` (pairs `{who, access}`), `via` (`member`, `admin`) |
+| `page_sharing_changed` | who can read one page beside its space changed, or its place on the public site through the sharing (see "Sharing one page, and links") | `space`, `page`, `from`, `to`, `site`, `via` |
+| `link_created`, `link_ended`, `link_renewed`, `link_end_changed` | the link of a page was made, deleted, replaced, or got another end | `space`, `page`, `link`, `via`; `old` (renewed), `ends` (end changed) |
+| `link_person_blocked`, `link_person_unblocked` | a person was kept from the links of a page, or let in again | `space`, `page`, `link`, `user`, `via` |
+| `page_person_added`, `page_person_changed`, `page_person_removed` | a person was added to a page by name, given another access, or taken off it | `space`, `page`, `user`, `access`, `outside`, `via`; `from` (changed) |
+| `page_invited`, `page_invitation_removed` | an address was invited to a page, or the invitation given another access, or taken back; the address is not in the row | `space`, `page`, `invitation`, `access`, `via` |
+| `page_invitation_accepted` | an invitation to a page was accepted | `space`, `page`, `invitation`, `user`, `access` |
 
 `user` is the person a sync or a membership change is about; `actor` the one who
 acted (`null` for a sync).
@@ -3839,13 +4958,14 @@ pair replaces the old one (only while the space is local).
  "credential": {"type": "token", "username": "x-access-token", "token": "…"}}
 ```
 
-`branch` defaults to `main`. For `ssh` the credential is `{"type": "ssh"}`
+`attachments` says what becomes of attachments that are on the server's disk (see
+"Attachments on the server's disk"). `branch` defaults to `main`. For `ssh` the credential is `{"type": "ssh"}`
 (the key from `…/remote/key`). Leaving `credential.token` out while the space
 already has a token keeps it. For a connection it is `{"type": "connection", "provider": "github", "via": "app"}`
 or `{"type": "connection", "provider": "github", "via": "user"}` (see "The GitHub
 provider", "Switching an existing space to GitHub"). On a space that already follows a remote, `PUT` replaces
 its address and credential: this is how a space moves from a deploy key or a
-token to the App, or back. The server connects before answering:
+token to the App, or back. What connecting does:
 
 - the remote has no such branch (a new, empty repository): the space's
   history is pushed to it;
@@ -3860,6 +4980,56 @@ token to the App, or back. The server connects before answering:
 remote cannot be reached or refuses the credential (nothing is changed, and
 `message` says which).
 
+**When it takes longer than ten seconds** the answer is `202` with `{"job": …}`
+instead (see "Jobs"), of kind `remote.connect`. The work goes on without the
+client and after a restart of the server; how it ends is in the job, and an
+error that came in time is answered as above. Single-user mode has no jobs: it
+always answers with the remote or the error. Eight connections run at once on
+the server, at most two of one person and four of one tenant (the default tenant
+has no limit of its own, as it holds everybody's personal spaces). The others
+wait as `queued` and go in turn, whoever was served longest ago first. While a connection is queued or running,
+the space's remote and its attachment repository cannot be changed, its
+attachments cannot be moved, and the space cannot be moved to another storage
+place or taken to another organization (by itself or in a merge): `409 busy`. The
+same holds the other way round while a move is queued or running.
+
+- `step` is where it is: `check` (the repository and the credential are looked
+  at), `history` (old versions that are not on the server are fetched),
+  `upload`, `confirm` (everything is asked again) and `switch`. Steps with
+  nothing to do are left out.
+- `done` and `total` count the pieces of the upload, `bytesDone` and
+  `bytesTotal` the bytes of the files in them before compression, so less
+  goes over the network. They are `0` until they are known. The history goes in
+  pieces of about 64 MB; one larger commit is a piece of its own. A piece that
+  arrived is not sent again, and a total never falls.
+- A rate limit of the platform is waited out, a minute at least: the job is
+  `queued` and `notBefore` says when it goes on. A repository that cannot be
+  reached is tried again after 30 seconds, then after two minutes; three runs in
+  a row that get nowhere end the job (`stalled`). The very first run does not
+  wait when nothing was sent yet: it fails at once, so that whoever asked is
+  told.
+- A job that failed has a `code`, and `retryable: true` when it may be tried
+  again. `failed` and `error` hold a sentence of the server's, never what Git or
+  the platform said:
+
+  | `code` | `retryable` | What happened |
+  |---|---|---|
+  | `remote_unavailable` | yes | the repository could not be reached |
+  | `stalled` | yes | several runs made no progress |
+  | `history_incomplete` | yes | old versions of files could not be fetched |
+  | `internal` | yes | the server could not do it |
+  | `remote_refused` | no | the repository refused the credential or the push |
+  | `connection_refused` | no | the platform refused the connection |
+  | `connection_not_allowed` | no | a rule of the server refuses it |
+  | `both_have_content` | no | the space and the repository both have content of their own |
+  | `remote_changed` | no | somebody else wrote to the repository meanwhile; nothing there is overwritten |
+  | `space_changed` | no | the space or its remote changed while it was being connected |
+  | `repo_in_use` | no | another space uses the repository |
+  | `forbidden` | no | the person who asked may no longer connect the space |
+  | `space_gone` | no | the space was deleted or disabled |
+
+- Deleting or disabling the space cancels its connection (`cancelled`).
+
 A space whose old versions are not all on the server (a partial clone) is made
 whole from the repository it still follows before anything is pushed to an empty
 one. When that cannot be done the answer is `409 history_incomplete`: `message`
@@ -3870,15 +5040,37 @@ asked again, and the new repository must hold what was pushed: if somebody else
 wrote to it meanwhile, the answer is `409 conflict` and nothing there is
 overwritten.
 
+### `GET /api/spaces/{space}/remote/job`
+
+The space's latest connection, `200` with `{"job": …}`: for the person who
+started it and for the members who manage the space; `404 not_found` for anyone
+else. `404 no_connect` when there is none (a job is kept 30 days after it ended).
+Connections that were answered at once are among them.
+
+### `POST /api/spaces/{space}/remote/job/retry`
+
+Starts the space's latest connection again with what was given then, when it
+failed and is `retryable`. No body. It is for the person who started it, who must
+still manage the space as a member (`403 no_permission` otherwise). It answers as
+`PUT …/remote`: `200` with the remote, `202` with a new job, or the error.
+
+- `409 conflict`: the connection did not fail, cannot be tried again, or the
+  repository at that address is another one now.
+- `409 credential_needed`: the token is no longer kept; connect again with
+  `PUT …/remote`. A token is kept, encrypted, only while the job runs and after a
+  failure that can be tried again, for seven days from when the connection was
+  started; `DELETE …/remote` forgets it at once. The other credentials need no
+  token.
+
 ### `DELETE /api/spaces/{space}/remote`
 
 `204`. The space becomes local, with everything it has; the credential is
-deleted. Nothing is changed on the remote. A `connection` credential has no secret
+deleted. `409 busy` while the space is being connected or moved. Nothing is changed on the remote. A `connection` credential has no secret
 of its own: the App and the user's GitHub authorization stay as they are.
 
 From milestone 3.1: `409 remote_required` while the storage policy requires a
 remote of this space (see "Server storage"), and `409 conflict` while the
-space has an attachment repository. A space whose clone is partial or evicted
+space has an attachment repository or keeps its attachments in the bucket. A space whose clone is partial or evicted
 is made whole first (everything is fetched, as for a pinned space), because a
 local space must be the complete copy; the answer waits for it like any
 restore, and `503 unavailable` when the remote cannot be reached leaves the
@@ -3975,7 +5167,7 @@ generic shape replaces the GitHub-only one; there are no aliases.
 
 ### `GET /api/account/links`
 
-Any signed-in user: `{"links": [Link], "providers": [Provider]}`.
+Any signed-in user: `{"links": [Link], "providers": [Provider], "remoteHosts": [RemoteHost]}`.
 
 - `links` is every account the caller has at a provider (consolidation 5c: one
   list for sign-in and repositories, one link per provider and person, one
@@ -3997,6 +5189,16 @@ Any signed-in user: `{"links": [Link], "providers": [Provider]}`.
   site's, is registered and reserved: not in effect yet.) The providers are the ones the server has, whether set up or not
   (`configured`), so a client can say there is nothing to connect to. Read from
   memory; one query for the caller's connections and leftovers.
+- `remoteHosts` is where a space may be connected to a repository: the hosts of
+  `storage.hosts`, in its order, `*` included as a host:
+  `[{"host": "github.com"}, {"host": "git.example.org", "partialSync": "no"}]`.
+  `partialSync` is `"no"` for a host the server has found unable to filter a
+  fetch (`remote_hosts`; a repository on it is refused, or, where
+  `storage.partial.unsupported` is `allow`, kept in full) and absent
+  otherwise. Only hosts named in the setting are listed, so under `*` no host
+  that others use is disclosed. Answered from what the server holds: no host is
+  asked and no query is made per host. A client copes with its absence, and then
+  claims nothing about which hosts are allowed.
 
 `POST /api/account/links/{provider}/start` takes `{"purpose": "signin" | "repos",
 "return": "/path", "install": true}` and answers `{"url"}`: `signin` links the
@@ -4947,7 +6149,7 @@ are the storage part of "存储与同步" (Storage & sync), above the connection
 | `cache.minIdleHours` | limit | 24 (1–720) |
 | `cache.clonesBytes` | limit or null | `null` (else at least 1 GiB) |
 | `cache.minFreeBytes` | limit or null | 10 GiB (at least 0) |
-| `cache.assetsBytes` | limit | 5 GiB (at least 64 MiB) |
+| `cache.assetsBytes` | replaced by `storage.advanced.attachmentCacheBytes` | see "Settings: `storage.siteBudget`, `storage.advanced`" |
 
 They apply to the next request, without a restart. `400 invalid` for a value
 outside its range. All are server-wide for now (the requirement is worked out
@@ -5158,7 +6360,9 @@ so that nothing can open it:
   nowhere else;
 - it has no draft, in the state database, of anyone's (a draft is safe there,
   but an eviction never sits between a person and what they were typing);
-- it is not pinned, and it was not used for `minIdleHours`.
+- it is not pinned, and it was not used for `minIdleHours`;
+- it has no public page, and no page that `anyone` can open by a link that was
+  opened in the last 30 days: strangers must not make the server restore spaces.
 
 When any of these fails, the space stays and is tried again at the next
 round. A space is evicted when it has not been used for `evictAfterDays`,
@@ -5299,14 +6503,68 @@ draft.
 
 ### The attachment cache
 
-The contents of attachments from an attachment repository live in
-`DATA/assetcache/<space>/<content id>`, one file each, named by the content id
-Git gave it, so the same file is stored once however many times it is
-referred to. All spaces share one budget, `cache.assetsBytes`; when it is
-exceeded, the least recently read files go first. A file's modification time
-is its last read (updated at most once an hour), so the order survives a
-restart without a database. The total is kept in memory and is exact: the
-server writes every file in the cache itself.
+The server keeps copies of small attachments from attachment repositories
+and buckets (never of files on the server's own disk) in
+`DATA/assetcache/<space>/<content id>`, one file each, named by
+the content id Git gave it, so the same file is stored once however many
+times it is referred to. Large files are not stored: they are passed through
+from where they are to whoever reads them. All spaces share one budget,
+`storage.advanced.attachmentCacheBytes`; when there is no more room, the least
+recently read files go first. A file's modification time is its last read (updated at most
+once an hour), so the order survives a restart without a database. The total
+is kept in memory and is exact: the server writes every file in the cache
+itself.
+
+The files of a pinned space are all kept, whatever the mode, the size and the
+days, and do not count against the limit.
+
+Four settings of the site, `storage.advanced` (see "Settings:
+`storage.siteBudget`, `storage.advanced`"):
+
+- `attachmentCacheMode`: `small` (the default) keeps the files up to the size
+  below and passes larger ones through; `all` keeps every file, whatever its
+  size, except one larger than the cache's whole limit, which is passed
+  through; `none` keeps nothing.
+- `attachmentCacheMaxFileBytes`: the largest file that `small` keeps, 5 MiB by
+  default. What counts is the smaller of this and an eighth of the cache's
+  limit, by the limit in force.
+- `attachmentCacheDays`: a file not read for this many days leaves the cache,
+  also while there is room (7 by default).
+- `attachmentCacheBytes`: the cache's limit, at least 16 MiB.
+
+Every file can be read whatever these are. The cache itself never holds more
+than its limit: room is made before a file enters it. What cannot be kept and
+cannot be passed through is held in a temporary file beside the cache, sent
+from there and removed ten minutes after its last read (and when the server
+starts). Temporary files count against the disk's reserve, not the cache's
+limit; when there is no room for one the answer is `503 not_cached` with
+`Retry-After`. They are used
+
+- for a repository at a plain Git address or with a deploy key (no provider,
+  so no way to ask for a part of a file);
+- for a file whose size is not known yet and that is likely to be small (a
+  picture): those of a page are fetched together, in one Git request;
+- while less than a fifth of the host's allowance of requests is left, and
+  after the host has limited the server's requests, until the allowance is
+  renewed;
+- when a host's interface refuses or does not have the file: Git is asked;
+- when more readers want one file, or files of one space, than pass through at
+  once: readers of the same file then share one read of it.
+
+At once, at most 4 files of a space are passed through, and 2 more are read for
+several readers together; 32 on the whole server, 8 for readers who are not
+signed in, 8 for one person and 3 for one address without an account. Whoever
+follows a read that somebody else began is not counted, and a file that is being
+read for one who is not signed in can always be shared by others, within the 2 of
+its space. A read over that waits for a moment and is then answered `503
+not_cached` with `Retry-After`. Memory is a small fixed buffer for each reader,
+whatever the size of the file.
+
+`Retry-After` is the host's time when it gave one.
+
+A client is never told where a file came from: no answer carries the host's
+address, a credential or a header of the host's. The server does not redirect
+to the host.
 
 ### Attachment repository
 
@@ -5337,16 +6595,20 @@ attachment repository instead of the working tree: the path is looked up in
 a table of the repository's current files (path, content id, size) that the
 server keeps in memory, made when the space opens (20 000 files: about 2 MB,
 some 50 ms) and updated by each pull and upload; then the file is sent from
-the attachment cache. The size of a file is known to the table only once its
-contents have been in the cache (a partial clone cannot say how large a file
-it does not have); the answer's `Content-Length` is that of the cached file. A file that is not in the cache is fetched by its id
-first (as for an old version), and later readers share that fetch; files
+the attachment cache, or passed through from the host (see "The attachment
+cache"). The size of a file is known to the table only once its contents have
+been in the cache (a partial clone cannot say how large a file it does not
+have); for a file that is passed through, the server asks the host, and the
+answer's `Content-Length` is the size the host gave. A file the cache keeps
+that is not in it is fetched by its id first (as for an old version), and
+later readers share that fetch; files
 not in the cache that are asked for together (the images of a page) are
 fetched in one request. The answer
-is the same as now except that it carries `ETag` (the content id) instead of
+is the same as now except that its `ETag` is the content id and it has no
 `Last-Modified`, so a browser revalidates with `If-None-Match` and gets `304`
-(finding a file's last commit would cost a walk of the history); `Range` and
-the other headers are as now. A path under `assets/` that the
+(finding a file's last commit would cost a walk of the history); the other
+headers are as now, and `Range` works on both (see "`GET
+/api/spaces/{space}/files/{path}`"). A path under `assets/` that the
 table does not have is `404 not_found`, without asking the remote.
 
 **Checks** ("attachment reference to a file that does not exist") use the same
@@ -5355,8 +6617,9 @@ cannot be reached, the table is the last one the server had: an unreachable
 repository does not make attachments look missing.
 
 **Unreachable.** The page text is read and written as usual. Attachments in the
-cache are served. Others answer `503 not_cached` with `Retry-After`, as an old
-version does; a client shows a placeholder where an image would be. Uploads
+cache are served. Others answer `503 not_cached` (with `Retry-After`, as an old
+version does) or `503 unavailable`; a client shows a placeholder where an image
+would be. Uploads
 answer `503 unavailable` and store nothing. The attachment repository has a
 state of its own (`ok`, `offline`, `error` with `errorCode`, as a Remote); it
 does not pause the space.
@@ -5394,7 +6657,8 @@ accepted while the space has never used an attachment repository and its
 `assets/` is empty (the space takes its files); otherwise `409 conflict`. On a
 space that has one, `PUT` replaces its address and credential, the same
 repository with another credential. `200` with the Remote object. Connecting
-does not move anything: the space's existing attachments stay in `assets/`
+moves attachments that are on the server's disk by itself (see "Attachments on the server's disk"). It does
+not move those in the space's own files: they stay in `assets/`
 of the space and are served from there until they are moved; new uploads go
 to the attachment repository.
 
@@ -5409,7 +6673,8 @@ background, and `move` says how far it is:
 ```
 
 `direction` is `in` here and `back` for `…/move-back`; `state` is `copying`,
-`switching`, `done` or `failed`.
+`switching`, `done` or `failed`. One that failed has a `code` too, one of those of
+a move of the space (see "When the mode changes").
 
 1. **Copying.** The files of `assets/` at the current commit are committed to
    the attachment repository and pushed, in commits of at most 500 MB
@@ -5436,45 +6701,51 @@ organization, two on the server; `copying` while it waits), and a stop of the
 server, or a crash, leaves it to go on at the next start. `503 unavailable`
 while the server is stopping: nothing is added.
 
+**Without a connection the move goes on by itself.** When the attachment
+repository cannot be reached, or the connection is lost while files are sent,
+the job is tried again after 30 seconds, and after two minutes once a second run
+in a row got nowhere. Three runs in a row that get nowhere end it: `failed`, with
+the `code` `stalled`. A run that got further starts the count again, and files
+that arrived are not sent again. A rate limit of the platform is waited out, a
+minute at least, and does not count. While it waits the job is `queued` and its
+`notBefore` says when it goes on, also after a restart of the server. The Remote
+object goes on saying `copying`, or `switching` where the switch may have
+arrived, with `waiting` and `notBefore` while the move waits. What another try cannot change
+ends the move at once: a repository that refuses the credential or the push, a
+full disk. A move back to the server's disk is tried again in the same way; one from the bucket into `assets/` of
+the space is not: `POST` it once more.
+
+`409 busy` while the space itself is being connected to a repository or moved to
+another storage place, or waits for that. After a move of the attachments that
+ended well, in either direction, the next one is `409 move_cooldown` with
+`retryAt` and `Retry-After` until the cooldown is over (see "Cooldown" under "When
+the mode changes"). It is counted apart from the moves of the space, and a move by
+an administrator who does not own the space neither waits nor counts.
+
 #### `DELETE /api/spaces/{space}/remote/assets`
 
 Needs `manage`. `204` while no attachment has gone to it (nothing was uploaded
-or moved): the space keeps its attachments in `assets/`. Otherwise
+or moved): the space keeps its attachments where they are. Otherwise
 `409 conflict`: move them back first (`POST …/remote/assets/move-back`), then
 disconnect.
 
 #### `POST /api/spaces/{space}/remote/assets/move-back`
 
-Needs `manage`. Moves the attachments of the attachment repository back into
-`assets/` of the space, the mirror of `…/move`. `202` with the Remote object,
-whose `move` has `"direction": "back"` and the same `state`, files and bytes:
+Needs `manage`. Brings the attachments of the attachment repository back to the server's disk; nothing is
+written into the space's repository. `202` with the Remote object, whose `move` has `"direction": "back"` and
+the same `state`, files and bytes. The steps, the room and the limits that are looked at first, and what a
+failure leaves are under "Attachments on the server's disk", "The way back".
 
-1. **Copying.** The files of the attachment repository at its current commit
-   are fetched (into the server's cache, then into a scratch tree, never
-   whole in memory) and committed to the space's repository in commits of at
-   most 500 MB, each pushed; `/assets/` is taken out of `.gitignore` in the
-   first. The space stays writable; uploads still go to the attachment
-   repository meanwhile.
-2. **Switching.** With the space's writes held for a moment, whatever the
-   attachment repository gained since the copy started is committed too; then
-   the space stops using the attachment repository (it stays connected and
-   untouched until `DELETE …/remote/assets`, so nothing is lost if the switch
-   is taken back), and attachments are read from `assets/` again.
-3. The attachment cache of the space is dropped once the switch is pushed.
-
-A failure before the switch changes nothing in how the space reads its
-attachments (`failed`, `error` says why); commits already pushed to the space
-stay, and the next `POST …/move-back` goes on from them (a file already in
-`assets/` with the same content is not committed again). The same one-at-a-
-time rule as `…/move` (`409 conflict`), the same job kind (`assets.move`, with
-`direction`) and turn, and `503 unavailable` while the server is stopping.
-`409 conflict` when the space has no attachment repository, and when the
-policy locks attachments to a repository (`storage.assets` locked to
-`repository`; `current: {"setting": "storage.assets"}`). Like `…/move`, it is
-recorded as a job, not in the audit log. Cost: the attachments come through the
-server's disk once (the scratch tree is removed after each commit); the space's
-repository grows by their size, as it was before the move.
-
+- The same one-at-a-time rule as `…/move` (`409 conflict`), the same job kind (`assets.move`, with
+  `direction`) and turn, `503 unavailable` while the server is stopping, and the same `409 busy` and
+  `409 move_cooldown`.
+- `409 conflict` when the space has no attachment repository, and when the policy locks attachments to a
+  repository (`storage.assets` locked to `repository`; `current: {"setting": "storage.assets"}`).
+- Like `…/move`, it is recorded as a job, not in the audit log.
+- Files that a space still has in its own `assets/` (it was made before the server kept attachments on its disk, or by
+  connecting a repository, and they were never moved out) stay there and are read from there.
+- Attachments in the bucket go into `assets/` of the space's repository (see "Attachments in an S3-compatible
+  bucket").
 
 #### With a new space
 
@@ -5507,6 +6778,174 @@ connecting to it (`403 owner_not_allowed`, `409 repo_not_in_installation`,
 `repo` names the space's: make that repository on the platform (or drop
 `storage.sync.assets`) and send the request again.
 
+### Attachments on the server's disk
+
+The design is in
+[storage-and-sync.md §4.14](design/storage-and-sync.md#414-attachments-on-the-servers-disk).
+
+A space made on the server without a remote keeps its attachments outside its Git history, as
+files on the server's disk: `storage.assets` of the space is `disk`. So a file that is removed
+is really deleted, 30 days later, and the history stays small. The other places stay:
+
+| `storage.assets` of a space | Attachments are | A removed file |
+|---|---|---|
+| `space` | files of the space's repository | stays in the history |
+| `repository` | in the attachment repository | stays in its history |
+| `bucket` | objects in the site's bucket | is deleted after 30 days |
+| `disk` | files on the server's disk | is deleted after 30 days |
+
+- **Which spaces.** Every one that is made without a remote. A space that has attachments in its own files (made
+  before this, or by connecting a repository) stays as it is, with its history: they are read, added, removed and
+  exported there, and can be moved to an attachment repository. A space made with a repository follows `storage.assets` (see "Where
+  attachments go"). The single-user mode and the engine on a device keep attachments in the
+  space.
+- **Links do not change**, nor do the routes: uploading, `GET …/files/assets/…`, the checks, the
+  cleanup and the export answer as for the other places. An upload, an import or a device's change
+  is answered once its files are safely on the disk, and a page never names a file that is not
+  there.
+- **Reading**: the headers, content types and ranges of `GET /api/spaces/{space}/files/{path}`,
+  `ETag` the content id, no `Last-Modified`. Nothing is fetched, so there is no `not_cached`.
+- **When a file cannot be had** (the disk with the files is not there, or a file is missing) the
+  answer is `503 unavailable`, never `404`: the space knows that it has the file. The same goes for
+  uploads and removals while the server cannot tell where a space's attachments are. It never puts
+  them somewhere else instead. Text is not affected. A missing file that is uploaded again under its
+  name with the same contents is there again.
+- **Old versions of a page** show the attachments that are there now. One that was removed is missing
+  in them too once its 30 days are over.
+- **Deleting the space** keeps the files as long as it is in the recycle bin. The purge deletes them.
+- **What counts**: the bytes of the attachments the space has, also while its text is in
+  a repository of its owner's or of the organization's, for these files are on the server. Removed
+  ones do not count during their 30 days; `storage.removedBytes` of the space says what they take. Bringing one back
+  asks for room as an upload does, and is refused with the same `507` where there is none.
+- **Eviction and archiving** leave the files where they are: they are no copy of anything.
+
+**Connecting a repository, and moving the space.** The text goes first. When the space gets an
+attachment repository too, the server then moves the attachments there by itself; when it gets none
+they stay on the server, which is never silent.
+
+- `PUT /api/spaces/{space}/remote` takes `attachments`, for a space whose attachments are on the disk
+  and that follows no remote yet:
+
+  | `attachments` | What happens |
+  |---|---|
+  | absent | with a `connection` credential, and `repository` as the effective `storage.assets`: as `"repository"`, and where that cannot be had, as without one. Else, with attachments: `409 attachments_stay` |
+  | `"repository"` | a repository `<name>-assets` of the same owner, visibility and credential is made, or used when it is there and has no file but the space's |
+  | `{"name": "…"}` | the same with this name |
+  | `{"url": "…", "branch": "main"}` | a repository that is there, with the credential of the request; for a token or a key on the same host |
+  | `"stay"` | none; the attachments stay on the server |
+
+  A space without attachments needs no word: later ones are kept on the disk too. A repository that
+  was asked for and cannot be had ends the request with its error. Everything is looked at before
+  anything of the space is changed; a repository that was made for a request that then failed is
+  remembered as a leftover (see "Leftover repositories"), and the same request sent again uses it.
+  When `storage.assets` is locked, a request the lock does not allow is refused as everywhere.
+- `PUT /api/spaces/{space}/remote/assets` gives a connected space its attachment repository later. For
+  a space on the disk this starts the move at once. While the attachments are not there yet, another
+  repository may take its place, and `DELETE …/remote/assets` takes it away (`204`), but not while the
+  move runs (`409 conflict`).
+- `POST /api/spaces/{space}/storage/move` to `tenant` or `site`: with `repository` as the effective
+  `storage.assets` the space gets an attachment repository at the target too and its attachments follow
+  (a space with none changes over with the move itself: no move of attachments comes after it);
+  else they stay, and the request has to say `"attachments": "stay"`. To `own` nothing is made yet: the
+  answer has `files` and `bytes` of what is on the disk, and the connection asks.
+- `move_storage` for many spaces has the same field in `POST /api/admin/confirm`. A line of its plan has
+  `attachments` (`"move"` or `"stay"`), `files` and `bytes` when the space has any on the disk. Without
+  `"stay"` a space whose attachments would stay is among the `blockers` (`reason: "attachments_stay"`,
+  with `files` and `bytes`) and is skipped; the others go.
+- `409 attachments_stay` has `files` and `bytes`, and comes before anything is made or changed.
+- `POST …/storage/move` to `server` and `DELETE …/remote` work, and attachments on the disk are there as
+  before; a repository they were to go to is let go (`409 conflict` while they are moving).
+- A space whose attachments are in an attachment repository gets them back on the disk, with
+  `…/move-back` or as it moves to `server` ("The way back" below). `…/move-back` of a space whose
+  attachments came back already is `200` with nothing to do. A move between the disk and the bucket is
+  `409 conflict` and changes nothing.
+- The space's own repository never gets the attachments. `/assets/` is in its `.gitignore`.
+
+**The move.** `move` of the Remote object (`GET …/remote/assets`) says how far it is, as for the
+other moves, and `storage.assets` of the space says `disk` until it has ended:
+
+1. **Copying.** The files are pushed from the disk in commits of at most 500 MB and 1000 files.
+   The space stays as it is: uploads, removals and undos go on, on the disk.
+2. **Switching.** New uploads wait, at most half a minute (`503 unavailable` then). What came meanwhile is pushed, what was removed meanwhile is taken
+   out, and the branch is fetched from the remote and compared with the space's files. Only when every
+   file is there with the right contents, one change says that the space's attachments are in the
+   repository.
+3. The files are deleted from the disk about a minute later. **Files removed in the last 30 days stay on
+   the disk** until their days are over, do not go to the repository, and can be brought back all that
+   time; one that is brought back after the move is put into the repository, and leaves the disk.
+
+A failure before the switch changes nothing in the space. Without a connection the move waits and goes on
+by itself with the same times as a move of attachments (above), and after a restart of the server. The
+job is one of the kind `assets.move`; while it waits its `state` is `queued` and `notBefore` says when it
+goes on. For its people the Remote object has the same in `move`:
+
+```json
+"move": {"direction": "in", "state": "copying", "files": 420, "filesDone": 130, "bytes": 734003200, "bytesDone": 209715200, "error": "", "waiting": true, "notBefore": "2026-12-29T10:00:30Z"}
+```
+
+`waiting` and `notBefore` are there only while a move, of any kind, waits to be tried again. One that failed is
+started again with `POST …/remote/assets/move`. All attachments of a space are in one place: when one file
+cannot go, none does. When it failed for one file, `attachment` names it, so that it can be removed or
+replaced:
+
+```json
+"move": {"direction": "in", "state": "failed", "code": "attachment_too_large", "attachment": {"path": "assets/6JHSN35C73/film-cb1ad211.mp4", "bytes": 157286400}, "error": "…"}
+```
+
+A failed job has the same as `path` and `bytes` in its `failed`. `code` is one of those of the other moves, or
+
+| `code` | What happened |
+|---|---|
+| `attachment_too_large` | the repository's host refused a file for its size; `attachment` is that file. The server finds it when the host does not name it |
+| `attachment_missing` | a file is missing or damaged on the server's disk; `attachment` is that file. Upload it again under its name or remove it, and start the move again |
+| `attachments_differ` | the repository has another file under the name of one of the space's; on the way back, it kept changing while its files were copied |
+| `insufficient_storage` | on the way back: the server's disk has no room for the attachments |
+
+**The way back.** `POST …/remote/assets/move-back` brings the attachments of an attachment repository to
+the server's disk. Nothing is written into the space's repository, and the attachment repository is left as
+it is, with its history.
+
+- Before anything moves the room is looked at (`507 insufficient_storage`), and the limits of the person
+  and the organization (`507 quota_exceeded`): on the disk the attachments count, wherever the text is.
+  Sizes that nobody knew are looked at again as the files arrive. Then the answer is `202`, with
+  `"direction": "back"` in `move`.
+- *Copying*: the files are fetched in groups and checked by their content ids. The space goes on in the
+  repository. Equal contents are fetched once.
+- *Switching*: uploads and removals wait, at most half a minute (`503 unavailable` then), what the
+  repository gained is copied, and when the disk has exactly its files, one change says that the
+  attachments are on the disk. `storage.assets` is `disk` from then on.
+- The repository stays connected until `DELETE …/remote/assets` (`204`), and what others push there is not
+  looked at any more. A file that was removed in it can be brought back while it is connected.
+- A failure changes nothing for the space. What had arrived is used by the next try, for a day; on a
+  full disk or over a limit it is deleted at once. Waiting, the restart of the server and the cooldown are as for
+  the way in.
+- `POST …/storage/move` to `server` does the same as a part of its job, and then lets both repositories go.
+
+**For the administration** (`site.storage.manage`). `GET /api/admin/storage/attachments`:
+
+```json
+{"state": "ok", "files": 18211, "bytes": 5368709120, "removedFiles": 41, "removedBytes": 90177536,
+ "owed": 3, "owedError": "", "holdUntil": null, "missing": 0, "missingFiles": []}
+```
+
+- `state` is `ok` or `unavailable`: the folder is not there, or belongs to another database. Then
+  nothing is read, written or deleted.
+- `files` and `bytes` are what spaces have on the disk, `removed…` what waits for the end of its 30
+  days, `owed` the deletes still to be made, with the last error.
+- `holdUntil` (RFC 3339): deletes wait, because the server's clock jumped or the server was off for
+  more than two days. Nobody has to do anything if the clock is right.
+- `missing` counts the files that were asked for and not found since the server started,
+  `missingFiles` names at most 100 of them, `{"space", "path"}`.
+
+`petalbook attachments check [--space ID] [--read] [--json]` compares every file with what the server
+knows of it, with `--read` also the contents, and lists files nobody knows. It changes nothing and may
+run beside the server. It ends with `0`, `3` when it found something, `1` when it could not look.
+
+**Backup and restore.** `petalbook backup create` holds these files, those in their 30 days too, and
+`backup verify` checks each by its SHA-256. The files belong to the moment of the database's copy, also
+while uploads go on, and no file is deleted while a backup runs. One that is missing is named and ends
+the backup with `3`. What is in a bucket is not in a backup.
+
 ### Administrators: per space
 
 Site administrators only, as `/api/admin/storage` (the pin keeps the server's
@@ -5522,7 +6961,7 @@ cache): a tenant administrator gets `403 forbidden`.
 Each optional. `pin` keeps everything of the space on the server: it is never
 evicted, its clone becomes a full one (all versions are fetched in the
 background, and from then on every pull brings every version) and its attachments are all kept in the cache, outside
-`assetsBytes`. A pinned local space is the same as an unpinned one.
+`storage.advanced.attachmentCacheBytes`. A pinned local space is the same as an unpinned one.
 `exempt` leaves the space out of the requirement of a remote. `200` with the
 item of `GET /api/admin/spaces`. Pinning while the remote cannot be reached is
 accepted; the full fetch waits for the remote, and an evicted space is
@@ -5569,7 +7008,7 @@ the sums of the stored measurements (one query) and of the cache in memory.
 |---|---|---|
 | Remote unreachable | reads as now; writes `503 unavailable`; old versions and attachments not on the server `503 not_cached` | lists and search from the index; anything needing a file `503 unavailable` |
 | Credential refused, a connection expired or missing (`connection_expired`, `connection_missing`) | the same, with the remote's `errorCode` | the same, with the remote's `errorCode` |
-| Attachment repository unreachable | text as usual; cached attachments served; others `503 not_cached`; uploads `503 unavailable` | as above once restored |
+| Attachment repository unreachable | text as usual; cached attachments served; others `503 not_cached` or `503 unavailable`; uploads `503 unavailable` | as above once restored |
 
 A space is never evicted in any of these states, so a space in use when its
 remote goes away keeps working from its clone. Drafts keep being saved in every
@@ -5583,6 +7022,9 @@ case.
 | `not_cached` | 503 | an old version or an attachment is not on the server and cannot be fetched now; `fetching` says whether a fetch is still running; `Retry-After` |
 | `restoring` | 503 | an evicted space is still being restored, or a space's index rebuilt, after the request's wait; `phase` (`waiting`, `fetching`, `checkout`, `light`, `indexing`, `rebuilding`), `eta` (seconds); `Retry-After` |
 | `space_full` | 507 | an upload or import would take a local space over `localSpaces.maxBytes` |
+| `attachments_not_allowed` | 409 | a space or an organization is to go to another organization, whose `storage.assets` does not allow the place of the attachments; `place`, `files`, `bytes`, `spaces` (see "Moving spaces and organizations") |
+| `attachments_unreachable` | 409 | the same, for an attachment repository that the space could not read there |
+| `attachments_stay` | 409 | the space is to follow a repository and its attachments would stay on the server's disk; `files`, `bytes`. Sent again with `"attachments": "stay"` it goes on |
 | `unavailable` | 503 | as everywhere: the remote cannot be reached or refuses the credential; for an evicted space, it cannot be restored now (`Retry-After` while a failed restore is not tried again) |
 | `busy` | 409 | an eviction asked for while the space is in use or holds what its remote does not |
 | `conflict` | 409 | a second move; a change of the attachment repository during a move or after files went to it; `hosts` set by the flag; partial clones without Git 2.44 |
@@ -5952,6 +7394,32 @@ based on that `textRev`, not on the one in `committed`.
 `pinned` is `true` when the page is pinned in the folder it is in (see "Folder
 pins") and left out otherwise.
 
+### Pages of a newer format
+
+`petalbook_format` in a page's header is the number of the format its text is written
+in; a page without it is format 1, the only one there is now ([data-model.md
+§3.2](design/data-model.md#32-page-files)). A page with a higher number was made by a
+newer version, and this one cannot know what its text means:
+
+- `GET` answers it as any page, with its text as it is in the file, and
+  `"newerFormat": true` (left out otherwise). A client shows the text and does not edit it,
+  and says why in the row at the top of the window
+  ([connection.md](design/connection.md), "What is said").
+- Everything that would write its text or its properties is `409 page_format_newer`, and
+  nothing is written: `PUT`, `PATCH …/props`, a draft and its commit, a bulk change (as that
+  page's reason), a restore of such a version, a template, and a request whose own `meta`
+  has a higher number.
+- What changes many pages leaves it as it is: links in it are not rewritten when a page
+  moves, a tag or a field that is renamed keeps its old name in it (`skipped`, with
+  `newer_format`), and an import leaves such a file out and says so.
+- Moving, deleting, exporting and copying the file work: its
+  bytes stay the same. Of its header only `publish` and `slug` can still be removed, so
+  that a public page can always be taken back.
+- A merge never looks inside it: the version that changed is taken whole, and when both
+  did, both are kept, the second as a page of its own with `conflict_of`.
+- The key is reserved. It cannot be set or removed as a property, and a `PUT` that sends
+  it is answered with the page as the file has it.
+
 ### `POST /api/spaces/{space}/pages`
 
 ```json
@@ -6167,7 +7635,7 @@ as a YAML date; text that only looks like one (`2026-13-45`, `2026-1-5`) is
 written as a quoted string, and the file never gets an explicit `!!` tag. The keys are any
 that are not built in (`id`, `title`, `subtitle`, `source`, `tags`,
 `created`, `type`, `icon`, `color`, `cover`, `page_width`: save the page to change those) and
-not reserved (`publish`, `slug`, `cover_position`); at most 200 keys at once, none both set and unset. A change that
+not reserved (`publish`, `slug`, `cover_position`, `conflict_of`, `petalbook_format`); at most 200 keys at once, none both set and unset. A change that
 would leave the file as it is writes nothing and returns the same `rev`.
 
 - `200` with the page (new `rev`).
@@ -6451,7 +7919,8 @@ however long the header is (up to 256 KB).
 file in that version. `change` is `add`, `edit` (content changed), `move`
 (only the path changed) or `delete`. A version in which the page was deleted
 has no `rev`. `via` is `mcp` or `token` for a commit made through MCP or with an API
-token (its `Changed-via` trailer, see "MCP"), and absent otherwise.
+token (its `Changed-via` trailer, see "MCP"), `offline` for a change that a device made
+in its copy of the space ("Offline copies: the routes of a device"), and absent otherwise.
 
 #### `GET /api/spaces/{space}/pages/{id}/versions/{commit}`
 
@@ -6640,7 +8109,8 @@ commit (or nothing), the same `ids` rules:
 
 A page, a folder or a whole space is downloaded as a file: a page as Markdown or HTML, a folder or a space as a zip of
 Markdown files or as a static HTML site. The files are those the space has saved, so a reader gets what they see;
-**drafts are never in an export**. The engine (`client/localapi`, `engine/export`) makes the files, so the single-user
+**drafts are never in such a download** (the administration's
+export of spaces, under "Exports", holds its maker's own). The engine (`client/localapi`, `engine/export`) makes the files, so the single-user
 engine and the server answer the same; the server adds the policy, the limits and the audit. Printing a page, or saving
 it as a PDF, is the client's own print view and has no endpoint (see "Printing and PDF").
 
@@ -6674,7 +8144,9 @@ anything is sent:
 
 #### `GET /api/spaces/{space}/export`
 
-Needs `read`. The same query. The answer is the file, with `Content-Disposition: attachment; filename="…";
+Needs `read`. The same query, and `top=0` (with `folder` and `format=md` only, else `400 invalid`): the zip has no top
+folder named after what is exported, so its pages and `assets/` are at the root of the zip, as an import into a chosen
+folder needs them (a phone's copy of its local pages, "A phone without an account"). The answer is the file, with `Content-Disposition: attachment; filename="…";
 filename*=UTF-8''…` (`filename` is the name with everything outside ASCII replaced by `_`; `filename*` has it whole, for
 titles in any script), `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. The length is not
 known beforehand. The client makes the download with a plain link to this address (an `<a href download>`), never by
@@ -6702,17 +8174,26 @@ fetching the body into memory, so that the browser streams it to disk; it calls 
   control character, no trailing dot or space, no reserved device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`,
   `LPT1`–`LPT9`, with or without an extension), at most 120 bytes for one name. Two names that become the same, or
   differ only by case, get ` (2)`, ` (3)`.
-- **Limits** (the server's; the engine has none and always streams): at most 2,000 files, at most 64 MiB, and every
-  attachment must be a file of the space itself (one only in the attachment repository would have to be fetched, which a
-  download does not do, neither for the plan nor in the middle of a stream). Over them the plan says `job` and the
-  export answers `413 export_too_large`. The stream itself is capped as well: it is cut when it carries more than the
+- **Limits** (the server's; the engine has none and always streams): at most 2,000 files, at most 64 MiB, and at most
+  200 attachments that are kept outside the space's files (in an attachment repository or a bucket), which may have to
+  be fetched as the export is sent, whatever the attachment cache keeps. The plan asks for the sizes of those it does
+  not know (at most 20, within 5 seconds). Over the limits the plan says `job` and the export answers `413
+  export_too_large`, whose message says which it is; a page is not made in the background by itself, its folder is. An
+  attachment whose size was not known and that would take the export over 64 MiB is left out and listed (below). The stream itself is capped as well: it is cut when it carries more than the
   limit plus a margin (an eighth and 1 MiB), whatever the plan said, since a file may change between the two calls.
 - **At most one export being sent for a person, and two on the server**: another answers `429 rate_limited` with
   `Retry-After` (seconds). The place is taken before the pages are read. A person who is making an export is never put
   behind other requests: exports are the server's lowest priority.
 - **A slow reader does not keep a place**: the connection's write deadline is renewed on each write (30 seconds), and
   after the first 30 seconds the average rate must stay at 64 KiB a second or more. A download that stalls or crawls is
-  cut and its place is given back; a slow one that moves is not.
+  cut and its place is given back; a slow one that moves is not. Only the time the reader takes counts, not the time
+  the server needs to fetch an attachment.
+- **Nothing is left out in silence.** An attachment that cannot be read is asked for again a few times (a direct download
+  waits up to about two minutes in all and then asks once, for a second, for each of the others; an export made in the
+  background waits as long as each file needs, and loses up to about 30 minutes in all on files that do not come). If it
+  still cannot be read, the export goes on without it, and the zip has the list, `NOT-INCLUDED.txt` in its top folder, in
+  English and Chinese, a line for each: `<path of the page>: <path of the attachment>`. So is a file whose name cannot be
+  used in a site. A link to a file that does not exist is not one of them.
 - **Errors**: `400 invalid` (format missing, or not one this export has: a page is `md` or `html`, a folder or space `md`
   or `site`; both or neither of `page` and `folder`), `403 export_forbidden` (the policy below), `403 forbidden` in a view
   as a person, `404` (no such page or folder, or a folder without pages; and a space the caller is not in), `409
@@ -6739,16 +8220,22 @@ space open to its organization is exported by them as by everyone there, so with
 way to export (`canExport` is false). In a view of a space they export nothing, whatever the value.
 
 The space object (`GET /api/spaces`, `GET /api/meta`) has `canExport`, true while the caller may export from it; it is
-the result of this setting and of the caller's role, never a permission a role is given. The web hides the download
-choices when it is false (print stays). The setting cannot stop a reader from printing, copying
-or saving what they can see in a browser; it controls what the server hands out as a file.
+the result of this setting and of the caller's role, never a permission a role is given. Where it is false, the web
+offers no copy of a page at all: no download, print view, PDF, or sending of its text or attachments, and a print of the
+app gives only a sentence saying why (docs/design/apps.md §7.11). The server enforces the files it hands out; the rest is
+the client's doing. A reader can still select and copy text, take a screenshot, and save an attachment that they open.
+
+A page that is opened by a link or shared by name has `canExport` in its own answer, with the value of a reader who does
+not manage the space (see "`GET /api/shared/{space}/{id}`"). While that is false, or absent, a print of it gives only a
+sentence saying so, and a change shows on a page that is open. The files that such a page shows are still served, as
+those of a space are to its readers.
 
 #### Audit
 
 - A page downloaded: `page_downloaded`, category `downloads` (`audit.downloads`, off by default), with the page id, the
   format, the `outcome` and the bytes `sent`.
 - A folder or space: `export_created`, category `data` (always written), with `{scope, folder, format, files, bytes,
-  sent, outcome, streamed: true}`.
+  sent, outcome, streamed: true}`, and `missing`, how many attachments could not be included, when it is not 0.
 
 A row is written for every download that began, that is, that was given its place and its plan and started to stream,
 whatever its end: `outcome` is `complete`, `cut` (the reader went away or was too slow) or `failed` (the server could
@@ -6796,7 +8283,7 @@ may now), the single one `<export>`:
 
 ```json
 {"id": "01JE…", "state": "ready", "kind": "space", "space": {"id": "01JD…", "name": "Notes", "open": true}, "folder": "", "format": "md",
- "bytes": 18423, "created": "…", "finished": "…", "expires": "…", "error": "", "warnings": []}
+ "bytes": 18423, "created": "…", "finished": "…", "expires": "…", "error": "", "errorCode": "", "warnings": [], "lacks": [], "missing": 0}
 ```
 
 - `kind` is `space` (an export of a space) or `account` (the person's account data: see "Download my account data"). For
@@ -6806,7 +8293,47 @@ may now), the single one `<export>`:
   it cannot be downloaded). `bytes` is the size of the file once ready (`0` before: a person is told the state of an export being made, never how far it is).
   `finished` is absent until the job ended, and `expires` is `""` until then: the days of keeping count from the end of
   the job, not from the request, so a job that waits long is not swept. `open` says whether the person can still read that space. `warnings` lists
-  what the export could not include (an attachment that could not be fetched).
+  what the export could not include, a line for each attachment (at most 100, and then a line that says how many more there
+  are; `NOT-INCLUDED.txt` in the zip has them all), and `missing` is how many attachments that is, `0` for an export that
+  has everything. `errorCode` and `lacks` say the same as `error` and `warnings` for a program (next).
+
+#### Why an export failed or lacks something
+
+`error` and `warnings` are English sentences. An export of a person and one of the administration have a code beside
+each, so that the web says it in the language of the page. A client that does not know a code, or gets none, shows the
+sentence; a server may leave both fields out.
+
+`errorCode`, `""` unless the `state` is `failed`; the payload of the `export_failed` notice has it too:
+
+| `errorCode` | The export failed because |
+|---|---|
+| `exports_full` | exports take all the room they may, on the server or of the person |
+| `no_pages` | there is no page to export in the folder |
+| `not_found` | the space or the folder is gone |
+| `export_forbidden` | the one who asked may no longer export the space |
+| `space_disabled` | the space is disabled |
+| `canceled` | it was canceled |
+| `interrupted` | the server stopped before it was made, and it is not tried again |
+| `failed` | of anything else; the cause is in the server's log |
+
+`lacks` has one object for each line of `warnings`, in the same order: `{"code": "bucket", "space": "Notes", "path":
+"assets/01JD…/film.mp4"}`. `space` is the name of the space, in an export of the administration; `path` is absent for a
+line that is not about one file. A line without a code of its own has `{"code": ""}`, as the lines of an export of a
+person, which are only the paths of the page and of the attachment.
+
+| `code` | Why |
+|---|---|
+| `unreadable` | the file could not be read |
+| `bucket`, `repository` | the attachment bucket, or the attachment repository, could not provide the file |
+| `name` | its name cannot be used in an archive |
+| `recycled_bucket` | the file is in the bucket, which is not read for a space in the recycle bin |
+| `recycled_repository` | the attachments are in the attachment repository, which is not read for a space in the recycle bin (no `path`) |
+| `bucket_list`, `repository_list` | the list of the files there could not be read, or not in full (no `path`) |
+| `no_files` | the files of a space in the recycle bin were not on the server when it was deleted (no `path`) |
+| `more` | the last line of many: `count` is how many more there are |
+
+`NOT-INCLUDED.txt` in the archive of the administration has the paths under each reason, in English and Chinese.
+`engine/export` has the codes, the English line (`Lack.Line`) and that text (`LackList`).
 
 #### `GET /api/exports/{id}/download`
 
@@ -6859,14 +8386,16 @@ the file is named `petalbook-account-data.zip`.
   "sign_in_required" | "disabled"}` for it, and nothing of it is anywhere else (no name, groups, spaces, notifications, audit
   rows or the spaces of the tokens bound to it). The README says so: sign in to that organization and ask again to include it.
   An organization that was entered has `included: true`.
-- **The zip.** Every file is made from the rows of this one person, read by their id; nothing of another person is in it.
+- **The zip.** Every file is made from the rows of this one person, read by their id; nothing of another person is in it
+  beyond the names of the people they blocked and of who invited them.
   No password hash, token value (a token's name, access, spaces and dates only), passkey key or credential, sealed token of
   a linked account, or session id is ever written. Times are RFC 3339 in UTC.
 
 | File | Holds |
 |---|---|
 | `account.json` | `profile` (id, username, name, primary email and whether it is verified, language, whether there is a picture, passkey required, site administrator, disabled), `emails` (address, primary, verified, added), `preferences` (language), `linkedAccounts` (provider name and kind, the subject id (how the provider names the person) and login there, whether it is used to sign in, dates), `passkeys` (name, synced, created, last used), `apiTokens` (name, access, organization slug, spaces, created, expires, last used, revoked), and `created` |
-| `memberships.json` | `personalHome` (the role and the groups there), `organizations` (slug, `included`, name, role, state, how they joined, when, and the groups of the person in each; only slug, `included: false` and `reason` for one that was not entered), and `spaces` (id, name, organization slug, personal, the role, whether it comes through a group, `owner`, and for the spaces the person owns `exportLink`: the app address of the space's export section, `/settings/general?space={id}#space-export-title`, to put after the address the person uses for PetalBook; the app opens the settings of that space on its export section) |
+| `memberships.json` | `personalHome` (the role and the groups there), `organizations` (slug, `included`, name, role, state, how they joined, when, and the groups of the person in each; only slug, `included: false` and `reason` for one that was not entered), and `spaces` (id, name, organization slug, personal, the role, whether it comes through a group, `owner`, and for the spaces the person owns `exportLink`: the app address of the space's export section, `/settings/general?space={id}#space-export-title`, to put after the address the person uses for PetalBook; the app opens the settings of that space on its export section), and `invitations` (the open invitations to spaces the person has, as "Invitations of the caller" lists them: `[{"space", "name", "role", "by", "created", "email"?}]`, `email` for one to an address of theirs) |
+| `blocks.json` | `{"blocks": [{"username", "name", "created"}]}`: the people the person blocked, without ids. Nothing says who blocked the person |
 | `notifications.json` | `notifications`: id, time, kind, `ref`, `payload`, read and when, newest first (at most 5,000; `truncated` says more were left) |
 | `sign-ins.json` | `events`: the person's own rows of the audit log of the last 90 days in the `security` and `signins` categories, those they made and those about their account: time, `event` (the audit kind), category, `method`, `outcome` (`ok`, `failed` or `blocked`), `by` (`you`; `no one signed in` for a row with no actor, such as a request about the account made by whoever typed its name; `someone else (an administrator)`; or `another account`), `ip` and `userAgent` only on the rows the person made themself (never for the others, so a stranger's address is not given), and the few fields of the row's detail that say how and why; at most 20,000 (`truncated`). The rows of an organization that was not entered are left out. `openSessions`: the sessions open now (started, last used, method, client, user agent; no id; not the held ones nor those past their lifetimes that the sweep has not deleted yet). The server stores no approximate location, so none is given |
 | `todos.json` | `todos`: the person's own to-dos in the To-do shape (see "To-dos"), newest first, done ones included; one whose page was lost lacks `space`, `page` and `pageTitle` |
@@ -6973,8 +8502,8 @@ without the words about verifying again), and **Sign out**.
   that was running is queued again, a person's and the administration's alike (at most three tries; progress and the
   partial file are removed). It is the same export: no second `export_created` is written, and the second factor is not
   asked again.
-- **Notifications**: `export_ready` (`ref` the export; `{"export", "space", "name", "format", "bytes", "expires"}`) when it
-  is ready and `export_failed` (`{"export", "space", "name", "error"}`) when it failed, to the person who asked,
+- **Notifications**: `export_ready` (`ref` the export; `{"export", "space", "name", "format", "bytes", "expires"}`, with `missing` when it is not 0) when it
+  is ready and `export_failed` (`{"export", "space", "name", "error", "errorCode"}`) when it failed, to the person who asked,
   administrators included (for the administration's export `format` is `archive`, `name` lists the spaces, `count` is how
   many and `admin` is `true`; for a person's account data `format` is `account` and `space` and `name` are empty), with
   rows of the same names in the audit log (`data`). The web links a person's to **My exports** (Settings, Import & export), one about account data to that part of Settings, Profile, and the administration's to
@@ -6987,7 +8516,8 @@ without the words about verifying again), and **Sign out**.
 
 #### The web
 
-The page menu's **Export…** dialog offers Markdown, HTML and Print or save as PDF. A folder's context menu has **Export
+A page's copies are in its **Share** dialog, under **Send a copy**: PDF or the print view, Markdown, HTML, and, where
+the device can send, text and attachments. A folder's context menu has **Export
 folder…** (a zip of Markdown, or an HTML site). Settings, **Import & export** is the one page for the rest: the import (for
 whoever may write the space); **Export space** (for whoever may read it and export from it), one button, **Export space…**,
 which opens a dialog with the two formats; and, for a signed-in person of the accounts server, **My exports**: every file
@@ -6997,7 +8527,8 @@ or in one they can neither write nor export, has the page with My exports only, 
 A dialog asks nothing of the server until a format is picked; it then calls the plan and shows its errors in place (not
 allowed, or busy: try again in a moment), or how much the file holds and **Download**. A plan that says `job` offers
 **Generate in the background** instead (`POST …/exports`), after saying where the file will be and for how long it is kept;
-that button is the only confirmation.
+that button is the only confirmation. An export that lacks attachments says how many on My exports, with the list to
+open, and in the notice that it is ready.
 
 **Download my account data** is on Settings, **Profile**, directly above **Delete account**: it says what is included, its
 button asks to verify again as the other actions that ask do, and it shows the last one with its state, **Download** and
@@ -7458,7 +8989,8 @@ next start.
 `skipped` the pages of the type left as they were, by path, each
 `{"id", "path", "reason"}`: `has_key` for a page that already has a value under
 the new key (both keys stay, for the person to merge), `unreadable` for a file
-of a folder of the type whose header cannot be read (it has no `id`). `404` for
+of a folder of the type whose header cannot be read (it has no `id`), `newer_format`
+for a page of a newer format. `404` for
 a type or field that is not there, `409 conflict` for a stale `baseRev`, `400
 invalid` when the type has a field of the new key or the key is one of every
 page, or when the header of a page cannot be written with the new key (the
@@ -8415,7 +9947,10 @@ is not a plain directory (a symbolic link, a file, or a folder named the same
 in another letter case on a file system that ignores case); `409 exists` when
 another file already has the stored name (same name, same first 8 digits,
 other bytes); `413 invalid` when the file is larger than
-`maxUpload` (see `GET /api/meta`); `415 invalid` for another content type;
+`maxUpload` (see `GET /api/meta`); `415 file_type_not_allowed` for a file whose
+extension the space's organization does not allow, `415 file_content_mismatch` for
+one whose content is not what its extension says (see "Which types may be
+attached"); `415 invalid` for another content type;
 `503 unavailable` as for every change in a space that follows a remote.
 
 The file is committed like a page is: at once and pushed in a space that
@@ -8494,6 +10029,9 @@ removal can be undone for 30 days either way.
   path that was not removed by this route in the last 30 days. Audited
   (`attachments_restored`: count, bytes, commit). After 30 days the
   files stay in the history but are no longer offered.
+- For a space whose attachments are on the server's disk or in the bucket a removal and an undo make no commit, so `commit` is `null`, the list comes from the
+  server's records, and after the 30 days the files are deleted for good, from old versions of pages
+  too. A client says so before it removes them.
 - The local engine answers the same (its drafts are its own).
 - **Automatic cleanup** (owner, 2026-12-10): the setting
   `attachments.autoCleanup` (Bool, layers site, tenant and space, default
@@ -8515,7 +10053,8 @@ removal can be undone for 30 days either way.
   notification a run that removed something (`attachments_auto_removed`:
   `{"space", "count", "bytes"}`, `ref` the space). Removing files does not lower
   the space's bytes for its quota (the history keeps them; see "Quotas"); it
-  only keeps the working tree and the listing tidy.
+  only keeps the working tree and the listing tidy. Where the attachments are on the
+  disk or in the bucket it does, at once.
 - `GET /api/spaces/{space}/attachments/auto-cleanup` (needs `read`) and `PUT
   …/attachments/auto-cleanup` (needs `manage`) are the space layer of the two
   settings. The answer:
@@ -8580,10 +10119,13 @@ through the page endpoints.
 
 The answer carries `X-Content-Type-Options: nosniff`, a
 `Content-Security-Policy` that forbids scripts and sandboxes the document,
-and `Cache-Control: private, no-cache` with `Last-Modified`, so a browser
-revalidates with `If-Modified-Since` and gets `304`. `Range` requests work.
+and `Cache-Control: private, no-cache` with `ETag` and `Last-Modified`, so a
+browser revalidates and gets `304`. `Range` requests work, and `If-Range` with
+the `ETag` goes on with a download that was cut, also of a file made a moment
+ago. The tag of a file of the space's own folder is made from its size, the
+time of its last write and which file it is, without reading it.
 The content type comes from the extension, for a fixed list of image, audio,
-video, PDF and plain-text types; those are sent `Content-Disposition:
+video, PDF and plain-text types (`@shown` in "Which types may be attached"); those are sent `Content-Disposition:
 inline`. A PDF is sent without the policy header, because browsers' PDF
 viewers do not start under it. Everything else is `application/octet-stream` and
 `Content-Disposition: attachment`. The `filename*` of either is the file's
@@ -8592,10 +10134,41 @@ hexadecimal digits>.<extension>`) it is the name without those digits, so a
 saved file has the name it was uploaded with.
 
 From milestone 3.1 a space may keep its attachments in an attachment
-repository (see "Server storage", "Attachment repository"). The paths and
-links stay the same; `assets/…` is then read from the attachment cache, an
-attachment not in it is fetched first, and `503 not_cached` (with
-`Retry-After`) is the answer while that repository cannot be reached. Uploads
+repository (see "Server storage", "Attachment repository") or in a bucket.
+The paths and links stay the same; `assets/…` is then read from the
+attachment cache, fetched into it first, or, for a file the cache does not
+keep, passed through from where it is (see "The attachment cache"). A
+space may also keep them on the server's disk, from where they are sent as they are
+(see "Attachments on the server's disk").
+
+Such a file carries `ETag` (the content id) and `Accept-Ranges: bytes`, and
+the headers above; `If-None-Match` with that tag answers `304`, without
+anything being asked of the host. A file that is passed through answers `GET`
+and `HEAD` (for which the server asks the host only for the size) in the same
+way:
+
+- One byte range, `bytes=a-b`, `bytes=a-` or `bytes=-n` (the last `n` bytes),
+  answers `206` with `Content-Range` and the `Content-Length` of the part.
+- Several ranges, or a `Range` header that cannot be read, answer `200` with
+  the whole file.
+- `If-Match` is compared with the file's `ETag`, strongly; a mismatch answers
+  `412`.
+- `If-Range` is compared with the file's `ETag`; anything else, a date
+  included, answers `200` with the whole file.
+- A range that has no byte of the file answers `416` with
+  `Content-Range: bytes */<size>` and no body.
+
+`503 not_cached` (with `Retry-After`) is the answer while a file cannot be had
+now: it is still being fetched, there is no room to hold it, too many files
+are being passed through, the host has limited the server's requests, or the
+repository or the bucket does not answer. `503 unavailable` is the answer when
+waiting does not help: the repository or the bucket refuses the server, or does
+not have the file. An error before the first byte is answered in this way. After
+the first byte there is no status left to give: when the host stops, or a
+whole file turns out not to have the contents its id names, the server cuts
+the connection (HTTP/2: resets the stream), so that a short or wrong file
+never looks complete. A download that takes long is not cut by the server's
+limit on writing an answer, as long as the reader keeps reading. Uploads
 are pushed to the attachment repository, and a local space over the
 administrator's limit answers `507 space_full`.
 
@@ -8629,11 +10202,15 @@ For each file:
   and refused (`400 invalid`) when sent alone.
 - The title is the header's `title`; else the first line of the body when it
   is a `# ` heading (which is then taken out of the body); else the file's
-  name without its extension.
+  name without its extension. A page that comes from PetalBook and has no
+  title stays untitled, with its body as it is: its header has an `id` as
+  pages have it, and its file is named by a date and the end of that `id`
+  (`2026-11-21-k3f9.md`, also with a number after it), which was made up.
 - An image or link whose address is a relative path to another file in the
   zip (not a page) makes that file an attachment of the page, and the
   address is rewritten to it (see "Files"). A file larger than `maxUpload`
-  is left out and the address stays as written. Addresses with a scheme,
+  is left out and the address stays as written, and so is one of a type that may
+  not be attached in the space (see "Which types may be attached"). Addresses with a scheme,
   absolute paths, and links to other Markdown files stay as written, except
   as the next item says.
 - A link to another page of the same import that carries the old `id` of
@@ -8654,13 +10231,53 @@ files and folders (a name starting with a dot, `__MACOSX`) are ignored.
 {
   "pages": 104,
   "files": 3,
-  "skipped": [{"path": "notes/draft.docx", "reason": "not a Markdown file and no page refers to it"}]
+  "skipped": [
+    {"path": "trip/map.png", "reason": "larger than 26214400 bytes, the most an attachment may be; trip/plan.md still refers to it as written", "code": "file_too_large", "limit": 26214400, "page": "trip/plan.md"},
+    {"path": "notes/draft.docx", "reason": "not a Markdown file and no page refers to it", "code": "not_referenced"}
+  ]
 }
 ```
 
 `files` counts attachments stored. `skipped` lists what was left out and
 why, for a person to check (at most 200 entries; `skippedMore` is how many
-further ones there were, absent when none).
+further ones there were, absent when none). `code` says why as a word, and a
+client says it in its own language; `reason` is the same in English, for logs
+and for clients that do not know the code. More codes may come: a client that
+does not know one says that the file could not be imported.
+
+| `code` | meaning |
+|---|---|
+| `file_type_not_allowed` | A file of a type that may not be attached in the space |
+| `file_content_mismatch` | The content is not what the file's extension says |
+| `file_too_large` | A file larger than an attachment may be, with `limit` in bytes |
+| `file_empty` | An empty file, which cannot be an attachment |
+| `not_referenced` | Not a Markdown file, and no page refers to it |
+| `page_too_large` | A Markdown file larger than a page may be, with `limit` in bytes |
+| `not_utf8` | A Markdown file that is not UTF-8 text |
+| `folder_not_valid` | A Markdown file in a folder that a space cannot have |
+| `path_twice` | The zip has this path twice; the first one was used |
+| `not_a_file` | Not a regular file, such as a symbolic link |
+| `newer_format` | A page made by a newer version of PetalBook ("Pages of a newer format") |
+
+The first four have `page` as well: the path in the zip of the page that refers
+to the file (the first, when there are several), whose link will not open.
+
+The entries of files left out because of their type come before those that no page refers to.
+`refusedTypes` counts all of them by extension, also those beyond the 200:
+`{"docx": 212, "xlsx": 3}`, `""` for files without one; absent when there are
+none; a `file_content_mismatch` is not in it. A file that several pages refer to is named and counted once. The pages are
+imported all the same, with the address as it was written.
+
+**Nobody can bring such files in past the rule.** An administrator who moves a
+collection here with its Office files allows their types first, and may take them
+away again afterwards: what came in stays usable. So that nobody learns of it only from the report, a client says it
+**before** the import is sent. It reads the names in the zip on the device, from the
+directory at the end of the file, and compares them with the space's
+`attachmentTypes`: how many files are of a type that will be left out, and which,
+the whole list. For who may change the setting a link to it stands beside. The import
+begins only when the person goes on. (A name in the zip does not say whether a page
+refers to the file, so there may be more than the report has in the end.) Where the
+list cannot be read there, the client says that types may be left out and which are allowed.
 
 Errors: `400 invalid` when the body is empty, is a single file without
 `name` or with a name that is not Markdown, is a zip without any Markdown
@@ -9009,6 +10626,9 @@ they have not read. Every route here is the caller's own: rows are read by the
 caller's id and tenant, never by an id from the request, so another person's
 (in any tenant) cannot be listed or marked, and a token (`token_scope`) or an
 administrator's view of a space has no way in. Single-user mode has them too.
+A session has the person's own (those of the personal home) and those of the
+organization it acts in; a session for one organization only has that
+organization's alone, listed, counted and marked.
 Nothing is written as prose: a row says the kind, what it is about and the
 facts, and the web app writes the sentence in the person's language.
 
@@ -9020,14 +10640,15 @@ facts, and the web app writes the sentence in the person's language.
  "at": "2026-11-24T08:00:00Z", "read": false}
 ```
 
-`ref` is the space the notice is about. `at` is null for a derived one. A
-derived one also has `"derived": true` and the id `problems:<space id>`. The
+`ref` is the space the notice is about. `at` is null for the derived problems. A
+derived one also has `"derived": true`: `problems:<space id>`, and an
+announcement, `announcement:<id>` (see "Announcements"), which has a time. The
 kinds (a registry in the server's code, `store.NotifyKinds`):
 
 | kind | made by | payload |
 |---|---|---|
 | `problems` | derived: the problems in the index of each space the person can write in; no row | `{"space": name, "total": n, "counts": {"no_id": 1, …}, "sig": "…"}` |
-| `invite` | adding the person to a space (`POST …/members`), unless they added themselves; a change of role is not one | `{"space", "role", "by"}` |
+| `invite` | adding the person to a space (single or batch), unless they added themselves or they blocked who added them; in a space of the personal home, inviting them, or an address they hold verified or prove while the invitation waits; a change of role is not one; `ref` is the space | `{"space", "role", "by", "byId", "invited"?: true}` (`byId` is who did it; `invited` in the personal home: the notice asks, and offers "Accept" and "Decline" while the invitation is in `GET /api/account/space-invites`) |
 | `sync` | the remote of a space the person owns needs attention (`error`, `rewritten`), and works again after it did; "offline" comes back by itself and is not told, and a state is compared with the last one that was not "offline" (error, offline, error is told once; error, offline, ok is told "ok") | `{"space", "event": "failed" \| "ok", "state", "kind"}` (`kind` is the error's kind: `auth`, `hostkey`, `clone`, a connection code) |
 | `mention` | reserved: there are no mentions yet | |
 | `todo` | the to-do scheduler (see "To-dos"): a to-do's reminder fired; `ref` is the space (`""` for a to-do with no page); written in the firing's transaction, for a person who could read the space then, and for none whose account is disabled | `{"todo": id, "title", "space": name \| "", "page": id \| "", "at": remindAt, "late"?: true, "pageGone"?: true}` (`title` is the to-do's own or the page's title) |
@@ -9051,13 +10672,18 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `feedback_reply` | an administrator closed the person's feedback with a reply; `ref` is the feedback | `{"kind", "reply"}` |
 | `publishing_taken_down` | an administrator took a space's publishing down (see "Public pages"); to each owner of the space, with the `publishing_taken_down` audit row; `ref` is the space | `{"space", "reason"}` |
 | `publishing_failed` | pushing a space's public pages to a GitHub Pages target kept failing for a day (see "Public pages"; written by that target, built after the part served here); to each owner of the space; `ref` is the space | `{"space", "target", "error"}` |
+| `publishing_withheld` | a public page stopped being served because its latest version has a word the filter refuses (see "The filter"); to each owner of the space, with the `publishing_withheld` audit row; `ref` is the space | `{"space", "page", "title", "words", "count"}` (`space` is its name, `words` at most 5, `count` the pages withheld at once) |
 | `pages_left_on_github` | the files a deleted space had pushed to GitHub Pages could not be removed for a week; to the site's administrators, never to the person whose account was deleted; `ref` is the space | `{"repository", "branch", "error"}` |
 | `attachments_auto_removed` | the daily automatic cleanup of a space removed at least one file (see "Attachments no page refers to"); to each owner of the space; `ref` is the space | `{"space", "count", "bytes"}` |
-| `export_ready` | an export made in the background is ready to download (see "Large exports as jobs"); to the person who asked; `ref` is the export; written with the `export_ready` audit row | `{"export", "space", "name", "format", "bytes", "expires"}` (`space` the id, `name` as it is called; the administration's export adds `"admin": true` and `"count"`, and `name` lists its spaces; a person's account data has `format: "account"` and an empty `space` and `name`) |
-| `export_failed` | an export made in the background could not be made; to the person who asked; `ref` is the export; written with the `export_failed` audit row | `{"export", "space", "name", "error"}` |
+| `export_ready` | an export made in the background is ready to download (see "Large exports as jobs"); to the person who asked; `ref` is the export; written with the `export_ready` audit row | `{"export", "space", "name", "format", "bytes", "expires"}` and, when attachments could not be included, `"missing"`, how many (`space` the id, `name` as it is called; the administration's export adds `"admin": true` and `"count"`, and `name` lists its spaces; a person's account data has `format: "account"` and an empty `space` and `name`) |
+| `export_failed` | an export made in the background could not be made; to the person who asked; `ref` is the export; written with the `export_failed` audit row | `{"export", "space", "name", "error", "errorCode"}` (see "Why an export failed or lacks something") |
 | `report_received` | a report opened for the organization or the site (see "Reports and content rules"); to its enabled built-in administrators who may read it, at most one an hour for each with the count of what opened meanwhile, `child_safety` at once; `ref` is the organization's id or `site` | `{"to": "organisation" \| "site", "count"}` |
 | `report_closed` | a report the person sent was closed; `ref` is their entry | `{"kind", "title", "action": bool}` (whether anything was done, never what) |
 | `moderation_notice` | an administrator took action on something of the person's by closing a report, or withdrew the decision (`overturned: true`); to the owners of the space (`ref` the space), or to the person an action is about (`ref` the person) | `{"actions", "kind", "title", "category", "note", "contact", "overturned": bool, "username"?}` (`contact` is `legal.contact` of who handled it, `""` for none; `username` the new one after `clear_profile`) |
+| `announcement` | derived: an announcement of the site's administrators (see "Announcements"); no row | `{"level", "color", "title", "lang", "test"?: true}` |
+| `page_shared` | a page was shared with the person by name, or with an address they hold verified (see "Sharing one page, and links"), unless they blocked who did it; `ref` is `{space}/{page}` | `{"space", "page", "title", "access", "by", "byId", "byUsername", "invited": bool}` (`title` is `""` for an invitation) |
+| `offline_copy_removal` | an administrator of the organization asked for the removal of an offline copy on one of the person's devices (see "The sign-in of an app, and the copies an organization sees"); `ref` is the space | `{"space", "name", "device", "unsent"}` (`space` the id, `name` as it is called, `device` the device's name, `unsent` how many changes it last said were not sent) |
+| `account_deletion_canceled` | the person's sign-in canceled a deletion of their account that they had not asked for (see "When Apple ends the only way in"); nothing is said of one they asked for themselves but by mail | `{"cause": "apple"}` |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
@@ -9100,6 +10726,13 @@ otherwise; `kind=problems` lists only the derived ones, which have no history).
 derived ones not read as they are now; at most 100 (the badge says "99+"). The
 web app asks once a minute while the window is in front.
 
+### `GET /api/notifications/{id}`
+
+One notification of the person's, as the list has it, for the address
+`/notifications/{id}` that a tap on a pushed notice opens. `404 not_found` for
+one that is gone, somebody else's, or of an organization that the session does
+not reach. Reading it marks nothing as read.
+
 ### `POST /api/notifications/read`
 
 `{"ids": ["…", "problems:6FAVM4ZE32"]}`, 1 to 100. Marks the caller's own rows
@@ -9125,11 +10758,600 @@ Notifications API: an open tab shows a notice when the unread count goes up
 while nobody is looking. By default the notice only says how many came ("You
 have N new notifications"), so no space or person is named on a screen others
 may see; with the preference `pb.notify.details` it says what the newest event
-is (not a problem of a space that was there before). There is
-no push server yet. **Reserved:** Web Push with a VAPID key would reach a
-browser with no tab open: a `GET /api/notifications/push` that gives the public
-key, and `PUT`/`DELETE` of a subscription. Nothing of it is built; phone push
-comes with a later step of the to-do reminders (see "To-dos").
+is (not a problem of a space that was there before). Once push is built, an account's `details` (see "Push"), on
+at first, takes the place of that preference; a server without accounts keeps it. An app whose shell shows notices uses
+those instead (`docs/design/apps.md` §7.2, "Notices"): on unless the preference
+`pb.notify.app` is `false`. A browser with no tab open,
+and an app that is closed, are reached by push (see "Push").
+
+## Push
+
+Notices that reach an app or a browser that is closed. Accounts mode only: in
+single-user mode every route here is `404 not_found`. **The contract is written;
+the server, the apps and the browsers' part are not built yet.** What the page and
+an app say to each other is in [apps.md §7.2](design/apps.md#72-calls-and-events-version-1), "Push".
+
+Three services carry them, and the server talks to each itself: Apple's (`apns`; `apns_sandbox`
+for an app installed from Xcode), Google's (`fcm`), and those of the browsers (`webpush`).
+A notice always stays in the notification center too, which is the truth: no service
+promises that a push arrives.
+
+### What is pushed
+
+Each kind of notification belongs to a group, and a person turns groups on and off for
+all their devices together. The groups and the sentences are in Core, in `client/push`; a
+test fails for a kind that has no group.
+
+| Group | Kinds | At first |
+|---|---|---|
+| `shares` | `invite`, `page_shared`, `mention` | on |
+| `reminders` | `todo` | on |
+| `account` | `password_set`, `account_changed`, `email_released`, `viewed_as`, `emergency_signin`, `emergency_unready`, `emergency_action`, `account_deletion_canceled`, `offline_copy_removal`, `moderation_notice`, `join_approved` | on |
+| `announcements` | `announcement`, only with the level `urgent` | on |
+| `results` | every other kind but `problems` | off |
+
+`problems` is a state and is never pushed. An announcement of another level is not either.
+
+- A notice waits 10 seconds, and is not pushed when it was read meanwhile.
+- At most 20 in an hour for a person; then one that says only the sentence of `results`,
+  and no more until the hour is over. `reminders` and `account` neither count nor are held back.
+- When more than 20 reminders of one person are due at once, the others follow a minute later, 20 at a time.
+- What a person may be told is decided when the notice leaves, again for one that had to wait: by what they may read
+  and have chosen then, whether the session still holds, and whom they blocked. The organization of the notice counts, and the one its space is in now.
+- While terms of use wait for the person's agreement, or an organization asks for more before it opens, only the sentence is sent.
+- One older than 24 hours is not sent, a reminder not when it is more than an hour late, nor when its to-do was finished
+  or moved to a later time meanwhile. For a to-do that repeats, finishing it is going on to its next time.
+- A session or device that reaches one organization only gets that organization's. It can register, and open a notice; what is chosen below
+  is the whole account's, and answers `403 session_scoped` there.
+- **`reminders` off** silences the phones' own reminders of the account too: the page hands an app `reminders.set` with no items. The other groups
+  say only what reaches a closed app or browser; an open page and a running desktop app go by their own settings ("Browser notices").
+- **To-dos are not pushed to a phone that reminds of them itself**: see `asOf` and `until` below.
+
+### What a notice says
+
+Two things: a **sentence** that says no more than the group, and the **details**, who and what.
+
+| Group | 中文 | English |
+|---|---|---|
+| `shares` | 新的分享或邀请 | New share or invitation |
+| `reminders` | 待办提醒 | To-do reminder |
+| `account` | 账号与安全通知 | Account and security notice |
+| `announcements` | 紧急公告 | Urgent announcement |
+| `results` | 新通知 | New notification |
+
+- **Apple and Google see**: the address of the device, the time, the sentence, the group, the
+  opaque id of the notice, and two values that group and replace notices (`c` and `t` below). No name, title, space,
+  organization or address of a page. The details leave the server only sealed for the one device.
+- **On a locked device** that hides contents the sentence is shown, and after unlocking the
+  details. Whether it hides them is for the device's settings and, on Android, the app's channel to say
+  ([apps.md §7.2](design/apps.md#72-calls-and-events-version-1)).
+- **Details that cannot be opened** (the device was not unlocked since it started, other keys,
+  a damaged message) leave the sentence. That is never an error for the person.
+- **`details: false`** (the person's choice): no details are sent, except for a to-do, which is always named,
+  as in the reminders that a phone shows itself.
+- The details are written in the person's language, in the words of the notification center: `title`, and for a to-do
+  the name of its space as `body`. A few kinds have none and keep the sentence.
+
+### Sealing
+
+The details are encrypted for one device as a Web Push message is: RFC 8291, that is one record
+of `aes128gcm` (RFC 8188). A phone uses the same form as a browser.
+
+- **The device's keys**: at each sign-in the app makes a key pair of P-256 and a random secret of 16 bytes (`auth`), and
+  registers the public key and the secret. (A browser makes its own; see `PUT /api/notifications/push`.) The private key never leaves the device, and
+  is destroyed at the sign-out, so what is sent for one person never opens for the next.
+  On iPhone both are readable after the first unlock (`AfterFirstUnlockThisDeviceOnly`), for the app and its
+  extension only.
+- **The message**: 16 bytes of salt, the record size `4096` (4 bytes, big endian), the length `65`, the
+  sender's public key (65 bytes), and the ciphertext with its tag of 16 bytes. The sender's key pair
+  and the salt are new for each message.
+- **The plain text**, before the `2` that ends the record and the zeros after it, is JSON in UTF-8. For a phone:
+  `{"n": "…", "title": "…", "body"?: "…"}`; for a browser, whose whole message is sealed, with
+  `g`, `s` and `c` as well ("The messages"). `title` and `body` have at most 200 characters and no control characters. Members
+  that are not known are ignored.
+- With the `2` and the zeros the plain text is a multiple of 256 bytes, at most 2048, so its length says little.
+- **The device checks `n`** against the id of the message it came in, and shows the details only when they are the
+  same and `title` is not empty: otherwise details could be put on another notice.
+- In a message to a phone it is base64url without padding.
+
+**The test vectors** are `client/push/testdata/vectors.json`, for Go, Kotlin, Swift and the web
+alike: a list of `{name, private, public, auth, sender?, salt?, notice?, sealed, plain, shown}`,
+bytes in base64url without padding (`private` and `sender` are the 32 bytes of the number). An app opens
+`sealed` with `private` and `auth` and must get `plain`, or refuse where it is `null`; with `notice` as the id of the message it must
+show `shown`, or the sentence where that is `null`. The first is the example of RFC 8291.
+`go test ./client/push -run TestVectors -update-vectors` writes the file again.
+
+### The messages
+
+| Name | |
+|---|---|
+| `n` | The id of the notification. A tap opens `/notifications/{n}`. Of the notice that stands for several (above) and of a test: `""`, never with `e`, and a tap opens the notification page |
+| `g` | The group |
+| `s` | The sentence |
+| `e` | The sealed details; absent without any |
+| `c` | What replaces what: a later notice with the same value takes the place of the earlier one |
+| `t` | Notices with the same value are grouped |
+
+`c` and `t` are the first 8 bytes of HMAC-SHA256 in hex, with the device's `auth` as the key, over the text below in UTF-8. So a service
+cannot tell from them that two people were told of the same thing.
+
+- `c`: `todo:` and the to-do's id (`payload.todo`), so a later time of a to-do takes the place of the earlier one;
+  `<kind>:<ref>` for what is a state of one thing: `sync`, `quota_near`, `quota_over`, `link_reauth` and `publishing_failed`;
+  `<n>` for every other kind, as two of them are two things. The one that stands for several is `more`.
+- `t`: `space:` and the id of the space where the notice has one, else `group:` and the group.
+
+`n` says nothing of the person either. That of an announcement is `announcement:` and its id, the same for all: a service can tell
+that these devices were told of one announcement, not what it says.
+
+**How long a service keeps one** for a device that is off: a reminder until one hour after its time, everything else until 24 hours after
+the notice was made.
+
+**Apple** (`apns-push-type: alert`, `apns-priority: 10`, `apns-topic` the app, `apns-collapse-id` is `c`,
+`apns-expiration` as above):
+
+```json
+{"aps": {"alert": {"body": "New share or invitation"}, "category": "shares",
+  "thread-id": "5f0c…", "sound": "default", "mutable-content": 1},
+ "n": "019354a1b2c3000007", "g": "shares", "e": "…"}
+```
+
+`category` is the group, and `mutable-content` is there only with `e`. The app registers a category for each group, with the sentence as the placeholder for hidden previews.
+
+**Google**: a data message to a Firebase installation id (`fid`), high priority, `ttl` as above: the names above, all of them strings. The app
+always shows a notice for it.
+
+**A browser**: `{"n", "g", "s", "c", "title"?, "body"?}`, all strings, sealed as the body of the
+request; `TTL` as above, `Urgency: high`, `Topic` is `c`. The service worker always shows a notice: the details, or `s` without any. An open page
+of a browser that is registered shows none itself, so nothing comes twice.
+
+**Read elsewhere.** The phones are told to take notices away: `{"aps": {"content-available": 1}, "read": ["…"]}`
+(`apns-push-type: background`, `apns-priority: 5`, at most two an hour for a device), and at Google a data message of
+normal priority with `read`, the ids joined by commas. Neither is certain, so an app also does it when its page
+says what is unread. A browser is not told, as it may not get a push that shows nothing.
+
+### Where a person can be reached
+
+One address belongs to one device or browser, and one device or browser has one address: a second person who
+signs in there takes it over. At most 10 for a person; the oldest goes. The address goes with the session or the sign-in of the device, however
+that ends, and when the service says it is dead. No route answers an address.
+
+**`PUT /api/app/push`**, by the app itself, with the access token of its device:
+
+```json
+{"kind": "apns", "address": "…", "key": "…", "auth": "…",
+ "asOf": "2026-12-30T08:00:00.123Z", "until": "2027-01-14T09:00:00Z"}
+```
+
+`204`. `kind` is `apns` or `apns_sandbox` for `ios`, `fcm` for `android`; `address` is Apple's device token in hex or Firebase's installation id, 1 to 4096 characters;
+`key` the public key (65 bytes, uncompressed) and `auth` the secret, both in base64url without padding.
+The app sends it after the sign-in, at each start, and when one of them changed.
+
+- **`asOf` and `until`** say what the phone reminds of itself. `asOf` is that of the list of to-dos it scheduled last (`reminders.set`).
+  `until` is the time from which on it schedules nothing: that of the first reminder it had no room for, or, when it was handed
+  100 (there may be more), that of the last of them. It schedules none that is at `until` or later, and leaves `until` out when it has all there are.
+  The server pushes a reminder to the phone only when the to-do has an `updated` at or after `asOf`, or fires at `until` or later. Without
+  `asOf` the phone reminds of nothing itself, and each is pushed. A phone that is not registered schedules all it can.
+- **After a change made on the phone** its `asOf` is older than the change, and the server would push what the phone already has.
+  So once the change was answered, the page reads the list again and hands it over with the new `asOf`, without waiting for the next reading.
+- **Left over**: a to-do that was moved, renamed or finished elsewhere still rings as it was on a phone that was not opened since;
+  moved or renamed, it is pushed as it is now as well.
+- `400 invalid`: a kind of another system, a key that is no point of the curve, a secret of another length, a time that is none.
+- `409 provider_not_configured`: the server has no key for that service. The app shows that notices are unavailable and asks for no permission.
+- `401 unauthenticated` without the token of a device; a session of a page is not one.
+
+**`DELETE /api/app/push`**: `204`, also when there was none. The app sends it when notices are turned off in the system.
+
+**`GET /api/notifications/push`**: `{"key": "…"}`, the server's public key (VAPID) for `applicationServerKey`. The server makes the pair itself.
+
+**`PUT /api/notifications/push`**, by a page in a browser: `{"endpoint": "https://…", "keys": {"p256dh": "…", "auth": "…"}}`, what
+`PushSubscription.toJSON()` gives. `204`. The server only ever calls the known services, over https without a port in the address
+and without following a redirect: `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com` and names
+below `notify.windows.com`; anything else is `400 invalid`. In the page of an app it is `403 forbidden`: an app registers itself.
+
+- **When.** The page sends it at each start while the person wants notices in this browser, and after each sign-in, since the address went with the session before.
+  Where the server's `key` is not the one the browser subscribed with, it subscribes anew first.
+- **A subscription is one person's.** Its keys outlive a sign-out, so a message still on its way would open for whoever signs in next.
+  The page calls `unsubscribe()` at the sign-out and when it finds the session ended, and keeps with the subscription whose it is: for another
+  person it unsubscribes and subscribes anew before it sends anything. Any session that names another person ends it, also
+  one for one organization, on whichever page it is read; such a session learns from `GET /api/notifications/push`, not
+  from the account's choices, that it can register.
+- **A subscription the browser drops** (`pushsubscriptionchange`) is made again by an open page; with none open, by the service
+  worker, only while `GET /api/session` still names its owner.
+
+**`DELETE /api/notifications/push`**: `204`, for the browser of this session.
+
+### What the person chooses
+
+**`GET /api/account/notifications`**
+
+```json
+{"groups": {"shares": true, "reminders": true, "account": true, "announcements": true, "results": false},
+ "details": true, "kinds": ["apns", "fcm", "webpush"]}
+```
+
+`details` is on at first. `kinds` are the services this server can send through now; without the kind of a device
+the page offers nothing there. A device is silenced alone in its own system settings.
+
+**`PATCH /api/account/notifications`**: `{"groups"?: {…}, "details"?: bool}`, any part of them. Answers as `GET`. An unknown group, or a
+value that is no boolean, is `400 invalid`, and nothing is changed.
+
+For accounts `details` takes the place of the preference `pb.notify.details`, so one value counts for the notices of an open page and for push.
+There is no setting of an organization for either.
+
+### For the site's administrators
+
+With `site.settings.manage`.
+
+**`GET /api/admin/push`**
+
+```json
+{"apns": {"keyId": "ABCDE12345", "teamId": "TEAM123456", "topic": "app.petalbook.ios", "setAt": "…"},
+ "apns_sandbox": null,
+ "fcm": {"projectId": "…", "clientEmail": "…", "setAt": "…"},
+ "webpush": {"key": "…"},
+ "devices": {"apns": 12, "apns_sandbox": 0, "fcm": 7, "webpush": 3},
+ "missed": 0}
+```
+
+`missed` counts the addresses that were given up since the server started, as an urgent announcement could not be sent to them within 24 hours. A service
+that is far behind or does not answer holds up no other: its devices get the announcement when it takes messages again.
+
+`null` is a service that is not set up, also one whose stored key the server can no longer open: the other services
+go on, and new keys can be saved. The pair for browsers is then made anew, and browsers subscribe again with its `key`. No private key is ever answered, logged or put in the audit log.
+
+**`PUT /api/admin/push`** changes the services it names and answers as `GET`; `null` removes one. It asks for a
+verification (`reverify_required`): who holds these keys speaks for the app on everybody's phone.
+
+- `apns`, `apns_sandbox`: `{"key"?, "keyId", "teamId", "topic"}`. `key` is the text of Apple's `.p8` file; without it the
+  stored one stays, and `400 invalid` when there is none.
+- `fcm`: `{"account"}`, the text of the key file of a Google service account. The project and the address are read from it.
+- A key that cannot be read as one is `400 invalid`, and nothing is changed. The secrets are `push.apnsKey`, `push.apnsSandboxKey`, `push.fcmAccount` and `push.vapidKey`
+  (`GET /api/admin/secrets`); the routes that set and clear a secret by its name answer `409 conflict` for them.
+
+**`POST /api/admin/push/test`** sends the sentence of `results` to the caller's own devices, whatever their
+groups, and waits for the answers:
+`{"results": [{"kind", "device", "ok", "status", "reason"}]}`. `device` is the name of the device or browser; `status` what the service answered, `0` when it was not
+reached; `reason` its own word for a failure (`BadDeviceToken`). `[]` without a device.
+
+## Announcements
+
+What the site's administrators tell everyone. One announcement is written once,
+in one or more languages, and is shown to each person in the notification
+center and, as its level says, in a bar at the top of the app. Accounts
+mode only: in single-user mode the routes of this section answer `404`, and the
+lists of notifications hold no announcement.
+
+**Built so far:** announcements in the app, to every account or to those that
+meet conditions (below). E-mail
+(`"mail": true`), choosing recipients (`"audience"` other than `all`,
+`tenants`, `people`), scheduling (`"at"`) and templates are refused until they
+are built (`400 invalid`, with a sentence that says which).
+
+### Levels
+
+An administrator gives each announcement one of three levels: its `kind`, which
+is also the `level` a person is given. It can be changed while the announcement
+is a draft.
+
+| `kind` | 中文 | English | Color and icon | Bar | Bar runs for |
+|---|---|---|---|---|---|
+| `general` | 一般 | General | blue or white, Info | off by default; can be closed | 7 days |
+| `warning` | 警告 | Warning | amber, TriangleAlert | on by default; can be closed | 7 days |
+| `urgent` | 紧急 | Urgent | red, OctagonAlert | always; stays until the person closes it | 30 days |
+
+The level alone decides the icon, and the color too but for `general`, which
+has two. `color` is that color, beside `kind` or `level` wherever an
+announcement is described:
+
+| `kind` | `color` |
+|---|---|
+| `general` | `blue` (default) or `white` |
+| `warning` | `amber` |
+| `urgent` | `red` |
+
+A request may leave `color` out, which means the level's own (`blue` for
+`general`); another color than the level's is `400 invalid`. Changing the level
+in an editor resets the color to the new level's. White is a light bar: the
+page's own ground (in a dark theme, the dark neutral one), its text color, a
+hair line and a soft shadow. Text is at least 4.5:1 on its ground and the icon
+at least 3:1, in every theme. A client names the level to screen readers as well
+and never tells a level or a color by color alone. Icon names are Lucide's.
+
+Every announcement is in the notification center; that is not a choice.
+
+### Who sees one
+
+An announcement applies to a person when it is live (sent, not withdrawn), was
+sent less than 180 days ago, the person is in its audience now, and either was
+when it was sent or its bar is still running, and its conditions hold for the
+person and for the device that asks. So a maintenance notice reaches
+someone who joins an hour after it was sent, and last month's news does not. It
+is the site's word to the person, so it shows wherever they are. A session for
+one organization only (a single sign-on by the domain rule, or an
+organization's own host) sees those to everyone and to that organization. A
+view as a person, an API token and an MCP client get none. So does a request
+that acts in an organization the session holds by an emergency entry; the same
+person in their personal home is given theirs as usual.
+
+Nothing is written for a person when an announcement is sent; a row is written
+when they read or close one. A poll of the badge makes no query for
+announcements.
+
+### Conditions
+
+An audience may be narrowed by conditions. They are one object, the same in
+every request and answer:
+
+```json
+{"platforms": [{"platform": "android", "from": "", "below": "1.4.0"},
+               {"platform": "ios", "from": "", "below": "1.4.0"}],
+ "role": "org_admin", "langs": ["zh-CN"]}
+```
+
+| Key | Holds for |
+|---|---|
+| `platforms` | a device on one of these: `ios`, `android`, `windows`, `macos`, `linux` or `web`, each at most once; with `from`, a version not older than it, with `below`, one older than it, with both, one in between. `web` has no versions, so neither may be set for it |
+| `role` | `org_admin`: a person whose role in an organization is administrator, by an active membership; the personal home is no organization, and a site administrator is not one by that alone |
+| `langs` | a person who reads one of these languages (of those offered): their language or its `contentOf` is in the list |
+
+**The entries of `platforms` join with OR, as do those of `langs`; the three
+kinds join with AND.** An empty list, `""`, or a key a request leaves out is no
+condition of that kind; with none at all the announcement is for its whole
+audience. Another key, platform, role or language, a platform named twice, or
+something that is no version number is `400 invalid`.
+
+- **Decided for each device at each request**, by the `PetalBook-Client` the
+  request carries (`windows`, `macos` and `linux` are the `os` of the platform
+  `desktop`): in the list, the badge, the bars, reading and closing. Once a
+  device is updated its bar is gone, and it stays on the same person's older
+  device. A device that comes to an old version after the sending is meant too:
+  "was in the audience when it was sent" does not ask about conditions, which
+  are always taken as they are now. Closing a bar still closes it on every
+  device of the person.
+- **Versions** are compared by the server alone, in the order under "Versions of
+  a platform". One that is not known, or cannot be compared, meets no condition
+  on a version, and does meet a platform without one. A request that does not
+  say its client meets no condition on a platform.
+- A person's language is the account's, else the request's, as for the text. In
+  a session for one organization only, `org_admin` asks about that one.
+- **They never widen.** Conditions the server has kept and cannot read (written
+  by a later version, or damaged) are met by nobody and answered as `null`;
+  such a draft has the problem `conditions` and cannot be sent until new ones
+  are saved, and `null` in a request is `400 invalid`. A `PUT` without the key
+  `conditions` leaves the draft's as they are.
+- Conditions say whom an announcement is meant for; they keep nothing secret,
+  as anybody can write the header.
+
+### The text
+
+A title (at most 80 characters) and a body (at most 5,000) for each language.
+A person is given the text of their language, else of the language whose
+content theirs reads (`contentOf`), else of the announcement's default
+language `lang`, which must have one. In the app the language is the account's,
+else the request's.
+
+The body is a small part of Markdown: paragraphs, line breaks, headings of two
+levels (`#` and `##`), bold, italic, lists, inline code and links. A link is
+`https:` (a host in ASCII), `mailto:` (an address and no parameters), or a path
+of the app beginning with one `/`, without `.` or `..` segments. Lists and
+quotations nested too deeply are a problem too. Anything else is named as a problem and left out: raw HTML, pictures,
+tables, footnotes, formulas, quotations, code blocks, task lists. The server
+renders it (`publish.Notice`); the HTML holds only `p`, `br`, `h2`, `h3`,
+`strong`, `em`, `ul`, `ol` (with `start`), `li`, `code` and `a` (with `href`
+only), and after a link that leaves the app its host in brackets. A client
+builds these elements from it and no others, and opens a link outside the app
+with `rel="noopener noreferrer"`.
+
+### For everybody
+
+**`GET /api/notifications`** also lists the announcements that apply, among the
+other notifications by the time they were sent. It is the one exception to
+"nothing is written as prose": the title is the administrators' own text.
+
+```json
+{"id": "announcement:an_01JF3DXK9Q", "kind": "announcement", "ref": "an_01JF3DXK9Q", "derived": true,
+ "payload": {"level": "urgent", "color": "red", "title": "Update your devices", "lang": "en-US"},
+ "at": "2026-12-23T08:00:00Z", "read": false}
+```
+
+`kind=announcement` lists only them. `POST /api/notifications/read` and
+`…/read-all` take them, and the badge counts them. Reading one in the list does
+not close its bar.
+
+**`GET /api/notifications/unread`** also answers the bars to show, so the app
+makes no further request:
+
+```json
+{"count": 3, "bars": [{"id": "an_01JF3DXK9Q", "level": "urgent", "color": "red", "title": "Update your devices",
+                       "lang": "en-US", "until": "2027-01-22T08:00:00Z"}]}
+```
+
+`bars` are those that apply, run now and are not closed: `urgent` first, then
+the newest, at most 3. It is left out when there is none.
+
+**`GET /api/announcements/{id}`** → `{"id", "level", "color", "title", "html",
+"lang", "at"}`. It marks it read, except with `?peek=1`: that is for a client
+reading the text ahead of the person opening it, which changes nothing (not the
+badge, not `reads`). `404 not_found` for one that does not apply to the
+caller, was withdrawn, or does not exist: the three look the same.
+
+**`POST /api/announcements/{id}/close`** → `204`. Closes the bar for the person
+on all their devices and marks it read. Again is `204`.
+
+A session for one organization may use both.
+
+**`test`.** An administrator who shows a draft to themselves (below) is given it
+in the list, the badge, the bars and `GET /api/announcements/{id}` like any
+other, with `"test": true` in the item's `payload`, in the bar and in the
+answer; for all others the key is left out. A client says beside it that nobody
+else sees it.
+
+### For the site's administrators
+
+All need `site.announcements.manage`, which only the built-in site
+administrator holds (no custom role may), in the site's console.
+
+| Route | Does |
+|---|---|
+| `GET /api/admin/announcements?state=&q=&cursor=&limit=` | `{"items", "next", "counts"}` (below), without bodies; `state` is `showing`, `draft`, `ended`, `live` or `withdrawn`; `q` searches the titles; `limit` 1 to 100 (default 50) |
+| `GET /api/admin/announcements/devices` | the platforms and versions in use, to choose conditions from (below) |
+| `POST /api/admin/announcements/audience` `{"conditions"}` | how many people and devices meet them now (below); nothing is stored |
+| `POST /api/admin/announcements` `{"from"?, "kind"?, …}` | a new draft, empty or copied from the announcement `from`; `201` with the announcement |
+| `GET /api/admin/announcements/{id}` | the announcement, with `reads` (how many people, no names) |
+| `PUT /api/admin/announcements/{id}` | replaces the draft; the body carries the `rev` it was made from; `409 conflict` for an old one |
+| `DELETE /api/admin/announcements/{id}` | deletes a draft; `204` |
+| `POST /api/admin/announcements/preview` | the body of `PUT`, nothing is stored: `{"color", "languages": {"en-US": {"title", "html"}}, "problems": [], "hosts": []}` |
+| `POST /api/admin/announcements/{id}/show-me` `{"rev", "lang"?}` | shows the draft to the caller only: `{"id", "until"}` (below) |
+| `POST /api/admin/confirm` `{"action": "send_announcement", "announcement": id, "rev"}` | the numbers and the token (below); `rev` is the draft's as the administrator was shown it |
+| `POST /api/admin/announcements/{id}/send` `{"confirm"}` | sends it now; asks for a **fresh** sign-in |
+| `PATCH /api/admin/announcements/{id}/bar` `{"until"}` | changes the end of the bar of a live one, at most 90 days ahead; a time that has passed ends it; audited |
+| `POST /api/admin/announcements/{id}/withdraw` | takes a live one out of the center and the bar; does not ask for a fresh sign-in |
+
+An announcement:
+
+```json
+{"id": "an_01JF3DXK9Q", "state": "live", "kind": "warning", "color": "amber", "audience": "all",
+ "tenants": [], "people": [], "bar": true, "barDays": 7, "barUntil": "2026-12-30T08:00:00Z",
+ "mail": false, "lang": "zh-CN",
+ "conditions": {"platforms": [{"platform": "android", "from": "", "below": "1.4.0"}], "role": "", "langs": []},
+ "texts": {"zh-CN": {"title": "…", "body": "…"}, "en-US": {"title": "…", "body": "…"}},
+ "starts": null, "ends": null, "zone": "", "rev": 4,
+ "published": "2026-12-23T08:00:00Z", "withdrawn": null,
+ "sentBy": {"id": "…", "name": "Wu"}, "reads": 142, "reach": {"people": 210, "devices": 225},
+ "showsUntil": "2026-12-30T08:00:00Z",
+ "created": "2026-12-22T10:00:00Z", "updated": "2026-12-23T08:00:00Z"}
+```
+
+`barUntil`, `published` and `withdrawn` are null until they happen; `sentBy` is
+null for a draft. `rev` goes up with every change of a draft. An item of the
+list has the same keys without `texts`, `tenants` and `people`, and with `title`
+(of the default language).
+
+- `conditions` always has its three keys, and each platform `from` and `below`
+  (`""`: not set); it is `null` only when it cannot be read.
+- `reach` is how many people and devices met them when it was sent, as the
+  confirmation counts; null for a draft. It is not counted again, so `reads` can
+  pass it: people come to meet the conditions later. A client then shows the
+  reads alone.
+- `showsUntil` is when it stops being shown: the earlier of `barUntil`, where it
+  has a bar, and 180 days after it was sent, when it leaves the notification
+  center; null for a draft and a withdrawn one.
+
+**The list.** `state=showing` is the live ones whose `showsUntil` is still to
+come, the last sent first; `ended` the withdrawn ones and those past it, and
+`draft` the drafts, both the last changed first. An ended one that was not
+withdrawn can still be in the notification center, and be withdrawn. Without
+`state` come those shown now, then the drafts, then the ended. `counts` is
+`{"showing", "draft", "ended"}`: how many of each there are with this `q`,
+whatever `state` and page are asked for.
+
+`POST` takes the keys of `PUT`, all optional, so an editor may begin with a
+level, texts and conditions of its own in one call. A new draft is `general`
+unless `kind` says otherwise, in the creator's language, with the bar and the
+days of its level, and without conditions; one made with `from` has those of
+its source. In `PUT`, `kind` may differ
+from the draft's: `bar` and `barDays` (1 to 90) left out are then, as always,
+the new level's own, and `rev` goes up as for any change. An editor that changes
+the level keeps a bar or a number of days the administrator set and takes the
+new level's defaults for the rest. An `urgent` one with `"bar": false` is
+refused. A **sent announcement's text does not change**
+(people would have read different things under one name): withdraw it, make a
+copy (`from`) and send that. Its conditions do not change either.
+
+**The devices in use.** `GET /api/admin/announcements/devices` answers
+
+```json
+{"days": 30,
+ "platforms": [{"platform": "android", "devices": 231, "unknown": 3,
+                "versions": [{"version": "1.4.0", "devices": 60, "older": 168},
+                             {"version": "1.3.2", "devices": 111, "older": 57}]}]}
+```
+
+A device is a sign-in used within the last 30 days (`days`), of an account that
+is neither deleted nor disabled, as under "Usage by platform and version"; it
+does not depend on the setting `usage.overview`. All six platforms are always
+there, in the order of the table of conditions. `versions` are the newest first,
+equal ones (`1.2`, `1.2.0`) as one; at most 100 for a platform, those with the
+most devices, and none for `web`. `older` is how many devices `below` with this
+version would meet, over all versions, listed or not; `from` meets `devices` of
+the platform less `unknown` and `older`. `unknown` are the devices whose version
+is not known or cannot be compared: no condition on a version meets them, and an
+editor says so.
+
+**The live count.** `POST /api/admin/announcements/audience` answers
+
+```json
+{"people": 210, "devices": 225, "everyone": 1240, "estimate": true}
+```
+
+`people` are the accounts, neither deleted nor disabled, that meet the
+conditions; with one on a platform, those with at least one device that meets
+it. `devices` are the devices of these people that meet it, all of theirs when
+no platform is named. `everyone` is `people` without any condition. It is an
+**estimate** with any condition, which `estimate` says: it goes by what the
+devices said last, and an account whose language is not known is not counted
+under a condition on it. The answer, and that of `devices`, may be up to a
+minute old. A `from` that is not older than its `below` meets nobody.
+
+**Showing it to oneself.** `POST …/{id}/show-me` shows the caller the draft as
+it is saved (`rev` as for the confirmation), on all their devices, for an hour:
+in the notification center and, when the draft has a bar, in the bar, before all
+others. Its conditions are not asked, so it is seen on whatever device the
+administrator writes on. `lang` is the language to show it in, one the draft has
+a text in; left out, the caller's as for any announcement. The `id` it answers
+is made for this showing and is not the draft's. Closing it ends it, as do
+deleting or sending the draft and a restart of the server; another showing by
+the same person replaces it, and a later change of the draft does not reach it.
+It is not audited, counts in no `reads`, and asks for no fresh sign-in. It is
+refused as the confirmation is: `409 announcement_state`, `409 conflict`, `400
+announcement_problems`.
+
+The confirmation, in the form of the others (see "Confirmations and bulk
+actions"):
+
+```json
+{"confirm": "c_6c1…", "expires": "…", "count": 1240,
+ "plan": [{"people": 1240, "devices": 1822, "estimate": false, "typeCount": true, "mails": 0, "noAddress": 0, "newsOff": 0, "disabled": 12,
+           "languages": [{"lang": "zh-CN", "people": 1000, "gets": "zh-CN"},
+                         {"lang": "en-US", "people": 240, "gets": "zh-CN"},
+                         {"lang": "", "people": 0, "gets": "zh-CN"}],
+           "hosts": ["status.example.com"], "minutes": 0}],
+ "bytes": 0, "needsHeir": [], "blockers": []}
+```
+
+`people`, `devices` and `estimate` are those of the live count, and `count` is
+people. The administrator types it only when `typeCount` is true: for an
+`urgent` announcement without conditions, which reaches everyone. `count` can be
+0: a device that comes to meet the conditions later is shown it. `disabled` are
+the disabled accounts, which `people` leaves out, that meet the conditions on
+the person. `languages` counts the people by their language (`""`: not known) and says which text each gets.
+`hosts` are the hosts outside the app that links lead to. The token is for the
+caller, this announcement and its `rev`; it lasts ten minutes and works once.
+`rev` is required: without it `400 invalid`, and `409 conflict` when the draft
+has another by now, so that nobody sends words they have not seen.
+The numbers may have moved a little when it is sent; only a changed draft makes
+it stale (`409 confirm_stale`).
+
+At most 200 announcements are live at once.
+
+### Errors
+
+`not_found`, `invalid`, `conflict`, `forbidden`, `reverify_required`,
+`confirm_stale`, and:
+
+- `409 announcement_state`: not possible in this state, which `state` names;
+  also when 200 are live already.
+- `400 announcement_problems`, with `problems`: `[{"lang", "code", "text"}]`,
+  `code` one of `text_missing`, `title_long`, `body_long`, `markup`, `link`, or
+  `conditions` (they cannot be read, or a `from` is not older than its `below`),
+  whose `lang` is `""`. A draft may be saved with problems, and not sent.
+
+A send is audited (`announcement_sent`), a change of the bar's end
+(`announcement_bar_changed`, with `until`) and a withdrawal
+(`announcement_withdrawn`), for the site only: the id, kind, audience, conditions, title in
+the default language and numbers, no addresses. An announcement is kept for a
+year after it was sent, the marks of reading for 180 days; drafts until they
+are deleted.
 
 ## Drop area (中转站)
 
@@ -9158,7 +11380,7 @@ the same machine; the local engine has no drop area).
   account).
 - **Item.** `{"id", "kind": "text" | "link" | "file", "text"?, "url"?, "title"?,
   "name"?, "type"?, "bytes", "pinned": false, "expires": "…" | null,
-  "created": "…"}`. `bytes` is what the item takes from the person's room: a
+  "created": "…", "key"?}`. `key` is there when the client gave one (below). `bytes` is what the item takes from the person's room: a
   text's length in UTF-8 bytes, a link's address and title, a file's size.
   `expires` is when the sweep will delete it (`null` for never, and always for a
   pinned item).
@@ -9205,6 +11427,19 @@ the same machine; the local engine has no drop area).
   - `GET /api/drop/events`: the live stream (below).
   An id that is not the caller's, one that is gone and one that has expired are
   all `404 not_found`: nothing tells them apart.
+- **Keys** (the client's own name for what it sends, so that what is sent again,
+  after an answer that never came, appears once). `POST /api/drop` takes `"key"?`,
+  and `POST /api/drop/files` `&key=`: 1 to 80 of `a-z`, `0-9`, `-`
+  (`400 invalid` for another form). The person has at most one item with a key;
+  another person's keys are their own. Where they have one already, nothing is
+  added, no room is asked for and no event is sent: the answer is `200` with that
+  item instead of `201`, whatever else the request says (a file's body is read to
+  its end and not kept). So it is too when the two requests run at once: one of
+  them makes the item. An item that has expired does not count, and neither does
+  one that was deleted or moved to the inbox: the key then makes a new item.
+  `GET /api/drop?keys=a,b,…` (1 to 25) answers only the items with these keys, in
+  one page (`next` is `null`), with `usage` and `expiryDays` as the list has them;
+  not together with `cursor` (`400 invalid`).
 - **Room.** The drop area has its own total, `drop.maxBytes` (site setting, default
   1 GiB a person), and its own file size, `drop.maxFileBytes` (site setting, default
   100 MiB), and at most 1,000 items a person. A refusal changes nothing:
@@ -9256,7 +11491,9 @@ the same machine; the local engine has no drop area).
   its name whose body links the file as an attachment (`![name](…)` for an image,
   `[name](…)` otherwise) through the attachment path of a page, so it counts toward
   the space like any attachment (and is refused by its limits: `413 file_too_large`,
-  `507 quota_exceeded`, also while the space is read only over a quota). The item is deleted
+  `415 file_type_not_allowed`, `415 file_content_mismatch`, `507 quota_exceeded`, also while the space is read only over a quota). The drop
+  area itself takes every type; the rule of the personal space holds only for this move, is asked before
+  the page is made, and a refused item stays where it is. The item is deleted
   after the page is committed. `409 inbox_unavailable` when the person has no
   personal space or it is switched off; nothing changes then. A personal space that
   is evicted is restored first, as for any request to it (`restoring`, with the
@@ -9290,7 +11527,7 @@ the same machine; the local engine has no drop area).
 **As built (the drop area, 2026-12-11).** What the text above leaves open, as decided:
 
 - **The live channel did not exist.** The app had none: the bell polls once a
-  minute and there is "no push server yet". So the drop area adds the one stream
+  minute. So the drop area adds the one stream
   above (server-sent events, in memory: a map from person to the open streams of
   that person, each with a small buffer; a full buffer drops the event and sends
   `resync` instead, so a slow device never holds the server or the others). It
@@ -9406,11 +11643,14 @@ things to do, each with an optional time to be reminded. The design is
 `docs/design/milestones/todo-reminders.md` in the Server repository; this is its
 contract. A to-do is a row of the state database that belongs to one person. It
 may point at a page; it is never written into a page's file, makes no commit and
-is never synced. Phone push, repeats, snooze buttons and calendars are reserved
-and not built in this step.
+is never synced. Push to a phone is in "Push"; calendars are reserved
+and not built in this step (what a phone itself shows of its own list is "A phone without
+an account").
 
 Accounts mode, signed in, in a browser session. In single-user mode every route
-here answers `404` (as the drop area: the local engine has no to-dos yet).
+here answers `404`, as the drop area does. A phone's local engine answers them for the
+device's own list ("A phone without an account", "To-dos on the device"); the desktop's
+has none yet.
 
 - **Whose.** The routes are the caller's own and take no user or organization:
   nobody else's to-do can be named. No administrator route lists or reads another
@@ -9430,7 +11670,7 @@ here answers `404` (as the drop area: the local engine has no to-dos yet).
 ### To-do
 
 ```json
-{"id": "01JF8Y2K3M", "title": "", "space": {"id": "6FAVM4ZE32", "name": "Home"},
+{"id": "019438a2c1f000002a", "title": "", "space": {"id": "6FAVM4ZE32", "name": "Home"},
  "page": "01FXPLAN04", "pageTitle": "交水电费", "access": "ok",
  "remindAt": "2026-12-22T01:00:00Z", "tz": "Asia/Shanghai",
  "email": true, "emailAllowed": true, "repeat": null,
@@ -9449,7 +11689,7 @@ to-do with no time. `tz` is the IANA zone the time was chosen in. `email` is the
 person's choice for this reminder; `emailAllowed` is `todos.email` in effect for
 the space's organization (for the site when there is no space or the space is a
 personal home), and when it is false the row keeps its choice but nothing is
-sent; `emailOffBy` (`"site"` or `"organization"`) then says who turned it off: the site when its value is off or locked there, otherwise the organization (the web names it in the picker; absent, it says only that email is off). `repeat` is always null in step 1. `done` is the time it was marked done,
+sent; `emailOffBy` (`"site"` or `"organization"`) then says who turned it off: the site when its value is off or locked there, otherwise the organization (the web names it in the picker; absent, it says only that email is off). `repeat` is the rule of one that comes again, else null ("Repeats"). `done` is the time it was marked done,
 or null. `firedAt` is when the reminder last fired, `late` whether that firing
 was more than an hour late (so it went in-app only). `rev` counts changes.
 
@@ -9457,26 +11697,46 @@ was more than an hour late (so it went in-app only). `rev` counts changes.
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET /api/todos?state=open\|done&cursor=&limit=&tenant=` | | `{"items": [To-do], "next": "…" \| null, "emailAllowed": bool, "emailOffBy"?: "site"}`. `emailAllowed` is `todos.email` in effect for the site (`emailOffBy` is `"site"` when it is false), which judges a to-do with no page (the quick add's picker reads it). `open` (default): by time, then id (overdue and upcoming by time, those with no time last); `done`: newest done first. `limit` 1 to 100, default 50. `tenant` (an organization id) lists only to-dos of that organization's spaces (the filter of the web's list). Page titles are refreshed from the indexes of spaces that are open; a closed space is not opened. |
+| `GET /api/todos?state=open\|done&cursor=&limit=&tenant=` | | `{"items": [To-do], "next": "…" \| null, "asOf": "…", "emailAllowed": bool, "emailOffBy"?: "site"}`. `asOf` is below. `emailAllowed` is `todos.email` in effect for the site (`emailOffBy` is `"site"` when it is false), which judges a to-do with no page (the quick add's picker reads it). `open` (default): by time, then id (overdue and upcoming by time, those with no time last); `done`: newest done first. `limit` 1 to 100, default 50. `tenant` (an organization id) lists only to-dos of that organization's spaces (the filter of the web's list). Page titles are refreshed from the indexes of spaces that are open; a closed space is not opened. |
 | `GET /api/todos/due?before=<RFC 3339>` | | `{"count": n}`: open to-dos with a time before `before` (the client sends the end of its local today), counted up to 100. The web asks it with the bell's poll. |
-| `POST /api/todos` | `{"title", "remindAt"?, "tz"?, "email"?}` | `201 To-do`, with no page. `email` defaults to `true`. |
+| `POST /api/todos` | `{"title", "id"?, "remindAt"?, "tz"?, "repeat"?, "passed"?, "email"?, "done"?}` | `201 To-do`, with no page. `email` defaults to `true`. With an `id` it is made once: see below. |
 | `GET /api/spaces/{space}/pages/{id}/todo` | | `{"todo": To-do \| null, "emailAllowed": bool, "emailOffBy"?: "site" \| "organization"}`: the caller's to-do on the page, and `todos.email` in effect for the page's organization (also when there is no to-do yet, so the picker knows before the first one is made whether to offer email). |
-| `PUT /api/spaces/{space}/pages/{id}/todo` | `{"remindAt"?, "tz"?, "email"?, "title"?, "done"?, "rev"?}` | `200 To-do`, made or changed (setting a time on a done one reopens it). One to-do for each person and page. Needs read permission in the space; the page must exist. |
+| `PUT /api/spaces/{space}/pages/{id}/todo` | `{"remindAt"?, "tz"?, "repeat"?, "passed"?, "email"?, "title"?, "done"?, "rev"?}` | `200 To-do`, made or changed (setting a time on a done one reopens it). One to-do for each person and page. Needs read permission in the space; the page must exist. |
 | `DELETE /api/spaces/{space}/pages/{id}/todo` | | `204`. |
-| `PATCH /api/todos/{id}` | `{"title"?, "remindAt"?: … \| null, "tz"?, "email"?, "done"?: bool, "rev"?}` | `200 To-do`. `remindAt: null` removes the reminder (the to-do stays). |
+| `PATCH /api/todos/{id}` | `{"title"?, "remindAt"?: … \| null, "tz"?, "repeat"?: … \| null, "passed"?, "email"?, "done"?: bool, "rev"?}` | `200 To-do`. `remindAt: null` removes the reminder and its rule (the to-do stays). |
 | `DELETE /api/todos/{id}` | | `204`. |
 | `POST /api/todos/email` | `{"email": false}` | `{"changed": n}`: the email choice of all the caller's open to-dos at once. |
 
 - `remindAt` is RFC 3339 with an offset. It is truncated to the minute and must lie
   between one minute ago and five years ahead; `tz` (an IANA zone, checked on the
   server) is required with it.
+- **An id of the device's own.** `id` in `POST /api/todos` is of the form of the
+  server's: 18 hexadecimal digits in lower case, the time in milliseconds in the
+  first 12, the rest chosen at random. Where the person has a to-do with that id the
+  answer is `200` with it as it is now, whatever else the body says: nothing is
+  written, no limit counts (neither of open to-dos nor of writes a minute) and no
+  reminder is planned. So one whose answer was lost is sent again for as long as it
+  takes. An id that is another person's, or not of that form, is `400 invalid` with the
+  same words. The server remembers no ids of to-dos that are gone: one that was
+  deleted on another device, or was done and went with the oldest past 200, before the
+  first device had its answer, is made again when that device sends it again.
 - `rev`, when given, must equal the row's (`409 todo_changed`, with the current
   To-do as `todo`, otherwise); without it the last write wins. Native clients that
   edit offline send it.
 - A new reminder takes the email choice the client sends. The web sends the
   person's preference `pb.todos.email` (see "Preferences"), default `true`, which
   it sets to the last choice the person made in the picker.
-- A `repeat` or `rrule` in a body is `400 invalid` (reserved).
+- `passed: true` says that the time is known to have passed: it may then lie up to five
+  years back, is taken as it is, and does not fire. It is for what puts back an earlier
+  state, such as Undo after deleting an overdue to-do. Without it such a time is `400 invalid`.
+- **`updated` and `asOf`.** `updated` is the server's time of the last change of the text, the time,
+  the rule, the email choice or `done`, also when a to-do that repeats moves on; a firing, a new
+  title of the page and access that is lost or comes back leave it. `asOf`, in every answer of
+  the list, is the server's time in milliseconds just before the list was read: what
+  has an `updated` before it is in the list as it is. A list read in parts counts from the
+  `asOf` of its first part. An app hands it on with the reminders it schedules
+  (`docs/design/apps.md` §7.2), so that the server can tell what the phone does not know yet.
+- An `rrule` in a body is `400 invalid`.
 - Reading the list also finds the rows whose space the person can no longer read
   (`lost`); the daily cleanup deletes rows lost for more than 30 days.
 
@@ -9484,12 +11744,48 @@ Errors:
 
 | Code | Status | When |
 |---|---|---|
-| `invalid` | 400 | a bad title, time, zone or cursor, a `repeat` / `rrule`, a scope header |
+| `invalid` | 400 | a bad title, time, zone, rule or cursor, an `id` that cannot be used, an `rrule`, a scope header |
 | `not_found` | 404 | not the caller's, gone, or a space or page the caller cannot read (the same answer for all) |
 | `todo_changed` | 409 | `rev` does not match; the body has the current To-do |
 | `todos_full` | 409 | the caller has 1,000 open to-dos; `{"limit": 1000}` |
 | `rate_limited` | 429 | more than 120 writes a minute by one person |
 | `token_scope`, `view_as_read_only` | 403 | as above |
+
+### Repeats
+
+```json
+{"unit": "week", "every": 2, "days": [1, 5], "until": "2027-06-30", "from": "2026-12-22T09:00"}
+```
+
+- `unit` is `day`, `week`, `month` or `year`, and `every` (1 to 99) how many of them lie
+  between two times. `days` (1 Monday to 7 Sunday, in order, at least one) is there for
+  weeks alone: every weekday is `week`, 1, `[1,2,3,4,5]`. Weeks are counted from Monday.
+  `until`, or null, is the last day on which it may come.
+- A body sends `unit`, `every`, `days` and `until` with `remindAt` and `tz`, which is the first
+  time. `from` is the server's: the first time as the clock in `tz` reads it. A `from` (and a `moved`, below) in
+  a body is read only with `passed: true`, which puts an earlier state back; otherwise it is ignored. `repeat: null` ends the repeats; the time stays. A `repeat` without
+  a time, in the body or in the to-do, is `400 invalid`; with the time of the to-do alone, the rule begins there.
+- **A new time alone** (`remindAt` without `repeat`) moves this one time and leaves the rule:
+  one put off from 9:00 to 11:00 is back at 9:00 the next time. The rule then has `moved`, the
+  time of the rule the to-do was given the other one for, as the clock in `tz` reads it
+  (`"moved": "2026-12-26T09:00"`), and goes on after that one: moved from the 26th to the 21st
+  and finished then, it does not come back on the 26th. `moved` is missing where the to-do is at its own time:
+  before it is moved, once it moves on, and when it is given that time again.
+- **A part of the rule alone.** To change the last day, the interval or the weekdays and leave the time, a client sends
+  the present `remindAt` and `tz` with the rule, its `from` and `moved`, and `passed: true`: the 31st stays
+  the 31st while the to-do stands at 28 February. With another interval the web sends as `from` the
+  present time of the rule, for months and years in the last month in step with it that has the day.
+- **Finishing one** (`done: true`) moves it to the next time of the rule that is after both
+  now, its present time and `moved`, and `done` stays null: what was missed is skipped. After
+  the last time it is done as any other. No list of the times it was finished is kept.
+- **The clock.** The next time is the same wall-clock time in `tz`, also after daylight saving
+  begins or ends. A time that a day does not have is an hour later; of one it has
+  twice, the first. A month without the day takes its last day, and the month after it the day
+  of `from` again (31 January, 28 February, 31 March); so does 29 February in other years.
+- **Not finished in time.** A firing changes neither the time nor the rule: the to-do is overdue
+  until it is finished, and it reminds again at each later time of the rule (after `moved` too) meanwhile. What
+  passed while the server was down comes as one reminder. The `at` of a notice is the time
+  of the rule it is for, also when it comes late.
 
 ### Reminders
 
@@ -9507,8 +11803,8 @@ center and, when its email choice is on, by email.
   reminder emails a person an hour, and past that the notice is in-app only. The
   email is in the person's language, the time in the `tz` of the to-do, and links to
   the page (or to `/todos`) with no token.
-- **No email while the account's deletion waits.** A person who asked for their
-  account to be deleted (see "Deleting your own account") gets no reminder email:
+- **No email while the account's deletion waits.** A person whose account is
+  scheduled for deletion (see "Deleting your own account") gets no reminder email:
   its link leads to a sign-in, and signing in cancels the deletion. An email that
   was waiting then is dropped. The notice is written, for a person who comes back.
 - **Nothing for a person who cannot read it.** A disabled account gets nothing. When
@@ -9526,22 +11822,82 @@ center and, when its email choice is on, by email.
 - **Sidebar.** An entry "To-dos" / 待办 after "Recent", with a count of overdue and
   due-today to-dos (`GET /api/todos/due`, asked with the bell's poll while the
   window is in front); it opens `/todos`. The list's quick-add input
-  makes a to-do with no page.
+  makes a to-do with no page; what sets its time and adds it appears once something is typed.
 - **`/todos`.** One list of every organization's to-dos, each row labelled with its
   space, grouped Overdue, Today, Upcoming, No time and a collapsed Done; "today" is
   the browser's local day. When the person is in more than one organization there
-  is a filter by organization. A row: a checkbox, the title (it opens the page),
-  the time and the space. `lost` and `gone` rows are muted and say why.
+  is a filter by organization. A row: a checkbox, the title (it opens the to-do for
+  editing), the time (in the color of errors once it has passed; "Add time" where there is none),
+  the space (it opens the page) and a menu. `lost` and `gone` rows are muted and say why; a `lost` one
+  can only be deleted.
+- **Editing.** One form: the text, the page, the reminder with its repeats and email, done, and
+  delete. It sends only what changed, with `rev`; so do the checkbox and putting off, as a tick from a list that is old
+  would finish the next time of one that repeats. Deleting can be undone from the notice: the
+  to-do is made again, with `passed` where its time has passed.
+- **Putting off.** An overdue one can be moved to later today, tomorrow or next week, 9:00: a new
+  `remindAt`.
 - **On a page.** "Remind me…" in the page's actions; set, a line under the
   properties says "Reminder: … · Only you can see this", with Change and Remove. It
-  is no property of the page. The picker has quick picks (later today, tomorrow 9:00,
-  next Monday 9:00, and the page's `date` fields), a custom date and time, and
-  "Also send me an email" (hidden when `emailAllowed` is false, with the reason).
-- Phones: the picker is a bottom sheet; touch targets are 44px; no horizontal scroll.
+  is no property of the page. The picker is the same everywhere: quick picks (later today, tomorrow 9:00,
+  next Monday 9:00, and the page's `date` fields), a calendar, the time, the repeats and
+  "Also send me an email" (hidden when `emailAllowed` is false, with the reason). It
+  names the zone where that is not the person's: a repeating to-do keeps the one it was set in.
+- Phones: the picker and the form are bottom sheets; touch targets are 44px; no horizontal scroll.
+
+### In an app
+
+An app is usable without a connection, its to-dos too. The engine has no part in
+it: these routes take a browser session and no token, and a to-do is in no page.
+The window keeps them (`web/src/lib/keptTodos.ts`), and no page is read for it.
+
+- **The copy.** The to-dos of the spaces kept on the device, and those with no
+  page, are kept with the last answers of the server and go with them at
+  sign-out. All are read shortly after a start, when the connection is back,
+  when a space is kept or let go, and every 15 minutes in a window somebody looks
+  at; between those, every answer is put into the copy. Of other spaces only that
+  there are some is noted, and the list says that they are missing. In an app that shows
+  reminders the next 100 of theirs with a time are kept too, for those alone.
+- **The changes.** Each is written to the device first (`localStorage`,
+  `pb.todo-out.<person>`) and sent from there by one window. Several changes of one
+  to-do that was not sent yet are one; finishing one that repeats twice are two, and so are finishing it and giving the next one another time. A change whose answer does not come within 3
+  seconds counts as made on the device. Where the device has no room for it, it goes
+  straight to the server; without a connection the person is told.
+- **Once.** A new to-do has its `id` from the device, the same in every window, and is
+  sent with it until there is an answer. Changing, finishing and deleting name it from
+  the first moment. One that was never sent is deleted on the device alone; one that
+  may have arrived is deleted on the server. The to-do of a page is named by its page.
+- **Changed elsewhere meanwhile.** A change carries `rev`. On `409 todo_changed` it is
+  looked at field by field (title, time, rule, email, done): what is as the person wanted
+  is made; the rest is sent on the new revision. Only a field that somebody else set after
+  a sending whose answer was lost stays as it is, as nobody can tell which came last,
+  and the person is told.
+- **One that repeats** moves on in the list at once when it is finished, by the same rule. What is
+  sent is what the device worked out from the time of the tick, the same for one of a page and for any other: the next
+  `remindAt` with `tz`, `repeat` (its `from`, no `moved`), `passed: true` and `done: false`, never `done: true` while
+  there is a next time. So a tick made on Monday and sent on Wednesday does not finish Tuesday's, which is overdue
+  then. When it was finished elsewhere meanwhile (its time of the rule is past the one the person saw; one that
+  was only put off is not finished), it is not finished a second time.
+- **Each to-do for itself.** What is about one to-do goes in order; one that the server
+  cannot take now (an organization that asks for its sign-in, a fault) does not
+  hold up the others, and goes after them the next time. After five in a row that
+  failed the rest waits for the next time, a minute later. All that is about a to-do by
+  its id is asked in the personal home, so that it does not depend on an organization
+  the person may have left.
+- **What passed meanwhile.** A time that has passed goes out as the present minute,
+  so the reminder comes late, and comes. One that repeats keeps its time, with `passed`:
+  its rule goes by it, and the next one comes. A new to-do that was given another time or
+  finished since goes without the old time. A to-do of a page the server does not have
+  yet waits for the page.
+- **Refused** (`todos_full` and the like): always said, where it was asked for if that is
+  still on the screen, otherwise in the next window somebody looks at. A new to-do
+  stays on the device and in the list, and is sent again when there may be room: after one
+  was finished or deleted, when the list has room, or when the person sends what is
+  left before signing out. Any other change is dropped.
+- Changes that were not sent are named before the person signs out, with the texts.
 
 ### Not in this step
 
-Phone push and Web Push, repeats, snooze buttons, following a page's date field,
+Snooze buttons on a notice, following a page's date field,
 marking the page's status along with the to-do, reminders on a checklist line,
 assigning to others, calendars, MCP tools and one-click unsubscribe.
 
@@ -9695,9 +12051,8 @@ and tested:
 
 ## Reports and content rules
 
-Decided by the owner on 2026-12-21; the reasons and the parts to come (blocking,
-the filter, reports by signed-out visitors, taking one page down) are in
-[the design](design/moderation.md). People report what others made, an
+Decided by the owner on 2026-12-21; the reasons and the parts to come (reports by signed-out visitors, taking one page down) are in
+[the design](design/moderation.md). Public text and names are also checked by a word list ("The filter"). People report what others made, an
 organization's administrators or the site's handle it, and a copy of what was
 reported is kept. Accounts mode only: in single-user mode every route here is
 `404 not_found`. A token or an MCP client gets `403 token_scope`, a view as a
@@ -9711,16 +12066,21 @@ person `403 view_as_read_only`. The wire says `organisation` as feedback does.
   carries the value of the page's organization (`?tenant=`, or the host's; the
   site's without one) and `GET /api/settings` the one in effect for the
   organization the request acts in, both as `contact` (`""` for none). The web
-  shows it under the sign-in form, in the account menu, on `/rules` and on
-  `/report`; notices about a report carry it. An address is shown as a `mailto:`
-  link, a page as a link that opens in a new tab.
+  shows it in the account menu, on "Me", on `/rules` and on `/report`; notices
+  about a report carry it. An address is shown as a `mailto:` link, a page as a
+  link that opens in a new tab.
 - **`/rules`** is a page of the web app, signed in or not: the content rules, the
   same on every server, in the language of the page, with the contact address.
-  It asks the server for nothing but `GET /api/auth/providers`.
+  It asks the server for nothing but `GET /api/auth/providers`. Where the site's
+  administrators gave the content rules an address (see "Links"), it forwards
+  there instead, without adding a history entry, so older links and links from
+  other sites lead to the same page. It goes by the server's answer, and shows the
+  built-in rules where the server cannot be reached.
 - **Agreeing at sign-up.** Making an account by `POST /api/register` (with an
   organization of one's own too) or `POST /api/auth/email/signup` always needs
   `acceptTerms: true`, else `400 terms_required`. With no `legal.termsUrl` in
-  force the box names the content rules (`/rules`) in place of the terms, beside
+  force the box names the content rules (their address under "Links", or `/rules`)
+  in place of the terms, beside
   the privacy policy when there is one. The acceptance is recorded as before; with
   nothing set it is the row of the layer `site` with an empty version and empty
   addresses, which stands for the content rules and asks for nothing later (a
@@ -9850,8 +12210,9 @@ daily cleanup. The only administrator of the site is the one exception.
   "overturned": {"at", "note"} | null}`.
 - `GET /api/admin/reports/{id}` adds:
   - `entries`: `[{"user": {"id", "username", "name"} | null, "category", "text",
-    "created"}]`, the oldest first, 50 at most; `user` is `null` once the account
-    is purged.
+    "filter", "created"}]`, the oldest first, 50 at most; `user` is `null` once the
+    account is purged, and in the entry of the word filter, which has `filter:
+    true` (see "The filter").
   - `copies`: `[{"n", "format": "html" | "markdown" | "facts", "created",
     "editor", "bytes", "files": [{"name", "type", "bytes", "kept"}]}]`.
   - `owners` and `members`: the space's people as they are now, to choose the
@@ -9964,8 +12325,223 @@ changes nothing. The site can take over what an organization did.
   or of one that starts with the space or the person asked for, and `overdue` one of at most 100 rows of it. The day's count reads the person's
   entries by (`user_id, last_at`). No other request does anything new.
 
+### The filter
+
+A word list checks what people make public: the text of public pages, the
+public site's title and address, and names. The reasons are in
+[the design](design/moderation.md), sections 7 and 18. Nothing is sent anywhere.
+Accounts mode only: in single-user mode and in the local engine nothing is
+checked.
+
+**Never read by the filter:** private notes, personal spaces' private pages,
+drafts, the pages of shared spaces, also one opened by a link to anyone,
+attachments and their file names, the drop area, feedback and reports. A page of
+a personal space is checked when it is on the space's public site or its GitHub
+Pages, as every public page is. Saving a page never waits for the filter and
+never fails because of it.
+
+**What it does** is `moderation.filter`, a choice `off` < `flag` < `refuse`
+(site and tenant, default `refuse`, the site's `lower` `tighten`: an
+organization can only be stricter):
+
+| `moderation.filter` | a built-in or a `refuse` word | a built-in word that is only flagged, or a `flag` word |
+|---|---|---|
+| `refuse` | refused (`422 content_refused`), or the version of a public page is not served | public, and a report is opened |
+| `flag` | public, and a report is opened | public, and a report is opened |
+| `off` | nothing | nothing |
+
+The words are the server's own short list (English and Chinese) and those of
+`moderation.words`. In the server's list, what novels, history, court rulings or
+news quote is only flagged. Public pages, the public title and address, and the names of
+shared spaces follow the values of the space's organization; names of people and
+of organizations follow the site's.
+
+**Matching.** Entry and text are compared after the same normalising: NFKC,
+lower case, without format characters (zero-width ones among them) and variation
+selectors, traditional Chinese as simplified, runs of white space as one space.
+An entry that begins with a letter of an alphabet matches whole words only; Han,
+kana, Hangul, Thai, Lao, Khmer and Myanmar text matches anywhere. A match that
+lies wholly inside an `allow` entry does not count. Other altered spellings are
+not looked for.
+
+**What of a page is read:** its title, its address (the header's `slug`, else
+the one made from the title), its folder while the space shows folders, the
+header fields listed in `publish.fields` (names and values), and the text the
+public page shows of its body: headings, paragraphs, lists, quotes, tables,
+footnotes, link texts, alt texts and code. Not link targets and titles, bare web
+addresses, a link's text that is only its own address (a host with a dot, or a
+mail address at one), raw HTML and comments, formulas, fence languages or any other header
+field.
+
+#### `422 content_refused`
+
+```json
+{"error": "content_refused", "message": "This text cannot be made public. It contains: zzrefuse. Change it and try again.",
+ "field": "body", "words": ["zzrefuse"],
+ "places": [{"field": "body", "word": "zzrefuse", "text": "… before it zzrefuse and after …", "start": 12, "end": 20}]}
+```
+
+- `words`: at most 5, each once, as written in the text, at most 64 characters.
+  `field`: the field of the first. A field is `title`, `slug`, `folder`, `body`
+  or `field:<name>` for a page; `title` or `slug` for the public site; `name`,
+  `username`, `organizationName` or `organizationSlug` for a name.
+- `places`: for a page and for the public site, not for a name. At most 5, one a
+  word, in reading order (title, address, folder, header fields, body). `text` is
+  one line of at most 120 characters of the visible text; `start` and `end` count
+  UTF-16 units in `text`, so a client marks the word without searching.
+- `message` of a name is "This name cannot be used. Choose another one." The
+  contact address is not in the answer: a client has it from `GET /api/settings`
+  or `GET /api/auth/providers`.
+- Sent by `PUT …/pages/{id}/publish`, `PUT …/pages/{id}/sharing` (both with
+  `current`), `PUT …/publishing`, `POST /api/spaces`, `PATCH
+  /api/spaces/{space}`, `PATCH /api/account`, `POST /api/register`, `POST
+  /api/auth/email/signup`, `POST /api/invites/accept`, `POST /api/tenants` and
+  `PATCH /api/admin/tenants/{tenant}`. Nothing is written when it is.
+
+#### Public pages
+
+- **Making a page public** (`PUT …/publish`, `PUT …/sharing` with `site: true`)
+  is checked before anything is committed: `422 content_refused`, and the page,
+  its address and its general access stay as they were. `PUT …/publish` with
+  `publish: true` checks also a page that is public already; `PUT …/sharing` when
+  it puts the page on the site or changes its address. Turning a page off is never
+  refused.
+- **A new version of a public page**, however it was made (a save, a commit of a
+  draft, a restore, an import, a pull or a push, a merge, changes made offline,
+  an MCP client), is checked after its commit, when the server renders it. The
+  write succeeds. With a refused word the page is **withheld**: its address
+  answers `404`, as do its old addresses and the attachments only it uses; it is
+  in no list, sitemap or link of the site; as the home page it gives way to the
+  list; and GitHub Pages removes its files with the next push. Its row and its
+  address are kept, `public` of the page and of the page list stays, and no
+  earlier version is shown in its place.
+- **One verdict for one version.** The verdict is kept with the page's revision
+  and what of it is shown (the listed fields, and the folder when shown), and
+  reused while those are the same. A change of the word list therefore never
+  takes down a page that has not changed. A withheld page is also checked again,
+  at the next rendering of its space, when the words or `moderation.filter`
+  changed since; publishing it again always checks it. Showing another field or
+  the folders checks every public page again, in the background.
+- **The public title and address** are checked by `PUT …/publishing` when the
+  value changes and the section has `site` or `githubPages` on: `422`, nothing
+  saved. A public title that arrived another way (a pull of `space.yml`) and is
+  refused is not shown: the site's `slug` stands for it, and `titleWithheld` says
+  why.
+- **`GET …/publishing` and the answer of its `PUT`** have three more fields:
+  `withheld`, `[{"id", "title", "words"}]` in the order the pages were made
+  public, at most 100 (`[]` for none; `words` at most 5); `withheldCount`, how
+  many there are; and `titleWithheld`, the words of a public title that is not
+  shown (`[]` otherwise). A withheld page is not in `pages`, and `notPublished`
+  does not count it. Whoever reads the space sees them.
+- **`GET` and `PUT …/pages/{id}/sharing`:** `site` has `withheld`, the words that
+  keep the page from being served (`[]` for none). `on`, `url` and `slug` stay.
+- **`GET …/publishing/name`** can answer `{"available": false, "reason":
+  "refused"}`.
+
+#### Names
+
+A name is checked only when a person chooses it and it differs from the one
+stored, after the check of its form and before anything is counted, used up or
+written.
+
+| Name | Checked at | Not refused |
+|---|---|---|
+| A person's name | `POST /api/register`, `POST /api/auth/email/signup` (the ticket stays usable), `POST /api/invites/accept` unless it is the name the invitation filled in, `PATCH /api/account` | from single sign-on, a social provider or SCIM, given by an administrator, the command line or the first-run setup, approval of a join request |
+| Username | `PATCH /api/account` (before the change in 30 days is used up) | a username the server makes from a refused name is made without the name (`user-…`), never an error |
+| An organization's name and slug | `POST /api/register` with `org`, `POST /api/tenants` | made by a site administrator, or by a merge |
+| An organization's name | `PATCH /api/admin/tenants/{tenant}` by its own administrator | by a site administrator |
+| A shared space's name | `POST /api/spaces`, `PATCH /api/spaces/{space}` | personal spaces; a name that arrives by a pull, a rebuild, a restore, a transfer or a move |
+
+Groups, roles, tags, types, templates, devices and tokens are not checked.
+
+#### A report by the filter
+
+Where the table above says so, what matched is published and a report without a
+person is opened, or joins the open one of the same target: `public_page` for a
+page, `publisher` for the public title or address, `person` for a name or
+username, `space` for a space's name. There is no report kind for an
+organization, so a `flag` word in an organization's name does nothing.
+
+- It goes to the site's administrators, except when every word that matched is
+  the organization's own: then to the organization's, and to the site's when
+  nobody in the organization can handle it. This is also so for `public_page` and
+  `publisher`, which people's reports always send to the site. Whatever is of the
+  personal home goes to the site.
+- Its one entry has `filter: true`, `user: null`, the category `other` and the
+  words in `text`, one a line. A copy of a page is `markdown`: the text the
+  filter read (title, shown fields, body), with the page's revision and no files.
+- No report is opened when every word of the version is in the filter's entry of
+  a report of this target with the same administrators (the site's, or those of
+  one organization) that is open, or was closed without action: an organization
+  settles nothing for the site, nor the site for it. So "no action" clears these words for later versions; another word opens a report or
+  joins the open one; and after a report closed with an action, a later version
+  with the same word is reported again.
+- A report that could not be written (the server stopped, the database was busy)
+  is written after the next rendering of the space.
+- It counts in nobody's daily limit. The handlers are told and mailed as of any
+  report.
+
+#### The administrators' words
+
+`moderation.words` is a document `{"refuse": [], "flag": [], "allow": []}`
+(site and tenant, the site's `lower` `allow`, empty by default). An
+organization's words are added to the site's and the built-in list. `allow`
+exists for the site only and lifts any entry, wherever it came from. It has
+routes of its own and is left out of `GET /api/admin/settings` and `GET
+…/tenants/{tenant}/settings`; the generic writes of a setting, and of a plan,
+answer `400 invalid` for it.
+
+| Route | Access | |
+|---|---|---|
+| `GET /api/admin/moderation/words` | `tenant.settings.read` in the site's scope | the site's words |
+| `PATCH /api/admin/moderation/words` | `tenant.settings.write` in the site's scope | changes them |
+| `GET /api/admin/tenants/{tenant}/moderation/words` | `tenant.settings.read` | the organization's words |
+| `PATCH /api/admin/tenants/{tenant}/moderation/words` | `tenant.settings.write` | changes them |
+
+```json
+{"refuse": ["zzrefuse"], "flag": ["zzflag"], "allow": [], "limit": 1000, "builtin": 120}
+```
+
+- The lists are whole, sorted by the normalised word, each at most `limit`.
+  `builtin` counts the server's own words, which are never listed. An
+  organization's answer has no `allow`, and has `site: {"refuse": 3, "flag": 1}`,
+  how many words of the site apply too; the words themselves are not given to it.
+- `PATCH` takes `{"list": "refuse" | "flag" | "allow", "add": […], "remove": […]}`,
+  at most 1,000 in each, in a body of at most 256 KiB. `400 invalid` for another
+  `list`, or `allow` of an organization. It answers the document and `"changed":
+  {"added": 2, "present": 1, "moved": 0, "removed": 1, "skipped": [{"word": "x",
+  "reason": "short"}], "skippedCount": 1}`.
+- An entry is stored as typed, trimmed and with single inner spaces, and compared
+  normalised. One that is in another list of the same layer moves there
+  (`moved`). `reason` of a skipped one: `short` (under 2 characters), `long` (over
+  64), `characters` (no letter or digit, or a control character); `skipped` lists
+  at most 20.
+- A list that would pass 1,000 is `409 words_full` with `limit`, and nothing is
+  written. Two changes at once both count.
+- The default organization has none of its own (`409 default_follows_site` for a
+  `PATCH`).
+- Audited as `moderation_words_changed`: `{"list", "added", "removed", "words"}`,
+  the counts and at most the first 20 words.
+
+#### Telling the owners
+
+`publishing_withheld` goes to each owner of the space, with an audit row of the
+same name (no actor: `{"space", "page", "words"}`), when a page **stops** being
+served, not again for later versions that are withheld too. Its payload is
+`{"space", "page", "title", "words", "count"}` (`space` its name, `ref` the
+space, `words` at most 5). One rendering sends one notice: `count` is how many
+pages it withheld, and the page named is the first.
+
+#### Errors
+
+| Code | Status | When |
+|---|---|---|
+| `content_refused` | 422 | a refused word in what is being made public, or in a name |
+| `words_full` | 409 | more than 1,000 words in a list; `{"limit": 1000}` |
+
 ### Settings, keys and audit
 
+- `moderation.filter` and `moderation.words`: see "The filter".
 - `moderation.respondHours` (Limit, 1 to 720, S, T, 72) and `moderation.keepDays`
   (Limit, 30 to 3,650, S, T, 180), rule below `allow`: the value of whoever handles
   the report. There is no switch for reporting itself: the app stores ask for it in
@@ -9978,6 +12554,211 @@ changes nothing. The site can take over what an organization did.
   without action writes `report_closed` with its id, handlers, kind and category
   only: no person, space or note, since the log is read by those who may be the
   person concerned.
+
+## Blocking, and invitations to a space
+
+The reasons are in [the design](design/moderation.md), section 6. A person blocks another, and being added
+to a space of the personal home is an invitation. **A** blocks, **B** is blocked. B is **outside** an
+organization's space when they are not an active member of the organization; for a space of the personal
+home and for a personal space everyone is outside. All of it concerns what a person does as a person: an
+administrator acting through the administration is not stopped.
+
+The routes under `/api/account` here need a signed-in person in accounts mode: single-user mode is
+`404 not_found`, a token `403 token_scope`, a view as a person `403 view_as_read_only`. They act on the
+person, whatever organization is current. A body has no field other than those named.
+
+### Blocks
+
+#### `GET /api/account/blocks`
+
+```json
+{"blocks": [{"user": {"id": "01JC8N4X2M", "username": "bob", "name": "Bob"}, "created": "2026-12-25T08:00:00Z"}]}
+```
+
+All of them (at most 1,000), newest first, with the names as they are now. A deleted account is not in it.
+
+#### `PUT /api/account/blocks/{user}`
+
+Body `{}`. `200`, also when the person was blocked before (`created` stays). It removes B's open
+invitations of A to spaces by username. One to an address of A's stays among B's, who would see it go; it is
+not shown to A, and cannot be accepted, while the block lasts.
+
+```json
+{"block": {"user": {"id": "01JC8N4X2M", "username": "bob", "name": "Bob"}, "created": "2026-12-25T08:00:00Z"},
+ "shared": [{"id": "6FAVM4ZE32", "name": "Trip", "canLeave": true, "canRemove": false}],
+ "pages": [{"space": "7QK2M4ZE32", "page": "01JE5N7P3W", "title": "Plan"}]}
+```
+
+- `shared`: the spaces of the personal home both are direct members of, by name, at most 200. `canLeave`:
+  A is a direct member and not the only owner. `canRemove`: A holds `members` there and B is not the only
+  owner. Leaving and removing are `DELETE /api/spaces/{space}/members/{user}`. An organization's spaces are
+  not listed.
+- `pages`: pages that B shared, on which A is by name and which A still reads that way, newest first, at
+  most 200. Removing one is `DELETE /api/shared/{space}/{id}/me`.
+- `400 invalid` for oneself; `404 user_not_found` for no account or a deleted one (a disabled one can be
+  blocked); `409 blocks_full` with `limit` (1000). That the person blocked the caller changes nothing in
+  the answer.
+
+#### `POST /api/account/blocks`
+
+`{"user": "@bob"}`: blocks by the whole username, and answers as `PUT`. It finds any account that is not disabled or
+deleted, and whom the caller has blocked already whatever became of the account. `404 user_not_found` for nobody and for
+a person who blocked the caller (not when the caller blocked them already); `400 invalid` for anything that does not
+start with `@`, an email address included (the answer would have to say whose it is), and for oneself; `429
+rate_limited` ("The lookup budget", also under `people.homeSearch` `all`); `409 blocks_full`.
+
+#### `DELETE /api/account/blocks/{user}`
+
+`204`, also when there is none. Nothing that the block removed comes back.
+
+### Invitations of the caller
+
+#### `GET /api/account/space-invites`
+
+```json
+{"invites": [{"space": {"id": "6FAVM4ZE32", "name": "Trip"}, "role": "editor",
+  "by": {"id": "01JC8N4X2M", "username": "olive", "name": "Olive"}, "created": "2026-12-25T08:00:00Z"}]}
+```
+
+Newest first, at most 200, one for each space. An invitation to an address the caller holds verified (not one that only
+an organization's administrator marked) is among them, with that address as `"email"`; where they are invited to a space
+by username too, that one is given. Spaces they are a direct member of are left out. Only those that can be accepted now: the space is there and not disabled, the
+caller is a person the space may take, the inviter's account is neither disabled nor deleted, the inviter
+could still send it, and the caller has not blocked them. An inviter who left the space, was removed or no
+longer manages its members takes their open invitations with them, whatever the role: the invitation has
+lapsed, is not among the `invited` of the space, and the person can be invited again. It does not come back
+with the role. An invitation by username does not expire by itself; one to an address ends after 30 days.
+
+#### `POST /api/account/space-invites/{space}`
+
+Body `{}`. Accepts the invitation the list gives for the space: `204`, also when the caller is a member already, who
+keeps their role. `404 not_found` for no invitation, or
+one the list would not show. `403 session_scoped`, and the refusals of a quota or of the space, as adding a
+member has them. By accepting an invitation to an address the person shows those who manage the space that the address
+is theirs, with their name and username; a client says so before.
+
+#### `DELETE /api/account/space-invites/{space}`
+
+Declines: `204`, also when there is none. Nobody is told.
+
+- Nobody is in a space before accepting: every route of the space answers the invited person as a stranger.
+- Inviting a person again after an invitation by username was declined, or any was withdrawn, is allowed, and the notice it writes replaces
+  the earlier notices `invite` of the same space. Of one inviter a person keeps the last 20 of them, so that
+  other notices are not pushed out.
+- An invitation goes when the space is deleted, put in the recycle bin (a restored space invites again) or
+  moved to another organization, and with the inviter's role (above) or account. One by username also goes when the
+  person is added or given the space another way, and when they block the inviter; one to an address then stays for the
+  inviter (below). A person of the home who joins an organization keeps the row, but it is not
+  listed and cannot be accepted while they are not one the space may take.
+
+### Inviting an address to a space
+
+`email` in `POST /api/spaces/{space}/members`, and an address in a batch of a space of the personal home, make an
+invitation to the **address**, as a page has it ("Inviting an address"). Who holds it is not looked up before the answer,
+and the inviter is not told afterwards. This holds for people the caller knows too: a member could otherwise test which
+of the others has an address. The one address that is read is the caller's own.
+
+It waits for 30 days and is then listed as `ended` for 30 days more; inviting the address again after that starts anew. An invitation makes
+no account: where registration is not open, only people with an account can accept.
+
+**What the inviter sees**
+
+| The address | Answer | In `invited` |
+|---|---|---|
+| nobody's, an account's, a disabled one's, one in the recycle bin, held but not verified, of a person who is in an organization only | `202` | the address, waiting |
+| a member's | `202` | the address, waiting; the person is among the members, and nothing joins the two |
+| of a person who is invited by username | `202` | two rows, and nothing joins them |
+| of a person who blocked the inviter, or whom the inviter blocked | `202` | the address, waiting |
+| one that takes no invitations by mail, or had as many as a day allows | `202` | the address, waiting; `resend` moves as ever |
+| declined | | the address, waiting, and `ended` after 30 days |
+| accepted | | the row goes, and there is a new member |
+| withdrawn, and invited again | `204`, `202` | a new row |
+
+**After the answer** the mail is counted, for every address alike: on the invitation, for the address, and in the day of
+the tenant. Only then is the holder looked up. The mail is not sent, and nobody is notified, when the invitation was
+declined, or when the address is that of a member, of a person who blocked the inviter, or of an account that is disabled or
+in the recycle bin. Any other person who holds the address verified and could accept gets the notification `invite` too, also
+where no mail is sent.
+
+- **Accepting** ends each invitation by itself. The invitation by username goes. Of those to
+  addresses only the one that was accepted goes; the others to the same person are no longer shown to them, get no
+  more mail, and go on waiting for the inviter. The same holds when the person comes into the space another way: by
+  username, or by being given the space. A row that vanished would say whose the address is.
+- **Declining** removes the invitation by username, and hides those to addresses in the same way.
+- **"Send again" does not bring back a declined invitation**: it is counted, and no mail goes out. Withdrawing it and
+  inviting again makes a new one.
+- **An address of an account in the recycle bin** cannot be registered until the account is purged, so it gets no mail.
+  The inviter sees an invitation that waits.
+
+**A person without an account** who registers with the address, or adds it to their account, finds the invitation: whenever
+an address is proved (a registration, a mailed code, a link that was followed, a sign-in that vouches for it), the
+invitations to spaces and pages that wait for it become the notifications `invite` and `page_shared`, after the answer.
+The registration's link says nothing of an invitation, since it may be opened in another browser: a client that has
+just registered a person asks `GET /api/account/space-invites`.
+
+### What a block does
+
+"As nobody" is the byte-identical answer of a name or id that no account has: status, body, headers and
+what is left of the lookup budget.
+
+| B, after A blocked B | Answer |
+|---|---|
+| searches the people of the personal home (`GET /api/people`, `GET /api/spaces/{space}/people`) | A is not listed |
+| adds A to a space of the home by username, singly or in a batch | as nobody (`404 user_not_found`; a row `not_found`). If A is a member already, or has another owner's open invitation, the answer says that, as for anyone |
+| invites an address of A's to a space of the home | the answer, the waiting row and the counts are those of any address. No mail, no notice, and A cannot see or accept it; after unblocking a row that still waits is shown |
+| adds A to an organization's space | A is added; no `invite` notice; B's answer is unchanged |
+| looks up `@name`, or adds A by id or username, on a page | outside: as nobody, unless A is on the page already. Inside: as anyone, without the `page_shared` notice |
+| shares a page with an address of A's | the answer, the waiting row and the counts are those of any address. Outside: no mail, no notice, and A cannot see or accept it. Inside: no mail and no notice, the invitation is listed |
+
+The other direction, A adding B: a space of the home (single and batch, by username) and a page shared by id or username
+with a B outside answer `blocked_person`; by address B is invited, to the space or the page, and nothing is said.
+
+`blocked_person` says what the caller's own list says and nothing more. It is the answer for whoever is on
+that list, also when they blocked the caller, when their account is disabled and when it is not of the
+personal home any more: otherwise blocking back would tell the blocked person which of these it was. The
+search says nothing of a person who blocked the caller, whomever the caller blocked. The budget
+counts all of them alike.
+
+A block changes nothing else by itself. Spaces both are in stay, and so do pages, public pages and a page
+B was given by A (A ends that at the page). Groups are not concerned: a group that has A, put into a space,
+gives A the space. B is not told. Unblocking restores nothing that was removed.
+
+### The lookup budget
+
+One username (`@name`, or a username in a row) that names a person the caller does **not** know,
+found or not, costs one of `sharing.newPeoplePerHour` in an hour: the budget a page's people are counted in.
+In the personal home the site's value holds. A person the caller knows (a direct member of a space the
+caller is a direct member of) costs nothing; one who blocked the caller counts as unknown, like nobody.
+**An address that is invited always costs one**, whoever holds it.
+
+- The same username again within an hour is free, whatever the first answer was. A search and then adding cost
+  one. The memory of it is lost at a restart. An address costs each time an invitation is made, also when it was
+  withdrawn before; one that is refused (`already_invited`, `invites_full`) costs nothing.
+- Under `people.homeSearch` `all` a username of a person of the home costs nothing in the search, the single
+  add and the batch, and an unknown username neither; an address always costs, and so does
+  `POST /api/account/blocks`.
+- Counted: `@name` in both people searches, adding or inviting one, the rows of a batch of a space
+  of the home, and `POST /api/account/blocks`. Sharing a page counts from the same budget by its own rules, which
+  are unchanged ("People added by name").
+- **In a day** a person has four times the value of an hour, spaces and pages together. The counts are in memory.
+- Over it: `429 rate_limited` with `Retry-After`, and nothing written. A batch answers it for each row
+  ("Batch requests").
+
+### Errors, privacy and audit
+
+| Code | Status | When |
+|---|---|---|
+| `blocked_person` | 409 | adding or inviting someone the caller has blocked, whatever became of the account; `index` on a page, the entry concerned |
+| `already_invited` | 409 | the person has an open invitation to the space by username, or the address is shown as waiting |
+| `address_cannot_own` | 409 | inviting an address as `owner` |
+| `already_member` | 409 | inviting a member |
+| `blocks_full` | 409 | `limit` (1000) people are blocked |
+| `invites_full` | 409 | the space has `limit` (1000) invitations, by username and by address, and none that has ended to make room |
+
+Blocks are private: they are not audited, no key of an administrator reads them, no log line names who
+blocked whom, and only the person's own account data has them (`blocks.json`, see "Download my account
+data"). A refused add names nobody in the audit log beyond what the request typed: a `members_batch` row
+says `not_found`, and for an address what every address gets. Inviting, withdrawing, sending again and seeing `invited` need `members` in the space.
 
 ## Welcome pages
 
@@ -10995,7 +13776,8 @@ whole organizations, and the safeguards of administrators' views.
   address the server builds for an organization uses its host, the first
   verified own host before the slug host: the links of the mail of its people
   that carry a token for the organization's own flows (invitations, "confirm your
-  registration"; a set-password or reset link is always the app's), the callback
+  registration"; a set-password or reset link is always the app's, and so is an
+  invitation the site's sender mails, whose link proves the address), the callback
   and ACS addresses of the providers it owns (a provider of the site's keeps the
   app's), the address a forge posts a space's webhook to, and the addresses of
   public pages. The site's own integrations (the GitHub App, the connections of
@@ -11075,9 +13857,8 @@ whole organizations, and the safeguards of administrators' views.
     by its domain rule, keeps the identity in the request: no account, no link,
     no session, and the callback redirects to `/register/waiting#<token>`
     (`?sso_error=join_pending` or `join_limit` as for a request by domain). The
-    request keeps whether the provider vouched for the address (or gave none);
-    approving makes the account linked to that identity with the address
-    verified only if the provider vouched for it;
+    request keeps the address only if the provider vouched for it; approving makes
+    the account linked to that identity, with that address verified, or with none;
   - an organization's single sign-on that would put an **existing** account in by
     its domain rule keeps no identity: the request is the account's own, no link
     is made and nobody is signed in (the redirect is the same waiting page); once
@@ -11101,8 +13882,7 @@ whole organizations, and the safeguards of administrators' views.
   waiting across tenants (`join_limit`), and a tenant holds at most 1,000 waiting
   requests, 10,000 while it holds its new members for approval.
 - A request held this way for a person whose address the provider did not vouch
-  for, or gave none, shows the address as it was given (`""` for none) in the
-  list of requests.
+  for, or gave none, has no address (`""`) in the list of requests.
 
 ### Agreeing again to changed terms
 
@@ -11225,7 +14005,8 @@ whole organizations, and the safeguards of administrators' views.
   `move` when the space's storage mode is not one the target allows or it is at
   the old organization's own storage target, `to` the place the target's rules
   would put it, `blocked` when there is none), `quota` (`{ok: true}` or
-  `{ok: false, quota, scope: "tenant", limit, used}`), `publishing`
+  `{ok: false, quota, scope: "tenant", limit, used}`), `attachments`
+  (`{place, files, bytes, blocked}`, see "Attachments" below), `publishing`
   (`{off, site, githubPages}`) and `general` (`{who, access}`: the general access the move
   ends, see "Sharing: a space open to its organization"). It changes nothing and makes no job.
 - **Quota.** What the space counts (one space, its bytes, its pages) is
@@ -11234,6 +14015,18 @@ whole organizations, and the safeguards of administrators' views.
   `limit` and `used`. People's own limits are not judged: the person the space
   is counted for is looked at afterwards like after any change of owner (the
   usual `quota_near`/`quota_over` marks and notices).
+- **Attachments** stay where they are; a move to another organization never moves them by itself, except
+  with the files of the space (below). `place` is where they are to be afterwards, in the words of
+  `storage.assets`: `space` (in the space, or on the server's disk), `repository` or `bucket`. `files` and
+  `bytes` are `null` when nobody has counted them. When the target's `storage.assets` does not allow the
+  place, and there are any, `blocked` is `true` and the move is `409 attachments_not_allowed` with `place`,
+  `files`, `bytes` and `spaces` (how many spaces, 1 here). It is `409 attachments_unreachable`
+  when they are in a repository that is read through the old organization's installation or storage target,
+  or as a person who would not manage the space there. Move the attachments first (`…/remote/assets/move-back`,
+  or the space to `server`), then the space. An attachment repository that
+  could not be read there and has no attachments does not block: it is let go with the move (nothing on the platform
+  is touched), and later attachments are kept on the server's disk. A space that is on the server without a remote is never
+  blocked: `storage.assets` is about spaces that have one. The job looks again when it starts.
 - **Publishing is turned off** on every move to another organization (decided
   here): the section is committed to the space as a person saving it with no name
   and no target would, so what the site served stops at once and what was pushed
@@ -11283,13 +14076,17 @@ whole organizations, and the safeguards of administrators' views.
   once never both pass. The dry run
   answers `200` with `source`, `target` (`{id, name}`), `members`
   (`{total, alsoInTarget, raised}`), `groups` (`{total, renamed}`), `spaces`
-  (`{total, bytes, pages}`), `invitations` and `requests` (what will end),
-  `quota` (as above, against the target's totals) and `notCarried`
+  (`{total, bytes, pages, open}`: `bytes` and `pages` as last measured, `open` how many of them have a stored general
+  access that the merge ends, 0 for none), `invitations` and `requests` (what will end),
+  `quota` (as above, against the target's totals), `blockers` (the first 200 spaces whose attachments keep the
+  merge from being made: `{space, name, reason, message, place, files, bytes}`, `reason` one of
+  `attachments_not_allowed` and `attachments_unreachable`) with `blockerCount`, and `notCarried`
   (`{settings: [keys], providers: [{id, name}], domains, hosts, roles,
   storageTargets}`): the source's settings, sign-in providers, email domains,
   hosts, custom roles and storage target do not carry over. Over the target's
   totals: `507 quota_exceeded` (the target's `quota.people` is not judged: the
-  usual marks and notices follow a count over it). The job (`tenant.merge`, site administrators'
+  usual marks and notices follow a count over it). With `blockers`: `409` with the `reason` of the first,
+  `files` and `bytes` of all and `spaces`. The job (`tenant.merge`, site administrators'
   jobs only, subject the source) works in phases, each from the rows as they
   are: invitations and requests end, the source's emergency marks are cleared and
   the source is disabled (nothing new arrives); memberships are copied (the higher
@@ -11313,6 +14110,9 @@ whole organizations, and the safeguards of administrators' views.
   or put in a merge of its own meanwhile (two merges accepted before either ran:
   the one that runs first goes on), the job ends `failed` without changing more,
   and a source that an earlier run of it had switched off is switched on again.
+  The target's totals and the places of the attachments are looked at again too, before the merge changes anything: over one, or blocked, the job ends `failed` with
+  the reason the request would have been refused with. A merge that has begun is not stopped by them when it is taken
+  up again.
 - **The recycle bin** holds the source as an item of kind `tenant` (see "Recycle
   item": `space` and `user` are null, `name` is the organization's name,
   `restorable` is false: its people and spaces are in the target now, so a restore
@@ -11505,6 +14305,8 @@ attachments by relative path).
   the space's publishing off, deleting or moving the page out of the space, or
   an administrator's takedown makes it unreachable at once (`404`, the same
   answer as a page that never existed).
+- **A word the filter refuses** in a new version of a public page withholds that
+  page: it answers `404` until a version passes ("The filter").
 - **A conflict copy is never public by itself**, whichever way it was made (a
   sync with a repository of one's own, or changes a device made offline), also
   when the page it is a copy of is public. It is written without `publish` and
@@ -11534,7 +14336,9 @@ attachments by relative path).
 - Settings (layered, site and tenant may set the default for the layers below
   or lock it): `publishing.site` (Bool, S, T, Sp, default `false`: pages may be
   served by this server) and `publishing.githubPages` (Bool, S, T, Sp, default
-  `false`). Both off at the site: nothing below is offered.
+  `false`). Both off at the site: nothing below is offered. Both also need
+  `sharing.maxOpen: anyone` ("Sharing one page, and links"): while it is stricter,
+  neither target serves, pushes or is offered.
 - **Who**: those who `manage` a space turn publishing on for it, choose its
   settings and mark pages public (`publish.page` permission key, given to the
   `manage` role); editors see which pages are public but cannot change it.
@@ -11588,8 +14392,13 @@ attachments by relative path).
   for quotas, at most 10,000 pages and 200 MiB a space: `409 publish_too_large`
   when making a page public would go over). A request reads one stored file.
   Attachments are read from the space's attachment storage as the app reads
-  them (a file on disk, or a stream from the bucket); a space with public pages
-  is never evicted, so its files stay on the server.
+  them (from the attachment cache, or passed through, see "The attachment
+  cache"), with ranges and `ETag` as for the app's files (see "`GET
+  /api/spaces/{space}/files/{path}`") and `Cache-Control: public, max-age=60`.
+  An attachment that cannot be had now answers `503` with `Retry-After` and
+  `Cache-Control: no-store`, any other failure before the first byte `404`;
+  after it the connection is cut. A space with public pages is never evicted, so its files stay on the
+  server.
 - **Answers** are `text/html; charset=utf-8` with `ETag` (the commit),
   `Cache-Control: public, max-age=60`, a strict `Content-Security-Policy`
   (scripts only the KaTeX file from the same host; no inline script; no
@@ -11799,6 +14608,17 @@ Counting only: nothing is limited or refused because of it.
   history**: pushes are never forced, so earlier commits keep it. If the
   space's settings do not agree with the target the server holds (a pull rewrote
   them), the site is emptied until they do.
+- **What is withdrawn during a push.** A push looks at the pages and the settings
+  again when it takes the target and once more just before the branch moves: a
+  page, an attachment or a setting withdrawn by then does not go out, and the site
+  is built again. Known limits:
+  - What is withdrawn after that last look, and before GitHub has moved the
+    branch, goes out once. The next push removes it; it stays in the branch's
+    history.
+  - What was uploaded before the last look is on no branch, but whoever knows its
+    id may be able to read it until GitHub cleans up.
+  - A site whose attachments are larger than the server's cache takes long to
+    push when the remote they come from is slow.
 - **GitHub's own Pages setting** is turned on for the branch through the API
   when the credential used may (`Pages: write` for the App, administrator
   access for a person); an App made before that permission existed needs it
@@ -11822,7 +14642,8 @@ Counting only: nothing is limited or refused because of it.
 ### Routes
 
 - `PUT /api/spaces/{space}/pages/{id}/publish` `{"publish": true, "slug":
-  "intro"?}` (needs `publish.page`): sets the header fields in a commit by the
+  "intro"?}` (needs `publish.page`; accounts mode: it is also the page's general access,
+  see "One choice with the public site"): sets the header fields in a commit by the
   caller and answers `{"publish": true, "slug": "intro", "url": "https://…"}`
   (`slug` is the one in effect, `-2` and the like included, and the page is
   rendered before the answer); turning a page off answers `{"publish": false,
@@ -11833,11 +14654,14 @@ Counting only: nothing is limited or refused because of it.
   has no target on (a layer above, an administrator's takedown, or its own
   switch); `409 slug_taken` when `slug` is another public page's or a name of
   the space's own routes (`assets`, `sitemap.xml`, `_static`); `409
-  publish_too_large` (the server's own store). Audited `page_published` / `page_unpublished`.
+  publish_too_large` (the server's own store); `422 content_refused` for a page
+  that may not be made public ("The filter"), also when it is public already,
+  which is how a withheld page is checked again. Audited `page_published` / `page_unpublished`.
 - `GET /api/spaces/{space}/publishing` (needs `read`): `{"publish": {section},
   "targets": {"site", "githubPages"}, "serving": bool, "url": "https://…/p/slug/"
   | "", "takenDown": {"at", "reason", "by": "organisation" | "site"} | null, "notPublished": n, "pages": [{"id", "title", "slug",
-  "url"}], "next": "", "githubPages": null}`: the section (the defaults for a
+  "url"}], "next": "", "githubPages": null, "withheld": [], "withheldCount": 0,
+  "titleWithheld": []}` (the last three: "The filter"): the section (the defaults for a
   space with none), the targets the layers above offer (a target locked off or
   restricted to off is `false`), whether the pages are served now, how many
   public pages could not be stored (`notPublished`: one that would take the
@@ -11853,13 +14677,15 @@ Counting only: nothing is limited or refused because of it.
   is not null or `{repository, branch, via, domain}`); `409 target_unreachable` for a new GitHub
   Pages target the saver's credential cannot push to; `409 setting_locked` / `setting_restricted` for turning the site
   target on where a layer above locks it off or restricts it to off; `409
-  slug_taken` for a name another space has. A space with no `slug` is held
+  slug_taken` for a name another space has; `422 content_refused` for a new
+  public title or `slug` ("The filter"). A space with no `slug` is held
   nowhere on the site.
 - `GET /api/spaces/{space}/publishing/name?name=` (needs `manage`): whether the
   space may be public under that name, by the rules of the save, so the panel can
   say so while the name is typed: `{"available": true}`, or `{"available":
-  false, "reason": "invalid" | "taken"}` (`invalid`: not 1 to 63 characters of
-  `a-z`, `0-9` and `-`, or empty; `taken`: another space holds it, also one that is not serving at the moment).
+  false, "reason": "invalid" | "taken" | "refused"}` (`invalid`: not 1 to 63 characters of
+  `a-z`, `0-9` and `-`, or empty; `taken`: another space holds it, also one that is not serving at the moment;
+  `refused`: the filter refuses it).
   The space's own current name is available. Surrounding blanks are ignored, as
   in a save. Limited per person (`429 rate_limited`, `Retry-After`); the answer
   is advice, not a reservation: the `PUT` is the judge and still answers `409
@@ -11887,14 +14713,1283 @@ Counting only: nothing is limited or refused because of it.
   `/report` is a page of the web app: signed in, the dialog of "Reports and content
   rules" for the page or its publisher; signed out, the contact address and signing
   in.
-- Notification kinds `publishing_taken_down` (`{"space", "reason"}`) and
-  `publishing_failed` (`{"space", "target", "error"}`), to the space's owners.
+- Notification kinds `publishing_taken_down` (`{"space", "reason"}`),
+  `publishing_failed` (`{"space", "target", "error"}`) and `publishing_withheld`
+  ("The filter"), to the space's owners.
 
 ### Cost
 
 A reader's request is one file read (plus one attachment read). Rendering
 happens once per commit of a public page, in the background after the commit,
 not in the request that saved it. The publish store holds HTML only.
+
+## Offline copies: the routes of a device
+
+What an app that keeps a copy of a space asks a server for. The credential is an
+API token or an app's sign-in (see the next section); what a refused credential means for the copies is
+in [server-spaces-offline.md §3.6](design/milestones/server-spaces-offline.md#36-when-a-credential-ends).
+Core's test server (`client/copies/copiestest`) answers them as written here, and
+the contract tests (`client/copies/contract_test.go`) hold for both.
+
+**Who.** All of them need `read` on the space, `apply` also `write`, checked with
+every request, and for `apply` again once its body has arrived. They take the credential in `Authorization: Bearer` and nothing
+else: a browser's session is not one, not even on a single-user server, so neither
+a session of one organization, a view as another person nor an emergency sign-in
+reaches them. A credential that only reads may ask for `changes`, the list and one
+space; to keep a copy, for heads and for files it has to be one that writes.
+
+**Which installation.** Every request says it in the header
+
+`PetalBook-Install: <id>`
+
+the id with which the device registers its copies: 8 to 64 of `A-Z a-z 0-9 _ -`, random,
+made once for an account on a device, and no secret. Several installations can use one
+credential, and only this tells them apart. With it a server speaks of the copies of that
+installation alone, whichever credential they were registered with: a removal asked for
+one of them is `remove` in its next heads, refuses it `changes`, `files`, `apply` and the
+space itself (`403 copy_removed`), and is not said to the others. Without it, with one
+that cannot be read, or with one that is not registered for the space, a server goes by the
+credential, and says so only of a space whose copy is to be removed on every installation
+that was registered with it; `GET /api/app/copies/{space}` alone says nothing of a removal
+then, as the device may be about to take its first copy. The header gives no right and takes
+none away. It is missing where an app only asks whose a credential is,
+and Git does not send it.
+
+**A credential that is refused for good** is answered on all of these routes with `copies`
+and `remove` beside the error: what becomes of the copies made with it, and the spaces
+whose copy the installation has to remove, whatever `copies` says. `PUT` names the
+installation in its body, and there the body counts. An error without `copies` deletes
+nothing. A device whose credential had ended sends one `PUT` for a copy it keeps when it
+starts, to hear of a removal.
+
+| Refusal | When |
+|---|---|
+| `401 unauthenticated` | There is no credential in the request; another code when there is one that does not hold (see "API tokens") |
+| `403 token_scope` | The credential only reads, and the request is not a `GET` |
+| `404 not_found` | The space is not there, or the person may not know of it, or the credential does not name it: the three are answered alike |
+| `403 no_permission` | `apply` without `write` |
+| `403 feature_off` | `features.offline` is off: for `PUT` and `GET` of one space, `changes` and `files`. The list and heads say it as a state (`off`), and `apply`, `DELETE` and `removed` are still taken |
+| `403 terms_required`, `403 app_refused`, `403 tenant_sso_required`, `403 passkey_required` | The space's organization is closed to the person or to the app for now, with what each says elsewhere. In heads its spaces are `disabled`, and the list leaves them out |
+| `403 space_disabled` | The space, its organization or the membership is suspended |
+| `403 copy_removed` | An administrator asked for the removal of the copy |
+| `503 restoring` | The space is being brought back; with `Retry-After` |
+| `503 unavailable` | It cannot be read or written now (the provider does not answer, for example). Nothing was written |
+| `426 client_too_old` | The app is below the lowest version the site talks to (see "An app that is too old"). Nothing on the device is touched, and what is unsent goes after the update. The list, heads, `DELETE` and `removed` are answered all the same |
+
+**How much.** Beyond these, `429 rate_limited` with `Retry-After`, and nothing was
+done. They come on top of the limits every credential has.
+
+| | |
+|---|---|
+| `changes` | 30 a minute for a credential and a space, 2 at once for a person. A reader that takes nothing for 60 seconds, or less than 16 KiB a second after the first 30 seconds, is cut off |
+| `apply` | 10 a minute for a person and a space, 2 at once for a person. The body is at most 128 MiB (`413 change_too_large`) and has 10 minutes to arrive |
+| `heads` | 40 a minute for a credential, which is all the copies a person may have, twice |
+| The list, one space | 6 and 60 a minute for a credential |
+| `PUT` and `DELETE` of a copy | 300 a minute together, for a credential |
+| `removed`, and what a refused credential asks | 30 a minute for a credential |
+| `files` | 30 a minute for a credential and a space, at most 100 paths in each |
+| Staged attachments | 1 GiB and 10,000 files at once that no change has used yet, and 4 GiB in 24 hours, for a person; 4 uploads at once, each with 10 minutes to arrive |
+
+A body that stands still for 30 seconds, or is not there after its 10 minutes, is
+`408 timeout`, and nothing was done: the same is sent again.
+
+### `GET /api/app/copies`
+
+`{"copies": […]}`: the spaces this credential may copy, each as the next route
+answers it. Those of an organization that is closed to it are left out.
+
+### `GET /api/app/copies/{space}`
+
+What a device has to know before it keeps a space:
+
+| Field | Meaning |
+|---|---|
+| `id`, `name`, `personal` | The space, and whether it is the person's own |
+| `role`, `permissions` | The role, and `{"read", "write"}` |
+| `state` | As in heads |
+| `branch` | For a device with Git |
+| `sizes` | `{"text", "attachments", "history"}` in bytes; left out when they are not measured yet |
+| `attachments` | `space` when they are files of the space's repository; any other word (`repository`, `bucket`, `disk`) says that they are kept apart. `disk` comes also for a space that follows no remote |
+| `maxFileBytes` | The largest file the space takes |
+| `attachmentTypes` | What may be attached in the space, extensions or `["*"]` (see "Which types may be attached") |
+
+### `PUT /api/app/copies/{space}`
+
+`{"install", "deviceName"}`: this installation keeps a copy from now on. Sent again it
+changes nothing. `403 copy_removed` while an administrator's removal holds. From here on
+a lost access is `unshared` for this person and no longer `gone`. `400 invalid` for an
+`install` of another form; `409 device_limit` when the person has 2,000 copies on all
+devices.
+
+### `DELETE /api/app/copies/{space}`
+
+`{"install"}`: this installation keeps the copy no more. The answer is the same when there
+was none, and it is taken also while `features.offline` is off.
+
+### `POST /api/app/copies/removed`
+
+`{"install", "spaces": […]}` or `{"install", "all": true}`: the copies whose removal was
+asked for are deleted on the device; at most 100 spaces. It is the one route that a credential which has
+ended still reaches, and sent again it answers the same.
+
+### `POST /api/app/spaces/{space}/files`
+
+`{"paths": […]}`, at most 100, below `assets/` and without it, answers those attachments
+as `application/x-tar`, each under the path it was asked for. One that is not there, or
+whose path cannot be one, is left out, and so is what does not fit into 32 MiB beside the others: the device asks for
+it again. The first is always sent, whatever its size.
+
+### `POST /api/app/copies/heads`
+
+`{"spaces": [{"id", "unsent"}]}`, at most 100, answers
+`{"spaces": [{"id", "tip", "role", "state", "reason", "rules"}]}`. `tip` is the commit
+`changes` would answer with, or `null` when it is not known, which is no change.
+`rules` is a short word that is another one whenever `maxFileBytes` or `attachmentTypes`
+of the space is: the device then asks `GET /api/app/copies/{space}` again, so that it refuses by
+the rule of its last contact. It comes with `ok` only, and absent says nothing.
+The states are in the design; a client that does not know one deletes nothing and
+says that the app has to be updated. A space whose files the server does not hold at hand
+is `ok` as any other; one that is archived or being brought back is `restoring`, without a
+tip.
+
+A device with more spaces asks in parts. When a later part is refused, what was answered
+before it holds, and the device asks for the rest when `Retry-After` says. When the rest is
+refused again, its next question begins with the first part.
+
+`reason` comes with `unshared` only, and says how the access was lost:
+
+| `reason` | Meaning | The copy |
+|---|---|---|
+| `membership` | The organization of the space ended the person's membership | Goes at this contact; unsent changes can be exported first |
+| `space` | This space alone was lost, whoever took it away | Readable for 30 days |
+| none, or another word | The server cannot say | As `space` |
+
+A server says `membership` only when it knows it: it is the word that deletes.
+
+### `GET /api/app/spaces/{space}/changes`
+
+What changed in a space, for a device without Git. The commit it has is the
+cursor; the server keeps nothing about the device.
+
+| Parameter | Meaning |
+|---|---|
+| `since` | The commit the device has. Without it, everything is listed |
+| `at` | Compare with this commit in place of the latest: the later parts of a long answer |
+| `after` | The last path of the part before |
+| `contents` | `all` (as without it) or `none`: paths and ids, no text |
+| `ask` | Commits, separated by commas, at most 1,000: which of them are in the history? |
+| `change` | The id of an `apply`: which commit holds it? |
+| `also` | Page ids, separated by commas, at most 1,000, that are listed whether they differ or not |
+
+The answer is `application/x-petalbook-changes`: lines of JSON, each ended by a
+line feed, with the bytes of a text right after the line that announces it.
+
+```
+{"tip":"9c41…","follows":true,"files":3,"bytes":812,"asked":["77aa…"],"change":"9c41…"}
+{"path":"Old.md","page":"01JD3K8Q7Y","deleted":true}
+{"path":"Tang/暮雪.md","mode":"100644","blob":"3b18…","size":812,"page":"01JD3K8Q7Z","text":true}
+…812 bytes…{"path":"assets/01JD3K8Q7Z/photo.jpg","mode":"100644","blob":"77aa…","size":48211}
+{"end":true,"files":3,"bytes":812}
+```
+
+- **The first line.** `follows` says whether `since` is in the history of `tip`.
+  When it is not, nothing is listed: the server went back to an older state, and
+  the device compares ids (`contents=none` without `since`). `files` and `bytes`
+  are what is listed after `after`, in this part and in those to come. `asked` are
+  those of `ask` that are in the history; `change` is left out when no commit
+  there holds the change.
+- **A file.** `mode` and `blob` are Git's: `blob` is the SHA-1 of
+  `blob <size>`, a zero byte and the content. `size` is left out for 0 and is -1
+  when the server does not hold the file at hand. `page` is the id of a page; a
+  page that is gone has the id it had. A move is two lines, a page gone from one
+  path and there at another. `mode` and `blob` are missing where `deleted`.
+- **`text: true`**: `size` bytes follow, and then the next line. It is said for
+  pages, for the settings under `.petalbook/`, and for the files `.gitkeep`, which keep
+  folders without a page. Attachments, other files,
+  symbolic links (`120000`) and other repositories (`160000`) are only listed.
+- **`also` lists every file with such an id**, when more than one has it.
+- **A page of `also` that the space does not have** is
+  `{"path":"","page":"…","deleted":true}`, in the first part.
+- **A file whose name is not UTF-8** is left out.
+- **Names that `apply` does not take are listed.** A space can have a page
+  `What?.md`, `Re: x.md` or `a\b.md`, made on a computer that allows such a name.
+  Every change to it is `400 invalid`, so a device shows it as read-only.
+- **Parts.** The files come in the order of the bytes of their paths, and a part
+  holds at most 32 MiB of text; a larger file has a part of its own. When there is
+  more, the last line has `after`. The device asks again with that `after`, with
+  `at` = the `tip` of the first part, and the same `since` and `also`.
+- **Deletions wait for the last part.** A page that moved is gone in one part and
+  there again in a later one. A device takes nothing away before it has all the
+  parts; a page that is at another path in them was moved.
+- **A path that another page has now is one line**, with the new page and nothing about
+  the one that was there. A device that has the old page at that path takes it for gone,
+  unless the parts have it at another path.
+- **A deletion is of exactly that spelling.** Where `foo.md` became `Foo.md`, the new
+  name is listed first and the old one is `deleted` after it. On a disk that does not
+  tell capitals apart, deleting the second would remove the first.
+- **The last line** says `end`, and what this part held. **An answer without it was
+  cut off**, whatever the status: the device takes nothing for complete that was
+  not.
+- **A device may save an answer in steps**, at the end of any file: what it has read is
+  right as far as it goes, and it can go on with `after` = the last path it saved and
+  `at` = the `tip`, also in the middle of a part. Until it has read the last line of the
+  last part, it says of nothing that it is complete and takes nothing away.
+- **What is given out.** `tip` is a commit that stays: never one that waits for
+  the provider of the space to accept it, and never one made while the space is
+  being connected. `since`, `at`, `ask` and `change` are looked for only in the
+  history of that commit; about any other the answer is the same whether it exists
+  or not.
+
+Refusals: `400 invalid` (a parameter that cannot be one), `409 at_unknown` (`at`
+is not in the history any more: begin again without it).
+
+Nothing is changed by asking: a save that the server has not committed yet may not be
+listed, and comes with a later answer. Drafts never are, whoever wrote them.
+
+### `PUT /api/app/blobs/{sha256}`
+
+The bytes of an attachment, before the `apply` that names them. `{sha256}` is their
+SHA-256, 64 lower-case hexadecimal digits. `200` when they are there, sent now or
+before. They belong to the person who sent them, whatever the space, and nobody else
+can name them; they are kept for 24 hours after they were last sent, asked for or
+used, and `200` says that they are on the disk. `HEAD` answers `200` when they are
+there and `404` when not, without a body.
+
+What a change that was applied has used counts no more towards the 1 GiB. It stays for
+a repeat of that change, and goes earlier than after 24 hours when new bytes need the
+room.
+
+Refusals: `400 invalid` (not a SHA-256, or the bytes have another one),
+`413 file_too_large`, `429 rate_limited`, `507 staging_full` (the person has 1 GiB or
+10,000 files there that no change has used yet: apply what uses them first), `503 temporarily_unavailable` (the server is short
+of storage).
+
+### `POST /api/app/spaces/{space}/apply`
+
+What a device wrote, as one change: one commit, or nothing.
+
+```json
+{"form": 1, "change": "01JG…", "files": [
+  {"page": "01JD3K8Q7Z", "path": "Tang/暮雪.md", "content": "---\nid: 01JD3K8Q7Z\n…",
+   "base": {"commit": "9c41…", "path": "Tang/暮雪.md", "blob": "3b18…"}},
+  {"page": "01JD3K8Q80", "path": "Moved/Page.md",
+   "base": {"commit": "77aa…", "path": "Page.md", "blob": "5e02…"}},
+  {"page": "01JD3K8Q81", "path": "Next.md", "content": "…",
+   "base": {"change": "01JF…", "path": "Next.md", "content": "…"}},
+  {"page": "01JD3K8Q82", "path": "New.md", "content": "…"},
+  {"path": "assets/01JD3K8Q82/photo.jpg", "sha256": "…"},
+  {"page": "01JD3K8Q83", "path": "Old.md", "deleted": true, "base": {"commit": "9c41…", "path": "Old.md", "blob": "0c5d…"}}]}
+```
+
+- `form` is the number of this form, 1. It goes up when the form changes, and a
+  server goes on reading every form a released app sends. One it does not know is
+  `400 form_unknown`.
+- `change` is an id the device makes: 1 to 64 of `A-Z a-z 0-9 _ -`.
+- **A file** is a page by its id, or another file, which has no `page`. It has its
+  text (`content`), or the staged bytes of an attachment (`sha256`, sent before
+  with `PUT /api/app/blobs/{sha256}`), or is `deleted`. With none of them its
+  content is what it was, and only its place changes.
+- **`base` is what the device had**, of each file by itself: `commit`, the `path`
+  there and its `blob`. The files of one change may be from different commits. When
+  the device wrote on what it had sent and was not answered yet, the base is that
+  change: `change`, the `path` it was sent with, and the `content`. A file without
+  a base is new. A page the server has already, sent without a base, is merged with
+  what is there, never put over it.
+- **`path` is a wish.** When something else has the name, also in other capitals,
+  the page gets the next free one ("Beta 2.md"; a name that would be longer than 255
+  bytes with the number loses its end). No page is ever replaced or
+  removed because of its name.
+- At most 10,000 files and 64 MiB of text. The texts of bases count, and so does the
+  text of a page that is sent without one because only its place changed. From how
+  many commits the files come has no limit of its own and hardly costs time. The
+  change is made whole, and other saves in the space wait while its files are
+  written, about a second for each 1,000 pages.
+- **A folder without a page** is kept by the file `<folder>/.gitkeep`, the only hidden
+  file that is taken; at the top of the space it is `400 invalid`. It is empty, but for
+  one that somebody has written a text into: that moves and is deleted with its folder.
+  An empty one for a folder that has one already changes nothing, and is answered with
+  the `blob` that is there.
+- **An attachment**, under `assets/`, is never put over another: other bytes at a path
+  that is taken are `409 conflict` with `path`. Some spaces keep their attachments
+  outside the repository. For the device the difference is this: `changes` does not
+  list them (they are asked for by their paths, with `files`), and a deletion leaves
+  the attachment where it is, for the cleanup of what no page shows, and is answered
+  with `deleted: false`.
+
+**What the server does.** Where nobody changed a file since its base, it is taken as
+it is. Where somebody did, the two are merged with the server's as ours; what
+cannot be combined stays as the server has it, and the device's version becomes a
+page of its own with `conflict_of`. `publish` and `slug` are not taken from a
+device, and leaving them out is no refusal. **Nor is a rule about content that became
+stricter**: old apps go on sending what they could write. The one exception is the type of a new attachment
+(`attachments.types`): the server cannot know when it was added, so it is refused, and stays on the device.
+
+The answer:
+
+```json
+{"commit": "b7c0…", "written": 3, "conflicts": [],
+ "files": [{"page": "01JD3K8Q7Z", "path": "Tang/暮雪.md", "blob": "91fe…", "deleted": false, "content": "…"}]}
+```
+
+- `files` has every file that was sent, in the same order, as it is in `commit`:
+  its path and blob, or `deleted`. `content` comes only where the text there is
+  not the one that was sent. A page is the device's base from then on, at `commit`.
+- **A path holds one file on the device too.** Two files can have one page id, and a
+  device knows the second by its path. When the answer, or what the device compares
+  after `base_unknown`, puts the page at the path of such a second file, that file
+  **is** the page from then on: the device drops what it noted of it as a second one,
+  also a deletion that is not sent yet. It is the same when the page's own file is
+  gone and a second one is left, which `changes` does not list when it is as before.
+- **A deletion of a page names the page.** One without `page` is of a second file with
+  the id of a page. Where its path is the last file with that id, the server does
+  not carry it out: the answer has `deleted: false` with the `path` and the `blob`
+  that stay, as for a file others changed. That is no conflict and no refusal, and
+  the rest of the change is made.
+- `conflicts` are what could not be combined, `written` how many files the commit
+  changed. A conflict is `{"kind", "page", "path", "copyPage", "copyPath"}`: `body`
+  or `header` (the device's version of the page at `path` is a page of its own,
+  `copyPage` at `copyPath`), `path` (both moved it; the server's place is kept),
+  `name` (the name was taken) or `file` (a file that is no page; the device's is at
+  `copyPath`). What does not apply is left out, and a client passes over a kind it
+  does not know.
+- A `change` stands for one set of files. **The same one with other files is `409 conflict`**, and
+  nothing is written; the order of the files, and a content that is the base's sent or
+  left out, make no difference. The commit is looked for from the first base on: a
+  change that comes from later commits than the one that had its id is written as a
+  change of its own. Attachments, which is every file under `assets/`, are no part of the
+  comparison: where a space keeps them can change between a change and its repeat.
+- **The same change sent again gets the same answer and writes nothing**, also when
+  others changed, moved or deleted the pages since, and also when it wrote nothing
+  the first time, and when several files have the id of a page. (`conflicts` then names only copies that commit made.) A server
+  that keeps its answers uses one only while its commit is in the history: put back
+  to an older state, it has to make the change again.
+- **The commit is the only record of a change**, and it can be gone without the server
+  being put back: the history of a repository that the space follows was rewritten
+  (squashed, for example) and accepted. A change with a base is then `409 base_unknown`.
+  One that has only new files has nothing that tells: sent again, it is made again. A page
+  that others deleted since is there again, and one that they changed is merged with what
+  is there, or gets a copy. No text is lost by it.
+
+Refusals, all with nothing written:
+
+| | |
+|---|---|
+| `409 base_unknown` | `files` names every file, as `{"page", "path"}`, whose base the server cannot use: the commit is not in the history any more, or did not have that blob at that path; the change is not there. The device compares ids and says what these come from now. The other files are not judged |
+| `400 invalid` | `path` says which file: a name no system can store, a hidden file, a path under `.petalbook/`, a page whose text has another id, two files that are one or that come from one, a base that is not said in full, a folder where a file is |
+| `400 form_unknown`, `400 blob_unknown` | A form the server does not know; an attachment that is not staged (any more), with `path`. The change may have been made all the same, by a request whose answer was lost: the device asks for it first (`changes` with `change`), and only when it is not there stages the attachment again and sends the same change |
+| `413 change_too_large`, `413 file_too_large` | To be split; one file over the limit, with `path` |
+| `415 file_type_not_allowed` | An attachment with new bytes is of a type the space does not take, with `path`, `type` and `allowed`. The same change sent again after it was made is answered as before, whatever the rule is by then |
+| `415 file_content_mismatch` | The content of an attachment with new bytes is not what its extension says, with `path` and `type` |
+| `409 conflict` | Without `path`: the id of the change was used for another one. With it: another attachment is there |
+| `507 quota_exceeded`, `507 space_full` | As for every save: the space is read only over a quota, or has no room for the attachments. A change that only deletes is taken |
+| `409 remote_required` | As for every save: the space has to follow a repository first |
+| `503 temporarily_unavailable` | The server is short of storage and the change has attachments |
+
+A change that was made already is answered as it was also where the space takes no new
+one for want of room.
+
+**What else a change does** is what any save does: the index, the public pages, the
+people who look at the space, its remote and its counts learn of it. A page that is
+deleted takes the drafts of it along; no other draft is touched.
+
+**What a server does itself for attachments kept apart.** `Space.Apply` refuses them
+(`ErrApplyAssets`), so the server takes them out of the request:
+
+1. It checks **all** of them before it stores one: the path with
+   `space.ValidAssetPath` (under `assets/`, no `..`, no empty segment, none that
+   begins with a dot, no backslash or control character), or `400 invalid` with
+   `path`; and that no other bytes are at that path, or `409 conflict` with `path`.
+   One that only moved has to be at the path of its `base` with that `blob`, or it is
+   among the `files` of `409 base_unknown`; its bytes are then stored at the new path
+   too. Two files that moved from one path are `400 invalid`, with the `path` of the
+   second. There has to be room for all of them before the first is copied.
+2. It stores them, and then has the pages applied. A page never shows an attachment
+   that is not there. When the pages are refused, the attachments stay: sent again they
+   are found, and otherwise the cleanup takes them.
+3. It answers for them in `files`, each at its place among the others.
+
+A change of such attachments alone makes no commit, so `changes` does not find it. Sent
+again it stores the same bytes once more, which changes nothing.
+
+### Reserved for later versions
+
+Not built, and kept free so that the first released app can meet them:
+`PetalBook-Page-Format`, the header with the newest page format the running
+interface can write (a request without it writes format 1), and `petalbook_kind` in
+the header of a page. `apply` never refuses because of them, nor because of
+`petalbook_format` ("Pages of a newer format"): where nobody else changed the page the
+bytes are stored as they came, and otherwise both versions are kept whole.
+
+## The sign-in of an app, and the copies an organization sees
+
+Accounts mode with `--public-url` only. The design is in
+[native-sign-in.md](design/milestones/native-sign-in.md); what of it is not built yet is
+at its beginning. An app signs a person in with the web's own routes, or through a provider
+in a sheet of the system (on a desktop, in the person's own browser), and turns that into the sign-in of a device, which it renews with
+a refresh token of its own. From that it makes the session of its page. What the page and
+the app say to each other is in [apps.md §7.2](design/apps.md#72-calls-and-events-version-1).
+
+**An app never lets its page send a request to `/api/app/` or `/oauth/`.** Those are the
+app's own, with credentials the page does not see.
+
+| Route | |
+|---|---|
+| `POST /api/app/signin` | No credential, or the access token of the device (see "Again, on a device that is signed in"). `{"client", "os", "deviceName", "device"}`: `client` is `desktop` (`os` `windows`, `macos` or `linux`), `ios` (`ios`) or `android` (`android`); `deviceName` at most 80 characters, without one the name of the platform; `device` the id the app had before, if any. Answers `{"secret", "attempt", "expires"}`. The secret begins with `pbs_`, holds for 30 minutes and is not shown to the page. `attempt` names the sign-in in an address and is no secret |
+| `POST /api/app/signin/code` | With the secret. `{"code", "verifier", "redirect_uri"}`: the end of a sign-in through a provider (see below). `redirect_uri` must be the one the app asked with; `desktop` has to name it, a phone may leave it out. `204` with the session of the sign-in |
+| `POST /api/app/signin/finish` | With the secret and the session of the sign-in. Answers `{"device": {"id", "name"}, "access_token", "token_type", "expires_in", "refresh_token"}`, and that session has ended. Sent again within a minute with the same session it answers the same |
+
+- **`PetalBook-Signin`** is the header that carries the secret, on every request of the
+  page that signs in. The session made this way reaches only what a sign-in still needs
+  (the session, the terms, a new password, a passkey, signing out) and `finish`, and no
+  other session can be finished. `GET /api/session` says `"client": "signin"` in it. On any route it is `409 signin_expired` when the secret
+  is unknown, too old or used.
+- **In the page of an app where somebody is signed in** a sign-in is the app's to begin too. The routes
+  that make a session (signing in, an invitation, a registration, the setup, the start of a
+  provider's sign-in) answer `409 signin_expired` there without a good secret, and nothing has
+  happened: the page has the app begin a sign-in and sends the request again. On every other route
+  a secret that is no longer good is ignored there.
+- **`finish`** refuses with `409 signin_unfinished` and `needs`: `password` (a new one has
+  to be set), `passkey` (one has to be registered) or `terms` (to be agreed to; with `layer`,
+  `termsUrl`, `privacyUrl` and `version`, as `403 terms_required` has them). It is
+  asked again after that, at most 10 times. `409 device_limit`: the person is signed in on
+  20 devices, or added 10 in 24 hours. `401 unauthenticated`: nobody signed in yet.
+- **`403 app_refused`**: `apps.access` or `apps.platforms` of the site keeps this app out.
+- `POST /api/app/signin` takes 30 requests a minute from an address (`429 rate_limited`).
+  100 sign-ins of an address and 10,000 in all can be open at once; beyond that, one in
+  which nobody signed in makes room.
+- `404 not_found`: the server has no public address, so apps cannot sign in to it.
+
+**A provider, in an app** (a social sign-in, or an organization's single sign-on). The app
+opens this address in the sheet of the system, on a desktop in the default browser, and
+never in the page:
+
+```
+<origin>/oauth/authorize?response_type=code
+  &client_id=<origin>/oauth/clients/{desktop|ios|android}
+  &redirect_uri=<the address of that client>
+  &code_challenge=<S256 of the verifier>&code_challenge_method=S256
+  &resource=<origin>/api/app&state=<16 to 256 characters>
+  &attempt=<attempt>&provider=<slug>[&login_hint=<address>][&invite=<token>]
+```
+
+- **`redirect_uri`** is `<origin>/app/callback/ios` or `<origin>/app/callback/android` for a
+  phone. For `desktop` it is `http://127.0.0.1:<port>/callback` or
+  `http://[::1]:<port>/callback`, where the app listens (RFC 8252 §7.3): with the port, exactly
+  this path, and no user info, query or fragment. `localhost` is refused, and so is a loopback
+  address with another client.
+- **A desktop never opens this address itself**, because on some systems every user of the
+  computer can read what a program is started with. It opens
+  `http://127.0.0.1:<port>/start/<random>` of its own, which leads here once.
+- **On a desktop the person is always asked**, because another program there could open the
+  same address. Google, Microsoft and GitHub are sent `prompt=select_account`, without
+  `login_hint`, and Apple asks by itself. Before any other provider, and before SAML, the
+  server shows a page (`200`) that names the device and the provider, with Continue and
+  Cancel. Its form goes to `POST /oauth/authorize`, which takes an answer once, from that page
+  in that browser, for 10 minutes. Cancel ends at `redirect_uri` with `error=access_denied`.
+  For `android` the same page is shown when the browser does not say that it runs on Android
+  (`User-Agent`), as a program on a computer may call itself that app. A program that starts the browser itself can have
+  it say so; the check does not stop that.
+- **On a desktop the address is for one browser.** When another opens the same address, or one with
+  the same `code_challenge`, what was asked is over for both, and both get the page of the server. The
+  first may open it again. An attempt takes 16 addresses; one more ends it (begin another).
+- It goes on to the provider and ends at `redirect_uri`, with `code`, `state` and
+  `iss` (which is `<origin>`), or with `error`, `state` and `iss`. `error` is a code of the
+  sign-in page ("Sign-in error codes"). The app takes an answer only with the `state` it made.
+- Whoever is signed in where the sheet is shown has no part in it and stays so.
+- A `client_id`, `redirect_uri`, `code_challenge`, `resource`, `state` or `attempt` that is not
+  right gets a page that says so (`400`), and never a redirect.
+- One provider at a time: a new address for an attempt makes the one before void. A provider
+  has 10 minutes to answer. An answer to an attempt that is over, or that the server no longer
+  knows, ends with `error=expired`, in the second case without `state`: while its sheet
+  is open, an app takes that for a sign-in that ended. For `desktop` such an answer
+  is a page of the server (`400`) and never a redirect: the app may not listen on that port any more.
+- The sheet of an iPhone ends at `/app/callback/ios` without asking the server for it. When the
+  server is asked for that address with a code, a browser that is no app's sheet has it: the code is
+  void, and the answer is a page (`400`).
+- A provider of an organization with an address of its own is asked from there: the first
+  answer is then a redirect to the same path on that host.
+- The code is good once and for a minute. `POST /api/app/signin/code` refuses with
+  `409 signin_expired` (the code or the verifier is wrong, used or too old: start again), or with
+  `409 signin_failed` and `code`, a sign-in error code such as `different_account`,
+  `identity_in_use`, `join_waiting` or `not_allowed`. Accounts are looked up, made and linked in
+  this request, not before.
+- For `desktop` any such request, good or not, ends what was asked in the browser, whose address
+  then begins nothing more. An app that gives up sends `{"code": ""}`.
+
+**Apple's own sheet, in an app.** Where a provider has `native: "apple"`, an app
+for iOS shows the system's sheet instead of opening `/oauth/authorize`, and sends
+what Apple answered to `POST /api/app/signin/apple`, in place of
+`/api/app/signin/code`. It begins the attempt as for any provider.
+
+The app gives the sheet this nonce, where `secret` is the attempt's `pbs_…`:
+
+```
+nonce = lowercase hex( SHA-256( "petalbook-apple-nonce:" + secret ) )
+```
+
+For the secret `pbs_test` it is
+`4d26073c13d5dc118a3f60c6b11d0f41cf1bca69dd7379253ccc1f98595c6bd6`. Apple returns
+it unchanged in the identity token; the page never sees it, and no request is
+needed to get it.
+
+With the header `PetalBook-Signin`, and a body no larger than any sign-in's:
+
+```json
+{"provider": "apple", "identityToken": "<JWT>", "code": "<authorization code>",
+ "name": "Kazuha Example", "invite": "<token>"}
+```
+
+`name` and `invite` are optional. Apple gives the name at the person's first
+authorization only, so the app keeps it until the server has answered `204` for
+that person, and sends it when the sheet gives none.
+
+| Answer | When |
+|---|---|
+| `204` with the session of the sign-in | As `/api/app/signin/code`; `finish` follows |
+| `204` without one | The attempt was for a link or for a verification |
+| `400 invalid` | The body is not as above |
+| `409 signin_expired` | The attempt is unknown, over, or answered already |
+| `409 signin_failed` with `code` | A sign-in error code, as from `/api/app/signin/code`: `not_allowed`, `join_waiting`, `email_in_use`, `different_account`, `identity_in_use`, …; `provider_unavailable` (the provider has no `native`, the attempt is not of `ios` or is for a `tenant`, or Apple cannot be reached); `idp_error` (the token, its nonce or audience, or the code is refused) |
+| `429 rate_limited` | Too many, with `Retry-After` |
+| `403 app_refused` | As on every route of an app |
+
+The server checks the identity token (signature, issuer, expiry, the app's bundle
+id as audience, the nonce) before it exchanges the code with Apple, and the two
+must name the same person. From there it is the sign-in of a provider: the same
+account (the subject is the same as on the web, given that the App ID and the
+Services ID are grouped), the same rules for new accounts, invitations, linking,
+verification, terms and passkeys.
+
+**The page's session** is made with `POST /api/app/session`, the access token and
+`Content-Type: application/json`: `204` with the session cookie, which the app puts into the
+cookies of its page. It holds for 24 hours at most, and ends with the device.
+`GET /api/session` says `"client": "app"` in it.
+
+- It is as proved as the sign-in it comes from, with the times of that: a new session is not
+  a new verification. What the person proves in the page (an organization's passkey, a password
+  asked again) is kept for the sessions after it. An emergency sign-in is not.
+- A device has two such sessions at most, a third ends the oldest. 30 requests a minute.
+- **Administration is not for apps**: `403 app_session_scope`, on every route that needs a right
+  in the site or in an organization. A space is open to its members alone.
+- `401 token_*` and `403 app_refused` as on every route of a device.
+
+**Again, on a device that is signed in**: `POST /api/app/signin` with the access token.
+
+| Body, besides the usual | The attempt is for | After the code |
+|---|---|---|
+| nothing | The same person signing in again on this device, with any method | `finish`, which gives new tokens for the same device. Another person is refused: `403 forbidden` from `finish`, `different_account` from a provider |
+| `"tenant"`: slug or id | Proving the single sign-on of an organization the person is in | Nothing more: the proof counts for the device and its page at once. `404 not_found` for another organization |
+| `"link"`: the ticket of a link | Linking a provider to the account | Nothing more. `409 signin_expired` when the ticket is used or too old |
+
+For the last two `POST /api/app/signin/code` gives no session, and there is no `finish`. The
+platform has to be the device's own (`403 token_scope`).
+
+**What ties an app to the server**, for the phone's system. All of it is `404` until
+`serve` is told the app (`--apple-app-id TEAMID.bundle.id`, `--android-app
+package:sha256[,sha256]`, both with an `https` `--public-url`), and on an organization's own
+address; without it that platform signs in without providers. The desktop needs none of it:
+its document is always there.
+
+| Address | |
+|---|---|
+| `GET /.well-known/apple-app-site-association` | `applinks` for `/app/callback/ios`, and `webcredentials` for passkeys and saved passwords |
+| `GET /.well-known/assetlinks.json` | `handle_all_urls` and `get_login_creds` for the package and its certificates. Passkeys made in that app are taken (`android:apk-key-hash:…`) |
+| `GET /oauth/clients/{desktop\|ios\|android}` | The client's metadata document. That of `desktop` lists the two loopback addresses without a port; any port is taken |
+| `GET /app/callback/{ios\|android}` | Only seen when the system did not give the address to the app: a page that says to open PetalBook |
+
+**The access token** holds for 10 minutes. It is taken on the routes of a device (above),
+on `POST /api/app/signin` and `POST /api/app/session`, and on `GET /api/session`, which answers as for an API token, with `token` `null`; any
+other route, `/mcp` included, refuses it. It is judged as an API token is
+(`token_expired`, `token_revoked`, `token_owner_disabled`), and `403 app_refused` when the
+site keeps the app out. An organization's rules count for its spaces alone.
+
+**The refresh** is `POST /oauth/token` with `grant_type=refresh_token`, `refresh_token`
+and `client_id`, which is `<origin>/oauth/clients/` and the platform. It does not depend
+on MCP being switched on. Each answer has a new refresh token; the one before stays good
+until the new one is presented, as an answer can be lost. One that is older ends the
+sign-in. A device may refresh 10 times a minute, and one refresh token is looked
+up at most 60 times a minute, whatever comes of it (`429 temporarily_unavailable`;
+`rate_limited` where a route of the app takes the token).
+
+When the server knows the token, a refusal is `400 invalid_grant` with more than OAuth's
+members:
+
+| Member | Meaning |
+|---|---|
+| `petalbook_reason` | See below |
+| `copies` | What becomes of the copies on the device: `keep`, `release` or `remove` ([server-spaces-offline.md §3.6](design/milestones/server-spaces-offline.md#36-when-a-credential-ends)) |
+| `remove` | The spaces whose copy is to be removed whatever `copies` says; left out when there are none |
+| `petalbook_idle_days` | With `expired`: after how many days without use a sign-in ends |
+
+| `petalbook_reason` | |
+|---|---|
+| `device_signed_out` | The person signed out in the app or everywhere, or an administrator ended it |
+| `expired` | Not used for `apps.idleDays`, or older than `apps.maxDays` |
+| `reuse_detected` | A token that had been replaced was used again |
+| `replaced` | The app has signed in again since, on the same device |
+| `account_disabled` | It works again when the account does |
+| `account_deleted` | With `copies: "remove"` |
+| `app_refused` | The site keeps the app out; it works again when that ends |
+
+A token the server does not know gets none of these, and an app deletes nothing for it.
+
+`POST /oauth/revoke` (RFC 7009) ends a sign-in: a form with `token`, the refresh token, and
+`client_id`. The answer is `200`, whatever the token was; an access token ends nothing. MCP
+clients may end their grant with it too. 30 requests a minute from an address.
+
+**The copies of an organization's spaces**, for its administrators, by session. Only the
+organization's own spaces are in it, never a personal one.
+
+| Route | |
+|---|---|
+| `GET /api/admin/offline-copies` | `tenant.users.read`. `?user=`, `?space=`, `?limit=` (1 to 200, 50 as without it), `?cursor=`. Answers `{"items": […], "next"}`; `next` is `""` at the end |
+| `POST /api/admin/offline-copies/remove` | `tenant.users.manage`, verified again. `{"user", "install", "spaces": […]}`, 1 to 100 spaces: the copies on this installation are to be removed. Answers `{"spaces": […]}`, those it was asked for now. The person gets the notification `offline_copy_removal` |
+| `POST /api/admin/offline-copies/allow` | `tenant.users.manage`. The same body: the copies may be kept again |
+
+An item is `{"user": {"id", "username", "name"}, "space": {"id", "name"}, "install",
+"deviceName", "created", "seen", "lastFetch", "unsent", "unsentAt", "state",
+"removalAsked", "removed"}`. `state` is `kept`, `removal_asked` (the device has not said
+yet that the copy is gone) or `removed`. `seen` is exact to the day. `lastFetch`,
+`unsentAt`, `removalAsked` and `removed` are left out while there is nothing to say.
+
+## Kept spaces on a device: `/device/api`
+
+An app has an engine that keeps spaces of one person of one server on the device, and
+hands it each request of the web app whose address begins with `/device/api/`
+(`docs/design/apps.md` §6.9). A phone app has it inside (`client/phone`), and nothing
+listens on the network; a desktop app runs it as a process of its own on the loopback
+address ("The engine of an account"). No cookie, credential or `Authorization` of the page's reaches it. The page chooses by the address
+whom it asks, a server (`/api`) or the device.
+
+**The routes are the server's.** `/device/api/<route>` is asked and answers as
+`/api/<route>` does, errors included, and is about the kept spaces only: another space is
+`404 not_found`. **A space has the same id as on the server**, in addresses, bodies and
+answers, and so do pages. An address or an id can be used on either side as it is.
+
+**Mobile data is the engine's to decide.** The app says whether the network is metered
+(`Engine.Metered`, `Options.Metered`) and hands over every request all the same. While it
+is, only the first copy of a space waits: it does not begin, one that runs stops and later
+goes on from what it has, and the space stays `making` with the reason `waits_for_wifi`.
+One with every file here is finished all the same, and one with something written that is
+not sent does not wait. A failure that another network does not mend, such as a sign-in
+that ended, is shown as it is.
+Changes come and go, and an attachment is fetched when a person opens it; none is fetched
+otherwise.
+
+**Writing has a switch**, `Options.Writes`, which the phone apps do not set yet and the
+desktop app does. While it is
+off, every request but `GET` and `HEAD` is `403 no_permission`, an earlier version of a
+page is `503 not_cached`, and `/device/api/copies` with what is below it is not answered.
+What follows holds when it is on. A write needs `Content-Type: application/json`, and may
+have `PetalBook-Request` (see "Answers that never came"). Every answer of the engine's
+has `PetalBook-API: 1`, refusals and those of `/device/api/copies` too: the page takes one
+without it for something else's. A `503` without it is an app whose engine does not
+answer now. With `{"error": "stopped"}` the app has tried to start it again and has given
+up: the page says so, and a person starts it (`engine.restart`,
+`docs/design/milestones/server-spaces-offline.md` §7). Any other `error` passes by itself.
+
+| Written on the device | Route below `/device/api/spaces/{space}` |
+|---|---|
+| A page's text | `PUT /pages/{id}` |
+| A draft, and its end | `PUT` and `DELETE /pages/{id}/draft`, `POST /pages/{id}/commit` |
+| Properties | `PATCH /pages/{id}/props` |
+| New, moved and deleted pages | `POST /pages`, `POST /pages/{id}/move`, `DELETE /pages/{id}`, `POST /pages/batch` |
+| Folders | `POST /folders`, `POST /folders/move`, `DELETE /folders` |
+| Pictures and files | `PUT /uploads/{upload}`, then `POST /pages/{id}/assets`; see "A picture or a file" |
+
+- **`200` says that it is on the disk** of the device, in the file and in the record of
+  what is not sent. It says nothing of the server.
+- **Everything else is `409 online_only`**: it is there when the space is asked of the
+  server. That is every other write (import, pins, favorites, views, tags,
+  types, templates, preferences and all that is kept under `.petalbook/`), and the
+  history of a page with its earlier versions. Nothing was changed.
+- **A move or deletion of a folder that would change the settings of the space too**, as
+  that of a folder with a type, a look or pinned pages of its own does, is `409 online_only` as a whole: a device
+  cannot send settings. So is the move of a folder with a file in it that is not on the
+  device, which holds pages and lists the rest.
+- `403 no_permission` is a space that this person may only read, or may not write in now.
+  A text that is refused stays in the page, and a draft stays where it is.
+
+### A picture or a file
+
+A request to the device has its body in one piece, on Android as text. So a file goes in
+parts, one after the other, and is then added to its page. A web view may send a request
+again by itself after a lost connection: after `409 conflict` the page begins once more,
+and a file that is there already is not there twice.
+
+1. `PUT /device/api/spaces/{space}/uploads/{upload}` with
+   `{"at": 0, "size": 4900000, "data": "…"}` (and `"name"` with the first part, so that a type that is not allowed is refused before the rest is sent): `size` is the length of the whole file, `at`
+   where the part begins, and `data` the part in Base64, at most 2 MiB of the file.
+   `upload` is a new name for each file, 1 to 64 of `a`-`z`, `0`-`9` and `-`. The answer is
+   `{"have": 2097152}`, how much of the file is there. The same part again changes nothing;
+   one that does not follow is `409 conflict`, and the file begins again under a new name.
+2. `POST /device/api/spaces/{space}/pages/{id}/assets?name=` with
+   `{"upload": "…", "size": 4900000}`. It answers as the server does to an upload:
+   `{"path", "name", "size"}`. The file is then on the disk, is read at `files/…` like
+   every other, and counts as not sent. `409 conflict` when it is not there whole. The
+   parts are gone after any answer. The same request again, with the same `upload`, is
+   answered the same for an hour, also after a start: who did not get the answer asks
+   again and does not send the file a second time, for which there may be no room.
+
+Parts that nobody goes on with are deleted after an hour, and at the next start of the
+app. Both requests are refused, and nothing is kept, with
+
+| Answer | When |
+|---|---|
+| `403 no_permission` | The space may not be written in now |
+| `413 file_too_large` | It is larger than the server lets a file be; `limit` is that size. The device asks the server again before it refuses, when it can |
+| `415 file_type_not_allowed` | The space does not take the type, by the `attachmentTypes` the server gave last; `name`, `type` and `allowed` as the server answers. The device asks the server again before it refuses, when it can, so that a rule that was lifted counts at once. It is judged with the first part too, when that has the `name` |
+| `415 file_content_mismatch` | The content is not what the extension says; judged when the file is whole, with `name` and `type` |
+| `507 device_full` | Less than 64 MiB would be left free on the device |
+| `507 device_files_full` | The files that wait to be sent would take more than the room for attachments on this device (500 MiB on a phone, 1 GiB on a desktop, whatever limit is chosen for the downloaded ones) |
+
+A page that was read from the server and is still open when the connection goes stays the
+server's until it is opened again. **A file added to it then goes to the device, and to
+the server before the text that shows it**: before the web app sends the server a text
+that names a file in `unsent`, it asks for `settle`. While the file is still not sent the
+text waits like one without a connection. When the file is `held` the person is told that
+the page cannot be saved with it. `409 online_only` when the copy does not have the page.
+
+A file goes to the server once: its bytes first (`PUT /api/app/blobs/{sha256}`), then the
+change of the page that shows it. A page and its files are never in different changes,
+unless no change could hold them all; then the files go first. Text that has no new file
+goes before, and what is written while a large file is on its way goes meanwhile. **When
+the bytes do not get through, only that page waits**: they are tried again after 1 minute,
+then less often, up to every 30 minutes, and at once when the network is back or the
+person asks for a sync. A file begins at its start each time. What the server does not
+take is held with its page, and both stay on the device. A file that is held and that no
+page and no draft shows any more is taken out of the space and kept beside it, see
+`settle`. Once the server has the file it is an attachment like the others:
+in the cache, from which the least recently used go. Files that wait are never let go, and
+their size is taken off what the cache may have.
+
+### `GET /device/api/copies`
+
+The spaces that are kept on the device, or about to be, from memory: it waits for nothing
+and asks no server. The app says when to ask again, with the event `copies.changed`.
+
+```json
+{"copies": [{"space": "01JD3K8Q7Z", "name": "My notes", "personal": true, "state": "unsent",
+  "files": 0, "of": 0, "unsent": 3, "held": 1, "conflicts": 0, "synced": 1797500000000}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `reason` (beside `copies`) | Why nothing is asked of the server for any of them: `other_person`, `locked` (before the first unlock after a start) or `paused`. Left out when it is asked |
+| `space`, `name`, `personal` | The space, and whether it is the person's own |
+| `state` | `making` (the first copy; it cannot be opened yet), `syncing`, `ok`, `unsent`, `offline`, `readonly`, `removing` or `error` |
+| `reason` | Why, or what it waits for: a word such as `unshared`, `gone`, `client_too_old`, `disk_full` (no room on the device), `server_full` (the server has no room for what is to be sent), `waits_for_wifi` (the first copy waits while the network is metered; no failure) or `waiting`. One that is not known is passed over. Left out when there is none |
+| `files`, `of` | How far the first copy is; `of` is 0 when that is not known |
+| `unsent` | How many pages and files have something the server does not have. **Each counts once**, whatever was done to it: a page with a draft, one that was moved and changed, and a deleted one are 1 each. Those in `held` are among them |
+| `held` | How many of them the server does not take. They stay on the device, and the others are sent |
+| `conflicts` | Of how many pages both versions were kept, in the last change that had such a page, since the app started |
+| `aside` | How many texts and files are kept beside the space that the person was not told of yet, see `POST …/aside` below. Left out when it is 0 |
+| `synced`, `keptUntil`, `next` | Milliseconds since 1970: the last sync; until when a copy is held that the server does not give any more; the next try. Left out when there is none |
+
+### `GET /device/api/copies/{space}/unsent`
+
+Which pages these numbers are. `404 not_found` for a space that is not kept, or whose
+first copy is not whole.
+
+```json
+{"items": [
+  {"page": "01JD3K8Q80", "path": "New.md", "kind": "new"},
+  {"page": "01JD3K8Q81", "path": "Moved/Page.md", "from": "Page.md", "kind": "moved"},
+  {"page": "01JD3K8Q82", "path": "Long.md", "kind": "changed", "held": "too_large", "limit": 5242880},
+  {"page": "01JD3K8Q83", "kind": "draft"}],
+ "seen": "9f2c41d07b", "conflicts": [{"kind": "body", "page": "01JD3K8Q7Z", "path": "Tang/暮雪.md", "copyPage": "01JD3K8Q84", "copyPath": "Tang/暮雪 (conflict copy).md"}]}
+```
+
+- **`items` has one entry for each page or file**, as many as `unsent` says. A window that
+  has texts of its own which it did not hand over adds those of its pages whose `page` is
+  not in `items`: then there is one number for both.
+- `page` is left out for a file that is no page. `path` is where it is, or where the
+  server has it when it is deleted. It is left out where it is not known.
+- `kind` is one of
+
+| `kind` | Meaning |
+|---|---|
+| `new` | The server does not have it |
+| `changed` | Its text is another |
+| `moved` | It is at another place, `from` is where the server has it, and its text may be another too |
+| `deleted` | It is deleted here |
+| `draft` | Only a draft of it is here |
+| `unreadable` | What was written cannot be read from the disk any more. It is not deleted, and nothing is sent of it |
+| `newer` | A newer version of the app wrote it. It is whole, and is sent once the app is updated. No sign-out deletes it. The text for it is zh-CN "由更新版本的应用保存。请更新应用后再打开。", en-US "A newer version of the app saved it. Update the app to open it." |
+
+- `held` is there when the server does not take it: `too_large` (`limit` is the largest
+  size in bytes, left out when nobody said it), `type_not_allowed` (`allowed` is the list the server gave), `content_mismatch` (its content is not what its extension
+  says; it goes once the space takes every type), `refused`, `name` (a hidden file, which no
+  space takes), `not_a_page` (a page without a usable id, or not text),
+  `not_an_ordinary_file` or `with_a_held_file` (it
+  belongs with one that is held: it takes its place, or shows it), `copy_setting` (a
+  setting of the space, which only the server changes) or `not_on_this_device` (a file
+  that was moved here, of which the device never had the content, and which the server
+  does not have any more where it was). It is tried again when it is another text, when
+  the server's limit is another one, when the space takes its type by now, and with a sync that the person asks for. One that
+  is held keeps nothing else from going.
+- `aside` is as in `copies`, and left out when it is 0.
+- `seen` stands for all of this, for a person who has it deleted: see the next section. It
+  is another one when anything of it is, also a word in a page that was in the list before,
+  and means nothing else. It is left out when nothing would be lost with the copy, and
+  there without any `items` when something would. The page then names the space.
+- `gone` is `gone` when the server does not have the space any more, and `unshared` when the
+  person has no access to it any more: all that is kept of the space goes with the copy. It
+  does not depend on `reason`, which may say something else just then. `beside` is how many
+  texts and files are kept beside the copy, also those the person was told of. The page says
+  both before it asks. Each is left out otherwise.
+- A space that does not open is looked at on the disk, so its list is there all the same.
+- `conflicts` are as in the answer of `apply` (see "Offline copies: the routes of a
+  device"), and a kind that is not known is passed over.
+
+**An attachment that was taken without a connection and is refused later** (the rule became
+stricter meanwhile, or the device did not know it yet) is never lost and never dropped from its
+page by itself. The file is held as `type_not_allowed`, its page as `with_a_held_file`, and
+both stay on the device, where they open as before. The person is told which file it is, which types
+are allowed, and what can be done: save the file elsewhere, put it into their drop area, take it out of the
+page (the page then goes, and the file is kept as under `settle`), or ask an administrator to allow
+the type, after which both go by themselves: the device learns of it by `rules` of heads.
+
+The list has no parts. It is short but for a folder with thousands of pages that was
+moved, so it is asked for when it is shown or when `unsent` is another number, and not
+with every change.
+
+**How it is sent.** What is not sent goes in parts of at most 10,000 files and 64 MiB.
+Files that take each other's places, and a page with an attachment it shows, are in one
+part; so is a moved folder that fits. When the server does not take a file, that is held
+and the rest goes. When it has no room (`507`), the space has the reason `server_full`,
+everything stays, and only deletions go until something is changed here, the person asks
+for a sync or a day has passed: room is made elsewhere too, so once a day the smallest
+part is tried, and the rest follows when that is taken. A `413` that a proxy before the
+server gives is dealt with like the server's own, after the server was asked whether it
+has the change: it goes in smaller parts, and a single file that is still too large is
+held as `too_large` without a `limit`.
+
+When the server was put back to an older state and does not have what an edit began from
+(`409 base_unknown`), the edit goes as it is if the page is the same there, as a new page
+that names the first one in `conflict_of` if it is another, and as the page itself if
+there is none.
+
+### `GET /device/api/copies/{space}/unsent/item`
+
+The difference of one entry of that list: the version the server had last, and the one on
+the device. `?page={id}` names an entry that has a `page`, `?path={path}` one that has none:
+exactly one of the two. An entry with neither, as of a damaged record, cannot be asked for. It needs no network, and a space that does not open is looked at on
+the disk, as for the list.
+
+```json
+{"kind": "moved", "path": "Moved/Page.md", "from": "Page.md",
+ "server": {"path": "Page.md", "size": 120, "meta": {"title": "Page"}, "body": "One.\n"},
+ "device": {"path": "Moved/Page.md", "size": 131, "meta": {"title": "Page"}, "body": "Two.\n", "draft": true}}
+```
+
+- `kind`, `path` and `from` mean what they mean in the list, so `path` is left out for
+  `draft`, `unreadable` and `newer`.
+- `server` is left out when the server does not have it, and `device` when it is deleted
+  here.
+- `meta` and `body` are as `GET /api/spaces/{space}/pages/{id}` gives them. A file that is
+  no page, as an attachment or a setting, has only `path` and `size`, the bytes of the file.
+- `draft` is `true` when the text is that of a draft, which is newer than the file. A page
+  with a draft shows the draft as `device`, and its `size` is the bytes of the draft's meta
+  and body as they are kept. For the kind `draft` the server's side is the page's file as it
+  is on the device, as nothing of the file is unsent. It is left out when there is no such
+  file, and then the draft has no `path`.
+- A side whose text cannot be given has `why` in place of `meta` and `body`: `too_large`
+  (over 2 MiB, which the size says before anything is read), `missing` (it is not on the
+  device or cannot be read, also the device's side of `unreadable` and `newer`) or `not_text` (it is
+  not valid UTF-8).
+
+`400 invalid` for neither or both of `page` and `path`. `404 not_found` for a space that is
+not kept or whose first copy is not whole, and when nothing of that page or file is unsent,
+as when it was sent meanwhile. An engine that does not have this route answers `404` as for
+any route it does not know: the page then says that the difference cannot be shown.
+
+**Looking at a difference is not agreeing to have it deleted.** It changes nothing: not the
+list, its count or its `seen`, and nothing that is kept of the space. What is to be deleted is agreed to
+as the next section says.
+
+### What a person has deleted: `POST /device/api/copies/{space}/unsent/seen`
+
+**What is not sent is deleted only as the person was shown it.** After they have said so,
+and before the shell is asked to sign out with `discard` or to remove the space with
+`sure`, the page sends the `seen` that came with the list they were shown,
+`{"seen": "9f2c41d07b"}`, or `{"unknown": true}` when the list could not be read, or there
+is none yet, and they were told that. **It sends nothing for a space that it showed nothing
+of.** It answers `{}`, and deletes nothing. `400 invalid` for neither or both,
+`404 not_found` for a space that is not kept.
+
+Then the engine closes the space, so that nobody writes in it, and reads what is unsent
+once more, whatever the last count was:
+
+- Nothing: the space goes, and no `seen` is needed.
+- The same `seen`: it goes. `unknown` holds only while what is unsent cannot be read, and
+  ends with the next list that is answered.
+- Anything else, also when no `seen` came: `unsent`. Nothing is deleted, the `seen` holds no
+  more, and the page asks again with the list of now. At a sign-out one such space keeps
+  all of them.
+
+The `seen` is kept on the disk until the space is gone. A sign-out that the end of the app
+cut short goes on at the next start by the same rule, without a question while all is the
+same. Of two answers the last one holds.
+
+What an organization has removed from the device, or the server's word that ends an
+account, asks nobody and is not held up by this.
+
+`GET /device/api/unsent` answers `{"files": 2, "seen": "4b1d90ee32"}`: files that were not
+sent, or are kept, of spaces that are in no list, as after the database of the account was
+lost. `files` is 0 when there are none. `POST /device/api/unsent/seen` is the same answer
+about them; only a sign-out deletes them.
+
+### `POST /device/api/copies/{space}/aside`
+
+When a server was put back to an older state, the device takes over what it has, and may
+have had the last copy of a newer text. That is not sent by itself. It is kept beside the
+space, and is in what `ExportUnsent` writes, in the folder for kept files. So is what
+was damaged, or had no place in the space, and a file that was held and that nothing shows
+any more (see `settle`).
+
+The page says that there are `aside` such texts and how long they stay, and offers the
+export, where the app can export one space (`copies.export`, server-spaces-offline.md §7);
+elsewhere it says nothing, so that nothing is deleted that nobody could get at. **An export
+does not count as told by itself**: the person may give up when they are asked where the
+files are to go. The page sends that number once `copies.export` has succeeded, which it
+does only when the files are saved, or when the person puts the message away:
+
+`{"shown": 3}` answers `{"aside": 0}`, what is still to be told. When there is another
+number by now nothing is noted, and the answer is that number. **A text is deleted 30
+days after the page has said so, never before that**, and a wrong date does not shorten
+the time. `400 invalid` for a number below 0, `404 not_found` as above.
+
+### `POST /device/api/copies/{space}/saved`
+
+The page saved something in the space to the server, so the device fetches it soon and not
+with the next minute: 6 seconds after the last such call, 30 seconds after the first at
+most, and once more 6 seconds later when there was nothing new. It answers `{}` at once,
+without waiting for that. The page may call it after every save; it does not for drafts. An
+engine without this route answers `404`, which the page ignores. `404 not_found` when the
+space is not kept here.
+
+### `POST /device/api/copies/{space}/settle`
+
+Before a space is asked of the server again: writes the drafts of the space to its files,
+sends everything, takes in what the server has, and then looks on the disk whether
+anything is left that the server does not have. `unsent` alone would not do: it is the
+number of the last look. It takes as long as the sending; a request that
+is given up ends it, and nothing is lost by that.
+
+An attachment that the server does not take, and that no page, draft or setting of the
+copy shows any more, would be in the way for good. It is moved out of the space and kept
+beside it, as under `aside`: the person is told, can save it, and it is deleted 30 days
+after that. The body names those that texts of the page show which the device does not
+have, `{"shown": ["assets/01JD3K8Q7Z/film.mp4"]}`, and they stay; `{}` when there are none.
+
+```json
+{"settled": false, "reason": "held", "unsent": 1}
+```
+
+- **Only after `settled: true` may the page ask the server for this space.** After
+  anything else it stays with the device, and says why.
+- `reason` is there when `settled` is false: `offline` (the server was not reached),
+  `held` (the server does not take something), `unsent` (something is left all the same,
+  written meanwhile for example), or a `reason` of the copy or of all of them.
+- `unsent` is what is left, counted as above.
+- `404 not_found` as for `unsent`. Asked again it does the same again.
+
+## A phone without an account
+
+A phone app has a second place beside the account: the pages of this device, the
+**local place**. The **account place** is the app as it is with a sign-in. The rules
+of the two, the screens and the texts are in `docs/design/apps.md` §6.8; this is what
+the engine and the app answer. The local engine reaches no network: it is given no
+host, address or credential.
+
+### Which engine a request reaches
+
+The shell answers or forwards by the address and by the place of the page:
+
+| Address | Account place | Local place |
+|---|---|---|
+| `/api/…` | The server | `404 not_found` from the shell; **nothing is sent** |
+| `/device/api/…` | The account's engine ("Kept spaces on a device") | The local engine |
+| `/device/local/api/…` | The local engine: `GET` and `HEAD`, and `PUT /device/local/api/handover/{account}`; anything else is `404 not_found` | `404 not_found` |
+
+- The shell hands `/device/local/api/…` to the local engine as `/device/api/…`.
+- A refusal of the shell's own is `{"error": "not_found", "message": "No such endpoint."}`,
+  and below `/device/` it has `PetalBook-API: 1`, so the page takes it for an answer.
+- While the local place was never opened on the device, `/device/local/api/…` is
+  `404 not_found`, and the shell neither opens the local engine nor makes anything.
+- In the local place **every** address the page asks (requests, files, pictures,
+  exports, avatars) begins with `/device/api`. A desktop's local place is not this: its
+  engine serves the page itself, below `/api`.
+- Where a web view hands over no body (Android), writes go by `engine.request`
+  (`docs/design/apps.md` §7.2), in the local place to the local engine, and in the
+  account place also for `PUT /device/local/api/handover/{account}`.
+
+### The engine library (`client/phone`)
+
+```go
+type LocalOptions struct {
+	Dir      string                // the folder of the local pages, never inside the accounts'
+	Lang     string                // a registry tag, for the names of the first space and its inbox
+	FreeDisk func() (int64, error) // optional, as Options.FreeDisk
+	Logger   *slog.Logger          // optional
+}
+
+func OpenLocal(ctx context.Context, o LocalOptions) (*Local, error)
+
+func (l *Local) Handle(ctx context.Context, r Request) (*Response, error) // as Engine.Handle
+func (l *Local) Pause(ctx context.Context) error
+func (l *Local) Resume()
+func (l *Local) Close(ctx context.Context) error
+```
+
+The C library's `PBOpenLocal` takes `{"dir", "lang"}` and gives an engine that the
+calls for a request, pause, resume and close accept as they do the account's.
+
+- `OpenLocal` asks nobody. It goes on with what the last run left, finishes a removal
+  of a space that was cut short, and **once**, on the first start, makes a space named
+  in the language of `Lang`, with its inbox. Removing every space later makes none.
+  A folder that is open already is `ErrOpen`. It opens with a full disk; `copies.ErrDiskFull`
+  only when the database cannot be read for lack of room.
+- `Pause` writes **every** waiting draft to its page's file and folds the databases'
+  logs into their files. The app calls it when it leaves the front. It also calls
+  `Pause` and then `Resume` before the account place reads the local pages (when the
+  page changes from the local place to the account place, and after `OpenLocal` for
+  `/device/local/api`), so that an export has the latest text. The two are counted: a
+  pause ends with as many calls of `Resume`, and one too many does nothing.
+
+### The session
+
+```json
+{"mode": "single", "user": {"id": "local", "…": "…"}, "setup": false, "hold": null,
+ "token": null, "defaultLanguage": "en-US", "local": {"multiSpace": true, "todos": true}}
+```
+
+As the desktop's ("Several spaces (`--data`)"), with `folders` and `sync` left out and
+`todos` said.
+
+### Routes
+
+Those of an engine with `--data`, with the same bodies, errors and `PetalBook-Request`,
+without the routes of a repository (`…/remote`, which are `404 not_found`) and of
+publishing to GitHub Pages. To it come the to-do routes ("To-dos on the device"), which a
+single-user server does not have. `GET /api/meta` says
+`maxUpload` 10485760 (10 MiB) and `maxImport` 104857600 (100 MiB), the desktop's own.
+
+What differs:
+
+| | On a phone |
+|---|---|
+| `POST /api/spaces` with `path` or `remote` | `400 invalid` |
+| The Space | No `path`; `managed` is `true` |
+| `DELETE /api/spaces/{space}` | The files are always deleted, with `?files=delete` and without: there is no folder a person could find them in. The page sends `?files=delete`. The space's to-dos go with it. A removal that was cut short is finished at the next start |
+| History, a version, deleted pages, attachments that were removed | Answered as on a server. A `commit` is the version's id, 40 hexadecimal digits; `author` is `""`, and the page shows no name; `via` is absent. Every save is a version of its own, and a new title two: the text, then the file's new name |
+| A space that a newer version of the app has used | `503 newer` on every route that opens it, with a sentence that says to update the app; nothing in it is changed, and the other spaces open. The same answer for the to-dos, for the record of what was copied, and for a change to a page that has an unsent change of a newer version |
+| Drafts | Written to the page after 2 minutes without changes, 10 at most, on "Save version", and at `Pause` |
+| A file | In parts, below |
+| The type of a file | Every type is taken: there is no organization, so `attachmentTypes` is absent and `415 file_type_not_allowed` does not occur |
+| No room | `507 device_full` before anything is written, when less than 64 MiB would be left free for a file, or the disk refuses a write. Reading, exporting and deleting go on |
+
+**A file in parts.** As "A picture or a file": `PUT /device/api/spaces/{space}/uploads/{upload}`
+with `{"at", "size", "data"}`, then the route it is for, with `Content-Type:
+application/json` and `{"upload": "…", "size": n}` in place of the bytes. The query stays
+as the server has it. A raw body is not taken (`415 invalid`).
+
+| Route | Answer | The most |
+|---|---|---|
+| `POST …/pages/{id}/assets?name=` | `{"path", "name", "size"}` | `maxUpload` |
+| `POST …/import?folder=&name=` | The report of "Import" | `maxImport` |
+| `PUT …/icon` (an image; `{"emoji"}` and `{"icon", "color"}` stay as they are: the engine tells by `upload`) | `{"icon"}` | As a server's |
+
+A part of a file larger than `maxImport` is `413 file_too_large` with `limit`; a file
+larger than its route takes is refused by the route as the server refuses it. The parts
+are gone after any answer, and the same request with the same `upload` is answered the
+same for an hour, so an import is not made twice for a lost answer. `403 no_permission`
+and `507 device_files_full` do not occur.
+
+### To-dos on the device
+
+The local engine answers the routes of "To-dos" for one list, the device's. The To-do
+shape, the bodies, the answers, `rev`, the errors and the limits are those there (1,000
+open, 200 done kept, a title of 200 characters; a time between one minute ago and five
+years ahead, with `tz`). The list is kept in `<Dir>/todos.db`, not in a space's folder, so
+no export or copy of files carries it.
+
+| Route | In the local place |
+|---|---|
+| `GET /api/todos`, `GET /api/todos/due`, `POST /api/todos` | As the server. `tenant` is `400 invalid`. An `id` of the device's own is made once |
+| `PATCH`, `DELETE /api/todos/{id}` | As the server |
+| `GET`, `PUT`, `DELETE /api/spaces/{space}/pages/{id}/todo` | As the server |
+| `POST /api/todos/email` | `404 not_found` |
+
+What differs:
+
+- **No e-mail.** `email` and `emailAllowed` are always `false` and `emailOffBy` is absent;
+  an `email` in a body is taken and ignored.
+- **The engine fires nothing.** `firedAt` is always null and `late` false. "Overdue" is by
+  the time alone. The phone shows the reminders (`docs/design/apps.md` §7.2, "Reminders").
+- No `asOf` in the list: no server has to know what the phone reminds of.
+- No limit of writes a minute (`429` does not occur), no `token_scope`, no
+  `view_as_read_only`, no notification. `repeat` is as on the server.
+- **Pages and spaces.** A page that is moved or renamed keeps its to-do; titles are read
+  anew where the space is open (from the draft of a page that has one, as in the lists), and
+  a closed space is not opened. A deleted page is `access: "gone"`, and restoring it restores the link. Removing a space deletes its
+  to-dos, also when the removal is finished at a later start. A space that is missing for
+  any other reason is `lost`, and its rows are deleted after 30 days of that, never at once.
+- **The file.** A damaged `todos.db` is put aside as `todos.db.damaged-<n>`, never deleted,
+  and a new one begins; pages open all the same. An app update converts it and never makes
+  it anew. A full disk refuses a new to-do (`507 device_full`); finishing and deleting go
+  on.
+
+### `GET` and `PUT /api/handover/{account}`
+
+What was copied from the local place to an account. Only the phone's local engine has
+the two; the account place asks them as `/device/local/api/handover/{account}`.
+`{account}` is the person's id at the server, 1 to 64 of `A`-`Z`, `a`-`z`, `0`-`9`, `_`
+and `-` (`400 invalid` otherwise). Kept in `handover.json` beside the local pages, so
+that signing out forgets nothing; it is written to a new file and renamed.
+
+```json
+{"asked": true, "spaces": {"6J9W429GQW": {"state": "done", "folder": "From this device/My notes",
+  "pages": 104, "copied": 104, "skipped": 0, "at": "2026-12-27T08:30:00Z",
+  "used": ["From this device/My notes"]}},
+  "todos": {"state": "done", "at": "2026-12-27T08:31:00Z", "copied": 12,
+    "pages": {"0198f3a1b2c2a1b2c2": "0198f3a1b2c3000001"}},
+  "chosen": {"spaces": ["6J9W429GQX"], "todos": false}}
+```
+
+- `GET` answers `200` with the document; for an account of which nothing is noted, and
+  when the file is damaged (it is put aside), `{"asked": false, "spaces": {}}`. Beside what
+  is kept it has `unsaved` when there is any: `[{"space", "page", "title"}]`, at most 200,
+  the pages with text that `Pause` could not write to their files. An export lacks that
+  text, so the person is told. `PUT` leaves the field out of account.
+- `PUT` takes the whole document and replaces what is there; `200` with what is kept.
+  `400 invalid` for a missing `asked` or `spaces`, an unknown `state` (of a space, or of
+  `todos`), or a key or an id in `chosen` that is no space id; `413 invalid` over 256 KiB; `507 device_full`.
+  The records of all accounts have 1 MiB together: for more, the `done` entries of the
+  other accounts go, of the one that was noted longest ago first, and `413 invalid` when
+  that is not enough.
+
+| Field | Meaning |
+|---|---|
+| `asked` | The question after sign-in was answered, either way |
+| `spaces` | By the id of the local space; a space that was never sent has no entry |
+| `state` | `sending`: sent, and what became of it is not known. `done`. `partial`: the import has ended, and the folder holds fewer pages than were sent |
+| `folder` | The folder of the last attempt, from the root of the personal space |
+| `request` | The `PetalBook-Request` of the import, only with `sending` |
+| `pages`, `copied` | Pages sent; pages in the folder once known (absent with `sending`). More than were sent: the request arrived twice, below |
+| `skipped` | Items the import left out (`skipped` and `skippedMore` of its report); absent while that is not known. A space without attachments has it from the start, as nothing of it can be left out |
+| `at` | When this state was noted, RFC 3339 in UTC |
+| `used` | Every folder that was ever sent to for this space: none is sent to again |
+| `todos` | What became of the to-dos; absent when none was ever sent. `state` is `sending` or `done`, `at` as above, `copied` how many the account has (absent with `sending`). `pages`: the to-dos on a page that were copied, by the id here the id in the account |
+| `chosen` | What the person chose to copy, as far as it has not come to an end: the ids of the spaces, and whether the to-dos. Absent when nothing is open. `stopped: true`: the server refused it, so it does not go on by itself |
+
+### Copying to the account
+
+The page of the account place does it, with the routes above and the server's; the server
+has no route of its own for it, and the engine holds no sign-in. Before anything is asked of
+the server, the record is `PUT` with `asked` and what was `chosen`; what cannot be noted is
+not begun. The pages first, one space at a time, one copy at a time in a window, then the
+to-dos:
+
+1. `GET /device/local/api/spaces/{id}/export/plan?folder=&format=md`. `404 not_found`: no
+   pages, the space is passed over. `bytes` over the server's `maxImport`, or `files` over
+   20,000: not sent, and named. `files` counts attachments too, so the number of pages is
+   the sum of `pages` of `GET /device/local/api/spaces/{id}/tree`.
+2. `GET /device/local/api/spaces/{id}/export?folder=&format=md&top=0`, whole, before anything
+   is noted: a zip that was cut short is not sent, and the space is named. The pages in it
+   are what is counted; what its `NOT-INCLUDED.txt` lists is named. So are, before anything is
+   sent, the files in it that the personal space does not take by its `attachmentTypes` (see
+   "Import"): the person goes on without them or stops. They stay on the device with their pages.
+3. Choose the folder `From this device/{space}` (`来自此设备/{space}`, in the person's
+   language). `{space}` is the space's name with each character a folder name may not hold
+   (`<>:"/\|?*` and control characters) as `-`, without dots at the start or dots and
+   spaces at the end, a final `.md` as `-md`, and the space's id when nothing is left.
+   While the personal space's tree has it, or `used` does, both without regard to case,
+   add ` (2)`, ` (3)` and so on to it.
+4. `PUT` the record with `state: "sending"` and the `request` of step 5, the folder also in
+   `used`. Only then go on: what cannot be noted is not sent.
+5. `POST /api/spaces/{personal}/import?folder={folder}&name=pages.zip`, with a
+   `PetalBook-Request` of its own for each folder. The address is always the same, as the
+   server knows an id only at the address it came to. The server makes it once by that ("Answers that never came"), also
+   when the web view sends it again by itself: Chromium does, a `POST` too, when a
+   connection that was used before closes without an answer.
+6. `200`: `PUT` `done` with `copied` and `skipped` of the report. Then the tree is read once
+   more.
+
+A server that was started again between two sendings remembers no id, and what a web view
+sends again by itself is then made a second time, in the same folder. The folder is new, so
+more pages in it than were sent mean this: `copied` is the number that is there, and the
+person is told that the pages are there twice. Nothing is deleted.
+
+**A copy that was interrupted.** A space leaves `chosen` in the same change that notes it as
+`done`, and so do the to-dos, so nothing that arrived is sent again. What the run ends with
+an answer for (too large, refused as it is, copied in part) leaves it at the end of the run,
+as the person is told. What stays is what was not sent, or has no answer. At the next start in
+the account the page goes on with it by itself, once for each start, by the same steps: with
+a network, and while the personal space can be written. A server that refuses with `403` or
+`507` sets `stopped`: then, and wherever it cannot go on, the entry and the window say that
+the copy was interrupted, and the person starts it again. Somebody who chose "only on this
+device" has no `chosen`, and nothing goes on.
+
+**Whether an import has ended.** An import runs on when its connection is gone, and
+meanwhile the folder has any number of its pages; one that fails takes them all back. So
+the folder is read only after the import has ended. To know that, the page sends the
+request of step 5 once more, with the same address and `PetalBook-Request` and the single
+byte `?` as its body. The server answers `400 invalid` in every case, and makes nothing:
+
+- while the import is at work the request waits for its end, and is then refused as an id
+  that was used with another body; the same for 10 minutes after it;
+- where the id is not known (the import failed or never arrived, the server was started
+  again, it is long ago) the import is not at work, and the byte is neither a zip nor a
+  Markdown file.
+
+The question ends an import of the same id whose body is still arriving (that gets
+`408 timeout`), so an app with several windows would have to ask in one of them only.
+
+Any other answer, or none, says nothing: nothing is concluded, nothing is sent, and
+`sending` stays; the person is told that it is not known whether the space was copied. The import itself is sent again only within the run that began it, to the
+same server and within 10 minutes: a later one would be made a second time.
+
+Every change of the record is made to the record as it is at that moment: it is read, the
+entries concerned are changed, and it is put back, one change after the other.
+
+| What happened | What is noted and done |
+|---|---|
+| The server refused (an answer with an error) | The folder is read. Not there: the entry is as it was before (none if there was none), with the folder in `used`. There: `done` or `partial`, as in the next row. Cannot be read: `sending` stays |
+| No answer | The same request is sent again with its id, at once and after 1, 4 and 10 seconds more, while the server is the same one and the id is less than 10 minutes old; its answer is as good as the first. Where that has no answer either, it is asked whether the import has ended (above), and then the folder is read as in the next row. Not known by then: `sending` stays, the run ends, and what was not sent is named |
+| The app ended during step 5, or `sending` stayed | When the window opens, and again before the space is sent, it is asked whether the import has ended, and then the folder is read: as many pages as `pages` or more is `done`, and nothing is sent (found so after the press, the person is told that it is the earlier copy, without later changes); fewer is `partial`; not there is sent again, **into another folder**. When the first one arrives after all, both are named |
+| `done` from the folder, without a report | What was left out is not known: unless `skipped` is noted, the person is told that attachments may be missing |
+| `partial` | A server that stopped during the import left it so. Sent again, into another folder; the one with the part is named |
+| `done` | Offered again only as a new copy, into another folder, saying when it was copied last |
+
+**The to-dos**, after the pages. The open ones, every page of `GET /device/local/api/todos`;
+finished ones are not copied. The
+account's lists, open and done, are read first, so that what it has is not asked for one by
+one. `PUT` the record with `todos.state: "sending"`, then for each:
+
+1. **On a page.** One in `todos.pages` whose id the account still has was copied, whatever its
+   page is called now and however often its space was copied. Otherwise (`access` `ok`, in a space whose entry is `done` or `partial`, in this run
+   or an earlier one): the page is found by its title in its folder, below the entry's
+   `folder` in the personal space, as an import gives pages new ids; one without a title
+   among those without, by its `label`. Two pages with that title or label there: it counts
+   as not found. Where the page has a to-do in the account, that is
+   left as it is and counts as copied, and so does one that was made without its page
+   before; else `PUT /api/spaces/{personal}/pages/{id}/todo`. The id it has in the account is
+   noted in `todos.pages` at once.
+2. **Any other**, also one whose page is not found: `POST /api/todos`, without a page, titled
+   with its own title or the page's (one that has neither is not copied). Its `id` is the
+   first 12 digits of the local one, then the first 6 hexadecimal digits, in lower case, of
+   the SHA-256 of `{account}/{local id}` in UTF-8: the same every time, so that a repeated
+   copy makes nothing twice, and another for another account.
+
+`remindAt` and `tz` are sent only for a time that has not passed, and for one that repeats always, with `repeat` as it is
+(`from` and `moved` too) and `passed: true`. `email` is the account's
+preference `pb.todos.email`. `429`: wait as long as the answer says and go on.
+`409 todos_full`: stop, and say how many were not copied. When the run is over, `PUT`
+`todos.state: "done"` with `copied`; while `sending` stays, the next run does the same
+again. "Copy Again" sends them again, so one deleted in the account since comes back. The
+originals stay on the device.
 
 ## Usage by platform and version
 
@@ -11987,6 +16082,192 @@ With the setting off: `{"enabled": false}`. Else:
   by text. At most 200, those that had the most people, and the rest under `other`.
 - `days`: each day of the range, the oldest first, with numbers in the order of `versions`. A day that was not
   counted has `counted: false` and empty arrays. Today is worked out from the sign-ins as they are.
+
+## The room a device gives: `/device/api/storage`
+
+How much of the device the app takes, how much of it the downloaded attachments may take,
+and the two removals that are routes of their own. The engine of an app answers these, never a server (`404 not_found`). Sizes are bytes on the
+disk, what is free again when it goes, and not the lengths of the files. The page is
+"Storage" in the settings of every app (`docs/design/apps.md` §9.5). It adds to the downloaded
+attachments the files opened in spaces that are not kept, which the web app keeps itself: the
+engine does not know them, and no size here has them.
+
+| Place | Read the sizes | Remove the downloaded attachments (`DELETE`), or choose how many are kept (`PUT`) |
+|---|---|---|
+| Account place, phones and desktop | `GET /device/api/storage` | `/device/api/storage/attachments` |
+| Local place on a phone | `GET /device/api/storage` | `404 not_found` |
+| Local place on a computer | `GET /api/storage` | `404 not_found` |
+
+**On a phone the account place asks for both**: its own, and `GET /device/local/api/storage`
+("A phone without an account"). `404` there says that the local place was never opened, so
+there is nothing to show. The local place cannot ask for the account. On a computer each
+place counts itself. An account's engine that may not write (`Options.Writes` off) and one
+older than these routes answer `404` or `403`: the page says that the size is not available.
+
+### `GET /device/api/storage`
+
+Answers at once, from memory, also without a network, in the background and while
+something is synced. No request waits for a measurement.
+
+The account place:
+
+```json
+{"measured": 1798300000000, "measuring": true, "base": 1200000,
+ "device": {"total": 255000000000, "free": 84000000000},
+ "attachments": {"bytes": 212000000, "removable": 198000000, "limit": 524288000, "keepDays": 0},
+ "spaces": [{"space": "01JD3K8Q7Z", "bytes": 41000000, "attachments": 88000000, "onlyHere": 0}],
+ "others": [{"id": "9f2c4a1b0d3e5f67", "bytes": 214000000}]}
+```
+
+A local place:
+
+```json
+{"measured": 1798300000000, "measuring": false, "base": 5300000,
+ "device": {"total": 255000000000, "free": 84000000000},
+ "spaces": [{"space": "01JD3K8Q7Z", "bytes": 41000000, "attachments": 88000000, "versions": 9400000},
+            {"space": "01JD3K8Q80", "folder": true}]}
+```
+
+| Field | |
+|---|---|
+| `measured` | When the oldest of the numbers of the spaces was taken, in milliseconds since 1970; `0` when there is none. An old one is not wrong: a space that nobody wrote to is not measured again |
+| `measuring` | Some of it is being measured, or will be in a moment, so the numbers may change. The page asks again after 1, 2 and 4 seconds and then every 5, only while it is visible, and stops when it is `false` |
+| `base` | What belongs to no space: the shared databases and uploads in progress. The page adds it to the spaces |
+| `device` | The disk that the app's folder is on, as the system says it at that moment. **Not there when it does not say**: then nothing is claimed about the device |
+| `device.total`, `device.free` | Its size, and how much of it the app may still write |
+| `attachments` | The downloaded attachments of all spaces together. Not there in a local place |
+| `attachments.bytes` | What they take. A content that several spaces have is there once and counted once, so this may be less than the sum of the spaces |
+| `attachments.removable` | About what the `DELETE` below would free now. Say "about": the engine looks again before it removes |
+| `attachments.limit` | The least recently used go by themselves above this many bytes; `0` for no limit. The app's own default until the person chooses: 500 MiB on a phone, 1 GiB on a computer |
+| `attachments.keepDays` | One that was not opened for so many days goes by itself; `0` for never, the default |
+| `spaces` | Every space the engine keeps, in no order that means anything, also one that is still being copied or removed. `[]` for none. In the account place their names, states and changes that are not sent are in `GET /device/api/copies`, in a local place their names are in `GET /api/spaces`; the ids are the same |
+| `space` | The id of the space |
+| `bytes` | Its pages, with the index and what else can be made again. **Not there while it is not known**: a new space, or one that cannot be read. Show no `0` then |
+| `attachments` (of a space) | Account place: its downloaded attachments, always there. Local place: its attachments, there with `bytes` |
+| `onlyHere` | Account place: files, records and texts that only this device has. There with `bytes`. It is about room; whether something is not sent is `unsent` in `/device/api/copies` |
+| `versions` | Local place: older versions and removed attachments; on a computer the space's Git repository. There with `bytes` |
+| `folder` | `true` for a space in a folder that the person chose on a computer. It is theirs and not the app's, so it has no sizes. Otherwise not there |
+| `others` | Account place only: what other accounts left on this device, one entry for each, also `[]`. Never in a local place. Without the field (an older engine) nothing is known of it. Nothing says whose an entry is |
+| `others.id` | 16 hex digits, for the `DELETE` below |
+| `others.bytes` | All that is kept of that account, what it has not sent included; none of it is in `base` or `spaces`. **Not there while it is not known** |
+
+`onlyHere` and `attachments` are apart from `bytes`: a space takes the sum of what is there.
+
+On a computer, a space that was removed without `?files=delete` is in none of the numbers,
+though its files are still in the app's folder. The page says so.
+
+**When it is measured.** A space is measured again after something was written, fetched or
+made in it: one space at a time, not in the first 30 seconds after a start, and at most
+every 10 minutes. A request has all that may have changed measured now, a space that was
+measured in the last 10 seconds excepted. Nothing is measured in the background, nor while
+the first copy of a space is being made; `measuring` stays `true` then. The numbers of the
+last run are there at once after a start.
+
+### `DELETE /device/api/storage/attachments`
+
+Removes every downloaded attachment that can be fetched again, and answers when that is
+done. No body, no network.
+
+```json
+{"freed": 198000000, "kept": 14000000}
+```
+
+- `freed` is what is free by it, which is what the page says. `kept` is what is still there.
+- **Those of a space stay** while it has something that is not sent, a draft included,
+  while texts are kept beside it since the server was put back to an older state
+  (`POST …/aside`), or while the server does not give the space any more: it may have them
+  no longer. The engine looks for that on the disk, not at the numbers above. When it
+  cannot find out, they stay.
+- Attachments that were added here and are not sent are none of these, and neither are
+  texts kept beside a space: this route never touches them.
+- A file that somebody is reading is read to its end, and one that is fetched or opened
+  meanwhile may stay. It is safe to ask twice.
+- Once removed, an attachment is fetched when it is opened, on mobile data too, and is
+  `503 not_cached` without a network.
+- `503 paused`: the app is in the background, or the account is being signed out. A part
+  may be removed; what is left goes with the next request. `500 internal`: not all of it
+  could be removed. What could not be deleted is still in the sizes and can be opened, and
+  the rest is gone. Read the sizes again after either.
+
+### `DELETE /device/api/storage/others/{id}?unsent=delete`
+
+Deletes all that is kept of one of the accounts in `others`, **with what it has not sent,
+which cannot be recovered**. The page asks the person first. No body, no network; nothing
+is asked of the server, and what is there stays.
+
+```json
+{"freed": 214000000}
+```
+
+- Without `unsent=delete`: `400 invalid`, and nothing is deleted.
+- There is no `seen` for it: the page has no list of what is unsent in another account, and
+  the question always says that it is deleted.
+- `404 not_found` for an id that `others` would not give now; the account's own is never one.
+- `409 conflict` while the folder is in use.
+- `503 paused` in the background and while the account is being closed or signed out.
+- `500 internal`: it could not be removed. Read the sizes again: it is either still listed
+  and whole, or listed no longer, and then the next start finishes it.
+- It is `200` also when some files could not be deleted: they are no account's any more,
+  `freed` leaves them out, and the next start deletes them.
+- Once it has begun it goes on when the app is killed: the next start finishes it, and
+  the folder is never opened half deleted. Signing in as that account meanwhile waits
+  (`open`); afterwards it starts empty.
+- Closing the app, signing out or switching accounts does not wait for it. Before it has
+  begun, it is `503 paused` and nothing is deleted; after that it is `200` with what was
+  freed by then, and the next start deletes the rest.
+- On a large folder it may take longer than the page waits. Read the sizes again then.
+
+### `PUT /device/api/storage/attachments`
+
+How many downloaded attachments are kept. It holds for the account on this device, is kept
+over a start and goes with the account; the server is not told. No network.
+
+```json
+{"limit": 2147483648, "keepDays": 30}
+```
+
+Either may be left out and stays as it is. The answer comes when what is over them now has
+been removed:
+
+```json
+{"limit": 2147483648, "keepDays": 30, "freed": 52000000, "kept": 1610000000}
+```
+
+- `limit` is in bytes, `0` for none or at least 104857600 (100 MiB); `keepDays` is from 0
+  (always) to 3650. `400 invalid` for anything else, and then neither is changed.
+- `freed` and `kept` are as for the `DELETE`. `limit` and `keepDays` are what holds at the
+  end: when two windows choose at the same time, the last one counts, for both.
+- **The same ones stay** as for the `DELETE`, and do not count towards the limit, so `kept`
+  may be above it. A file that somebody is reading is read to its end. One that cannot be
+  deleted now is no error here: it is in `kept`, and is tried again.
+- **By age** goes by when the attachment was last opened, to a day or so. Time in which
+  the app did not run counts a day at most for each start of the app, so a wrong date
+  makes nothing old, and a device that is seldom used keeps them longer. The engine looks
+  soon after a start, or after the app comes back to the front, and then once a day.
+  Nothing is looked for or removed while a phone's app is in the background.
+- **Room on the device comes first.** Above the app's own default, the least recently used
+  also go while less than 1 GiB is free on the device, whatever the limit is.
+- One attachment that is larger than the limit can still be opened, and goes with the next
+  that is fetched.
+- Files that wait to be sent count towards the limit, but leave the downloads four fifths
+  of it. How much room they may have themselves (`507 device_files_full`) is not changed.
+- `503 paused` as for the `DELETE`. The choice may have been taken: read it again. What is
+  still over it goes once the app is back. `500 internal`: it could not be written down, and
+  the old one holds, or the removal failed; read it again.
+
+### Removing a kept space
+
+There is no route for it. The page calls `copies.set` of the bridge with
+`{"keep": false}` and **never with `sure`**. When the space has something that is not sent,
+or may be the last copy, nothing is removed and the answer is `unsent`: the page then shows
+the changes. What was asked for is finished after a kill too. The sizes follow with the
+next `GET`.
+
+**A space that is not shared with the person any more** (`reason` `unshared`) is not the
+last copy, so `copies.set` does not refuse it, and the days until `keptUntil` end at once.
+They could not fetch it again, so the page offers no removal: it says until when the copy
+is kept, or, with something that was not sent, shows the changes and offers
+`copies.export`.
 
 ## Preferences
 
@@ -12152,11 +16433,13 @@ is not open to tokens. So:
 token is bound to has switched tokens off (see "Machine access" under
 "Administration"; from 3.7 a token is bound to one tenant, whichever the person
 is acting in); the tokens are kept. After 10
-failed tokens (`token_invalid`, `token_expired`, `token_revoked`) from one
-client address in a minute, further token requests from it answer
-`429 rate_limited` with `Retry-After`, as sign-in does. OAuth access tokens on
+tokens this server never issued (`token_invalid`) from one client address in a
+minute, further ones from it answer `429 rate_limited` with `Retry-After`, as
+sign-in does. A token that expired or was revoked does not count. An address over
+that limit is still answered for an API token the server has in memory (one in
+use); any other API token waits with it. OAuth access tokens on
 `/mcp` are counted on their own, so one address may try up to 10 of each in a
-minute.
+minute, and one whose signature is good is always looked at.
 
 A token is checked once, when a request arrives: revoking it, or demoting its
 owner, while a request is already being handled lets that request finish (at
@@ -12531,7 +16814,10 @@ refused and changes nothing. Clients treat the token as opaque.
 `invalid_grant` for a bad, used or ended code or refresh token, a verifier that
 does not match, and when the owner is disabled or the grant was revoked (the
 client must authorize again). A disabled owner does not end the grant: it works
-again when the account does.
+again when the account does. A grant is refreshed at most 10 times a minute, and one
+refresh token is looked up at most 60 times a minute whatever comes of it: over
+that `429` with `error: "temporarily_unavailable"` and `Retry-After`, and the refresh
+token that was sent stays the grant's.
 
 ### Grants
 
@@ -13122,10 +17408,12 @@ Site administrators; `403 feature_off` while `features.tenancy` is `false`.
 
 `201` with the tenant. `admin` is optional: when given, the answer also has an
 `invite` (as `POST /api/invites` answers, role `admin`, 7 days) for the first
-administrator of the tenant; the link is shown once, and nothing is mailed.
+administrator of the tenant; the link is shown once, and nothing is mailed. So
+with an `email` the link asks for a code first ("An invitation that names an
+address"), and an address of an account in the recycle bin is taken like any other.
 The invite **fills in** the form that accepts it: it has `name` and `email`
-(each `""` when not given), `POST /api/invites/check` answers them (below), and
-the account the invite makes gets the `email` (not verified). Either may be left
+(each `""` when not given), `POST /api/invites/check` answers them, and
+the account the invite makes gets the `email`, verified, once it is proved. Either may be left
 out. They are checked as `POST /api/invites` checks them (an ASCII
 address with something on both sides of the `@`, a name of 1 to 100 characters
 with no control characters), before the tenant is made: `400 invalid` for one
@@ -13139,7 +17427,9 @@ tenant administrator may send `name` only (`403 forbidden` for the rest). From
 3.6 the totals are the settings `quota.people`, `quota.spaces`, `quota.bytes`
 and `quota.pages`, which a site administrator sets for the tenant with
 `PUT /api/admin/tenants/{tenant}/settings/{key}` (a rule; they have no tenant
-layer); this endpoint no longer takes `quota` (`400 invalid`), and the tenant's
+layer); a new `name` from the organization's own administrator is checked by the
+filter (`422 content_refused`, "The filter"; a site administrator's is not);
+this endpoint no longer takes `quota` (`400 invalid`), and the tenant's
 `quota` shows the values in force, read only.
 `200` with the tenant. `409 default_tenant` for disabling the default tenant;
 `409 exists` for a slug taken; `409 conflict` when disabling the tenant of the
@@ -13394,9 +17684,12 @@ or restored.
 ```json
 {"features": {"features.tokens": true, "features.mcp": false},
  "settings": [{"key": "daily.own", "effective": false, "space": {"canChange": false, "inEffect": false, "source": "tenant"}}],
- "contact": "help@example.com"}
+ "contact": "help@example.com",
+ "links": [{"id": "rules", "kind": "rules", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": ""}]}
 ```
 
+`links` are the site's links for the app, the same for every organization (see
+"Links").
 `contact` is `legal.contact` in effect for the organization the request acts in,
 `""` for none (see "Reports and content rules").
 
@@ -13404,8 +17697,9 @@ The answer carries the version of the tenant's settings as its `ETag`
 (`Cache-Control: private, no-cache`): a request with that `If-None-Match` is
 `304` with no body, and costs one read of the settings' cache. The version
 changes when the tenant's settings are computed again (a write by the tenant or
-the site, a rule's window starting or ending, a change by another process), and
-is never one another tenant or another run of the server answers.
+the site, a rule's window starting or ending, a change by another process) and
+when the site's links are changed, and is never one another tenant or another run
+of the server answers.
 
 `source` is the layer (`site` or `tenant`) whose lock, or whose value that
 switches it off, keeps the layer from changing it; absent when nothing does.
@@ -13438,6 +17732,10 @@ true when the access is forced (`effective` is then the only choice). In the per
 both are members only, `locked` is `false`, and the dialog shows nothing. `sharing.maxOpen` and
 `sharing.maxEdit` have no space layer and are not in the list.
 
+`storage.remotes.scope` (`"new"` or `"all"`) and `storage.moveCooldownHours`
+(hours, `0` for none) are in the list too, as `{"key": …, "effective": …}`: the
+site's values, which no layer below can change.
+
 ### Mail
 
 Site administrators. Outgoing mail is what verification, password reset and
@@ -13466,11 +17764,14 @@ they asked for) or an administrator's test.
   `replyTo` are optional. One sender for the whole server in 3.3.
 - `enabled: true` needs `host`, `from` and `--public-url` (the links point to
   it). `PUT` takes any of the fields; all are checked before anything is stored.
-- Mail waits in a queue **in memory** (at most 1,000 messages), sent one
-  connection at a time, each tried up to 3 times over 10 minutes and then
-  dropped and logged. A restart loses a message with a link or a code (the
+- Mail waits in a queue **in memory** (at most 1,000 messages) and is delivered
+  in lanes, so that codes, requested links and account notices never wait behind
+  other notices. Each message is tried up to 3 times over 10 minutes and then
+  dropped and logged. A message handed over to the mail server whose answer was
+  not heard is not sent again, also after a restart. A restart loses a message with a link or a code (the
   person asks for it again), so no token sits in the database in readable
   form. A notice with none (an address was changed, added or removed, an
+  invitation to a space or a page, whose one token only stops such mail, an
   account notice, an answer to a request to join, the storage alerts, the
   emergency-account notices) is also kept in the state database until it is
   sent, given up or dropped; after a restart the ones queued less than 24
@@ -13497,6 +17798,48 @@ to the address the administrator typed, and answers `200` with
 answer, never the password) or `{"ok": true}`, and updates `status`. Works also
 while `enabled` is `false`, so the settings can be tried before anyone gets
 mail. At most 10 an hour (`429 rate_limited`). Audit `mail_test`.
+
+#### Invitations by mail
+
+An address that is invited to a space (`space_invite`, "Inviting an address to a space") or to a page (`page_invite`,
+"Inviting an address") gets a message:
+
+- **Nothing the inviter wrote freely is in it**, so that it cannot carry a message to a stranger. The subject has their
+  `@username`. The text has their name too, left out when it holds a link or a domain. Neither the space's name nor
+  the page's title is in it, only that it is a space or a page.
+- It names the address, and says that the invitation is found by signing in with an account that has it, or, only while
+  registration is open here, by making one with it. That depends on the setting alone.
+- It is in the language of the inviter, never of the holder. An address of an account and one of nobody's get the same.
+- It is not sent when it would not help or is not wanted, and is counted all the same: the invitation was declined, or
+  the address is that of a person who has the space or the page already or blocked the inviter, or of an account that is
+  disabled or in the recycle bin. The inviter is told nothing of it.
+- The link is `<public url>/spaces?invited=1`, or the page's address with `?invited=1`: no secret, no address. At the
+  end is the link that stops such mail, `<public url>/mail/stop#<token>`.
+- It goes by the site's sender always ("Which sender a message uses"), and is held to the tenant's allowance
+  (`rate.mailPerDay`). While the site sends no mail, there is none.
+
+The invitation to an organization (`POST /api/admin/members/batch`) goes by the organization's sender, and has its link.
+The text is the same for every address and fits both, signing in and making an account. All
+three have these limits, which are apart from the three an hour that other mail to an address has ("Abuse basics"), so
+that no invitation holds back a password reset:
+
+| Limit | Value |
+|---|---|
+| by one inviter to one address | 2 a day |
+| to one address, from everybody | 5 a day, also after a restart |
+| of one invitation to a space or a page | 10 minutes apart, five in all |
+
+Past the first two the inviter of a space or a page is told nothing: the message is counted, and not sent. A client's
+help says to send it again the next day when the person hears nothing. For an organization the row says `limited`, and the link is handed over.
+
+##### `POST /api/mail/stop`
+
+Public, for the page behind the link in the message, which does it by a button and not by being opened.
+`{"token": "…", "stop": true}`: no invitation to a space, a page or an organization is mailed to this address any more;
+`"stop": false` allows it again. `204`, also for a token that is not good. `400 invalid` without `stop`. Counts
+against the address's requests this minute (`429 rate_limited`). The token does not end. Codes, links a person asked for and
+notices of an account are still sent, and notifications in the app are not concerned. Nobody who invites the address is
+told.
 
 ### Registration
 
@@ -13603,7 +17946,8 @@ The server checks, in this order, and stops at the first refusal:
    1,000 pending: `429 rate_limited`.
 
 Then `202` with `{"sent": true}`, **always the same** whether or not a message
-goes out, so the answer never tells whether an address has an account:
+goes out, so the answer never tells whether an address has an account. What depends
+on who holds the address is done after the answer, so its time does not tell either:
 
 - if an enabled account of the tenant already has this verified address (not
   verified by a tenant administrator alone, see "Password reset"), no account
@@ -13707,6 +18051,10 @@ each tenant, sealed with the server's key (`secret.key`) and bound to its scope
 and name: the GitHub App's private key, client secret and webhook secret
 (`github.appKey`, `github.clientSecret`, `github.webhookSecret`), the mail
 password (`mail.password`), the captcha provider's secret (`captcha.secret`),
+the keys of the sources of places of addresses (`maxmind.licenseKey`,
+`ipinfo.token`, `ip2location.key`, `ipregistry.key`, `ipgeolocation.key`,
+`ipdata.key`, `ipPlaces.onlineSecret`, `ipPlaces.databaseSecret`, the site's
+alone, see "Places of addresses"),
 and what a tenant's own sender, sign-in and App will need. It is in the state
 database, so a backup or a move of it carries them. Settings hold policy only: no
 read of a setting can return a secret.
@@ -13738,14 +18086,16 @@ A tenant's secret also needs the key of the service it is for, to set or to clea
 
 Takes `{"value": "…"}` (not empty, at most 16 KiB) and answers the list as `GET`.
 The GitHub App's secrets answer `409 conflict`: they are changed with the
-connection (`/api/admin/providers/github`), which checks them with GitHub. The
-mail password and the captcha secret are also written by their own forms
+connection (`/api/admin/providers/github`), which checks them with GitHub. So do
+those of the places of addresses, changed with `PUT /api/admin/ip-places`, and
+those of push (`push.*`), changed with `PUT /api/admin/push`, which checks them
+and asks for a verification. The mail password and the captcha secret are also written by their own forms
 (`PUT /api/admin/mail` `password`, `PUT /api/admin/security`
 `captcha.secret`).
 
 #### `DELETE /api/admin/secrets/{name}`, `DELETE /api/admin/tenants/{tenant}/secrets/{name}`
 
-Clears it (`200`, with the list; also when there was none). A tenant may clear
+Clears it (`200`, with the list; also when there was none). What `PUT` answers `409 conflict` for is that here too. A tenant may clear
 what it left when the site took the feature away.
 
 ### Email verification
@@ -13761,7 +18111,8 @@ Signed in. `{"lang": "zh-CN"}`. Sends a link
 the account has no email; `400 email_not_ascii` (from 3.6) for one stored with characters outside ASCII while
 `users.emailNonAscii` is off; `409 email_verified` when it is verified already
 (not when only a tenant administrator marked it: the person may confirm it,
-which clears the mark); `429 rate_limited` after 3 in an hour.
+which clears the mark); `429 rate_limited` by the limits of one's own addresses
+("Mail caps").
 
 #### `POST /api/email/confirm`
 
@@ -13769,10 +18120,6 @@ Public, so the link works on another device. `{"token": "…"}`. `204`: the
 account's `emailVerified` becomes `true` if its `email` is still the one the
 link was sent to. `404 not_found` for a token unknown, used, expired, or made
 for an address the account no longer has. Audit `email_verified`.
-
-`PATCH /api/account` with a new `email` (which clears `emailVerified`, as
-before) also sends a note to the old address when that one was verified ("the
-address of your account was changed"), with no link in it.
 
 Any change of an account's `email` (the person's `PATCH /api/account`, an
 administrator's `PATCH /api/users/{id}`) makes every verification and reset
@@ -13789,49 +18136,51 @@ Every address is unique on the server (the key of "Signing in by email
 address"), and the rule of who holds an address applies to each.
 
 - **Add, then confirm.** `POST /api/account/emails` with
-  `{"email": "…", "lang": "zh-CN"}` sends the address a verification link
-  (`/verify-email#<token>`, 24 hours) and the primary a note with no link.
-  `202 {"sent": true}`. An address nobody has becomes an unverified address of
-  the account at once; it counts (signs in, resets, meets a domain
-  requirement) only once its link is followed (`POST /api/email/confirm`). An
-  address another account holds unverified (or only a tenant administrator
-  marked) has no row until it is proved: it shows in `emails` as
-  `"pending": true` (not verified, never primary), and its link, a message of
-  its own that names the account and says that confirming moves the address
-  away from any other account that has it unconfirmed, moves it to this
-  account (that account is told, as `email_released`). Whoever proves an
-  address first has it; a later link is `409 email_taken`. `409 email_taken`
-  for an address another account holds verified, or a deleted account keeps;
-  `409 exists` for one already on the account; `409 email_limit` at 10
-  addresses; `400 invalid`, `400 email_not_ascii`, `409 mail_not_configured`;
-  `429 rate_limited` by the mail caps (3 messages an hour to an address, 5 an
-  hour from one caller).
+  `{"email": "…", "lang": "zh-CN"}` keeps the address as pending and sends it a
+  verification link (`/verify-email#<token>`, 24 hours); the primary gets a note
+  with no link. `202 {"sent": true}`. **The answer is the same whether the
+  address is free, held by another account or kept by a deleted one**: nothing
+  is stored on the account until the link is followed (`POST /api/email/confirm`),
+  and only then does the address count (signs in, resets, meets a domain
+  requirement). It shows in `emails` as `"pending": true` (not verified, never
+  primary) until then, or until it expires. An address another account holds
+  unverified (or only a tenant administrator marked) gets a message of its own
+  that says confirming moves the address away from that account (which is told,
+  as `email_released`); one held verified, or by a deleted account, gets
+  `email_held`, which says the address already belongs to an account, names
+  nobody and has no link. Whoever proves an address first has it; a later link
+  is `409 email_taken`, and the pending entry stays listed until its own expiry.
+  `409 exists` for one already on the account or pending; `409 email_limit` at
+  10 addresses, the pending ones counted; `400 invalid`, `400 email_not_ascii`,
+  `409 mail_not_configured`; `429 rate_limited` by the limits of one's own
+  addresses ("Mail caps").
 - **The first address.** On an account without any address (the first
   administrator, an account made with a username alone), the first one whose
-  link is followed becomes the primary one, whether it was a row or a claim. An account that
+  link is followed becomes the primary one. An account that
   loses an unverified primary to whoever proved it has its oldest verified
   address as the primary again.
+- **Linking a sign-in provider** adds the provider's address, verified, when the
+  sign-in vouches for it (see "Linked accounts"): the primary of an account that
+  has none, else a further one.
 - **A new primary typed in the profile** (`PATCH /api/account` with an `email`):
-  it is the primary at once, unverified until its link is followed. The old
-  primary, when the person holds it verified, stays as another address and
-  goes on signing in; one that was not verified is replaced. Typing an address
-  the account already holds verified, or another spelling of the same mailbox,
-  makes it the primary, verified as it was. `409 email_limit` when the account
-  has 10 addresses already; `409 primary_email` for `""` while it has others;
-  `409 last_method` when a verified address would go and nothing else signs the
-  person in.
+  pending like an added one (see there). An address the account already holds
+  verified, or another spelling of the primary one, is set at once. `409
+  primary_email` for `""` while it has others; `409 last_method` when a verified
+  address would go and nothing else signs the person in.
 - **Verify again.** `POST /api/account/emails/verify` with `{"email", "lang"}`
-  sends a new link (the earlier link of that address stops working; links of
-  the account's other addresses keep working). `202`. The primary is
-  `POST /api/account/email/verify`'s. `409 email_verified` when the person
-  holds the address already; `404 not_found` for an address the account does
-  not have; the same caps.
+  sends a new link to an address of the account or a pending one, the pending
+  primary included (the earlier link of that address stops working; links of the
+  account's other addresses keep working). `202`. The primary is
+  `POST /api/account/email/verify`'s. `409 email_verified` when the person holds
+  the address already; `404 not_found` for an address the account neither has
+  nor waits for; the same limits.
 - **Make primary.** `POST /api/account/emails/primary` with `{"email"}`:
   `200 {"user": {…}}`. Only an address the person holds verified (not one only
-  a tenant administrator marked): `409 email_unverified` otherwise. The old
+  a tenant administrator marked): `409 email_unverified` otherwise, and for a
+  pending one. The old
   primary stays as another address. The new and the old primary are told.
 - **Remove.** `DELETE /api/account/emails/{email}`: `204`, with the links sent
-  to it; for a pending claim it withdraws the claim (its link stops working). Never the primary: `409 primary_email` (make another primary first).
+  to it; for a pending one it withdraws the request (its link stops working). Never the primary: `409 primary_email` (make another primary first).
   `409 last_method` for the last address the person holds verified when nothing
   else signs them in (no password, passkey or linked sign-in that works).
   The primary is told, and the removed address when it was verified.
@@ -13844,11 +18193,11 @@ address"), and the rule of who holds an address applies to each.
   the primary or another (`POST /api/login`'s `username` may be an address;
   `POST /api/password/forgot`'s `login`). A reset link sent to an address
   stops working once the account no longer signs in by it.
-- **Giving something to an address** (`POST /api/spaces/{space}/members/batch`,
-  `POST /api/admin/groups/{group}/members/batch`, `POST /api/admin/members/batch`)
-  finds only the person who holds it verified (not one only a tenant
+- **Giving something to an address.** `POST /api/admin/groups/{group}/members/batch` and `POST /api/admin/members/batch`
+  find only the person who holds it verified (not one only a tenant
   administrator marked). An address somebody only typed is as one nobody has:
-  `not_found`, or invited by the last of the three.
+  `not_found`, or invited by the second of them. For the batch of a space see
+  "Addresses in the batch of a space".
 - **An Apple relay address** (`@privaterelay.appleid.com`) is an address like
   any other and may be the primary; the client suggests adding another.
 - **An organization's domain requirement** (with the organization part of
@@ -13892,8 +18241,9 @@ same, and answered before anything is looked up: finding the account, making
 the link, the audit row and queueing the message happen after the answer, in
 the order the requests came, so the time to answer does not tell an address
 or a username that has an account from one that has none. A message goes out only to an enabled account of the tenant (any tenant
-for a username) with a verified address, at most 3 an hour per account and 5
-per caller's address. An address only a tenant administrator marked verified
+for a username) with a verified address. The allowance of mail ("Abuse basics") is charged
+before the lookup, whether or not a message goes out: for the caller's
+address (5 an hour), and for the email address or the username as it was typed (3 an hour). An address only a tenant administrator marked verified
 (`email_verified_by` is `tenant_admin`) does not count here, as it does not for
 2.8's merge: a tenant administrator could give a member their own address and
 reset the password. The person verifies it with the link, or a site
@@ -13986,12 +18336,14 @@ Measured per person and per tenant: spaces owned, bytes, pages.
 - **Bytes** are what the server keeps for the space: its working tree, its
   history and its attachments (the attachment repository and its bucket
   objects; attachments in the person's own storage, `location` `own` or
-  `tenant`, are not counted). Git keeps one copy of the same file however many
+  `tenant`, are not counted). Attachments on the server's disk count
+  wherever the text is, and one that was removed does not. Git keeps one copy of the same file however many
   pages use it, so an attachment put on several pages of a space counts once.
   Deleting a page does not lower the bytes (its history is kept); deleting a
   space does, at once (the usage rows lose it in the transaction that deletes
   it), and so does moving a space or its attachments to storage that is not
-  counted. The measurement keeps the attachments' part apart (`spaces.asset_size`,
+  counted. Those on the server's disk are counted as they come and go, in the transaction that records them, so a
+  limit is held between two measurements too. The measurement keeps the attachments' part apart (`spaces.asset_size`,
   and `bytes.assets` in `GET /api/account/usage`), measured in the same walk as
   the rest: the space's attachment folder, the clone of its attachment
   repository and its bucket objects. Attachment files that are in the space's
@@ -14021,7 +18373,7 @@ period.
   renaming pages; property changes; folder, tag, view, folder-style, type,
   folder-type, source-preset, template and template-default changes; pins; check
   fixes; uploads, imports and restoring removed attachments; moving attachments
-  back into the space; making a page from a template; the space's daily
+  back to the server; making a page from a template; the space's daily
   settings; the space's name and icon (both are committed into its repository:
   `PATCH /api/spaces/{space}` and `PUT …/icon` are refused, `DELETE …/icon` is
   not); the MCP write tools (the same answer as a tool error); and `POST
@@ -14083,6 +18435,26 @@ new to record, so it may lag the last measurement that found the same as before
 quota that is over: `scope` `person` for the person's own limit, `tenant` for
 the tenant's total (`quota` is then also `people`). Three lookups of rows by key; the numbers are the stored ones.
 
+#### `GET /api/account/usage/spaces`
+
+Signed in. The spaces that `GET /api/account/usage` counts for the caller in the tenant the request acts in, the
+largest first:
+
+```json
+{"items": [{"space": "01JD3K8Q7Z", "name": "Notes", "bytes": 41943040, "assets": 31457280, "pages": 1200,
+  "location": "server"}], "more": false}
+```
+
+- `bytes` is what the space adds to the caller's `bytes`, its Git history included, and `assets` the part of it that is
+  attachments. `bytes` is `null` for a space that was never measured.
+- `location` is where the space is stored: `server`; `site`, the site's own storage target, where the provider's size is
+  taken and attachments are not told apart; `own`, a repository of the person's own; `tenant`, the storage target of an
+  organization. The last two take no room on the server: their `bytes` are 0, and their pages still count.
+- Only spaces that are counted for the caller are there: not one they are only a member of, nor one whose first owner is
+  somebody else. At most 1,000; `more` says that smaller ones are left out.
+- One query over the index of the person's spaces (`spaces_owner`) and one sort; the numbers are the stored ones.
+- A server before this address answers `404 not_found`: the list is then not shown.
+
 #### `GET /api/admin/usage?tenant={id}&over=1&near=1&cursor={cursor}&limit={n}`
 
 Administrators (in their scope: a tenant administrator's own tenant, a site
@@ -14092,9 +18464,9 @@ theirs or does not exist). People by usage, largest bytes first, then by id:
 ```json
 {"items": [{"user": {"id": "…", "username": "tang", "name": "Tang"}, "tenant": "0000000000",
   "spaces": 3, "bytes": 52428800, "pages": 2100,
-  "limits": {"spaces": 20, "bytes": null, "pages": 2000},
-  "own": {"spaces": null, "bytes": null, "pages": 2000},
-  "ownInEffect": {"spaces": true, "bytes": true, "pages": true},
+  "limits": {"spaces": 20, "bytes": null, "pages": 2000, "fileBytes": 10485760},
+  "own": {"spaces": null, "bytes": null, "pages": 2000, "fileBytes": null},
+  "ownInEffect": {"spaces": true, "bytes": true, "pages": true, "fileBytes": true},
   "over": ["pages"], "near": ["bytes"], "measuredAt": "2026-11-23T02:10:00Z"}],
  "next": "52428800:01JD3K7A2M"}
 ```
@@ -14129,9 +18501,10 @@ only.
 
 #### `quota` on `PATCH /api/users/{id}`
 
-`quota: {"spaces": 50, "bytes": null, "pages": 100000}`: each key given is a
-number (`spaces` 0 to 10,000, `0` meaning none; `bytes` and `pages` at least 1)
-or `null` to follow the tenant and the site; the keys left out stay. `200` with
+`quota: {"spaces": 50, "bytes": null, "pages": 100000, "fileBytes": 5242880}`: each key given is a
+number (`spaces` 0 to 10,000, `0` meaning none; `bytes` and `pages` at least 1;
+`fileBytes`, the largest file the person may write, 1 to 256 MiB, see "The size
+of one file") or `null` to follow the tenant and the site; the keys left out stay. `200` with
 the user, whose `quota` is the person's own limits as they are now.
 
 - `400 invalid` for an unknown key, a value that is no whole number in range, or
@@ -14147,7 +18520,8 @@ the user, whose `quota` is the person's own limits as they are now.
   administrator's value answers to the site's rule, a tenant administrator's to
   the stricter of the site's and the tenant's). Under a lock the own value is
   not in effect: the tenant's value applies. Under a restriction it counts up
-  to the restriction's `max` (no limit is above any `max`). The value is kept,
+  to the restriction's `max` (no limit is above any `max`), and under `tighten`
+  up to the value of the layer that holds it. The value is kept,
   shown with `inEffect: false` (`ownInEffect` in `GET /api/admin/usage`), and
   counts again when the rule is lifted.
 - A person of another tenant is `404 not_found`, a member `403 forbidden`.
@@ -14158,21 +18532,54 @@ the user, whose `quota` is the person's own limits as they are now.
 
 ### Abuse basics
 
-- **Per-address allowance** (2.8's `limits.perMinute`, 10 by default): shared
+- **Per-address allowance** (`signin.perMinute`, 60 by default): shared
   with sign-in by `GET /api/register`, `POST /api/register`,
   `POST /api/register/confirm`, `POST /api/password/forgot`,
-  `POST /api/password/reset/check`, `POST /api/password/reset` and
-  `POST /api/email/confirm`.
+  `POST /api/password/reset/check`, `POST /api/password/reset`,
+  `POST /api/email/confirm` and `POST /api/mail/stop`.
 - **Failures**: a wrong token on the four token endpoints counts as a failure of
   the address (2.8's caps and lockout).
 - **Captcha**: the `register` and `forgot` contexts of 2.8 are real: they appear
   in `GET /api/admin/security`'s `captcha.contexts` and in `GET /api/captcha`,
   each off by default, `always` or `after_failures` like the others (counted by
   the address).
-- **Mail caps**: at most 3 messages an hour to one address, 5 caused by one
-  caller's address, `registration.perHour` registrations a tenant an hour, 1,000
+- **Mail caps**: at most 3 messages an hour to one address (invitations and
+  their codes are counted apart: "Invitations by mail", `POST /api/invites/code/begin`), 5 caused by one caller's address, `registration.perHour` registrations a tenant an hour, 1,000
   pending registrations a tenant, 1,000 messages waiting on the server. Counts
   are in memory, like 2.8's.
+- **One's own addresses** (`POST /api/account/email/verify`,
+  `POST /api/account/emails`, `…/emails/verify` and a new `email` of
+  `PATCH /api/account`) have limits of their own: in an hour 3 messages for one
+  account and address, 10 for one account and the 5 of the caller's address,
+  over them `429 rate_limited`. One address also gets at most 6 such messages an
+  hour over all accounts, more than one account or one caller's address may ask
+  for, so that neither can use them up; past that the request is answered as
+  usual, nothing is sent and the link this account sent there before keeps
+  working (where it waited to be added and is now typed as the primary one, it
+  makes it the primary one). They spend nothing of the 3 an hour that a
+  registration or another request to the address counts.
+- **A full table of counts** (10,000 addresses or callers) refuses nobody: new
+  ones are counted approximately, in a fixed 1 MiB, erring only toward refusing
+  early. The messages only the holder of an account can cause are counted in a
+  table of their own, which strangers cannot fill.
+- **The routes that cost the most** have an allowance of each person, however they
+  ask (a session, the app, a token), on top of any other limit. Over it:
+  `429 rate_limited` with `Retry-After`. It is spent before the body is read and
+  before the space is opened, so a request that is then refused for something else
+  has spent one too. Not in single-user mode.
+
+  | Allowance | A minute | At once | Routes |
+  |---|---|---|---|
+  | searches | 240 | 60 | `GET /api/search`; `GET /api/spaces/{space}/pages` and `…/pages/groups` with `q` |
+  | uploads | 600 | 2,000 | `POST …/pages/{id}/assets`, `POST …/import` |
+  | work on a whole space | 120 | 300 | `POST …/pages/batch`, `…/folders/move`, `…/tags/rename`, `…/types/{name}/rename-field`, `…/reindex`, `…/attachments/cleanup`, `…/attachments/restore`, `…/remote/sync`, `…/remote/accept`, `…/remote/job/retry`, `…/storage/move`, `…/remote/assets/move`, `…/remote/assets/move-back`, `…/publishing/github-pages/publish`; `DELETE …/folders`, `…/tags` |
+
+  The tools of `/mcp` spend them too: `pages_search` and `pages_search_all` a search,
+  `tag_rename` and `tag_merge` work on a whole space. Over it the tool answers the
+  error `rate_limited` with `details.retryAfter`, in seconds.
+- **Where the counts are**: in the memory of the server process, unless a section
+  says otherwise. A restart starts them again, and of several processes on one
+  database each counts for itself.
 - **Domains**: `registration.domains` limits who may register by address.
 - Tokens are 32 random bytes, sent only in the link's fragment (never a query:
   not in logs or `Referer`), stored only as a SHA-256 hash, single use.
@@ -14187,13 +18594,14 @@ the site's own kinds):
 | `tenant_created`, `tenant_changed`, `tenant_deleted` | a tenant was made, changed or deleted | `tenant`, `slug`, the changed fields |
 | `tenant_console_opened` | a site administrator entered a tenant's scope (see "Acting scope"; at most once an hour per session and tenant) | `tenant`, `slug`, `name` (the organization's id, slug and name when it was entered) |
 | `setting_changed` | a site or tenant setting changed | `key`, `layer`, `from`, `to` |
+| `links_changed` | the site's links changed (see "Links") | `added`, `removed`, `changed` (name and host), `moved` |
 | `mail_changed`, `mail_test` | the mail settings changed; a test was sent | the changed fields (password as `"changed"`); `to`, `ok` |
 | `tenant_mail_changed`, `tenant_mail_test` | a tenant's own sender changed or was removed (`removed: true`); a test was sent through it | as `mail_changed`, for the tenant; never the password |
 | `mail_not_sent` | a message of a tenant could not be sent because no sender is open to it: no sender of its own, and the site's not for it (`mail.useSite` off). At most once a day for the tenant | `reason` (`no_sender`) |
 | `registered` | a registration was confirmed | `email` |
 | `terms_accepted` | a person agreed to the terms of the site or of an organization at a version (5.14); `Tenant` is the organization, the site's in the personal home | `layer`, `version` |
 | `user_created` | an administrator made an account by hand (`POST /api/admin/users`) | `role`, `siteAdmin`, `email`, `signIn` (`link`, `sso`), `mail` (`sent`, `none`, `limited`) |
-| `email_verified` | an address was verified | `email` |
+| `email_verified` | an address was verified | `email`; `via` `invite` for the address of an account made by accepting an invitation |
 | `password_set_by_admin` | an administrator gave a person a temporary password | `temporary` |
 | `password_reset_requested`, `password_reset` | a reset link was sent; a password was reset | `by` (`user`, `admin`; `welcome` for the first password of an account an administrator made) |
 | `quota_exceeded` | a person or a tenant went over a quota (once per crossing), or a tenant went over a per-minute or per-day limit (once a day for the tenant and key) | `quota` (`spaces`, `bytes`, `pages`, `people`; for a limit, its key: `rate.apiPerMinute`, `rate.mcpPerMinute`, `rate.mailPerDay`), `limit`, `used` (not for a limit), `scope` (`person`, `tenant`); the row's `user` is the person, and for a tenant's total or limit the `tenant` is the one |
@@ -14216,12 +18624,13 @@ not fill the log).
 | `setting_rule_needs_max` | 400 | a plan's or billing's rule with a value but no maximum or lock, for a limit the tenant also sets (`quota.*PerPerson`, `files.maxBytes`, `registration.perHour`): it would not cap the tenant |
 | `registration_closed` | 403 | making an account while the tenant's `registration.mode` is `closed` (password registration or its confirmation, accepting an invite, an organization's creation while it is off), or while password registration needs mail and mail is not enabled |
 | `invite_required` | 403 | registering (or confirming a registration) while the tenant's mode is `invite` and no invitation or domain join applies; the same word is the `?sso_error=` of a sign-in |
-| `email_domain_not_verified` | 400 | an account made by hand for an SSO-only tenant with an address no verified or routed domain of the tenant covers |
+| `email_domain_not_verified` | 400 | an account made by hand by a site administrator for an SSO-only tenant with an address no verified or routed domain of the tenant covers |
+| `address_needs_invite` | 403 | an organization's administrator making an account by hand with an address the organization cannot vouch for; the same whether or not an account has it |
 | `sso_default_tenant` | 400 | an account made by hand in the default tenant while single sign-on is required of it |
 | `site_admin_explicit` | 400 | an administrator of the default tenant made by hand without saying whether it is a site administrator (`siteAdmin`) |
 | `people_limit` | 409 | an account that would take its tenant over `quota.people`: accepting an invite, confirming a registration, approving a join request, restoring a person from the recycle bin (the item stays in the bin); `?sso_error=people_limit` for a sign-in |
 | `password_reset_off` | 403 | asking for a reset while mail is not enabled |
-| `mail_not_configured` | 409 | opening registration, asking for a verification, or sending a reset while mail is not enabled |
+| `mail_not_configured` | 409 | opening registration, asking for a verification, a person's own new email address, or sending a reset while mail is not enabled |
 | `mail_needs_public_url` | 400 | enabling mail without `--public-url` |
 | `mail_insecure` | 400 | `security: "none"` to a host that is not loopback (for an organization's own sender, `none` at all) |
 | `mail_host_not_public` | 400 | an organization's own mail server named by an address that is not public (loopback, private, link-local) or by a name of this machine (`localhost`, `.local`, `.internal`) |
@@ -14352,7 +18761,7 @@ Details the first part settled:
 ### What the third part of 3.3 does
 
 Done: the `usage` table and its upkeep, the `quota.*` settings with their person
-layer, `GET /api/account/usage`, `GET /api/admin/usage`, `quota` on
+layer, `GET /api/account/usage` (and `/spaces`, later), `GET /api/admin/usage`, `quota` on
 `PATCH /api/users/{id}`, the tenant's `usage`, `quota_exceeded` for the number of
 spaces, notices and the once-per-crossing audit row, and the prefilled invite of
 `POST /api/admin/tenants`. Details the implementation settled, which refine the
@@ -14651,7 +19060,8 @@ administrator deletes is gone at once. An item is kept for `recycle.days`
   copied as one JSON document into `recycle_items` and removed from the live
   tables in the same transaction; its directories (`DATA/spaces/<id>`, the
   index cache and journal) are moved to `DATA/recycle/<item>/`; its files in
-  3.1's attachment cache are dropped (they are on the attachment repository).
+  3.1's attachment cache are dropped (they are on the attachment repository). Files
+  on the server's disk stay where they are until the purge.
   So no query of the live tables can see a recycled space, and the permission
   caches of its members are invalidated as for a disabled space.
 - **The remote repositories are never touched**: not the space's, not its
@@ -14978,7 +19388,9 @@ The rules:
 2. **Asking ends every way in.** Asking signs the account out on every device
    (the session that asked too), and revokes its API tokens and its OAuth
    grants (not restored if the deletion is canceled). Repository connections,
-   passkeys and linked sign-ins stay until the deletion is carried out.
+   passkeys and linked sign-ins stay until the deletion is carried out. Then a
+   link to Apple has its tokens revoked by a job (see "Apple's tokens"), which
+   the deletion never waits for.
 3. **Signing in cancels it.** Any full sign-in within the 7 days (a password,
    a passkey, a single sign-on or a social sign-in; a session held for a second
    step cancels it when the step is done) cancels the deletion, and the person
@@ -15030,6 +19442,16 @@ The rules:
 8. **Changed terms do not stop it.** A person who has not agreed to changed
    terms may still preview and ask for the deletion (as for their account
    data).
+
+**Without the app.** `<origin>/account/delete` is a public page of the web
+interface (no route of the server, accounts mode): it names PetalBook, says how
+to delete the account, what is deleted and what is kept, and leads to the sign-in
+and then to the section above. How long security records and backups keep
+something is the site's to set, so the page names no period and refers to the
+privacy policy (`legal.privacyUrl`), and who cannot sign in to `legal.contact`.
+It is the address given to app stores for asking for a deletion without the app.
+It also says that ending Sign in with Apple at Apple, when it is the only way in,
+deletes the account 30 days later.
 
 #### `GET /api/account/deletion`
 
@@ -15087,11 +19509,16 @@ are kept in the outbox until sent.
 **Audit.** `account_deletion_scheduled` (`mode`, `due`; the person is actor
 and subject), `account_deletion_canceled` (`by: "signin"`),
 `account_deletion_blocked` (`reason`), and the deletion's own `user_deleted`
-(`self: true`) and `user_purged`.
+(`self: true`) and `user_purged`. When Apple is the cause there is no actor:
+`account_deletion_scheduled` has `by: "apple"` and `event`,
+`account_deletion_canceled` has `cause: "apple"` and `by` (`signin`, or `server`
+when it was dropped on its day), and `user_deleted` has `by: "apple"` in place of
+`self`.
 
 **Administration.** A site administrator sees `deletionDue` (the time it is
 carried out) on a person in `GET /api/users` and `GET /api/users/{id}` while
-a deletion is scheduled; it is read only. An organization's administrator does
+a deletion is scheduled, with `deletionCause: "apple"` when the person did not ask
+for it; both are read only. An organization's administrator does
 not see it (accounts are not theirs).
 
 **As built.** The schedule is one row a person in `account_deletions`, deleted
@@ -15101,6 +19528,40 @@ every hour (by an index on the time, 50 at a time), and each deletion is a job
 restart; a deletion cut short is carried on by the next look and is never done
 twice. A sign-in costs one delete by primary key. The console marks cost one
 query a page of people.
+
+#### When Apple ends the only way in
+
+When Apple says that a person ended Sign in with Apple here, or deleted their
+Apple Account (see "Apple's notices"), and they have no other way to sign in, not
+even one that is switched off now, the account is scheduled for deletion. It is carried out as above, by the same job,
+with these differences:
+
+- **Thirty days**, fixed, counted from when the notice was taken, so that one that
+  comes late leaves the person all of them. A notice sent again moves nothing, and
+  one older than the person's latest sign-in with Apple does nothing.
+- **A deletion the person asked for stays as it is**, its day included.
+- **Signing in cancels it**, with Apple again or in any other way they have by
+  then. The person is told in their notifications (`account_deletion_canceled`)
+  and by mail. API tokens and OAuth grants are not revoked before the deletion
+  itself, so a person who comes back finds them.
+- **The days run only while the person can cancel.** A disabled account is neither
+  scheduled nor deleted. All thirty days start again when it is enabled, when a
+  person is restored from the recycle bin, and when Sign in with Apple works again
+  after the provider was off, not allowed or without a readable key (the server
+  looks every hour); `deletionDue` moves with them.
+- **Looked at again when its day comes.** The account is deleted only while Apple
+  is still the only way in and nobody has signed in since the notice. Otherwise,
+  such as when an administrator has set a password meanwhile, the schedule is
+  dropped and the account stays. The server asks once more after it has disabled the
+  account and before anything is handed on or removed; a sign-in that came between
+  keeps the account, which is enabled again.
+- **The blockers hold.** The deletion then waits and is tried again each day until
+  the reason is gone; the site's administrators see it in the audit log
+  (`account_deletion_blocked`) and on the person (`deletionDue`).
+- **No mail says that it is scheduled, blocked or done.** A person with an address of
+  their own has another way in, and to a relay address Apple forwards nothing after
+  the consent ended. The mail about a cancellation has words of its own and may go
+  to a relay address, as signing in with Apple forwards again.
 
 ### Confirmations and bulk actions
 
@@ -15223,7 +19684,10 @@ or `interrupted`, and `failed` when the job broke (a panic, which the server
 survives, or progress that could not be written after a few tries; `failed` names
 the item it was on); `GET /api/admin/jobs/{id}` is the tenant's, and while the job runs it is answered from memory (progress is written at most once a second or every 100 items). Each item is done
 with the rights the administrator who started the job has at that moment (one who
-is no longer an administrator gets `403 forbidden` for the items left). A job
+is no longer an administrator gets `403 forbidden` for the items left).
+`move_storage` only queues: each space gets a `storage.move` job of its own, and the
+bulk job is `done` when they are queued, not when the spaces have moved; `failed`
+lists the spaces that were refused then. A job
 waits in the queue of each tenant it works on (a site administrator's job on one
 tenant is that tenant's turn, not their own tenant's) and its row is that
 tenant's; a job a site administrator started is the site's: a tenant
@@ -15247,12 +19711,24 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
 `expires`.
 
 - Each space is a folder: its files at the current commit (`git archive` from
-  the clone, or from the recycle directory), `drafts.json` (every member's
-  unsaved drafts, as 1.7's trash file), and `REMOTE.txt` with the remote
-  addresses (never credentials). An attachment repository's files are fetched
+  the clone, or from the recycle directory), `drafts.json` (the unsaved drafts of
+  the administrator who asked for the export, `[]` when they have none), and
+  `REMOTE.txt` with the remote addresses (never credentials). **Other people's
+  unsaved drafts are never in an export**: neither their text nor their names,
+  whoever makes it, and there is no option to include them. An attachment that only
+  other people's unsaved drafts refer to is left out too, wherever the space keeps its
+  attachments, and is not listed as missing. One that a saved page, the space's
+  settings or a draft of the administrator who asked also refers to is in the export,
+  and so is one that nothing refers to, or of which the server cannot tell.
+  An attachment repository's files are fetched
   into the zip (an evicted space is restored for it first, from the remote).
   With `history: true` (site administrators only), a `git bundle` of the
-  space's repository instead of the files at the current commit.
+  space's repository (`history.bundle`) beside the files at the current commit.
+  **An export with history holds every file of the space's Git history**, also those
+  the folder leaves out: files deleted since, and attachments only a draft refers to.
+  The bundle is the repository as it is, and nothing is taken out of it. Attachments on the
+  server's disk are not in the Git history: the export has those of today beside
+  the texts, and none that were removed.
 - **Any space may be exported** by an administrator who may see it (a site
   administrator: every space; a tenant administrator: their tenant's, from 3.6
   only while the tenant has the feature `features.adminView`, see "Viewing a
@@ -15271,16 +19747,24 @@ recycle items, or a user (their personal space and the spaces of rules 1 and 2).
   for the queued and stored exports apply (`507 insufficient_storage`, `429 rate_limited`; the per-person limits
   `exports.activePerPerson`, `exports.keptPerPerson` and `exports.bytesPerPerson` do not, but the organisation's cap of
   console archives does, with the same two settings); the rest wait. The one
-  who asked is told when it is ready or failed (`export_ready`, `export_failed`). Several spaces
+  who asked is told when it failed, or is ready without some attachments (`export_failed`, `export_ready`). Several spaces
   make one export, one folder each, and it needs a fresh session
   (`403 reverify_required`).
 
 **As built.** An export's `state` is `queued` (waiting for its turn), `running`,
 `ready` or `failed` (with `error`); a ready export lists in `warnings` what it
-could not include (an attachment that could not be fetched), and the zip has the
-same list as `NOT-INCLUDED.txt` in the space's folder. The folder of a space is
+could not include (at most 100 lines, and then one that says how many more there
+are; `errorCode` and `lacks` are as in "Why an export failed or lacks something"), `missing` is how many attachments that is, and the zip has the whole list as
+`NOT-INCLUDED.txt` in the space's folder. An attachment that is not on the server is
+waited for as long as it needs and asked for a few times before it is left out.
+An export that is ready is told to whoever asked for it (`export_ready`) only when
+attachments are missing. Attachments kept in a repository or a bucket are not in the
+export of a space in the recycle bin: those of a bucket are listed as missing, those
+of a repository are one line of `warnings` and not counted (they are in the
+repository `REMOTE.txt` names). When the table of an attachment repository cannot be
+read, a line says so and counts as one. The folder of a space is
 `<name>-<id>/`. A space in the recycle bin whose directory was never there (it was
-evicted when it was deleted) exports its drafts and addresses but no files. The
+evicted when it was deleted) exports the maker's drafts and the addresses but no files. The
 notice to a space's owners is not sent (there is no account notice to put it in);
 the audit rows carry the export and its spaces. `user` in the request names the
 spaces of rules 1 and 2 of "Deleting a user" (the personal one only for a site
@@ -15299,7 +19783,7 @@ then. One query answers it for a whole page.
 `GET /api/admin/exports/{id}/download` (`Content-Disposition: attachment`,
 `Range` supported). `GET /api/admin/exports/{id}` is gone: `GET /api/admin/jobs/{id}`
 answers for one export. A row of the list is the export as before (`id`, `tenant`,
-`madeBy`, `spaces`, `history`, `state`, `error`, `warnings`, `bytes`, `created`,
+`madeBy`, `spaces`, `history`, `state`, `error`, `warnings`, `missing`, `bytes`, `created`,
 `expires`) with its job's progress: `total` (the spaces), `done` and `bytesDone`.
 An export made by a tenant administrator is visible to that tenant's
 administrators and the site's.
@@ -15342,8 +19826,12 @@ than one tenant (only a site administrator can make one).
 Every background action is a row of `jobs`, run by one runner (`internal/jobs`):
 a bulk action (`bulk`), an export (`export`) and the actions of the recycle bin
 (`recycle.move`, `recycle.restore`, `recycle.purge`) and a purge of the audit
-log by hand (`audit.purge`, site administrators only). One shape answers for each
-kind:
+log by hand (`audit.purge`, site administrators only), the move of a space to
+another storage place (`storage.move`, see "When the mode changes") and the
+connection of a space to a repository (`remote.connect`, see `PUT
+/api/spaces/{space}/remote`). The revoking of Apple's tokens (`apple.revoke`)
+is a row too, but nobody's to see: no route lists it. One shape answers for each
+of the other kinds:
 
 ```json
 {"id": "01JDJB…", "kind": "export", "subject": "", "state": "running",
@@ -15354,13 +19842,28 @@ kind:
 
 `state` is `queued`, `running`, `done`, `failed` (it broke: `error` says how),
 `interrupted` (the server stopped and the kind does not take it up again) or
-`cancelled` (reserved: no endpoint cancels a job yet). `subject` is what the job
-works on (a recycle item); `action` is added to a `bulk` job. `total` and `done`
+`cancelled` (what it worked on went away, as a space that was deleted or disabled;
+no endpoint cancels a job). `subject` is what the job
+works on (a recycle item, a space); `action` is added to a `bulk` job. `total` and `done`
 count the items (the spaces of an export), `bytesDone` the bytes written;
 `expires` is when an export's file goes (`null` for any other job). For a job of kind
 `export` the counts (`total`, `done`, `bytesTotal`, and `bytesDone` until it is `done`) are
 filled for site administrators only and `0` for anyone else, as is `updated` (the creation time) while it is queued or running, on both routes below; its `state` is
 told to everyone (see "Exports"). A `done` export's `bytesDone` is its final size.
+
+A job may have more, each left out when there is nothing to say: `step`, where a
+`remote.connect` or `storage.move` job is; `started`, when its last run began (a
+job that waited and went on has a later one than `created`); `notBefore`, when a
+`queued` job goes on, if the job itself was told to wait; and, when it `failed`,
+the `code` of a `remote.connect`, a `storage.move` or an `assets.move`, and the
+`retryable` of a `remote.connect`. A client shows a step it does not know as work
+going on.
+
+`address` and `branch` say which repository a `remote.connect` is for. They are in
+the answers of the space's own routes (`PUT …/remote`, `…/remote/job` and its
+retry), and only for a caller who manages the space's remote; the two routes below
+never have them. An address holds no password or token; an SSH address keeps its
+login name (`git@…`).
 
 - Both routes admit a caller with any one of `tenant.bulk.run`,
   `tenant.data.export` and `tenant.recycle.read` (`403 forbidden` naming
@@ -15375,16 +19878,26 @@ told to everyone (see "Exports"). A `done` export's `bytesDone` is its final siz
   scoped like every administration list (a site administrator sees all, narrowed
   by `tenant`; a tenant administrator their tenant's, never the site's). Which
   kinds the caller sees follows their keys: `bulk` with `tenant.bulk.run`,
-  `export` with `tenant.data.export`, `recycle.*` with `tenant.recycle.read`.
-  `next` is the cursor of the following page.
+  `export` with `tenant.data.export`, `recycle.*` with `tenant.recycle.read`,
+  `storage.move` with `tenant.bulk.run`, `remote.connect` with `tenant.spaces.manage` (which
+  does not admit to these routes by itself). The connection of a personal space is
+  listed for site administrators only.
+  `next` is the cursor of the following page. `state` is one of the states, or
+  `trouble`: the jobs that `failed`, or are `done` with items in `failed`. The
+  list (not the route of one job) adds `subjectName`, the name of the space a
+  `storage.move` or `remote.connect` works on, left out when the space is gone or
+  not in the caller's scope, and for a personal space unless the caller holds
+  `site.spaces.personalMeta`; and, for a list across organizations, `tenant`
+  (`{"id", "name"}`), whose job it is.
 - Slots: a tenant runs at most `jobs.perTenant` (default 1) bulk actions and,
-  apart from them, as many moves of attachments; the server runs at
+  apart from them, as many moves of spaces and of attachments; the server runs at
   most `jobs.maxRunning` (default 2) of all of them together. Exports are not
-  among them: they run in lanes of their own, behind these (see "Large exports as jobs"). A recycle action
+  among them: they run in lanes of their own, behind these (see "Large exports as jobs"). Nor are
+  connections, of which the server runs eight at once. A recycle action
   takes none but holds its item (one job at a time per item).
   After a restart a running `bulk` job reads `interrupted`; an `export` is queued
-  again (three tries at most, then `failed`); a move or a purge is taken up
-  again, a restore is undone (the item is at rest again).
+  again (three tries at most, then `failed`); a move (of a space too), a connection
+  or a purge is taken up again, a restore is undone (the item is at rest again).
 - A job that ended is kept 30 days after its last change; an export is kept for
   its days (`exports.days`), and its file with it.
 
@@ -15538,12 +20051,23 @@ space already does.
 of kind `limit`, the largest file a write may create or replace, for every kind
 of file, images included.
 
-- The **ceiling** is the site's: `--max-upload` (10 MiB by default, at most
-  256 MiB) is the site value and its `lower` is `restrict` with `max` equal to
-  it, so a tenant can set any value up to it and never above. From 3.6 a
-  tenant's ceiling is a rule restricting `files.maxBytes` for it (itself at most
-  `--max-upload`). Lowering a ceiling below a tenant's value makes that value
-  `inEffect: false` and the ceiling applies.
+- The **site's** value is a setting, from 1 byte to 256 MiB. Until an
+  administrator sets it, it is `--max-upload` (10 MiB by default). Its `lower`
+  is `tighten` by default: a tenant follows the site, or sets a value that is
+  not above it (`409 setting_restricted`). Lowering the site's value below a
+  tenant's makes that value `inEffect: false` and the site's applies. A site
+  administrator may give one tenant a rule of its own, as for any setting.
+- A **person** may have a value of their own, `fileBytes` in their `quota` (see
+  "`quota` on `PATCH /api/users/{id}`"). It follows the tenant until it is set
+  and is held to the rules above it like the person's other limits; it applies
+  to whatever the person writes, in any space, by the app, a token or MCP.
+- For a **person from outside** who edits one shared page, the value of the
+  organization the page's space is in counts, since that space takes the file.
+  Neither the value of an organization of their own nor `maxUpload` of
+  `GET /api/meta` plays a part; a value of their own counts only where it is
+  lower. The page's answer says the result as `maxUpload` (see "Editing a page
+  that is shared"). It is also what holds for their draft that the server writes
+  into the page by itself.
 - **Where it is enforced**, before the file is written anywhere:
   - `POST …/assets` (the `Content-Length` first, then a reader that stops at
     the limit for a body without one);
@@ -15560,14 +20084,11 @@ of file, images included.
   unreadable.
 - **Refusal**: `413 file_too_large` with `{"limit": 10485760, "size": 23068672, "name": "street.jpg"}`
   (`size` is absent when the body was cut off at the limit). MCP answers a tool error with `code: "file_too_large"`.
-- `GET /api/meta`'s `maxUpload` is the effective value for the caller's tenant
-  (the site's for a caller not signed in).
-- The effective value is read from the settings cache (one map lookup), never
-  per layer on a request.
-- **As built.** The site's value is `--max-upload` and cannot be written
-  (`PUT /api/admin/settings/files.maxBytes` with a `value` answers `409
-  conflict`, as for any setting a flag sets); its `lower` can be changed, but the
-  value in effect is never above `--max-upload` whatever the layers say. A page
+- `GET /api/meta`'s `maxUpload` is the effective value for the caller: their
+  own, else their tenant's (the site's for a caller not signed in).
+- The effective value is read from the settings cache (one map lookup) and the
+  cached account, never per layer on a request.
+- **As built.** No value in effect is above 256 MiB, whatever the layers say. A page
   that is over the limit already (the limit was lowered) can still be saved
   again at its size or smaller: only a write that makes an over-limit file
   larger, or a new one, is refused. Templates and types are judged as pages are.
@@ -15579,15 +20100,148 @@ of file, images included.
   now `413 file_too_large`; the `413 invalid` of a request body over `maxBody`
   or `maxImport` stays as it was.
 
+### Which types may be attached
+
+**`attachments.types`**: a layered setting (site, tenant; see "Settings by layer") of kind `list`: the file types a page
+may be given as attachments. The administrators choose one of three; in the setting they are
+
+| Choice | Value |
+|---|---|
+| All types | `["*"]` |
+| Only what a page can show, **the default** | `["@shown"]` |
+| An own list | 1 to 100 entries: extensions (`"docx"`), and `"@shown"` for everything a page can show |
+
+- An extension is 1 to 10 of `a-z0-9`, stored in lower case; a dot in front is taken off. `*` with anything else is `*`
+  alone. The list is stored with `@shown` first, then the extensions sorted, each once, without those that `@shown`
+  holds already. Another entry, an empty list or more than 100 entries is `400 invalid`.
+- **It keeps order, it does not protect.** It judges a file by its name and by its first bytes, which somebody who wants
+  to can prepare. What protects the reader is the same whatever the setting says: a file is sent with a type of our own list and never
+  its own, `nosniff`, a policy without scripts in a sandbox, and as a download when it is not on the list (see
+  "`GET /api/spaces/{space}/files/{path}`").
+
+**What a page can show** (`@shown`) is exactly what the files endpoint sends to be shown:
+
+| | Extensions |
+|---|---|
+| Pictures | `png`, `jpg`, `jpeg`, `gif`, `webp`, `avif`, `svg`, `bmp`, `ico` |
+| Audio | `mp3`, `m4a`, `ogg`, `wav` |
+| Video | `mp4`, `webm`, `mov` |
+| PDF | `pdf` |
+| Plain text | `txt` |
+
+Pictures stand in the page; the others open from their link in the browser. The list is one file of Core,
+`engine/filetypes/types.json`, read by the engine, the server and the web app. A type joins `@shown` only when the files
+endpoint begins to show it, and then for every layer that has `@shown`. HEIC and HEIF are not in it, since most browsers
+cannot show them (the web app makes a JPEG of one where the browser can read it, see "The web app" below).
+
+**What is judged** is the extension of the name the file would be stored under (see "`POST
+/api/spaces/{space}/pages/{id}/assets`"): the part after the last dot of the last path segment, in lower case, when it is
+1 to 10 letters and digits. `archive.tar.gz` is `gz`. A file without such an extension has the type `""`, which only
+`["*"]` allows.
+
+**Then the content**, where the rule is not `["*"]`: the first 512 bytes. A file that begins as an archive, an Office
+document, a PDF or a program, under an extension of our list that such a file never has, is refused with
+`415 file_content_mismatch`: an archive called `photo.png`. Only what is certain is refused. A picture under another
+picture's extension, an archive under another archive's, an Office document under an older or newer extension, and
+every format or extension that is not in the list pass. A file hidden behind a real picture is not found.
+
+**Whose value holds**: that of the organization the space is in, whoever writes and wherever they come from; for a
+personal space and every other space of the personal home the site's. There is no layer for a space or a person, and
+no exception for a role: an administrator who wants a file in changes the setting. In single-user mode, in the engine
+without an account and in the local place of an app there is no administrator and no rule: every type may be attached.
+
+**Order of strictness**: `subset` ("Forced, minimum, default"), compared with `@shown` written out. `["*"]` is the
+loosest. A list is at least as strict as another when each of its types is in the other. Of two lists that each have a
+type the other lacks, neither is stricter: held to `tighten`, the one below is refused (`409 setting_restricted`), or
+kept with `inEffect: false` when it was there first. The site's `lower` is `allow` by default: the site's value is a
+default, and an organization may choose any other. `tighten` lets it only take types away, `lock` forces the site's
+value. A list has no `restrict`.
+
+**Where it is enforced.** Only a file that is new to the server is judged:
+
+| Way in | Judged | |
+|---|---|---|
+| `POST …/pages/{id}/assets`: the editor, paste, drop, a file of a quick note or of shared content, a cover; also with an API token or an OAuth grant | yes | before the body is read |
+| `POST /api/shared/{space}/{id}/assets`, somebody who edits one shared page | yes | the rule of the page's space |
+| `POST …/import` | yes | the file is left out, the import goes on (see "Import") |
+| `POST /api/drop/{id}/inbox` for a file | yes | before the page is made; the item stays in the drop area |
+| `POST /api/app/spaces/{space}/apply` | yes | an attachment sent with new bytes. One that is there with the same content, that only moved, or that belongs to a change that was made already is not. One that was removed on the server and is put back on a device comes with new bytes, and is judged |
+| `PUT /api/app/blobs/{sha256}` | no | the bytes have no name yet; `apply` judges |
+| Files of the drop area itself | no | it is the person's own, not a space's |
+| An attachment that is there: opening, downloading, exporting, a page that is moved, a version or a page restored, "Attachments no page refers to" put back, the recycle bin | no | |
+| Copies the server makes itself: a space moved to another organization, a merger, attachments moved to other storage, the welcome pages | no | the target's rule holds for what is added later |
+| Git: a push to the repository a space follows, its first copy, a pull | no | see below |
+| Avatars, logos, a space's icon, the pictures of feedback | no | not attachments; "Images" has their types |
+
+A template takes no uploads, and MCP has no tool that takes a file. A copy of a page between spaces, when there is one,
+is made by the server and is not judged; a client that downloads a file and uploads it again is.
+
+**What comes by Git cannot be refused**: it is in the history of the repository before the server sees it, and refusing
+it would stop the space from following its remote. Such a file is an attachment like any other. It is not removed, and
+the checks do not list it. The page of the setting says so.
+
+**The content is judged in all the ways that say "yes"**, after the declared size and before anything is stored; for
+`apply` with the same exceptions as the type.
+
+**A setting that became stricter** changes nothing that is there. It is never asked on a read.
+
+**Refusal**: `415 file_type_not_allowed`, nothing stored:
+
+```json
+{"error": "file_type_not_allowed", "message": "Files of the type .docx cannot be attached here. Allowed types: png, jpg, …",
+ "name": "report.docx", "type": "docx", "allowed": ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp", "ico", "mp3", "m4a", "ogg", "wav", "mp4", "webm", "mov", "pdf", "txt"]}
+```
+
+`allowed` is the value in effect with `@shown` written out, so a client that has another version of the list says the
+right thing. It is asked first: before the size, the quota and the storage band. A type is refused also when the same
+file is there already under that name.
+
+**Refusal for the content**: `415 file_content_mismatch`, nothing stored, with `name` and `type` (the extension); from
+`apply` also `path`. The rule did not refuse it, so there is no `allowed`. A device holds the file as `content_mismatch`
+and does not send it again until the space takes every type.
+
+```json
+{"error": "file_content_mismatch", "message": "The content of the file is not that of a .png file.", "name": "photo.png", "type": "png"}
+```
+
+**What a client learns before**: `attachmentTypes`, in the form of `allowed`, or `["*"]`. It is in every Space object
+(see "Space"), in the answer of a shared page to somebody who may edit it, and in `GET /api/app/copies/{space}`. Absent
+means that the server did not say: the client then refuses nothing itself. After a `415 file_type_not_allowed` a client
+takes `allowed` for the space from then on and reads the space again.
+
+**The web app** uses it in all places alike:
+
+- **Choosing.** "Attach file" gives the picker the extensions and their media types as `accept`, nothing for `["*"]`.
+  The quick note takes any file and gives its picker the same. A picker for pictures (editor, cover) gives the allowed picture types, JPEG first, and is not offered
+  when none is allowed. It never names `image/heic`: Safari then turns other pictures into HEIC. A picker lets a
+  person choose other files all the same, so what was chosen is judged again.
+- **Dragging over.** A browser tells media types while a file is dragged, and no names. Only when every file has a type
+  that is known not to be allowed does the page show that they cannot be dropped, with the allowed types. Otherwise the
+  drop is taken and judged.
+- **Several files at once**: the allowed ones go, and one message names the others.
+- **The name follows the content of a picture the browser converted.** iOS may hand over a JPEG that is still called
+  `.heic`: it is sent as `.jpg`.
+- **A picture a page can show** goes into the text as a picture from whichever entry it was chosen ("Attach file"
+  too, where a phone offers its photos), pasted or dropped; any other file goes in as a link.
+- **A HEIC or HEIF picture** that is put in as a picture is made a JPEG where the browser can read it. Where it cannot,
+  the message says to save it as JPEG first. With "upload originals" and `heic` allowed it is sent as it is, as a link.
+- **Making pictures smaller** writes WebP. Where `webp` is not allowed the picture is sent as it came.
+- The words name whole groups: "pictures, audio, video, PDF, and plain text (.txt)", then single extensions.
+
+**Cost.** One lookup in the settings cache and one look into a set for each file; no query, and nothing of the body is
+read for a refusal. A Space grows by about 130 bytes with the default and by at most 1.5 KB with a list of 100.
+
+**Audit**: `setting_changed` with the lists in `from` and `to`, as for every setting. A refused file writes no row.
+
 ### Audit
 
 | `kind` | When | `detail` |
 |---|---|---|
 | `space_deleted`, `space_restored`, `space_purged` | a space went into, out of, or was purged from the recycle bin | `item`, `space`, `name`, `bytes`, `reason`, `bulk` (job id) |
 | `user_deleted`, `user_restored`, `user_purged` | the same for a person | `item`, `user`, `username`, `transfers`, `recycled` (space ids), `reason`, `bulk`, `self` (`user_deleted`: `true` for the person's own deletion, absent otherwise) |
-| `account_deletion_scheduled`, `account_deletion_canceled`, `account_deletion_blocked` | a person's deletion of their own account: asked for, canceled by a sign-in, stopped by a blocker when due | `mode`, `due`; `by`; `reason` |
+| `account_deletion_scheduled`, `account_deletion_canceled`, `account_deletion_blocked` | the deletion of an account: scheduled (the person asked for it, or `by` is `apple`), canceled (by a sign-in, or by the server when its day came), stopped by a blocker when due | `mode`, `due`, `by`, `event`; `by`, `cause`; `reason` |
 | `export_created`, `export_downloaded`, `export_deleted` | an export | `export`, `spaces` (ids), `names` (as they were called); for an export of one space made in the background, `space`, `folder`, `format`, `streamed: false` |
-| `export_ready`, `export_failed` | an export made in the background ended | `export`, `space`, `bytes` or `error` |
+| `export_ready`, `export_failed` | an export made in the background ended | `export`, `space`, `bytes` or `error`; `missing` (how many attachments could not be included) when it is not 0 |
 | `space_viewed` | an administrator started or extended a view | `space`, `reason`, `until` |
 | `page_viewed` | an administrator opened a page or file in a view (once an hour per page) | `space`, `page` or `path`; `viewAs` in a view as a person |
 | `view_as_started` | an administrator started a view as a person (about the person) | `viewAs`, `reason`, `until` |
@@ -15666,7 +20320,8 @@ section of the "存储与同步" page that is collapsed and hidden by default.
 - **Budget** `storage.siteBudget`: bytes, at least 1 GiB, or `null`. `null`
   means 80% of the total size of the disk of the data directory.
 - **Used**: the server's copies of spaces (`cloneBytes`), indexes
-  (`indexBytes`), the attachment cache, the recycle bin, exports, and
+  (`indexBytes`), attachments on the server's disk (`attachments`, those in their 30 days included, as they take
+  the room), the attachment cache, the recycle bin, exports, and
   temporary files. Kept from stored measurements and incremental accounting
   (every write, fetch, eviction, archive, purge adds or subtracts); never by
   walking a disk on a request.
@@ -15736,6 +20391,8 @@ fields left out keep their values, `null` restores a field's default.
              "advanced": {"preset": "balanced", "mode": "auto",
                           "bands": {"elevated": 70, "high": 85, "critical": 95}, "hysteresis": 10,
                           "reserveBytes": null, "attachmentCacheBytes": null,
+                          "attachmentCacheMode": "small", "attachmentCacheMaxFileBytes": 5242880,
+                          "attachmentCacheDays": 7,
                           "evictDays": 30, "evictDaysElevated": 14,
                           "archiveDays": 180, "archiveDaysHigh": 90,
                           "protectHours": 24, "minArchiveBytes": 1048576,
@@ -15750,7 +20407,10 @@ fields left out keep their values, `null` restores a field's default.
 | `advanced.bands` | 70 / 85 / 95 | increasing, 50–99 | site |
 | `advanced.hysteresis` | 10 | 1–30 points | site |
 | `advanced.reserveBytes` | `null` = max(5% of budget, 2 GiB) | ≥ 0 | site |
-| `advanced.attachmentCacheBytes` | `null` = 10% of budget | ≥ 64 MiB | site |
+| `advanced.attachmentCacheBytes` | `null` = 10% of budget | ≥ 16 MiB | site |
+| `advanced.attachmentCacheMode` | `small` | `small`, `all`, `none` | site |
+| `advanced.attachmentCacheMaxFileBytes` | 5 MiB | ≥ 0 | site |
+| `advanced.attachmentCacheDays` | 7 | 1–365 | site |
 | `advanced.evictDays`, `.evictDaysElevated` | 30, 14 | 1–365 | site, tenant (`tighten`: fewer days) |
 | `advanced.archiveDays`, `.archiveDaysHigh` | 180, 90 | 0 (never by time) or 1–3650 | site, tenant (`tighten`) |
 | `advanced.protectHours` | 24 | 1–720 | site |
@@ -15784,8 +20444,8 @@ band and no site figures.
 ```json
 {"band": "elevated", "pressure": 0.78, "since": "2026-11-23T09:12:00Z",
  "budget": {"bytes": 2199023255552, "fromDisk": false}, "allocatedBytes": 2638827906662, "overcommitted": true,
- "usedBytes": 1715238154240,
- "used": {"clones": 1103806595072, "indexes": 214748364800, "attachmentCache": 109951162777,
+ "usedBytes": 1814616971673,
+ "used": {"clones": 1103806595072, "indexes": 214748364800, "attachments": 322122547200, "attachmentCache": 109951162777,
           "recycle": 52428800000, "exports": 10485760000, "temp": 1073741824},
  "diskFreeBytes": 912680550400, "reserveBytes": 109951162777, "attachmentCacheCapBytes": 219902325555,
  "mode": "auto", "slowed": false,
@@ -15843,8 +20503,9 @@ Owner, 2026-11-23. 3.1's `cache.partial` is removed: there is no switch.
 - The first time the server connects to a remote host (host and port for a
   self-hosted one), it asks whether the host can filter a fetch (Git protocol
   v2 `fetch` advertising `filter`) and remembers the answer per host
-  (`remote_hosts`). A host that can is cloned partially, one that cannot in
-  full. When a filtered fetch is refused the host is checked again; every host
+  (`remote_hosts`). A host that can is cloned partially. One that cannot is
+  refused (`storage.partial.unsupported`, default `refuse`) or, where allowed,
+  cloned in full. When a filtered fetch is refused the host is checked again; every host
   is checked again every 30 days.
 - With Git older than 2.44 every space is cloned in full (`git.partialClone`
   stays as 3.1 has it).
@@ -15859,6 +20520,7 @@ Owner, 2026-11-23. 3.1's `cache.partial` is removed: there is no switch.
 | Code | Status | When |
 |---|---|---|
 | `file_too_large` | 413 | a file over `files.maxBytes`, with `limit`, `size`, `name` |
+| `file_type_not_allowed` | 415 | a new attachment of a type that `attachments.types` does not allow, with `name`, `type`, `allowed` (in `apply` with `path`) |
 | `heir_required` | 409 | deleting a person who owns shared spaces alone and no heir can be chosen, with `spaces` |
 | `owner_required` | 409 | restoring a space whose owners are all gone without naming one |
 | `confirm_stale` | 409 | a bulk confirmation whose plan no longer holds |
@@ -15874,7 +20536,8 @@ Owner, 2026-11-23. 3.1's `cache.partial` is removed: there is no switch.
 
 | Key | Kind | Layers | Site default | Site's `lower` by default |
 |---|---|---|---|---|
-| `files.maxBytes` | limit in bytes | site, tenant | `--max-upload` (10 MiB) | `restrict`, `max` = the site value |
+| `files.maxBytes` | limit in bytes, 1 to 256 MiB | site, tenant; a person's in their `quota` | `--max-upload` (10 MiB) | `tighten` |
+| `attachments.types` | list, 1 to 100 entries, or `["*"]` | site, tenant | `["@shown"]` | `allow` |
 | `recycle.days` | limit, 1 to 365 | site (server-wide) | 30 | — |
 | `exports.days` | limit, 1 to 365 | site (a site administrator may set it for one tenant: an export keeps the days of the tenant that made it) | 7 | — |
 | `exports.maxBytes` | limit | site (server-wide: the room of every export) | 20 GiB | — |
@@ -16337,7 +21000,7 @@ day's limit is not queued, and what asked for it answers `429 rate_limited` with
 rows it did not send say `mail: "limited"` and carry the link to hand over, as for
 a full queue. The flows that never say whether an address exists keep saying the
 same, and log it. **Security mail is counted but never held to the limit**:
-a verification (`verify`, `email_claim`, `email_claim_primary`), a reset (`reset`, `reset_sso`) and a
+a verification (`verify`, `email_claim`, `email_claim_primary`, `email_held`), a reset (`reset`, `reset_sso`) and a
 registration's messages (`register_*`), so that anonymous requests cannot use up
 a tenant's allowance and lock its people out of their passwords. The slot is
 taken in memory in one step on top of the day's written count (read outside any
@@ -16453,7 +21116,8 @@ applies to every layered (b) key of the inventory:
     are listed loosest first (`registration.mode`: `open` < `invite` <
     `closed`; `storage.partial.unsupported`: `allow` < `refuse`);
   - `subset`: a list is stricter when it keeps fewer of the entries above it,
-    `["*"]` (everything) being the loosest (`signin.social`, `storage.hosts`);
+    `["*"]` (everything) being the loosest (`signin.social`, `storage.hosts`,
+    and `attachments.types`, whose `@shown` is compared as the types it stands for);
   - `superset`: a list is stricter when it holds more, so a value is looser when
     it lacks an entry the floor has (`signin.passkeyRoles`);
   - `document`: a document, compared field by field by the key's own rule
@@ -16560,10 +21224,12 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 
 | Keys | Kind | Layers |
 |---|---|---|
-| `features.tokens`, `features.mcp`, `features.scim`, `features.feedback` | boolean | S, T |
+| `features.tokens`, `features.mcp`, `features.scim`, `features.feedback`, `features.offline` | boolean | S, T |
 | `features.ownSso`, `.domains`, `.idpAdmins`, `.adminView`, `.auditDownload`, `.tenantAudit`, `.ownCaptcha`, `.ownConnections`, `.ownDaily`, `.githubConnect`, `.ownGithub`, `.customRoles`; `mail.ownSender` | boolean (features) | S + rule |
 | `features.passkeys`, `features.tenancy` | boolean | S! |
 | `feedback.publicUrl` | text: an `https` address, or empty (default) | S! |
+| `moderation.filter` | choice `off` < `flag` < `refuse`, default `refuse`; default rule `tighten` | S, T |
+| `moderation.words` | document `{"refuse", "flag", "allow"}`, `allow` for the site only; default rule `allow`; written by its own routes (see "The filter") | S, T |
 | `moderation.respondHours`, `moderation.keepDays` | limits: 1 to 720 (default 72), 30 to 3,650 (default 180) | S, T |
 | `signin.social` | list: provider slugs, or `["*"]` (default) | S, T (3.6 d3) |
 | `domains.joinRole` | choice: `member` or `viewer` (the account roles that are not administrator's) | S, T (3.6 d5) |
@@ -16571,37 +21237,49 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `signin.mode` | choice `dual`, `sso_first`, `sso_redirect`, `local_only`; no order, default rule `allow` | S, T |
 | `signin.passkeyRoles` | list of `admin`, `member`; `superset`; default rule `tighten` | S, T |
 | `sessions.idleDays`, `sessions.maxDays` | limits; `lower`; default rule `tighten` | S, T |
+| `apps.access` | choice `allow`, `refuse`: whether the PetalBook apps may sign in to the site, or enter the organization; `order`; default rule `allow` | S, T |
+| `apps.platforms` | list of `desktop`, `ios`, `android`, or `["*"]` for all (the default); `subset`; default rule `allow` | S, T |
+| `apps.minVersion.desktop`, `.ios`, `.android` | text: the lowest version of that kind of app the site talks to (`1.2.0`), or empty (default) for no limit; see "An app that is too old" | S! |
+| `apps.idleDays`, `apps.maxDays` | limits: after how many days without use (1 to 90, default 90), and at the latest (1 to 3,650, default none), the sign-in of an app ends, and an organization asks for its own again; `lower`; default rule `tighten` | S, T |
 | `captcha.contexts` | document; `document`; default rule `tighten` | S, T |
 | `audit.signins`, `.reads`, `.downloads`, `.api` | boolean | S, T |
 | `audit.keepDays`, `.keepRows`, `.optionalKeepDays`, `audit.keepMode` | limits (`keepDays` 0 for no age limit), choice `or`, `and` | S! |
 | `audit.keepDays.<category>` (eight) | limit, 0 (forever) to 3,650, or none | S! |
+| `audit.places` | document, written by its own route `PUT /api/admin/ip-places` | S! (one database and one online source for the server; see "Places of addresses") |
 | `quota.people`, `.spaces`, `.bytes`, `.pages` | limit or none | S + rule (no tenant layer) |
 | `quota.spacesPerPerson`, `.bytesPerPerson`, `.pagesPerPerson` | limit | S, T, P |
 | `rate.apiPerMinute`, `.mcpPerMinute`, `.mailPerDay`, `.outboundPerMinute` | limit or none | S + rule |
 | `storage.mode` | choice `server`, `own`, `tenant` | S, T |
-| `storage.partial.unsupported` | choice `allow` < `refuse`, default `allow` | S, T |
+| `storage.partial.unsupported` | choice `allow` < `refuse`, default `refuse` | S, T |
 | `mail.useSite`, `daily.useSiteApis`, `connections.useSiteApps` | boolean, default on | S, T |
 | `outbound.perMinute`, `outbound.tenantPerMinute` | limit, 1 or more, default 600 and 120 | S! (the cap counts the requests made for every tenant's configuration together) |
 | `storage.assets` | choice `space` < `repository` | S, T, Sp (the owner's request when the space is made) |
 | `storage.assets.ownStorageExempt`, `storage.pinnedBytes` | boolean, limit | S + rule |
-| `storage.target.createsPerHour` | limit, 0 or more, default 20 (a burst of 5): the repositories a tenant's spaces make at its storage target in an hour | S + rule |
+| `storage.target.createsPerHour` | limit, 0 to 100000, default 100 (a burst of 20): the repositories made in an hour through one installation at a storage target; for the site's own installation the site's value applies, and a rule for one tenant holds for that tenant's own storage target only | S + rule |
+| `storage.moveCooldownHours` | limit, 0 (off) to 720, default 24: the hours before a space may be moved again after a move that ended well | S! (what a move costs the platform is the site's to bear) |
 | `storage.remotes.require`, `.scope`, `.graceDays`, `storage.localSpaces.maxBytes` | text, choice, limits | S, T (the site's lock: a tenant may only tighten) |
 | `storage.hosts`, `cache.*` | list, limits | S! |
-| `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T |
+| `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T (`files.maxBytes` also P, in the person's `quota`) |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
-| `features.drop`, `drop.maxBytes`, `drop.maxFileBytes` | boolean (default on), limits (1 GiB, 100 MiB) | S, T (see "Drop area") |
+| `drop.maxBytes`, `drop.maxFileBytes` | limits (1 GiB, 100 MiB) | S (see "Drop area") |
 | `todos.email` | boolean, default on: whether reminders about an organization's pages may leave by email | S, T (see "To-dos") |
 | `features.feedback`, `feedback.publicUrl` | boolean (default on), an `https` address | S, T; S (see "Feedback") |
+| `features.offline` | boolean (default on): whether devices may take in changes of the organization's spaces; what they wrote before is still accepted | S, T (see "Offline copies: the routes of a device") |
 | `legal.contact` | text: an email address or an `https` page, or empty (default) | S, T (see "Reports and content rules") |
 | `groups.adminsAppoint` | boolean, default off | S, T (see "Group administrators") |
 | `welcome.space` | text: a space id, or empty (default); `lower` allow or lock only | S, T (see "Welcome pages") |
 | `registration.approval`, `legal.version`, `admin.viewAs.notify`, `admin.viewAs.approval` | boolean, text, choice, boolean | S, T (see "Organization follow-ups") |
 | `audit.retentionDays` | limit 0 to 3,650 (default 0), a tenant may only lengthen | S, T (see "Administrators' views of people") |
 | `publishing.site`, `publishing.githubPages` | boolean, default off | S, T, Sp (see "Public pages") |
-| `sharing.maxOpen`, `sharing.maxEdit` | choice `organization` < `members`, default `organization`; `tighten` | S, T (see "Sharing: a space open to its organization") |
+| `sharing.maxOpen` | choice `anyone` < `signedIn` < `organization` < `members`, default `anyone`; `tighten` | S, T (see "Sharing: a space open to its organization") |
+| `sharing.maxEdit` | choice `signedIn` < `organization` < `members`, default `signedIn`; `tighten` | S, T (as above) |
+| `sharing.newPeoplePerHour`, `sharing.peoplePerPage` | limit 1 to 1,000, default 50 and 100; `tighten` | S, T (see "Sharing one page, and links") |
+| `people.showEmails` | boolean, default on; `tighten` | S, T (see "People added by name") |
+| `people.homeSearch` | choice `all` < `known`, default `known` | S! (the personal home is the site's own; see "Adding people in batches") |
 | `sharing.spaceDefault` | choice `organizationEdit` < `organizationRead` < `members`, default `members`; `allow` | S, T, Sp (the space's own choice; see "Sharing: a space open to its organization") |
 | `exports.members` | choice `readers` < `managers` < `off`, default `readers`; `tighten` | S, T (see "Exports and downloads") |
 | `attachments.autoCleanup`, `attachments.autoCleanupDays` | boolean (default off), limit 7 to 365 (default 30) | S, T, Sp (see "Attachments no page refers to") |
+| `attachments.types` | list of extensions with `@shown` (what a page can show), or `["*"]`, default `["@shown"]`; `subset`; default rule `allow` | S, T (see "Which types may be attached") |
 | `daily.languages`, `recycle.days`, `exports.maxBytes`, `exports.queueMax`, `exports.diskShare`, `users.*` | list, limits, choices | S! (`exports.days`, `exports.activePerPerson`, `exports.keptPerPerson`, `exports.bytesPerPerson`: S + rule) |
 | `signin.*`, `sessions.*`, `captcha.*` | sign-in policy | S! (the sign-in page comes before any tenant is known) |
 | `domains.checksPerMinute` | limit, 1 to 100,000, default 60: the checks of claimed email domains people may ask for in a minute, on the whole server | S! (the server's own resolver asks DNS for every tenant) |
@@ -16625,22 +21303,30 @@ Notes:
   not locked is only a default, and the tenant's administrators can turn it
   back on.
 - `storage.partial.unsupported` (owner, 2026-11-23) is the only partial-sync
-  policy. With `refuse`, connecting a space to a host that 3.5's detection found
-  unable to filter (`partialSync: "no"`) answers `409 partial_unsupported` with
-  `host` and `provider`. It is read at connect time, for the space's tenant (the
-  tenant's value, else the site's), for every way of connecting a space to a
-  provider: `PUT …/remote` with a `connection` credential and a new space made
-  with `storage.sync` (nothing is made on the host). It applies to every space,
-  not only those that need partial sync, and whether or not the server clones
-  partially. A remote given as a plain address (`remote` with a token, or `PUT …/remote` without a
-  `connection`) whose host is a provider's (compared as host names: lower case, no
-  port, no trailing dot, IDNA's ASCII form) is held to what is known of that
-  provider, so an address does not get round the policy. A host not found out yet
-  (`unknown`), and an address no provider has, is let through; the detection of 3.5 fills it in as the
-  provider is used. **Nothing is migrated**: a space that is connected already
-  keeps its remote and keeps syncing when the policy turns to `refuse`; only a
-  new connection (also reconnecting, or changing the remote) is looked at. With
-  `allow` they are cloned in full.
+  policy, and its default is `refuse` (owner, 2026-12-30): the server takes no
+  whole copy of a repository unless an administrator allows it. With `refuse`,
+  connecting a space to a host unable to filter a fetch answers
+  `409 partial_unsupported` with `host` and `provider`. It is read at connect
+  time, for the space's tenant (the tenant's value, else the site's), for every
+  way of connecting a space: `PUT …/remote` and a new space made with a
+  `remote` or with `storage.sync`. It applies to every space, not only those
+  that need partial sync, and whether or not the server clones partially. A
+  host the server remembers as unable to filter (`partialSync: "no"`,
+  `remote_hosts`, or the detection of a provider with that host, compared as
+  host names: lower case, no port, no trailing dot, IDNA's ASCII form) is
+  refused before anything is asked of it. A host not found out yet is asked as
+  the space is connected, one `git ls-remote`, before anything is pushed there
+  or fetched from there; it is refused when it cannot filter or answers without
+  saying, and a host that cannot be reached fails as unreachable. A filtered
+  fetch the host then refuses answers the same, not a full clone. A repository
+  the server made on such a host is listed as a leftover, as for any other
+  failure. **Nothing is migrated**: a space that is connected already keeps its
+  remote and keeps syncing when the policy turns to `refuse`, and its
+  credentials, branch or address may still be changed on the same host. Only a
+  new connection is looked at: of a space with none (also after a disconnect),
+  or to another host.
+  Attachment repositories are not looked at. With `allow` a host that cannot
+  filter is cloned in full.
 - **Exemptions** (3.1's `remoteExempt` on a user, `exempt` on a space) are
   recorded with the layer that granted them: a tenant administrator's exemption
   releases a space only from what the tenant added on top of the site; the
@@ -16689,15 +21375,17 @@ repository): an S3-compatible bucket the site's administrators set up.
   `repository`, with the same layers, locks and `lower` options; `bucket` is
   available only while the site has a bucket (otherwise a request for it is
   `409 setting_restricted`, and the default falls back as for `repository`).
-- **Layout**: an attachment is one object, `<prefix><space id>/<path under
-  assets/>`, written once (a new version is a new name, as uploads already
-  are); the space's repository keeps `/assets/` in `.gitignore` as with an
+- **Layout**: an attachment is one object, `<prefix><space id>/<random id>`, written once and
+  never used again, so that a late delete cannot hit a file that was added again under its
+  name. Its path is in the server's record, the same as for the server's disk; the space's repository keeps `/assets/` in `.gitignore` as with an
   attachment repository. Objects are written with a content hash check
   (`Content-MD5` or the checksum header the endpoint supports) and read back
   by size.
 - **Reading** is always through the server, after the permission check, and
-  through the same size-limited attachment cache as an attachment repository;
-  no bucket address is ever handed out. A bucket that does not answer gives
+  as for an attachment repository (see "The attachment cache"): small files
+  are kept in the same cache, and large ones are passed through from the
+  bucket, a range of one by a ranged read, without being stored. No bucket
+  address is ever handed out. A bucket that does not answer gives
   `503 unavailable` for the attachments not in the cache; the space's pages
   are not affected.
 - **Measured** from what the server recorded when it wrote each object (one
@@ -16709,18 +21397,19 @@ repository): an S3-compatible bucket the site's administrators set up.
   failure rules and `direction`; moving between a repository and the bucket
   goes through the space (back, then in).
 - **Deleting**: the attachment cleanup (above) and a purge of the space delete
-  their objects (a purge deletes the whole `<prefix><space id>/`); the recycle
+  the objects the server has records of; the recycle
   bin keeps them until the purge, as it keeps a repository. Deletes are
   retried until they succeed and recorded until then.
-- **Cost**: an upload is one PUT; a read not in the cache one GET; nothing
-  lists the bucket except a purge (one LIST per 1000 objects of that space).
+- **Cost**: an upload is one PUT; a read not in the cache one GET (a ranged
+  one for a part of a large file); nothing
+  lists the bucket.
 
 #### Where attachments go (`storage.assets`)
 
 Attachments are separate by default: a new space made with a repository on a
 provider also gets `<name>-assets`. A space with no remote (a `server` space)
-has nowhere to put a second repository and keeps its attachments in the space,
-with no error. The layers apply in the owner's order, strongest first:
+has nowhere to put a second repository and keeps its attachments on the server's disk,
+with no error (see "Attachments on the server's disk"). The layers apply in the owner's order, strongest first:
 
 1. **The site's lock over everyone** (`PUT /api/admin/settings/storage.assets`
    with `lower: {"mode": "lock"}`): the site's value is the value, and what
@@ -16747,7 +21436,10 @@ what the rules leave out is refused as above.
 Where the second repository cannot be had:
 
 - **A space with no remote** (a `server` space) has no second repository to make
-  and keeps its attachments in the space, with no error, under any layer.
+  and keeps its attachments on the server's disk, with no error, whatever the setting says,
+  `bucket` and a lock included: the setting is about spaces with a repository. `disk` is no
+  value of it. A space that connects a repository later keeps them there, and is not
+  moved by a rule.
 - **A space on a provider, under a default** that is not locked: the creation
   does not fail; the attachments stay in the space. This covers an existing
   repository with no `<name>-assets` beside it, a name that is taken, and a
@@ -16805,8 +21497,8 @@ The inventory's (a) items, and the reasons that matter for security:
   and eviction settings; tenants tune only the fields marked tenant), `storage.modes.available`, the
   recycle bin's retention and the exports' limits of 3.5,
   the outbound cap below, the list of public mail
-  domains, the manual domain-check cap, `--max-upload` and `--max-import` as
-  ceilings.
+  domains, the manual domain-check cap, the site's `files.maxBytes` and
+  `--max-import` as ceilings.
 - **Unique usernames and email addresses**: sign-in names no tenant, so both
   are unique on the server (see "Signing in by email address").
 
@@ -17145,8 +21837,8 @@ way to sign in), and an account without a password adds one with
   - **The address** is trusted only when the path in `fields.emailVerified`
     resolves to JSON `true` (or the string `"true"`) **and** the provider's
     `mergeVerifiedEmail` is on, as for OpenID Connect (see "Which sign-ins vouch
-    for an address"). Without the path, or without the switch, it is kept as
-    given, unverified: it never finds, takes or merges into another account.
+    for an address"). Without the path, or without the switch, it is not
+    recorded: the account has no address until the person adds one.
   - `oauth2` is site-owned and `social` only: a tenant's own provider route,
     `class: "sso"`, `tenants` and a template are `400 invalid`, and a tenant's
     SSO stays OpenID Connect or SAML. `groups` is `400 invalid` for it (the
@@ -17478,12 +22170,12 @@ tenant with a rule, as for any key.
 #### Mail: `GET/PUT /api/admin/tenants/{tenant}/mail`, `POST …/mail/test`
 
 The shape of `/api/admin/mail` (3.3), without `security: "none"`, under the
-outgoing rules above. Only a tenant's ordinary mail (invitations, notices) may
+outgoing rules above. Only a tenant's ordinary mail (invitations to the organization, notices) may
 go by its own SMTP, or by the site's while `mail.useSite` is in effect (the
 site's `from` address, `<tenant name> via <site name>` as the display name);
 mail that proves an address or lets someone in (verification, claim, reset,
-registration, a welcome link) always goes by the site's sender (see "Which
-sender a message uses" below). The 3.3 caps stay (3 an hour to one address); each
+registration, a welcome link, the code of an invitation), and an invitation to a space or a page, always goes by the site's sender (see "Which
+sender a message uses" below). The 3.3 caps stay (3 an hour to one address, invitations apart); each
 tenant has at most 200 waiting.
 
 Built (3.6). The routes need `tenant.mail.manage` and the feature
@@ -17544,6 +22236,12 @@ may manage (`404 not_found` otherwise).
   never refused for `mail.useSite`. Its flows need the site's mail on
   (`409 mail_not_configured` or a closed registration otherwise), whatever a
   tenant has of its own.
+- **An invitation to a space or a page** goes by the site's sender too: an
+  organization's own server never sees which invitations were not sent. Unlike security mail it is held to
+  `rate.mailPerDay`, and an invitation that is not sent for what its holder is counts as one that was. On a server
+  whose site sends no mail, an organization with a sender of its own sends none of these.
+  In the site's queue it is ordinary mail: it has none of the places kept for security mail, and counts against the 200 a
+  tenant may have waiting ("Queues"). One that finds no place is not sent, and is counted like the others.
 - **Ordinary mail** (an invitation into the tenant that sends it, a test) goes by the first of: the tenant's own
   sender, when it is enabled, its password can be opened, and the site allows it
   (`mail.ownSender`; asked again at each delivery, and a message of a tenant that
@@ -17553,8 +22251,9 @@ may manage (`404 not_found` otherwise).
   invitation hands its link over, `mail: "none"`), nothing is counted, and
   `mail_not_sent` is written, at most once a day for the tenant. `mail.useSite`
   governs only these, and an off forces this only while it is locked (the site's
-  lock or a rule for the tenant). An invitation's link only makes a new account
-  (an address any account holds cannot be invited), which is why it is ordinary.
+  lock or a rule for the tenant). An invitation is ordinary because the link that
+  goes by a tenant's own sender proves nothing: it asks for a code, which goes by
+  the site's ("An invitation that names an address").
   A message that goes by the tenant's own sender is counted in the tenant's day
   but not held to `rate.mailPerDay`, which holds the site's mailer for the tenant.
 
@@ -17990,7 +22689,10 @@ ones that spaces are still on:
     name nothing outside the target's organization, and it is held to the
     platform's rules for a repository name. A taken name is tried once more
     with the last 6 characters of the space's id added; if that is taken too,
-    the answer is `502 storage_target_error`.
+    the answer is `502 storage_target_error`. A move of a space to the target
+    goes on trying with `-2` to `-9` after those characters, because the space's
+    own earlier repositories may still be there; when all are taken it fails and
+    says that they have to be deleted or renamed.
   - **What it is made as.** Private; its description is `PetalBook space <name>
     (<space id>, tenant <tenant id>)`; no topic is set; and the
     space's `.petalbook/space.yml` carries `id` and `tenant`, so the repository
@@ -18018,13 +22720,25 @@ ones that spaces are still on:
     without finishing (a crash) is listed the same way after ten minutes; one
     that a running creation or move holds is not. A repository that was there
     already is never touched.
-  - **The cap.** The organization may make `storage.target.createsPerHour`
-    repositories an hour (a limit; 20 by default; a rule for one tenant may
-    replace it), with a burst of 5: each repository takes one, so a space with
+  - **The cap.** `storage.target.createsPerHour` repositories may be made an hour
+    (a limit; 100 by default; a rule for one tenant may
+    replace it), with a burst of 20 (or the cap, when that is less), counted for each
+    installation: organizations
+    whose spaces go to the site's own installation share one count, and the site's
+    value applies there: a rule for one tenant holds for that tenant's own storage
+    target only. It is kept in
+    memory, so a restart gives back up to one burst. When GitHub itself says that
+    there were too many, nothing more is made through that installation until the
+    time it gives, a minute at least. Each repository takes one, so a space with
     its attachment repository takes two, taken together before anything is made
     (a cap of 1 an hour gives up a default attachment repository, and refuses a
     space whose attachment repository is locked). Over it, `429 rate_limited` with
-    `Retry-After`, and nothing is made. Each call to GitHub also spends one
+    `Retry-After`, and nothing is made; a move waits instead. A move of
+    a space takes its repositories one at a time; one that is part of moving or
+    merging an organization takes all it needs before anything is made, and fails
+    at once when the cap can never give them. Both leave a part of the burst (a
+    quarter, 5 at most) to people who make spaces. A changed cap holds at once for
+    the moves that wait. Each call to GitHub also spends one
     request of the tenant's outbound share (`rate.outboundPerMinute`).
   - **A failure** to make the repository at the target is `502
     storage_target_error` with `reason` (the code the platform's refusal had);
@@ -18310,8 +23024,9 @@ removes a mode, or the tenant changes its target:
   spaces whose mode or target is not the effective one; one query over the index
   `(tenant_id, storage_mode, storage_target, id)`.
 - `POST /api/spaces/{space}/storage/move` with `{"mode": "tenant" | "site" | "server" | "own"}`
-  (the space's owners, the tenant's administrators, site administrators). `202`
-  with a job (`GET /api/admin/jobs/{id}`, 3.5):
+  (the space's owners, the tenant's administrators, site administrators; a personal
+  space only its owner and site administrators). `202`
+  with a job of kind `storage.move` (`GET /api/admin/jobs/{id}`, 3.5):
   - to `tenant`: the whole history is fetched (an evicted or partial space is
     restored first, 3.1), the repositories are made at the target, every branch
     and the attachment repository are pushed, then the space's remote is
@@ -18323,16 +23038,75 @@ removes a mode, or the tenant changes its target:
     connect.
   - to `site`: as to `tenant`, at the site's organization, after the quota
     check of "The site's storage organization".
+  - Attachments on the server's disk follow into an attachment repository at the target, or
+    stay, to be confirmed with `"attachments": "stay"` (see "Attachments on the server's disk").
   - The old remote repositories are never touched, except a repository in the
     site's organization, which is deleted `recycle.days` after the move.
   - `GET /api/spaces/{space}/storage/move` (the same people): the space's
-    latest move since the server started, `{"job": …}` as above, so its owners,
-    who cannot read the administration's jobs, can follow it and see why it
-    failed; `404 no_move` when there is none. One move per space, one per
-    tenant at a time and two on the server; a move survives nothing (after a
-    restart it reads `interrupted` and the space is still on its old remote).
-    Several spaces at once: 3.5's bulk with `action: "move_storage"` and a
-    confirmation.
+    latest move, `{"job": …}` as above, so its owners, who cannot read the
+    administration's jobs, can follow it; `404 no_move` when it has not been moved
+    (a job is kept 30 days after it ended). While a cooldown runs it has `retryAt`
+    too.
+  - `total` is always 5 and `done` how many parts are behind it. `step` is, to a
+    target, `history`, `create` (the repositories), `attachments`, `upload`,
+    `switch` and `verify`; to the server, `history`, `attachments`, `switch` and
+    `verify`. `bytesDone` and `bytesTotal` are those of the upload, `0` until they
+    are known.
+  - **It goes on after a restart**, from where it was. A limit of the platform is
+    waited out, a minute at least, and is not counted; a platform that cannot be
+    reached is tried again after 30 seconds, then after two minutes, and three
+    runs in a row that get nowhere end the move. Meanwhile the job is `queued` with
+    `notBefore`. One that the cap on new repositories holds back may be `queued`
+    without it: before it has begun or, with `step` `create`, between the content
+    repository and the attachment repository, which are made one at a time. A cap
+    that can never be met fails at once.
+  - One move per space, one per tenant at a time and two on the server
+    (`jobs.perTenant`, `jobs.maxRunning`). The moves of each person take turns
+    with those of the others. While it is queued or running, another
+    move, a connection, `DELETE …/remote` and taking the space to another
+    organization (by itself or in a merge) are `409 busy`. Deleting or disabling the
+    space cancels a move that waits.
+  - A move that failed has a `code`, and in `error` one plain sentence of the
+    server's, never what Git or the platform said. It has no `retryable`. The codes
+    are those of a connection (see `PUT /api/spaces/{space}/remote`), and:
+
+    | `code` | What happened |
+    |---|---|
+    | `attachments_differ` | an attachment is not the same in both places, or has a name the space would not give it |
+    | `remote_changed` | the new repository holds commits that the space does not have, which may be the space's own later edits; they are kept, and in that case `error` names the repository |
+    | `conflict` | it cannot be moved there as things are now |
+    | `quota_exceeded`, `space_full` | there is no room for it |
+    | `rate_limited` | the cap on new repositories can never be met |
+    | `move_cooldown` | an earlier move holds it back |
+    | `no_storage_target`, `no_site_storage` | the organization's storage target, or the site's storage organization, is there no more |
+    | a setting's own code, such as `setting_restricted` | the rules no longer allow that place |
+    | `may_follow_either` | the space could not be put back on its old remote |
+    | `saved_here_only` | the space, on its way to the server, could not be connected to its repository again |
+
+    The space is still where it was, except after the last two. Until the server is
+    started again, the space may follow either repository after `may_follow_either`,
+    and after `saved_here_only` it is saved on this server only and nothing is sent
+    to its repository. Nothing is lost, and an administrator has to start the server
+    again. Repositories the move made are deleted when nothing was pushed to them,
+    and else listed in the target's `leftovers`.
+  - Whether the person who asked may still move the space is looked at when a run
+    begins and again before the switch. The move ends as `forbidden` when they are
+    disabled, deleted or without the right, or when the organization is disabled and
+    they are not a site administrator. A move of the attachments whose switch has
+    landed finishes all the same.
+  - **Cooldown.** After a move that ended well the space may be moved again after
+    `storage.moveCooldownHours` (24 by default; 0 for none). Until then the answer
+    is `409 move_cooldown` with `retryAt` (RFC 3339) and `Retry-After`. Moves of
+    the notes and of the attachments are counted apart; one that failed or was
+    cancelled does not count. A move that an administrator makes of a space they do
+    not own neither waits nor counts. The plan of a bulk `move_storage` (`POST
+    /api/admin/confirm`) names a space the caller owns that has to wait among its
+    `blockers`, with `reason: "move_cooldown"` and `retryAt`. `{"mode": "own"}` moves nothing and has none.
+  - A storage target at which a waiting move has repositories cannot be removed
+    (`409 conflict`); setting another one keeps the old, as for one with spaces.
+  - Several spaces at once: 3.5's bulk with `action: "move_storage"` and a
+    confirmation. Each space is a job of its own (see "Confirmations and bulk
+    actions").
 
 ### Signing in by email address
 
@@ -18384,11 +23158,11 @@ From 3.6 the email address is the main way in; the username stays.
   and the placeholder), then `POST /api/auth/discover` decides whether it goes
   to SSO (above), then it asks for the password or offers a passkey.
 - **Setting an address** that another account holds, verified or not, through
-  `PATCH /api/account`, an administrator's `PATCH /api/users/{id}`, or any
-  invite whose prefilled address is taken (`POST /api/invites` with an
-  `email`, and a new tenant's first administrator, before anything is made):
-  `409 email_taken` (signed in or administrator only, so this tells a
-  signed-in person no more than the invite and member pages do). Setting one's
+  an administrator's `PATCH /api/users/{id}` or `POST /api/admin/users`:
+  `409 email_taken`. Only a site administrator can set any address; an
+  organization's gives one to an account it makes, on its own domains only
+  ("Making an account by hand"). A person's own request (`PATCH /api/account`)
+  and an invitation never say it of an address that is not proved. Setting one's
   own address in another case is not a change of holder. Registration keeps
   3.3's rule of answering the same `202` either way; what was "an enabled
   account of the tenant with this verified address" is now any account on the
@@ -18424,13 +23198,14 @@ From 3.6 the email address is the main way in; the username stays.
   verified address is gone. An identity nobody has, whose address another
   account holds verified, ends in `sso_error=email_in_use` when the sign-in
   vouches for the address (the person signs in to that account and links the
-  provider from their account settings); when it does not vouch for it, a new
-  account (made by the registration mode) is made without the address. One held unverified moves
-  to the new account when the sign-in vouches for it (above), and is left out
-  otherwise.
+  provider from their account settings). One held unverified moves
+  to the new account when the sign-in vouches for it (above). An address the sign-in
+  does not vouch for is not looked up: the new account (made by the registration
+  mode) is made without it, whoever holds it, and the person adds it themselves.
 - **Which sign-ins vouch for an address** (one rule in the server,
   `trustsEmail`). An address a sign-in vouches for is verified at once, with
-  `verified_by` `provider:<slug>`; any other is unverified.
+  `verified_by` `provider:<slug>`; any other is not recorded, neither on an account
+  nor in a request to join.
   - The built-in social providers (3.6's templates): Google and Apple only when
     the token says `email_verified: true`; GitHub only an address its API lists
     as verified (today's `github` kind), and only github.com itself: a GitHub
@@ -18743,6 +23518,8 @@ own organization**.
 | `POST /api/admin/spaces/{space}/view`, `/api/admin/exports…` (3.5) | their tenant's organization spaces, with `features.adminView` | every space |
 | `GET /api/admin/audit/download` | their tenant's rows, with `features.tenantAudit` and `features.auditDownload` | every row |
 | `POST /api/admin/audit/purge` (`site.audit.purge`) | `403 forbidden` | yes |
+| `GET` and `PUT /api/admin/links` (`site.settings.manage`) | `403 forbidden` | yes |
+| `POST /api/admin/audit/{id}/ip-details`, `GET` and `PUT /api/admin/ip-places`, `POST /api/admin/ip-places/update`, `POST /api/admin/ip-places/test` | `403 forbidden` | yes |
 | `POST /api/spaces/{space}/storage/move` | their tenant's spaces (and owners their own) | every space |
 | `POST /api/admin/spaces/{space}/move-tenant` | their tenant's spaces, to an organization they administer too | every space, to any organization or the personal home |
 | `POST /api/admin/tenants/{id}/merge-into` | `403 forbidden` | yes |
@@ -18762,8 +23539,9 @@ administrator" any more. A key is a name, a scope (`site`, `tenant`, `group` or
 `space`), the tenant capability it needs (if any) and a description. The
 registry is in code (`internal/authz`): a key is registered once, and the
 names below, `GET /api/admin/permissions` and the web app's `PermissionKey`
-are the same list (a test compares them). `site.spaces.personal.content` is
-held by the built-in site administrator only: no custom role may hold it.
+are the same list (a test compares them). `site.spaces.personal.content` and
+`site.announcements.manage` are held by the built-in site administrator only:
+no custom role may hold them.
 
 | Key | Scope | Feature | What it allows |
 |---|---|---|---|
@@ -18823,6 +23601,7 @@ held by the built-in site administrator only: no custom role may hold it.
 | `space.write` | space | — | Create, change, move and delete pages and folders |
 | `space.members.manage` | space | — | Add, change and remove the members of the space |
 | `space.manage` | space | — | Rename the space; its inbox, remote, sync, types and templates |
+| `site.announcements.manage` | site | — | Write, send and withdraw the site's announcements to everyone; held by the built-in site administrator only |
 
 - **Built-in roles**, in code: a **site administrator** holds every site and
   tenant key, in every tenant; a **tenant administrator** every tenant key in
@@ -19182,8 +23961,10 @@ streamed a page of 1,000 rows at a time, so the server holds one page and never
 the whole log. The columns are `id`, `time`, `category`, `kind`, `capacity`,
 `tenant`, `actor`, `user`, `username`, `ip`, `detail` (JSON). A cell that starts
 with `=`, `+`, `-`, `@`, a tab or a return gets a `'` in front, so a
-spreadsheet does not take it for a formula. At most 100,000 rows are sent; when
-there were more, the response's trailer `X-Audit-Truncated: true` says so.
+spreadsheet does not take it for a formula. The file has no places (see "Places
+of addresses"): they are worked out when the log is read on the page. At most
+100,000 rows are sent; when there were more, the response's trailer
+`X-Audit-Truncated: true` says so.
 Site administrators: every row (`?tenant=` to narrow). A tenant's
 administrators: their tenant's rows, never the kinds only the server's
 administrators see, while the tenant has `features.auditDownload` (`403
@@ -19235,17 +24016,20 @@ exist, a `before` that is not a time, or a `dry_run` that is not a boolean.
 | `join_limit` | 429 | a tenant holds 1,000 requests to join waiting already |
 | `tenant_disabled` | 409 | approving a request to join a disabled tenant |
 | `join_decided` | 409 | approving, denying or withdrawing a request to join that is no longer waiting (decided, withdrawn, canceled or expired) |
-| `email_taken` | 409 | setting an address another account holds, verified or not (also a deleted account until its purge) |
+| `email_taken` | 409 | setting an address another account holds, verified or not (also a deleted account until its purge), by an administrator or by following a link; a person's own request to add or change an address never says so |
 | `email_not_ascii` | 400 | an address with characters outside ASCII while `users.emailNonAscii` is off; also asking to verify such a stored address then |
 | `feature_off` | 403 | the tenant does not have the feature (`features.*`) what was asked needs; with `feature` (and `permission`, the key, when a route's key needs it); the message is a capitalized sentence naming it ("The API tokens feature is turned off for this organization.") |
 | `takeover_required` | 403 | an administrator who is not a member of the space asked for what only taking it over gives (see "Taking over a space") |
 | `confirm_required` | 409 | a change of a feature, a plan or its assignment that stops something in use (`features.domains`, `features.ownSso`, `features.ownCaptcha`, and `storage.mode` or `storage.assets` for a tenant that has spaces at its storage target), now or at a later start or end of a rule, without the confirmation of `change_capabilities`; turning a domain's join off, or removing the domain, while requests to join by it wait, without the confirmation of `domain_join_off`; with `plan` |
 | `plan_in_use` | 409 | deleting a plan that tenants use; with `tenants` |
-| `partial_unsupported` | 409 | connecting a space to a host that cannot sync partially while `storage.partial.unsupported` is `refuse`; with `host` and `provider` |
+| `partial_unsupported` | 409 | a new connection of a space to a host that cannot sync partially while `storage.partial.unsupported` is `refuse`; with `host` and `provider` |
 | `repo_in_use` | 409 | connecting a space (or making one) with a repository that another space already follows, in either role (found by the repository id its host gave it, through any provider on that host, else by its address), or that was made at a storage target for another space; a space's attachment repository is not its own content repository either; the same space connecting the repository it has again is fine |
 | `no_storage_target` | 409 | making a space in `tenant` mode when the organization has no usable storage target |
 | `no_site_storage` | 409 | making a space in, or moving one to, `site` mode when the site has no usable storage organization |
-| `no_move` | 404 | following a space's move when it has had none since the server started |
+| `no_move` | 404 | following a space's move when it has not been moved |
+| `move_cooldown` | 409 | moving a space, or its attachments, again before `storage.moveCooldownHours` have passed; with `retryAt` and `Retry-After` |
+| `no_connect` | 404 | following, or trying again, a space's connection when it has none |
+| `credential_needed` | 409 | trying a connection again whose token is no longer kept |
 | `storage_target_error` | 502 | the storage target could not make a space's repository (the name was taken twice, the platform refused); with `reason` |
 | `rate_limited` | 429 | as today, also a domain check within its cooldown, with `Retry-After` |
 | `domain_claimed` | 409 | another tenant holds the verified claim |
@@ -19647,11 +24431,12 @@ which checks the registration mode of that organization, `quota.people` (inside
 the transaction, with the usage row locked) and `restrictOrgs`, is idempotent,
 writes `member_added`, and drops the person's permission cache.
 
-- **Invites** (`POST /api/invites`): when the address belongs to an account,
+- **Invites**: when the address belongs to an account,
   accepting the invite (signed in as that account) adds the membership with the
   invite's role; otherwise it makes a personal account with the membership.
-  `POST /api/invites` answers the same either way (3.6's `409 email_taken` for
-  invites is gone).
+  Making one answers the same either way (3.6's `409 email_taken` for
+  invites is gone), and so does its link until the address is proved ("An
+  invitation that names an address").
 - **By domain, automatic** (`join.domain: "auto"`): an account whose verified
   address is on the domain gets the membership at its next sign-in, or when it
   verifies such an address, with `defaultRole`, and a notice. It may leave.
@@ -19729,9 +24514,10 @@ changes the account.
   it. `403 invite_new_account` for one that makes an account, `409
   already_member`, `404 not_found` for a token that is not good (counted as a
   failure of the address, as for a new account), and the organization's own
-  refusals (`409` disabled, `403 registration_closed`). Inviting an address that
-  has an account is no longer `409 email_taken` (that stays for an account in the
-  recycle bin): the answer is the same whether or not an account holds it, and
+  refusals (`409` disabled, `403 registration_closed`). `token` is the link's or
+  the one a right code gave; no code is needed. Inviting an address that
+  has an account, in the recycle bin or not, is no longer `409 email_taken`:
+  the answer is the same whether or not an account holds it, and
   the batch no longer says `other_tenant`.
 - **`GET /api/account/joinable`**: `{"organizations": [{"tenant", "domain",
   "join": "auto"|"request"|"sso", "request": {id, state, created, expires} | null}],
@@ -19787,6 +24573,7 @@ changes the account.
   else `heir`; nothing is handed to anyone the person leaving or the
   administrator removing did not name), `leave`, `revoke` (their tokens and
   OAuth grants bound to the tenant, and their group memberships there: counts),
+  `openedByLink` (pages they opened by a link, "Sharing one page, and links"),
   `needsHeir` (spaces with no one named to take them, each `{"id", "name",
   "suggested"}` where `suggested` is `{"id", "username"}` of the earliest direct
   editor who may take it over, or `null`: the dialog offers it chosen, and the
@@ -19838,7 +24625,8 @@ changes the account.
   `PUT /api/session/tenant` (to that organization only), `GET /api/spaces`,
   `GET /api/groups`, `GET /api/people`,
   `GET /api/settings`, `GET /api/notifications`, `GET /api/notifications/unread`,
-  `POST /api/notifications/read`, the sign-in starts and callbacks
+  `GET /api/notifications/{id}`, `POST /api/notifications/read`, `GET`, `PUT` and
+  `DELETE /api/notifications/push`, the sign-in starts and callbacks
   (`/api/auth/…`: providers, discover, `{kind}/{slug}/start`, the callbacks,
   the ACS and metadata, the passkey sign-in), `GET /api/captcha` and the
   verification of the session (`POST /api/session/verify/passkey/…`). A start
@@ -20085,7 +24873,7 @@ suspension is lifted.
 | `already_member` | 409 | accepting an invitation, or asking to join, for an organization the person is in (any state: a suspended member is not let round the suspension) |
 | `invite_other_address` | 403 | accepting an invitation sent to an address this account does not hold verified |
 | `invite_new_account` | 403 | accepting, as an account, an invitation that makes an account (a site administrator's, or one into the personal home) |
-| `sign_in_required` | 409 | `POST /api/invites/accept` for an invitation sent to an address a live account holds verified |
+| `sign_in_required` | 409 | `POST /api/invites/accept` for an invitation whose address is proved and that a live account holds verified |
 | `join_not_allowed` | 403 | asking to join an organization no verified address of the person's lets them join (the same answer whether the organization exists) |
 | `join_address_changed`, `join_person_gone` | 409 | approving a request whose address is no longer a verified address of its account, or whose account is gone or disabled |
 | `session_scoped` | 403 | a session made by an organization's single sign-on by the domain rule, for anything but that organization |
@@ -20620,6 +25408,163 @@ inbox: Quick/Notes
 `avatar_changed` (`user`), `space_icon_changed` (`space`, `kind`),
 `tenant_logo_changed` (`tenant`).
 
+## Links
+
+The links the site's administrators put in the menus of the app and at the foot
+of pages. There is one list for the whole site. It is not a layered setting:
+organizations neither see it in their administration nor have links of their own.
+Accounts mode only; in single-user mode the routes are `404 not_found`, and the
+answers below have no `links`.
+
+Three entries are built in and always in the list; their name, icon, address,
+places and place in the order can be changed:
+
+| `kind` | `id` | Address | Without an address | `places` at first |
+|---|---|---|---|---|
+| `help` (Help Center) | `help` | `https` or `mailto:` | not shown anywhere | `menu`, `sidebar`, and `signIn` as an icon |
+| `rules` (content rules) | `rules` | `https` only, as `/rules` forwards to it | the page `/rules` of the app | `menu`, `about` |
+| `apps` (Download the Apps) | `apps` | `https` only | not shown anywhere | `menu`, and `signIn` as an icon |
+| `own` | made by the server | `https` or `mailto:` | refused | as sent; the web begins with `menu` |
+
+The content rules can be neither removed nor switched off, and the agreement at
+sign-up names them whatever their places are: people agree to them there, so there
+is always a way to read them.
+
+**The link to download the apps is for browsers.** A client that is one of the
+apps, on a phone or on a computer, shows it in no place, signed in or not,
+whatever an answer or what it remembers says. A new server has no address for it,
+so a server shows it only once its administrators gave it one. A stored list that
+has no `apps` entry is read with it, after the content rules and without an
+address.
+
+### Places
+
+`places` says where a link is shown and how it looks there. It is an object: each
+key is a place, and its value is the look. A place that is not in it does not show
+the link.
+
+| Place | Where | Looks |
+|---|---|---|
+| `menu` | the account menu and, on a phone, "Me" | `label` |
+| `sidebar` | the foot of the sidebar, beside the appearance button, and, on a phone, "Me" | `icon` |
+| `about` | "About" in Settings | `label` |
+| `signIn` | the foot of the sign-in page; for the help center the foot of every page before the app | `label`, `icon` |
+| `shared` | the foot of a page opened by its link, for somebody who is not signed in | `label`, `icon` |
+
+- `label` is the icon with the name. `icon` is the icon alone, in one row of
+  buttons; its name is what the button is called and its tooltip. Only the places
+  with such a row have it; the foot of the sidebar has nothing else.
+- "Me" has a link once that is in both `menu` and `sidebar`, with its name.
+- The account's name keeps its room at the foot of the sidebar: two links stand
+  there as icons, and of more only the first, with a button that opens a menu of
+  the rest.
+- At the foot of the sign-in page the icons stand in the row of the language and
+  theme buttons. That row is never two: at most six buttons stand in it, and where
+  there would be more, the last one opens a menu of the rest.
+- While the help center has no address, the row of the pages before the app has a
+  "?" in its stead, which leads to the contact address (`legal.contact`) where
+  there is one.
+- A client leaves out a place it does not know, and shows a look it does not know
+  as the first one of the place above. A new place is a new key: no other change of shape.
+
+### `GET /api/admin/links`
+
+`site.settings.manage`.
+
+```json
+{"rev": 4,
+ "max": 20,
+ "links": [
+   {"id": "help", "kind": "help", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "https://help.example.com/", "on": true, "places": {"menu": "label", "sidebar": "icon", "signIn": "icon"}},
+   {"id": "rules", "kind": "rules", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "", "on": true, "places": {"menu": "label", "about": "label"}},
+   {"id": "apps", "kind": "apps", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": "https://example.com/download/", "on": true, "places": {"menu": "label", "signIn": "icon"}},
+   {"id": "01JD3K8Q7Z", "kind": "own", "names": {"zh-CN": "服务状态", "en-US": "Service status"}, "icon": "activity", "url": "https://status.example.com/", "on": true, "places": {"menu": "label", "signIn": "icon", "shared": "label"}}
+ ]}
+```
+
+- The order of `links` is the order everywhere.
+- `names`: a name for each language of the product, at most 60 characters. An own
+  link needs one of them, and goes by the other where one is empty. A built-in
+  link with an empty name goes by its usual one in that language.
+- `icon`: a name from the app's icon set or one emoji, by the rules of a page's
+  icon, or `""` for the usual one of its kind. It has no color.
+- `url`: `""`, an `https` address or `mailto:` with one e-mail address and nothing
+  after it; at most 500 characters.
+- `on`: an own link that is off is in no other answer.
+- `places`: see "Places". An own link has at least one; a built-in one may have
+  none.
+- `max`: how many own links there can be.
+
+### `PUT /api/admin/links`
+
+`site.settings.manage`. The body is `{"rev", "links"}`: the whole list as it is to
+be, with the `rev` that was read. A new link has the `id` `""`. It answers the
+document as `GET` does, with the next `rev`; a list that is the same as before
+changes nothing and keeps it.
+
+- `409 conflict` with the document as `current` when `rev` is not the current one:
+  another administrator wrote in between, and nothing is stored. The web reads the
+  list again, keeps what was typed, and applies the one change to the new list when
+  it is saved again.
+- `400 invalid` with `field`, the first thing that is wrong:
+  - `links`: a built-in link is missing or there twice, an `id` is unknown, twice
+    or of another `kind`, or there are more than `max` own links;
+  - `links[3].names` (an own link without a name), `links[3].names.en-US` (too
+    long, or a control character), `links[3].icon`, `links[3].places` (an unknown
+    place or look, a look the place does not have, or none for an own
+    link);
+  - `links[3].url`: not a kind of address the link takes, longer than 500
+    characters, with a username or a password in it, or with a space, a control
+    character or a backslash.
+- What is sent as `on` of a built-in link is ignored.
+- A request body is at most 64 KiB.
+- Audited as `links_changed` (category `admin`, a kind only the site's
+  administrators see): `{"added": [{"name", "host"}], "removed": [{"name",
+  "host"}], "changed": [{"name", "host", "fields": ["url"]}], "moved": true}`, each
+  only when there is something in it. The host alone is kept, never the whole
+  address, which may carry a key.
+
+### Where they are read
+
+No client asks for them separately. They are in two answers it reads anyway, as
+`links`, each `{"id", "kind", "names", "icon", "url", "places"}`, where `places`
+has only the places named for that answer:
+
+- `GET /api/auth/providers`, for anybody: the help center when it has an address,
+  the content rules, the link to the apps when it has an address and one of these
+  places, and the own links that are on and have `signIn` or `shared`, each with
+  those two places at most. What is only in the app, and that there is
+  anything else, is not told to a visitor who is not signed in.
+- `GET /api/settings`, for the person who is signed in: the same help center and
+  content rules, the link to the apps when it has an address and one of these
+  places, and the own links that are on and have `menu`, `sidebar` or `about`,
+  each with those three places at most.
+
+A client leaves out a link of a `kind` it does not know, wherever it reads one:
+in either answer, in what it remembers and in what came with the page. The
+administration lists such a link by its name or `id`, offers no editor for it and
+sends it back unchanged.
+
+Every link opens in a new tab; an app opens it outside itself. The web shows
+nothing until it knows the links, and remembers the last ones on the device: those
+of the sign-in page for everybody, those of the app until the person signs out.
+Before a remembered address is used it is checked by the rules above.
+
+### Storage
+
+One row: the value of the key `links` in `site_records`, the server's table for
+site-wide values, as JSON (`{"rev", "links"}`). There are at most 23 entries, they
+are always read and written whole, and their order is the order of the array. Rows
+of their own would need an order column, several writes for one move and a
+transaction to compare `rev`, and nothing asks for a single one. No row means the
+built-in links without an address.
+
+A write replaces the value only while it is still the one that was read, and moves
+the revision of the settings in the same transaction. The two lists above are kept
+in memory with the settings of the site, made when these are read, so a request
+costs no query; another process learns of a write the way it learns of a changed
+setting, and the `ETag` of `GET /api/settings` changes with it.
+
 ## Administration
 
 Accounts mode, administrators only; single-user mode answers `404`, anyone else
@@ -20740,6 +25685,67 @@ very next request answers `404 not_found`. `409 busy` when requests still use
 the space or its pending changes cannot be committed: nothing was changed, try
 again. `409 personal_space` for a personal space, which goes with its person.
 
+### The work of the server
+
+`GET /api/admin/status/work` (`site.status.read`; `403 forbidden` in an
+organization's scope, `404` in single-user mode): what waits in the server's
+queues, how the work it does by itself went, and what of the two needs a look.
+It reads memory, the jobs that have not ended and those that failed in a day,
+and nothing that grows with the spaces or the people, so a page may ask it every
+ten seconds. It changes nothing, and names no recipient, subject or content of
+a mail.
+
+```json
+{"at": "2026-12-28T10:00:00Z", "startedAt": "2026-12-27T08:00:00Z",
+ "attention": {"checked": ["restoreHeld", "storageCritical", "mailFailing", "queueSlow", "workFailed", "workLate", "serverJobsFailed", "jobsFailed"],
+               "items": [{"kind": "queueSlow", "key": "exports"}, {"kind": "jobsFailed", "count": 3}]},
+ "queues": [{"key": "exports", "running": 1, "waiting": 4, "later": 1, "waitSeconds": 25200,
+             "failed": 0, "failedHours": 24, "behind": "changes"}],
+ "periodic": [{"key": "tokens", "everySeconds": 3600, "state": "ok", "startedAt": "2026-12-28T09:12:00Z",
+               "tookMs": 12, "error": "", "nextAt": "2026-12-28T10:12:00Z", "late": false}],
+ "memory": {"used": 188743680, "budget": 1073741824}}
+```
+
+- `queues`, always all of them, in this order: `mail`, `connect` (connections
+  of spaces to repositories), `changes` (bulk actions, moves of spaces, of
+  attachments and between organizations, a rebuild of the site's storage),
+  `exports`, `recycle`, `other` (the server's own jobs, and any kind not named
+  here), `restores` (spaces fetched again to be opened) and `indexes` (indexes
+  built again). The revoking of Apple's tokens is counted in none.
+  `later` are those of `waiting` that wait for a time of their own (a retry).
+  `waitSeconds` is how long the one that could have begun for longest has
+  waited: `null` when none could, and always for `restores` and `indexes`, which
+  do not say. `mail` is the site's own sender only, in every number: what waits
+  for an organization's own server is not in it. `failed` counts the last
+  `failedHours` hours (mail: 1; jobs: 24, failed or done with items that failed,
+  and of the newest 1000 of them); `null` for the last two. `behind` names the queue this one waits for now.
+- `periodic`, by key: `state` is `never` (not since the server started),
+  `running`, `ok` or `failed` (then `error` says why: one line of at most 300
+  characters, an address in it without its password and query). `startedAt` and
+  `tookMs` are the last run's. `everySeconds` is `0` for work that runs when
+  something is due; `nextAt` is `null` when nothing is. `late`: it should have
+  run and has not. `samlMetadata` and `accountDeletions` fail when one of
+  the providers or accounts did. The record is memory only, except that of
+  `autoClean` (its last job that began, `failed` also when a space could not be
+  cleaned; it begins within the hour after `nextAt`) and of `addresses` (the database of places, whose `error` is a code,
+  see "Places of addresses"). The keys: `recycle`, `sizes`, `usage`, `pressure`,
+  `remoteHosts`, `sessions`, `samlMetadata`, `tokens`, `grants`,
+  `accountDeletions`, `domains`, `orgHosts`, `links`, `reminders`, `autoClean`,
+  `addresses`. Work the server's settings switch off is not listed, nor
+  is `recycle` until what a stop of the server left over is done.
+- `attention.items`: `restoreHeld` (`at`), `storageCritical`, `mailFailing`
+  (`at`, `count` of the last hour, and `message` for a caller with
+  `site.mail.manage`), `queueSlow` (`key`: something that could begin has waited
+  longer than 2 minutes for mail, 10 for a connection, 30 for the recycle bin, 2
+  hours for `changes` and `other`, 6 hours for an export; never while the server
+  is held after a restore), `workFailed` and `workLate` (`key`, `at`),
+  `serverJobsFailed` (`count`, and `message`, why the latest failed: of 24 hours
+  and of the kinds no list shows, apart from those `periodic` tells of), and
+  `jobsFailed` (`count`, `more`: of 24 hours and of the kinds the caller may
+  follow). `checked` are the kinds that were looked for.
+- A client shows a queue or a piece of work it does not know under its key, and
+  ignores a field it does not know.
+
 ### `GET /api/admin/status`
 
 ```json
@@ -20783,7 +25789,7 @@ before any tenant is known). Written with `PUT /api/admin/settings/{key}` and re
 | `captcha.provider` | choice | `image` | `image`, `turnstile`, `recaptcha` or `hcaptcha` |
 | `captcha.contexts` | document | all off | `{"login", "invite", "setup", "forgot", "register": {"on", "when": "always"\|"after_failures", "failures": 1–100}}`; a partial document is merged over the current one, and the answer is the whole |
 | `signin.lockout.enabled`, `.minutes`, `.scope` | boolean, 1–10080, choice | `false`, 15, `ip_account` | `ip_account`, `ip` or `account` |
-| `signin.perMinute`, `signin.maxFailures`, `signin.windowMinutes` | limits | 10, 10, 15 | as in "Rate limit, failure caps and lockout" |
+| `signin.perMinute`, `signin.maxFailures`, `signin.maxAddressFailures`, `signin.windowMinutes` | limits | 60, 10, 50, 15 | as in "Rate limit, failure caps and lockout" |
 | `sessions.idleDays`, `sessions.maxDays` | limits | 30, 90 (the `--session-*` flags) | 1–365 and 1–3650, `maxDays` at least `idleDays` |
 
 The server works the policy out from them once for each set of their values (a
@@ -21153,6 +26159,9 @@ The audit log (see "Audit log" under "Signing in"), newest first:
  "next": "01JD3O..."}
 ```
 
+A row with an address can also have its `place`, and the answer has `places`
+beside `items` and `next` (see "Places of addresses").
+
 `sensitive` is the flag the row was written with (`audit_log.sensitive`, see
 "Audit log"): the server's own decision, by kind and by the row's detail, never
 worked out by a client.
@@ -21193,6 +26202,339 @@ always sensitive (the registry's flag, the list under "Audit log"); a kind that
 is `false` can still write a sensitive row, by its detail, which only the row's
 own `sensitive` says.
 
+### Places of addresses
+
+The log keeps addresses, and an administrator reads where they are. There are two
+separate things:
+
+- **The place** of every address shown: country, region and city, from a
+  database file on the server. Nothing leaves the server for it.
+- **The details** of one address, from an online source: only when a site
+  administrator asks for them with a button, one address at a time, asked by the
+  server. Off until a site administrator switches it on.
+
+Each has several sources to choose from, and one of the site's own. Only site
+administrators choose.
+
+A place is worked out when the log is read and never stored: `audit_log` and the
+data a person downloads hold none.
+
+#### The place in a row
+
+`GET /api/admin/audit` for everybody who may read it, administrators of an
+organization included:
+
+```json
+{"items": [{"id": "01JD3P...", "kind": "login_failed", "ip": "203.0.113.7",
+            "place": {"country": "JP", "region": "Tokyo", "city": "Chiyoda"}},
+           {"id": "01JD3N...", "kind": "login", "ip": "192.168.1.20",
+            "place": {"private": true}}],
+ "next": null,
+ "places": {"source": "dbip-city", "credit": "", "details": true}}
+```
+
+(the other fields of a row left out here).
+
+- `place` is absent when the row has no address, when there is no database, and
+  when the database does not know the address. That is never an error.
+- `private: true`, alone, is an address that is not a public one: private,
+  loopback, link-local, carrier-grade NAT, documentation or otherwise reserved.
+  It needs no database and is never looked up, here or online.
+- `country` is an ISO 3166-1 code of two letters. The client makes the name
+  from it, in the reader's language. `region` and `city` are names, in the
+  reader's language (the account's, else `Accept-Language`) where the database
+  has them, else in English. Any of the three may be absent, not all of them.
+- `places.source` is the source of the database in use, which is what the
+  attribution names; `null` when there is none. It can differ from the setting
+  while a new source is being fetched.
+- `places.credit` is the line an administrator wrote for the database in use when
+  its source is `own` or `url`, else `""`.
+- `places.details` says whether this reader may ask for the details of an
+  address: `online.on` is true and the reader sees the whole server's
+  log. Never true for an organization's administrator, nor for a site
+  administrator in an organization's scope.
+
+An address that is in several rows of a page is looked up once.
+
+**Attribution.** Whoever shows places shows, near them, the line the source asks
+for: for `dbip-city` and `dbip-country` "IP Geolocation by DB-IP" as a link to
+`https://db-ip.com`; for `maxmind-city` "This product includes GeoLite Data
+created by MaxMind, available from https://www.maxmind.com" with that link; for
+`ipinfo-lite` "IP address data powered by IPinfo" as a link to
+`https://ipinfo.io`; for `own` and `url` `places.credit`, as plain text, when it
+is not empty. The lines for the details are under "The online sources".
+
+#### The database
+
+One file for the whole server, chosen with `database.source`:
+
+| Source | What it holds | Needs |
+|---|---|---|
+| `dbip-city` (default) | DB-IP City Lite: cities. About 60 MB to fetch, 125 MB on the disk; monthly | nothing |
+| `dbip-country` | DB-IP Country Lite: countries only. About 4 MB, 8 MB on the disk; monthly | nothing |
+| `maxmind-city` | MaxMind GeoLite2 City: cities, with names in several languages | `maxmindAccount` and the secret `maxmind` |
+| `ipinfo-lite` | IPinfo Lite: countries only | the secret `ipinfo` |
+| `url` | a MaxMind DB file the server fetches from `database.address` | the address, and the secret `database` when it names a place for one |
+| `own` | a MaxMind DB file (`.mmdb`) an administrator puts at `ip-places/own.mmdb` in the data directory | the file |
+| `off` | no database | |
+
+- While `database.automatic` is on, the server fetches the database by itself
+  in the background and renews it: DB-IP's when a new month is out (the month
+  before stands in while the new one is not there yet), the others weekly, and
+  the server's own copy of `own.mmdb` when that file changed (looked at daily).
+  It does so only when it has a public URL that is not on a loopback host, and
+  not in the first minutes after it started. A failure is tried again after an
+  hour, then at longer intervals up to a day.
+- A new file is checked before it takes the place of the old one: it has to be
+  a MaxMind DB that says the country of addresses (a database of networks or
+  providers alone is `not_a_database`). After any failure the database in use
+  stays in use.
+- Changing the source, its account, address, header or secret starts a fetch when
+  automatic updates are on. The old source's database stays in use until the new
+  one is there; `off` deletes it.
+- **`url`** may answer with an `.mmdb`, an `.mmdb.gz` or a `.tar.gz` that holds
+  one, told by what is in it and not by its name. It is held to the limits of
+  the others: 256 MiB as it arrives, 400 MiB unpacked, 30 minutes. At most
+  three redirects are followed, to `https` only; neither the secret nor the
+  address it was in goes to another host. A redirect to another host whose
+  address repeats the secret is not followed (`failed`): give the address it
+  leads to instead.
+- The files are in `ip-places/` of the data directory. All of it can be fetched
+  again, so a backup leaves this directory out (keep your own `own.mmdb`
+  elsewhere). No export contains it.
+
+#### The online sources
+
+One for the whole server, chosen with `online.provider`. Except for `custom`, the
+address is fixed in the server.
+
+| Provider | Asked | Secret | Line shown with an answer |
+|---|---|---|---|
+| `ipinfo` (default) | ipinfo.io, the best interface the token is good for | `ipinfo`, optional | "IP address data powered by IPinfo", linked to `https://ipinfo.io` |
+| `geolite` | MaxMind GeoLite City web service | `maxmind` and `maxmindAccount` | the line of `maxmind-city` above |
+| `geoip-city` | MaxMind GeoIP City Plus web service, paid by the question | the same | "MaxMind GeoIP", linked to `https://www.maxmind.com` |
+| `geoip-insights` | MaxMind GeoIP Insights web service, paid by the question | the same | the same |
+| `ip2location` | IP2Location.io | `ip2location`, optional | "{name of the site} uses IP2Location.io IP geolocation web service", linked to `https://www.ip2location.io` |
+| `ipregistry` | Ipregistry | `ipregistry` | "IP data by Ipregistry", linked to `https://ipregistry.co` |
+| `ipgeolocation` | ipgeolocation.io | `ipgeolocation` | "IP data by ipgeolocation.io", linked to `https://ipgeolocation.io` |
+| `ipdata` | ipdata | `ipdata` | "IP data by ipdata", linked to `https://ipdata.co` |
+| `custom` | `online.address` | `custom`, when the address or `online.header` names a place for one | `credit` of the answer, as plain text, when it is not empty |
+
+The lines are not translated. `maxmind` and `ipinfo` serve both the database and
+the details. Every secret is kept when another source is chosen, so switching back
+needs nothing typed.
+
+- **Sent:** the address and the source's own key, nothing else: no id, no
+  person, no header of the caller. The key goes in a header; ipgeolocation.io and
+  ipdata take it only in the address of the request, which is therefore never
+  logged, answered or part of an error.
+- **Limits:** 5 seconds, 64 KiB, no redirect, no proxy, public addresses only.
+- **Kept answers:** an answer is kept in memory for 24 hours, at most 1,000 of
+  them; asking again sends nothing. All are forgotten when anything of `online`,
+  `maxmindAccount` or the secret in use changes.
+
+#### Addresses of the site's own
+
+`database.address` and `online.address`, at most 2,000 characters:
+
+- `https` with a host name or a public address, any port, no user and no
+  fragment. A literal address that is not public, and `localhost`, are refused
+  when saved (`400 invalid`, reason `host_not_public`); a name is judged each time
+  it is dialed. A server started with `--remote-unsafe` also takes `http` and
+  private addresses, as for Git hosts. There is no list of internal hosts that
+  are let through.
+- `online.address` has `{ip}` exactly once, in the path or the query;
+  `database.address` has none.
+- `{key}`, at most once, in the path or the query, stands for the secret. Write
+  the secret there only when the source takes it nowhere else, and never write
+  the secret itself into the address: the address is shown to every site
+  administrator. `header` is the name of a request header whose whole value is the
+  secret (`Bearer …` included, when the source wants that). One of the two, not
+  both; with neither, no secret is sent and none may be set.
+- **A secret belongs to the address and header it was given for.** With another
+  address (any part of it) or another header, a `PUT` or a test has to give the
+  secret again or clear it, else `400 ip_places_secret_again` with `field`. The
+  server checks this again before each request, so a secret never goes anywhere it
+  was not given for.
+
+`online.fields` says where the values are in the JSON answer, as dot paths
+(`location.country.code`, `subdivisions.0.names.en`); at most 200 characters
+each. The names are `country`, `region`, `city`, `postalCode`, `latitude`,
+`longitude`, `timezone`, `asn`, `name`, `domain`, `type`, `hostname`, `service`
+and the marks `hosting`, `vpn`, `proxy`, `tor`, `relay`, `mobile`, `satellite`,
+`anycast`; another is `400 invalid`. A name that is left out is looked for at the
+places the sources above, and the services shaped like them, use; `""` says not to
+look. A path that is given and finds nothing gives nothing: it is not looked for
+elsewhere.
+
+What is found is brought to one form, whatever the source: `country` only as a
+code of two letters; `asn` as `AS64500`, also from a number; coordinates from
+numbers or texts, both or neither; a mark only from `true`, `1` or `"true"`; no
+control characters, at most 200 characters; `""` and `"-"` are nothing. A text
+that repeats the secret is left out.
+
+#### `GET /api/admin/ip-places`
+
+`site.settings.manage`. The settings and the state of both:
+
+```json
+{"settings": {
+   "database": {"source": "dbip-city", "automatic": true, "address": "", "header": "", "credit": ""},
+   "online": {"on": false, "provider": "ipinfo", "address": "", "header": "", "credit": "", "fields": {}},
+   "maxmindAccount": "", "mail": true},
+ "secrets": {"ipinfo": false, "maxmind": false, "ip2location": false, "ipregistry": false,
+             "ipgeolocation": false, "ipdata": false, "custom": false, "database": false},
+ "database": {"source": "dbip-city", "granularity": "city", "built": "2026-12-01T06:40:00Z",
+              "fetched": "2026-12-02T03:10:00Z", "bytes": 125263009, "credit": ""},
+ "automatic": "on",
+ "running": false,
+ "lastTry": {"at": "2026-12-02T03:10:00Z", "error": null},
+ "nextTry": "2027-01-01T08:00:00Z"}
+```
+
+- `settings` is what was chosen; `secrets` says which are set, never a value.
+- `settings.mail` (`true` on a new server): the mail about a sign-in on a new
+  device says the approximate place of the address, from the database alone. That
+  mail does not name the source.
+- `database` is the one in use, or `null`. `built` is the date the file itself
+  names, `granularity` is `city` or `country`. `credit` is the one it was fetched
+  under, or the setting's while its address is the one it came from.
+- `automatic`: `on`; `off` (`database.automatic` is off, or the source is
+  `off`); `local` (it is on, but the server has no public URL or one on a
+  loopback host, so it fetches only when asked).
+- `running`: a fetch is going on. `lastTry` is `null` before the first;
+  `nextTry` is `null` while one is going on and whenever `automatic` is not
+  `on`.
+- `lastTry.error` is `null` or one of: `unreachable`, `refused` (the source did
+  not accept the account, key or token), `limited` (too many downloads
+  for the source), `not_found` (the source has no such file), `missing_key`
+  (the account, key or token the source needs is not set), `missing_file`
+  (there is no `own.mmdb`), `too_large`, `not_a_database`, `no_space` (less
+  than 1 GiB would be left on the disk), `failed` (anything else; the server's
+  log says what). Never the source's own words or an address.
+
+#### `PUT /api/admin/ip-places`
+
+`site.settings.manage`. Changes the settings and the secrets together:
+
+```json
+{"settings": {
+   "database": {"source": "url", "automatic": true,
+                "address": "https://files.example.net/geo/city.mmdb.gz", "header": "X-Api-Key",
+                "credit": "Data by Example Networks"},
+   "online": {"on": true, "provider": "custom",
+              "address": "https://geo.example.net/v1/{ip}?key={key}", "header": "", "credit": "",
+              "fields": {"country": "geo.cc", "vpn": "risk.vpn"}},
+   "maxmindAccount": "", "mail": true},
+ "secrets": {"custom": "…", "database": "…", "ipdata": null}}
+```
+
+- `settings` is the whole document, as `GET` gives it; absent, the settings stay
+  as they are. Without `mail` that one stays as it is, for a client that does not
+  know it. In `secrets` only what changes: a text sets a secret (one line, at
+  most 2,000 bytes), `null` clears it.
+- Everything is checked first, and stored in one transaction or not at all. `200`
+  with what `GET` gives. `400 invalid` names the `field` (`online.address`).
+  `400 ip_places_key_required`, with `field` (`secrets.ipregistry`,
+  `maxmindAccount`): `online.on` is true and the provider, or its address or
+  header, needs a secret that would not be there; also for a `database.source`
+  that needs one.
+- What belongs to a source that is not chosen is kept, and checked all the same,
+  except an address and header that are the ones stored: they stay, also when the
+  server would not take them any more (saved under `--remote-unsafe`, which is
+  now off). Choosing the source checks them, and so does each request. An address
+  may be empty while its source is not chosen; for the source that is chosen it
+  may not (`400 invalid`).
+- Audited as one `ip_places_changed`.
+
+#### `POST /api/admin/ip-places/test`
+
+`site.settings.manage`. Asks an online source once about an address that is
+nobody's (that of a public name server), and says what was read. Nothing is stored
+or kept. The body is that of `PUT`, of which `settings.online`,
+`settings.maxmindAccount` and `secrets` are used; a secret that is not given is
+the one stored, under the same rule for another address. `online.on` does not
+matter. `200` whenever a request went out:
+
+```json
+{"ok": true, "status": 200,
+ "details": {"ip": "203.0.113.7", "provider": "custom", "source": "geo.example.net", "credit": "",
+             "asked": "2026-12-26T09:00:00Z", "place": {"country": "JP"}, "marks": ["vpn"]},
+ "answer": [{"path": "geo.cc", "value": "JP"}, {"path": "risk.vpn", "value": "true"}]}
+```
+
+- `ok: false` has `error` instead of `details`: `ip_details_token`,
+  `ip_details_limit`, `ip_details_unreachable` or `ip_details_empty` (it answered,
+  and nothing of it could be read). `status` is the status it answered with,
+  `null` when it did not answer.
+- `answer`, for `custom` only: the values of the JSON it answered with and their
+  paths, at most 100, each value at most 80 characters. Present also with `ok:
+  false` when there was JSON. A value that repeats the secret is `"•••"`.
+- It counts in the limit of the details below. Audited as `ip_places_tested`.
+  `400` as for `PUT`.
+
+#### `POST /api/admin/ip-places/update`
+
+`site.settings.manage`. Fetches the database of the source now, whatever
+`database.automatic` says, also when the one in use is the newest. No body.
+`202` with the state as `GET` gives it, `running: true`: it goes on in the
+background, and the client reads the state until `running` is `false`.
+`409 busy` when a fetch is already going on; `409 ip_places_off` when the source
+is `off`.
+
+#### `POST /api/admin/audit/{id}/ip-details`
+
+The details of the address of the row `{id}`, from the online source. The
+address is never given by the caller, so only one the caller can already read
+can be asked for. Needs `tenant.audit.read` across the whole server (`403
+forbidden` otherwise, as in an organization's scope). No body. `200`:
+
+```json
+{"ip": "203.0.113.7", "provider": "ipinfo", "source": "ipinfo.io", "credit": "",
+ "asked": "2026-12-26T09:00:00Z",
+ "place": {"country": "JP", "region": "Tokyo", "city": "Chiyoda", "postalCode": "100-0001",
+           "latitude": 35.69, "longitude": 139.75, "timezone": "Asia/Tokyo"},
+ "network": {"asn": "AS64500", "name": "Example Networks", "domain": "example.net", "type": "isp"},
+ "hostname": "host7.example.net",
+ "marks": ["hosting", "vpn"],
+ "service": "Example VPN"}
+```
+
+- `ip`, `provider` (as in "The online sources"), `source` (the source's own name
+  to show, for `custom` the host of its address), `credit` (`online.credit` for
+  `custom`, else `""`) and `asked` (when it answered) are always there.
+  Everything else is there only when the source said it, and how much that is
+  depends on the source and the plan of its key. A client leaves out what is
+  absent and does not call it unknown; with nothing else there, the source knows
+  nothing of the address.
+- `network.type` is `isp`, `hosting`, `business`, `education` or `government`,
+  brought to these words from the source's own; another word is the source's.
+  `timezone` is a name such as `Asia/Tokyo`, or `UTC+09:00` where the source gives
+  only that.
+- `marks` are what is true of the address, in this order: `hosting`, `vpn`,
+  `proxy`, `tor`, `relay`, `mobile`, `satellite`, `anycast`. Absent when none is
+  known to be true. `service` is the name of the anonymizing service.
+- What is sent, and how long an answer is kept, is under "The online sources".
+- Each request to the source is one `ip_details_viewed` row.
+
+One person can ask for 20 new addresses in a minute (`429 rate_limited`, with
+`Retry-After`).
+
+#### Errors of this section
+
+| Code | Status | When |
+|---|---|---|
+| `ip_places_off` | 409 | a fetch while the source is `off` |
+| `busy` | 409 | a fetch while one is going on |
+| `ip_places_key_required` | 400 | a source is chosen without the key, account or secret it needs; with `field` |
+| `ip_places_secret_again` | 400 | the address or the header is not the one the stored secret was given for; with `field` |
+| `ip_details_off` | 409 | details while `online.on` is false |
+| `ip_not_public` | 400 | the row has no address, or one that is not public: nothing is sent |
+| `ip_details_token` | 409 | the source did not accept the key, or answers only with one |
+| `ip_details_limit` | 503 | the source's limit for this server or key is reached, or its credit is used up |
+| `ip_details_unreachable` | 503 | the source did not answer in time, or not in a way the server can read |
+| `not_found` | 404 | no such row |
+
 ### The sign-in policy of a tenant
 
 `signin.mode`, `signin.passkeyRoles`, `signin.emailCode`, `signin.emailFirst`, `sessions.idleDays`,
@@ -21202,7 +26544,7 @@ organization decides inside what the site allows, with the lower modes of
 `PUT /api/admin/tenants/{tenant}/settings/{key}` (its administrators, or a site
 administrator), and listed in `GET /api/settings`. What takes the server-wide
 decisions before any tenant is known stays the site's alone: `signin.lockout.*`,
-`signin.perMinute`, `.maxFailures`, `.windowMinutes` (a stricter value of a
+`signin.perMinute`, `.maxFailures`, `.maxAddressFailures`, `.windowMinutes` (a stricter value of a
 tenant would tell which tenant a username is in), `captcha.provider` and its
 keys, and `features.passkeys`.
 

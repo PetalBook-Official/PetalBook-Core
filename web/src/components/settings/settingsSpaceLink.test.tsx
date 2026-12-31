@@ -11,12 +11,14 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { AppPages } from '@/components/layout/AppPages'
 import { tt } from '@/i18n/templates'
 import { tp as tpe } from '@/i18n/people'
+import { tbl } from '@/i18n/blocking'
 import { tgd } from '@/i18n/guide'
 import { tp } from '@/i18n/props'
 import { tp as tpub } from '@/i18n/publish'
 import { toast } from 'sonner'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, pickRole, settle, type, type FxMounted } from '@/testing/harness'
 import { t } from '@/i18n'
+import { tm } from '@/i18n/moves'
 import SettingsRoute from './SettingsRoute'
 import { settingsPath, type SectionId } from './sections'
 import { useOutside } from './useSettings'
@@ -59,6 +61,8 @@ function Behind() {
 
 const routes = [{ path: '*', element: <Behind /> }]
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
+// What the page shows (the list beside it has the search field).
+const page = () => dialog()!.querySelector<HTMLElement>('[data-slot="settings-page"]:not([data-motion-ghost])')!
 const behind = () => document.querySelector<HTMLElement>('[data-testid="behind"]')?.dataset.space
 
 async function open(path: string) {
@@ -92,6 +96,9 @@ describe('the settings link of a space', () => {
       expect(dialog()?.textContent).toContain('Space 02')
       expect(dialog()?.textContent).toContain(t.exporting.spaceTitle)
       expect(behind()).toBe('01FMANY002')
+      // Showing a part moves only the list inside: a frame that can scroll goes up with it, and its head is gone.
+      expect(dialog()!.classList.contains('overflow-clip')).toBe(true)
+      expect(dialog()!.classList.contains('overflow-hidden')).toBe(false)
     } finally {
       Element.prototype.scrollIntoView = real
     }
@@ -149,7 +156,7 @@ describe('the settings of a space that cannot be opened', () => {
   it.each(['general', 'templates', 'members'])('has no form of %s and writes nothing', async (section) => {
     await open(`/settings/${section}?space=NOSUCHSPACE`)
     await settle(() => content().includes(t.editor.spaceMissing), 'the note')
-    expect(dialog()!.querySelector('input, textarea, select')).toBeNull()
+    expect(page().querySelector('input, textarea, select')).toBeNull()
     expect(content()).not.toContain('Space 0')
     expect(links()).not.toContain(`/settings/${section}`)
     expect(links()).toContain('/settings/profile')
@@ -158,7 +165,7 @@ describe('the settings of a space that cannot be opened', () => {
 
   it('still has the sections that are not about a space', async () => {
     await open('/settings/profile?space=NOSUCHSPACE')
-    await settle(() => dialog()?.querySelector('input') != null, 'the profile')
+    await settle(() => page().querySelector('input') != null, 'the profile')
     expect(content()).not.toContain(t.editor.spaceMissing)
     await click(dialog()!.querySelector('nav a[href="/settings/preferences"]'))
     await settle(
@@ -249,7 +256,7 @@ describe('the settings of a space that cannot be opened', () => {
       }))
     })
     await settle(() => content().includes(t.editor.spaceMissing), 'the note')
-    expect(dialog()!.querySelector('input')).toBeNull()
+    expect(page().querySelector('input')).toBeNull()
     expect(content()).not.toContain('Space 0')
   })
 })
@@ -298,7 +305,8 @@ describe('a save that is refused after the person has gone to another space', ()
       'members',
       async () => {
         const label = t.fmt.labeled('名 tang', t.members.role)
-        await type(await until(() => q<HTMLSelectElement>(`select[aria-label="${label}"]`), 'the role'), 'viewer')
+        await until(() => q(`[data-slot="role-menu"][aria-label^="${label}"]`), 'the role')
+        await pickRole(label, t.roles.viewer)
       },
     ],
     [
@@ -309,31 +317,39 @@ describe('a save that is refused after the person has gone to another space', ()
           const l = await until(() => all<HTMLLabelElement>('label').find((x) => x.textContent === label), label)
           return document.getElementById(l.htmlFor) as HTMLInputElement
         }
-        await click(await until(() => button(tgd.advanced), 'the fields at once'))
+        await click(await until(() => button(tm.card.change), 'the way to change it'))
+        await click(await until(() => document.querySelector('[data-place="own"]'), 'the places'))
+        await click(await until(() => button(tgd.advanced, 'body'), 'the fields at once'))
         const url = await field(t.remote.url)
         await type(url, 'https://example.test/a.git')
         await type(await field(t.remote.tokenField), 'x')
-        await click(url.closest('form')!.querySelector('button[type="submit"]'))
+        // Its button is in the foot of the dialog, and belongs to the form all the same.
+        await click(
+          await until(
+            () => [...url.form!.elements].find((e) => (e as HTMLButtonElement).type === 'submit') as HTMLElement,
+            'the button',
+          ),
+        )
       },
     ],
     [
       'adding people',
       'members',
       async () => {
-        await click(await until(() => button(tpe.add), 'add'))
+        await click(await until(() => button(tbl.members.invite), 'add'))
         const within = '[data-slot="dialog-content"]'
         const part = <T extends Element>(sel: string) => document.querySelector<T>(`${within} ${sel}`)
         await type(await until(() => part<HTMLInputElement>('#add-people-search'), 'the search'), 'li')
         await click(await until(() => part('input[type="checkbox"]'), 'a result'))
-        await click(button(tpe.addSelected(1), within))
+        await click(button(tbl.members.inviteSelected(1), within))
       },
     ],
     [
       'adding a group',
       'members',
       async () => {
-        // The second such button: the members' own list is above.
-        await click(await until(() => all('button').filter((b) => b.textContent?.trim() === tpe.add)[1], 'add'))
+        // The groups' button: the members' own one invites, under its own name.
+        await click(await until(() => button(tpe.add), 'add'))
         const within = '[data-slot="dialog-content"]'
         const part = <T extends Element>(sel: string) => document.querySelector<T>(`${within} ${sel}`)
         await type(await until(() => part<HTMLInputElement>('input:not([type="checkbox"])'), 'the search'), 'writ')
@@ -384,6 +400,8 @@ describe('a save that is refused after the person has gone to another space', ()
         entries: (fx) => {
           const tang = addPerson(fx.data, 'tang')
           addPerson(fx.data, 'li')
+          // Everyone is listed, so a part of a name finds them.
+          fx.data.admin.settings.find((s) => s.key === 'people.homeSearch')!.site.value = 'all'
           addGroup(fx.data, 'writers', [])
           fx.data.area.members['01FMANY001'] = [
             { userId: fx.data.auth.users[0].id, role: 'owner' },

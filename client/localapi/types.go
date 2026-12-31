@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"petalbook.app/core/engine/filetypes"
 	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
@@ -36,6 +37,9 @@ type PageResp struct {
 	// the base as well (docs/api.md, "Merging on save").
 	Merged bool `json:"merged,omitempty"`
 	MergeAttribution
+	// NewerFormat: the page is of a format this server or engine does not know, so
+	// it is read only (docs/api.md, "Pages of a newer format").
+	NewerFormat bool `json:"newerFormat,omitempty"`
 	// LastEditor is who last changed the page in the history, and when; absent
 	// when no commit of it is known (docs/api.md, "Page").
 	LastEditor *EditorResp `json:"lastEditor,omitempty"`
@@ -89,7 +93,7 @@ func ToPage(p *space.Page) PageResp {
 	if m == nil {
 		m = page.Meta{}
 	}
-	r := PageResp{ID: p.ID, Path: p.Path, Folder: p.Folder, Rev: p.Rev, Updated: RFC3339(p.Updated), Meta: m, Header: p.Header, Body: p.Body, EffectiveType: p.EffectiveType, PartialProps: p.PartialProps}
+	r := PageResp{ID: p.ID, Path: p.Path, Folder: p.Folder, Rev: p.Rev, Updated: RFC3339(p.Updated), Meta: m, Header: p.Header, Body: p.Body, EffectiveType: p.EffectiveType, PartialProps: p.PartialProps, NewerFormat: m.Newer()}
 	if p.LastEditor != nil {
 		r.LastEditor = &EditorResp{Name: p.LastEditor.Name, At: RFC3339(p.LastEditor.At)}
 	}
@@ -281,6 +285,21 @@ func FileTooLargeBody(limit, size int64, name string) ErrorBody {
 		b.Size = &size
 	}
 	return b
+}
+
+// TypeNotAllowed answers 415 file_type_not_allowed.
+func TypeNotAllowed(w http.ResponseWriter, e *filetypes.NotAllowedError) {
+	WriteJSON(w, http.StatusUnsupportedMediaType, TypeNotAllowedBody(e))
+}
+
+// TypeNotAllowedBody is the body of 415 file_type_not_allowed.
+func TypeNotAllowedBody(e *filetypes.NotAllowedError) ErrorBody {
+	return ErrorBody{Error: "file_type_not_allowed", Message: e.Error(), Name: e.Name, Type: &e.Type, Allowed: e.Allowed}
+}
+
+// ContentMismatchBody is the body of 415 file_content_mismatch.
+func ContentMismatchBody(e *filetypes.ContentError) ErrorBody {
+	return ErrorBody{Error: "file_content_mismatch", Message: e.Error(), Name: e.Name, Type: &e.Type}
 }
 
 // SizeText is a size as a message says it: whole MiB when it is, else bytes.

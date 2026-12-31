@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Field, FormMessage, FormNotice } from '@/components/auth/Field'
+import { WaysReveal } from '@/components/auth/WaysReveal'
 import { QUIET } from '@/components/auth/ProviderButtons'
 import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
@@ -20,6 +21,7 @@ const LINK =
 // at once.
 export function EmailCodeStep({
   address,
+  lead = ts.emailCode.sent(address),
   onSubmit,
   onOther,
   onResend,
@@ -35,9 +37,11 @@ export function EmailCodeStep({
   others,
 }: {
   address: string
+  // What the step says first, when it is not that a code was just sent.
+  lead?: string
   onSubmit: (code: string) => void
-  // Back to the first step, to give another address.
-  onOther: () => void
+  // Back to the first step, to give another address; left out where the address is fixed (an invitation).
+  onOther?: () => void
   // Send another code; offered once `resendIn` (seconds) is 0.
   onResend?: () => void
   resendIn?: number
@@ -93,7 +97,7 @@ export function EmailCodeStep({
   return (
     <>
       <form className="flex flex-col gap-4" onSubmit={submit} data-slot="email-code-step">
-        <p className="text-center text-sm text-muted-foreground">{ts.emailCode.sent(address)}</p>
+        <p className="text-center text-sm text-balance break-words text-muted-foreground">{lead}</p>
         <FormNotice attempt={attempt} stale={stale}>
           {error}
         </FormNotice>
@@ -107,7 +111,6 @@ export function EmailCodeStep({
           onChange={(e) => change(e.target.value)}
           inputRef={inputRef}
           name="code"
-          data-ghost-text=""
           autoComplete="one-time-code"
           inputMode="numeric"
           pattern="[0-9]*"
@@ -116,7 +119,13 @@ export function EmailCodeStep({
           autoFocus
           required
         />
-        <Button type="submit" data-carry="submit" className="h-10" busy={busy} disabled={code.length !== CODE_LENGTH}>
+        <Button
+          type="submit"
+          data-carry="submit"
+          className="min-h-10"
+          busy={busy}
+          disabled={code.length !== CODE_LENGTH}
+        >
           {busy ? ts.emailCode.submitting : ts.emailCode.submit}
         </Button>
         {resendIn === 0 && captcha}
@@ -141,9 +150,11 @@ export function EmailCodeStep({
               {ts.emailCode.usePassword}
             </button>
           )}
-          <button type="button" className={QUIET} onClick={onOther}>
-            {ts.emailCode.other}
-          </button>
+          {onOther && (
+            <button type="button" className={QUIET} onClick={onOther}>
+              {ts.emailCode.other}
+            </button>
+          )}
           {others && (
             <button
               type="button"
@@ -157,9 +168,9 @@ export function EmailCodeStep({
           )}
         </div>
       </form>
-      <Reveal open={showOthers && !!others}>
-        <div className="grid gap-5">{others}</div>
-      </Reveal>
+      <WaysReveal open={showOthers && !!others} className="grid gap-5">
+        {others}
+      </WaysReveal>
     </>
   )
 }

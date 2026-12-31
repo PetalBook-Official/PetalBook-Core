@@ -10,9 +10,13 @@ export const tenantMovesEn: TenantMovesMessages = {
     conflict: 'This cannot be done right now. Try again shortly.',
     quota: (what, used, limit) => `Over the target organization's quota: ${what} ${used} used, limit ${limit}.`,
     failed: 'The action did not succeed.',
+    attachmentsNotAllowed:
+      'The target organization does not allow the place where the attachments are kept. Move them back to the PetalBook server first.',
+    attachmentsUnreachable:
+      'The attachments are in a repository that cannot be read from the target organization. Move them back to the PetalBook server first, or move the space there.',
   },
   space: {
-    action: 'Move to another organization',
+    action: 'Move to another organization…',
     title: (name) => `Move “${name}”`,
     help: "The space keeps its ID, so links and bookmarks keep working. Members who are not in the target organization lose their access, group grants are dropped, and the target's settings and quotas apply from then on.",
     target: 'Target',
@@ -24,6 +28,7 @@ export const tenantMovesEn: TenantMovesMessages = {
     ownerRequired: 'Required: none of the current owners would stay. Choose a member of the target to be an owner.',
     ownerOptional: 'Optional. If you choose someone, that member of the target becomes an owner of the space.',
     ownerMark: 'required',
+    plan: 'What the move does',
     checking: 'Checking what the move would do…',
     checkFailed: 'Could not check this move',
     removedTitle: (n) => (n === 1 ? '1 person will lose access' : `${n} people will lose access`),
@@ -36,6 +41,10 @@ export const tenantMovesEn: TenantMovesMessages = {
     storageBlocked: (from, to) =>
       `The space's storage cannot be moved from ${from} to ${to} now, so the move cannot start.`,
     storageStay: 'Its storage stays where it is.',
+    attachments: (files, size) =>
+      `${files === 1 ? '1 attachment' : `${files} attachments`} (${size}), kept where they are.`,
+    attachmentsBlocked:
+      'The target organization does not allow the place where the attachments are kept, or cannot read the repository they are in, so the move cannot start. Move them back to the PetalBook server first, or move the space there.',
     quotaOk: "Within the target organization's quota.",
     quotaOver: (what, used, limit) => `Over the target organization's quota: ${what} ${used} used, limit ${limit}.`,
     publishingOff: 'Publishing is turned off, and the files it pushed are taken away.',
@@ -54,13 +63,14 @@ export const tenantMovesEn: TenantMovesMessages = {
     },
   },
   merge: {
-    action: 'Merge into…',
+    action: 'Merge',
     title: (name) => `Merge “${name}” into another organization`,
     help: 'Its people, groups and spaces move into the target. Afterward, this organization is disabled and moved to the recycle bin until its retention period ends.',
     target: 'Merge into',
     choose: 'Choose an organization…',
     noTargets: 'There is no other organization to merge into.',
     loadTargetsFailed: 'Could not load the organizations',
+    plan: 'What the merge does',
     checking: 'Checking what the merge would do…',
     checkFailed: 'Could not check this merge',
     people: (total, both, raised) =>
@@ -71,8 +81,15 @@ export const tenantMovesEn: TenantMovesMessages = {
         : `${total} ${total === 1 ? 'group moves' : 'groups move'}.`,
     spaces: (total, size, pages) =>
       `${total} ${total === 1 ? 'space moves' : 'spaces move'} (${size}, ${pages} pages), with their people.`,
+    openEnds: (n, org) => `${n} ${n === 1 ? 'space' : 'spaces'} will no longer be open to ${org}.`,
     ended: (invitations, requests) =>
       `${invitations} ${invitations === 1 ? 'invitation' : 'invitations'} and ${requests} join ${requests === 1 ? 'request' : 'requests'} will end.`,
+    blockers: (n) =>
+      `The attachments of ${n === 1 ? '1 space' : `${n} spaces`} cannot move along, so the merge cannot start`,
+    blockersHelp: 'Move the attachments of these spaces back to the PetalBook server first, or move the spaces there.',
+    blockersMore: (n) => `and ${n} more`,
+    blocker: (name, reason, files) => `${name}${files}: ${reason}`,
+    blockerFiles: (files, size) => ` (${files === 1 ? '1 attachment' : `${files} attachments`}, ${size})`,
     quotaOk: "Within the target organization's totals.",
     quotaOver: (what, used, limit) => `Over the target organization's quota: ${what} ${used} used, limit ${limit}.`,
     notCarried: 'Not carried over',

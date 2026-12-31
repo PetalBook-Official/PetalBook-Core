@@ -175,7 +175,7 @@ export function SiteDomains() {
           <Button
             type="button"
             variant="outline"
-            disabled={q.isFetchingNextPage}
+            busy={q.isFetchingNextPage && ts.more}
             onClick={() => void q.fetchNextPage()}
           >
             {ts.more}
@@ -183,7 +183,7 @@ export function SiteDomains() {
         </div>
       )}
       <Dialog open={moving !== null} onOpenChange={(open) => !open && setMoving(null)}>
-        <DialogContent>
+        <DialogContent sheet>
           {moving && <TransferForm key={moving.domain} d={moving} onClose={() => setMoving(null)} />}
         </DialogContent>
       </Dialog>
@@ -242,7 +242,7 @@ function TransferForm({ d, onClose }: { d: TenantDomain; onClose: () => void }) 
         <Button type="button" variant="outline" onClick={onClose}>
           {ts.cancel}
         </Button>
-        <Button type="button" disabled={!to || assign.isPending} onClick={go}>
+        <Button type="button" busy={assign.isPending && ts.confirm} disabled={!to} onClick={go}>
           {ts.confirm}
         </Button>
       </DialogFooter>

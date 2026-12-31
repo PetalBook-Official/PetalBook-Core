@@ -1,4 +1,5 @@
 import { CardRowsSkeleton, PanelSkeleton } from '@/components/skeletons'
+import { CopyButton } from '@/components/ui/copy-button'
 import {
   createContext,
   useContext,
@@ -13,7 +14,6 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronUp,
-  Copy,
   Eraser,
   FileKey,
   FlaskConical,
@@ -58,11 +58,13 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
+import { SwitchField } from '@/components/ui/switch-field'
 import { Textarea } from '@/components/ui/textarea'
 import { absoluteTime } from '@/lib/time'
 import { adminPath } from '@/lib/urls'
@@ -73,11 +75,12 @@ import { tsec } from '@/i18n/security'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { tg } from '@/i18n/groups'
+import { onButton } from '@/i18n/menuWords'
 import { RequiredMark } from '@/components/ui/field-mark'
 import { Reveal, Rows } from '@/components/ui/motion'
 import { RowActionsMenu } from './RowActionsMenu'
 import { CARD_EDGE } from '@/lib/density'
-import { CHECK_LABEL, ROW_SECOND } from '@/lib/listRow'
+import { ROW_SECOND } from '@/lib/listRow'
 import { useIsMobile } from '@/hooks/use-mobile'
 
 const tp = tsec.providers
@@ -227,9 +230,10 @@ function ProvidersBody({
   // Set by the form in the dialog: something was entered and not saved, or it is being saved.
   const dirtyRef = useRef(false)
   const busyRef = useRef(false)
-  const mayDiscard = () => !busyRef.current && (!dirtyRef.current || window.confirm(tp.discardEdits))
-  const close = () => {
-    if (mayDiscard()) setEditing(null)
+  const { ask, question } = useQuestion(editing !== null)
+  const mayDiscard = async () => !busyRef.current && (!dirtyRef.current || (await ask(tp.discardEdits)))
+  const close = async () => {
+    if (await mayDiscard()) setEditing(null)
   }
   if (off)
     return (
@@ -267,12 +271,13 @@ function ProvidersBody({
             </Rows>
           </>
         )}
-        <Dialog open={editing !== null} asks onOpenChange={(open) => !open && close()}>
-          <DialogContent className="max-w-2xl gap-4 sm:max-w-2xl">
+        <Dialog open={editing !== null} asks onOpenChange={(open) => !open && void close()}>
+          {question}
+          <DialogContent sheet className="max-w-2xl gap-4 sm:max-w-2xl">
             {editing === 'new' ? (
               <NewProvider
                 onDone={() => setEditing(null)}
-                onCancel={close}
+                onCancel={() => void close()}
                 mayDiscard={mayDiscard}
                 dirtyRef={dirtyRef}
                 busyRef={busyRef}
@@ -290,7 +295,7 @@ function ProvidersBody({
                       key={editing.id}
                       initial={editing}
                       onDone={() => setEditing(null)}
-                      onCancel={close}
+                      onCancel={() => void close()}
                       dirtyRef={dirtyRef}
                       busyRef={busyRef}
                     />
@@ -437,10 +442,12 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
   const api = useProviderApi()
   const changed = useChanged()
   const narrow = useIsMobile()
-  const [busy, setBusy] = useState(false)
+  // What is running: only the button that asked for it shows it, and all the others wait.
+  const [running, setRunning] = useState<'' | 'check' | 'test' | 'enable'>('')
+  const busy = running !== ''
   const [error, setError] = useState('')
-  const run = async (fn: () => Promise<unknown>, done?: string) => {
-    setBusy(true)
+  const run = async (what: 'check' | 'test' | 'enable', fn: () => Promise<unknown>, done?: string) => {
+    setRunning(what)
     setError('')
     try {
       await fn()
@@ -449,11 +456,11 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
     } catch (e) {
       setError(refusal(e))
     }
-    setBusy(false)
+    setRunning('')
   }
-  const check = () => void run(() => api.check(p.id), tp.refreshed)
+  const check = () => void run('check', () => api.check(p.id), tp.refreshed)
   const test = () =>
-    void run(async () => {
+    void run('test', async () => {
       const { url } = await api.test(p.id)
       window.location.assign(url)
     })
@@ -462,7 +469,7 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
       checked={p.enabled}
       disabled={busy}
       aria-label={t.fmt.labeled(p.enabled ? tp.enabled : tp.disabled, p.name)}
-      onCheckedChange={(on) => void run(() => api.patch(p.id, { enabled: on }))}
+      onCheckedChange={(on) => void run('enable', () => api.patch(p.id, { enabled: on }))}
     />
   )
   const fault = !p.status.ok && p.status.message
@@ -471,30 +478,34 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
   if (narrow)
     return (
       <li className={`min-w-0 ${CARD_EDGE}`} data-provider={p.slug}>
-        <div className="flex h-6 min-w-0 items-center gap-3">
+        {/* One line of 24 px. In large text the name asks for a width of its own (none at 16 px), and the switch and the menu
+            go onto the next line. */}
+        <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <ProviderIcon icon={p.icon} className="size-5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate text-sm font-medium pointer-coarse:text-[0.9375rem]/5">
+          <span className="min-w-0 flex-1 basis-[max(0px,7rem-112px)] truncate text-sm font-medium pointer-coarse:text-[0.9375rem]/5">
             {p.name}
           </span>
-          {enable}
-          {/* What the buttons of a wide row do. */}
-          <div className="-mr-2" data-slot="provider-menu">
-            <RowActionsMenu
-              label={t.fmt.labeled(tc.lists.more, p.name)}
-              actions={[
-                { label: tp.edit, icon: <Pencil />, disabled: busy, onSelect: onEdit },
-                { label: tp.refresh, icon: <RefreshCw />, disabled: busy, onSelect: check },
-                { label: tp.test, icon: <FlaskConical />, disabled: busy, onSelect: test },
-                {
-                  label: tp.delete,
-                  icon: <Trash2 />,
-                  danger: true,
-                  separated: true,
-                  disabled: busy,
-                  onSelect: onDelete,
-                },
-              ]}
-            />
+          <div className="ml-auto flex items-center gap-3">
+            {enable}
+            {/* What the buttons of a wide row do. */}
+            <div className="-my-1.5 -mr-2" data-slot="provider-menu">
+              <RowActionsMenu
+                label={t.fmt.labeled(tc.lists.more, p.name)}
+                actions={[
+                  { label: tp.edit, icon: <Pencil />, disabled: busy, onSelect: onEdit },
+                  { label: tp.refresh, icon: <RefreshCw />, disabled: busy, onSelect: check },
+                  { label: tp.test, icon: <FlaskConical />, disabled: busy, onSelect: test },
+                  {
+                    label: tp.delete,
+                    icon: <Trash2 />,
+                    danger: true,
+                    separated: true,
+                    disabled: busy,
+                    onSelect: onDelete,
+                  },
+                ]}
+              />
+            </div>
           </div>
         </div>
         <div className={`${ROW_SECOND} pl-8`} data-slot="provider-line">
@@ -552,23 +563,25 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
           onClick={onEdit}
         >
           <Pencil aria-hidden="true" />
-          {tp.edit}
+          {onButton(tp.edit)}
         </Button>
         <Button
           type="button"
           variant="outline"
           size="sm"
+          busy={running === 'check' && tp.refreshing}
           disabled={busy}
           aria-label={tp.refreshFor(p.name)}
           onClick={check}
         >
           <RefreshCw aria-hidden="true" />
-          {busy ? tp.refreshing : tp.refresh}
+          {tp.refresh}
         </Button>
         <Button
           type="button"
           variant="outline"
           size="sm"
+          busy={running === 'test' && tp.test}
           disabled={busy}
           aria-label={tp.testFor(p.name)}
           onClick={test}
@@ -585,7 +598,7 @@ function ProviderRow({ p, onEdit, onDelete }: { p: AuthProvider; onEdit: () => v
           onClick={onDelete}
         >
           <Trash2 aria-hidden="true" />
-          {tp.delete}
+          {onButton(tp.delete)}
         </Button>
       </div>
       <FormNotice>{error}</FormNotice>
@@ -636,7 +649,11 @@ function DeleteDialog({ provider, onClose }: { provider: AuthProvider | null; on
         <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
           <AlertDialogCancel>{tp.cancel}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void remove(stranded !== null)}>
+          <AlertDialogAction
+            variant="destructive"
+            busy={busy && (stranded === null ? tp.deleteConfirm : tp.deleteForce)}
+            onClick={() => void remove(stranded !== null)}
+          >
             {stranded === null ? tp.deleteConfirm : tp.deleteForce}
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -1047,7 +1064,7 @@ function ProviderForm({ initial, onDone, onCancel, dirtyRef, busyRef }: FormProp
           value={f.order}
           onChange={(e) => set({ order: e.target.value })}
         />
-        <Check label={tp.enabledLabel} checked={f.enabled} onChange={(on) => set({ enabled: on })} />
+        <SwitchField label={tp.enabledLabel} checked={f.enabled} onCheckedChange={(on) => set({ enabled: on })} />
         <p className="text-xs text-muted-foreground" data-slot="registration-note">
           {tp.registrationNote}{' '}
           <Link to={adminPath('settings', undefined, api.tenant)} className="text-brand underline underline-offset-4">
@@ -1059,11 +1076,11 @@ function ProviderForm({ initial, onDone, onCancel, dirtyRef, busyRef }: FormProp
             {tp.org.trust}
           </p>
         ) : (
-          <Check
+          <SwitchField
             label={tp.mergeVerifiedEmail}
             help={tp.mergeVerifiedEmailHelp}
             checked={f.mergeVerifiedEmail}
-            onChange={(on) => set({ mergeVerifiedEmail: on })}
+            onCheckedChange={(on) => set({ mergeVerifiedEmail: on })}
           />
         )}
       </fieldset>
@@ -1076,8 +1093,8 @@ function ProviderForm({ initial, onDone, onCancel, dirtyRef, busyRef }: FormProp
       {f.kind !== 'oauth2' && <GroupsFields f={f} set={set} />}
 
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || !dirty}>
-          {edit ? (busy ? tp.saving : tp.save) : busy ? tp.creating : tp.create}
+        <Button type="submit" busy={busy && (edit ? tp.saving : tp.creating)} disabled={!dirty}>
+          {edit ? tp.save : tp.create}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel}>
           {tp.cancel}
@@ -1220,7 +1237,7 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
     <fieldset className="grid min-w-0 grid-cols-1 gap-4" data-slot="groups-fields">
       <legend className="pb-1 text-sm font-semibold">{tgp.title}</legend>
       <p className="text-xs text-muted-foreground">{tgp.help}</p>
-      <Check label={tgp.enabled} checked={g.enabled} onChange={(on) => up({ enabled: on })} />
+      <SwitchField label={tgp.enabled} checked={g.enabled} onCheckedChange={(on) => up({ enabled: on })} />
       {f.kind !== 'github' ? (
         <Field
           label={tgp.claim}
@@ -1248,7 +1265,12 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
         <p className="text-xs text-muted-foreground">{tgp.missingHelp}</p>
       </div>
       {f.kind === 'oidc' && (g.overage || isEntraIssuer(f.oidc.issuer)) && (
-        <Check label={tgp.overage} help={tgp.overageHelp} checked={g.overage} onChange={(on) => up({ overage: on })} />
+        <SwitchField
+          label={tgp.overage}
+          help={tgp.overageHelp}
+          checked={g.overage}
+          onCheckedChange={(on) => up({ overage: on })}
+        />
       )}
       <div className="grid gap-1.5">
         <Label htmlFor="groups-allow">{tgp.allow}</Label>
@@ -1294,7 +1316,6 @@ function GroupsFields({ f, set }: { f: F; set: (p: Partial<F>) => void }) {
           <div className="grid gap-1">
             <Input
               type="search"
-              data-ghost-text=""
               value={find}
               onChange={(e) => setFind(e.target.value)}
               aria-label={tgp.findGroup}
@@ -1412,28 +1433,6 @@ function isEntraIssuer(issuer: string): boolean {
   return /^https:\/\/login\.(microsoftonline\.(com|us)|partner\.microsoftonline\.cn)(\/|$)/i.test(issuer.trim())
 }
 
-function Check({
-  label,
-  help,
-  checked,
-  onChange,
-}: {
-  label: string
-  help?: string
-  checked: boolean
-  onChange: (on: boolean) => void
-}) {
-  return (
-    <label className={`${CHECK_LABEL} min-w-0 gap-x-3 text-sm`}>
-      <Switch checked={checked} onCheckedChange={onChange} aria-label={label} className="mt-0.5" />
-      <span className="min-w-0">
-        {label}
-        {help && <span className="block text-xs break-words text-muted-foreground">{help}</span>}
-      </span>
-    </label>
-  )
-}
-
 // A value the server made, to be copied to the identity provider.
 function ReadOnly({
   label,
@@ -1464,7 +1463,8 @@ function ReadOnly({
             readOnly
             value={value}
             aria-label={label}
-            className="min-w-0 flex-1 basis-56 font-mono text-xs break-all"
+            wrapperClassName="flex-1 basis-56"
+            className="font-mono text-xs break-all"
             rows={4}
             onFocus={(e) => e.currentTarget.select()}
           />
@@ -1477,10 +1477,7 @@ function ReadOnly({
             onFocus={(e) => e.currentTarget.select()}
           />
         )}
-        <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
-          <Copy aria-hidden="true" />
-          {copied ? tp.copied : tp.copy}
-        </Button>
+        <CopyButton variant="outline" size="sm" copied={copied} words={tp} onClick={() => void copy()} />
       </div>
       {help && <p className="text-xs text-muted-foreground">{help}</p>}
     </div>
@@ -1682,19 +1679,23 @@ function SamlFields({ f, set, initial }: Sub) {
         spellCheck={false}
         className="break-all"
       />
-      <Check label={tp.saml.signRequests} checked={s.signRequests} onChange={(on) => up({ signRequests: on })} />
-      <Check
+      <SwitchField
+        label={tp.saml.signRequests}
+        checked={s.signRequests}
+        onCheckedChange={(on) => up({ signRequests: on })}
+      />
+      <SwitchField
         label={tp.saml.allowIdpInitiated}
         help={tp.saml.allowIdpInitiatedHelp}
         checked={s.allowIdpInitiated}
-        onChange={(on) => up({ allowIdpInitiated: on })}
+        onCheckedChange={(on) => up({ allowIdpInitiated: on })}
       />
       {saved && (
-        <Check
+        <SwitchField
           label={tp.saml.singleLogout}
           help={tp.saml.singleLogoutHelp}
           checked={s.singleLogout}
-          onChange={(on) => up({ singleLogout: on })}
+          onCheckedChange={(on) => up({ singleLogout: on })}
         />
       )}
       {saved && (
@@ -1744,14 +1745,19 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
   const changed = useChanged()
   const tr = tp.saml.rotation
   const [saml, setSaml] = useState(provider.saml)
-  const [busy, setBusy] = useState(false)
+  const [running, setRunning] = useState<'' | 'start' | 'finish' | 'finishNow' | 'cancel'>('')
+  const busy = running !== ''
   const [error, setError] = useState('')
   // The server said it is too early: finishing then needs the administrator's word that the identity provider has it.
   const [early, setEarly] = useState(false)
   if (!saml) return null
   const next = saml.nextCertificate
-  const act = async (fn: () => Promise<AuthProvider>, done: string) => {
-    setBusy(true)
+  const act = async (
+    what: 'start' | 'finish' | 'finishNow' | 'cancel',
+    fn: () => Promise<AuthProvider>,
+    done: string,
+  ) => {
+    setRunning(what)
     setError('')
     try {
       const p = await fn()
@@ -1763,7 +1769,7 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
       if (e instanceof ApiError && e.code === 'rotation_too_early') setEarly(true)
       else setError(refusal(e))
     } finally {
-      setBusy(false)
+      setRunning('')
     }
   }
   return (
@@ -1788,9 +1794,9 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="sm:min-h-0"
+            busy={running === 'start' && tr.start}
             disabled={busy}
-            onClick={() => void act(() => api.rotate(provider.id), tr.started)}
+            onClick={() => void act('start', () => api.rotate(provider.id), tr.started)}
           >
             {tr.start}
           </Button>
@@ -1799,9 +1805,9 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="sm:min-h-0"
+            busy={running === 'finish' && tr.finish}
             disabled={busy}
-            onClick={() => void act(() => api.finishRotation(provider.id, false), tr.finished)}
+            onClick={() => void act('finish', () => api.finishRotation(provider.id, false), tr.finished)}
           >
             {tr.finish}
           </Button>
@@ -1810,9 +1816,9 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="sm:min-h-0"
+            busy={running === 'finishNow' && tr.finishNow}
             disabled={busy}
-            onClick={() => void act(() => api.finishRotation(provider.id, true), tr.finished)}
+            onClick={() => void act('finishNow', () => api.finishRotation(provider.id, true), tr.finished)}
           >
             {tr.finishNow}
           </Button>
@@ -1821,9 +1827,9 @@ function SamlRotation({ provider }: { provider: AuthProvider }) {
           <Button
             type="button"
             variant="outline"
-            className="sm:min-h-0"
+            busy={running === 'cancel' && tr.cancel}
             disabled={busy}
-            onClick={() => void act(() => api.cancelRotation(provider.id), tr.canceled)}
+            onClick={() => void act('cancel', () => api.cancelRotation(provider.id), tr.canceled)}
           >
             {tr.cancel}
           </Button>
@@ -1950,7 +1956,13 @@ const templateName = (id: string) => TEMPLATE_NAMES[id] ?? id
 
 // "Add a sign-in method": first a template (the common ones, the rest under "More templates") or a custom provider,
 // then the few fields that one needs.
-function NewProvider({ onDone, onCancel, mayDiscard, dirtyRef, busyRef }: FormProps & { mayDiscard: () => boolean }) {
+function NewProvider({
+  onDone,
+  onCancel,
+  mayDiscard,
+  dirtyRef,
+  busyRef,
+}: FormProps & { mayDiscard: () => Promise<boolean> }) {
   const org = useProviderApi().tenant !== null
   // Templates are the site's social sign-in: an organization goes straight to its own provider.
   const [step, setStep] = useState<ProviderTemplate | 'pick' | 'custom'>(org ? 'custom' : 'pick')
@@ -1967,7 +1979,12 @@ function NewProvider({ onDone, onCancel, mayDiscard, dirtyRef, busyRef }: FormPr
         <>
           {!org && (
             <div>
-              <Button type="button" variant="ghost" size="sm" onClick={() => mayDiscard() && setStep('pick')}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => void mayDiscard().then((may) => may && setStep('pick'))}
+              >
                 <ArrowLeft aria-hidden="true" />
                 {tp.back}
               </Button>
@@ -2199,8 +2216,8 @@ function TemplateForm({ tm, onDone, onCancel, dirtyRef, busyRef }: FormProps & {
       <ReadOnly label={tp.oidc.redirectUrl} value={redirect} help={tp.redirectHint} />
       {credentialFields}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || !ready}>
-          {busy ? tp.creating : tp.create}
+        <Button type="submit" busy={busy && tp.creating} disabled={!ready}>
+          {tp.create}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel}>
           {tp.cancel}
@@ -2335,6 +2352,7 @@ function AppleFields({
           <>
             <Textarea
               id="apple-key"
+              data-secret=""
               value={value.privateKey ?? ''}
               onChange={(e) => onChange({ privateKey: e.target.value === '' ? null : e.target.value })}
               spellCheck={false}

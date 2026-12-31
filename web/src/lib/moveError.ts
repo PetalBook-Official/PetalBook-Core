@@ -1,5 +1,6 @@
 import { ApiError } from '@/api/client'
 import { tm } from '@/i18n/moves'
+import { momentText } from '@/lib/time'
 
 // What a refused move says (docs/api.md, "When the mode changes"): the refusals of its own in their own words; `busy`
 // and `conflict` also say why, as the server does.
@@ -16,6 +17,10 @@ export function moveError(e: unknown, fallback: string = tm.moveFailed): string 
       return tm.errors.space_full
     case 'quota_exceeded':
       return tm.errors.quota_exceeded
+    case 'move_cooldown': {
+      const at = (e.body as { retryAt?: unknown } | undefined)?.retryAt
+      return typeof at === 'string' && momentText(at) ? tm.cooldown(momentText(at)) : e.message
+    }
     case 'busy':
       return tm.errors.busy(e.serverMessage ?? '')
     case 'conflict':

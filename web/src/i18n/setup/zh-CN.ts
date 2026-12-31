@@ -43,11 +43,10 @@ export const setupZhCN = {
   },
   // A space's remote repository (the sync settings of a space).
   remote: {
-    title: '设置空间的远程仓库',
-    intro: '让这个空间的文件同步到一个 Git 仓库。按步骤操作；如果已有地址和凭据，可使用「高级」直接填写。',
+    title: '连接自己的仓库',
     repo: {
-      title: '准备一个空仓库',
-      body: '在你的 Git 平台（GitHub、GitLab、Gitea 或自建服务器）上新建一个仓库，用于存放这个空间的文件。仓库可以为空，也可以已有内容。',
+      title: '准备一个仓库',
+      body: '在你使用的 Git 服务上新建一个仓库，用于存放这个空间的文件。仓库可以为空，也可以已有内容。',
       github: '在 GitHub 上新建仓库',
     },
     way: {
@@ -72,7 +71,7 @@ export const setupZhCN = {
     },
     address: {
       title: '填写仓库地址和分支',
-      body: '将仓库地址粘贴到下方。SSH 地址格式为 git@host:owner/name.git；https 地址以 https:// 开头。分支留空则使用仓库的默认分支。',
+      body: '将仓库地址粘贴到下方。SSH 地址格式为 git@host:owner/name.git；https 地址以 https:// 开头。分支留空表示 main。',
       needed: '请先填写仓库地址。',
     },
     connect: {

@@ -361,19 +361,22 @@ function HostCard({
           type="button"
           size="sm"
 
+          busy={busy && change.variables?.op === 'check' && td.check.checking}
           disabled={busy || wait > 0 || (!held && h.codeExpired)}
           onClick={check}
           data-slot="check-now"
           aria-live="polite"
         >
           <RefreshCw aria-hidden="true" />
-          {busy ? td.check.checking : wait > 0 ? td.check.again(wait) : td.check.now}
+          {wait > 0 ? td.check.again(wait) : td.check.now}
         </Button>
         <Button
           type="button"
           variant="outline"
           size="sm"
           className="@xl:ml-auto"
+          // A verified one is removed from the dialog, which closes at once.
+          busy={!held && busy && change.variables?.op === 'delete' && th.remove.action}
           disabled={busy}
           aria-label={th.remove.label(h.display)}
           onClick={() => (held ? setRemoving(true) : remove())}

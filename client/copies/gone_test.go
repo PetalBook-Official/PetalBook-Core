@@ -247,12 +247,12 @@ func TestGoneAndKnownAgain(t *testing.T) {
 	})
 }
 
-// Access that is taken away after all is that.
+// Access that is taken away with the membership after all is that.
 func TestGoneThenUnshared(t *testing.T) {
 	t.Parallel()
 	o := lost(t)
 	o.srv.Delete(o.sp.ID, false)
-	o.srv.Grant("bo", o.sp.ID, "")
+	o.srv.Unshare("bo", o.sp.ID, copies.UnsharedMembership)
 	o.ask(time.Hour)
 	o.isGone(t)
 }
@@ -295,6 +295,7 @@ func TestGoneAndRemovedByHand(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	o.isHeld(t)
+	o.d.svc.AgreeNow(t, o.id)
 	if err := o.d.svc.Unkeep(t.Context(), o.id, true); err != nil {
 		t.Fatal(err)
 	}

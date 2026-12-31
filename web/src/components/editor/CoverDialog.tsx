@@ -7,7 +7,11 @@ import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/bytes'
 import { failureText } from '@/lib/failure'
-import { browserCodec, prepareImage, type ImageCodec } from '@/lib/imageCompress'
+import { browserCodec, type ImageCodec } from '@/lib/imageCompress'
+import { preparePicture } from '@/lib/preparePicture'
+import { isHeic, notAdded, pictureAccept, sentName, type Rule } from '@/lib/attachmentTypes'
+import { allows, extOf } from '@/lib/fileTypes'
+import { allowedByRefusal } from '@/lib/refusedTypes'
 import { getUploadOriginal } from '@/lib/uploadPrefs'
 import { t } from '@/i18n'
 import type { PageImage } from './cover'
@@ -26,6 +30,8 @@ export function CoverDialog({
   images,
   upload,
   getMaxUpload,
+  rule,
+  onTypesRefused,
   choose,
   codec = browserCodec,
 }: {
@@ -39,11 +45,16 @@ export function CoverDialog({
   images: PageImage[]
   upload: (file: Blob, name: string) => Promise<UploadedAsset>
   getMaxUpload: () => number | undefined
+  // The space's rule on types, and what a refusal of the server's does with it.
+  rule?: Rule
+  onTypesRefused?: (allowed: string[]) => void
   choose: (address: string) => Promise<void>
   codec?: ImageCodec
 }) {
   const input = useRef<HTMLInputElement>(null)
-  const [busy, setBusy] = useState<'upload' | 'save' | null>(null)
+  // Where no picture may be attached, none is offered for upload.
+  const accept = pictureAccept(rule)
+  const [busy, setBusy] = useState<'upload' | 'save' | 'remove' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const change = (next: boolean) => {
     if (busy && !next) return
@@ -52,7 +63,7 @@ export function CoverDialog({
   }
 
   const save = async (address: string) => {
-    setBusy('save')
+    setBusy(address === '' ? 'remove' : 'save')
     setError(null)
     try {
       await choose(address)
@@ -70,8 +81,14 @@ export function CoverDialog({
     e.target.value = ''
     if (!file) return
     setError(null)
-    if (!isImageFile(file)) {
+    if (!isImageFile(file) && !isHeic(file)) {
       setError(t.cover.notImage(file.name))
+      return
+    }
+    // (A cover is shown, so a HEIC picture is always made a JPEG.)
+    const sent = sentName(file, { original: false, rule })
+    if (!allows(rule, extOf(sent))) {
+      setError(notAdded([{ name: file.name, sent }], rule))
       return
     }
     const max = getMaxUpload()
@@ -82,11 +99,18 @@ export function CoverDialog({
     setBusy('upload')
     let asset: UploadedAsset
     try {
-      const prepared = getUploadOriginal() ? { blob: file as Blob, name: file.name } : await prepareImage(file, codec)
+      const prepared = await preparePicture(file, codec, { original: getUploadOriginal(), rule })
+      if (!prepared) {
+        setBusy(null)
+        setError(t.files.types.heic)
+        return
+      }
       asset = await upload(prepared.blob, prepared.name)
     } catch (err) {
       setBusy(null)
-      setError(t.files.failed(file.name, failureText(err)))
+      const allowed = allowedByRefusal(err)
+      if (allowed) onTypesRefused?.(allowed)
+      setError(allowed ? failureText(err) : t.files.failed(file.name, failureText(err)))
       return
     }
     await save(asset.path)
@@ -95,13 +119,19 @@ export function CoverDialog({
   return (
     <ResponsiveDialog
       open={open}
+      busy={busy !== null}
       onOpenChange={change}
       title={t.cover.title}
       description={t.cover.description}
       footer={
         <>
           {hasCover && (
-            <Button variant="outline" disabled={busy !== null} onClick={() => void save('')}>
+            <Button
+              variant="outline"
+              busy={busy === 'remove' && t.cover.removeCover}
+              disabled={busy !== null}
+              onClick={() => void save('')}
+            >
               {t.cover.removeCover}
             </Button>
           )}
@@ -112,29 +142,35 @@ export function CoverDialog({
       }
     >
       <div data-slot="cover-dialog" className="flex flex-col gap-4 pb-1">
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          hidden
-          data-slot="cover-upload-input"
-          onChange={(e) => void onFile(e)}
-        />
-        <button
-          type="button"
-          disabled={busy !== null}
-          onClick={() => input.current?.click()}
-          className="flex min-h-20 w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed px-4 py-4 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
-        >
-          <ImageUp className="size-5" aria-hidden />
-          <span className="font-medium text-foreground">{busy === 'upload' ? t.cover.uploading : t.cover.upload}</span>
-        </button>
+        {accept !== null && (
+          <>
+            <input
+              ref={input}
+              type="file"
+              accept={accept}
+              hidden
+              data-slot="cover-upload-input"
+              onChange={(e) => void onFile(e)}
+            />
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => input.current?.click()}
+              className="flex min-h-20 w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed px-4 py-4 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
+            >
+              <ImageUp className="size-5" aria-hidden />
+              <span className="font-medium text-foreground">
+                {busy === 'upload' ? t.cover.uploading : t.cover.upload}
+              </span>
+            </button>
+          </>
+        )}
         <Reveal open={!!error}>
           <p role="alert" className="text-sm break-words text-destructive">
             {error}
           </p>
         </Reveal>
-        <Reveal open={busy === 'save'}>
+        <Reveal open={busy === 'save' || busy === 'remove'}>
           <p role="status" className="text-sm text-muted-foreground">
             {t.cover.saving}
           </p>

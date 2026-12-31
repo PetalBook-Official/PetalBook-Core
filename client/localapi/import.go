@@ -7,6 +7,7 @@ import (
 	"path"
 	"time"
 
+	"petalbook.app/core/engine/filetypes"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
 	"petalbook.app/core/internal/importer"
@@ -30,6 +31,9 @@ func (h *Handlers) ImportMarkdown(c *Call) {
 	case h.importing <- struct{}{}:
 		defer func() { <-h.importing }()
 	case <-c.R.Context().Done():
+		// The server stops, or whoever asked without an id is gone. Without an
+		// answer it would count as made.
+		WriteError(c.W, http.StatusServiceUnavailable, "unavailable", "The import was not started; try again.")
 		return
 	}
 	max := h.opt.MaxImport
@@ -50,9 +54,17 @@ func (h *Handlers) ImportMarkdown(c *Call) {
 		WriteError(c.W, http.StatusBadRequest, "invalid", "The file is empty.")
 		return
 	}
+	// The caller's limit may be above the one this server was started with.
+	maxAsset := h.opt.MaxUpload
+	if n := h.host.FileLimit(c); n > maxAsset {
+		maxAsset = n
+	}
 	var plan *importer.Plan
 	if importer.IsZip(data) {
-		plan, err = importer.Zip(data, importer.Options{MaxPage: h.opt.MaxBody, MaxAsset: h.opt.MaxUpload, MaxTotal: 4 * max,
+		types := h.host.AttachmentTypes(c, "")
+		plan, err = importer.Zip(data, importer.Options{MaxPage: h.opt.MaxBody, MaxAsset: maxAsset, MaxTotal: 4 * max,
+			Allows:      func(ext string) bool { return filetypes.Allows(types, ext) },
+			Matches:     func(name string, data []byte) bool { return filetypes.CheckContent(types, name, data) == nil },
 			ValidFolder: func(rel string) error { return space.ValidNewFolder(path.Join(folder, rel)) }})
 	} else {
 		plan, err = importer.Single(c.R.URL.Query().Get("name"), data, h.opt.MaxBody)
@@ -119,7 +131,9 @@ func (h *Handlers) ImportMarkdown(c *Call) {
 		Files       int                `json:"files"`
 		Skipped     []importer.Skipped `json:"skipped"`
 		SkippedMore int                `json:"skippedMore,omitempty"`
-	}{pages, files, skipped, plan.SkippedMore})
+		// RefusedTypes counts the files left out because of their type.
+		RefusedTypes map[string]int `json:"refusedTypes,omitempty"`
+	}{pages, files, skipped, plan.SkippedMore, plan.RefusedTypes})
 }
 
 // importName is how a page of an import is called in a refusal: the path it

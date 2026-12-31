@@ -1,6 +1,7 @@
 package filestore
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -59,9 +60,14 @@ func (s *Store) withTexts(k key) (*record, error) {
 	is := s.recs[k]
 	for try := 0; ; try++ {
 		found := false
+		var busy error
 		for _, name := range []string{k.fileName(), k.fileName() + prevExt} {
 			r, err := s.recordIn(name)
 			if gone(err) {
+				continue
+			} else if osfile.InUse(err) {
+				// On Windows a file that is being removed cannot be opened.
+				busy = err
 				continue
 			} else if err != nil {
 				return nil, err
@@ -71,7 +77,10 @@ func (s *Store) withTexts(k key) (*record, error) {
 			}
 			found = true
 		}
-		if found || try == 100 {
+		if try == 100 && busy != nil {
+			return nil, busy
+		}
+		if try == 100 || found && busy == nil {
 			return nil, errMoved
 		}
 		time.Sleep(time.Millisecond)
@@ -115,6 +124,9 @@ func (s *Store) loadRecords() error {
 				if err := s.keepAside(filepath.Join(s.opt.Unsent, rec), rec); err != nil {
 					return err
 				}
+				if s.own != nil {
+					s.own.distrust = true
+				}
 			}
 			err = osfile.Rename(file, filepath.Join(s.opt.Unsent, rec))
 			have[rec] = true
@@ -143,6 +155,15 @@ func (s *Store) loadRecords() error {
 		} else if err != nil && !errors.Is(err, errRecord) {
 			return err // it is there: not to be read now is not to be damaged
 		} else if err != nil {
+			if s.own != nil {
+				// The page is as its file is, and copy.db may not say that.
+				s.opt.Log("a record of a change cannot be read; the page is taken as its file is", "record", name, "error", err)
+				if err := s.keepAside(filepath.Join(s.opt.Unsent, name), name); err != nil {
+					return err
+				}
+				s.own.distrust, changed = true, true
+				continue
+			}
 			s.opt.Log("a record of what is not sent cannot be read; its page is left as it is", "record", name, "error", err)
 			if err := s.putAsideRecord(name); err != nil {
 				return err
@@ -197,12 +218,12 @@ func (s *Store) recordIn(name string) (*record, error) {
 }
 
 // lookAtRecords is loadRecords for a look: nothing is changed. The open space may
-// be writing them, so a file that is gone since the folder was read has it read
-// again. Hold mu.
+// be writing them, so a file that is gone since the folder was read, or that is
+// being removed, has it read again. Hold mu.
 func (s *Store) lookAtRecords() error {
 	for try := 0; ; try++ {
 		err := s.lookOnce()
-		if !gone(err) || try == 100 {
+		if !gone(err) && !osfile.InUse(err) || try == 100 {
 			return err
 		}
 		if _, derr := os.Stat(s.opt.Unsent); gone(derr) {
@@ -259,7 +280,6 @@ func (s *Store) putAsideRecord(name string) error {
 
 // remember takes a record into what is known, without its texts. Hold mu.
 func (s *Store) remember(r *record) {
-	s.gen++
 	k := r.key()
 	s.forget(k)
 	c := *r
@@ -271,7 +291,11 @@ func (s *Store) remember(r *record) {
 }
 
 func (s *Store) forget(k key) {
-	s.gen++
+	for _, pl := range []*placing{s.placing, s.planned} {
+		if pl != nil {
+			pl.touch(k, s.recs[k])
+		}
+	}
 	if old := s.recs[k]; old != nil {
 		if s.at[old.To.Path] == k {
 			delete(s.at, old.To.Path)
@@ -285,6 +309,7 @@ type noting struct {
 	s     *Store
 	paths []string        // of its files, before and after
 	was   map[key]*record // what the records were, nil for none
+	next  map[key]*record // what they are, with their texts: an owner's, for the versions
 	over  bool
 }
 
@@ -326,6 +351,13 @@ func (p *planned) record(ctx context.Context, k key) (*record, error) {
 			return nil, err
 		}
 		r = full
+		if r.from == nil && !r.From.none() && p.s.own == nil {
+			// It only moved so far; its text may be another one now, and then the one
+			// before has to be in the record.
+			if r.from, _, err = getText(ctx, p.s.db, r.From.Blob); err != nil {
+				return nil, err
+			}
+		}
 	default:
 		had, ok, err := oneRow(ctx, p.s.db, `key = ?`, k)
 		if err != nil {
@@ -333,7 +365,10 @@ func (p *planned) record(ctx context.Context, k key) (*record, error) {
 		}
 		if ok {
 			r.From, r.To = had.side, had.side
-			r.To.Commit = ""
+			r.To.Commit, r.To.Change = "", ""
+			if p.s.own != nil {
+				break // the versions have the text
+			}
 			if r.from, ok, err = getText(ctx, p.s.db, had.side.Blob); err != nil {
 				return nil, err
 			} else if !ok {
@@ -361,6 +396,7 @@ func (p *planned) set(ctx context.Context, k key, to side, data []byte) error {
 			to.Mode = modeFile
 		}
 	}
+	r.InFolder = data == nil && r.InFolder && to.Blob == r.To.Blob
 	r.To, r.to = to, data
 	if !to.none() {
 		p.at[to.Path] = k
@@ -381,7 +417,7 @@ func (p *planned) drop(ctx context.Context, k key, path string) error {
 	if err != nil {
 		return err
 	}
-	r.To, r.to = side{}, nil
+	r.To, r.to, r.InFolder = side{}, nil, false
 	p.at[path] = ""
 	return nil
 }
@@ -449,6 +485,12 @@ func (p *planned) add(ctx context.Context, f gitstore.Noted) error {
 			return err
 		}
 		from = f.Path
+		// And what is known by its path, and went from there, with it.
+		if k := fileKey(f.From); p.s.own != nil && p.next[k] == nil && p.s.recs[k] != nil && p.s.recs[k].To.none() {
+			if _, err := p.record(ctx, k); err != nil {
+				return err
+			}
+		}
 	}
 	to := side{Path: f.Path, Blob: f.ID, Size: int64(len(data))}
 	if data == nil {
@@ -463,7 +505,20 @@ func (p *planned) add(ctx context.Context, f gitstore.Noted) error {
 				if data, _, err = p.s.text(ctx, had); err != nil {
 					return err
 				}
+				if data == nil && p.s.own != nil && keepsText(f.Path) { // the versions are new
+					if data = p.s.textAt(from, f.ID); data == nil {
+						data = p.s.textAt(f.Path, f.ID)
+					}
+				}
 			}
+		} else if f.Size > 0 && !ok || p.s.own != nil && !keepsText(f.Path) {
+			k := fileKey(f.Path)
+			to.Size = f.Size
+			if err := p.set(ctx, k, to, nil); err != nil {
+				return err
+			}
+			p.next[k].InFolder = true
+			return nil
 		} else {
 			// A file nobody knew, that lay in the folder: as it is.
 			b, err := osfile.ReadFile(p.s.abs(f.Path))
@@ -507,6 +562,11 @@ func (s *Store) Note(ctx context.Context, files []gitstore.Noted) (gitstore.Noti
 	if err != nil {
 		return nil, err
 	}
+	if s.own != nil {
+		if err := errors.Join(s.keepRemoved(p.next), s.keepReplaced(ctx, p.next)); err != nil {
+			return nil, err
+		}
+	}
 	return s.write(p, files)
 }
 
@@ -528,6 +588,10 @@ func (s *Store) plan(ctx context.Context, files []gitstore.Noted) (*planned, err
 // write writes the records of a change. Hold mu.
 func (s *Store) write(p *planned, files []gitstore.Noted) (gitstore.Noting, error) {
 	n := &noting{s: s, was: map[key]*record{}}
+	if s.own != nil {
+		n.next = p.next
+	}
+	s.notings[n] = true
 	for _, f := range files {
 		n.paths = append(n.paths, f.Path)
 		if f.From != "" {
@@ -542,9 +606,11 @@ func (s *Store) write(p *planned, files []gitstore.Noted) (gitstore.Noting, erro
 	// All of them are written, and on the disk, before the first takes its
 	// place: what fails for want of room fails here, with nothing changed.
 	if err := s.writeAll(keys, p.next); err != nil {
+		n.ended()
 		return nil, err
 	}
 	if err := s.step("records written"); err != nil {
+		n.ended()
 		return nil, err
 	}
 	for _, k := range keys {
@@ -613,14 +679,16 @@ func (s *Store) writeAll(keys []key, next map[key]*record) error {
 	return err
 }
 
-func (s *Store) writeNew(k key, r *record) error {
+func (s *Store) writeNew(k key, r *record) error { return s.writeRecord(s.recordPath(k)+newExt, r) }
+
+// writeRecord writes a record into a file, whole.
+func (s *Store) writeRecord(file string, r *record) error {
 	same := r.From.Blob == r.To.Blob
 	r.FromText, r.ToText = r.from != nil && !same, r.to != nil && !same
 	data, err := r.encode()
 	if err != nil {
 		return err
 	}
-	file := s.recordPath(k) + newExt
 	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
@@ -638,7 +706,7 @@ func (s *Store) writeNew(k key, r *record) error {
 }
 
 // Done is gitstore.Noting's: the files are written.
-func (n *noting) Done(context.Context) error {
+func (n *noting) Done(ctx context.Context) error {
 	s := n.s
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -659,6 +727,9 @@ func (n *noting) Done(context.Context) error {
 		if err := os.Remove(file + prevExt); err != nil && !gone(err) {
 			return err
 		}
+		if s.own != nil {
+			continue
+		}
 		if r := s.recs[k]; r != nil && s.ended(k, r) {
 			// The edit was undone. If the name comes back after a power cut, the
 			// record says that it is finished.
@@ -671,13 +742,18 @@ func (n *noting) Done(context.Context) error {
 			return err
 		}
 	}
+	if s.own != nil {
+		if err := s.finish(ctx, slices.Collect(maps.Keys(n.was)), n.next); err != nil {
+			return err
+		}
+	}
 	// What went is gone for good, before the journal's entry is ended. On Apple's
 	// systems this is also what has the drive write the records of a change that
 	// wrote no file.
 	if err := osfile.SyncDir(s.opt.Unsent); err != nil {
 		return err
 	}
-	n.over = true
+	n.ended()
 	return s.step("records ended")
 }
 
@@ -694,7 +770,6 @@ func (s *Store) letGo(name string) error {
 		}
 	}
 	delete(s.held, name)
-	s.gen++
 	return nil
 }
 
@@ -725,8 +800,52 @@ func (n *noting) undo() error {
 		}
 		os.Remove(file + newExt)
 	}
-	n.over = true
+	n.ended()
 	return osfile.WriteOut(s.opt.Unsent)
+}
+
+func (n *noting) ended() {
+	n.over = true
+	delete(n.s.notings, n)
+}
+
+// isNoting says whether a change of the record of k is being made. Hold mu.
+func (s *Store) isNoting(k key) bool {
+	for n := range s.notings {
+		if _, ok := n.was[k]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// rebase has the record that the change would be taken back to begin from what was
+// sent, as the record itself does (Store.rebaseRecords). Hold mu.
+func (n *noting) rebase(f *settling) error {
+	was := n.was[f.key]
+	if was == nil || was.From != f.was.From {
+		return nil
+	}
+	name := f.key.fileName() + prevExt
+	r, err := n.s.recordIn(name)
+	if gone(err) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	r.From, r.from = f.is, f.text
+	file := filepath.Join(n.s.opt.Unsent, name)
+	if err := n.s.writeRecord(file+newExt, r); err != nil {
+		os.Remove(file + newExt)
+		return err
+	}
+	if err := osfile.Rename(file+newExt, file); err != nil {
+		return err
+	}
+	c := *r
+	c.from, c.to = nil, nil
+	n.was[f.key] = &c
+	return nil
 }
 
 // --- putting right ------------------------------------------------------------
@@ -744,7 +863,11 @@ func (s *Store) PutRight(ctx context.Context) (moved []string, err error) {
 		}
 	}
 	err = s.sound(ctx, nil, func() error {
-		more, err := s.putRight(ctx)
+		put := s.putRight
+		if s.own != nil {
+			put = s.putRightOwn
+		}
+		more, err := put(ctx)
 		moved = append(moved, more...)
 		return err
 	})
@@ -756,7 +879,7 @@ func (s *Store) PutRight(ctx context.Context) (moved []string, err error) {
 }
 
 func (s *Store) putRight(ctx context.Context) (moved []string, err error) {
-	s.placing = nil
+	s.dropPlans()
 	// A batch that was placed in part: all its paths are looked at.
 	noted, err := noted(ctx, s.db)
 	if err != nil {
@@ -819,6 +942,17 @@ func (s *Store) putRight(ctx context.Context) (moved []string, err error) {
 			return moved, err
 		}
 		if !have {
+			if rec := s.recs[r.key]; rec != nil && rec.InFolder && rec.From.none() && s.isOpen(r.side.Path) {
+				// The change was cut short before the file had its name.
+				if err := os.Remove(s.recordPath(r.key)); err != nil && !gone(err) {
+					return moved, err
+				}
+				s.forget(r.key)
+				if err := osfile.SyncDir(s.opt.Unsent); err != nil {
+					return moved, err
+				}
+				continue
+			}
 			s.opt.Log("a file of the space is damaged, and is kept nowhere else on this device", "path", r.side.Path)
 			continue
 		}
@@ -861,6 +995,12 @@ func (s *Store) putRight(ctx context.Context) (moved []string, err error) {
 	return moved, err
 }
 
+// isOpen says whether a change that a stop cut short is about the file at p. Hold
+// mu.
+func (s *Store) isOpen(p string) bool {
+	return slices.ContainsFunc(s.open, func(f gitstore.Noted) bool { return f.Path == p })
+}
+
 // noted are the paths of the batch that is being placed, with the content each
 // had.
 func noted(ctx context.Context, q asker) (map[string]string, error) {
@@ -901,11 +1041,8 @@ func (s *Store) asNoted(r row, whole bool) (bool, error) {
 	if !whole {
 		return true, nil
 	}
-	data, err := osfile.ReadFile(s.abs(r.side.Path))
-	if err != nil {
-		return false, err
-	}
-	return gitstore.BlobID(data) == r.side.Blob, nil
+	id, err := gitstore.BlobIDOf(s.abs(r.side.Path)) // a film is not read into memory
+	return id == r.side.Blob, err
 }
 
 // tempMark is in the name of every file that is being written, here and in
@@ -988,7 +1125,7 @@ func (s *Store) strays(want map[string]row) (out []string, err error) {
 		}
 		p := filepath.ToSlash(rel)
 		if e.IsDir() {
-			if p == "assets" {
+			if p == "assets" && s.own == nil {
 				return filepath.SkipDir
 			}
 			return nil
@@ -999,7 +1136,7 @@ func (s *Store) strays(want map[string]row) (out []string, err error) {
 			}
 			return nil
 		}
-		if _, ok := want[p]; ok {
+		if _, ok := want[p]; ok || s.own != nil && !e.Type().IsRegular() {
 			return nil
 		}
 		if len(s.held) > 0 {
@@ -1029,5 +1166,31 @@ func (s *Store) keepAside(file, p string) error {
 			return err
 		}
 		return osfile.WriteOut(filepath.Dir(to))
+	}
+}
+
+// keepText writes a text into Options.Kept, under the day and its path p, once.
+func (s *Store) keepText(p string, data []byte) error {
+	day := filepath.Join(s.opt.Kept, s.opt.Now().UTC().Format("2006-01-02"))
+	for i := 1; ; i++ {
+		to := filepath.Join(day, fmt.Sprint(i), filepath.FromSlash(p))
+		if had, err := osfile.ReadFile(to); err == nil && bytes.Equal(had, data) {
+			return nil // before a stop
+		} else if _, err := os.Lstat(to); err == nil {
+			continue
+		}
+		dir := filepath.Dir(to)
+		if err := makeDir(dir); err != nil {
+			return err
+		}
+		tmp, err := writeTempIn(dir, data, 0o600, true)
+		if err != nil {
+			return err
+		}
+		if err := osfile.Rename(tmp, to); err != nil {
+			os.Remove(tmp)
+			return err
+		}
+		return osfile.WriteOut(dir)
 	}
 }

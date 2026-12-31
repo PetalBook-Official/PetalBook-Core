@@ -191,6 +191,7 @@ describe('a folder of the sidebar with pages', () => {
 
   it('opens the folders of the page being read and highlights it', async () => {
     let id = ''
+    const errors = vi.spyOn(console, 'error')
     await boot((d) => {
       addFolders(d, 1, { each: 1 })
       pageIn(d, 'Area 01', 1)
@@ -206,6 +207,9 @@ describe('a folder of the sidebar with pages', () => {
     expect(current.getAttribute('href')).toContain(id)
     expect(current.hasAttribute('data-active')).toBe(true)
     expect(expandedOf('Area 01')).toBe('true')
+    // Nothing was told to draw again while another part was being drawn.
+    expect(errors.mock.calls.filter(([text]) => String(text).includes('Cannot update a component'))).toEqual([])
+    errors.mockRestore()
   })
 
   it('still shows the page being read when it is beyond the first ten, before the "more" row', async () => {
@@ -573,5 +577,41 @@ describe('the remembered folders', () => {
     expect(state).toContain('f203')
     expect(state).toContain('2204')
     expect(setOpen(state, '2000', false)).not.toContain('2000')
+  })
+})
+
+describe('the rows above the folders', () => {
+  const names = () =>
+    [...document.querySelectorAll('[data-slot="sidebar-content"] [data-slot="sidebar-menu-button"]')].map(
+      (r) => r.textContent ?? '',
+    )
+  const marked = () =>
+    [...document.querySelectorAll('[data-slot="sidebar-content"] [data-slot="sidebar-menu-button"][data-active]')].map(
+      (r) => r.textContent ?? '',
+    )
+
+  it('come all at once, so none pushes the others down later', async () => {
+    let first: string[] | undefined
+    const seen = new MutationObserver(() => {
+      if (!first && names().some((n) => n.includes(t.nav.home))) first = names()
+    })
+    seen.observe(document.body, { childList: true, subtree: true })
+    await boot((d) => {
+      d.spaces[0].info.inbox = 'Inbox'
+    })
+    await settle(() => names().some((n) => n.includes(t.nav.inbox)), 'the inbox')
+    seen.disconnect()
+    expect(first!.some((n) => n.includes(t.nav.inbox))).toBe(true)
+    expect(document.querySelector('[data-slot="sidebar-waiting"]')).toBeNull()
+  })
+
+  it('keep the mark of the page behind the settings', async () => {
+    await boot(() => {}, 'recent')
+    await settle(() => marked().includes(t.nav.recent), 'the mark')
+    const open = byLabel(t.nav.settings)
+    await click(open)
+    await settle(() => document.querySelector('[data-slot="settings-dialog"]') !== null, 'the settings')
+    expect(window.location.pathname).toMatch(/^\/settings\//)
+    expect(marked()).toEqual([t.nav.recent])
   })
 })

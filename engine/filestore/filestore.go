@@ -13,11 +13,13 @@
 // and never somebody's edit: it is written again from there. Nobody else writes
 // in the folder. Nothing here starts a program.
 //
-// A Store is a gitstore.Keeper, for space.Options.Store.
+// A Store is a gitstore.Keeper, for space.Options.Store. An Own (own.go) is one
+// for a space that no server has: it keeps the older versions itself.
 package filestore
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -38,6 +40,7 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -70,6 +73,11 @@ type Options struct {
 	fold func(string) string
 	// batch, a test's, is how many files are placed at a time (batchFiles).
 	batch int
+	// held, a test's, is told of each hold of the lock while a set is planned and
+	// placed, how many lines of the database it went through; and planned is called
+	// between two of them while it is planned.
+	held    func(lines int)
+	planned func()
 }
 
 // Store keeps one space. It is safe for concurrent use; what changes the files
@@ -97,18 +105,30 @@ type Store struct {
 	held map[string]error
 	// sent are the changes on their way (way.go); wayBad says that one of them
 	// cannot be read.
-	sent   map[string][]key
+	sent   map[string]map[key]bool
 	wayBad bool
-	// gen is another number whenever recs or held are others.
-	gen int
+	// notings are the changes that are being made: noted, and not done.
+	notings map[*noting]bool
+	// tables is another number when what the server has was changed by something
+	// other than Place.
+	tables int
+	// lines are counted for a test (Options.held).
+	lines atomic.Int64
 
 	fold      func(string) string // what the disk takes for one name is equal
 	receiving atomic.Bool
-	placing   *placing // the plan of Place, nil when it is to be made anew
+	placing   *placing // what Place is carrying out, nil when it has to begin
+	// plans is held while a plan is made, and planned is that plan, for the next
+	// Place; outdated counts the times that Place had none it could use.
+	plans    sync.Mutex
+	planned  *placing
+	outdated int
 	// halfway: a batch may be placed in part.
 	halfway atomic.Bool
 	// righted: PutRight has been through the folder once.
 	righted bool
+	// own is set for a store that owns its space (own.go).
+	own *owned
 }
 
 // New is the store of a space. Nothing is opened yet: Begin does that, or the
@@ -121,10 +141,8 @@ func New(o Options) *Store {
 	if o.Log == nil {
 		o.Log = func(string, ...any) {}
 	}
-	return &Store{opt: o}
+	return &Store{opt: o, notings: map[*noting]bool{}}
 }
-
-var _ gitstore.Taker = (*Store)(nil)
 
 // PhoneIndex are the limits for space.Options.Index on a phone. With 10,000
 // pages they take the peak of a rebuild from 105 MB to 45, and it from 1.8 s to
@@ -147,6 +165,7 @@ var (
 	errClosed   = errors.New("the store of the space is closed")
 	errNotBegun = errors.New("the store of the space is not opened yet")
 	errLook     = errors.New("the store was opened to look at only")
+	errOwnLook  = errors.New("a space that is on this device only is not opened to look at")
 )
 
 // ready says whether the store can be asked; a look is opened by the first
@@ -161,6 +180,8 @@ func (s *Store) ready(ctx context.Context) error {
 		return nil
 	case !s.opt.Look:
 		return errNotBegun
+	case s.own != nil:
+		return errOwnLook
 	}
 	if err := s.lookAtRecords(); err != nil {
 		return err
@@ -205,7 +226,11 @@ func (s *Store) Begin(ctx context.Context, open []gitstore.Noted) error {
 		return err
 	}
 	s.open = open
-	if err := s.openOrRebuild(ctx); err != nil {
+	if s.own != nil {
+		if err := s.beginOwn(ctx); err != nil {
+			return err
+		}
+	} else if err := s.openOrRebuild(ctx); err != nil {
 		return err
 	}
 	s.begun = true
@@ -213,7 +238,9 @@ func (s *Store) Begin(ctx context.Context, open []gitstore.Noted) error {
 }
 
 // Unsound is gitstore.Keeper's.
-func (s *Store) Unsound() bool { return s.unsound.Load() || s.halfway.Load() }
+func (s *Store) Unsound() bool {
+	return s.unsound.Load() || s.halfway.Load() || s.own != nil && (s.own.damaged.Load() || s.own.behind.Load())
+}
 
 // makeDir makes a folder, with those above it, and has their names on the disk.
 func makeDir(dir string) error {
@@ -247,6 +274,7 @@ func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.closed = true
+	s.closeVersions()
 	if s.db == nil {
 		return nil
 	}
@@ -315,6 +343,7 @@ func (s *Store) view(ctx context.Context, dir string) ([]row, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.lines.Add(int64(len(rs)))
 	out := rs[:0]
 	for _, r := range rs {
 		if s.recs[r.key] == nil {
@@ -340,14 +369,59 @@ func (s *Store) text(ctx context.Context, r row) (data []byte, ok bool, err erro
 		}
 		return full.to, true, nil
 	}
-	return getText(ctx, s.db, r.side.Blob)
+	return s.content(ctx, s.db, r.side.Blob)
+}
+
+// content is a text that is kept in a database: in the one of the older versions
+// when the store owns the space. Hold mu.
+func (s *Store) content(ctx context.Context, q asker, id string) (data []byte, ok bool, err error) {
+	if s.own == nil {
+		return getText(ctx, q, id)
+	}
+	err = s.askVersions(func(q asker) (err error) { data, ok, err = s.versionText(ctx, q, id); return err })
+	if damagedVersions(err) {
+		return nil, false, nil // noted: the versions are put aside by PutRight
+	} else if err != nil {
+		return nil, false, &versionsError{err}
+	}
+	return data, ok, nil
 }
 
 // byID is a content by its id, from wherever this device has it. Hold mu.
-func (s *Store) byID(ctx context.Context, id string) (data []byte, ok bool, err error) {
-	if data, ok, err = getText(ctx, s.db, id); ok || err != nil {
+func (s *Store) byID(ctx context.Context, q asker, id string) (data []byte, ok bool, err error) {
+	if data, ok, err = s.content(ctx, q, id); ok || err != nil {
 		return data, ok, err
 	}
+	if data, ok, err = s.noted(id); ok || err != nil {
+		return data, ok, err
+	}
+	// What is in the folder only: a file kept beside the pages.
+	where := []string{}
+	rs, err := rows(ctx, q, `WHERE blob = ? AND here = 1`, id)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, r := range rs {
+		where = append(where, r.side.Path)
+	}
+	for _, p := range where {
+		if data, err := osfile.ReadFile(s.abs(p)); err == nil && gitstore.BlobID(data) == id {
+			return data, true, nil
+		}
+	}
+	if s.own != nil {
+		if file := s.removedFile(id); file != "" {
+			if data, err := osfile.ReadFile(file); err == nil && gitstore.BlobID(data) == id {
+				return data, true, nil
+			}
+		}
+	}
+	return nil, false, nil
+}
+
+// noted is a content that a record has, or the file of one: what can be had without
+// any database. Hold mu.
+func (s *Store) noted(id string) (data []byte, ok bool, err error) {
 	for k, r := range s.recs {
 		if r.ToText && r.To.Blob == id || r.FromText && r.From.Blob == id {
 			full, err := s.withTexts(k)
@@ -360,26 +434,32 @@ func (s *Store) byID(ctx context.Context, id string) (data []byte, ok bool, err 
 			return full.from, true, nil
 		}
 	}
-	// What is in the folder only: a file kept beside the pages.
-	where := []string{}
 	for p, k := range s.at {
 		if s.recs[k].To.Blob == id {
-			where = append(where, p)
-		}
-	}
-	rs, err := rows(ctx, s.db, `WHERE blob = ? AND here = 1`, id)
-	if err != nil {
-		return nil, false, err
-	}
-	for _, r := range rs {
-		where = append(where, r.side.Path)
-	}
-	for _, p := range where {
-		if data, err := osfile.ReadFile(s.abs(p)); err == nil && gitstore.BlobID(data) == id {
-			return data, true, nil
+			if data, err := osfile.ReadFile(s.abs(p)); err == nil && gitstore.BlobID(data) == id {
+				return data, true, nil
+			}
 		}
 	}
 	return nil, false, nil
+}
+
+// allNoted fills out with the contents of ids, and says whether all of them could be
+// had that way.
+func (s *Store) allNoted(out map[string][]byte, ids []string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return false
+	}
+	for _, id := range ids {
+		data, ok, err := s.noted(id)
+		if !ok || err != nil {
+			return false
+		}
+		out[id] = data
+	}
+	return len(ids) > 0
 }
 
 // --- gitstore.Store -----------------------------------------------------------
@@ -523,7 +603,7 @@ func (s *Store) ReadBlobsByID(ctx context.Context, ids []string) (map[string][]b
 	out := make(map[string][]byte, len(ids))
 	err := s.use(ctx, func() error {
 		for _, id := range ids {
-			data, ok, err := s.byID(ctx, id)
+			data, ok, err := s.byID(ctx, s.db, id)
 			if err != nil {
 				return err
 			}
@@ -534,6 +614,10 @@ func (s *Store) ReadBlobsByID(ctx context.Context, ids []string) (map[string][]b
 		}
 		return nil
 	})
+	// What is not sent is read also where the database cannot be.
+	if err != nil && ctx.Err() == nil && s.allNoted(out, ids) {
+		return out, nil
+	}
 	return out, err
 }
 
@@ -550,7 +634,7 @@ func (s *Store) BlobSizes(ctx context.Context, ids []string) (map[string]int64, 
 	out := map[string]int64{}
 	err := s.use(ctx, func() error {
 		for _, id := range ids {
-			data, ok, err := s.byID(ctx, id)
+			data, ok, err := s.byID(ctx, s.db, id)
 			if err != nil {
 				return err
 			}
@@ -594,6 +678,46 @@ func (s *Store) FlushFiles(_ context.Context, ps []string, _ bool) error {
 // Unsent are the paths of what the server does not have, with what cannot be
 // read.
 func (s *Store) Unsent(ctx context.Context) (out []string, err error) {
+	files, err := s.UnsentFiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range files {
+		out = append(out, cmp.Or(f.Record, f.Path, f.From))
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// UnsentFile is a page, or another file, of which the server does not have what
+// is here. It is one, whatever became of it.
+type UnsentFile struct {
+	Page string // the id, "" for what is no page
+	// Path is where it is, "" for one that is deleted, and From where the server
+	// has it, "" for one that is new. Both are "" for one that was made and
+	// deleted while a change on its way names it.
+	Path, From string
+	// Record is the name of a record that cannot be read, "" for every other. Of
+	// such a file nothing is known but, for most pages, the id.
+	Record string
+	// Newer: a later version of the app wrote that record. It is whole.
+	Newer bool
+	// Blob and Size are the content here, and FromBlob and FromSize the one it
+	// began from; "" and 0 where there is none.
+	Blob, FromBlob string
+	Size, FromSize int64
+	// Commit is the server's commit that From is of, "" when that is not
+	// confirmed, and Change set when no commit has it (OnItsWay.BaseChange).
+	Commit, Change string
+	// Listed: the content is another one than at From, and is not on this device.
+	Listed bool
+	// InFolder: only the file at Path has the content.
+	InFolder bool
+}
+
+// UnsentFiles are what Unsent names, with what became of each, in the order of
+// their paths. It reads no file and asks no database.
+func (s *Store) UnsentFiles(ctx context.Context) (out []UnsentFile, err error) {
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
@@ -601,14 +725,54 @@ func (s *Store) Unsent(ctx context.Context) (out []string, err error) {
 	defer s.mu.RUnlock()
 	for k, r := range s.recs {
 		if !s.ended(k, r) {
-			out = append(out, r.at())
+			out = append(out, UnsentFile{Page: r.Page, Path: r.To.Path, From: r.From.Path, Blob: r.To.Blob, FromBlob: r.From.Blob, Size: r.To.Size, FromSize: r.From.Size,
+				Commit: r.From.Commit, Change: r.From.Change, Listed: !r.To.none() && !r.ToText && !r.InFolder && r.To.Blob != r.From.Blob, InFolder: r.InFolder})
 		}
 	}
-	for name := range s.held {
-		out = append(out, name)
+	for name, why := range s.held {
+		f := UnsentFile{Record: name, Newer: errors.Is(why, errNewerRecord)}
+		if id := strings.TrimSuffix(name, recordExt); page.ValidID(id) {
+			f.Page = id
+		}
+		out = append(out, f)
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, func(a, b UnsentFile) int {
+		return cmp.Or(strings.Compare(cmp.Or(a.Path, a.From), cmp.Or(b.Path, b.From)), strings.Compare(a.Page, b.Page), strings.Compare(a.Record, b.Record))
+	})
 	return out, nil
+}
+
+// FileOf is the file of the page with this id: as it is here when nothing of it is
+// unsent, and as the server had it when its record cannot be read. ok is false
+// when there is none. Its content is what ReadBlobsByID has by blob.
+func (s *Store) FileOf(ctx context.Context, id string) (path, blob string, size int64, ok bool, err error) {
+	err = s.use(ctx, func() error {
+		k := pageKey(id)
+		if r := s.recs[k]; r != nil {
+			path, blob, size, ok = r.To.Path, r.To.Blob, r.To.Size, !r.To.none()
+			return nil
+		}
+		r, found, err := oneRow(ctx, s.db, `key = ?`, k)
+		path, blob, size, ok = r.side.Path, r.side.Blob, r.side.Size, found
+		return err
+	})
+	return path, blob, size, ok, err
+}
+
+// Left says, by the names of files alone and also of a store that is not opened,
+// whether there are records of what is not sent, and a change that is on its way.
+// One that says nothing any more counts.
+func (s *Store) Left() (unsent, onItsWay bool, err error) {
+	es, err := os.ReadDir(s.opt.Unsent)
+	if gone(err) {
+		return false, false, nil
+	}
+	for _, e := range es {
+		name := strings.TrimSuffix(e.Name(), prevExt)
+		unsent = unsent || strings.HasSuffix(name, recordExt)
+		onItsWay = onItsWay || strings.HasSuffix(name, wayExt)
+	}
+	return unsent, onItsWay, err
 }
 
 // Mark changes with everything that is here.
@@ -636,6 +800,8 @@ const (
 	// stateUnsure: the database was built from the folder, so that what the
 	// server has is to be compared with it before anything newer is asked for.
 	stateUnsure = "unsure"
+	// stateAnswers are the commits of the answers since the tip, the newest last.
+	stateAnswers = "answers"
 )
 
 const (

@@ -78,7 +78,9 @@ export function AdminWindowButtons({ menu, children }: { menu: boolean; children
   )
 }
 
-export function WindowButtons({ where }: { where: Row }) {
+// `drawer` false: the page has something of its own where a browser's top bar has the button of a phone's drawer.
+// (In the sidebar's head beside the system's buttons alone: elsewhere the head has the toggle at its end, AppSidebar.)
+export function WindowButtons({ where, drawer = true }: { where: Row; drawer?: boolean }) {
   if (useTitleBar().on) return <Group where={where} />
-  return where === 'topbar' ? <SidebarToggle where="topbar" /> : null
+  return where === 'sidebar' || drawer ? <SidebarToggle where={where} /> : null
 }

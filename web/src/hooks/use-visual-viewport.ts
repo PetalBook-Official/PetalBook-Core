@@ -1,7 +1,17 @@
 import { useSyncExternalStore } from 'react'
+import {
+  KEYBOARD_REST_MS,
+  keyboardMove,
+  keyboardTold,
+  onKeyboardMove,
+  pageHeight,
+  whenStill,
+  widthInView,
+} from '@/lib/keyboardMove'
 
 // Whether the on-screen keyboard is up, told by the part of the page that is in view: a phone's keyboard shrinks the
-// visual viewport and leaves the layout viewport as it was, so the difference is the keyboard.
+// visual viewport and leaves the layout viewport as it was, so the difference is the keyboard. A shell that says when the
+// keyboard begins to move (lib/keyboardMove) is believed before that.
 //
 // It is one state that changes once, not a reading of the viewport at each of its events:
 // - it is on with the first event that shows a keyboard (what needs it, the bar above it, waits for nothing);
@@ -23,30 +33,36 @@ const LOW_MAX = 300
 
 const viewport = () => (typeof window === 'undefined' ? null : window.visualViewport)
 
-function keyboardSeen(): boolean {
+// The height in view, whatever the zoom.
+const inView = (vv: VisualViewport) => {
+  const told = keyboardTold()
+  return told === null ? vv.height * vv.scale : pageHeight() - told
+}
+
+export function keyboardSeen(): boolean {
   const vv = viewport()
   if (!vv) return false
   // The page without a keyboard is as high as the root element. `innerHeight` does not tell it: iOS shrinks it with the
   // keyboard, and Chrome on a touch screen makes it larger while something is wider than the screen, as a page being
   // opened is for a moment. The scale takes out a zoom with two fingers, with the keyboard up or without.
-  return vv.height * vv.scale < document.documentElement.clientHeight - KEYBOARD_MIN
+  return inView(vv) < pageHeight() - KEYBOARD_MIN
 }
 
 const lowSeen = () => {
   const vv = viewport()
-  return keyboardSeen() && vv!.height * vv!.scale < LOW_MAX
+  return keyboardSeen() && inView(vv!) < LOW_MAX
 }
 
 const listeners = new Set<() => void>()
+let unhear = () => {}
 let open = false
 let low = false
 let turned = false
 let width = 0
-let gone: ReturnType<typeof setTimeout> | undefined
+let stopWaiting = () => {}
 
 function set(next: boolean) {
-  clearTimeout(gone)
-  gone = undefined
+  stopWaiting()
   turned = false
   const nowLow = next && lowSeen()
   if (next === open && nowLow === low) return
@@ -56,20 +72,24 @@ function set(next: boolean) {
 }
 
 function look() {
-  const now = viewport()?.width ?? 0
+  const now = widthInView()
   if (keyboardSeen()) {
     width = now
     set(true)
   } else if (open) {
     turned ||= now !== width
-    clearTimeout(gone)
-    gone = setTimeout(() => set(false), turned ? KEYBOARD_TURN_MS : KEYBOARD_GONE_MS)
+    stopWaiting()
+    // (Never before it is down: the page is laid out for it until then.)
+    const { at, ms } = keyboardMove()
+    const down = at + ms + KEYBOARD_REST_MS + 20 - performance.now()
+    stopWaiting = whenStill(() => set(false), Math.max(down, turned ? KEYBOARD_TURN_MS : KEYBOARD_GONE_MS))
   }
 }
 
 function subscribe(onChange: () => void) {
   if (listeners.size === 0) {
     const vv = viewport()
+    unhear = onKeyboardMove(look)
     open = keyboardSeen()
     low = lowSeen()
     width = vv?.width ?? 0
@@ -81,6 +101,7 @@ function subscribe(onChange: () => void) {
   return () => {
     listeners.delete(onChange)
     if (listeners.size > 0) return
+    unhear()
     const vv = viewport()
     vv?.removeEventListener('resize', look)
     vv?.removeEventListener('scroll', look)
@@ -117,7 +138,7 @@ function subscribeWindow(onChange: () => void) {
 export function useWindowTall(min: number): boolean {
   return useSyncExternalStore(
     subscribeWindow,
-    () => document.documentElement.clientHeight >= min,
+    () => pageHeight() >= min,
     () => true,
   )
 }

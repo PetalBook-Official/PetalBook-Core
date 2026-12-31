@@ -1,6 +1,7 @@
 package filestore
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -32,6 +33,9 @@ type device struct {
 	// more changes the options, and now is the time.
 	more []func(*Options)
 	now  func() time.Time
+	// own has the store own the space (NewOwn), and is it once open.
+	own   bool
+	owner *Own
 }
 
 func (d *device) root() string { return filepath.Join(d.dir, "pages") }
@@ -57,8 +61,15 @@ func (d *device) options() Options {
 func newDevice(t testing.TB) *device { return &device{t: t, dir: t.TempDir()} }
 
 func (d *device) start() error {
-	d.st = New(d.options())
-	s, err := space.Open(space.Options{Root: d.root(), StateDir: filepath.Join(d.dir, "state"), Store: d.st, NoServiceWrites: true, Index: PhoneIndex,
+	var st gitstore.Store
+	if d.own {
+		d.owner = NewOwn(d.options())
+		d.st, st = d.owner.s, d.owner
+	} else {
+		d.st = New(d.options())
+		st = d.st
+	}
+	s, err := space.Open(space.Options{Root: d.root(), StateDir: filepath.Join(d.dir, "state"), Store: st, NoServiceWrites: true, Index: PhoneIndex,
 		CommitIdle: time.Hour, CommitMax: time.Hour, ResyncInterval: time.Millisecond})
 	if err != nil {
 		d.st.Close()
@@ -105,10 +116,22 @@ func pageText(id, title, body string) string {
 // files are all files of the space, by path.
 func (d *device) files() map[string]string { return filesIn(d.t, d.root()) }
 
+// kept are the files that were moved aside.
+func (d *device) kept() map[string]string {
+	dir := filepath.Join(d.dir, "kept")
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return filesIn(d.t, dir)
+}
+
 func filesIn(t testing.TB, root string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	err := filepath.WalkDir(root, func(file string, e fs.DirEntry, err error) error {
+		if err == nil && e.IsDir() && e.Name() == ".git" {
+			return filepath.SkipDir // the server's: Git may be at work there
+		}
 		if err != nil || e.IsDir() {
 			return err
 		}
@@ -141,8 +164,13 @@ func (d *device) listed() map[string]string {
 	return out
 }
 
+// unsent is what is not sent; of an owner, which sends nothing, it is the
+// versions there are, so that a stop has to leave exactly those too.
 func (d *device) unsent() string {
 	d.t.Helper()
+	if d.own {
+		return strings.Join(d.recorded(), ", ")
+	}
 	ps, err := d.st.Unsent(context.Background())
 	if err != nil {
 		d.t.Fatal(err)
@@ -191,7 +219,7 @@ func (d *device) copyTo(dir string) *device {
 	if err != nil {
 		d.t.Fatal(err)
 	}
-	return &device{t: d.t, dir: dir}
+	return &device{t: d.t, dir: dir, own: d.own}
 }
 
 const (
@@ -228,8 +256,12 @@ func update(d *device, id string, f func(page.Meta, string) (page.Meta, string, 
 
 type change struct {
 	name          string
+	seed          func(d *device) // before the first opening
 	before, after func(d *device) error
 	unsent        string
+	// orNone: a stop before the answer may leave nothing of it (an attachment is
+	// not in the journal).
+	orNone bool
 }
 
 var changes = []change{
@@ -274,16 +306,36 @@ func TestAStopAtAnyStepOfAChange(t *testing.T) {
 		t.Skip("thousands of starts")
 	}
 	skipWithoutADisk(t)
+	testStops(t, changes, seeded)
+}
+
+// The same for a store that owns its space: each stop leaves the pages and exactly
+// one version of each that the change was of.
+func TestAStopAtAnyStepOfAnOwnersChange(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("thousands of starts")
+	}
+	skipWithoutADisk(t)
+	testStops(t, slices.Concat(changes, ownChanges), ownSeeded)
+}
+
+func testStops(t *testing.T, changes []change, seeded func(testing.TB) *device) {
 	const journal = "flushed state/pending.journal"
 	for _, c := range changes {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			d := seeded(t).open()
+			d := seeded(t)
+			if c.seed != nil {
+				c.seed(d)
+			}
+			d.open()
 			if c.before != nil {
 				if err := c.before(d); err != nil {
 					t.Fatal(err)
 				}
 			}
+			was := outcome{d.files(), d.unsent()}
 			r := d.record()
 			if err := c.after(d); err != nil {
 				t.Fatal(err)
@@ -291,7 +343,11 @@ func TestAStopAtAnyStepOfAChange(t *testing.T) {
 			d.step("answered")
 			stops := r.end()
 			want, unsent := d.files(), d.unsent()
-			if unsent != c.unsent {
+			if d.own {
+				if err := same(want, d.lastVersions()); err != nil {
+					t.Fatalf("the newest versions: %v", err)
+				}
+			} else if unsent != c.unsent {
 				t.Fatalf("not sent: %q, not %q", unsent, c.unsent)
 			}
 			if err := same(want, d.listed()); err != nil {
@@ -299,6 +355,9 @@ func TestAStopAtAnyStepOfAChange(t *testing.T) {
 			}
 			// All of it is on the disk at the answer: what was removed too.
 			for _, p := range stops[len(stops)-1].files.unflushed() {
+				if strings.HasPrefix(p, "pages/assets/") && strings.HasSuffix(p, "/ (that it is gone)") {
+					continue // an empty folder
+				}
 				t.Errorf("answered, and not on the disk: %s", p)
 			}
 			first := slices.IndexFunc(stops, func(s stop) bool { return s.name == "journaled" })
@@ -338,13 +397,16 @@ func TestAStopAtAnyStepOfAChange(t *testing.T) {
 						}
 					}
 				}
+				if c.orNone && s.name != "answered" {
+					wants = append(wants, was)
+				}
 				// The start is stopped too, after one stop of each kind: the
 				// record not begun, with the one before it moved away, and the
 				// files written.
 				again := !tried[s.name] && slices.Contains([]string{"journaled", "record moved", "files written"}, s.name)
 				tried[s.name] = true
 				for _, c := range s.files.cuts(placed) {
-					if n++; leftOut(n) && !again {
+					if n++; d.leftOut(n) && !again {
 						continue
 					}
 					c.check(t, fmt.Sprintf("%d %s, %s", i, s.name, c.what), wants, again && c.what == "killed")
@@ -354,6 +416,71 @@ func TestAStopAtAnyStepOfAChange(t *testing.T) {
 				}
 			}
 			t.Logf("%d stops, %d cuts", len(stops)-first, n)
+		})
+	}
+}
+
+// A stop after a change took its names and before the journal has it leaves
+// nothing of it, and no copy is moved aside: also where a second name of a file
+// is a copy, as on Android, which gives apps no hard links.
+func TestAStopBeforeAChangeIsJournaled(t *testing.T) {
+	t.Parallel()
+	for _, c := range changes {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d := seeded(t).open()
+			if c.before != nil {
+				if err := c.before(d); err != nil {
+					t.Fatal(err)
+				}
+			}
+			type cutOff struct {
+				d   *device
+				was map[string]string
+			}
+			var stops []cutOff
+			was := d.files()
+			d.step = func(name string) {
+				switch name {
+				case "journaled":
+					k := d.copyTo(filepath.Join(t.TempDir(), "d")) // of links it makes copies
+					file := filepath.Join(k.dir, "state", "pending.journal")
+					data, err := os.ReadFile(file)
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					// Without the change, which is the last there.
+					x := bytes.LastIndex(data, []byte(`"op":"x"`))
+					if x < 0 {
+						t.Errorf("no change in %q", data)
+						return
+					}
+					if err := os.WriteFile(file, data[:bytes.LastIndexByte(data[:x], '\n')+1], 0o644); err != nil {
+						t.Error(err)
+					}
+					stops = append(stops, cutOff{k, was})
+				case "records ended":
+					was = d.files()
+				}
+			}
+			err := c.after(d)
+			d.step = nil
+			if err != nil || len(stops) == 0 {
+				t.Fatal(len(stops), err)
+			}
+			for i, s := range stops {
+				k := s.d.open()
+				if err := same(s.was, k.files()); err != nil {
+					t.Errorf("transaction %d: %v", i, err)
+				}
+				if err := same(s.was, k.listed()); err != nil {
+					t.Errorf("transaction %d: the store says otherwise: %v", i, err)
+				}
+				if kept := k.kept(); len(kept) > 0 {
+					t.Errorf("transaction %d: moved aside: %q", i, kept)
+				}
+			}
 		})
 	}
 }
@@ -480,7 +607,7 @@ func (c cut) check(t *testing.T, where string, wants []outcome, again bool) {
 	for _, w := range wants {
 		if problem = same(w.files, files); problem == nil {
 			got := d.unsent()
-			ok := w.unsent == "?" || got == w.unsent
+			ok := w.unsent == "?" || got == w.unsent || c.noVersions
 			if c.noDB && w.unsent == "" {
 				// An edit that was undone, stopped before the journal says that it
 				// is over: that the server has it is known nowhere. It is sent.
@@ -500,6 +627,11 @@ func (c cut) check(t *testing.T, where string, wants []outcome, again bool) {
 	}
 	if err := same(files, d.listed()); err != nil {
 		t.Errorf("%s: in the store: %v", where, err)
+	}
+	if d.own {
+		if err := same(files, d.lastVersions()); err != nil {
+			t.Errorf("%s: the newest versions: %v", where, err)
+		}
 	}
 	// It goes on: the next change is made.
 	if _, err := d.s.Create(space.Author{}, space.CreateInput{Meta: page.Meta{{Key: "title", Value: "Next"}}, Body: "next\n"}); err != nil {

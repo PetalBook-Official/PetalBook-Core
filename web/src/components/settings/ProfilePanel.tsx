@@ -18,6 +18,7 @@ import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
 import { tm } from '@/i18n/mail'
 import { useFeature } from '@/lib/features'
+import { isOn } from '@/lib/known'
 import { AccountDataSection } from './AccountDataSection'
 import { DeleteAccountSection } from './DeleteAccountSection'
 import { EmailsSection } from './EmailsSection'
@@ -49,7 +50,7 @@ export function ProfilePanel() {
 
 function Sections({ account }: { account: AccountInfo }) {
   // More than one address: the list of them replaces the line about the one address.
-  const multiple = useFeature('accounts.multipleEmails') === true
+  const multiple = isOn(useFeature('accounts.multipleEmails'))
   return (
     <>
       <Profile account={account} multiple={multiple} />
@@ -160,7 +161,6 @@ function AllGroups({
         {groups.length >= 10 && (
           <Input
             type="search"
-            data-ghost-text=""
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={tg.account.search}
@@ -224,14 +224,16 @@ function Profile({ account, multiple }: { account: AccountInfo; multiple: boolea
         <dt className="text-muted-foreground">{tp.profile.language}</dt>
         <dd>{language}</dd>
       </dl>
-      {user.email && !multiple && <EmailVerification user={user} />}
+      {user.email && !multiple && (
+        <EmailVerification user={user} undeliverable={!!account.emails?.find((e) => e.primary)?.undeliverable} />
+      )}
       <EditProfileDialog user={user} open={editing} onOpenChange={setEditing} />
     </SettingsSection>
   )
 }
 
 // Whether the address counts, and a way to ask for the link that makes it count (when the server can send mail).
-function EmailVerification({ user }: { user: AccountInfo['user'] }) {
+function EmailVerification({ user, undeliverable }: { user: AccountInfo['user']; undeliverable: boolean }) {
   const providers = useAuthProviders(true)
   const mailOn = providers.data?.forgot === true
   const [busy, setBusy] = useState(false)
@@ -256,7 +258,7 @@ function EmailVerification({ user }: { user: AccountInfo['user'] }) {
           code === 'mail_not_configured'
             ? tm.account.notConfigured
             : code === 'rate_limited' && err instanceof ApiError
-              ? tm.account.rateLimited(t.auth.wait(err.retryAfter ?? 60))
+              ? tm.account.rateLimited
               : tm.account.failed,
       })
     }
@@ -266,18 +268,28 @@ function EmailVerification({ user }: { user: AccountInfo['user'] }) {
     <div className="flex flex-col gap-2 text-sm" data-slot="email-verification">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">{tm.account.title}</span>
-        <span className="break-all text-muted-foreground">{user.email}</span>
+        <span className="break-all text-muted-foreground select-text">{user.email}</span>
         <Badge variant={user.emailVerified ? 'secondary' : 'outline'}>
           {user.emailVerified ? tm.account.verified : tm.account.unverified}
         </Badge>
+        {undeliverable && <Badge variant="outline">{tm.emails.undeliverable}</Badge>}
         {!user.emailVerified && mailOn && (
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void ask()}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            busy={busy && tm.account.sending}
+            onClick={() => void ask()}
+          >
             <MailCheck aria-hidden="true" />
-            {busy ? tm.account.sending : tm.account.verify}
+            {tm.account.verify}
           </Button>
         )}
       </div>
-      <Reveal open={!user.emailVerified}>
+      <Reveal open={undeliverable}>
+        <p className="text-xs text-muted-foreground">{tm.emails.undeliverableHelpOne}</p>
+      </Reveal>
+      <Reveal open={!user.emailVerified && mailOn}>
         <p className="text-xs text-muted-foreground">{tm.account.help}</p>
       </Reveal>
       <Reveal open={!!message}>{message && <FormMessage tone={message.tone}>{message.text}</FormMessage>}</Reveal>

@@ -1,13 +1,16 @@
-import { Component, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { Component, useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
 import { useEditorState } from '@tiptap/react'
-import { Copy, MoreHorizontal, Trash2, X } from 'lucide-react'
+import { Copy, MoreHorizontal, Plus, Trash2, X } from 'lucide-react'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
-import { useKeyboardOpen } from '@/hooks/use-visual-viewport'
-import { makeGhost } from '@/components/ui/exitGhost'
+import { keyboardSeen, useKeyboardOpen } from '@/hooks/use-visual-viewport'
+import { exits, hideSecrets, makeGhost } from '@/components/ui/exitGhost'
+import { useSheetHeight } from '@/components/ui/sheetHeight'
 import { EASE, flow, motionOk, MS } from '@/lib/motion'
+import { midway, movesOf } from '@/lib/rise'
+import { typedIn } from '@/lib/typedIn'
 import { useLayer } from '@/lib/layers'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
@@ -49,10 +52,15 @@ type Pickers = Parameters<typeof useEditTools>[1]['pickers']
 // the block's actions end), so what goes down is a picture of it: a copy of the sheet as it stood just before the
 // change, put in its place, slid away and removed. Nothing in the copy can be pressed or is read out.
 class SheetExit extends Component<{ open: boolean; sheet: () => HTMLElement | null; children: ReactNode }> {
+  moves: (ghost: HTMLElement) => void = () => {}
   getSnapshotBeforeUpdate(prev: { open: boolean }): HTMLElement | null {
     const el = this.props.sheet()
     if (!prev.open || this.props.open || !el?.parentElement) return null
     const ghost = el.cloneNode(true) as HTMLElement
+    hideSecrets(ghost)
+    // It may still be on its way up.
+    Object.assign(ghost.style, midway(el))
+    this.moves = movesOf(el)
     const from = el.querySelectorAll<HTMLElement>(SHEET_SCROLLERS)
     ghost.querySelectorAll<HTMLElement>(SHEET_SCROLLERS).forEach((g, i) => {
       g.dataset.scrollTop = String(from[i]?.scrollTop ?? 0)
@@ -67,13 +75,20 @@ class SheetExit extends Component<{ open: boolean; sheet: () => HTMLElement | nu
     ghost.setAttribute('aria-hidden', 'true')
     ghost.inert = true
     for (const el of [ghost, ...ghost.querySelectorAll('[id]')]) el.removeAttribute('id')
-    ghost.classList.remove('pb-bar-sheet-up', 'hidden')
-    ghost.classList.add('pb-bar-sheet-down', 'pointer-events-none')
+    ghost.classList.remove('hidden')
+    ghost.classList.add('pointer-events-none')
     parent.appendChild(ghost)
+    this.moves(ghost)
+    // One frame where it was, and from there down (sheets.css).
+    void ghost.offsetWidth
+    Object.assign(ghost.style, { translate: '', opacity: '' })
+    ghost.setAttribute('data-ending-style', '')
+    // Let go of by a finger that had moved it: from where it was.
+    exits.get(this.props.sheet()!)?.(ghost)
     ghost.querySelectorAll<HTMLElement>('[data-scroll-top]').forEach((g) => (g.scrollTop = Number(g.dataset.scrollTop)))
     const done = () => ghost.remove()
-    ghost.addEventListener('animationend', done)
-    // (Where no animation runs, or its end is never told.)
+    ghost.addEventListener('transitionend', (e) => e.target === ghost && done())
+    // (Where nothing moves, or its end is never told.)
     setTimeout(done, 400)
   }
   render() {
@@ -109,7 +124,7 @@ function useSheetTouch(root: React.RefObject<HTMLElement | null>, open: boolean)
 const sideInsets =
   'pl-[max(0px,calc(max(var(--safe-left),var(--corner))-var(--kb-left,0px)))] pr-[max(0px,calc(max(var(--safe-right),var(--corner))-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
 
-// The bar's own first and last buttons keep out of the round corners too (4 px of it are the row's).
+// The capsule is nearly as wide as the keyboard under it, 8 px from the sides, and out of the round corners.
 const barInsets =
   'pl-[max(0.5rem,calc(max(var(--safe-left),var(--corner))-var(--kb-left,0px)))] pr-[max(0.5rem,calc(max(var(--safe-right),var(--corner))-100vw+var(--kb-left,0px)+var(--kb-width,100vw)))]'
 
@@ -132,8 +147,10 @@ function KeyboardDown() {
 }
 
 // With a keyboard on the screen the bar comes and goes with that. Without one it comes up from the bottom by itself, and a
-// picture of it goes back down.
-function useBarMotion(row: React.RefObject<HTMLElement | null>) {
+// picture of it goes back down. So it does over the keyboard where that stays for another field of the page, the title:
+// down behind it. (Where the keyboard has gone, the bar went with it.)
+const otherField = () => typedIn() && !!document.activeElement?.matches('input, textarea') && keyboardSeen()
+function useBarMotion(row: React.RefObject<HTMLElement | null>, up: boolean) {
   const keyboard = useKeyboardOpen()
   const latest = useRef(keyboard)
   useLayoutEffect(() => {
@@ -142,11 +159,11 @@ function useBarMotion(row: React.RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const el = row.current
     const moves = () => !latest.current && motionOk()
-    if (!el) return
-    if (moves()) flow(el, { translate: '0 100%' }, { ms: MS.slow })
+    if (!el || !up) return
+    if (moves()) flow(el, { translate: '0 100%' }, { ms: MS.rise, ease: EASE.move })
     return () => {
       const { top, left, width, height } = el.getBoundingClientRect()
-      if (!moves() || height === 0) return
+      if (!(moves() || (otherField() && motionOk())) || height === 0) return
       const ghost = makeGhost(el)
       Object.assign(ghost.style, {
         position: 'fixed',
@@ -157,18 +174,21 @@ function useBarMotion(row: React.RefObject<HTMLElement | null>) {
       })
       document.body.append(ghost)
       const down = [{ translate: '0 0' }, { translate: '0 100%' }]
-      flow(ghost, down, { ms: MS.fast, ease: EASE.leave, keep: true }).onfinish = () => ghost.remove()
+      flow(ghost, down, { ms: MS.sink, ease: EASE.move, keep: true }).onfinish = () => ghost.remove()
     }
-  }, [row])
+  }, [row, up])
 }
 
 export function KeyboardBar({
   editor,
   pickers,
+  up = true,
   onDock,
 }: {
   editor: Editor
   pickers: Pickers
+  // Not yet: it is made ahead, out of sight (useBarAhead), and nothing of it is open.
+  up?: boolean
   onDock: (el: HTMLElement | null) => void
 }) {
   const fine = useFinePointer()
@@ -178,7 +198,7 @@ export function KeyboardBar({
       slash.listeners.add(cb)
       return () => void slash.listeners.delete(cb)
     },
-    () => slash.trigger !== null,
+    () => up && slash.trigger !== null,
   )
   const handle = blockHandleOf(editor)
   const asked = useSyncExternalStore(
@@ -189,24 +209,34 @@ export function KeyboardBar({
     () => handle.state.menu,
   )
   // (A hardware keyboard's Ctrl+/ on a touch device asks for it too; a mouse has the menu beside the block.)
-  const blockOpen = asked === 'bar' || (asked === 'keyboard' && !fine)
+  const blockOpen = up && (asked === 'bar' || (asked === 'keyboard' && !fine))
   const sheetOpen = slashOpen || blockOpen
   // A sheet covers the end of the page: the line with the cursor is brought above it.
-  useEffect(() => revealCaret(editor), [editor, sheetOpen])
+  useEffect(() => {
+    if (up) revealCaret(editor)
+  }, [editor, sheetOpen, up])
   const root = useRef<HTMLDivElement>(null)
   // The row's own width says whether it is swiped or holds what fits (a panel may be narrower than the window).
   const [row, measure, fit] = useToolFit('pageLinkPicker' in editor.storage ? GROUPS : GROUPS_WITHOUT_PAGES, {
     from: SWIPE_MAX,
-    pad: 4,
   })
-  useBarMotion(row)
+  useBarMotion(row, up)
   const gone = fit.roomy ? fit.groups.flat().filter((id) => !fit.shown(id)) : []
   const sheet = useRef<HTMLDivElement>(null)
   useSheetTouch(root, sheetOpen)
 
   const closeBlock = () => handle.set({ menu: null })
   // The phone's back closes the block's sheet. Not the `/` menu's: it comes and goes with what is typed.
-  useLayer(blockOpen, closeBlock)
+  const parts = useLayer(blockOpen, closeBlock)
+  const height = useSheetHeight()
+  const sheetRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      sheet.current = el
+      height(el)
+      parts.take('popup', el)
+    },
+    [parts, height],
+  )
   const closeSheet = () => {
     if (slashOpen) slash.dismiss()
     if (blockOpen) closeBlock()
@@ -280,16 +310,17 @@ export function KeyboardBar({
           than what the keyboard leaves (less a strip of the page, so it is plain there is a page behind). */}
       <SheetExit open={sheetOpen} sheet={() => sheet.current}>
         <div
-          ref={sheet}
+          ref={sheetRef}
           data-keyboard-list
+          data-back-way="down"
           className={cn(
-            'absolute inset-x-0 bottom-0 z-50 flex max-h-[calc(var(--vvh,100dvh)-max(3.5rem,var(--safe-top)+0.5rem))] flex-col overflow-hidden rounded-t-2xl border-t bg-background pb-(--view-under) text-foreground shadow-[0_-4px_12px_-6px_rgb(0_0_0/0.12)]',
-            // (A display that changes starts the animation again each time it opens.)
+            'pb-rise absolute inset-x-0 bottom-0 z-50 flex max-h-[calc(var(--vvh,100dvh)-max(3.5rem,var(--safe-top)+0.5rem))] flex-col overflow-hidden rounded-t-2xl border-t bg-background pb-(--view-under) text-foreground shadow-[0_-4px_12px_-6px_rgb(0_0_0/0.12)]',
             sideInsets,
-            sheetOpen ? 'pb-bar-sheet-up' : 'hidden',
+            // (It comes up each time it is displayed.)
+            !sheetOpen && 'hidden',
           )}
         >
-          <div className="flex shrink-0 items-center gap-2 pr-1 pl-4">
+          <div className="flex shrink-0 items-center gap-2 pr-1.5 pl-(--press-side)">
             <div className="min-w-0 flex-1 truncate text-sm font-medium">
               {blockOpen ? t.keyboardBar.panel : t.slash.label}
             </div>
@@ -308,7 +339,7 @@ export function KeyboardBar({
         aria-label={t.keyboardBar.label}
         onKeyDown={onToolbarKeyDown}
         className={cn(
-          'flex h-[calc(3rem+var(--view-under))] touch-pan-x items-center border-t bg-background/95 pb-(--view-under) backdrop-blur',
+          'bar-foot relative flex h-[calc(3.5rem+var(--view-under))] touch-pan-x pointer-coarse:h-[calc(3.75rem+var(--view-under))] items-center bg-background pb-(--view-under)',
           barInsets,
         )}
       >
@@ -320,6 +351,7 @@ export function KeyboardBar({
           fit={fit}
           gone={gone}
           blockOpen={blockOpen}
+          up={up}
           onInsert={() => {
             closeBlock()
             openSlashMenu(editor)
@@ -334,6 +366,11 @@ export function KeyboardBar({
   )
 }
 
+// One capsule (bars.css): the tools, and at its end what is always in reach. It is 48 px high, a little more than those
+// at the top: it lies right over the keys of the keyboard, and has their weight.
+const CAPSULE =
+  'bar-group flex min-w-0 flex-1 items-center gap-0 overflow-hidden px-0 [--bar-button:3rem] [--sep:transparent]'
+
 type Fit = ReturnType<typeof useToolFit>
 
 function MainRow({
@@ -344,6 +381,7 @@ function MainRow({
   fit,
   gone,
   blockOpen,
+  up,
   onInsert,
   onBlock,
 }: {
@@ -354,20 +392,31 @@ function MainRow({
   fit: Fit[2]
   gone: ToolId[]
   blockOpen: boolean
+  up: boolean
   onInsert: () => void
   onBlock: () => void
 }) {
   useRovingToolbar(row)
   const tools = useEditTools(editor, { seen: (id) => fit.roomy && fit.shown(id), pickers })
   const s = tools.state
-  const items = { ...tools.items, plus: { ...tools.items.plus, run: onInsert } }
+  // The one that leads to everything else: it stands out from the tools beside it, with clear room around it in the
+  // capsule (7 px on every side).
+  const plus = (
+    <span
+      data-plus
+      className="relative -left-0.5 flex size-8.5 items-center justify-center rounded-full bg-primary text-primary-foreground"
+    >
+      <Plus />
+    </span>
+  )
+  const items = { ...tools.items, plus: { ...tools.items.plus, icon: plus, run: onInsert } }
   // In a table the table tool is the sheet, which has the table's tiles.
   if (s.table)
     items.table = { ...items.table, label: t.toolbar.table, active: true, disabled: s.codeBlock, run: onBlock }
   const hasTiles = sheetTools(gone, s.table).length > 0
   // Always in reach, at the end: more for this block, and the keyboard away.
   const end = (narrow: boolean) => (
-    <div className="flex shrink-0 items-center gap-0 border-l px-0">
+    <div className="flex shrink-0 items-center">
       <BarButton
         editor={editor}
         label={t.keyboardBar.block}
@@ -382,6 +431,7 @@ function MainRow({
       <BarButton
         editor={editor}
         label={t.keyboardBar.done}
+        data-keyboard-down
         className={cn(narrow && 'w-10', touchPlace)}
         onClick={() => editor.commands.blur()}
       >
@@ -391,14 +441,16 @@ function MainRow({
   )
   if (!fit.roomy)
     return (
-      <>
-        <SwipedRow>
-          {SWIPED.map((id) => (
+      <div className={CAPSULE}>
+        {/* It stays where it is as the row is swiped, and so does the end. */}
+        <ToolButton editor={editor} item={items.plus} keyboard="swiped" />
+        <SwipedRow up={up}>
+          {SWIPED.filter((id) => id !== 'plus').map((id) => (
             <ToolButton key={id} editor={editor} item={items[id]} keyboard="swiped" />
           ))}
         </SwipedRow>
         {end(false)}
-      </>
+      </div>
     )
   const draw = (id: ToolId, { word, measure: measuring }: { word: boolean; measure: boolean }) => {
     if (id !== 'style')
@@ -416,22 +468,22 @@ function MainRow({
     )
   }
   return (
-    <>
-      <ToolRow fit={fit} measure={measure} draw={draw} end={end(true)} className="gap-0 pl-1" />
+    <div className={CAPSULE}>
+      <ToolRow fit={fit} measure={measure} draw={draw} end={end(true)} className="gap-0" />
       {end(true)}
-    </>
+    </div>
   )
 }
 
 // The row that is swiped sideways. Moving the block is in it, not in the sheet: it is pressed again and again, with the
 // block in sight.
-function SwipedRow({ children }: { children: ReactNode }) {
+function SwipedRow({ up, children }: { up: boolean; children: ReactNode }) {
   const fade = useRef<HTMLDivElement>(null)
   useScrollFade(fade)
   // That the row goes on past the edge has to show (swipeHint.ts).
-  useSwipeHint(fade)
+  useSwipeHint(fade, up)
   return (
-    <div ref={fade} className={`${scrollFadeClass} flex min-w-0 flex-1 items-center gap-0 px-1`}>
+    <div ref={fade} className={`${scrollFadeClass} flex min-w-0 flex-1 items-center gap-0 pr-1`}>
       {children}
     </div>
   )
@@ -475,7 +527,7 @@ const pressed = 'transition-[background-color,scale] duration-fast active:scale-
 function Tiles({ editor, label, tiles, onDone }: { editor: Editor; label: string; tiles: Tile[]; onDone: () => void }) {
   if (tiles.length === 0) return null
   return (
-    <div role="group" aria-label={label}>
+    <div role="group" aria-label={label} className="-mx-2">
       <div aria-hidden className="px-2 pt-3 pb-1 text-xs text-muted-foreground">
         {label}
       </div>
@@ -529,7 +581,11 @@ function BlockSheet({
   onDone: () => void
 }) {
   const tools = useEditTools(editor, { seen: () => true, pickers })
-  const more = sheetTools(gone, tools.state.table).map((id): Tile => tools.items[id])
+  // (A tool with more than one way has a tile for each.)
+  const more = sheetTools(gone, tools.state.table).flatMap((id): Tile[] => {
+    const item = tools.items[id]
+    return item.choices ? item.choices.map((c) => ({ ...item, ...c, id: c.id })) : [item]
+  })
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -559,10 +615,10 @@ function BlockSheet({
       role="group"
       aria-label={t.keyboardBar.panel}
       data-sheet-scroll
-      className="min-h-0 overflow-y-auto overscroll-contain px-2 pb-2"
+      className="min-h-0 overflow-y-auto overscroll-contain px-(--press-side) pt-0.5 pb-3"
       onMouseDown={(e) => e.preventDefault()}
     >
-      <div className="flex gap-2">
+      <div className="flex gap-(--press-gap)">
         <button
           type="button"
           {...keepFocus(editor)}

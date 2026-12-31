@@ -9,6 +9,8 @@ import type { PageHeading, PageSummary } from '@/api/types'
 import { useDebounced } from '@/lib/useDebounced'
 import { cn } from '@/lib/utils'
 import { t } from '@/i18n'
+import { DraftMark } from '@/components/files/DraftMark'
+import { withDrafts } from '@/components/search/searchModel'
 import { useAtCursor } from './atCursor'
 import { rowId as rowIdOf, useEditorListbox } from './editorListbox'
 import { insertPageLink, pickerOf } from './pageLinkTrigger'
@@ -98,7 +100,10 @@ function Open({
   })
   // The page itself is not a target.
   const items = useMemo(
-    () => (found.data?.items ?? []).filter((p) => p.id !== pageId).slice(0, LIMIT),
+    () =>
+      withDrafts(found.data?.items ?? [], found.data?.drafts)
+        .filter((p) => p.id !== pageId)
+        .slice(0, LIMIT),
     [found.data, pageId],
   )
   const [active, setActive] = useState(0)
@@ -195,7 +200,8 @@ function Open({
   return createPortal(
     <div
       className="fixed z-50 flex w-[min(22rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"
-      style={pos ?? { left: 8, top: 56 }}
+      style={pos?.style ?? { left: 8, top: 56 }}
+      data-tight={pos?.tight || undefined}
       // Pressing on the list must not take the focus from the text.
       onMouseDown={(e) => e.preventDefault()}
       data-testid="page-link-picker"
@@ -234,6 +240,7 @@ function Open({
                   ? t.pageLinks.headingsWhole(labelOf(r.p))
                   : labelOf(r.p)}
             </span>
+            {r.kind === 'page' && <DraftMark page={r.p} />}
             {r.kind === 'page' && r.p.folder && (
               <span className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground">{r.p.folder}</span>
             )}
@@ -277,7 +284,7 @@ function Open({
           </div>
         )}
       </div>
-      <div className="border-t px-2 py-1 text-xs text-muted-foreground">
+      <div className="border-t px-2 py-1 text-xs text-muted-foreground pointer-coarse:hidden">
         {shown ? t.pageLinks.headingsHint : t.pageLinks.pickerHint}
       </div>
     </div>,

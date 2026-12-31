@@ -323,9 +323,13 @@ function detailOf(c: Ctx, r: ReportRec): ReportDetail {
   const acted = earlier.filter((x) => x.outcome!.actions.length > 0).length
   return {
     ...itemOf(r),
-    entries: r.entries
-      .slice(0, 50)
-      .map((e) => ({ user: e.user, category: e.category, text: e.text, created: rfc3339(e.at) })),
+    entries: r.entries.slice(0, 50).map((e) => ({
+      user: e.user,
+      category: e.category,
+      filter: e.filter ?? false,
+      text: e.text,
+      created: rfc3339(e.at),
+    })),
     copies: r.copies.map((x) => ({
       n: x.n,
       format: x.format,

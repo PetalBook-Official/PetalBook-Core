@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Segmented } from '@/components/ui/segmented'
+import { TILE_TEXT } from '@/components/auth/ProviderButtons'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, providerStartUrl } from '@/api/client'
 import { applySignIn, useSession } from '@/api/hooks'
+import { spaceInvitesApi } from '@/api/spaceInvites'
 import { Agreement } from '@/components/auth/Agreement'
 import { AuthBars, AuthFallback } from '@/components/auth/AuthFallback'
 import { AuthLayout } from '@/components/auth/AuthLayout'
@@ -13,15 +16,19 @@ import { CaptchaField, useCaptcha } from '@/components/auth/Captcha'
 import { Field, FormMessage, FormNotice } from '@/components/auth/Field'
 import { ErrorState, Spinner } from '@/components/common'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { Reveal } from '@/components/ui/motion'
+import { Reveal, Swap } from '@/components/ui/motion'
 import { useNotice } from '@/lib/useNotice'
 import { forgetFragmentToken, fragmentToken, passFragmentToken } from '@/lib/auth'
 import { setPendingMethod } from '@/lib/lastAccount'
 import type { DiscoveredSSO, RegisteredOrg, RegisterInfo, RegisterOrg } from '@/api/types'
 import { absoluteTime } from '@/lib/time'
 import { lang, t } from '@/i18n'
+import { tbl } from '@/i18n/blocking'
+import { failureText } from '@/lib/failure'
+import { ALL_SPACES_PATH } from '@/lib/urls'
 import { tm } from '@/i18n/mail'
 import { ts } from '@/i18n/signin'
+import { refusalOf } from '@/components/moderation/refusal'
 
 // The pages of registration, email verification and password reset (docs/api.md, "Registration", "Email
 // verification", "Password reset"). Their links carry the token in the address fragment, read once and taken out of
@@ -43,8 +50,6 @@ function useAccountsOnly() {
   if (session.data.mode === 'single') return <Navigate to="/" replace />
   return null
 }
-
-const rateText = (err: ApiError) => ts.login.rateLimited(t.auth.wait(err.retryAfter ?? 60))
 
 // --- registration ---------------------------------------------------------------
 
@@ -124,7 +129,7 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
   const [accept, setAccept] = useState(false)
   const [busy, setBusy] = useState(false)
   const { text: error, attempt, stale, say: setError, hold, settle } = useNotice()
-  const going = useGoing()
+  const going = useGoing(undefined, setError)
   const [fields, setFields] = useState<Record<string, string>>({})
   const [sent, setSent] = useState('')
   // Where an address of an organization that requires its single sign-on signs in instead (409 sso_required).
@@ -175,11 +180,11 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
       setAgain('')
       if (err instanceof ApiError && err.code === 'captcha_failed') {
         setError(answer ? ts.captcha.failed : ts.captcha.required)
-        void captcha.refresh()
+        void captcha.refresh(undefined, true)
         return
       }
       void captcha.refresh()
-      if (err instanceof ApiError && err.code === 'rate_limited') setError(rateText(err))
+      if (err instanceof ApiError && err.code === 'rate_limited') setError(ts.login.rateLimited)
       else if (err instanceof ApiError && err.code === 'registration_closed') setError(tm.register.closedNow)
       else if (err instanceof ApiError && err.code === 'slug_taken') setFields({ orgSlug: tm.register.orgSlugTaken })
       else if (err instanceof ApiError && err.code === 'slug_reserved')
@@ -191,6 +196,11 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
         setError(err.message)
         const sso = (err.body as { sso?: DiscoveredSSO } | undefined)?.sso
         if (sso) setSsoFor({ sso, email: email.trim() })
+      } else if (err instanceof ApiError && err.code === 'content_refused') {
+        const field = refusalOf(err)?.field
+        setFields({
+          [field === 'organizationName' ? 'orgName' : field === 'organizationSlug' ? 'orgSlug' : 'name']: err.message,
+        })
       } else if (err instanceof ApiError && err.code === 'invalid') setError(err.message)
       else setError(err instanceof ApiError ? err.message : t.auth.failed)
       settle()
@@ -225,7 +235,8 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
   }
   return (
     <AuthLayout
-      step={mode}
+      // One step for both choices: the two fields open and close (below), and nothing else moves.
+      step="form"
       title={org ? tm.register.orgDialogTitle : tm.register.title}
       intro={
         org ? tm.register.orgIntro : byDomainOnly ? tm.register.domainOnly : tm.register.intro(info.tenant?.name ?? '')
@@ -246,68 +257,60 @@ function RegisterForm({ tenant, info, wantsOrg }: { tenant?: string; info: Regis
                 { other: '1', ...(tenant ? { tenant } : {}) },
                 { address: email, sso },
               )
-              going.follow(e, 'sso', { ...sso, org: true })
+              going.follow(e, 'sso', { ...sso, org: true }, { provider: sso.slug, address: email })
             }}
-            className={`${buttonVariants({ variant: 'outline' })} h-10 w-full min-w-0`}
+            className={buttonVariants({ variant: 'outline', className: 'min-h-10 w-full min-w-0' })}
           >
             {going.pressed && <Spinner />}
-            <span className="min-w-0 truncate">{ts.ended.continueWith(ssoFor.sso.name)}</span>
+            <span className={TILE_TEXT}>{ts.ended.continueWith(ssoFor.sso.name)}</span>
           </a>
         )}
       </Reveal>
       <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
         {joinOpen && orgOpen && (
-          <div role="radiogroup" aria-label={tm.register.choiceLabel} className="grid gap-2 sm:grid-cols-2">
-            {(
-              [
-                ['join', byDomainOnly ? tm.register.title : tm.register.join(info.tenant?.name ?? '')],
-                ['org', tm.register.createOrg],
-              ] as const
-            ).map(([value, text]) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={mode === value}
-                onClick={() => setMode(value)}
-                className={`min-h-11 rounded-lg border px-3 py-2 text-left text-sm font-medium pb-press focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${mode === value ? 'border-brand bg-brand/10 text-foreground' : 'border-input text-muted-foreground hover:bg-muted active:bg-muted'}`}
-              >
-                {text}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label={tm.register.choiceLabel}
+            value={mode}
+            options={[
+              { value: 'join', label: byDomainOnly ? tm.register.title : tm.register.join(info.tenant?.name ?? '') },
+              { value: 'org', label: tm.register.createOrg },
+            ]}
+            onChange={(v) => setMode(v as typeof mode)}
+          />
         )}
-        {org && (
-          <>
-            <Field
-              label={tm.register.orgName}
-              error={fields.orgName}
-              value={orgName}
-              maxLength={80}
-              onChange={(e) => {
-                setOrgName(e.target.value)
-                if (!slugEdited) setOrgSlug(slugFromName(e.target.value))
-              }}
-              autoComplete="organization"
-              required
-            />
-            <Field
-              label={tm.register.orgSlug}
-              help={tm.register.orgSlugHelp}
-              error={fields.orgSlug}
-              value={orgSlug}
-              maxLength={32}
-              onChange={(e) => {
-                setSlugEdited(true)
-                setOrgSlug(e.target.value.toLowerCase())
-              }}
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              required
-            />
-          </>
-        )}
+        <Reveal open={org}>
+          {org && (
+            <div className="flex flex-col gap-4">
+              <Field
+                label={tm.register.orgName}
+                error={fields.orgName}
+                value={orgName}
+                maxLength={80}
+                onChange={(e) => {
+                  setOrgName(e.target.value)
+                  if (!slugEdited) setOrgSlug(slugFromName(e.target.value))
+                }}
+                autoComplete="organization"
+                required
+              />
+              <Field
+                label={tm.register.orgSlug}
+                help={tm.register.orgSlugHelp}
+                error={fields.orgSlug}
+                value={orgSlug}
+                maxLength={32}
+                onChange={(e) => {
+                  setSlugEdited(true)
+                  setOrgSlug(e.target.value.toLowerCase())
+                }}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                required
+              />
+            </div>
+          )}
+        </Reveal>
         <Field
           label={tm.register.name}
           error={fields.name}
@@ -383,6 +386,15 @@ export function RegisterConfirmPage() {
     | { kind: 'joined'; org: RegisterOrg }
   >(token ? { kind: 'working' } : { kind: 'error', message: '' })
   const started = useRef(false)
+  // Into the app, at the invitations where one waits for the new address: the link in the mail says nothing of them.
+  const enter = useCallback(
+    () =>
+      void spaceInvitesApi.list().then(
+        (a) => navigate(a.invites.length > 0 ? ALL_SPACES_PATH : '/', { replace: true }),
+        () => navigate('/', { replace: true }),
+      ),
+    [navigate],
+  )
   useEffect(() => () => forgetFragmentToken('register-confirm'), [])
   useEffect(() => {
     if (gate !== null || !token || started.current) return
@@ -400,7 +412,7 @@ export function RegisterConfirmPage() {
         // A person who made an organization is told so, and what its address is; one who joined one, which.
         if (org) setState({ kind: 'org', org })
         else if (joined) setState({ kind: 'joined', org: joined })
-        else navigate('/', { replace: true })
+        else enter()
       },
       async (err: unknown) => {
         const code = err instanceof ApiError ? err.code : ''
@@ -432,12 +444,12 @@ export function RegisterConfirmPage() {
                       : code === 'sso_required' && err instanceof ApiError
                         ? err.message
                         : code === 'rate_limited' && err instanceof ApiError
-                          ? rateText(err)
+                          ? ts.login.rateLimited
                           : tm.confirm.failed,
         })
       },
     )
-  }, [gate, token, qc, navigate])
+  }, [gate, token, qc, navigate, enter])
   if (gate) return gate
   if (!token)
     return (
@@ -459,7 +471,7 @@ export function RegisterConfirmPage() {
         intro={tm.confirm.orgBody(state.org.name, state.org.slug)}
       >
         {state.org.renamed && <FormMessage tone="info">{tm.confirm.orgRenamed(state.org.slug)}</FormMessage>}
-        <Button type="button" onClick={() => navigate('/', { replace: true })}>
+        <Button type="button" onClick={enter}>
           {tm.confirm.orgContinue}
         </Button>
       </AuthLayout>
@@ -471,7 +483,7 @@ export function RegisterConfirmPage() {
         intro={tm.confirm.joinedBody(state.org.name)}
         step="joined"
       >
-        <Button type="button" onClick={() => navigate('/', { replace: true })}>
+        <Button type="button" onClick={enter}>
           {tm.confirm.orgContinue}
         </Button>
       </AuthLayout>
@@ -669,11 +681,11 @@ export function ForgotPage() {
       setSent(true)
     } catch (err) {
       setBusy(false)
-      void captcha.refresh()
+      void captcha.refresh(undefined, err instanceof ApiError && err.code === 'captcha_failed')
       if (err instanceof ApiError && err.code === 'captcha_failed')
         setError(answer ? ts.captcha.failed : ts.captcha.required)
       else if (err instanceof ApiError && err.code === 'password_reset_off') setError(tm.forgot.off)
-      else if (err instanceof ApiError && err.code === 'rate_limited') setError(rateText(err))
+      else if (err instanceof ApiError && err.code === 'rate_limited') setError(ts.login.rateLimited)
       else setError(err instanceof ApiError ? err.message : tm.forgot.failed)
     }
   }
@@ -742,7 +754,7 @@ export function ResetPasswordPage() {
                 message:
                   err instanceof ApiError
                     ? err.code === 'rate_limited'
-                      ? rateText(err)
+                      ? ts.login.rateLimited
                       : err.message
                     : tm.reset.failed,
               },
@@ -799,7 +811,11 @@ export function ResetPasswordPage() {
       if (err instanceof ApiError && err.code === 'not_found') setCheck({ kind: 'invalid' })
       else
         setError(
-          err instanceof ApiError ? (err.code === 'rate_limited' ? rateText(err) : err.message) : tm.reset.failed,
+          err instanceof ApiError
+            ? err.code === 'rate_limited'
+              ? ts.login.rateLimited
+              : err.message
+            : tm.reset.failed,
         )
     }
   }
@@ -831,6 +847,45 @@ export function ResetPasswordPage() {
           {busy ? tm.reset.submitting : tm.reset.submit}
         </Button>
       </form>
+    </AuthLayout>
+  )
+}
+
+// --- invitation mail --------------------------------------------------------------
+
+// The link at the end of a mail that invites (docs/api.md, "Stopping mail"). Nothing is done by opening it: mail
+// programs open links by themselves. No sign-in, and the answer says nothing of the address.
+export function MailStopPage() {
+  const [token] = useState(() => fragmentToken('mail-stop'))
+  const words = tbl.mailStop
+  const change = useMutation({ mutationFn: (stop: boolean) => api.stopInvitationMail(token, stop) })
+  useEffect(() => () => forgetFragmentToken('mail-stop'), [])
+  if (!token)
+    return (
+      <AuthLayout title={words.title}>
+        <FormMessage>{words.noToken}</FormMessage>
+      </AuthLayout>
+    )
+  // What holds now: the last change that went through.
+  const stopped = change.isPending ? !change.variables : change.isSuccess ? change.variables : null
+  return (
+    <AuthLayout title={words.title} intro={words.intro}>
+      <FormNotice>{change.isError ? failureText(change.error) : ''}</FormNotice>
+      <div role="status">
+        <Swap on={String(stopped)}>
+          {stopped !== null && (
+            <span className="block text-center text-sm font-medium">{stopped ? words.stopped : words.allowed}</span>
+          )}
+        </Swap>
+      </div>
+      <Button
+        type="button"
+        variant={stopped ? 'outline' : 'default'}
+        busy={change.isPending}
+        onClick={() => change.mutate(stopped !== true)}
+      >
+        {stopped ? words.allow : words.stop}
+      </Button>
     </AuthLayout>
   )
 }

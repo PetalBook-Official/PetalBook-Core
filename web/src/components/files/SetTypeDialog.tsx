@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { errorMessage, useBindFolder, useTypes } from '@/api/hooks'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
@@ -49,7 +48,7 @@ export default function SetTypeDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent sheet>
         <form
           className="grid gap-4"
           onSubmit={(e) => {
@@ -94,8 +93,7 @@ export default function SetTypeDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {tp.cancel}
             </Button>
-            <Button type="submit" disabled={types.isPending || bind.isPending}>
-              {bind.isPending && <Spinner />}
+            <Button type="submit" busy={bind.isPending && tp.setType.confirm} disabled={types.isPending}>
               {tp.setType.confirm}
             </Button>
           </DialogFooter>

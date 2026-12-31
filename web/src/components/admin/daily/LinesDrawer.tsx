@@ -4,8 +4,8 @@ import { toast } from 'sonner'
 import { adminApi, useDeleteDailyLines, useSaveDailyLines } from '@/api/admin'
 import type { AdminDaily, DailyLine, LinesFormat } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { LangTabs } from './LangTabs'
 import { d, message } from './words'
 import { CARD_EDGE } from '@/lib/density'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // The tabs of the lines: "all languages", the server's languages, then any language that already has lines.
 export const lineTabs = (data: Pick<AdminDaily, 'languages' | 'lines'>) => [
@@ -44,7 +45,7 @@ export function LinesDrawer({
   const [confirming, setConfirming] = useState(false)
   // The lines as split, shown to be corrected before they are kept (null: the text is sent as it is).
   const [rows, setRows] = useState<DailyLine[] | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'preview' | 'saved' | null>(null)
   const count = data.lines.byLang[tab] ?? 0
   const send = () => {
     setError('')
@@ -59,7 +60,7 @@ export function LinesDrawer({
   }
   const load = async (what: 'preview' | 'saved') => {
     setError('')
-    setBusy(true)
+    setBusy(what)
     try {
       const got =
         what === 'preview' ? await adminApi.previewDailyLines({ text, format }) : await adminApi.dailyLines(tab)
@@ -67,29 +68,32 @@ export function LinesDrawer({
     } catch (e) {
       setError(message(e))
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
   const setRow = (i: number, patch: Partial<DailyLine>) =>
     setRows((all) => (all ? all.map((r, at) => (at === i ? { ...r, ...patch } : r)) : all))
   // Typed, pasted or uploaded text, or split rows being corrected, are lost on closing: ask first.
-  const close = () => {
-    if ((text.trim() !== '' || rows !== null) && !window.confirm(d.discardInput)) return
+  const entered = text.trim() !== '' || rows !== null
+  const { ask, question } = useQuestion(entered)
+  const close = async () => {
+    if (entered && !(await ask(d.discardInput))) return
     onClose()
   }
   return (
-    <Sheet open asks onOpenChange={(o) => !o && close()}>
+    <Sheet open asks onOpenChange={(o) => !o && void close()}>
+      {question}
       <SheetContent
         side="right"
         data-slot="lines-drawer"
         className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
       >
-        <SheetHeader className="gap-1 border-b p-4 pr-14">
+        <SheetHeader className="gap-1 p-4 pr-14">
           <SheetTitle className="text-base leading-snug">{d.linesTitle}</SheetTitle>
           <SheetDescription>{d.linesTotal(data.lines.total, data.lines.max)}</SheetDescription>
         </SheetHeader>
-        <div
-          className="scroll-gutter grid min-h-0 min-w-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto overscroll-contain p-4"
+        <ScrollDown
+          className="scroll-gutter grid min-h-0 min-w-0 flex-1 grid-cols-1 content-start gap-3 overscroll-contain p-4"
           data-slot="lines-body"
         >
           <p className="text-xs break-words text-muted-foreground">{d.linesHelp}</p>
@@ -137,11 +141,21 @@ export function LinesDrawer({
                 }}
               />
             </label>
-            <Button variant="outline" onClick={() => void load('preview')} disabled={busy || text.trim() === ''}>
+            <Button
+              variant="outline"
+              onClick={() => void load('preview')}
+              busy={busy === 'preview' && d.linesPreview}
+              disabled={busy !== null || text.trim() === ''}
+            >
               <Eye aria-hidden="true" />
               {d.linesPreview}
             </Button>
-            <Button variant="outline" onClick={() => void load('saved')} disabled={busy || count === 0}>
+            <Button
+              variant="outline"
+              onClick={() => void load('saved')}
+              busy={busy === 'saved' && d.linesEditSaved}
+              disabled={busy !== null || count === 0}
+            >
               <Pencil aria-hidden="true" />
               {d.linesEditSaved}
             </Button>
@@ -202,12 +216,16 @@ export function LinesDrawer({
               </div>
             </div>
           )}
-        </div>
+        </ScrollDown>
         <div className="grid min-w-0 gap-2 border-t p-4" data-slot="lines-footer">
           <FormNotice>{error}</FormNotice>
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={send} disabled={save.isPending || (rows ? rows.length === 0 : text.trim() === '')}>
-              {save.isPending ? <Spinner /> : <Save aria-hidden="true" />}
+            <Button
+              onClick={send}
+              busy={save.isPending && d.linesSave}
+              disabled={rows ? rows.length === 0 : text.trim() === ''}
+            >
+              <Save aria-hidden="true" />
               {d.linesSave}
             </Button>
             <Button type="button" variant="outline" onClick={close}>
@@ -218,7 +236,7 @@ export function LinesDrawer({
                 type="button"
                 variant="destructive"
                 className="ml-auto"
-                disabled={del.isPending}
+                busy={del.isPending && d.deleteConfirm}
                 onClick={() =>
                   del.mutate(tab, {
                     onSuccess: () => {

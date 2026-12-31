@@ -2,13 +2,18 @@
 // the rules (which sections a person sees, how an old address maps to one) are
 // tested without rendering anything.
 
+import { inLocalPlace, inShell, noticesByShell } from '@/lib/shell'
+import { t } from '@/i18n'
+import { tpl } from '@/i18n/places'
+
 export type SectionId =
   | 'profile'
   | 'preferences'
+  | 'notifications'
   | 'security'
+  | 'blocked'
   | 'tokens'
   | 'connections'
-  | 'usage'
   | 'organizations'
   | 'groups'
   | 'general'
@@ -19,7 +24,9 @@ export type SectionId =
   | 'sync'
   | 'publishing'
   | 'import'
-export type GroupId = 'account' | 'space'
+  | 'storage'
+  | 'about'
+export type GroupId = 'account' | 'space' | 'app'
 
 export interface SectionDef {
   id: SectionId
@@ -30,10 +37,11 @@ export interface SectionDef {
 export const SECTIONS: readonly SectionDef[] = [
   { id: 'profile', group: 'account' },
   { id: 'preferences', group: 'account' },
+  { id: 'notifications', group: 'account' },
   { id: 'security', group: 'account' },
+  { id: 'blocked', group: 'account' },
   { id: 'tokens', group: 'account' },
   { id: 'connections', group: 'account' },
-  { id: 'usage', group: 'account' },
   { id: 'organizations', group: 'account' },
   { id: 'groups', group: 'account' },
   { id: 'general', group: 'space' },
@@ -44,14 +52,17 @@ export const SECTIONS: readonly SectionDef[] = [
   { id: 'sync', group: 'space' },
   { id: 'publishing', group: 'space' },
   { id: 'import', group: 'space' },
+  // What an app takes on its device and what the person's spaces take on the server; then what this is and which version, last.
+  { id: 'storage', group: 'app' },
+  { id: 'about', group: 'app' },
 ]
 
 export interface Visibility {
   // `undefined` until the session has been read.
   mode: 'single' | 'accounts' | undefined
   signedIn: boolean
-  // The engine of several local spaces (`serve --data`): its spaces sync with a repository of the person's own.
-  localMulti?: boolean
+  // A local engine whose spaces can follow a repository of the person's own (`local.sync`).
+  localSync?: boolean
   // Whether the person administers a group (the account lists one with `admin`): its people are theirs to change.
   administersGroup?: boolean
   // Whether there is a space to show settings of.
@@ -74,6 +85,16 @@ export interface Visibility {
   spacesPending?: boolean
 }
 
+// What Storage has: this device in an app, the cloud with an account.
+export const hasStorageParts = (v: Pick<Visibility, 'mode' | 'signedIn'>): { device: boolean; cloud: boolean } => ({
+  device: inShell(),
+  cloud: v.mode === 'accounts' && v.signedIn && !inLocalPlace(),
+})
+// The part of it an address names: this device where none is.
+export const STORAGE_PART = 'part'
+export const CLOUD = 'cloud'
+export const CLOUD_STORAGE_PATH = `/settings/storage?${STORAGE_PART}=${CLOUD}`
+
 // Whether Import & export has something about the space: an import into it, or its export.
 export const hasSpaceParts = (v: Visibility): boolean =>
   v.hasSpace && (v.canWrite || (v.canRead && v.canExport !== false))
@@ -83,6 +104,11 @@ export const hasSpaceParts = (v: Visibility): boolean =>
 export const MY_EXPORTS_HASH = '#my-exports-heading'
 export const MY_EXPORTS_PATH = `/settings/import${MY_EXPORTS_HASH}`
 export const ACCOUNT_DATA_PATH = '/settings/profile#account-data-heading'
+export const DELETE_ACCOUNT_PATH = '/settings/profile#delete-account-heading'
+
+// The heading of a group of sections. The local place has no account: what stands under that one is the device's.
+export const groupTitle = (group: SectionDef['group']): string =>
+  group === 'account' && inLocalPlace() ? tpl.thisDevice : t.settingsUi.groups[group]
 
 // Single-user mode has no account, no remote repository and no members: only
 // what applies is listed. Accounts mode lists the space sections while there is
@@ -97,14 +123,20 @@ export function visibleSections(v: Visibility): SectionDef[] {
       case 'tokens':
       case 'profile':
       case 'security':
+      case 'blocked':
       case 'connections':
-      case 'usage':
       case 'organizations':
         return v.mode === 'accounts' && v.signedIn
       case 'groups':
         return v.mode === 'accounts' && v.signedIn && v.administersGroup === true
       case 'preferences':
+      case 'about':
         return true
+      // With an account there is what the server tells of; without one, the notices of this window, where it has any.
+      case 'notifications':
+        return (v.mode === 'accounts' && v.signedIn) || !inShell() || noticesByShell()
+      case 'storage':
+        return hasStorageParts(v).device || hasStorageParts(v).cloud
       case 'general':
         return v.hasSpace
       case 'types':
@@ -120,7 +152,7 @@ export function visibleSections(v: Visibility): SectionDef[] {
       case 'members':
         return v.mode === 'accounts' && v.hasSpace && (v.canRead || v.canMembers === true || v.disabled === true)
       case 'sync':
-        return (v.mode === 'accounts' || v.localMulti === true) && v.hasSpace
+        return (v.mode === 'accounts' || v.localSync === true) && v.hasSpace
       // Public pages are served by the server: those who read the space see how it is published.
       case 'publishing':
         return v.mode === 'accounts' && v.hasSpace && v.canRead
@@ -184,10 +216,27 @@ export function resolveSection(requested: string | undefined, v: Visibility): Se
   return defaultSection(v)
 }
 
-// `/settings/<section>` -> the section; `/settings` -> null (no section named);
+// The pages below a section, each at an address under the section's: `/settings/security/add`.
+export type BelowId = 'add'
+const BELOW: Partial<Record<SectionId, readonly BelowId[]>> = { security: ['add'] }
+
+export const belowPath = (section: SectionId, below: BelowId) => `/settings/${section}/${below}`
+
+// What an address of the settings names: a section, by any name, and a page below it. null: not an address of the
+// settings, which nothing deeper than these is.
+export function settingsPlace(pathname: string): { section?: string; below?: BelowId } | null {
+  const m = /^\/settings(?:\/([^/]+)(?:\/([^/]+))?)?\/?$/.exec(pathname)
+  if (!m) return null
+  const [, section, deeper] = m
+  if (deeper === undefined) return { section }
+  const below = isSectionId(section) ? BELOW[section]?.find((b) => b === deeper) : undefined
+  return below ? { section, below } : null
+}
+
+// `/settings/<section>` (or a page below it) -> the section; `/settings` -> null (no section named);
 // anything else is not a settings address.
 export function sectionFromPath(pathname: string): SectionId | null | undefined {
-  const m = /^\/settings(?:\/([^/]*))?\/?$/.exec(pathname)
-  if (!m) return undefined
-  return isSectionId(m[1]) ? m[1] : null
+  const place = settingsPlace(pathname)
+  if (!place) return undefined
+  return isSectionId(place.section) ? place.section : null
 }

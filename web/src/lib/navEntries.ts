@@ -13,7 +13,7 @@ export interface NavEntry {
   order: number
   // The root of a place. Home's is the home of the space in use, where there is one.
   path?: string
-  action?: 'search' | 'quickCapture'
+  action?: 'search' | 'new'
   icon: { web: string; ios: string; android: string }
   label: ByContent<string>
 }
@@ -42,3 +42,10 @@ export const isDocumentPath = (pathname: string) => /^\/s\/[^/]+\/p\/[^/]+\/?$/.
 // A folder's list, the top one too: Back alone on a phone as well, and the bar at the bottom stays.
 export const isFolderPath = (pathname: string) => /^\/s\/[^/]+\/f(\/.*)?$/.test(pathname)
 export const isHomePath = (pathname: string) => pathname === '/' || /^\/s\/[^/]+\/?$/.test(pathname)
+// Where a phone's places begin: the gesture back leads to no page before them.
+export const isFirstPath = (pathname: string) => isHomePath(pathname) || /^\/(notifications|me)\/?$/.test(pathname)
+// A page with a way back in its bar on a phone: every one that no button of the bar at the bottom leads to.
+export const isInnerPath = (pathname: string) =>
+  !isFirstPath(pathname) && !/^(\/s\/[^/]+)?\/search\/?$/.test(pathname) && !/^\/admin(\/|$)/.test(pathname)
+// These and the list of the settings: where Android's own back leads is said, whatever was pressed before.
+export const isRootPath = (pathname: string) => isFirstPath(pathname) || /^\/settings\/?$/.test(pathname)

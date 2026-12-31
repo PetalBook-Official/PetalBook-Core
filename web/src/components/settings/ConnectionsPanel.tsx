@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useContext } from 'react'
 import { useSearchParams } from 'react-router'
 import { useOutside } from '@/components/settings/useSettings'
 import { Check, ExternalLink, Link2, RefreshCw, Unlink } from 'lucide-react'
@@ -15,7 +15,7 @@ import {
   useSession,
 } from '@/api/hooks'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
@@ -42,6 +42,7 @@ import { GitHubInstallations } from './GitHubInstallations'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 import { Reveal, Rows, useOpening } from '@/components/ui/motion'
+import { PageShown } from '@/components/ui/page-shown'
 
 // The words of one platform's row. A platform with installations (an App people install) has its own words; the
 // others take their name from the server, so the panel never names a platform by itself.
@@ -245,10 +246,14 @@ function Failure({ providers }: { providers: Provider[] }) {
         },
         { replace: true },
       )
-    ref.current?.focus()
     // Once, on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  // Unseen until the page is there (ui/page-gate), where nothing takes the focus.
+  const shown = useContext(PageShown)
+  useEffect(() => {
+    if (shown && code) ref.current?.focus()
+  }, [shown, code])
   if (!code) return null
   // The words of the platform the attempt was for (GitHub's when the address does not say).
   const named = providers.find((p) => p.id === id)
@@ -267,9 +272,12 @@ function Failure({ providers }: { providers: Provider[] }) {
 // Starts connecting on a platform: the address it sends the browser to, and where to come back to.
 function useStartConnect(provider: string, labels: Labels) {
   const outside = useOutside('connections')
+  // Which of the two ways was taken: its button shows the wait.
+  const [via, setVia] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const go = async (viaInstall: boolean) => {
+    setVia(viaInstall)
     setBusy(true)
     setError('')
     try {
@@ -281,7 +289,7 @@ function useStartConnect(provider: string, labels: Labels) {
       setError(e instanceof ApiError ? e.message : labels.startFailed)
     }
   }
-  return { busy, error, go }
+  return { busy, via, error, go }
 }
 
 // The first connection, step by step: what to have ready on the platform, what it will ask, then the button. The
@@ -354,7 +362,7 @@ function Connect({
   // The platform has an installation page that authorizes in the same step.
   install: boolean
 }) {
-  const { busy, error, go } = useStartConnect(provider, labels)
+  const { busy, via, error, go } = useStartConnect(provider, labels)
   if (!enabled)
     return (
       <SettingsNote>
@@ -367,12 +375,18 @@ function Connect({
       <p className="text-sm text-muted-foreground">{labels.notConnected}</p>
       <p className="text-xs text-muted-foreground">{labels.connectHelp}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" onClick={() => void go(install)} disabled={busy}>
-          {busy && <Spinner />}
+        <Button type="button" onClick={() => void go(install)} busy={busy && via === install && label} disabled={busy}>
           {label}
         </Button>
         {labels.authorizeOnly && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => void go(false)} disabled={busy}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => void go(false)}
+            busy={busy && !via && labels.authorizeOnly}
+            disabled={busy}
+          >
             <Check aria-hidden="true" />
             {labels.authorizeOnly}
           </Button>
@@ -478,7 +492,7 @@ function Connected({ provider, labels, installs }: { provider: string; labels: L
             <AlertDialogCancel>{tg.account.cancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={disconnect.isPending}
+              busy={disconnect.isPending && tg.account.disconnectConfirm}
               onClick={() => void doDisconnect()}
             >
               {tg.account.disconnectConfirm}
@@ -520,8 +534,8 @@ function NeedsInstall({ provider, login }: { provider: string; login: string }) 
           <p className="font-medium break-words">{tg.account.needsInstallTitle(login)}</p>
           <p className="text-muted-foreground">{tg.account.needsInstallBody}</p>
           <div>
-            <Button type="button" size="sm" onClick={() => void go()} disabled={busy}>
-              {busy ? <Spinner /> : <Link2 aria-hidden="true" />}
+            <Button type="button" size="sm" onClick={() => void go()} busy={busy && tg.account.installOnMine}>
+              <Link2 aria-hidden="true" />
               {tg.account.installOnMine}
             </Button>
           </div>
@@ -596,11 +610,24 @@ function Leftover({ provider, item: l }: { provider: string; item: ConnectionLef
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" disabled={busy} onClick={() => void retry()}>
-          {create.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
+        <Button
+          type="button"
+          size="sm"
+          busy={create.isPending && tg.account.leftoverRetry}
+          disabled={busy}
+          onClick={() => void retry()}
+        >
+          <RefreshCw aria-hidden="true" />
           {tg.account.leftoverRetry}
         </Button>
-        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void forget()}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          busy={dismiss.isPending && tg.account.leftoverDismiss}
+          disabled={busy}
+          onClick={() => void forget()}
+        >
           {tg.account.leftoverDismiss}
         </Button>
       </div>

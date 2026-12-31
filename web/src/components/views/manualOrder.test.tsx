@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { boxOf, dragBy, layOut, moveKey, touch, wait } from '@/testing/drag'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { toast } from 'sonner'
@@ -35,7 +36,8 @@ const listQueries = () =>
   m!.requests
     .filter((r) => r.method === 'GET' && /\/pages\?/.test(r.url))
     .map((r) => new URL(r.url, 'http://x').searchParams)
-const live = () => document.querySelector('[data-slot="sort-live"]')?.textContent ?? ''
+const item = (title: string) => items().find((e) => e.textContent!.includes(title))!
+const live = () => [...document.querySelectorAll('[data-slot="sort-live"]')].map((e) => e.textContent).join('')
 const orderOnServer = () => viewsOf(sender(m!.fx), 'folder=Work').views[0].order as string[]
 
 async function open(view: (ids: Ids) => Record<string, unknown>, scene?: (send: Send, ids: Ids) => void) {
@@ -74,7 +76,7 @@ describe('a list sorted by hand', () => {
   it('moves a page down or up from the keyboard, says so, and writes the order into the view with its rev', async () => {
     await open(LIST)
     const rev = viewsOf(sender(m!.fx), 'folder=Work').rev
-    const down = byLabel(t.list.manual.down('C'))!
+    const down = moveKey(item('C'), 1)
     down.focus()
     await click(down)
     await settle(() => puts().length === 1, 'the write')
@@ -87,47 +89,43 @@ describe('a list sorted by hand', () => {
     expect(sent.views[0].order).toEqual([ids.A, ids.C, ids.B, ids.D])
     expect(sent.views[0].sort).toBe('manual')
     await settle(() => titles().join('') === 'ACBD', 'the new order')
-    expect(live()).toBe(t.list.manual.moved('C', 2, 4))
+    expect(live()).toBe(t.sort.moved('C', 2, 4))
     expect(orderOnServer()).toEqual([ids.A, ids.C, ids.B, ids.D])
     // The button that asked has the focus still.
-    await settle(() => document.activeElement === byLabel(t.list.manual.down('C')), 'the focus')
-    await click(byLabel(t.list.manual.up('B')))
+    await settle(() => document.activeElement === moveKey(item('C'), 1), 'the focus')
+    await click(moveKey(item('B'), -1))
     await settle(() => puts().length === 2, 'the second write')
     await settle(() => titles().join('') === 'ABCD', 'the second order')
   })
 
   it('has no way up for the first page and none down for the last', async () => {
     await open(LIST)
-    expect(byLabel(t.list.manual.up('C'))!.getAttribute('aria-disabled')).toBe('true')
-    expect(byLabel(t.list.manual.down('D'))!.getAttribute('aria-disabled')).toBe('true')
-    await click(byLabel(t.list.manual.up('C')))
+    expect(moveKey(item('C'), -1).getAttribute('aria-disabled')).toBe('true')
+    expect(moveKey(item('D'), 1).getAttribute('aria-disabled')).toBe('true')
+    await click(moveKey(item('C'), -1))
     expect(puts()).toHaveLength(0)
   })
 
-  it('is dragged by the handle: a page dropped on the lower half of another goes after it', async () => {
+  it('a finger that rests on a page and is let go opens the menu of the list, as before, and not while it rests', async () => {
     await open(LIST)
-    const handle = byLabel(t.list.manual.handle('C'))!
-    const target = items()[3] // D
-    vi.spyOn(target, 'getBoundingClientRect').mockReturnValue({
-      top: 100,
-      height: 40,
-      bottom: 140,
-      left: 0,
-      right: 100,
-      width: 100,
-      x: 0,
-      y: 100,
-    } as DOMRect)
-    document.elementFromPoint = () => target.querySelector('a')
-    const fire = (type: string, y: number) =>
-      act(async () => {
-        const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 10, clientY: y })
-        Object.assign(e, { pointerId: 1, pointerType: 'mouse' })
-        handle.dispatchEvent(e)
-      })
-    await fire('pointerdown', 10)
-    await fire('pointermove', 135)
-    await fire('pointerup', 135)
+    const menu = () => document.querySelector('[data-slot="context-menu-content"]')
+    const a = items()[0].querySelector('a')!
+    await touch(a, 'touchstart')
+    await wait(650)
+    expect(menu()).toBeNull()
+    expect(items()[0].hasAttribute('data-lifted')).toBe(true)
+    await touch(a, 'touchend')
+    expect(items()[0].hasAttribute('data-lifted')).toBe(false)
+    expect(menu()).not.toBeNull()
+    // The way to move it without dragging is in it.
+    const words = [...menu()!.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent)
+    expect(words.slice(0, 2)).toEqual([t.sort.up, t.sort.down])
+  })
+
+  it('is dragged by the page itself: dropped at the place of the last it goes last', async () => {
+    await open(LIST)
+    layOut(items())
+    await dragBy(item('C').querySelector('a')!, { y: 125 })
     await settle(() => puts().length === 1, 'the write')
     const ids = m!.fx.data.spaces[0].pages.reduce<Record<string, string>>(
       (a, p) => ({ ...a, [String(p.meta.title)]: p.id }),
@@ -137,27 +135,23 @@ describe('a list sorted by hand', () => {
     await settle(() => titles().join('') === 'ABDC', 'the order')
   })
 
-  it('is picked up by a finger only after a long press, so a swipe still scrolls', async () => {
+  it('is picked up by a finger only after it rested, so a swipe still scrolls', async () => {
     await open(LIST)
-    const handle = byLabel(t.list.manual.handle('C'))!
-    const touch = (type: string, x = 10, y = 10) =>
-      act(async () => {
-        const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y })
-        Object.assign(e, { pointerId: 2, pointerType: 'touch' })
-        handle.dispatchEvent(e)
-      })
-    const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)))
-    await touch('pointerdown')
-    await wait(100)
-    expect(live()).toBe('')
-    await touch('pointermove', 10, 60) // strays before the press is long enough: not picked up
+    const a = item('C').querySelector('a')!
+    await touch(a, 'touchstart')
+    const swipe = await touch(a, 'touchmove', 5, 60)
+    expect(swipe.defaultPrevented).toBe(false)
     await wait(400)
     expect(live()).toBe('')
-    await touch('pointerdown')
+    await touch(a, 'touchend')
+    await touch(a, 'touchstart')
     await wait(400)
-    expect(live()).toBe(t.list.manual.grabbed('C'))
-    await touch('pointercancel')
-    expect(live()).toBe(t.list.manual.canceled)
+    expect(live()).toBe(t.sort.grabbed('C'))
+    expect((await touch(a, 'touchmove', 5, 60)).defaultPrevented).toBe(true)
+    await act(async () => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+    expect(live()).toBe(t.sort.canceled)
+    await touch(a, 'touchend')
+    expect(puts()).toHaveLength(0)
   })
 
   it('writes the move once more on the views as they are when they were changed meanwhile (409)', async () => {
@@ -166,8 +160,8 @@ describe('a list sorted by hand', () => {
     const send = sender(m!.fx)
     const cur = viewsOf(send, 'folder=Work')
     send('PUT', '/views', { folder: 'Work', baseRev: cur.rev, views: [{ ...cur.views[0], name: '改名' }] })
-    await settle(() => byLabel(t.list.manual.down('C')) !== null, 'the move button')
-    await click(byLabel(t.list.manual.down('C')))
+    await settle(() => items().length > 0, 'the move button')
+    await click(moveKey(item('C'), 1))
     await settle(() => puts().length === 2, 'the retry')
     expect(puts().map((p) => m!.requests.find((r) => r === p)!.url).length).toBe(2)
     await settle(() => titles().join('') === 'ACBD', 'the order')
@@ -181,8 +175,8 @@ describe('a list sorted by hand', () => {
     const send = sender(m!.fx)
     const cur = viewsOf(send, 'folder=Work')
     send('PUT', '/views', { folder: 'Work', baseRev: cur.rev, views: [] })
-    await settle(() => byLabel(t.list.manual.down('C')) !== null, 'the move button')
-    await click(byLabel(t.list.manual.down('C')))
+    await settle(() => items().length > 0, 'the move button')
+    await click(moveKey(item('C'), 1))
     await settle(() => err.mock.calls.length > 0, 'the notice')
     expect(err).toHaveBeenCalledWith(t.list.manual.gone)
     expect(puts()).toHaveLength(1)
@@ -273,29 +267,8 @@ describe('a board sorted by hand', () => {
     await openBoard()
     const card = (title: string) =>
       [...document.querySelectorAll<HTMLElement>('[data-card]')].find((c) => c.getAttribute('aria-label') === title)!
-    const y = card('Y')
-    vi.spyOn(card('Z'), 'getBoundingClientRect').mockReturnValue({
-      top: 0,
-      height: 40,
-      bottom: 40,
-      left: 0,
-      right: 10,
-      width: 10,
-      x: 0,
-      y: 0,
-    } as DOMRect)
-    const dt = { setData() {}, effectAllowed: '', dropEffect: '', types: [] as string[] }
-    const fire = (el: Element, type: string, y = 0) =>
-      act(async () => {
-        const e = new Event(type, { bubbles: true, cancelable: true })
-        Object.assign(e, { dataTransfer: dt, clientY: y })
-        el.dispatchEvent(e)
-      })
-    await fire(y, 'dragstart')
-    // Over the upper half of Z: Y goes before Z.
-    await fire(card('Z'), 'dragover', 5)
-    await fire(card('Z'), 'drop', 5)
-    await fire(y, 'dragend')
+    layOut(['Z', 'B', 'Y'].map(card))
+    await dragBy(card('Y'), { y: -80 }, { over: col('o:todo') })
     await settle(() => puts().length === 1, 'the write')
     expect(patches()).toHaveLength(0)
     await settle(() => cardsIn('o:todo').join('') === 'YZB', 'the new order')
@@ -308,26 +281,25 @@ describe('a board sorted by hand', () => {
       [...document.querySelectorAll<HTMLElement>('[data-card]')].find((c) => c.getAttribute('aria-label') === title)!
     await settle(() => cardsIn('o:doing').length === 1, 'the doing column')
     const c = card('C')
-    const dt = { setData() {}, effectAllowed: '', dropEffect: '', types: [] as string[] }
-    const fire = (el: Element, type: string) =>
-      act(async () => {
-        const e = new Event(type, { bubbles: true, cancelable: true })
-        Object.assign(e, { dataTransfer: dt })
-        el.dispatchEvent(e)
-      })
-    // Dropped on the column itself, not on a card: it goes last there.
-    await fire(c, 'dragstart')
-    await fire(col('o:todo'), 'dragover')
-    await fire(col('o:todo'), 'drop')
-    await fire(c, 'dragend')
+    layOut(['Z', 'B', 'Y'].map(card))
+    boxOf(c, { x: 300, y: 0, w: 200, h: 40 })
+    await dragBy(c, { x: -300, y: 120 }, { over: col('o:todo') })
+    // It is there at once, before the server has answered.
+    expect(cardsIn('o:todo').join('')).toBe('ZBYC')
+    expect(cardsIn('o:doing')).toEqual([])
     await settle(() => patches().length === 1, 'the patch')
     await settle(() => puts().length === 1, 'the order')
     await settle(() => cardsIn('o:todo').join('') === 'ZBYC', 'the card in its place')
   })
 
-  it('has a "move up" and a "move down" on a card, for the keyboard', async () => {
+  it('has "move up" and "move down" in the menu of a card, and Alt with an arrow', async () => {
     await openBoard()
-    await click(byLabel(t.list.manual.down('Z')))
+    const z = [...document.querySelectorAll<HTMLElement>('[data-card]')].find(
+      (c) => c.getAttribute('aria-label') === 'Z',
+    )!
+    await click(z.querySelector('[data-card-move], [aria-haspopup="menu"]'))
+    await settle(() => document.querySelector('[role="menu"] [data-sort-move="1"]') !== null, 'the menu')
+    await click(document.querySelector('[role="menu"] [data-sort-move="1"]'))
     await settle(() => puts().length === 1, 'the write')
     await settle(() => cardsIn('o:todo').join('') === 'BZY', 'the order')
     expect(tb.board.label).toBeTruthy()
@@ -344,8 +316,8 @@ describe('a move changes only the order of the view', () => {
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
     await settle(() => titles().join('') === 'CABD', 'the manual order')
-    await settle(() => byLabel(t.list.manual.down('C')) !== null, 'the move button')
-    await click(byLabel(t.list.manual.down('C')))
+    await settle(() => items().length > 0, 'the move button')
+    await click(moveKey(item('C'), 1))
     await settle(() => puts().length === 1, 'the write')
     const sent = JSON.parse(puts()[0].body!).views[0]
     expect(sent.sort).toBe('created')

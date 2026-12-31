@@ -1,14 +1,18 @@
 import { useState, type ReactNode, type RefObject } from 'react'
 import { toast } from 'sonner'
-import { useBatchRunner, type BatchAnswer, type BatchRunner, type PeopleScope } from '@/api/people'
+import { PickRefusal, useBatchRunner, type BatchAnswer, type BatchRunner, type PeopleScope } from '@/api/people'
 import { FormMessage } from '@/components/auth/Field'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import { Label } from '@/components/ui/label'
-import { NativeSelect } from '@/components/ui/native-select'
 import { tp } from '@/i18n/people'
+import { tbl } from '@/i18n/blocking'
 import { CsvBody, useCsvImport, type RoleOption } from './csvImport'
+import { InviteNotes } from './InviteNotes'
+import { ADDING_UNSAID, inviteRole, type Adding } from './inviteRules'
 import { PickBody, type Pick } from './PickBody'
 import { DialogTabs, ResponsiveDialog } from './ResponsiveDialog'
+import { RoleField } from './RoleField'
 import { useToldByToast } from '@/components/layout/useSpaceState'
 import { Reveal, useOpening } from '@/components/ui/motion'
 
@@ -37,9 +41,15 @@ interface AddPeopleProps {
   pick?: (picks: Pick[], role: string) => Promise<void>
   csvRun?: BatchRunner
   csvHelp?: string
+  // What the CSV box starts with.
+  csvText?: string
   mailPage?: string
   // What heads a refusal that comes after the dialog is gone (what was being done, without it).
   lost?: string
+  // What is picked is invited, not added at once (a space of the personal home).
+  invites?: boolean
+  // Then what is said about an address that is chosen.
+  adding?: Adding
   // A tab of its own after the others (the invitation link of a tenant).
   // `holds` is set while it shows something that cannot be shown again, `busy` while that is being made.
   extra?: { label: string; body: ReactNode; holds?: RefObject<boolean>; busy?: RefObject<boolean> }
@@ -60,10 +70,13 @@ function AddPeopleInner({
   pick,
   csvRun,
   csvHelp,
+  csvText,
   mailPage,
   extra,
   startOn,
   lost,
+  invites = false,
+  adding,
 }: AddPeopleProps) {
   const [tab, setTab] = useState<Tab>(startOn ?? (pick ? 'pick' : csvRun ? 'csv' : 'extra'))
   const [selected, setSelected] = useState<Map<string, Pick>>(new Map())
@@ -77,9 +90,12 @@ function AddPeopleInner({
     roles,
     defaultRole,
     lost,
+    csvText,
   )
 
   const tabBody = useOpening<HTMLDivElement>(tab)
+  const invite = invites ? (adding ?? ADDING_UNSAID) : undefined
+  const chosen = inviteRole(roles ?? [], role, selected.keys())
 
   const tabs: { id: Tab; label: string }[] = []
   if (pick) tabs.push({ id: 'pick', label: tp.tabPick })
@@ -91,11 +107,13 @@ function AddPeopleInner({
     setBusy(true)
     setError('')
     try {
-      await pick([...selected.values()], role)
-      toast.success(tp.addedN(selected.size))
+      await pick([...selected.values()], chosen.role)
+      toast.success(invites ? tbl.members.sent(selected.size) : tp.addedN(selected.size))
       onOpenChange(false)
     } catch (e) {
       if (told(e, lost ?? title)) return
+      // What went in is not chosen any more.
+      if (e instanceof PickRefusal) setSelected((now) => new Map([...now].filter(([, p]) => !e.done.has(p.key))))
       setError(e instanceof Error ? e.message : tp.failed)
     }
     setBusy(false)
@@ -106,21 +124,25 @@ function AddPeopleInner({
   // Not while the rows are being applied or a link is being made: the answer holds what is shown only once.
   const onTheWay = () => (csv.busy && csv.answer !== null) || !!extra?.busy?.current
   // A CSV that was not applied, or a link that is shown only this once, is asked about before it goes.
-  const close = () => {
-    if (onTheWay()) return
+  const lossOf = () => {
     const links = (applied && csv.answer!.results.some((r) => r.token)) || !!extra?.holds?.current
-    const question = links ? tp.discardLinks : unapplied ? tp.discardCsv : ''
-    if (question && !window.confirm(question)) return
+    return links ? tp.discardLinks : unapplied ? tp.discardCsv : null
+  }
+  const { ask, question } = useQuestion()
+  const close = async () => {
+    if (onTheWay()) return
+    const loss = lossOf()
+    if (loss && !(await ask(loss))) return
     onOpenChange(false)
   }
   // "Done" says the person is done with the links; a CSV left on another tab is still asked about.
-  const done = () => {
-    if (onTheWay() || (unapplied && !window.confirm(tp.discardCsv))) return
+  const done = async () => {
+    if (onTheWay() || (unapplied && !(await ask(tp.discardCsv)))) return
     onOpenChange(false)
   }
 
   const cancel = (
-    <Button type="button" variant="outline" onClick={close}>
+    <Button type="button" variant="outline" onClick={() => void close()}>
       {tp.cancel}
     </Button>
   )
@@ -129,8 +151,14 @@ function AddPeopleInner({
     footer = (
       <>
         {cancel}
-        <Button type="button" disabled={busy || selected.size === 0} onClick={() => void doPick()}>
-          {busy ? tp.adding : selected.size > 0 ? tp.addSelected(selected.size) : tp.addPeople}
+        <Button type="button" busy={busy && tp.adding} disabled={selected.size === 0} onClick={() => void doPick()}>
+          {invites
+            ? selected.size > 0
+              ? tbl.members.inviteSelected(selected.size)
+              : tbl.members.invite
+            : selected.size > 0
+              ? tp.addSelected(selected.size)
+              : tp.addPeople}
         </Button>
       </>
     )
@@ -142,8 +170,13 @@ function AddPeopleInner({
     ) : csv.answer === null ? (
       <>
         {cancel}
-        <Button type="button" disabled={csv.busy || csv.text.trim() === ''} onClick={() => void csv.check()}>
-          {csv.busy ? tp.csv.checking : tp.csv.check}
+        <Button
+          type="button"
+          busy={csv.busy && tp.csv.checking}
+          disabled={csv.text.trim() === ''}
+          onClick={() => void csv.check()}
+        >
+          {tp.csv.check}
         </Button>
       </>
     ) : (
@@ -151,14 +184,19 @@ function AddPeopleInner({
         <Button type="button" variant="outline" onClick={csv.reset}>
           {tp.csv.again}
         </Button>
-        <Button type="button" disabled={csv.busy || csv.actionable === 0} onClick={() => void csv.apply()}>
-          {csv.busy ? tp.csv.applying : tp.csv.apply(csv.actionable)}
+        <Button
+          type="button"
+          busy={csv.busy && tp.csv.applying}
+          disabled={csv.actionable === 0}
+          onClick={() => void csv.apply()}
+        >
+          {tp.csv.apply(csv.actionable)}
         </Button>
       </>
     )
   } else
     footer = (
-      <Button type="button" onClick={done}>
+      <Button type="button" onClick={() => void done()}>
         {tp.done}
       </Button>
     )
@@ -166,30 +204,26 @@ function AddPeopleInner({
   return (
     <ResponsiveDialog
       open={open}
-      asks
-      onOpenChange={(o) => !o && close()}
+      asks={() => onTheWay() || lossOf() !== null}
+      onOpenChange={(o) => !o && void close()}
       title={title}
       description={description}
       footer={footer}
     >
+      {question}
       <div className="grid gap-4 py-1">
         {tabs.length > 1 && <DialogTabs tabs={tabs} value={tab} onChange={setTab} />}
         <div ref={tabBody} className="flex flex-col gap-4">
           {tab === 'pick' && (
             <>
-              <PickBody kind={kind} selected={selected} setSelected={setSelected} excluded={excluded} scope={scope} />
+              <PickBody {...{ kind, selected, setSelected, excluded, scope, invite }} />
               {roles && (
                 <div className="grid gap-1.5 sm:max-w-56">
                   <Label htmlFor="add-people-role">{tp.role}</Label>
-                  <NativeSelect id="add-people-role" value={role} onChange={(e) => setRole(e.target.value)}>
-                    {roles.map((r) => (
-                      <option key={r.value} value={r.value} disabled={r.disabled} title={r.title}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  <RoleField id="add-people-role" value={chosen.role} options={chosen.options} onChange={setRole} />
                 </div>
               )}
+              <InviteNotes address={chosen.address} adding={invite} />
               <Reveal open={!!error}>
                 <FormMessage>{error}</FormMessage>
               </Reveal>

@@ -2,7 +2,7 @@ import { withName } from '../spacing.ts'
 
 export const sharingZhCN = {
   // The button and the dialog of a page or a space.
-  share: '分享',
+  share: '分享…',
   shareTitle: (title: string) => `分享「${title}」`,
   copyLink: '复制链接',
   linkCopied: '已复制链接',
@@ -17,14 +17,14 @@ export const sharingZhCN = {
   addTitle: (space: string) => `向「${space}」添加成员`,
   showAll: (n: number) => `显示全部 ${n} 项`,
   // Above the list, once it is long.
-  searchPeople: '搜索姓名、用户名或组',
+  searchPeople: '搜索姓名、邮箱、用户名或组',
   noPeopleMatch: '没有匹配的人或组。',
   // The members of a space as one row, in the dialog of a page.
   spaceMembers: (space: string) => `空间「${space}」的成员`,
   byRole: '按各自的角色访问',
   countByRole: (n: number) => `${n} 人，按各自的角色访问`,
   roleOf: (name: string) => withName('', name, '的角色'),
-  removeRow: '移除',
+  removeRow: '移除…',
   removeStill: (name: string, org: string) =>
     withName('', name, '在空间中的角色将被移除。') + withName('', org, '的所有成员仍可以打开此空间。'),
   removeInGroup: (name: string) => withName('', name, '自己的角色将被移除，但仍可以通过所在的组打开此空间。'),
@@ -50,9 +50,6 @@ export const sharingZhCN = {
   // `now` is what counts in place of the choice kept: one of these sentences.
   limitedBySite: (now: string) => `当前生效：${now}。受站点管理员限制。`,
   limitedByOrganization: (now: string) => `当前生效：${now}。受组织管理员限制。`,
-  // In the dialog of a page: the access is that of the whole space.
-  spaceAccess: (space: string) => `空间「${space}」的常规访问权限`,
-  allPages: '适用于此空间的全部页面。',
   // A choice that cannot be picked, as the settings are.
   notAllowedBySite: '站点管理员不允许此选项。',
   notAllowedByOrganization: '组织管理员不允许此选项。',
@@ -108,7 +105,7 @@ export const sharingZhCN = {
   openTo: (org: string) => withName('对', org, '开放'),
 
   // The console: the card of the three settings, and the questions before one of them opens something.
-  cardNote: '空间可对组织开放的范围，以及新空间的默认设置。',
+  cardNote: '页面和空间可分享的范围，以及新空间的默认设置。',
   forceTitle: (org: string) => withName('开放', org, '的所有空间？'),
   forceTitleSite: '开放所有组织的所有空间？',
   forceEditTitle: (org: string) => withName('允许', org, '的所有成员编辑所有空间？'),

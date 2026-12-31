@@ -86,6 +86,7 @@ export const storageZhCN: StorageMessages = {
     lastUsed: (when) => `最近使用 ${when}`,
     neverUsed: '从未使用',
     sizes: (clone, index) => `克隆 ${clone}，索引 ${index}`,
+    assetsOnDisk: '附件保存在 PetalBook 服务器上',
     assetsIn: (cached) => `附件存放在独立仓库中，已缓存 ${cached}`,
     pinned: '常驻',
     exempt: '例外',
@@ -100,7 +101,7 @@ export const storageZhCN: StorageMessages = {
     keepHelp: '不归档的空间不会被存储压力控制器归档；它的索引计入所属组织的存储配额。',
     keepDone: '已设为不归档。',
     unkeepDone: '已允许归档。',
-    archive: '现在归档',
+    archive: '现在归档…',
     archiveTitle: (name) => `归档「${name}」？`,
     archiveHelp:
       '将先确认其远端包含全部内容，再从服务器上删除其文件和索引，只保留其记录。成员、权限、收藏和草稿均不变，远端也不会有任何改动。下次有人打开该空间，或你点击「现在恢复」时，将重新取回；取回前无法搜索该空间，打开时需要等待。',
@@ -111,7 +112,7 @@ export const storageZhCN: StorageMessages = {
     restoreDone: '已开始恢复。',
     restoreFailed: '无法开始恢复。',
     restoreEta: (eta) => `约 ${eta} 秒`,
-    evict: '现在清除',
+    evict: '现在清除…',
     evictTitle: (name) => `清除「${name}」？`,
     evictHelp:
       '将先确认其远端包含全部内容，再从服务器上删除其文件。索引和记录保留，下次使用时再取回克隆。远端不会有任何改动。',
@@ -152,10 +153,26 @@ export const storageZhCN: StorageMessages = {
   },
   // 空间设置里的附件仓库。
   assets: {
-    title: '附件仓库',
+    title: '附件',
+    // Where they are, in the row of the settings.
+    where: {
+      space: '随笔记存放',
+      repository: '单独的仓库',
+      bucket: '站点的存储桶',
+      disk: 'PetalBook 服务器',
+      other: '单独存放',
+    },
+    removed: '可恢复的附件',
+    removedSize: (files: number, size: string) => `${files} 个，${size}`,
+    notCounted: '不计入用量',
+    moving: '正在迁移',
+    unread: '无法读取',
+    progressLabel: '附件迁移进度',
+    onServer: '空间存放在本服务器时，附件随笔记存放。连接自己的仓库后，可以将附件单独存放。',
+    introDisk:
+      '此空间的附件保存在 PetalBook 服务器上。连接第二个 Git 仓库后，附件将自动迁移至该仓库。迁移期间空间可正常使用，页面中的链接不变。',
     intro:
       '将此空间的附件存放在第二个 Git 仓库中。空间自己的仓库只保存文字，因此保持较小；附件在被打开时才取回，并存入有大小上限的缓存。页面中的链接不变。',
-    needsRemote: '空间须先跟随远端仓库。',
     address: '仓库地址',
     token: '令牌',
     connect: '连接',
@@ -164,7 +181,7 @@ export const storageZhCN: StorageMessages = {
     connectFailed: '无法连接附件仓库',
     disconnect: '断开',
     disconnectTitle: '断开附件仓库？',
-    disconnectHelp: '只有尚无附件存入该仓库时才能断开。空间继续将附件存放在自己的仓库中。',
+    disconnectHelp: '仅当附件仓库中尚无附件，或附件均已迁回时，才能断开。断开后，附件仍保存在当前位置。',
     disconnected: '已断开。',
     disconnectFailed: '无法断开',
     state: { ok: '可连接', offline: '无法连接', rewritten: '历史被改写', error: '需要处理' },
@@ -173,6 +190,8 @@ export const storageZhCN: StorageMessages = {
     move: '迁移现有附件',
     moveHelp:
       '将 assets/ 中的文件复制到附件仓库，确认全部复制完成后，再从空间的仓库中移除 assets/（历史记录中仍保留）。迁移期间空间可正常使用。',
+    moveHelpDisk:
+      '将附件从 PetalBook 服务器复制到附件仓库，确认全部复制完成后，再从服务器上移除。迁移期间空间可正常使用。',
     moveStart: '迁移附件',
     moveStarted: '正在迁移附件。',
     moveFailed: '无法开始迁移',
@@ -180,29 +199,35 @@ export const storageZhCN: StorageMessages = {
     progress: (done, total) => `${done} / ${total} 个文件`,
     states: {
       copying: '正在复制到附件仓库',
-      switching: '正在从空间的仓库中移出附件',
+      switching: '正在切换到附件仓库',
       done: '迁移完成',
       failed: '迁移失败',
     },
     statesBack: {
-      copying: '正在复制到空间的仓库',
-      switching: '正在切换到空间的仓库',
+      copying: '正在复制到 PetalBook 服务器',
+      switching: '正在切换到 PetalBook 服务器',
       done: '已迁回',
       failed: '迁回失败',
     },
-    moveBack: '将附件迁回空间',
+    // Waiting for the platform or the network; it goes on by itself.
+    waiting: (when: string) => `暂时无法访问仓库，将于 ${when} 自动继续`,
+    waitingSoon: '暂时无法访问仓库，稍后自动继续',
+    moveBack: '将附件迁回 PetalBook 服务器',
     moveBackHelp:
-      '将附件仓库中的文件复制到空间仓库的 assets/ 中，之后空间从该处读取附件。附件仓库保持连接且内容不变，直到你将其断开。迁移期间空间可正常使用。',
+      '将附件仓库中的文件复制到 PetalBook 服务器，之后空间从服务器读取附件。附件仓库保持连接且内容不变，直到将其断开。迁移期间空间可正常使用。',
     moveBackStart: '迁回附件',
-    moveBackStarted: '正在将附件迁回空间。',
+    moveBackStarted: '正在迁回附件。',
     moveBackFailed: '无法开始迁回',
-    moveBackTitle: '将附件迁回空间？',
-    moveBackConfirmHelp: '空间的仓库将增大相当于附件的大小，与迁出之前一样。附件仓库中不会删除任何内容。',
-    moveBackNothing: '附件仓库中没有可迁回的附件。',
-    moveBackDone: '附件已迁回空间。现在可以断开附件仓库。',
+    // Counted apart from the moves of the space itself.
+    cooldown: (when: string) => `附件近期已迁移过，请在 ${when} 之后再行迁移。`,
+    moveBackTitle: '将附件迁回 PetalBook 服务器？',
+    moveBackConfirmHelp: '附件将占用服务器的存储空间，并计入用量。附件仓库中不会删除任何内容。',
+    moveBackNothing: '没有可迁回的附件。',
+    moveBackDone: '附件已迁回 PetalBook 服务器。现在可以断开附件仓库。',
     moveBackCancel: '取消',
     retry: '重试',
     large: {
+      hint: (size: string) => `空间占用 ${size}，可以将附件单独存放`,
       body: (size: string) =>
         `此空间在服务器上占用 ${size}。附件存放在空间自己的仓库中时，使用期间所有现有附件都在服务器磁盘上；存放到附件仓库或站点的存储桶后，服务器上只保留有大小上限的缓存。`,
       toRepository: '可以把附件迁移到附件仓库（见下）。',
@@ -242,6 +267,8 @@ export const storageZhCN: StorageMessages = {
         done: '已迁回',
         failed: '迁回失败',
       },
+      back: '将附件迁回空间',
+      backTitle: '将附件迁回空间？',
       backHelp:
         '将存储桶中的文件复制到空间仓库的 assets/ 中，之后空间从该处读取附件。存储桶内容保持不变。迁移期间空间可正常使用。',
       backConfirmHelp: '空间的仓库将增大相当于附件的大小，与迁出之前一样。存储桶中不会删除任何内容。',

@@ -80,7 +80,6 @@ export const orgsZhCN = {
     joining: '正在加入……',
     done: (org: string) => `你已加入 ${org}。`,
     open: '打开应用',
-    signInFirst: '这份邀请发送到了一个已有账号的邮箱地址。请登录该账号后接受邀请。',
     signIn: '登录',
     other: '使用其他账号',
   },

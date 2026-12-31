@@ -20,6 +20,7 @@ package space
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -36,6 +37,7 @@ import (
 
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/index"
+	"petalbook.app/core/engine/page"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -122,8 +124,8 @@ func (in CleanupInput) minAge() time.Duration { return max(in.MinAge, Attachment
 type CleanupResult struct {
 	Removed []AttachmentFile
 	Kept    []KeptAttachment
-	// Commit is the commit that removed them; "" for a dry run or when nothing
-	// was removed.
+	// Commit is the commit that removed them; "" for a dry run, when nothing
+	// was removed, and where the attachments are kept without commits.
 	Commit string
 	// More is set when All was asked for and there are more than one cleanup
 	// takes.
@@ -136,33 +138,39 @@ type RemovedAttachment struct {
 	Bytes     int64
 	RemovedAt time.Time
 	RemovedBy string
-	Commit    string
+	Commit    string // "" when it was removed without one
+	Removal   string // AssetRemoval.Removal
 }
 
-// AssetListing is a file of an attachment repository: Rel below assets/.
+// AssetListing is a file kept by an AssetCleaner: Rel below assets/.
 type AssetListing struct {
 	Rel   string
 	Bytes int64
 }
 
-// AssetRemoval is a file a cleanup removed from an attachment repository.
+// AssetRemoval is a file a cleanup removed from where the attachments are kept.
 type AssetRemoval struct {
 	Rel    string // below assets/
 	Bytes  int64
-	Commit string
-	Time   time.Time
-	By     string
+	Commit string // the commit that removed it, "" when none did
+	// Removal is the backend's own name for the removal, when it makes no
+	// commit: the space gives it back in AssetRestore and shows it to nobody.
+	Removal string
+	Time    time.Time
+	By      string
 }
 
-// AssetRestore names a file to put back in an attachment repository: its
-// contents are the ones the parent of Commit has at Rel.
+// AssetRestore names a file to put back, by the Commit or the Removal of its
+// AssetRemoval. In a repository its contents are the ones the parent of Commit
+// has at Rel.
 type AssetRestore struct {
-	Rel    string // below assets/
-	Commit string // the commit that removed it
+	Rel     string // below assets/
+	Commit  string
+	Removal string
 }
 
-// AssetCleaner is what an attachment repository gives for the removal of
-// files, beside AssetBackend. A backend that does not implement it takes no
+// AssetCleaner is what an AssetBackend gives for the removal of
+// files, beside that. A backend that does not implement it takes no
 // part in the cleanup: the space lists nothing and removes nothing. Every
 // method is called with the space's lock held. Paths are below assets/
 // (<page id>/<name>) as in AssetBackend.
@@ -173,22 +181,22 @@ type AssetRestore struct {
 // BlobIDAt do the reading of the history.
 type AssetCleaner interface {
 	AssetBackend
-	// Files lists the files the repository has now, from the table in memory.
+	// Files lists the files there are now, from the table in memory.
 	Files() []AssetListing
-	// Added says when each file was added: the time of the newest commit that
-	// added it. A file not in the answer has no commit yet.
+	// Added says when each file was added (in a repository the time of the
+	// newest commit that added it). A file not in the answer counts as new.
 	Added(ctx context.Context) (map[string]time.Time, error)
-	// Remove removes the files in one commit with message, pushes it before
-	// returning, and returns the commit. A file that is not there is not an
-	// error.
+	// Remove removes the files, all or none. A repository does it in one commit
+	// with message, pushed before it returns, and returns the commit; "" where
+	// nothing is committed. A file that is not there is not an error.
 	Remove(ctx context.Context, rels []string, message string, author, committer gitstore.Identity) (string, error)
-	// Removals lists the files removed by commits whose message has a line that
-	// starts with RemovedMarker, newest first, all of them: the space keeps
-	// those of the last AttachmentRemovedFor.
+	// Removals lists the files Remove took away, newest first (in a repository
+	// those of the commits whose message has a line that starts with
+	// RemovedMarker), all of them: the space keeps those of the last
+	// AttachmentRemovedFor.
 	Removals(ctx context.Context) ([]AssetRemoval, error)
-	// Restore puts the files back in one commit with message, pushes it before
-	// returning, and returns the commit; ErrExists when one of them has a file
-	// again.
+	// Restore puts the files back, all or none, and returns the commit as
+	// Remove does; ErrExists when one of them has a file again.
 	Restore(ctx context.Context, files []AssetRestore, message string, author, committer gitstore.Identity) (string, error)
 }
 
@@ -303,7 +311,12 @@ func messageOf(m string) func([]gitstore.Change) string {
 // is empty, "." or "..", starts with a dot (the temporary files, the dot
 // folders), has a backslash or a control character, and no longer than a path
 // the space takes.
-func validAssetPath(rel string) bool {
+func validAssetPath(rel string) bool { return ValidAssetPath(rel) }
+
+// ValidAssetPath is validAssetPath for a server that stores the attachments of an
+// apply itself, because the space keeps them outside its repository: every path of
+// the request is checked with it before the first one is stored.
+func ValidAssetPath(rel string) bool {
 	if rel == "" || len(rel) > 4096 || !utf8.ValidString(rel) || path.Clean(rel) != rel || !strings.HasPrefix(rel, AssetsDir+"/") || rel == AssetsDir+"/" {
 		return false
 	}
@@ -525,6 +538,10 @@ func (s *Space) notReferenced(rels []string, extra map[string]bool) ([]string, e
 	if err != nil || len(un) == 0 {
 		return nil, err
 	}
+	// What a page of a format this version does not know refers to is not known.
+	if newer, err := s.hasNewerPage(); err != nil || newer {
+		return nil, err
+	}
 	var mentions map[string]bool
 	out := un[:0:0]
 	for _, rel := range un {
@@ -545,6 +562,48 @@ func (s *Space) notReferenced(rels []string, extra map[string]bool) ([]string, e
 		out = append(out, rel)
 	}
 	return out, nil
+}
+
+// hasNewerPage reports whether a page of the space is of a format this version does
+// not know, by the index.
+func (s *Space) hasNewerPage() (bool, error) {
+	q := index.Query{Filters: []index.Filter{{Key: page.FormatKey, Op: "notEmpty"}}, Limit: 200, Props: true}
+	for {
+		r, err := s.idx.List(q)
+		if err != nil {
+			return false, err
+		}
+		for _, it := range r.Items {
+			var m page.Meta
+			if json.Unmarshal(it.Props, &m) != nil || m.Newer() {
+				return true, nil
+			}
+		}
+		if q.Cursor = r.Next; q.Cursor == "" {
+			return false, nil
+		}
+	}
+}
+
+// WhileUnused calls f with those of the attachments rels that nothing refers to: no
+// page, no draft (extra), no setting. As with WhileStill no change is being made
+// meanwhile, and f asks nothing of the space.
+func (s *Space) WhileUnused(ctx context.Context, rels, extra []string, f func(rels []string) error) error {
+	return s.WhileStill(ctx, func() error {
+		if s.evicted || s.idx.Syncing() || !s.resyncNow() {
+			return errIndexing()
+		}
+		release, ok := s.idx.HoldSyncs()
+		if !ok {
+			return errIndexing()
+		}
+		defer release()
+		un, err := s.notReferenced(rels, referenceSet(extra))
+		if err != nil || len(un) == 0 {
+			return err
+		}
+		return f(un)
+	})
 }
 
 // --- age ----------------------------------------------------------------------
@@ -869,9 +928,8 @@ func (s *Space) plan(ctx context.Context, in CleanupInput) (cleanupPlan, error) 
 //
 // The commit is made through the space's journal like any change: a crash
 // leaves all of the files removed and committed, or none (the removal is one
-// journaled transaction). In a space with an attachment repository the
-// removal goes to the repository (AssetCleaner) and the space's own
-// repository has no commit.
+// journaled transaction). Attachments kept apart are removed there
+// (AssetCleaner) and the space's own repository has no commit.
 func (s *Space) RemoveUnreferencedAttachments(ctx context.Context, by Author, in CleanupInput) (CleanupResult, error) {
 	if !in.All && len(in.Paths) > MaxCleanupPaths {
 		return CleanupResult{}, invalidf("At most %d files can be removed at once", MaxCleanupPaths)
@@ -995,6 +1053,8 @@ func (s *Space) removeFiles(ctx context.Context, tx *txn, files []AttachmentFile
 			return "", err
 		}
 	}
+	repo := s.cm.git.r()
+	before := repo.Head(ctx) // a store that owns the space adds the change in applied
 	w.applied()
 	if err := s.stepped("attachments removed"); err != nil {
 		return "", err
@@ -1007,8 +1067,6 @@ func (s *Space) removeFiles(ctx context.Context, tx *txn, files []AttachmentFile
 		tx.message = messageOf(message)
 		return "", nil
 	}
-	repo := s.cm.git.r()
-	before := repo.Head(ctx)
 	if err := s.cm.FlushChangeAs(messageOf(message)); err != nil {
 		return "", fmt.Errorf("the files were removed but could not be committed yet: %w", err)
 	}
@@ -1058,7 +1116,7 @@ func (s *Space) removals(ctx context.Context, withExisting bool) ([]RemovedAttac
 			if r.Time.Before(since) {
 				continue
 			}
-			out = append(out, RemovedAttachment{Path: path.Join(AssetsDir, r.Rel), Bytes: r.Bytes, RemovedAt: r.Time, RemovedBy: r.By, Commit: r.Commit})
+			out = append(out, RemovedAttachment{Path: path.Join(AssetsDir, r.Rel), Bytes: r.Bytes, RemovedAt: r.Time, RemovedBy: r.By, Commit: r.Commit, Removal: r.Removal})
 		}
 	} else if s.Assets() == nil {
 		repo, err := s.cm.git.versions()
@@ -1185,7 +1243,7 @@ func (s *Space) RestoreAttachments(ctx context.Context, by Author, paths []strin
 		if c, ok := s.cleaner(); ok {
 			rs := make([]AssetRestore, len(picked))
 			for i, r := range picked {
-				rs[i] = AssetRestore{Rel: strings.TrimPrefix(r.Path, AssetsDir+"/"), Commit: r.Commit}
+				rs[i] = AssetRestore{Rel: strings.TrimPrefix(r.Path, AssetsDir+"/"), Commit: r.Commit, Removal: r.Removal}
 			}
 			author, committer := s.cm.git.identities(by)
 			if _, err := c.Restore(ctx, rs, msg, author, committer); err != nil {
@@ -1216,6 +1274,7 @@ func (s *Space) restoreFiles(ctx context.Context, tx *txn, picked []RemovedAttac
 	repo := s.cm.git.r()
 	type staged struct {
 		rel, dir, tmp, id string
+		size              int64
 	}
 	var st []staged
 	cleanup := func() {
@@ -1247,7 +1306,12 @@ func (s *Space) restoreFiles(ctx context.Context, tx *txn, picked []RemovedAttac
 		if err != nil {
 			return err
 		}
-		st = append(st, staged{r.Path, dir, tmp, id})
+		st = append(st, staged{rel: r.Path, dir: dir, tmp: tmp, id: id})
+		fi, err := os.Lstat(tmp)
+		if err != nil {
+			return err
+		}
+		st[len(st)-1].size = fi.Size()
 	}
 	if !tx.remote {
 		if err := s.cm.FlushChange(); err != nil {
@@ -1256,7 +1320,7 @@ func (s *Space) restoreFiles(ctx context.Context, tx *txn, picked []RemovedAttac
 	}
 	ws := make([]fileWrite, len(st))
 	for i, f := range st {
-		ws[i] = fileWrite{rel: f.rel, rev: f.id, ref: true, create: true}
+		ws[i] = fileWrite{rel: f.rel, rev: f.id, ref: true, create: true, size: f.size}
 	}
 	w, err := tx.journalFiles(ws...)
 	if err != nil {

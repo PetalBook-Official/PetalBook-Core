@@ -13,7 +13,7 @@ import {
 } from '@/api/storageTarget'
 import type { StorageTarget } from '@/api/types'
 import { FormMessage, FormNotice } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
@@ -155,9 +155,9 @@ function Current({ tenant, target }: { tenant: string; target: StorageTarget }) 
         {target.checkedAt ? tst.checked(absoluteTime(target.checkedAt)) : tst.neverChecked}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={check.isPending} onClick={run}>
-          {check.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
-          {check.isPending ? tst.checking : tst.check}
+        <Button type="button" variant="outline" size="sm" busy={check.isPending && tst.checking} onClick={run}>
+          <RefreshCw aria-hidden="true" />
+          {tst.check}
         </Button>
         <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={() => setRemoving(true)}>
           <Trash2 aria-hidden="true" />
@@ -196,13 +196,13 @@ function Remove({ tenant, spaces, onClose }: { tenant: string; spaces: number; o
           <AlertDialogCancel>{tst.cancel}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            disabled={del.isPending || spaces > 0}
+            busy={del.isPending && tst.removeConfirm}
+            disabled={spaces > 0}
             onClick={(e) => {
               e.preventDefault()
               go()
             }}
           >
-            {del.isPending && <Spinner />}
             {tst.removeConfirm}
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -282,10 +282,10 @@ function Choose({ tenant, target }: { tenant: string; target: StorageTarget | nu
       <div>
         <Button
           type="submit"
-          disabled={put.isPending || !chosen || bad || (same && prefix === target?.prefix && target?.state === 'ok')}
+          busy={put.isPending && tst.saving}
+          disabled={!chosen || bad || (same && prefix === target?.prefix && target?.state === 'ok')}
         >
-          {put.isPending && <Spinner />}
-          {put.isPending ? tst.saving : target && !same ? tst.change : tst.save}
+          {target && !same ? tst.change : tst.save}
         </Button>
       </div>
     </form>

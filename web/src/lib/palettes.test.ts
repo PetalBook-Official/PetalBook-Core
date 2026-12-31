@@ -13,6 +13,7 @@ import {
   varsOf,
   type Tones,
 } from './palettes'
+import { oklchToHex } from '@/testing/oklch'
 import { TAG_BG_PERCENT, TAG_HUES } from './tagColors'
 
 const AA = 4.5
@@ -21,25 +22,6 @@ const css: string = readFileSync('src/index.css', 'utf8')
 
 // The default palette is the CSS written in oklch, so it is read from the file
 // and converted, not copied here.
-function oklchToHex(l: number, c: number, hDeg: number): string {
-  const h = (hDeg * Math.PI) / 180
-  const a = c * Math.cos(h)
-  const b = c * Math.sin(h)
-  const l_ = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3
-  const m_ = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3
-  const s_ = (l - 0.0894841775 * a - 1.291485548 * b) ** 3
-  const lin = [
-    4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_,
-    -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_,
-    -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_,
-  ]
-  const enc = (v: number) => {
-    const x = Math.min(1, Math.max(0, v))
-    return Math.round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055))
-  }
-  return `#${lin.map((v) => enc(v).toString(16).padStart(2, '0')).join('')}`
-}
-
 function block(selector: string): Record<string, string> {
   const start = css.indexOf(`\n${selector} {`)
   expect(start, selector).toBeGreaterThan(-1)
@@ -235,6 +217,52 @@ describe('icons on a floating capsule', () => {
       expect(contrast(vars.primary, ground), 'primary').toBeGreaterThanOrEqual(3)
       expect(contrast(vars.destructive, ground), 'destructive').toBeGreaterThanOrEqual(3)
       expect(contrast(warning, ground), 'warning-text').toBeGreaterThanOrEqual(3)
+    })
+  }
+})
+
+describe('the capsules of the search on a phone', () => {
+  const bars: string = readFileSync('src/bars.css', 'utf8')
+  const share = (selector: string, name: string) => {
+    const at = bars.indexOf(`\n${selector} {`)
+    const found = at < 0 ? null : new RegExp(`^[^}]*--${name}: ([\\d.]+)%;`).exec(bars.slice(at))
+    return found ? Number(found[1]) : undefined
+  }
+
+  it('have the ground of the dialog with some of the text’s color, not one that a theme may give the dialog too', () => {
+    expect(bars).toContain(
+      '--dialog-capsule: color-mix(in oklab, var(--popover), var(--foreground) var(--dialog-capsule-mix));',
+    )
+    // The plain theme's is the muted ground.
+    for (const { mode, vars } of cases.filter((c) => c.palette === 'default')) {
+      const mix = share(mode === 'dark' ? '.dark' : ':root', 'dialog-capsule-mix')!
+      expect(contrast(oklabMix(vars.popover, vars.foreground, mix), vars.muted)).toBeLessThan(1.01)
+    }
+  })
+
+  for (const { palette, mode, vars } of cases) {
+    it(`${palette} ${mode}: are seen on the dialog, with readable words, and so is a filter that is on`, () => {
+      const dark = mode === 'dark'
+      const light = palette === 'default' ? ':root' : 'html[data-palette]:not(.dark)'
+      const ground = oklabMix(vars.popover, vars.foreground, share(dark ? '.dark' : light, 'dialog-capsule-mix')!)
+      expect(contrast(ground, vars.popover), 'capsule on the dialog').toBeGreaterThanOrEqual(1.07)
+      // The chosen one of the two spaces, in its frame.
+      expect(contrast(dark ? vars.background : vars.popover, ground), 'chosen in its frame').toBeGreaterThanOrEqual(
+        1.07,
+      )
+      const quiet = oklabMix(vars['muted-foreground'], vars.foreground, 15)
+      expect(contrast(quiet, ground), 'quiet words').toBeGreaterThanOrEqual(AA)
+      // The icon of the field and the arrow of a chip.
+      expect(contrast(vars['muted-foreground'], ground), 'icon').toBeGreaterThanOrEqual(3)
+      const bar = dark ? oklabMix(vars.background, vars.foreground, 13.7) : vars.background
+      const own = share(`html[data-palette="${palette}"].dark`, 'bar-pill-mix')
+      const on = oklabMix(
+        bar,
+        vars.primary,
+        (dark ? (own ?? share('.dark', 'bar-pill-mix')) : share(':root', 'bar-pill-mix'))!,
+      )
+      expect(contrast(on, vars.popover), 'on, on the dialog').toBeGreaterThanOrEqual(1.15)
+      expect(contrast(vars.foreground, on), 'its words').toBeGreaterThanOrEqual(AA)
     })
   }
 })

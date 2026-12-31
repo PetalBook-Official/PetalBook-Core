@@ -16,7 +16,7 @@ export function AddButton({ children, className, onClick, ...props }: ComponentP
       className={cn('shrink-0 data-disabled:cursor-default data-disabled:opacity-50', className)}
       onClick={(e) => {
         // Not every browser focuses a button that is clicked, and the dialog gives focus back to what had it.
-        e.currentTarget.focus()
+        e.currentTarget.focus({ preventScroll: true })
         onClick?.(e)
       }}
       {...props}
@@ -41,6 +41,7 @@ export function FormDialog({
   onSubmit,
   error,
   slot,
+  finalFocus,
   children,
 }: {
   open: boolean
@@ -55,12 +56,16 @@ export function FormDialog({
   onSubmit: () => void
   error: string
   slot: string
+  // Where focus goes when it closes; without it, to what had it.
+  finalFocus?: ComponentProps<typeof ResponsiveDialog>['finalFocus']
   children: ReactNode
 }) {
   const id = useId()
   return (
     <ResponsiveDialog
       open={open}
+      busy={busy}
+      finalFocus={finalFocus}
       onOpenChange={(next) => {
         if (!busy) onOpenChange(next)
       }}

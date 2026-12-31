@@ -4,6 +4,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
+	"fmt"
+	"maps"
+	"os"
 	"strings"
 	"testing"
 )
@@ -184,6 +187,79 @@ func TestZipRefusals(t *testing.T) {
 	}
 }
 
+// Every entry of the report says why in a code, and how large a file may be and
+// which page refers to it where that is the reason or the consequence.
+func TestSkippedEntriesHaveCodes(t *testing.T) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	add := func(name, text string, mode os.FileMode) {
+		h := &zip.FileHeader{Name: name, Method: zip.Deflate}
+		h.SetMode(mode)
+		w, err := zw.CreateHeader(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("trip/plan.md", "![a](big.png) ![b](empty.png) ![c](fake.png) [d](r.docx)\n", 0o644)
+	add("trip/then.md", "![a](big.png)\n", 0o644)
+	add("trip/big.png", strings.Repeat("x", 30), 0o644)
+	add("trip/empty.png", "", 0o644)
+	add("trip/fake.png", "fake", 0o644)
+	add("trip/r.docx", "doc", 0o644)
+	add("alone.txt", "x", 0o644)
+	add("long.md", strings.Repeat("x", 200), 0o644)
+	add("latin.md", "caf\xe9", 0o644)
+	add("assets/x.md", "# x\n", 0o644)
+	add("alone.txt", "y", 0o644)
+	add("link.md", "trip/plan.md", 0o777|os.ModeSymlink)
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Zip(buf.Bytes(), Options{
+		MaxPage: 100, MaxAsset: 20,
+		Allows:  func(ext string) bool { return ext == "png" },
+		Matches: func(_ string, data []byte) bool { return string(data) != "fake" },
+		ValidFolder: func(rel string) error {
+			if rel == "assets" {
+				return errors.New("reserved")
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]Skipped{}
+	for _, s := range p.Skipped {
+		if s.Reason == "" {
+			t.Errorf("%s has no reason", s.Path)
+		}
+		s.Reason = ""
+		got[s.Path+" "+s.Code] = s
+	}
+	want := map[string]Skipped{}
+	for _, s := range []Skipped{
+		{Path: "trip/big.png", Code: "file_too_large", Limit: 20, Page: "trip/plan.md"},
+		{Path: "trip/empty.png", Code: "file_empty", Page: "trip/plan.md"},
+		{Path: "trip/fake.png", Code: "file_content_mismatch", Page: "trip/plan.md"},
+		{Path: "trip/r.docx", Code: "file_type_not_allowed", Page: "trip/plan.md"},
+		{Path: "alone.txt", Code: "not_referenced"},
+		{Path: "alone.txt", Code: "path_twice"},
+		{Path: "long.md", Code: "page_too_large", Limit: 100},
+		{Path: "latin.md", Code: "not_utf8"},
+		{Path: "assets/x.md", Code: "folder_not_valid"},
+		{Path: "link.md", Code: "not_a_file"},
+	} {
+		want[s.Path+" "+s.Code] = s
+	}
+	if len(p.Skipped) != len(want) || !maps.Equal(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
 func TestSkippedListIsCapped(t *testing.T) {
 	files := []string{"a.md", "# a\n"}
 	for i := 0; i < MaxSkipped+7; i++ {
@@ -264,4 +340,100 @@ func TestZipKeepsTheOldIDOfAPage(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A page of PetalBook's own that has no title is one that nobody named: it stays so, with its text as it is.
+func TestOwnPageWithoutATitleStaysUntitled(t *testing.T) {
+	for i, header := range []string{"id: 01JD3K8Q7Z\n", "id: 01JD3K8Q7Z\ntitle: \"\"\ntags: [a]\n"} {
+		for j, body := range []string{"Buy milk.\n", "# A heading\n\nText.\n", ""} {
+			// As a space names it, with the number of a second one of that name, and with that of an export.
+			name := []string{"2026-12-27-8q7z.md", "2026-12-27-8q7z 2.md", "2026-12-27-8q7z (2).md"}[(i+j)%3]
+			p, err := Zip(zipOf(t, name, "---\n"+header+"---\n"+body), Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pg := p.Pages[0]; pg.Meta.Title() != "" || pg.Meta.Index("title") >= 0 || pg.Body != body {
+				t.Errorf("%q %q: %+v", header, body, pg)
+			}
+		}
+	}
+	// An id alone says nothing: other programs write one too, of the same shape by chance.
+	for _, c := range [][3]string{
+		{"note.md", "---\nid: 7\n---\nx\n", "note"},
+		{"note.md", "---\nid: 0000000000\n---\n# A heading\n\nx\n", "A heading"},
+		{"2026-12-27-8q7y.md", "---\nid: 01JD3K8Q7Z\n---\nx\n", "2026-12-27-8q7y"},
+		{"2026-12-27-8q7z notes.md", "---\nid: 01JD3K8Q7Z\n---\nx\n", "2026-12-27-8q7z notes"},
+	} {
+		p, err := Zip(zipOf(t, c[0], c[1]), Options{})
+		if err != nil || p.Pages[0].Meta.Title() != c[2] {
+			t.Errorf("%q: %+v %v", c, p, err)
+		}
+	}
+}
+
+func TestTypesThatAreNotAllowedAreLeftOut(t *testing.T) {
+	data := zipOf(t,
+		"a.md", "[r](report.docx) ![p](p.png) [n](Makefile)\n",
+		"b.md", "[again](report.docx) [big](big.xlsx)\n",
+		"report.docx", "doc",
+		"big.xlsx", strings.Repeat("x", 100),
+		"p.png", "png",
+		"Makefile", "all:",
+		"alone.docx", "nobody refers to it")
+	p, err := Zip(data, Options{MaxAsset: 10, Allows: func(ext string) bool { return ext == "png" }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Pages) != 2 || len(p.Pages[0].Assets) != 1 || p.Pages[1].Body != "[again](report.docx) [big](big.xlsx)\n" {
+		t.Fatalf("%+v", p.Pages)
+	}
+	// One entry a file, and the type is judged before the size; a file that no
+	// page refers to is not one that was left out for its type.
+	var got []string
+	for _, s := range p.Skipped {
+		got = append(got, s.Path+" "+s.Code)
+	}
+	want := "report.docx file_type_not_allowed, Makefile file_type_not_allowed, big.xlsx file_type_not_allowed, alone.docx not_referenced"
+	if strings.Join(got, ", ") != want {
+		t.Errorf("skipped %q", got)
+	}
+	if !maps.Equal(p.RefusedTypes, map[string]int{"docx": 1, "xlsx": 1, "": 1}) {
+		t.Errorf("counts %v", p.RefusedTypes)
+	}
+}
+
+func TestRefusedTypesAreCountedBeyondTheList(t *testing.T) {
+	var body strings.Builder
+	files := []string{"a.md", ""}
+	for i := range MaxSkipped + 12 {
+		name := fmt.Sprintf("f%d.docx", i)
+		fmt.Fprintf(&body, "[x](%s)\n", name)
+		files = append(files, name, "x")
+	}
+	files[1] = body.String()
+	p, err := Zip(zipOf(t, files...), Options{Allows: func(string) bool { return false }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Skipped) != MaxSkipped || p.SkippedMore != 12 || p.RefusedTypes["docx"] != MaxSkipped+12 || len(p.Pages) != 1 {
+		t.Fatalf("%d %d %v", len(p.Skipped), p.SkippedMore, p.RefusedTypes)
+	}
+}
+
+// A page of a newer format is left out and named; it does not make the zip one that
+// cannot be read.
+func TestANewerFormatIsLeftOut(t *testing.T) {
+	const later = "---\ntitle: L\npetalbook_format: 2\n---\nx\n"
+	check := func(p *Plan, err error, pages int) {
+		t.Helper()
+		if err != nil || len(p.Pages) != pages || len(p.Skipped) != 1 || p.Skipped[0].Code != SkipNewerFormat {
+			t.Fatalf("%+v %v", p, err)
+		}
+	}
+	p, err := Single("later.md", []byte(later), 0)
+	check(p, err, 0)
+	p, err = Zip(zipOf(t, "later.md", later), Options{})
+	check(p, err, 0)
+	p, err = Zip(zipOf(t, "later.md", later, "a.md", "a\n"), Options{})
+	check(p, err, 1)
 }

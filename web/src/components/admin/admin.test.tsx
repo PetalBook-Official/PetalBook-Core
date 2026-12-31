@@ -74,6 +74,7 @@ describe('who can reach the administration', () => {
     expect(heading()).toBe(tc.sections.home)
     expect(navLinks()).toEqual([
       tc.sections.home,
+      tc.sections.statistics,
       tc.sections.users,
       tc.sections.groups,
       tc.sections.tenants,
@@ -83,9 +84,12 @@ describe('who can reach the administration', () => {
       tc.sections.settings,
       tc.sections.security,
       tc.sections.mail,
+      tc.sections.push,
       tc.sections.daily,
+      tc.sections.links,
       tc.sections.audit,
       tc.sections.reports,
+      tc.sections.announcements,
       tc.sections.feedback,
       tc.sections.status,
     ])
@@ -107,9 +111,8 @@ describe('who can reach the administration', () => {
     await settle(() => text().includes(t.notFound), 'not found')
     expect(heading()).toBeUndefined()
     expect(text()).not.toContain(tc.sections.spaces)
-    // Only the list of what they administer is asked (a member may administer another tenant), and it is empty.
-    await settle(() => adminCalls().length > 0, 'the list asked')
-    expect(adminCalls().map((r) => r.url)).toEqual(['/api/admin/scopes'])
+    // Nor the list of what they administer: they are in no organization where a role could give them something.
+    expect(adminCalls()).toEqual([])
   })
 
   it('a single-user server has no administration: the address is not found', async () => {
@@ -376,6 +379,22 @@ describe("a person's own deletion of their account", () => {
     expect(marks[0].textContent).toContain(tda.dueMark)
     expect(marks[0].getAttribute('title')).toBe(tda.dueTitle(absoluteTime(due)))
   })
+
+  it('does not say that the person asked when Apple ended their only way in', async () => {
+    const due = '2027-01-26T09:00:00Z'
+    m = await mount(routes, {
+      entries: ['/admin/users'],
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (d: FixtureData) => void addPerson(d, 'nora', { deletionDue: due, deletionCause: 'apple' }),
+      },
+    })
+    await settle(() => document.querySelector('[data-slot="deletion-due"]') !== null, 'the mark')
+    const title = document.querySelector('[data-slot="deletion-due"]')!.getAttribute('title')
+    expect(title).toBe(tda.dueTitleApple(absoluteTime(due)))
+    expect(title).not.toBe(tda.dueTitle(absoluteTime(due)))
+  })
 })
 
 describe('server status and users', () => {
@@ -403,13 +422,7 @@ describe('server status and users', () => {
     // The invites are a page of the section, with the form.
     expect(
       [...document.querySelectorAll('nav[aria-label="' + tc.tabsLabel + '"] a')].map((a) => a.textContent),
-    ).toEqual([
-      tc.tabs.users.all,
-      tc.tabs.users.invites,
-      tc.tabs.users.usage,
-      tc.tabs.users.deleted,
-      tc.tabs.users.approvals,
-    ])
+    ).toEqual([tc.tabs.users.all, tc.tabs.users.invites, tc.tabs.users.deleted, tc.tabs.users.approvals])
     await click([...document.querySelectorAll('nav a')].find((a) => a.textContent === tc.tabs.users.invites))
     // Adding is behind a button: the dialog opens on the invitation link, with the file import beside it.
     await settle(() => text().includes(tp.add), 'the add button')

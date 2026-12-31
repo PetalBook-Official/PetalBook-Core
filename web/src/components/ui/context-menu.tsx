@@ -1,30 +1,51 @@
 import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu'
 import { cn } from 'cn'
-import { useEdgePadding } from '@/lib/windowEdges'
+import { useEdgeRoom } from './floatingGap'
+import { useLayerPart } from '@/lib/backing'
 import { useLayerRoot } from '@/lib/layers'
+import { pressing } from '@/lib/pickUp'
+import { useSheetHeight } from '@/components/ui/sheetHeight'
 
 function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...useLayerRoot(props)} />
 }
 
-function ContextMenuTrigger({ ...props }: ContextMenuPrimitive.Trigger.Props) {
-  return <ContextMenuPrimitive.Trigger data-slot="context-menu-trigger" {...props} />
+// (On what can be picked up a long press does that first, and the menu comes when the finger is let go there: lib/pickUp.)
+function ContextMenuTrigger({ onTouchStart, ...props }: ContextMenuPrimitive.Trigger.Props) {
+  return (
+    <ContextMenuPrimitive.Trigger
+      data-slot="context-menu-trigger"
+      onTouchStart={(e) => {
+        onTouchStart?.(e)
+        if (pressing()) e.preventBaseUIHandler()
+      }}
+      {...props}
+    />
+  )
 }
 
-function ContextMenuContent({ className, ...props }: ContextMenuPrimitive.Popup.Props) {
-  const edges = useEdgePadding()
+// (Asked for the edges only while it is open. What is closed is drawn anew too as a keyboard comes, and the answer costs a
+// layout of the page.)
+function Positioner(props: ContextMenuPrimitive.Positioner.Props) {
+  return <ContextMenuPrimitive.Positioner collisionPadding={useEdgeRoom()} {...props} />
+}
+
+function ContextMenuContent({ className, ref, ...props }: ContextMenuPrimitive.Popup.Props) {
+  // (On a phone it begins to move once it is drawn, as the other menus do.)
+  const popup = useLayerPart('popup', useSheetHeight(ref))
   return (
     <ContextMenuPrimitive.Portal>
-      <ContextMenuPrimitive.Positioner collisionPadding={edges} className="isolate z-50 outline-none">
+      <Positioner className="isolate z-50 outline-none">
         <ContextMenuPrimitive.Popup
           data-slot="context-menu-content"
+          ref={popup}
           className={cn(
             'z-50 max-h-(--available-height) min-w-40 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-fast ease-enter data-closed:ease-out outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95',
             className,
           )}
           {...props}
         />
-      </ContextMenuPrimitive.Positioner>
+      </Positioner>
     </ContextMenuPrimitive.Portal>
   )
 }

@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import {
-  Download,
   Flag,
   ExternalLink,
   Folder,
@@ -17,7 +16,8 @@ import {
   Bell,
   Pin,
   PinOff,
-  Plus,
+  FilePlus2,
+  PenLine,
   Maximize2,
   Save,
   Search,
@@ -26,23 +26,14 @@ import {
 } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import {
-  useCanExport,
-  useCan,
-  usePage,
-  usePinPage,
-  usePublishPage,
-  useSpaceId,
-  useUnpinPage,
-  useUrls,
-} from '@/api/hooks'
+import { useCan, useSession, usePage, usePinPage, usePublishPage, useSpaceId, useUnpinPage, useUrls } from '@/api/hooks'
 import { ActionMenu, type ActionGroup, type ActionItem } from '@/components/ui/action-menu'
 import { useFileOps } from '@/components/files/FileOps'
 import { useBarFold } from '@/components/layout/TopBar'
 import { FOLD } from '@/components/layout/topBarFold'
 import { topBarButton } from '@/components/layout/topBarStyles'
 import { failureText } from '@/lib/failure'
-import { printsHere, inShell, inPhoneApp } from '@/lib/shell'
+import { inDevicePlace, inShell, opensWindows } from '@/lib/shell'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { countCharacters, countWords } from '@/lib/wordCount'
 import { t, type Messages } from '@/i18n'
@@ -54,7 +45,6 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useQuickCapture } from '@/components/layout/QuickCapture'
 import { useSearchDialog } from '@/components/search/SearchDialog'
 import { tnav } from '@/i18n/nav'
-import { navLabel } from '@/lib/navEntries'
 import { useShellBarPlace } from '@/lib/windowEdges'
 import { enPublish, zhPublish } from '@/i18n/publishBoth'
 import { en } from '@/i18n/en-US'
@@ -67,7 +57,6 @@ import type { PeekFrame } from './editorFrame'
 import { ReportDialog } from '@/components/moderation/ReportDialog'
 import { useReportableSpace } from '@/components/moderation/useReportAvailable'
 import { tmo } from '@/i18n/moderation'
-import { ExportDialog } from './ExportDialog'
 import { PageWidthDialog } from './PageWidthDialog'
 
 // What the menu tells of the page, read when the menu opens (and not again while it is open): the size of the text,
@@ -94,6 +83,7 @@ export function PageMenu({
   created,
   readOnly,
   canErase,
+  canMove = !readOnly,
   canSave,
   backlinksOpen,
   peek,
@@ -123,6 +113,8 @@ export function PageMenu({
   // Whether the page may be deleted: given where it differs from the page being editable (a space read only over a quota
   // still deletes). Without it, as editable.
   canErase?: boolean
+  // Likewise whether its file may be moved and pinned (a page that a newer version made is read only, and is moved).
+  canMove?: boolean
   canSave: boolean
   backlinksOpen: boolean
   peek: PeekFrame | null
@@ -140,7 +132,7 @@ export function PageMenu({
   onBacklinks?: () => void
   // Opens the reminder picker; absent where a page has no to-dos (a peek, a server with no accounts, a view as a person).
   onRemind?: () => void
-  // Opens the Share dialog; absent where there is nothing to share with (a server without accounts, a view).
+  // Opens the Share dialog; absent where the access to the space went away.
   onShare?: () => void
   onSave: () => void
   onMove: () => void
@@ -149,10 +141,11 @@ export function PageMenu({
   const fold = useBarFold()
   const search = useSearchDialog()
   const capture = useQuickCapture()
+  const mayCreate = useCan('write')
   // A phone has no bar at the bottom of a document (BottomBar): Search and New are here. A shell's bar at the side stays.
   const phone = useIsMobile()
   const barPlace = useShellBarPlace()
-  const barAway = phone && barPlace !== 'side' && !peek
+  const barAway = phone && barPlace !== 'side'
   const space = useSpaceId()
   const urls = useUrls()
   const ops = useFileOps()
@@ -161,18 +154,18 @@ export function PageMenu({
   const unpin = useUnpinPage()
   const publish = usePublishPage()
   // Making a page public is a commit of its header, and the manage role's alone (publish.page).
-  const canPublish = useCan('manage') && !readOnly && !!data
+  // Where there are accounts the switch is in the Share dialog of the page.
+  const single = useSession().data?.mode !== 'accounts'
+  // (The engine of a phone serves nobody else: it has no public pages.)
+  const canPublish = useCan('manage') && !readOnly && !!data && single && !inDevicePlace()
   const publicUrl = data?.public?.url
   const [facts, setFacts] = useState<Facts | null>(null)
   const pinned = !!data?.pinned
   const fallback = useDefaultWidth()
   const [widthOpen, setWidthOpen] = useState(false)
-  const [exportOpen, setExportOpen] = useState(false)
-  const canExport = useCanExport()
   const navigate = useNavigate()
   const reportable = !!useReportableSpace(space)
   const [reporting, setReporting] = useState(false)
-
   const actions: Record<string, ActionItem | false> = {
     openFull: !!peek && {
       id: 'openFull',
@@ -182,7 +175,7 @@ export function PageMenu({
       onSelect: () => peek.onExpand(),
     },
     newTab: !!peek &&
-      !inPhoneApp() && {
+      opensWindows() && {
         id: 'newTab',
         label: inShell() ? t.manage.openNewTabInApp : t.manage.openNewTab,
         keywords: `${bothLabels((m) => (inShell() ? m.manage.openNewTabInApp : m.manage.openNewTab))} ${bothWords('newTab')}`,
@@ -190,26 +183,35 @@ export function PageMenu({
         onSelect: () => void window.open(urls.page(page), '_blank', 'noopener'),
       },
     // A narrow window has no path in its bar: the one step up from it that Back does not promise.
-    folder: phone &&
-      !peek && {
-        id: 'folder',
-        label: t.pageMenu.goToFolder,
-        keywords: `${bothLabels((m) => m.pageMenu.goToFolder)} ${bothWords('goToFolder')}`,
-        icon: <Folder />,
-        onSelect: () => void navigate(urls.folder(folder)),
-      },
+    folder: phone && {
+      id: 'folder',
+      label: t.pageMenu.goToFolder,
+      keywords: `${bothLabels((m) => m.pageMenu.goToFolder)} ${bothWords('goToFolder')}`,
+      icon: <Folder />,
+      onSelect: () => void navigate(urls.folder(folder)),
+    },
     search: barAway && {
       id: 'search',
-      label: navLabel('search'),
+      label: t.pageMenu.openSearch,
       keywords: `${bothLabels((m) => m.nav.search)} search find`,
       icon: <Search />,
       onSelect: search.open,
     },
-    new: barAway && {
-      id: 'new',
-      label: navLabel('new'),
-      keywords: `${bothLabels((m) => m.nav.quickNote)} new note`,
-      icon: <Plus />,
+    newPage: barAway &&
+      !!ops && {
+        id: 'newPage',
+        label: t.manage.newPage,
+        keywords: `${bothLabels((m) => m.manage.newPage)} new page 新建`,
+        icon: <FilePlus2 />,
+        disabled: !mayCreate,
+        reason: mayCreate ? undefined : tnav.readOnly,
+        onSelect: () => void ops.newPage(folder),
+      },
+    quickNote: barAway && {
+      id: 'quickNote',
+      label: t.nav.quickNote,
+      keywords: `${bothLabels((m) => m.nav.quickNote)} new note 新建`,
+      icon: <PenLine />,
       disabled: !capture.available,
       reason: capture.available ? undefined : tnav.readOnly,
       onSelect: capture.open,
@@ -250,11 +252,12 @@ export function PageMenu({
     share: !!onShare && {
       id: 'share',
       label: tsh.share,
-      keywords: `${sharingEn.share} ${sharingZhCN.share} share 分享`,
+      // It is where a page is exported, printed and sent from: the words of those find it too.
+      keywords: `${sharingEn.share} ${sharingZhCN.share} share 分享 ${bothWords('export')} ${bothWords('print')} export print send copy pdf 导出 打印 发送 副本`,
       icon: <UserPlus />,
       onSelect: onShare,
     },
-    pin: !readOnly &&
+    pin: canMove &&
       !!data && {
         id: 'pin',
         label: pinned ? t.pins.unpin : t.pins.pin,
@@ -326,16 +329,7 @@ export function PageMenu({
       hint: widthName(width ?? fallback),
       onSelect: () => setWidthOpen(true),
     },
-    // (Nothing to choose from: no files, and a phone's app that does not print.)
-    export: !!data &&
-      (canExport || printsHere()) && {
-        id: 'export',
-        label: t.exporting.menu,
-        keywords: `${bothLabels((m) => m.exporting.menu)} ${bothWords('export')} ${printsHere() ? bothWords('print') : ''}`,
-        icon: <Download />,
-        onSelect: () => setExportOpen(true),
-      },
-    move: !readOnly && {
+    move: canMove && {
       id: 'move',
       label: t.editor.move,
       keywords: `${bothLabels((m) => m.editor.move)} ${bothWords('move')}`,
@@ -361,12 +355,13 @@ export function PageMenu({
   }
   const only = (...ids: string[]) => ids.map((id) => actions[id]).filter((a): a is ActionItem => !!a)
   const groups: ActionGroup[] = [
-    { id: 'go', actions: only('folder', 'search', 'new') },
+    { id: 'go', actions: only('folder', 'search', 'newPage', 'quickNote') },
     { id: 'open', actions: only('openFull', 'newTab') },
     {
       id: 'page',
       actions: only(
         'share',
+        'send',
         'history',
         'backlinks',
         'remind',
@@ -472,13 +467,6 @@ export function PageMenu({
           )
         }
       />
-      {exportOpen && (
-        <ExportDialog
-          page={page}
-          onPrint={() => void navigate(urls.print(page))}
-          onClose={() => setExportOpen(false)}
-        />
-      )}
       {reporting && (
         <ReportDialog target={{ kind: 'page', space, page }} subject={title} onClose={() => setReporting(false)} />
       )}

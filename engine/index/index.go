@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -232,6 +233,8 @@ type Index struct {
 	// of pages after the last sync: for MemoryCost.
 	wcache atomic.Int64
 	pages  atomic.Int64
+	// log is told when a rebuild has to be made in one transaction (SetLog).
+	log *slog.Logger
 	// notify is what a big sync tells of its phase (SetSyncNotify).
 	notify atomic.Pointer[func(phase string)]
 }
@@ -267,6 +270,10 @@ func OpenWith(dbPath, root string, l Limits) (*Index, error) {
 	}
 	return x, nil
 }
+
+// SetLog has the index tell log what the person who looks after it should know.
+// It is called before the first Sync.
+func (x *Index) SetLog(log *slog.Logger) { x.log = log }
 
 // ErrUnusable: the index at a path is missing, of another schema version, of
 // another space or unreadable. OpenExisting returns it and changes nothing.
@@ -360,7 +367,7 @@ const readConns = 4
 const connIdle = 30 * time.Second
 
 func open(dbPath, root string, l Limits) (*Index, error) {
-	x := &Index{path: dbPath, root: root, limits: l, walMax: walCheckpointAt, plan: defaultPlan, bigFiles: bigSyncFiles, sliceTime: sliceTime, slots: bigSyncSlots.Load()}
+	x := &Index{path: dbPath, root: root, limits: l, log: slog.New(slog.DiscardHandler), walMax: walCheckpointAt, plan: defaultPlan, bigFiles: bigSyncFiles, sliceTime: sliceTime, slots: bigSyncSlots.Load()}
 	x.wcache.Store(writeCacheKiB)
 	x.template = root == templateRoot
 	x.copied = !x.template && copyTemplate(dbPath)

@@ -10,6 +10,7 @@ import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { keepMadeFor } from '@/lib/currentTenant'
+import { usePrivate } from '@/lib/privateEntry'
 import { tg } from '@/i18n/github'
 import { Swap } from '@/components/ui/motion'
 
@@ -113,6 +114,7 @@ export function DeviceConnectButton({ provider, disabled }: { provider: string; 
 function DeviceDialog({ phase, onAgain, onClose }: { phase: Phase; onAgain: () => void; onClose: () => void }) {
   const d = tg.device
   const [copied, setCopied] = useState(false)
+  usePrivate(phase.at === 'waiting')
   const copy = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code)

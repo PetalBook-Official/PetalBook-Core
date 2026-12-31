@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { forgetPlaces } from '@/lib/navPlaces'
-import { isDocumentPath, isHomePath } from '@/lib/navEntries'
+import { isDocumentPath, isHomePath, isInnerPath } from '@/lib/navEntries'
 import { t } from '@/i18n'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { openApp, where, type PhoneApp } from '@/testing/phoneApp'
@@ -49,6 +49,23 @@ describe('which addresses', () => {
     expect(isHomePath('/s/a/')).toBe(true)
     expect(isHomePath('/s/a')).toBe(true)
     expect(isHomePath('/s/a/recent')).toBe(false)
+  })
+})
+
+describe('every page that the bar at the bottom does not lead to, on a phone', () => {
+  it('is known by its address', () => {
+    for (const path of ['/', '/s/a', '/s/a/search', '/search', '/notifications', '/me', '/admin', '/admin/users'])
+      expect(isInnerPath(path), path).toBe(false)
+    for (const path of ['/s/a/p/1', '/s/a/f/', '/s/a/tags', '/s/a/t/x', '/s/a/folders', '/s/a/recent', '/s/a/import'])
+      expect(isInnerPath(path), path).toBe(true)
+    for (const path of ['/s/a/check', '/s/a/none', '/spaces', '/todos', '/drop', '/shared', '/notifications/1'])
+      expect(isInnerPath(path), path).toBe(true)
+  })
+
+  it.each(['tags', 'folders', 'recent', 'import', 'check'])('has Back: %s', async (name) => {
+    app = await openApp((fx) => `${base(fx)}/${name}`)
+    await settle(() => backs().length === 1, 'Back')
+    expect(backs()[0].getAttribute('aria-label')).toBe(t.nav.backTo)
   })
 })
 
@@ -115,7 +132,7 @@ describe('a document page on a phone', () => {
       window.dispatchEvent(new PopStateEvent('popstate', { state }))
     })
     await settle(() => backs().length === 1, 'the loading page')
-    expect(document.querySelector('.pb-title')).toBeNull()
+    expect(document.querySelector('textarea.pb-title')).toBeNull()
     await click(backs()[0])
     const folder = `${base(app.fx)}/f/${page.folder.split('/').map(encodeURIComponent).join('/')}`
     await settle(() => where() === folder, 'its folder')
@@ -290,6 +307,14 @@ describe('the name in the bar, in the real editor', () => {
   it('watches the big title under the bar and the tools', async () => {
     const real = globalThis.IntersectionObserver
     globalThis.IntersectionObserver = Seeing as unknown as typeof IntersectionObserver
+    // (As a browser's: it says the sizes once as it begins to watch.)
+    const sizes = globalThis.ResizeObserver
+    globalThis.ResizeObserver = class extends sizes {
+      constructor(say: ResizeObserverCallback) {
+        super(say)
+        queueMicrotask(() => say([], this))
+      }
+    }
     const before = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
       configurable: true,
@@ -313,6 +338,7 @@ describe('the name in the bar, in the real editor', () => {
       expect(document.querySelector('header [data-slot="bar-page-title"]')!.className).not.toContain('invisible')
     } finally {
       globalThis.IntersectionObserver = real
+      globalThis.ResizeObserver = sizes
       if (before) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', before)
       else delete (HTMLElement.prototype as { offsetHeight?: unknown }).offsetHeight
     }

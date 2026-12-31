@@ -602,6 +602,7 @@ describe('administrators and tenants in the Users page and the navigation', () =
     await settle(() => navLabels().length > 0, 'the navigation')
     expect(navLabels()).toEqual([
       tc.sections.home,
+      tc.sections.statistics,
       tc.sections.users,
       tc.sections.groups,
       tc.sections.tenants,
@@ -611,9 +612,12 @@ describe('administrators and tenants in the Users page and the navigation', () =
       tc.sections.settings,
       tc.sections.security,
       tc.sections.mail,
+      tc.sections.push,
       tc.sections.daily,
+      tc.sections.links,
       tc.sections.audit,
       tc.sections.reports,
+      tc.sections.announcements,
       tc.sections.feedback,
       tc.sections.status,
     ])
@@ -626,6 +630,7 @@ describe('administrators and tenants in the Users page and the navigation', () =
     await settle(() => navLabels().length > 0, 'the navigation')
     expect(navLabels()).toEqual([
       tc.sections.home,
+      tc.sections.statistics,
       tc.sections.users,
       tc.sections.groups,
       tc.sections.spaces,
@@ -633,6 +638,8 @@ describe('administrators and tenants in the Users page and the navigation', () =
       tc.sections.exports,
       tc.sections.settings,
       tc.sections.audit,
+      // For the words of the organization's word filter.
+      tc.sections.reports,
     ])
     expect(t.appName).not.toBe('')
   })

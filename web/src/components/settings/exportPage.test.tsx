@@ -54,6 +54,7 @@ const made = (state: MyExport['state'], over: Partial<MyExport> = {}): MyExport 
   expires: iso(Date.now() + 3 * DAY),
   error: '',
   warnings: [],
+  missing: 0,
   ...over,
 })
 const account = (state: MyExport['state']) =>

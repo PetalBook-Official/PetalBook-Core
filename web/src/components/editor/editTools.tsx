@@ -21,6 +21,7 @@ import {
   Undo2,
 } from 'lucide-react'
 import { t } from '@/i18n'
+import { onButton } from '@/i18n/menuWords'
 import { actOnBlock, type BlockAction } from './block/BlockHandle'
 import { canMove, selectedBlock } from './block/blockOps'
 import { canInsertFootnote, insertFootnote } from './footnote'
@@ -30,7 +31,7 @@ import { insertDate } from './slash/commands'
 import { COMMAND_ICONS } from './slash/SlashMenu'
 import { openSlashMenu } from './slash/slashTrigger'
 import { inTableCell, insertTable } from './table/tableOps'
-import type { useFilePickers } from './useFilePickers'
+import type { Pickers } from './useFilePickers'
 
 // The editor's tools, defined once: what each is called, when it can be used and what it does. The format bar at the
 // top of the page (EditorToolbar) and the bar above a phone's keyboard (KeyboardBar) both take them from here.
@@ -67,7 +68,7 @@ export type ToolId =
   | 'down'
 
 // One tool: what its button is, and what its line is in a menu when the bar has no room for it: the same command
-// either way (`run`).
+// either way (`run`). The label is the menu's; the button has it without its "…" (i18n/menuWords).
 export interface ToolItem {
   // For a tool that opens a box: whether the box is up.
   opened?: boolean
@@ -81,6 +82,18 @@ export interface ToolItem {
   // Whether it is on at the cursor. Only an item that can be on has it (it is `aria-pressed` and a ticked line).
   active?: boolean
   disabled: boolean
+  run: () => void
+  // More than one way to do it: the button opens a menu of them, and a list of tools has each as a line of its own.
+  choices?: readonly ToolChoice[]
+}
+
+export interface ToolChoice {
+  id: string
+  // In the button's own menu.
+  short: string
+  // Where it stands among other tools.
+  label: string
+  icon: ReactNode
   run: () => void
 }
 
@@ -141,7 +154,7 @@ export const WORDS = [
 export function wordOf(id: ToolId): string {
   if (id === 'page' || id === 'math' || id === 'date') return t.toolbar.words[id]
   if (id === 'codeBlock') return t.slash.items.code
-  return t.slash.items[id as 'table' | 'image' | 'file' | 'footnote' | 'quote' | 'rule' | 'mathBlock']
+  return onButton(t.slash.items[id as 'table' | 'image' | 'file' | 'footnote' | 'quote' | 'rule' | 'mathBlock'])
 }
 
 // The row a phone swipes above its keyboard, the everyday ones first.
@@ -171,7 +184,7 @@ export function useEditTools(
     // to ask is not free, and the cursor moves on every key).
     seen: (id: ToolId) => boolean
     // The file inputs that the picture and the attachment open. They are kept by what stays while a file is chosen.
-    pickers: Pick<ReturnType<typeof useFilePickers>, 'pickImage' | 'pickFile'>
+    pickers: Pickers
   },
 ) {
   const asked = {
@@ -240,7 +253,7 @@ export function useEditTools(
     icon: ReactNode,
     disabled: boolean,
     run: () => void,
-    more: Pick<ToolItem, 'shortcut' | 'active' | 'hint' | 'opened'> = {},
+    more: Pick<ToolItem, 'shortcut' | 'active' | 'hint' | 'opened' | 'choices'> = {},
   ): ToolItem => ({ id, label, icon, disabled, run, ...more })
   const slash = (id: keyof typeof COMMAND_ICONS) => {
     const Icon = COMMAND_ICONS[id]
@@ -290,7 +303,34 @@ export function useEditTools(
     }),
     item('indent', t.toolbar.indent, <IndentIncrease />, !s.canIndent, () => indent(editor, 1), { shortcut: 'Tab' }),
     item('table', t.toolbar.insertTable, <Table2 />, !s.canTable, () => void insertTable(editor, 3, 2)),
-    item('image', t.slash.items.image, slash('image'), !s.canInline, () => pickers.pickImage()),
+    // Uploaded or by its address; where nothing can be uploaded, the button asks for the address at once.
+    item(
+      'image',
+      t.slash.items.image,
+      slash('image'),
+      !s.canInline || !(pickers.pickImage || pickers.linkImage),
+      () => (pickers.pickImage ?? pickers.linkImage)?.(),
+      pickers.pickImage && pickers.linkImage
+        ? {
+            choices: [
+              {
+                id: 'image',
+                short: t.files.upload,
+                label: t.slash.items.image,
+                icon: slash('image'),
+                run: pickers.pickImage,
+              },
+              {
+                id: 'imageLink',
+                short: t.files.link,
+                label: t.slash.items.imageLink,
+                icon: slash('imageLink'),
+                run: pickers.linkImage,
+              },
+            ],
+          }
+        : {},
+    ),
     item('codeBlock', t.slash.items.code, slash('code'), !s.canCodeBlock, () => run().toggleCodeBlock().run(), {
       shortcut: 'Mod-Alt-c',
       active: s.codeBlock,

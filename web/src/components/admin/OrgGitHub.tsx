@@ -5,6 +5,7 @@ import { GitHubInstallations } from '@/components/settings/GitHubInstallations'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
+import { Reveal } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/github'
 import { AddGitHubProvider, GitHubCard } from './ConnectionsSection'
@@ -43,7 +44,11 @@ function OrgGitHubProviders() {
   if (own.length === 0 && !list.data.own) return null
   const o = tg.providers.org
   return (
-    <section aria-labelledby="org-github-providers-title" className="space-y-4" data-testid="org-github-providers">
+    <section
+      aria-labelledby="org-github-providers-title"
+      className="flex flex-col gap-4"
+      data-testid="org-github-providers"
+    >
       <div className="space-y-1">
         <h3 id="org-github-providers-title" className="text-sm font-medium">
           {o.title}
@@ -57,17 +62,19 @@ function OrgGitHubProviders() {
         <GitHubCard key={p.id} of={{ id: p.id, org: true }} />
       ))}
       {!list.data.own && <p className="text-xs text-muted-foreground">{o.ownOff}</p>}
-      {list.data.own &&
-        (adding ? (
-          <AddGitHubProvider org onDone={() => setAdding(false)} />
-        ) : (
+      <Reveal open={list.data.own && adding}>
+        {list.data.own && adding && <AddGitHubProvider org onDone={() => setAdding(false)} />}
+      </Reveal>
+      <Reveal open={list.data.own && !adding}>
+        {list.data.own && !adding && (
           <div>
             <Button type="button" variant="outline" onClick={() => setAdding(true)}>
               <Plus aria-hidden="true" />
               {tg.providers.add}
             </Button>
           </div>
-        ))}
+        )}
+      </Reveal>
     </section>
   )
 }

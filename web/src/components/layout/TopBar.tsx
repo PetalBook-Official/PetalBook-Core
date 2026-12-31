@@ -1,5 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { useLocation } from 'react-router'
+import { flushSync } from 'react-dom'
+import { useLocation, useNavigationType } from 'react-router'
+import { TRAIL_NARROW } from '@/lib/folders'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { DownloadsButton } from '@/components/downloads/DownloadsButton'
 import { topBarFrame, topBarPanelFrame } from './topBarStyles'
@@ -7,11 +9,15 @@ import { BackButton, useCanGoBack, type Up } from './BackButton'
 import { useBarMove } from './topBarMove'
 import { useCoarsePointer } from '@/hooks/use-coarse-pointer'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { isDocumentPath, isFolderPath, isHomePath } from '@/lib/navEntries'
+import { isDocumentPath, isHomePath, isInnerPath } from '@/lib/navEntries'
 import { WindowButtons } from './WindowButtons'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
-import { FOLD_MAX, pickFold } from './topBarFold'
+import { BarRecount, countGroups, FOLD_MAX, pickFold } from './topBarFold'
+import { refold, standing, widthBeside } from './topBarRefold'
+import { useSidebarState } from '@/components/ui/sidebar'
+import { motionOk, SIDE } from '@/lib/motion'
 import { arrive, leaveName } from '@/components/ui/arrive'
+import { drawnStep } from '@/lib/swiped'
 import { useScrolledUnder, type Under } from '@/lib/scrolledUnder'
 import { BarGroup } from './BarStrip'
 
@@ -19,20 +25,8 @@ import { BarGroup } from './BarStrip'
 const FoldContext = createContext(0)
 export const useBarFold = () => useContext(FoldContext)
 
-// How many buttons each group of the bar shows at this step: one alone is a circle, and none is nothing (bars.css).
-function countGroups(bar: HTMLElement) {
-  for (const group of bar.querySelectorAll<HTMLElement>('[data-slot="bar-group"]')) {
-    const shown = [...group.children].filter((el) => {
-      const { display, position } = getComputedStyle(el)
-      // (A menu that is open puts guards for the focus beside its button, out of the flow.)
-      return display !== 'none' && position !== 'fixed' && position !== 'absolute'
-    })
-    // A choice counts as the buttons in it: two of them are no circle.
-    group.dataset.n = String(
-      shown.reduce((n, el) => n + (el.matches('.bar-choice') ? el.querySelectorAll(':scope > button').length : 1), 0),
-    )
-  }
-}
+// The step the last bar like this one came to: the next one most likely comes to the same.
+const lastFold = new Map<string, number>()
 
 // What goes under the bar of a page: the page in the window, or, while the keyboard is up and in a panel, in the
 // scroller after the bar.
@@ -58,7 +52,7 @@ export function TopBar({
   under,
   up = '/',
   onBack,
-  ownBack = false,
+  drawer = true,
 }: {
   children?: ReactNode
   actions?: ReactNode
@@ -71,8 +65,8 @@ export function TopBar({
   up?: Up
   // Closes what is open over the page, in the place of going back.
   onBack?: () => void
-  // The page has Back on a phone though it is no document.
-  ownBack?: boolean
+  // False where a phone's bar has no button for the drawer: a space's home has its capsule there (SpaceCapsule).
+  drawer?: boolean
 }) {
   const panel = variant === 'panel'
   const bar = useRef<HTMLElement>(null)
@@ -96,54 +90,90 @@ export function TopBar({
     return () => void (el && leaveName(el))
   }, [])
   const titleBar = useTitleBar()
-  const controlsAtEnd = titleBar.end && !panel
+  // (By a shell's word alone the bar ends before them, as it does before the system's status: --row-end.)
+  const controlsAtEnd = titleBar.on && titleBar.end && !panel
   const { pathname } = useLocation()
   const phone = useIsMobile()
   const coarse = useCoarsePointer()
   const canGoBack = useCanGoBack()
   const doc = isDocumentPath(pathname)
-  // What has a path on a wide screen has Back alone on a narrow one, whatever it is worked with.
-  const backOnly = doc || isFolderPath(pathname) || ownBack
   // A window without a title bar has its own Back and Forward in the group of its buttons (WindowButtons).
-  const back = !panel && !titleBar.on && (phone ? backOnly : coarse && !isHomePath(pathname) && (doc || canGoBack))
+  const back =
+    !panel && !titleBar.on && (phone ? isInnerPath(pathname) : coarse && !isHomePath(pathname) && (doc || canGoBack))
   // ...and a part free of buttons to drag the window by, unless a banner is what drags it.
   const grab = titleBar.on && !titleBar.banner && !panel
 
+  // For what comes into a group that is not laid out, or leaves one empty: the bar's size does not tell of either.
+  const [recount] = useState(() => () => void (bar.current && countGroups(bar.current)))
+
   // What the fit tells where Back and the name stand (topBarMove).
   const kept = useRef<() => void>(() => {})
+
+  // While the sidebar moves the bar has the step of where it goes (topBarRefold), and is not fitted on the way.
+  const sidebar = useSidebarState()
+  const fitNow = useRef<(width?: number) => number>(() => 0)
+  // The step it came to at each width: what is in the title may need less there than it does now (the path).
+  const settled = useRef(new Map<number, number>())
+  const going = useRef<{ running: Animation[]; timer: number } | null>(null)
+  const from = useRef<ReturnType<typeof standing> | null>(null)
+  const [turn, setTurn] = useState(0)
 
   useLayoutEffect(() => {
     const el = bar.current
     if (!el) return
     let shown = -1
-    const fit = () => {
+    // `width`: as it will be at that width.
+    const fit = (width?: number) => {
+      if (width !== undefined) {
+        el.style.width = `${width}px`
+        el.toggleAttribute('data-narrowing', width < TRAIL_NARROW)
+      }
       // With less motion every change of size still takes a moment (index.css): not while it is measured.
       el.dataset.measuring = ''
-      const step = pickFold((s) => {
-        el.dataset.fold = String(s)
-        countGroups(el)
-        // The title area too: a title with a least width (the trail's names) that does not fit runs over its neighbors,
-        // not off the bar's edge, so the bar alone would not see it.
-        const head = title.current
-        // And the bar's own end, which may keep clear of the system's status or a strip beside the page: what runs into
-        // that room does not count as running over.
-        const last = end.current?.getBoundingClientRect().right ?? 0
-        const edge = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight || '0')
-        return (
-          el.scrollWidth <= el.clientWidth &&
-          (panel || last <= edge + 1) &&
-          (!head || head.scrollWidth <= head.clientWidth + 1)
+      const like = `${panel}|${!!el.querySelector('[data-slot="bar-back"]')}|${el.clientWidth}`
+      const known = width === undefined ? undefined : settled.current.get(el.clientWidth)
+      const step =
+        known ??
+        pickFold(
+          (s) => {
+            el.dataset.fold = String(s)
+            countGroups(el)
+            // The title area too: a title with a least width (the trail's names) that does not fit runs over its neighbors,
+            // not off the bar's edge, so the bar alone would not see it.
+            const head = title.current
+            // And the bar's own end, which may keep clear of the system's status or a strip beside the page: what runs into
+            // that room does not count as running over.
+            const last = end.current?.getBoundingClientRect().right ?? 0
+            const edge = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight || '0')
+            return (
+              el.scrollWidth <= el.clientWidth &&
+              (panel || last <= edge + 1) &&
+              (!head || head.scrollWidth <= head.clientWidth + 1)
+            )
+          },
+          FOLD_MAX,
+          lastFold.get(like),
         )
-      }, FOLD_MAX)
+      if (width === undefined) {
+        lastFold.set(like, step)
+        settled.current.set(el.clientWidth, step)
+      }
       el.dataset.fold = String(step)
       countGroups(el)
       delete el.dataset.measuring
+      if (width !== undefined) {
+        el.style.width = ''
+        el.removeAttribute('data-narrowing')
+      }
       if (step !== shown) {
         shown = step
         setFold(step)
       }
-      kept.current()
+      // (On the way to another width Back and the name are still where they stood.)
+      if (width === undefined) kept.current()
+      return step
     }
+    fitNow.current = fit
     fit()
     if (typeof ResizeObserver === 'undefined') return
     // The width of the page changing, or what is in the bar (a longer status, another language, a title that cannot
@@ -151,7 +181,9 @@ export function TopBar({
     let frame = 0
     const refit = () => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(fit)
+      frame = requestAnimationFrame(() => {
+        if (!going.current) fit()
+      })
     }
     const watch = new ResizeObserver(refit)
     watch.observe(el)
@@ -185,7 +217,44 @@ export function TopBar({
     }
   }, [controlsAtEnd, grab, panel])
 
-  const keep = useBarMove(bar, `${back}`, phone || coarse)
+  const folded = useRef(0)
+  const stood = useRef(sidebar)
+  useLayoutEffect(() => {
+    const was = stood.current
+    stood.current = sidebar
+    const [el, actions] = [bar.current, end.current]
+    if (!was || !sidebar || was === sidebar || !el || !actions || panel || !motionOk()) return
+    from.current = standing(actions)
+    going.current?.running.forEach((m) => m.cancel())
+    window.clearTimeout(going.current?.timer)
+    going.current = null
+    folded.current = fitNow.current(widthBeside(el, sidebar === 'expanded'))
+    // (Once what the step changes is drawn.)
+    setTurn((n) => n + 1)
+  }, [sidebar, panel])
+  useLayoutEffect(() => {
+    const [actions, was] = [end.current, from.current]
+    from.current = null
+    if (!actions || !was) return
+    const running = refold(actions, was)
+    const timer = window.setTimeout(() => {
+      // (A width that is still held would be measured.)
+      const there = standing(actions)
+      running.forEach((m) => m.cancel())
+      going.current = null
+      const step = flushSync(() => fitNow.current())
+      if (step === folded.current) return
+      // It came to another step after all: its buttons go there as well.
+      folded.current = step
+      from.current = there
+      // (Before the next picture.)
+      flushSync(() => setTurn((n) => n + 1))
+    }, SIDE.ms)
+    going.current = { running, timer }
+  }, [turn])
+  useLayoutEffect(() => () => window.clearTimeout(going.current?.timer), [])
+
+  const keep = useBarMove(bar, `${back}`, phone || coarse, useNavigationType() === 'POP' && drawnStep() === true)
   useLayoutEffect(() => {
     kept.current = keep
   }, [keep])
@@ -198,7 +267,7 @@ export function TopBar({
       className={`@container/topbar ${panel ? topBarPanelFrame : topBarFrame}`}
       {...row}
     >
-      {!panel && <WindowButtons where="topbar" />}
+      {!panel && <WindowButtons where="topbar" drawer={drawer} />}
       {/* A panel's start is its own controls, which never shrink: the actions fold instead. */}
       <div
         ref={title}
@@ -234,10 +303,12 @@ export function TopBar({
       >
         <FoldContext.Provider value={fold}>{actions}</FoldContext.Provider>
         {!panel && (
-          <BarGroup>
-            <DownloadsButton />
-            <NotificationBell />
-          </BarGroup>
+          <BarRecount value={recount}>
+            <BarGroup>
+              <DownloadsButton />
+              <NotificationBell />
+            </BarGroup>
+          </BarRecount>
         )}
       </div>
       {controlsAtEnd && (

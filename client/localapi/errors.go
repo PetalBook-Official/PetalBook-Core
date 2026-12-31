@@ -5,14 +5,34 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"petalbook.app/core/client/drafts"
+	"petalbook.app/core/engine/filetypes"
 	"petalbook.app/core/engine/gitstore"
 	"petalbook.app/core/engine/images"
 	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/space"
+	"petalbook.app/core/internal/convert"
 )
+
+// CodeOnlineOnly refuses, with 409, what an engine on a phone leaves to the
+// server (docs/api.md, "Kept spaces on a device").
+const CodeOnlineOnly = "online_only"
+
+// CodeDeviceFull refuses, with 507, a write that the engine's device has no room
+// for (docs/api.md, "Errors").
+const CodeDeviceFull = "device_full"
+
+// CodeDeviceFilesFull refuses, with 507, a file on a device where those that wait
+// to be sent take all the room that attachments may have.
+const CodeDeviceFilesFull = "device_files_full"
+
+// NewerMessage goes with 503 newer: a later version of the app made what the request
+// needs, and this one leaves it as it is (docs/api.md, "Errors").
+const NewerMessage = "A newer version of the app saved what is on this device. Update the app to open it."
 
 // BadQuery is a listing parameter that cannot be used: 400 invalid.
 type BadQuery string
@@ -62,9 +82,12 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 		hoste *gitstore.HostError
 		ftl   *space.FileTooLargeError
 		nc    *space.NotCachedError
+		kind  *filetypes.NotAllowedError
+		other *filetypes.ContentError
 		coded *CodedError
 		dc    *drafts.Conflict
 		itl   images.ErrTooLarge
+		ro    interface{ ReadOnly() string } // copies.ReadOnlyError
 	)
 	switch {
 	case errors.As(err, &dc):
@@ -86,16 +109,30 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 			size = ftl.Size
 		}
 		TooLarge(w, ftl.Limit, size, ftl.Name)
+	case errors.As(err, &kind):
+		TypeNotAllowed(w, kind)
+	case errors.As(err, &other):
+		WriteJSON(w, http.StatusUnsupportedMediaType, ContentMismatchBody(other))
 	case errors.As(err, &nc):
 		retry := "60"
 		if nc.Fetching {
 			retry = "5"
+		}
+		if nc.RetryAfter > 0 {
+			// Whole seconds, rounded up.
+			retry = strconv.FormatInt(int64((nc.RetryAfter-1)/time.Second)+1, 10)
 		}
 		w.Header().Set("Retry-After", retry)
 		f := nc.Fetching
 		WriteJSON(w, http.StatusServiceUnavailable, ErrorBody{Error: "not_cached", Message: nc.Error(), Fetching: &f})
 	case errors.As(err, &coded):
 		WriteCoded(w, coded)
+	case errors.As(err, &ro):
+		WriteError(w, http.StatusForbidden, "no_permission", err.Error())
+	case errors.Is(err, space.ErrServerKeeps):
+		WriteError(w, http.StatusConflict, CodeOnlineOnly, "This is available when you are online.")
+	case errors.Is(err, convert.ErrNewer): // whichever file it was, and also inside an UnavailableError
+		WriteError(w, http.StatusServiceUnavailable, "newer", NewerMessage)
 	case errors.As(err, &ue):
 		WriteError(w, http.StatusServiceUnavailable, "unavailable", ue.Msg)
 	case errors.As(err, &urle):
@@ -118,6 +155,8 @@ func Fail(w http.ResponseWriter, err error, log *slog.Logger) {
 		WriteError(w, http.StatusConflict, "conflict", "The folder holds pages; remove them first, or ask for them to go with it.")
 	case errors.Is(err, space.ErrNotFound):
 		WriteError(w, http.StatusNotFound, "not_found", "No such page.")
+	case errors.Is(err, space.ErrNewerFormat):
+		WriteError(w, http.StatusConflict, "page_format_newer", "This page was made by a newer version of PetalBook, and this version cannot change it.")
 	case errors.Is(err, space.ErrExists), errors.Is(err, fs.ErrExist):
 		WriteError(w, http.StatusConflict, "exists", "It already exists.")
 	case errors.As(err, &bre):

@@ -1,11 +1,14 @@
 // The editor features that exist. Each one has a Markdown form in toMdast.ts
 // and fromMdast.ts; adding one here without a form there loses content.
 
-import { Mark, Node, type AnyExtension, type Attribute } from '@tiptap/core'
+import { Mark, Node, type AnyExtension, type Attribute, type NodeViewRenderer } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { CodeBlock } from '@tiptap/extension-code-block'
 import { TableCell, TableHeader, TableKit } from '@tiptap/extension-table'
 import { TaskList, TaskItem } from '@tiptap/extension-list'
+import { DOMSerializer, Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model'
+import { Plugin } from '@tiptap/pm/state'
+import { isDefinitions, isEmptyLink, isUnseen } from './kept'
 import { MappedImage, type ResolveSrc } from './imageView'
 import { CjkBold, CjkCode, CjkItalic, CjkStrike } from './inputRules'
 import { blockParser } from './processors'
@@ -66,21 +69,72 @@ export function isHtml(value: string, inline: boolean): boolean {
   return rest < 0 || !/[^ \t\n]/.test(text.slice(rest))
 }
 
-// Raw HTML is kept verbatim and shown as an opaque chip/block.
+// Raw HTML is kept verbatim and shown as an opaque chip/block; so is what kept.ts names.
 // A copied chip is read back with its HTML, ahead of the plain `pre` and `code` rules; what is not HTML is left to
 // those.
+const isRaw = (value: string, inline: boolean) =>
+  isHtml(value, inline) || (inline ? isEmptyLink(value) : isDefinitions(value))
 const rawFromHtml = (tag: string, inline: boolean) => () => [
-  { tag, priority: 100, getAttrs: (el: HTMLElement) => (isHtml(el.textContent ?? '', inline) ? null : false) },
+  { tag, priority: 100, getAttrs: (el: HTMLElement) => (isRaw(el.textContent ?? '', inline) ? null : false) },
 ]
 // From the text only: an attribute named `value` is not the HTML.
 const rawValue = () => ({ value: { default: '', parseHTML: (el: HTMLElement) => el.textContent ?? '' } })
+// What a reader of the page is not shown (kept.ts) is drawn while the page can be edited. Where it cannot, or no longer,
+// the element is empty, so that there is nothing to see, to select or to find.
+const rawView = (): NodeViewRenderer | null => (props) => {
+  const { node, editor } = props
+  const { dom } = DOMSerializer.renderSpec(document, node.type.spec.toDOM!(node)) as { dom: HTMLElement }
+  if (!isUnseen(node.type.name, node.attrs.value)) return { dom }
+  const draw = () => {
+    if (dom.hidden === !editor.isEditable) return
+    dom.hidden = !editor.isEditable
+    dom.textContent = dom.hidden ? '' : node.attrs.value
+  }
+  draw()
+  editor.on('transaction', draw)
+  editor.on('update', draw)
+  return {
+    dom,
+    destroy() {
+      editor.off('transaction', draw)
+      editor.off('update', draw)
+    },
+  }
+}
+function seen(content: Fragment): Fragment {
+  const nodes: PMNode[] = []
+  content.forEach((node) => {
+    if (!isUnseen(node.type.name, node.attrs.value)) nodes.push(node.isLeaf ? node : node.copy(seen(node.content)))
+  })
+  return Fragment.fromArray(nodes)
+}
 const RawBlock = Node.create({
   name: 'rawBlock',
   group: 'block',
   atom: true,
   addAttributes: rawValue,
   parseHTML: rawFromHtml('pre[data-raw-block]', false),
-  renderHTML: ({ node }) => ['pre', { 'data-raw-block': '' }, node.attrs.value],
+  // Definitions are marked: they are drawn quietly (index.css). (A comparison says with attributes what became of a block.)
+  renderHTML: ({ node, HTMLAttributes }) => [
+    'pre',
+    {
+      ...HTMLAttributes,
+      value: null,
+      'data-raw-block': '',
+      ...(isDefinitions(node.attrs.value) ? { 'data-definitions': '' } : {}),
+    },
+    node.attrs.value,
+  ],
+  addNodeView: rawView,
+  // Nor does it go along with a copy of what is around it.
+  addProseMirrorPlugins: () => [
+    new Plugin({
+      props: {
+        transformCopied: (slice, view) =>
+          view.editable ? slice : new Slice(seen(slice.content), slice.openStart, slice.openEnd),
+      },
+    }),
+  ],
 })
 const RawInline = Node.create({
   name: 'rawInline',
@@ -89,7 +143,12 @@ const RawInline = Node.create({
   atom: true,
   addAttributes: rawValue,
   parseHTML: rawFromHtml('code[data-raw-inline]', true),
-  renderHTML: ({ node }) => ['code', { 'data-raw-inline': '' }, node.attrs.value],
+  renderHTML: ({ node }) => [
+    'code',
+    { 'data-raw-inline': '', ...(isEmptyLink(node.attrs.value) ? { 'data-empty-link': '' } : {}) },
+    node.attrs.value,
+  ],
+  addNodeView: rawView,
 })
 // The words after "```" may be more than a language ("js title=a.js"), which a class name cannot carry: a copied
 // block takes them along whole.
@@ -106,6 +165,20 @@ export const CodeBlockInfo = CodeBlock.extend({
     }
   },
 })
+// A task list that was numbered keeps its number, to be written with it.
+const NumberedTaskList = TaskList.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      start: {
+        default: null,
+        parseHTML: (el) => (el.hasAttribute('data-start') ? Number(el.getAttribute('data-start')) : null),
+        renderHTML: (attrs) => (attrs.start === null ? {} : { 'data-start': attrs.start }),
+      },
+    }
+  },
+})
+
 // Math notation, kept as written (see math.ts). The formula is an attribute, not text, so that nothing in the
 // editor can reformat it; the page editor draws it with KaTeX and edits it as source. `display` is the `$$...$$`
 // form inside a line of text.
@@ -243,7 +316,7 @@ export function createExtensions({
     TableKit.configure({ tableCell: false, tableHeader: false }),
     InlineTableCell,
     InlineTableHeader,
-    TaskList,
+    NumberedTaskList,
     TaskItem.configure({ nested: true }),
     MappedImage.configure({ inline: true, resolveSrc: resolveImageSrc }),
     RawBlock,

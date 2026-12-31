@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { ExternalLink, X } from 'lucide-react'
 import { parse, stringify } from 'yaml'
+import { MultiLine, multiLineRoom } from '@/components/ui/multi-line'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { fits, hasValue, isDay, showValue } from '@/lib/pageTypes'
@@ -9,6 +10,7 @@ import { tp } from '@/i18n/props'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
 import { t } from '@/i18n'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // One control for the value of a field, by its kind (docs/api.md, "Page types").
 // `onChange` is given the new value, or undefined when the value was emptied
@@ -51,16 +53,18 @@ function TextControl({ field, value, onChange, readOnly, id, label }: ControlPro
   const multi = field.kind === 'longtext'
   if (multi)
     return (
-      <textarea
-        id={id}
-        aria-label={label}
-        aria-invalid={wrong || undefined}
-        readOnly={readOnly}
-        rows={2}
-        value={text}
-        onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)}
-        className={`${BOX} min-h-[3.5rem] resize-y [field-sizing:content]`}
-      />
+      <MultiLine>
+        <textarea
+          id={id}
+          aria-label={label}
+          aria-invalid={wrong || undefined}
+          readOnly={readOnly}
+          rows={2}
+          value={text}
+          onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)}
+          className={`${BOX} ${multiLineRoom} min-h-[3.5rem] resize-y [field-sizing:content]`}
+        />
+      </MultiLine>
     )
   return (
     <Input
@@ -145,13 +149,15 @@ function MultiControl({ field, value, onChange, readOnly, label }: ControlProps)
   const wrongWhole = hasValue(value) && !Array.isArray(value)
   const change = (next: unknown[]) => onChange(next.length ? next : undefined)
   const found = useLongList(options, (o) => o)
+  const Choices = found.search ? ScrollDown : 'div'
   const group = (
-    <div
+    <Choices
+      {...(found.search && { both: true })}
       role="group"
       aria-label={label}
       aria-invalid={isWrong(field, value) || undefined}
       // Many choices are in a box that scrolls; the padding keeps their focus rings and tap areas uncut.
-      className={`flex min-w-0 flex-wrap items-center gap-1.5 ${found.search ? 'max-h-40 overflow-y-auto py-1' : ''}`}
+      className={`flex min-w-0 flex-wrap items-center gap-1.5 ${found.search ? 'max-h-40 py-1' : ''}`}
     >
       {found.shown.map((o) => {
         const on = list.includes(o)
@@ -191,7 +197,7 @@ function MultiControl({ field, value, onChange, readOnly, label }: ControlProps)
             )}
           </span>
         ))}
-    </div>
+    </Choices>
   )
   if (!found.search) return group
   return (
@@ -336,27 +342,29 @@ function OtherControl({ value, onChange, readOnly, id, label }: ControlProps) {
   const shown = typed ?? (hasValue(value) ? stringify(value).trimEnd() : '')
   return (
     <div className="flex flex-col">
-      <textarea
-        id={id}
-        aria-label={label}
-        aria-invalid={error || undefined}
-        readOnly={readOnly}
-        rows={2}
-        spellCheck={false}
-        value={shown}
-        onChange={(e) => {
-          const text = e.target.value
-          setTyped(text)
-          try {
-            const next = parse(text) as unknown
-            onChange(next === null || next === undefined || next === '' ? undefined : next)
-          } catch {
-            // Not YAML yet: the text stays here, the header as it was.
-          }
-        }}
-        onBlur={() => !error && setTyped(null)}
-        className={`${BOX} min-h-[3.5rem] resize-y font-mono [field-sizing:content]`}
-      />
+      <MultiLine>
+        <textarea
+          id={id}
+          aria-label={label}
+          aria-invalid={error || undefined}
+          readOnly={readOnly}
+          rows={2}
+          spellCheck={false}
+          value={shown}
+          onChange={(e) => {
+            const text = e.target.value
+            setTyped(text)
+            try {
+              const next = parse(text) as unknown
+              onChange(next === null || next === undefined || next === '' ? undefined : next)
+            } catch {
+              // Not YAML yet: the text stays here, the header as it was.
+            }
+          }}
+          onBlur={() => !error && setTyped(null)}
+          className={`${BOX} ${multiLineRoom} min-h-[3.5rem] resize-y font-mono [field-sizing:content]`}
+        />
+      </MultiLine>
       {error && <WrongNote>{tp.panel.notYaml}</WrongNote>}
     </div>
   )

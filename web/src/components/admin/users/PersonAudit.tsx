@@ -6,6 +6,7 @@ import { keys, useSession } from '@/api/hooks'
 import type { AuditItem, User } from '@/api/types'
 import { detailText } from '@/components/admin/AuditSection'
 import { AuditDrawer } from '../AuditDrawer'
+import { AddressPlace, PlaceSource } from '../AddressPlace'
 import { actorOf, auditTone, kindLabel, nameIndex } from '../auditView'
 import { useAdminPaths } from '../TenantScope'
 import { DataTable, type Column } from '@/components/ui/data-table'
@@ -80,12 +81,18 @@ export function PersonAudit({ u }: { u: User }) {
       {
         id: 'at',
         header: tc.person.audit.time,
-        min: 150,
+        min: 180,
         priority: 2,
         cell: (r) => <time dateTime={r.at}>{absoluteTime(r.at)}</time>,
       },
       { id: 'actor', header: tc.person.audit.actor, min: 120, priority: 4, cell: actorText },
-      { id: 'ip', header: tc.person.audit.ip, min: 120, priority: 5, cell: (r) => r.ip },
+      {
+        id: 'ip',
+        header: tc.person.audit.ip,
+        min: 200,
+        priority: 5,
+        cell: (r) => <AddressPlace ip={r.ip} place={r.place} />,
+      },
       {
         id: 'detail',
         header: tc.person.audit.detail,
@@ -153,9 +160,14 @@ export function PersonAudit({ u }: { u: User }) {
           onNext: () => pages.next(next),
         }}
       />
+      {/* A phone's cards show no address, so no place. */}
+      {rows.some((r) => r.place && !r.place.private) && (
+        <PlaceSource source={list.data?.places?.source} credit={list.data?.places?.credit} className="phone:hidden" />
+      )}
       <AuditDrawer
         row={open}
         names={names}
+        places={list.data?.places}
         onClose={() => setOpen(null)}
         onOnly={(f) => {
           // "Only this actor / target" narrows the audit log itself: it opens there.

@@ -375,7 +375,7 @@ describe('mode site', () => {
 
   it('is named “站点存储” where the moves name places', () => {
     expect(tm.to.site).toBe('站点存储')
-    expect(tm.where.site).toBeTruthy()
+    expect(tm.places.site).toBeTruthy()
   })
 
   it('has a message for no_site_storage, in the moves and in the answer to a new space', async () => {
@@ -415,9 +415,8 @@ describe('mode site in the moves', () => {
     })
     await settle(() => slot('tenant-storage-moves') !== null, 'the moves part')
     await settle(() => document.querySelectorAll('[data-slot="move-row"]').length === 1, 'the space')
-    expect(slot('moves-effective')!.textContent).toBe(tm.effective(tm.where.site))
+    expect(slot('moves-effective')!.textContent).toBe(tm.list.moveTo(tm.to.site))
     const row = document.querySelector<HTMLElement>('[data-slot="move-row"]')!
-    expect(row.textContent).toContain(tm.row(tm.to.server, tm.to.site))
     await click(button(tm.move, row))
     await settle(() => m!.fx.data.admin.storageMoves['01STSPACE1'] !== undefined, 'the move')
     const post = m!.requests.find((r) => r.method === 'POST' && r.url === '/api/spaces/01STSPACE1/storage/move')!

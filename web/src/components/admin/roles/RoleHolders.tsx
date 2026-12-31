@@ -20,6 +20,7 @@ import { Avatar } from '@/components/people/Avatar'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Rows } from '@/components/ui/motion'
 import { CARD_EDGE } from '@/lib/density'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // Who holds an organization role directly: people and groups, with a way to give it to more of them (a search of the
 // organization's members and groups) and to take it back. (It is the body of the holders tab of the role editor.) (A role held through a group is the group's; everyone in the
@@ -241,9 +242,13 @@ function HolderPicker({
           <Button type="button" variant="outline" onClick={onClose}>
             {tr.del.cancel}
           </Button>
-          <Button type="button" disabled={busy || picked.size === 0} onClick={() => void add()}>
-            {busy && <Spinner />}
-            {busy ? tr.holders.adding : picked.size > 0 ? tr.holders.addSelected(picked.size) : tr.holders.add}
+          <Button
+            type="button"
+            busy={busy && tr.holders.adding}
+            disabled={picked.size === 0}
+            onClick={() => void add()}
+          >
+            {picked.size > 0 ? tr.holders.addSelected(picked.size) : tr.holders.add}
           </Button>
         </>
       }
@@ -251,7 +256,6 @@ function HolderPicker({
       <div className="grid min-w-0 grid-cols-1 gap-3 py-1" data-slot="holder-picker">
         <Input
           type="search"
-          data-ghost-text=""
           autoFocus
           autoComplete="off"
           className="h-10"
@@ -272,28 +276,34 @@ function HolderPicker({
           ) : (
             <>
               {items.length === 0 && <p className="pb-fade p-3 text-sm text-muted-foreground">{tr.holders.noResult}</p>}
-              <Rows className="max-h-56 divide-y divide-border/60 overflow-y-auto empty:hidden">
-                {items.map((c) => {
-                  const already = taken.has(c.id)
-                  return (
-                    <li key={c.id}>
-                      <label
-                        className={`flex min-h-11 min-w-0 cursor-pointer items-center gap-3 px-3 py-2 text-sm ${already ? 'opacity-60' : 'hover:bg-muted/50'}`}
-                      >
-                        <Checkbox checked={already || picked.has(c.id)} disabled={already} onChange={() => toggle(c)} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">{c.label}</span>
-                          {c.sub && <span className="block truncate text-xs text-muted-foreground">{c.sub}</span>}
-                        </span>
-                        {c.suspended && <Badge variant="secondary">{tr.holders.suspended}</Badge>}
-                        {already && (
-                          <span className="shrink-0 text-xs text-muted-foreground">{tr.holders.alreadyHolds}</span>
-                        )}
-                      </label>
-                    </li>
-                  )
-                })}
-              </Rows>
+              <ScrollDown className="max-h-56">
+                <Rows className="divide-y divide-border/60 empty:hidden">
+                  {items.map((c) => {
+                    const already = taken.has(c.id)
+                    return (
+                      <li key={c.id}>
+                        <label
+                          className={`flex min-h-11 min-w-0 cursor-pointer items-center gap-3 px-3 py-2 text-sm ${already ? 'opacity-60' : 'hover:bg-muted/50'}`}
+                        >
+                          <Checkbox
+                            checked={already || picked.has(c.id)}
+                            disabled={already}
+                            onChange={() => toggle(c)}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-medium">{c.label}</span>
+                            {c.sub && <span className="block truncate text-xs text-muted-foreground">{c.sub}</span>}
+                          </span>
+                          {c.suspended && <Badge variant="secondary">{tr.holders.suspended}</Badge>}
+                          {already && (
+                            <span className="shrink-0 text-xs text-muted-foreground">{tr.holders.alreadyHolds}</span>
+                          )}
+                        </label>
+                      </li>
+                    )
+                  })}
+                </Rows>
+              </ScrollDown>
             </>
           )}
         </div>

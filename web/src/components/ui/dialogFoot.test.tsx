@@ -6,7 +6,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Button } from './button'
 import { AlertDialogFooter } from './alert-dialog'
-import { DialogFooter } from './dialog'
+import { DialogBody, DialogFooter } from './dialog'
 
 // The foot of a dialog: no button is stretched, the actions stand at the right edge, a quiet one at the left with its
 // words on the edge of the fields (index.css, dialog-foot).
@@ -35,12 +35,25 @@ describe('the foot of a dialog', () => {
   it.each(['NewSpaceDialog', 'NewLocalSpaceDialog'])('stays in view while the fields of %s scroll', (name) => {
     const source = sources[`/src/components/layout/${name}.tsx`]!
     expect(source).toMatch(
-      /<DialogContent className="flex flex-col overflow-hidden">\s*<form[^>]*className="flex min-h-0/,
+      /<DialogContent scroll className="flex flex-col overflow-hidden">\s*<form[^>]*className="flex min-h-0/,
     )
     expect(source).toMatch(/<\/DialogHeader>\s*<DialogBody>[\s\S]*<\/DialogBody>[\s\S]*<DialogFooter>/)
     // What went wrong stands above the buttons, not among the fields that may be scrolled away.
     expect(source).toMatch(/<\/DialogBody>[\s\S]*role="alert"[\s\S]*<DialogFooter>/)
     expect(source).toContain('useFaultInView(form, fieldError)')
+  })
+
+  it('has what scrolls over it fade, until its end is reached', async () => {
+    await act(async () => ui.render(<DialogBody>Long</DialogBody>))
+    const body = document.querySelector<HTMLElement>('[data-slot="dialog-body"]')!
+    expect(body.className).toContain('var(--fade-bottom')
+    const sized = (o: object) => Object.entries(o).forEach(([k, value]) => Object.defineProperty(body, k, { value }))
+    sized({ scrollHeight: 700, clientHeight: 500 })
+    body.dispatchEvent(new Event('scroll'))
+    expect(body.style.getPropertyValue('--fade-bottom')).toBe('24px')
+    body.scrollTop = 200
+    body.dispatchEvent(new Event('scroll'))
+    expect(body.style.getPropertyValue('--fade-bottom')).toBe('0px')
   })
 
   it('is one row that wraps at the right edge, in both kinds of dialog, with no part stretched', async () => {

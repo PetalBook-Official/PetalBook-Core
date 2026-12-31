@@ -7,7 +7,7 @@ import { keys } from '@/api/hooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/api/client'
 import type { AdminGrant, AdminToken } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { GrantItem } from '@/components/tokens/GrantItem'
@@ -161,10 +161,9 @@ function AllTokens() {
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={list.isFetchingNextPage}
+                busy={list.isFetchingNextPage && tk.admin.loadMore}
                 onClick={() => void list.fetchNextPage()}
               >
-                {list.isFetchingNextPage && <Spinner />}
                 {tk.admin.loadMore}
               </Button>
             </div>
@@ -181,7 +180,7 @@ function AllTokens() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{tk.cancel}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void revoke()}>
+            <AlertDialogAction variant="destructive" busy={busy && tk.revokeConfirm} onClick={() => void revoke()}>
               {tk.revokeConfirm}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -278,10 +277,9 @@ function AllGrants() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={list.isFetchingNextPage}
+                  busy={list.isFetchingNextPage && oa.admin.loadMore}
                   onClick={() => void list.fetchNextPage()}
                 >
-                  {list.isFetchingNextPage && <Spinner />}
                   {oa.admin.loadMore}
                 </Button>
               </div>
@@ -298,7 +296,11 @@ function AllGrants() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{oa.yours.cancel}</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void revoke()}>
+              <AlertDialogAction
+                variant="destructive"
+                busy={busy && oa.yours.revokeConfirm}
+                onClick={() => void revoke()}
+              >
                 {oa.yours.revokeConfirm}
               </AlertDialogAction>
             </AlertDialogFooter>

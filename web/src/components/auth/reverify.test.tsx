@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { installFakeShell } from '@/testing/fakeShell'
-import { useState } from 'react'
+import { act, useState } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError } from '@/api/client'
 import { reverifyData, type ReverifyRec } from '@/api/fixtures/routes/reverify'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/reverify'
+import { ts } from '@/i18n/signin'
+import { signedOutUrl, signOutTo } from '@/lib/auth'
 import { click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
 import { expectCompactHit } from '@/testing/touch'
 import { reverifyLeave } from './ReverifyDialog'
@@ -49,8 +51,13 @@ function Probe() {
 
 const dialog = () => document.querySelector<HTMLElement>('[data-testid="reverify-dialog"]')
 const outcome = () => document.querySelector('[data-testid="outcome"]')?.textContent
-const button = (label: string) =>
-  [...(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) => b.textContent?.includes(label))
+// "Verify" is also a part of other labels: the button with exactly these words comes first.
+const button = (label: string) => {
+  const all = [...(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
+  // A row shows a short name and says the whole of it to screen readers.
+  const said = (b: HTMLElement) => b.getAttribute('aria-label') ?? b.textContent ?? ''
+  return all.find((b) => said(b) === label) ?? all.find((b) => said(b).includes(label))
+}
 const input = (selector: string) => dialog()!.querySelector<HTMLInputElement>(selector)!
 const calls = (method: string, url: string) => m!.requests.filter((r) => r.method === method && r.url.startsWith(url))
 
@@ -64,7 +71,7 @@ async function open(over: Partial<ReverifyRec> = {}) {
 }
 
 describe('verifying again before a high-risk action', () => {
-  it('offers the methods the person has, the passkey first, and a name and a role for the dialog', async () => {
+  it('offers the methods the person has, the field for the password first and the others in a list, and a name and a role for the dialog', async () => {
     await open()
     const d = dialog()!
     expect(d.getAttribute('role')).toBe('dialog')
@@ -72,15 +79,72 @@ describe('verifying again before a high-risk action', () => {
     const order = [...d.querySelectorAll('button, input')].map(
       (el) => (el as HTMLElement).textContent || (el as HTMLInputElement).type,
     )
-    expect(order.findIndex((s) => s.includes(tr.passkey))).toBeLessThan(order.indexOf('password'))
-    expect(order.indexOf('password')).toBeLessThan(order.findIndex((s) => s.includes(tr.emailMe)))
-    // As wide as their words, at the right, and 44 px to a finger.
-    for (const b of [button(tr.passkey), button(tr.emailMe), button(tr.passwordSubmit)]) {
-      expect(b!.className).toContain('self-end')
-      expect(b!.className).not.toContain('w-full')
-      expectCompactHit(b!)
+    expect(order.indexOf('password')).toBeLessThan(order.findIndex((s) => s.includes(tr.rowPasskey)))
+    const others = d.querySelector(`[role="group"][aria-label="${tr.others}"]`)!
+    expect([...others.querySelectorAll('button')].map((b) => b.textContent)).toEqual([tr.rowPasskey, tr.rowEmail])
+    // A row each, as wide as the list; none is a second primary button.
+    for (const b of [button(tr.passkey), button(tr.emailMe)]) {
+      expect(b!.closest('[data-slot="reverify-ways"] > li')).not.toBeNull()
+      expect(b!.className).toMatch(/(?:^|\s)w-full/)
     }
     expect(input('input[type="password"]').autocomplete).toBe('current-password')
+  })
+
+  const foot = () =>
+    [...dialog()!.querySelectorAll<HTMLElement>('[data-slot="dialog-footer"] button')].map((b) => b.textContent)
+
+  it('has Cancel and the one button that goes on side by side at its foot, for the password and for the code', async () => {
+    await open()
+    expect(foot()).toEqual([tr.cancel, tr.passwordSubmit])
+    expectCompactHit(button(tr.passwordSubmit)!)
+    expect(dialog()!.querySelectorAll('button[type="submit"]')).toHaveLength(1)
+    await click(button(tr.emailMe))
+    await settle(() => input('input[name="code"]') !== null, 'the code field')
+    expect(foot()).toEqual([tr.cancel, tr.codeSubmit])
+    expect(dialog()!.querySelectorAll('button[type="submit"]')).toHaveLength(1)
+  })
+
+  it('where no way has a field, the first way is the button at the foot', async () => {
+    await open({ methods: ['passkey', 'email'] })
+    expect(foot()).toEqual([tr.cancel, tr.passkey])
+    expect(button(tr.emailMe)!.closest('[data-slot="reverify-ways"]')).not.toBeNull()
+    await m!.unmount()
+    await open({ methods: ['email'] })
+    expect(foot()).toEqual([tr.cancel, tr.emailMe])
+    await m!.unmount()
+    const signin = ['a', 'b'].map((slug) => ({
+      slug,
+      name: slug,
+      icon: 'preset:google',
+      start: `/api/auth/oidc/${slug}/start`,
+    }))
+    await open({ methods: ['signin'], signin: signin.slice(0, 1) })
+    expect(foot()).toEqual([tr.cancel, tr.signInWith('a')])
+    await m!.unmount()
+    // Of several providers none comes first.
+    await open({ methods: ['signin'], signin })
+    expect(foot()).toEqual([tr.cancel])
+    expect([...dialog()!.querySelectorAll('[data-slot="reverify-ways"] button')].map((b) => b.textContent)).toEqual([
+      'a',
+      'b',
+    ])
+    expect(dialog()!.textContent).toContain(tr.providerHelp)
+  })
+
+  it('a provider has its mark before its words, in its own colors beside another way', async () => {
+    const company = { slug: 'company', name: 'Google', icon: 'preset:google', start: '/api/auth/oidc/company/start' }
+    await open({ methods: ['password', 'signin'], signin: [company] })
+    const mark = button(tr.signInWith('Google'))!.querySelector('svg')!
+    expect(new Set([...mark.querySelectorAll('path')].map((p) => p.getAttribute('fill'))).size).toBeGreaterThan(1)
+  })
+
+  it('Enter in the field goes on', async () => {
+    await open()
+    const field = input('input[type="password"]')
+    await type(field, 'right')
+    expect(field.form!.id).toBe(button(tr.passwordSubmit)!.getAttribute('form'))
+    await act(async () => field.form!.requestSubmit())
+    await settle(() => outcome() === 'done', 'the action')
   })
 
   it('offers only what the person has', async () => {
@@ -117,7 +181,7 @@ describe('verifying again before a high-risk action', () => {
     await open()
     await type(input('input[type="password"]'), 'slow')
     await click(button(tr.passwordSubmit))
-    await settle(() => dialog()!.textContent!.includes(tr.wait(t.auth.wait(20))), 'the cool-down')
+    await settle(() => dialog()!.textContent!.includes(tr.wait), 'the cool-down')
     await type(input('input[type="password"]'), 'again')
     expect(button(tr.passwordSubmit)!.disabled).toBe(true)
     expect(button(tr.emailMe)!.disabled).toBe(true)
@@ -205,7 +269,7 @@ describe('verifying again before a high-risk action', () => {
     const to = vi.spyOn(reverifyLeave, 'to').mockImplementation(() => undefined)
     await open({
       methods: ['signin'],
-      signin: [{ slug: 'company', name: 'Company SSO', start: '/api/auth/oidc/company/start' }],
+      signin: [{ slug: 'company', name: 'Company SSO', icon: 'preset:google', start: '/api/auth/oidc/company/start' }],
     })
     expect(dialog()!.textContent).toContain(tr.signInOnly)
     await click(button(tr.signInWith('Company SSO')))
@@ -215,11 +279,13 @@ describe('verifying again before a high-risk action', () => {
   })
 
   it('with no provider to name, signing in again is from the sign-in page', async () => {
-    const to = vi.spyOn(reverifyLeave, 'to').mockImplementation(() => undefined)
+    window.history.pushState({}, '', '/s/x/p/y')
     await open({ methods: ['signin'], signin: [] })
     await click(button(tr.signInAgain))
-    await settle(() => to.mock.calls.length === 1, 'the navigation')
-    expect(String(to.mock.calls[0][0])).toMatch(/^\/login\?return=/)
+    await settle(() => dialog() === null, 'the dialog to go')
+    expect(signedOutUrl('/')).toBe(`/login?return=${encodeURIComponent('/s/x/p/y')}`)
+    signOutTo(null)
+    window.history.pushState({}, '', '/')
     expect(calls('POST', '/api/logout')).toHaveLength(1)
   })
 
@@ -276,5 +342,64 @@ describe('a passkey in a phone app', () => {
     await open({ methods: ['passkey'] })
     expect(button(tr.passkey)).toBeUndefined()
     expect(dialog()!.textContent).toContain(tr.passkeyUnsupportedInApp)
+  })
+})
+
+describe('signing in again in an app that opens the system’s sheet', () => {
+  const company = { slug: 'company', name: 'Company SSO', icon: 'preset:google', start: '/api/auth/oidc/company/start' }
+  let shell: ReturnType<typeof installFakeShell>
+  let answer: () => unknown
+  beforeEach(
+    () =>
+      void (shell = installFakeShell({
+        platform: 'ios',
+        calls: ['account.reauthenticate'],
+        answers: { 'account.reauthenticate': () => answer() },
+      })),
+  )
+  afterEach(() => shell.remove())
+
+  it('goes on where the person was, and never leaves the page', async () => {
+    const to = vi.spyOn(reverifyLeave, 'to').mockImplementation(() => undefined)
+    await open({ methods: ['signin'], signin: [company] })
+    expect(dialog()!.textContent).toContain(tr.signInHelpInApp)
+    answer = () => {
+      m!.fx.data.auth.reverify!.stale = false
+      return { result: 'signedIn' }
+    }
+    await click(button(tr.signInWith('Company SSO')))
+    await settle(() => outcome() === 'done', 'the action')
+    expect(shell.calls).toEqual([{ name: 'account.reauthenticate', payload: { provider: 'company' } }])
+    expect(to).not.toHaveBeenCalled()
+  })
+
+  it('says to the shell that Apple’s own sheet can be taken, where the offer says so', async () => {
+    const apple = {
+      slug: 'apple',
+      name: 'Apple',
+      icon: 'preset:apple',
+      start: '/api/auth/oidc/apple/start',
+      native: 'apple' as const,
+    }
+    await open({ methods: ['signin'], signin: [apple] })
+    answer = () => ({ result: 'canceled' })
+    await click(button(tr.signInWith('Apple')))
+    await settle(() => shell.calls.length === 1, 'the sheet')
+    expect(shell.calls[0]).toEqual({
+      name: 'account.reauthenticate',
+      payload: { provider: 'apple', native: 'apple' },
+    })
+  })
+
+  it('a closed sheet says nothing, and another person’s account is said', async () => {
+    await open({ methods: ['signin'], signin: [company] })
+    answer = () => ({ result: 'canceled' })
+    await click(button(tr.signInWith('Company SSO')))
+    await settle(() => !button(tr.signInWith('Company SSO'))!.disabled, 'the button again')
+    expect(dialog()!.querySelector('[role="alert"]')).toBeNull()
+    answer = () => ({ result: 'failed', code: 'different_account' })
+    await click(button(tr.signInWith('Company SSO')))
+    await settle(() => dialog()!.textContent!.includes(ts.ssoErrors.different_account), 'the message')
+    expect(outcome()).toBe('')
   })
 })

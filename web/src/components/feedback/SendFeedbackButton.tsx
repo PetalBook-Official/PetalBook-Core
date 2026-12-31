@@ -2,6 +2,7 @@ import { Component, useState, type ReactNode } from 'react'
 import { MessageSquareText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { tfb } from '@/i18n/feedback'
+import { onButton } from '@/i18n/menuWords'
 import { FeedbackDialog, useFeedbackAvailable } from './FeedbackDialog'
 
 // "Send feedback" on a page that says something went wrong (the crash page, a page that is not there): the button and
@@ -14,7 +15,7 @@ export function SendFeedbackButton() {
     <>
       <Button variant="outline" size="sm" className="pb-fade" onClick={() => setOpen(true)} data-slot="send-feedback">
         <MessageSquareText aria-hidden="true" />
-        {tfb.menu}
+        {onButton(tfb.menu)}
       </Button>
       <FeedbackDialog open={open} onOpenChange={setOpen} />
     </>

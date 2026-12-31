@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Download, Loader2, type LucideIcon } from 'lucide-react'
+import { ChevronRight, Download, Loader2, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, exportUrl } from '@/api/client'
 import { useSpaceApi, useSpaceId } from '@/api/hooks'
@@ -34,7 +34,7 @@ type State =
   | { kind: 'started'; format: 'md' | 'site' }
 
 // What the person is told of an export that cannot be downloaded: the plan said so, or the call failed.
-function problemText(e: unknown, scope: ExportScope): string {
+export function problemText(e: unknown, scope: ExportScope): string {
   if (e instanceof ApiError) {
     if (e.code === 'export_forbidden') return t.exporting.forbidden
     if (e.status === 429) return t.exporting.busy
@@ -129,7 +129,7 @@ export function ExportChoices({
   const picked = state.kind === 'idle' ? null : state.format
   return (
     <div className="flex flex-col" data-slot="export-choices">
-      <ul aria-label={label} className="flex flex-col gap-2">
+      <ul aria-label={label} className="flex flex-col gap-(--press-gap)">
         {options.map((o) => (
           <Choice
             key={o.format}
@@ -179,12 +179,11 @@ export function ExportChoices({
                 {/* What it says of itself before its button is the only question asked before it is made. */}
                 <p className="basis-full text-muted-foreground">{tmx.job.where(state.plan.days)}</p>
                 <Button
-                  disabled={state.kind === 'starting'}
+                  busy={state.kind === 'starting' && tmx.job.starting}
                   data-export-background
                   onClick={() => background(state.format, state.plan)}
                 >
-                  {state.kind === 'starting' && <Loader2 className="animate-spin" aria-hidden="true" />}
-                  {state.kind === 'starting' ? tmx.job.starting : tmx.job.button}
+                  {tmx.job.button}
                 </Button>
               </div>
             )}
@@ -231,6 +230,7 @@ export function Choice({
   hint,
   selected,
   busy,
+  opens,
   onChoose,
 }: {
   icon: LucideIcon
@@ -238,13 +238,16 @@ export function Choice({
   hint: string
   selected?: boolean
   busy?: boolean
-  onChoose: () => void
+  // It leads to a step of its own.
+  opens?: boolean
+  // `at`: what was pressed, for what opens beside it.
+  onChoose: (at: HTMLElement) => void
 }) {
   return (
     <li>
       <button
         type="button"
-        onClick={onChoose}
+        onClick={(e) => onChoose(e.currentTarget)}
         data-choice={label}
         aria-pressed={selected || undefined}
         className={`flex min-h-14 w-full items-center gap-3 rounded-lg border px-3 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:bg-muted touch-hit-y ${CARD_EDGE}`}
@@ -258,6 +261,7 @@ export function Choice({
           <span className="text-sm font-medium">{label}</span>
           <span className="text-xs text-muted-foreground">{hint}</span>
         </span>
+        {opens && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
       </button>
     </li>
   )

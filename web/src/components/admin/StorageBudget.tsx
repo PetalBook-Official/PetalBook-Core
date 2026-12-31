@@ -22,6 +22,7 @@ import {
   PRESET_NAMES,
   shownByHand,
   shownValue,
+  withoutCache,
   type AdvancedDraft,
   type BudgetUnit,
   type FieldKey,
@@ -29,6 +30,7 @@ import {
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { useAcrossSite } from './TenantScope'
 import { Fact, Line, Meter, NextList, Notice, stepName, Waits } from './storageParts'
+import { AttachmentCache } from './AttachmentCache'
 import { BlockError, BlockPart, Changed } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
@@ -88,6 +90,7 @@ function Budget() {
         </div>
         <Reveal open={!!p.waits}>{p.waits && <Waits waits={p.waits} />}</Reveal>
         {p.partialSync && p.partialSync.length > 0 && <PartialSync p={p} />}
+        {adv && <AttachmentCache p={p} doc={adv} />}
         {adv && <Advanced doc={adv} />}
       </SettingsDraft>
     </div>
@@ -334,7 +337,7 @@ function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
   const panel = useId()
   const a = tp.advanced
   return (
-    <section aria-labelledby={`${panel}-h`} className="grid min-w-0 gap-3" data-slot="storage-advanced">
+    <section aria-labelledby={`${panel}-h`} className="grid min-w-0 grid-cols-1 gap-3" data-slot="storage-advanced">
       <h3 id={`${panel}-h`} className="text-sm font-semibold">
         <button
           type="button"
@@ -344,17 +347,29 @@ function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
             setOpen((x) => !x)
             setDrawn(true)
           }}
-          className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${CARD_EDGE}`}
+          className={`flex min-h-11 w-full flex-wrap items-center justify-between gap-x-2 rounded-lg border px-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${CARD_EDGE}`}
         >
           <span>{a.title}</span>
           <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
             {open ? a.hide : a.show}
-            <ChevronDown aria-hidden="true" className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+            <ChevronDown
+              aria-hidden="true"
+              className={`size-4 transition-transform duration-base ease-move ${open ? 'rotate-180' : ''}`}
+            />
           </span>
         </button>
       </h3>
-      <div id={panel} hidden={!open} className="pb-fade">
-        {drawn && <AdvancedForm key={JSON.stringify(doc)} doc={doc} />}
+      {/* Not a Reveal: that takes its content off the page, and what was typed with it. Shut, the row is nothing
+          high and out of reach, and gives back the section's gap. */}
+      <div
+        id={panel}
+        inert={!open}
+        className={`grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,margin-top,opacity] duration-base ease-move motion-reduce:transition-none ${open ? 'grid-rows-[1fr]' : '-mt-3 grid-rows-[0fr] opacity-0'}`}
+      >
+        {/* Four pixels of room, given back by the margin: a focus ring is not cut off. */}
+        <div className="-m-1 min-h-0 overflow-clip p-1">
+          {drawn && <AdvancedForm key={JSON.stringify(withoutCache(doc))} doc={doc} />}
+        </div>
       </div>
     </section>
   )
@@ -363,7 +378,7 @@ function Advanced({ doc }: { doc: StorageAdvancedDoc }) {
 // The fields by group, in the order of the contract's table.
 const GROUPS: { keys: FieldKey[] }[] = [
   { keys: ['bandElevated', 'bandHigh', 'bandCritical', 'hysteresis'] },
-  { keys: ['reserve', 'attachmentCache'] },
+  { keys: ['reserve'] },
   { keys: ['evictDays', 'evictDaysElevated', 'archiveDays', 'archiveDaysHigh', 'protectHours', 'minArchive'] },
   { keys: ['activeDays', 'concurrency'] },
 ]
@@ -371,7 +386,6 @@ const HELP: Partial<Record<FieldKey, string>> = {
   bandElevated: tp.advanced.helps.bands,
   hysteresis: tp.advanced.helps.hysteresis,
   reserve: tp.advanced.helps.reserve,
-  attachmentCache: tp.advanced.helps.attachmentCache,
   evictDays: tp.advanced.helps.evict,
   archiveDays: tp.advanced.helps.archive,
   protectHours: tp.advanced.helps.protectHours,

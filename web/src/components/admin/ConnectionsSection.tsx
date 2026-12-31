@@ -16,7 +16,7 @@ import {
 import { ApiError } from '@/api/client'
 import type { AdminGitHub } from '@/api/types'
 import { Field, FormMessage, FormNotice } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Reveal } from '@/components/ui/motion'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { absoluteTime } from '@/lib/time'
@@ -41,7 +42,7 @@ import { ForgeCards } from './ForgeCards'
 import { tg } from '@/i18n/github'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
-import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
+import { CARD_EDGE, SECTION_STACK, SECTION_STACK_Y } from '@/lib/density'
 
 // The connections of "Storage & sync": one card per platform the server can connect to. GitHub is the first;
 // the hosts with an OAuth application (GitLab, Gitea) follow it, one card each. A card is the platform's settings. The
@@ -49,7 +50,7 @@ import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
 // own GitHub account and manages that themselves (docs/api.md, "Administration", "Connections").
 export function ConnectionsSection() {
   return (
-    <section aria-labelledby="connections-title" className="space-y-4">
+    <section aria-labelledby="connections-title" className="flex flex-col gap-4">
       <h2 id="connections-title" className="text-base font-semibold">
         {tg.admin.connectionsTitle}
       </h2>
@@ -70,20 +71,21 @@ function GitHubProviders() {
   const shown = ids.includes('github') || list.isPending ? ids : ['github', ...ids]
   if (list.isPending) return <GitHubCard of={{}} />
   return (
-    <div className={SECTION_STACK_Y} data-testid="github-providers">
+    <div className={`flex flex-col ${SECTION_STACK}`} data-testid="github-providers">
       {(shown.length > 0 ? shown : ['github']).map((id) => (
         <GitHubCard key={id} of={id === 'github' ? {} : { id }} />
       ))}
-      {adding ? (
-        <AddGitHubProvider onDone={() => setAdding(false)} />
-      ) : (
-        <div>
-          <Button type="button" variant="outline" onClick={() => setAdding(true)}>
-            <Plus aria-hidden="true" />
-            {tg.providers.add}
-          </Button>
-        </div>
-      )}
+      <Reveal open={adding}>{adding && <AddGitHubProvider onDone={() => setAdding(false)} />}</Reveal>
+      <Reveal open={!adding}>
+        {!adding && (
+          <div>
+            <Button type="button" variant="outline" onClick={() => setAdding(true)}>
+              <Plus aria-hidden="true" />
+              {tg.providers.add}
+            </Button>
+          </div>
+        )}
+      </Reveal>
     </div>
   )
 }
@@ -174,9 +176,9 @@ export function AddGitHubProvider({ org = false, onDone }: { org?: boolean; onDo
       />
       <FormNotice>{error}</FormNotice>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={create.isPending}>
-          {create.isPending ? <Spinner /> : <Plus aria-hidden="true" />}
-          {create.isPending ? pt.creating : pt.create}
+        <Button type="submit" busy={create.isPending && pt.creating}>
+          <Plus aria-hidden="true" />
+          {pt.create}
         </Button>
         <Button type="button" variant="outline" onClick={onDone}>
           {tg.admin.cancel}
@@ -275,9 +277,9 @@ function MadeButNotSaved({ id, org, slug, pending }: { id: string; org: boolean;
       </p>
       {pending && state !== 'gone' && (
         <div>
-          <Button type="button" size="sm" onClick={() => void go()} disabled={retry.isPending}>
-            {retry.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
-            {retry.isPending ? tg.admin.pendingRetrying : tg.admin.pendingRetry}
+          <Button type="button" size="sm" onClick={() => void go()} busy={retry.isPending && tg.admin.pendingRetrying}>
+            <RefreshCw aria-hidden="true" />
+            {tg.admin.pendingRetry}
           </Button>
         </div>
       )}
@@ -365,6 +367,7 @@ function AppSettings({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
         <Label htmlFor="github-private-key">{tg.admin.privateKey}</Label>
         <Textarea
           id="github-private-key"
+          data-secret=""
           rows={4}
           value={key}
           onChange={(e) => setKey(e.target.value)}
@@ -430,9 +433,9 @@ function AppSettings({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
       {keyFields}
       <FormNotice>{error}</FormNotice>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={save.isPending}>
-          {save.isPending ? <Spinner /> : <Save aria-hidden="true" />}
-          {save.isPending ? tg.admin.checking : tg.admin.save}
+        <Button type="submit" busy={save.isPending && tg.admin.checking}>
+          <Save aria-hidden="true" />
+          {tg.admin.save}
         </Button>
         {configured && (
           <Button type="button" variant="outline" onClick={() => setConfirmDelete(true)}>
@@ -590,7 +593,8 @@ function AppSettings({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
             <AlertDialogCancel>{tg.admin.cancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={remove.isPending || (app.configured && app.spaces > 0)}
+              busy={remove.isPending && tg.admin.deleteConfirm}
+              disabled={app.configured && app.spaces > 0}
               onClick={() => void doDelete()}
             >
               {tg.admin.deleteConfirm}
@@ -616,9 +620,15 @@ function Recheck({ checked, of }: { checked: string; of: GitHubOf }) {
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="outline" size="sm" disabled={check.isPending} onClick={() => void run()}>
-        {check.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
-        {check.isPending ? tg.admin.rechecking : tg.admin.recheck}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        busy={check.isPending && tg.admin.rechecking}
+        onClick={() => void run()}
+      >
+        <RefreshCw aria-hidden="true" />
+        {tg.admin.recheck}
       </Button>
       <span className="text-xs text-muted-foreground">{t.fmt.labeled(tg.admin.checkedAt, absoluteTime(checked))}</span>
     </div>
@@ -674,9 +684,16 @@ function CreateApp({ app, of }: { app: AdminGitHub; of: GitHubOf }) {
       {inUse && <p className="text-xs text-muted-foreground">{tg.admin.createInUse}</p>}
       <FormNotice>{error}</FormNotice>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" disabled={start.isPending || inUse} onClick={() => void go()}>
-          {start.isPending ? <Spinner /> : <Plus aria-hidden="true" />}
-          {start.isPending ? tg.admin.createStarting : tg.admin.createButton}
+        {/* It may reach 4 px into the padding around it: in Chinese it is 3 px wider than its place on a 320 px phone. */}
+        <Button
+          type="button"
+          className="max-w-[calc(100%+4px)]"
+          busy={start.isPending && tg.admin.createStarting}
+          disabled={inUse}
+          onClick={() => void go()}
+        >
+          <Plus aria-hidden="true" />
+          {tg.admin.createButton}
         </Button>
         <span className="text-xs text-muted-foreground">{tg.admin.createManual}</span>
       </div>

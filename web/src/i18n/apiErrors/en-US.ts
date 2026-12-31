@@ -13,20 +13,50 @@ export const apiErrorsEn: ApiErrorTexts = {
     p.wait
       ? `Cannot be reached right now. Try again in ${p.wait}. Nothing was lost.`
       : 'Cannot be reached right now. Nothing was lost; try again later.',
-  rate_limited: (p) => (p.wait ? `Too many attempts. Try again in ${p.wait}.` : 'Too many attempts. Try again later.'),
+  rate_limited: () => 'Try again later.',
   busy: 'This is busy right now; try again in a moment.',
+  ip_places_off: 'The source of the location database is “None”.',
+  ip_details_off: 'Viewing the details of an IP is switched off.',
+  ip_not_public: 'This address is not a public one, so nothing is sent.',
+  ip_details_token: 'The online source did not accept the key, or needs one.',
+  ip_details_limit: 'The limit of the online source is reached. Try again later.',
+  ip_details_unreachable: 'The online source gave no usable answer. Try again later.',
+  ip_places_key_required: 'The chosen source needs a key or an account.',
+  ip_places_secret_again: 'The address or header has changed. Enter the secret again.',
   request_failed: 'The request did not succeed.',
   status: 'The other side answered with a status that cannot be used.',
   no_text: 'The answer has no text to show.',
   already_done: 'This was done already. Open the page again to see the result.',
   timeout: 'The request took too long to arrive. Check your connection and try again.',
-  already_invited: 'This address has an open invitation already.',
+  address_cannot_own: 'An address cannot be an owner. They can become one after they join.',
+  already_invited: 'There is an open invitation already.',
+  blocked_person: 'You blocked this person. Unblock them first.',
+  blocks_full: (p) => (p.limit ? `You can block at most ${p.limit} people.` : 'You cannot block more people.'),
+  invites_full: (p) =>
+    p.limit
+      ? `This space has ${p.limit} open invitations. Withdraw some first.`
+      : 'This space has too many open invitations. Withdraw some first.',
+  content_refused: (p) =>
+    ['name', 'username', 'organizationName', 'organizationSlug'].includes(p.field ?? '')
+      ? 'This name cannot be used. Choose another one.'
+      : p.words
+        ? `This text cannot be made public. It contains: ${p.words}. Change it and try again.`
+        : 'This text cannot be made public. Change it and try again.',
+  words_full: (p) =>
+    p.limit
+      ? `A list holds at most ${p.limit} words. Remove some first.`
+      : 'The list is full. Remove some words first.',
   answer_reveals_secret: 'The answer carried a secret, so it was refused.',
   not_cached: (p) =>
     p.wait
       ? `This space is not on the server yet. Try again in ${p.wait}.`
       : 'This space is not on the server yet. Try again in a moment.',
-  no_move: 'This space has not been moved since the server started.',
+  online_only: 'Available when you are online.',
+  newer: 'A newer version of the app saved what is on this device. Update the app to open it.',
+  device_files_full:
+    'Files waiting to be sent take up all the space for attachments on this device. Connect to the internet to send them, then try again.',
+  device_full: 'This device has no room left. Free up space, then try again.',
+  no_move: 'This space has not been moved.',
   restoring: (p) =>
     p.eta
       ? `This space is being restored, about ${p.eta} s. Try again in a moment.`
@@ -44,7 +74,35 @@ export const apiErrorsEn: ApiErrorTexts = {
           : 'This can’t be done right now. Please try again later.'
     }${p.notified ? ' The site administrators have been notified.' : ''}`,
 
+  // The apps and the offline copies of a device.
+  app_refused: 'The PetalBook app may not be used here on this device. Use PetalBook on the web instead.',
+  copy_removed: 'An administrator of the organization has requested the removal of this offline copy.',
+  device_limit:
+    'The limit of devices or offline copies has been reached. Sign out on a device or remove offline copies that are no longer needed, then try again.',
+  signin_expired: 'This sign-in has expired. Start again.',
+  join_waiting:
+    'You have asked to join this organization. You can sign in once its administrators have approved the request.',
+  signin_failed: 'The sign-in did not work. Try again.',
+  app_session_scope: 'This cannot be done in the app. Use PetalBook on the web instead.',
+  signin_unfinished: 'The sign-in is not complete. Complete the remaining steps first.',
+
   // Files and sizes.
+  at_unknown: 'The space went back to an older state meanwhile. Start again.',
+  base_unknown: 'The space no longer has the version these changes were made from.',
+  blob_unknown: 'The bytes of an attachment are not on the server any more. Send them again.',
+  change_too_large: 'The change is too large to be sent at once. Send it in parts.',
+  form_unknown: 'This server is older than the app and does not know this kind of change.',
+  staging_full: 'Too many attachments are waiting to be used. Send the changes they belong to first.',
+  file_type_not_allowed: (p) =>
+    p.name && p.type === ''
+      ? `"${p.name}" was not added: files without an extension are not allowed in this space.`
+      : p.name && p.type
+        ? `"${p.name}" was not added: .${p.type} files are not allowed in this space. Allowed: ${p.types}.`
+        : 'Files of this type are not allowed in this space.',
+  file_content_mismatch: (p) =>
+    p.name && p.type
+      ? `"${p.name}" was not added: its content is not that of a .${p.type} file.`
+      : 'The content of the file does not match its extension.',
   file_too_large: (p) =>
     p.name && p.size
       ? `"${p.name}" (${p.size}) is over the limit for one file${p.limit ? ` of ${p.limit}` : ''}.`
@@ -87,6 +145,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   view_as_read_only: 'Viewing as someone is read only.',
   view_as_ended: 'This view has ended.',
   heir_required: 'This person still owns spaces. Name who takes them over first.',
+  range_not_satisfiable: 'That part of the file does not exist.',
   quota_exceeded: (p) =>
     p.quota === 'spaces' && p.limit
       ? `The limit on spaces is reached (at most ${p.limit}${p.used ? `, ${p.used} used` : ''}).`
@@ -118,6 +177,9 @@ export const apiErrorsEn: ApiErrorTexts = {
   tag_changed: 'The tag is on a different number of pages now. Check the new number and confirm again.',
   views_full: 'The two tags have more saved views together than one tag may have (20). Remove some views first.',
   pin_limit: 'A folder can have at most 20 pinned pages. Unpin one first.',
+  page_people_limit: 'A page can be shared with no more people. Remove someone first.',
+  share_reference: 'The text refers to something that is not in this page and cannot be saved.',
+  link_limit: 'Too many changes in a short time. The text is kept and will be saved later.',
   tenant_limit: 'The limit on organizations is reached.',
   feature_off: (p) =>
     p.feature
@@ -132,13 +194,43 @@ export const apiErrorsEn: ApiErrorTexts = {
   not_fixable: 'This kind of problem cannot be fixed here.',
   remote_required: 'This space needs a remote repository first.',
   partial_unsupported: (p) =>
-    `${p.host ?? 'This host'} cannot sync a part of a repository, and the administrators do not allow a space on a host that cannot.`,
+    `${p.host ?? 'This host'} cannot send file contents on demand, so it cannot be used for a space. An administrator can allow it.`,
   no_storage_target:
     'Your organization has no storage target yet. Ask its administrators to set one up, or pick another place.',
   no_site_storage:
     'The site has no usable storage organization yet. Ask a site administrator to set one up, or pick another place.',
   storage_target_error:
     'Your organization’s storage could not create the repository, so nothing was kept. Try again, or ask its administrators.',
+  move_cooldown: (p) =>
+    p.when
+      ? `This space was moved recently. It may be moved again after ${p.when}.`
+      : 'This space was moved recently. It may be moved again after the time shown.',
+  no_connect: 'This space has not been connected to a repository.',
+  credential_needed: 'The token of that connection is no longer kept. Enter it again to connect.',
+  remote_unavailable: 'The repository could not be reached. Check that it is available, then retry.',
+  stalled:
+    'The connection made no progress in several attempts and was ended. What was uploaded is kept; you may retry.',
+  remote_refused: 'The repository refused the credential or the upload.',
+  connection_refused: 'The platform refused the connection.',
+  connection_not_allowed: 'A rule of this server does not allow it.',
+  both_have_content: 'The space and the repository each have content of their own.',
+  attachments_stay: 'The attachments of this space stay on the PetalBook server. Confirm this to go on.',
+  attachments_differ: 'Some attachments in the space and at the other location do not match.',
+  attachments_not_allowed:
+    'The organization does not allow the place where the attachments are kept. Move the attachments first, or change the setting of the organization.',
+  attachments_unreachable:
+    'The attachments are in a repository that the space can only read where it is now. Move the space or its attachments to the PetalBook server first.',
+  attachment_too_large:
+    'The attachment repository refused a file because of its size. The attachments are still on the server.',
+  attachment_missing:
+    'An attachment is missing or damaged on the server. Upload it again under the same name or remove it, then start the move again.',
+  may_follow_either:
+    'The space may follow either of two repositories until an administrator restarts the server. Nothing is lost.',
+  saved_here_only:
+    'The space is saved on this server only until an administrator restarts the server. Nothing is lost.',
+  remote_changed: 'The repository was changed by someone else during the connection. The changes made there were kept.',
+  space_changed: 'The space or its repository settings changed during the connection, so it was not connected.',
+  space_gone: 'The space was deleted or disabled during the connection.',
   repo_in_use: 'That repository is already the remote of another space. Use a repository of its own.',
   account_in_use: 'That GitHub account is connected to another person on this server.',
   different_account:
@@ -208,10 +300,14 @@ export const apiErrorsEn: ApiErrorTexts = {
     'You have already asked to join this organization. Wait for a response, or withdraw that request first.',
   join_decided: 'This request is no longer waiting: it was decided, withdrawn or canceled, or it expired.',
   join_limit: 'This organization has too many requests to join waiting. Try again later.',
-  already_member: 'You are already a member of this organization.',
+  already_member: 'Already a member.',
   invite_new_account: 'This invitation creates a new account, so an account that exists cannot accept it.',
   invite_other_address:
     'This invitation was sent to another address. Sign in as the account that has that address, or verify the address on this one first.',
+  account_in_recycle_bin: 'The account that has this address is in the recycle bin. Contact the site administrator.',
+  address_needs_invite:
+    'Only addresses on the verified domains of the organization can be set. Invite this person instead.',
+  invite_code_required: 'Confirm the address of the invitation with a code first.',
   sign_in_required: 'An account already has the address this invitation was sent to. Sign in to it to accept.',
   join_not_allowed: 'Your verified addresses do not let you join this organization this way.',
   join_address_changed:
@@ -335,6 +431,8 @@ export const apiErrorsEn: ApiErrorTexts = {
     `The app lacks a permission${p.permission ? ` ("${p.permission}")` : ''}. Update its permissions on the platform.`,
   app_rejected: 'The platform does not accept what was given for the app. Check it and try again.',
   client_rejected: 'The platform refused the authorization.',
+  client_too_old: 'This version of the app is no longer supported. Update the app.',
+  page_format_newer: 'This page was made by a newer version of PetalBook, and this version cannot change it.',
   key_invalid: 'That is not a valid private key.',
   connection_expired: 'Your connection to this platform has ended. Connect again.',
   connection_missing: 'This connection no longer exists.',
@@ -374,4 +472,6 @@ export const apiErrorsEn: ApiErrorTexts = {
   sync_nobranch:
     'The repository no longer has the branch this space syncs with. Check the branch name, or connect it again.',
   sync_failed: 'Syncing did not finish.',
+  announcement_state: 'The announcement cannot be changed this way now. Open it again to see where it stands.',
+  announcement_problems: 'The announcement cannot be sent yet. Correct what is marked, then send it again.',
 }

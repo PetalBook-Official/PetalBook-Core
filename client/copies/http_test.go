@@ -63,13 +63,12 @@ func TestUpstreamAnswers(t *testing.T) {
 	if n := srv.Count(copiestest.Stage); n != 1 {
 		t.Errorf("sent %d times", n)
 	}
-	base := sp.Tip()
-	a, err := up.Apply(ctx, sp.ID, copies.Change{ID: "c1", Base: base, Files: []copies.ChangeFile{
-		{Path: "N.md", ID: "AAAAAAAAA1", Data: []byte("---\nid: AAAAAAAAA1\ntitle: N\n---\nn\n")}, {Path: "assets/x/foo.txt", SHA256: sum}}})
-	if err != nil || a.Tip != sp.Tip() || a.Written != 2 {
+	a, err := up.Apply(ctx, sp.ID, copies.Change{ID: "c1", Files: []copies.ChangeFile{
+		{Path: "N.md", Page: "AAAAAAAAA1", Data: []byte("---\nid: AAAAAAAAA1\ntitle: N\n---\nn\n")}, {Path: "assets/x/foo.txt", SHA256: sum}}})
+	if err != nil || a.Commit != sp.Tip() || a.Written != 2 {
 		t.Fatalf("%+v %v", a, err)
 	}
-	if _, err := up.Apply(ctx, sp.ID, copies.Change{ID: "c2", Base: base, Files: []copies.ChangeFile{{Path: ".petalbook/x.yml", SHA256: sum}}}); !errors.As(err, &re) || re.Status != 400 || re.Path != ".petalbook/x.yml" {
+	if _, err := up.Apply(ctx, sp.ID, copies.Change{ID: "c2", Files: []copies.ChangeFile{{Path: ".petalbook/x.yml", SHA256: sum}}}); !errors.As(err, &re) || re.Status != 400 || re.Path != ".petalbook/x.yml" {
 		t.Errorf("a refused file: %v", err)
 	}
 	got := map[string]string{}

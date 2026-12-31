@@ -85,7 +85,7 @@ describe('a minimum from the site', () => {
     const [, perHour] = rows('registration.perHour')
     expect(perHour.textContent).toContain(tt.settings.tightenedBy)
     expect(perHour.textContent).toContain(tt.settings.noteOf('Company policy: at most 20.'))
-    expect(perHour.textContent).toContain(tt.settings.stricterThan('20'))
+    expect(perHour.textContent).toContain(tt.settings.atMost('20'))
     await click(perHour.querySelector('[role="switch"][aria-label$="' + tt.settings.follow + '"]'))
     await settle(() => perHour.querySelector('input[type="number"]') !== null, 'the number')
     expect(perHour.querySelector('input[type="number"]')!.getAttribute('max')).toBe('20')

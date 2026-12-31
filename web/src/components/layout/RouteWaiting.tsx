@@ -1,12 +1,16 @@
 import { useRef, type ReactNode } from 'react'
+import { useParams } from 'react-router'
 import type { LucideIcon } from 'lucide-react'
 import { useSession, useSpacePermissions } from '@/api/hooks'
 import { NOTIFY_KINDS } from '@/api/types'
+import { useKnownDocument, useKnownHead } from '@/components/editor/PageHead'
+import { StillBar } from '@/components/editor/StillBar'
 import { RouteSkeleton, WordsSkeleton, type RouteKind } from '@/components/skeletons'
 import { Skeleton } from '@/components/ui/skeleton'
 import { tdr } from '@/i18n/drop'
 import { tn } from '@/i18n/notify'
 import { ttd } from '@/i18n/todos'
+import { tps } from '@/i18n/pageSharing'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { t } from '@/i18n'
 import { CARD_EDGE } from '@/lib/density'
@@ -22,7 +26,6 @@ export function RouteWaiting({
   kind,
   title,
   icon,
-  back,
   below,
   counted,
   above,
@@ -30,8 +33,6 @@ export function RouteWaiting({
   kind: RouteKind
   title?: () => string
   icon?: LucideIcon
-  // The page has a way back in its bar on a phone.
-  back?: boolean
   // On a phone the bar at the bottom has its name, and it has no bar of its own.
   below?: boolean
   // On a phone a count stands under its name (PageHeading).
@@ -46,7 +47,10 @@ export function RouteWaiting({
   const heading = useRef<HTMLHeadingElement>(null)
   const bar =
     below && named ? null : (
-      <TopBar ownBack={back}>{name && icon && !over && <BarTitle icon={icon}>{name}</BarTitle>}</TopBar>
+      // (A phone's bar over a space's home has the capsule where others have the button of the drawer.)
+      <TopBar drawer={!(phone && kind === 'home')}>
+        {name && icon && !over && <BarTitle icon={icon}>{name}</BarTitle>}
+      </TopBar>
     )
   return (
     <RouteSkeleton
@@ -64,8 +68,21 @@ export function RouteWaiting({
   )
 }
 
-// Home, waited for. On a phone its bar has no name at first: the space's stands over the greeting, and the skeleton has a
-// line for it (HomeSkeleton).
+// A document, waited for: with its title and its buttons, where a list or a search has said it. (There is nothing yet
+// that could do what is pressed.)
+export function DocumentWaiting() {
+  const { space = '', id = '' } = useParams()
+  const known = useKnownDocument(space, id)
+  return (
+    <RouteSkeleton
+      kind="editor"
+      bar={<StillBar space={space} id={id} known={known} />}
+      head={useKnownHead(id, known)}
+    />
+  )
+}
+
+// Home, waited for. On a phone its bar has no name: the space's capsule comes with the page.
 export function HomeWaiting() {
   const phone = useIsMobile()
   return <RouteWaiting kind="home" title={phone ? undefined : () => t.nav.home} icon={PAGE_ICONS.home} />
@@ -91,6 +108,10 @@ export function OverTodos() {
       <div className="mt-4 pointer-coarse:mt-3" />
     </>
   )
+}
+
+export function OverShared() {
+  return <WordsSkeleton className="mb-3">{tps.shared.about}</WordsSkeleton>
 }
 
 export function OverDrop() {

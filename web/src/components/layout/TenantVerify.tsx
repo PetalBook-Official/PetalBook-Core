@@ -19,7 +19,8 @@ import { getCredential, passkeyFailure, passkeysSupported } from '@/lib/webauthn
 import { t } from '@/i18n'
 import type { Place } from './TenantProvider'
 import { Reveal } from '@/components/ui/motion'
-import { canUsePasskeys, inShell } from '@/lib/shell'
+import { canUsePasskeys, inShell, reauthenticate, reauthenticates } from '@/lib/shell'
+import { signInFailure } from '@/components/auth/signInFailure'
 
 // The verification an organization asks of a session before it is entered (docs/api.md, "Security rules per
 // organization"): its single sign-on, or a passkey, taken in the session the person already has. Their personal
@@ -55,6 +56,8 @@ const helpOf = (place: Place, steps: Steps): string => {
 
 interface Steps {
   busy: boolean
+  // The way last taken: its button shows the wait.
+  asked: 'sso' | 'passkey' | 'emergency' | null
   error: string | null
   // The person has no passkey to present: the step offers the way to their security settings.
   noPasskey: boolean
@@ -70,6 +73,7 @@ interface Steps {
 // `verified` runs once a passkey was taken.
 function useSteps(place: Place, ret: string, verified: () => void | Promise<void>): Steps {
   const [busy, setBusy] = useState(false)
+  const [asked, setAsked] = useState<Steps['asked']>(null)
   const [error, setError] = useState<string | null>(null)
   const [noPasskey, setNoPasskey] = useState(false)
   // On an organization's own host a passkey is used on the app's host.
@@ -79,8 +83,24 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
   const sso =
     v?.methods.includes('sso') && v.start
       ? () => {
+          setAsked('sso')
           setBusy(true)
           setError(null)
+          const provider = /^\/api\/auth\/[^/]+\/([^/]+)\/start$/.exec(v.start!)?.[1]
+          if (provider && reauthenticates()) {
+            void (async () => {
+              const madeFor = keepMadeFor()
+              const answer = await reauthenticate({ provider: decodeURIComponent(provider), tenant: place.slug })
+              try {
+                if (answer.result === 'signedIn') await madeFor(async () => verified())
+                else if (answer.result === 'failed') setError(signInFailure(answer.code))
+              } catch (e) {
+                setError(said(e))
+              }
+              setBusy(false)
+            })()
+            return
+          }
           // The server is told where the session is going, so that the way back (a plain page load) lands there.
           const madeFor = keepMadeFor()
           api
@@ -102,6 +122,7 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
             setError(inShell() ? t.tenantVerify.passkeyUnsupportedInApp : t.tenantVerify.passkeyUnsupported)
             return
           }
+          setAsked('passkey')
           setBusy(true)
           setError(null)
           setNoPasskey(false)
@@ -132,6 +153,7 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
             setError(inShell() ? t.tenantVerify.passkeyUnsupportedInApp : t.tenantVerify.passkeyUnsupported)
             return
           }
+          setAsked('emergency')
           setBusy(true)
           setError(null)
           setNoPasskey(false)
@@ -154,7 +176,7 @@ function useSteps(place: Place, ret: string, verified: () => void | Promise<void
   // A step that needs a passkey is not offered where none can be used; with no other way on, that is said.
   const needsPasskey = v?.methods.includes('passkey') || v?.emergency || v?.emergencyPassword
   const passkeyOnly = !canUsePasskeys() && !sso && !!needsPasskey
-  return { busy, error, noPasskey, passkeyOnly, sso, passkey, emergency }
+  return { busy, asked, error, noPasskey, passkeyOnly, sso, passkey, emergency }
 }
 
 // The buttons that take a step: the single sign-on first (the way on, on the right), a passkey beside it.
@@ -163,13 +185,28 @@ function Ways({ place, steps }: { place: Place; steps: Steps }) {
   return (
     <>
       {steps.passkey && (
-        <Button type="button" variant={steps.sso ? 'outline' : 'default'} disabled={steps.busy} onClick={steps.passkey}>
+        <Button
+          type="button"
+          variant={steps.sso ? 'outline' : 'default'}
+          busy={steps.busy && steps.asked === 'passkey' && t.tenantVerify.usePasskey}
+          disabled={steps.busy}
+          onClick={steps.passkey}
+        >
           <KeyRound className="size-4" />
           {t.tenantVerify.usePasskey}
         </Button>
       )}
       {steps.sso && (
-        <Button type="button" disabled={steps.busy} onClick={steps.sso}>
+        <Button
+          type="button"
+          busy={
+            steps.busy &&
+            steps.asked === 'sso' &&
+            (provider ? t.tenantVerify.continueWith(provider) : t.tenantVerify.continueSSO)
+          }
+          disabled={steps.busy}
+          onClick={steps.sso}
+        >
           {provider ? t.tenantVerify.continueWith(provider) : t.tenantVerify.continueSSO}
         </Button>
       )}
@@ -205,7 +242,14 @@ function Emergency({ place, steps }: { place: Place; steps: Steps }) {
         {t.tenantVerify.emergencyTitle}
       </h2>
       <p className="text-sm text-muted-foreground">{t.tenantVerify.emergencyHelp}</p>
-      <Button type="button" variant="outline" className="self-start" disabled={steps.busy} onClick={steps.emergency}>
+      <Button
+        type="button"
+        variant="outline"
+        className="self-start"
+        busy={steps.busy && steps.asked === 'emergency' && t.tenantVerify.useEmergency}
+        disabled={steps.busy}
+        onClick={steps.emergency}
+      >
         {t.tenantVerify.useEmergency}
       </Button>
     </section>

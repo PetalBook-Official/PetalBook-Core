@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { scrollFadeClass, useScrollFade } from '@/components/ui/scroll-fade'
-import { ArrowLeft, ArrowRight, Copy, PenLine, Plus, RotateCcw, Save, Trash2 } from 'lucide-react'
+import { Copy, PenLine, Plus, RotateCcw, Save, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { useSaveViews } from '@/api/hooks'
@@ -25,23 +25,16 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Spinner } from '@/components/common'
+import { LIST_TOOL_ICON, listTool } from '@/components/files/listTool'
 import { StarButton } from '@/components/favorites/StarButton'
 import { viewTarget } from '@/lib/favorites'
-import {
-  cutBytes,
-  freshName,
-  MAX_NAME_BYTES,
-  MAX_VIEWS,
-  moveView,
-  nameBytes,
-  withState,
-  type ViewState,
-} from '@/lib/savedViews'
+import { cutBytes, freshName, MAX_NAME_BYTES, MAX_VIEWS, nameBytes, withState, type ViewState } from '@/lib/savedViews'
 import type { ViewOp, Written } from '@/lib/workingCopy'
 import { t } from '@/i18n'
+import {} from '@/i18n/menuWords'
 import { inPlace } from '@/lib/place'
 import { Reveal, Rows } from '@/components/ui/motion'
+import { SortKeys, SortLive, useSortable } from '@/components/ui/sortable'
 
 // The tabs above the listing of a folder or a tag: its saved views, one of them shown. What is done to the list of
 // views (a new one, a new name, a copy, the order, a removal) is saved at once; what is done inside a view (its sort,
@@ -87,8 +80,10 @@ export function ViewBar({
   const save = useSaveViews(scope)
   const [dialog, setDialog] = useState<null | { kind: 'create' } | { kind: 'rename'; view: SavedView }>(null)
   const [removing, setRemoving] = useState<SavedView | null>(null)
-  const drag = useRef<string | null>(null)
+  // Its own write, as `busy` is any write of the views.
+  const [saving, setSaving] = useState(false)
   const full = views.length >= MAX_VIEWS
+  const addLabel = full ? t.views.tooMany(MAX_VIEWS) : t.views.add
 
   // Writes the whole list. Nothing is thrown: the person is told what happened. Whatever the answer, the views are read
   // again before the write settles, so after a 409 the tabs show what the other person made. A write that ran out of
@@ -154,11 +149,20 @@ export function ViewBar({
     // The copy of the view being shown is made from what is shown.
     await run('duplicate', view.id, [...views, view.id === active?.id ? withState(copy, working) : copy])
   }
-  const reorder = async (id: string, to: number) => {
-    const next = moveView(views, id, to)
-    if (next.every((v, i) => v.id === views[i].id)) return
-    await run('reorder', id, next)
-  }
+  const byId = new Map(views.map((v) => [v.id, v]))
+  const sorting = useSortable({
+    ids: views.map((v) => v.id),
+    enabled: write,
+    nameOf: (id) => byId.get(id)?.name ?? '',
+    onChange: (seq, id) =>
+      busy
+        ? false
+        : run(
+            'reorder',
+            id,
+            seq.flatMap((x) => byId.get(x) ?? []),
+          ),
+  })
   const remove = async (view: SavedView) => {
     await run(
       'delete',
@@ -168,7 +172,6 @@ export function ViewBar({
   }
 
   if (views.length === 0 && !write) return null
-  const index = active ? views.findIndex((v) => v.id === active.id) : -1
 
   return (
     <div
@@ -184,8 +187,10 @@ export function ViewBar({
           ref={fadeRef}
           className={`${scrollFadeClass} flex min-w-0 max-w-full`}
         >
-          <Rows as="div" className="flex shrink-0 items-center gap-1">
-            {views.map((v) => {
+          <Rows as="div" className="flex shrink-0 items-center gap-1" still={sorting.still}>
+            {sorting.ids.map((id) => {
+              const v = byId.get(id)
+              if (!v) return null
               const on = v.id === active?.id
               return (
                 <button
@@ -195,29 +200,8 @@ export function ViewBar({
                   aria-selected={on}
                   data-view={v.id}
                   disabled={busy}
-                  draggable={write && !busy}
                   onClick={() => onPick(v.id)}
-                  onDragStart={(e) => {
-                    drag.current = v.id
-                    if (e.dataTransfer) {
-                      e.dataTransfer.effectAllowed = 'move'
-                      e.dataTransfer.setData('application/x-petalbook-view', v.id)
-                    }
-                  }}
-                  onDragOver={(e) => {
-                    if (drag.current && drag.current !== v.id) e.preventDefault()
-                  }}
-                  onDrop={(e) => {
-                    const id = drag.current
-                    drag.current = null
-                    if (!id || id === v.id || busy) return
-                    e.preventDefault()
-                    void reorder(
-                      id,
-                      views.findIndex((x) => x.id === v.id),
-                    )
-                  }}
-                  onDragEnd={() => (drag.current = null)}
+                  {...sorting.itemProps(v.id)}
                   className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-60 ${on ? 'border-transparent bg-muted font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
                 >
                   {v.name}
@@ -236,75 +220,82 @@ export function ViewBar({
         </div>
       )}
 
-      {active && (
-        <StarButton
-          target={{ kind: 'view', target: viewTarget(scope, active.id) }}
-          labels={{ add: t.fav.addView, remove: t.fav.removeView }}
-        />
-      )}
-
-      {write && (
-        <div role="group" aria-label={t.views.actions} className="flex items-center gap-0.5">
-          <IconButton
-            label={full ? t.views.tooMany(MAX_VIEWS) : t.views.add}
+      {/* What there is to do with the view: another set for each, and what stands after it makes room. */}
+      <Rows
+        as="div"
+        role={write ? 'group' : undefined}
+        aria-label={write ? t.views.actions : undefined}
+        className="flex min-w-0 flex-wrap items-center gap-0.5 empty:hidden"
+      >
+        {active && (
+          <StarButton
+            key="star"
+            target={{ kind: 'view', target: viewTarget(scope, active.id) }}
+            labels={{ add: t.fav.addView, remove: t.fav.removeView }}
+          />
+        )}
+        {write && (
+          <button
+            key="add"
+            type="button"
+            aria-label={addLabel}
+            title={addLabel}
+            aria-haspopup="dialog"
+            aria-expanded={dialog?.kind === 'create'}
             disabled={busy || full}
             onClick={() => setDialog({ kind: 'create' })}
+            className={listTool('touch-hit w-8 pointer-coarse:w-9')}
           >
-            <Plus />
-          </IconButton>
-          {active && (
-            <>
-              <IconButton
-                label={t.views.rename}
+            <Plus {...LIST_TOOL_ICON} />
+          </button>
+        )}
+        {write && active && (
+          <div key="actions" className="relative flex flex-wrap items-center gap-0.5">
+            <SortKeys sorting={sorting} id={active.id} across />
+            <SortLive sorting={sorting} />
+            <IconButton
+              label={t.views.rename}
+              disabled={busy}
+              onClick={() => setDialog({ kind: 'rename', view: active })}
+            >
+              <PenLine />
+            </IconButton>
+            <IconButton
+              label={full ? t.views.tooMany(MAX_VIEWS) : t.views.duplicate}
+              disabled={busy || full}
+              onClick={() => void duplicate(active)}
+            >
+              <Copy />
+            </IconButton>
+            <IconButton label={t.views.remove} disabled={busy} onClick={() => setRemoving(active)}>
+              <Trash2 />
+            </IconButton>
+          </div>
+        )}
+        {active && modified && (
+          <div key="changes" className="ml-2.5 phone:ml-0 flex items-center gap-1.5" data-slot="view-changes">
+            {write && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setSaving(true)
+                  void saveWorking().finally(() => setSaving(false))
+                }}
+                busy={saving && t.views.save}
                 disabled={busy}
-                onClick={() => setDialog({ kind: 'rename', view: active })}
               >
-                <PenLine />
-              </IconButton>
-              <IconButton
-                label={full ? t.views.tooMany(MAX_VIEWS) : t.views.duplicate}
-                disabled={busy || full}
-                onClick={() => void duplicate(active)}
-              >
-                <Copy />
-              </IconButton>
-              <IconButton
-                label={t.views.moveLeft}
-                disabled={busy || index <= 0}
-                onClick={() => void reorder(active.id, index - 1)}
-              >
-                <ArrowLeft />
-              </IconButton>
-              <IconButton
-                label={t.views.moveRight}
-                disabled={busy || index < 0 || index >= views.length - 1}
-                onClick={() => void reorder(active.id, index + 1)}
-              >
-                <ArrowRight />
-              </IconButton>
-              <IconButton label={t.views.remove} disabled={busy} onClick={() => setRemoving(active)}>
-                <Trash2 />
-              </IconButton>
-            </>
-          )}
-        </div>
-      )}
-
-      {active && modified && (
-        <div className="flex items-center gap-1.5 pb-fade" data-slot="view-changes">
-          {write && (
-            <Button size="sm" onClick={() => void saveWorking()} disabled={busy}>
-              {busy ? <Spinner /> : <Save />}
-              {t.views.save}
+                <Save />
+                {t.views.save}
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={onRevert} disabled={busy}>
+              <RotateCcw />
+              {t.views.revert}
             </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={onRevert} disabled={busy}>
-            <RotateCcw />
-            {t.views.revert}
-          </Button>
-          {!write && <span className="text-xs text-muted-foreground">{t.views.readOnly}</span>}
-        </div>
-      )}
+            {!write && <span className="text-xs text-muted-foreground">{t.views.readOnly}</span>}
+          </div>
+        )}
+      </Rows>
 
       {dialog && (
         <NameDialog
@@ -401,8 +392,8 @@ function NameDialog({
     }
   }
   return (
-    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent>
+    <Dialog open busy={busy} onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent sheet>
         <form className="grid gap-4" onSubmit={(e) => void send(e)} noValidate>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
@@ -426,8 +417,7 @@ function NameDialog({
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
               {t.views.cancel}
             </Button>
-            <Button type="submit" disabled={busy}>
-              {busy ? <Spinner /> : null}
+            <Button type="submit" busy={busy && submit}>
               {submit}
             </Button>
           </DialogFooter>

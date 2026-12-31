@@ -437,6 +437,9 @@ func (s *Space) Create(by Author, in CreateInput) (*Page, error) {
 }
 
 func (s *Space) createLocked(tx *txn, in CreateInput, meta page.Meta) (*Page, error) {
+	if meta.Newer() {
+		return nil, ErrNewerFormat
+	}
 	now := s.now().UTC()
 	id := in.id
 	for i := 0; id == ""; i++ {
@@ -536,7 +539,12 @@ func (s *Space) afterWrite(tx *txn, rel string, data []byte, touched ...string) 
 //     leaves it out.
 //   - Values equal to what the file has are kept exactly as written; a known
 //     field the client emptied is dropped rather than written empty.
+//   - The format of the file stays as it is, whatever the request says, and
+//     one this version does not know is refused (ErrNewerFormat).
 func saveMeta(id string, old, req page.Meta) (page.Meta, error) {
+	if old.Newer() || req.Newer() {
+		return nil, ErrNewerFormat
+	}
 	if err := checkStyle(old, req); err != nil {
 		return nil, err
 	}
@@ -553,12 +561,12 @@ func saveMeta(id string, old, req page.Meta) (page.Meta, error) {
 	{
 		kept := in[:0:0]
 		for _, f := range in {
-			if !isPublishKey(f.Key) {
+			if !isPublishKey(f.Key) && f.Key != page.FormatKey {
 				kept = append(kept, f)
 			}
 		}
 		for _, of := range old {
-			if isPublishKey(of.Key) {
+			if isPublishKey(of.Key) || of.Key == page.FormatKey {
 				kept = append(kept, of)
 			}
 		}
@@ -682,6 +690,9 @@ func (s *Space) saveWith(tx *txn, id, baseRev string, mode rebaseMode, with *pre
 	rel, data, mtime, err := s.load(id, false)
 	if err != nil {
 		return nil, err
+	}
+	if page.Newer(data) {
+		return nil, ErrNewerFormat
 	}
 	// A base that is behind only because the service rewrote links in the
 	// file (a page it links to moved, or it did) is no conflict: the same
@@ -1257,6 +1268,12 @@ func (s *Space) patchProps(by Author, id, baseRev string, set page.Meta, unset [
 		}
 		doc := page.Parse(data)
 		meta := doc.Meta().Clone()
+		// Of a page this version may not change only this can be done: it stops
+		// being public.
+		newer := meta.Newer()
+		if newer && (len(set) > 0 || unsetOf != nil || slices.ContainsFunc(unset, func(k string) bool { return !isPublishKey(k) })) {
+			return nil, ErrNewerFormat
+		}
 		if unsetOf != nil {
 			unset = unsetOf(rel, doc)
 		}
@@ -1265,6 +1282,11 @@ func (s *Space) patchProps(by Author, id, baseRev string, set page.Meta, unset [
 			return nil, invalidf("%v.", err)
 		}
 		newData := doc.Bytes()
+		if newer {
+			if newData, err = page.WithMeta(data, meta); err != nil {
+				return nil, err
+			}
+		}
 		if bytes.Equal(newData, data) {
 			return s.pageFrom(rel, data, mtime), nil
 		}

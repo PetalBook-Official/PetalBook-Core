@@ -4,8 +4,14 @@
 //
 // Where the controls are comes from the free area alone (env() in the stylesheet, navigator.windowControlsOverlay
 // here), never from the name of the system.
+//
+// A tablet's window may have buttons of the system in the page's first row too, and its shell says where (`insets`,
+// apps.md §7.8). The rows then clear them by the same variables (--tb-l, --tb-r) and the same state as here; the rest of
+// a title bar (dragging, colors, Back and Forward) is not there.
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
-import { has, onAppFocus, setTitleBar } from './shell'
+import { motionOk } from './motion'
+import { has, onAppFocus, setTitleBar, type WindowControls } from './shell'
+import { shiftRows } from './titleBarShift'
 
 // One less than the top bar, so its bottom line runs on under the controls.
 export const TITLE_BAR_HEIGHT = 55
@@ -17,8 +23,9 @@ export const MENU_ATTR = 'data-titlebar-menu'
 const ALT_TAP_MS = 500
 
 interface TitleBarState {
+  // The window has no title bar of its own.
   on: boolean
-  // Whether there are controls at the left, and at the right.
+  // Whether there are controls at the left, and at the right: also where `on` is false (setShellControls).
   start: boolean
   end: boolean
   // Whether a banner stands above the app, which then holds the window's top.
@@ -52,6 +59,24 @@ export const titleBarState = () => state
 
 export const useTitleBar = () => useSyncExternalStore(subscribe, titleBarState)
 
+// Free between the system's buttons and the first thing of the row, beyond the room the shell says.
+const CONTROLS_GAP = 8
+
+// The system's buttons in the page's first row, by a shell's `insets` (null: none). Where the window has no title bar of
+// its own, the free area alone says where they are.
+export function setShellControls(controls: WindowControls | null) {
+  if (state.on) return
+  const { style } = root()
+  const say = (name: string, side = 0) => {
+    if (side > 0) style.setProperty(name, `${side + CONTROLS_GAP}px`)
+    else style.removeProperty(name)
+  }
+  say('--tb-l', controls?.left)
+  say('--tb-r', controls?.right)
+  mark('data-window-controls', controls !== null)
+  change({ start: !!controls?.left, end: !!controls?.right })
+}
+
 // The rows at the window's top that a page brings (its top bar, the print bar, the bar's loading shape). With none,
 // the page is "bare" and the stylesheet keeps the row's height free above it.
 let rows = 0
@@ -84,13 +109,14 @@ const banners: HTMLElement[] = []
 const grounds: HTMLElement[] = []
 let send = () => {}
 
-function add(list: HTMLElement[], el: HTMLElement): () => void {
+function add(list: HTMLElement[], el: HTMLElement, first = false): () => void {
   const told = () => {
-    mark('data-titlebar-covered', banners.length > 0)
+    if (state.on) mark('data-titlebar-covered', banners.length > 0)
     change({ banner: banners.length > 0 })
     send()
   }
-  list.push(el)
+  if (first) list.unshift(el)
+  else list.push(el)
   told()
   return () => {
     list.splice(list.indexOf(el), 1)
@@ -98,15 +124,16 @@ function add(list: HTMLElement[], el: HTMLElement): () => void {
   }
 }
 
-export const addTitleBanner = (el: HTMLElement) => add(banners, el)
+// The last one has the window's top. `lowest`: one that stands under any other.
+export const addTitleBanner = (el: HTMLElement, lowest = false) => add(banners, el, lowest)
 export const addTitleGround = (el: HTMLElement) => add(grounds, el)
 
-// A banner above the app is the window's top row: its ref, and the marks it carries. Nothing in a browser.
+// A banner above the app is the window's top row: its ref, and the marks it carries where the window has no title bar.
 export function useTitleBanner() {
   const { on } = useTitleBar()
   const [el, ref] = useState<HTMLElement | null>(null)
-  useLayoutEffect(() => (on && el ? addTitleBanner(el) : undefined), [on, el])
-  return on ? { ref, 'data-titlebar-row': '', 'data-titlebar-banner': '' } : {}
+  useLayoutEffect(() => (el ? addTitleBanner(el) : undefined), [on, el])
+  return { ref, ...(on && { 'data-titlebar-row': '', 'data-titlebar-banner': '' }) }
 }
 
 // The same for a row that has a color of its own and is part of the page (it scrolls or sticks with it).
@@ -138,6 +165,7 @@ export function installTitleBar(): () => void {
 function installBar(): () => void {
   const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
   const overlay = (navigator as { windowControlsOverlay?: Overlay }).windowControlsOverlay
+  const undo: (() => void)[] = []
   let last = ''
   let inactive = false
 
@@ -162,13 +190,26 @@ function installBar(): () => void {
     void setTitleBar(bar)
   }
 
+  // Nothing moves before the page has been seen: two frames after it is set up.
+  let seen = false
+  let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => (seen = true))))
+  undo.push(() => cancelAnimationFrame(frame))
+  // What the controls at the left took when they were last there.
+  let took = 0
+
   const measure = () => {
     const rect = overlay?.visible ? overlay.getTitlebarAreaRect() : null
     const start = !!rect && rect.width > 0 && rect.x > 0
     const end = !!rect && rect.width > 0 && Math.round(rect.x + rect.width) < window.innerWidth
-    mark('data-titlebar-start', start)
-    mark('data-titlebar-end', end)
-    change({ start, end })
+    const apply = () => {
+      mark('data-titlebar-start', start)
+      mark('data-titlebar-end', end)
+      change({ start, end })
+    }
+    // Full screen takes the controls at the left away and brings them back: the rows move to their places.
+    if (seen && start !== state.start && motionOk() && document.visibilityState !== 'hidden') shiftRows(apply, took)
+    else apply()
+    if (start) took = rect!.x
   }
 
   const focus = (focused: boolean) => {
@@ -193,7 +234,7 @@ function installBar(): () => void {
   const watch = new MutationObserver(paint)
   watch.observe(root(), {
     attributes: true,
-    attributeFilter: ['class', 'data-palette', 'data-view-as', 'data-scoped'],
+    attributeFilter: ['class', 'data-palette', 'data-view-as', 'data-scoped', 'data-announcing'],
   })
 
   const unfocus = onAppFocus(focus)
@@ -206,6 +247,7 @@ function installBar(): () => void {
   paint()
 
   return () => {
+    undo.forEach((u) => u())
     overlay?.removeEventListener('geometrychange', geometry)
     window.removeEventListener('resize', geometry)
     watch.disconnect()

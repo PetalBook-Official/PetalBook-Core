@@ -24,12 +24,17 @@ type pair struct {
 
 func newPair(t *testing.T, fill func(sp *space.Space)) *pair {
 	t.Helper()
+	return pairOf(t, newDevice, fill)
+}
+
+func pairOf(t *testing.T, device func(*testing.T) *device, fill func(sp *space.Space)) *pair {
+	t.Helper()
 	p := &pair{srv: copiestest.New(t)}
 	p.sp = p.srv.AddSpace("SPACE00001", "Work", "bo", false)
 	if fill != nil {
 		fill(p.sp.Sp())
 	}
-	p.a, p.b = newDevice(t), newDevice(t)
+	p.a, p.b = device(t), device(t)
 	p.ia = p.a.keep(p.srv, p.srv.Token("bo"), p.sp.ID)
 	p.ib = p.b.keep(p.srv, p.srv.Token("bo"), p.sp.ID)
 	return p
@@ -49,6 +54,39 @@ func (p *pair) settle(t *testing.T) {
 		if s.State != copies.StateOK || s.Unsent != 0 || len(s.Held) != 0 {
 			t.Errorf("%+v", s)
 		}
+	}
+}
+
+// A folder without a page goes between two copies, with Git and without: made,
+// moved and deleted.
+func TestAnEmptyFolderGoesAround(t *testing.T) {
+	t.Parallel()
+	for name, device := range map[string]func(*testing.T) *device{"with Git": newDevice, "without": newWriting} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := pairOf(t, device, func(sp *space.Space) { create(t, sp, "One", text) })
+			for _, step := range []struct {
+				do   func(sp *space.Space) error
+				want string
+			}{
+				{func(sp *space.Space) error { _, err := sp.CreateFolder(space.Author{}, "Shelf"); return err }, "Shelf"},
+				{func(sp *space.Space) error { _, err := sp.MoveFolder(space.Author{}, "Shelf", "Box"); return err }, "Box"},
+				{func(sp *space.Space) error { _, err := sp.DeleteFolder(space.Author{}, "Box", false); return err }, ""},
+			} {
+				p.a.in(p.ia, func(sp *space.Space) {
+					if err := step.do(sp); err != nil {
+						t.Fatal(err)
+					}
+				})
+				p.settle(t)
+				for _, root := range []string{p.sp.Root, p.b.svc.Root(p.ib)} {
+					got, err := filepath.Glob(filepath.Join(root, "*", ".gitkeep"))
+					if err != nil || step.want == "" && len(got) != 0 || step.want != "" && (len(got) != 1 || filepath.Base(filepath.Dir(got[0])) != step.want) {
+						t.Errorf("%q %v, not %q", got, err, step.want)
+					}
+				}
+			}
+		})
 	}
 }
 
@@ -167,19 +205,21 @@ func TestCrossedChanges(t *testing.T) {
 			p.b.edit(p.ib, other, add("typed by b\n"))
 		}, []string{"typed by b", "first line"}},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			var page, other string
-			p := newPair(t, func(sp *space.Space) {
-				page = create(t, sp, "Page", text)
-				other = create(t, sp, "Other", "other text\n")
+		for kind, device := range map[string]func(*testing.T) *device{"": newDevice, " without Git": newWriting} {
+			t.Run(name+kind, func(t *testing.T) {
+				t.Parallel()
+				var page, other string
+				p := pairOf(t, device, func(sp *space.Space) {
+					page = create(t, sp, "Page", text)
+					other = create(t, sp, "Other", "other text\n")
+				})
+				c.do(t, p, page, other)
+				p.settle(t)
+				for _, l := range c.lines {
+					has(t, p.sp.Root, l)
+				}
 			})
-			c.do(t, p, page, other)
-			p.settle(t)
-			for _, l := range c.lines {
-				has(t, p.sp.Root, l)
-			}
-		})
+		}
 	}
 }
 

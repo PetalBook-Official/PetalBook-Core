@@ -45,6 +45,7 @@ const made = (state: MyExport['state'], over: Partial<MyExport> = {}): MyExport 
   expires: iso(Date.now() + 3 * DAY - 3_600_000),
   error: '',
   warnings: [],
+  missing: 0,
   ...over,
 })
 
@@ -143,7 +144,7 @@ describe('what the page shows', () => {
       made('failed', { error: 'the room is <b>full</b>' }),
       made('running', { bytes: 2048 }),
       made('expired'),
-      made('ready', { id: 'E-warn', warnings: ['assets/a.png'] }),
+      made('ready', { id: 'E-warn', warnings: ['assets/a.png'], missing: 1 }),
     ])
     expect(row('E-failed').querySelector('[data-slot="reason"]')!.textContent).toBe(
       tmx.reason('the room is <b>full</b>'),
@@ -154,7 +155,39 @@ describe('what the page shows', () => {
     expect(row('E-running').textContent).not.toContain(formatBytes(2048))
     expect(row('E-running').querySelector('[role="progressbar"]')).toBeNull()
     expect(row('E-expired').textContent).toContain(tmx.state.expired)
+    await click(row('E-warn').querySelector('[data-slot="warnings"] button'))
     expect(row('E-warn').querySelector('[data-slot="warnings"]')!.textContent).toContain('assets/a.png')
+  })
+
+  it('says in the language of the page why an export failed or lacks something, from the codes', async () => {
+    const lines = ['a: the bucket is away', 'b: something new', 'and 9 more']
+    await boot([
+      made('failed', { error: 'no room', errorCode: 'exports_full' }),
+      made('failed', { id: 'E-new', error: 'something new', errorCode: 'new_code' }),
+      made('ready', {
+        id: 'E-lacks',
+        warnings: lines,
+        lacks: [
+          { code: 'bucket', space: 'Notes', path: 'assets/a.png' },
+          { code: 'constructor' },
+          { code: 'more', count: 9 },
+        ],
+        missing: 11,
+      }),
+      // Not one for each line: the lines are shown.
+      made('ready', { id: 'E-short', warnings: lines, lacks: [{ code: 'bucket' }], missing: 11 }),
+    ])
+    const reason = (id: string) => row(id).querySelector('[data-slot="reason"]')!.textContent
+    const items = (id: string) => [...row(id).querySelectorAll('[data-slot="warnings"] li')].map((l) => l.textContent)
+    expect(reason('E-failed')).toBe(tmx.reason(tmx.errors.exports_full!))
+    expect(reason('E-new')).toBe(tmx.reason('something new'))
+    for (const id of ['E-lacks', 'E-short']) await click(row(id).querySelector('[data-slot="warnings"] button'))
+    expect(items('E-lacks')).toEqual([
+      tmx.lackLine(['Notes', 'assets/a.png'], tmx.lacks.bucket!),
+      'b: something new',
+      tmx.lackMore(9),
+    ])
+    expect(items('E-short')).toEqual(lines)
   })
 
   it('says how many are kept of how many are allowed, and how much room they take', async () => {

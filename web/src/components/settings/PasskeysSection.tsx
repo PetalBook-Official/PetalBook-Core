@@ -2,7 +2,6 @@ import { useRef, useState, type FormEvent, type ReactNode, type RefObject } from
 import { Fingerprint, Pencil, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { cn } from 'cn'
 import { api, ApiError, ensureFresh } from '@/api/client'
 import { keys, useAuthProviders } from '@/api/hooks'
 import type { AccountInfo, Passkey } from '@/api/types'
@@ -35,6 +34,7 @@ import { createCredential, passkeyFailure } from '@/lib/webauthn'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
+import { onButton } from '@/i18n/menuWords'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows } from '@/components/ui/motion'
@@ -42,7 +42,7 @@ import { inShell, canUsePasskeys } from '@/lib/shell'
 
 // A person's passkeys (docs/api.md, "Account passkeys"): the list, adding one, renaming and deleting. It is also
 // the page a held session is left with, where adding the first one lifts the hold. The account's security page
-// shows the passkeys in its one list of sign-in methods and uses the pieces below: `AddPasskey` and
+// shows the passkeys in its one list of sign-in methods and uses the pieces below: `useAddPasskey` and
 // `usePasskeyActions`.
 export function PasskeysSection({ account, onAdded }: { account: AccountInfo; onAdded?: () => void }) {
   const list = account.passkeys ?? []
@@ -69,7 +69,7 @@ export function PasskeysSection({ account, onAdded }: { account: AccountInfo; on
               </div>
               <div className="text-xs break-words text-muted-foreground">
                 {ts.passkeys.created(absoluteTime(p.created))} ·{' '}
-                {p.lastUsed ? ts.passkeys.lastUsed(absoluteTime(p.lastUsed)) : ts.passkeys.neverUsed}
+                {p.lastUsed ? ts.methods.lastUsed(absoluteTime(p.lastUsed)) : ts.methods.neverUsed}
               </div>
             </div>
             <div className="flex gap-2">
@@ -77,21 +77,21 @@ export function PasskeysSection({ account, onAdded }: { account: AccountInfo; on
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label={t.fmt.labeled(ts.passkeys.rename, p.name)}
+                aria-label={t.fmt.labeled(onButton(ts.passkeys.rename), p.name)}
                 onClick={() => actions.rename(p)}
               >
                 <Pencil aria-hidden="true" />
-                {ts.passkeys.rename}
+                {onButton(ts.passkeys.rename)}
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label={t.fmt.labeled(ts.passkeys.remove, p.name)}
+                aria-label={t.fmt.labeled(onButton(ts.passkeys.remove), p.name)}
                 onClick={() => actions.remove(p)}
               >
                 <Trash2 aria-hidden="true" />
-                {ts.passkeys.remove}
+                {onButton(ts.passkeys.remove)}
               </Button>
             </div>
           </li>
@@ -199,17 +199,12 @@ export function usePasskeyActions(account: AccountInfo): {
 
 // The button that adds a passkey. Everything after it is in a dialog: the name, the browser's own prompt, and
 // what can go wrong. `message` is another refusal the caller has (shown under the button).
-export function AddPasskey({
-  account,
-  onAdded,
-  message = '',
-  className,
-}: {
-  account: AccountInfo
-  onAdded?: () => void
-  message?: string
-  className?: string
-}) {
+// Adding a passkey, whatever asks for it: `start` checks the person and then opens the dialog. `cannot` says why there can be
+// none here.
+export function useAddPasskey(
+  account: AccountInfo,
+  { onAdded, finalFocus }: { onAdded?: () => void; finalFocus?: RefObject<HTMLElement | null> } = {},
+) {
   const providers = useAuthProviders()
   const [open, setOpen] = useState(false)
   const [asking, setAsking] = useState(false)
@@ -217,6 +212,11 @@ export function AddPasskey({
   // On an organization's own host passkeys are the app host's: adding one goes there.
   const tenantHost = useTenantHost()
   const unavailable = !tenantHost && providers.data !== undefined && !providers.data.passkey
+  const cannot = !canUsePasskeys()
+    ? ts.passkeys.unsupportedInApp
+    : unavailable && (account.passkeys ?? []).length === 0
+      ? ts.passkeys.unavailable
+      : ''
 
   const start = async () => {
     if (asking) return
@@ -231,13 +231,21 @@ export function AddPasskey({
     }
     setAsking(false)
   }
+  return {
+    cannot,
+    asking,
+    error,
+    start,
+    dialog: <AddPasskeyDialog open={open} onOpenChange={setOpen} onAdded={onAdded} finalFocus={finalFocus} />,
+  }
+}
 
-  if (!canUsePasskeys() || (unavailable && (account.passkeys ?? []).length === 0))
+function AddPasskey({ account, onAdded, message }: { account: AccountInfo; onAdded?: () => void; message: string }) {
+  const { cannot, asking, error, start, dialog } = useAddPasskey(account, { onAdded })
+  if (cannot)
     return (
       <>
-        <p className="text-sm text-muted-foreground">
-          {canUsePasskeys() ? ts.passkeys.unavailable : ts.passkeys.unsupportedInApp}
-        </p>
+        <p className="text-sm text-muted-foreground">{cannot}</p>
         <Reveal open={!!message}>
           <FormMessage>{message}</FormMessage>
         </Reveal>
@@ -250,7 +258,7 @@ export function AddPasskey({
         variant="outline"
         // Focus stays on it while the person is asked about, for the dialog to give it back to.
         focusableWhenDisabled
-        className={cn('self-start data-disabled:opacity-50', className)}
+        className="self-start data-disabled:opacity-50"
         disabled={asking}
         onClick={(e) => {
           // Not every browser focuses a button that is clicked.
@@ -264,7 +272,7 @@ export function AddPasskey({
       <Reveal open={!!(error || message)}>
         <FormMessage>{error || message}</FormMessage>
       </Reveal>
-      <AddPasskeyDialog open={open} onOpenChange={setOpen} onAdded={onAdded} />
+      {dialog}
     </>
   )
 }
@@ -273,10 +281,12 @@ function AddPasskeyDialog({
   open,
   onOpenChange,
   onAdded,
+  finalFocus,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onAdded?: () => void
+  finalFocus?: RefObject<HTMLElement | null>
 }) {
   const qc = useQueryClient()
   const setList = useSetPasskeys()
@@ -325,6 +335,7 @@ function AddPasskeyDialog({
     <ResponsiveDialog
       open={open}
       onOpenChange={change}
+      finalFocus={finalFocus && (() => finalFocus.current ?? true)}
       title={ts.passkeys.add}
       description={ts.passkeys.help}
       footer={
@@ -332,8 +343,8 @@ function AddPasskeyDialog({
           <Button type="button" variant="outline" onClick={() => change(false)}>
             {ts.passkeys.cancel}
           </Button>
-          <Button type="submit" form="add-passkey-form" disabled={busy}>
-            {busy ? ts.passkeys.adding : ts.passkeys.proceed}
+          <Button type="submit" form="add-passkey-form" busy={busy && ts.passkeys.adding}>
+            {ts.passkeys.proceed}
           </Button>
         </>
       }
@@ -387,7 +398,7 @@ function RenameDialog({
 }) {
   return (
     <Dialog open={passkey !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent finalFocus={() => finalFocus.current ?? true}>
+      <DialogContent sheet finalFocus={() => finalFocus.current ?? true}>
         <DialogHeader>
           <DialogTitle>{ts.passkeys.renameTitle}</DialogTitle>
           <DialogDescription className="sr-only">{passkey?.name}</DialogDescription>
@@ -446,8 +457,8 @@ function RenameForm({
         <Button type="button" variant="outline" onClick={onClose}>
           {ts.passkeys.cancel}
         </Button>
-        <Button type="submit" form="rename-passkey-form" disabled={busy || !name.trim()}>
-          {busy ? ts.passkeys.saving : ts.passkeys.save}
+        <Button type="submit" form="rename-passkey-form" busy={busy && ts.passkeys.saving} disabled={!name.trim()}>
+          {ts.passkeys.save}
         </Button>
       </DialogFooter>
     </>

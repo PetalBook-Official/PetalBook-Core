@@ -3,6 +3,7 @@ import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { docToMarkdown, type DocJSON } from '@/markdown'
 import { typeText } from '@/markdown/testTyping'
+import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { click, settle } from '@/testing/harness'
 import { closeEditorPage, editorOf, installPageShims, openEditorPage } from './editorPageKit'
 import { blockHandleOf } from './block/BlockHandle'
@@ -83,14 +84,15 @@ function viewport(height: number, window_ = 590) {
 // The names of the tools' tiles, in the shared order.
 const ORDER = [
   '行内代码',
-  '链接',
+  '链接…',
   '减少缩进',
   '增加缩进',
   '插入表格',
-  '图片',
+  '图片…',
+  '图片链接…',
   '分割线',
-  '链接到页面',
-  '附件',
+  '链接到页面…',
+  '附件…',
   '行内公式',
   '公式块',
   '脚注',
@@ -133,6 +135,8 @@ async function up(md: string) {
   await settle(() => bar() !== null, 'the bar')
   // The look for the cursor the bar takes as it comes up is over before a test stands in for what is measured.
   await frame()
+  // The bar has come up, and the page is laid out for good.
+  await settle(() => !q('[data-moving]'), 'the movement over')
   return v
 }
 const selectIn = (n: number, offset = 2) =>
@@ -265,20 +269,74 @@ describe('when the bar is up', () => {
     expect(root.style.getPropertyValue('--vvh')).toBe('')
   })
 
+  describe('with motion', () => {
+    const had = Element.prototype.animate
+    beforeEach(() => {
+      exitGhostSwitch.off = false
+      Element.prototype.animate = function () {
+        return { cancel() {}, effect: { target: this } } as unknown as Animation
+      }
+      Element.prototype.scrollTo = () => {}
+    })
+    afterEach(() => {
+      exitGhostSwitch.off = true
+      Element.prototype.animate = had
+      Reflect.deleteProperty(Element.prototype, 'scrollTo')
+    })
+    const ghosts = () => document.querySelectorAll('body > [inert]').length
+
+    it('goes down behind the keyboard as another field takes the focus, and with the keyboard as nothing does', async () => {
+      const { resize } = await up('正文')
+      const row = bar()!
+      row.getBoundingClientRect = () => new DOMRect(0, 352, 375, 48)
+      const before = ghosts()
+      await act(async () => q<HTMLTextAreaElement>('.pb-title')!.focus())
+      await settle(() => bar() === null, 'the bar gone')
+      expect(ghosts()).toBe(before + 1)
+      await focusEditor()
+      await settle(() => bar() !== null, 'the bar again')
+      // The page itself: the bar stays until the keyboard is down, and leaves no picture then.
+      const now = ghosts()
+      const main = q('main[tabindex="-1"]') ?? document.body.appendChild(document.createElement('main'))
+      main.tabIndex = -1
+      await act(async () => main.focus())
+      await tick()
+      expect(bar()).not.toBeNull()
+      await resize({ height: 590 })
+      expect(bar()).not.toBeNull()
+      await settle(() => bar() === null, 'the bar gone with the keyboard')
+      expect(ghosts()).toBe(now)
+    })
+  })
+
+  it('stays where the app goes to the background: the editor hears that it lost the focus, and still has it', async () => {
+    await up('正文')
+    const at = document.activeElement!
+    const { height } = window.visualViewport!
+    at.dispatchEvent(new FocusEvent('blur'))
+    at.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    await act(() => new Promise<void>((r) => setTimeout(r, 600)))
+    expect(document.activeElement).toBe(at)
+    expect(bar()).not.toBeNull()
+    expect(shell()).not.toBeNull()
+    expect(root.style.getPropertyValue('--vvh')).toBe(`${height}px`)
+  })
+
   // At any width: a tablet or a phone on its side has too little height left for two rows of tools.
   // Out of sight, and not out of the flow: the text under it would jump as the keyboard comes and goes.
   it('takes the toolbar at the top of the page out of sight while it is there, but not its room', async () => {
     const { resize } = viewport(400)
     await openEditorPage('正文')
     const wrapper = () => topToolbar()!.closest('.sticky')!
-    const has = (c: string) => wrapper().className.split(' ').includes(c)
-    expect(has('invisible')).toBe(false)
+    // (The stylesheet slides and fades it out with the keyboard: index.css.)
+    const away = () => wrapper().hasAttribute('data-away')
+    expect(away()).toBe(false)
     await focusEditor()
     await settle(() => bar() !== null, 'the bar')
-    expect(has('invisible')).toBe(true)
-    expect(has('hidden')).toBe(false)
+    expect(away()).toBe(true)
+    expect(wrapper().classList.contains('hidden')).toBe(false)
     await resize({ height: 800 })
-    await settle(() => !has('invisible'), 'the toolbar again')
+    await settle(() => !away(), 'the toolbar again')
     expect(bar()).toBeNull()
   })
 
@@ -416,7 +474,7 @@ describe('a window of 768 by 600 or more', () => {
     return v
   }
   const strip = () => topToolbar()!.closest('.bar-strip')!
-  const hidden = () => strip().className.split(' ').includes('invisible')
+  const hidden = () => strip().hasAttribute('data-away')
 
   it('keeps the format bar at the top, in the shell, with nothing above the keyboard', async () => {
     await writing(800)
@@ -539,7 +597,7 @@ describe("the block's actions", () => {
     expect(list()!.nextElementSibling).toBe(bar())
     expect(list()!.className).toContain('absolute')
     expect(list()!.className).toContain('bottom-0')
-    expect(list()!.className).toContain('pb-bar-sheet-up')
+    expect(list()!.className).toContain('pb-rise')
     expect(list()!.className).toContain('max-h-[calc(var(--vvh,100dvh)-max(3.5rem,var(--safe-top)+0.5rem))]')
     expect(list()!.style.height).toBe('')
     expect(list()!.className).not.toMatch(/(^|\s)h-/)
@@ -589,8 +647,8 @@ describe("the block's actions", () => {
     await click(sheetButton('返回编辑工具'))
     expect(listShown()).toBe(false)
     const g = ghost()!
-    expect(g.className).toContain('pb-bar-sheet-down')
-    expect(g.className).not.toContain('pb-bar-sheet-up')
+    expect(g.className).toContain('pb-rise')
+    expect(g.hasAttribute('data-ending-style')).toBe(true)
     expect(g.classList.contains('hidden')).toBe(false)
     // It shows what the sheet held, and is no part of the page for a finger or a screen reader.
     expect(g.textContent).toContain('创建副本')
@@ -598,7 +656,7 @@ describe("the block's actions", () => {
     expect(g.getAttribute('aria-hidden')).toBe('true')
     expect(g.querySelector('[id]')).toBeNull()
     expect(document.querySelectorAll('[data-keyboard-list]').length).toBe(1)
-    await act(async () => void g.dispatchEvent(new Event('animationend')))
+    await act(async () => void g.dispatchEvent(new Event('transitionend')))
     expect(ghost()).toBeNull()
   })
 
@@ -776,7 +834,8 @@ describe('the / list above the bar', () => {
     await up('')
     expect(listShown()).toBe(false)
     await click(byLabel('插入'))
-    expect(editorOf().state.doc.textContent).toBe('/')
+    // Nothing is written for it, so there is nothing to save.
+    expect(editorOf().state.doc.textContent).toBe('')
     expect(listShown()).toBe(true)
     // Above the bar, not floating at the cursor.
     const menu = q('[data-testid="slash-menu"]')!
@@ -867,6 +926,13 @@ describe('a wide bar above the keyboard', () => {
   // between two as drawn (bars.css).
   const finger = ['pointer-coarse:size-(--bar-tool)', 'pointer-coarse:border-(length:--bar-inset-touching)']
 
+  // The tools and the end stand in one, which has no room of its own at its sides: the buttons' clear border does that.
+  const oneCapsule = () => {
+    const [capsule, ...more] = bar()!.querySelectorAll('.bar-group')
+    expect(more).toEqual([])
+    expect(capsule!.className.split(' ')).toEqual(expect.arrayContaining(['px-0', 'gap-0']))
+    for (const button of bar()!.querySelectorAll('button')) expect(capsule!.contains(button)).toBe(true)
+  }
   it('gives each button of the row that holds what fits the box of a finger, as the format bar at the top has', async () => {
     wide = 600
     await up('甲\n')
@@ -874,18 +940,18 @@ describe('a wide bar above the keyboard', () => {
       expect(byLabel(label).className.split(' '), label).toEqual(expect.arrayContaining(finger))
     // No gap between two boxes: in the row, and at its end.
     for (const label of ['撤销', '收起键盘'])
-      expect(byLabel(label).parentElement!.className.split(' '), label).toContain('gap-0')
+      expect(byLabel(label).parentElement!.className, label).not.toMatch(/(^| )(gap|p[xlr])-[^01]/)
+    oneCapsule()
   })
 
   it('gives each button of the swiped row the same', async () => {
     wide = 0
     await up('甲\n')
-    // The end takes no room of its own at its sides: the clear border does that, and six buttons fit at 375 px.
-    expect(byLabel('收起键盘').parentElement!.className.split(' ')).toContain('px-0')
     for (const button of bar()!.querySelectorAll('button'))
       expect(button.className.split(' ')).toEqual(expect.arrayContaining(finger))
     for (const label of ['撤销', '收起键盘'])
-      expect(byLabel(label).parentElement!.className.split(' '), label).toContain('gap-0')
+      expect(byLabel(label).parentElement!.className, label).not.toMatch(/(^| )(gap|p[xlr])-[^01]/)
+    oneCapsule()
   })
 
   it('has its text style menu closed when the row that had it is swiped, and after', async () => {
@@ -930,6 +996,20 @@ describe('a wide bar above the keyboard', () => {
     await up('甲\n')
     await click(byLabel('这一块的操作'))
     expect(tiles()).toEqual(ORDER)
+  })
+
+  it('has the two ways of a picture in a menu of its button, the keyboard staying up', async () => {
+    wide = 1200
+    await up('甲\n')
+    await click(byLabel('图片'))
+    await settle(() => document.querySelector('[data-choice]') !== null, 'the two ways')
+    expect([...document.querySelectorAll('[data-choice]')].map((e) => e.textContent)).toEqual(['上传…', '链接…'])
+    expect(document.activeElement).toBe(editorOf().view.dom)
+    await click(document.querySelector<HTMLElement>('[data-choice="imageLink"]')!)
+    await settle(
+      () => document.querySelector('[role="dialog"] [data-slot="picture-link"]') !== null,
+      'the question for the address',
+    )
   })
 
   it('has no such tiles in the swiped row’s sheet', async () => {
@@ -1015,7 +1095,7 @@ describe('a touch window that becomes a narrow one', () => {
       narrow = true
       watching.forEach((f) => f())
     })
-  const picker = () => q<HTMLInputElement>('input[type="file"][accept="image/*"]')
+  const picker = () => q<HTMLInputElement>('[data-slot="picture-input"]')
 
   it('gives the focus to the text when the format bar that had it goes', async () => {
     viewport(900, 900)
@@ -1039,7 +1119,7 @@ describe('a touch window that becomes a narrow one', () => {
     await narrower()
     await tick()
     expect(input.isConnected).toBe(true)
-    expect(document.querySelectorAll('input[type="file"][accept="image/*"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-slot="picture-input"]')).toHaveLength(1)
   })
 })
 
@@ -1080,16 +1160,27 @@ describe('on a phone', () => {
   it('the bar is there with a keyboard of its own, a moment after the writing begins, and goes with it', async () => {
     viewport(800)
     await openEditorPage('正文')
-    await focusEditor()
-    // The keyboard on the screen may still come: a bar shown now would jump up with it.
-    await wait(300)
-    expect(bar()).toBeNull()
-    await settle(() => bar() !== null, 'the bar')
+    // The clock is the test's: on a busy machine a real wait of 300 ms can outlast the bar's own 800.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+    try {
+      await focusEditor()
+      // (The editor takes the focus with the next frame.)
+      await frame()
+      await pass(0)
+      // The keyboard on the screen may still come: a bar shown now would jump up with it.
+      await pass(700)
+      expect(bar()).toBeNull()
+      await pass(100)
+      expect(bar()).not.toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
     expect(shell()).not.toBeNull()
     expect(root.style.getPropertyValue('--vvh')).toBe('800px')
     await act(async () => void editorOf().commands.blur())
-    await tick()
-    expect(bar()).toBeNull()
+    // (The editor gives up the focus with the next frame too.)
+    await settle(() => bar() === null, 'the bar gone')
     expect(shell()).toBeNull()
   })
 
@@ -1125,6 +1216,32 @@ describe('on a phone', () => {
     expect(mark()).toBeNull()
   })
 
+  // What the stylesheet needs to bring the bars back with the keyboard, and to leave the words where they stand.
+  it('the bars at the top are on their way back as soon as the keyboard goes, and nothing scrolls for them', async () => {
+    const { resize } = await up('正文')
+    const page = q('[data-editor-shell]')!
+    const box = scroller()
+    let top = 300
+    const set: number[] = []
+    Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set: (y) => set.push((top = y)) })
+    Object.defineProperty(q('[data-editor-shell] > header')!, 'offsetHeight', { configurable: true, value: 61 })
+    await resize({ height: 200 })
+    expect(page.hasAttribute('data-low')).toBe(true)
+    expect(page.hasAttribute('data-bars-back')).toBe(false)
+    // The browser is not to make up for the room that comes into the scroller.
+    expect(box.style.overflowAnchor).toBe('none')
+    await resize({ height: 800 })
+    expect(page.hasAttribute('data-bars-back')).toBe(true)
+    await resize({ height: 200 })
+    expect(page.hasAttribute('data-bars-back')).toBe(false)
+    await resize({ height: 800 })
+    await wait(500)
+    expect(page.hasAttribute('data-low')).toBe(false)
+    // (By less than the bar is high: that is the cursor, brought into view.)
+    expect(set.filter((y) => Math.abs(y - 300) >= 61)).toEqual([])
+    await settle(() => box.style.overflowAnchor === '', 'the anchoring again')
+  })
+
   it('has every tool of the format bar, in the row or in one of its sheets', async () => {
     await up('甲\n\n乙\n')
     await selectIn(0)
@@ -1152,7 +1269,7 @@ describe('on a phone', () => {
     await click(byLabel('插入'))
     await settle(() => list()!.querySelector('[role="option"]') !== null, 'the list')
     const inserts = [...list()!.querySelectorAll('[role="option"]')].map((b) => b.textContent)
-    for (const name of ['表格', '分割线', '图片', '附件', '链接到页面', '脚注', '行内公式', '公式块'])
+    for (const name of ['表格', '分割线', '图片…', '附件…', '链接到页面…', '脚注', '行内公式', '公式块'])
       expect(
         inserts.some((i) => i!.includes(name)),
         `${name} in ${inserts.join()}`,

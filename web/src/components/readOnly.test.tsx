@@ -13,6 +13,7 @@ import PageEditor from '@/pages/PageEditor'
 import { FolderList } from '@/pages/Lists'
 import { t } from '@/i18n'
 import { tsh } from '@/i18n/sharing'
+import { onButton } from '@/i18n/menuWords'
 import { byLabel, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { sharedSpace } from '@/api/fixtures/data/model'
 import { addPage } from '@/testing/adminScene'
@@ -93,13 +94,14 @@ describe('the file list and the sidebar', () => {
       expect(byLabel(t.list.newPage), role).not.toBeNull()
       // The new-folder button of the top bar, and the one over the folder tree.
       expect(
-        document.querySelectorAll(`[aria-label="${t.manage.newFolder}"], [aria-label="${t.nav.newFolder}"]`).length,
+        document.querySelectorAll(`[aria-label="${onButton(t.manage.newFolder)}"], [aria-label="${t.nav.newFolder}"]`)
+          .length,
         role,
       ).toBeGreaterThanOrEqual(2)
-      expect(hasLink(t.nav.import), role).toBe(true)
+      expect(hasLink(onButton(t.nav.import)), role).toBe(true)
       expect(hasButtonText(t.nav.quickNote), role).toBe(true)
       expect(byLabel(t.tagColor.more('蓝')), role).not.toBeNull()
-      expect(document.querySelector('a[draggable="true"]'), role).not.toBeNull()
+      expect(document.querySelector('[data-pick]'), role).not.toBeNull()
       expect(document.querySelector('input[type="checkbox"]'), role).not.toBeNull()
       await m!.unmount()
       m = undefined
@@ -109,12 +111,12 @@ describe('the file list and the sidebar', () => {
   it('a viewer has no new page, new folder, import, quick note, tag color, dragging or selecting; the page is still there to open', async () => {
     await openList('viewer')
     expect(byLabel(t.list.newPage)).toBeNull()
-    expect(byLabel(t.manage.newFolder)).toBeNull()
+    expect(byLabel(onButton(t.manage.newFolder))).toBeNull()
     expect(byLabel(t.nav.newFolder)).toBeNull()
-    expect(hasLink(t.nav.import)).toBe(false)
+    expect(hasLink(onButton(t.nav.import))).toBe(false)
     expect(hasButtonText(t.nav.quickNote)).toBe(false)
     expect(byLabel(t.tagColor.more('蓝'))).toBeNull()
-    expect(document.querySelector('[draggable="true"]')).toBeNull()
+    expect(document.querySelector('[data-pick]')).toBeNull()
     expect(document.querySelector('input[type="checkbox"]')).toBeNull()
     // The tag is shown, and links to its pages.
     expect(document.querySelector('[role="list"] a')?.textContent).toContain('蓝')
@@ -136,7 +138,9 @@ describe('the file list and the sidebar', () => {
     await click(document.querySelector('[aria-label^="' + t.spaces.switcher + '"]'))
     await settle(() => document.querySelectorAll('[role="menuitem"]').length > 0, 'the space menu')
     const item = (text: string) =>
-      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent?.trim() === text)!
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (e) => (e.getAttribute('aria-label') ?? e.textContent?.trim()) === text,
+      )!
     expect(item(t.spaces.rename).getAttribute('aria-disabled')).toBe('true')
     // The settings are open to everyone: the members at least are theirs to see.
     expect(item(t.spaces.settings).getAttribute('aria-disabled')).not.toBe('true')
@@ -198,7 +202,6 @@ describe('the page editor', () => {
       t.icons.menu,
       t.cover.add,
       widthRow,
-      t.exporting.menu,
       t.editor.move,
       tmo.report.page,
       t.editor.delete,
@@ -229,7 +232,7 @@ describe('the page editor', () => {
     expect(document.body.textContent).toContain(t.permissions.readOnly)
     // Only the history is on the menu: looking at versions is reading.
     // (and taking a copy out: reading is all that needs.)
-    expect(await menuLabels()).toEqual([tsh.share, t.history.open, t.exporting.menu, tmo.report.page])
+    expect(await menuLabels()).toEqual([tsh.share, t.history.open, tmo.report.page])
     // Nothing was sent that changes the page: no draft, no save.
     expect(writes()).toEqual([])
   })

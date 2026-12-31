@@ -16,7 +16,7 @@
   {
     "id": "new",
     "order": 3,
-    "action": "quickCapture",
+    "action": "new",
     "icon": { "web": "Plus", "ios": "plus", "android": "add" },
     "label": { "en-US": "New", "zh-CN": "新建" }
   },
@@ -25,7 +25,7 @@
     "order": 4,
     "path": "/notifications",
     "icon": { "web": "Bell", "ios": "bell", "android": "notifications" },
-    "label": { "en-US": "Notifications", "zh-CN": "通知" }
+    "label": { "en-US": "Activity", "zh-CN": "通知" }
   },
   {
     "id": "me",

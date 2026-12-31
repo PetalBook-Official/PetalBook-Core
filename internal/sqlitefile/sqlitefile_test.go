@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	_ "modernc.org/sqlite"
+
+	"petalbook.app/core/testguard/notemp"
 )
 
 // Windows paths become URIs SQLite reads as the same path: the drive letter
@@ -83,4 +85,37 @@ func TestTheURIOpensTheFileAtThePath(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO t VALUES ('x')`); err == nil {
 		t.Error("a read-only connection wrote")
 	}
+}
+
+// Every database opened by its URI does without a folder for temporary files
+// (TestMain), to change it and to read it only.
+func TestNoTemporaryFolderIsNeeded(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.db")
+	for _, options := range []string{"", "mode=ro&_pragma=query_only(1)"} {
+		u, err := URI(path, options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		db, err := sql.Open("sqlite", u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		if options == "" {
+			if _, err := db.Exec(`CREATE TABLE t (v TEXT);
+				WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i + 1 FROM n WHERE i < 20000) INSERT INTO t SELECT hex(randomblob(500)) FROM n`); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// More than SQLite sorts in memory by itself.
+		var first string
+		if err := db.QueryRow(`SELECT v FROM (SELECT v, row_number() OVER (ORDER BY v) AS n FROM t) WHERE n = 1`).Scan(&first); err != nil {
+			t.Errorf("a sort with the options %q: %v", options, err)
+		}
+	}
+}
+
+func TestMain(m *testing.M) {
+	notemp.Everywhere()
+	os.Exit(m.Run())
 }

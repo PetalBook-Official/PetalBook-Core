@@ -19,7 +19,9 @@ import (
 	"time"
 
 	"petalbook.app/core/client/localapi"
+	"petalbook.app/core/engine/filestore"
 	"petalbook.app/core/engine/gitstore"
+	"petalbook.app/core/engine/space"
 )
 
 const (
@@ -34,6 +36,9 @@ const (
 	filesIdle = 2 * time.Minute
 	// maxAnswer bounds a JSON answer.
 	maxAnswer = 32 << 20
+	// maxApplied bounds that to an apply, which may have every text that was sent,
+	// merged, and written as JSON.
+	maxApplied = 2 * space.MaxApplyText
 )
 
 type httpUpstream struct {
@@ -41,6 +46,9 @@ type httpUpstream struct {
 	cred   Credential
 	client *http.Client
 	now    func() time.Time
+	says   string // ClientHeader's value
+	// install is InstallHeader's value, "" while it is not known whose token it is.
+	install string
 	// stop ends the requests when the service closes.
 	stop                context.Context
 	sendIdle, filesIdle time.Duration
@@ -73,8 +81,13 @@ type wireError struct {
 	Error   string   `json:"error"`
 	Message string   `json:"message"`
 	Path    string   `json:"path"`
+	Allowed []string `json:"allowed"`
 	Copies  *string  `json:"copies"`
 	Remove  []string `json:"remove"`
+	Files   []struct {
+		Page string `json:"page"`
+		Path string `json:"path"`
+	} `json:"files"`
 }
 
 // send makes one request with a token. body is asked for again when the token
@@ -89,6 +102,9 @@ func (h *httpUpstream) send(ctx context.Context, moved func(), method, path, cty
 			var ended *Ended
 			if errors.As(err, &ended) {
 				return nil, ended
+			}
+			if errors.As(err, new(*Unavailable)) {
+				return nil, err // it says when to come again
 			}
 			return nil, offline(err)
 		}
@@ -106,6 +122,12 @@ func (h *httpUpstream) send(ctx context.Context, moved func(), method, path, cty
 		}
 		req.Header.Set("Authorization", "Bearer "+tok)
 		req.Header.Set("Accept", "application/json")
+		if h.says != "" {
+			req.Header.Set(ClientHeader, h.says)
+		}
+		if h.install != "" {
+			req.Header.Set(InstallHeader, h.install)
+		}
 		resp, err := h.client.Do(req)
 		if err != nil {
 			return nil, offline(scrubbed(err, tok))
@@ -124,8 +146,8 @@ func (h *httpUpstream) send(ctx context.Context, moved func(), method, path, cty
 			last = tok
 			if next, terr := h.cred.Token(ctx, true); terr == nil && next != last {
 				continue
-			} else if ended := new(Ended); errors.As(terr, &ended) {
-				return nil, ended
+			} else if ended := new(Ended); errors.As(terr, &ended) && (ended.Copies != "" || len(ended.Remove) > 0 || !errors.As(err, new(*Ended))) {
+				return nil, ended // one that says nothing of the copies leaves the server's word
 			}
 		}
 		return nil, err
@@ -154,21 +176,25 @@ func scrubbed(err error, tok string) error {
 	return errors.New(strings.ReplaceAll(gitstore.Scrub(err.Error()), tok, "***"))
 }
 
+// maxRefused is how much is read of a refusal: one that names every file of the
+// largest change is a few megabytes.
+const maxRefused = 16 << 20
+
 // refused reads an answer that is not a success.
 func (h *httpUpstream) refused(resp *http.Response) error {
 	after := retryAfter(resp.Header.Get("Retry-After"), h.now())
 	var e wireError
 	ct, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	data, rerr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	data, rerr := io.ReadAll(io.LimitReader(resp.Body, maxRefused))
 	well := rerr == nil && ct == "application/json" && json.Unmarshal(data, &e) == nil && e.Error != ""
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode/100 == 5 && resp.StatusCode != http.StatusInsufficientStorage:
 		if !well {
 			e.Error = "no reason given"
 		}
-		return &Unavailable{RetryAfter: after, Err: fmt.Errorf("%d %s", resp.StatusCode, e.Error)}
+		return &Unavailable{Status: resp.StatusCode, RetryAfter: after, Err: fmt.Errorf("%d %s", resp.StatusCode, e.Error)}
 	case !well || !ours(resp) || resp.StatusCode/100 == 3:
-		return &Unavailable{Offline: true, RetryAfter: after, Err: fmt.Errorf("what answered (%d) is not the server", resp.StatusCode)}
+		return &Unavailable{Offline: true, TooLarge: resp.StatusCode == http.StatusRequestEntityTooLarge, RetryAfter: after, Err: fmt.Errorf("what answered (%d) is not the server", resp.StatusCode)}
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden && (e.Copies != nil || len(e.Remove) > 0) {
 		ended := &Ended{Remove: e.Remove, Code: e.Error, Msg: e.Message}
@@ -177,7 +203,11 @@ func (h *httpUpstream) refused(resp *http.Response) error {
 		}
 		return ended
 	}
-	return &Refusal{Status: resp.StatusCode, Code: e.Error, Msg: e.Message, Path: e.Path, RetryAfter: after}
+	re := &Refusal{Status: resp.StatusCode, Code: e.Error, Msg: e.Message, Path: e.Path, Allowed: e.Allowed, RetryAfter: after}
+	for _, f := range e.Files {
+		re.Files = append(re.Files, RefusedFile{Page: f.Page, Path: f.Path})
+	}
+	return re
 }
 
 // retryAfter reads the header, in seconds or as a date; 0 for none. A day is
@@ -198,10 +228,10 @@ func retryAfter(v string, now time.Time) time.Duration {
 func (h *httpUpstream) call(ctx context.Context, timeout time.Duration, method, path string, in, out any) error {
 	ctx, cancel := h.within(ctx, timeout)
 	defer cancel()
-	return h.exchange(ctx, nil, method, path, in, out)
+	return h.exchange(ctx, nil, method, path, in, out, maxAnswer)
 }
 
-func (h *httpUpstream) exchange(ctx context.Context, moved func(), method, path string, in, out any) error {
+func (h *httpUpstream) exchange(ctx context.Context, moved func(), method, path string, in, out any, most int64) error {
 	var body func() (io.ReadCloser, int64, error)
 	if in != nil {
 		data, err := json.Marshal(in)
@@ -224,7 +254,7 @@ func (h *httpUpstream) exchange(ctx context.Context, moved func(), method, path 
 	if ct, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); ct != "application/json" {
 		return offline(fmt.Errorf("the answer is %q, not JSON", ct))
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, most))
 	if err != nil {
 		return offline(err)
 	}
@@ -288,10 +318,12 @@ type wireCopy struct {
 	} `json:"sizes"`
 	Attachments string `json:"attachments"`
 	MaxFile     int64  `json:"maxFileBytes"`
+	// AttachmentTypes is what may be attached.
+	AttachmentTypes []string `json:"attachmentTypes"`
 }
 
 func (w wireCopy) info() Info {
-	i := Info{Space: w.ID, Name: w.Name, Branch: w.Branch, Personal: w.Personal, Role: w.Role, Write: w.Permissions.Write, State: w.State, Assets: w.Attachments, MaxFile: w.MaxFile}
+	i := Info{Space: w.ID, Name: w.Name, Branch: w.Branch, Personal: w.Personal, Role: w.Role, Write: w.Permissions.Write, State: w.State, Assets: w.Attachments, MaxFile: w.MaxFile, AttachmentTypes: w.AttachmentTypes}
 	if w.Sizes != nil {
 		i.Known, i.Text, i.Attachments, i.History = true, w.Sizes.Text, w.Sizes.Attachments, w.Sizes.History
 	}
@@ -344,10 +376,12 @@ func (h *httpUpstream) Heads(ctx context.Context, ask []Ask) ([]Head, error) {
 	}
 	var a struct {
 		Spaces []struct {
-			ID    string  `json:"id"`
-			Tip   *string `json:"tip"`
-			Role  string  `json:"role"`
-			State string  `json:"state"`
+			ID     string  `json:"id"`
+			Tip    *string `json:"tip"`
+			Role   string  `json:"role"`
+			State  string  `json:"state"`
+			Reason string  `json:"reason"`
+			Rules  string  `json:"rules"`
 		} `json:"spaces"`
 	}
 	if err := h.call(ctx, answerTimeout, "POST", "/api/app/copies/heads", in, &a); err != nil {
@@ -355,7 +389,7 @@ func (h *httpUpstream) Heads(ctx context.Context, ask []Ask) ([]Head, error) {
 	}
 	var out []Head
 	for _, s := range a.Spaces {
-		hd := Head{Space: s.ID, Role: s.Role, State: s.State}
+		hd := Head{Space: s.ID, Role: s.Role, State: s.State, Reason: s.Reason, Rules: s.Rules}
 		if s.Tip != nil && isCommit(*s.Tip) {
 			hd.Tip = *s.Tip
 		}
@@ -400,41 +434,73 @@ func (h *httpUpstream) Stage(ctx context.Context, sum string, size int64, open f
 }
 
 func (h *httpUpstream) Apply(ctx context.Context, space string, c Change) (Applied, error) {
+	type base struct {
+		Commit  string  `json:"commit"`
+		Path    string  `json:"path"`
+		Blob    string  `json:"blob,omitempty"`
+		Change  string  `json:"change,omitempty"`
+		Content *string `json:"content,omitempty"`
+	}
 	type file struct {
-		Path     string  `json:"path"`
-		ID       string  `json:"id,omitempty"`
-		BaseBlob string  `json:"baseBlob,omitempty"`
-		Data     *string `json:"data,omitempty"`
-		SHA256   string  `json:"sha256,omitempty"`
-		Delete   bool    `json:"delete,omitempty"`
+		Page    string  `json:"page,omitempty"`
+		Path    string  `json:"path,omitempty"`
+		Content *string `json:"content,omitempty"`
+		SHA256  string  `json:"sha256,omitempty"`
+		Deleted bool    `json:"deleted,omitempty"`
+		Base    *base   `json:"base,omitempty"`
 	}
 	in := struct {
+		Form   int    `json:"form"`
 		Change string `json:"change"`
-		Base   string `json:"base"`
 		Files  []file `json:"files"`
-	}{c.ID, c.Base, make([]file, 0, len(c.Files))}
+	}{ApplyForm, c.ID, make([]file, 0, len(c.Files))}
+	text := func(b []byte) *string { s := string(b); return &s }
 	for _, f := range c.Files {
-		w := file{Path: f.Path, ID: f.ID, BaseBlob: f.BaseBlob, SHA256: f.SHA256, Delete: f.Delete}
-		if !f.Delete && f.SHA256 == "" {
-			s := string(f.Data)
-			w.Data = &s
+		w := file{Page: f.Page, Path: f.Path, SHA256: f.SHA256, Deleted: f.Delete}
+		if f.Data != nil && !f.Delete {
+			w.Content = text(f.Data)
+		}
+		if b := f.Base; b != nil {
+			w.Base = &base{Commit: b.Commit, Path: b.Path, Blob: b.Blob, Change: b.Change}
+			if b.Change != "" {
+				w.Base.Content = text(b.Content)
+			}
 		}
 		in.Files = append(in.Files, w)
 	}
 	var a struct {
-		Tip       string            `json:"tip"`
+		Commit string `json:"commit"`
+		Files  []struct {
+			Page    string  `json:"page"`
+			Path    string  `json:"path"`
+			Blob    string  `json:"blob"`
+			Deleted bool    `json:"deleted"`
+			Content *string `json:"content"`
+		} `json:"files"`
 		Conflicts []json.RawMessage `json:"conflicts"`
 		Written   int               `json:"written"`
 	}
 	ctx, moved, done := h.moving(ctx, h.sendIdle)
 	defer done()
-	if err := h.exchange(ctx, moved, "POST", "/api/app/spaces/"+url.PathEscape(space)+"/apply", in, &a); err != nil {
+	if err := h.exchange(ctx, moved, "POST", "/api/app/spaces/"+url.PathEscape(space)+"/apply", in, &a, maxApplied); err != nil {
 		return Applied{}, err
 	}
-	if !isCommit(a.Tip) {
+	if !isCommit(a.Commit) {
 		return Applied{}, offline(errors.New("the answer names no commit"))
 	}
-	return Applied{Tip: a.Tip, Conflicts: len(a.Conflicts), Written: a.Written}, nil
+	out := Applied{Commit: a.Commit, Files: make([]filestore.AnsweredFile, len(a.Files)), Conflicts: make([]Conflict, len(a.Conflicts)), Written: a.Written}
+	for i, f := range a.Files {
+		out.Files[i] = filestore.AnsweredFile{Page: f.Page, Path: f.Path, Blob: f.Blob, Deleted: f.Deleted}
+		if f.Content != nil {
+			out.Files[i].Text = []byte(*f.Content)
+		}
+	}
+	for i, c := range a.Conflicts {
+		if json.Unmarshal(c, &out.Conflicts[i]) != nil {
+			out.Conflicts[i] = Conflict{} // of a later server: it counts as one, and no more is known
+		}
+	}
+	return out, nil
 }
 
 func (h *httpUpstream) Files(ctx context.Context, space string, paths []string, each func(string, int64, io.Reader) error) error {

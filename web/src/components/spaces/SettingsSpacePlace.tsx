@@ -35,55 +35,62 @@ export function SettingsSpacePlace({ children }: { children: ReactNode }) {
   const away = !listed && (other.pending || !!to)
   useLayoutEffect(() => (away ? holdSpaceAway(space) : undefined), [away, space])
 
-  // Where the settings still are: an answer that comes after they were closed or changed moves nothing.
-  const wanted = useRef<string | null>(null)
-  useEffect(() => {
-    wanted.current = target
-    return () => void (wanted.current = null)
-  }, [target])
-
   // Each place is gone to once, and once more for each try the person asks for.
   const tried = useRef<string | null>(null)
+  // Where the settings still are: an answer that comes after they were closed or changed moves nothing, and what the
+  // page behind still asks goes with them.
+  const wanted = useRef<AbortSignal | null>(null)
   useEffect(() => {
-    if (!to || !target) {
+    const here = new AbortController()
+    wanted.current = here.signal
+    return () => {
       tried.current = null
-      return
+      here.abort()
     }
+  }, [target])
+
+  useEffect(() => {
+    if (!to || !target) return
     if (tried.current === `${target}:${attempt}`) return
     tried.current = `${target}:${attempt}`
+    const signal = wanted.current!
     const was = state as SettingsState | null
+    const go = () => {
+      const inside = addressFor(to.home ? null : to.slug, pathname) + search + hash
+      const move = moveTo(to, sessionHost)
+      if (!move) {
+        // The page behind was of the organization that is left, and would take the tab back there: the space's home
+        // stands there instead. Close still goes back to where the person was.
+        const next = was?.from ? { ...was, space, from: `/s/${encodeURIComponent(space)}` } : was
+        // Not adopt: it leaves the tab in the personal home at an address that is not a space's.
+        void navigate({ pathname, search, hash }, { replace: true, state: next, mask: inside })
+        return
+      }
+      const stay = (e: Error) => {
+        didNotLeave()
+        if (!signal.aborted) setStuck({ target, error: e })
+      }
+      const assign = (url: string) => {
+        // A page that asks before it is left is still here if the person says to stay.
+        window.addEventListener('beforeunload', (e) => setTimeout(() => e.defaultPrevented && stay(notMoved())), {
+          once: true,
+        })
+        hostNav.assign(url)
+      }
+      if (move.kind === 'go') return assign(new URL(move.url).origin + inside)
+      api.handoff(move.host, inside).then(
+        ({ url }) => (signal.aborted ? didNotLeave() : assign(url)),
+        (e: unknown) => stay(e instanceof ApiError && e.message ? e : notMoved()),
+      )
+    }
     // The page behind goes with the organization that is left: what it holds is asked about first.
-    if (!mayLeave()) {
+    void mayLeave(signal).then((may) => {
+      // The settings were closed, or are of another space, by the time it was answered.
+      if (signal.aborted) return may ? didNotLeave() : undefined
+      if (may) return go()
       if (was?.from) void navigate(-1)
       else void navigate('/', { replace: true })
-      return
-    }
-    const inside = addressFor(to.home ? null : to.slug, pathname) + search + hash
-    const move = moveTo(to, sessionHost)
-    if (!move) {
-      // The page behind was of the organization that is left, and would take the tab back there: the space's home
-      // stands there instead. Close still goes back to where the person was.
-      const next = was?.from ? { ...was, space, from: `/s/${encodeURIComponent(space)}` } : was
-      // Not adopt: it leaves the tab in the personal home at an address that is not a space's.
-      void navigate({ pathname, search, hash }, { replace: true, state: next, mask: inside })
-      return
-    }
-    const stay = (e: Error) => {
-      didNotLeave()
-      if (wanted.current === target) setStuck({ target, error: e })
-    }
-    const assign = (url: string) => {
-      // A page that asks before it is left is still here if the person says to stay.
-      window.addEventListener('beforeunload', (e) => setTimeout(() => e.defaultPrevented && stay(notMoved())), {
-        once: true,
-      })
-      hostNav.assign(url)
-    }
-    if (move.kind === 'go') return assign(new URL(move.url).origin + inside)
-    api.handoff(move.host, inside).then(
-      ({ url }) => (wanted.current === target ? assign(url) : didNotLeave()),
-      (e: unknown) => stay(e instanceof ApiError && e.message ? e : notMoved()),
-    )
+    })
   }, [to, target, attempt, space, state, pathname, search, hash, navigate, sessionHost])
 
   const { pending, failed, retry } = other

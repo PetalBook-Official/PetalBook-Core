@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 )
 
@@ -284,11 +285,62 @@ func IsBuiltinKey(key string) bool { return builtinKeys[key] }
 // is a copy of, by id (engine/merge writes it).
 const ConflictOfKey = "conflict_of"
 
+// Format is the newest format of a page file this version knows. A header that
+// names none is of format 1.
+const Format = 1
+
+// FormatKey is the header field with the format of the page file.
+const FormatKey = "petalbook_format"
+
+// Newer reports whether the page is of a format above Format: its text is shown
+// and never changed (docs/api.md, "Pages of a newer format"). A value that is not a
+// whole number is no format, and the page is of format 1.
+func (m Meta) Newer() bool {
+	v, _ := m.Get(FormatKey)
+	switch n := v.(type) {
+	case int64:
+		return n > Format
+	case float64:
+		return n > Format && n == math.Trunc(n)
+	case string: // in quotes
+		n = strings.TrimSpace(n)
+		f, err := strconv.ParseFloat(n, 64)
+		return strings.Trim(n, "0123456789") == "" && (err == nil || errors.Is(err, strconv.ErrRange)) && f > Format
+	}
+	return false
+}
+
+// Newer is Meta.Newer of the header of a page file.
+func Newer(data []byte) bool {
+	return bytes.Contains(data, []byte(FormatKey)) && Parse(data).Meta().Newer()
+}
+
+// WithMeta is a page file with the header m and the bytes after its header as
+// they are, line ends too.
+func WithMeta(data []byte, m Meta) ([]byte, error) {
+	d := Parse(data)
+	body := data
+	if d.bom {
+		body = body[len(bomText):]
+	}
+	for range strings.Count(d.open+d.text+d.close, "\n") {
+		body = body[bytes.IndexByte(body, '\n')+1:]
+	}
+	if d.present && !strings.HasSuffix(d.close, "\n") {
+		body = nil // the file ends with its header
+	}
+	if err := d.SetMeta(m); err != nil {
+		return nil, err
+	}
+	d.Body = ""
+	return append(d.Bytes(), body...), nil
+}
+
 // IsReservedKey reports whether key is kept by the application for its own use
-// (publishing, the focus of a cover image, the original of a conflict copy): a
-// property may not be given this name.
+// (publishing, the focus of a cover image, the original of a conflict copy, the
+// format of the file): a property may not be given this name.
 func IsReservedKey(key string) bool {
-	return IsPublishKey(key) || key == "cover_position" || key == ConflictOfKey
+	return IsPublishKey(key) || key == "cover_position" || key == ConflictOfKey || key == FormatKey
 }
 
 // IsPublishKey reports whether key is one of the two header fields that make a

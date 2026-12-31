@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent, type RefObject } from 'react'
-import { Ban, Copy, Plus, UserPlus } from 'lucide-react'
+import { CopyButton } from '@/components/ui/copy-button'
+import { Ban, Eye, Plus, ShieldCheck, UserPlus, UserRound } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
@@ -15,7 +16,8 @@ import { FilterChip } from '@/components/ui/filter-chip'
 import { ListToolbar } from '@/components/ui/list-toolbar'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { NativeSelect } from '@/components/ui/native-select'
+import { RoleField } from '@/components/people/RoleField'
+import type { RoleOption } from '@/components/people/csvImport'
 import { Reveal } from '@/components/ui/motion'
 import { useTold } from '@/lib/kept'
 import { useServerOrigin } from '@/lib/publicAddress'
@@ -30,6 +32,7 @@ import { AdminPageActions } from '../AdminPageHeader'
 import { RowActionsMenu } from '../RowActionsMenu'
 import { StatusDot } from '../StatusDot'
 import { CARD_EDGE } from '@/lib/density'
+import { usePrivate } from '@/lib/privateEntry'
 
 const tl = tc.lists.invites
 
@@ -138,9 +141,24 @@ export function InvitesPanel() {
   )
 }
 
+// The roles of an organization, with their marks.
+const ORG_ROLES: RoleOption[] = [
+  { value: 'member', label: t.roles.member, icon: UserRound },
+  { value: 'viewer', label: t.roles.viewer, icon: Eye },
+  { value: 'admin', label: t.roles.admin, icon: ShieldCheck },
+]
+
 // Adding people to the organization: a file of addresses (existing people go into their groups, new addresses are
-// invited), or one invitation link made by hand.
-function AddMembersDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+// invited), or one invitation link made by hand. Given an address, it opens on the list of addresses with that one.
+export function AddMembersDialog({
+  open,
+  onOpenChange,
+  address,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  address?: string
+}) {
   // Set by the link's form: a link not copied yet is on screen, or one is being made.
   const holdsLink = useRef(false)
   const making = useRef(false)
@@ -150,11 +168,7 @@ function AddMembersDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       onOpenChange={onOpenChange}
       title={t.users.invites}
       kind="people"
-      roles={[
-        { value: 'member', label: t.roles.member },
-        { value: 'viewer', label: t.roles.viewer },
-        { value: 'admin', label: t.roles.admin },
-      ]}
+      roles={ORG_ROLES}
       defaultRole="member"
       csvRun={(rows, dryRun) => peopleApi.tenantBatch(rows, dryRun)}
       csvHelp={tp.csv.helpTenant}
@@ -165,7 +179,8 @@ function AddMembersDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
         holds: holdsLink,
         busy: making,
       }}
-      startOn="extra"
+      csvText={address}
+      startOn={address === undefined ? 'extra' : 'csv'}
     />
   )
 }
@@ -206,11 +221,13 @@ function InviteLinkForm({ holdsRef, makingRef }: { holdsRef: RefObject<boolean>;
         <div className="grid gap-1.5">
           <Label htmlFor="invite-role">{t.users.inviteRole}</Label>
           <div className="w-32">
-            <NativeSelect id="invite-role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-              <option value="member">{t.roles.member}</option>
-              <option value="viewer">{t.roles.viewer}</option>
-              <option value="admin">{t.roles.admin}</option>
-            </NativeSelect>
+            <RoleField
+              id="invite-role"
+              label={t.users.inviteRole}
+              value={role}
+              options={ORG_ROLES}
+              onChange={(v) => setRole(v as Role)}
+            />
           </div>
         </div>
         <div className="grid gap-1.5">
@@ -227,9 +244,9 @@ function InviteLinkForm({ holdsRef, makingRef }: { holdsRef: RefObject<boolean>;
             aria-describedby="invite-days-help"
           />
         </div>
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" busy={busy && t.users.creating}>
           <UserPlus aria-hidden="true" />
-          {busy ? t.users.creating : t.users.createInvite}
+          {t.users.createInvite}
         </Button>
         <p id="invite-days-help" className="basis-full text-xs text-muted-foreground">
           {t.users.daysHelp}
@@ -269,6 +286,7 @@ function FreshInvite({
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
   useTold(holdsRef, link !== '' && !copied)
+  usePrivate(link !== '')
 
   const copy = async () => {
     setFailed(false)
@@ -302,13 +320,11 @@ function FreshInvite({
               className="min-w-0 flex-1 basis-56 font-mono text-xs"
               readOnly
               value={link}
+              data-secret=""
               aria-label={t.users.linkTitle}
               onFocus={(e) => e.currentTarget.select()}
             />
-            <Button type="button" disabled={link === ''} onClick={() => void copy()}>
-              <Copy aria-hidden="true" />
-              {copied ? t.users.copied : t.users.copy}
-            </Button>
+            <CopyButton disabled={link === ''} copied={copied} words={t.users} onClick={() => void copy()} />
           </>
         )}
         <Button type="button" variant="ghost" onClick={onDismiss}>

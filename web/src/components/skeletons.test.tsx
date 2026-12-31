@@ -45,7 +45,7 @@ import {
   StepsCardSkeleton,
   TableSkeleton,
 } from './skeletons'
-import { columns } from './admin/home/tileColumns'
+import { CARD_PAIRS, columns } from './admin/home/tileColumns'
 import { PAGE_WIDTHS } from '@/lib/pageWidth'
 import { SettingsRow, SettingsRows, SettingsSection } from './settings/SettingsParts'
 import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from './admin/settings/rowLayout'
@@ -597,12 +597,16 @@ describe('the other patterns', () => {
     has(card, 'rounded-lg border')
     expect(card.querySelectorAll('.size-6.rounded-full')).toHaveLength(3)
   })
-  it('the overview’s figures are in the columns of the real ones, and its cards in the masonry’s', () => {
+  it('the overview is its line, its figures in the columns of the real ones, one chart, and a pair of cards', () => {
     const h = draw(createElement(CardsSkeleton))
     const figures = h.querySelector('[data-skeleton-row]')!
     for (const c of tokens(columns(6))) expect(tokens(figures.className), c).toContain(c)
     expect(figures.children).toHaveLength(6)
-    expect(h.querySelectorAll('[data-skeleton="card"]')).toHaveLength(3)
+    const parts = [...h.querySelectorAll('[data-skeleton="line"], [data-skeleton-row], [data-skeleton="chart"]')]
+    expect(parts.map((e) => e.getAttribute('data-skeleton'))).toEqual(['line', null, 'chart'])
+    const cards = h.querySelectorAll('[data-skeleton="card"]')
+    expect(cards).toHaveLength(2)
+    has(cards[0].parentElement, CARD_PAIRS)
   })
 })
 
@@ -660,6 +664,8 @@ describe('the shapes of the second round', () => {
   it('the home page has its greeting of 36 px, the note field and two lists', () => {
     const h = draw(createElement(HomeSkeleton))
     expect(h.querySelector('.h-9')).not.toBeNull()
+    // No line over the greeting: the space is named in the bar.
+    expect(h.querySelector('.md\\:hidden')).toBeNull()
     expect(h.querySelector('.h-20.rounded-lg')).not.toBeNull()
     expect(h.querySelectorAll('[data-skeleton="page-lines"]')).toHaveLength(2)
   })
@@ -682,7 +688,8 @@ describe('no bar of a page’s own', () => {
 
 describe('a placeholder that comes late', () => {
   it('goes on with its delay when it is drawn anew or after a moment of nothing, and starts one for the next wait', async () => {
-    let now = 100_000
+    // Well after whatever the tests before drew, however long they took.
+    let now = Math.ceil(performance.now()) + 100_000
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
     const delay = (el: HTMLElement) =>
       el.querySelector<HTMLElement>('[data-placeholder]')!.style.getPropertyValue('--pb-late')

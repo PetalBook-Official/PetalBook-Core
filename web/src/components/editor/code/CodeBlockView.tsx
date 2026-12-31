@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { NodeViewContent, NodeViewWrapper, useEditorState, type NodeViewProps } from '@tiptap/react'
 import { Check, Code2, Copy } from 'lucide-react'
+import { cn } from 'cn'
 import { t } from '@/i18n'
+import { changedLines } from './changedLines'
 import { isDiagramLanguage } from './diagrams'
 import { LanguagePicker } from './LanguagePicker'
 import { languageLabel, withLanguage } from './languages'
+import { useFold } from './useFold'
 import { useDarkTheme, useDiagram, type DiagramState } from './useDiagram'
 
 async function copyText(text: string): Promise<boolean> {
@@ -39,9 +42,20 @@ function CopyButton({ getText }: { getText: () => string }) {
   )
 }
 
+// Without the lines that a comparison shows as removed.
+function textNow(node: NodeViewProps['node']): string {
+  let text = ''
+  node.forEach((child) => {
+    if (!child.marks.some((m) => m.type.name === 'diffDel')) text += child.text ?? ''
+  })
+  return text
+}
+
 // The picture of a diagram block, and what went wrong when its text does not draw.
 function Diagram({ text, state: { url, error, busy } }: { text: string; state: DiagramState }) {
   const empty = text.trim() === ''
+  // It takes the place of the note; one that was drawn before is there at once.
+  const [waited] = useState(!url)
   return (
     <div contentEditable={false} className="pb-diagram">
       {error && (
@@ -51,7 +65,12 @@ function Diagram({ text, state: { url, error, busy } }: { text: string; state: D
         </pre>
       )}
       {url ? (
-        <img src={url} alt={t.code.diagram} draggable={false} className={error ? 'opacity-60' : undefined} />
+        <img
+          src={url}
+          alt={t.code.diagram}
+          draggable={false}
+          className={cn(waited && 'pb-fade', error && 'opacity-60')}
+        />
       ) : (
         !error && <p className="pb-diagram-note">{empty ? t.code.diagramEmpty : busy ? t.code.diagramRendering : ''}</p>
       )}
@@ -89,13 +108,25 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, HTMLAttr
   const marks = Object.fromEntries(
     Object.entries(HTMLAttributes).filter(([k]) => k.startsWith('data-') || k === 'title'),
   )
+  // The bar has the ground of the first line, which it stands at the end of in a comparison.
+  const first = changedLines(node).find((l) => l.at === 0)?.mark
   // A text that never drew shows its code, so the error has something to point at.
   const forced = diagram && picture.error !== null && picture.url === null
   const shown = diagram ? showCode || forced : true
+  const fold = useFold(shown)
 
   return (
-    <NodeViewWrapper className="pb-code" data-language={languageLabel(language) ?? undefined} {...marks}>
-      <div contentEditable={false} className="pb-code-bar">
+    <NodeViewWrapper
+      className={cn('pb-code', HTMLAttributes.class)}
+      data-language={languageLabel(language) ?? undefined}
+      {...marks}
+    >
+      <div
+        contentEditable={false}
+        className={cn('pb-code-bar', first?.attrs.who != null && `pb-ed-${first.attrs.color}`)}
+        data-editor={first?.attrs.who != null ? first.attrs.editor : undefined}
+        data-line={first && (first.type.name === 'diffIns' ? 'ins' : 'del')}
+      >
         {editable ? (
           <LanguagePicker
             value={language}
@@ -121,10 +152,10 @@ export function CodeBlockView({ node, editor, getPos, updateAttributes, HTMLAttr
             <Code2 className="size-3.5" />
           </button>
         )}
-        <CopyButton getText={() => node.textContent} />
+        {marks['data-diff'] !== 'del' && <CopyButton getText={() => textNow(node)} />}
       </div>
       {/* Kept mounted while hidden: it is where the editor keeps the text. */}
-      <pre spellCheck={false} hidden={!shown}>
+      <pre ref={fold} spellCheck={false} hidden={!shown}>
         <NodeViewContent<'code'> as="code" style={{ whiteSpace: 'pre' }} />
       </pre>
       {diagram && <Diagram text={text} state={picture} />}

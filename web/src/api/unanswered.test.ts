@@ -4,6 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { badWire } from '@/testing/badWire'
 import { ours } from '@/testing/ours'
+import { connection } from './exchange'
+import { limits } from './limits'
 import {
   api as accountApi,
   ApiError,
@@ -17,6 +19,8 @@ import {
 import { MOCK_ADMIN } from './fixtures/data/people'
 import { fixtureFetch } from './fixtures/fetch'
 import { createFixtureServer, type FixtureServer } from './fixtures/server'
+import { makeZip } from './fixtures/zip'
+import { serverOf } from './toAccount'
 
 const api = { ...accountApi, ...spaceApi('default') }
 const real = globalThis.fetch
@@ -75,6 +79,105 @@ describe('what counts as an answer', () => {
     await pass(60_000)
     // Still a write that may or may not have been made.
     expect(save.error).toMatchObject({ code: 'network', status: 0, lost: 'unknown', answered: status })
+  })
+
+  it.each([
+    ['in seconds', () => '40', {}],
+    ['as a date', () => new Date(Date.now() + 40_000).toUTCString(), {}],
+    // By the clock of whoever says it.
+    [
+      'as a date, with this clock an hour off',
+      () => 'Wed, 23 Dec 2026 12:00:40 GMT',
+      { Date: 'Wed, 23 Dec 2026 12:00:00 GMT' },
+    ],
+  ])('says to a save the time a proxy names %s', async (_, at, headers) => {
+    const [{ id }] = (await api.listPages({ limit: 1 })).items
+    const page = await api.getPage(id)
+    net.fault(/\/draft$/, {
+      kind: 'answer',
+      status: 503,
+      body: '<html>Busy</html>',
+      headers: { ...headers, 'Retry-After': at() },
+    })
+    const save = watch(api.putDraft(id, { baseRev: page.rev, prev: '', meta: page.meta, body: 'typed\n' }))
+    await pass(60_000)
+    expect(save.error).toMatchObject({ code: 'network', answered: 503 })
+    expect(Math.abs(save.error!.waits! - 40)).toBeLessThanOrEqual(1)
+  })
+
+  // A read is asked once more: after a short time that was named, else as if none was.
+  const PROXY = { kind: 'answer', status: 503, body: '<html>Busy</html>' } as const
+  it.each([
+    [undefined, 0],
+    ['0', 0],
+    ['3', 3000],
+    ['5', 5000],
+    ['6', 0],
+    ['3600', 0],
+    ['Fri, 31 Dec 9999 23:59:59 GMT', 0],
+  ])('a read that meets one 503 of a proxy with Retry-After %s recovers after %i ms', async (named, ms) => {
+    const [{ id }] = (await api.listPages({ limit: 1 })).items
+    net.asked.length = 0
+    net.fault(
+      /\/pages\/[^/]+$/,
+      { ...PROXY, headers: named === undefined ? {} : { 'Retry-After': named } },
+      { times: 1 },
+    )
+    const read = watch(api.getPage(id))
+    const asked = () => net.asked.filter((a) => /\/pages\/[^/]+$/.test(a.path)).length
+    if (ms) {
+      await pass(ms - 100)
+      expect(asked()).toBe(1)
+    }
+    await pass(200)
+    expect(asked()).toBe(2)
+    expect(read.value).toMatchObject({ id })
+  })
+  it.each([
+    [undefined, 1000],
+    ['3', 3000],
+    ['60', 1000],
+  ])('and one 503 of the server’s own with Retry-After %s after %i ms', async (named, ms) => {
+    limits.serverError = 1000
+    const headers: Record<string, string> = named === undefined ? {} : { 'Retry-After': named }
+    fx.fail('GET', '/api/spaces/default/tree', 503, { code: 'internal' }, { times: 1, headers })
+    const read = watch(api.tree())
+    await pass(ms - 100)
+    expect(read.value).toBeUndefined()
+    await pass(200)
+    limits.serverError = null
+    expect(read.value).toBeDefined()
+  })
+
+  it('a read fails with what is known by then: that PetalBook cannot be reached, not that a part has a fault', async () => {
+    const [{ id }] = (await api.listPages({ limit: 1 })).items
+    net.fault(/./, { ...PROXY, headers: { 'Retry-After': '60' } })
+    const read = watch(api.getPage(id))
+    await pass(60_000)
+    expect(connection.state()).toBe('away')
+    expect(read.error).toMatchObject({ code: 'network', lost: 'read' })
+    expect(read.error!.answered).toBeUndefined()
+    expect(read.error!.waits).toBeUndefined()
+  })
+
+  it('reads a date in Retry-After of the server’s own, and nothing in what is over or no time', async () => {
+    const wait = async (value: string) => {
+      fx.fail(
+        'GET',
+        '/api/spaces/default/tree',
+        503,
+        { code: 'internal' },
+        { times: 2, headers: { 'Retry-After': value } },
+      )
+      const read = watch(api.tree())
+      await pass(5_000)
+      return read.error?.waits
+    }
+    expect(await wait(new Date(Date.now() + 90_000).toUTCString())).toBeGreaterThan(80)
+    // No longer than a day: a timer has an end.
+    expect(await wait('Fri, 31 Dec 9999 23:59:59 GMT')).toBe(86_400)
+    expect(await wait(new Date(Date.now() - 90_000).toUTCString())).toBeUndefined()
+    expect(await wait('soon')).toBeUndefined()
   })
 
   it('says nothing of the kind of a page of another server, or of no answer at all', async () => {
@@ -294,25 +397,62 @@ describe('a write is made once', () => {
     const page = await api.getPage(id)
     net.fault(/draft|logout/, { kind: 'reset' })
     const save = watch(api.putDraft(id, { baseRev: page.rev, prev: '', meta: page.meta, body: 'typed\n' }))
-    const out = watch(api.logout())
+    const out = watch(api.logout(false))
     await pass(20_000)
     expect(save.error).toMatchObject({ code: 'network' })
     expect(out.error).toMatchObject({ code: 'network' })
     expect(net.writes()).toHaveLength(2)
   })
 
-  it('an import, which the server does not remember, is never sent again by itself, and is a new one when pressed again', async () => {
-    net.fault(/\/import/, { kind: 'reset', deliver: true }, { method: 'POST', times: 1 })
-    const file = new Blob(['# One'])
-    const lost = watch(api.importMarkdown(file, { name: 'a.md' }))
+  it('an import is sent again with its id, and pressed again after that it is the same one', async () => {
+    net.fault(/\/import/, { kind: 'reset', deliver: true }, { method: 'POST', times: 2 })
+    const file = new Blob([makeZip({ 'One.md': 'text' })])
+    const lost = watch(api.importMarkdown(file, { name: 'a.zip' }))
     await pass(20_000)
-    expect(net.writes()).toHaveLength(1)
-    expect(lost.error).toMatchObject({ lost: 'unknown', message: '无法确认更改是否已生效。重试前请先查看结果。' })
-    watch(api.importMarkdown(file, { name: 'a.md' }))
+    expect(net.writes()).toHaveLength(2)
+    expect(lost.error).toMatchObject({ lost: 'unknown' })
+    const after = watch(api.importMarkdown(file, { name: 'a.zip' }))
     await pass(20_000)
-    const ids = net.writes().map((w) => w.id)
-    expect(ids).toHaveLength(2)
-    expect(ids[1]).not.toBe(ids[0])
+    expect(after.value).toMatchObject({ pages: 1 })
+    expect(new Set(net.writes().map((w) => w.id)).size).toBe(1)
+    expect((await api.listPages({ limit: 200 })).items.filter((p) => p.title === 'One')).toHaveLength(1)
+  })
+
+  it('a space copied from the device is one import for a run, and is not sent to a server that was started again', async () => {
+    const file = new Blob([makeZip({ 'One.md': 'text' })])
+    fx = createFixtureServer({ mode: 'accounts' })
+    net = badWire(fixtureFetch(fx))
+    globalThis.fetch = net.wire
+    await accountApi.login({ identifier: MOCK_ADMIN.username, password: MOCK_ADMIN.password })
+    const { user } = await accountApi.session()
+    const server = serverOf(user!.id, fx.data.spaces.find((x) => x.info.personal)!.info.id)
+    const { request, send } = server.importer()
+    net.asked.length = 0
+    net.fault(/\/import/, { kind: 'reset', deliver: true }, { method: 'POST', times: 2 })
+    const lost = watch(send(file, 'F', 'a.zip'))
+    await pass(20_000)
+    expect(lost.error).toMatchObject({ lost: 'unknown' })
+    const again = watch(send(file, 'F', 'a.zip'))
+    await pass(20_000)
+    expect(again.value).toMatchObject({ pages: 1 })
+    expect(new Set(net.writes().map((w) => w.id)).size).toBe(1)
+    const count = net.writes().length
+    vi.spyOn(connection, 'instance').mockReturnValue('another')
+    const late = watch(send(file, 'F', 'a.zip'))
+    await pass(20_000)
+    vi.restoreAllMocks()
+    expect(late.error).toMatchObject({ lost: 'unknown' })
+    expect(net.writes()).toHaveLength(count)
+    // Another run is another import.
+    await server.importer().send(file, 'G', 'a.zip')
+    expect(new Set(net.writes().map((w) => w.id)).size).toBe(2)
+    // Asked whether it has ended, with an id that is known and one that is not: refused, and nothing is made.
+    const before = fx.data.spaces.flatMap((s) => s.pages).length
+    for (const id of [request, 'unknown']) {
+      await expect(server.probe('F', 'a.zip', id)).rejects.toMatchObject({ status: 400 })
+      expect(net.writes().at(-1)).toMatchObject({ id, path: net.writes()[0]!.path })
+    }
+    expect(fx.data.spaces.flatMap((s) => s.pages)).toHaveLength(before)
   })
 })
 

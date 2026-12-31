@@ -419,6 +419,40 @@ describe('what is kept this way', () => {
     expect(prefsStore()).toBe(p)
   })
 
+  // `read`: whether the person's file had been read before.
+  it.each([true, false])('the tour’s answer stays when they sign out, and is sent later (%s)', async (read) => {
+    const api = fake()
+    api.down = !read
+    const p = createSyncedPrefs({ api, quietMs: 60_000 })
+    setPrefsStore(p)
+    await p.hydrate('U1')
+    api.down = true
+    writeOnboarding('U1', 'skipped', new Date('2026-11-24T08:00:00Z'))
+    await vi.advanceTimersByTimeAsync(0)
+    p.write('x', 1)
+    p.reset()
+    // As lib/leftBehind does.
+    browserPrefs.remove('pb.prefs.unsent/U1')
+    expect(readOnboarding('U1')?.state).toBe('skipped')
+    // The next person has no part in it.
+    const b = fake()
+    const second = createSyncedPrefs({ api: b, quietMs: 10 })
+    setPrefsStore(second)
+    await second.hydrate('U2')
+    await vi.advanceTimersByTimeAsync(50)
+    expect(b.patches).toEqual([])
+    second.reset()
+    // Theirs again, while their file cannot be read, and once it can.
+    const third = createSyncedPrefs({ api, quietMs: 10, retryMs: 1000 })
+    setPrefsStore(third)
+    await third.hydrate('U1')
+    expect(readOnboarding('U1')?.state).toBe('skipped')
+    api.down = false
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(api.server[onboardingKey('U1')]).toMatchObject({ state: 'skipped' })
+    expect(api.server).not.toHaveProperty('x')
+  })
+
   it('the tour’s answer is sent at once, so that closing the app does not ask again', async () => {
     const api = fake()
     const p = createSyncedPrefs({ api })

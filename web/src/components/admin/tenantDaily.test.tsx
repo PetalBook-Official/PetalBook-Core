@@ -130,7 +130,9 @@ describe("an organization's own daily text interfaces", () => {
     expect(document.querySelector('[data-api="quotes"]')!.textContent).toContain(d.list.types.api)
     await click(document.querySelector('[data-api="quotes"] [aria-label="' + d.list.menuFor('Quotes') + '"]'))
     const item = () =>
-      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent?.trim() === d.delete)
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (e) => e.textContent?.trim() === d.deleteAsk,
+      )
     await settle(() => item() !== undefined, 'the menu')
     await click(item())
     await settle(() => document.querySelector('[data-slot="daily-delete"]') !== null, 'the question')

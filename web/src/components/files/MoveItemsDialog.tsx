@@ -85,7 +85,7 @@ export function MoveItemsDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent sheet>
         <form
           className="grid min-w-0 gap-3"
           onSubmit={(e) => {
@@ -141,7 +141,7 @@ export function MoveItemsDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {t.manage.cancel}
             </Button>
-            <Button type="submit" disabled={chosen === null || busy}>
+            <Button type="submit" busy={busy && t.manage.moveConfirm} disabled={chosen === null}>
               {t.manage.moveConfirm}
             </Button>
           </DialogFooter>

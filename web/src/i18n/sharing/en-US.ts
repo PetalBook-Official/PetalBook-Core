@@ -5,7 +5,7 @@ const lowerFirst = (s: string) => s.replace(/^(Everyone|Members)/, (w) => w.toLo
 
 export const sharingEn: SharingMessages = {
   // The button and the dialog of a page or a space.
-  share: 'Share',
+  share: 'Share…',
   shareTitle: (title) => `Share “${title}”`,
   copyLink: 'Copy link',
   linkCopied: 'Link copied',
@@ -20,14 +20,14 @@ export const sharingEn: SharingMessages = {
   addTitle: (space) => `Add people to “${space}”`,
   showAll: (n) => `Show all ${n}`,
   // Above the list, once it is long.
-  searchPeople: 'Search by name, username, or group',
+  searchPeople: 'Search by name, email, username, or group',
   noPeopleMatch: 'No matching people or groups.',
   // The members of a space as one row, in the dialog of a page.
   spaceMembers: (space) => `Members of the space “${space}”`,
   byRole: 'By their role',
   countByRole: (n) => (n === 1 ? '1 person, by their role' : `${n} people, by their role`),
   roleOf: (name) => `Role of ${name}`,
-  removeRow: 'Remove',
+  removeRow: 'Remove…',
   removeStill: (name, org) => `The role of ${name} in the space will be removed. Everyone in ${org} can still open it.`,
   removeInGroup: (name) => `The role of ${name} will be removed, but they can still open the space through a group.`,
   // In place of the name of the organization, where it is not known.
@@ -52,9 +52,6 @@ export const sharingEn: SharingMessages = {
   // `now` is what counts in place of the choice kept: one of these sentences.
   limitedBySite: (now) => `In effect now: ${lowerFirst(now)}. Limited by the site’s administrator.`,
   limitedByOrganization: (now) => `In effect now: ${lowerFirst(now)}. Limited by the organization’s administrator.`,
-  // In the dialog of a page: the access is that of the whole space.
-  spaceAccess: (space) => `General access to the space “${space}”`,
-  allPages: 'Applies to all pages of the space.',
   // A choice that cannot be picked, as the settings are.
   notAllowedBySite: 'Not allowed by the site’s administrator.',
   notAllowedByOrganization: 'Not allowed by the organization’s administrator.',
@@ -111,7 +108,7 @@ export const sharingEn: SharingMessages = {
   openTo: (org) => `Open to ${org}`,
 
   // The console: the card of the three settings, and the questions before one of them opens something.
-  cardNote: 'How far spaces may be opened to their organization, and what a new space starts with.',
+  cardNote: 'How far pages and spaces may be shared, and what a new space starts with.',
   forceTitle: (org) => `Open every space of ${org}?`,
   forceTitleSite: 'Open every space of every organization?',
   forceEditTitle: (org) => `Let everyone in ${org} edit every space?`,

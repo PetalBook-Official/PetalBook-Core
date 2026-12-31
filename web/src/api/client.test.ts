@@ -259,6 +259,7 @@ describe('403 forbidden', () => {
     await adminApi.adminEnableSpace('01SPACE0001').catch(() => undefined)
     await adminApi.adminDeleteSpace('01SPACE0001').catch(() => undefined)
     await adminApi.adminStatus().catch(() => undefined)
+    await adminApi.serverWork().catch(() => undefined)
     expect(calls.map((c) => `${c.method} ${c.url}${c.body ? ' ' + c.body : ''}`)).toEqual([
       'GET /api/spaces/01SPACE0001/members',
       'POST /api/spaces/01SPACE0001/members {"username":"tang","role":"viewer"}',
@@ -272,6 +273,7 @@ describe('403 forbidden', () => {
       'POST /api/admin/spaces/01SPACE0001/enable {}',
       'DELETE /api/admin/spaces/01SPACE0001 {}',
       'GET /api/admin/status',
+      'GET /api/admin/status/work',
     ])
   })
 
@@ -484,14 +486,14 @@ describe('being signed out', () => {
         headers: { 'Content-Type': 'application/json' },
       })
     globalThis.fetch = answer(200, { idpLogout: 'https://idp.example/slo?SAMLRequest=x' })
-    expect(await accountApi.logout()).toBe('https://idp.example/slo?SAMLRequest=x')
+    expect(await accountApi.logout(false)).toBe('https://idp.example/slo?SAMLRequest=x')
     globalThis.fetch = answer(204, undefined)
-    expect(await accountApi.logout()).toBeNull()
+    expect(await accountApi.logout(false)).toBeNull()
     // Only an https address is gone to.
     globalThis.fetch = answer(200, { idpLogout: 'javascript:alert(1)' })
-    expect(await accountApi.logout()).toBeNull()
+    expect(await accountApi.logout(false)).toBeNull()
     globalThis.fetch = answer(200, { idpLogout: 'http://idp.example/slo' })
-    expect(await accountApi.logout()).toBeNull()
+    expect(await accountApi.logout(false)).toBeNull()
   })
 
   it('signing in re-opens the door, and a session that shows a user does too', async () => {
@@ -503,7 +505,7 @@ describe('being signed out', () => {
     expect(isSignedOut()).toBe(false)
     const spaceId = (await accountApi.spaces()).spaces[0].id
     expect(await spaceApi(spaceId).tags()).toEqual({ tags: [] })
-    await accountApi.logout()
+    await accountApi.logout(false)
     unauthenticated(fx)
     await spaceApi(spaceId)
       .tags()
@@ -534,7 +536,7 @@ describe('429 and 403 that are not about the origin', () => {
       status: 429,
       code: 'rate_limited',
       retryAfter: 42,
-      message: '尝试次数太多，请 42 秒后再试。',
+      message: '请稍后再试。',
       serverMessage: '慢一点',
     })
   })
@@ -547,7 +549,7 @@ describe('429 and 403 that are not about the origin', () => {
     const seen: string[] = []
     const off = onForbidden((m) => seen.push(m))
     const results = await Promise.all([
-      accountApi.changePassword({ current: 'x', new: 'a-long-password' }).catch((x) => x),
+      accountApi.changePassword('a-long-password').catch((x) => x),
       adminApi.users().catch((x) => x),
       adminApi.createInvite().catch((x) => x),
       accountApi.setup({ token: 't', name: 'Ab', password: 'a-long-password' }).catch((x) => x),
@@ -665,6 +667,16 @@ describe('an upload that reports its progress', () => {
       'Content-Type': 'application/octet-stream',
     })
     expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/drop/files?name=a.bin' })
+  })
+
+  it('names what it sends to the drop area by a key, and asks for items by theirs', async () => {
+    const sent = await api.dropUpload(file(), 'a.bin', undefined, undefined, 'k-0')
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/drop/files?name=a.bin&key=k-0' })
+    await expect(api.dropUpload(file(), 'a.bin', undefined, undefined, 'k-0')).resolves.toMatchObject({ id: sent.id })
+    const text = await api.dropAdd({ kind: 'text', text: 'x', key: 'k-t' })
+    const found = await api.dropByKeys(['k-t', 'k-0', 'k-none'])
+    expect(calls.at(-1)).toMatchObject({ method: 'GET', url: '/api/drop?keys=k-t,k-0,k-none' })
+    expect(found.items.map((i) => i.id).sort()).toEqual([sent.id, text.id].sort())
   })
 
   it('turns a refusal into the same error as every other call', async () => {

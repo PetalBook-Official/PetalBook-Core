@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { dropOldSource, loadRawSource, saveRawSource, setAsideSource, takeOldSource } from './useSourceView'
+import { dropOldSource, loadRawSource, saveRawSource, setAsideSource, takeOldSource } from './rawSources'
 
 describe('unfinished source text kept in the browser', () => {
   beforeEach(() => window.localStorage.clear())

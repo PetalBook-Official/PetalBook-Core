@@ -27,8 +27,8 @@ export function viewAllPath(kind: DashboardKind, site: boolean, path: PathFn): s
     case 'domainTrouble':
       return site ? path('tenants', 'domains') : path('settings', 'signin')
     case 'jobsFailed':
-      // There is no page of jobs: they are followed where they were started.
-      return path('storage', 'manage')
+      // The page of jobs is the site's. An organization follows its jobs where they were started.
+      return site ? `${path('status', 'jobs')}?state=trouble` : path('storage', 'manage')
     case 'tenantsOver':
       return path('tenants', 'tenants')
     case 'orgOver':
@@ -59,7 +59,7 @@ export function viewAllKey(kind: DashboardKind, site: boolean): PermissionKey {
     case 'domainTrouble':
       return site ? 'site.tenants.manage' : 'tenant.domains.manage'
     case 'jobsFailed':
-      return 'tenant.storage.read'
+      return site ? 'site.status.read' : 'tenant.storage.read'
     case 'tenantsOver':
       return 'site.tenants.manage'
     case 'orgOver':

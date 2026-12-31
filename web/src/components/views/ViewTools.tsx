@@ -56,7 +56,7 @@ export default function ViewTools({ isTag, type, state, group, onChange, disable
           </PopoverTrigger>
           <PopoverContent
             align="start"
-            className="max-h-[min(32rem,var(--available-height,100dvh),calc(100dvh-2rem))] w-72 max-w-[calc(100vw-1rem)] gap-3 overflow-x-hidden overflow-y-auto"
+            className="max-h-[min(32rem,var(--available-height,100dvh),calc(100dvh-2rem))] w-72 gap-3 overflow-x-hidden overflow-y-auto"
           >
             {wantsGroup && (
               <div className="grid gap-1.5">

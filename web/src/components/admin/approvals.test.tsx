@@ -147,7 +147,7 @@ describe('the approvals list', () => {
   it('denies only after the question is answered', async () => {
     await open((d) => d.admin.safeguards.approvals.push(waiting('ap_A')))
     await settle(() => items().length === 1, 'the request')
-    await pickFromMenu(items()[0], tsg.approvals.deny)
+    await pickFromMenu(items()[0], tsg.approvals.denyAsk)
     expect(m!.requests.some((r) => r.method === 'POST' && r.url === '/api/admin/approvals/ap_A')).toBe(false)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(button(tsg.approvals.deny, document.querySelector('[role="alertdialog"]')!))
@@ -169,9 +169,9 @@ describe('the approvals list as a list', () => {
     await open((d) => d.admin.safeguards.approvals.push(waiting('ap_A')))
     await settle(() => items().length === 1, 'the request')
     expect(button(tsg.approvals.approve, items()[0])).toBeNull()
-    expect(button(tsg.approvals.deny, items()[0])).toBeNull()
+    expect(button(tsg.approvals.denyAsk, items()[0])).toBeNull()
     expect(items()[0].querySelectorAll('button')).toHaveLength(1)
-    expect(await menuOf(items()[0])).toEqual([tsg.approvals.approve, tsg.approvals.deny])
+    expect(await menuOf(items()[0])).toEqual([tsg.approvals.approve, tsg.approvals.denyAsk])
     expect(m!.requests.some((r) => r.method === 'POST' && r.url.startsWith('/api/admin/approvals'))).toBe(false)
   })
 
@@ -238,7 +238,7 @@ describe('the approvals list as a list', () => {
       expect(document.querySelector('[data-slot="columns-hidden"]')).toBeNull()
       const card = document.querySelector<HTMLElement>('[data-slot="data-cards"] li[data-row]')!
       expect(card.textContent).toContain('Olive')
-      expect(await menuOf(card)).toEqual([tsg.approvals.approve, tsg.approvals.deny])
+      expect(await menuOf(card)).toEqual([tsg.approvals.approve, tsg.approvals.denyAsk])
     } finally {
       back()
     }

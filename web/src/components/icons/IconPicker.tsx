@@ -95,9 +95,12 @@ function PickerForm({
 }) {
   const [draft, setDraft] = useState<{ icon: string; color: IconColor | '' }>({ icon: first, color: firstColor })
   const [busy, setBusy] = useState(false)
+  // The button that asked for the save; a choice in the grid is neither.
+  const [asked, setAsked] = useState<'remove' | 'save' | null>(null)
   const [error, setError] = useState('')
   const { told } = useToldByToast()
-  const save = async (next: { icon: string; color: IconColor | '' }) => {
+  const save = async (next: { icon: string; color: IconColor | '' }, by: typeof asked = null) => {
+    setAsked(by)
     setBusy(true)
     setError('')
     try {
@@ -147,8 +150,9 @@ function PickerForm({
         <Button
           type="button"
           variant="ghost"
+          busy={busy && asked === 'remove' && t.icons.remove}
           disabled={busy || (first === '' && firstColor === '')}
-          onClick={() => void save({ icon: '', color: '' })}
+          onClick={() => void save({ icon: '', color: '' }, 'remove')}
         >
           {t.icons.remove}
         </Button>
@@ -156,7 +160,12 @@ function PickerForm({
           <Button type="button" variant="outline" onClick={onClose}>
             {t.icons.cancel}
           </Button>
-          <Button type="button" disabled={busy} onClick={() => void save(draft)}>
+          <Button
+            type="button"
+            busy={busy && asked === 'save' && t.icons.save}
+            disabled={busy}
+            onClick={() => void save(draft, 'save')}
+          >
             {t.icons.save}
           </Button>
         </div>

@@ -51,7 +51,9 @@ describe('the phone scale', () => {
     for (const [name, value] of Object.entries(density))
       for (const c of (value as string).split(/\s+/).filter(Boolean))
         if (!base.has(c) && !c.startsWith('touch-hit'))
-          expect(c, name).toMatch(name === 'CARD_EDGE' ? /^max-md:p[xy]-/ : /^(?:[\w-]+:)*(?:phone|pointer-coarse):/)
+          expect(c, name).toMatch(
+            name === 'CARD_EDGE' ? /^max-md:card-edge$/ : /^(?:[\w-]+:)*(?:phone|pointer-coarse):/,
+          )
   })
 })
 

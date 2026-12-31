@@ -20,7 +20,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
+
+	"petalbook.app/core/engine/filestore"
+	"petalbook.app/core/engine/space"
 )
 
 // Upstream is a server as one credential of an account reaches it. Every error
@@ -41,6 +45,12 @@ type Upstream interface {
 	// Fetch is where Git fetches a space from, with the credential's token as
 	// the password.
 	Fetch(space string) (url string)
+	// Changes reads one answer about what changed in a space, for a copy without
+	// Git. each is called for a file when its line and, if it has one, its whole
+	// text are here; the text is each's to keep. The end is only given when the
+	// last line came and its totals agree: with an error there is none, and what
+	// each was given before still holds.
+	Changes(ctx context.Context, space string, req space.ChangesRequest, start func(space.ChangesStart) error, each func(space.ChangedFile, []byte) error) (space.ChangesEnd, error)
 	// Stage sends the bytes of a file that is not a page, before the apply that
 	// names it, unless the server has them already.
 	Stage(ctx context.Context, sha256 string, size int64, open func() (io.ReadCloser, error)) error
@@ -78,8 +88,16 @@ type Info struct {
 	Assets string
 	// MaxFile is the server's limit on one file, 0 when it did not say.
 	MaxFile int64
-	State   string // as in Head
+	// AttachmentTypes is what may be attached, extensions or ["*"]; nil when the
+	// server did not say.
+	AttachmentTypes []string
+	State           string // as in Head
 }
+
+// RoomWithoutGit is about what a copy without Git takes on the device, but for
+// the attachments that are looked at: the text twice, as files and in the store,
+// and the index, which is as large again or twice that.
+func (i Info) RoomWithoutGit() int64 { return 4 * i.Text }
 
 // AssetsInSpace: the attachments are files of the space's repository, and come
 // with it.
@@ -92,8 +110,21 @@ type Ask struct {
 }
 
 // Head is what the server says of a space. Tip is "" when it does not know,
-// which is not a change.
-type Head struct{ Space, Tip, Role, State string }
+// which is not a change. Reason says more of a State: of HeadUnshared, how the
+// access was lost. It is "" when the server does not say, and one that is not
+// known here counts as that.
+// Rules is another word whenever the server's rules on a file are others, ""
+// when it says nothing.
+type Head struct{ Space, Tip, Role, State, Reason, Rules string }
+
+// The reasons of HeadUnshared.
+const (
+	// UnsharedSpace: the person lost this space, and nothing else is said.
+	UnsharedSpace = "space"
+	// UnsharedMembership: the organization of the space ended the person's
+	// membership. Only this is a removal by the organization.
+	UnsharedMembership = "membership"
+)
 
 // The states of a Head.
 const (
@@ -109,25 +140,38 @@ const (
 	HeadRemove   = "remove"
 )
 
+// ApplyForm is the number of the form an apply is sent in. A later form gets
+// another number, and a server goes on reading every form that was released.
+const ApplyForm = 1
+
 // Change is one apply.
 type Change struct {
-	ID, Base string
-	Files    []ChangeFile
+	ID    string
+	Files []ChangeFile
 }
 
-// ChangeFile is one file of a Change: gone, a page with its text, or another
-// file whose staged bytes SHA256 names.
+// ChangeFile is one file of a Change, moved or not: the page with this id (""
+// for a file that is not a page) is at Path with the text Data, or with the
+// staged bytes that SHA256 names; with neither (Data nil) its content is what it
+// was. Or it is gone. Base says what it was, nil for a new file.
 type ChangeFile struct {
-	Path, ID, BaseBlob string
-	Delete             bool
-	Data               []byte
-	SHA256             string
+	Page, Path string
+	Delete     bool
+	Data       []byte
+	SHA256     string
+	// File, for a content that is not in Data, is the file on this device that has
+	// it, and Blob its Git id. It is staged, and goes by its SHA256.
+	File, Blob string
+	Base       *space.ApplyBase
 }
 
-// Applied is the answer to an apply.
+// Applied is the answer to an apply: the commit that holds the change, what each
+// of its files is there, in the order they were sent, and what could not be
+// combined.
 type Applied struct {
-	Tip       string
-	Conflicts int
+	Commit    string
+	Files     []filestore.AnsweredFile
+	Conflicts []Conflict
 	Written   int
 }
 
@@ -137,9 +181,17 @@ type Refusal struct {
 	Status    int
 	Code, Msg string
 	// Path is the file a refused apply is about, "" when it does not say.
-	Path       string
+	Path string
+	// Allowed are, for SaysType, the types the space takes.
+	Allowed []string
+	// Files are, for SaysBaseUnknown, those that come from something the server does
+	// not have.
+	Files      []RefusedFile
 	RetryAfter time.Duration
 }
+
+// RefusedFile is a file of a refused change, as the change named it.
+type RefusedFile struct{ Page, Path string }
 
 func (r *Refusal) Error() string {
 	return fmt.Sprintf("the server refused: %s (%d %s)", r.Msg, r.Status, r.Code)
@@ -157,6 +209,7 @@ const (
 	SaysRestoring     = "restoring"
 	SaysStageExpired  = "blob_unknown"
 	SaysTooOld        = "client_too_old"
+	SaysAtUnknown     = "at_unknown"
 )
 
 // What an ended credential says is to become of the copies.
@@ -195,7 +248,11 @@ func noSignIn() error {
 // Unavailable is no answer, or one that says nothing but to come later.
 type Unavailable struct {
 	// Offline: the server was not reached, or what answered is not it.
-	Offline    bool
+	Offline bool
+	// TooLarge: what answered is not the server, and takes no request of that size.
+	TooLarge bool
+	// Status is what the server answered with, 0 when it is not known.
+	Status     int
 	RetryAfter time.Duration
 	Err        error
 }
@@ -218,6 +275,15 @@ type Credential interface {
 
 // CredentialToken is the kind of a person's API token.
 const CredentialToken = "token"
+
+// CredentialApp is the kind of the app's own sign-in (Options.Credentials).
+const CredentialApp = "app"
+
+// unanswered: no connection gave an answer, or the server said 503.
+func unanswered(err error) bool {
+	var u *Unavailable
+	return errors.As(err, &u) && (u.Offline || u.Status == 0 || u.Status == http.StatusServiceUnavailable)
+}
 
 func isOffline(err error) bool {
 	var u *Unavailable

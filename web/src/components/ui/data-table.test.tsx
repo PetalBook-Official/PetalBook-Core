@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { moveKey } from '@/testing/drag'
 import { useState } from 'react'
 import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -80,7 +81,7 @@ function Probe(props: {
         }}
         descendingOnly={props.descendingOnly}
         selection={props.onSelect ? { selected: props.selected ?? new Set(), onChange: props.onSelect } : undefined}
-        bulk={<div data-slot="bulk">bulk</div>}
+        bulk={<div data-slot="bulk">{props.selected?.size ?? 0}</div>}
         actions={props.bare ? undefined : (r) => <button type="button">act {r.name}</button>}
         toolbar={props.bare ? <div /> : undefined}
         card={props.card ? { render: (r) => r.name } : undefined}
@@ -186,7 +187,7 @@ describe('the table', () => {
   it('reorders the columns, and a saved order is read again when the page opens', async () => {
     m = await mount(<Probe />, { fixtures: true })
     await open()
-    await click(document.querySelector(`button[aria-label="${tc.table.moveUp('Seen')}"]`))
+    await click(moveKey(document.querySelector('[data-sort-id="seen"]')!, -1))
     expect(headers()).toEqual(['name', 'role', 'seen', 'mail'])
     expect(saved().order).toEqual(['name', 'role', 'seen', 'mail'])
     await m.unmount()
@@ -352,7 +353,7 @@ describe('the table', () => {
     ])
   })
 
-  it('ticks rows and the whole page, and shows the bulk bar while something is ticked', async () => {
+  it('ticks rows and the whole page, and keeps the bulk bar, which goes with a motion of its own', async () => {
     const picks: Set<string>[] = []
     function Picking() {
       const [sel, setSel] = useState(new Set<string>())
@@ -367,10 +368,10 @@ describe('the table', () => {
       )
     }
     m = await mount(<Picking />, { fixtures: true })
-    expect(document.querySelector('[data-slot="bulk"]')).toBeNull()
+    expect(document.querySelector('[data-slot="bulk"]')!.textContent).toBe('0')
     await click(document.querySelector(`input[aria-label="${tc.table.selectRow('Bo')}"]`))
     expect([...picks.at(-1)!]).toEqual(['b'])
-    expect(document.querySelector('[data-slot="bulk"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="bulk"]')!.textContent).toBe('1')
     await click(document.querySelector(`input[aria-label="${tc.table.selectAll}"]`))
     expect([...picks.at(-1)!].sort()).toEqual(['a', 'b'])
     await click(document.querySelector(`input[aria-label="${tc.table.selectAll}"]`))
@@ -924,6 +925,14 @@ describe('resizing a column', () => {
     await pointer('pointerdown', edge(0), 100)
     await pointer('pointerup', window, 100)
     expect(saved()).toBeNull()
+  })
+
+  it('ends with the table where nothing follows the last column: its grip gives a touch screen no two pixels to scroll', async () => {
+    m = await mount(<Probe bare />, { fixtures: true })
+    const grips = [...document.querySelectorAll('[role="separator"]')]
+    expect(grips.at(-1)!.className).toContain('right-0')
+    expect(grips.at(-1)!.className).not.toContain('-right-')
+    expect(grips[0].className).toContain('pointer-coarse:-right-0.5')
   })
 
   it('has a hit area a finger can use, takes no scroll of the page, and shows its grip on hover or focus of the header', async () => {

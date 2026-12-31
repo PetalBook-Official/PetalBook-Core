@@ -125,6 +125,8 @@ function withPasskey() {
 async function chooseGlobex() {
   await settle(() => switcher() !== null, 'the switcher')
   await click(switcher())
+  await settle(() => document.querySelector('[data-slot="space-org"]') !== null, 'the organization row')
+  await click(document.querySelector('[data-slot="space-org"]'))
   await settle(() => items().length === 3, 'the places')
   await click(items().find((e) => e.textContent?.includes('Globex')))
   await settle(() => text().includes(t.tenantVerify.ssoTitle('Globex')), 'the verification step')
@@ -190,6 +192,10 @@ describe('emergency access', () => {
     expect(
       fx.requests.slice(settled).filter((r) => r.url.startsWith('/api/spaces') || r.url.startsWith('/api/notif')),
     ).toEqual([])
+    // The members are there to manage; an account is not made on the emergency proof, which the server refuses.
+    await click([...document.querySelectorAll('a')].find((a) => a.textContent === tc.sections.users))
+    await settle(() => document.querySelector('[data-member]') !== null, 'the members')
+    expect(button(tc.users.create)).toBeFalsy()
     // Leaving goes home, which asks nothing.
     await click(button(t.emergency.leave))
     await settle(() => document.querySelector('[data-slot="emergency-banner"]') === null, 'the bar going')

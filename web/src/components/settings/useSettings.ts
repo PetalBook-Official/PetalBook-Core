@@ -2,7 +2,7 @@ import { useCallback, useContext, useMemo, useState } from 'react'
 import { matchPath, parsePath, useLocation, useNavigate } from 'react-router'
 import { HeldSpace, rememberSpace, useActiveSpace, useSession } from '@/api/hooks'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { settingsPath, type SectionId } from './sections'
+import { belowPath, settingsPath, settingsPlace, type BelowId, type SectionId } from './sections'
 
 // Carried in the location state of the settings address: where the person was,
 // so closing returns there (and a deep link, which has none, closes to home).
@@ -12,11 +12,19 @@ export interface SettingsState {
   space?: string
   // The page was opened from the list of a narrow window, which is the entry before it.
   list?: boolean
+  // A page below a section was opened from that section, which is the entry before it.
+  section?: boolean
+  // How many entries of the settings are under this one: the list, a section.
+  steps?: number
 }
+
+// How far back the entry is that the settings were opened from.
+export const outOfSettings = (state: SettingsState | null) => -1 - (state?.steps ?? 0)
 
 // Opens the settings dialog on a section (the first one there is, without one).
 // Moving between sections replaces the entry, so a single "back" or Close
-// leaves settings whatever was visited inside. In a narrow window the list has an entry of its own under the page.
+// leaves settings whatever was visited inside. In a narrow window the list has an entry of its own under the page, and
+// at any width a section has one under a page below it (useOpenBelow).
 export function useOpenSettings() {
   const navigate = useNavigate()
   const { replace, state } = useSettingsLink()
@@ -43,9 +51,20 @@ export function useSettingsLink(): { replace: boolean; state: SettingsState } {
   return useMemo(() => {
     if (!isSettingsPath(location.pathname))
       return { replace: false, state: { from: location.pathname + location.search + location.hash } }
-    const state = (location.state as SettingsState | null) ?? {}
+    // (What takes the place of a page below a section is not below it.)
+    const state: SettingsState = { ...(location.state as SettingsState | null), section: undefined }
     return { replace: true, state: space ? { ...state, space } : state }
   }, [location, space])
+}
+
+// Opens a page below a section from that section: an entry of its own, so that back leads to the section.
+export function useOpenBelow(section: SectionId, below: BelowId) {
+  const navigate = useNavigate()
+  const { state } = useSettingsLink()
+  return useCallback(() => {
+    const opened: SettingsState = { ...state, list: undefined, section: true, steps: (state.steps ?? 0) + 1 }
+    void navigate(belowPath(section, below), { state: opened })
+  }, [navigate, state, section, below])
 }
 
 // For what leaves the app for a sign-in elsewhere and comes back to a section: the same space's, by the address, or by
@@ -61,8 +80,9 @@ export function useOutside(section: SectionId): { back: string; leave: (url: str
   }
 }
 
-// Whether an address is the settings dialog's: `/settings` or `/settings/<section>`, nothing deeper (that is not-found).
-export const isSettingsPath = (pathname: string) => /^\/settings(\/[^/]+)?\/?$/.test(pathname)
+// Whether an address is the settings dialog's: `/settings`, `/settings/<section>` or a page below a section, nothing
+// else (that is not-found).
+export const isSettingsPath = (pathname: string) => settingsPlace(pathname) !== null
 
 // A move that only puts the settings dialog over the page, or takes it away again: the page stays mounted (see
 // layout/AppPages), so it is not being left, and what guards leaving it has nothing to ask.

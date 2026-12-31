@@ -3,8 +3,7 @@ import { Fingerprint, KeyRound, MoreHorizontal, Pencil, Trash2 } from 'lucide-re
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { keys, useAuthProviders } from '@/api/hooks'
-import { useOutside } from '@/components/settings/useSettings'
-import type { AccountInfo, AccountMethod, Passkey, PublicProvider } from '@/api/types'
+import type { AccountInfo, AccountMethod, Passkey } from '@/api/types'
 import { ProviderIcon } from '@/components/auth/ProviderIcon'
 import { FormMessage } from '@/components/auth/Field'
 import {
@@ -24,10 +23,12 @@ import { absoluteTime } from '@/lib/time'
 import { toast } from 'sonner'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/signin'
-import { AddPasskey, usePasskeyActions } from './PasskeysSection'
+import { usePasskeyActions } from './PasskeysSection'
+import { useOpenBelow } from './useSettings'
 import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows } from '@/components/ui/motion'
+import { AddButton } from '@/components/people/FormDialog'
 
 // One row's action: an item of the row's menu (an icon and its words).
 interface Action {
@@ -64,12 +65,11 @@ interface Row {
 
 // The account's one list of sign-in methods (docs/api.md, "GET /api/account"): the password, each linked sign-in
 // and each passkey, with when each was added and last used and what can be done with it. From 560px it is a table;
-// under that each method is a card; either way its actions are in one "…" menu. Below it, how to add one: link a provider, add a
-// passkey, set a password.
+// under that each method is a card; either way its actions are in one "…" menu. One button at the heading adds one: it
+// opens a page below this one with what can be added (AddSignInMethod).
 export function SignInMethods({ account, onPassword }: { account: AccountInfo; onPassword: () => void }) {
   const qc = useQueryClient()
   const providers = useAuthProviders()
-  const outside = useOutside('security')
   const passkeyActions = usePasskeyActions(account)
   const [removing, setRemoving] = useState<AccountMethod | null>(null)
   const [busy, setBusy] = useState(false)
@@ -77,19 +77,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
   const methods = account.methods ?? []
   const passkeys = new Map((account.passkeys ?? []).map((p) => [p.id, p]))
   const publicProviders = providers.data?.providers ?? []
-  // A button for each enabled provider the person has no linked sign-in at: one per provider.
-  const linked = new Set(methods.filter((m) => m.type === 'identity').map((m) => m.providerSlug))
-  const linkable = publicProviders.filter((p) => !linked.has(p.slug))
-
-  const link = async (p: PublicProvider) => {
-    setError('')
-    try {
-      const { url } = await api.startLink(p.slug, '/settings')
-      outside.leave(url)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : t.auth.failed)
-    }
-  }
+  const add = useOpenBelow('security', 'add')
 
   const unlink = async () => {
     if (!removing?.id) return
@@ -123,8 +111,8 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
         actions: [
           {
             id: 'password',
-            label: t.settings.changePassword,
-            aria: t.settings.changePassword,
+            label: t.settings.changePasswordMenu,
+            aria: t.settings.changePasswordMenu,
             icon: <KeyRound aria-hidden="true" />,
             onClick: onPassword,
           },
@@ -201,7 +189,16 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
   const lastUsed = (r: Row) => (r.lastUsed ? absoluteTime(r.lastUsed) : ts.methods.neverUsed)
 
   return (
-    <SettingsSection title={ts.methods.title} id="methods-heading" description={ts.methods.help}>
+    <SettingsSection
+      title={ts.methods.title}
+      id="methods-heading"
+      description={ts.methods.help}
+      actions={
+        <AddButton data-opens="add" onClick={add}>
+          {ts.methods.addTitle}
+        </AddButton>
+      }
+    >
       {account.user.passkeyRequired && <FormMessage tone="info">{ts.passkeys.required}</FormMessage>}
       {/* The layout follows the width of this box, not the window: the settings dialog is narrower than the window. In a box under 560px each method is a card of its own, its actions in a menu. */}
       <div className="@container/methods min-w-0">
@@ -288,39 +285,6 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
       <Reveal open={!!(error || passkeyActions.error)}>
         <FormMessage>{error || passkeyActions.error}</FormMessage>
       </Reveal>
-      <div className="flex flex-col gap-3 border-t pt-3" data-slot="methods-add">
-        <h4 className="text-sm font-medium">{ts.methods.addTitle}</h4>
-        <Reveal open={!account.hasPassword}>
-          <div className="grid gap-1">
-            <p className="text-xs text-muted-foreground">{t.settings.setHelp}</p>
-            <Button type="button" variant="outline" className="self-start" onClick={onPassword}>
-              <KeyRound aria-hidden="true" />
-              {t.settings.setPassword}
-            </Button>
-          </div>
-        </Reveal>
-        {/* One column of buttons: the same room between every two of them. */}
-        <div className="flex flex-col gap-2" data-slot="methods-add-buttons">
-          {/* The providers are asked for after the account: their buttons open their room. */}
-          <Reveal open={linkable.length > 0}>
-            <div className="grid grid-cols-1 gap-2 @xl:max-w-sm">
-              {linkable.map((p) => (
-                <Button
-                  key={`${p.kind}/${p.slug}`}
-                  type="button"
-                  variant="outline"
-                  className="max-w-full min-w-0 justify-self-start gap-2"
-                  onClick={() => void link(p)}
-                >
-                  <ProviderIcon icon={p.icon} />
-                  <span className="min-w-0 truncate">{ts.identities.link(p.name)}</span>
-                </Button>
-              ))}
-            </div>
-          </Reveal>
-          <AddPasskey account={account} className="max-w-full self-start gap-2" />
-        </div>
-      </div>
       {passkeyActions.dialogs}
       <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <AlertDialogContent>

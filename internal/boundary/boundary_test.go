@@ -37,16 +37,18 @@ func readModule(t *testing.T) {
 // the index, git storage and one space. Keep in step with the design doc.
 var enginePackages = []string{
 	"engine/space", "engine/gitstore", "engine/filestore", "engine/index", "engine/page", "engine/merge",
-	"internal/links", "internal/headings",
+	"internal/links", "internal/headings", "internal/mdparse",
 	// Public pages: Markdown to HTML and the built-in theme, shared by the server and static publishing.
 	"engine/publish",
 	// Exports: a page, a folder or a space as files (Markdown, HTML, a static site), streamed as a zip.
 	"engine/export",
 	// Leaf helpers the engine uses; they carry no server concept either.
-	"engine/langtag", "engine/locale", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile",
+	"engine/langtag", "engine/locale", "engine/sentence", "internal/icons", "internal/yamlfile", "internal/sqlitefile", "internal/convert",
 	"internal/osfile",
 	// Files for the person's account alone (the key ssh reads): the standard library, x/sys and osfile.
 	"internal/secretfile",
+	// Which types of file may be attached, and which a page shows: the standard library only.
+	"engine/filetypes",
 	// Images people give (avatars, a space's icon), re-encoded: the standard
 	// library and golang.org/x/image only.
 	"engine/images",
@@ -69,7 +71,7 @@ var knownExceptions = map[string]string{}
 // testSupportPackages are packages only tests of the engine and client sets
 // may import. They move out with those sets, so a test using one still needs
 // nothing of the server.
-var testSupportPackages = []string{"testguard", "client/userstate/userstatetest", "internal/testlink", "client/ghpages/ghtest", "client/copies/copiestest", "client/unreliable"}
+var testSupportPackages = []string{"testguard", "testguard/notemp", "client/userstate/userstatetest", "client/todos/todostest", "internal/testlink", "client/ghpages/ghtest", "client/copies/copiestest", "client/unreliable", "internal/convert/converttest"}
 
 // testExternalOK are the standard-library paths the tests of the engine set
 // may import although the engine itself may not: the git storage's tests serve
@@ -220,8 +222,17 @@ func chain(parent map[string]string, to string) string {
 // The server imports them too; they import nothing of the server. Keep in step
 // with the design doc (docs/design/boundary.md, apps.md §5).
 var clientPackages = []string{
-	"cmd/petalbook-engine", "client/localapi", "client/userstate", "client/localstate", "client/spaces", "client/copies", "client/drafts", "internal/importer", "client/webui", "internal/webdist", "client/cmdenv", "client/datalock", "client/ghpages", "internal/thirdparty",
+	"cmd/petalbook-engine", "client/localapi", "client/userstate", "client/localstate", "client/todos", "client/todos/repeat", "client/spaces", "client/copies", "client/diskuse", "client/drafts", "internal/importer", "client/webui", "internal/webdist", "client/cmdenv", "client/datalock", "client/ghpages", "internal/thirdparty",
+	"client/phone", "client/phone/wire",
 }
+
+// sharedPackages keep to the rules of the client set, but only the server
+// imports them: the apps have the same in their own languages.
+var sharedPackages = []string{"client/push"}
+
+// phoneRoot is what the apps on phones are built from in place of the command,
+// which reaches it too ("account").
+const phoneRoot = "client/phone"
 
 // clientForbiddenExternal are import paths the client set may not reach: the
 // server (its module, which builds on Core), mail, RPC and server databases,
@@ -241,7 +252,8 @@ var clientForbiddenExternal = []string{
 // and the client set reach, whether or not the engine's command reaches them: a
 // package of this module must be of one of those sets, and none of
 // clientForbiddenExternal may be reached. Every package of clientPackages must
-// be reached from the command, since the client set is what it is built from.
+// be reached from the command or from phoneRoot, since the client set is what
+// they are built from.
 func TestClientDoesNotImportServer(t *testing.T) { checkClient(t, false) }
 
 // The same for what the tests of the engine set and of the client set import,
@@ -252,13 +264,13 @@ func TestClientTestsDoNotImportServer(t *testing.T) { checkClient(t, true) }
 func checkClient(t *testing.T, tests bool) {
 	readModule(t)
 	const root = "cmd/petalbook-engine"
-	roots := append(append([]string{root}, enginePackages...), clientPackages...)
+	roots := append(append(append([]string{root}, enginePackages...), clientPackages...), sharedPackages...)
 	if tests {
 		roots = append(roots, testSupportPackages...)
 	}
 	graph := importGraph(t, roots, tests)
 	allowed := map[string]bool{}
-	for _, p := range append(append([]string{}, enginePackages...), clientPackages...) {
+	for _, p := range append(append(append([]string{}, enginePackages...), clientPackages...), sharedPackages...) {
 		allowed[module+p] = true
 	}
 	if tests {
@@ -292,8 +304,8 @@ func checkClient(t *testing.T, tests bool) {
 			queue = append(queue, imp)
 		}
 	}
-	reached := map[string]bool{module + root: true}
-	queue = []string{module + root}
+	reached := map[string]bool{module + root: true, module + phoneRoot: true}
+	queue = []string{module + root, module + phoneRoot}
 	for len(queue) > 0 {
 		cur := queue[0]
 		queue = queue[1:]
@@ -306,7 +318,7 @@ func checkClient(t *testing.T, tests bool) {
 	}
 	for _, p := range clientPackages {
 		if !reached[module+p] {
-			t.Errorf("%s is listed as a client package, but %s does not reach it", p, root)
+			t.Errorf("%s is listed as a client package, but neither %s nor %s reaches it", p, root, phoneRoot)
 		}
 	}
 }
@@ -347,7 +359,7 @@ func TestEveryPackageIsInASet(t *testing.T) {
 		t.Fatalf("go list %s...: %v", module, err)
 	}
 	known := map[string]bool{}
-	for _, set := range [][]string{enginePackages, clientPackages, testSupportPackages, outsideTheSets} {
+	for _, set := range [][]string{enginePackages, clientPackages, sharedPackages, testSupportPackages, outsideTheSets} {
 		for _, p := range set {
 			known[p] = true
 		}
@@ -386,7 +398,7 @@ func TestThePhonesPackagesStartNoProgram(t *testing.T) {
 	t.Parallel()
 	readModule(t)
 	for _, goos := range []string{"ios", "android"} {
-		cmd := exec.Command("go", "list", "-deps", "-json=ImportPath,Imports", module+"engine/space", module+"engine/filestore")
+		cmd := exec.Command("go", "list", "-deps", "-json=ImportPath,Imports", module+"engine/space", module+"engine/filestore", module+phoneRoot)
 		cmd.Env = append(cmd.Environ(), "GOOS="+goos, "GOARCH=arm64", "CGO_ENABLED=0")
 		out, err := cmd.Output()
 		if err != nil {

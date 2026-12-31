@@ -23,17 +23,50 @@ export function browserOs(ua = navigator.userAgent, touchPoints = navigator.maxT
   return /Linux|X11/.test(ua) ? 'linux' : 'other'
 }
 
-// The app's version is the shell's to tell, and it answers after the first requests are out.
+// The system this client runs on: what the app says, else what the browser says.
+export const clientOs = (): string => shellIdentity()?.os ?? browserOs()
+
+// The app's version is in what the shell is. One that says none there, or none that can be compared, is asked (shell.info),
+// and answers after the page has begun.
+const VERSION = /^\d+(\.\d+){0,3}(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/
 let asked: object | null = null
 let appVersion = ''
+let coming: Promise<boolean> | null = null
 function learnVersion() {
   const shell = shellNow()
   if (shell === asked) return
   asked = shell
+  held = null
   appVersion = ''
-  void shellInfo().then((info) => {
-    if (asked === shell && info && VALUE.test(info.app)) appVersion = info.app
+  coming = null
+  const own = shellIdentity()?.version
+  if (typeof own === 'string' && VERSION.test(own) && VALUE.test(own)) {
+    appVersion = own
+    return
+  }
+  coming = shellInfo().then((info) => {
+    if (asked !== shell) return false
+    coming = null
+    if (!info || !VALUE.test(info.app)) return false
+    appVersion = info.app
+    return true
   })
+}
+
+// While the shell has not answered, requests say no version: resolves to whether one was learned. Null in a browser and
+// once the shell has answered.
+export function versionToCome(): Promise<boolean> | null {
+  if (!shellIdentity()) return null
+  learnVersion()
+  return coming
+}
+
+// Until then nothing is asked of a server; but a shell that never answers holds nothing up for longer than this.
+export const VERSION_WAIT_MS = 2_000
+let held: Promise<unknown> | null = null
+export function versionSettled(): Promise<unknown> | null {
+  const waits = versionToCome()
+  return waits && (held ??= Promise.race([waits, new Promise((r) => setTimeout(r, VERSION_WAIT_MS))]))
 }
 
 export function clientHeader(): string {
@@ -58,6 +91,9 @@ const BROWSERS: Record<string, string> = {
   safari: 'Safari',
   opera: 'Opera',
 }
+
+// The system as people write it; "" for one without a name of its own.
+export const systemName = (os: string): string => SYSTEMS[os] ?? ''
 
 const joined = (...parts: string[]) => parts.filter(Boolean).join(' ')
 

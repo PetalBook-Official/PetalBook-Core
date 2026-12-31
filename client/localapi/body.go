@@ -28,9 +28,17 @@ func jsonBody(r *http.Request) bool {
 // own read timeout counts from the first byte of the request, and would refuse
 // a long page that is still arriving. A host calls it once it knows who is
 // asking; strangers keep the server's timeout, or they could hold connections
-// open at no cost. The bodies of files are left to their handlers.
+// open at no cost. The bodies of files are left to their handlers (PatientFile).
 func PatientBody(w http.ResponseWriter, r *http.Request, t BodyTimes) {
-	if r.Body == nil || r.Body == http.NoBody || !jsonBody(r) {
+	if jsonBody(r) {
+		PatientFile(w, r, t)
+	}
+}
+
+// PatientFile is PatientBody whatever the body is, for a handler that takes the bytes
+// of a file and wants a sender who stopped to be noticed.
+func PatientFile(w http.ResponseWriter, r *http.Request, t BodyTimes) {
+	if r.Body == nil || r.Body == http.NoBody {
 		return
 	}
 	if t.Idle <= 0 {

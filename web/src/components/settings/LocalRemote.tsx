@@ -12,7 +12,7 @@ import { ApiError, spaceApi } from '@/api/client'
 import { useActiveSpace, useConnectRemote, useDisconnectRemote, useRemote, useSyncRemote } from '@/api/hooks'
 import type { ConnectRemoteInput, Remote, RemoteKey, SyncResult } from '@/api/types'
 import { FormMessage, Field } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton, SectionSkeleton } from '@/components/skeletons'
 import {
   AlertDialog,
@@ -31,9 +31,11 @@ import { t } from '@/i18n'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { SettingsNote, SettingsSection } from './SettingsParts'
-import { Notice, PublicKey, StateBadge } from './SyncPanel'
+import { Notice, PublicKey, StateBadge } from './RemoteParts'
 import { CARD_EDGE, SECTION_STACK_Y } from '@/lib/density'
-import { Radio } from '@/components/ui/radio'
+import { Segmented } from '@/components/ui/segmented'
+import { tgs } from '@/i18n/gitServices'
+import { WayServices } from './GitServices'
 import { useRefusal } from '@/components/layout/useSpaceState'
 import { Reveal, Swap, useOpening } from '@/components/ui/motion'
 
@@ -175,9 +177,9 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
       )}
 
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => void syncNow()} disabled={sync.isPending}>
-          {sync.isPending ? <Spinner /> : <RefreshCw />}
-          {sync.isPending ? t.localSync.syncing : t.localSync.syncNow}
+        <Button onClick={() => void syncNow()} busy={sync.isPending && t.localSync.syncing}>
+          <RefreshCw />
+          {t.localSync.syncNow}
         </Button>
         <Button variant="outline" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
           {editing ? t.localSync.cancelEdit : t.localSync.editConnection}
@@ -206,7 +208,7 @@ function Following({ space, remote }: { space: string; remote: Remote }) {
             <AlertDialogCancel>{t.localSync.disconnectCancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              disabled={disconnect.isPending}
+              busy={disconnect.isPending && t.localSync.disconnectConfirm}
               onClick={() => void doDisconnect()}
             >
               {t.localSync.disconnectConfirm}
@@ -381,18 +383,23 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
     }
   }
 
+  // The device keeps the repository in full and asks nothing of the host but Git over HTTPS or SSH.
+  const anyService = <p className="text-xs text-muted-foreground">{tgs.device}</p>
   const urlField = (
-    <Field
-      label={t.localSync.url}
-      help={t.localSync.urlHelp}
-      value={url}
-      onChange={(e) => pickByAddress(e.target.value)}
-      placeholder={t.localSync.urlPlaceholder}
-      error={fieldError.url}
-      autoComplete="off"
-      spellCheck={false}
-      inputMode="url"
-    />
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Field
+        label={t.localSync.url}
+        help={t.localSync.urlHelp}
+        value={url}
+        onChange={(e) => pickByAddress(e.target.value)}
+        placeholder={t.localSync.urlPlaceholder}
+        error={fieldError.url}
+        autoComplete="off"
+        spellCheck={false}
+        inputMode="url"
+      />
+      {anyService}
+    </div>
   )
   const branchField = (
     <Field
@@ -408,24 +415,19 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
   const credentialPicker = (
     <fieldset className="grid min-w-0 gap-2">
       <legend className="mb-1 text-sm font-medium">{t.localSync.credential}</legend>
-      <div role="radiogroup" aria-label={t.localSync.credential} className="flex flex-wrap gap-2">
-        {(['ssh', 'token'] as const).map((k) => (
-          <label
-            key={k}
-            className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm pointer-coarse:min-h-11 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${kind === k ? 'border-brand bg-brand/5' : ''} ${CARD_EDGE}`}
-          >
-            <Radio
-              name={`credential-${space}`}
-              checked={kind === k}
-              onChange={() => {
-                setKind(k)
-                setChose(true)
-              }}
-            />
-            {k === 'ssh' ? t.localSync.ssh : t.localSync.token}
-          </label>
-        ))}
-      </div>
+      <Segmented
+        label={t.localSync.credential}
+        value={kind}
+        options={[
+          { value: 'ssh', label: t.localSync.ssh },
+          { value: 'token', label: t.localSync.token },
+        ]}
+        onChange={(k) => {
+          setKind(k as typeof kind)
+          setChose(true)
+        }}
+      />
+      <WayServices way={kind} />
     </fieldset>
   )
   const rotateDialog = (
@@ -475,9 +477,14 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
                 </>
               ) : (
                 <div>
-                  <Button type="button" variant="outline" onClick={() => void makeKey(false)} disabled={keyBusy}>
-                    {keyBusy ? <Spinner /> : <KeyRound />}
-                    {keyBusy ? t.localSync.makingKey : t.localSync.makeKey}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void makeKey(false)}
+                    busy={keyBusy && t.localSync.makingKey}
+                  >
+                    <KeyRound />
+                    {t.localSync.makeKey}
                   </Button>
                 </div>
               )}
@@ -528,9 +535,9 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
         <Problem error={error} />
       </Reveal>
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={connect.isPending}>
-          {connect.isPending ? <Spinner /> : <Save aria-hidden="true" />}
-          {connect.isPending ? t.localSync.connecting : existing ? t.localSync.saveChanges : t.localSync.connect}
+        <Button type="submit" busy={connect.isPending && t.localSync.connecting}>
+          <Save aria-hidden="true" />
+          {existing ? t.localSync.saveChanges : t.localSync.connect}
         </Button>
       </div>
     </form>
@@ -545,6 +552,7 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       title: g.repo.title,
       outside: true,
       body: <p>{g.repo.body}</p>,
+      children: anyService,
       links: [{ label: g.repo.github, href: 'https://github.com/new' }],
     },
     {
@@ -619,7 +627,6 @@ function ConnectForm({ space, existing, onDone }: { space: string; existing: Rem
       guide={
         <Guide
           title={g.title}
-          intro={g.intro}
           steps={steps}
           finish={{ label: g.connect.action, onClick: () => void submit(), pending: connect.isPending }}
         />

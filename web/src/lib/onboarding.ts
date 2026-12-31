@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { prefsStore } from './prefsStore'
 
-// The first-sign-in tour: whether this person has done it or skipped it, and the requests to open it (the help menu,
+// The first-sign-in tour: whether this person has done it or skipped it, and the requests to open it ("Help",
 // the notice about their repository). The state is a preference of the person: it goes through the prefs store, so it is
 // in their personal space when they have one and in this browser when they do not, never in the database.
 
@@ -40,13 +40,17 @@ export function writeOnboarding(userId: string, state: Onboarding['state'], at =
   void store.flush?.()
 }
 
-export type TourStep = 'welcome' | 'page' | 'editor' | 'favorites' | 'search' | 'repo' | 'admin' | 'done'
+export type TourStep =
+  'welcome' | 'device' | 'copy' | 'page' | 'editor' | 'favorites' | 'search' | 'repo' | 'admin' | 'done'
 
 // The steps of the tour for this person: the repository step only when the site or the organization asks for one that is
-// not connected yet, the administrators' step only for administrators.
-export function tourSteps(o: { admin: boolean; repo: boolean }): TourStep[] {
+// not connected yet, the administrators' step only for administrators, and the one of what is kept on this device only in
+// an app that has not asked yet; the one about the pages of a phone's own place likewise.
+export function tourSteps(o: { admin: boolean; repo: boolean; device?: boolean; copy?: boolean }): TourStep[] {
   return [
     'welcome',
+    ...(o.device ? (['device'] as const) : []),
+    ...(o.copy ? (['copy'] as const) : []),
     'page',
     'editor',
     'favorites',

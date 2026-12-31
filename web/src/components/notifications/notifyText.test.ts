@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { formatBytes } from '@/lib/bytes'
 import { tmo } from '@/i18n/moderation'
+import { tmx } from '@/i18n/myExports'
 import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
 import { describeNotification } from './notifyText'
@@ -35,6 +36,15 @@ describe('the notice that someone changed the account', () => {
       ),
     )
     expect(d.title).not.toBe(tn.items.unknown)
+  })
+})
+
+describe('the notice that the deletion of the account was canceled', () => {
+  it('says why it was to be deleted, and leads to the ways to sign in', () => {
+    const d = describeNotification(note('account_deletion_canceled', { cause: 'apple' }))
+    expect(d.title).toBe(tn.items.deletionCanceled.title)
+    expect(d.body).toBe(tn.items.deletionCanceled.body)
+    expect(d.to).toBe('/settings/security')
   })
 })
 
@@ -100,6 +110,20 @@ describe('the notice that attachments were cleaned up on their own', () => {
     expect(d.title).toBe(tn.items.autoRemoved.title('Tang'))
     expect(d.body).toBe(tn.items.autoRemoved.body(3, '2 KB'))
     expect(d.to).toBe('/s/SP1/check')
+  })
+})
+
+describe('the notice that an offline copy is to be removed', () => {
+  it('names the space and the device, and says so when changes are lost with it', () => {
+    const of = (unsent: number) =>
+      describeNotification({
+        ...note('offline_copy_removal', { space: 'SP1', name: 'Handbook', device: 'My phone', unsent }),
+        ref: 'SP1',
+      })
+    expect(of(0).title).toBe(tn.items.offlineCopyRemoval.title('Handbook'))
+    expect(of(0).body).toBe(tn.items.offlineCopyRemoval.body('My phone', false))
+    expect(of(2).body).toBe(tn.items.offlineCopyRemoval.body('My phone', true))
+    expect(of(2).body).not.toBe(of(0).body)
   })
 })
 
@@ -208,6 +232,14 @@ describe('the notices of an export made in the background', () => {
     expect(d.to).toBe('/settings/import#my-exports-heading')
   })
 
+  it('say how many attachments are not in it', () => {
+    const p = { export: 'E1', space: 'S1', name: 'Notes', format: 'md', bytes: 1, expires: '' }
+    const body = describeNotification(note('export_ready', { ...p, missing: 3 })).body
+    expect(body).toBe(tn.items.exportReady.body(formatBytes(1), '', 3))
+    expect(body).toContain('3')
+    expect(describeNotification(note('export_ready', p)).body).toBe(tn.items.exportReady.body(formatBytes(1), '', 0))
+  })
+
   it('say the export could not be made, with the reason as text, and lead to My exports', () => {
     const d = describeNotification({
       ...note('export_failed', { export: 'E1', space: 'S1', name: 'Notes', error: 'the room is <b>full</b>' }),
@@ -215,6 +247,8 @@ describe('the notices of an export made in the background', () => {
     })
     expect(d.title).toBe(tn.items.exportFailed.title('Notes'))
     expect(d.body).toBe('the room is <b>full</b>')
+    const known = note('export_failed', { name: 'Notes', error: 'no room', errorCode: 'exports_full' })
+    expect(describeNotification(known).body).toBe(tmx.errors.exports_full)
     expect(d.to).toBe('/settings/import#my-exports-heading')
   })
 

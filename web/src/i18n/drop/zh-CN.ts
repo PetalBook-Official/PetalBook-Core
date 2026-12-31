@@ -36,7 +36,7 @@ export const dropZhCN = {
     showLess: '收起',
     copy: '复制',
     copied: '已复制',
-    copyFailed: '无法自动复制：文字已选中，请按 Ctrl+C（⌘+C）。',
+    copyFailed: (keys: string) => `无法自动复制：文字已选中，请按 ${keys}。`,
     download: '下载',
     pin: '置顶',
     unpin: '取消置顶',
@@ -68,9 +68,11 @@ export const dropZhCN = {
     saved: '已保存',
     confirmTitle: '立即删除这些项目？',
     confirmBody: (n: number, more: boolean) =>
-      more
-        ? `缩短后，将立即永久删除至少 ${n} 项；列表尚未全部加载，超过期限的项目可能更多。`
-        : `缩短后，将立即永久删除 ${n} 项。`,
+      more && n === 0
+        ? '缩短后，超过期限的项目将立即被永久删除；列表尚未全部加载，可能有超过该期限的项目。'
+        : more
+          ? `缩短后，将立即永久删除至少 ${n} 项；列表尚未全部加载，超过期限的项目可能更多。`
+          : `缩短后，将立即永久删除 ${n} 项。`,
     confirmAction: '删除并修改',
     cancel: '取消',
   },

@@ -118,15 +118,24 @@ describe('a chunk that cannot be read', () => {
   const gone = () => new TypeError('Failed to fetch dynamically imported module: http://x/assets/A-1.js')
   const settled = () => new Promise((r) => setTimeout(r, 20))
   const reload = vi.fn()
-  const real = env.reload
+  const real = { ...env }
   beforeAll(() => installStaleChunkHandler())
   beforeEach(() => {
     resetStaleChunkForTests()
     sessionStorage.clear()
     reload.mockClear()
     env.reload = reload
+    env.served = () => Promise.resolve(true)
   })
-  afterAll(() => void (env.reload = real))
+  afterAll(() => void Object.assign(env, real))
+
+  it('does not reload while the server does not answer: the browser would show its own error page', async () => {
+    env.served = () => Promise.resolve(false)
+    await vite(gone())().catch(() => {})
+    await settled()
+    expect(reload).not.toHaveBeenCalled()
+    expect(sessionStorage.length).toBe(0)
+  })
 
   it('reloads the page when the person asked for it', async () => {
     await vite(gone())().catch(() => {})

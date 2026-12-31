@@ -6,7 +6,7 @@
 
 The conditions:
 
-1. **The app needs Android 11 and WebView 139 or later, and must draw behind the system bars.** The page then notices the keyboard by itself. With an older WebView the app shows a page that asks to update it. [The lowest versions](#the-lowest-versions).
+1. **The app needs Android 11 and WebView 140 or later, and must draw behind the system bars.** The page then notices the keyboard by itself. With an older WebView the app shows a page that asks to update it. [The lowest versions](#the-lowest-versions).
 2. **Core must make every open layer a step of the history on a narrow screen.** Today going back leaves the page under an open menu, dialog or sidebar, and sometimes keeps the dialog. Once that is done the app only goes back in the history, and leaves back to the system where there is none.
 3. **The app cannot stop redirects of what the page fetches.** The WebView follows them by itself and does not ask. What protects here is the page's own security policy, which must stay as strict in the package as it is on the server.
 4. **The app downloads the server's files itself, and refuses every answer of `/api` as a page or a frame.**
@@ -39,7 +39,7 @@ The conditions:
 | 19 | Large system text (200 %) | Works | The text doubles and wraps, and nothing overflows sideways. In the bottom bar "Notifications" is cut to "Notific…" |
 | 20 | Turning the phone | Works, with little room | In landscape 107 px of the page are left above a keyboard of 280 dp in the app, and 51 px in Chrome, where the cursor is out of view after typing. That was so before PR 232 too |
 | 21 | Phone, tablet and the widths while unfolding | Works | Below |
-| 22 | Older WebViews | Not supported before WebView 139 (decided) | [Below](#older-webviews) |
+| 22 | Older WebViews | Not supported before WebView 140 (decided) | [Below](#older-webviews) |
 | 23 | New windows (`target="_blank"`) | Works, by the app | The app is told and learns the address: other sites go to the browser |
 | 24 | First start without a network | Works | Installed anew, airplane mode on, no way to the server. Within 5 s: "Could not read the sign-in state: PetalBook cannot be reached…" with "Try again", and 3 s later "Not connected". With the network back the page recovered by itself: the first change after 1.5 s, home after 4.8 s. `navigator.onLine` said `true` all the time. A network that swallows requests instead of refusing them: not tested |
 | 25 | Printing | Does not work; no longer offered with [PR 253](https://github.com/PetalBook-Official/PetalBook-Core/pull/253) | `window.print` exists and does nothing: no window, no `beforeprint`, no `afterprint`. Core takes its existence for "can print" and offers it. With PR 253, tried in the test app, the export dialog and the print view offer it no more. An app can print a WebView through the system (`createPrintDocumentAdapter`): not tested |
@@ -99,7 +99,7 @@ The gesture was a swipe from the left edge, on a page opened from home. In Chrom
 
 ### The lowest versions
 
-**WebView 139 on Android 11.** Decided: nothing is written for older ones. The page then learns of the keyboard by itself, and blurs and focus rings are right.
+**WebView 140 on Android 11.** Decided: nothing is written for older ones. The keyboard needs 139, which the measurements below are of; the version required is one higher. The page then learns of the keyboard by itself, and blurs and focus rings are right.
 
 | System | WebView | The view when the keyboard opens | Bar above the keyboard |
 |---|---|---|---|
@@ -179,7 +179,7 @@ Without the page's policy, a fetch to another site was followed too, and a heade
 ### In the app
 
 1. Draw behind the bars, and pass the insets on to the WebView without consuming them, the keyboard's too.
-2. Ask for Android 11 (`minSdk` 30), and look at the WebView's version at the start: before 139 show a page that asks to update it, in place of the interface.
+2. Ask for Android 11 (`minSdk` 30), and look at the WebView's version at the start: before 140 show a page that asks to update it, in place of the interface.
 3. Handle downloads, `blob:` files, the file chooser with the camera, new windows and the end of the page's process. The WebView does none of these by itself.
 4. Choose the color of the status bar's icons.
 5. Switch passkeys on (`setWebAuthenticationSupport`) where the WebView supports it, and have the server's address name the app. Whether that is enough is to be tried with a real server.

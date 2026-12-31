@@ -1,9 +1,8 @@
 import { useMemo } from 'react'
 import { useSpaceRoles } from '@/api/hooks'
-import type { Permission, RoleRef, SpaceRole, SpaceRoleChoice } from '@/api/types'
+import type { Permission, SpaceRole, SpaceRoleChoice } from '@/api/types'
 import type { RoleOption } from '@/components/people/csvImport'
-import { NativeSelect } from '@/components/ui/native-select'
-import { spaceRoleName, type RoleNames } from '@/lib/roleNames'
+import type { RoleNames } from '@/lib/roleNames'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/roles'
 
@@ -34,62 +33,11 @@ export function useSpaceRoleChoices(space: string, manage: boolean) {
       disabled: !c.assignable,
       title: c.assignable ? undefined : tr.space.notAssignable,
     }))
-    return { choices, names, options, custom: choices.some((c) => !c.builtIn) }
+    return { choices, names, options }
   }, [q.data])
 }
 
 // The role to start from in a list of options: the wanted one if it may be given, else the first that may.
 export function startRole(options: readonly RoleOption[], want: string): string {
   return (options.find((o) => o.value === want && !o.disabled) ?? options.find((o) => !o.disabled))?.value ?? want
-}
-
-// The select of a member's or a group's role. With the organization's own roles the choices are in two groups; a choice
-// the caller may not give is listed, disabled, with the reason; a role held that is not among the choices (one that no
-// longer exists) is shown as it is.
-export function SpaceRoleSelect({
-  value,
-  roleName,
-  permissions,
-  choices,
-  names,
-  custom,
-  label,
-  disabled,
-  onChange,
-}: {
-  value: RoleRef
-  // The name the server says for a custom role held.
-  roleName?: string
-  permissions: readonly Permission[]
-  choices: readonly SpaceRoleChoice[]
-  names: RoleNames
-  custom: boolean
-  label: string
-  disabled?: boolean
-  onChange: (role: RoleRef) => void
-}) {
-  const listed = choices.some((c) => c.id === value)
-  const option = (c: SpaceRoleChoice) => (
-    <option
-      key={c.id}
-      value={c.id}
-      disabled={!c.assignable && c.id !== value}
-      title={c.assignable ? undefined : tr.space.notAssignable}
-    >
-      {c.builtIn ? t.roles[c.id as SpaceRole] : c.name}
-    </option>
-  )
-  return (
-    <NativeSelect aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-      {!listed && <option value={value}>{spaceRoleName(value, permissions, names, roleName)}</option>}
-      {custom ? (
-        <>
-          <optgroup label={tr.space.builtInGroup}>{choices.filter((c) => c.builtIn).map(option)}</optgroup>
-          <optgroup label={tr.space.customGroup}>{choices.filter((c) => !c.builtIn).map(option)}</optgroup>
-        </>
-      ) : (
-        choices.map(option)
-      )}
-    </NativeSelect>
-  )
 }

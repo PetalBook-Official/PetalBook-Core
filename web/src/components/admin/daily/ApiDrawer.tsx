@@ -5,8 +5,8 @@ import { useDeleteDailyApi, useSaveDailyApi, useTryDailyApi } from '@/api/admin'
 import { dayOf } from '@/api/hooks'
 import type { DailyApi, DailyScopeData, DailyTryResult, KnownLanguage } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import { Input } from '@/components/ui/input'
 import { OptionalMark, RequiredMark } from '@/components/ui/field-mark'
 import { Label } from '@/components/ui/label'
@@ -19,6 +19,7 @@ import { LanguagePicker } from './LanguagePicker'
 import { TryResult } from './TryResult'
 import { d, message } from './words'
 import { CARD_EDGE } from '@/lib/density'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 export type HeaderRow = { name: string; set: boolean; value: string; changing: boolean }
 export type MapRow = { tag: string; code: string }
@@ -97,18 +98,20 @@ export function ApiDrawer({
 }) {
   // Whether the form differs from what it opened with, kept by the editor; closing it then asks first.
   const dirtyRef = useRef(false)
-  const close = () => {
-    if (dirtyRef.current && !window.confirm(d.discardInput)) return
+  const { ask, question } = useQuestion()
+  const close = async () => {
+    if (dirtyRef.current && !(await ask(d.discardInput))) return
     onClose()
   }
   return (
-    <Sheet open asks onOpenChange={(o) => !o && close()}>
+    <Sheet open asks onOpenChange={(o) => !o && void close()}>
+      {question}
       <SheetContent
         side="right"
         data-slot="api-drawer"
         className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
       >
-        <SheetHeader className="gap-1 border-b p-4 pr-14">
+        <SheetHeader className="gap-1 p-4 pr-14">
           <SheetTitle className="text-base leading-snug break-words">{api ? api.name : d.addApi}</SheetTitle>
           <SheetDescription>{api ? api.id : d.list.apiDrawerNew}</SheetDescription>
         </SheetHeader>
@@ -121,7 +124,7 @@ export function ApiDrawer({
           known={data.knownLanguages}
           dirtyRef={dirtyRef}
           onClose={onClose}
-          onCancel={close}
+          onCancel={() => void close()}
         />
       </SheetContent>
     </Sheet>
@@ -211,8 +214,8 @@ function ApiEditor({
         })
       }}
     >
-      <div
-        className="scroll-gutter grid min-w-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto overscroll-contain p-4"
+      <ScrollDown
+        className="scroll-gutter grid min-w-0 flex-1 grid-cols-1 content-start gap-4 overscroll-contain p-4"
         data-slot="api-form-body"
       >
         <div className="grid items-start grid-cols-1 gap-3 @xl:grid-cols-2">
@@ -437,7 +440,7 @@ function ApiEditor({
               type="button"
               variant="outline"
               size="sm"
-              disabled={tryIt.isPending}
+              busy={tryIt.isPending && d.trying}
               onClick={() =>
                 tryIt.mutate(
                   { api: payloadOf(f, initial.url), lang: tryLang, date: dayOf(new Date()).date },
@@ -445,18 +448,17 @@ function ApiEditor({
                 )
               }
             >
-              {tryIt.isPending ? <Spinner /> : <Play aria-hidden="true" />}
-              {tryIt.isPending ? d.trying : d.tryButton}
+              <Play aria-hidden="true" />
+              {d.tryButton}
             </Button>
           </div>
           {result && <TryResult result={result} />}
         </div>
-      </div>
+      </ScrollDown>
       <div className="grid min-w-0 gap-2 border-t p-4" data-slot="api-form-footer">
         <FormNotice>{error}</FormNotice>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" disabled={save.isPending}>
-            {save.isPending && <Spinner />}
+          <Button type="submit" busy={save.isPending && d.save}>
             {d.save}
           </Button>
           <Button type="button" variant="outline" onClick={onCancel}>
@@ -467,7 +469,7 @@ function ApiEditor({
               <Button
                 type="button"
                 variant="destructive"
-                disabled={del.isPending}
+                busy={del.isPending && d.deleteConfirm}
                 onClick={() =>
                   del.mutate(f.id, {
                     onSuccess: () => {

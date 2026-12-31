@@ -51,6 +51,8 @@ GOTEST_TIMEOUT ?= 30m
 # smaller size there (see raceDetector in their packages).
 # PKGS narrows the run.
 PKGS ?= ./...
+# More flags for go test; CI passes -count=1, so no result comes from its cache.
+TESTFLAGS ?=
 # The race detector also turns on checkptr, which checks every unsafe pointer
 # conversion. modernc.org/sqlite is C translated to Go and does pointer
 # arithmetic on almost every line, so checkptr there took about half the CPU of
@@ -58,12 +60,12 @@ PKGS ?= ./...
 # keeps checkptr, and memory accesses inside SQLite are still race-checked.
 RACEFLAGS := -race -gcflags=modernc.org/...=-d=checkptr=0
 test:
-	go test $(RACEFLAGS) -timeout $(GOTEST_TIMEOUT) $(PKGS)
+	go test $(RACEFLAGS) $(TESTFLAGS) -timeout $(GOTEST_TIMEOUT) $(PKGS)
 
 # The full-size stress tests: index, space and filestore use a smaller size under -race
 # (raceDetector), so this runs them without it.
 test-fullsize:
-	go test -timeout $(GOTEST_TIMEOUT) ./engine/index ./engine/space ./engine/filestore
+	go test $(TESTFLAGS) -timeout $(GOTEST_TIMEOUT) ./engine/index ./engine/space ./engine/filestore
 
 # The tests on a case-folding tmpfs, the way macOS and Windows treat file
 # names (Linux only, needs a kernel with tmpfs casefold and user namespaces).
@@ -158,8 +160,10 @@ web-lint: web/node_modules/.package-lock.json
 web-format-check: web/node_modules/.package-lock.json
 	npm --prefix web run format:check
 
+# WEB_TEST_ARGS goes to vitest; CI passes --shard.
+WEB_TEST_ARGS ?=
 web-test: web/node_modules/.package-lock.json
-	npm --prefix web test
+	npm --prefix web test -- $(WEB_TEST_ARGS)
 
 check-web: web-typecheck web-lint web-format-check web-test
 

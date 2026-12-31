@@ -263,7 +263,7 @@ describe('the source of the web app has no British spelling', () => {
       why: "a job's and a join request's state is the server's value `cancelled` until the server piece renames it",
     },
     {
-      file: /^src\/(components\/admin\/JoinRequests\.tsx|i18n\/(domains|manage|siteStorage)\/(en-US|zh-CN)\.ts)$/,
+      file: /^src\/(components\/admin\/(JoinRequests|JobsPanel)\.tsx|i18n\/(domains|manage|siteStorage|systemStatus)\/(en-US|zh-CN)\.ts)$/,
       text: /\bcancelled(?=: )/g,
       why: "a table that is read by the state of a join request or a job (its tone, its label) has the server's `cancelled` as a key",
     },

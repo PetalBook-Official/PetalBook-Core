@@ -1,30 +1,33 @@
 // What a fixture server holds: plain typed records, declared here and filled by `createData`. Nothing in this file
 // decides anything; the routes read and write these arrays.
 
+import { createAnnouncing, type AnnouncementRec, type AnnouncingData } from './announcements.ts'
 import type {
-  JoinableOrg,
-  JoinStatus,
-  RegistrationMode,
   CaptchaProvider,
   ConsentInfo,
   DiscoveredSSO,
   EndedReason,
+  Favorite,
   FolderBinding,
   HandledBy,
-  Favorite,
-  PageMeta,
-  PageType,
-  PageTemplate,
-  Problem,
-  Permission,
-  PublishSection,
+  InviteAccount,
+  InviteProof,
+  JoinStatus,
+  JoinableOrg,
   KeptReason,
+  PageMeta,
+  PageTemplate,
+  PageType,
+  Permission,
+  Problem,
+  PublishSection,
+  RegistrationMode,
   RemovedAttachment,
-  SpaceRole,
   SavedView,
   SessionHost,
   SettingsNotice,
   SpaceInfo,
+  SpaceRole,
   TemplateDefaults,
   TenantVerify,
 } from '../../types.ts'
@@ -33,7 +36,8 @@ import { createArea, type AreaData } from './area.ts'
 import type { SharingAccess } from './sharing.ts'
 import { createDrop, type DropStore } from './drop.ts'
 import { createTodos, type TodoStore } from './todos.ts'
-import type { MyExport } from '../../types.ts'
+import { createPush, type PushStore } from './push.ts'
+import type { GeneralWho, PageLevel, MyExport } from '../../types.ts'
 import { DEMO_EMPTY_FOLDERS, DEMO_NAME, DEMO_PAGES, DEMO_TAG_COLORS } from './demo.ts'
 import { DEMO_SINGLE_USER, DEMO_ADMIN, SETUP_TOKEN, type UserRec } from './people.ts'
 import type { ReverifyRec } from '../routes/reverify.ts'
@@ -58,13 +62,15 @@ export interface VersionRec {
   time: number
   author: string
   change: 'add' | 'edit' | 'move' | 'delete'
-  via?: 'mcp' | 'token'
+  via?: 'mcp' | 'token' | 'offline'
   path: string
   meta: PageMeta
   body: string
 }
 
 export interface DraftRec {
+  // Given with what others saved since its base in it. The fixture does not merge by itself: a test says so.
+  merged?: true
   version: string
   baseRev: string
   meta: PageMeta
@@ -81,6 +87,12 @@ export interface SpaceData {
   // What everyone in the organization may do here, as it is stored for the space (absent: nothing); what counts is
   // worked out with the settings (data/sharing.ts).
   access?: SharingAccess
+  // The pages opened to more people than the space's, by page id (data/pageSharing.ts).
+  pageSharing?: Record<string, PageSharingRec>
+  // What the codes in the texts of a page stand for that a person was shown to edit, by person and page.
+  given?: Record<string, Map<string, string>>
+  // The largest file somebody who has one page of it may write there; `/api/meta`'s when absent.
+  maxUpload?: number
   // Set while the space is disabled by the site's administrators, which an organization's cannot undo.
   disabledBySite?: boolean
   pages: StoredPage[]
@@ -112,6 +124,15 @@ export interface SpaceData {
   // Files a cleanup was removed in the last 30 days (newest first), and, by path, why a file the checks list would be
   // kept when a cleanup comes to it (a scene says it: the server works it out when the file is looked at again).
   removedAttachments: RemovedAttachment[]
+  // Its attachments are on the server's disk (docs/api.md, "Attachments on the server's disk"), this many of them.
+  // `blocked`: why they keep the space from another organization. `attachments`: whether they follow the space to the
+  // organization's repositories (its storage.assets is "repository"), or stay, which is the word the mock starts with.
+  apart?: {
+    files: number
+    bytes: number
+    attachments?: 'move' | 'stay'
+    blocked?: 'attachments_not_allowed' | 'attachments_unreachable'
+  }
   attachmentKeeps: Record<string, KeptReason>
   // Public pages (docs/api.md, "Public pages"): the space's section, an administrator's takedown, and the ids of the
   // public pages in the order they were made public. What the layers above allow is `targets`.
@@ -158,13 +179,51 @@ export interface ProviderRec {
   name: string
   icon?: string
   order?: number
+  native?: 'apple'
   [extra: string]: unknown
+}
+
+// A sign-in that an app began, by its secret (routes/appSignIn.ts).
+export interface AppAttemptRec {
+  client: string
+  os: string
+  name: string
+  // The device the app had before, if any.
+  was: string
+  expires: number
+  // The person of the device that asked, where one is signed in.
+  who?: string
+  // It is for something of a device that is signed in already, and no sign-in is made in it.
+  proves: boolean
+  // The last session that was made in it.
+  session?: string
+  finishes: number
+  answer?: { at: number; body: object }
+}
+export interface AppDeviceRec {
+  id: string
+  name: string
+  user: string
+  client: string
+  access: string
+  accessUntil: number
+  refresh: string
+}
+export interface AppSignInRec {
+  attempts: Record<string, AppAttemptRec>
+  // When the last ones were begun.
+  begins: number[]
+  devices: AppDeviceRec[]
+  // The sessions of apps, by the value of their cookie.
+  sessions: Record<string, 'signin' | 'app'>
+  // How long an attempt holds, in milliseconds.
+  lifetime: number
 }
 
 export interface AuthData {
   mode: 'single' | 'accounts'
   // The engine of several local spaces (`serve --data`): the session says so, and the spaces say where they are kept.
-  local?: { multiSpace: true }
+  local?: { multiSpace: true; folders?: true; sync?: true; todos?: true }
   // No account exists: the first-run page.
   setup: boolean
   setupToken: string
@@ -172,6 +231,10 @@ export interface AuthData {
   // Who is signed in (a user id), or nobody.
   signedIn: string | null
   hold: 'passkey' | 'password' | null
+  // The session is that of an app's page, or of a sign-in in an app that is not finished.
+  client?: 'app' | 'signin'
+  // The sign-ins of apps; absent until one is begun.
+  app?: AppSignInRec
   // The session is the restricted one of a disabled account (the person signed in to a disabled account).
   restricted?: boolean
   // The organization the session is for alone (a sign-in through its single sign-on by the domain rule).
@@ -205,6 +268,7 @@ export interface AuthData {
   joinWaiting: Record<string, JoinStatus>
   // The page the registration form links to for the terms.
   termsUrl?: string
+  privacyUrl?: string
   // The invite that exists from the start.
   invite: {
     token: string
@@ -212,7 +276,14 @@ export interface AuthData {
     tenant?: { id: string; slug: string; name: string }
     role: 'member' | 'viewer' | 'admin'
     fill?: { name: string; email: string }
+    // How the address of `fill` stands: "done" (a mailed link that proves it) when left out, and "" without one.
+    proof?: InviteProof
+    // Who holds that address, said once it is proved: "none" when left out.
+    account?: InviteAccount
   } | null
+  // The code mailed for the invitation (its tries), and the tokens right codes gave.
+  inviteCode: { tries: number; expires: number } | null
+  inviteProved: string[]
   // The challenge a captcha request answers with, or none.
   captcha: { provider?: CaptchaProvider; siteKey?: string; id?: string; image?: string } | null
   // Verified domains routed to a single sign-on (3.6 d4), by domain (lower case): what POST /api/auth/discover answers.
@@ -261,6 +332,7 @@ export const DEFAULT_FEATURES: Record<string, boolean> = {
   'features.mcp': false,
   'features.scim': false,
   'features.feedback': true,
+  'features.offline': true,
   'features.orgCreation': false,
   'features.ownCaptcha': false,
   'features.ownConnections': false,
@@ -272,6 +344,28 @@ export const DEFAULT_FEATURES: Record<string, boolean> = {
   'mail.ownSender': false,
 }
 
+// How one page is open, and who opened it by its link. The signed-in person is an opener like the others.
+export interface PageSharingRec {
+  who: GeneralWho
+  // What is given at `who`, where that can be more than reading.
+  access?: PageLevel
+  // The people added by name and the addresses invited, the last one first.
+  people?: { user: string; access: PageLevel; at: number; by: string }[]
+  invited?: {
+    id: string
+    email: string
+    access: PageLevel
+    at: number
+    sent: number
+    expires: number
+    by: string
+    declined?: boolean
+  }[]
+  link: { id: string; key: string; ends: number | null } | null
+  // `link` is the one the person came by: with another one they open it again.
+  openers: { user: string; at: number; link: string; blocked: boolean }[]
+}
+
 export interface FixtureData {
   auth: AuthData
   features: Record<string, boolean>
@@ -280,15 +374,23 @@ export interface FixtureData {
   spaces: SpaceData[]
   // The person's account, the people and groups around it, and what the settings pages read.
   area: AreaData
+  // The site's announcements (data/announcements.ts).
+  announcements: AnnouncementRec[]
+  // Who their counts know, and the drafts shown to their writers.
+  announcing: AnnouncingData
   // Each person's drop area (data/drop.ts).
   drop: DropStore
   // Each person's to-dos with reminders (data/todos.ts).
   todos: TodoStore
+  // Notices to closed apps and browsers (data/push.ts).
+  push: PushStore
   // The exports people made in the background, newest last (routes/exports.ts); `owner` is the person's id.
   myExports: (MyExport & { owner: string })[]
   // When each person's account data was made last (their id and the time, RFC 3339), which deleting the file does not
   // erase: the day's limit counts from it (routes/exports.ts).
   accountMade: { owner: string; at: string }[]
+  // The links this browser opened without an account (the server keeps a cookie for each page).
+  passes: string[]
   // Counters for ids and versions, so a run is repeatable.
   counter: number
   // What a route appended: mail a person would be sent, and the like.
@@ -459,7 +561,7 @@ export function createData(options: FixtureOptions = {}): FixtureData {
   const data: FixtureData = {
     auth: {
       mode: options.mode ?? 'single',
-      ...(options.local ? { local: { multiSpace: true as const } } : {}),
+      ...(options.local ? { local: { multiSpace: true as const, folders: true as const, sync: true as const } } : {}),
       setup: options.setup ?? false,
       setupToken: SETUP_TOKEN,
       users: options.setup ? [] : [structuredClone(user)],
@@ -473,6 +575,8 @@ export function createData(options: FixtureOptions = {}): FixtureData {
       emailFirst: options.emailFirst ?? true,
       usernameChanged: {},
       emailCodes: {},
+      inviteCode: null,
+      inviteProved: [],
       emailSignups: {},
       registerMode: 'invite',
       forgot: false,
@@ -492,10 +596,14 @@ export function createData(options: FixtureOptions = {}): FixtureData {
     admin: createAdminData(now, user),
     spaces: [space],
     area: createArea(),
+    announcements: [],
+    announcing: createAnnouncing(),
     drop: createDrop(),
     todos: createTodos(),
+    push: createPush(),
     myExports: [],
     accountMade: [],
+    passes: [],
     counter: 0,
     sent: { mail: [] },
   }

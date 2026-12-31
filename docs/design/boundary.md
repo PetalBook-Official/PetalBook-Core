@@ -76,11 +76,25 @@ set's own rule is unchanged: it may not import the client set, and not
 - `client/copies`: the copies of a PetalBook server's spaces on this device: the
   accounts, the first copy, the sync over the server's routes, and what becomes
   of a copy when access ends. Its test server is `client/copies/copiestest`.
+- `client/diskuse`: how much room each space takes on the disk, measured beside
+  the work and kept in `local.db`.
+- `client/phone`: the engine of an account as an app has it: one account in one
+  folder, and its routes without a port. A phone's app builds it in, and it is the
+  second root of the client set; on a computer it is `petalbook-engine account`.
+  Nothing it reaches starts a program.
+- `client/phone/wire`: what every app's shell and that engine say to each other:
+  the options, the error words, the token answer, the state and the choices at a
+  sign-out.
 - `client/drafts`: the draft engine, which takes a database and the spaces it
   is given and knows nothing of tenants.
 - `internal/importer`, `client/webui`, `internal/webdist` and
   `client/cmdenv`: the import of Markdown, the server for the web app, the
   embedded build it serves, and the reading of `PETALBOOK_<FLAG>`.
+
+**Shared, and not built into the client**: `client/push`, what the server and the apps' own code agree on about
+pushed notices: the groups, the sentences and the sealing with its test vectors. Only the server imports it, as the apps test
+themselves against its files. It keeps to the rules of the client set, and is on a list of its own
+(`sharedPackages`), since neither root reaches it.
 
 `internal/perm` stays server-only, as above: the engine has no roles. Roles and
 permissions are decided in `internal/authz` and `internal/api`, never in the

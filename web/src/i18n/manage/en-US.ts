@@ -104,7 +104,8 @@ export const manageEn = {
   },
   people: {
     title: 'Users and what they hold',
-    help: "Each user's spaces, what counts toward their quota, and the copies the server keeps for them. Open a user to see their spaces.",
+    help: "Each user's spaces, what counts toward their quota, and the copies the server keeps for them.",
+    helpOpen: 'Open a user to see their spaces.',
     search: 'Search by username or name',
     searchPlaceholder: 'Search users',
     sort: 'Sort by',
@@ -271,8 +272,9 @@ export const manageEn = {
       draftsKept: 'Unsaved drafts move to the recycle bin with the space and are restored with it.',
       cache: 'Copy on the server',
       exportTitle: 'Export a copy first?',
-      exportHelp: 'An export is a zip file with the space’s current files, its drafts, and its remote addresses.',
-      exportNow: 'Export first…',
+      exportHelp:
+        'An export is a zip file with the space’s current files, your unsaved drafts, and its remote addresses. Other people’s unsaved drafts are not included.',
+      exportNow: 'Export first',
       notExportable:
         'Only the index of this space is on the server and its remote cannot be reached, so it cannot be exported now.',
       reason: 'Reason (optional, kept in the audit log)',
@@ -383,7 +385,7 @@ export const manageEn = {
   },
   exports: {
     title: 'Exports',
-    help: 'An export is a zip with a space’s files, its unsaved drafts and its remote addresses (never credentials). It is deleted when it expires.',
+    help: 'An export is a zip with a space’s files and its remote addresses (never credentials). Other people’s unsaved drafts are not included. It is deleted when it expires.',
     empty: 'No exports.',
     loadFailed: 'Could not load the exports',
     state: {
@@ -398,7 +400,6 @@ export const manageEn = {
     downloadFor: (id: string) => `Download export ${id}`,
     delete: 'Delete',
     deleteFor: (id: string) => `Delete export ${id}`,
-    warnings: 'Could not be included',
     madeBy: (who: string, when: string) => `Started by ${who}, ${when}`,
     detail: {
       started: (when: string) => `Started ${when}`,
@@ -414,6 +415,7 @@ export const manageEn = {
       'A zip with the spaces in this organization that they own alone is generated in the background. Download it from the Exports page when it is ready. Their personal space is not included.',
     dialogHelpPerson:
       'A zip with their personal space and the spaces they own is generated in the background. Download it from the Exports page when it is ready.',
+    otherDrafts: 'Other people’s unsaved drafts are not included.',
     history2: 'Include the full history (a git bundle)',
     history2Help: 'Only site administrators can include the history.',
     start: 'Start the export',

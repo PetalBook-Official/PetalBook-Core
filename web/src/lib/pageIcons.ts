@@ -1,5 +1,6 @@
 import {
   ArrowRightLeft,
+  Share2,
   Bell,
   CircleUserRound,
   Clock,
@@ -23,6 +24,7 @@ export const PAGE_ICONS = {
   me: CircleUserRound,
   todos: ListChecks,
   drop: ArrowRightLeft,
+  shared: Share2,
   spaces: Layers,
   tags: Tag,
   folders: Folder,

@@ -22,7 +22,7 @@ export function PageWidthDialog({
 }) {
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent data-slot="page-width-dialog">
+      <DialogContent sheet data-slot="page-width-dialog">
         <DialogHeader>
           <DialogTitle>{t.pageWidth.title}</DialogTitle>
           <DialogDescription>{t.pageWidth.description}</DialogDescription>

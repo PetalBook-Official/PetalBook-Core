@@ -331,6 +331,23 @@ describe('the sign-up a code opens', () => {
     expect(JSON.parse(sentTo('/api/auth/email/signup')[0].body!)).toMatchObject({ name: 'New Person' })
   })
 
+  it('says at its field that a name is refused by the word filter, and keeps the sign-up', async () => {
+    await open({}, (d) => void (d.auth.register = true))
+    await continueWith('new@example.test')
+    await settle(() => codeInput() !== null, 'the code step')
+    await type(codeInput()!, EMAIL_CODE)
+    await settle(() => signupStep() !== null, 'the sign-up step')
+    const name = () => signupStep()!.querySelector<HTMLInputElement>('input[autocomplete="name"]')!
+    // The mock's invented word.
+    await type(name(), 'Zzrefuse')
+    await click(signupStep()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!)
+    await click(buttonWith(ts.emailSignup.submit))
+    await settle(() => name().getAttribute('aria-invalid') === 'true', 'the refusal')
+    await type(name(), 'New Person')
+    await click(buttonWith(ts.emailSignup.submit))
+    await settle(() => locationText() === '/', 'signed in')
+  })
+
   it('asks for the terms the site has set', async () => {
     await open({}, (d) => {
       d.auth.register = true
@@ -478,13 +495,25 @@ describe('the captcha of the address step', () => {
     expect(JSON.parse(sentTo('/api/auth/email/begin')[0].body!).captcha).toEqual({ id: 'cap-3', answer: '1111' })
   })
 
-  it('is asked again, for no address, when the address changes', async () => {
+  it('is asked again, for no address, when the address changes, unless none was needed a moment ago', async () => {
     await open()
-    await continueWith(ADMIN_EMAIL)
-    await settle(() => codeStep() !== null, 'the code step')
-    const before = sentTo('/api/captcha?ctx=login').length
-    await click(buttonWith(ts.emailCode.other))
-    await settle(() => sentTo('/api/captcha?ctx=login').length > before, 'a new captcha for no address')
+    await settle(() => sentTo('/api/captcha?ctx=login').length === 1, 'the first question')
+    const other = async () => {
+      await continueWith(ADMIN_EMAIL)
+      await settle(() => codeStep() !== null, 'the code step')
+      await click(buttonWith(ts.emailCode.other))
+      await settle(() => identifierInput() !== null, 'the first step')
+    }
+    await other()
+    expect(sentTo('/api/captcha?ctx=login')).toHaveLength(1)
+    const later = Date.now() + 61_000
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => later)
+    try {
+      await other()
+      await settle(() => sentTo('/api/captcha?ctx=login').length === 2, 'a new question for no address')
+    } finally {
+      now.mockRestore()
+    }
   })
 })
 

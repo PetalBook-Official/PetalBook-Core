@@ -35,12 +35,13 @@ html[data-titlebar-end] {
 
 /* A banner above the app is the row, and as tall; the rows under it clear nothing and do not drag. It counts while it is
    drawn: a view that has ended has none. */
-html[data-titlebar]:is([data-view-as], [data-scoped]):not([data-titlebar-covered]) {
-    --viewas-h: 0px;
+html[data-titlebar]:is([data-view-as], [data-scoped], [data-announcing], [data-offline]):not([data-titlebar-covered]) {
+    --banner-h: 0px;
+    --offline-h: 0px;
     --app-top: 0px;
 }
 html[data-titlebar][data-titlebar-covered] {
-    --viewas-h: 3.5rem;
+    --banner-h: 3.5rem;
     --app-top: var(--viewas-h);
     --row-l: 0px;
     --row-r: 0px;
@@ -191,26 +192,30 @@ html[data-titlebar] header[data-fold="4"] > [data-slot="bar-title"]:has(nav li:f
 }
 
 /* ---- the print view's bar ----
-   Its tools keep to the paper's column, moved only by what the menu's corner and the controls take. */
-html[data-titlebar] [data-slot="print-bar"] {
+   Its tools keep to the paper's column, moved only by what the menu's corner and the controls take. (Beside a
+   tablet's window buttons there is no menu, and the tools' own 20 px at the side count.) */
+html:is([data-titlebar], [data-window-controls]) [data-slot="print-bar"] {
     --paper: 39rem;
     display: grid;
     grid-template-columns:
-        minmax(calc(max(0.75rem, var(--row-l)) + 1.5rem), 1fr) minmax(0, var(--paper))
+        minmax(var(--print-l), 1fr) minmax(0, var(--paper))
         minmax(var(--row-r), 1fr);
 }
-html[data-titlebar] [data-width="wide"] > [data-slot="print-bar"] {
+html[data-titlebar] [data-slot="print-bar"] {
+    --print-l: calc(max(0.75rem, var(--row-l)) + 1.5rem);
+}
+html:is([data-titlebar], [data-window-controls]) [data-width="wide"] > [data-slot="print-bar"] {
     --paper: 52rem;
 }
-html[data-titlebar] [data-width="full"] > [data-slot="print-bar"] {
+html:is([data-titlebar], [data-window-controls]) [data-width="full"] > [data-slot="print-bar"] {
     --paper: 100vw;
 }
 @media (max-width: 767px) {
-    html[data-titlebar] [data-width] > [data-slot="print-bar"] {
+    html:is([data-titlebar], [data-window-controls]) [data-width] > [data-slot="print-bar"] {
         --paper: 100vw;
     }
 }
-html[data-titlebar] [data-slot="print-tools"] {
+html:is([data-titlebar], [data-window-controls]) [data-slot="print-tools"] {
     grid-column: 2;
     width: 100%;
 }
@@ -227,7 +232,8 @@ html[data-titlebar][data-titlebar-bare]
     top: 0;
     z-index: 25;
     flex: none;
-    height: var(--titlebar-h);
+    /* (A second row above the app stands under the window's.) */
+    height: calc(var(--titlebar-h) + var(--offline-h));
     background: var(--background);
 }
 html[data-titlebar] :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]),

@@ -8,6 +8,7 @@ export const CATEGORY_ORDER = [
   'outbound',
   'signin',
   'sessions',
+  'apps',
   'captcha',
   'storage',
   'cache',
@@ -20,6 +21,7 @@ export const CATEGORY_ORDER = [
   'groups',
   'connections',
   'sharing',
+  'people',
   'publishing',
   'legal',
   'moderation',
@@ -45,17 +47,27 @@ export function categoryRank(category: string): number {
   return i < 0 ? CATEGORY_ORDER.length : i
 }
 
+// Settings by category, in the order of the page; inside one they keep the order they came in.
+export function byCategory<T>(items: readonly T[], keyOf: (item: T) => string): [string, T[]][] {
+  const groups = new Map<string, T[]>()
+  for (const it of items) {
+    const id = categoryOf(keyOf(it))
+    groups.set(id, [...(groups.get(id) ?? []), it])
+  }
+  return [...groups].sort(([a], [b]) => categoryRank(a) - categoryRank(b) || a.localeCompare(b))
+}
+
 // The groups the settings page is split into: each is a tab of its own. Every category lands in exactly one (a test fails
 // for one that does not); a category that is in none (a new prefix) is shown last, in the group "records", so that no
 // setting is ever out of reach. The order of the categories inside a group is CATEGORY_ORDER's.
 export const SETTING_GROUPS = [
   { id: 'features', categories: ['features', 'sharing', 'publishing', 'groups', 'feedback', 'todos', 'connections'] },
   { id: 'limits', categories: ['quota', 'rate', 'limits', 'outbound', 'jobs'] },
-  { id: 'login', categories: ['signin', 'sessions', 'captcha', 'accounts'] },
+  { id: 'login', categories: ['signin', 'sessions', 'apps', 'captcha', 'accounts'] },
   { id: 'storage', categories: ['storage', 'files', 'attachments', 'drop', 'exports'] },
   {
     id: 'people',
-    categories: ['registration', 'orgCreation', 'tenants', 'domains', 'users', 'admin', 'language'],
+    categories: ['registration', 'orgCreation', 'tenants', 'domains', 'users', 'people', 'admin', 'language'],
   },
   { id: 'records', categories: ['audit', 'recycle', 'legal', 'moderation', 'mail', 'daily', 'usage'] },
 ] as const

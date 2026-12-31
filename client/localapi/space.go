@@ -12,8 +12,8 @@ type Space struct {
 	// controls by these, never by the role's name.
 	Permissions []string `json:"permissions"`
 	// CanExport: the caller may download an export of the space (the layered
-	// setting exports.members, see "Exports and downloads"). The web hides the
-	// download choices when it is false; print stays.
+	// setting exports.members, see "Exports and downloads"). The web offers no
+	// copy of a page when it is false, printing included.
 	CanExport bool   `json:"canExport"`
 	Personal  bool   `json:"personal"`
 	Sync      string `json:"sync"`
@@ -28,6 +28,9 @@ type Space struct {
 	DirectRole     string `json:"directRole"`
 	DirectRoleName string `json:"directRoleName,omitempty"`
 	ViaGroups      bool   `json:"viaGroups"`
+	// AttachmentTypes is what may be attached in the space, extensions or ["*"];
+	// absent where there is no rule (see "Which types may be attached").
+	AttachmentTypes []string `json:"attachmentTypes,omitempty"`
 	// Path is the folder the space is kept in, on this machine. Only the engine
 	// of several spaces says it, so the person can be told where files are.
 	Path string `json:"path,omitempty"`
@@ -84,6 +87,10 @@ type SpaceStorage struct {
 	// never measured; only a caller with manage is told it. The local engine leaves
 	// it unset.
 	Bytes *int64 `json:"bytes,omitempty"`
+	// RemovedBytes is what attachments a cleanup removed still take on the server until
+	// their 30 days end, in none of the sizes; left out when there are none. Told like
+	// Bytes.
+	RemovedBytes *int64 `json:"removedBytes,omitempty"`
 	// ArchivedAt is when the space was archived (cache "archived" or "restoring").
 	ArchivedAt *string `json:"archivedAt,omitempty"`
 	// Restore is where a restore that runs for the space stands.

@@ -99,6 +99,51 @@ describe('the rows at the window’s top', () => {
   })
 })
 
+describe('the system’s window buttons in a tablet’s window', () => {
+  const FULL = { top: 32, right: 0, bottom: 20, left: 0 }
+  const WINDOW = { ...FULL, top: 53, controls: { top: 10, height: 43, left: 66, right: 0 } }
+  const shell = {
+    platform: 'ios' as const,
+    controls: 'none' as const,
+    calls: ['statusbar.share', 'nav.bar'],
+    events: ['insets'],
+    insets: WINDOW,
+  }
+
+  it('have the sidebar’s button after them and the switcher on the next line, and nothing of a title bar', async () => {
+    app = await bootApp({ shell })
+    await ready()
+    await open()
+    expect(headLine().map(nameOf)).toEqual(['toggle'])
+    expect(q('[data-slot="sidebar-head"]')!.contains(q('[data-slot="switcher"]'))).toBe(false)
+    expect(added()).toHaveLength(0)
+    // In full screen the head is one line again, as in a browser.
+    await act(async () => app!.fake!.emit('insets', FULL))
+    expect(q('[data-slot="sidebar-head"] [data-slot="switcher"]')).not.toBeNull()
+    expect(headLine().map(nameOf).at(-1)).toBe('toggle')
+  })
+
+  it('leave the head as it is while a banner has their row', async () => {
+    app = await bootApp({ shell })
+    await ready()
+    await open()
+    const { addTitleBanner } = await import('@/lib/titleBar')
+    let off = () => {}
+    await act(async () => void (off = addTitleBanner(document.createElement('div'))))
+    expect(q('[data-slot="sidebar-head"] [data-slot="switcher"]')).not.toBeNull()
+    await act(async () => off())
+    expect(q('[data-slot="sidebar-head"] [data-slot="switcher"]')).toBeNull()
+  })
+
+  it('have a page named by the bar at the bottom keep its own bar beside them', async () => {
+    app = await bootApp({ shell, phone: true, path: '/me' })
+    await settle(() => q('[data-slot="me-page"]') !== null, 'the page')
+    expect(q('header[data-fold]')).not.toBeNull()
+    await act(async () => app!.fake!.emit('insets', FULL))
+    expect(q('header[data-fold]')).toBeNull()
+  })
+})
+
 describe('the window’s buttons', () => {
   const steps = () => [t.nav.back, t.nav.forward]
 

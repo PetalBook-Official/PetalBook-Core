@@ -1,3 +1,4 @@
+import { AT_SHOWN, SHOWN_TYPES } from '../lib/fileTypes.ts'
 import type { SettingKind, Strictness } from './types.ts'
 
 // Whether `value` is looser than `floor` under the key's strictness: the same rule as the server's, so that a layer
@@ -32,7 +33,11 @@ export function isLooser(
       )
     case 'subset': {
       if (!Array.isArray(value) || !Array.isArray(floor) || floor.includes('*')) return false
-      return value.includes('*') || value.some((x) => !floor.includes(x))
+      if (value.includes('*')) return true
+      // (The types that may be attached: "@shown" stands for several, compared written out.)
+      const out = (l: unknown[]): unknown[] => l.flatMap((x): unknown[] => (x === AT_SHOWN ? [...SHOWN_TYPES] : [x]))
+      const held = out(floor)
+      return out(value).some((x) => !held.includes(x))
     }
     case 'superset': {
       // A list is stricter the more it holds: looser when it lacks an entry the floor has.

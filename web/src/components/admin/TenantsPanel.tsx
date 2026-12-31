@@ -1,7 +1,8 @@
 import { HOME_TENANT } from '@/lib/currentTenant'
+import { CopyButton } from '@/components/ui/copy-button'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { CircleCheck, Copy, Eye, GitMerge, Package, Plus, Save, Trash2, UserCog } from 'lucide-react'
+import { CircleCheck, Eye, GitMerge, Package, Plus, Save, Trash2, UserCog } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import {
   useCreateTenant,
@@ -20,6 +21,7 @@ import { Field, FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { SectionSkeleton, StackSkeleton } from '@/components/skeletons'
 import { AdminPageActions } from './AdminPageHeader'
+import { useListAddress, useListWords } from './listAddress'
 import { OrgLogo } from '@/components/people/Avatar'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { TenantRulesBlock, lowerText, showValue, windowText } from './TenantRules'
@@ -62,6 +64,7 @@ import { formatUsed } from '@/lib/usage'
 import { joinList } from '@/lib/list'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 import { CHECK_LABEL } from '@/lib/listRow'
+import { usePrivate } from '@/lib/privateEntry'
 
 const tl = tt.list
 // How many organizations the table draws at once.
@@ -157,7 +160,7 @@ function TenancySwitch({ enabled, tenants }: { enabled: boolean; tenants: number
               aria-label={tt.tenancy.switchLabel}
               onCheckedChange={(next) => form.set({ on: next })}
             />
-            <span className="grid gap-0.5">
+            <span className="grid min-w-0 grid-cols-1 gap-0.5 break-words">
               <span className="text-sm font-medium">{tt.tenancy.switchLabel}</span>
               <span className="text-xs text-muted-foreground">{tt.tenancy.switchHelp}</span>
               <span className="text-xs text-muted-foreground" data-slot="tenant-count">
@@ -178,9 +181,13 @@ function TenantList({ enabled }: { enabled: boolean }) {
   const prefs = useTablePrefs('tenants')
   const [creating, setCreating] = useState(false)
   const [made, setMade] = useState<CreatedTenant | null>(null)
-  const [onlySelf, setOnlySelf] = useState(false)
-  const [text, setText] = useState('')
-  const [count, setCount] = useState(ROWS_STEP)
+  // What the list shows is in its address (origin, and rows once more than the first are drawn), but for the words.
+  const address = useListAddress('tenants')
+  const { text, setText, q } = useListWords(address)
+  const onlySelf = address.oneOf('origin', ['self']) !== ''
+  const asked = Number(address.get('rows'))
+  // Other words start again at the first rows, before the list is searched by them.
+  const count = q === text.trim() && asked > ROWS_STEP && asked % ROWS_STEP === 0 ? asked : ROWS_STEP
   if (list.isPending) return <SectionSkeleton table description={false} />
   if (list.isError) return <ErrorState error={list.error} message={tl.loadFailed} onRetry={() => void list.refetch()} />
   // Organizations people made themselves can be told apart: a filter appears once there is one.
@@ -274,18 +281,12 @@ function TenantList({ enabled }: { enabled: boolean }) {
             <ListToolbar
               search={{
                 value: text,
-                onChange: (v) => {
-                  setText(v)
-                  setCount(ROWS_STEP)
-                },
+                onChange: setText,
                 label: tc.lists.tenants.search,
                 placeholder: tc.lists.tenants.searchPlaceholder,
               }}
               active={onlySelf}
-              onClear={() => {
-                setOnlySelf(false)
-                setCount(ROWS_STEP)
-              }}
+              onClear={() => address.set({ origin: '' })}
             >
               {(selfMade > 0 || onlySelf) && (
                 <FilterChip
@@ -293,10 +294,7 @@ function TenantList({ enabled }: { enabled: boolean }) {
                   label={tl.filterLabel}
                   allLabel={tl.filterAll}
                   value={onlySelf ? 'self' : ''}
-                  onChange={(v) => {
-                    setOnlySelf(v === 'self')
-                    setCount(ROWS_STEP)
-                  }}
+                  onChange={(v) => address.set({ origin: v })}
                   options={[{ value: 'self', label: tl.filterSelf(selfMade) }]}
                 />
               )}
@@ -329,7 +327,7 @@ function TenantList({ enabled }: { enabled: boolean }) {
                 type="button"
                 variant="outline"
                 className="justify-self-start"
-                onClick={() => setCount((n) => n + ROWS_STEP)}
+                onClick={() => address.set({ rows: String(count + ROWS_STEP) })}
               >
                 {tra.more}
               </Button>
@@ -364,6 +362,7 @@ function InviteNotice({ tenant, onClose }: { tenant: CreatedTenant; onClose: () 
   const [copied, setCopied] = useState(false)
   const origin = useServerOrigin()
   const link = !origin ? '' : `${origin}/invite#${tenant.invite!.token}`
+  usePrivate(link !== '')
   return (
     <div
       className={`grid gap-2 rounded-lg border bg-muted/40 px-3 py-3 ${CARD_EDGE}`}
@@ -381,18 +380,16 @@ function InviteNotice({ tenant, onClose }: { tenant: CreatedTenant; onClose: () 
       )}
       <div className="flex gap-2">
         {origin !== null && (
-          <Button
-            type="button"
+          <CopyButton
             size="sm"
             variant="outline"
             disabled={link === ''}
+            copied={copied}
+            words={tl}
             onClick={() => {
               void navigator.clipboard?.writeText(link).then(() => setCopied(true))
             }}
-          >
-            <Copy aria-hidden="true" />
-            {copied ? tl.copied : tl.copy}
-          </Button>
+          />
         )}
         <Button type="button" size="sm" variant="ghost" onClick={onClose}>
           {tl.close}
@@ -420,7 +417,7 @@ function CreateDialog({ onClose, onMade }: { onClose: () => void; onMade: (t: Cr
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent sheet>
         <form onSubmit={submit} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>{tl.createTitle}</DialogTitle>
@@ -455,8 +452,8 @@ function CreateDialog({ onClose, onMade }: { onClose: () => void; onMade: (t: Cr
             <Button type="button" variant="outline" onClick={onClose}>
               {tl.cancel}
             </Button>
-            <Button type="submit" disabled={create.isPending || !name.trim() || !slug.trim()}>
-              {create.isPending ? tl.creating : tl.create}
+            <Button type="submit" busy={create.isPending && tl.creating} disabled={!name.trim() || !slug.trim()}>
+              {tl.create}
             </Button>
           </DialogFooter>
         </form>
@@ -474,6 +471,8 @@ export function TenantEditor({ tenant, onGone }: { tenant: Tenant; onGone: () =>
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null)
   const [confirm, setConfirm] = useState(false)
   const [merging, setMerging] = useState(false)
+  // Saving the names and switching the organization off or on are one mutation: which of the two is out.
+  const flipping = update.isPending && update.variables?.disabled !== undefined
   const save = (e: FormEvent) => {
     e.preventDefault()
     setMessage(null)
@@ -521,9 +520,14 @@ export function TenantEditor({ tenant, onGone }: { tenant: Tenant; onGone: () =>
           onChange={(e) => setSlug(e.target.value.toLowerCase())}
         />
         <div className="@xl:col-span-2">
-          <Button type="submit" size="sm" disabled={update.isPending || !name.trim()}>
+          <Button
+            type="submit"
+            size="sm"
+            busy={update.isPending && !flipping && tl.saving}
+            disabled={update.isPending || !name.trim()}
+          >
             <Save aria-hidden="true" />
-            {update.isPending ? tl.saving : tl.save}
+            {tl.save}
           </Button>
         </div>
       </form>
@@ -534,6 +538,7 @@ export function TenantEditor({ tenant, onGone }: { tenant: Tenant; onGone: () =>
               type="button"
               size="sm"
               variant="outline"
+              busy={flipping && (tenant.disabled ? tl.enable : tl.disable)}
               disabled={update.isPending}
               onClick={flip}
               className="w-fit"
@@ -565,8 +570,8 @@ export function TenantEditor({ tenant, onGone }: { tenant: Tenant; onGone: () =>
               <Button type="button" variant="outline" onClick={() => setConfirm(false)}>
                 {tl.cancel}
               </Button>
-              <Button type="button" variant="destructive" disabled={del.isPending} onClick={remove}>
-                {del.isPending ? tl.deleting : tl.delete}
+              <Button type="button" variant="destructive" busy={del.isPending && tl.deleting} onClick={remove}>
+                {tl.delete}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -743,8 +748,8 @@ export function TenantPlanBlock({ tenant }: { tenant: Tenant }) {
               <Button type="button" variant="outline" onClick={() => setAsking(false)}>
                 {tl.cancel}
               </Button>
-              <Button type="button" disabled={put.isPending || !sheet.isSuccess} onClick={change}>
-                {put.isPending ? tp.working : tp.confirm}
+              <Button type="button" busy={put.isPending && tp.working} disabled={!sheet.isSuccess} onClick={change}>
+                {tp.confirm}
               </Button>
             </DialogFooter>
           </DialogContent>

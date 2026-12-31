@@ -1,3 +1,5 @@
+import { AttachmentTypesValue } from './AttachmentTypes'
+import { typeWords } from '@/lib/typeWords'
 import { Fragment, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { Lock, PencilLine, RotateCcw, Save, ShieldAlert, ShieldCheck } from 'lucide-react'
@@ -18,8 +20,9 @@ import { FormNotice } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { SettingsTableSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
+import { siteRows, tenantRows } from './settings/rows'
 import { SETTING_COLS, SETTING_CTL, SETTING_HEAD, SETTING_ROW_SPACE } from './settings/rowLayout'
-import { Badge } from '@/components/ui/badge'
+import { Badge, badgeWraps } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -53,8 +56,7 @@ import {
 import { ownTenantOf } from '@/lib/access'
 import { AdminTabs } from './AdminTabs'
 import {
-  categoryOf,
-  categoryRank,
+  byCategory,
   GROUP_IDS,
   groupOfCategory,
   groupOfKey,
@@ -84,8 +86,16 @@ export { settingError }
 
 const nameOf = (key: string) => ts.names[key] ?? key
 
-// A list that holds some of a few fixed entries is a row of boxes, not a text area.
-const LIST_ENTRIES: Record<string, string[]> = { 'signin.passkeyRoles': ['admin', 'member', 'viewer'] }
+// A list that holds some of a few fixed entries is a row of boxes, not a text area. Where '*' has a word among the
+// choices, the list may hold it for every entry: all the boxes are checked then.
+const LIST_ENTRIES: Record<string, string[]> = {
+  'signin.passkeyRoles': ['admin', 'member', 'viewer'],
+  'apps.platforms': ['desktop', 'ios', 'android'],
+}
+// The types that may be attached are a list with a control of its own (AttachmentTypes).
+const TYPES_KEY = 'attachments.types'
+const valueKind = (s: { key: string; kind: SettingKind }) => (s.key === TYPES_KEY ? 'types' : s.kind)
+
 // A document with an editor of its own on this page (the others are edited where they belong).
 const DOC_EDITORS = new Set(['captcha.contexts'])
 
@@ -96,9 +106,6 @@ function forTenant(key: string, value: unknown): unknown {
   const doc = value as Record<string, unknown>
   return Object.fromEntries(CAPTCHA_TENANT_FORMS.filter((f) => doc[f] !== undefined).map((f) => [f, doc[f]]))
 }
-
-// Settings with a page of their own (the welcome pages' space is picked there, not typed as an id).
-const OWN_PAGE = new Set(['welcome.space'])
 
 // The most characters of a rule's note.
 export const NOTE_MAX = 200
@@ -150,8 +157,13 @@ function AboveRule({
 // The longest terms version the server takes.
 const VERSION_MAX = 40
 const TERMS_VERSION = 'legal.version'
-// The numbers a limit takes where the contract states a range (docs/api.md, "Administrators' views of people").
-const RANGES: Record<string, [number, number]> = { 'audit.retentionDays': [0, 3650] }
+// The numbers a limit takes where the contract states a range (docs/api.md, "Administrators' views of people", "The
+// layered keys").
+const RANGES: Record<string, [number, number]> = {
+  'audit.retentionDays': [0, 3650],
+  'apps.idleDays': [1, 90],
+  'apps.maxDays': [1, 3650],
+}
 
 // Beside the terms version: who has agreed to the version in force at this layer, and, when the value is being changed
 // to a new one, whether to tell everyone by email (sent as `notify` with the change). `ask` says which layer's.
@@ -296,18 +308,32 @@ function ValueControl({
       return (
         <CaptchaContextsEditor value={value} disabled={disabled} label={label} looser={looser} onChange={onChange} />
       )
+    case 'types':
+      return (
+        <AttachmentTypesValue value={value} disabled={disabled} label={label} looser={looser} onChange={onChange} />
+      )
     case 'list':
       if (entries) {
-        const held = Array.isArray(value) ? (value as string[]) : []
+        const listed = Array.isArray(value) ? (value as string[]) : []
+        const held = listed.includes('*') ? entries : listed
+        const write = (next: string[]) =>
+          onChange(words?.['*'] !== undefined && next.length === entries.length && !looser?.(['*']) ? ['*'] : next)
+        // Under a minimum, what it holds cannot be dropped, or what it leaves out cannot be added.
+        const blocked = (e: string) =>
+          strictness === 'subset'
+            ? !held.includes(e) && looser?.([e]) === true
+            : held.includes(e) && looser?.(held.filter((x) => x !== e)) === true
         return (
           <div className="flex flex-wrap gap-x-4 gap-y-1" role="group" aria-label={label}>
             {entries.map((e) => (
-              <label key={e} className="flex min-h-10 items-center gap-2 text-sm lg:min-h-0">
+              <label
+                key={e}
+                className="flex min-h-10 max-w-full items-center gap-2 text-sm [overflow-wrap:anywhere] lg:min-h-0"
+              >
                 <Checkbox
-                  // An entry the minimum holds cannot be dropped.
-                  disabled={disabled || (held.includes(e) && looser?.(held.filter((x) => x !== e)) === true)}
+                  disabled={disabled || blocked(e)}
                   checked={held.includes(e)}
-                  onChange={(ev) => onChange(entries.filter((x) => (x === e ? ev.target.checked : held.includes(x))))}
+                  onChange={(ev) => write(entries.filter((x) => (x === e ? ev.target.checked : held.includes(x))))}
                 />
                 {words?.[e] ?? e}
               </label>
@@ -444,7 +470,14 @@ export function RuleEditor({
   ]
   return (
     <div className="grid gap-2">
-      <Segmented label={label} value={lower.mode} options={modes} disabled={disabled} onChange={set} />
+      <Segmented
+        label={label}
+        value={lower.mode}
+        options={modes}
+        disabled={disabled}
+        onChange={set}
+        className={STACKED}
+      />
       <Reveal open={lower.mode === 'restrict' && kind === 'limit'}>
         {lower.mode === 'restrict' && kind === 'limit' && (
           <div className="flex items-center gap-2">
@@ -523,6 +556,11 @@ export function RuleEditor({
 const COLS = SETTING_COLS
 // --ctl is the height of one line of controls: the rule's segmented control (36px; 44px under 1024px; 48px on touch). Its
 // classes follow those of the Segmented control.
+// In large text on a phone three choices side by side have no room for a word: they stand under one another, and the chosen
+// one has the highlight itself (the moving one goes sideways only).
+const STACKED =
+  '@max-[14rem]:grid-flow-row @max-[14rem]:rounded-2xl @max-[14rem]:*:rounded-xl @max-[14rem]:*:data-[slot=segmented-indicator]:hidden @max-[14rem]:*:aria-checked:bg-background @max-[14rem]:*:aria-checked:shadow-sm'
+
 const ROW = `relative grid scroll-mt-32 items-start ${SETTING_CTL} ${SETTING_ROW_SPACE} ${SITE_SETTING_ROW} outline-none transition-colors before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-transparent hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-[changed]:bg-muted/30 data-[changed]:before:bg-primary ${COLS} lg:scroll-mt-24`
 
 // The head of a section's rows: what each column is, said once. Only where the columns are side by side; stacked, each
@@ -611,7 +649,12 @@ function RowTitle({
         >
           {name}
         </span>
-        {children && <span className="inline-flex h-(--line) items-center gap-1">{children}</span>}
+        {/* A mark may reach 10 px into the row's padding (16 px) before it wraps: at the normal size it is one line. */}
+        {children && (
+          <span className="inline-flex min-h-(--line) max-w-[calc(100%+10px)] shrink-0 items-center gap-1">
+            {children}
+          </span>
+        )}
         {long && (
           // The "?" is 40px to touch; it does not make the line taller than the controls.
           <span className="-ml-1 inline-flex h-(--line) items-center">
@@ -661,9 +704,9 @@ function OwnSave({
     <div
       className={`flex justify-end @min-[46rem]:col-span-2 @min-[46rem]:col-start-2 ${wide ? SITE_SWITCH_WIDE : ''}`}
     >
-      <Button type="button" size="sm" disabled={busy || !dirty} onClick={onSave}>
+      <Button type="button" size="sm" busy={busy && ts.saving} disabled={!dirty} onClick={onSave}>
         <Save aria-hidden="true" />
-        {busy ? ts.saving : ts.save}
+        {ts.save}
       </Button>
     </div>
   )
@@ -690,6 +733,10 @@ function makeSender(put: ReturnType<typeof usePutSetting>, setMessage: (m: RowMe
     }
   }
 }
+
+// A value of the site alone (`serverWide`) has no layer below that could change it, and so no rule. One that was stored for
+// it all the same is shown, as it holds the value.
+const hasRule = (s: SiteSetting) => !s.serverWide || s.site.lower.mode !== 'allow'
 
 // One setting at the site layer: its value and the rule for everything below. Another page may show one with its own
 // words (title, help, the label of the value); with lockWhenOff, switching a feature off makes the rule a lock (off for
@@ -805,7 +852,11 @@ export function SiteRow({
           undoDisabled={saving}
           onUndo={() => clear()}
         >
-          {s.site.fromFlag && <Badge variant="secondary">{ts.fromFlag}</Badge>}
+          {s.site.fromFlag && (
+            <Badge variant="secondary" className={badgeWraps}>
+              {ts.fromFlag}
+            </Badge>
+          )}
         </RowTitle>
         <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
         {!managed && capability.dialog}
@@ -814,7 +865,7 @@ export function SiteRow({
         <Cell label={doc ? '' : ts.defaultValue} phone={onLine ? 'switch' : undefined}>
           {!doc && (
             <ValueEditor
-              kind={s.kind}
+              kind={valueKind(s)}
               value={value}
               disabled={!!s.site.fromFlag || busy}
               label={label ?? name}
@@ -837,25 +888,27 @@ export function SiteRow({
             />
           )}
         </Cell>
-        <Cell label={ts.canChange} phone={onLine ? 'wide' : undefined}>
-          {s.ownPeopleOnly ? (
-            <p className="text-xs text-muted-foreground" data-slot="own-people-only">
-              {ts.ownPeopleOnly}
-            </p>
-          ) : (
-            <RuleEditor
-              kind={s.kind}
-              lower={lower}
-              disabled={busy}
-              label={`${name}: ${ts.canChange}`}
-              choices={choices}
-              words={ts.choices[s.key]}
-              strictness={s.layers.includes('tenant') ? s.strictness : undefined}
-              size={isSizeKey(s.key)}
-              onChange={changeLower}
-            />
-          )}
-        </Cell>
+        {hasRule(s) && (
+          <Cell label={ts.canChange} phone={onLine ? 'wide' : undefined}>
+            {s.ownPeopleOnly ? (
+              <p className="text-xs text-muted-foreground" data-slot="own-people-only">
+                {ts.ownPeopleOnly}
+              </p>
+            ) : (
+              <RuleEditor
+                kind={s.kind}
+                lower={lower}
+                disabled={busy}
+                label={`${name}: ${ts.canChange}`}
+                choices={choices}
+                words={ts.choices[s.key]}
+                strictness={s.layers.includes('tenant') ? s.strictness : undefined}
+                size={isSizeKey(s.key)}
+                onChange={changeLower}
+              />
+            )}
+          </Cell>
+        )}
         {!managed && <OwnSave busy={busy} dirty={dirty} wide={onLine} onSave={() => void saveAlone()} />}
       </>
     </li>
@@ -866,7 +919,8 @@ export function SiteRow({
 function floorText(s: { key: string; kind: SettingKind }, v: unknown): string {
   if (v === null || v === undefined) return ts.none
   if (typeof v === 'boolean') return v ? ts.on : ts.off
-  if (Array.isArray(v)) return v.join(', ')
+  if (s.key === TYPES_KEY && Array.isArray(v)) return v.includes('*') ? ts.types.all : typeWords(v as string[])
+  if (Array.isArray(v)) return v.map((x) => ts.choices[s.key]?.[x] ?? x).join(', ')
   if (typeof v === 'number' && isSizeKey(s.key)) return formatBytes(v)
   return ts.choices[s.key]?.[String(v)] ?? String(v)
 }
@@ -1041,7 +1095,11 @@ function TenantRow({
           undoDisabled={saving}
           onUndo={() => clear()}
         >
-          {forcedForTenant && <Badge variant="secondary">{ts.siteLockedByYou}</Badge>}
+          {forcedForTenant && (
+            <Badge variant="secondary" className={badgeWraps}>
+              {ts.siteLockedByYou}
+            </Badge>
+          )}
           <Reveal open={!!kept}>
             {kept && (
               <Badge variant="outline" data-slot="not-in-effect" title={ts.keptHint}>
@@ -1098,7 +1156,7 @@ function TenantRow({
                     data-inline={s.kind === 'boolean' ? '' : undefined}
                   >
                     <ValueEditor
-                      kind={s.kind}
+                      kind={valueKind(s)}
                       value={follow ? s.effective : value}
                       disabled={busy || follow}
                       label={name}
@@ -1130,7 +1188,9 @@ function TenantRow({
                 s.kind !== 'doc' &&
                 !(Array.isArray(floor) && floor.length === 0) && (
                   <p className="text-xs text-muted-foreground" data-slot="rule-floor">
-                    {ts.stricterThan(floorText(s, floor))}
+                    {s.kind === 'limit' && s.strictness === 'lower' && !locked
+                      ? ts.atMost(floorText(s, floor))
+                      : ts.stricterThan(floorText(s, floor))}
                   </p>
                 )}
               {reason?.note && (
@@ -1172,7 +1232,7 @@ function Grouped<T extends { key: string }>({
   param,
   rowId,
   render,
-  rule = true,
+  rule = () => true,
   tenant = false,
 }: {
   items: T[]
@@ -1181,27 +1241,25 @@ function Grouped<T extends { key: string }>({
   param: string
   rowId: (item: T) => string
   render: (item: T) => ReactNode
-  rule?: boolean
+  // Whether a row has a rule for the layers below: a section where none has one has no column of that name.
+  rule?: (item: T) => boolean
   // The layer of an organization, whose columns are worded for it.
   tenant?: boolean
 }) {
   const draft = useSettingsDraft()
   const [search] = useSearchParams()
-  const groups = new Map<string, T[]>()
-  for (const it of items) groups.set(categoryOf(it.key), [...(groups.get(categoryOf(it.key)) ?? []), it])
-  const order = [...groups.keys()].sort((a, b) => categoryRank(a) - categoryRank(b) || a.localeCompare(b))
+  const groups = byCategory(items, (it) => it.key)
   const asked = search.get(param) ?? ''
   const root = useRef<HTMLDivElement>(null)
   // A link to a category brings its section to the top, once, when the page is drawn.
-  const target = order.includes(asked) ? asked : ''
+  const target = groups.some(([id]) => id === asked) ? asked : ''
   useEffect(() => {
     if (target === '') return
     root.current?.querySelector<HTMLElement>(`[data-group="${target}"]`)?.scrollIntoView({ block: 'start' })
   }, [target])
   return (
     <div ref={root} data-slot="setting-layer" className="@container grid min-w-0 gap-6">
-      {order.map((id) => {
-        const rows = groups.get(id)!
+      {groups.map(([id, rows]) => {
         const changed = rows.filter((it) => draft?.changed.has(rowId(it))).length
         return (
           <section
@@ -1210,9 +1268,9 @@ function Grouped<T extends { key: string }>({
             aria-labelledby={`${idPrefix}-${id}-h`}
             data-slot="setting-group"
             data-group={id}
-            className="grid min-w-0 scroll-mt-24 gap-2"
+            className="grid min-w-0 scroll-mt-24 grid-cols-1 gap-2"
           >
-            <div className="flex items-baseline gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-2">
               <h4 id={`${idPrefix}-${id}-h`} className="text-sm font-semibold">
                 {ts.groups[id] ?? id}
               </h4>
@@ -1225,7 +1283,7 @@ function Grouped<T extends { key: string }>({
             </div>
             {id === 'sharing' && <p className="text-xs text-muted-foreground">{tsh.cardNote}</p>}
             <div data-columns="" className="overflow-hidden rounded-lg border">
-              <ColumnHeader rule={rule} tenant={tenant} />
+              <ColumnHeader rule={rows.some(rule)} tenant={tenant} />
               <ul className="divide-y divide-border/60">{rows.map(render)}</ul>
             </div>
           </section>
@@ -1241,7 +1299,7 @@ function SiteLayer({ group }: { group?: SettingGroupId }) {
   const q = useSiteSettings()
   if (q.isPending) return <SettingsTableSkeleton groups={[7, 3]} />
   if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
-  const items = q.data.settings.filter((s) => !OWN_PAGE.has(s.key) && inGroup(s.key, group))
+  const items = siteRows(q.data.settings).filter((s) => inGroup(s.key, group))
   if (items.length === 0) return null
   return (
     <SettingsSection title={ts.siteLayer} id="settings-site-heading" description={ts.siteHelp} help={<p>{ts.help}</p>}>
@@ -1250,6 +1308,7 @@ function SiteLayer({ group }: { group?: SettingGroupId }) {
         idPrefix="site"
         param="category"
         rowId={(s) => `site:${s.key}`}
+        rule={hasRule}
         render={(s) => (
           <SiteRow key={`${s.key}:${JSON.stringify(s.site)}`} s={s} forced={siteForced(q.data.settings)} />
         )}
@@ -1272,9 +1331,7 @@ export function TenantLayer({
   const q = useTenantSettings(tenant)
   if (q.isPending) return <SettingsTableSkeleton groups={[7, 3]} />
   if (q.isError) return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
-  const items = q.data.settings.filter(
-    (s) => s.layers.includes('tenant') && !OWN_PAGE.has(s.key) && inGroup(s.key, group),
-  )
+  const items = tenantRows(q.data.settings).filter((s) => inGroup(s.key, group))
   if (items.length === 0) return null
   return (
     <SettingsSection

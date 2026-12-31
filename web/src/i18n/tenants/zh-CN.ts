@@ -86,6 +86,7 @@ export const tenantsZhCN = {
     manage: '编辑',
     manageFor: (name: string) => `编辑套餐：${name}`,
     delete: '删除',
+    deleteAsk: '删除…',
     deleteFor: (name: string) => `删除套餐：${name}`,
     deleteTitle: (name: string) => `删除套餐「${name}」？`,
     deleteHelp: '套餐及其规则将被删除。仍有组织在使用的套餐不能删除。',
@@ -121,6 +122,7 @@ export const tenantsZhCN = {
     edit: '编辑',
     editFor: (key: string) => `编辑规则：${key}`,
     remove: '删除',
+    removeAsk: '删除…',
     removeFor: (key: string) => `删除规则：${key}`,
     removeTitle: (name: string) => `删除「${name}」的规则？`,
     removeHelp: (n: number) =>
@@ -314,19 +316,39 @@ export const tenantsZhCN = {
         local_only: '仅密码',
       },
       'signin.passkeyRoles': { admin: '管理员', member: '成员', viewer: '只读成员' },
+      'apps.access': { allow: '允许', refuse: '不允许' },
+      'apps.platforms': { '*': '所有平台', desktop: '桌面端', ios: 'iOS 和 iPadOS', android: 'Android' },
       'admin.viewAs.notify': {
         none: '不通知本人',
         after: '开始查看后通知本人',
         before: '先征求本人同意',
       },
-      'sharing.maxOpen': { organization: '组织的所有成员', members: '仅空间成员' },
-      'sharing.maxEdit': { organization: '组织的所有成员', members: '仅空间成员' },
+      'people.homeSearch': {
+        all: '所有用户',
+        known: '仅共用空间的用户',
+      },
+      'sharing.maxOpen': {
+        anyone: '知道链接的任何人',
+        signedIn: '知道链接且已登录的任何人',
+        organization: '组织的所有成员',
+        members: '仅空间成员',
+      },
+      'sharing.maxEdit': {
+        signedIn: '知道链接且已登录的任何人',
+        organization: '组织的所有成员',
+        members: '仅空间成员',
+      },
       'sharing.spaceDefault': {
         organizationEdit: '组织的所有成员可以编辑',
         organizationRead: '组织的所有成员可以阅读',
         members: '仅空间成员',
       },
       'exports.members': { readers: '能阅读空间的所有人', managers: '仅管理空间的人', off: '任何人都不可以' },
+      'moderation.filter': {
+        off: '关闭',
+        flag: '公开并举报',
+        refuse: '拒绝公开',
+      },
       'language.default': { 'en-US': 'English', 'zh-CN': '简体中文' },
       'registration.mode': {
         open: '开放注册',
@@ -348,6 +370,30 @@ export const tenantsZhCN = {
     saving: '保存中……',
     saved: '已保存',
     listHint: '每行一个域名',
+    types: {
+      cancel: '取消',
+      done: '完成',
+      all: '所有类型',
+      shown: '仅页面可显示的类型',
+      own: '自定义列表',
+      shownHelp: '图片、音频、视频、PDF 和纯文本（.txt）。',
+      edit: '编辑列表',
+      dialogHelp: '选择可作为页面附件添加的文件类型。',
+      everything: '页面可显示的所有类型',
+      groups: {
+        documents: '文档',
+        archives: '压缩文件',
+        photos: '相机和扫描图片',
+        media: '更多音视频格式',
+      },
+      others: '其他类型',
+      othersHelp: '填写扩展名，以空格或逗号分隔，例如：psd、dwg。',
+      wrong: (entry: string) => `「${entry}」不是扩展名。`,
+      useLast: (entry: string, last: string) => `「${entry}」不是扩展名，请填写 ${last}。`,
+      looser: (list: string) => `上级规则不允许：${list}。`,
+      none: '请至少选择一种类型。',
+      tooMany: (max: number) => `列表最多包含 ${max} 种类型。`,
+    },
     layers: { site: '全站', tenant: '组织', space: '空间', person: '个人' },
     groupsLabel: '分组',
     groups: {
@@ -356,6 +402,7 @@ export const tenantsZhCN = {
       rate: '请求频率',
       signin: '登录',
       sessions: '会话',
+      apps: '应用',
       captcha: '验证码',
       storage: '存储',
       cache: '缓存',
@@ -383,6 +430,7 @@ export const tenantsZhCN = {
       groups: '组',
       publishing: '发布',
       sharing: '分享',
+      people: '个人信息',
       drop: '中转站',
       feedback: '反馈',
       todos: '待办',
@@ -412,7 +460,7 @@ export const tenantsZhCN = {
     savedCount: (n: number) => `已保存 ${n} 项`,
     savedSome: (saved: number, attention: number) => `已保存 ${saved} 项，${attention} 项需要处理`,
     skippedAfter: '未发出：该项依赖本页上另一项未能保存的修改。请先处理那一项，再保存。',
-    leaveUnsaved: (n: number) => `尚有 ${n} 项修改未保存。离开将丢弃这些修改，确定吗？`,
+    leaveUnsaved: { title: (n: number) => `放弃 ${n} 项未保存的更改？`, text: '离开后，这些更改将丢失。' },
     lockedValue: (what: string) => `全站已锁定该项：${what}`,
     errors: {
       setting_locked: '上一级已锁定此项，请先在上一级解除锁定。',
@@ -429,6 +477,7 @@ export const tenantsZhCN = {
       other: '未能保存',
     },
     names: {
+      'attachments.types': '允许的附件类型',
       'registration.mode': '谁可以注册',
       'registration.domains': '注册允许的邮箱域名',
       'signin.social': '成员可以使用的社交登录',
@@ -441,6 +490,8 @@ export const tenantsZhCN = {
       'legal.contact': '联系方式',
       'moderation.respondHours': '举报的处理时限（小时）',
       'moderation.keepDays': '已关闭举报的保留天数',
+      'moderation.filter': '公开文字与名称的词语过滤',
+      'moderation.words': '词语过滤的词语',
       'admin.viewAs.notify': '管理员以某人身份查看应用时通知本人',
       'admin.viewAs.approval': '以他人身份查看和导出个人数据需另一位管理员批准',
       'daily.own': '空间可使用自己的每日文案来源',
@@ -457,6 +508,7 @@ export const tenantsZhCN = {
       'audit.downloads': '记录附件和文件的下载',
       'audit.api': '记录 API 令牌和 MCP 的调用',
       'audit.retentionDays': '查看和导出类审计记录的最短保留天数（0：按通用规则）',
+      'audit.places': 'IP 归属地',
       'audit.keepDays': '审计记录的保留天数（0：不按天数删除）',
       'audit.keepRows': '审计记录的保留条数',
       'audit.keepMode': '天数和条数的组合方式',
@@ -529,10 +581,18 @@ export const tenantsZhCN = {
       'signin.lockout.minutes': '单次锁定的时长（分钟）',
       'signin.lockout.scope': '锁定的范围',
       'signin.perMinute': '每分钟的登录尝试次数',
-      'signin.maxFailures': '锁定前允许的失败次数',
+      'signin.maxFailures': '每个用户名的失败上限',
+      'signin.maxAddressFailures': '每个 IP 的失败上限',
       'signin.windowMinutes': '失败统计时间窗（分钟）',
       'sessions.idleDays': '会话闲置失效天数',
       'sessions.maxDays': '会话最长保留天数',
+      'apps.access': '使用 PetalBook 应用',
+      'apps.platforms': '允许使用应用的平台',
+      'apps.idleDays': '应用登录闲置失效天数',
+      'apps.maxDays': '应用登录最长保留天数',
+      'apps.minVersion.desktop': '桌面端应用的最低版本',
+      'apps.minVersion.ios': 'iOS 和 iPadOS 应用的最低版本',
+      'apps.minVersion.android': 'Android 应用的最低版本',
       'captcha.provider': '验证码提供方',
       'captcha.contexts': '需要验证码的场合',
       'storage.remotes.require': '空间必须使用的远端仓库',
@@ -552,9 +612,13 @@ export const tenantsZhCN = {
       'language.default': '默认语言',
       'publishing.site': '空间可将页面发布为站点',
       'publishing.githubPages': '空间可通过 GitHub Pages 发布',
-      'sharing.maxOpen': '空间最多可对谁开放',
+      'sharing.maxOpen': '空间和页面最多可对谁开放',
       'sharing.maxEdit': '最多可允许谁编辑',
       'sharing.spaceDefault': '新空间的常规访问权限',
+      'sharing.newPeoplePerHour': '每人每小时最多可新分享的人数',
+      'sharing.peoplePerPage': '每个页面最多可按姓名分享的人数',
+      'people.showEmails': '组织成员可以看到彼此的邮箱地址',
+      'people.homeSearch': '查找组织之外的用户',
       'exports.members': '可将页面、文件夹和空间下载为文件的对象',
       'exports.days': '导出文件保留的天数',
       'exports.maxBytes': '服务器上所有已存导出合计可占用的空间',
@@ -564,14 +628,22 @@ export const tenantsZhCN = {
       'exports.keptPerPerson': '每人可保留的已完成导出数',
       'exports.bytesPerPerson': '每人的导出可占用的存储空间',
       'features.feedback': '给管理员的站内反馈',
+      'features.offline': '在个人设备上保留离线副本',
       'usage.overview': '使用统计',
       'todos.email': '待办的邮件提醒',
       'feedback.publicUrl': '公开想法与投票的链接（仅 https，留空则不提供）',
       'welcome.space': '为新用户提供页面副本的空间',
       'features.ownGithub': '组织自己的 GitHub App',
-      'storage.target.createsPerHour': '每个组织的空间每小时可在其存储目标上新建的仓库数（突发 5 个）',
+      'storage.target.createsPerHour': '每个 GitHub App 安装每小时可新建的仓库数（一次最多 20 个）',
+      'storage.moveCooldownHours': '空间迁移冷却时间（小时）',
     } as Record<string, string>,
     helps: {
+      'attachments.types':
+        '仅对此后添加的文件生效，已有附件仍可使用。通过已连接的仓库进入的文件不受检查，中转站不受影响。文件类型按扩展名判断；除非允许所有类型，内容与扩展名明显不符的部分文件也会被拒绝。此设置用于保持内容整齐，不能防范有害文件。',
+      'storage.moveCooldownHours':
+        '空间成功迁移后，须经过该时长方可再次迁移。笔记与附件分别计算。失败或已取消的迁移不计入。管理员代他人执行的迁移不受此限制。设为 0 表示不限制，最大值为 720。',
+      'storage.target.createsPerHour':
+        '新建或迁移空间时在存储目标上创建的仓库，按 GitHub App 的每个安装合并计算。达到上限后，后续迁移将等待。设为 0 表示不允许创建。',
       'features.tokens':
         '默认开启。关闭后，组织内任何人都不能创建或使用 API 令牌；令牌会保留，重新开启后即恢复。组织可以为自己关闭，全站也可以为某个组织强制关闭。',
       'features.mcp':
@@ -591,7 +663,8 @@ export const tenantsZhCN = {
       'features.tenancy':
         '默认关闭：服务器只有默认组织。关闭不会影响已有的组织，只是不能再新建。组织之间依靠同一进程、同一数据库中的查询条件隔离。',
       'storage.remotes.require': '留空、"any"，或某个连接的 id（如 "github"）。每个空间都必须使用的远端类型。',
-      'storage.hosts': '每行一个主机；* 表示任何主机。服务器使用 --remote-host 启动时，此项只读。',
+      'storage.hosts':
+        '每行一个主机；* 表示任何主机。不支持按需获取的主机（如 git.sr.ht，* 也包括这类主机）默认不能连接，见「不支持部分同步的远端」。服务器使用 --remote-host 启动时，此项只读。',
       'daily.languages': '标准语言标签，例如 zh-CN 和 en-US。',
       'language.default':
         '没有指定语言的账号所用的语言，也是按语言查找文案时最后的退路。个人自己选的语言始终优先。除非全站锁定，组织可以设置自己的默认语言。',
@@ -603,11 +676,14 @@ export const tenantsZhCN = {
       'registration.approval':
         '开启后，所有由用户自行发起的加入（注册、会导致加入的单点登录、会导致加入的邮箱域名）都需等待管理员批准；邀请不受影响。申请在「加入申请」中处理。',
       'legal.contact':
-        '用户联系管理员的邮箱地址或 https 页面。显示在登录表单下方、内容规则页面，以及与举报有关的每条通知中。留空则不显示。',
+        '用户联系管理员的邮箱地址或 https 页面。显示在内容规则页面、举报页面，以及与举报有关的每条通知中；未设置帮助中心时，登录页面的帮助按钮会打开它。留空则不显示。',
       'moderation.respondHours':
         '向每位举报者显示。超过此时限仍未关闭的举报会标为已超时。涉及未成年人安全的举报需立即处理。',
       'moderation.keepDays':
         '举报关闭后，举报及其内容副本保留的天数，到期后删除；标为保留的举报除外。仅适用于更改后关闭的举报。',
+      'moderation.filter':
+        '按词表检查公开页面、公开标题和名称。拒绝公开：含有拒绝词的文字无法公开。公开并举报：照常公开，同时新开一条举报。从不检查私有页面、草稿和共享空间。组织只能设置得更严格。',
+      'moderation.words': '在内置词表之外，拒绝公开、公开并举报或始终允许的词语。',
       'legal.version':
         '最多 40 个字符，例如 2026-12。版本变更后，适用的用户需重新同意才能继续使用：全站的版本适用于所有人，组织的版本适用于其成员。留空表示不要求。',
       'admin.viewAs.notify':
@@ -615,13 +691,20 @@ export const tenantsZhCN = {
       'admin.viewAs.approval':
         '开启后，每次以他人身份查看，以及管理员导出某人的数据，都需同一组织的另一位管理员批准。任何人都不能批准自己的请求，24 小时内无人处理则失效。在「用户」下的「审批」中处理。',
       'sharing.maxOpen':
-        '空间的常规访问权限最多可开放到的范围。设为仅空间成员后，所有空间立即不再对组织的其他成员开放；已有的选择会保留，放宽限制后重新生效。空间成员不受影响。组织只能设置得比站点更严格。',
+        '页面的常规访问权限最多可开放到的范围；空间最多可对其组织开放。公开页面需要设为知道链接的任何人。收紧后，超出范围的链接、公开页面和已开放的空间立即停止访问；已有的选择会保留，放宽限制后重新生效。空间成员不受影响。组织只能设置得比站点更严格。',
       'sharing.maxEdit':
-        '空间是否可以允许组织的所有成员编辑。设为仅空间成员后，已设为可以编辑的空间按可以阅读处理。空间成员不受影响。组织只能设置得比站点更严格。',
+        '页面和空间最多可允许编辑的范围；空间最多可允许其组织编辑。超出范围的编辑权限按可以阅读处理。空间成员不受影响。组织只能设置得比站点更严格。',
+      'sharing.newPeoplePerHour': '新分享的用户和邮箱地址，以及按用户名进行的查找，均计入此数量。组织只能设置得更低。',
+      'sharing.peoplePerPage':
+        '按姓名添加的用户和等待中的邀请均计入此数量。降低后，已超出的用户会保留。组织只能设置得更低。',
+      'people.showEmails':
+        '开启：在选择或列出用户的位置，组织成员显示邮箱地址。关闭：显示用户名。组织以外的用户始终看不到邮箱地址。组织只能关闭此选项。',
+      'people.homeSearch':
+        '个人主场中的用户搜索会列出哪些人。无论选择哪一项，以 @ 开头的完整用户名或完整的已验证邮箱地址都能找到对应账号。',
       'sharing.spaceDefault':
         '新建空间时的常规访问权限。更改后不会开放或关闭现有空间。锁定后，组织的所有空间（包括现有空间）都使用此权限。个人空间不受影响。',
       'exports.members':
-        '所有人：能阅读空间的人都可以将页面、文件夹或整个空间下载为 Markdown、HTML 或静态网站。仅管理者：只有管理空间的人可以下载。任何人都不可以：不允许下载（仍可打印）。组织只能设置得比站点更严格。',
+        '所有人：能阅读空间的人都可以将页面、文件夹或整个空间下载为 Markdown、HTML 或静态网站。仅管理者：只有管理空间的人可以下载。任何人都不可以：不允许任何人下载。无权下载的人也不能打印页面、存为 PDF，或将页面的文字和附件发送到其他应用。组织只能设置得比站点更严格。',
       'exports.queueMax':
         '整台服务器上最多可同时排队的导出数（默认 50）。达到上限后，新的导出将被拒绝，直到排在前面的导出完成。只有站点管理员可设置。',
       'exports.diskShare':
@@ -644,7 +727,7 @@ export const tenantsZhCN = {
       'quota.bytesPerPerson': '每人的空间可占用的磁盘容量，留空表示不限。超出时仅提醒，不拒绝。',
       'quota.pagesPerPerson': '每人的空间中的页面总数，留空表示不限。超出时仅提醒，不拒绝。',
       'files.maxBytes':
-        '单次写入的大小上限，页面、附件和导入中的每个文件均计入，图片亦然。站点的值来自 --max-upload，不能在此更改；组织可以设置不超过该值的上限。超出时保存会被拒绝，已输入的内容会保留在原处，不会丢失。',
+        '单次写入的大小上限，页面、附件和导入中的每个文件均计入，图片亦然，最大 256 MB。组织和个人默认沿用上一级的值，可以设为更小的值。超出时保存会被拒绝，已输入的内容会保留在原处，不会丢失。',
       'domains.joinRole':
         '通过邮箱域名加入的成员获得的角色，直接加入或管理员批准申请后均使用该角色。仅提供非管理员角色。',
       'signin.mode':
@@ -658,6 +741,18 @@ export const tenantsZhCN = {
         '这个组织的成员闲置多少天后会话结束。须短于全站的值，除非全站允许更长。对已有的会话同样生效。',
       'sessions.maxDays':
         '这个组织的成员的会话最长持续多少天，无论使用是否频繁。须短于全站的值，除非全站允许更长。对已有的会话同样生效。',
+      'apps.access':
+        '全站的值决定能否使用 PetalBook 应用登录；组织的值决定能否在应用中打开该组织的空间。不允许时仍可使用网页版，设备上的离线副本保留为只读。',
+      'apps.platforms': '允许使用应用时，可以使用哪些平台的应用。未选中的平台按不允许处理。',
+      'apps.idleDays':
+        '应用闲置多少天后登录失效，范围为 1 到 90 天。组织的值决定其成员多久未使用后，需重新登录才能在应用中打开该组织的空间。对已有的登录同样生效。',
+      'apps.maxDays': '应用的登录最长持续多少天，无论使用是否频繁。留空表示不限。对已有的登录同样生效。',
+      'apps.minVersion.desktop':
+        '低于此版本的应用须更新后才能继续连接，例如 1.2.0。设备上的内容会保留，更新后自动发送。其预发布版本同样视为低于此版本。留空表示不限。网页版不受影响。',
+      'apps.minVersion.ios':
+        '低于此版本的应用须更新后才能继续连接，例如 1.2.0。设备上的内容会保留，更新后自动发送。其预发布版本同样视为低于此版本。留空表示不限。网页版不受影响。',
+      'apps.minVersion.android':
+        '低于此版本的应用须更新后才能继续连接，例如 1.2.0。设备上的内容会保留，更新后自动发送。其预发布版本同样视为低于此版本。留空表示不限。网页版不受影响。',
       'captcha.contexts':
         '对这个组织的成员，哪些表单需要验证码：登录、重置密码和注册（为这个组织打开表单时，即 ?tenant=）。不带组织打开的表单使用全站的设置；全站要求的验证码始终要求。',
       'audit.signins': '默认开启。关闭后，这个组织的登录不再写入记录。核心类别（安全、管理、数据、系统）不能关闭。',
@@ -706,11 +801,11 @@ export const tenantsZhCN = {
       'users.emailNonAscii':
         '默认关闭：含非 ASCII 字符的邮箱（@ 前为 Unicode 名称，或国际化域名）会被拒绝。开启后允许使用，并按统一的形式比较（域名转换为 punycode，名称规范化并忽略大小写），因此仍然不会重复。向这类邮箱发信需要支持 SMTPUTF8 的邮件中继。只有站点管理员可设置。',
       'storage.assets':
-        '新建并同步到平台的空间，其附件放在空间自己的仓库，还是放在单独的附件仓库（<名称>-assets）。默认为单独的仓库。优先顺序：全站锁定 > 全站为某个组织强制 > 全站默认 > 组织默认 > 空间所有者；没有远端的空间，其附件始终放在空间中。「放在站点的存储桶中」只在站点设置了存储桶时才能选择（存储 > 存储桶）。组织的限额表关闭附件仓库时，附件只能放在空间中。',
+        '新建并同步到平台的空间，其附件放在空间自己的仓库，还是放在单独的附件仓库（<名称>-assets）。默认为单独的仓库。优先顺序：全站锁定 > 全站为某个组织强制 > 全站默认 > 组织默认 > 空间所有者；没有远端的空间，其附件保存在 PetalBook 服务器上。「放在站点的存储桶中」只在站点设置了存储桶时才能选择（存储 > 存储桶）。组织的限额表关闭附件仓库时，附件只能放在空间中。',
       'storage.assets.ownStorageExempt':
-        '开启（默认）：所有者将空间放在自己的存储位置时，不受全站对附件位置的规则约束，由所有者自行决定。关闭：全站的默认值或锁定对这些空间同样有效。该存储位置功能将随 3.6 提供，在此之前，此开关仅保存设置。',
+        '开启（默认）：使用自有存储位置的组织新建空间时，全站对附件位置的默认值和锁定不生效，以组织自己的设置为准。关闭：全站的默认值和锁定同样有效。',
       'storage.partial.unsupported':
-        '将空间连接到不支持部分同步的远端时的处理方式。允许（默认）：完整克隆。拒绝：不允许连接；已连接的空间照常工作。拒绝更严格。尚未探测过的主机照常放行。',
+        '将空间连接到不支持部分同步的远端时的处理方式。拒绝（默认）：不允许连接，尚未探测过的主机在连接时先行探测；已连接的空间照常工作。允许：完整克隆，占用更多空间。拒绝更严格。',
       'mail.useSite':
         '开启（默认）：没有自己发信设置的组织使用全站的发信设置，并显示组织的名称。关闭：在设置好自己的发信设置之前不发信。要强制关闭，全站必须将其锁定为关（对所有组织，或通过规则只对某个组织）；未锁定的「关」，组织可以自行改回开。组织设置了自己的发信服务器时，始终使用自己的。',
       'daily.useSiteApis':
@@ -736,6 +831,18 @@ export const tenantsZhCN = {
       'mail.password': '邮件密码（SMTP）',
       'captcha.secret': '验证码密钥',
       'signin.appleKey': '通过 Apple 登录的密钥（.p8）',
+      'push.apnsKey': '苹果推送密钥（生产环境）',
+      'push.apnsSandboxKey': '苹果推送密钥（开发环境）',
+      'push.fcmAccount': '谷歌推送服务账号密钥',
+      'push.vapidKey': '网页推送密钥',
+      'maxmind.licenseKey': 'MaxMind 许可证密钥',
+      'ipinfo.token': 'IPinfo 令牌',
+      'ip2location.key': 'IP2Location.io 密钥',
+      'ipregistry.key': 'Ipregistry 密钥',
+      'ipgeolocation.key': 'ipgeolocation.io 密钥',
+      'ipdata.key': 'ipdata 密钥',
+      'ipPlaces.onlineSecret': '自定义在线来源的密钥',
+      'ipPlaces.databaseSecret': '归属地数据库下载密钥',
     } as Record<string, string>,
     set: '已设置',
     notSet: '未设置',
@@ -746,6 +853,8 @@ export const tenantsZhCN = {
     clearFor: (name: string) => `清除：${name}`,
     managedBy: '请通过 GitHub 连接修改，那里会先进行检查。',
     managedByApple: '在 Apple 登录方式里修改（安全 · 登录方式）。',
+    managedByPush: '在“推送”中管理。',
+    managedByPlaces: '在“审计日志”的“IP 归属地”中修改。',
     featureOff: '这个组织没有该密钥所属的功能，因此不能设置。',
     replaceTitle: (name: string) => `替换${name}`,
     replaceHelp: '新的值会立即替换已保存的值，之后无论在此处还是其他位置都不会再显示。',

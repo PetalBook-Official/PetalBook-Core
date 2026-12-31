@@ -51,7 +51,7 @@ export interface ReportRec {
   held: boolean
   outcome:
     (Omit<ReportOutcome, 'at' | 'overturned'> & { at: number; overturned: { at: number; note: string } | null }) | null
-  entries: (Omit<ReportEntry, 'created'> & { at: number })[]
+  entries: (Omit<ReportEntry, 'created' | 'filter'> & { at: number; filter?: boolean })[]
   copies: ReportCopyRec[]
   owners: ReportPerson[]
   members: ReportPerson[]

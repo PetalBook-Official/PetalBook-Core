@@ -21,15 +21,31 @@ import (
 	_ "modernc.org/sqlite"
 
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/internal/convert"
 	"petalbook.app/core/internal/sqlitefile"
 )
 
-// Version is the schema this build writes and reads (PRAGMA user_version).
-// A file with another version is refused, never changed: a newer one was made
-// by a newer engine.
-const Version = 5
+// steps are the versions of the file (PRAGMA user_version). Drafts that were not sent
+// are nowhere else, so a file of an earlier version is converted, and never made anew.
+// One of a later version is refused and left as it is. The first is the oldest that a
+// test build for phones had.
+//
+// Another version is another step at the end, with a sample of it (localstate_test.go):
+// what is here is never changed.
+var steps = convert.Steps{First: 6, SQL: []string{schema + copiesSchema, typesStep}}
 
-// schema makes the tables. Text compares as bytes (SQLite's own default), as
+// Version is the one this build writes and reads.
+var Version = steps.Version()
+
+// typesStep makes version 7. types is JSON, what may be attached, as the server said
+// (client/copies/types.go), and rules the word of heads for max_file and types.
+const typesStep = `
+ALTER TABLE copies ADD COLUMN types TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE copies ADD COLUMN rules TEXT NOT NULL DEFAULT '';
+`
+
+// schema makes the tables, as version 6 had them; the steps after it say what came
+// later. Text compares as bytes (SQLite's own default), as
 // the server's tables are made to.
 const schema = `
 -- meta holds single values: created (when the person came to be) and seeded
@@ -147,13 +163,15 @@ CREATE TABLE accounts (
 
 -- account_credentials are what an account is reached with; the secret itself
 -- is in a file. state is ok or ended; ended_copies is what the server said is
--- to become of the copies when it ended ('' when it did not say).
+-- to become of the copies when it ended ('' when it did not say). pending: it may
+-- be a new sign-in, with which the copies are not all registered yet.
 CREATE TABLE account_credentials (
   account      TEXT NOT NULL,
   id           TEXT NOT NULL,
   kind         TEXT NOT NULL,
   state        TEXT NOT NULL DEFAULT 'ok',
   ended_copies TEXT NOT NULL DEFAULT '',
+  pending      INTEGER NOT NULL DEFAULT 0,
   created      INTEGER NOT NULL,
   PRIMARY KEY (account, id)
 );
@@ -166,9 +184,9 @@ CREATE TABLE account_credentials (
 -- from shared. move (JSON) is a move of the files that was begun, '' for none.
 -- removing says why the copy is being removed, '' when it is not, and confirm
 -- whether the server is told once it is. gone_seen and gone_for are for a space
--- the server does not know: the latest date at which it said so (NULL while the
--- last word was another), and how many milliseconds that is counted to have
--- lasted by then.
+-- the server does not know, or with gone_lost does not give to the person any
+-- more: the latest date at which it said so (NULL while the last word was
+-- another), and how many milliseconds that is counted to have lasted by then.
 CREATE TABLE copies (
   id         TEXT PRIMARY KEY,
   account    TEXT NOT NULL,
@@ -193,6 +211,8 @@ CREATE TABLE copies (
   created    INTEGER NOT NULL,
   gone_seen  INTEGER,
   gone_for   INTEGER NOT NULL DEFAULT 0,
+  gone_lost  INTEGER NOT NULL DEFAULT 0,
+  aside      TEXT NOT NULL DEFAULT '{}', -- JSON: what is kept beside it and was shown (client/copies/kept.go)
   UNIQUE (account, space)
 );
 
@@ -236,9 +256,12 @@ type State struct {
 	db *sql.DB
 }
 
-// Open opens the file, making it when it is new. A file made by another
-// version of the schema is an error.
-func Open(ctx context.Context, path string) (*State, error) {
+// Open opens the file, making it when it is new, and converts one that an earlier
+// version of the app made. When that fails the file is as it was. One of a later
+// version is ErrVersion and convert.ErrNewer.
+func Open(ctx context.Context, path string) (*State, error) { return open(ctx, path, steps) }
+
+func open(ctx context.Context, path string, steps convert.Steps) (*State, error) {
 	if path == "" {
 		return nil, errors.New("localstate: no database path")
 	}
@@ -262,40 +285,38 @@ func Open(ctx context.Context, path string) (*State, error) {
 	}
 	db.SetMaxOpenConns(1)
 	s := &State{db: db}
-	if err := s.prepare(ctx); err != nil {
+	if err := s.prepare(ctx, steps); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("localstate: %s: %w", abs, err)
+		return nil, fmt.Errorf("localstate: %s: %w", abs, refused(steps.Refused(ctx, abs, err)))
 	}
 	return s, nil
 }
 
-// prepare makes the schema in a file that has none, and refuses one made by
-// another version.
-func (s *State) prepare(ctx context.Context) error {
-	return s.Tx(ctx, "", func(q userstate.Q) error {
-		var v int
-		if err := q.QueryRow(ctx, `PRAGMA user_version`).Scan(&v); err != nil {
-			return err
-		}
-		switch {
-		case v == Version:
-			return nil
-		case v != 0:
-			return fmt.Errorf("the file is of schema version %d; this engine reads version %d", v, Version)
-		}
-		var tables int
-		if err := q.QueryRow(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'`).Scan(&tables); err != nil {
-			return err
-		}
-		if tables != 0 {
-			return errors.New("the file is not an engine's state: it has tables and no schema version")
-		}
-		if _, err := q.Exec(ctx, schema+copiesSchema); err != nil {
-			return err
-		}
-		_, err := q.Exec(ctx, `PRAGMA user_version = `+strconv.Itoa(Version))
+// prepare makes the tables in a file that has none, and converts one of an earlier
+// version.
+func (s *State) prepare(ctx context.Context, steps convert.Steps) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
 		return err
-	})
+	}
+	if _, err := steps.Do(ctx, tx); err != nil {
+		tx.Rollback()
+		return refused(err)
+	}
+	return tx.Commit()
+}
+
+// refused is an error of steps as this package says it.
+func refused(err error) error {
+	switch {
+	case errors.Is(err, ErrVersion):
+		return err
+	case errors.Is(err, convert.ErrNoVersion):
+		return errNotOurs
+	case errors.Is(err, convert.ErrNewer), errors.Is(err, convert.ErrOlder):
+		return fmt.Errorf("%w: %w", ErrVersion, err)
+	}
+	return err
 }
 
 // Close closes the file.
@@ -374,5 +395,22 @@ func (s *State) Seeded(ctx context.Context) (bool, error) {
 // MarkSeeded records that the first space has been made, for good.
 func (s *State) MarkSeeded(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO meta(key, value) VALUES ('seeded', '1') ON CONFLICT (key) DO NOTHING`)
+	return err
+}
+
+// Storage is what was noted of how much room the spaces take (client/diskuse), "" for
+// nothing.
+func (s *State) Storage(ctx context.Context) (string, error) {
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'storage'`).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return raw, err
+}
+
+// SetStorage notes it.
+func (s *State) SetStorage(ctx context.Context, raw string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO meta(key, value) VALUES ('storage', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, raw)
 	return err
 }

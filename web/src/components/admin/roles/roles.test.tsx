@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes, useNavigate } from 'react-router'
 import { reverifyData } from '@/api/fixtures/routes/reverify'
 import type { FixtureData } from '@/api/fixtures/data/model'
@@ -8,9 +8,11 @@ import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { tr } from '@/i18n/roles'
 import { tr as trv } from '@/i18n/reverify'
+import { onButton } from '@/i18n/menuWords'
 import registries from '@/api/generated/registries.json' with { type: 'json' }
 import { SPACE_KEYS, featureLabel, grantableKeys } from '@/lib/roleKeys'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted, press } from '@/testing/harness'
+import { answer, question } from '@/testing/question'
 import { hold } from '@/testing/reopen'
 import {
   addGroup,
@@ -316,7 +318,7 @@ describe('the role editor', () => {
   it('tells, in its own words, that a space role in use is not given the management of a space', async () => {
     await open('roles?tab=space')
     await settle(() => row(ids.moderator) !== null, 'the roles')
-    await click(button(t.fmt.labeled(tr.edit, 'Moderator')))
+    await click(button(t.fmt.labeled(onButton(tr.edit), 'Moderator')))
     await settle(() => dialogs().length > 0, 'the editor')
     await click(keyBox('space.manage'))
     await click(top().querySelector('button[type="submit"]'))
@@ -331,7 +333,7 @@ describe('the role editor', () => {
   it('changes a role and keeps what the role holds ticked', async () => {
     await open()
     await settle(() => row(ids.auditors) !== null, 'the roles')
-    await click(button(t.fmt.labeled(tr.edit, 'Auditors')))
+    await click(button(t.fmt.labeled(onButton(tr.edit), 'Auditors')))
     await settle(() => dialogs().length > 0, 'the editor')
     expect(keyBox('tenant.audit.read')!.checked).toBe(true)
     expect(keyBox('tenant.users.read')!.checked).toBe(true)
@@ -345,57 +347,46 @@ describe('the role editor', () => {
 
 describe('closing the role editor', () => {
   it('asks over changes, to a new role or an existing one, and not when nothing was entered', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    try {
-      await open()
-      await settle(() => row(ids.auditors) !== null, 'the roles')
-      for (const trigger of [tr.create, t.fmt.labeled(tr.edit, 'Auditors')]) {
-        const start = async () => {
-          await click(button(trigger))
-          await settle(() => dialogs().length > 0, 'the editor')
-        }
-        const name = () => top().querySelector<HTMLInputElement>('input')!
-        await start()
-        await press(name(), 'Escape')
-        await settle(() => dialogs().length === 0, 'closed with nothing to lose')
-        expect(ask).not.toHaveBeenCalled()
-        await start()
-        await type(name(), 'Changed')
-        await press(name(), 'Escape')
-        expect(ask).toHaveBeenLastCalledWith(tr.editor.discardEdits)
-        expect(name().value).toBe('Changed')
-        ask.mockReturnValue(true)
-        await click(button(tr.editor.cancel, top()))
-        await settle(() => dialogs().length === 0, 'closed after the yes')
-        ask.mockReset().mockReturnValue(false)
+    await open()
+    await settle(() => row(ids.auditors) !== null, 'the roles')
+    for (const trigger of [tr.create, t.fmt.labeled(onButton(tr.edit), 'Auditors')]) {
+      const start = async () => {
+        await click(button(trigger))
+        await settle(() => dialogs().length > 0, 'the editor')
       }
-    } finally {
-      ask.mockRestore()
+      const name = () => top().querySelector<HTMLInputElement>('input')!
+      await start()
+      await press(name(), 'Escape')
+      await settle(() => dialogs().length === 0, 'closed with nothing to lose')
+      expect(question()).toBeNull()
+      await start()
+      await type(name(), 'Changed')
+      await press(name(), 'Escape')
+      await answer(tr.editor.discardEdits, 'keep')
+      expect(name().value).toBe('Changed')
+      await click(button(tr.editor.cancel, top()))
+      await answer(tr.editor.discardEdits, 'discard')
+      await settle(() => dialogs().length === 0, 'closed after the yes')
     }
   })
 })
 
 describe('closing the role editor while it saves', () => {
   it('is ignored', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const held = hold('PATCH', /roles/)
-    try {
-      await open('roles', undefined, held.delay)
-      await settle(() => row(ids.auditors) !== null, 'the roles')
-      await click(button(t.fmt.labeled(tr.edit, 'Auditors')))
-      await settle(() => dialogs().length > 0, 'the editor')
-      const name = top().querySelector<HTMLInputElement>('input')!
-      await type(name, 'Readers')
-      await click(top().querySelector('button[type="submit"]'))
-      await settle(() => top().querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled, 'on its way')
-      await press(name, 'Escape')
-      expect(dialogs()).toHaveLength(1)
-      expect(ask).not.toHaveBeenCalled()
-      await held.release()
-      await settle(() => dialogs().length === 0, 'closed once saved')
-    } finally {
-      ask.mockRestore()
-    }
+    await open('roles', undefined, held.delay)
+    await settle(() => row(ids.auditors) !== null, 'the roles')
+    await click(button(t.fmt.labeled(onButton(tr.edit), 'Auditors')))
+    await settle(() => dialogs().length > 0, 'the editor')
+    const name = top().querySelector<HTMLInputElement>('input')!
+    await type(name, 'Readers')
+    await click(top().querySelector('button[type="submit"]'))
+    await settle(() => top().querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled, 'on its way')
+    await press(name, 'Escape')
+    expect(dialogs()).toHaveLength(1)
+    expect(question()).toBeNull()
+    await held.release()
+    await settle(() => dialogs().length === 0, 'closed once saved')
   })
 })
 
@@ -403,7 +394,7 @@ describe('the tabs of the role editor', () => {
   const openRole = async (name: string, id: () => string, more?: (d: FixtureData) => void) => {
     await open('roles', more)
     await settle(() => row(id()) !== null, 'the roles')
-    await click(button(t.fmt.labeled(tr.edit, name)))
+    await click(button(t.fmt.labeled(onButton(tr.edit), name)))
     await settle(() => dialogs().length > 0, 'the editor')
   }
 
@@ -425,7 +416,7 @@ describe('the tabs of the role editor', () => {
     await click(button(tr.editor.cancel, top()))
     await settle(() => dialogs().length === 0, 'closed')
     await goTab(tr.tabs.space)
-    await click(button(t.fmt.labeled(tr.edit, 'Moderator')))
+    await click(button(t.fmt.labeled(onButton(tr.edit), 'Moderator')))
     await settle(() => dialogs().length > 0, 'the space role')
     expect(tabs().length).toBe(0)
   })
@@ -468,8 +459,8 @@ describe('the tabs of the role editor', () => {
     await open()
     await settle(() => row(ids.auditors) !== null, 'the roles')
     await click(button(t.fmt.labeled(tr.more, 'Auditors')))
-    await settle(() => menuItem(tr.holders.title) !== undefined, 'the menu')
-    await click(menuItem(tr.holders.title))
+    await settle(() => menuItem(tr.holders.menu) !== undefined, 'the menu')
+    await click(menuItem(tr.holders.menu))
     await settle(() => dialogs().length > 0, 'the editor')
     expect(tabs()[1].getAttribute('aria-selected')).toBe('true')
     await settle(() => top().querySelector('[data-slot="role-holders-section"]') !== null, 'the holders')
@@ -478,7 +469,7 @@ describe('the tabs of the role editor', () => {
     await goTab(tr.tabs.space)
     await click(button(t.fmt.labeled(tr.more, 'Moderator')))
     await settle(() => menuItem(tr.edit) !== undefined, 'the menu of the space role')
-    expect(menuItem(tr.holders.title)).toBeUndefined()
+    expect(menuItem(tr.holders.menu)).toBeUndefined()
     expect(menuItem(tr.delete)).not.toBeUndefined()
     await click(menuItem(tr.edit))
     await settle(() => dialogs().length > 0, 'the editor')
@@ -520,7 +511,7 @@ describe('who holds a role', () => {
   async function openAuditors() {
     await open()
     await settle(() => row(ids.auditors) !== null, 'the roles')
-    await click(button(t.fmt.labeled(tr.edit, 'Auditors')))
+    await click(button(t.fmt.labeled(onButton(tr.edit), 'Auditors')))
     await click(tab(tr.editor.tabHolders(1)))
     await settle(() => holders().querySelector('[data-holders="user"] [data-holder]') !== null, 'the holders')
   }
@@ -696,8 +687,8 @@ describe('the roles of a person and of a group', () => {
   })
 })
 
-describe("a person's page in the person's own organization", () => {
-  it('has a Roles tab with their roles, while roles are on', async () => {
+describe("a member of the administrator's own organization", () => {
+  it('has their roles in a dialog of the members list, while roles are on', async () => {
     m = await mount(
       <SidebarProvider>
         <Routes>
@@ -717,6 +708,16 @@ describe("a person's page in the person's own organization", () => {
             // The administrator's own organization is Acme: its administrator, with none of the site's keys.
             asTenantAdmin(d)
             d.auth.users[0].tenant = { id: ids.tenant, slug: 'acme', name: 'Acme' }
+            d.admin.members[ids.tenant] = [
+              {
+                userId: bob.id,
+                role: 'member',
+                via: 'invite',
+                state: 'active',
+                emergency: false,
+                joined: '2026-01-01T00:00:00Z',
+              },
+            ]
             d.features['features.customRoles'] = true
             ids.auditors = addRole(d, ids.tenant, {
               name: 'Auditors',
@@ -725,8 +726,14 @@ describe("a person's page in the person's own organization", () => {
             }).id
           },
         },
-        entries: () => [`/admin/user/${ids.bob}/roles`],
+        entries: () => ['/admin/users/all'],
       },
+    )
+    await settle(() => document.querySelector(`[data-member="${ids.bob}"]`) !== null, 'bob')
+    await click(
+      document.querySelector(
+        `[data-member="${ids.bob}"] button[aria-label="${t.fmt.labeled(onButton(tr.subject.manage), '名 bob')}"]`,
+      ),
     )
     await settle(() => document.querySelector('[data-slot="subject-roles"] [data-role]') !== null, "bob's roles")
     expect(document.querySelector('[data-slot="subject-roles"]')!.textContent).toContain('Auditors')
@@ -746,7 +753,7 @@ describe('the step-up of the writes', () => {
     expect(sent().filter((s) => s.startsWith('POST /api/admin/tenants')).length).toBe(1)
     const dlg = document.querySelector<HTMLElement>('[data-testid="reverify-dialog"]')!
     await type(dlg.querySelector<HTMLInputElement>('input[type="password"]')!, 'admin123')
-    await click([...dlg.querySelectorAll('button')].find((b) => b.textContent?.includes(trv.passwordSubmit)))
+    await click([...dlg.querySelectorAll('button')].find((b) => b.textContent === trv.passwordSubmit))
     await settle(
       () => text().includes('Stepped') && document.querySelector('[data-testid="reverify-dialog"]') === null,
       'made',
@@ -811,7 +818,7 @@ describe('the plain-language Roles page', () => {
   it('groups the permissions of a custom role in the editor, with plain labels and touch-sized checkboxes', async () => {
     await open()
     await settle(() => row(ids.auditors) !== null, 'the roles')
-    await click(button(t.fmt.labeled(tr.edit, 'Auditors')))
+    await click(button(t.fmt.labeled(onButton(tr.edit), 'Auditors')))
     await settle(() => dialogs().length > 0, 'the editor')
     expect(top().querySelector('[data-area="data"], [data-area="audit"]')).not.toBeNull()
     expect(top().textContent).toContain(tr.keyLabel['tenant.audit.read'])
@@ -1095,7 +1102,7 @@ describe('each action tells its own failure', () => {
   it('says a failed revoke could not be revoked, and a failed grant could not be granted', async () => {
     await open()
     await settle(() => row(ids.auditors) !== null, 'the roles')
-    await click(button(t.fmt.labeled(tr.edit, 'Auditors')))
+    await click(button(t.fmt.labeled(onButton(tr.edit), 'Auditors')))
     await click(tab(tr.editor.tabHolders(1)))
     const section = () => top().querySelector('[data-slot="role-holders-section"]')!
     await settle(() => section().querySelector('[data-holders="user"] [data-holder]') !== null, 'the holders')

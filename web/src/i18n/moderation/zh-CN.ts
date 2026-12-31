@@ -51,8 +51,8 @@ export const moderationZhCN = {
     page: '举报页面…',
     space: '举报空间…',
     person: '举报…',
-    publicPage: '举报此页面…',
-    publisher: '举报发布者…',
+    publicPage: '举报此页面',
+    publisher: '举报发布者',
     title: {
       public_page: '举报此公开页面',
       publisher: '举报发布者',

@@ -3,7 +3,9 @@ import { chunk } from '@/lib/chunk'
 import {
   Activity,
   BadgeCheck,
+  BellRing,
   Building2,
+  ChartColumn,
   Database,
   FileArchive,
   FileText,
@@ -11,7 +13,9 @@ import {
   Layers,
   LayoutDashboard,
   LayoutGrid,
+  Link2,
   Mail,
+  Megaphone,
   MessageSquareText,
   Quote,
   Shield,
@@ -22,6 +26,7 @@ import {
 import { SectionSkeleton } from '@/components/skeletons'
 import type { PermissionKey } from '@/api/types'
 import { tc } from '@/i18n/console'
+import { tfl } from '@/i18n/filter'
 import { tdom } from '@/i18n/domains'
 import { thost } from '@/i18n/hosts'
 import { tscim } from '@/i18n/scim'
@@ -65,6 +70,7 @@ const SiteBucket = named(() => import('./SiteBucket'), 'SiteBucket')
 const SiteStorageTarget = named(() => import('./SiteStorageTarget'), 'SiteStorageTarget')
 const OrgStorageTarget = named(() => import('./OrgStorageTarget'), 'OrgStorageTarget')
 const MailPanel = named(() => import('./MailPanel'), 'MailPanel')
+const PushPanel = named(() => import('./PushPanel'), 'PushPanel')
 const OrgMail = named(() => import('./TenantMail'), 'OrgMail')
 const OrgCaptcha = named(() => import('./TenantCaptcha'), 'OrgCaptcha')
 const OrgDaily = named(() => import('./TenantDaily'), 'OrgDaily')
@@ -72,13 +78,18 @@ const SecurityPanel = named(() => import('./AdminSecurityPanel'), 'AdminSecurity
 const ProvidersSection = named(() => import('./ProvidersSection'), 'ProvidersSection')
 const PlansPanel = named(() => import('./PlansPanel'), 'PlansPanel')
 const AuditSection = named(() => import('./AuditSection'), 'AuditSection')
+const IpPlacesPanel = named(() => import('./IpPlacesPanel'), 'IpPlacesPanel')
 const OrgDomains = named(() => import('./OrgDomains'), 'OrgDomains')
 const OrgHosts = named(() => import('./OrgHosts'), 'OrgHosts')
 const OrgScim = named(() => import('./OrgScim'), 'OrgScim')
 const WelcomePanel = named(() => import('./WelcomePanel'), 'WelcomePanel')
 const SiteFeedback = named(() => import('./FeedbackPanel'), 'SiteFeedback')
+const JobsPanel = named(() => import('./JobsPanel'), 'JobsPanel')
 const OrgFeedback = named(() => import('./FeedbackPanel'), 'OrgFeedback')
+const AnnouncementsPanel = named(() => import('./announcements/AnnouncementsPanel'), 'AnnouncementsPanel')
 const ReportsPanel = named(() => import('./ReportsPanel'), 'ReportsPanel')
+const LinksPanel = named(() => import('./links/LinksPanel'), 'LinksPanel')
+const WordsPanel = named(() => import('./WordsPanel'), 'WordsPanel')
 const SiteRequests = named(() => import('./SiteRequests'), 'SiteRequests')
 const ApprovalsPanel = named(() => import('./ApprovalsPanel'), 'ApprovalsPanel')
 const SiteDomains = named(() => import('./SiteDomains'), 'SiteDomains')
@@ -101,7 +112,7 @@ export interface NavTab {
   // Reads the page's code ahead, where it is a chunk of its own.
   preload?: () => void
 }
-// The labels the sidebar puts over its sections. Home has none: it stands first, outside every group.
+// The labels the sidebar puts over its sections. The home and the statistics have none: they stand first, outside every group.
 export type NavGroup = 'people' | 'content' | 'settings' | 'oversight'
 export const NAV_GROUPS: readonly { key: NavGroup; label: string }[] = [
   { key: 'people', label: tc.groups.people },
@@ -130,7 +141,7 @@ export interface NavSection {
   key: AdminSection
   label: string
   Icon: typeof Users
-  // The group the sidebar lists it under; none for the home.
+  // The group the sidebar lists it under; none for the home and the statistics.
   group?: NavGroup
   // A number that waits to be seen to, at the end of the sidebar's item, and what it counts.
   badge?: { text: string; label: string }
@@ -151,6 +162,33 @@ export const NAV: readonly NavSection[] = [
     Icon: LayoutDashboard,
     tabs: [{ key: 'home', label: tc.sections.home, wide: true, render: () => <HomePanel /> }],
   },
+  // The numbers read over time, whatever they are about, in one place under the home and in no group either.
+  {
+    key: 'statistics',
+    label: tc.sections.statistics,
+    Icon: ChartColumn,
+    tabs: [
+      // Who uses the site, in numbers: the whole server's, so never in an organization's console.
+      {
+        key: 'usage',
+        label: tc.tabs.statistics.usage,
+        siteOnly: true,
+        needs: 'site.status.read',
+        wide: true,
+        render: () => later(UsageOverviewPanel),
+        preload: UsageOverviewPanel.ahead,
+      },
+      // What the public sites send, and their takedown.
+      {
+        key: 'traffic',
+        label: tc.tabs.statistics.traffic,
+        needs: 'tenant.spaces.read',
+        wide: true,
+        render: () => later(TrafficPanel),
+        preload: TrafficPanel.ahead,
+      },
+    ],
+  },
   {
     key: 'users',
     label: tc.sections.users,
@@ -160,16 +198,6 @@ export const NAV: readonly NavSection[] = [
     tabs: [
       { key: 'all', label: tc.tabs.users.all, wide: true, render: () => <UsersList /> },
       { key: 'invites', label: tc.tabs.users.invites, wide: true, render: () => <InvitesPanel /> },
-      // Who uses the site, in numbers: the whole server's, so never in an organization's console.
-      {
-        key: 'usage',
-        label: tc.tabs.users.usage,
-        siteOnly: true,
-        needs: 'site.status.read',
-        wide: true,
-        render: () => later(UsageOverviewPanel),
-        preload: UsageOverviewPanel.ahead,
-      },
       // A deleted person's item is their account's, which an organization's console never acts on (3.7).
       {
         key: 'deleted',
@@ -245,15 +273,6 @@ export const NAV: readonly NavSection[] = [
     Icon: LayoutGrid,
     tabs: [
       { key: 'all', label: tc.tabs.spaces.all, wide: true, render: () => <SpacesPanel /> },
-      // What the public sites send, and their takedown.
-      {
-        key: 'traffic',
-        label: tc.tabs.spaces.traffic,
-        needs: 'tenant.spaces.read',
-        wide: true,
-        render: () => later(TrafficPanel),
-        preload: TrafficPanel.ahead,
-      },
       {
         key: 'deleted',
         label: tc.tabs.spaces.deleted,
@@ -459,6 +478,23 @@ export const NAV: readonly NavSection[] = [
     siteOnly: true,
     tabs: [{ key: 'mail', label: tc.sections.mail, render: () => later(MailPanel), preload: MailPanel.ahead }],
   },
+  // The services that carry notices to closed apps and browsers.
+  {
+    key: 'push',
+    label: tc.sections.push,
+    group: 'settings',
+    Icon: BellRing,
+    siteOnly: true,
+    tabs: [
+      {
+        key: 'push',
+        label: tc.sections.push,
+        needs: 'site.settings.manage',
+        render: () => later(PushPanel),
+        preload: PushPanel.ahead,
+      },
+    ],
+  },
   {
     key: 'daily',
     label: tc.sections.daily,
@@ -483,6 +519,24 @@ export const NAV: readonly NavSection[] = [
       },
     ],
   },
+  // The links of the site (docs/api.md, "Links"): one list for the whole server, which organizations have no part in.
+  {
+    key: 'links',
+    label: tc.sections.links,
+    group: 'settings',
+    Icon: Link2,
+    siteOnly: true,
+    tabs: [
+      {
+        key: 'links',
+        label: tc.sections.links,
+        needs: 'site.settings.manage',
+        wide: true,
+        render: () => later(LinksPanel),
+        preload: LinksPanel.ahead,
+      },
+    ],
+  },
   {
     key: 'audit',
     label: tc.sections.audit,
@@ -491,10 +545,19 @@ export const NAV: readonly NavSection[] = [
     tabs: [
       {
         key: 'audit',
-        label: tc.sections.audit,
+        label: tc.tabs.audit.log,
         wide: true,
         render: () => later(AuditSection),
         preload: AuditSection.ahead,
+      },
+      // Where the places of the addresses in the log come from, and the details online: the server's own.
+      {
+        key: 'places',
+        label: tc.tabs.audit.places,
+        siteOnly: true,
+        needs: 'site.settings.manage',
+        render: () => later(IpPlacesPanel),
+        preload: IpPlacesPanel.ahead,
       },
     ],
   },
@@ -523,6 +586,31 @@ export const NAV: readonly NavSection[] = [
         wide: true,
         render: () => later(ReportsPanel),
         preload: ReportsPanel.ahead,
+      },
+      // The words of the word filter, the site's or the organization's (docs/api.md, "The filter").
+      {
+        key: 'words',
+        label: tfl.words.tab,
+        needs: 'tenant.settings.read',
+        render: () => later(WordsPanel),
+        preload: WordsPanel.ahead,
+      },
+    ],
+  },
+  {
+    key: 'announcements',
+    label: tc.sections.announcements,
+    group: 'oversight',
+    Icon: Megaphone,
+    siteOnly: true,
+    tabs: [
+      {
+        key: 'announcements',
+        label: tc.sections.announcements,
+        needs: 'site.announcements.manage',
+        wide: true,
+        render: () => later(AnnouncementsPanel),
+        preload: AnnouncementsPanel.ahead,
       },
     ],
   },
@@ -559,7 +647,16 @@ export const NAV: readonly NavSection[] = [
     group: 'oversight',
     Icon: Activity,
     siteOnly: true,
-    tabs: [{ key: 'status', label: tc.sections.status, render: () => <StatusPanel /> }],
+    tabs: [
+      { key: 'status', label: tc.tabs.status.status, wide: true, render: () => <StatusPanel /> },
+      {
+        key: 'jobs',
+        label: tc.tabs.status.jobs,
+        wide: true,
+        render: () => later(JobsPanel),
+        preload: JobsPanel.ahead,
+      },
+    ],
   },
 ]
 

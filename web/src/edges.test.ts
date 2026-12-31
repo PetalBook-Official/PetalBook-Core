@@ -60,9 +60,9 @@ describe('the bars', () => {
     const bars = classes('components/layout/topBarStyles.ts')
     for (const bar of ['topBarFrame', 'topBarPanelFrame']) {
       const its = new RegExp(`${bar} =[^;]*`).exec(bars)![0]
-      expect(its, bar).toMatch(/pr-\[max\(0\.75rem,var\(--clear-r\)/)
+      expect(its, bar).toMatch(/pr-\[max\(var\(--bar-side\),var\(--clear-r\)/)
     }
-    // The strip of tools has 12 px of its own.
+    // The strip of tools has --bar-side of its own.
     expect(classes('components/layout/frames.ts')).toMatch(/editorStrip = 'bar-clear /)
     expect(classes('components/editor/EditorSession.tsx')).toMatch(/`\$\{editorStrip\} sticky /)
     expect(classes('components/editor/KeyboardBar.tsx')).toMatch(/barInsets =[^;]*var\(--corner\)[^;]*var\(--corner\)/)
@@ -73,21 +73,21 @@ describe('the bars', () => {
     expect(panel).toMatch(/--clear-r: max\(0px, calc\(var\(--corner\) - var\(--safe-right\)\)\)/)
   })
   it('have a panel laid out over a keyboard begin under the top of the window, and be that much less high', () => {
-    expect(said(put('<div data-slot="peek"></div>'))).toContain('--kb-top: max(var(--safe-top), var(--viewas-h))')
+    expect(said(put('<div data-slot="peek"></div>'))).toContain('--kb-top: max(var(--layer-top), var(--viewas-h))')
     const shell = sources['/src/components/editor/EditorSession.tsx']!
     expect(shell).toContain('data-[keyboard-shell]:top-(--kb-top)')
-    expect(shell).toContain('data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top))]')
+    expect(shell).toContain('data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top)+var(--kb-more,0px))]')
   })
   it('have the close button and the foot of a panel at the right keep out of the round corners', () => {
     const panel = put(
-      '<div data-layer="sheet" data-side="right"><div data-slot="sheet-footer"></div><button data-slot="sheet-close"></button></div>',
+      '<div data-layer="sheet" data-side="right"><div data-slot="sheet-footer"></div><div data-slot="layer-corner"><button data-slot="sheet-close"></button></div></div>',
     )
-    const clear = /max\([\d.]+rem, calc\(var\(--corner\) - var\(--safe-right\)\)\)/
+    const clear = /max\(var\(--(?:press|foot)-side\), calc\(var\(--corner\) - var\(--safe-right\)\)\)/
     expect(said(panel.querySelector('[data-slot="sheet-close"]')!)).toMatch(clear)
     expect(said(panel.querySelector('[data-slot="sheet-footer"]')!)).toMatch(clear)
   })
   it("have the sidebar's foot above what is at the bottom of the window, in a browser too", () => {
-    expect(css).toMatch(/--side-foot: var\(--safe-bottom\);/)
+    expect(css).toMatch(/--side-foot: var\(--shell-rest, var\(--safe-bottom\)\);/)
     for (const slot of ['sidebar-footer', 'admin-foot']) {
       const el = put(
         `<div data-slot="sidebar-container"><aside><div data-slot="${slot}"></div></aside></div>`,
@@ -112,9 +112,9 @@ describe('what lies over the page', () => {
   it('has the ground of a sheet reach the edge under a border as wide as what it clears, the keyboard too', () => {
     for (const [side, edges] of [
       ['bottom', ['--window-under', '--safe-left', '--safe-right']],
-      ['left', ['--safe-top', '--window-under', '--safe-left']],
-      ['right', ['--safe-top', '--window-under', '--safe-right']],
-      ['top', ['--safe-top', '--safe-left', '--safe-right']],
+      ['left', ['--layer-top', '--window-under', '--safe-left']],
+      ['right', ['--layer-top', '--window-under', '--safe-right']],
+      ['top', ['--layer-top', '--safe-left', '--safe-right']],
     ] as const) {
       const rules = said(put(`<div data-layer="sheet" data-side="${side}"></div>`))
       const widths = /border-width: ([^;]*(?:var|calc)[^;]*);/.exec(rules)?.[1] ?? ''
@@ -131,7 +131,7 @@ describe('what lies over the page', () => {
       // (The search and the settings leave the bottom to their lists, but not a keyboard.)
       root.toggleAttribute('data-keyboard', media !== PHONE)
       const rules = said(el, media)
-      for (const edge of ['--safe-top', '--safe-right', '--window-under', '--safe-left'])
+      for (const edge of ['--layer-top', '--safe-right', '--window-under', '--safe-left'])
         expect(rules, html).toContain(edge)
     }
   })
@@ -162,17 +162,25 @@ describe('what lies over the page', () => {
       const foot = layer.firstElementChild!
       expect(said(layer, PHONE), kind).toMatch(/border-bottom-color: color-mix\([^;]*var\(--muted\)/)
       expect(said(foot, PHONE), kind).toContain('border-radius: 0')
+      // Opaque: content of the sharing dialogs scrolls under it.
+      expect(said(foot, PHONE), kind).toMatch(
+        /background-color: color-mix\(in srgb, var\(--muted\) 50%, var\(--popover\)\)/,
+      )
       root.setAttribute('data-edges', '')
       expect(said(layer, PHONE), kind).toMatch(/border-bottom-color: transparent/)
-      expect(said(foot, PHONE), kind).toMatch(/background(-color)?: transparent/)
+      expect(said(foot, PHONE), kind).toContain('background-color: var(--popover)')
       root.removeAttribute('data-edges')
     }
+    // The other foot of a dialog that asks first.
+    const asks = put('<div data-layer="dialog" data-sheet><div data-slot="alert-dialog-footer"></div></div>')
+    expect(said(asks, PHONE)).toContain('border-bottom-color: color-mix')
   })
   it('leaves room for what is between the head and the foot over a keyboard, and scrolls as a whole instead', () => {
     const body = put('<div data-layer="dialog"><div data-slot="dialog-body"></div></div>').firstElementChild!
     expect(said(body)).not.toContain('min-height')
     root.setAttribute('data-keyboard', '')
-    expect(said(body)).toContain('min-height: 8rem')
+    // Only where the part in view is low: a dialog with one field would be stretched.
+    expect(said(body)).toMatch(/min-height: clamp\(0px, calc\(\(24rem - var\(--view-room\)\) \* 9999\), 8rem\)/)
     expect(said(body.parentElement!)).toContain('overflow-y: auto')
   })
   it('scrolls only as a whole on a phone on its side with a keyboard', () => {
@@ -190,6 +198,36 @@ describe('what lies over the page', () => {
     expect(said(popover)).toBe('')
     root.setAttribute('data-keyboard', '')
     expect(said(popover)).toMatch(/max-height: [^;]*var\(--view-h\) - var\(--safe-top\)/)
+  })
+})
+
+describe("the system's window buttons in the first row", () => {
+  const html = /\nhtml\[data-window-controls\] \{([^}]*)\}/.exec(css)![1]!
+
+  it('have what lies over the page begin in their row, and no sooner than the safe area without them', () => {
+    expect(css).toMatch(/:root \{[^]*?--layer-top: var\(--safe-top\);/)
+    expect(html).toContain('--layer-top: var(--status-top)')
+  })
+  it('are cleared by the one variable of both kinds of title row, by the bar, and by a banner in its place', () => {
+    const row = /\nhtml\[data-status-row\] \{([^}]*)\}/.exec(css)![1]!
+    expect(row).toMatch(/--row-l: max\([^;]*var\(--tb-l, 0px\)\)/)
+    expect(row).toMatch(/--row-end: max\([^;]*var\(--tb-r, 0px\)\)/)
+    const banner = (attrs: string) => said(put(`<div class="window-banner" ${attrs}></div>`))
+    root.setAttribute('data-status-row', '')
+    for (const attrs of ['', 'data-top-row=""'])
+      expect(banner(attrs), attrs).toMatch(/--tb-l[^]*--tb-r|--tb-r[^]*--tb-l/)
+    // The rows under a banner have the whole width again.
+    expect(css).toMatch(/html\[data-status-row\]:is\([^)]*\[data-announcing\][^{]*\{[^}]*--row-l: 0px;/)
+  })
+  it('are cleared by the first line of every layer that reaches them', () => {
+    expect(css).toMatch(/> \[data-slot="sheet-header"\] \{[^}]*padding-left: max\([^;]*var\(--tb-l/)
+    // The bar of a page shown alone is the app's own, which clears them itself.
+    expect(sources['/src/components/shared/ReaderBar.tsx']).toContain('${topBarFrame}')
+    expect(css).toMatch(/\[data-layer="window"\] \{\s*--panel-l: calc\(var\(--tb-l/)
+    expect(css).toMatch(/\[data-full\] \{\s*--panel-l: [^;]*var\(--tb-l/)
+    expect(sources['/src/components/layout/topBarStyles.ts']).toMatch(
+      /topBarPanelFrame =[^;]*pl-\[max\(var\(--bar-side\),var\(--panel-l,0px\)\)\]/,
+    )
   })
 })
 
@@ -220,7 +258,7 @@ describe('a layer lower or narrower than what is in it', () => {
   const classes = (path: string) => sources[`/src/${path}`]!
   it('has a dialog take its column no wider than itself, so that nothing scrolls sideways', () => {
     for (const path of ['components/ui/dialog.tsx', 'components/ui/alert-dialog.tsx'])
-      expect(classes(path), path).toMatch(/grid-cols-\[minmax\(0,1fr\)\] [^']*overflow-y-auto/)
+      expect(classes(path), path).toMatch(/flex flex-col [^']*\[&>\*\]:min-w-0 [^']*overflow-y-auto/)
   })
   it('has the search scroll as a whole, with room left for what it finds', () => {
     const search = classes('components/search/SearchDialog.tsx')
@@ -245,8 +283,6 @@ const FREE: Record<string, string> = {
   'components/editor/PageLinkPicker.tsx': 'placed at the caret',
   'components/editor/slash/SlashMenu.tsx': 'placed at the caret',
   'components/ui/data-table.tsx': 'follows the pointer',
-  'components/editor/table/TableControls.tsx': 'an empty sheet for handles placed at the table',
-  'components/editor/block/BlockHandleLayer.tsx': 'an empty sheet for handles placed at the block',
   'components/editor/ToolRow.tsx': 'invisible, for measuring',
   'components/editor/KeyboardBar.tsx': 'an empty sheet that takes the press outside',
   'components/editor/EditorSession.tsx': 'the page itself, whose bars clear the edges',
@@ -293,7 +329,7 @@ describe('the sources', () => {
     for (const layer of ['dialog', 'alert-dialog', 'sheet'])
       has(`components/ui/${layer}.tsx`, /function \w*Overlay\([\s\S]{0,260}?useLayerEdges\(\)/)
     for (const menu of ['popover', 'tooltip', 'context-menu', 'dropdown-menu'])
-      has(`components/ui/${menu}.tsx`, /collisionPadding=\{(collisionPadding \?\? )?edges\}/)
+      has(`components/ui/${menu}.tsx`, /collisionPadding=\{(collisionPadding \?\? )?(edges|useEdgeRoom\(\))\}/)
     has('components/layout/topBarStyles.ts', /topBarFrame =[^;]*bar-line [^;]*pr-\[max\([^\]]*var\(--row-end\)/)
     has('components/admin/AdminLayout.tsx', /bar-line [^`]*var\(--row-end\)/)
   })

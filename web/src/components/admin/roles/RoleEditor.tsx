@@ -1,12 +1,13 @@
+import { useFadeUnder } from '@/lib/scrolledUnder'
 import { useId, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { useTenantSettings } from '@/api/admin'
 import { useCreateRole, useRoleDetail, useUpdateRole } from '@/api/roles'
 import type { CustomRole, RoleLevel, RoleLimits } from '@/api/types'
 import { Field, FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { DialogTabs, ResponsiveDialog, dialogPanelId, dialogTabId } from '@/components/people/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import { SPACE_KEYS, featureLabel, grantableGroups } from '@/lib/roleKeys'
 import { ROLE_TEMPLATES, type RoleTemplateId } from '@/lib/roleTemplates'
 import { tr } from '@/i18n/roles'
@@ -60,6 +61,7 @@ export function RoleEditor({
   const hasTabs = role !== null && level === 'tenant'
   const [tab, setTab] = useState<EditorTab>(hasTabs ? initialTab : 'role')
   const tabsId = useId()
+  const fade = useFadeUnder()
   // The same read the holders tab makes (one cache entry), so the count in the tab follows a grant or a take back.
   const detail = useRoleDetail(tenant, role?.id ?? '', hasTabs)
   const holderCount = (detail.data?.role.people ?? role?.people ?? 0) + (detail.data?.role.groups ?? role?.groups ?? 0)
@@ -89,9 +91,10 @@ export function RoleEditor({
     description !== applied.description ||
     keys.size !== applied.keys.length ||
     applied.keys.some((k) => !keys.has(k))
-  const close = () => {
+  const { ask, question } = useQuestion()
+  const close = async () => {
     if (busy) return
-    if (edited && !readOnly && !window.confirm(tr.editor.discardEdits)) return
+    if (edited && !readOnly && !(await ask(tr.editor.discardEdits))) return
     onClose()
   }
 
@@ -179,30 +182,33 @@ export function RoleEditor({
       <ResponsiveDialog
         open
         asks={!readOnly}
-        onOpenChange={(o) => !o && close()}
+        onOpenChange={(o) => !o && void close()}
         title={title}
         footer={
           onHolders || readOnly ? (
-            <Button type="button" variant="outline" onClick={close}>
+            <Button type="button" variant="outline" onClick={() => void close()}>
               {tr.editor.close}
             </Button>
           ) : (
             <>
-              <Button type="button" variant="outline" onClick={close}>
+              <Button type="button" variant="outline" onClick={() => void close()}>
                 {tr.editor.cancel}
               </Button>
-              <Button type="submit" form={FORM} disabled={busy}>
-                {busy && <Spinner />}
-                {role ? (busy ? tr.editor.saving : tr.editor.save) : busy ? tr.editor.creating : tr.editor.create}
+              <Button type="submit" form={FORM} busy={busy && (role ? tr.editor.saving : tr.editor.creating)}>
+                {role ? tr.editor.save : tr.editor.create}
               </Button>
             </>
           )
         }
       >
         <div className="grid min-w-0 grid-cols-1 gap-4 py-1" data-slot="role-editor">
+          {question}
           {hasTabs && (
             // The tabs stay at the top while the role's long list scrolls under them.
-            <div className="sticky top-0 z-10 -mx-1 bg-popover px-1 pb-1">
+            <div
+              ref={fade}
+              className="pb-fade-under [--fade-ground:var(--popover)] sticky top-0 z-10 -mx-1 bg-popover px-1 pb-1"
+            >
               <DialogTabs
                 idPrefix={tabsId}
                 value={tab}

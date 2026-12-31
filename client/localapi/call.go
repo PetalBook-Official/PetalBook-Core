@@ -19,6 +19,9 @@ type Call struct {
 	UserID string
 	// Tenant is the tenant the request acts in; "" in the engine, which has none.
 	Tenant string
+	// TenantOnly: the caller's session is for Tenant only, so the person's own
+	// notifications (the personal home's) are not among those it has.
+	TenantOnly bool
 	// Space is the {space} of a space route, opened for the caller.
 	Space *Opened
 	// OwnDrafts: the caller is the person themselves, so the call may read
@@ -31,6 +34,9 @@ type Call struct {
 	// Host is the host's own value for the request (the server's call); the
 	// handlers never read it, only the host's methods do.
 	Host any
+	// Deleted are the pages the handler deleted, for the host to read once it
+	// returned, also from a change that failed part way.
+	Deleted []string
 }
 
 // Opened is the space of a space route, as its host opened it for the caller.
@@ -85,6 +91,10 @@ type Host interface {
 	// history. Called only when something is written: the server notes a
 	// person's first write.
 	Author(c *Call) space.Author
+	// AttachmentTypes is what may be attached in the caller's space (see
+	// engine/filetypes), nil for no rule, which the engine has but for a copy of
+	// a server's space. name is the file that is asked about, "" for many.
+	AttachmentTypes(c *Call, name string) []string
 	// FileLimit is the largest file a write by the caller may create.
 	FileLimit(c *Call) int64
 	// Room says whether the caller's space may grow by extra bytes: an error
@@ -97,6 +107,9 @@ type Host interface {
 	// Opened notes that the caller opened or downloaded something, for the
 	// audit of reads and of views: nothing in the engine, which has no audit.
 	Opened(c *Call, what Read)
+	// PageAccess is what a page of the caller's space lets them do that their role
+	// there does not, nil for nothing (always in the engine).
+	PageAccess(c *Call, id string) (*PageAccess, error)
 	// DailyOwn says whether the caller's space may have a daily source of its
 	// own (what GET …/daily/settings reports as in effect).
 	DailyOwn(c *Call) (bool, error)
@@ -129,6 +142,10 @@ type Host interface {
 	// those of the tenant the request acts in, so the name of a space of one
 	// organization is never listed in another.
 	Problems(c *Call) (list []space.Problems, more int, err error)
+	// Announcements are the site's announcements that apply to the caller,
+	// worked out without a query of the host's: it is asked at every poll of
+	// the badge. The engine has none.
+	Announcements(c *Call) (Announcements, error)
 	// Personal opens the caller's own space, where their preferences are
 	// kept, and says who a write there is credited to. release is called when
 	// the space is no longer needed. The errors are ErrNoPersonalSpace for a

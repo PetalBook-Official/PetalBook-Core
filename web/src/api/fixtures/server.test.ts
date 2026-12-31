@@ -151,3 +151,56 @@ describe('the fixture server and binary bodies', () => {
     expect(on('DELETE', '/icon').status).toBe(403)
   })
 })
+
+describe('jobs of spaces, as the server makes them', () => {
+  const at = Date.parse('2026-12-23T08:00:00Z')
+  const scene = () => {
+    let now = at
+    const fx = createFixtureServer({ mode: 'accounts', now: () => now })
+    const space = fx.data.spaces[0].info.id
+    return { fx, space, go: (ms: number) => (now += ms) }
+  }
+
+  it('makes a new job for a connection that is tried again, and keeps the old one', () => {
+    const { fx, space, go } = scene()
+    const body = { url: 'https://git.example.com/a/unreached.git', credential: { type: 'token', token: 'x' } }
+    const first = fx.call('PUT', `/api/spaces/${space}/remote`, body).body.job
+    go(10_000)
+    expect(fx.call('GET', `/api/spaces/${space}/remote/job`).body.job.state).toBe('failed')
+    const second = fx.call('POST', `/api/spaces/${space}/remote/job/retry`).body.job
+    expect(second.id).not.toBe(first.id)
+    expect(Date.parse(second.created)).toBe(at + 10_000)
+    expect(fx.data.admin.jobs.find((j) => j.id === first.id)?.state).toBe('failed')
+  })
+
+  it('has a job that is done for a connection answered at once', () => {
+    const { fx, space } = scene()
+    const body = { url: 'https://git.example.com/a/b.git', credential: { type: 'token', token: 'x' } }
+    expect(fx.call('PUT', `/api/spaces/${space}/remote`, body).status).toBe(200)
+    expect(fx.call('GET', `/api/spaces/${space}/remote/job`).body.job.state).toBe('done')
+  })
+
+  it('makes no repository and uploads nothing for a move to the server', () => {
+    const { fx, space, go } = scene()
+    fx.data.admin.spaceModes[space] = { mode: 'tenant', target: 'tgt-acme' }
+    fx.call('POST', `/api/spaces/${space}/storage/move`, { mode: 'server' })
+    const steps = new Set<string>()
+    for (let i = 0; i < 6; i++, go(1000)) steps.add(fx.call('GET', `/api/spaces/${space}/storage/move`).body.job.step)
+    expect([...steps]).toEqual(['history', 'attachments', 'switch', 'verify'])
+  })
+
+  it('counts no cooldown for a move by an administrator who does not own the space', () => {
+    for (const role of ['owner', null] as const) {
+      const { fx, space, go } = scene()
+      const info = fx.data.spaces[0].info
+      if (role) info.role = role
+      else delete (info as Partial<typeof info>).role
+      fx.data.admin.spaceModes[space] = { mode: 'tenant', target: 'tgt-acme' }
+      fx.call('POST', `/api/spaces/${space}/storage/move`, { mode: 'server' })
+      go(6000)
+      const { job, retryAt } = fx.call('GET', `/api/spaces/${space}/storage/move`).body
+      expect(job.state).toBe('done')
+      expect(retryAt !== undefined).toBe(role === 'owner')
+    }
+  })
+})

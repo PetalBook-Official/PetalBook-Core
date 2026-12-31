@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { click, installDomShims, mount, press, settle, type, type FxMounted } from '@/testing/harness'
+import { answer, question } from '@/testing/question'
 import { hold, Reopen, reopen } from '@/testing/reopen'
 import { t } from '@/i18n'
 import { NewLocalSpaceDialog } from './NewLocalSpaceDialog'
@@ -21,7 +22,6 @@ const nameField = () => dialog()!.querySelector<HTMLInputElement>('input[autocom
 
 describe('the dialog that makes a space on this device', () => {
   it('asks before closing over what was typed, keeps none of it, and does not close while making', async () => {
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const held = hold('POST', /^\/api\/spaces/)
     m = await mount(
       <Reopen>
@@ -37,22 +37,22 @@ describe('the dialog that makes a space on this device', () => {
     }
     await press(nameField(), 'Escape')
     await again()
-    expect(ask).not.toHaveBeenCalled()
+    expect(question()).toBeNull()
     await type(nameField(), 'Plans')
     await press(nameField(), 'Escape')
+    await answer(t.spaces.discardNew, 'keep')
     await click(button(t.spaces.cancel))
-    expect(ask.mock.calls).toEqual([[t.spaces.discardNew], [t.spaces.discardNew]])
+    await answer(t.spaces.discardNew, 'keep')
     expect(nameField().value).toBe('Plans')
-    ask.mockReturnValue(true)
     await click(button(t.spaces.cancel))
+    await answer(t.spaces.discardNew, 'discard')
     await again()
     expect(nameField().value).toBe('')
-    ask.mockClear()
     await type(nameField(), 'Plans')
     await click(button(t.spaces.create))
     await press(nameField(), 'Escape')
     expect(dialog()).not.toBeNull()
     expect(button(t.spaces.cancel).disabled).toBe(true)
-    expect(ask).not.toHaveBeenCalled()
+    expect(question()).toBeNull()
   })
 })

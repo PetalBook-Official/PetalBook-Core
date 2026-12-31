@@ -263,7 +263,7 @@ describe('where attachments go (storage.assets)', () => {
 })
 
 describe('a space and the bucket', () => {
-  const panel = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
+  const panel = () => document.querySelector<HTMLElement>('[data-slot="assets-dialog"]')
   const here = () => panel()?.textContent ?? ''
   async function openSync(scene: (d: FixtureServer['data']) => void, follow = true) {
     m = await mount(routes, {
@@ -281,7 +281,9 @@ describe('a space and the bucket', () => {
         return ['/settings/sync']
       },
     })
-    await settle(() => panel() !== null && here().length > 0, 'the sync settings')
+    await settle(() => slot('assets-row') !== null, 'the sync settings')
+    await click(slot('assets-row')!.querySelector('button'))
+    await settle(() => panel() !== null, 'the attachments')
   }
 
   it('offers no move to the bucket for a space that follows no remote, though the site has one', async () => {

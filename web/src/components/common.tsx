@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { CloudOff, Copy, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { apiErrorText } from '@/i18n/apiErrors'
+import { tryAgain } from '@/lib/tryAgain'
 import { cn } from 'cn'
-import { ApiError } from '@/api/client'
+import { ApiError, isNewer } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { LargeLogo } from '@/components/brand/Logo'
 import { Button } from '@/components/ui/button'
@@ -12,6 +14,8 @@ import { t } from '@/i18n'
 import { tcl } from '@/i18n/clients'
 import { ownClientName, webBuild } from '@/lib/clientInfo'
 import { tcn } from '@/i18n/connection'
+import { useSystemOffline } from '@/hooks/use-system-offline'
+import { offlineBarHere } from '@/lib/offlineBar'
 import { awayNotice } from '@/lib/awayNotice'
 import type { AwayCause } from '@/lib/connection'
 import { isLost } from '@/lib/failure'
@@ -54,40 +58,6 @@ const PLACE: Record<Place, string> = {
 // How long the notice stays as it was after the connection is back, for what failed to be asked again.
 const RETURNING_MS = 1000
 
-// Whether the system says there is no network. It only picks what is said; whether PetalBook can be reached is the
-// pings' to decide. So once the system takes it back, the words stay until a ping has failed all the same: what comes
-// back meanwhile takes the notice away without another reason in between.
-function useSystemOffline() {
-  const [offline, setOffline] = useState(() => navigator.onLine === false)
-  useEffect(() => {
-    let stop: (() => void) | undefined
-    const release = () => {
-      stop?.()
-      stop = undefined
-    }
-    const gone = () => {
-      release()
-      setOffline(true)
-    }
-    const came = () => {
-      release()
-      if (connection.state() !== 'away') return setOffline(false)
-      stop = connection.onTrouble(() => {
-        release()
-        setOffline(false)
-      })
-    }
-    window.addEventListener('offline', gone)
-    window.addEventListener('online', came)
-    return () => {
-      release()
-      window.removeEventListener('offline', gone)
-      window.removeEventListener('online', came)
-    }
-  }, [])
-  return offline
-}
-
 // The reason why PetalBook cannot be reached, while that is why this failed: nothing was thrown, or a read got no
 // answer. A refusal or a fault that is on screen meanwhile is its own reason.
 function useAway(error: unknown): AwayCause | null {
@@ -113,6 +83,7 @@ export function ErrorState({
   error,
   place = 'part',
   more,
+  elsewhere,
 }: {
   message: string
   onRetry?: () => void
@@ -122,20 +93,29 @@ export function ErrorState({
   place?: Place
   // Another way on than trying again, for a failure that is not the connection's.
   more?: ReactNode
+  // Somewhere else to go, whatever failed.
+  elsewhere?: ReactNode
 }) {
   const away = useAway(error)
   const offline = useSystemOffline()
   const unanswered = away === 'none'
   const reason = away && tcn.reach[unanswered && offline && place !== 'screen' ? 'offline' : away]
-  const title = reason && (place === 'screen' ? tcn.reach.none.title : reason.title)
+  // Under the bar at the top of the window, which says that there is no connection and why, this says what it means here
+  // (from the first moment: the bar is there within two seconds). In a dialog, which may cover the bar, it says it all.
+  const box = useRef<HTMLDivElement>(null)
+  const here = useSyncExternalStore(offlineBarHere.subscribe, offlineBarHere.get)
+  const [covering, setCovering] = useState(false)
+  useLayoutEffect(() => setCovering(!!box.current?.closest('[data-layer]')), [])
+  const under = here && !covering && place !== 'screen' ? tcn.under[place === 'page' ? 'page' : 'part'] : null
+  const title = reason && (under?.title ?? (place === 'screen' ? tcn.reach.none.title : reason.title))
   const body =
     reason &&
-    (unanswered && place === 'page' ? tcn.notKept : unanswered && place === 'screen' ? tcn.screen : reason.body)
+    (under?.body ??
+      (unanswered && place === 'page' ? tcn.notKept : unanswered && place === 'screen' ? tcn.screen : reason.body))
   // A lost read's own text names the reason it had then.
   const stale = !away && isLost(error) && Object.values(tcn.reach).some((r) => message.includes(r.title))
 
   // The label at the bottom of the window is silent while this says it (lib/awayNotice).
-  const box = useRef<HTMLDivElement>(null)
   useEffect(() => (away && box.current ? awayNotice.watch(box.current) : undefined), [away])
   // What a list stands under differs from page to page.
   useLayoutEffect(() => {
@@ -154,18 +134,24 @@ export function ErrorState({
     }
     // What is asked while nothing answers only fails again, and takes the notice away meanwhile.
     setBusy(true)
-    const reached = await connection.knock(true)
+    const reached = await tryAgain()
     setBusy(false)
     if (reached) onRetry?.()
     else setTries((n) => n + 1)
   }
 
+  // What a newer version of the app made is opened by an update alone.
+  const newer = isNewer(error)
+  const again = onRetry && !newer
   const Title = place === 'screen' ? 'h1' : place === 'part' ? 'p' : 'h2'
   const large = place !== 'part'
+  // The whole window is never blank, not even for the first frames of a fade: this stands at once in the place of the wait.
+  const whole = place === 'screen'
   return (
     <div
       ref={box}
       data-slot="error-state"
+      data-stands={whole ? 'all' : undefined}
       data-fault={(error !== undefined && error !== null && !(error instanceof ApiError)) || undefined}
       className={cn(
         'box-border flex flex-col items-center justify-center px-4 text-center',
@@ -173,7 +159,10 @@ export function ErrorState({
         away && place === 'part' && 'py-8',
       )}
     >
-      <div key={`${away !== null} ${tries}`} className="pb-fade flex flex-col items-center">
+      <div
+        key={`${away !== null} ${tries}`}
+        className={cn('flex flex-col items-center', (!whole || tries > 0) && 'pb-fade')}
+      >
         {place === 'screen' ? (
           <LargeLogo className="mb-6 size-19" />
         ) : (
@@ -197,14 +186,16 @@ export function ErrorState({
             <p className="mt-1.5 max-w-xs text-sm text-balance text-muted-foreground">{body}</p>
           </>
         ) : (
-          <p className="max-w-md text-sm text-muted-foreground">{stale ? tcn.part : message}</p>
+          <p className="max-w-md text-sm text-muted-foreground">
+            {newer ? apiErrorText('newer', {}) : stale ? tcn.part : message}
+          </p>
         )}
       </div>
       {error instanceof ApiError && error.request && <RequestDetails error={error} number={error.request} />}
-      {(onRetry || (more && !away)) && (
+      {(again || (more && !away) || elsewhere) && (
         // Outside what is keyed above: the button that was pressed stays, with the focus.
-        <div className="pb-fade flex flex-col items-center gap-3">
-          {onRetry && (
+        <div className={cn('flex flex-col items-center gap-3', !whole && 'pb-fade')}>
+          {again && (
             <Button
               ref={button}
               variant="outline"
@@ -218,6 +209,7 @@ export function ErrorState({
             </Button>
           )}
           {!away && more}
+          {elsewhere}
         </div>
       )}
     </div>

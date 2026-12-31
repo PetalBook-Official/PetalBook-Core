@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act } from 'react'
+import { redoDepth, undoDepth } from '@tiptap/pm/history'
 import { docToMarkdown, type DocJSON } from '@/markdown'
 import { typeText } from '@/markdown/testTyping'
 import { t } from '@/i18n'
@@ -202,7 +203,7 @@ describe('filtering and choosing', () => {
   it('hands over to the page picker with "Link to a page"', async () => {
     await openPage('')
     await typeAtEnd('/ljym')
-    expect(labels()).toEqual(['链接到页面'])
+    expect(labels()).toEqual(['链接到页面…'])
     await key('Enter')
     expect(menu()).toBeNull()
     expect(text()).toBe('[[')
@@ -241,39 +242,152 @@ describe('closing', () => {
     expect(menu()).toBeNull()
   })
 
-  it('a menu opened by a + button takes its slash away when it is closed with nothing typed', async () => {
-    await openPage('正文')
-    await act(async () => {
-      editorOf().commands.focus('end')
-      openSlashMenu(editorOf())
-    })
-    expect(menu()).not.toBeNull()
-    expect(slashOf(editorOf()).trigger?.origin).toBe('button')
-    expect(text()).toBe('正文 /')
-    await key('Escape')
-    await act(async () => void (await Promise.resolve()))
-    expect(menu()).toBeNull()
-    expect(text()).toBe('正文 ')
-  })
-
-  it('a menu opened by a + button keeps what was typed after the slash', async () => {
-    await openPage('')
-    await act(async () => {
-      editorOf().commands.focus('end')
-      openSlashMenu(editorOf())
-    })
-    await typeAtEnd('h')
-    await key('Escape')
-    await act(async () => void (await Promise.resolve()))
-    expect(text()).toBe('/h')
-  })
-
   it('a typed slash is kept when it is closed with Esc', async () => {
     await openPage('')
     await typeAtEnd('/')
     await key('Escape')
     await act(async () => void (await Promise.resolve()))
     expect(text()).toBe('/')
+  })
+})
+
+// The menu of a `+` button writes nothing: nothing to save, nothing to undo and nothing to take back.
+describe('opened by a + button', () => {
+  const plus = (at?: number) =>
+    act(async () => {
+      if (at === undefined) editorOf().commands.focus('end')
+      else editorOf().commands.setTextSelection(at)
+      openSlashMenu(editorOf())
+    })
+  const steps = () => [undoDepth(editorOf().state), redoDepth(editorOf().state)]
+  // Every change of the text, which is what makes a draft.
+  const changes = () => {
+    const seen: string[] = []
+    editorOf().on('update', () => void seen.push(text()))
+    return seen
+  }
+
+  it.each([
+    ['text before the cursor', '正文', undefined],
+    ['a space before the cursor', '正文 甲', 4],
+    ['the middle of a word', '正文', 2],
+    ['an empty line', '', undefined],
+  ])('leaves the document as it was when it is closed: %s', async (_, body, at) => {
+    await openPage(body)
+    const [before, undo, seen] = [editorOf().state.doc, steps(), changes()]
+    await plus(at)
+    expect(menu()).not.toBeNull()
+    expect(slashOf(editorOf()).trigger).toMatchObject({ origin: 'button', query: '' })
+    expect(editorOf().state.doc.eq(before)).toBe(true)
+    await key('Escape')
+    expect(menu()).toBeNull()
+    expect(editorOf().state.doc.eq(before)).toBe(true)
+    expect(steps()).toEqual(undo)
+    expect(seen).toEqual([])
+  })
+
+  it('keeps what could be done again', async () => {
+    await openPage('正文')
+    await typeAtEnd('甲')
+    await act(async () => void editorOf().commands.undo())
+    const before = steps()
+    expect(before[1]).toBe(1)
+    await plus()
+    await key('Escape')
+    expect(steps()).toEqual(before)
+  })
+
+  it('what is typed filters, a choice takes that away and no more, and Undo brings back the line', async () => {
+    await openPage('正文')
+    await plus()
+    await typeAtEnd('h2')
+    expect(labels()).toEqual(['标题 2'])
+    await key('Enter')
+    expect(markdown()).toBe('## 正文')
+    await act(async () => void editorOf().commands.undo())
+    expect(markdown()).toBe('正文h2')
+  })
+
+  it('a choice with nothing typed leaves no space behind', async () => {
+    await openPage('正文')
+    await plus()
+    await click(options().find((o) => o.textContent === '标题 1')!)
+    expect(menu()).toBeNull()
+    expect(markdown()).toBe('# 正文')
+    expect(text()).toBe('正文')
+    await act(async () => void editorOf().commands.undo())
+    expect(markdown()).toBe('正文')
+  })
+
+  it('never takes away what a person typed', async () => {
+    await openPage('正文')
+    await plus()
+    await typeAtEnd('h')
+    await key('Escape')
+    expect(menu()).toBeNull()
+    expect(text()).toBe('正文h')
+    // Nor is it offered again.
+    await typeAtEnd('e')
+    expect(menu()).toBeNull()
+    expect(text()).toBe('正文he')
+  })
+
+  it('a space, or the cursor going elsewhere, closes it and keeps the text', async () => {
+    await openPage('正文')
+    await plus()
+    await typeAtEnd('ab ')
+    expect(menu()).toBeNull()
+    expect(text()).toBe('正文ab ')
+    await plus()
+    await act(async () => void editorOf().commands.setTextSelection(1))
+    expect(menu()).toBeNull()
+    await act(async () => void editorOf().commands.focus('end'))
+    expect(menu()).toBeNull()
+    expect(text()).toBe('正文ab ')
+  })
+
+  it('a slash typed into it all the same is a slash: it filters by what follows', async () => {
+    await openPage('')
+    await plus()
+    await typeAtEnd('/h1')
+    expect(labels()).toEqual(['标题 1'])
+    await key('Escape')
+    expect(menu()).toBeNull()
+    expect(text()).toBe('/h1')
+  })
+
+  it('Backspace with nothing typed closes it and takes nothing from the text', async () => {
+    await openPage('正文')
+    await plus()
+    const back = await key('Backspace')
+    expect(back.defaultPrevented).toBe(true)
+    expect(menu()).toBeNull()
+    expect(text()).toBe('正文')
+    // On a phone's keyboard it is no key, but what it would do.
+    await plus()
+    const e = new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true })
+    await act(async () => void editorOf().view.dom.dispatchEvent(e))
+    expect(e.defaultPrevented).toBe(true)
+    expect(menu()).toBeNull()
+    expect(text()).toBe('正文')
+  })
+
+  it('goes when the text before it becomes another, and that stays', async () => {
+    await openPage('正文')
+    await plus()
+    await act(async () => void editorOf().view.dispatch(editorOf().state.tr.insertText('句', 2, 3)))
+    expect(menu()).toBeNull()
+    expect(text()).toBe('正句')
+  })
+
+  it('opens over a word that is still being composed, as a phone does with every word', async () => {
+    await openPage('正文')
+    await act(async () => void editorOf().commands.focus('end'))
+    await composition('compositionstart')
+    await act(async () => void openSlashMenu(editorOf()))
+    expect(menu()).not.toBeNull()
+    await click(options().find((o) => o.textContent === '标题 1')!)
+    expect(markdown()).toBe('# 正文')
   })
 })
 

@@ -9,8 +9,11 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"os/signal"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"petalbook.app/core/client/localapi"
@@ -55,6 +58,15 @@ func readLaunchSecret(in io.Reader) (secret string, rest io.Reader, err error) {
 		return "", nil, errLaunchSecret
 	}
 	return s, br, nil
+}
+
+// outliveShell lets this process close in order when the shell was killed: what it
+// says to a pipe that nobody reads any more fails, as any other write does. Go would
+// end it there (SIGPIPE on stdout and stderr). A program it starts is not changed.
+func outliveShell() (stop func()) {
+	c := make(chan os.Signal, 1)
+	signal.Notify(c, syscall.SIGPIPE)
+	return func() { signal.Stop(c) }
 }
 
 // readyLine is what the engine writes to stdout when it accepts requests.
@@ -114,6 +126,12 @@ func (g *launchGate) isSecret(v string) bool {
 	return subtle.ConstantTimeCompare([]byte(v), []byte(g.secret)) == 1
 }
 
+// bearer says whether the request shows the launch secret as a bearer token.
+func bearer(r *http.Request, secret string) bool {
+	got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return ok && subtle.ConstantTimeCompare([]byte(got), []byte(secret)) == 1
+}
+
 func refuseLaunch(w http.ResponseWriter) {
 	localapi.WriteError(w, http.StatusForbidden, "forbidden", "This request does not come from the app.")
 }
@@ -130,8 +148,7 @@ func (g *launchGate) issue(w http.ResponseWriter, r *http.Request) {
 		localapi.WriteError(w, http.StatusMethodNotAllowed, "invalid", "Use POST.")
 		return
 	}
-	got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || !g.isSecret(got) {
+	if !bearer(r, g.secret) {
 		refuseLaunch(w)
 		return
 	}

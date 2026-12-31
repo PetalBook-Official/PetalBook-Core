@@ -202,7 +202,7 @@ function CustomColorDialog({
   const hex = normalizeHex(text)
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-xs">
+      <DialogContent sheet className="sm:max-w-xs">
         <form
           className="grid gap-4"
           onSubmit={(e) => {

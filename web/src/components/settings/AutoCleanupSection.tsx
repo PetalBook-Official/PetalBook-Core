@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Save } from 'lucide-react'
-import { errorMessage, useAutoCleanup, usePutAutoCleanup, useSpacePermissions } from '@/api/hooks'
+import { errorMessage, useAutoCleanup, usePutAutoCleanup, useSpacePermissions, useSpaceStorage } from '@/api/hooks'
 import type { AutoCleanup, AutoCleanupInput } from '@/api/types'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch'
 import { useRefusal } from '@/components/layout/useSpaceState'
 import { useOwnToast } from '@/lib/ownToast'
 import { t } from '@/i18n'
+import { keptInHistory } from '@/lib/attachmentPlace'
 import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 import { Reveal } from '@/components/ui/motion'
 
@@ -20,8 +21,13 @@ const a = t.general.auto
 export function AutoCleanupSection() {
   const q = useAutoCleanup()
   const { manage } = useSpacePermissions()
+  const inHistory = keptInHistory(useSpaceStorage())
   return (
-    <SettingsSection title={a.title} id="auto-cleanup-title" description={a.description}>
+    <SettingsSection
+      title={a.title}
+      id="auto-cleanup-title"
+      description={inHistory ? a.description : a.descriptionGone}
+    >
       {q.isPending ? (
         <PanelSkeleton />
       ) : q.isError ? (
@@ -75,6 +81,7 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
               variant="ghost"
               size="sm"
 
+              busy={put.isPending && put.variables?.enabled === null && a.useDefault}
               disabled={put.isPending}
               onClick={() => save({ enabled: null })}
             >
@@ -109,9 +116,10 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
               type="submit"
               variant="outline"
 
+              busy={put.isPending && put.variables?.days !== undefined && a.save}
               disabled={put.isPending || n === v.effective.days}
             >
-              {put.isPending ? <Spinner /> : <Save aria-hidden="true" />}
+              <Save aria-hidden="true" />
               {a.save}
             </Button>
           )}

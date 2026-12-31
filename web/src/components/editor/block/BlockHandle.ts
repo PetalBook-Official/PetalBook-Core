@@ -10,6 +10,7 @@ import { Extension, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { t } from '@/i18n'
+import { withBlockMotion } from './blockMotion'
 import { deleteBlock, dropGaps, duplicateBlock, moveBlock, moveBlockTo, selectedBlock, type Block } from './blockOps'
 
 interface State {
@@ -87,7 +88,7 @@ export function actOnBlock(editor: Editor, block: Block, action: BlockAction): b
           ? duplicateBlock(tr, block)
           : deleteBlock(tr, block)
   if (!done) return false
-  editor.view.dispatch(tr.setMeta(BLOCK_ACTION_META, action).scrollIntoView())
+  withBlockMotion(editor, block.pos, () => editor.view.dispatch(tr.setMeta(BLOCK_ACTION_META, action).scrollIntoView()))
   editor.view.focus()
   announce(editor, DONE[action]())
   return true

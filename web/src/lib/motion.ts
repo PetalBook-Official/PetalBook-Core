@@ -2,12 +2,16 @@ import { exitGhostSwitch } from '@/components/ui/exitGhost'
 
 // The script side of the app's motion (docs/design/motion.md): the same durations and curves as motion.css, and the one
 // question everything that animates from script asks first.
-export const MS = { press: 100, fast: 150, base: 200, slow: 250 } as const
+export const MS = { press: 100, fast: 150, base: 200, slow: 250, grow: 320, rise: 450, sink: 300, page: 400 } as const
 export const EASE = {
   enter: 'cubic-bezier(0.22, 1, 0.36, 1)',
   leave: 'cubic-bezier(0.4, 0, 1, 1)',
   move: 'cubic-bezier(0.32, 0.72, 0, 1)',
+  page: 'cubic-bezier(0.4, 0, 0.2, 1)',
 } as const
+// The sidebar beside the page, and all that goes with it (its button, Back and the name, the buttons of the top bar): one
+// time and one curve, each started from script in the same turn, so that nothing is a frame ahead of the rest.
+export const SIDE = { ms: MS.page, ease: EASE.page } as const
 // The only distance arriving content travels, in pixels.
 export const SHIFT = 8
 // Further than this what is below something does not travel: it is simply there.
@@ -53,7 +57,7 @@ export const typing = () => performance.now() - typed < TYPING_MS
 export function flow(
   el: Element,
   from: Keyframe | Keyframe[],
-  // `keep`: it stays as it ends until it is canceled, by who asked for it.
+  // `keep`: it stays as it ends until it is canceled, by who asked for it (and is as it begins until then).
   {
     ms = MS.base,
     ease = EASE.enter,
@@ -65,6 +69,6 @@ export function flow(
     duration: ms,
     easing: ease,
     delay,
-    fill: keep ? 'forwards' : delay > 0 ? 'backwards' : 'none',
+    fill: keep ? 'both' : delay > 0 ? 'backwards' : 'none',
   })
 }

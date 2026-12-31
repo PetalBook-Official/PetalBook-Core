@@ -138,6 +138,27 @@ func NumberedStem(stem string, n int) string {
 	return fmt.Sprintf("%s %d", stem, n)
 }
 
+// NumberedName is the file name NumberedStem makes with ext after it. A stem that
+// leaves no room for the number loses its end, so that the name is one every common
+// file system takes, provided stem+ext is.
+func NumberedName(stem, ext string, n int) string {
+	if n <= 1 {
+		return stem + ext
+	}
+	if len(ext) > maxNameBytes/2 { // more of a name than of an extension
+		stem, ext = stem+ext, ""
+	}
+	room := maxNameBytes - len(NumberedStem("", n)) - len(ext)
+	if len(stem) > room {
+		for len(stem) > room {
+			_, size := utf8.DecodeLastRuneInString(stem)
+			stem = stem[:len(stem)-size]
+		}
+		stem = strings.TrimRight(stem, " ")
+	}
+	return NumberedStem(stem, n) + ext
+}
+
 var numberedSuffix = regexp.MustCompile(` \d+$`)
 
 // SameStem reports whether base (a file name without extension) is stem or

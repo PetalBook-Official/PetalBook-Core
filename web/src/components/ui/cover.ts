@@ -1,15 +1,17 @@
 import { useLayoutEffect } from 'react'
 import { makeGhost, showSpinner, spinnerShown } from '@/components/ui/exitGhost'
-import { flow, motionOk, MS } from '@/lib/motion'
+import { EASE, flow, motionOk, MS } from '@/lib/motion'
+import { underPicture } from '@/lib/pageBack'
 
 // A copy of the page that was left lies over the next one while that is put in place, takes no tap, and fades away. The
 // next page is under it from the first frame and can be used at once. Where old and new are alike, nothing is seen to
-// change. Two places raise one: the sign-in on its way into the app (the next page may be another of its kind, whose card
-// goes on from this one's instead: it drops the copy), and a crossing between the app and the administration
-// (components/ui/motion, Crossover).
+// change. Three places raise one: the sign-in on its way into the app (the next page may be another of its kind, whose card
+// goes on from this one's instead: it drops the copy), a crossing between the app and the administration, and the way
+// from one space to another (components/ui/motion, Crossover and BetweenSpaces).
 
-// The longest the sign-in's copy stays in full, however long the app takes.
-const HOLD_MS = 500
+// The longest a copy stays in full where the app itself is put in place under it (the sign-in's, and that of a space of
+// another organization), however long that takes.
+export const HOLD_MS = 500
 // More elements than this and a copy of the whole page would be felt: the new page fades in instead.
 export const COPY_LIMIT = 2500
 
@@ -18,19 +20,27 @@ interface Cover {
   timer: ReturnType<typeof setTimeout>
   // What moves in the copy as it leaves.
   leaving?: (copy: HTMLElement) => void
+  how: How
+}
+interface How {
+  // Who raised it.
+  by?: object
+  // It goes in the time and the curve of a whole page on a phone, where it is seen past a menu that closes over it.
+  asPage?: boolean
 }
 
 let holds = 0
 let asked = false
 let cover: Cover | null = null
 // Copies that are fading, so that a new one does not come to lie among them, each with its motion.
-const fading = new Map<HTMLElement, { motion: Animation; again: boolean }>()
+const fading = new Map<HTMLElement, { motion: Animation; again: boolean; how: How }>()
 // When the last one began to fade.
 let lifted = -Infinity
 const FRAME_MS = 32
 
-// Whether what is put in the page now comes to light as a copy fades off it: nothing else is to bring it in.
-export const covered = () => cover !== null || performance.now() - lifted < FRAME_MS
+// Whether what is put in the page now comes to light as a copy fades off it, or an app's picture of the page before
+// (lib/pageBack): nothing else is to bring it in.
+export const covered = () => cover !== null || underPicture() || performance.now() - lifted < FRAME_MS
 // Whether a copy is on its way out.
 export const uncovering = () => fading.size > 0
 
@@ -46,13 +56,14 @@ export function meetCover() {
     const opacity = Number(getComputedStyle(el).opacity)
     was.motion.onfinish = null
     was.motion.cancel()
-    out(el, opacity, true)
+    out(el, opacity, true, { by: was.how.by })
   }
 }
 
-function out(el: HTMLElement, opacity: number, again: boolean) {
-  const motion = flow(el, [{ opacity }, { opacity: 0 }], { ms: MS.base, ease: 'ease-out' })
-  fading.set(el, { motion, again })
+function out(el: HTMLElement, opacity: number, again: boolean, how: How) {
+  const time = how.asPage ? { ms: MS.page, ease: EASE.page } : { ms: MS.base, ease: 'ease-out' }
+  const motion = flow(el, [{ opacity }, { opacity: 0 }], time)
+  fading.set(el, { motion, again, how })
   motion.onfinish = () => {
     fading.delete(el)
     el.remove()
@@ -75,9 +86,9 @@ function clearFading() {
   fading.clear()
 }
 
-function hang(el: HTMLElement, hold: number, leaving?: Cover['leaving']) {
+function hang(el: HTMLElement, hold: number, leaving?: Cover['leaving'], how: How = {}) {
   clearFading()
-  cover = { el, leaving, timer: setTimeout(fade, hold) }
+  cover = { el, leaving, how, timer: setTimeout(fade, hold) }
 }
 
 // The sign-in's: over the card's screen.
@@ -91,6 +102,9 @@ export function raiseCover(screen: HTMLElement | null) {
   copy.style.height = '100%'
   const el = box(60)
   el.append(copy)
+  // The menu button of a window without a title bar stands beside the screen, not in it: it is not to go away meanwhile.
+  const menu = document.querySelector<HTMLElement>('[data-slot="title-strip"]')
+  if (menu) el.append(makeGhost(menu))
   Object.assign(el.style, {
     left: `${at.left}px`,
     top: `${at.top}px`,
@@ -112,7 +126,7 @@ export function raiseCover(screen: HTMLElement | null) {
 // A copy of the whole page as it is on the screen, scrolled as it is, but for the bar at the bottom of a phone, which
 // stays live and shows its press at once. False for a page too large to copy. A copy that is still waited under stays:
 // a redirect must not photograph the empty page it passes through.
-export function raisePageCover(page: HTMLElement, hold: number, leaving?: Cover['leaving']): boolean {
+export function raisePageCover(page: HTMLElement, hold: number, leaving?: Cover['leaving'], how?: How): boolean {
   if (cover || !motionOk()) return true
   asked = false
   const originals = [page, ...page.querySelectorAll<HTMLElement>('*')]
@@ -148,7 +162,7 @@ export function raisePageCover(page: HTMLElement, hold: number, leaving?: Cover[
     const now = copies[i]!.getBoundingClientRect()
     copies[i]!.style.top = `${was.top - now.top}px`
   }
-  hang(el, hold, leaving)
+  hang(el, hold, leaving, how)
   return true
 }
 
@@ -167,7 +181,9 @@ export function useHoldCover(on: boolean) {
   }, [on])
 }
 
-export function dropCover() {
+// `by`: only one that this raised.
+export function dropCover(by?: object) {
+  if (by && cover?.how.by !== by && ![...fading.values()].some((f) => f.how.by === by)) return
   lifted = -Infinity
   clearFading()
   if (!cover) return
@@ -185,12 +201,12 @@ export function liftCover() {
 function fade() {
   asked = false
   if (!cover) return
-  const { el, timer, leaving } = cover
+  const { el, timer, leaving, how } = cover
   clearTimeout(timer)
   cover = null
   lifted = performance.now()
   told()
   el.style.opacity = '0'
   leaving?.(el)
-  out(el, 1, false)
+  out(el, 1, false, how)
 }

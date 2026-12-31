@@ -7,7 +7,7 @@ import { useCaretInView } from './keyboardShell'
 import { LinkBox } from './LinkBox'
 import { blockHandleOf } from './block/BlockHandle'
 import { SlashMenu } from './slash/SlashMenu'
-import type { useFilePickers } from './useFilePickers'
+import type { Pickers } from './useFilePickers'
 
 // What a screen reader is told about what a block action did ("Moved up"), in a region that is always there.
 function Announcer({ editor }: { editor: Editor }) {
@@ -29,28 +29,35 @@ function Announcer({ editor }: { editor: Editor }) {
 // What the page editor draws over its text besides the pickers and popovers of its own: the `/` menu, the handle
 // beside a block and the bar above a phone's keyboard. Mounted only where the
 // page can be written. `bar` is where the bar is drawn while it is up (barPlace.ts; the last row of the page's
-// shell, keyboardShell.ts), null while it is not: the `/` menu is then drawn in the list above it. `shell` says the
+// shell, keyboardShell.ts), null while it is not: the `/` menu is then drawn in the list above it. `ahead`: it is there but not up yet. `shell` says the
 // page is laid out inside what the keyboard leaves, with the bar or without.
 export function EditorTools({
   editor,
   bar,
+  ahead = false,
   shell,
   pickers,
 }: {
   editor: Editor
   bar: HTMLElement | null
+  ahead?: boolean
   shell: boolean
-  pickers: Pick<ReturnType<typeof useFilePickers>, 'pickImage' | 'pickFile'>
+  pickers: Pickers
 }) {
   useCaretInView(editor, shell)
-  const { pickImage, pickFile } = pickers
+  const { pickImage, pickFile, linkImage } = pickers
   const [dock, setDock] = useState<HTMLElement | null>(null)
+  const up = !!bar && !ahead
   return (
     <>
-      <SlashMenu editor={editor} env={{ pickImage, pickFile }} dock={bar ? dock : null} />
-      {bar && createPortal(<KeyboardBar editor={editor} pickers={{ pickImage, pickFile }} onDock={setDock} />, bar)}
+      <SlashMenu editor={editor} env={{ pickImage, pickFile, linkImage }} dock={up ? dock : null} />
+      {bar &&
+        createPortal(
+          <KeyboardBar editor={editor} pickers={{ pickImage, pickFile, linkImage }} up={up} onDock={setDock} />,
+          bar,
+        )}
       <LinkBox editor={editor} />
-      <BlockHandleLayer editor={editor} bar={!!bar} />
+      <BlockHandleLayer editor={editor} bar={up} />
       <Announcer editor={editor} />
     </>
   )

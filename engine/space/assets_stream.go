@@ -10,6 +10,7 @@ package space
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"io/fs"
@@ -151,7 +152,9 @@ func (s *Space) PutAssetFrom(by Author, id, name string, r io.Reader, limit int6
 	}
 	stored := assetName(name, sum)
 	s.refresh(id)
-	return mutate(s, by, func(tx *txn) (Asset, error) { return s.putAssetFileLocked(tx, id, stored, tmp, size, rev) })
+	return mutate(s, by, func(tx *txn) (Asset, error) {
+		return s.putAssetFileLocked(tx, id, stored, tmp, size, rev, hex.EncodeToString(sum[:]))
+	})
 }
 
 // newUploadFile makes the file a body is written to: new and private, in the
@@ -273,18 +276,18 @@ func copyTempIn(dir, from string, mode os.FileMode, wrap func(io.Writer) io.Writ
 }
 
 // putAssetFileLocked is putAssetLocked for contents that are in the file tmp
-// (size bytes, git blob id rev): the same writing, with the file journaled by
-// reference, as the journal does not take content this large.
-func (s *Space) putAssetFileLocked(tx *txn, id, name, tmp string, size int64, rev string) (Asset, error) {
+// (size bytes, git blob id rev, SHA-256 sha): the same writing, with the file
+// journaled by reference, as the journal does not take content this large.
+func (s *Space) putAssetFileLocked(tx *txn, id, name, tmp string, size int64, rev, sha string) (Asset, error) {
 	if _, _, _, err := s.load(id, false); err != nil {
 		return Asset{}, err
 	}
 	if !s.assetsDirIsOurs() {
 		return Asset{}, invalidf("A folder whose name differs from %q only in case is in the way; attachments cannot be stored.", AssetsDir)
 	}
-	if b := s.Assets(); b != nil && b.Direct() && tx.remote {
-		a, _, err := s.putAssetRepoFile(tx, b, id, name, tmp, size, rev)
-		return a, err
+	if b := s.Assets(); b != nil && b.Direct() {
+		a, err := s.putAssetRepoFile(tx, b, id, name, tmp, size, rev, sha)
+		return s.storeNow(tx, a, err)
 	}
 	dirRel := path.Join(AssetsDir, id)
 	dir, err := s.assetDir(tx, dirRel)
@@ -304,7 +307,7 @@ func (s *Space) putAssetFileLocked(tx *txn, id, name, tmp string, size int64, re
 		// whose content is the file itself (rev): a crash from here on
 		// leaves the file whole or not there, and the next start commits
 		// what is there.
-		w, err := tx.journalFiles(fileWrite{rel: rel, rev: rev, ref: true, create: true})
+		w, err := tx.journalFiles(fileWrite{rel: rel, rev: rev, ref: true, create: true, size: size})
 		if err != nil {
 			return Asset{}, err
 		}
@@ -327,31 +330,26 @@ func (s *Space) putAssetFileLocked(tx *txn, id, name, tmp string, size int64, re
 }
 
 // putAssetRepoFile is putAssetRepo for contents in a file: the file is handed
-// to the repository as it is (AssetFile.Path) when the change is pushed.
-func (s *Space) putAssetRepoFile(tx *txn, b AssetBackend, id, name, tmp string, size int64, rev string) (Asset, bool, error) {
+// to the backend as it is (AssetFile.Path).
+func (s *Space) putAssetRepoFile(tx *txn, b AssetBackend, id, name, tmp string, size int64, rev, sha string) (Asset, error) {
 	rel := path.Join(id, name)
 	full := path.Join(AssetsDir, rel)
 	out := Asset{Rel: full, Name: name, Size: size}
 	if info, ok := b.Lookup(rel); ok {
 		if info.ID != rev {
-			return Asset{}, true, ErrExists
+			return Asset{}, ErrExists
 		}
-		return out, true, nil
-	}
-	own := filepath.Join(s.root, filepath.FromSlash(full))
-	if fi, err := os.Lstat(own); err == nil {
-		if same, err := sameAssetFile(own, tmp, size); err != nil {
-			return Asset{}, true, err
-		} else if same && fi.Mode().IsRegular() {
-			return out, true, nil
+		if !lost(b, rel) {
+			return out, nil
 		}
-	}
-	for _, p := range tx.assets {
-		if p.rel == rel {
-			return out, true, nil
+	} else if fi, err := os.Lstat(filepath.Join(s.root, filepath.FromSlash(full))); err == nil {
+		if same, err := sameAssetFile(filepath.Join(s.root, filepath.FromSlash(full)), tmp, size); err != nil {
+			return Asset{}, err
+		} else if same && fi.Mode().IsRegular() && tx.remote { // see putAssetRepo
+			return out, nil
 		}
 	}
-	tx.assets = append(tx.assets, pendingAsset{rel: rel, file: tmp, id: rev, size: size})
+	tx.assets = append(tx.assets, pendingAsset{rel: rel, file: tmp, id: rev, sha: sha, size: size})
 	out.Created = true
-	return out, true, nil
+	return out, nil
 }

@@ -17,7 +17,9 @@ import { RescuedTexts } from '@/components/RescuedTexts'
 import { t } from '@/i18n'
 import { dismissRescued, rescuedTexts } from '@/lib/rescuedText'
 import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { draftRef, loadDraft, saveDraft, type DraftContent } from './draftStore'
+import type { Page } from '@/api/types'
+import { draftRef, draftsToOpen, loadDraft, saveDraft, type DraftContent } from './draftStore'
+import { offerOthers } from './keptDrafts'
 
 // Drafts in this browser that were never sent and whose page or space is gone: shown to their owner, and stored until
 // the owner lets them go.
@@ -200,16 +202,43 @@ describe('drafts left over in this browser', () => {
     expect(rescuedTexts()[0].text).toContain('第一段\n\n第二段\n\nx^2')
   })
 
-  it('one put beside the draft of its page is shown though the page is there, at any age', async () => {
+  it('one put beside the draft of its page is left for the page to offer, and is shown at any age when that cannot read it', async () => {
     let ref = ''
     await show((fx, own) => {
       const mine = sharedSpace(fx.data, 'owner').info.id
       const on = fx.on(mine) as (method: string, path: string, body?: unknown) => { body: { id: string } }
       const id = on('POST', '/pages', { folder: '', meta: { title: 'x' }, body: '在\n' }).body.id
-      saveDraft((ref = `${draftRef(own, mine, id)}/tok`), content('放在一旁', { savedAt: Date.now() }))
+      const odd = { bodyText: undefined, bodyJson: { type: 'doc', content: [{ type: 'fromTheFuture' }] } }
+      saveDraft(`${draftRef(own, mine, id)}/a`, content('读得懂的', { savedAt: Date.now() - 1 }))
+      saveDraft((ref = `${draftRef(own, mine, id)}/b`), content('放在一旁', { savedAt: Date.now(), ...odd }))
     })
     await settle(() => rescuedTexts().length === 1, 'the text')
+    expect(rescuedTexts()[0].title).toBe('放在一旁')
     expect(loadDraft(ref)).not.toBeNull()
+  })
+
+  it('a page opened with one of two texts shows the other to copy, unless the server has it', () => {
+    const page = {
+      id: 'P',
+      path: 'p.md',
+      folder: '',
+      rev: 'r',
+      updated: '2026-12-01T00:00:00Z',
+      meta: { id: 'P', title: '存好了' },
+      body: '存好了的正文\n',
+    } as Page
+    const main = draftRef('me', 'S', 'P')
+    saveDraft(main, content('这份打开了'))
+    saveDraft(`${main}/a`, content('另一个窗口的'))
+    saveDraft(`${main}/b`, content('存好了'))
+    const { local, others } = draftsToOpen(main)
+    expect(local?.token).toBe('这份打开了')
+    offerOthers(page, others)
+    expect(rescuedTexts().map((x) => x.title)).toEqual(['另一个窗口的'])
+    expect(loadDraft(`${main}/b`)).toBeNull()
+    rescuedTexts()[0].discard!()
+    expect(loadDraft(`${main}/a`)).toBeNull()
+    expect(loadDraft(main)).not.toBeNull()
   })
 
   it('nothing is shown on the sign-in page', async () => {

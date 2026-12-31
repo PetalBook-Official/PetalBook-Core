@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label'
 import { Arrive } from '@/components/ui/motion'
 import { tdom } from '@/i18n/domains'
 import { featureName } from '@/i18n/featureNames'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // Switching off a feature that is in use (docs/api.md, change_capabilities): the change was refused with
 // 409 confirm_required, so the preview is asked for (what each organization would lose), the administrator types the
@@ -73,7 +74,7 @@ export function useCapabilityConfirm(
   }
   const dialog = (
     <Dialog open={asked?.open ?? false} onOpenChange={(open) => !open && asked?.open && close(false)}>
-      <DialogContent>
+      <DialogContent sheet>
         {asked && <ConfirmBody key={asked.n} change={asked.change} open={asked.open} onClose={close} />}
       </DialogContent>
     </Dialog>
@@ -136,7 +137,7 @@ function ConfirmBody({
         }
       />
       {plan && (
-        <ul className="grid max-h-64 min-w-0 gap-1 overflow-y-auto text-sm" data-slot="capability-plan">
+        <ScrollDown as="ul" className="grid max-h-64 min-w-0 gap-1 text-sm" data-slot="capability-plan">
           {lines.map((l) => (
             <li key={l.tenant} className="min-w-0 break-words" data-slot="plan-line">
               <span className="font-medium">{l.name}</span>{' '}
@@ -151,7 +152,7 @@ function ConfirmBody({
               </span>
             </li>
           ))}
-        </ul>
+        </ScrollDown>
       )}
       {plan && (
         <div className="grid gap-1.5">
@@ -174,7 +175,8 @@ function ConfirmBody({
         <Button
           type="button"
           variant="destructive"
-          disabled={!plan || sending || typed.trim() !== String(n)}
+          busy={sending && tc.confirm}
+          disabled={!plan || typed.trim() !== String(n)}
           onClick={go}
         >
           {tc.confirm}

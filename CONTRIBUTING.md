@@ -97,7 +97,8 @@ sign-in or permissions, the design, or a dependency; and for new features.
 The packages fall into sets, and `internal/boundary` holds each set to its
 rules:
 
-- **The engine** (`engine/...`, and `internal/links`, `internal/icons`,
+- **The engine** (`engine/...`, and `internal/links`, `internal/headings`,
+  `internal/mdparse`, `internal/icons`,
   `internal/yamlfile`, `internal/sqlitefile`, `internal/osfile`,
   `internal/secretfile`) imports only
   the engine set: not the client set, and not `net/http`, `net/smtp`,

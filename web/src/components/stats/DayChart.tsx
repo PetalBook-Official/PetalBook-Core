@@ -66,6 +66,7 @@ export function DayChart<D extends { day: string }>({
   slot,
   className = '',
   missing,
+  footer,
 }: {
   series: D[]
   // How many of the last days are the chosen period.
@@ -77,8 +78,12 @@ export function DayChart<D extends { day: string }>({
   figures: (day: D) => ReactNode
   slot: string
   className?: string
-  // Days there is nothing for, shown as that and never as 0; `label` is what the legend calls them.
-  missing?: { is: (day: D) => boolean; label: string }
+  // Days there is nothing for, in the metric that is shown, drawn as that and never as 0; `label` is what the legend calls
+  // them.
+  // `quiet`: a dash on the axis in place of an outline, where most of the days may be without a value.
+  missing?: { is: (day: D, metric: string) => boolean; label: string; quiet?: boolean }
+  // Under the chart, whatever it shows: where there is more.
+  footer?: ReactNode
 }) {
   const [asTable, setAsTable] = useChartsAsTable()
   const [chosen, setChosen] = useState(metrics[0].id)
@@ -136,13 +141,18 @@ export function DayChart<D extends { day: string }>({
     const i = Math.floor(((e.clientX - box.left) / box.width) * series.length)
     setActive(Math.min(series.length - 1, Math.max(0, i)))
   }
-  const missed = missing !== undefined && series.some(missing.is)
+  const missed = missing !== undefined && series.some((d) => missing.is(d, metric.id))
   const at = active === null ? null : ((active + 0.5) / series.length) * 100
+
+  // The switch stands beside the title where there is room for all the choices, else on a line of its own under the title
+  // and the way to the table. Those two are moved before it, not it after them: as a picker it takes no class.
+  const beside = metrics.length > 3 ? '@5xl/chart:order-none' : '@md/chart:order-none'
 
   return (
     <section data-slot={slot} aria-labelledby={`${id}-title`} className={`@container/chart ${PANEL} p-4 ${className}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="mr-auto min-w-0">
+        {/* In a narrow card its words wrap, so that the way to the table stays in its line. */}
+        <div className={`-order-2 mr-auto min-w-0 flex-1 @md/chart:flex-initial ${beside}`}>
           <h2 id={`${id}-title`} className="text-sm font-medium">
             {words.title}
           </h2>
@@ -154,14 +164,15 @@ export function DayChart<D extends { day: string }>({
             value={metric.id}
             onChange={setChosen}
             options={metrics.map((m) => ({ value: m.id, label: m.label }))}
-            className="order-last w-full @md/chart:order-none @md/chart:w-56"
+            className={`w-full ${metrics.length > 3 ? '@5xl/chart:w-auto' : '@md/chart:w-56'}`}
           />
         )}
         <button
           type="button"
           aria-pressed={asTable}
           onClick={() => setAsTable(!asTable)}
-          className="inline-flex h-8 shrink-0 touch-hit items-center rounded-md px-2 text-xs whitespace-nowrap text-muted-foreground underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:h-9"
+          // Its words end on the edge of the card's content.
+          className={`-order-1 -mr-2 inline-flex h-8 shrink-0 touch-hit items-center rounded-md px-2 text-xs whitespace-nowrap text-muted-foreground underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:h-9 ${beside}`}
         >
           {asTable ? tch.showChart : tch.showTable}
         </button>
@@ -220,7 +231,12 @@ export function DayChart<D extends { day: string }>({
                 ))}
                 {missed && (
                   <li className="flex items-center gap-1.5">
-                    <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-[3px] ${MISSING}`} />
+                    <span
+                      aria-hidden="true"
+                      className={
+                        missing.quiet ? `w-2.5 shrink-0 ${MISSING_QUIET}` : `size-2.5 shrink-0 rounded-[3px] ${MISSING}`
+                      }
+                    />
                     {missing?.label}
                   </li>
                 )}
@@ -259,6 +275,7 @@ export function DayChart<D extends { day: string }>({
                   aria-label={`${summary}. ${words.keys}`}
                   tabIndex={0}
                   onKeyDown={onKey}
+                  data-pressable
                   onBlur={() => setActive(null)}
                   onPointerMove={onMove}
                   onPointerLeave={(e) => e.pointerType === 'mouse' && setActive(null)}
@@ -278,7 +295,12 @@ export function DayChart<D extends { day: string }>({
                         onClick={() => setActive(i)}
                         className={`flex min-w-0 flex-1 flex-col justify-end ${active === i ? 'bg-muted' : ''}`}
                       >
-                        {missing?.is(d) && <span data-slot="chart-missing" className={`h-full ${MISSING}`} />}
+                        {missing?.is(d, metric.id) && (
+                          <span
+                            data-slot="chart-missing"
+                            className={missing.quiet ? MISSING_QUIET : `h-full ${MISSING}`}
+                          />
+                        )}
                         <div
                           className={`flex flex-col-reverse gap-0.5 overflow-hidden rounded-t-[4px] transition-opacity duration-fast motion-reduce:transition-none ${values[i] > 0 ? 'min-h-0.5' : ''} ${i < first ? 'opacity-35' : ''}`}
                           style={{ height: `${height}%` }}
@@ -325,12 +347,14 @@ export function DayChart<D extends { day: string }>({
           </>
         )}
       </Swap>
+      {footer}
     </section>
   )
 }
 
 // A day that was not counted: an outline, with no bar in it.
 const MISSING = 'border border-dashed border-muted-foreground/50'
+const MISSING_QUIET = 'h-0.5 bg-muted-foreground/40 forced-colors:bg-[CanvasText]'
 
 // The box of the days as a table. On a phone it is wider than the page: the fade says that more columns follow. (The
 // days stay at the left, so that edge has none.)

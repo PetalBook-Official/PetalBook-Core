@@ -4,9 +4,8 @@
 // for math). The server serves the result from its publish store; GitHub Pages
 // and the local engine use the same rendering.
 //
-// The Markdown is read by goldmark with the extensions the engine parses pages
-// with (tables, task lists, footnotes, the CJK-friendly emphasis) and the
-// editor's math notation. What a public page may contain is narrower than what
+// The Markdown is read as the engine reads every page (internal/mdparse), with
+// the editor's math notation. What a public page may contain is narrower than what
 // the editor shows: raw HTML (blocks and inline) is dropped, a link to a page
 // that is not public becomes its text, a link outside PetalBook gets
 // rel="noopener nofollow ugc", and an image or file is kept only when the
@@ -19,17 +18,15 @@ import (
 	"path"
 	"strings"
 
-	cjkfriendly "github.com/tats-u/goldmark-cjk-friendly/v2"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	"github.com/yuin/goldmark/parser"
+	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/renderer/html"
-	"github.com/yuin/goldmark/text"
 
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/internal/headings"
 	"petalbook.app/core/internal/links"
+	"petalbook.app/core/internal/mdparse"
 )
 
 // MaxBody is the largest page body that is rendered; a longer one is cut.
@@ -63,12 +60,8 @@ type Rendered struct {
 	Assets []string
 }
 
-var md = goldmark.New(
-	goldmark.WithExtensions(
-		extension.Table, extension.TaskList, extension.Footnote,
-		cjkfriendly.CJKFriendlyEmphasisAndStrikethrough,
-		mathExt{},
-	),
+var md = mdparse.New(
+	goldmark.WithExtensions(mathExt{}),
 	goldmark.WithRendererOptions(html.WithHardWraps()),
 )
 
@@ -78,7 +71,7 @@ func Body(body string, o Options) Rendered {
 		body = body[:MaxBody]
 	}
 	src := []byte(body)
-	doc := md.Parser().Parse(text.NewReader(src), parser.WithContext(parser.NewContext()))
+	doc, _ := mdparse.Parse(md, src)
 	var out Rendered
 	seenAsset := map[string]bool{}
 	var maker headings.Maker
@@ -124,12 +117,42 @@ func Body(body string, o Options) Rendered {
 			e.n.Parent().ReplaceChild(e.n.Parent(), e.n, alt)
 		}
 	}
+	markCodeGaps(doc)
 	var buf bytes.Buffer
 	if err := md.Renderer().Render(&buf, src, doc); err != nil {
 		buf.Reset()
 	}
 	out.HTML = buf.String()
 	return out
+}
+
+// markCodeGaps gives a piece of code that another one follows with nothing
+// between, as in **`a`***`b`*, the class the style draws a small gap for: each
+// has its own ground, and without it they look like one that was cut.
+func markCodeGaps(doc ast.Node) {
+	var before *ast.CodeSpan
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		switch v := n.(type) {
+		case *ast.CodeSpan:
+			if entering {
+				if before != nil {
+					before.SetAttributeString("class", []byte("gap"))
+				}
+				before = v
+			}
+			return ast.WalkSkipChildren, nil
+		case *ast.Emphasis, *extast.Strikethrough, *ast.Link:
+			return ast.WalkContinue, nil // shows nothing of its own
+		case *ast.RawHTML:
+			return ast.WalkContinue, nil // dropped
+		case *ast.Text:
+			if v.Segment.IsEmpty() && !v.SoftLineBreak() && !v.HardLineBreak() {
+				return ast.WalkContinue, nil
+			}
+		}
+		before = nil
+		return ast.WalkContinue, nil
+	})
 }
 
 // unwrap replaces a link by what it holds.

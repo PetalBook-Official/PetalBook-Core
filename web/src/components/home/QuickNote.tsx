@@ -1,12 +1,21 @@
 import { tzOffset } from '@/lib/templates'
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import { useCreatePage, useSession } from '@/api/hooks'
-import { Spinner } from '@/components/common'
 import { FormMessage } from '@/components/auth/Field'
+import { shortcutText } from '@/components/editor/shortcuts'
 import { Button } from '@/components/ui/button'
+import { ClearText } from '@/components/ui/clear-text'
 import { Textarea } from '@/components/ui/textarea'
-import { captureKey, loadCapture, noteBody, saveCapture } from '@/lib/capture'
+import {
+  captureKey,
+  loadCapture,
+  noteBody,
+  saveCapture,
+  savingNote,
+  useCaptureTaken,
+  useCaptureWritten,
+} from '@/lib/capture'
 import { th } from '@/i18n/home'
 
 // A note written right on the home page: it goes to the space's inbox, as the quick note box does (and shares the
@@ -17,8 +26,11 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
   const [text, setText] = useState(() => loadCapture(key))
   const [error, setError] = useState('')
   const create = useCreatePage()
+  const field = useRef<HTMLTextAreaElement>(null)
   const body = noteBody(text)
 
+  useCaptureTaken(key, text, () => setText(''))
+  useCaptureWritten(key, setText)
   const change = (value: string) => {
     setText(value)
     saveCapture(key, value)
@@ -27,8 +39,10 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
     if (body === null || create.isPending) return
     setError('')
     try {
-      await create.mutateAsync({ folder: inbox, body, tz: tzOffset() })
-      saveCapture(key, '')
+      await savingNote(key, async () => {
+        await create.mutateAsync({ folder: inbox, body, tz: tzOffset(), note: key })
+        saveCapture(key, '')
+      })
       setText('')
       toast.success(th.quick.saved)
     } catch (e) {
@@ -51,6 +65,8 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
       }}
     >
       <Textarea
+        ref={field}
+        data-kept
         value={text}
         readOnly={create.isPending}
         onChange={(e) => change(e.target.value)}
@@ -60,12 +76,16 @@ export function QuickNote({ space, inbox }: { space: string; inbox: string }) {
         className="max-h-[40dvh] min-h-20 resize-none overflow-y-auto"
       />
       <FormMessage>{error}</FormMessage>
-      <div className="flex items-center justify-between gap-2">
-        <span className="hidden text-xs text-muted-foreground @xl:inline">{th.quick.hint}</span>
-        <Button type="submit" size="sm" className="ml-auto" disabled={body === null || create.isPending}>
-          {create.isPending && <Spinner />}
-          {create.isPending ? th.quick.saving : th.quick.save}
-        </Button>
+      <div className="flex items-center gap-2">
+        <span className="hidden text-xs text-muted-foreground @xl:inline">
+          {th.quick.hint(shortcutText('Mod-Enter'))}
+        </span>
+        <div className="ml-auto flex gap-(--press-gap)">
+          <ClearText value={text} onChange={change} field={field} disabled={create.isPending} />
+          <Button type="submit" size="sm" busy={create.isPending && th.quick.saving} disabled={body === null}>
+            {th.quick.save}
+          </Button>
+        </div>
       </div>
     </form>
   )

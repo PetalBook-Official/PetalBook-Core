@@ -1,6 +1,8 @@
 // Moving a space to another organization, and merging an organization into another (docs/api.md, "Moving spaces and
 // organizations"): the two dialogs of the administration.
 
+import { withName } from '../spacing.ts'
+
 export const tenantMovesZhCN = {
   quotas: { people: '人数', spaces: '空间数', bytes: '存储空间', pages: '页面数' } as Record<string, string>,
   errors: {
@@ -11,9 +13,12 @@ export const tenantMovesZhCN = {
     conflict: '当前无法执行此操作，请稍后重试。',
     quota: (what: string, used: string, limit: string) => `超出目标组织的配额：${what}已用 ${used}，上限 ${limit}。`,
     failed: '操作未成功。',
+    attachmentsNotAllowed: '目标组织不允许附件保存在当前位置。请先将附件迁回 PetalBook 服务器。',
+    attachmentsUnreachable:
+      '附件所在的仓库在目标组织中无法访问。请先将附件迁回 PetalBook 服务器，或将空间迁移至 PetalBook 服务器。',
   },
   space: {
-    action: '迁移到其他组织',
+    action: '迁移到其他组织…',
     title: (name: string) => `迁移「${name}」`,
     help: '空间保留原来的 ID，链接和书签仍然有效。不在目标组织中的成员将失去访问权限，组的授权将被移除；此后适用目标组织的设置和配额。',
     target: '目标',
@@ -25,6 +30,7 @@ export const tenantMovesZhCN = {
     ownerRequired: '必须指定：现有的所有者都不会保留。请选择目标组织中的一位成员作为所有者。',
     ownerOptional: '可不选。选择后，所选的目标组织成员将成为空间的所有者。',
     ownerMark: '必填',
+    plan: '迁移的影响',
     checking: '正在检查迁移的影响…',
     checkFailed: '无法检查此次迁移',
     removedTitle: (n: number) => `${n} 人将失去访问权限`,
@@ -36,6 +42,9 @@ export const tenantMovesZhCN = {
     storageMove: (from: string, to: string, size: string) => `存储位置将随之迁移：${from} → ${to}（${size}）。`,
     storageBlocked: (from: string, to: string) => `此空间的存储位置当前无法从${from}迁移到${to}，迁移无法开始。`,
     storageStay: '存储位置不变。',
+    attachments: (files: number, size: string) => `附件 ${files} 个（${size}），保存位置不变。`,
+    attachmentsBlocked:
+      '目标组织不允许附件保存在当前位置，或无法访问附件所在的仓库，迁移无法开始。请先将附件迁回 PetalBook 服务器，或将空间迁移至 PetalBook 服务器。',
     quotaOk: '目标组织的配额足够。',
     quotaOver: (what: string, used: string, limit: string) =>
       `超出目标组织的配额：${what}已用 ${used}，上限 ${limit}。`,
@@ -53,13 +62,14 @@ export const tenantMovesZhCN = {
     >,
   },
   merge: {
-    action: '合并到…',
+    action: '合并',
     title: (name: string) => `将「${name}」合并到另一个组织`,
     help: '成员、组和空间都将迁入目标组织。合并后，此组织将被停用并放入回收站，保留期满后清除。',
     target: '合并到',
     choose: '选择一个组织…',
     noTargets: '没有其他组织可以合并。',
     loadTargetsFailed: '无法读取组织列表',
+    plan: '合并的影响',
     checking: '正在检查合并的影响…',
     checkFailed: '无法检查此次合并',
     people: (total: number, both: number, raised: number) =>
@@ -68,8 +78,14 @@ export const tenantMovesZhCN = {
       renamed > 0 ? `${total} 个组将迁入，其中 ${renamed} 个重名，将加上后缀。` : `${total} 个组将迁入。`,
     spaces: (total: number, size: string, pages: number) =>
       `${total} 个空间将迁入（${size}，${pages} 页），连同其成员。`,
+    openEnds: (n: number, org: string) => withName(`${n} 个空间将不再对`, org, '开放。'),
     ended: (invitations: number, requests: number) => `${invitations} 个邀请和 ${requests} 个加入申请将结束。`,
     quotaOk: '目标组织的总配额足够。',
+    blockers: (n: number) => `${n} 个空间的附件无法随空间迁入，合并无法开始`,
+    blockersHelp: '请先将这些空间的附件迁回 PetalBook 服务器，或将空间迁移至 PetalBook 服务器。',
+    blockersMore: (n: number) => `另有 ${n} 个空间`,
+    blocker: (name: string, reason: string, files: string) => `「${name}」${files}：${reason}`,
+    blockerFiles: (files: number, size: string) => `（附件 ${files} 个，${size}）`,
     quotaOver: (what: string, used: string, limit: string) =>
       `超出目标组织的配额：${what}已用 ${used}，上限 ${limit}。`,
     notCarried: '不会迁入的内容',

@@ -45,12 +45,10 @@ export const setupEn: SetupMessages = {
     },
   },
   remote: {
-    title: 'Set up the space’s remote repository',
-    intro:
-      'Sync this space’s files with a Git repository. Follow the steps; if you already have the address and credential, use “Advanced” to fill them in directly.',
+    title: 'Connect your own repository',
     repo: {
       title: 'Get a repository ready',
-      body: 'On your Git host (GitHub, GitLab, Gitea or your own server) create a repository for this space’s files. It can be empty, or already have content.',
+      body: 'On the Git service you use, create a repository for this space’s files. It can be empty, or already have content.',
       github: 'Create a repository on GitHub',
     },
     way: {
@@ -75,7 +73,7 @@ export const setupEn: SetupMessages = {
     },
     address: {
       title: 'Write the repository’s address and branch',
-      body: 'Paste the repository’s address below. An SSH address looks like git@host:owner/name.git; an https address starts with https://. Leave the branch empty for the repository’s default.',
+      body: 'Paste the repository’s address below. An SSH address looks like git@host:owner/name.git; an https address starts with https://. Leave the branch empty for main.',
       needed: 'Fill in the repository’s address first.',
     },
     connect: {

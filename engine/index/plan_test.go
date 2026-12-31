@@ -204,3 +204,28 @@ func checker(t *testing.T, x *Index, seen map[string]bool) func(what string, run
 		}
 	}
 }
+
+// The files with an id are found by it, also among those that are no pages: a
+// change may ask for each of thousands.
+func TestPathsByIDReadsNoTable(t *testing.T) {
+	x, _ := seedExcerpts(t, 3)
+	rows, err := x.db.Query(`EXPLAIN QUERY PLAN `+pathsByID, "a", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		if n++; strings.HasPrefix(detail, "SCAN") {
+			t.Error(detail)
+		}
+	}
+	if err := rows.Err(); err != nil || n == 0 {
+		t.Fatal(n, err)
+	}
+}

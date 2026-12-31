@@ -1,6 +1,6 @@
 // TanStack Query hooks over the API client.
 
-import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useMatch } from 'react-router'
 import {
   keepPreviousData,
@@ -13,19 +13,36 @@ import {
   type Query,
   type QueryClient,
   type QueryKey,
+  skipToken,
 } from '@tanstack/react-query'
+import { remindersChanged } from '@/lib/reminders'
+import { makeNote } from '@/lib/capture'
 import { forgetKept } from '@/lib/kept'
+import { helpBeforeAnswer } from '@/lib/beforeAnswer'
+import { keepHelp, type Help } from '@/lib/lastHelp'
+import { linksHere } from '@/lib/siteLinks'
+import { readyIcons } from '@/lib/linkIcons'
+import { isLost } from '@/lib/failure'
+import { keepsAnswers, pageOnDevice } from '@/lib/lastAnswers'
+import { asWritten } from '@/lib/ownTexts'
 import { openView } from '@/lib/adminView'
 import { adoptCurrentTenantId, keepMadeFor } from '@/lib/currentTenant'
 import { currentTenantId } from '@/lib/currentTenant'
-import { forgetTenantClients, mainClientOf, tenantOfClient } from '@/lib/tenantClient'
+import { currentPersonId } from '@/lib/currentPerson'
+import { appClients, forgetTenantClients, mainClientOf, tenantOfClient } from '@/lib/tenantClient'
+import { isOpen } from '@/lib/deviceSides'
 import { browserNotifyOn } from '@/lib/browserNotify'
+import { draftRef } from '@/editor/draftStore'
+import { pageOf, settled } from '@/editor/pageLock'
 import { waitForSaves } from '@/editor/saveController'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
 import { spaceUrls } from '@/lib/urls'
+import type { WriteId } from './writeIds'
 import { api, ApiError, setTermsNeeded, spaceApi } from './client'
 import { clearPendingMethod } from '@/lib/lastAccount'
 import { signOutTo } from '@/lib/auth'
+import { finishesSignIn } from '@/lib/shell'
+import { levelOf } from '@/lib/ownLevel'
 import { parseTagColor } from '../lib/tagColors.ts'
 import { can, permissionsOf, type SpacePermissions } from '../lib/permissions.ts'
 import { can as holds } from '../lib/access.ts'
@@ -35,7 +52,11 @@ import type {
   SpaceIcon,
   UserTenant,
   AccountInfo,
+  AccountUsage,
+  UsageSpaces,
   AssetsPlace,
+  AttachmentsChoice,
+  SpaceStorage,
   AssetsRemote,
   ConnectAssetsInput,
   MembersResponse,
@@ -49,7 +70,9 @@ import type {
   Publishing,
   CleanupAttachmentsInput,
   NotificationList,
+  ConnectAnswer,
   ConnectRemoteInput,
+  Job,
   DailyPrefs,
   DailySettings,
   Favorite,
@@ -74,6 +97,7 @@ import type {
   GeneralAccess,
   SpaceSharing,
   SpaceInfo,
+  SpaceMove,
   RoleRef,
   SyncState,
   IconColor,
@@ -83,8 +107,10 @@ import type {
   User,
   ViewList,
   ViewScope,
+  OwnLevel,
   StorageMode,
 } from './types'
+import type { AnnouncementBar } from './announcementTypes'
 import { viewAsId } from '../lib/viewAs.ts'
 import { pageLabel } from './pageLabel.ts'
 
@@ -99,6 +125,7 @@ export const keys = {
   adminProviders: ['admin', 'providers'] as const,
   providerTemplates: ['admin', 'provider-templates'] as const,
   accountUsage: ['account', 'usage'] as const,
+  accountUsageSpaces: ['account', 'usage', 'spaces'] as const,
   accountLinks: ['account', 'links'] as const,
   adminUsage: (tenant: string, over: boolean, near = false) => ['admin', 'usage', tenant, over, near] as const,
   adminGroups: ['admin', 'groups'] as const,
@@ -120,6 +147,7 @@ export const keys = {
   adminSpaceList: (q: string, filter = '') => ['admin', 'spaces', 'list', q, filter] as const,
   adminStorage: ['admin', 'storage'] as const,
   adminStatus: ['admin', 'status'] as const,
+  serverWork: ['admin', 'status-work'] as const,
   adminDashboard: ['admin', 'dashboard'] as const,
   tenantCount: ['admin', 'tenant-count'] as const,
   plans: ['admin', 'plans'] as const,
@@ -175,6 +203,8 @@ export const keys = {
   // The check page: one listing for each kind (or all of them), read a cursor page at a time.
   // The notification center: the unread count (the bell), and the list for a kind and a filter.
   unread: ['notifications', 'unread'] as const,
+  // The announcement bars, which come with the unread count.
+  bars: ['notifications', 'bars'] as const,
   notifications: (kind: string, unread: boolean) => ['notifications', 'list', kind, unread] as const,
   checks: (space: string, kind: ProblemKind | '') => ['space', space, 'checks', kind] as const,
   // The table view's listing: kept apart from the list and card listings, which
@@ -199,6 +229,8 @@ export const keys = {
   history: (space: string, id: string) => ['space', space, 'history', id, 'list'] as const,
   version: (space: string, id: string, commit: string) => ['space', space, 'history', id, 'version', commit] as const,
   remote: (space: string) => ['space', space, 'remote'] as const,
+  connectJob: (space: string) => ['space', space, 'connect-job'] as const,
+  spaceMove: (space: string) => ['space', space, 'storage-move'] as const,
   assetsRemote: (space: string) => ['space', space, 'remote', 'assets'] as const,
   members: (space: string) => ['space', space, 'members'] as const,
   spaceRoles: (space: string) => ['space', space, 'roles'] as const,
@@ -230,6 +262,10 @@ export const syncOf = (s: SpaceInfo | undefined): SyncState => s?.sync ?? 'local
 //
 // One for the tab, whatever organization it acts in: it is read from the site's client even under an organization's
 // (lib/tenantClient). Its `current` and permissions are those of the organization the tab acts in (the requests carry it).
+// A read that got no answer is made again by lib/connectionWatch, not by every part that is drawn meanwhile.
+const unlessLost = <T, K extends QueryKey>(q: Query<T, Error, T, K>) =>
+  q.state.data === undefined || !isLost(q.state.error)
+
 export function useSession() {
   const qc = mainClientOf(useQueryClient())
   return useQuery(
@@ -238,6 +274,7 @@ export function useSession() {
       queryFn: ({ signal }) => api.session(signal),
       staleTime: Infinity,
       gcTime: Infinity,
+      refetchOnMount: unlessLost,
     },
     qc,
   )
@@ -259,6 +296,7 @@ export function useSpaces() {
     queryKey: keys.spaces,
     queryFn: ({ signal }) => api.spaces(signal),
     staleTime: Infinity,
+    refetchOnMount: unlessLost,
     retryOnMount: useUnwatched(keys.spaces),
     // Someone else may have removed this person from a space, or deleted it: coming
     // back to the window asks once, however long it has been.
@@ -601,7 +639,7 @@ export function useSpacePermissions(): SpacePermissions {
 export const useCan = (permission: Permission): boolean => useSpacePermissions()[permission]
 
 // Whether the caller may download an export of the space being shown: they can read it and the policy
-// (exports.members) lets them. Print is not an export and is not asked.
+// (exports.members) lets them. Printing and sending a copy of a page follow it too (lib/sendOut noCopies).
 export function useCanExport(): boolean {
   const { id, spaces } = useActiveSpace()
   const space = spaces.find((s) => s.id === id)
@@ -615,10 +653,23 @@ export function useSpaceId(): string {
   return useActiveSpace().id ?? ''
 }
 
+// Where the space being shown is kept, as the list of spaces says it; a server that says nothing keeps all in the space.
+export function useSpaceStorage(): SpaceStorage | undefined {
+  const { id, spaces } = useActiveSpace()
+  return spaces.find((s) => s.id === id)?.storage
+}
+
 // Addresses of the space being shown.
 export function useUrls() {
   const space = useSpaceId()
   return useMemo(() => spaceUrls(space), [space])
+}
+
+// A link comes with its picture.
+async function readProviders(tenant: string | undefined, signal?: AbortSignal) {
+  const answer = await api.providers(signal, tenant)
+  await readyIcons(answer.links)
+  return answer
 }
 
 // What the sign-in pages draw: the enabled providers and what is available (read again each time a page opens).
@@ -626,26 +677,38 @@ export function useUrls() {
 export function useAuthProviders(enabled = true, tenant?: string) {
   return useQuery({
     queryKey: tenant ? [...keys.providers, tenant] : keys.providers,
-    queryFn: ({ signal }) => api.providers(signal, tenant),
+    queryFn: ({ signal }) => readProviders(tenant, signal),
     staleTime: 0,
     gcTime: 0,
     enabled,
   })
 }
 
-// `legal.contact` of the page's organization, for the pages before the app: read from the same answer as the sign-in
-// page's, and not again while it is fresh. '' while unknown or unset.
+// `legal.contact` of the page's organization and the site's links, for the pages before the app: read from the same answer
+// as the sign-in page's, and not again while it is fresh. Until it is in, what is known without it (lib/beforeAnswer);
+// '' and none while unknown or unset.
+const NO_LINKS: Help['links'] = []
+export function useAuthHelp(tenant?: string, enabled = true): Help {
+  const data = useQuery({
+    queryKey: tenant ? [...keys.providers, tenant] : keys.providers,
+    queryFn: ({ signal }) => readProviders(tenant, signal),
+    staleTime: 60_000,
+    gcTime: 0,
+    retry: false,
+    enabled,
+  }).data
+  useEffect(() => {
+    if (data) keepHelp(tenant, data)
+  }, [data, tenant])
+  // Until the session is known, neither is whose host this is.
+  const session = useSession().data
+  if (data) return { contact: data.contact ?? '', links: linksHere(data.links ?? NO_LINKS) }
+  const before = helpBeforeAnswer(tenant, session?.host?.slug, session === undefined && tenant === undefined)
+  return before ? { ...before, links: linksHere(before.links) } : { contact: '', links: NO_LINKS }
+}
+
 export function useAuthContact(tenant?: string, enabled = true): string {
-  return (
-    useQuery({
-      queryKey: tenant ? [...keys.providers, tenant] : keys.providers,
-      queryFn: ({ signal }) => api.providers(signal, tenant),
-      staleTime: 60_000,
-      gcTime: 0,
-      retry: false,
-      enabled,
-    }).data?.contact ?? ''
-  )
+  return useAuthHelp(tenant, enabled).contact
 }
 
 // What changes when someone signs in or out: nothing cached may carry over to
@@ -746,7 +809,16 @@ export function applySignIn(qc: QueryClient, answer: SignInAnswer) {
     hold: answer.hold,
     restricted: answer.restricted === true,
     setup: false,
+    // In an app it is the session of a sign-in, which is finished next (components/auth/FinishSignIn).
+    client: finishesSignIn() ? 'signin' : undefined,
   })
+}
+
+// After a sign-in in an app's sheet: what was noted of the provider on the way there stays, as when a browser comes back
+// from one.
+export function applyAppSignIn(qc: QueryClient, session: SessionInfo) {
+  signOutTo(null)
+  startOverEverywhere(qc).setQueryData<SessionInfo>(keys.session, session)
 }
 
 // --- space data ----------------------------------------------------------------
@@ -1016,14 +1088,64 @@ export const pageReadMark = (): number => pageReads
 // Whether `page` came from a read that started after `mark` (and so after the page's saves then pending settled).
 export const pageReadAfter = (page: Page, mark: number): boolean => (readNumbers.get(page) ?? 0) > mark
 
+// A page as it was last read, kept for a while after it is left, so that opening it again shows its text at once. For the
+// eye alone: an editor starts from a read of its own (pageReadAfter). In the query client, so it goes with the person's.
+const SEEN_MS = 5 * 60_000
+const seenKey = (space: string, id: string) => [...keys.space(space), 'seen', id] as const
+export const seenPage = (qc: QueryClient, space: string, id: string): Page | null =>
+  qc.getQueryData<Page>(seenKey(space, id)) ?? null
+/** The same, with the time the server gave it. */
+export const seenPageAt = (qc: QueryClient, space: string, id: string) => ({
+  page: seenPage(qc, space, id),
+  at: qc.getQueryState(seenKey(space, id))?.dataUpdatedAt ?? 0,
+})
+/** Null: what was kept is out of date. */
+export function keepSeen(qc: QueryClient, space: string, id: string, page: Page | null) {
+  const queryKey = seenKey(space, id)
+  qc.removeQueries({ queryKey, exact: true })
+  if (page) qc.getQueryCache().build<Page, Error>(qc, { queryKey, gcTime: SEEN_MS }).setData(page)
+}
+
+export interface SeenPage {
+  page: Page | null
+  // When the server gave it.
+  at: number
+  // An app may have it from an earlier start, which is being looked for (lib/lastAnswers).
+  looking: boolean
+}
+/** A page as it was last read, in this start or, in an app, in one before. */
+export function useSeenPage(space: string, id: string, wanted: boolean): SeenPage {
+  const qc = useQueryClient()
+  const key = `${space}/${id}`
+  const [found, setFound] = useState<{ key: string; page: Page | null; at: number } | null>(null)
+  const here = wanted ? seenPage(qc, space, id) : null
+  const looks = wanted && !here && found?.key !== key && keepsAnswers()
+  useEffect(() => {
+    if (!looks) return
+    let live = true
+    void pageOnDevice(tenantOfClient(qc) ?? '', space, id).then(async (kept) => {
+      const now = kept && (await asWritten(currentPersonId() ?? 'local', space, kept))
+      if (live) setFound({ key, page: now?.page ?? null, at: now?.at ?? 0 })
+    })
+    return () => void (live = false)
+  }, [looks, qc, space, id, key])
+  if (here) return { page: here, at: seenPageAt(qc, space, id).at, looking: false }
+  const kept = wanted && found?.key === key ? found : null
+  return { page: kept?.page ?? null, at: kept?.at ?? 0, looking: looks }
+}
+
 export function usePage(space: string, id: string) {
+  const qc = useQueryClient()
   return useQuery({
     queryKey: keys.page(space, id),
     queryFn: async ({ signal }) => {
       const n = ++pageReads
       await waitForSaves(space, id)
+      // A text left here that is on its way to the server, from this window or another.
+      await settled(pageOf(draftRef(currentPersonId() ?? 'local', space, id)))
       const page = await spaceApi(space).getPage(id, signal)
       readNumbers.set(page, n)
+      keepSeen(qc, space, id, page)
       return page
     },
     // Every read is its own object, even when nothing changed: its number tells when it was made.
@@ -1072,7 +1194,9 @@ export function useBacklinks(id: string, enabled = true) {
 // Pages move between listings, folder counts and tag counts when a file is
 // written. Storing a draft does not: lists show the file, but for the person's
 // own drafts with their labels (see invalidateDraftLabels).
-export function invalidateListings(qc: QueryClient, space: string) {
+// The reminders of a phone name pages too. `renamed` false: no page has another name or is gone, or that was said already.
+export function invalidateListings(qc: QueryClient, space: string, renamed = true) {
+  if (renamed) remindersChanged()
   return Promise.all([
     qc.invalidateQueries({ queryKey: keys.pages(space) }),
     qc.invalidateQueries({ queryKey: keys.tree(space) }),
@@ -1080,6 +1204,22 @@ export function invalidateListings(qc: QueryClient, space: string) {
     qc.invalidateQueries({ queryKey: keys.sidebar(space) }),
   ])
 }
+
+// A space is asked of the engine in the app from now on, or of the server again (lib/deviceCopies): what is on the screen
+// of it is read there. Not the page somebody has open: its editor keeps its side, and looks for itself.
+// A first read that is still on its way is given up: it would be waited for, and the request that finds out that there is no
+// connection is the one that fails right after the space was moved for it.
+export function copyMoved(space: string): void {
+  for (const qc of appClients()) {
+    const moved = {
+      queryKey: ['space', space],
+      predicate: ({ queryKey: [, , part, id] }: Query) => !(part === 'page' && isOpen(space, id as string)),
+    }
+    const first = (q: Query) => moved.predicate(q) && q.state.data === undefined && q.isActive()
+    void qc.cancelQueries({ ...moved, predicate: first }).then(() => qc.invalidateQueries(moved))
+  }
+}
+export const copyRenewed = (space: string) => appClients().forEach((qc) => void invalidateListings(qc, space))
 
 // What a person's own listings name a page by while they have a draft of it: the server puts the draft's label (its
 // title, else the first line of its body that has text, as plain text and cut) in place of the file's, for them alone.
@@ -1103,17 +1243,28 @@ export const invalidateDraftLabels = (qc: QueryClient, space: string) =>
 export const invalidateFavorites = (qc: QueryClient, space: string) =>
   qc.invalidateQueries({ queryKey: keys.favorites(space) })
 
+// The page this window made last: it is opened before any listing says what it is called (editor/PageHead).
+let made: { space: string; page: Page } | null = null
+export const noteMade = (space: string, page: Page) => void (made = { space, page })
+export const lastMade = (space: string, id: string): Page | null =>
+  made?.space === space && made.page.id === id ? made.page : null
+
 export function useCreatePage() {
   const qc = useQueryClient()
   const space = useSpaceId()
   const user = useSession().data?.user?.id
   return useMutation({
     mutationKey: ['space', space],
-    mutationFn: (input: CreatePageInput) => spaceApi(space).createPage(input),
+    // `note`: the key of the quick note it is made of (lib/capture), which is one page however often it is sent.
+    mutationFn: ({ note, ...input }: CreatePageInput & { note?: string }) => {
+      const make = (id?: WriteId) => spaceApi(space).createPage(input, { id })
+      return note === undefined ? make() : makeNote(note, input, make)
+    },
     onSuccess: (page) => {
+      noteMade(space, page)
       // The greeting's "just wrote" goes by what this browser saved, not by the space's recent pages.
       noteWrote(wroteKey(user, space), page.id)
-      return invalidateListings(qc, space)
+      return invalidateListings(qc, space, false)
     },
   })
 }
@@ -1279,6 +1430,16 @@ export function useDismissLeftover() {
   })
 }
 
+// A new space goes into the list in the order the server gives: personal first, then by name. The list may have been read
+// anew before the answer to the request came, and has it then.
+function spaceMade(qc: QueryClient, space: SpaceInfo) {
+  qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
+    spaces: [...(prev?.spaces ?? []).filter((s) => s.id !== space.id), space].sort(
+      (a, b) => Number(b.personal) - Number(a.personal) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+    ),
+  }))
+}
+
 export function useCreateSpace() {
   const qc = useQueryClient()
   return useMutation({
@@ -1286,13 +1447,8 @@ export function useCreateSpace() {
       typeof input === 'string'
         ? api.createSpace(input)
         : api.createSpace(input.name, input.inbox, input.sync, input.mode, input.general),
-    // Another space, in the same list order the server gives: personal first, then by name.
     onSuccess: (space, input) => {
-      qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
-        spaces: [...(prev?.spaces ?? []), space].sort(
-          (a, b) => Number(b.personal) - Number(a.personal) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
-        ),
-      }))
+      spaceMade(qc, space)
       // One more space of theirs.
       void qc.invalidateQueries({ queryKey: keys.accountUsage })
       // A space on a repository answers the reminders of that repository.
@@ -1340,11 +1496,7 @@ export function useCreateLocalSpace() {
   return useMutation({
     mutationFn: (input: { name?: string; inbox?: string; path?: string }) => api.createLocalSpace(input),
     onSuccess: (space) => {
-      qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
-        spaces: [...(prev?.spaces ?? []), space].sort(
-          (a, b) => Number(b.personal) - Number(a.personal) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
-        ),
-      }))
+      spaceMade(qc, space)
     },
   })
 }
@@ -1362,6 +1514,9 @@ export function useRemoveSpace() {
         spaces: (prev?.spaces ?? []).filter((s) => s.id !== id),
       }))
       void qc.invalidateQueries({ queryKey: keys.spaces })
+      // (Its to-dos went with it.)
+      void qc.invalidateQueries({ queryKey: ['todos'] })
+      remindersChanged()
     },
   })
 }
@@ -1407,6 +1562,8 @@ function applySpaceIcon(qc: QueryClient, id: string, icon: SpaceIcon | null) {
 // A space that changed (name, inbox) in the list, and in the cache of the one an
 // administrator is viewing without being a member, if that is it.
 function spaceChanged(qc: QueryClient, space: SpaceInfo) {
+  // (They say in which space a page is.)
+  remindersChanged()
   qc.setQueryData<{ spaces: SpaceInfo[] }>(keys.spaces, (prev) => ({
     spaces: (prev?.spaces ?? []).map((s) => (s.id === space.id ? space : s)),
   }))
@@ -1434,12 +1591,24 @@ export function useAccountLinks(enabled = true) {
 }
 
 // The caller's own usage. Measurements are made in the background, so a minute is as fresh as it gets.
-export function useAccountUsage(enabled = true) {
+// `last`: what was said before, shown until it is said anew.
+export function useAccountUsage(last?: () => AccountUsage | undefined) {
   return useQuery({
     queryKey: keys.accountUsage,
     queryFn: ({ signal }) => api.accountUsage(signal),
     staleTime: 60_000,
-    enabled,
+    initialData: last,
+    initialDataUpdatedAt: 0,
+  })
+}
+// null: an older server, which does not say it.
+export function useAccountUsageSpaces(last?: () => UsageSpaces | null | undefined) {
+  return useQuery({
+    queryKey: keys.accountUsageSpaces,
+    queryFn: ({ signal }) => api.accountUsageSpaces(signal),
+    staleTime: 60_000,
+    initialData: last,
+    initialDataUpdatedAt: 0,
   })
 }
 
@@ -1482,17 +1651,26 @@ export function useVersion(space: string, id: string, commit: string | null) {
 // --- remote repository -----------------------------------------------------------
 
 // `null` while the space is local (the server answers 404).
+// Read ahead of the settings too (components/settings/sectionData): a space without one answers not_found.
+export const remoteQuery =
+  (space: string) =>
+  ({ signal }: { signal: AbortSignal }): Promise<Remote | null> =>
+    spaceApi(space).getRemote(signal).catch(noneIfNotFound)
+
+export const dailyPrefsQuery =
+  (space: string) =>
+  ({ signal }: { signal: AbortSignal }): Promise<DailyPrefs | null> =>
+    spaceApi(space).dailyPrefs(signal).catch(noneIfNotFound)
+
+function noneIfNotFound(e: unknown): null {
+  if (e instanceof ApiError && e.code === 'not_found') return null
+  throw e
+}
+
 export function useRemote(space: string, enabled = true) {
   return useQuery({
     queryKey: keys.remote(space),
-    queryFn: async ({ signal }): Promise<Remote | null> => {
-      try {
-        return await spaceApi(space).getRemote(signal)
-      } catch (e) {
-        if (e instanceof ApiError && e.code === 'not_found') return null
-        throw e
-      }
-    },
+    queryFn: remoteQuery(space),
     enabled: enabled && space !== '',
     staleTime: 10_000,
   })
@@ -1523,32 +1701,91 @@ function useRemoteCache(space: string) {
 // dropped as soon as nothing shows it.
 export const secretMutation = { gcTime: 0 } as const
 
+// A refused change of where the space is kept: something may have begun elsewhere (a connection, a move), or the change
+// came through and only its answer did not. What the page shows of it is read again before the refusal is told, so that
+// both are true together; a read that takes long is not waited for.
+const LOOK_MS = 3000
+async function lookAgain(qc: QueryClient, space: string, e: unknown) {
+  const reads = [
+    qc.invalidateQueries({ queryKey: keys.connectJob(space) }),
+    qc.invalidateQueries({ queryKey: keys.spaceMove(space) }),
+  ]
+  if (e instanceof ApiError && (e.lost || e.code === 'conflict' || e.code === 'move_cooldown'))
+    reads.push(qc.invalidateQueries({ queryKey: keys.remote(space) }))
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([Promise.all(reads), new Promise((ok) => (timer = setTimeout(ok, LOOK_MS)))])
+  clearTimeout(timer)
+}
+
 export function useConnectRemote(space: string) {
   const put = useRemoteCache(space)
   const qc = useQueryClient()
   return useMutation({
     ...secretMutation,
+    mutationKey: connectingKey(space),
     mutationFn: (input: ConnectRemoteInput) => spaceApi(space).connectRemote(input),
-    onSuccess: (remote) => {
-      put(remote)
-      // A space that had nothing takes the remote's pages; one that was behind moves forward.
-      void invalidateListings(qc, space)
-    },
+    onSuccess: (r) => connectAnswered(qc, space, r, put),
+    onError: (e) => lookAgain(qc, space, e),
   })
 }
+// The connection that failed, once more (docs/api.md, `POST /api/spaces/{space}/remote/job/retry`).
+export function useRetryConnect(space: string) {
+  const put = useRemoteCache(space)
+  const qc = useQueryClient()
+  return useMutation({
+    mutationKey: connectingKey(space),
+    mutationFn: () => spaceApi(space).retryConnect(),
+    onSuccess: (r) => connectAnswered(qc, space, r, put),
+    onError: (e) => lookAgain(qc, space, e),
+  })
+}
+const connectingKey = (space: string) => ['space', space, 'connect'] as const
+// A connection is being asked for here, and the server has not said yet whether it is a matter of seconds.
+export const useConnecting = (space: string) => useIsMutating({ mutationKey: connectingKey(space) }) > 0
+
+async function connectAnswered(qc: QueryClient, space: string, r: ConnectAnswer, put: (remote: Remote | null) => void) {
+  // What is on its way about an earlier connection is over with this one, and so is its failure.
+  await qc.cancelQueries({ queryKey: keys.connectJob(space) })
+  qc.setQueryData<Job | null>(keys.connectJob(space), 'job' in r ? r.job : null)
+  if ('job' in r) return
+  put(r)
+  void qc.invalidateQueries({ queryKey: keys.connectJob(space) })
+  // A space that had nothing takes the remote's pages; one that was behind moves forward.
+  void invalidateListings(qc, space)
+}
+export interface EffectiveStorage {
+  mode: StorageMode
+  usable: boolean
+  places: StorageMode[]
+  level?: OwnLevel
+  cooldownHours?: number
+}
 // Where this person's organization stores new spaces now (the effective `storage.mode`), and whether that place can be
-// used: what a space's owner is offered a move to. Null while it is read, or when the server says nothing.
+// used, with every place that the rules allow and that can be used. Null while it is read, or when the server says nothing.
+// `level` is how far the administrators ask for repositories of people's own, `cooldownHours` how long a space waits
+// after a move; each is undefined when the server does not say it.
 export function useEffectiveStorageMode(enabled = true) {
   return useQuery({
     queryKey: ['settings', 'effective-storage-mode'],
     enabled,
     staleTime: 30_000,
-    queryFn: async ({ signal }): Promise<{ mode: StorageMode; usable: boolean } | null> => {
-      const found = (await api.settings(undefined, signal)).settings.find((x) => x.key === 'storage.mode')
+    queryFn: async ({ signal }): Promise<EffectiveStorage | null> => {
+      const all = (await api.settings(undefined, signal)).settings
+      const found = all.find((x) => x.key === 'storage.mode')
       if (!found) return null
       const mode = found.effective
       if (mode !== 'server' && mode !== 'own' && mode !== 'tenant' && mode !== 'site') return null
-      return { mode, usable: !found.missing?.includes(mode) && !!found.allowed?.includes(mode) }
+      const places = (['server', 'own', 'tenant', 'site'] as const).filter(
+        (m) => !!found.allowed?.includes(m) && !found.missing?.includes(m),
+      )
+      const hours = all.find((x) => x.key === 'storage.moveCooldownHours')?.effective
+      return {
+        mode,
+        usable: places.includes(mode),
+        places,
+        level: levelOf(all),
+        cooldownHours: typeof hours === 'number' ? hours : undefined,
+      }
     },
   })
 }
@@ -1556,16 +1793,29 @@ export function useEffectiveStorageMode(enabled = true) {
 export function useMoveStorage(space: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (mode: StorageMode) => spaceApi(space).moveStorage(mode),
-    onSuccess: () => {
+    mutationFn: ({ mode, attachments }: { mode: StorageMode; attachments?: AttachmentsChoice }) =>
+      spaceApi(space).moveStorage(mode, attachments),
+    onSuccess: async (r) => {
+      if ('job' in r) {
+        const move: SpaceMove = { job: r.job }
+        // What was asked before this move is not to be answered over it.
+        await qc.cancelQueries({ queryKey: keys.spaceMove(space) })
+        qc.setQueryData(keys.spaceMove(space), move)
+      }
       void qc.invalidateQueries({ queryKey: keys.adminSpaces })
       void qc.invalidateQueries({ queryKey: keys.adminStorage })
     },
+    onError: (e) => lookAgain(qc, space, e),
   })
 }
 export function useDisconnectRemote(space: string) {
   const put = useRemoteCache(space)
-  return useMutation({ mutationFn: () => spaceApi(space).disconnectRemote(), onSuccess: () => put(null) })
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => spaceApi(space).disconnectRemote(),
+    onSuccess: () => put(null),
+    onError: (e) => lookAgain(qc, space, e),
+  })
 }
 export function useSyncRemote(space: string) {
   const put = useRemoteCache(space)
@@ -1600,13 +1850,19 @@ export function useAcceptRemote(space: string) {
 // --- the attachment repository ------------------------------------------------------
 
 // The attachment repository of a space, or null when it has none. While a move
-// runs it is asked again every second, for the progress.
+// runs it is asked again every second, for the progress. Where the attachments
+// are is said by the space, which is asked again when a move has ended.
 export function useAssetsRemote(space: string, enabled = true) {
+  const qc = useQueryClient()
   return useQuery({
     queryKey: keys.assetsRemote(space),
     queryFn: async ({ signal }): Promise<AssetsRemote | null> => {
       try {
-        return await spaceApi(space).getAssetsRemote(signal)
+        const before = qc.getQueryData<AssetsRemote | null>(keys.assetsRemote(space))?.move
+        const v = await spaceApi(space).getAssetsRemote(signal)
+        if (before && before.state !== 'done' && v.move?.state === 'done')
+          void qc.invalidateQueries({ queryKey: keys.spaces })
+        return v
       } catch (e) {
         if (e instanceof ApiError && e.code === 'not_found') return null
         throw e
@@ -1629,29 +1885,46 @@ function useAssetsCache(space: string) {
       (prev) =>
         prev && {
           spaces: prev.spaces.map((s) =>
-            s.id === space && s.storage ? { ...s, storage: { ...s.storage, assets: v ? 'repository' : 'space' } } : s,
+            // Those on the server's disk are there until they have moved.
+            s.id === space && s.storage && s.storage.assets !== 'disk'
+              ? { ...s, storage: { ...s.storage, assets: v ? 'repository' : 'space' } }
+              : s,
           ),
         },
     )
   }
 }
+// The attachments are held by a connection or a move of the space, which may have begun elsewhere.
+function lookAgainAtAssets(qc: QueryClient, space: string, e: unknown) {
+  void qc.invalidateQueries({ queryKey: keys.assetsRemote(space) })
+  return lookAgain(qc, space, e)
+}
+
 export function useConnectAssets(space: string) {
   const put = useAssetsCache(space)
+  const qc = useQueryClient()
   return useMutation({
     ...secretMutation,
     mutationFn: (input: ConnectAssetsInput) => spaceApi(space).connectAssets(input),
     onSuccess: put,
+    onError: (e) => lookAgainAtAssets(qc, space, e),
   })
 }
 export function useDisconnectAssets(space: string) {
   const put = useAssetsCache(space)
-  return useMutation({ mutationFn: () => spaceApi(space).disconnectAssets(), onSuccess: () => put(null) })
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => spaceApi(space).disconnectAssets(),
+    onSuccess: () => put(null),
+    onError: (e) => lookAgainAtAssets(qc, space, e),
+  })
 }
 export function useMoveAssetsBack(space: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => spaceApi(space).moveAssetsBack(),
     onSuccess: (v) => qc.setQueryData(keys.assetsRemote(space), v),
+    onError: (e) => lookAgainAtAssets(qc, space, e),
   })
 }
 export function useMoveAssets(space: string) {
@@ -1659,6 +1932,7 @@ export function useMoveAssets(space: string) {
   return useMutation({
     mutationFn: (to?: AssetsPlace) => spaceApi(space).moveAssets(to),
     onSuccess: (v) => qc.setQueryData(keys.assetsRemote(space), v),
+    onError: (e) => lookAgainAtAssets(qc, space, e),
   })
 }
 
@@ -1756,6 +2030,16 @@ export function useSetMemberRole(space: string) {
 export function useRemoveMember(space: string) {
   const changed = useMembersChanged(space)
   return useMutation({ mutationFn: (user: string) => spaceApi(space).removeMember(user), onSuccess: changed })
+}
+
+// The invitation of an address: taken back, or mailed once more.
+export function useWithdrawAddress(space: string) {
+  const changed = useMembersChanged(space)
+  return useMutation({ mutationFn: (id: string) => spaceApi(space).withdrawAddress(id), onSuccess: changed })
+}
+export function useResendAddress(space: string) {
+  const changed = useMembersChanged(space)
+  return useMutation({ mutationFn: (id: string) => spaceApi(space).resendAddress(id), onSettled: changed })
 }
 
 // Updates one member in the cached list (a role change), without asking again.
@@ -2381,14 +2665,7 @@ export function useDailyPrefs(enabled = true) {
   const { read } = useSpacePermissions()
   return useQuery({
     queryKey: keys.dailyPrefs(space),
-    queryFn: async ({ signal }): Promise<DailyPrefs | null> => {
-      try {
-        return await spaceApi(space).dailyPrefs(signal)
-      } catch (e) {
-        if (e instanceof ApiError && e.code === 'not_found') return null
-        throw e
-      }
-    },
+    queryFn: dailyPrefsQuery(space),
     enabled: enabled && space !== '' && read,
     staleTime: 15_000,
   })
@@ -2612,6 +2889,10 @@ export function usePublishPage() {
     mutationKey: ['space', space],
     mutationFn: ({ id, ...input }: { id: string; publish: boolean; slug?: string }) =>
       spaceApi(space).publishPage(id, input),
+    onSettled: (_r, _e, { id }) => {
+      // The share dialog of the page says whether it is on the site and shown there.
+      void qc.invalidateQueries({ queryKey: ['space', space, 'pageSharing', id] })
+    },
     onSuccess: (_r, { id }) => {
       void qc.invalidateQueries({ queryKey: ['space', space, 'publishing'] })
       void qc.invalidateQueries({ queryKey: keys.page(space, id) })
@@ -2648,7 +2929,11 @@ export const UNREAD_POLL_MS = 60_000
 export function useUnreadCount(enabled = true) {
   return useQuery({
     queryKey: keys.unread,
-    queryFn: async ({ signal }) => (await api.unreadNotifications(signal)).count,
+    queryFn: async ({ signal, client }) => {
+      const r = await api.unreadNotifications(signal)
+      client.setQueryData(keys.bars, r.bars ?? [])
+      return r.count
+    },
     enabled,
     staleTime: 30_000,
     refetchInterval: UNREAD_POLL_MS,
@@ -2659,6 +2944,12 @@ export function useUnreadCount(enabled = true) {
 }
 
 // The list, a cursor page at a time, newest first (the problems of the spaces on the first page). `kind` '' is all.
+// The announcement bars the server last answered with (the poll of useUnreadCount brings them).
+export function useBars(): AnnouncementBar[] {
+  return useQuery<AnnouncementBar[]>({ queryKey: keys.bars, queryFn: skipToken }).data ?? NO_BARS
+}
+const NO_BARS: AnnouncementBar[] = []
+
 export function useNotificationList(kind: string, unread: boolean, limit = 20, enabled = true) {
   return useInfiniteQuery({
     queryKey: [...keys.notifications(kind, unread), limit],

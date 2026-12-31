@@ -41,6 +41,7 @@ export function OpenSpaceNotice({ space }: { space: SpaceInfo }) {
   return (
     <div
       data-slot="open-space-notice"
+      data-ground="gray"
       className="flex min-w-0 items-center gap-x-3 border-b bg-muted/50 px-4 py-2 text-sm max-sm:py-1"
     >
       <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

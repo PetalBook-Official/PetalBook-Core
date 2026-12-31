@@ -13,8 +13,10 @@ import (
 
 	"petalbook.app/core/client/drafts"
 	"petalbook.app/core/client/spaces"
+	"petalbook.app/core/client/todos"
 	"petalbook.app/core/client/userstate"
 	"petalbook.app/core/engine/export"
+	"petalbook.app/core/engine/filestore"
 	"petalbook.app/core/engine/locale"
 	"petalbook.app/core/engine/space"
 )
@@ -53,6 +55,7 @@ var localPermissions = []string{
 	"tenant.usage.read", "tenant.audit.read", "tenant.tokens.read", "tenant.tokens.revoke", "tenant.permissions.read",
 	"tenant.github.manage", "tenant.storage.manage", "tenant.domains.manage", "tenant.signin.manage", "tenant.mail.manage",
 	"tenant.daily.manage", "tenant.captcha.manage", "tenant.roles.manage", "tenant.feedback.read", "tenant.reports.manage",
+	"site.announcements.manage",
 }
 
 // localSpacePermissions are what the person may do in the space: everything,
@@ -103,9 +106,20 @@ type LocalOptions struct {
 	// GitHub Pages with the person's own connection: the publishing routes are
 	// answered. Nil: they are not.
 	Pages *PagesOptions
+	// Todos, with Manage, are the to-dos of the device: their routes are answered. The
+	// caller closes them after Close. Nil: there are none.
+	Todos *todos.Store
+	// Storage, with Manage, knows how much room the spaces take: its route is answered.
+	// The caller starts it, and closes it after Close. Nil: the route is not there.
+	Storage *DeviceRoom
 	// MayWrite says whether the person may write in a space now: not in a copy
 	// of a server's space that is read-only. Nil: in every one.
 	MayWrite func(id string) bool
+	// AttachmentTypes is the rule of the server's space that the space id is a
+	// copy of, nil for none. With a file's name it may ask the server again before
+	// it says no; "" is for many files. KnownAttachmentTypes asks nobody.
+	AttachmentTypes      func(ctx context.Context, id, name string) []string
+	KnownAttachmentTypes func(id string) []string
 	// State keeps the person's own state (client/localstate); required. The
 	// caller closes it after Close.
 	State State
@@ -131,7 +145,11 @@ type LocalOptions struct {
 	// that may make requests: a development server on another port that
 	// proxies to this one.
 	AllowOrigins []string
-	Logger       *slog.Logger
+	// FileRoom says whether size bytes more of files (an attachment, what an import
+	// unpacks to) may be written to this device; its error refuses them before the
+	// first is written. Nil: they may, as long as the disk takes them.
+	FileRoom func(size int64) error
+	Logger   *slog.Logger
 	// Created is when the person came to be, as the session shows it (the
 	// time NewLocal is called when zero).
 	Created time.Time
@@ -341,7 +359,7 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 	if l.spaces == nil {
 		l.spaces = spaces.NewFixed(LocalSpaceID, opt.Space, opt.Inbox)
 	}
-	drf, err := drafts.New(ctx, opt.State, localSpaces{l}, drafts.Config{Idle: opt.DraftIdle, Max: opt.DraftMax, Tick: opt.DraftTick}, opt.Logger)
+	drf, err := drafts.New(ctx, opt.State, localSpaces{l}, drafts.Config{Idle: opt.DraftIdle, Max: opt.DraftMax, Tick: opt.DraftTick, OpensFull: opt.Manage != nil && opt.Manage.Sealed()}, opt.Logger)
 	if err != nil {
 		return nil, err
 	}
@@ -368,6 +386,20 @@ func newLocal(ctx context.Context, opt LocalOptions, routes []localRoute) (*Loca
 	}
 	if opt.Manage != nil && opt.Pages != nil {
 		for _, rt := range l.pagesRoutes() {
+			mux.HandleFunc(rt.method+" "+rt.pattern, l.handle(rt))
+			endpoints = append(endpoints, Endpoint{Method: rt.method, Pattern: rt.pattern})
+		}
+	}
+	if opt.Manage != nil && opt.Todos != nil {
+		for _, rt := range l.todoRoutes() {
+			mux.HandleFunc(rt.method+" "+rt.pattern, l.handle(rt))
+			endpoints = append(endpoints, Endpoint{Method: rt.method, Pattern: rt.pattern})
+		}
+		// Of the server's alone; without this it would be a to-do called email, and 405.
+		mux.HandleFunc("POST /api/todos/email", absent(localRoute{method: "POST", pattern: "/api/todos/email"}))
+	}
+	if opt.Manage != nil && opt.Storage != nil {
+		for _, rt := range l.storageRoutes() {
 			mux.HandleFunc(rt.method+" "+rt.pattern, l.handle(rt))
 			endpoints = append(endpoints, Endpoint{Method: rt.method, Pattern: rt.pattern})
 		}
@@ -580,7 +612,7 @@ func (s localSpaces) Acquire(ctx context.Context, id string) (*space.Space, func
 
 // MayWrite: the person may write in every space there is, as its owner, but for
 // a copy of a server's space that is read-only: a draft of it waits.
-func (s localSpaces) MayWrite(_ context.Context, _, id string) (bool, error) {
+func (s localSpaces) MayWrite(_ context.Context, _, id, _ string) (bool, error) {
 	_, ok := s.l.spaces.Get(id)
 	return ok && (s.l.opt.MayWrite == nil || s.l.opt.MayWrite(id)), nil
 }
@@ -598,6 +630,14 @@ func (h localHost) Author(*Call) space.Author { return space.Author{MaxFile: h.l
 
 func (h localHost) FileLimit(*Call) int64 { return h.l.opt.MaxUpload }
 
+// AttachmentTypes: only a copy of a server's space has a rule, the server's.
+func (h localHost) AttachmentTypes(c *Call, name string) []string {
+	if h.l.opt.AttachmentTypes == nil || c.Space == nil {
+		return nil
+	}
+	return h.l.opt.AttachmentTypes(c.R.Context(), c.Space.ID, name)
+}
+
 // Opened: the engine keeps no audit.
 func (h localHost) Opened(*Call, Read) {}
 
@@ -614,8 +654,14 @@ func (h localHost) Exported(*Call, ExportEvent) {}
 // DailyOwn: the space's own daily source always counts.
 func (h localHost) DailyOwn(*Call) (bool, error) { return true, nil }
 
+// PageAccess: on this computer nobody is only a reader.
+func (h localHost) PageAccess(*Call, string) (*PageAccess, error) { return nil, nil }
+
 // Daily: the engine has no administrators, so only the space's own source is there.
 func (h localHost) Daily(*Call) (Daily, error) { return Daily{Own: true}, nil }
+
+// Announcements: the engine has no administrators to write any.
+func (h localHost) Announcements(*Call) (Announcements, error) { return Announcements{}, nil }
 
 // Problems are those of the spaces that are open: counting a space's problems
 // must not open it, and the person's spaces are always theirs to write in. A
@@ -655,11 +701,25 @@ func (h localHost) Personal(ctx context.Context, _ string) (*space.Space, func(c
 // PermanentPrefsError: the engine has no policy that can refuse a write for good.
 func (h localHost) PermanentPrefsError(error) bool { return false }
 
-// Room is always there: the engine has no quotas.
-func (h localHost) Room(*Call, int64) error { return nil }
+// Room: the engine has no quotas, only the disk (LocalOptions.FileRoom).
+func (h localHost) Room(_ *Call, size int64) error {
+	if h.l.opt.FileRoom == nil {
+		return nil
+	}
+	return h.l.opt.FileRoom(size)
+}
 
-// Fail: the engine has no error types of its own.
-func (h localHost) Fail(http.ResponseWriter, error) bool { return false }
+// Fail: the engine has one answer of its own, for a device with no room left.
+func (h localHost) Fail(w http.ResponseWriter, err error) bool {
+	if !filestore.NoRoom(err) {
+		return false
+	}
+	if h.l != nil {
+		h.l.opt.Logger.Error("request failed", "error", err)
+	}
+	WriteError(w, http.StatusInsufficientStorage, CodeDeviceFull, "This device has no room left.")
+	return true
+}
 
 // localSession is the body of GET /api/session in the engine: the
 // single-user server's, field for field.
@@ -702,13 +762,20 @@ type localInfo struct {
 	// MultiSpace: the engine serves several spaces from a data directory and
 	// answers the routes that make, rename and remove them.
 	MultiSpace bool `json:"multiSpace"`
+	// Folders: a space can be an existing folder, and has a path worth
+	// showing. Sync: a space can follow a repository. Todos: there are to-dos.
+	// Each is left out where it is not so, and the interface shows nothing of it
+	// then.
+	Folders bool `json:"folders,omitempty"`
+	Sync    bool `json:"sync,omitempty"`
+	Todos   bool `json:"todos,omitempty"`
 }
 
 func (h localHost) Session(*Call) (any, error) {
 	out := localSession{Mode: "single", DefaultLanguage: locale.Default, User: localUser{ID: LocalUserID, Username: "local", Name: "Local user", Role: "admin",
 		Created: RFC3339(h.l.opt.Created), SiteAdmin: true, Permissions: localPermissions, Tenants: []struct{}{}, Current: localTenant}}
 	if h.l.opt.Manage != nil {
-		out.Local = &localInfo{MultiSpace: true}
+		out.Local = &localInfo{MultiSpace: true, Folders: !h.l.opt.Manage.Sealed(), Sync: h.l.opt.Remote != nil, Todos: h.l.opt.Todos != nil}
 	}
 	return out, nil
 }

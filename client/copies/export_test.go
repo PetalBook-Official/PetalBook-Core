@@ -10,9 +10,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"testing"
 	"time"
 
 	"petalbook.app/core/client/spaces"
+	"petalbook.app/core/client/userstate"
 	"petalbook.app/core/internal/osfile"
 )
 
@@ -141,8 +143,22 @@ func (s *Service) SetPartFiles(n int) { s.partFiles = n }
 // SetCacheLimit bounds the attachments kept of every account.
 func (s *Service) SetCacheLimit(n int64) {
 	for _, a := range s.accounts {
+		a.cache.mu.Lock()
 		a.cache.limit = n
+		a.cache.mu.Unlock()
 	}
+}
+
+// SetOwnLimit changes the app's own limit of every account.
+func (s *Service) SetOwnLimit(n int64) {
+	for _, a := range s.accounts {
+		a.cache.base = n
+	}
+}
+
+// ChooseAttachments is LimitAttachments, also with a limit that nobody may choose.
+func (s *Service) ChooseAttachments(ctx context.Context, account string, limit *int64, days *int) (int64, AttachmentRoom, error) {
+	return s.limitAttachments(ctx, account, limit, days)
 }
 
 // Cached says how many bytes of attachments an account keeps, and in how many
@@ -158,4 +174,62 @@ func (s *Service) Cached(account string) (bytes int64, files int) {
 		return nil
 	})
 	return c.total, files
+}
+
+// Woken says whether the loop was told to look again since the last call. Only for
+// a service that a test drives.
+func (s *Service) Woken() bool {
+	select {
+	case <-s.wake:
+		return true
+	default:
+		return false
+	}
+}
+
+// FullDisk has the attachments' rows find no room while full says so.
+func (s *Service) FullDisk(full func() bool) {
+	for _, a := range s.accounts {
+		a.cache.db = fullDisk{a.cache.db, full}
+	}
+}
+
+type fullDisk struct {
+	DB
+	full func() bool
+}
+
+func (f fullDisk) Tx(ctx context.Context, lock string, fn func(userstate.Q) error) error {
+	if f.full() {
+		return errors.New("database or disk is full")
+	}
+	return f.DB.Tx(ctx, lock, fn)
+}
+
+// AgreeNow is Agree of a person who was shown the copies as they are now.
+func (s *Service) AgreeNow(t testing.TB, ids ...string) {
+	t.Helper()
+	for _, id := range ids {
+		var seen Seen
+		if s.opt.Stores != nil {
+			if u, err := s.Unsent(t.Context(), id); err == nil {
+				seen.Mark = u.Seen
+			} else {
+				seen.Unknown = true
+			}
+		} else {
+			if err := s.opt.Manager.Retire(t.Context(), id); err != nil {
+				t.Fatal(err)
+			}
+			mark, err := s.contents(t.Context(), id)
+			s.opt.Manager.Restore(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			seen.Mark = mark
+		}
+		if err := s.Agree(t.Context(), id, seen); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

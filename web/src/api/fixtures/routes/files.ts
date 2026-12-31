@@ -2,8 +2,11 @@
 // space's collections. A page's revision is a hash of what it holds, so the same content is the same rev; a write
 // that names another rev than the page has is the one conflict the editor's save controller needs (see drafts.ts).
 
+import { attachmentTypesOf } from '../data/attachmentTypes.ts'
+import { allows, extOf } from '../../../lib/fileTypes.ts'
 import { withSharing } from '../data/sharing.ts'
 import { excerptOf } from '../../../lib/excerpt.ts'
+import { isNewerFormat } from '../../../lib/pageFormat.ts'
 import { fits, folderTypeName, partialPropsOf, propsOfMeta } from '../../../lib/pageTypes.ts'
 import type {
   Favorite,
@@ -17,6 +20,7 @@ import type {
   SpaceInfo,
   TypeField,
 } from '../../types.ts'
+import { editingOf } from '../data/pageSharing.ts'
 import { emptyPublishing, type DraftRec, type SpaceData, type StoredPage } from '../data/model.ts'
 import { add, find, hash, newId, paged, Refusal, remove, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { createLocalSpace, patchLocalSpace } from './localSpaces.ts'
@@ -28,6 +32,7 @@ import { pausedByStorage } from './pressure.ts'
 import { addToList } from './sharing.ts'
 import { actingTenant, HOME_ID, inOrganizations, membershipsOf, tenantOfSpace } from '../places.ts'
 import { matches, sortValue } from './query.ts'
+import { refuseName } from '../data/words.ts'
 
 // The files uploaded to a space, by path, so the same bytes again are answered as stored already.
 const uploaded = new WeakMap<SpaceData, Set<string>>()
@@ -36,7 +41,7 @@ const uploaded = new WeakMap<SpaceData, Set<string>>()
 // name with what file systems refuse replaced, cut to 80 characters, then 8 hexadecimal digits of the content (the
 // server's are of its SHA-256; these only have their shape), then the extension in lower case when it is 1 to 10
 // letters and digits.
-function assetName(given: string, bytes: Uint8Array): string {
+export function assetName(given: string, bytes: Uint8Array): string {
   const base = given.slice(Math.max(given.lastIndexOf('/'), given.lastIndexOf('\\')) + 1)
   let stem = base
   let ext = ''
@@ -91,6 +96,35 @@ export function listed(s: SpaceData, p: StoredPage, withProps = false): PageSumm
   if (title) out.title = title
   else delete out.title
   return out
+}
+
+// The pages that only the draft matches (docs/api.md, "Drafts: in search"): not their file, judged by the file for
+// the folder, the tags, the filters and the dates. A row is named and quoted by the draft; the rest is the file's.
+export function draftMatches(s: SpaceData, q: URLSearchParams, withProps = false): PageSummary[] {
+  const words = (q.get('q') ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return []
+  const filtersOnly = new URLSearchParams(q)
+  for (const k of ['q', 'in', 'sort', 'view']) filtersOnly.delete(k)
+  const byFile = new Set(select(s, q))
+  const titleOnly = q.get('in') === 'title'
+  const found = select(s, filtersOnly).filter((p) => {
+    const d = s.drafts[p.id]
+    if (!d || byFile.has(p)) return false
+    const title = str(d.meta, 'title') ?? ''
+    const fields = titleOnly ? [title] : [title, str(d.meta, 'subtitle') ?? '', ...listOf(d.meta.source), d.body]
+    return words.every((w) => fields.some((f) => f.toLowerCase().includes(w)))
+  })
+  // By relevance among the drafts: a title that has the text first.
+  const inTitle = (p: StoredPage) => (str(s.drafts[p.id].meta, 'title') ?? '').toLowerCase().includes(words[0])
+  found.sort((a, b) => Number(inTitle(b)) - Number(inTitle(a)))
+  return found.map((p) => {
+    const d = s.drafts[p.id]
+    const out: PageSummary = { ...listed(s, p, withProps), source: listOf(d.meta.source), excerpt: excerptOf(d.body) }
+    const subtitle = str(d.meta, 'subtitle')
+    if (subtitle) out.subtitle = subtitle
+    else delete out.subtitle
+    return out
+  })
 }
 
 const tagPages = (s: SpaceData, tag: string) => s.pages.filter((p) => listOf(p.meta.tags).includes(tag))
@@ -165,6 +199,17 @@ export const addFolder = (s: SpaceData, folder: string) => {
 }
 const under = (path: string, parent: string) => path === parent || path.startsWith(parent + '/')
 
+/** A page made in a folder, as the server makes one. */
+export function addPage(c: Ctx, s: SpaceData, folder: string, given: PageMeta, body: string): StoredPage {
+  const id = newId(c.data)
+  const meta: PageMeta = { id, ...given }
+  if (meta.created === undefined) meta.created = new Date(c.now()).toISOString().slice(0, 10)
+  const p: StoredPage = { id, folder, file: fileFor(s, folder, meta, id, c.now()), meta, body, updated: c.now() }
+  add(s.pages, p)
+  addFolder(s, folder)
+  return p
+}
+
 // The file name a page has in its folder: made from the title, numbered when another page has it.
 export function fileFor(s: SpaceData, folder: string, meta: PageMeta, id: string, now: number): string {
   const title = str(meta, 'title')
@@ -199,7 +244,17 @@ export function pageView(s: SpaceData, p: StoredPage): Page {
     ...(p.editor ? { lastEditor: { name: p.editor.name, at: rfc3339(p.editor.at) } } : {}),
     ...(partial.length ? { partialProps: partial } : {}),
     public: publicOf(s, p),
+    ...(isNewerFormat(p) ? { newerFormat: true } : {}),
   }
+}
+// A page that a newer version made is not written, nor any page as one (docs/api.md, "Pages of a newer format").
+export function refuseNewer(...metas: PageMeta[]) {
+  if (metas.some((meta) => isNewerFormat({ meta })))
+    throw new Refusal(
+      409,
+      'page_format_newer',
+      'This page was made by a newer version of PetalBook, and this version cannot change it.',
+    )
 }
 
 // What the server did with the draft that is gone (null when it applied none).
@@ -219,6 +274,7 @@ export const draftView = (s: SpaceData, p: StoredPage) => {
         body: d.body,
         updated: rfc3339(d.updated),
         stale: d.baseRev !== revOf(p),
+        ...(d.merged ? { merged: d.merged } : {}),
       }
     : null
 }
@@ -291,6 +347,7 @@ export const keepIdentity = (old: PageMeta, given: PageMeta): PageMeta => {
 
 // Writes the given content to a page; the file name follows the title. Returns the page.
 export function writePage(now: number, s: SpaceData, p: StoredPage, meta: PageMeta, body: string): StoredPage {
+  refuseNewer(p.meta, meta)
   const next = keepIdentity(p.meta, meta)
   if (JSON.stringify([next, body]) === JSON.stringify([p.meta, p.body])) return p
   p.meta = next
@@ -306,7 +363,7 @@ export const sameParsed = (p: StoredPage, d: DraftRec) =>
 const sortKeys = (m: PageMeta) => Object.fromEntries(Object.entries(m).sort(([a], [b]) => (a < b ? -1 : 1)))
 
 // A save never takes a draft away (its text may exist nowhere else), except one that says exactly what was saved.
-const dropSame = (s: SpaceData, p: StoredPage) => {
+export const dropSame = (s: SpaceData, p: StoredPage) => {
   const d = s.drafts[p.id]
   if (d && sameParsed(p, d)) delete s.drafts[p.id]
 }
@@ -585,6 +642,7 @@ export const fileRoutes: Route[] = [
         checks: [],
         publishing: emptyPublishing(),
       }
+      refuseName(c.data, actingTenant(c), 'name', c.body.name)
       s.info = newSpace(c, c.body.name)
       // In the organization the request acts in. A person of organizations has only their personal space at home.
       const here = actingTenant(c)
@@ -653,6 +711,7 @@ export const fileRoutes: Route[] = [
     (c) => {
       if (c.data.auth.local) return patchLocalSpace(c)
       const s = spaceOf(c)
+      if (!s.info.personal && c.body.name !== s.info.name) refuseName(c.data, tenantOfSpace(s), 'name', c.body.name)
       Object.assign(s.info, c.body)
       return { ...memberInfo(c.data, s.info, c.now()), storage: { assets: 'local', cache: 'local', remote: null } }
     },
@@ -695,9 +754,11 @@ export const fileRoutes: Route[] = [
           ...listed(s, p, c.query.get('props') === '1'),
           ...(withBody ? { body: p.body } : {}),
         }))
+      const drafts = cursor ? [] : draftMatches(s, c.query, c.query.get('props') === '1')
       return {
         items,
         next: first && page.next ? `${page.next}.${rev}` : page.next,
+        ...(drafts.length ? { drafts } : {}),
         ...(first && !cursor ? { pinned: pinned.map((p) => listed(s, p)), pinsRev: rev } : {}),
       }
     },
@@ -725,19 +786,8 @@ export const fileRoutes: Route[] = [
       const s = spaceOf(c)
       const { folder = '', template, meta: given = {}, body = '' } = c.body
       const from = typeof template === 'string' ? s.templates.find((t) => t.name === template) : undefined
-      const id = newId(c.data)
-      const meta: PageMeta = { id, ...(from?.meta ?? {}), ...given }
-      if (meta.created === undefined) meta.created = new Date(c.now()).toISOString().slice(0, 10)
-      const p: StoredPage = {
-        id,
-        folder,
-        file: fileFor(s, folder, meta, id, c.now()),
-        meta,
-        body: body === '' && from ? (from.body ?? '') : body,
-        updated: c.now(),
-      }
-      add(s.pages, p)
-      addFolder(s, folder)
+      const text = body === '' && from ? (from.body ?? '') : body
+      const p = addPage(c, s, folder, { ...(from?.meta ?? {}), ...given }, text)
       return reply(201, pageView(s, p))
     },
   ],
@@ -768,8 +818,10 @@ export const fileRoutes: Route[] = [
       const p = pageOf(s, c.params.id)
       const draft = draftView(s, p)
       const committed = draft ? null : committedView(s, p)
+      const may = s.info.permissions.includes('write') ? null : editingOf(c.data, s, p.id, 'space')
       return {
         ...pageView(s, p),
+        ...(may?.edit ? { pageAccess: { access: 'edit', editTitle: may.title } } : {}),
         ...(s.pins[p.folder]?.includes(p.id) ? { pinned: true } : {}),
         ...(draft ? { draft } : {}),
         ...(committed ? { committed } : {}),
@@ -836,7 +888,16 @@ export const fileRoutes: Route[] = [
       const s = spaceOf(c)
       const p = pageOf(s, c.params.id)
       const bytes = c.raw ?? new Uint8Array()
-      const name = assetName(c.query.get('name') ?? '', bytes)
+      // The type first, as on the server.
+      const given = c.query.get('name') ?? ''
+      const types = attachmentTypesOf(c.data, tenantOfSpace(s))
+      if (!allows(types, extOf(given)))
+        throw new Refusal(415, 'file_type_not_allowed', 'Files of this type cannot be attached here.', {
+          name: given,
+          type: extOf(given),
+          allowed: types,
+        })
+      const name = assetName(given, bytes)
       const path = `/assets/${p.id}/${name}`
       // The same bytes under the same name again: stored already.
       const stored = (uploaded.get(s) ?? uploaded.set(s, new Set()).get(s)!).has(path)

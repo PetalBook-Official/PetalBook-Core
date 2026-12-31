@@ -3,6 +3,7 @@ import path from 'node:path'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type PluginOption } from 'vite'
+import { findTexts } from './dev/findTexts.ts'
 import { thirdPartyLicenses } from './dev/licenses.ts'
 
 const backend = 'http://127.0.0.1:8080'
@@ -21,7 +22,13 @@ const katexWoff2Only = (): PluginOption => ({
 })
 
 export default defineConfig(async ({ mode }) => {
-  const plugins: PluginOption[] = [react(), tailwindcss(), katexWoff2Only(), thirdPartyLicenses()]
+  const plugins: PluginOption[] = [
+    react(),
+    tailwindcss(),
+    katexWoff2Only(),
+    thirdPartyLicenses(),
+    findTexts(import.meta.dirname),
+  ]
   // The in-memory API only exists in `npm run dev:mock`; a build never imports it.
   if (mode === 'mock') {
     const { mockApi } = await import('./dev/mock.ts')
@@ -37,6 +44,8 @@ export default defineConfig(async ({ mode }) => {
     server: {
       port: 5173,
       strictPort: true,
+      // The lists of file types are the engine's, one folder up (src/lib/fileTypes.ts).
+      fs: { allow: ['..'] },
       // The pages of the web app stay here, /oauth/consent among them.
       ...(mode === 'mock'
         ? {}

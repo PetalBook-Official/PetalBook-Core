@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -330,6 +331,22 @@ func DeletePageDrafts(ctx context.Context, q Q, spaceID, pageID string) error {
 	return err
 }
 
+// DeletePagesDrafts is DeletePageDrafts of several pages, with a statement for
+// each draftHeadIDs of them. After an error those of some may be gone.
+func DeletePagesDrafts(ctx context.Context, q Q, spaceID string, pageIDs []string) error {
+	for ids := range slices.Chunk(pageIDs, draftHeadIDs) {
+		args := make([]any, 0, len(ids)+1)
+		args = append(args, spaceID)
+		for _, id := range ids {
+			args = append(args, id)
+		}
+		if _, err := q.Exec(ctx, `DELETE FROM drafts WHERE space_id = ? AND page_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`, args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // HoldDraft marks a draft the sweeper must skip until it is stored again.
 // Only that version is held; a newer one is left alone.
 func HoldDraft(ctx context.Context, q Q, spaceID, pageID, userID, version string) error {
@@ -408,6 +425,25 @@ func RescheduleDrafts(ctx context.Context, q Q, idle, max time.Duration) error {
 type DraftText struct {
 	PageID, UserID string
 	Meta, Body     string
+}
+
+// DraftVersions are the versions of a person's drafts in a space, by page. The
+// primary key serves it, and no text is read.
+func DraftVersions(ctx context.Context, q Q, spaceID, userID string) (map[string]string, error) {
+	rows, err := q.Query(ctx, `SELECT page_id, version FROM drafts WHERE space_id = ? AND user_id = ?`, spaceID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, version string
+		if err := rows.Scan(&id, &version); err != nil {
+			return nil, err
+		}
+		out[id] = version
+	}
+	return out, rows.Err()
 }
 
 // SpaceDraftTexts reads the texts of the drafts of a space, every person's,

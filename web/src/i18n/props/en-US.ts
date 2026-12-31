@@ -89,8 +89,6 @@ export const propsEn: PropsMessages = {
     keyTwice: 'This key is used twice',
     noOptions: 'Write at least one option',
     dupOptions: 'Options must be different',
-    moveUp: (label) => `Move “${label}” up`,
-    moveDown: (label) => `Move “${label}” down`,
     removeField: (label) => `Remove the field “${label}”`,
     otherHelp: 'The kind of this field cannot be changed here. Pages show it as raw YAML.',
     save: 'Save',
@@ -131,7 +129,7 @@ export const propsEn: PropsMessages = {
   bindings: {
     title: 'Folders with a type',
     help: 'The pages in these folders (subfolders too) have the type. A subfolder uses the nearest binding above it.',
-    none: 'No folder has a type yet. Use “Set type…” in a folder’s context menu.',
+    none: 'No folder has a type yet. Use “Set type…” in a folder’s “More actions” menu.',
     noneReadOnly: 'No folder has a type yet.',
     root: 'Top level',
     unbind: 'Remove',

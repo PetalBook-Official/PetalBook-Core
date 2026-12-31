@@ -1,6 +1,8 @@
 // The calls that check the administration routes against the recorded shapes (shapes.test.ts): each route called the
 // way the console calls it, on data that has something in it. The seed is added to the server first.
 
+import { announcement, sentAnnouncement } from './data/announcements'
+import { sceneOfConnect } from './data/connect.ts'
 import { sharedSpace } from './data/model.ts'
 import type { FixtureServer } from './server.ts'
 import { newDomain } from './routes/admin.ts'
@@ -13,6 +15,9 @@ const NOT_YET_SAFEGUARDS =
 
 // What the contract suite does not record, and why.
 export const ADMIN_UNRECORDED: Record<string, string> = {
+  'POST /api/admin/ip-places/update 202': 'the contract run downloads nothing (the Go API tests do)',
+  'POST /api/admin/ip-places/test 200': 'the contract run asks no outside source (the Go API tests do)',
+  'POST /api/admin/audit/{}/ip-details 200': 'the contract run asks no outside provider (the Go API tests do)',
   'GET /api/admin/github/providers 200':
     "not recorded until the server's own contract run has it (5.10); the shape is docs/api.md's",
   'POST /api/admin/github/providers 201': "not recorded until the server's own contract run has it (5.10)",
@@ -45,6 +50,10 @@ export const ADMIN_UNRECORDED: Record<string, string> = {
     'the contract suite has no space whose storage mode allows a move to be answered with 200 (the Go API tests do)',
   'GET /api/spaces/default/storage/move 200':
     'the contract suite makes no move that runs, so it has none to follow (the Go API tests do); the answer is the job',
+  'GET /api/spaces/{}/remote/job 200':
+    'the contract suite connects no space by a job (the Go API tests do); the answer is the job',
+  'POST /api/spaces/{}/remote/job/retry 202':
+    'the contract suite connects no space by a job (the Go API tests do); the answer is the job',
   'GET /api/admin/storage/pressure 200':
     "the contract server's pressure controller is not recorded yet; the answer follows docs/api.md",
   'PUT /api/{}/pressure 200': "the mock's own route, to change the band; the server has none",
@@ -121,8 +130,26 @@ export const ADMIN_UNRECORDED: Record<string, string> = {
 
 type Call = [method: string, path: string, body?: unknown | (() => unknown)]
 
+const draftBody = (rev: number, body = 'Text') => ({
+  rev,
+  kind: 'warning',
+  audience: 'all',
+  bar: true,
+  barDays: 7,
+  mail: false,
+  lang: 'en-US',
+  texts: { 'en-US': { title: 'Draft', body }, 'zh-CN': { title: '草稿', body: '正文' } },
+  conditions: { platforms: [{ platform: 'web', from: '', below: '' }], role: '', langs: ['en-US', 'zh-CN'] },
+})
+
 export function adminProbes(fx: FixtureServer): Call[] {
   const d = fx.data
+  d.announcements.push(
+    sentAnnouncement('an_01LIVE', 'warning', ['维护', '[状态](https://status.example.com)'], ['Maintenance', 'Soon.']),
+    announcement({ id: 'an_01SPARE' }),
+    announcement({ id: 'an_01DRAFT', texts: { 'en-US': { title: 'Draft', body: 'Text' } } }),
+  )
+  d.announcing.crowd.push({ lang: 'en-US', orgAdmin: false, devices: [{ platform: 'android', version: '1.3.2' }] })
   seedSiteFeedback(d.admin.feedback.items)
   seedSiteReports(d.admin.reports.items, Date.parse('2026-12-21T08:00:00Z'))
   const at = '2026-11-20T08:00:00Z'
@@ -322,6 +349,7 @@ export function adminProbes(fx: FixtureServer): Call[] {
     history: false,
     state: 'ready',
     warnings: [],
+    missing: 0,
     bytes: 0,
     created: at,
     expires: at,
@@ -346,6 +374,9 @@ export function adminProbes(fx: FixtureServer): Call[] {
     expires: null,
     madeBy: me,
   })
+  // A connection that failed and can be tried again, of a space of its own: the default one is connected by a call.
+  const connecting = sharedSpace(d, 'owner').info.id
+  sceneOfConnect(d, connecting, 'unreached', Date.parse(at))
   // A move of the default space that has ended, for its owners' view of it.
   d.admin.jobs.push({
     id: 'JBMOVE',
@@ -449,6 +480,40 @@ export function adminProbes(fx: FixtureServer): Call[] {
   ]
   const R = `${T}/roles`
   return [
+    // the announcements: what a person reads and closes, then writing, sending and withdrawing
+    ['GET', '/api/notifications/unread'],
+    ['GET', '/api/notifications?kind=announcement'],
+    ['GET', '/api/announcements/an_01LIVE'],
+    ['POST', '/api/announcements/an_01LIVE/close'],
+    ['GET', '/api/admin/announcements?state=live'],
+    ['GET', '/api/admin/announcements/an_01LIVE'],
+    ['POST', '/api/admin/announcements', { from: 'an_01LIVE' }],
+    ['DELETE', '/api/admin/announcements/an_01SPARE'],
+    ['PUT', '/api/admin/announcements/an_01DRAFT', draftBody(1)],
+    [
+      'POST',
+      '/api/admin/announcements/preview',
+      { ...draftBody(2), texts: { 'en-US': { title: 'x', body: '<b>no</b>' } } },
+    ],
+    ['GET', '/api/admin/announcements/devices'],
+    ['POST', '/api/admin/announcements/audience', { conditions: { platforms: [{ platform: 'android' }] } }],
+    ['POST', '/api/admin/announcements/an_01DRAFT/show-me', { rev: 2 }],
+    ['GET', '/api/notifications/unread'],
+    ['GET', '/api/notifications?kind=announcement'],
+    ['GET', '/api/admin/announcements?state=draft'],
+    [
+      'POST',
+      '/api/admin/announcements/an_01DRAFT/send',
+      () => ({
+        confirm: fx.call('POST', '/api/admin/confirm', {
+          action: 'send_announcement',
+          announcement: 'an_01DRAFT',
+          rev: 2,
+        }).body.confirm,
+      }),
+    ],
+    ['PATCH', '/api/admin/announcements/an_01LIVE/bar', { until: '2000-01-01T00:00:00Z' }],
+    ['POST', '/api/admin/announcements/an_01LIVE/withdraw'],
     // the check page
     ['GET', '/api/spaces/default/checks'],
     ['POST', '/api/spaces/default/checks/fix', { kind: 'no_id', path: 'Notes/x.md', baseRev: 'r1' }],
@@ -555,6 +620,8 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['POST', `${S}/view`, { reason: 'a report' }],
     ['DELETE', `${S}/view`],
     ['GET', '/api/admin/status'],
+    ['GET', '/api/admin/status/work'],
+    ['GET', '/api/admin/jobs?state=trouble'],
     ['GET', '/api/admin/dashboard'],
     ['GET', '/api/admin/permissions'],
     ['GET', '/api/admin/scopes'],
@@ -607,6 +674,8 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['DELETE', '/api/admin/storage/bucket'],
     ['POST', '/api/spaces/default/storage/move', { mode: 'own' }],
     ['GET', '/api/spaces/default/storage/move'],
+    ['GET', `/api/spaces/${connecting}/remote/job`],
+    ['POST', `/api/spaces/${connecting}/remote/job/retry`],
     ['PUT', '/api/_mock/pressure', { band: 'elevated' }],
     ['GET', '/api/admin/storage/people'],
     ['GET', '/api/admin/storage/people/01FXDAVE01'],
@@ -684,6 +753,11 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', '/api/admin/feedback/01FBSITE01'],
     ['GET', '/api/admin/feedback/01FBSITE01/screenshot'],
     ['PATCH', '/api/admin/feedback/01FBSITE02', { state: 'closed', reply: 'Thank you.' }],
+    // The word filter's lists: the site's, and an organization's.
+    ['GET', '/api/admin/moderation/words'],
+    ['PATCH', '/api/admin/moderation/words', { list: 'refuse', add: ['zzprobe', 'x'] }],
+    ['GET', '/api/admin/tenants/01TNTWO001/moderation/words'],
+    ['PATCH', '/api/admin/tenants/01TNTWO001/moderation/words', { list: 'flag', add: ['zzprobe'] }],
     // Reports: sending one (of a person), the site's list, an item, its copies and an image, holding, withdrawing, closing.
     ['POST', '/api/reports', { target: { kind: 'person', user: '01FXDAVE01' }, category: 'spam' }],
     ['GET', '/api/admin/reports?state=open'],
@@ -866,6 +940,23 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['DELETE', '/api/admin/providers/other'],
     ['GET', '/api/admin/audit'],
     ['GET', '/api/admin/audit/kinds'],
+    ['GET', '/api/admin/links'],
+    ['PUT', '/api/admin/links', { rev: fx.data.admin.links.rev, links: fx.data.admin.links.links }],
+    ['GET', '/api/admin/ip-places'],
+    // Saved as they are: nothing changes and nothing is fetched.
+    ['PUT', '/api/admin/ip-places', { settings: fx.data.admin.ipPlaces.settings }],
+    // Of the fixtures only: on a server both would reach the network.
+    ['POST', '/api/admin/ip-places/update'],
+    ['POST', '/api/admin/ip-places/test', { settings: fx.data.admin.ipPlaces.settings }],
+    // The details only answer while they are switched on.
+    [
+      'POST',
+      '/api/admin/audit/A00000001/ip-details',
+      () => {
+        fx.data.admin.ipPlaces.settings.online.on = true
+        return undefined
+      },
+    ],
     ['POST', '/api/admin/audit/purge?dry_run=true', { category: 'all' }],
     ['POST', '/api/admin/audit/purge', { category: 'reads', before: '2000-01-01' }],
     ['GET', '/api/admin/tokens'],

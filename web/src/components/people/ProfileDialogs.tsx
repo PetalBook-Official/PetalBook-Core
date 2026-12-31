@@ -8,10 +8,11 @@ import { PictureActions } from '@/components/settings/PictureSection'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
-import { content, lang, languages, setLanguage, type Content } from '@/i18n'
+import { content, languages, setLanguage, type Content } from '@/i18n'
 import { keepMadeFor } from '@/lib/currentTenant'
 import { tp } from '@/i18n/people'
 import { ResponsiveDialog } from './ResponsiveDialog'
+import { refusalOf } from '@/components/moderation/refusal'
 
 function useStoreUser() {
   const qc = useQueryClient()
@@ -29,32 +30,9 @@ function useStoreUser() {
 
 type MadeFor = ReturnType<typeof keepMadeFor>
 
-// What is said of the address after a save that changed it: a link was sent to the new one (when the server can mail), or
-// another account holds it without having proved it and the address stays as it was.
-function useEmailResult() {
-  const mailOn = useAuthProviders(true).data?.forgot === true
-  return async (answer: { user: User; emailPending?: string }, madeFor: MadeFor): Promise<string> => {
-    if (answer.emailPending) return tp.profile.emailPending(answer.emailPending)
-    let sent = false
-    if (mailOn && answer.user.email) {
-      try {
-        await madeFor(() => api.requestEmailVerify(lang))
-        sent = true
-      } catch {
-        sent = false
-      }
-    }
-    return answer.user.email === ''
-      ? tp.profile.noEmail
-      : sent
-        ? tp.profile.emailSent(answer.user.email)
-        : tp.profile.emailNotSent
-  }
-}
-
 // Editing who the person is: name, username, email and language. The avatar is the picture control itself (pressing it
 // opens the chooser; without an uploaded picture it is made from the name). The password stays in Security. A new
-// address is asked to verify: the words about that stay in the dialog until Done. Mounted only while open, so it starts
+// address waits for its link: the words about that stay in the dialog until Done. Mounted only while open, so it starts
 // from what is saved.
 export function EditProfileDialog(props: { user: User; open: boolean; onOpenChange: (open: boolean) => void }) {
   return props.open ? <EditProfileInner {...props} /> : null
@@ -70,7 +48,8 @@ function EditProfileInner({
   onOpenChange: (o: boolean) => void
 }) {
   const store = useStoreUser()
-  const emailResult = useEmailResult()
+  // Without mail an address cannot be proved, so none can be typed here; a site administrator sets it.
+  const mail = useAuthProviders(true).data?.forgot
   const [name, setName] = useState(user.name)
   const [username, setUsername] = useState(user.username)
   const [email, setEmail] = useState(user.email)
@@ -78,11 +57,12 @@ function EditProfileInner({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [usernameError, setUsernameError] = useState('')
+  const [nameError, setNameError] = useState('')
   const [result, setResult] = useState('')
 
   // The language is the browser's own choice; changing it reloads the page, so it is last.
   const finish = (madeFor: MadeFor = keepMadeFor()) => {
-    if (language !== content) return setLanguage(language, () => madeFor(() => saveAccountLanguage(language)))
+    if (language !== content) return setLanguage(language, () => madeFor(() => saveAccountLanguage(language)), user.id)
     onOpenChange(false)
   }
 
@@ -101,6 +81,7 @@ function EditProfileInner({
     setBusy(true)
     setError('')
     setUsernameError('')
+    setNameError('')
     // What follows the save (a mail, the language) is for the person who pressed it.
     const madeFor = keepMadeFor()
     try {
@@ -108,9 +89,9 @@ function EditProfileInner({
       if (Object.keys(body).length > 0) {
         const answer = await api.updateAccount(body)
         store(answer.user, emailChanged ? (answer.emailPending ?? '') : undefined)
-        // An address of the account that was verified before needs no link.
-        if (emailChanged && (answer.emailPending || !answer.user.emailVerified)) {
-          setResult(await emailResult(answer, madeFor))
+        // An address the account holds already is set at once; any other waits for its link.
+        if (answer.emailPending) {
+          setResult(tp.profile.emailPending(answer.emailPending))
           setBusy(false)
           return
         }
@@ -120,6 +101,9 @@ function EditProfileInner({
       if (err instanceof ApiError && err.code === 'exists' && body.username) setUsernameError(tp.profile.usernameTaken)
       else if (err instanceof ApiError && (err.code === 'username_reserved' || err.code === 'username_change_limit'))
         setUsernameError(err.message)
+      else if (err instanceof ApiError && err.code === 'content_refused')
+        (refusalOf(err)?.field === 'username' ? setUsernameError : setNameError)(err.message)
+      else if (err instanceof ApiError && err.code === 'mail_not_configured') setError(tp.profile.emailNoMail)
       else setError(err instanceof ApiError ? err.message : tp.failed)
     }
     setBusy(false)
@@ -141,8 +125,13 @@ function EditProfileInner({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {tp.cancel}
             </Button>
-            <Button type="submit" form="edit-profile-form" disabled={busy || name.trim() === ''}>
-              {busy ? tp.profile.saving : tp.profile.save}
+            <Button
+              type="submit"
+              form="edit-profile-form"
+              busy={busy && tp.profile.saving}
+              disabled={name.trim() === ''}
+            >
+              {tp.profile.save}
             </Button>
           </>
         )
@@ -157,8 +146,12 @@ function EditProfileInner({
         </PictureActions>
         <Field
           label={tp.profile.name}
+          error={nameError}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value)
+            setNameError('')
+          }}
           autoComplete="name"
           autoFocus
           required
@@ -169,7 +162,10 @@ function EditProfileInner({
           help={tp.profile.usernameHelp}
           error={usernameError}
           value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          onChange={(e) => {
+            setUsername(e.target.value)
+            setUsernameError('')
+          }}
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
@@ -177,12 +173,12 @@ function EditProfileInner({
         />
         <Field
           label={tp.profile.email}
-          help={tp.profile.changeEmailHelp}
+          help={mail === true ? tp.profile.changeEmailHelp : mail === false ? tp.profile.emailNoMail : undefined}
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           autoComplete="email"
-          disabled={result !== ''}
+          disabled={result !== '' || mail === false}
         />
         <div className="grid gap-1.5 sm:max-w-56">
           <Label htmlFor="edit-profile-language">{tp.profile.language}</Label>
@@ -232,8 +228,8 @@ export function PendingEmail({ user, pending }: { user: User; pending: string })
         type="button"
         variant="link"
         size="sm"
-        className="h-auto p-0 text-xs"
-        disabled={busy}
+        className="h-auto min-h-0 p-0 text-xs"
+        busy={busy && tp.profile.emailWithdraw}
         onClick={() => void withdraw()}
       >
         {tp.profile.emailWithdraw}

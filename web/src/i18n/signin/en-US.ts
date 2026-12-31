@@ -42,7 +42,7 @@ export const signinEn: SigninMessages = {
     passkeyUnsupported: 'This browser or this address cannot use passkeys.',
     passkeyUnsupportedInApp: 'Passkeys cannot be used in the app yet. Sign in another way.',
     localRefused: 'This server only lets people in through single sign-on. Use one of the sign-in methods above.',
-    rateLimited: (wait: string) => `Too many attempts. Try again in ${wait}.`,
+    rateLimited: 'Try again later.',
     noProviders: 'There is no way to sign in. Ask an administrator.',
     loadFailed: 'Could not load the sign-in methods',
     ssoRetry: 'Try again',
@@ -124,11 +124,16 @@ export const signinEn: SigninMessages = {
       'This account is connected for repositories only. Sign in another way, then choose “link to sign in” in your account settings.',
     email_in_use:
       'Another account already has this email address. Sign in to that account, then link this sign-in method from your account settings.',
+    invite_code_required:
+      'The address of this invitation must be confirmed with a code first. Open the invitation link again and enter the code sent to that address.',
     invite_invalid: 'The invite is invalid, expired or already used.',
     setup_invalid: 'The setup token is wrong, or there is an administrator already.',
     rate_limited: 'Too many requests. Wait a moment and try again.',
     join_pending:
       'You have asked to join this organization already. Wait for its administrators to answer, or withdraw the request from its waiting page.',
+    join_waiting:
+      'You have asked to join this organization. You can sign in once its administrators have approved the request.',
+    different_account: 'That is the sign-in of another account. Sign in with the account you are using here.',
     join_limit:
       'This organization has too many requests to join waiting, or you have asked too often today. Try again later.',
     sso_required: 'Your organization requires its own single sign-on: sign in with it.',
@@ -168,6 +173,21 @@ export const signinEn: SigninMessages = {
     help: 'You can also create the administrator through single sign-on: enter the setup token above, then pick a method.',
     withProvider: (name: string) => `Create the administrator with ${name}`,
   },
+  // An invitation that was sent to an address (docs/api.md, "An invitation that names an address").
+  inviteAddress: {
+    confirm: (email: string) => `Confirm with a code that ${email} is your address.`,
+    send: 'Send code',
+    haveCode: 'I already have a code',
+    enter: (email: string) => `Enter the code that was sent to ${email}.`,
+    expired: 'The confirmation of the address has expired. Confirm it again.',
+    off: (email: string) => `${email} cannot be confirmed at present. A new account gets no email address.`,
+    haveAccount: 'If you already have an account, sign in.',
+    exists: (email: string) =>
+      `An account already uses ${email}. Sign in to it, then open the invitation link again to accept.`,
+    existsOnly: (email: string) => `An account already uses ${email}. Sign in to it; nothing else is needed.`,
+    deleted: (email: string) => `The account that uses ${email} is in the recycle bin. Contact the site administrator.`,
+    open: 'Open the app',
+  },
   inviteSso: {
     withProvider: (name: string) => `Create an account with ${name}`,
     ssoOnly: 'This server only creates accounts through single sign-on. Pick a sign-in method.',
@@ -184,16 +204,14 @@ export const signinEn: SigninMessages = {
     nameHelp: 'Tells devices apart, such as “MacBook” or “Phone”.',
     defaultName: 'Passkey',
     created: (date: string) => `Added ${date}`,
-    lastUsed: (date: string) => `Last used ${date}`,
-    neverUsed: 'Never used',
     synced: 'Synced',
     syncedHelp: 'This passkey is backed up and syncs between your devices.',
-    rename: 'Rename',
+    rename: 'Rename…',
     renameTitle: 'Rename passkey',
     save: 'Save',
     saving: 'Saving…',
     cancel: 'Cancel',
-    remove: 'Delete',
+    remove: 'Delete…',
     removeTitle: 'Delete this passkey?',
     removeHelp: (name: string) => `You will no longer be able to sign in with “${name}”.`,
     lastEmergency: (orgs: string) =>
@@ -221,10 +239,18 @@ export const signinEn: SigninMessages = {
     signOut: 'Sign out',
     signingOut: 'Signing out…',
   },
+  // The last step of a sign-in in an app.
+  finish: {
+    title: 'Signing in…',
+    help: 'This takes a moment.',
+    failedTitle: 'The sign-in could not be completed',
+    failed: 'Something went wrong on the way. Try again.',
+    retry: 'Try again',
+    startAgain: 'Start again',
+  },
   held: {
     passwordTitle: 'Choose a new password',
-    passwordHelp:
-      'An administrator gave you a temporary password. Choose your own to continue; use the temporary one as the current password.',
+    passwordHelp: 'An administrator gave you a temporary password. Choose your own password to continue.',
     title: 'Set up a passkey to continue',
     help: 'The administrators require your account to sign in with a passkey. Add your first one and you can continue.',
     helpInApp:
@@ -254,21 +280,22 @@ export const signinEn: SigninMessages = {
   methods: {
     title: 'Sign-in methods',
     help: 'Every way you can sign in to this account. Each one shows when it was added and when it last signed you in.',
-    columns: { method: 'Method', added: 'Added', lastUsed: 'Last used', actions: 'Actions' },
+    columns: { method: 'Method', added: 'Added', lastUsed: 'Last sign-in', actions: 'Actions' },
     password: 'Password',
     passwordHelp: 'Your username or email address and your password.',
     passkey: 'Passkey',
     identity: 'Linked sign-in',
     added: (date: string) => `Added ${date}`,
     changed: (date: string) => `Set ${date}`,
-    lastUsed: (date: string) => `Last used ${date}`,
-    neverUsed: 'Never used',
+    // Of sign-ins alone, not of verifications (docs/api.md, `methods`).
+    lastUsed: (date: string) => `Last sign-in ${date}`,
+    neverUsed: 'Never used to sign in',
     actionsFor: (name: string) => `Actions for ${name}`,
     onlyWay: 'Your only way to sign in. Add another first.',
     addTitle: 'Add a sign-in method',
+    addHelp: 'You can sign in to this account with each method you add.',
   },
   identities: {
-    link: (name: string) => `Link ${name}`,
     linkTo: 'Link a sign-in method',
     deleted: 'Removed sign-in method',
     deletedHelp: 'The administrators removed this sign-in method.',

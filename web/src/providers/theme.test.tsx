@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
+import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { t } from '@/i18n'
+import { appColors } from '@/lib/appColors'
+import type { PaletteId } from '@/lib/palettes'
+import { useTheme } from './theme'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 
 beforeAll(installDomShims)
@@ -93,6 +97,24 @@ describe('in a shell', () => {
     await click([...document.querySelectorAll('[role="menuitemradio"]')][1])
     await settle(() => fake.calls.length === 2, 'told')
     expect(fake.calls.map((c) => c.payload)).toEqual([{ mode: 'system' }, { mode: 'dark' }])
+    await m.unmount()
+    fake.remove()
+  })
+
+  it('tells the shell the colors of the palette, at the start and as soon as another is chosen', async () => {
+    localStorage.setItem('pb.palette', 'nord')
+    const { installFakeShell } = await import('@/testing/fakeShell')
+    const fake = installFakeShell({ calls: ['theme.colors'] })
+    let choose: (id: PaletteId) => void = () => {}
+    const Chooser = () => {
+      choose = useTheme().setPalette
+      return null
+    }
+    const m = await mount(<Chooser />, { fixtures: true })
+    await act(async () => choose('gruvbox'))
+    expect(fake.calls).toEqual(
+      (['nord', 'gruvbox'] as const).map((id) => ({ name: 'theme.colors', payload: appColors(id) })),
+    )
     await m.unmount()
     fake.remove()
   })

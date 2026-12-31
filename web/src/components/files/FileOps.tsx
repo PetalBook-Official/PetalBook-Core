@@ -2,9 +2,10 @@
 // tree and the breadcrumbs: one place for the dialogs, the requests, the
 // undo after a move and the redirect when the folder being looked at moves.
 
-import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
+import { chunk } from '@/lib/chunk'
 import { toast } from 'sonner'
 import {
   useActiveSpace,
@@ -31,6 +32,7 @@ import {
   type FileItem,
   type FolderIndex,
 } from '@/lib/folders'
+import { calledOff, patiently } from '@/lib/patiently'
 import { t } from '@/i18n'
 import { DeleteItemsDialog } from './DeleteItemsDialog'
 import { MoveItemsDialog } from './MoveItemsDialog'
@@ -40,17 +42,17 @@ import { NewFolderDialog } from '@/components/layout/NewFolderDialog'
 import { useSpaceState } from '@/components/layout/useSpaceState'
 
 // Binding a folder to a type: loaded when the dialog is first opened.
-const SetTypeDialog = lazy(() => import('./SetTypeDialog'))
+const SetTypeDialog = chunk(() => import('./SetTypeDialog'))
 // So are the choice of a template for a new page and a folder's default template (with the words of templates).
-const NewPageDialog = lazy(() => import('./NewPageDialog'))
-const SetTemplateDialog = lazy(() => import('./SetTemplateDialog'))
+const NewPageDialog = chunk(() => import('./NewPageDialog'))
+const SetTemplateDialog = chunk(() => import('./SetTemplateDialog'))
 // Taking a folder out as a zip (with the words of exports, loaded with it).
-const ExportFolderDialog = lazy(() => import('./ExportFolderDialog'))
+const ExportFolderDialog = chunk(() => import('./ExportFolderDialog'))
 // The icon and color of a folder or a page; the picker itself is a chunk of its own, loaded when it opens.
-const StyleDialog = lazy(() => import('./StyleDialog'))
+const StyleDialog = chunk(() => import('./StyleDialog'))
 // Changing a field, or the tags, of several pages at once (with the words of that, loaded with them).
-const SetFieldDialog = lazy(() => import('./SetFieldDialog'))
-const TagsDialog = lazy(() => import('./TagsDialog'))
+const SetFieldDialog = chunk(() => import('./SetFieldDialog'))
+const TagsDialog = chunk(() => import('./TagsDialog'))
 
 type Dialog =
   | { kind: 'newFolder'; parent: string }
@@ -148,7 +150,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
   const refresh = () => invalidateListings(qc, space)
 
   const moveFolderNow = async (from: string, to: string) => {
-    await api.moveFolder(from, to)
+    await patiently(() => api.moveFolder(from, to))
     follow(from, to)
   }
 
@@ -168,11 +170,12 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
     let moved = 0
     try {
       if (pages.length > 0) {
-        await api.batchPages({ op: 'move', ids: pages.map((p) => p.id), folder: target })
+        await patiently(() => api.batchPages({ op: 'move', ids: pages.map((p) => p.id), folder: target }))
         moved += pages.length
         const from = new Map<string, string[]>()
         for (const p of pages) from.set(p.folder, [...(from.get(p.folder) ?? []), p.id])
-        for (const [folder, ids] of from) undo.unshift(() => api.batchPages({ op: 'move', ids, folder }))
+        for (const [folder, ids] of from)
+          undo.unshift(() => patiently(() => api.batchPages({ op: 'move', ids, folder })))
       }
       for (const f of folders) {
         const to = joinPath(target, baseName(f.path))
@@ -181,7 +184,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
         undo.unshift(() => moveFolderNow(to, f.path))
       }
     } catch (e) {
-      toast.error(t.fmt.labeled(t.manage.moveFailed, failureText(e)))
+      if (!calledOff(e)) toast.error(t.fmt.labeled(t.manage.moveFailed, failureText(e)))
     }
     await refresh()
     if (moved === 0) return false
@@ -194,7 +197,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
               for (const step of undo) await step()
               toast.success(t.manage.undone)
             } catch (e) {
-              toast.error(t.fmt.labeled(t.manage.moveFailed, failureText(e)))
+              if (!calledOff(e)) toast.error(t.fmt.labeled(t.manage.moveFailed, failureText(e)))
             }
             await refresh()
           })()
@@ -210,12 +213,12 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
     let done = 0
     try {
       if (pages.length > 0) {
-        await api.batchPages({ op: 'delete', ids: pages.map((p) => (p as { id: string }).id) })
+        await patiently(() => api.batchPages({ op: 'delete', ids: pages.map((p) => (p as { id: string }).id) }))
         done += pages.length
       }
       for (const f of folders) {
         // The pages in it go with it; the dialog said so.
-        await api.deleteFolder(f.path, true)
+        await patiently(() => api.deleteFolder(f.path, true))
         done += 1
         const seen = viewing()
         if (seen !== null && seen !== '' && isSameOrUnder(seen, f.path))
@@ -223,6 +226,7 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
       }
       toast.success(t.manage.deleted(done))
     } catch (e) {
+      if (calledOff(e)) return
       // What went before the failure is gone already, and the person is told.
       const text = t.fmt.labeled(t.manage.deleteFailed, failureText(e))
       toast.error(done > 0 ? `${text} ${t.manage.deletedBefore(done)}` : text)
@@ -312,45 +316,34 @@ export function FileOpsProvider({ children }: { children: ReactNode }) {
         <RenameFolderDialog path={dialog.path} index={index} onRename={ops.renameFolder} onClose={close} />
       )}
       {dialog?.kind === 'setType' && (
-        <Suspense fallback={null}>
-          <SetTypeDialog path={dialog.path} spaceName={spaceName} onClose={close} />
-        </Suspense>
+        <SetTypeDialog path={dialog.path} spaceName={spaceName} onClose={close} onUnread={close} />
       )}
       {dialog?.kind === 'setTemplate' && (
-        <Suspense fallback={null}>
-          <SetTemplateDialog path={dialog.path} spaceName={spaceName} onClose={close} />
-        </Suspense>
+        <SetTemplateDialog path={dialog.path} spaceName={spaceName} onClose={close} onUnread={close} />
       )}
-      {dialog?.kind === 'exportFolder' && (
-        <Suspense fallback={null}>
-          <ExportFolderDialog path={dialog.path} onClose={close} />
-        </Suspense>
-      )}
-      {dialog?.kind === 'style' && (
-        <Suspense fallback={null}>
-          <StyleDialog item={dialog.item} onClose={close} />
-        </Suspense>
-      )}
+      {dialog?.kind === 'exportFolder' && <ExportFolderDialog path={dialog.path} onClose={close} onUnread={close} />}
+      {dialog?.kind === 'style' && <StyleDialog item={dialog.item} onClose={close} onUnread={close} />}
       {dialog?.kind === 'newPage' && (
-        <Suspense fallback={null}>
-          <NewPageDialog
-            where={dialog.folder === '' ? spaceName : baseName(dialog.folder)}
-            templates={dialog.templates}
-            initial={dialog.initial}
-            onCreate={(template) => makePage(dialog.folder, dialog.meta, template)}
-            onClose={close}
-          />
-        </Suspense>
+        <NewPageDialog
+          where={dialog.folder === '' ? spaceName : baseName(dialog.folder)}
+          templates={dialog.templates}
+          initial={dialog.initial}
+          onCreate={(template) => makePage(dialog.folder, dialog.meta, template)}
+          onClose={close}
+          onUnread={close}
+        />
       )}
       {dialog?.kind === 'setField' && (
-        <Suspense fallback={null}>
-          <SetFieldDialog pages={dialog.pages} type={dialog.type} onDone={() => dialog.onDone?.()} onClose={close} />
-        </Suspense>
+        <SetFieldDialog
+          pages={dialog.pages}
+          type={dialog.type}
+          onDone={() => dialog.onDone?.()}
+          onClose={close}
+          onUnread={close}
+        />
       )}
       {dialog?.kind === 'tags' && (
-        <Suspense fallback={null}>
-          <TagsDialog pages={dialog.pages} onDone={() => dialog.onDone?.()} onClose={close} />
-        </Suspense>
+        <TagsDialog pages={dialog.pages} onDone={() => dialog.onDone?.()} onClose={close} onUnread={close} />
       )}
       {dialog?.kind === 'move' && (
         <MoveItemsDialog

@@ -3,7 +3,7 @@
 
 import type { CreatePageInput, Page, PageMeta } from '@/api/types'
 import type { DocJSON } from '@/markdown'
-import { browserStorage, clearDraftIf, type KeyValueStorage, type StoredDraft } from './draftStore'
+import { browserStorage, clearHeld, type KeyValueStorage, type StoredDraft } from './draftStore'
 import { cleanFields } from './saveController'
 
 export function draftToCreateInput(draft: StoredDraft, toMarkdown: (doc: DocJSON) => string): CreatePageInput {
@@ -18,7 +18,11 @@ export function draftToCreateInput(draft: StoredDraft, toMarkdown: (doc: DocJSON
   for (const [k, v] of Object.entries(f.others ?? draft.header ?? {}))
     if (!(k in meta) && k !== 'id' && k !== 'created') meta[k] = v
   // The draft does not remember a folder: the new page goes to the root.
-  return { folder: '', meta, body: draft.bodyText ?? (draft.bodyJson ? toMarkdown(draft.bodyJson) : '') }
+  return {
+    folder: '',
+    meta,
+    body: draft.bodyText ?? (draft.bodyJson ? toMarkdown(draft.bodyJson) : (draft.under ?? '')),
+  }
 }
 
 // The draft is removed only after the new page exists, so a failed attempt
@@ -34,6 +38,6 @@ export async function recoverDraft(
 ): Promise<Page> {
   const page = await deps.create(draftToCreateInput(draft, deps.toMarkdown))
   // Not what another tab wrote meanwhile.
-  clearDraftIf(id, draft.token, deps.storage === undefined ? browserStorage() : deps.storage)
+  clearHeld(id, draft.token, deps.storage === undefined ? browserStorage() : deps.storage)
   return page
 }

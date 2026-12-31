@@ -1,35 +1,46 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { matchPath, useNavigate } from 'react-router'
 import { useActiveSpace, useRenameSpace, useSession } from '@/api/hooks'
+import { useInvitesTo } from '@/api/spaceInvites'
 import type { SpaceInfo } from '@/api/types'
+import { SpaceInviteDialog } from '@/components/people/SpaceAddDialog'
 import { settingsPath } from '@/components/settings/sections'
 import { useOpenSettings, type SettingsState } from '@/components/settings/useSettings'
 import { can as canDo } from '@/lib/access'
-import { isLocalMulti } from '@/lib/localSpaces'
+import { hasFolders, isLocalMulti } from '@/lib/localSpaces'
 import { parseAddress } from '@/lib/orgAddress'
 import { can } from '@/lib/permissions'
 import { spaceUrls } from '@/lib/urls'
 import { viewAsId } from '@/lib/viewAs'
 import { t } from '@/i18n'
 import { tmo } from '@/i18n/moderation'
+import { spaceSettingsItem } from '@/i18n/menuWords'
 import { ReportDialog } from '@/components/moderation/ReportDialog'
 import { reportableSpace, useReportAvailable } from '@/components/moderation/useReportAvailable'
 import { NameDialog } from './NameDialog'
 import { NewLocalSpaceDialog } from './NewLocalSpaceDialog'
 import { NewSpaceDialog } from './NewSpaceDialog'
 import { RemoveSpaceDialog } from './RemoveSpaceDialog'
+import { useKeepHere } from './useKeepHere'
 import { useSpaceState } from './useSpaceState'
 
 export interface SpaceAction {
-  key: 'new' | 'rename' | 'remove' | 'settings' | 'report'
+  key: 'new' | 'rename' | 'remove' | 'settings' | 'keep' | 'report' | 'invite'
   label: string
+  // It is switched on or off, rather than done.
+  checked?: boolean
   disabled?: boolean
   run: () => void
 }
 
 // What can be done with spaces beside opening one: making one, and renaming, removing (local only), setting up and reporting the one
-// in use. The switcher of the sidebar and the phone's "Me" offer them; `dialogs` is what they open, to be drawn beside.
-export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode } {
+// in use. The space menu and the phone's "Me" offer them; `dialogs` is what they open, to be drawn beside. `invite`,
+// apart, is adding people to the space in use, for whoever may (the menu offers it in the place of renaming).
+export function useSpaceActions({ beforeAsk }: { beforeAsk?: () => void } = {}): {
+  actions: SpaceAction[]
+  invite?: SpaceAction
+  dialogs: ReactNode
+} {
   const navigate = useNavigate()
   const openSettings = useOpenSettings()
   const rename = useRenameSpace()
@@ -37,7 +48,10 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
   const { id, spaces } = useActiveSpace()
   const current = spaces.find((s) => s.id === id)
   const local = isLocalMulti(session)
-  const [dialog, setDialog, close] = useSpaceState<'new' | 'rename' | 'remove' | 'report'>()
+  const [dialog, setDialog, close] = useSpaceState<'new' | 'rename' | 'remove' | 'report' | 'invite'>()
+  const keep = useKeepHere(current, beforeAsk)
+  // As the settings' list of members says it: invited from the personal home, else added.
+  const invites = useInvitesTo(current ?? { personal: true, role: '' })
   const reportable = useReportAvailable() && reportableSpace(current)
   // For an answer that comes late, on a page with no space in its address: the space shown here, none once what offered
   // the actions has left the screen.
@@ -62,14 +76,27 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
       run: () => setDialog('rename'),
     },
     ...(local
-      ? [{ key: 'remove' as const, label: t.spaces.removeFromApp, disabled: !current, run: () => setDialog('remove') }]
+      ? [
+          {
+            key: 'remove' as const,
+            label: hasFolders(session) ? t.spaces.removeFromApp : t.spaces.deleteSpace,
+            disabled: !current,
+            run: () => setDialog('remove'),
+          },
+        ]
       : []),
     // Everyone sees the settings (the members, at least); what they may change there depends on the permissions.
-    { key: 'settings', label: t.spaces.settings, disabled: !current, run: () => id && openSettings('general', id) },
+    { key: 'settings', label: spaceSettingsItem(), disabled: !current, run: () => id && openSettings('general', id) },
+    ...(keep.action ? [keep.action] : []),
     ...(reportable ? [{ key: 'report' as const, label: tmo.report.space, run: () => setDialog('report') }] : []),
   ]
+  const invite: SpaceAction | undefined =
+    session?.mode === 'accounts' && current && !current.personal && can(current, 'members')
+      ? { key: 'invite', label: invites ? t.spaces.invite : t.spaces.addPeople, run: () => setDialog('invite') }
+      : undefined
   const dialogs = (
     <>
+      {keep.question}
       {local ? (
         <NewLocalSpaceDialog
           open={dialog === 'new'}
@@ -88,6 +115,7 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
           }}
         />
       )}
+      {dialog === 'invite' && current && <SpaceInviteDialog space={current.id} onClose={close} />}
       {dialog === 'report' && current && (
         <ReportDialog target={{ kind: 'space', space: current.id }} subject={current.name} onClose={close} />
       )}
@@ -117,5 +145,5 @@ export function useSpaceActions(): { actions: SpaceAction[]; dialogs: ReactNode 
       />
     </>
   )
-  return { actions, dialogs }
+  return { actions, invite, dialogs }
 }

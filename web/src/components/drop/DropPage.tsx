@@ -43,15 +43,17 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { useExitGhost } from '@/components/ui/exitGhost'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { formatBytes } from '@/lib/bytes'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { tdr } from '@/i18n/drop'
-import { asLink, dragCarries, expiringNow, pastedName } from './helpers'
+import { asLink, dragCarries, expiringNow, isShorter, pastedName } from './helpers'
 import { DropRow, type RowActions } from './DropRow'
 import { CARD_EDGE } from '@/lib/density'
+import { patiently } from '@/lib/patiently'
 import { Reveal, Rows } from '@/components/ui/motion'
 
 const EXPIRY: { days: DropExpiryDays; label: () => string }[] = [
@@ -100,8 +102,9 @@ export default function DropPage() {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState<Sending[]>([])
   const [dragging, setDragging] = useState(false)
-  // A shorter expiry that would delete items now, waiting for the person's yes.
-  const [asking, setAsking] = useState<{ days: DropExpiryDays; count: number } | null>(null)
+  const overlay = useExitGhost()
+  // A shorter expiry that would, or with more of the list to load could, delete items now, waiting for the person's yes.
+  const [asking, setAsking] = useState<{ days: DropExpiryDays; count: number; more: boolean } | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const depth = useRef(0)
@@ -122,7 +125,9 @@ export default function DropPage() {
     })
   const chooseExpiry = (days: DropExpiryDays) => {
     const count = expiringNow(items, expiryDays, days, Date.now())
-    if (count > 0) setAsking({ days, count })
+    // The server deletes what is past the time whether or not the page has loaded it.
+    const more = list.hasNextPage
+    if (count > 0 || (more && isShorter(expiryDays, days))) setAsking({ days, count, more })
     else changeExpiry(days)
   }
 
@@ -162,20 +167,24 @@ export default function DropPage() {
             return void setSending((s) => s.filter((x) => x.key !== key))
           }
           try {
-            await upload.mutateAsync({
-              file: f,
-              name,
-              signal: ctl.signal,
-              // Only a change of the whole percent draws again, not every event of the browser.
-              onProgress: (loaded, total) =>
-                setSending((s) =>
-                  s.map((x) => {
-                    if (x.key !== key) return x
-                    const next = { ...x, loaded, total }
-                    return percent(next) === percent(x) && allSent(next) === allSent(x) ? x : next
-                  }),
-                ),
-            })
+            await patiently(
+              () =>
+                upload.mutateAsync({
+                  file: f,
+                  name,
+                  signal: ctl.signal,
+                  // Only a change of the whole percent draws again, not every event of the browser.
+                  onProgress: (loaded, total) =>
+                    setSending((s) =>
+                      s.map((x) => {
+                        if (x.key !== key) return x
+                        const next = { ...x, loaded, total }
+                        return percent(next) === percent(x) && allSent(next) === allSent(x) ? x : next
+                      }),
+                    ),
+                }),
+              { signal: ctl.signal, tries: Infinity },
+            )
           } catch (e) {
             // Calling it off is not a failure.
             if (!ctl.signal.aborted) toast.error(messageOf(e))
@@ -260,6 +269,13 @@ export default function DropPage() {
 
   const actions: RowActions = {
     busy: pin.isPending || del.isPending || inbox.isPending,
+    running: pin.isPending
+      ? `pin:${pin.variables.id}`
+      : del.isPending
+        ? `remove:${del.variables}`
+        : inbox.isPending
+          ? `inbox:${inbox.variables}`
+          : '',
     pin: (id, pinned) => pin.mutate({ id, pinned }, { onError: (e) => toast.error(messageOf(e)) }),
     remove: (id) =>
       del.mutate(id, {
@@ -288,7 +304,7 @@ export default function DropPage() {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <TopBar ownBack>
+      <TopBar>
         <BarTitle icon={PAGE_ICONS.drop} of={heading}>
           {tdr.title}
         </BarTitle>
@@ -316,7 +332,7 @@ export default function DropPage() {
             className="min-h-24 text-base md:text-sm"
           />
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" disabled={add.isPending}>
+            <Button type="submit" busy={add.isPending && tdr.add.button}>
               <Plus aria-hidden="true" />
               {tdr.add.button}
             </Button>
@@ -343,7 +359,7 @@ export default function DropPage() {
         >
           {/* It has its room while it is read. */}
           {usage ? (
-            <div className="pb-fade min-w-40 flex-1">
+            <div className="pb-fade min-w-[min(10rem,100%)] flex-1">
               <div className="mb-1 flex justify-between gap-2 text-xs text-muted-foreground">
                 <span>{tdr.usage.label}</span>
                 <span>{tdr.usage.of(formatBytes(usage.bytes), formatBytes(usage.maxBytes))}</span>
@@ -361,13 +377,17 @@ export default function DropPage() {
               <p className="mt-1 text-xs text-muted-foreground">{tdr.usage.count(usage.items, usage.maxItems)}</p>
             </div>
           ) : (
-            <div aria-hidden="true" className="invisible min-w-40 flex-1 text-xs" data-slot="drop-usage-room">
+            <div
+              aria-hidden="true"
+              className="invisible min-w-[min(10rem,100%)] flex-1 text-xs"
+              data-slot="drop-usage-room"
+            >
               <div className="mb-1">{tdr.usage.label}</div>
               <div className="h-2" />
               <p className="mt-1">{tdr.usage.label}</p>
             </div>
           )}
-          <label className="flex min-w-40 flex-1 flex-col gap-1 text-xs text-muted-foreground sm:max-w-56">
+          <label className="flex min-w-[min(10rem,100%)] flex-1 flex-col gap-1 text-xs text-muted-foreground sm:max-w-56">
             <span>{tdr.expiry.label}</span>
             <NativeSelect
               value={String(expiryDays)}
@@ -417,7 +437,10 @@ export default function DropPage() {
                   className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"
                 >
                   {s.loaded > 0 ? (
-                    <div className="h-full bg-brand transition-[width]" style={{ width: `${percent(s)}%` }} />
+                    <div
+                      className="h-full bg-brand transition-[width] duration-base ease-move"
+                      style={{ width: `${percent(s)}%` }}
+                    />
                   ) : (
                     // No share of it is known (yet, or ever, in the apps).
                     <Skeleton className="h-full rounded-full bg-brand/40 motion-reduce:animate-none" />
@@ -455,8 +478,12 @@ export default function DropPage() {
         )}
         {list.hasNextPage && (
           <div className="mt-4 flex justify-center">
-            <Button variant="outline" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-              {list.isFetchingNextPage ? tdr.list.loading : tdr.list.more}
+            <Button
+              variant="outline"
+              busy={list.isFetchingNextPage && tdr.list.loading}
+              onClick={() => void list.fetchNextPage()}
+            >
+              {tdr.list.more}
             </Button>
           </div>
         )}
@@ -467,7 +494,7 @@ export default function DropPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>{tdr.expiry.confirmTitle}</AlertDialogTitle>
             <AlertDialogDescription>
-              {tdr.expiry.confirmBody(asking?.count ?? 0, list.hasNextPage)}
+              {tdr.expiry.confirmBody(asking?.count ?? 0, asking?.more ?? false)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -487,7 +514,9 @@ export default function DropPage() {
 
       {dragging && (
         <div
-          className="pb-fade pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6 text-center text-base font-medium backdrop-blur-sm"
+          ref={overlay}
+          data-open=""
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-6 text-center text-base font-medium backdrop-blur-sm duration-fast data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0"
           data-slot="drop-overlay"
           aria-hidden="true"
         >

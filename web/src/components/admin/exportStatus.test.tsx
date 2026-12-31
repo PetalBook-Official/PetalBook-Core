@@ -55,6 +55,7 @@ const rec = (d: FixtureData, over: Partial<ExportRec>): ExportRec => ({
   history: false,
   state: 'running',
   warnings: [],
+  missing: 0,
   bytes: 0,
   expires: '',
   created: new Date(Date.now() - 20 * MIN).toISOString(),

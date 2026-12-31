@@ -13,6 +13,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import PageEditor from '@/pages/PageEditor'
 import { t } from '@/i18n'
 import { click as menuClick } from '@/components/editor/pageTestKit'
+import { answer, question } from '@/testing/question'
 import {
   byLabel,
   click,
@@ -202,31 +203,47 @@ describe('an editor session in a peek frame', () => {
     expect(fileBody(pages.a)).toContain('在路上')
   })
 
-  it('a conflict makes close, step and expand ask first; the listing’s own sort does not', async () => {
+  // Someone else's draft of the same page lands after it was opened.
+  async function meetConflict() {
     await openPeek()
-    // Someone else's draft of the same page lands after it was opened.
     const file = owner('GET', `/pages/${pages.a}`).body as { rev: string; meta: Record<string, unknown> }
     owner('PUT', `/pages/${pages.a}/draft`, { prev: '', baseRev: file.rev, meta: file.meta, body: '别人的稿' })
     await typeAtEnd('，我的')
     await saveKeys()
     await settle(() => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null, 'the conflict')
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  }
+
+  it('a conflict does not hold the peek open: its text is on this device', async () => {
+    await meetConflict()
+    await click(byLabel(t.peek.close))
+    await settle(() => !locationText().includes('peek='), 'the peek closed')
+    expect(question()).toBeNull()
+    expect(Object.values(localStorage).join('')).toContain('我的')
+  })
+
+  it('text this device cannot keep makes close, step and expand ask first; the listing’s own sort does not', async () => {
+    const set = Storage.prototype.setItem
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+      if (k.startsWith('pb.draft.')) throw new Error('full')
+      set.call(this, k, v)
+    })
+    await meetConflict()
 
     await click(document.querySelector('[data-testid="sort"]'))
     expect(locationText()).toContain('sort=title')
     expect(locationText()).toContain(`peek=${pages.a}`)
-    expect(confirm).not.toHaveBeenCalled()
+    expect(question()).toBeNull()
 
     await click(byLabel(t.peek.close))
-    expect(confirm).toHaveBeenCalledTimes(1)
+    await answer(t.editor.leaveNotKept, 'keep')
     expect(locationText()).toContain(`peek=${pages.a}`)
 
     await click(document.querySelector('[data-testid="step-b"]'))
-    expect(confirm).toHaveBeenCalledTimes(2)
+    await answer(t.editor.leaveNotKept, 'keep')
     expect(locationText()).toContain(`peek=${pages.a}`)
 
     await click(byLabel(t.peek.expand))
-    expect(confirm).toHaveBeenCalledTimes(3)
+    await answer(t.editor.leaveNotKept, 'keep')
     expect(locationText()).toContain(`/list`)
     expect(bodyText()).toContain('我的')
   })

@@ -80,7 +80,7 @@ async function openPage(opts: { meta?: Record<string, unknown>; role?: 'editor' 
 const q = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel)
 const column = () => q('.group\\/title')!
 const toolbar = () =>
-  [...document.querySelectorAll('.border-b.backdrop-blur > div')].find((d) => tokens(d).includes('px-3'))!
+  [...document.querySelectorAll('.border-b.backdrop-blur > div')].find((d) => tokens(d).includes('px-(--bar-side)'))!
 const fileOf = () => owner('GET', `/pages/${pageId}`).body as { meta: Record<string, unknown>; body: string }
 const saves = () => m!.requests.filter((r) => r.method === 'PUT' && r.url.split('?')[0].endsWith(`/pages/${pageId}`))
 const words = (c: string) => c.split(/\s+/).filter(Boolean)
@@ -204,8 +204,8 @@ describe('the page’s menu', () => {
     expect(item).toBeDefined()
     expect(item.textContent).toContain(t.pageWidth.standard)
     // It is found by its label and its keywords, in either language.
-    expect(en.pageWidth.menu).toBe('Page width')
-    expect(zhCN.pageWidth.menu).toBe('页面宽度')
+    expect(en.pageWidth.menu).toBe('Page width…')
+    expect(zhCN.pageWidth.menu).toBe('页面宽度…')
     expect(zhCN.pageMenu.keywords.width).not.toBe('')
     expect(en.pageMenu.keywords.width).not.toBe('')
   })

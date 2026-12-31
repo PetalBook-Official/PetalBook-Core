@@ -35,6 +35,8 @@ type credRow struct {
 	Account, ID, Kind string
 	Ended             bool
 	EndedCopies       string
+	// Pending: the copies of the account are still to be taken up with it.
+	Pending bool
 }
 
 // The states of a copy in the file.
@@ -72,15 +74,20 @@ type row struct {
 	Personal                       bool
 	Role, Branch, Assets           string
 	MaxFile                        int64
-	State, Reason                  string
-	Shared, Looked                 string
-	Unsent                         int
-	Held                           []Held
-	Move                           *move
-	Removing                       string
-	Confirm                        bool // with Removing: the server is told after
-	Synced, Created                time.Time
-	Gone                           goneCount
+	// Types is what may be attached (types.go), and Rules the word of heads
+	// for MaxFile and Types as they were read.
+	Types           []string
+	Rules           string
+	State, Reason   string
+	Shared, Looked  string
+	Unsent          int
+	Held            []Held
+	Move            *move
+	Removing        string
+	Confirm         bool // with Removing: the server is told after
+	Synced, Created time.Time
+	Gone            goneCount
+	Aside           aside // kept.go
 }
 
 // sendFile is one file of a saved change. Its content is the blob Blob of the
@@ -88,6 +95,7 @@ type row struct {
 type sendFile struct {
 	Path     string `json:"path"`
 	ID       string `json:"id,omitempty"`
+	Was      string `json:"was,omitempty"` // the page that was at the path
 	BaseBlob string `json:"base,omitempty"`
 	Blob     string `json:"blob,omitempty"`
 	SHA256   string `json:"sha256,omitempty"`
@@ -119,7 +127,7 @@ func loadAccounts(ctx context.Context, q userstate.Q) (accounts []Account, creds
 		return nil, nil, err
 	}
 	rows.Close()
-	cr, err := q.Query(ctx, `SELECT account, id, kind, state, ended_copies FROM account_credentials ORDER BY created, id`)
+	cr, err := q.Query(ctx, `SELECT account, id, kind, state, ended_copies, pending FROM account_credentials ORDER BY created, id`)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -127,7 +135,7 @@ func loadAccounts(ctx context.Context, q userstate.Q) (accounts []Account, creds
 	for cr.Next() {
 		var c credRow
 		var state string
-		if err := cr.Scan(&c.Account, &c.ID, &c.Kind, &state, &c.EndedCopies); err != nil {
+		if err := cr.Scan(&c.Account, &c.ID, &c.Kind, &state, &c.EndedCopies, &c.Pending); err != nil {
 			return nil, nil, err
 		}
 		c.Ended = state != "ok"
@@ -136,7 +144,15 @@ func loadAccounts(ctx context.Context, q userstate.Q) (accounts []Account, creds
 	return accounts, creds, cr.Err()
 }
 
-const copyCols = `id, account, space, credential, name, personal, role, branch, assets, max_file, state, reason, shared, looked, unsent, held, move, removing, confirm, synced, created, gone_seen, gone_for`
+// putSignIn notes a credential that is good and may be a new sign-in: new, or in
+// the place of the one there was.
+func putSignIn(ctx context.Context, q userstate.Q, c credRow, now int64) error {
+	_, err := q.Exec(ctx, `INSERT INTO account_credentials(account, id, kind, pending, created) VALUES (?, ?, ?, 1, ?)
+ON CONFLICT (account, id) DO UPDATE SET state = 'ok', ended_copies = '', pending = 1`, c.Account, c.ID, c.Kind, now)
+	return err
+}
+
+const copyCols = `id, account, space, credential, name, personal, role, branch, assets, max_file, state, reason, shared, looked, unsent, held, move, removing, confirm, synced, created, gone_seen, gone_for, gone_lost, aside, types, rules`
 
 func loadCopies(ctx context.Context, q userstate.Q) ([]row, error) {
 	rows, err := q.Query(ctx, `SELECT `+copyCols+` FROM copies`)
@@ -147,14 +163,20 @@ func loadCopies(ctx context.Context, q userstate.Q) ([]row, error) {
 	var out []row
 	for rows.Next() {
 		var c row
-		var held, mv string
+		var held, mv, beside, types string
 		var synced, goneSeen sql.NullInt64
 		var created, goneFor int64
 		if err := rows.Scan(&c.ID, &c.Account, &c.Space, &c.Credential, &c.Name, &c.Personal, &c.Role, &c.Branch, &c.Assets, &c.MaxFile, &c.State, &c.Reason,
-			&c.Shared, &c.Looked, &c.Unsent, &held, &mv, &c.Removing, &c.Confirm, &synced, &created, &goneSeen, &goneFor); err != nil {
+			&c.Shared, &c.Looked, &c.Unsent, &held, &mv, &c.Removing, &c.Confirm, &synced, &created, &goneSeen, &goneFor, &c.Gone.Lost, &beside, &types, &c.Rules); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(held), &c.Held); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(beside), &c.Aside); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(types), &c.Types); err != nil {
 			return nil, err
 		}
 		if mv != "" {
@@ -168,7 +190,7 @@ func loadCopies(ctx context.Context, q userstate.Q) ([]row, error) {
 		}
 		c.Created = time.UnixMilli(created).UTC()
 		if goneSeen.Valid {
-			c.Gone = goneCount{Seen: time.UnixMilli(goneSeen.Int64).UTC(), For: time.Duration(goneFor) * time.Millisecond}
+			c.Gone.Seen, c.Gone.For = time.UnixMilli(goneSeen.Int64).UTC(), time.Duration(goneFor)*time.Millisecond
 		}
 		out = append(out, c)
 	}
@@ -183,6 +205,10 @@ func putCopy(ctx context.Context, q userstate.Q, c row) error {
 		if held, err = json.Marshal(c.Held); err != nil {
 			return err
 		}
+	}
+	beside, err := json.Marshal(c.Aside)
+	if err != nil {
+		return err
 	}
 	mv := ""
 	if c.Move != nil {
@@ -199,13 +225,18 @@ func putCopy(ctx context.Context, q userstate.Q, c row) error {
 	if !c.Synced.IsZero() {
 		synced = c.Synced.UnixMilli()
 	}
-	_, err := q.Exec(ctx, `INSERT INTO copies(`+copyCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	types, err := json.Marshal(c.Types)
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec(ctx, `INSERT INTO copies(`+copyCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET credential = excluded.credential, name = excluded.name, personal = excluded.personal, role = excluded.role, branch = excluded.branch,
   assets = excluded.assets, max_file = excluded.max_file, state = excluded.state, reason = excluded.reason, shared = excluded.shared, looked = excluded.looked,
   unsent = excluded.unsent, held = excluded.held, move = excluded.move, removing = excluded.removing, confirm = excluded.confirm, synced = excluded.synced,
-  gone_seen = excluded.gone_seen, gone_for = excluded.gone_for`,
+  gone_seen = excluded.gone_seen, gone_for = excluded.gone_for, gone_lost = excluded.gone_lost, aside = excluded.aside,
+  types = excluded.types, rules = excluded.rules`,
 		c.ID, c.Account, c.Space, c.Credential, c.Name, c.Personal, c.Role, c.Branch, c.Assets, c.MaxFile, c.State, c.Reason, c.Shared, c.Looked, c.Unsent,
-		string(held), mv, c.Removing, c.Confirm, synced, c.Created.UnixMilli(), goneSeen, c.Gone.For.Milliseconds())
+		string(held), mv, c.Removing, c.Confirm, synced, c.Created.UnixMilli(), goneSeen, c.Gone.For.Milliseconds(), c.Gone.Lost, string(beside), string(types), c.Rules)
 	return err
 }
 

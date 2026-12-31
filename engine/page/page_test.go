@@ -280,6 +280,17 @@ func TestUntitledAndNumberedStems(t *testing.T) {
 	if got := UntitledStem("not a date", "01JD3K8Q7Z", now); got != "2026-11-21-8q7z" {
 		t.Fatalf("%q", got)
 	}
+	long := strings.Repeat("长", 84)
+	for _, x := range []struct {
+		stem, ext string
+		n         int
+		want      string
+	}{{"x", ".md", 1, "x.md"}, {"x", ".md", 2, "x 2.md"}, {long, ".md", 1, long + ".md"}, {long, ".md", 2, long[:83*3] + " 2.md"}, {long, ".md", 1000, long[:82*3] + " 1000.md"},
+		{strings.Repeat("a", 249) + " bc", ".md", 2, strings.Repeat("a", 249) + " 2.md"}, {"x", "." + strings.Repeat("e", 253), 2, "x." + strings.Repeat("e", 251) + " 2"}} {
+		if got := NumberedName(x.stem, x.ext, x.n); got != x.want || len(got) > 255 {
+			t.Errorf("%d %q, want %q", len(got), got, x.want)
+		}
+	}
 	if NumberedStem("x", 1) != "x" || NumberedStem("x", 2) != "x 2" || NumberedStem("x", 13) != "x 13" {
 		t.Fatal("numbering")
 	}

@@ -165,6 +165,20 @@ func (s *Space) moveFolderLocked(tx *txn, from, to string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if s.serverKeeps {
+		// A file that only the server has would stay behind, and the pages of the
+		// folder lose what they refer to in it.
+		here := make(map[string]bool, len(files))
+		for _, f := range files {
+			here[f] = true
+		}
+		for _, p := range tracked {
+			if !here[strings.TrimPrefix(p, canonFrom+"/")] {
+				s.dropCreated(tx) // the folders made on the way to the target
+				return "", ErrServerKeeps
+			}
+		}
+	}
 	for _, p := range append(tracked, s.cm.pendingUnder(canonFrom)...) {
 		ours[strings.TrimPrefix(p, canonFrom+"/")] = true
 	}
@@ -686,6 +700,11 @@ func (s *Space) DeleteFolder(by Author, rel string, recursive bool) ([]string, e
 		// files that are not pages) keeps its binding. As planned above, this
 		// is no edit at all; it is one when the folders came out otherwise.
 		refused, err := s.editBindings(tx, forget(s.fileGone))
+		if errors.Is(err, ErrServerKeeps) {
+			// The pages are deleted. The settings of a folder that is not there say
+			// nothing, and the server takes them out when it deletes one.
+			err = nil
+		}
 		if err == nil && refused != "" && willGo != nil {
 			// The edit that was tried before the first deletion (startU) could
 			// be made, and this one is another: a folder went or stayed that

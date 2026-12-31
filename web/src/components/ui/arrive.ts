@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useRef } from 'react'
 import { covered, meetCover, onUncover, uncovering, useHoldCover } from '@/components/ui/cover'
+import { sliding } from '@/components/ui/slide'
 import { EASE, flow, motionOk, MS, ROOM, ROOM_MAX, typing } from '@/lib/motion'
 
 // From the placeholder to what was waited for (docs/design/motion.md, "What was waited for"). A placeholder says that it
@@ -36,6 +37,13 @@ onUncover(() => {
   }
 })
 
+// Told when a placeholder has left and what follows it is in the page (lib/navPlaces).
+const landed = new Set<() => void>()
+export function onLanded(f: () => void): () => void {
+  landed.add(f)
+  return () => void landed.delete(f)
+}
+
 // The placeholders that left in this commit, each with its way up to the page, and what stood in every element on
 // those ways before.
 let left: Element[][] = []
@@ -57,13 +65,15 @@ export function spotOf(el: Element): Spot | null {
   // The parts of a table have no margins to move.
   if (!place || TABLE.test(place.tagName)) return null
   const { top, bottom, height } = place.getBoundingClientRect()
+  const own = el.getBoundingClientRect()
   for (let up: Element = el; up !== document.body && up.parentElement; up = up.parentElement)
     for (let next = up.nextElementSibling; next; next = next.nextElementSibling) {
       if (!boxed(next)) continue
       const at = next.getBoundingClientRect().top
       const inside = up === el
-      // What stands beside the place is not below it.
-      if (inside || at >= bottom - 1) return { place, height, next: { el: next, top: at - top, inside } }
+      // What stands beside the place, or beside what changes in it, is not below it.
+      if (at >= (inside ? own.top + own.height / 2 : bottom - 1))
+        return { place, height, next: { el: next, top: at - top, inside } }
     }
   return { place, height }
 }
@@ -107,7 +117,7 @@ export function follow({ place, height, next }: Spot): Animation | null {
 let spots = new Map<Element, Spot | null>()
 const MEASURED = 40
 function measure() {
-  if (typing() || !motionOk() || covered()) return
+  if (typing() || !motionOk() || covered() || sliding()) return
   for (const el of [...document.querySelectorAll('[data-placeholder]')].slice(0, MEASURED))
     for (let at: Element | null = el; at && !spots.has(at); at = at.parentElement) spots.set(at, spotOf(at))
 }
@@ -159,6 +169,7 @@ function land() {
     const spot = was.get(el)
     if (spot) follow(spot)
   }
+  landed.forEach((f) => f())
 }
 
 // The name of a page in the bar that has just left (layout/TopBar), and how far it had come in: the bar that takes its
@@ -168,6 +179,17 @@ export function leaveName(el: HTMLElement) {
   if (!motionOk()) return
   named = { text: el.textContent ?? '', opacity: Number(getComputedStyle(el).opacity) }
   setTimeout(() => (named = { text: '', opacity: 1 }))
+}
+
+// What a placeholder shows already of the page that comes (its title, its cover: `data-stands="same"`, told by its
+// `data-same`), and how far it had come in as it left.
+const same = new Map<string, number>()
+export function leaveSame(el: HTMLElement) {
+  if (!motionOk()) return
+  const key = el.dataset.same!
+  const around = el.closest('[data-placeholder]')
+  same.set(key, around ? Number(getComputedStyle(around).opacity) : 1)
+  setTimeout(() => same.delete(key))
 }
 
 // What fades in. One surface fades once: where a part of the page and what is in it were both told to before anything of
@@ -183,6 +205,7 @@ function begin(el: Element, at = 0) {
   if (at > 0) motion.currentTime = at
   begun.push({ el, motion })
 }
+
 function fade(el: Element) {
   begun = begun.filter((b) => b.el.isConnected && b.motion.playState === 'running')
   const around = begun.find((b) => b.el.contains(el))
@@ -220,13 +243,16 @@ export function settleFades(within: Element[]) {
 }
 
 // Fades in what has just been put in the page. What stands from one page to the next does not take part
-// (`data-stands`: "all" of it, the "frame" alone and not what is in it, or a "name" for as long as it is the same), and another placeholder does not start
+// (`data-stands`: "all" of it, the "frame" alone and not what is in it, a "name" for as long as it is the same, or the
+// "same" as the placeholder showed), and another placeholder does not start
 // over: it goes on with the wait that began at `began`. Under a copy of the page that was left (ui/cover) nothing plays: the
-// copy that fades off it is the motion, and a second one would show the ground between the two.
+// copy that fades off it is the motion, and a second one would show the ground between the two. Nor on a page that slides
+// (ui/slide): what is there, or comes meanwhile, stands at once.
 export function arrive(els: Element[], began?: number, moving = true) {
-  const moves = moving && motionOk() && !covered()
+  const moves = moving && motionOk() && !covered() && !sliding()
   const parts: Element[] = []
   const look = (el: Element) => {
+    if (!drawn(el)) return
     if (since.has(el)) {
       if (began === undefined || began >= since.get(el)!) return
       since.set(el, began)
@@ -234,7 +260,17 @@ export function arrive(els: Element[], began?: number, moving = true) {
       return
     }
     const stands = el.getAttribute('data-stands')
-    if (stands === 'all' || el.hasAttribute('data-motion-ghost')) return
+    if (el.hasAttribute('data-motion-ghost')) return
+    if (stands === 'all') return
+    if (stands === 'same') {
+      const opacity = same.get((el as HTMLElement).dataset.same!)
+      // (A group without a box of its own has nothing to fade: what is in it does.)
+      if (opacity === undefined)
+        if (moves && getComputedStyle(el).display === 'contents') for (const c of el.children) look(c)
+        else parts.push(el)
+      else if (moves && opacity < 1) flow(el, { opacity }, { ms: MS.base, ease: 'ease-out' })
+      return
+    }
     if (stands === 'name' && named.text !== '' && el.textContent.startsWith(named.text)) {
       if (moves && named.opacity < 1) flow(el, { opacity: named.opacity }, { ms: MS.base, ease: 'ease-out' })
       // What is new beside it (a count) comes in by itself.
@@ -253,7 +289,7 @@ export function arrive(els: Element[], began?: number, moving = true) {
   }
   els.forEach(look)
   if (moves && parts.length > 0) {
-    parts.slice(0, MOST).forEach(fade)
+    parts.slice(0, MOST).forEach((el) => fade(el))
     // What was waited for comes while the copy is still going.
     if (began !== undefined) meetCover()
   }
@@ -274,7 +310,11 @@ export function usePlaceholder(own = false): { ref?: (node: HTMLElement | null) 
         if (since.has(node)) return
         const now = performance.now()
         const goesOn = now - gap.at <= GAP_MS
-        const began = Math.min(goesOn ? gap.began : now, uncovering() ? now - LATE_MS : now)
+        // A page on its way shows from its first frame what it waits for.
+        // One that is to show at once (skeletons, SOON) keeps to it, whatever wait it goes on with.
+        const soon = parseFloat(node.style.getPropertyValue('--pb-late')) === 0
+        const shown = sliding() ? 2 * LATE_MS : soon || uncovering() ? LATE_MS : 0
+        const began = Math.min(goesOn ? gap.began : now, now - shown)
         since.set(node, began)
         if (began < now) node.style.setProperty('--pb-late', lateOf(began))
         return

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/core'
 import { GripHorizontal, GripVertical, Plus, Table2 } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { t } from '@/i18n'
+import { blocksMoving } from '../block/blockMotion'
+import { HandleLayer } from '../HandleLayer'
+import { handleOrigin, inThisFrame } from '../handleHost'
 import { useExclusiveMenu } from './exclusiveMenu'
 import { ColumnItems, RowItems, TableItems } from './TableMenus'
 import { cellAtSelection, cellRefAt, insertColumn, insertRow, type CellRef } from './tableOps'
@@ -33,8 +35,6 @@ interface Layout {
   cols: number
 }
 
-const box = (r: DOMRect): Box => ({ left: r.left, top: r.top, width: r.width, height: r.height })
-
 // The nearest ancestor that scrolls vertically: controls leaving its edge are hidden.
 function scrollerOf(el: HTMLElement): HTMLElement | null {
   for (let p = el.parentElement; p; p = p.parentElement) {
@@ -59,6 +59,14 @@ function measure(editor: Editor, cellEl: HTMLElement): Layout | null {
   const head = table.rows[0]?.cells[cell.col]
   if (!head) return null
   const wrapper = table.closest('.tableWrapper') ?? table
+  const from = handleOrigin(editor)
+  // Counted from the box of the text.
+  const box = (r: DOMRect): Box => ({
+    left: r.left - from.left,
+    top: r.top - from.top,
+    width: r.width,
+    height: r.height,
+  })
   const w = wrapper.getBoundingClientRect()
   const clip = scrollerOf(table)?.getBoundingClientRect()
   const t = table.getBoundingClientRect()
@@ -66,7 +74,7 @@ function measure(editor: Editor, cellEl: HTMLElement): Layout | null {
   if (clip && (t.bottom < clip.top + 8 || t.top > clip.bottom)) return null
   return {
     table: box(t),
-    visibleX: [w.left, w.right],
+    visibleX: [w.left - from.left, w.right - from.left],
     column: box(head.getBoundingClientRect()),
     row: box(row.getBoundingClientRect()),
     cell,
@@ -92,6 +100,7 @@ export function TableControls({ editor }: { editor: Editor }) {
   const menus = useRef(0)
   const frame = useRef(0)
 
+  const again = useRef(() => {})
   const refresh = useCallback(() => {
     cancelAnimationFrame(frame.current)
     frame.current = requestAnimationFrame(() => {
@@ -107,9 +116,14 @@ export function TableControls({ editor }: { editor: Editor }) {
       const next = el ? measure(editor, el) : null
       // A menu that went away with its controls cannot report closing.
       if (!next) menus.current = 0
-      setLayout((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+      inThisFrame(() => setLayout((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next)))
+      // They go along with their table.
+      if (blocksMoving()) again.current()
     })
   }, [editor])
+  useEffect(() => {
+    again.current = refresh
+  }, [refresh])
 
   useEffect(() => {
     if (!editor.isEditable) return
@@ -153,7 +167,7 @@ export function TableControls({ editor }: { editor: Editor }) {
     }
   }, [editor, refresh])
 
-  if (!layout || typeof document === 'undefined') return null
+  if (!layout) return null
   const { table, column, row, cell, visibleX } = layout
   const inX = (x: number) => x >= visibleX[0] - 1 && x <= visibleX[1] + 1
   const columnX = column.left + column.width / 2
@@ -168,11 +182,11 @@ export function TableControls({ editor }: { editor: Editor }) {
     col: colIndex,
   })
 
-  return createPortal(
-    <div
+  return (
+    <HandleLayer
+      editor={editor}
       role="group"
       aria-label={t.toolbar.tableControls}
-      className="pointer-events-none fixed inset-0 z-10"
       onMouseEnter={() => clearTimeout(hideTimer.current)}
     >
       {/* Along the bottom edge: a row at the end. */}
@@ -229,7 +243,7 @@ export function TableControls({ editor }: { editor: Editor }) {
           >
             <GripHorizontal className="size-3.5" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="center" className="min-w-52 max-w-[calc(100vw-1rem)]">
+          <DropdownMenuContent align="center" className="min-w-52">
             <ColumnItems editor={editor} cell={cell} />
           </DropdownMenuContent>
         </ExclusiveMenu>
@@ -246,7 +260,7 @@ export function TableControls({ editor }: { editor: Editor }) {
           >
             <GripVertical className="size-3.5" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="center" side="right" className="min-w-52 max-w-[calc(100vw-1rem)]">
+          <DropdownMenuContent align="center" side="right" className="min-w-52">
             <RowItems editor={editor} cell={cell} />
           </DropdownMenuContent>
         </ExclusiveMenu>
@@ -263,12 +277,11 @@ export function TableControls({ editor }: { editor: Editor }) {
           >
             <Table2 className="size-3" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="min-w-44 max-w-[calc(100vw-1rem)]">
+          <DropdownMenuContent align="start" className="min-w-44">
             <TableItems editor={editor} cell={cell} />
           </DropdownMenuContent>
         </ExclusiveMenu>
       )}
-    </div>,
-    document.body,
+    </HandleLayer>
   )
 }

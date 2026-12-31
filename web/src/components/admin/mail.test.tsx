@@ -175,6 +175,17 @@ describe('the Mail page', () => {
     await settle(() => text().includes(tm.admin.testOk), 'sent')
     expect(m!.fx.sent.mail.map((x) => [x.kind, x.to])).toEqual([['test', 'admin@example.test']])
   })
+
+  it('asks for the last result again once a test was sent', async () => {
+    await open('mail')
+    await settle(() => field(tm.admin.host) !== undefined, 'the form')
+    const asked = () => m!.requests.filter((r) => r.method === 'GET' && r.url === '/api/admin/mail').length
+    const before = asked()
+    await type(field(tm.admin.testTo), 'admin@example.test')
+    await click(button(tm.admin.testSend))
+    await settle(() => text().includes(tm.admin.testOk), 'sent')
+    await settle(() => asked() === before + 1, 'the state is read again')
+  })
 })
 
 describe('a reset link from the users page', () => {

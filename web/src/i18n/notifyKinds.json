@@ -23,6 +23,7 @@
   "attachments_auto_removed",
   "publishing_taken_down",
   "publishing_failed",
+  "publishing_withheld",
   "pages_left_on_github",
   "space_moved_tenant",
   "tenant_merged",
@@ -32,5 +33,9 @@
   "export_failed",
   "report_received",
   "report_closed",
-  "moderation_notice"
+  "moderation_notice",
+  "announcement",
+  "page_shared",
+  "offline_copy_removal",
+  "account_deletion_canceled"
 ]

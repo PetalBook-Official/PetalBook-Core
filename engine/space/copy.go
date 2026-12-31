@@ -326,10 +326,10 @@ func nobodysFile(p string) bool {
 // commit's, or it holds files that no commit has or changes not committed yet.
 // "" when there is nothing. What cannot be found out is something.
 func Remains(ctx context.Context, st gitstore.Store, stateDir, commit string) string {
-	if why := StateClean(stateDir); why != "" {
-		return why
-	}
 	if own, ok := st.(gitstore.Unsent); ok {
+		if why := Unfinished(stateDir); why != "" {
+			return why
+		}
 		switch left, err := own.Unsent(ctx); {
 		case err != nil:
 			return "what the copy has not sent cannot be read"
@@ -337,6 +337,9 @@ func Remains(ctx context.Context, st gitstore.Store, stateDir, commit string) st
 			return "the copy has changes that were not sent"
 		}
 		return ""
+	}
+	if why := StateClean(stateDir); why != "" {
+		return why
 	}
 	repo, ok := gitstore.AsRepository(st)
 	if !ok {

@@ -8,11 +8,20 @@
     --transition-duration-fast: 150ms;
     /* Arriving, moving, height, steps. */
     --transition-duration-base: 200ms;
-    /* Sheets and large surfaces only. */
+    /* Drawers and large surfaces only. */
     --transition-duration-slow: 250ms;
+    /* A menu on a phone grows out of its button, and what stands on the window's edge gets another height. With --ease-move. */
+    --transition-duration-grow: 320ms;
+    /* A sheet comes up from the bottom of the window, and goes back down (sheets.css). With --ease-move, which goes most of
+       the way at the start: over the height of a window in less time each frame was a jump of 120 px. */
+    --transition-duration-rise: 450ms;
+    --transition-duration-sink: 300ms;
+    /* A whole page on a phone goes the width of the screen, both ways (ui/slide). With --ease-page. */
+    --transition-duration-page: 400ms;
     --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-leave: cubic-bezier(0.4, 0, 1, 1);
     --ease-move: cubic-bezier(0.32, 0.72, 0, 1);
+    --ease-page: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* A control that answers a touch in the same frame and lets go softly. The pressed look is the control's own:
@@ -24,6 +33,30 @@
     transition-timing-function: ease-out;
     &:active {
         transition-duration: 0ms;
+    }
+}
+
+/* A menu or a popover on a phone fills a good part of the window: from 95 % in 150 ms it was simply there. It grows out of
+   its button, as the system's own do. (Not one that is a sheet for want of room.) */
+@media (width < 48rem) {
+    :is(
+            [data-slot="dropdown-menu-content"],
+            [data-slot="popover-content"],
+            [data-slot="context-menu-content"]
+        )[data-open]:not([data-bar-sheet] *) {
+        --tw-enter-scale: 0.6;
+        --tw-animation-duration: var(--transition-duration-grow);
+        --tw-duration: var(--transition-duration-grow);
+        animation-timing-function: var(--ease-move);
+    }
+    :is(
+            [data-slot="dropdown-menu-content"],
+            [data-slot="popover-content"],
+            [data-slot="context-menu-content"]
+        )[data-closed]:not([data-bar-sheet] *) {
+        --tw-exit-scale: 0.85;
+        --tw-animation-duration: var(--transition-duration-base);
+        --tw-duration: var(--transition-duration-base);
     }
 }
 
@@ -47,7 +80,8 @@
         var(--animate-pulse),
         pb-fade var(--transition-duration-fast) ease-out var(--pb-late, 150ms) backwards;
 }
-/* The mark of a request that runs, in a button: a quick answer never shows it. */
+/* The mark of a request that runs, in a button. Beside its words, which change as it is pressed, it comes with them. In
+   their place it waits a tenth of a second, still at once to the eye: a quick answer does not take the words away. */
 .pb-spinner {
     animation: pb-fade var(--transition-duration-fast) ease-out var(--pb-wait) backwards;
 }
@@ -62,7 +96,10 @@
 }
 .pb-spinner,
 .pb-words-wait {
-    --pb-wait: 300ms;
+    --pb-wait: 100ms;
+}
+[data-busy="beside"] > .pb-spinner {
+    --pb-wait: 0ms;
 }
 
 /* The theme or the palette changes (providers/theme): a picture of the page in its old colors fades out over the page in
@@ -130,8 +167,166 @@
     }
 }
 
-/* Across the frame's two sides (the app and the administration) the sidebar is put at its width, not moved there: the
-   copy of the page that was left covers the change (components/ui/motion, Crossover). */
-[data-crossing] :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]) {
+/* Nothing fades in on a page that slides (ui/slide): what is there, or comes meanwhile, stands at once. */
+[data-sliding] :is(.pb-fade, .pb-late, [data-placeholder]):not(.animate-pulse) {
+    animation-duration: 0s;
+}
+/* Nor does what a bar has under it, where the page begins at another place than the one before (ui/PageWithin). */
+[data-sliding] .bar-strip::after {
+    transition: none;
+}
+
+/* A copy of a page that is on its way (ui/slide) is as it was seen: nothing in it starts over. */
+[data-page-copy] * {
+    animation: none !important;
     transition: none !important;
+}
+
+/* What scrolls under a head that stays (a bar at the top, the title of a dialog, a search field over its list) does not
+   end at an edge: it fades into the head's ground, over 24 px below it. This is the one place that says so; a head that is not
+   a bar takes it with `useFadeUnder` (lib/scrolledUnder), which says in `data-scrolled` when something is under it.
+   `--fade-ground`: its ground; `--fade-gap`: how far that goes on below its box; `--fade-side`: and beside it. */
+@utility pb-fade-under {
+    &::after {
+        content: "";
+        position: absolute;
+        /* Over the head's ground and under what stands in it: the shadow of a capsule falls on it. */
+        z-index: -1;
+        inset-inline: calc(-1 * var(--fade-side, 0px));
+        /* (It begins 2 px within the ground: at a part of a pixel a seam would show between the two.) */
+        --fade-color: var(--fade-ground, var(--background));
+        top: calc(100% + var(--fade-gap, 0px) - 2px);
+        height: calc(1.5rem + 2px);
+        background: linear-gradient(
+            var(--fade-color) 2px,
+            color-mix(in oklab, var(--fade-color) 78%, transparent) 30%,
+            color-mix(in oklab, var(--fade-color) 34%, transparent) 65%,
+            transparent
+        );
+        opacity: 0;
+        transition: opacity var(--transition-duration-base) ease-out;
+        pointer-events: none;
+    }
+    &[data-scrolled]::after {
+        opacity: 1;
+    }
+    @media (forced-colors: active) {
+        &::after {
+            content: none;
+        }
+    }
+}
+
+/* And the other way round, over a foot that stays at the bottom of what scrolls (`useFadeOver` says in `data-over` when
+   there is more under it). A box that ends above a foot fades by itself (ui/scroll-down). */
+@utility pb-fade-over {
+    &::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset-inline: 0;
+        --fade-color: var(--fade-ground, var(--background));
+        /* (Up to the line of the foot, which stays.) */
+        bottom: calc(100% + 1px);
+        height: 1.5rem;
+        background: linear-gradient(
+            to top,
+            var(--fade-color),
+            color-mix(in oklab, var(--fade-color) 78%, transparent) 30%,
+            color-mix(in oklab, var(--fade-color) 34%, transparent) 65%,
+            transparent
+        );
+        opacity: 0;
+        transition: opacity var(--transition-duration-base) ease-out;
+        pointer-events: none;
+    }
+    &[data-over]::before {
+        opacity: 1;
+    }
+    @media (forced-colors: active) {
+        &::before {
+            content: none;
+        }
+    }
+}
+
+/* Something is picked up to be put elsewhere (lib/pickUp). It is held by the finger or the pointer itself: the system neither
+   shows a picture of its link nor selects its words. */
+[data-pick],
+[data-pick] a {
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+html[data-picking],
+html[data-picking] * {
+    cursor: grabbing !important;
+    -webkit-user-select: none;
+    user-select: none;
+}
+/* What is held: over the others, on a ground of its own so that nothing shows through, a little raised. */
+[data-lifted] {
+    position: relative;
+    z-index: 30;
+    background-color: var(--lifted-ground, var(--background));
+    background-image: var(--lifted-own, none);
+    box-shadow:
+        0 0 0 1px color-mix(in oklab, var(--foreground) 9%, transparent),
+        0 6px 16px -4px rgb(0 0 0 / 0.22),
+        0 2px 5px -2px rgb(0 0 0 / 0.16);
+}
+
+/* The place a search of the settings leads to (components/find/spot): marked for a moment, then let go. Only grounds
+   change, so nothing moves and no scroll range appears.
+   A row of a framed table has padding of its own: the ground is its box between the lines, and the frame cuts the
+   corners of the first and the last.
+   Everything else has a ground of its own behind its content, --spot-reach (spot.ts: 12 px, 8 on a narrow window, less
+   where something stands closer) out from it: a row of a list with lines at its sides only, staying 2 px clear of the
+   lines; what stands free on every side. */
+[data-spot][data-slot="setting-row"] {
+    background-clip: padding-box;
+    transition: background-color var(--transition-duration-slow) var(--ease-enter);
+}
+[data-spot="on"][data-slot="setting-row"] {
+    background-color: color-mix(in oklab, var(--primary) 10%, transparent);
+}
+[data-spot]:not([data-slot="setting-row"]) {
+    isolation: isolate;
+}
+[data-spot]:not([data-slot="setting-row"], .absolute, .fixed, .sticky) {
+    position: relative;
+}
+/* (A row with a change has its bar in ::before.) */
+[data-spot]:not([data-slot="setting-row"], [data-changed])::before,
+[data-spot][data-changed]:not([data-slot="setting-row"])::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--spot-reach, 0px));
+    border-radius: var(--radius-md);
+    pointer-events: none;
+    transition: background-color var(--transition-duration-slow) var(--ease-enter);
+}
+.divide-y > [data-spot]:not([data-slot="setting-row"], [data-changed])::before,
+.divide-y > [data-spot][data-changed]:not([data-slot="setting-row"])::after {
+    inset: 2px calc(-1 * var(--spot-reach, 0px));
+}
+[data-spot="on"]:not([data-slot="setting-row"], [data-changed])::before,
+[data-spot="on"][data-changed]:not([data-slot="setting-row"])::after {
+    background-color: color-mix(in oklab, var(--primary) 10%, transparent);
+}
+/* A control in the marked place keeps its own ground, which is the page's. */
+[data-spot] :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"]):not(:disabled) {
+    background-color: var(--background);
+}
+.dark [data-spot] :is([data-slot="input"], [data-slot="textarea"], [data-slot="native-select"]):not(:disabled) {
+    background-color: color-mix(in oklab, var(--input) 30%, var(--background));
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-spot],
+    [data-spot]::before,
+    [data-spot]::after {
+        transition: none;
+    }
 }

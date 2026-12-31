@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Book, BookmarkMinus, BookmarkPlus, Check } from 'lucide-react'
+import { BookmarkMinus, BookmarkPlus, Check } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAddSpace, useOpenSpaces, useSpaces } from '@/api/hooks'
 import type { OpenSpace } from '@/api/types'
@@ -17,7 +17,7 @@ import { useDebounced } from '@/lib/useDebounced'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
 import { tsh } from '@/i18n/sharing'
-import { SpaceMark } from './SpaceMark'
+import { PlainSpace, SpaceMark } from './SpaceMark'
 
 export function OpenSpaces({ org }: { org: string }) {
   const [search, setSearch] = useState('')
@@ -69,7 +69,6 @@ export function OpenSpaces({ org }: { org: string }) {
     <>
       <input
         type="search"
-        data-ghost-text=""
         value={search}
         maxLength={80}
         onChange={(e) => setSearch(e.target.value)}
@@ -102,7 +101,7 @@ function Found({ space, added }: { space: OpenSpace; added: boolean }) {
     <li className={`${ROW} ${ROW_TWO}`} data-slot="open-space-row">
       <Link to={spaceUrls(space.id).home()} title={space.name} className={ROW_LINK}>
         <span className={ROW_ICON}>
-          <SpaceMark icon={space.icon} className={ROW_MARK} fallback={<Book aria-hidden="true" />} />
+          <SpaceMark icon={space.icon} className={ROW_MARK} fallback={<PlainSpace className={ROW_MARK} />} />
         </span>
         <span className="grid min-w-0 gap-0.5">
           <span className={ROW_TITLE}>{space.name}</span>

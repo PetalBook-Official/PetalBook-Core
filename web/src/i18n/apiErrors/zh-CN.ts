@@ -13,18 +13,42 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   unauthenticated: '用户名或密码不正确，或登录已失效。',
   unavailable: (p) =>
     p.wait ? `暂时无法连接，请 ${p.wait}后重试。你的内容不会丢失。` : '暂时无法连接，你的内容不会丢失，请稍后再试。',
-  rate_limited: (p) => (p.wait ? `尝试次数太多，请 ${p.wait}后再试。` : '尝试次数太多，请稍后再试。'),
+  rate_limited: () => '请稍后再试。',
   busy: '正在处理中，请稍后再试。',
+  ip_places_off: '归属地数据库的来源为“不使用”。',
+  ip_details_off: '在线查看 IP 详情已关闭。',
+  ip_not_public: '这不是公网 IP，不会发送任何内容。',
+  ip_details_token: '在线来源未接受密钥，或需要密钥才能查询。',
+  ip_details_limit: '已达到在线来源的查询上限，请稍后再试。',
+  ip_details_unreachable: '无法从在线来源获得结果，请稍后再试。',
+  ip_places_key_required: '所选来源需要密钥或账号。',
+  ip_places_secret_again: '地址或请求头已更改，请重新填写密钥。',
   request_failed: '请求失败。',
   status: '对方返回了无法使用的状态。',
   no_text: '对方的响应中没有可显示的文字。',
   already_done: '此操作已经完成，请重新打开此页查看结果。',
   timeout: '请求未能及时送达，请检查网络连接后重试。',
-  already_invited: '这个地址已有一个未过期的邀请。',
+  address_cannot_own: '不能把邮箱地址设为所有者。对方加入后才能设为所有者。',
+  already_invited: '已有一个待接受的邀请。',
+  blocked_person: '你已屏蔽此用户，请先取消屏蔽。',
+  blocks_full: (p) => (p.limit ? `最多可屏蔽 ${p.limit} 人。` : '无法屏蔽更多用户。'),
+  invites_full: (p) =>
+    p.limit ? `此空间已有 ${p.limit} 个待接受的邀请，请先撤回部分邀请。` : '此空间待接受的邀请过多，请先撤回部分邀请。',
+  content_refused: (p) =>
+    ['name', 'username', 'organizationName', 'organizationSlug'].includes(p.field ?? '')
+      ? '此名称无法使用，请更换。'
+      : p.words
+        ? `此内容无法公开，其中包含：${p.words}。请修改后重试。`
+        : '此内容无法公开，请修改后重试。',
+  words_full: (p) => (p.limit ? `每个词表最多 ${p.limit} 个词语，请先移除一些。` : '词表已满，请先移除一些词语。'),
   answer_reveals_secret: '对方的响应包含密钥，已被拒绝。',
   not_cached: (p) =>
     p.wait ? `这个空间的内容还不在服务器上，请 ${p.wait}后再试。` : '这个空间的内容还不在服务器上，请稍后再试。',
-  no_move: '这个空间自服务器启动以来尚未迁移过。',
+  online_only: '联网后可用。',
+  newer: '此设备上的内容由更新版本的应用保存。请更新应用后再打开。',
+  device_files_full: '等待发送的文件已占满此设备上的附件空间。请联网发送这些文件后重试。',
+  device_full: '此设备的存储空间已满。请腾出空间后重试。',
+  no_move: '该空间尚未迁移过。',
   restoring: (p) => (p.eta ? `这个空间正在恢复，约 ${p.eta} 秒，请稍后再试。` : '这个空间正在恢复，请稍后再试。'),
   history_incomplete:
     '这个空间的部分历史版本不在服务器上，也无法从原仓库获取，因此没有连接新仓库。当前内容完整，未作任何更改。请先确认原仓库可以访问，然后重试。',
@@ -38,7 +62,31 @@ export const apiErrorsZhCN: ApiErrorTexts = {
           : '暂时无法完成，请稍后再试。'
     }${p.notified ? '已通知站点管理员。' : ''}`,
 
+  // The apps and the offline copies of a device.
+  app_refused: '此处不允许在这台设备上使用 PetalBook 应用，请改用网页版。',
+  copy_removed: '组织管理员已要求移除此离线副本。',
+  device_limit: '设备或离线副本的数量已达上限。请退出不再使用的设备，或移除不再需要的离线副本，然后重试。',
+  signin_expired: '此次登录已过期，请重新开始。',
+  join_waiting: '你已申请加入该组织，管理员批准后即可登录。',
+  signin_failed: '登录未成功，请重试。',
+  app_session_scope: '应用中无法进行此操作，请改用网页版。',
+  signin_unfinished: '登录尚未完成，请先完成剩余步骤。',
+
   // Files and sizes.
+  at_unknown: '空间在此期间回到了较早的状态，请重新开始。',
+  base_unknown: '空间中已经没有这些改动所依据的版本。',
+  blob_unknown: '服务器上已经没有某个附件的内容，请重新发送。',
+  change_too_large: '改动过大，无法一次发送，请分批发送。',
+  form_unknown: '服务器的版本比应用旧，无法识别这种改动。',
+  staging_full: '等待使用的附件过多，请先发送它们所属的改动。',
+  file_type_not_allowed: (p) =>
+    p.name && p.type === ''
+      ? `未添加「${p.name}」：此空间不允许没有扩展名的文件。`
+      : p.name && p.type
+        ? `未添加「${p.name}」：此空间不允许 .${p.type} 文件。允许的类型：${p.types}。`
+        : '此空间不允许这种类型的文件。',
+  file_content_mismatch: (p) =>
+    p.name && p.type ? `未添加「${p.name}」：文件内容与扩展名 .${p.type} 不符。` : '文件内容与扩展名不符。',
   file_too_large: (p) =>
     p.name && p.size
       ? `「${p.name}」（${p.size}）超过了单个文件的上限${p.limit ? ` ${p.limit}` : ''}。`
@@ -78,6 +126,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   view_as_read_only: '以他人身份查看时只能读取，不能修改。',
   view_as_ended: '这次查看已经结束。',
   heir_required: '这个用户仍拥有空间，请先指定接手的用户。',
+  range_not_satisfiable: '所请求的部分超出文件范围。',
   quota_exceeded: (p) =>
     p.quota === 'spaces' && p.limit
       ? `空间数量已达上限（最多 ${p.limit} 个${p.used ? `，已有 ${p.used} 个` : ''}）。`
@@ -105,6 +154,9 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   tag_changed: '这个标签的页面数已变化，请核对新的数字后再次确认。',
   views_full: '两个标签的视图合计超过了一个标签的上限（20 个），请先删除一些。',
   pin_limit: '一个文件夹最多置顶 20 个页面，请先取消一个置顶。',
+  page_people_limit: '此页面分享的人数已达上限，请先移除部分用户。',
+  share_reference: '文本引用了此页面以外的内容，无法保存。',
+  link_limit: '短时间内更改过多。文本已保留，稍后将自动保存。',
   tenant_limit: '组织数量已达上限。',
   feature_off: (p) => (p.feature ? `你的组织关闭了「${p.feature}」功能。` : '你的组织没有这项功能。'),
   takeover_required: '只有空间的成员才能修改它的所有者或远程仓库。管理员需要先接管这个空间。',
@@ -113,8 +165,29 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   tenant_not_empty: '这个组织中仍有用户、空间、组、邀请或回收站中的内容，不能直接移除。',
   not_fixable: '这类问题不能在此处修复。',
   remote_required: '这个空间需要先连接远程仓库。',
-  partial_unsupported: (p) => `${p.host ?? '这个主机'}不支持仅同步仓库的一部分，管理员不允许空间存放在这样的主机上。`,
+  partial_unsupported: (p) => `${p.host ?? '这个主机'}不支持按需获取文件内容，不能用于存放空间。管理员可以允许。`,
   storage_target_error: '组织的存储位置无法创建仓库，未保留任何内容。请重试，或联系组织管理员。',
+  move_cooldown: (p) =>
+    p.when ? `该空间近期已迁移过，请在 ${p.when} 之后再行迁移。` : '该空间近期已迁移过。请在所示时间之后再行迁移。',
+  no_connect: '该空间尚未连接过仓库。',
+  credential_needed: '该次连接的令牌已不再保存。请重新输入令牌并连接。',
+  remote_unavailable: '无法访问仓库。请确认仓库可用后重试。',
+  stalled: '连接在多次尝试后仍无进展，已结束。已上传的内容会保留，可以重试。',
+  remote_refused: '仓库拒绝了凭据或上传。',
+  connection_refused: '平台拒绝了此次连接。',
+  connection_not_allowed: '本服务器的规则不允许此操作。',
+  both_have_content: '空间与仓库各有内容。',
+  attachments_stay: '此空间的附件将继续保存在 PetalBook 服务器上，确认后方可继续。',
+  attachments_differ: '空间与另一位置的部分附件不一致。',
+  attachments_not_allowed: '目标组织不允许附件保存在当前位置。请先迁移附件，或更改该组织的设置。',
+  attachments_unreachable: '附件所在的仓库仅能在空间当前所属的组织中访问。请先将空间或其附件迁移至 PetalBook 服务器。',
+  attachment_too_large: '附件仓库因文件过大拒绝接收。附件仍保存在服务器上。',
+  attachment_missing: '服务器上有附件缺失或损坏。请以相同名称重新上传或将其移除，然后重新开始迁移。',
+  may_follow_either: '在管理员重新启动服务器之前，空间可能跟随两个仓库中的任意一个。内容没有丢失。',
+  saved_here_only: '在管理员重新启动服务器之前，空间仅保存在本服务器上。内容没有丢失。',
+  remote_changed: '连接期间，仓库内容已被他人修改。对方的修改未受影响。',
+  space_changed: '连接期间，空间或其仓库设置发生了变化，因此未建立连接。',
+  space_gone: '连接期间，该空间已被删除或停用。',
   repo_in_use: '这个仓库已是另一个空间的远程仓库，请改用一个专用的仓库。',
   no_storage_target: '你的组织尚未设置存储目标。请让组织管理员先设置，或选择其他存放位置。',
   no_site_storage: '站点尚无可用的存储组织。请让站点管理员先设置，或选择其他存放位置。',
@@ -177,9 +250,12 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   domain_verified: '这个域名已验证，它的记录保持不变。',
   domain_managed: '这个邮箱域名的地址由一个组织管理。请让该组织将你加入，而不是另建一个组织。',
   join_pending: '你已申请加入这个组织。请等待答复，或先撤回该申请。',
-  already_member: '你已是这个组织的成员。',
+  already_member: '已经是成员。',
   invite_new_account: '这份邀请需要新建一个账号，已有的账号不能接受它。',
   invite_other_address: '这份邀请发送到了另一个邮箱地址。请使用拥有该地址的账号登录，或先在这个账号上验证该地址。',
+  account_in_recycle_bin: '使用该邮箱的账号在回收站中，请联系站点管理员。',
+  address_needs_invite: '只能填写本组织已验证域名下的邮箱地址。其他地址请改用邀请。',
+  invite_code_required: '请先用验证码确认邀请的邮箱地址。',
   sign_in_required: '已有账号使用这份邀请所发往的邮箱地址。请登录该账号以接受邀请。',
   join_not_allowed: '你已验证的邮箱地址不能以这种方式加入这个组织。',
   join_address_changed: '提出申请时用的地址已不是该账号已验证的地址。请拒绝这份申请。',
@@ -285,6 +361,8 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   app_missing_permission: (p) => `应用缺少权限${p.permission ? `「${p.permission}」` : ''}，请在平台上更新应用的权限。`,
   app_rejected: '平台不接受这个应用的信息，请检查后重试。',
   client_rejected: '平台拒绝了这次授权。',
+  client_too_old: '此版本的应用已不受支持。请更新应用。',
+  page_format_newer: '此页面由较新版本的 PetalBook 创建，当前版本不能修改。',
   key_invalid: '这不是有效的私钥。',
   connection_expired: '你与这个平台的连接已失效，请重新连接。',
   connection_missing: '这个连接已不存在。',
@@ -317,4 +395,6 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   sync_moved: '同步期间仓库持续变化，请稍后再试。',
   sync_nobranch: '仓库中已不存在这个空间同步的分支。请检查分支名，或重新连接。',
   sync_failed: '同步未完成。',
+  announcement_state: '公告当前无法进行此操作，请重新打开后查看其状态。',
+  announcement_problems: '公告暂时无法发送，请修正标出的问题后重新发送。',
 }

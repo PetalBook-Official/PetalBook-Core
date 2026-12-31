@@ -9,7 +9,9 @@ import type { ConnectionOwner, GeneralAccess, NewSync, SpaceInfo } from '@/api/t
 import { Field } from '@/components/auth/Field'
 import { useFaultInView } from '@/lib/faultInView'
 import { Spinner } from '@/components/common'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { useQuestion } from '@/components/ui/question'
 import {
   Dialog,
   DialogBody,
@@ -31,6 +33,9 @@ import { t } from '@/i18n'
 import { useToldByToast } from './useSpaceState'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { tg } from '@/i18n/github'
+import { AcceptedServices } from '@/components/settings/GitServices'
+import { tm } from '@/i18n/moves'
+import { levelOf, ownFirst } from '@/lib/ownLevel'
 import { tp } from '@/i18n/pressure'
 import { useTold } from '@/lib/kept'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
@@ -88,17 +93,23 @@ export function NewSpaceDialog({
   // What the form holds that closing would lose, and whether the space is being made.
   const entered = useRef(false)
   const making = useRef(false)
-  const close = () => {
-    if (making.current || (entered.current && !window.confirm(t.spaces.discardNew))) return
+  const { ask, question } = useQuestion(open)
+  const close = async () => {
+    if (making.current || (entered.current && !(await ask(t.spaces.discardNew)))) return
     onOpenChange(false)
   }
   return (
-    <Dialog open={open} asks onOpenChange={(o) => (o ? onOpenChange(true) : close())}>
+    <Dialog
+      open={open}
+      asks={() => making.current || entered.current}
+      onOpenChange={(o) => (o ? onOpenChange(true) : void close())}
+    >
+      {question}
       {open && (
         <NewSpaceForm
           entered={entered}
           making={making}
-          onCancel={close}
+          onCancel={() => void close()}
           onClose={() => onOpenChange(false)}
           onCreated={onCreated}
         />
@@ -130,7 +141,7 @@ function NewSpaceForm({
   const [picked, setWhere] = useState<string | null>(null)
   // What the settings say a new space's attachments do for this person: the default, what they may ask for, and
   // whether a lock (or a rule allowing only one answer) leaves no choice. null until it is read; the box is then hidden.
-  const rule = useQuery({
+  const settings = useQuery({
     queryKey: ['settings', 'new-space-assets'],
     staleTime: 30_000,
     queryFn: async ({ signal }) => {
@@ -155,6 +166,7 @@ function NewSpaceForm({
             locked: !!shared.locked,
           }
         : undefined
+      const level = levelOf(all)
       return found
         ? {
             on: found.effective === 'repository',
@@ -167,6 +179,7 @@ function NewSpaceForm({
             locked: !!found.locked || !found.allowed?.includes('space'),
             modes,
             sharing,
+            level,
           }
         : {
             on: false,
@@ -177,9 +190,13 @@ function NewSpaceForm({
             locked: false,
             modes,
             sharing,
+            level,
           }
     },
-  }).data
+  })
+  const rule = settings.data
+  // Both answers are in, or were refused (the server decides then): until then no place is offered.
+  const answered = !settings.isPending && !connections.isPending
   // Only in an organization, and only where there is something to choose.
   const tenant = useTenant()
   const org = tenant.places.find((p) => p.id === tenant.current && !p.home)?.name
@@ -194,11 +211,11 @@ function NewSpaceForm({
   const general = generalChoice ?? sharing?.default ?? MEMBERS_ONLY
   // What the modes allow: the server's disk, a remote of their own (a platform, or an address), the organization's target.
   const modes = rule?.modes
-  const canServer = !modes || modes.allowed.includes('server')
-  const canOwn = !modes || modes.allowed.includes('own')
-  const canTenant = !!modes?.allowed.includes('tenant')
+  const canServer = answered && (!modes || modes.allowed.includes('server'))
+  const canOwn = answered && (!modes || modes.allowed.includes('own'))
+  const canTenant = answered && !!modes?.allowed.includes('tenant')
   const tenantMissing = !!modes?.missing.includes('tenant')
-  const canSite = !!modes?.allowed.includes('site')
+  const canSite = answered && !!modes?.allowed.includes('site')
   const siteMissing = !!modes?.missing.includes('site')
   const shownProviders = canOwn ? providers : []
   // The default's place, then the first place left when it is not one.
@@ -244,6 +261,7 @@ function NewSpaceForm({
   const [left, setLeft] = useState<Left | null>(null)
   const [taken, setTaken] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [asked, setAsked] = useState<'create' | 'existing' | 'left'>('create')
   // A repository name the form suggested is not something typed.
   useTold(entered, name !== '' || description !== '' || (repoTouched && repo !== ''))
   useTold(making, busy)
@@ -336,6 +354,8 @@ function NewSpaceForm({
     const body = err.body as { repo?: { fullName?: string; htmlUrl?: string } } | undefined
     const code = err.code as string
     switch (code) {
+      case 'content_refused':
+        return setFieldError({ name: err.message })
       case 'name_taken':
         setTaken(true)
         return setFieldError({ repo: tg.newSpace.errors.nameTaken })
@@ -391,13 +411,107 @@ function NewSpaceForm({
 
   const [leftOwner, leftName] = left ? left.fullName.split('/') : ['', '']
 
+  // A repository of one's own comes first, unless the administrators keep everything in one place.
+  const ownIsFirst = ownFirst(rule?.level)
+  const ownPlaces = (
+    <>
+      {shownProviders.map((p) => (
+        <label key={p.id} className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
+          <Radio
+            name="new-space-where"
+            className={CHECK_LINE}
+            checked={where === p.id}
+            onChange={() => setWhere(p.id)}
+          />
+          <span className="min-w-0">
+            <span className="flex flex-wrap items-center gap-1.5 font-medium">
+              <BrandIcon type={p.type} className="size-4" />
+              {tg.newSpace.whereSync(p.name)}
+              {ownIsFirst && <Badge variant="secondary">{tm.change.recommended}</Badge>}
+            </span>
+            <span className="block text-xs text-muted-foreground">{tg.newSpace.optionHelp}</span>
+          </span>
+        </label>
+      ))}
+      {places.includes(OTHER) && (
+        <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
+          <Radio
+            name="new-space-where"
+            className={CHECK_LINE}
+            checked={where === OTHER}
+            onChange={() => setWhere(OTHER)}
+          />
+          <span className="min-w-0">
+            <span className="block font-medium">{tg.newSpace.whereOther}</span>
+            <span className="block text-xs text-muted-foreground">{tg.newSpace.whereOtherHelp}</span>
+          </span>
+        </label>
+      )}
+      <Reveal open={where === OTHER}>
+        {/* Under the words of its option, not under the mark that picks it. */}
+        <div className="pl-6.5">
+          <AcceptedServices hosts={connections.data?.remoteHosts} providers={providers} />
+        </div>
+      </Reveal>
+      {!canServer && canOwn && (
+        <p className="text-xs break-words text-muted-foreground">
+          {shownProviders.length > 0 ? tg.newSpace.addressNeedsServer : tg.newSpace.noPlatform}
+        </p>
+      )}
+    </>
+  )
+  const sharedPlaces = (
+    <>
+      {places.includes(TENANT) && (
+        <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
+          <Radio
+            name="new-space-where"
+            className={CHECK_LINE}
+            checked={where === TENANT}
+            onChange={() => setWhere(TENANT)}
+          />
+          <span className="min-w-0">
+            <span className="block font-medium">{tg.newSpace.whereTenant}</span>
+            <span className="block text-xs text-muted-foreground">{tg.newSpace.whereTenantHelp}</span>
+          </span>
+        </label>
+      )}
+      {places.includes(SITE) && (
+        <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
+          <Radio
+            name="new-space-where"
+            className={CHECK_LINE}
+            checked={where === SITE}
+            onChange={() => setWhere(SITE)}
+          />
+          <span className="min-w-0">
+            <span className="block font-medium">{tg.newSpace.whereSite}</span>
+            <span className="block text-xs text-muted-foreground">{tg.newSpace.whereSiteHelp}</span>
+          </span>
+        </label>
+      )}
+      {canServer && (
+        <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
+          <Radio name="new-space-where" className={CHECK_LINE} checked={where === ''} onChange={() => setWhere('')} />
+          <span className="min-w-0">
+            <span className="block font-medium">{tg.newSpace.whereServer}</span>
+            <span className="block text-xs text-muted-foreground">{tg.newSpace.whereServerHelp}</span>
+          </span>
+        </label>
+      )}
+    </>
+  )
+
   return (
     // Not all of it fits over a keyboard: the fields scroll, and the buttons stay in view.
-    <DialogContent className="flex flex-col overflow-hidden">
+    <DialogContent scroll className="flex flex-col overflow-hidden">
       <form
         ref={form}
         className="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
-        onSubmit={(e) => void submit(e)}
+        onSubmit={(e) => {
+          setAsked('create')
+          void submit(e)
+        }}
         noValidate
       >
         <DialogHeader>
@@ -442,85 +556,8 @@ function NewSpaceForm({
           {(places.length > 1 || (!canServer && canOwn && places.length > 0)) && (
             <fieldset className="flex min-w-0 flex-col gap-3 rounded-lg border p-3 pb-fade">
               <legend className="px-1 text-xs text-muted-foreground">{tg.newSpace.legend}</legend>
-              {canServer && (
-                <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
-                  <Radio
-                    name="new-space-where"
-                    className={CHECK_LINE}
-                    checked={where === ''}
-                    onChange={() => setWhere('')}
-                  />
-                  <span className="min-w-0">
-                    <span className="block font-medium">{tg.newSpace.whereServer}</span>
-                    <span className="block text-xs text-muted-foreground">{tg.newSpace.whereServerHelp}</span>
-                  </span>
-                </label>
-              )}
-              {shownProviders.map((p) => (
-                <label key={p.id} className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
-                  <Radio
-                    name="new-space-where"
-                    className={CHECK_LINE}
-                    checked={where === p.id}
-                    onChange={() => setWhere(p.id)}
-                  />
-                  <span className="min-w-0">
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <BrandIcon type={p.type} className="size-4" />
-                      {tg.newSpace.whereSync(p.name)}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">{tg.newSpace.optionHelp}</span>
-                  </span>
-                </label>
-              ))}
-              {places.includes(OTHER) && (
-                <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
-                  <Radio
-                    name="new-space-where"
-                    className={CHECK_LINE}
-                    checked={where === OTHER}
-                    onChange={() => setWhere(OTHER)}
-                  />
-                  <span className="min-w-0">
-                    <span className="block font-medium">{tg.newSpace.whereOther}</span>
-                    <span className="block text-xs text-muted-foreground">{tg.newSpace.whereOtherHelp}</span>
-                  </span>
-                </label>
-              )}
-              {!canServer && canOwn && (
-                <p className="text-xs break-words text-muted-foreground">
-                  {shownProviders.length > 0 ? tg.newSpace.addressNeedsServer : tg.newSpace.noPlatform}
-                </p>
-              )}
-              {places.includes(SITE) && (
-                <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
-                  <Radio
-                    name="new-space-where"
-                    className={CHECK_LINE}
-                    checked={where === SITE}
-                    onChange={() => setWhere(SITE)}
-                  />
-                  <span className="min-w-0">
-                    <span className="block font-medium">{tg.newSpace.whereSite}</span>
-                    <span className="block text-xs text-muted-foreground">{tg.newSpace.whereSiteHelp}</span>
-                  </span>
-                </label>
-              )}
-              {places.includes(TENANT) && (
-                <label className={`${CHECK_LABEL} cursor-pointer gap-x-2 text-sm`}>
-                  <Radio
-                    name="new-space-where"
-                    className={CHECK_LINE}
-                    checked={where === TENANT}
-                    onChange={() => setWhere(TENANT)}
-                  />
-                  <span className="min-w-0">
-                    <span className="block font-medium">{tg.newSpace.whereTenant}</span>
-                    <span className="block text-xs text-muted-foreground">{tg.newSpace.whereTenantHelp}</span>
-                  </span>
-                </label>
-              )}
-
+              {ownIsFirst ? ownPlaces : sharedPlaces}
+              {ownIsFirst ? sharedPlaces : ownPlaces}
               <Reveal open={useRepo}>
                 <div className="flex min-w-0 flex-col gap-3">
                   {bucketChoice && rule && (
@@ -627,16 +664,15 @@ function NewSpaceForm({
                               type="button"
                               variant="ghost"
                               size="sm"
-                              disabled={owners.isFetchingNextPage}
+                              busy={owners.isFetchingNextPage && tg.newSpace.moreOwners}
                               onClick={() => void owners.fetchNextPage()}
                             >
-                              {owners.isFetchingNextPage ? <Spinner /> : null}
                               {tg.newSpace.moreOwners}
                             </Button>
                           </div>
                         )}
                         <p className="text-xs text-muted-foreground">
-                          {chosen?.via === 'app' ? tg.newSpace.viaApp : tg.newSpace.viaUser}
+                          {chosen?.via === 'app' ? tg.newSpace.viaApp : tg.newSpace.viaUser(provider?.name ?? '')}
                         </p>
                         <Reveal open={!!chosen?.needsInstall}>
                           {chosen?.needsInstall && (
@@ -650,11 +686,10 @@ function NewSpaceForm({
                                   type="button"
                                   variant="ghost"
                                   size="sm"
-                                  disabled={recheck.isPending}
+                                  busy={recheck.isPending && tg.newSpace.checkingAgain}
                                   onClick={() => recheck.mutate()}
                                 >
-                                  {recheck.isPending ? <Spinner /> : null}
-                                  {recheck.isPending ? tg.newSpace.checkingAgain : tg.newSpace.checkAgain}
+                                  {tg.newSpace.checkAgain}
                                 </Button>
                                 {recheck.isError && (
                                   <span role="alert" className="ml-2 text-xs text-destructive">
@@ -670,7 +705,7 @@ function NewSpaceForm({
                   </Arrive>
 
                   <Field
-                    label={tg.newSpace.repoName}
+                    label={tg.newSpace.repoName(provider?.name ?? '')}
                     help={tg.newSpace.repoNameHelp}
                     value={repo}
                     onChange={(e) => {
@@ -687,7 +722,9 @@ function NewSpaceForm({
                     <Checkbox className={CHECK_LINE} checked={priv} onChange={(e) => setPriv(e.target.checked)} />
                     <span className="min-w-0">
                       <span className="block font-medium">{tg.newSpace.private}</span>
-                      <span className="block text-xs text-muted-foreground">{tg.newSpace.privateHelp}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {tg.newSpace.privateHelp(provider?.name ?? '')}
+                      </span>
                     </span>
                   </label>
                   <div className="flex min-w-0 flex-col gap-1.5">
@@ -714,8 +751,12 @@ function NewSpaceForm({
                             type="button"
                             variant="outline"
                             size="sm"
+                            busy={busy && asked === 'existing' && tg.newSpace.useExisting}
                             disabled={busy}
-                            onClick={(e) => void submit(e, { owner: chosen.login, name: repo.trim() })}
+                            onClick={(e) => {
+                              setAsked('existing')
+                              void submit(e, { owner: chosen.login, name: repo.trim() })
+                            }}
                           >
                             {tg.newSpace.useExisting}
                           </Button>
@@ -728,7 +769,7 @@ function NewSpaceForm({
             </fieldset>
           )}
 
-          <Reveal open={places.length === 0}>
+          <Reveal open={answered && places.length === 0}>
             <p role="alert" className="rounded-md border border-warning/50 bg-warning/5 px-3 py-2 text-sm break-words">
               {tenantMissing
                 ? tg.newSpace.whereTenantMissing
@@ -748,10 +789,13 @@ function NewSpaceForm({
                   <Button
                     type="button"
                     size="sm"
+                    busy={busy && asked === 'left' && tg.newSpace.useLeft}
                     disabled={busy}
-                    onClick={(e) => void submit(e, { owner: leftOwner, name: leftName })}
+                    onClick={(e) => {
+                      setAsked('left')
+                      void submit(e, { owner: leftOwner, name: leftName })
+                    }}
                   >
-                    {busy && <Spinner />}
                     {tg.newSpace.useLeft}
                   </Button>
                   {left.htmlUrl && /^https?:\/\//.test(left.htmlUrl) && (
@@ -792,9 +836,12 @@ function NewSpaceForm({
           <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
             {t.spaces.cancel}
           </Button>
-          <Button type="submit" disabled={busy || places.length === 0}>
-            {busy && <Spinner />}
-            {busy && useRepo ? tg.newSpace.creating : t.spaces.create}
+          <Button
+            type="submit"
+            busy={busy && asked === 'create' && (useRepo ? tg.newSpace.creating : t.spaces.create)}
+            disabled={busy || (answered && places.length === 0)}
+          >
+            {t.spaces.create}
           </Button>
         </DialogFooter>
       </form>

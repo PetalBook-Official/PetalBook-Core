@@ -21,6 +21,7 @@ let runs: Run[] = []
 let root: Root
 let host: HTMLElement
 let less = false
+let phone = false
 const media = window.matchMedia
 
 beforeAll(() => {
@@ -48,7 +49,10 @@ beforeEach(() => {
   vi.useFakeTimers()
   runs = []
   less = false
-  window.matchMedia = ((q: string) => ({ matches: less && q.includes('reduce') })) as unknown as typeof media
+  phone = false
+  window.matchMedia = ((q: string) => ({
+    matches: q.includes('reduce') ? less : phone && q.includes('767'),
+  })) as unknown as typeof media
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -138,6 +142,18 @@ describe('a crossing', () => {
     const left = moves(copiedMain())
     expect(left).toHaveLength(1)
     expect(left[0]!.frames.at(-1)).toEqual({ transform: 'translateX(8px)' })
+  })
+
+  it('is no motion of its own on a phone, where the page slides: the focus goes to the page all the same', async () => {
+    phone = true
+    await show(<Frame />)
+    host.querySelector<HTMLElement>('#leaving')!.focus()
+    await move('admin')
+    await move('admin:acme')
+    await move('app')
+    expect(covers()).toHaveLength(0)
+    expect(runs).toHaveLength(0)
+    expect(document.activeElement).toBe(main())
   })
 
   it('has no direction between two scopes', async () => {

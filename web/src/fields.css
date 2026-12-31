@@ -1,0 +1,37 @@
+/* Safari on iOS, and every app that shows its pages in the system's web view, zooms the page in when a field with text
+   smaller than 16 px takes the focus, and never out again. So on a touch screen whatever is typed into has 16 px at least:
+   said here once for every field, at every width, on every page and in every layer. The meta of the viewport does not
+   forbid zooming: people need it.
+   - The two small sizes of the scale mean 16 px on a field, so `text-sm`, `md:text-sm` and `var(--text-sm)` are right on
+     it as they are. A size of a field's own in a style sheet is one of these variables, or 16 px and more; one written as
+     `text-[0.8rem]` needs `pointer-coarse:text-base!` beside it. fields.test.ts looks.
+   - Without a size of its own a field has that of what is around it, and 16 px where that is less.
+   - What counts is the size of the element with the focus. In the text that is the whole text (17 px), so its code, its
+     tables and its footnotes keep theirs. The Markdown source is one such element, and takes its size from the editor
+     around it, whose line numbers and lines go with it. */
+@layer base {
+    @media (pointer: coarse) {
+        input:not(
+            [type="button"],
+            [type="checkbox"],
+            [type="color"],
+            [type="file"],
+            [type="hidden"],
+            [type="image"],
+            [type="radio"],
+            [type="range"],
+            [type="reset"],
+            [type="submit"]
+        ),
+        textarea,
+        select,
+        .cm-editor {
+            --text-xs: 16px;
+            --text-sm: 16px;
+            font-size: max(16px, 1em);
+        }
+        [contenteditable]:not([contenteditable="false"]) {
+            font-size: max(16px, 1em);
+        }
+    }
+}

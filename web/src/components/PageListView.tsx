@@ -42,10 +42,10 @@ import {
 import type { ListParams, PageSummary, PropFilter, SortKey, ViewScope } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
-import { useOpening, Reveal, Rows } from '@/components/ui/motion'
+import { Reveal, Rows, Sideways, useOpening } from '@/components/ui/motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PageEntriesSkeleton } from '@/components/skeletons'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { isLost } from '@/lib/failure'
 import { useQuickCapture } from '@/components/layout/QuickCapture'
 import { topBarButton } from '@/components/layout/topBarStyles'
@@ -92,6 +92,7 @@ import { PeekProvider } from '@/components/peek/PeekProvider'
 import { PeekBeside } from '@/components/peek/PeekPanel'
 import { FilterBar } from '@/components/files/FilterBar'
 import { FolderTable, PhoneRows } from '@/components/files/FolderTable'
+import { withDrafts } from '@/components/search/searchModel'
 import { folderTypeName } from '@/lib/pageTypes'
 import {
   DEFAULT_STATE,
@@ -104,17 +105,17 @@ import {
   type ViewState,
 } from '@/lib/savedViews'
 import { applyClick, emptySelection, prune, type Selection } from '@/lib/selection'
+import { TableView, ViewTools } from '@/lib/preload'
 import { t } from '@/i18n'
+import { onButton } from '@/i18n/menuWords'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 
-// The table view, with the virtual list it needs, is a chunk of its own: it loads when a table is first shown.
-const TableView = chunk(() => import('@/components/table/TableView'))
-// So are the board, continuous reading and the tools of a view: each is fetched when first shown.
+// The table view, with the virtual list it needs, and the tools of a view are chunks of their own (lib/preload). So are
+// the board, continuous reading and the calendars: each is fetched when first shown.
 const BoardView = chunk(() => import('@/components/board/BoardView'))
 const ReadingView = chunk(() => import('@/components/reading/ReadingView'))
 const CalendarView = chunk(() => import('@/components/calendar/CalendarView'))
 const TimelineView = chunk(() => import('@/components/calendar/TimelineView'))
-const ViewTools = chunk(() => import('@/components/views/ViewTools'))
 
 // Where the listing will be, while its code is read.
 const WAITING = <Skeleton className="h-40 w-full" />
@@ -599,7 +600,8 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
   const nextError = query.isFetchNextPageError ? query.error : null
   const fetchNext = query.fetchNextPage
   const pages = query.data?.pages
-  const items = useMemo(() => pages?.flatMap((p) => p.items) ?? [], [pages])
+  // A search's first part also has the pages that only the person's own draft matches: they stay after the others.
+  const items = useMemo(() => withDrafts(pages?.flatMap((p) => p.items) ?? [], pages?.[0]?.drafts), [pages])
   // The pinned pages come with the first page of the listing, with the rev a reorder is based on.
   const pinned = useMemo(() => (pinsOn ? (pages?.[0]?.pinned ?? []) : []), [pinsOn, pages])
   const pinsRev = pages?.[0]?.pinsRev ?? ''
@@ -826,8 +828,8 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                     variant="ghost"
                     className={`${topBarButton} ${hideFrom[FOLD.create]}`}
                     onClick={() => ops.newFolder(source.folder)}
-                    title={t.manage.newFolder}
-                    aria-label={t.manage.newFolder}
+                    title={onButton(t.manage.newFolder)}
+                    aria-label={onButton(t.manage.newFolder)}
                   >
                     <FolderPlus />
                   </Button>
@@ -837,12 +839,12 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                 <Button
                   size="lg"
                   onClick={() => void newPage()}
-                  disabled={creating}
+                  busy={creating && t.list.creating}
                   aria-label={t.list.newPage}
                   className="pointer-coarse:rounded-full fold-4:w-9 fold-4:px-0"
                 >
-                  {creating ? <Spinner /> : <FilePlus2 />}
-                  <span className={hideFrom[FOLD.secondary]}>{creating ? t.list.creating : t.list.newPage}</span>
+                  <FilePlus2 />
+                  <span className={hideFrom[FOLD.secondary]}>{t.list.newPage}</span>
                 </Button>
               )}
             </>
@@ -882,56 +884,61 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
             ref={listing}
             className={`mx-auto w-full flex-1 px-2 py-4 @xl/main:px-4 ${mode === 'cards' ? 'max-w-7xl' : isTable || filesTable || mode === 'board' || ranged ? 'max-w-[96rem]' : 'max-w-3xl'}`}
           >
-            {/* A narrow window has no path and no name in the middle of its bar: the list says its name here, and the bar
+            <Sideways on={mode} data-stands="frame">
+              {/* A narrow window has no path and no name in the middle of its bar: the list says its name here, and the bar
               once this has gone under it. */}
-            <PageHeading ref={heading} className="px-2">
-              {source.kind === 'folder' ? folderName : title}
-            </PageHeading>
-            {above && <div className="mb-2">{above}</div>}
-            {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
-              wraps when there is no room, so a phone does not spend a row on a lone "+". */}
-            <div
-              key={viewsPending ? 'waiting' : 'tools'}
-              data-stands="all"
-              className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 pb-fade empty:hidden [&>[data-slot=filter-bar]]:mb-0 [&>[data-slot=view-bar]]:mb-0"
-            >
-              {scope && viewsPending && (
-                <>
-                  <Skeleton className="h-8 w-24 pointer-coarse:h-9" />
-                  {isFolder && listLike && <Skeleton className="h-8 w-20 pointer-coarse:h-9" />}
-                </>
-              )}
-              {scope && !viewsPending && (
-                <ViewBar
-                  scope={scope}
-                  views={saved}
-                  rev={working.list?.rev ?? ''}
-                  active={active}
-                  working={state}
-                  modified={modified && mine}
-                  write={write && working.list !== null}
-                  busy={busy}
-                  onPick={working.pick}
-                  onBegin={working.begin}
-                  onEnd={working.end}
-                  onRevert={working.revert}
-                />
-              )}
-              {isFolder && (mode === 'list' || mode === 'cards') && !viewsPending && (
-                <FilterBar
-                  filters={tableFilters}
-                  onChange={setTableFilters}
-                  type={type}
-                  sort={state.sort}
-                  onSort={setSort}
-                  sortDisabled={busy}
-                  mobile={mobile}
-                  headerSort={filesTable}
-                  manual={manualOffered}
-                  folders={filesTable ? { mixed, onToggle: () => setMixed(!mixed) } : undefined}
-                />
-              )}
-            </div>
+              <PageHeading ref={heading} className="px-2">
+                {source.kind === 'folder' ? folderName : title}
+              </PageHeading>
+              {above && <div className="mb-2 px-2">{above}</div>}
+              {/* The view tabs (or just the button for a new view) and the Sort and filter button share one row, which
+              wraps when there is no room, so a phone does not spend a row on a lone "+". Under the name it starts where
+              the name does. */}
+              <Rows
+                as="div"
+                on={`${active?.id}:${modified}`}
+                key={viewsPending ? 'waiting' : 'tools'}
+                data-stands="all"
+                className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 px-2 pb-fade @xl/main:px-0 empty:hidden [&>[data-slot=filter-bar]]:mb-0 [&>[data-slot=view-bar]]:mb-0"
+              >
+                {scope && viewsPending && (
+                  <>
+                    <Skeleton className="h-8 w-24 pointer-coarse:h-9" />
+                    {isFolder && listLike && <Skeleton className="h-8 w-20 pointer-coarse:h-9" />}
+                  </>
+                )}
+                {scope && !viewsPending && (
+                  <ViewBar
+                    scope={scope}
+                    views={saved}
+                    rev={working.list?.rev ?? ''}
+                    active={active}
+                    working={state}
+                    modified={modified && mine}
+                    write={write && working.list !== null}
+                    busy={busy}
+                    onPick={working.pick}
+                    onBegin={working.begin}
+                    onEnd={working.end}
+                    onRevert={working.revert}
+                  />
+                )}
+                {isFolder && (mode === 'list' || mode === 'cards') && !viewsPending && (
+                  <FilterBar
+                    filters={tableFilters}
+                    onChange={setTableFilters}
+                    type={type}
+                    sort={state.sort}
+                    onSort={setSort}
+                    sortDisabled={busy}
+                    mobile={mobile}
+                    headerSort={filesTable}
+                    manual={manualOffered}
+                    folders={filesTable ? { mixed, onToggle: () => setMixed(!mixed) } : undefined}
+                  />
+                )}
+              </Rows>
+            </Sideways>
             <Reveal open={views.isError}>
               <p className="mb-2 text-xs text-muted-foreground">{t.views.loadFailed}</p>
             </Reveal>
@@ -1088,7 +1095,7 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                     </Button>
                     <Button variant="outline" size="sm" onClick={() => ops.newFolder(source.folder)}>
                       <FolderPlus />
-                      {t.manage.newFolder}
+                      {onButton(t.manage.newFolder)}
                     </Button>
                   </div>
                 )}
@@ -1184,10 +1191,9 @@ function Listing({ source, above }: { source: ListSource; above?: ReactNode }) {
                       variant="outline"
                       size="sm"
                       onClick={() => void fetchNext()}
-                      disabled={query.isFetchingNextPage}
+                      busy={query.isFetchingNextPage && t.list.loadingMore}
                     >
-                      {query.isFetchingNextPage ? <Spinner /> : null}
-                      {query.isFetchingNextPage ? t.list.loadingMore : t.list.loadMore}
+                      {t.list.loadMore}
                     </Button>
                   ) : null}
                   <span className="text-xs text-muted-foreground">

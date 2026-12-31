@@ -83,6 +83,7 @@ export const tenantsEn: TenantsMessages = {
     manage: 'Edit',
     manageFor: (name: string) => `Edit plan: ${name}`,
     delete: 'Delete',
+    deleteAsk: 'Delete…',
     deleteFor: (name: string) => `Delete plan: ${name}`,
     deleteTitle: (name: string) => `Delete the plan "${name}"?`,
     deleteHelp: 'The plan and its rules will be deleted. A plan that organizations still use cannot be deleted.',
@@ -122,6 +123,7 @@ export const tenantsEn: TenantsMessages = {
     edit: 'Edit',
     editFor: (key: string) => `Edit rule: ${key}`,
     remove: 'Remove',
+    removeAsk: 'Remove…',
     removeFor: (key: string) => `Remove rule: ${key}`,
     removeTitle: (name: string) => `Remove the rule for "${name}"?`,
     removeHelp: (n: number) =>
@@ -329,13 +331,28 @@ export const tenantsEn: TenantsMessages = {
         local_only: 'Password only',
       },
       'signin.passkeyRoles': { admin: 'Administrators', member: 'Members', viewer: 'Viewers' },
+      'apps.access': { allow: 'Allowed', refuse: 'Not allowed' },
+      'apps.platforms': { '*': 'All platforms', desktop: 'Desktop', ios: 'iOS and iPadOS', android: 'Android' },
       'admin.viewAs.notify': {
         none: 'Do not tell them',
         after: 'Tell them once it starts',
         before: 'Ask them first',
       },
-      'sharing.maxOpen': { organization: 'Everyone in the organization', members: 'Members of the space only' },
-      'sharing.maxEdit': { organization: 'Everyone in the organization', members: 'Members of the space only' },
+      'people.homeSearch': {
+        all: 'Everyone',
+        known: 'People sharing a space',
+      },
+      'sharing.maxOpen': {
+        anyone: 'Anyone with the link',
+        signedIn: 'Anyone signed in, with the link',
+        organization: 'Everyone in the organization',
+        members: 'Members of the space only',
+      },
+      'sharing.maxEdit': {
+        signedIn: 'Anyone signed in, with the link',
+        organization: 'Everyone in the organization',
+        members: 'Members of the space only',
+      },
       'sharing.spaceDefault': {
         organizationEdit: 'Everyone in the organization can edit',
         organizationRead: 'Everyone in the organization can read',
@@ -345,6 +362,11 @@ export const tenantsEn: TenantsMessages = {
         readers: 'Everyone who can read the space',
         managers: 'Only those who manage the space',
         off: 'No one',
+      },
+      'moderation.filter': {
+        off: 'Off',
+        flag: 'Publish and report',
+        refuse: 'Refuse',
       },
       'language.default': { 'en-US': 'English', 'zh-CN': '简体中文' },
       'registration.mode': {
@@ -371,6 +393,30 @@ export const tenantsEn: TenantsMessages = {
     saving: 'Saving…',
     saved: 'Saved',
     listHint: 'One domain per line',
+    types: {
+      cancel: 'Cancel',
+      done: 'Done',
+      all: 'All types',
+      shown: 'Only what a page can show',
+      own: 'Custom list',
+      shownHelp: 'Pictures, audio, video, PDF, and plain text (.txt).',
+      edit: 'Edit list',
+      dialogHelp: 'Choose the file types that may be attached to pages.',
+      everything: 'Everything a page can show',
+      groups: {
+        documents: 'Documents',
+        archives: 'Archives',
+        photos: 'Camera and scanner photos',
+        media: 'More audio and video',
+      },
+      others: 'Other types',
+      othersHelp: 'Extensions, separated by spaces or commas, for example: psd, dwg.',
+      wrong: (entry: string) => `“${entry}” is not an extension.`,
+      useLast: (entry: string, last: string) => `“${entry}” is not an extension. Use ${last}.`,
+      looser: (list: string) => `Not allowed by the rule above: ${list}.`,
+      none: 'Choose at least one type.',
+      tooMany: (max: number) => `A list holds at most ${max} types.`,
+    },
     layers: { site: 'Site', tenant: 'Organization', space: 'Space', person: 'Personal' },
     groupsLabel: 'Groups',
     groups: {
@@ -379,6 +425,7 @@ export const tenantsEn: TenantsMessages = {
       rate: 'Request rates',
       signin: 'Sign-in',
       sessions: 'Sessions',
+      apps: 'Apps',
       captcha: 'Captcha',
       storage: 'Storage',
       cache: 'Cache',
@@ -406,6 +453,7 @@ export const tenantsEn: TenantsMessages = {
       groups: 'Groups',
       publishing: 'Publishing',
       sharing: 'Sharing',
+      people: 'Personal information',
       drop: 'Drop area',
       feedback: 'Feedback',
       todos: 'To-dos',
@@ -435,8 +483,10 @@ export const tenantsEn: TenantsMessages = {
     savedCount: (n: number) => (n === 1 ? 'Saved 1 setting' : `Saved ${n} settings`),
     savedSome: (saved: number, attention: number) => `${saved} saved, ${attention} need attention`,
     skippedAfter: 'Not sent: it depends on a change on this page that was not saved. Fix that one and save again.',
-    leaveUnsaved: (n: number) =>
-      n === 1 ? 'You have 1 unsaved change. Leave and lose it?' : `You have ${n} unsaved changes. Leave and lose them?`,
+    leaveUnsaved: {
+      title: (n: number) => (n === 1 ? 'Discard 1 unsaved change?' : `Discard ${n} unsaved changes?`),
+      text: 'Unsaved changes are lost when you leave.',
+    },
     lockedValue: (what: string) => `Locked by the site: ${what}`,
     errors: {
       setting_locked: 'A higher level has locked this setting; lift the lock there first.',
@@ -455,6 +505,7 @@ export const tenantsEn: TenantsMessages = {
       other: 'That did not work',
     },
     names: {
+      'attachments.types': 'Allowed attachment types',
       'registration.mode': 'Who may create an account',
       'registration.domains': 'Email domains registration allows',
       'signin.social': 'Social sign-in its people may use',
@@ -467,6 +518,8 @@ export const tenantsEn: TenantsMessages = {
       'legal.contact': 'Contact address',
       'moderation.respondHours': 'Hours in which reports are to be closed',
       'moderation.keepDays': 'Days a closed report is kept',
+      'moderation.filter': 'Word filter for public text and names',
+      'moderation.words': 'Words of the word filter',
       'admin.viewAs.notify': 'Tell people when an administrator views the app as them',
       'admin.viewAs.approval': 'A second administrator approves views of people and exports of their data',
       'daily.own': 'Spaces may use a daily text source of their own',
@@ -483,6 +536,7 @@ export const tenantsEn: TenantsMessages = {
       'audit.downloads': 'Record attachment and file downloads',
       'audit.api': 'Record API token and MCP calls',
       'audit.retentionDays': 'Days the audit rows of views and exports are kept at least (0: the general rules)',
+      'audit.places': 'IP locations',
       'audit.keepDays': 'Days audit rows are kept (0: no age limit)',
       'audit.keepRows': 'Audit rows kept in all',
       'audit.keepMode': 'How the days and the row count combine',
@@ -555,10 +609,18 @@ export const tenantsEn: TenantsMessages = {
       'signin.lockout.minutes': 'Minutes a lockout lasts',
       'signin.lockout.scope': 'What a lockout covers',
       'signin.perMinute': 'Sign-in attempts a minute',
-      'signin.maxFailures': 'Failures before a lockout',
+      'signin.maxFailures': 'Failures per username',
+      'signin.maxAddressFailures': 'Failures per address',
       'signin.windowMinutes': 'Minutes failures are counted over',
       'sessions.idleDays': 'Days a session may sit idle',
       'sessions.maxDays': 'Days a session may last',
+      'apps.access': 'Use of the PetalBook apps',
+      'apps.platforms': 'Platforms the apps may be used on',
+      'apps.idleDays': 'Days an app sign-in may sit idle',
+      'apps.maxDays': 'Days an app sign-in may last',
+      'apps.minVersion.desktop': 'Lowest version of the desktop app',
+      'apps.minVersion.ios': 'Lowest version of the iOS and iPadOS app',
+      'apps.minVersion.android': 'Lowest version of the Android app',
       'captcha.provider': 'Captcha provider',
       'captcha.contexts': 'Where the captcha is asked',
       'storage.remotes.require': 'Remote repository required for spaces',
@@ -578,9 +640,13 @@ export const tenantsEn: TenantsMessages = {
       'language.default': 'Default language',
       'publishing.site': 'Spaces may publish pages as a site',
       'publishing.githubPages': 'Spaces may publish through GitHub Pages',
-      'sharing.maxOpen': 'Who spaces may be opened to',
+      'sharing.maxOpen': 'Who spaces and pages may be opened to',
       'sharing.maxEdit': 'Who may be allowed to edit',
       'sharing.spaceDefault': 'General access of a new space',
+      'sharing.newPeoplePerHour': 'New people one person may share pages with in an hour',
+      'sharing.peoplePerPage': 'People one page may be shared with by name',
+      'people.showEmails': 'People of an organization see each other’s email address',
+      'people.homeSearch': 'Finding people outside organizations',
       'exports.members': 'Who may download pages, folders and spaces as files',
       'exports.days': 'Days an export is kept before it is removed',
       'exports.maxBytes': 'Total room all stored exports may take on the server',
@@ -590,15 +656,23 @@ export const tenantsEn: TenantsMessages = {
       'exports.keptPerPerson': 'Ready exports one person may keep',
       'exports.bytesPerPerson': 'Storage that one person’s exports may use',
       'features.feedback': 'In-app feedback to the administrators',
+      'features.offline': 'Offline copies on people’s devices',
       'usage.overview': 'Usage counting',
       'todos.email': 'Email reminders for to-dos',
       'feedback.publicUrl': 'Link to public ideas and votes (https only; empty for none)',
       'welcome.space': 'Space whose pages every new person gets a copy of',
       'features.ownGithub': 'The organization’s own GitHub App',
       'storage.target.createsPerHour':
-        'Repositories one organization’s spaces may create at its storage target per hour (burst of 5)',
+        'Repositories that may be created per hour through one installation of the GitHub App (at most 20 at once)',
+      'storage.moveCooldownHours': 'Cooldown between moves of a space (hours)',
     },
     helps: {
+      'attachments.types':
+        'Applies to files added from now on. Existing attachments stay usable. Files that arrive through a connected repository are not checked. The drop area is not affected. A file’s type is told by its extension. Unless all types are allowed, some files whose content clearly does not match their extension are refused as well. This keeps pages orderly. It is not a protection against harmful files.',
+      'storage.moveCooldownHours':
+        'The minimum time before a space may be moved again after a successful move. Notes and attachments are counted separately. Moves that failed or were canceled are not counted. Moves made by an administrator on behalf of others are not restricted. A value of 0 disables the restriction; the maximum is 720.',
+      'storage.target.createsPerHour':
+        'Repositories created at a storage target when spaces are created or moved are counted together for each installation of the GitHub App. When the limit is reached, further moves wait. A value of 0 allows none.',
       'features.tokens':
         'On by default. Off, nobody of the organization can create or use API tokens; the tokens are kept and work again when it is on. An organization may switch it off for itself; the site may force it for one organization.',
       'features.mcp':
@@ -621,7 +695,8 @@ export const tenantsEn: TenantsMessages = {
         'Off by default: the server has only the default organization. Switching it off leaves the organizations that exist as they are; it only stops new ones. Organizations are kept apart by query conditions in one process and one database.',
       'storage.remotes.require':
         'Empty, "any", or the id of a connection such as "github". The sort of remote every space must follow.',
-      'storage.hosts': 'One host per line; * allows any. Read only when the server was started with --remote-host.',
+      'storage.hosts':
+        'One host per line; * allows any. A host that cannot send contents on demand (such as git.sr.ht; * allows such hosts too) is refused by default; see “Remotes that cannot sync partially”. Read only when the server was started with --remote-host.',
       'daily.languages': 'Full language tags, such as zh-CN and en-US.',
       'language.default':
         "The language of an account made with none, and the last resort when a text is looked up by language. A person's own language always wins. An organization may set its own default unless the site locks this one.",
@@ -633,11 +708,14 @@ export const tenantsEn: TenantsMessages = {
       'registration.approval':
         'On: everyone who starts joining on their own (registering, single sign-on that would join, an email domain that joins people) waits for an administrator to approve. Invitations are not held. They appear under join requests.',
       'legal.contact':
-        'An email address or an https page where people reach the administrators. It is shown under the sign-in form, with the content rules, and in every notice about a report. Empty shows none.',
+        'An email address or an https page where people reach the administrators. It is shown with the content rules, on the report page and in every notice about a report, and the help button of the sign-in page leads to it while there is no help center. Empty shows none.',
       'moderation.respondHours':
         'Shown to everyone who sends a report. An open report older than this is marked overdue. Reports about the safety of minors are due at once.',
       'moderation.keepDays':
         'A closed report and the copy of what was reported are deleted after this many days, unless the report is held. Applies to reports closed after the change.',
+      'moderation.filter':
+        'Checks public pages, public titles and names against the word list. Refuse: text with a refused word cannot be made public. Publish and report: it is published and a report is opened. Private pages, drafts and shared spaces are never checked. An organization can only be stricter.',
+      'moderation.words': 'Words that are refused, reported or always allowed, in addition to the built-in list.',
       'legal.version':
         "Up to 40 characters, such as 2026-12. When it changes, everyone it applies to must agree again before going on: the site's to everyone, an organization's to its members. Empty asks nothing.",
       'admin.viewAs.notify':
@@ -645,13 +723,21 @@ export const tenantsEn: TenantsMessages = {
       'admin.viewAs.approval':
         'On: every view of a person, and every administrator’s export of a person’s data, waits until a second administrator of the same organization approves it. Nobody approves their own request; it lapses after 24 hours. Decided under Users, Approvals.',
       'sharing.maxOpen':
-        'The widest general access a space may have. With members of the space only, every space is closed to the rest of its organization at once; what was chosen is kept and takes effect again when the limit is loosened. Members of a space are not affected. An organization can only tighten what the site sets.',
+        'The widest general access a page may have; a space can be opened to its organization at most. Public pages need anyone with the link. A tighter limit closes links, public pages and open spaces at once; what was chosen is kept and takes effect again when the limit is loosened. Members of a space are not affected. An organization can only tighten what the site sets.',
       'sharing.maxEdit':
-        'Whether a space may let everyone in its organization edit. With members of the space only, access that was set to editing counts as reading. Members of a space are not affected. An organization can only tighten what the site sets.',
+        'Who may be allowed to edit a page or a space. A space can let its organization edit at most. Beyond the limit, access that was set to editing counts as reading. Members of a space are not affected. An organization can only tighten what the site sets.',
+      'sharing.newPeoplePerHour':
+        'Counts people and email addresses that a page is newly shared with, and usernames that are looked up. An organization can only set a lower number.',
+      'sharing.peoplePerPage':
+        'Counts the people added by name and the invitations that wait. People who are over a lowered number stay. An organization can only set a lower number.',
+      'people.showEmails':
+        'On: where people are chosen or listed, the people of an organization are shown with their email address. Off: with their username. People outside the organization never see an address. An organization can only turn it off.',
+      'people.homeSearch':
+        'Who the people search lists in the personal home. A whole username, starting with @, or a whole verified email address finds its account under either choice.',
       'sharing.spaceDefault':
         'The general access that a new space starts with. Changing it does not open or close existing spaces. When it is locked, every space of the organization has this access, including existing ones. Personal spaces are not affected.',
       'exports.members':
-        'Everyone: anyone who can read a space may download its pages, folders and the whole space as Markdown, HTML or a static site. Managers: only those who manage the space. No one: no downloads (printing remains available). An organization can only tighten what the site sets.',
+        'Everyone: anyone who can read a space may download its pages, folders and the whole space as Markdown, HTML or a static site. Managers: only those who manage the space. No one: nobody. Whoever may not download also cannot print a page, save it as a PDF, or send its text or attachments to another app. An organization can only tighten what the site sets.',
       'exports.queueMax':
         'How many exports may wait for their turn on the whole server (50 by default). Past it, a new export is refused until some have run. Site administrators only.',
       'exports.diskShare':
@@ -675,7 +761,7 @@ export const tenantsEn: TenantsMessages = {
       'quota.bytesPerPerson': "How much disk a person's spaces may take; empty is no limit. Going over only warns.",
       'quota.pagesPerPerson': "How many pages a person's spaces hold in all; empty is no limit. Going over only warns.",
       'files.maxBytes':
-        "The largest a single write may be: every page, attachment and file of an import counts, images too. The site's value is --max-upload and cannot be changed here; an organization may set any value up to it. Over it, saving is refused and what you wrote stays where it is.",
+        'The largest a single write may be: every page, attachment and file of an import counts, images too; at most 256 MB. Organizations and users follow the level above by default and may have a smaller value. Over it, saving is refused and what you wrote stays where it is.',
       'domains.joinRole':
         "The role given to a person who joins by the domain of their address, at once or when an administrator approves the request. Only roles that are not the administrator's are offered.",
       'signin.mode':
@@ -690,6 +776,20 @@ export const tenantsEn: TenantsMessages = {
         "Days without use after which a session of this organization's people ends. Shorter than the site's unless the site allows more; it applies to sessions that exist already.",
       'sessions.maxDays':
         "Days a session of this organization's people may last in all, however often it is used. Shorter than the site's unless the site allows more; it applies to sessions that exist already.",
+      'apps.access':
+        'For the whole site: whether people may sign in with the PetalBook apps. For an organization: whether its spaces can be opened in them. When not allowed, the web version can still be used, and offline copies stay on the device as read-only.',
+      'apps.platforms':
+        'Which apps may be used while the apps are allowed. The platforms that are not selected are treated as not allowed.',
+      'apps.idleDays':
+        'Days without use after which the sign-in of an app ends, from 1 to 90. An organization’s value determines when its members must sign in again to open its spaces in the app; it applies to sign-ins that exist already.',
+      'apps.maxDays':
+        'Days the sign-in of an app may last in all, however often it is used. Empty is no limit. It applies to sign-ins that exist already.',
+      'apps.minVersion.desktop':
+        'An app below this version has to be updated before it can connect again, for example 1.2.0. What is on the device is kept and is sent after the update. Its pre-releases count as below it. Empty is no limit. The web version is not affected.',
+      'apps.minVersion.ios':
+        'An app below this version has to be updated before it can connect again, for example 1.2.0. What is on the device is kept and is sent after the update. Its pre-releases count as below it. Empty is no limit. The web version is not affected.',
+      'apps.minVersion.android':
+        'An app below this version has to be updated before it can connect again, for example 1.2.0. What is on the device is kept and is sent after the update. Its pre-releases count as below it. Empty is no limit. The web version is not affected.',
       'captcha.contexts':
         "Where a captcha is asked of this organization's people: signing in, password reset and registration, when the form is opened for this organization (?tenant=). A form opened without one has the site's settings, and a form the site asks stays asked.",
       'audit.signins':
@@ -733,7 +833,7 @@ export const tenantsEn: TenantsMessages = {
       'usage.overview':
         'Whether the people and devices that use this site each day are counted, by platform and app version. Only numbers are kept, nothing about a person. While it is off nothing is counted.',
       'todos.email':
-        'Whether reminders about pages of an organization may be sent by email. A reminder always appears in the notification center; this only decides whether email may leave.',
+        'Whether reminders about pages of an organization may be sent by email. A reminder always appears in Activity; this only decides whether email may leave.',
       'recycle.days':
         'How many days deleted spaces and people stay in the recycle bin before they are purged. Site administrators only.',
       'accounts.multipleEmails':
@@ -743,11 +843,11 @@ export const tenantsEn: TenantsMessages = {
       'users.emailNonAscii':
         'Off by default: an address with characters outside ASCII (a Unicode name before the @, an internationalized domain) is refused. On: it is accepted and compared in one form (the domain as punycode, the name normalized and case folded), so it stays unique. Mail to such an address needs a mail relay that supports SMTPUTF8. Site administrators only.',
       'storage.assets':
-        "Whether a new space synced to a platform keeps its attachments in its own repository or in a separate attachments repository (<name>-assets). Separate is the default. Order: the site's lock, the site's lock for one organization, the site's default, the organization's default, then the space's owner. A space with no remote keeps attachments in the space. “In the site's bucket” is offered only while the site has a bucket (Storage, Bucket). When an organization's limits table turns the attachments repository off, only the space is possible.",
+        "Whether a new space synced to a platform keeps its attachments in its own repository or in a separate attachments repository (<name>-assets). Separate is the default. Order: the site's lock, the site's lock for one organization, the site's default, the organization's default, then the space's owner. A space with no remote keeps its attachments on the PetalBook server. “In the site's bucket” is offered only while the site has a bucket (Storage, Bucket). When an organization's limits table turns the attachments repository off, only the space is possible.",
       'storage.assets.ownStorageExempt':
-        "On (the default): a space whose owner stores it on their own storage is exempt from the site's rule for where attachments go, so its owner decides. Off: the site's default or lock applies to those spaces too. Storage targets of their own arrive with 3.6; until then the switch is only stored.",
+        "On (the default): in an organization that uses its own storage target, the site's default and lock for where attachments go do not apply to new spaces; the organization's own settings do. Off: they apply there too.",
       'storage.partial.unsupported':
-        'What happens when a space is connected to a remote that cannot sync partially. Allow (the default): the space is cloned in full. Refuse: connecting it is refused; spaces already connected keep working. Refuse is the stricter. A host not found out yet is let through.',
+        'What happens when a space is connected to a remote that cannot sync partially. Refuse (the default): connecting it is refused, and a host not found out yet is asked as it is connected; spaces already connected keep working. Allow: the space is cloned in full, which takes more room. Refuse is the stricter.',
       'mail.useSite':
         "On (the default): an organization with no mail sender of its own sends through the site's, under the organization's name. Off: it sends nothing until it sets one up. To force it off, the site must lock it off (for all, or by a rule for one organization); an off that is not locked can be turned back on by the organization. An organization with a sender of its own always uses it.",
       'daily.useSiteApis':
@@ -774,6 +874,18 @@ export const tenantsEn: TenantsMessages = {
       'mail.password': 'Mail password (SMTP)',
       'captcha.secret': 'Captcha secret',
       'signin.appleKey': 'Sign in with Apple key (.p8)',
+      'push.apnsKey': 'Apple push key (production)',
+      'push.apnsSandboxKey': 'Apple push key (development)',
+      'push.fcmAccount': 'Google push service account key',
+      'push.vapidKey': 'Web push key',
+      'maxmind.licenseKey': 'MaxMind license key',
+      'ipinfo.token': 'IPinfo token',
+      'ip2location.key': 'IP2Location.io key',
+      'ipregistry.key': 'Ipregistry key',
+      'ipgeolocation.key': 'ipgeolocation.io key',
+      'ipdata.key': 'ipdata key',
+      'ipPlaces.onlineSecret': 'Key of the custom online source',
+      'ipPlaces.databaseSecret': 'Secret of the location database download',
     } as Record<string, string>,
     set: 'Set',
     notSet: 'Not set',
@@ -784,6 +896,8 @@ export const tenantsEn: TenantsMessages = {
     clearFor: (name: string) => `Clear: ${name}`,
     managedBy: 'Changed through the GitHub connection, which checks it.',
     managedByApple: 'Changed with the Apple sign-in provider (Security, Sign-in providers).',
+    managedByPush: 'Managed under Push.',
+    managedByPlaces: 'Changed under Audit log, IP locations.',
     featureOff: 'This organization does not have the feature this secret belongs to, so it cannot be set.',
     replaceTitle: (name: string) => `Replace ${name}`,
     replaceHelp: 'The new value replaces the saved one at once. It is never shown again, here or anywhere else.',

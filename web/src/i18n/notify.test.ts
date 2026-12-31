@@ -63,11 +63,16 @@ describe('the notices of a limit', () => {
     expect(near.body).toContain('8.5 MB')
     expect(near.body).toContain('10 MB')
     expect(near.body).toContain('Globex')
-    expect(near.to).toBe('/settings/usage')
+    expect(near.to).toBe('/settings/storage?part=cloud')
     const over = item('quota_over', { quota: 'pages', scope: 'tenant', limit: 1000, used: 1200, tenant: 'Globex' })
     expect(over.title).toBe(tn.items.quotaOver.title(tn.items.quotaWhat.pages, 'tenant'))
     expect(over.body).toContain('1,200')
     expect(over.to).toBe('/admin/storage/usage')
+    const all = item('quota_near', { quota: 'spaces', scope: 'person', limit: 3, used: 3, tenant: '' })
+    expect(all.title).toBe(tn.items.quotaNear.spacesTitle('person'))
+    expect(all.body).toBe(tn.items.quotaNear.spaces('3', ''))
+    expect(all.to).toBe('/spaces')
+    expect(near.body + all.body).not.toContain('%')
     // The number of spaces has its own sentence: nothing becomes read only for it.
     expect(item('quota_over', { quota: 'spaces', scope: 'person', limit: 3, used: 3, tenant: '' }).body).toBe(
       tn.items.quotaOver.spaces('3', '3', ''),

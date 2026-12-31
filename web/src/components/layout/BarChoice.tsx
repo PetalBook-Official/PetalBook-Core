@@ -27,6 +27,7 @@ export function BarChoice<V extends string>({
   // Where the pill is, and under which choice; nothing while it is nowhere.
   const lies = useRef<{ value: string; left: number; width: number } | null>(null)
 
+  const offered = options.map((o) => o.value).join(' ')
   // What the observer calls: the latest one, which knows the value.
   const place = useRef(() => {})
   useLayoutEffect(() => {
@@ -51,15 +52,16 @@ export function BarChoice<V extends string>({
       lies.current = { value, left, width }
     }
     place.current()
-  })
-  const count = options.length
+    // (Not each time it is drawn: whether the buttons moved is asked of the page, which may be laid out anew for the answer.
+    // The observer says so when they did.)
+  }, [value, offered])
   useLayoutEffect(() => {
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(() => place.current())
     watch.observe(group.current!)
     for (const button of group.current!.querySelectorAll('button')) watch.observe(button)
     return () => watch.disconnect()
-  }, [count])
+  }, [offered])
 
   return (
     <div

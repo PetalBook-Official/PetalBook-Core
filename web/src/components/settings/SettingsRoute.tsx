@@ -1,27 +1,38 @@
+import { OverList } from '@/components/ui/layerHead'
 import { useCallback, useEffect, useLayoutEffect, type ReactNode, type RefObject, useRef } from 'react'
-import { SETTINGS_BODY, SETTINGS_DIALOG_SIZE, SETTINGS_NAV_WIDTH } from '@/components/layout/frames'
+import { SETTINGS_BODY, SETTINGS_DIALOG_SIZE, SETTINGS_HEAD, SETTINGS_NAV_WIDTH } from '@/components/layout/frames'
+import { FindField, FindHits } from '@/components/find/Find'
+import type { Entry } from '@/components/find/types'
+import { useFind } from '@/components/find/useFind'
+import { useFeature } from '@/lib/features'
+import { ScrollDown } from '@/components/ui/scroll-down'
 import { useScrollCurrentIntoView } from '@/components/ui/scroll-fade'
-import { Link, Navigate, useLocation, useMatch, useNavigate, useNavigationType } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
-import { X } from 'lucide-react'
+import { ArrowLeft, X } from 'lucide-react'
 import { useAccount, useActiveSpace, useSession } from '@/api/hooks'
 import { ErrorState } from '@/components/common'
+import { isOn, useOrgPlace, usePresence, useStillUnderPointer } from '@/lib/known'
 import { can, canWrite } from '@/lib/permissions'
+import { useSpaceRights } from '@/lib/spaceRights'
 import { SectionSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
 import { trapTab } from '@/components/ui/focusTrap'
 import { makeGhost, useExitGhost } from '@/components/ui/exitGhost'
 import { DialogOverlay, DialogPortal, DialogTitle } from '@/components/ui/dialog'
+import { PageGate } from '@/components/ui/page-gate'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { EASE, flow, motionOk, MS } from '@/lib/motion'
-import { swiped } from '@/lib/swiped'
+import { motionOk } from '@/lib/motion'
+import { ownStep, swiped } from '@/lib/swiped'
 import { useOverlayDocumentTitle } from '@/lib/useDocumentTitle'
 import { t } from '@/i18n'
+import { ts } from '@/i18n/signin'
+import { AddSignInMethod } from './AddSignInMethod'
 import { GeneralPanel } from './GeneralPanel'
 import { ConnectionsPanel } from './ConnectionsPanel'
 import { ImportPanel } from './ImportPanel'
 import { PreferencesPanel } from './PreferencesPanel'
+import { NotificationSettings } from '@/components/notifications/NotificationSettings'
 import { OrganizationsPanel } from './OrganizationsPanel'
 import { ProfilePanel } from './ProfilePanel'
 import { SecurityPanel } from './SecurityPanel'
@@ -30,26 +41,39 @@ import { SettingsBar, SettingsList } from './SettingsList'
 import { PageName, SectionIcon, SettingsNote } from './SettingsParts'
 import {
   groupsOf,
+  CLOUD,
+  groupTitle,
   hasSpaceParts,
+  hasStorageParts,
   isSectionId,
   MY_EXPORTS_HASH,
   resolveSection,
   SECTIONS,
+  STORAGE_PART,
   settingsPath,
+  settingsPlace,
   visibleSections,
+  type BelowId,
   type SectionId,
   type Visibility,
 } from './sections'
-import { useSettingsLink, type SettingsState } from './useSettings'
+import { goesOver, shades, useSettingsWay } from './pageWay'
+import { outOfSettings, useSettingsLink, type SettingsState } from './useSettings'
 import { SyncPanel } from './SyncPanel'
-import { useUnavailable } from './useAvailability'
+import { useOffered } from './useAvailability'
 import { MyGroupsPanel } from './MyGroupsPanel'
 import { LocalSyncPanel } from './LocalRemote'
 import { isLocalMulti } from '@/lib/localSpaces'
 import { MembersPanel } from './MembersPanel'
+import { arrive } from '@/components/ui/arrive'
 import { Rows, useOpening } from '@/components/ui/motion'
+import { useQueryClient } from '@tanstack/react-query'
+import { whenIdle } from '@/lib/preload'
+import { readSection } from './sectionData'
 import { chunk } from '@/lib/chunk'
 
+// About has words of its own, read with it.
+const AboutPanel = chunk(() => import('./AboutPanel'))
 // The page types' editor is a chunk of its own, loaded when its section is opened.
 const TypesPanel = chunk(() => import('./TypesPanel'))
 // So is the home page's setup, which has the words of the home page with it.
@@ -58,20 +82,49 @@ const HomePanel = chunk(() => import('./HomePanel'))
 const TemplatesPanel = chunk(() => import('./TemplatesPanel'))
 // And the API tokens', which have their own words.
 const TokensPanel = chunk(() => import('./TokensPanel'))
-// Usage has the words of quotas with it.
-const UsagePanel = chunk(() => import('./UsagePanel'))
+// The blocked people have words of their own.
+const BlockedPanel = chunk(() => import('./BlockedPanel'))
 // Publishing has the words of public pages with it.
 const PublishingPanel = chunk(() => import('./PublishingPanel'))
+// Storage has its own words.
+const StoragePanel = chunk(() => import('./StoragePanel'))
 
-// A row of the navigation whose section is not yet known to be offered: the room it takes if it is, so the rest does not
-// move when the answer comes.
-function NavPending({ id }: { id: string }) {
-  return (
-    <div data-slot="nav-pending" data-section={id} className="flex h-8 items-center gap-2 px-2.5">
-      <Skeleton className="size-4 shrink-0" />
-      <Skeleton className="h-3.5 w-16" />
-    </div>
+// The sections whose code is a chunk of its own: read ahead once the settings are open, and as an entry is pointed at.
+const CODE: Partial<Record<SectionId, { ahead: () => void }>> = {
+  about: AboutPanel,
+  types: TypesPanel,
+  home: HomePanel,
+  templates: TemplatesPanel,
+  tokens: TokensPanel,
+  publishing: PublishingPanel,
+  blocked: BlockedPanel,
+  storage: StoragePanel,
+}
+
+// The sections to list, and the space whose sections are among them: until the spaces are known the one used last, with the
+// sections it had. `groups`: whether the person administers one, undefined while the account is not read.
+function useListed(told: Visibility, resolving: boolean, groups: boolean | undefined) {
+  const { space, last, rights } = useSpaceRights()
+  const administersGroup = isOn(usePresence('section.groups', groups, useOrgPlace()))
+  const shown = visibleSections({
+    ...told,
+    administersGroup,
+    ...(last && {
+      hasSpace: true,
+      canRead: isOn(rights.read),
+      canWrite: isOn(rights.write),
+      canExport: isOn(rights.export),
+      canManage: isOn(rights.manage),
+      canMembers: isOn(rights.members),
+      disabled: isOn(rights.disabled),
+    }),
+    spacesPending: resolving,
+  })
+  const offered = useOffered(
+    shown.map((s) => s.id),
+    space,
   )
+  return { listed: shown.filter((s) => isOn(offered(s.id))), space }
 }
 
 // What a person does that ends the showing of the part an address names, and how long a page may take to fill in.
@@ -84,14 +137,17 @@ const SETTLE_MS = 10_000
 // closing goes back to where the person came from.
 // In a narrow window `/settings` is the list of the sections, and each is a page over it with an entry of its own in the
 // history: back closes the page, then the list.
+// A page below a section (`/settings/security/add`) has an entry of its own at any width: back leads to the section, which
+// stays under it as it was.
 export default function SettingsRoute() {
   const navRef = useRef<HTMLElement>(null)
-  const ghost = useExitGhost()
   useScrollCurrentIntoView(navRef)
   // Narrower than 768 px the settings are a list, and a page of its own over it for each section.
   const narrow = useIsMobile()
-  const requested = useMatch('/settings/:section')?.params.section
+  const popup = useSettingsWay(narrow, useNavigationType() === 'POP', useExitGhost())
   const location = useLocation()
+  const place = settingsPlace(location.pathname)
+  const requested = place?.section
   const navigate = useNavigate()
   const session = useSession().data
   // The groups the person administers decide whether the Groups section is offered (the account is read for it
@@ -100,12 +156,13 @@ export default function SettingsRoute() {
   const account = accountQuery.data
   const { id: space, spaces, resolving, failed } = useActiveSpace()
   // An address that names the Groups section waits for the account that says whether the person has it.
-  const spacesReady = !resolving && !accountQuery.isLoading
+  // (Asked for again after a failure the section stays: one that came anew would ask once more, and never end.)
+  const spacesReady = !resolving && !(accountQuery.isLoading && accountQuery.errorUpdateCount === 0)
 
   const current = spaces.find((s) => s.id === space)
   const visibility: Visibility = {
     mode: session?.mode,
-    localMulti: isLocalMulti(session),
+    localSync: isLocalMulti(session) && session?.local?.sync === true,
     signedIn: !!session?.user,
     administersGroup: account?.groups.some((g) => g.admin) === true,
     hasSpace: !!current,
@@ -128,10 +185,26 @@ export default function SettingsRoute() {
   ) : (
     <SettingsNote>{t.editor.spaceMissing}</SettingsNote>
   )
-  // What this server cannot offer is not listed; its address still opens the section, which says why there is nothing.
-  // What is still being asked is a placeholder row, neither listed nor left out: nothing shows and then goes.
-  const { off: unavailable, pending } = useUnavailable(shown.map((s) => s.id))
-  const listed = shown.filter((s) => !unavailable.includes(s.id))
+  // What is listed goes by the answers of last time until those of the server are in (lib/known), and what was never
+  // known is not listed: nothing shows and then goes. Where an address leads waits for the server's answers, above. What
+  // this server cannot offer is not listed either; its address still opens the section, which says why there is nothing.
+  const { listed: known, space: listedSpace } = useListed(visibility, resolving, account && visibility.administersGroup)
+  // The code of the listed sections is read when the page is idle (lib/chunk leaves it alone where data is saved).
+  const listedIds = known.map((s) => s.id).join(' ')
+  useEffect(
+    () => whenIdle(() => listedIds.split(' ').forEach((id) => CODE[id as SectionId]?.ahead()), 2000),
+    [listedIds],
+  )
+  const qc = useQueryClient()
+  // Not for the focus the dialog puts on its first entry as it opens: nobody has moved there.
+  const acted = useRef(false)
+  const near = (id: SectionId) => {
+    const read = () => {
+      CODE[id]?.ahead()
+      if (space !== null || SECTIONS.find((s) => s.id === id)?.group !== 'space') readSection(qc, id, space ?? '')
+    }
+    return { onPointerEnter: read, onPointerDown: read, onFocus: () => void (acted.current && read()) }
+  }
   // An address with a hash (`#space-export-title`) shows that part of the section once it is drawn.
   const { hash } = location
   const drawn = !!session && spacesReady
@@ -170,12 +243,17 @@ export default function SettingsRoute() {
   }, [hash, drawn, section, location.key, bodyRef])
 
   const inside = useSettingsLink()
-  const { from, list: overList } = (location.state as SettingsState | null) ?? {}
+  const multipleEmails = isOn(useFeature('accounts.multipleEmails'))
+  const opened = location.state as SettingsState | null
+  const { from, list: overList, section: overSection } = opened ?? {}
+  const out = outOfSettings(opened)
   const close = useCallback(() => {
-    // Opened from inside the app: the entry before this one is where the person was, or the one before the list's.
-    if (from) navigate(overList ? -2 : -1)
-    else navigate('/', { replace: true })
-  }, [from, overList, navigate])
+    // Opened from inside the app: the entry before this one is where the person was, or the one before those of the settings.
+    if (from) {
+      ownStep()
+      navigate(out)
+    } else navigate('/', { replace: true })
+  }, [from, out, navigate])
 
   // An address that names no section, or one this person does not have, goes
   // to the section they would get; the query (a failed sign-in link says why in
@@ -188,44 +266,77 @@ export default function SettingsRoute() {
   // writes into the zip) names the section the space's export moved to.
   // My data, the section that had the person's exports, is part of Import & export now.
   const toExports = requested === 'data' && session?.mode === 'accounts' && !!session.user
+  // Usage, the section that had what the person's spaces take on the server, is a part of Storage now.
+  const toCloud = requested === 'usage' && hasStorageParts(visibility).cloud
+  if (toCloud) query.set(STORAGE_PART, CLOUD)
   const landing = toExports
     ? 'import'
-    : requested === 'general' && location.hash === '#space-export-title' && hasSpaceParts(visibility)
-      ? 'import'
-      : requested === undefined && query.has('connection_error') && shown.some((s) => s.id === 'connections')
-        ? 'connections'
-        : requested === undefined && query.has('sso_error') && shown.some((s) => s.id === 'security')
-          ? 'security'
-          : section
+    : toCloud
+      ? 'storage'
+      : requested === 'general' && location.hash === '#space-export-title' && hasSpaceParts(visibility)
+        ? 'import'
+        : requested === undefined && query.has('connection_error') && shown.some((s) => s.id === 'connections')
+          ? 'connections'
+          : requested === undefined && query.has('sso_error') && shown.some((s) => s.id === 'security')
+            ? 'security'
+            : section
   // In a narrow window an address that names no page the person has is the list.
   const toList = narrow && drawn && landing === section && requested !== section
   const listShown = narrow && (requested === undefined || toList)
   // While it is not yet known what the person has, the page keeps the name its address says.
   const pageName = t.settingsUi.sections[!drawn && isSectionId(requested) ? requested : section]
-  useOverlayDocumentTitle(`${listShown ? '' : `${pageName} · `}${t.settingsUi.title} · ${t.appName}`)
+  // The page below the section, by its address as well.
+  const below = !listShown && (!drawn || section === requested) ? place?.below : undefined
+  const belowName = below && BELOW_NAME[below]()
+  useOverlayDocumentTitle(`${listShown ? '' : `${belowName ?? pageName} · `}${t.settingsUi.title} · ${t.appName}`)
 
-  const { list, pane, leaving, ownRef } = usePageOverList(narrow, listShown, section)
+  const { list, pane, over, leaving, leavingOver, ownRef } = usePageOver(narrow, listShown, section, below)
+  const still = useStillUnderPointer(
+    narrow ? list : navRef,
+    known.map((s) => s.id),
+  )
+  const listed = still.map((id) => known.find((s) => s.id === id) ?? SECTIONS.find((s) => s.id === id)!)
   const back = () => {
     ownRef.current = true
-    // Opened from the list: that is the entry before this one. Opened by a link, the list takes the page's place.
-    if (overList) navigate(-1)
-    else navigate('/settings', { replace: true, state: inside.state })
+    // Opened from what it lies over: that is the entry before this one. Opened by a link, that takes the page's place.
+    if (below ? overSection : overList) {
+      ownStep()
+      navigate(-1)
+    } else navigate(below ? settingsPath(section) : '/settings', { replace: true, state: inside.state })
   }
 
-  if (session && spacesReady && toList && requested !== undefined)
-    return <Navigate to={{ pathname: '/settings', search: location.search }} state={location.state} replace />
-  if (session && spacesReady && !toList && requested !== landing)
-    return (
+  const find = useFind(
+    () => import('./findIndex'),
+    () => ({
+      ...visibility,
+      multipleEmails,
+      listed: known,
+      space: listedSpace ?? undefined,
+      spaceName: current?.name,
+    }),
+  )
+  // As a press on the section in the list, and then to the place in it.
+  const choose = (hit: Entry) => {
+    const state = narrow ? { ...inside.state, list: true, steps: (inside.state.steps ?? 0) + 1 } : inside.state
+    navigate(hit.to, { replace: !narrow, state })
+    find.show(hit)
+  }
+
+  // The dialog stays as the address changes: what is listed already does not go and come again.
+  const leads =
+    !session || !spacesReady ? null : toList && requested !== undefined ? (
+      <Navigate to={{ pathname: '/settings', search: location.search }} state={location.state} replace />
+    ) : !toList && requested !== landing ? (
       <Navigate
         to={{
           pathname: settingsPath(landing),
-          search: location.search,
+          search: toCloud ? `?${query}` : location.search,
           hash: toExports ? MY_EXPORTS_HASH : location.hash,
         }}
         state={location.state}
         replace
       />
-    )
+    ) : null
 
   // The sections that need a space are only drawn while it can be opened, so
   // `sp` is a real space id whenever one of them is showing.
@@ -233,13 +344,16 @@ export default function SettingsRoute() {
   let body: ReactNode = <SectionSkeleton />
   // Import & export has the person's own exports too, of every space: they are there all the same.
   if (unopened && section !== 'import') body = notOpened
-  else if (session && spacesReady) {
+  else if (session && spacesReady && !leads) {
     switch (section) {
       case 'profile':
         body = <ProfilePanel />
         break
       case 'security':
         body = <SecurityPanel />
+        break
+      case 'blocked':
+        body = <BlockedPanel waiting={<SectionSkeleton />} />
         break
       case 'tokens':
         body = <TokensPanel waiting={<SectionSkeleton />} />
@@ -253,11 +367,11 @@ export default function SettingsRoute() {
       case 'connections':
         body = <ConnectionsPanel />
         break
-      case 'usage':
-        body = <UsagePanel waiting={<SectionSkeleton />} />
-        break
       case 'preferences':
         body = <PreferencesPanel />
+        break
+      case 'notifications':
+        body = <NotificationSettings />
         break
       case 'general':
         body = <GeneralPanel space={sp} />
@@ -280,6 +394,12 @@ export default function SettingsRoute() {
       case 'publishing':
         body = <PublishingPanel waiting={<SectionSkeleton />} />
         break
+      case 'storage':
+        body = <StoragePanel waiting={<SectionSkeleton />} {...hasStorageParts(visibility)} />
+        break
+      case 'about':
+        body = <AboutPanel waiting={<SectionSkeleton />} />
+        break
       case 'import':
         body = (
           <>
@@ -292,129 +412,231 @@ export default function SettingsRoute() {
   }
 
   return (
-    <DialogPrimitive.Root
-      open
-      onOpenChange={(open) => {
-        if (open) return
-        // Escape closes what is on top: the page over the list first.
-        if (narrow && !listShown) back()
-        else close()
-      }}
-    >
-      <DialogPortal>
-        <DialogOverlay page />
-        <DialogPrimitive.Popup
-          data-slot="settings-dialog"
-          data-layer="window"
-          ref={ghost}
-          onKeyDown={trapTab}
-          className={`group/depth fixed inset-0 z-50 flex flex-col overflow-hidden bg-background text-sm text-foreground outline-none duration-base ease-enter data-closed:duration-fast data-closed:ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto ${SETTINGS_DIALOG_SIZE} md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95 data-nested-dialog-open:brightness-75`}
-        >
-          {narrow ? (
-            <SettingsList
-              key="list"
-              ref={list}
-              under={!listShown}
-              ready={drawn}
-              listed={listed}
-              pending={pending}
-              user={session?.user}
-              space={sp}
-              spaceName={current?.name}
-              state={inside.state}
-              onBack={close}
-            />
-          ) : (
-            <aside
-              key="nav"
-              className={`flex shrink-0 flex-col ${SETTINGS_NAV_WIDTH} border-r bg-sidebar text-sidebar-foreground`}
-            >
-              <div className="flex items-center gap-1 px-5 pt-5 pr-14 pb-3">
-                <DialogTitle className="text-base font-semibold">{t.settingsUi.title}</DialogTitle>
-              </div>
-              <nav
-                ref={navRef}
-                aria-label={t.settingsUi.nav}
-                className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    <>
+      {leads}
+      <DialogPrimitive.Root
+        open
+        onOpenChange={(open) => {
+          if (open) return
+          // Escape closes what is on top: the page over the list first.
+          if (narrow && !listShown) back()
+          else close()
+        }}
+      >
+        <DialogPortal>
+          {/* On a phone they are a page: what is dark under them is the slide's (pageWay). */}
+          <DialogOverlay page className="max-md:hidden" />
+          <DialogPrimitive.Popup
+            data-slot="settings-dialog"
+            data-layer="window"
+            ref={popup}
+            // The open section's entry (a ring on another one would read as a second selection), not the field: a
+            // phone's keyboard does not come up by itself.
+            initialFocus={() => {
+              const dialog = document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
+              const first = narrow ? '[data-slot="settings-back"]' : 'nav a[aria-current="page"]'
+              // (An entry that is not listed yet takes the focus from the dialog when it comes, below.)
+              return dialog?.querySelector<HTMLElement>(first) ?? dialog
+            }}
+            onKeyDown={trapTab}
+            onKeyDownCapture={() => (acted.current = true)}
+            onPointerDownCapture={() => (acted.current = true)}
+            className={`group/depth fixed inset-0 z-50 flex flex-col overflow-clip bg-background text-sm text-foreground outline-none duration-base ease-enter data-closed:duration-fast data-closed:ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fill-mode-forwards data-closed:fade-out-0 md:inset-auto ${SETTINGS_DIALOG_SIZE} md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-xl md:shadow-2xl md:ring-1 md:ring-foreground/10 md:data-open:zoom-in-95 data-nested-dialog-open:brightness-75`}
+          >
+            {narrow ? (
+              <SettingsList
+                key="list"
+                ref={list}
+                under={!listShown}
+                // (Not for the account, which only says whether there is one row more: the list is there as the slide begins.)
+                ready={!!session && (!resolving || listedSpace !== null)}
+                listed={listed}
+                user={session?.user}
+                space={listedSpace ?? ''}
+                spaceName={current?.name}
+                state={inside.state}
+                onBack={close}
+                near={near}
+                search={<FindField find={find} onChoose={choose} />}
+                found={find.searching && find.ready ? <FindHits find={find} onChoose={choose} /> : null}
+              />
+            ) : (
+              <aside
+                key="nav"
+                className={`flex shrink-0 flex-col ${SETTINGS_NAV_WIDTH} border-r bg-sidebar text-sidebar-foreground`}
               >
-                {groupsOf(listed).map(({ group, sections }) => (
-                  <div key={group} role="group" aria-label={t.settingsUi.groups[group]}>
-                    <div className="px-2 pb-1 text-xs font-medium text-muted-foreground">
-                      {t.settingsUi.groups[group]}
-                      {group === 'space' && current && <span className="ml-1 font-normal">· {current.name}</span>}
-                    </div>
-                    <Rows className="flex flex-col gap-0.5">
-                      {sections.map((s) =>
-                        pending.includes(s.id) ? (
-                          <li key={s.id} aria-hidden="true">
-                            <NavPending id={s.id} />
-                          </li>
-                        ) : (
-                          <li key={s.id}>
-                            <Link
-                              // A section of the space names it: a new tab has not this one's state.
-                              to={settingsPath(s.id, group === 'space' ? sp : undefined)}
-                              replace
-                              state={inside.state}
-                              aria-current={s.id === section ? 'page' : undefined}
-                              className={`flex h-8 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
-                            >
-                              <SectionIcon id={s.id} name={session?.user?.name} />
-                              {t.settingsUi.sections[s.id]}
-                              {s.id === 'general' && <ProblemDot />}
-                            </Link>
-                          </li>
-                        ),
-                      )}
-                    </Rows>
+                <OverList className="[--fade-ground:var(--sidebar)]">
+                  <div className="flex h-12 items-center gap-1 px-5">
+                    <DialogTitle className="text-base font-semibold">{t.settingsUi.title}</DialogTitle>
                   </div>
-                ))}
-              </nav>
-            </aside>
-          )}
-          {!listShown && (
-            // The same element on both sides of 768 px: what was typed in the page stays.
-            <Pane key="pane" ref={pane} leaving={leaving} narrow={narrow} section={section} body={bodyRef} space={sp}>
-              {narrow ? (
-                <SettingsBar title={pageName} onBack={back} />
-              ) : (
-                <header className="flex h-14 shrink-0 items-center border-b px-8 pr-14">
-                  <h2 className="truncate text-sm font-semibold">{pageName}</h2>
-                </header>
-              )}
-              <PageName.Provider value={narrow ? pageName : null}>{body}</PageName.Provider>
-            </Pane>
-          )}
-          {/* The dialog's own corner, not the right pane's header row. */}
-          {!narrow && (
-            <DialogPrimitive.Close
-              key="close"
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  data-slot="settings-close"
-                  className="absolute top-3 right-3 z-10"
-                />
-              }
-            >
-              <X />
-              <span className="sr-only">{t.settingsUi.close}</span>
-            </DialogPrimitive.Close>
-          )}
-        </DialogPrimitive.Popup>
-      </DialogPortal>
-    </DialogPrimitive.Root>
+                  <div className="px-3 pb-1">
+                    <FindField find={find} onChoose={choose} />
+                  </div>
+                </OverList>
+                {/* The list keeps its place under what is found. */}
+                <div className="relative flex min-h-0 flex-1 flex-col">
+                  <ScrollDown
+                    as="nav"
+                    ref={navRef}
+                    aria-label={t.settingsUi.nav}
+                    className={`flex-1 px-3 pt-3 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${find.searching && find.ready ? 'invisible' : ''}`}
+                  >
+                    <Rows as="div" className="flex flex-col gap-4">
+                      {groupsOf(listed).map(({ group, sections }) => (
+                        <div key={group} role="group" aria-label={groupTitle(group)}>
+                          <div className="px-2 pb-1 text-xs font-medium text-muted-foreground">
+                            {groupTitle(group)}
+                            {group === 'space' && current && <span className="ml-1 font-normal">· {current.name}</span>}
+                          </div>
+                          <Rows className="flex flex-col gap-0.5">
+                            {sections.map((s) => (
+                              <li key={s.id} data-listed={s.id}>
+                                <Link
+                                  {...near(s.id)}
+                                  // A section of the space names it: a new tab has not this one's state.
+                                  to={settingsPath(s.id, group === 'space' ? (listedSpace ?? undefined) : undefined)}
+                                  replace
+                                  state={inside.state}
+                                  // From a page below it the section is a step back.
+                                  onClick={(e) => {
+                                    if (!below || s.id !== section || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+                                      return
+                                    e.preventDefault()
+                                    back()
+                                  }}
+                                  aria-current={s.id === section ? 'page' : undefined}
+                                  ref={(a) => {
+                                    if (
+                                      s.id === section &&
+                                      !acted.current &&
+                                      document.activeElement?.getAttribute('data-slot') === 'settings-dialog'
+                                    )
+                                      a?.focus()
+                                  }}
+                                  className={`flex h-8 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 ${s.id === section ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground'}`}
+                                >
+                                  <SectionIcon id={s.id} name={session?.user?.name} />
+                                  {t.settingsUi.sections[s.id]}
+                                  {s.id === 'general' && <ProblemDot />}
+                                </Link>
+                              </li>
+                            ))}
+                          </Rows>
+                        </div>
+                      ))}
+                    </Rows>
+                  </ScrollDown>
+                  <FindHits find={find} onChoose={choose} scrolls className="absolute inset-0 px-3 pt-3 pb-4" />
+                </div>
+              </aside>
+            )}
+            {!listShown && (
+              // The same elements on both sides of 768 px: what was typed in the page stays.
+              <div key="panes" className={narrow ? 'contents' : 'relative flex min-h-0 min-w-0 flex-1 flex-col'}>
+                <Pane
+                  key="pane"
+                  ref={pane}
+                  leaving={leaving}
+                  narrow={narrow}
+                  under={!!below}
+                  section={section}
+                  body={bodyRef}
+                  space={sp}
+                >
+                  {narrow ? (
+                    <SettingsBar title={pageName} named={!below} onBack={back} />
+                  ) : (
+                    <PaneHead>
+                      <h2 className="truncate text-sm font-semibold">{pageName}</h2>
+                    </PaneHead>
+                  )}
+                  <PageName.Provider value={pageName}>
+                    <PageGate key={section} waiting={<SectionSkeleton />}>
+                      {body}
+                    </PageGate>
+                  </PageName.Provider>
+                </Pane>
+                {below && (
+                  <Pane key={below} ref={over} leaving={leavingOver} narrow={narrow} over section={section} space={sp}>
+                    {narrow ? (
+                      <SettingsBar title={belowName!} onBack={back} />
+                    ) : (
+                      <PaneHead>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          data-slot="settings-back"
+                          aria-label={t.settingsUi.back}
+                          className="-ml-2 shrink-0"
+                          onClick={back}
+                        >
+                          <ArrowLeft aria-hidden="true" />
+                        </Button>
+                        <h2
+                          data-slot="settings-name"
+                          tabIndex={-1}
+                          className="truncate text-sm font-semibold outline-none"
+                        >
+                          {belowName}
+                        </h2>
+                      </PaneHead>
+                    )}
+                    <PageName.Provider value={belowName!}>
+                      <PageGate waiting={<SectionSkeleton />}>
+                        {drawn ? <AddSignInMethod onAdded={back} /> : <SectionSkeleton />}
+                      </PageGate>
+                    </PageName.Provider>
+                  </Pane>
+                )}
+              </div>
+            )}
+            {/* The dialog's own corner, not the right pane's header row. */}
+            {!narrow && (
+              <DialogPrimitive.Close
+                key="close"
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    data-slot="settings-close"
+                    className="absolute top-2 right-2 z-10"
+                  />
+                }
+              >
+                <X />
+                <span className="sr-only">{t.settingsUi.close}</span>
+              </DialogPrimitive.Close>
+            )}
+          </DialogPrimitive.Popup>
+        </DialogPortal>
+      </DialogPrimitive.Root>
+    </>
   )
 }
 
-// A section, under its name: beside the navigation, or over the list in a narrow window.
+const BELOW_NAME: Record<BelowId, () => string> = { add: () => ts.methods.addTitle }
+
+// The name of a section beside the navigation. It keeps the room of the scrollbar under it, so that both columns are one.
+const PaneHead = ({ children }: { children: ReactNode }) => (
+  <header className="scroll-gutter h-12 shrink-0 overflow-hidden border-b">
+    <div className={`${SETTINGS_HEAD} h-full`}>
+      {children}
+      {/* The close button lies over this corner. */}
+      <span aria-hidden="true" className="w-8 shrink-0" />
+    </div>
+  </header>
+)
+
+// A section, under its name: beside the navigation, or over the list in a narrow window. A page below it lies `over` it at
+// any width.
 function Pane({
   ref,
   leaving,
   narrow,
+  under = false,
+  over = false,
   section,
-  body,
+  body: given,
   space,
   children: [head, content],
 }: {
@@ -422,11 +644,16 @@ function Pane({
   // Takes the picture of a page that goes.
   leaving: RefObject<HTMLElement | null>
   narrow: boolean
+  // A page lies over it: it stays as it is, out of reach, and unseen where that page is just there.
+  under?: boolean
+  over?: boolean
   section: SectionId
-  body: RefObject<HTMLDivElement | null>
+  body?: RefObject<HTMLDivElement | null>
   space: string
   children: [ReactNode, ReactNode]
 }) {
+  const own = useRef<HTMLDivElement>(null)
+  const body = given ?? own
   // Another section takes the place of the one before.
   useOpening(section, body)
   useLayoutEffect(() => {
@@ -444,12 +671,14 @@ function Pane({
     <div
       ref={ref}
       data-slot="settings-page"
-      className={`@container/pane flex min-h-0 min-w-0 flex-1 flex-col ${narrow ? 'absolute inset-0 bg-background' : ''}`}
+      inert={under}
+      className={`@container/pane isolate flex min-h-0 min-w-0 flex-1 flex-col ${narrow || over ? 'absolute inset-0 bg-background' : ''} ${under && !narrow ? 'invisible' : ''}`}
     >
       {head}
       <div
         data-slot="settings-scroll"
         data-pane-scroll=""
+        data-under-bar=""
         className="scroll-gutter min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         {/* The forms of one space are not another's: a jump in the history may change the space of the open settings. */}
@@ -465,57 +694,73 @@ const SCROLLER = '[data-slot="settings-scroll"]'
 // How long the row of the page that was left is marked.
 const MARK_MS = 1000
 
-// A page comes from the right over the list, and goes the same way as a copy; the finished page or list is in place, and
-// has the focus, from the first frame.
-function usePageOverList(narrow: boolean, listShown: boolean, section: SectionId) {
+// A page comes from the right over the list, or over the section it is below, and goes the same way as a copy; what is
+// come to is in place, and has the focus, from the first frame. In a wide window a page below a section fades in where the
+// section was, and that where the page was, as another section does.
+function usePageOver(narrow: boolean, listShown: boolean, section: SectionId, below: BelowId | undefined) {
   const list = useRef<HTMLDivElement>(null)
   const pane = useRef<HTMLDivElement>(null)
+  const over = useRef<HTMLDivElement>(null)
   const leaving = useRef<HTMLElement | null>(null)
+  const leavingOver = useRef<HTMLElement | null>(null)
   // The step back is that of the button in the bar.
   const own = useRef(false)
-  const before = useRef<{ listShown: boolean; section: SectionId } | null>(null)
+  // How deep: the list, a section, a page below it.
+  const depth = listShown ? 0 : below ? 2 : 1
+  const before = useRef<{ depth: number; section: SectionId; below?: BelowId } | null>(null)
   const type = useNavigationType()
   useLayoutEffect(() => {
     const was = before.current
-    before.current = { listShown, section }
-    const copy = leaving.current
-    leaving.current = null
+    before.current = { depth, section, below }
+    // (Where both go, the one that was on top.)
+    const copy = leavingOver.current ?? leaving.current
+    leaving.current = leavingOver.current = null
     const drawn = type === 'POP' && !own.current && swiped()
     own.current = false
-    if (!narrow || !was || was.listShown === listShown) return
-    const moves = motionOk() && !drawn
-    if (!listShown) {
-      pane.current?.querySelector<HTMLElement>('[data-slot="settings-name"]')?.focus({ preventScroll: true })
-      if (moves && pane.current) flow(pane.current, { transform: 'translateX(100%)' }, { ms: MS.slow, ease: EASE.move })
+    if (!was || was.depth === depth || (!narrow && was.section !== section)) return
+    const layers = [list.current, pane.current, over.current]
+    const top = layers[depth]
+    if (!top) return
+    const moves = narrow && motionOk() && !drawn
+    if (!narrow) arrive([...top.querySelector(SCROLLER)!.firstElementChild!.children])
+    const name = top.querySelector<HTMLElement>('[data-slot="settings-name"]')
+    if (depth > was.depth) {
+      name?.focus({ preventScroll: true })
+      const under = layers[depth - 1]
+      // (Two steps at once: what is between them was not on the screen to give way.)
+      if (moves && under && depth - was.depth === 1) {
+        goesOver(top, [under], false)
+        shades(false, { over: under })
+      }
       return
     }
     const row =
-      list.current?.querySelector<HTMLElement>(`[data-section="${was.section}"]`) ??
-      list.current?.querySelector<HTMLElement>('[data-slot="settings-back"]')
-    row?.focus({ preventScroll: true })
-    // It is where it was, unless the page was opened by a link.
-    row?.scrollIntoView({ block: 'nearest' })
+      depth === 0
+        ? (top.querySelector<HTMLElement>(`[data-section="${was.section}"]`) ??
+          top.querySelector<HTMLElement>('[data-slot="settings-back"]'))
+        : top.querySelector<HTMLElement>(`[data-opens="${was.below}"]`)
+    // (Not from the navigation beside it, where the person is.)
+    if (!document.activeElement?.closest('nav')) {
+      row?.focus({ preventScroll: true })
+      // Its page may still be waited for.
+      if (document.activeElement !== row) name?.focus({ preventScroll: true })
+    }
+    // It is where it was, unless the page was opened by a link. (A section is at its top then, where its button is.)
+    if (depth === 0) row?.scrollIntoView({ block: 'nearest' })
     if (row?.dataset.section) row.dataset.marked = ''
     const timer = window.setTimeout(() => delete row?.dataset.marked, MARK_MS)
-    if (moves && copy && list.current) {
-      list.current.after(copy)
-      const { top } = copy.dataset
-      if (top) copy.querySelector(SCROLLER)!.scrollTop = Number(top)
-      const going = flow(copy, [{ transform: 'none' }, { transform: 'translateX(100%)' }], {
-        ms: MS.base,
-        ease: EASE.leave,
-        keep: true,
-      })
-      void going.finished.then(
-        () => copy.remove(),
-        () => {},
-      )
+    if (moves && copy) {
+      top.after(copy)
+      const at = copy.dataset.top
+      if (at) copy.querySelector(SCROLLER)!.scrollTop = Number(at)
+      goesOver(copy, [top], true)
+      shades(true, { over: top })
     }
     return () => {
       window.clearTimeout(timer)
       delete row?.dataset.marked
       copy?.remove()
     }
-  }, [narrow, listShown, section, type])
-  return { list, pane, leaving, ownRef: own }
+  }, [narrow, depth, section, below, type])
+  return { list, pane, over, leaving, leavingOver, ownRef: own }
 }

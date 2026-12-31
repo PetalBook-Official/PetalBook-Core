@@ -53,6 +53,8 @@ interface Ctx {
   remove: (id: string) => void
   // Gives a page another title.
   rename: (id: string, title: string) => void
+  // Stores an uncommitted draft of a page with another title.
+  draft: (id: string, title: string) => void
 }
 interface Scene {
   space: string
@@ -83,8 +85,12 @@ async function openPage(role: Role, build: (c: Ctx) => string | void, expectText
         }
         owner('PUT', `/pages/${id}`, { baseRev: page.rev, meta: { ...page.meta, title }, body: page.body })
       }
+      const draft = (id: string, title: string) => {
+        const page = owner('GET', `/pages/${id}`).body as { rev: string; meta: Record<string, unknown>; body: string }
+        owner('PUT', `/pages/${id}/draft`, { baseRev: page.rev, meta: { ...page.meta, title }, body: page.body })
+      }
       const current = make('当前页', 'Notes', '正文')
-      const chosen = build({ space, make, remove, rename })
+      const chosen = build({ space, make, remove, rename, draft })
       scene = { space, open: chosen ? { id: chosen, path: '' } : current }
       return [`/s/${space}/p/${scene.open.id}`]
     },
@@ -172,6 +178,21 @@ describe('the page picker', () => {
       () => options().length === 0 && picker()!.textContent!.includes(t.pageLinks.pickerEmpty),
       'the empty note',
     )
+  })
+
+  it('lists a page whose title only the own draft has, after the pages, with the draft mark', async () => {
+    await openPage('editor', ({ make, draft }) => {
+      make('暮雪初晴', 'Tang')
+      draft(make('春晓', 'Tang').id, '暮春')
+    })
+    await typeAtEnd('[[暮')
+    await pickerOptions(2)
+    expect(optionTexts()).toEqual(['暮雪初晴', '暮春'])
+    expect(options()[0].querySelector('[data-slot="draft-mark"]')).toBeNull()
+    expect(options()[1].querySelector('[data-slot="draft-mark"]')?.textContent).toBe(t.search.draft)
+    await key('ArrowDown')
+    await key('Enter')
+    expect(markdown()).toContain('[暮春]')
   })
 
   it('moves with the arrow keys (round and round) and inserts the chosen page with Enter', async () => {

@@ -1,0 +1,15 @@
+/* Icons in large text (lib/iconSize): they are drawn, and laid out, as much larger as the words are, up to half as large
+   again. A box with an icon in it that stands for one (`data-icon-box`) grows as a whole, and by less: it is in a capsule
+   of one height. What is in a box to tick keeps the size of the box, and the bar at the bottom of
+   a phone is of one height, as the system's own is. */
+html[data-large-icons] {
+    & :is(svg.lucide, svg[data-icon], svg[data-brand], [data-slot="space-icon"] > img, img[data-slot="space-icon"]) {
+        zoom: var(--icon-zoom);
+    }
+    & [data-icon-box] {
+        zoom: min(var(--icon-zoom), 1.25);
+    }
+    & :is([data-icon-box], [data-slot="checkbox"], [data-slot="bottom-bar"]) :is(svg, img) {
+        zoom: 1;
+    }
+}

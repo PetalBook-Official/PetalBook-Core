@@ -5,7 +5,7 @@ import { ApiError } from '@/api/client'
 import { useCheckSiteBucket, useDeleteSiteBucket, usePutSiteBucket, useSiteBucket } from '@/api/siteBucket'
 import type { SiteBucket as Bucket, SiteBucketInput } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { SectionSkeleton } from '@/components/skeletons'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import {
@@ -22,7 +22,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
+import { SwitchField } from '@/components/ui/switch-field'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
@@ -102,9 +102,9 @@ function Current({ bucket }: { bucket: Bucket }) {
         {bucket.checkedAt ? tb.checked(absoluteTime(bucket.checkedAt)) : tb.neverChecked}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" disabled={check.isPending} onClick={run}>
-          {check.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}
-          {check.isPending ? tb.checking : tb.check}
+        <Button type="button" variant="outline" busy={check.isPending && tb.check} onClick={run}>
+          <RefreshCw aria-hidden="true" />
+          {tb.check}
         </Button>
         <Button
           type="button"
@@ -152,17 +152,16 @@ function Remove({ onClose }: { onClose: () => void }) {
         </AlertDialogHeader>
         <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
-          <AlertDialogCancel className="min-h-11">{tb.cancel}</AlertDialogCancel>
+          <AlertDialogCancel className="min-h-11!">{tb.cancel}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            className="min-h-11"
-            disabled={del.isPending}
+            className="min-h-11!"
+            busy={del.isPending && tb.removeConfirm}
             onClick={(e) => {
               e.preventDefault()
               go()
             }}
           >
-            {del.isPending && <Spinner />}
             {tb.removeConfirm}
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -217,7 +216,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
     label: string,
     value: string,
     set: (v: string) => void,
-    extra: { help?: string; type?: string; placeholder?: string } = {},
+    extra: { help?: string; type?: string; placeholder?: string; secret?: boolean } = {},
   ) => (
     <div className="grid gap-1.5">
       <Label htmlFor={`${id}-${key}`}>{label}</Label>
@@ -226,6 +225,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
         name={key}
         className="min-h-11 sm:min-h-9"
         type={extra.type ?? 'text'}
+        data-secret={extra.secret ? '' : undefined}
         autoComplete="off"
         spellCheck={false}
         placeholder={extra.placeholder}
@@ -236,7 +236,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
     </div>
   )
   return (
-    <form onSubmit={submit} className="grid min-w-0 gap-3" aria-label={tb.title} noValidate>
+    <form onSubmit={submit} className="grid min-w-0 grid-cols-1 gap-3" aria-label={tb.title} noValidate>
       {field('endpoint', tb.endpoint, endpoint, setEndpoint, {
         help: tb.endpointHelp,
         placeholder: 'https://s3.example.com',
@@ -246,18 +246,7 @@ function Form({ bucket }: { bucket: Bucket | null }) {
         {field('bucket', tb.bucket, name, setName, { placeholder: 'petalbook' })}
       </div>
       {field('prefix', tb.prefix, prefix, setPrefix, { help: tb.prefixHelp, placeholder: 'pb/' })}
-      <div className="flex min-w-0 items-start gap-3">
-        <Switch
-          id={`${id}-path`}
-          className="mt-0.5 min-h-6 min-w-11"
-          checked={pathStyle}
-          onCheckedChange={setPathStyle}
-        />
-        <div className="grid gap-0.5">
-          <Label htmlFor={`${id}-path`}>{tb.pathStyle}</Label>
-          <p className="text-xs text-muted-foreground">{tb.pathStyleHelp}</p>
-        </div>
-      </div>
+      <SwitchField label={tb.pathStyle} help={tb.pathStyleHelp} checked={pathStyle} onCheckedChange={setPathStyle} />
       <div className="grid min-w-0 gap-3" data-slot="bucket-keys">
         {keysShown ? (
           <>
@@ -296,9 +285,8 @@ function Form({ bucket }: { bucket: Bucket | null }) {
       </div>
       <FormNotice>{error}</FormNotice>
       <div>
-        <Button type="submit" disabled={put.isPending || incomplete}>
-          {put.isPending && <Spinner />}
-          {put.isPending ? tb.saving : bucket ? tb.change : tb.save}
+        <Button type="submit" busy={put.isPending && tb.saving} disabled={incomplete}>
+          {bucket ? tb.change : tb.save}
         </Button>
       </div>
     </form>

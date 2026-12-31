@@ -8,7 +8,6 @@ import { api, ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
 import type { FeedbackInput, FeedbackKind, FeedbackTo } from '@/api/types'
 import { FormMessage } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { useTenant } from '@/components/layout/TenantProvider'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,6 +22,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { dropKept, useKept, useTold } from '@/lib/kept'
 import { useFeature } from '@/lib/features'
+import { isOn } from '@/lib/known'
 import { HOME_TENANT, keepMadeFor } from '@/lib/currentTenant'
 import { formatBytes } from '@/lib/bytes'
 import { viewAsId } from '@/lib/viewAs'
@@ -46,7 +46,7 @@ const KINDS: FeedbackKind[] = ['problem', 'idea', 'question']
 export function useFeedbackAvailable(): boolean {
   const session = useSession().data
   const on = useFeature('features.feedback')
-  return session?.mode === 'accounts' && !!session.user && viewAsId() === null && on === true
+  return session?.mode === 'accounts' && !!session.user && viewAsId() === null && isOn(on)
 }
 
 // The most characters of a page and of a user agent the server keeps (docs/api.md, "Feedback").
@@ -106,7 +106,7 @@ export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   // Closing is refused while it sends: opened again it would offer the same text to be sent a second time.
   const sending = useRef(false)
   return (
-    <Dialog open={open} asks onOpenChange={(o) => (o || !sending.current) && onOpenChange(o)}>
+    <Dialog open={open} asks={() => sending.current} onOpenChange={(o) => (o || !sending.current) && onOpenChange(o)}>
       <DialogContent sheet data-slot="feedback-dialog" className="sm:max-w-lg">
         <FeedbackForm key={current} sending={sending} onDone={() => onOpenChange(false)} />
       </DialogContent>
@@ -426,9 +426,8 @@ function FeedbackForm({ sending, onDone }: { sending: RefObject<boolean>; onDone
         >
           {tfb.cancel}
         </Button>
-        <Button type="submit" disabled={!ready}>
-          {pending ? <Spinner /> : null}
-          {pending ? tfb.sending : tfb.send}
+        <Button type="submit" busy={pending && tfb.sending} disabled={!ready}>
+          {tfb.send}
         </Button>
       </DialogFooter>
     </form>

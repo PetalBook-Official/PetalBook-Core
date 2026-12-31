@@ -28,6 +28,11 @@ function sections(): Record<string, string> {
 }
 
 describe('the floating bars', () => {
+  // The browser would scroll by that room, for something new above the text: seen as a jump.
+  it('gives the room of the bars that go to a scroller that is not anchored', () => {
+    expect(css).toMatch(/\[data-low\] > \[data-keyboard-scroller\] \{\s*overflow-anchor: none;/)
+  })
+
   const by = sections()
 
   it('are a touch screen’s alone: outside that nothing but the variables', () => {
@@ -35,6 +40,7 @@ describe('the floating bars', () => {
     expect(by['']!.match(/[^{}\s][^{}]*(?=\{)/g)?.map((s) => s.trim())).toEqual([
       ':root',
       '.dark',
+      'html[data-palette]:not(.dark)',
       'html[data-palette="nord"].dark',
       'html[data-palette="solarized"].dark',
       'html[data-palette="gruvbox"].dark',
@@ -124,8 +130,9 @@ describe('the floating bars', () => {
     }
     const pill = '.bar-choice > [data-slot="bar-pill"]'
     expect(rule(pill)).toContain('height: calc(var(--bar-button, 2.75rem) - 0.5rem);')
-    expect(rule(pill)).toContain(
-      'background-color: color-mix(in oklab, var(--bar-ground), var(--bar-pill-tint) var(--bar-pill-mix));',
+    expect(rule(pill)).toContain('background-color: var(--bar-pill);')
+    expect(css).toContain(
+      '--bar-pill: color-mix(in oklab, var(--bar-ground), var(--bar-pill-tint) var(--bar-pill-mix));',
     )
     // Its color is one line to change, and is the theme's own: no color is written down.
     expect(css.split('--bar-pill-tint:')).toHaveLength(2)
@@ -142,6 +149,22 @@ describe('the floating bars', () => {
     expect(by['@media (pointer: coarse) and (forced-colors: active)']).toMatch(
       /\[data-slot="bar-pill"\][^{]*\{\s*display: none/,
     )
+  })
+
+  it('let the page go on under them and fade over their whole height, not at their edge', () => {
+    const touch = by['@media (pointer: coarse)']!
+    const under = '.bar-strip:is(.sticky, :has(+ [data-under-bar]))'
+    expect(touch).toMatch(/\.bar-strip\.sticky\.bar-line \{\s*--fade-from: var\(--app-top\);/)
+    expect(touch.slice(touch.indexOf(`${under}[data-scrolled] {`))).toMatch(/^[^{]*\{\s*background-color: transparent;/)
+    expect(touch.slice(touch.indexOf(`${under}::after {`))).toMatch(/^[^{]*\{[^}]*inset: 0 0 -1\.125rem;/)
+    // A scroller of its own begins at the top of the head, and keeps its height free.
+    expect(touch).toMatch(
+      /\[data-under-bar\] \{[^}]*margin-top: calc\(-1 \* var\(--under-bar\)\);\s*padding-top: var\(--under-bar\);/,
+    )
+    for (const file of ['SettingsList', 'SettingsRoute'])
+      expect(readFileSync(`src/components/settings/${file}.tsx`, 'utf8')).toMatch(
+        /settings-scroll"[^>]*data-under-bar=""/,
+      )
   })
 
   it('have lines, not shadows and fades, with the system’s colors', () => {

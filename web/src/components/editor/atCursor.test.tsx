@@ -114,3 +114,40 @@ describe('the list that [[ opens with a keyboard up', () => {
     expect(px(at.top) + px(at.maxHeight)).toBeLessThanOrEqual(378 - 8)
   })
 })
+
+describe('over a keyboard', () => {
+  // A phone on its side: 184 px are left, with the bar above the keyboard at 136.
+  const low = async (top: number) => {
+    size(852, 393)
+    Object.defineProperty(document.documentElement, 'clientHeight', { value: 393, configurable: true })
+    view.height = 184
+    const at = await openAt('[[', { left: 100, top })
+    return { at, list: document.querySelector<HTMLElement>('[data-testid="page-link-picker"]')! }
+  }
+
+  it('has the room down to the keyboard where three rows do not fit above the bar over it, and lower rows', async () => {
+    const { at, list } = await low(8)
+    expect(px(at.top) + px(at.maxHeight)).toBe(184 - 8)
+    expect(list.hasAttribute('data-tight')).toBe(true)
+  })
+
+  it('ends below the bars at the top of the page', async () => {
+    size(1194, 834)
+    Object.defineProperty(document.documentElement, 'clientHeight', { value: 834, configurable: true })
+    view.height = 354
+    await openEditorPage('')
+    const strip = document.querySelector<HTMLElement>('.bar-strip.sticky')!
+    strip.style.cssText = 'position: sticky; top: 0px'
+    strip.getBoundingClientRect = () => new DOMRect(0, 0, 800, 106)
+    const editor = editorOf()
+    vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({ left: 100, right: 100, top: 320, bottom: 340 })
+    await act(async () => {
+      editor.commands.focus('end')
+      typeText(editor, '[[')
+    })
+    const list = () => document.querySelector<HTMLElement>('[data-testid="page-link-picker"]')
+    await settle(() => list() !== null, 'the list')
+    // Above the line: from where it ends, as high as it gets.
+    expect(px(list()!.style.top) - px(list()!.style.maxHeight)).toBeGreaterThanOrEqual(106 + 8)
+  })
+})

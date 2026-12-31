@@ -11,6 +11,7 @@ package drafts
 import (
 	"context"
 	"errors"
+	"fmt"
 	"hash/fnv"
 	"log/slog"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"petalbook.app/core/client/userstate"
+	"petalbook.app/core/engine/filestore"
 	"petalbook.app/core/engine/index"
 	"petalbook.app/core/engine/page"
 	"petalbook.app/core/engine/space"
@@ -68,6 +70,9 @@ const (
 type Config struct {
 	Idle, Max, Tick time.Duration
 	Now             func() time.Time // default time.Now
+	// OpensFull has New succeed on a disk that takes nothing: the due times stay as
+	// they were.
+	OpensFull bool
 }
 
 // Draft is a stored draft.
@@ -112,9 +117,10 @@ type DB interface {
 type Spaces interface {
 	// Acquire opens a space for the sweeper; release gives it back.
 	Acquire(ctx context.Context, spaceID string) (sp *space.Space, release func(), err error)
-	// MayWrite says whether a person may still write in a space: a draft of
-	// someone who may not is kept, and not applied.
-	MayWrite(ctx context.Context, userID, spaceID string) (bool, error)
+	// MayWrite says whether a person may still write a page of a space, by what
+	// they are in the space or by what the page is open to: a draft of someone who
+	// may not is kept, and not applied.
+	MayWrite(ctx context.Context, userID, spaceID, pageID string) (bool, error)
 	// AuthorByID is who a write by a person is credited to.
 	AuthorByID(ctx context.Context, userID string) (space.Author, error)
 }
@@ -157,6 +163,49 @@ type Service struct {
 	// commits the sweeper makes with no request to carry it (see SetFileLimit).
 	fmu       sync.Mutex
 	fileLimit func(ctx context.Context, userID string) int64
+	guard     func(ctx context.Context, sp *space.Space, d Applying) error
+}
+
+// Applying is a draft that is about to be written into its page.
+type Applying struct {
+	SpaceID, PageID, UserID string
+	BaseRev                 string
+	Meta                    page.Meta
+	Body                    string
+}
+
+// WaitError is a guard's answer for a draft that may be written later.
+type WaitError struct {
+	For time.Duration
+	Err error
+}
+
+func (e *WaitError) Error() string { return e.Err.Error() }
+func (e *WaitError) Unwrap() error { return e.Err }
+
+// SetGuard gives the service a last question before a draft is written, by the
+// sweeper or by a commit: the host looks at what the draft changes, for a person
+// who may write the page and not everything in it. The sweeper puts off a draft
+// whose answer is a *WaitError, and holds one with any other; Commit gives the
+// error back. The draft is kept.
+func (s *Service) SetGuard(f func(ctx context.Context, sp *space.Space, d Applying) error) {
+	s.fmu.Lock()
+	s.guard = f
+	s.fmu.Unlock()
+}
+
+func (s *Service) guarded(ctx context.Context, sp *space.Space, d *userstate.Draft) error {
+	s.fmu.Lock()
+	f := s.guard
+	s.fmu.Unlock()
+	if f == nil {
+		return nil
+	}
+	var meta page.Meta
+	if err := meta.UnmarshalJSON([]byte(d.Meta)); err != nil {
+		return err
+	}
+	return f(ctx, sp, Applying{SpaceID: d.SpaceID, PageID: d.PageID, UserID: d.UserID, BaseRev: d.BaseRev, Meta: meta, Body: d.Body})
 }
 
 // SetFileLimit gives the service the largest file a write by a person may make
@@ -187,7 +236,7 @@ func New(ctx context.Context, db DB, sp Spaces, cfg Config, log *slog.Logger) (*
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if err := userstate.RescheduleDrafts(ctx, db.Q(), cfg.Idle, cfg.Max); err != nil {
+	if err := userstate.RescheduleDrafts(ctx, db.Q(), cfg.Idle, cfg.Max); err != nil && !(cfg.OpensFull && filestore.NoRoom(err)) {
 		return nil, err
 	}
 	now := cfg.Now
@@ -239,16 +288,13 @@ func (s *Service) fileCall(l *sync.Mutex, spaceID, pageID string, f func()) {
 	f()
 }
 
-// enter is called with the page's lock l held, at the start of everything that
-// reads or changes the page's drafts: it waits until no write of that page's
-// file is going on (fileCall), so each of them sees the file and
+// enter is called with the lock l of these pages held, at the start of everything
+// that reads or changes their drafts: it waits until no write of a file of theirs
+// is going on (fileCall), so each of them sees the file and
 // the drafts as they are after it.
-func (s *Service) enter(l *sync.Mutex, spaceID, pageID string) {
-	key := spaceID + "\x00" + pageID
+func (s *Service) enter(l *sync.Mutex, spaceID string, pageIDs ...string) {
 	for {
-		s.pmu.Lock()
-		done := s.writing[key]
-		s.pmu.Unlock()
+		done := s.beingWritten(spaceID, pageIDs)
 		if done == nil {
 			return
 		}
@@ -256,6 +302,22 @@ func (s *Service) enter(l *sync.Mutex, spaceID, pageID string) {
 		<-done
 		l.Lock()
 	}
+}
+
+// beingWritten is closed when a file of these pages is written that is being
+// written now, and nil for none.
+func (s *Service) beingWritten(spaceID string, pageIDs []string) chan struct{} {
+	s.pmu.Lock()
+	defer s.pmu.Unlock()
+	if len(s.writing) == 0 {
+		return nil
+	}
+	for _, id := range pageIDs {
+		if done := s.writing[spaceID+"\x00"+id]; done != nil {
+			return done
+		}
+	}
+	return nil
 }
 
 // rebased makes d the draft that the changes of the file since its base lead to:
@@ -632,6 +694,30 @@ func (s *Service) DeletePage(ctx context.Context, spaceID, pageID string) error 
 	return userstate.DeletePageDrafts(ctx, s.db.Q(), spaceID, pageID)
 }
 
+// DeletePages is DeletePage for the pages of one change that deleted many: a
+// statement or so for each of the locks, however many there are. The pages are gone
+// whether or not who asked is still there, so an end of ctx does not end it, and what
+// fails for some of them does not keep the drafts of the others.
+func (s *Service) DeletePages(ctx context.Context, spaceID string, pageIDs []string) error {
+	byLock := map[*sync.Mutex][]string{}
+	for _, id := range pageIDs {
+		l := s.lock(spaceID, id, "")
+		byLock[l] = append(byLock[l], id)
+	}
+	var failed error
+	for l, ids := range byLock {
+		failed = errors.Join(failed, func() error {
+			l.Lock()
+			defer l.Unlock()
+			s.enter(l, spaceID, ids...)
+			bk, cancel := bookkeeping(ctx)
+			defer cancel()
+			return userstate.DeletePagesDrafts(bk, s.db.Q(), spaceID, ids)
+		}())
+	}
+	return failed
+}
+
 // DeletePageFile deletes a page, as userID, and, in the same exclusion, every
 // user's draft of it. A draft store racing the delete either lands before it and is removed
 // with the rest, or finds the page gone and is refused: it can never leave a
@@ -796,6 +882,9 @@ func (s *Service) Commit(ctx context.Context, sp *space.Space, spaceID, userID, 
 	if d.Version != version {
 		return nil, s.conflict(spaceID, pageID, userID, d, cur)
 	}
+	if err := s.guarded(ctx, sp, d); err != nil {
+		return nil, err
+	}
 	p, err := s.applyUnder(ctx, sp, d, l)
 	var ce *space.ConflictError
 	if errors.As(err, &ce) {
@@ -807,6 +896,26 @@ func (s *Service) Commit(ctx context.Context, sp *space.Space, spaceID, userID, 
 		return nil, s.conflict(spaceID, pageID, userID, d, ce.Current)
 	}
 	return p, err
+}
+
+// CommitAll commits every draft of a person in a space, held ones too. One that
+// cannot be is left as Commit leaves it, and does not keep the others: the error
+// has all of them.
+func (s *Service) CommitAll(ctx context.Context, sp *space.Space, spaceID, userID string) error {
+	versions, err := userstate.DraftVersions(ctx, s.db.Q(), spaceID, userID)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for id, version := range versions {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(append(errs, err)...)
+		}
+		if _, err := s.Commit(ctx, sp, spaceID, userID, id, version); err != nil {
+			errs = append(errs, fmt.Errorf("the draft of %s: %w", id, err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // apply saves a draft's content and removes the draft if it has not been
@@ -1093,7 +1202,7 @@ func (s *Service) Sweep(ctx context.Context) SweepResult {
 // as it is and puts it off by deniedRetry. A failure of the check is no
 // refusal: the draft is tried again after the usual delay.
 func (s *Service) denied(ctx context.Context, d userstate.Draft, now time.Time, r *SweepResult) bool {
-	may, err := s.spaces.MayWrite(ctx, d.UserID, d.SpaceID)
+	may, err := s.spaces.MayWrite(ctx, d.UserID, d.SpaceID, d.PageID)
 	if err != nil {
 		s.log.Warn("could not check whether the author of a draft may still write", "space", d.SpaceID, "error", err)
 		s.delay(ctx, &d, now, r)
@@ -1131,6 +1240,20 @@ func (s *Service) sweepOne(ctx context.Context, d userstate.Draft, now time.Time
 	if err != nil || cur.Held || cur.Applying || cur.Due.After(now) {
 		return false
 	}
+	if err := s.guarded(ctx, sp, cur); err != nil {
+		bk, cancel := bookkeeping(ctx)
+		defer cancel()
+		var wait *WaitError
+		if errors.As(err, &wait) {
+			r.Denied++
+			userstate.DelayDraft(bk, s.db.Q(), cur.SpaceID, cur.PageID, cur.UserID, cur.Version, now.Add(max(wait.For, s.cfg.Tick)))
+			return false
+		}
+		s.log.Debug("a draft is held: its author may not write all of it", "space", cur.SpaceID, "page", cur.PageID, "reason", err)
+		userstate.HoldDraft(bk, s.db.Q(), cur.SpaceID, cur.PageID, cur.UserID, cur.Version)
+		r.Held++
+		return false
+	}
 	_, err = s.applyUnder(ctx, sp, cur, l)
 	var (
 		ce  *space.ConflictError
@@ -1143,7 +1266,7 @@ func (s *Service) sweepOne(ctx context.Context, d userstate.Draft, now time.Time
 	switch {
 	case err == nil:
 		r.Applied++
-	case errors.Is(err, space.ErrNotFound), errors.As(err, &ce), errors.As(err, &inv), errors.As(err, &ftl):
+	case errors.Is(err, space.ErrNotFound), errors.Is(err, space.ErrNewerFormat), errors.As(err, &ce), errors.As(err, &inv), errors.As(err, &ftl):
 		// Kept, held: its person sees it, and a commit of theirs says why (a
 		// file over files.maxBytes answers 413 file_too_large).
 		userstate.HoldDraft(bk, s.db.Q(), cur.SpaceID, cur.PageID, cur.UserID, cur.Version)

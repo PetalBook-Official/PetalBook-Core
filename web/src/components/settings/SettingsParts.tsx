@@ -2,14 +2,16 @@ import { Rows } from '@/components/ui/motion'
 import { createContext, useContext, useId, type ReactNode } from 'react'
 import {
   ArrowDownUp,
-  Gauge,
-  GitBranch,
+  Ban,
+  Bell,
+  Building2,
   Globe,
+  HardDrive,
   House,
+  Info,
   KeyRound,
   LayoutTemplate,
   Link2,
-  Building2,
   Settings,
   Shapes,
   ShieldCheck,
@@ -21,13 +23,14 @@ import type { SectionId } from './sections'
 import { RequiredMark } from '@/components/ui/field-mark'
 import { HelpPopover } from '@/components/ui/list-toolbar'
 import { ChangedMark } from '@/components/admin/settings/Changed'
+import { RepositoryIcon } from '@/lib/placeIcons'
 import { CARD_EDGE, SECTION_BODY, SETTING_ROW, SETTING_ROW_INLINE, SETTING_ROW_STACKED } from '@/lib/density'
 
 // The building blocks every settings section is made of, so spacing and rows
 // look the same everywhere: a heading with a rule under it, then rows of
 // "name + one line of help + the control on the right".
 
-// The name in the bar of a page in a narrow window (null: the page has no such bar). A section of the same name does not
+// The name in the bar over a page (null: the page has no such bar). A section of the same name does not
 // say it again under it.
 export const PageName = createContext<string | null>(null)
 
@@ -43,7 +46,7 @@ export function SettingsSection({
   title: string
   children: ReactNode
   id?: string
-  description?: string
+  description?: ReactNode
   icon?: ReactNode
   // What is too long for the line under the heading: in a "?" beside it.
   help?: ReactNode
@@ -62,16 +65,27 @@ export function SettingsSection({
       className={`grid grid-cols-1 gap-3 ${SECTION_BODY}`}
     >
       {(line || description) && (
-        <div className={`grid gap-0.5 ${said ? '' : 'border-b pb-2'}`}>
+        <div className={`grid grid-cols-1 ${said && actions ? 'gap-2' : 'gap-0.5'} ${said ? '' : 'border-b pb-2'}`}>
           {line && (
             <div className="flex items-center justify-between gap-2">
               {!said && (
-                <h3 id={headingId} className="flex items-center gap-2 text-sm font-semibold">
+                <h3
+                  id={headingId}
+                  className="flex min-w-0 items-center gap-2 text-sm font-semibold [overflow-wrap:anywhere]"
+                >
                   {icon}
                   {title}
                 </h3>
               )}
-              {help && <HelpPopover>{help}</HelpPopover>}
+              {help && (
+                // The "?" adds no height to the heading's line, and at its end the picture ends where the rows'
+                // controls do: the button's room round it (8 px; 10 on a touch screen) hangs out.
+                <div
+                  className={`-my-1.5 shrink-0 pointer-coarse:-my-2 ${said || actions ? '' : '-mr-2 pointer-coarse:-mr-2.5'}`}
+                >
+                  <HelpPopover>{help}</HelpPopover>
+                </div>
+              )}
               {actions && <div className="ml-auto shrink-0">{actions}</div>}
             </div>
           )}
@@ -119,37 +133,40 @@ export function SettingsRow({
   required?: boolean
   changed?: boolean
   // The control is small (a switch, a badge, one short button): on a touch screen it stays beside the name however
-  // narrow the page is.
+  // narrow the page is. (In large text a button of words would leave the name no room: there it stands below.)
   inline?: boolean
 }) {
   const helpId = useId()
   return (
     <div
-      className={`flex items-center justify-between gap-6 py-3 ${SETTING_ROW} ${inline ? `${SETTING_ROW_INLINE} pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5` : `${SETTING_ROW_STACKED} @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5`} ${changed ? "relative before:absolute before:inset-y-1 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
+      className={`flex items-center justify-between gap-6 py-3 ${SETTING_ROW} ${inline ? `${SETTING_ROW_INLINE} @max-[14rem]:has-[[data-slot=button]]:flex-col @max-[14rem]:has-[[data-slot=button]]:items-stretch @max-[14rem]:has-[[data-slot=button]]:gap-2.5 pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5` : `${SETTING_ROW_STACKED} @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5`} ${changed ? "relative before:absolute before:inset-y-1 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
       data-slot="settings-row"
       data-changed={changed ? '' : undefined}
     >
       <div className="min-w-0 flex-1">
-        {controlId ? (
-          <label htmlFor={controlId} className="block text-sm font-medium">
-            {title}
-            {required && <RequiredMark />}
-          </label>
-        ) : (
-          <div className="text-sm font-medium">
-            {title}
-            {required && <RequiredMark />}
-          </div>
-        )}
+        {/* The mark shares the title's line: under it, the row grew and moved the switch just pressed. */}
+        <div className="flex flex-wrap items-center gap-x-2" data-slot="settings-title">
+          {controlId ? (
+            <label htmlFor={controlId} className="block min-w-0 text-sm font-medium">
+              {title}
+              {required && <RequiredMark />}
+            </label>
+          ) : (
+            <div className="min-w-0 text-sm font-medium">
+              {title}
+              {required && <RequiredMark />}
+            </div>
+          )}
+          {changed && <ChangedMark className="pb-fade" />}
+        </div>
         {help && (
           <p id={helpId} className="mt-0.5 text-xs break-words text-muted-foreground">
             {help}
           </p>
         )}
-        {changed && <ChangedMark />}
       </div>
       <div
-        className={`shrink-0 has-[>[data-slot=switch]]:flex ${inline ? 'pointer-fine:@max-xl:w-full' : '@max-xl:w-full'}`}
+        className={`max-w-full shrink-0 has-[>[data-slot=switch]]:flex ${inline ? 'pointer-fine:@max-xl:w-full' : '@max-xl:w-full'}`}
         aria-describedby={help ? helpId : undefined}
       >
         {children}
@@ -160,20 +177,23 @@ export function SettingsRow({
 
 const ICONS: Record<Exclude<SectionId, 'profile'>, typeof User> = {
   preferences: SlidersHorizontal,
+  notifications: Bell,
   security: ShieldCheck,
+  blocked: Ban,
   tokens: KeyRound,
   connections: Link2,
-  usage: Gauge,
   organizations: Building2,
   groups: Users,
   general: Settings,
   types: Shapes,
   templates: LayoutTemplate,
   home: House,
-  sync: GitBranch,
+  sync: RepositoryIcon,
   publishing: Globe,
   import: ArrowDownUp,
   members: Users,
+  storage: HardDrive,
+  about: Info,
 }
 
 // The small mark in front of a navigation entry. Profile shows the person's

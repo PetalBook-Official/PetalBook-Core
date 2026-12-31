@@ -7,7 +7,9 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { filterableFields, filterCount, noFilters, type TableFilters } from '@/lib/folderTable'
 import { t } from '@/i18n'
-import { Rows } from '@/components/ui/motion'
+import { Reveal, Rows } from '@/components/ui/motion'
+import { LIST_TOOL_ICON, listTool } from './listTool'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const sorts = [
   ['-updated', () => t.list.sorts['-updated']],
@@ -105,7 +107,7 @@ export function FilterBar({
     values.length === 0 ? (
       <p className="text-xs text-muted-foreground">{t.ftable.noOptions}</p>
     ) : (
-      <ul className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto pb-fade">
+      <ScrollDown as="ul" both className="flex max-h-40 flex-wrap gap-1.5 pb-fade">
         {values.map((v) => (
           <li key={v} className="max-w-full min-w-0">
             <button
@@ -119,7 +121,7 @@ export function FilterBar({
             </button>
           </li>
         ))}
-      </ul>
+      </ScrollDown>
     )
   const dates = (name: 'created' | 'updated', title: string) =>
     section(
@@ -140,14 +142,19 @@ export function FilterBar({
       </div>,
     )
   return (
-    <Rows as="div" className="mb-2 flex flex-wrap items-center gap-2 pb-fade" data-slot="filter-bar">
+    <Rows
+      as="div"
+      on={[count, folders?.mixed, ...chips.map((c) => c.text)].join('\n')}
+      className="mb-2 flex flex-wrap items-center gap-2 pb-fade"
+      data-slot="filter-bar"
+    >
       <Popover>
         <PopoverTrigger
           data-slot="filter-button"
           aria-label={t.ftable.filterLabel}
-          className="inline-flex h-8 pointer-coarse:h-9 items-center gap-1.5 rounded-lg border px-3 text-sm touch-hit-y outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-muted"
+          className={listTool('touch-hit-y px-3')}
         >
-          <ListFilter className="size-4" strokeWidth={1.75} aria-hidden />
+          <ListFilter {...LIST_TOOL_ICON} />
           {label}
           {count > 0 && (
             <span className="rounded-full bg-primary px-1.5 text-xs leading-5 text-primary-foreground tabular-nums pb-fade">
@@ -157,7 +164,7 @@ export function FilterBar({
         </PopoverTrigger>
         <PopoverContent
           align="start"
-          className="max-h-[min(32rem,calc(100dvh-6rem))] w-80 max-w-[calc(100vw-1rem)] gap-4 overflow-x-hidden overflow-y-auto p-3"
+          className="max-h-[min(32rem,var(--available-height))] w-80 gap-4 overflow-x-hidden overflow-y-auto"
         >
           {showSort &&
             section(
@@ -206,11 +213,11 @@ export function FilterBar({
           )}
           {dates('created', t.ftable.sections.created)}
           {dates('updated', t.ftable.sections.updated)}
-          {count > 0 && (
-            <Button type="button" variant="ghost" onClick={() => onChange(noFilters())}>
+          <Reveal open={count > 0} className="shrink-0">
+            <Button type="button" variant="ghost" className="w-full" onClick={() => onChange(noFilters())}>
               {t.ftable.clearAll}
             </Button>
-          )}
+          </Reveal>
         </PopoverContent>
       </Popover>
       {folders && (

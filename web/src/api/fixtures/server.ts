@@ -2,7 +2,8 @@
 //
 // It holds typed collections (data/) and a table of routes (routes/) that list, get, create, update and delete in
 // them. It has no rules: no permission check, no validation beyond reading JSON, no quota, rate limit, audit or
-// clock. The caller is the person the data says is signed in. What the real server refuses is the Go tests' to
+// clock, but for the sign-in of an app (routes/appSignIn.ts). The caller is the person the data says is signed in.
+// What the real server refuses is the Go tests' to
 // prove (and the contract suite's, which records the shapes in recorded/ that a test here checks the answers
 // against). A test that needs a refusal or an exact answer says so:
 //
@@ -23,13 +24,19 @@ import { adminRoutes } from './routes/admin.ts'
 import { hostRoutes } from './routes/hosts.ts'
 import { scimRoutes } from './routes/scim.ts'
 import { feedbackRoutes } from './routes/feedback.ts'
+import { afterSignIn, appSignInRoutes, signInRefusal } from './routes/appSignIn.ts'
 import { reportRoutes } from './routes/reports.ts'
+import { wordRoutes } from './routes/words.ts'
+import { siteLinkRoutes } from './siteLinks.ts'
 import { welcomeRoutes } from './routes/welcome.ts'
 import { dropRoutes } from './routes/drop.ts'
 import { todoRoutes } from './routes/todos.ts'
+import { pushRoutes } from './routes/push.ts'
 import { groupAdminRoutes } from './routes/groupAdmin.ts'
 import { avatarRoutes } from './routes/avatars.ts'
+import { blockRoutes } from './routes/blocks.ts'
 import { settleMoves } from './data/moves.ts'
+import { settleConnects } from './data/connect.ts'
 import { settleTenantRuns } from './data/tenantMoves.ts'
 import { settleAvatars } from './data/avatars.ts'
 import { settleRebuilds } from './data/siteStorage.ts'
@@ -40,6 +47,7 @@ import { historyRoutes } from './routes/history.ts'
 import { searchRoutes } from './routes/search.ts'
 import { checkRoutes } from './routes/check.ts'
 import { publishRoutes } from './routes/publish.ts'
+import { importRoutes } from './routes/import.ts'
 import { exportRoutes } from './routes/exports.ts'
 import { viewRoutes } from './routes/views.ts'
 import { areaRoutes } from './routes/area.ts'
@@ -50,9 +58,11 @@ import { localSpaceRoutes } from './routes/localSpaces.ts'
 import { homeRoutes } from './routes/home.ts'
 import { termsRefusal, termsRoutes } from './routes/terms.ts'
 import { sharingRoutes } from './routes/sharing.ts'
+import { pageSharingRoutes } from './routes/pageSharing.ts'
 import { safeguardRoutes } from './routes/safeguards.ts'
 import { sessionRoutes } from './routes/sessions.ts'
 import { usageRoutes } from './routes/usage.ts'
+import { announcementRoutes } from './routes/announcements.ts'
 import { settleSafeguards } from './data/safeguards.ts'
 
 export interface Sent {
@@ -104,7 +114,10 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
   const overrides: Override[] = []
   const routes: Route[] = [
     ...authRoutes,
+    ...appSignInRoutes,
+    ...pushRoutes,
     ...avatarRoutes,
+    ...blockRoutes,
     ...reverifyRoutes,
     ...fileRoutes,
     ...historyRoutes,
@@ -114,6 +127,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...checkRoutes,
     ...publishRoutes,
     ...exportRoutes,
+    ...importRoutes,
     ...areaRoutes,
     ...orgRoutes,
     ...roleRoutes,
@@ -124,6 +138,8 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...scimRoutes,
     ...feedbackRoutes,
     ...reportRoutes,
+    ...wordRoutes,
+    ...siteLinkRoutes,
     ...welcomeRoutes,
     ...dropRoutes,
     ...todoRoutes,
@@ -133,6 +149,8 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...sessionRoutes,
     ...usageRoutes,
     ...sharingRoutes,
+    ...pageSharingRoutes,
+    ...announcementRoutes,
   ]
 
   function answer(
@@ -144,6 +162,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
   ): Reply {
     method = method.toUpperCase()
     settleMoves(data, now())
+    settleConnects(data, now())
     settleTenantRuns(data, now())
     settleSafeguards(data, now())
     settleAvatars(data)
@@ -165,6 +184,8 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
       return o.answer
     }
     if (method === 'GET' && path === '/api/ping') return answers.ping(search)
+    const over = signInRefusal(data, method, path, headers, now())
+    if (over) return fail(over.status, over.code, over.message, over.extra)
     // An organization the session has not proved itself to answers its own refusal, whatever the route.
     const gate = gateOfRequest(data, path, headers?.get('x-petalbook-tenant'))
     if (gate) return fail(gate.status, gate.code, gate.message, gate.extra)
@@ -225,7 +246,8 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
           headers,
           now,
         })
-        const answer: Reply = isReply(out) ? out : out === undefined ? { status: 204 } : { status: 200, body: out }
+        const said: Reply = isReply(out) ? out : out === undefined ? { status: 204 } : { status: 200, body: out }
+        const answer = afterSignIn(data, method, path, headers, now(), said)
         afterHighRisk(data, method, path, json, answer.status)
         return answer
       } catch (e) {

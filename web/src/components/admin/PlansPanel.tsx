@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ArrowLeft, Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { ApiError } from '@/api/client'
+import { PageWithin } from '@/components/ui/PageWithin'
 import { useCreatePlan, useDeletePlan, usePlans, useSiteSettings, useUpdatePlan } from '@/api/admin'
 import type { Plan, PlanRule, SiteSetting } from '@/api/types'
 import { Field, FormNotice } from '@/components/auth/Field'
@@ -29,6 +30,8 @@ import { RuleDialog, nameOf } from './RuleDialog'
 import { settingError } from './SettingsPanel'
 import { needsCapabilityConfirm, refusedFeature, useCapabilityConfirm } from './CapabilityConfirm'
 import { lowerText, showValue } from './TenantRules'
+import { useListAddress, useListWords } from './listAddress'
+import { useBackInBar, useBarBack } from './listBack'
 import { SECTION_STACK } from '@/lib/density'
 
 const tp = tt.plans
@@ -52,11 +55,19 @@ export function PlansPanel() {
   const [open, setOpen] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Plan | null>(null)
-  const [text, setText] = useState('')
+  const { text, setText } = useListWords(useListAddress('plans'))
   if (q.isPending) return <TableSkeleton chips={0} columns={3} sortable={false} />
   if (q.isError) return <ErrorState error={q.error} message={tp.loadFailed} onRetry={() => void q.refetch()} />
   const plan = open ? q.data.find((p) => p.slug === open) : undefined
-  if (plan) return <PlanDetail plan={plan} onBack={() => setOpen(null)} />
+  // (The same place in both, so that it sees the one take the place of the other.)
+  const within = <PageWithin open={plan !== undefined} />
+  if (plan)
+    return (
+      <>
+        {within}
+        <PlanDetail plan={plan} onBack={() => setOpen(null)} />
+      </>
+    )
   const columns: Column<Plan>[] = [
     {
       id: 'name',
@@ -96,7 +107,7 @@ export function PlansPanel() {
       label={tc.lists.plans.pickLabel(p.name)}
       actions={[
         {
-          label: tp.delete,
+          label: tp.deleteAsk,
           icon: <Trash2 />,
           danger: true,
           onSelect: () => setDeleting(p),
@@ -114,66 +125,69 @@ export function PlansPanel() {
     />
   )
   return (
-    <div className="min-w-0 space-y-4">
-      <AdminPageActions>
-        <Button type="button" onClick={() => setCreating(true)}>
-          <Plus aria-hidden="true" />
-          {tp.create}
-        </Button>
-      </AdminPageActions>
-      <DataTable
-        toolbar={
-          <ListToolbar
-            search={{
-              value: text,
-              onChange: setText,
-              label: tc.lists.plans.search,
-              placeholder: tc.lists.plans.searchPlaceholder,
-            }}
-            help={<p>{tp.help}</p>}
-          />
-        }
-        card={{
-          onOpen: (p) => setOpen(p.slug),
-          render: (p) => (
-            <>
-              <div className="truncate font-medium">{p.name}</div>
-              <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                <span className="font-mono">{p.slug}</span>
-                <span aria-hidden="true">·</span>
-                <span>{tp.rulesCount(Object.keys(p.rules).length)}</span>
-                <span aria-hidden="true">·</span>
-                <span>{tp.tenantsCount(p.tenants)}</span>
-              </div>
-            </>
-          ),
-          actions: menu,
-        }}
-        prefs={prefs}
-        columns={columns}
-        rows={rows}
-        rowId={(p) => p.slug}
-        rowLabel={(p) => p.name}
-        rowAttrs={(p) => ({ 'data-plan': p.slug })}
-        empty={needle ? tc.lists.plans.noMatch : tp.empty}
-        actions={(p) => (
-          <>
-            {openIcon(p)}
-            {menu(p)}
-          </>
-        )}
-      />
-      {creating && (
-        <CreatePlan
-          onClose={() => setCreating(false)}
-          onMade={(slug) => {
-            setCreating(false)
-            setOpen(slug)
+    <>
+      {within}
+      <div className="min-w-0 space-y-4">
+        <AdminPageActions>
+          <Button type="button" onClick={() => setCreating(true)}>
+            <Plus aria-hidden="true" />
+            {tp.create}
+          </Button>
+        </AdminPageActions>
+        <DataTable
+          toolbar={
+            <ListToolbar
+              search={{
+                value: text,
+                onChange: setText,
+                label: tc.lists.plans.search,
+                placeholder: tc.lists.plans.searchPlaceholder,
+              }}
+              help={<p>{tp.help}</p>}
+            />
+          }
+          card={{
+            onOpen: (p) => setOpen(p.slug),
+            render: (p) => (
+              <>
+                <div className="truncate font-medium">{p.name}</div>
+                <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                  <span className="font-mono">{p.slug}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{tp.rulesCount(Object.keys(p.rules).length)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{tp.tenantsCount(p.tenants)}</span>
+                </div>
+              </>
+            ),
+            actions: menu,
           }}
+          prefs={prefs}
+          columns={columns}
+          rows={rows}
+          rowId={(p) => p.slug}
+          rowLabel={(p) => p.name}
+          rowAttrs={(p) => ({ 'data-plan': p.slug })}
+          empty={needle ? tc.lists.plans.noMatch : tp.empty}
+          actions={(p) => (
+            <>
+              {openIcon(p)}
+              {menu(p)}
+            </>
+          )}
         />
-      )}
-      {deleting && <DeletePlan plan={deleting} onClose={() => setDeleting(null)} onDone={() => setDeleting(null)} />}
-    </div>
+        {creating && (
+          <CreatePlan
+            onClose={() => setCreating(false)}
+            onMade={(slug) => {
+              setCreating(false)
+              setOpen(slug)
+            }}
+          />
+        )}
+        {deleting && <DeletePlan plan={deleting} onClose={() => setDeleting(null)} onDone={() => setDeleting(null)} />}
+      </div>
+    </>
   )
 }
 
@@ -220,8 +234,8 @@ function CreatePlan({ onClose, onMade }: { onClose: () => void; onMade: (slug: s
             <Button type="button" variant="outline" onClick={onClose}>
               {tp.cancel}
             </Button>
-            <Button type="submit" disabled={create.isPending || !name.trim() || !slug.trim()}>
-              {create.isPending ? tp.creating : tp.create}
+            <Button type="submit" busy={create.isPending && tp.creating} disabled={!name.trim() || !slug.trim()}>
+              {tp.create}
             </Button>
           </DialogFooter>
         </form>
@@ -248,10 +262,10 @@ function DeletePlan({ plan, onClose, onDone }: { plan: Plan; onClose: () => void
           <Button
             type="button"
             variant="destructive"
-            disabled={del.isPending}
+            busy={del.isPending && tp.deleting}
             onClick={() => del.mutate(plan.slug, { onSuccess: onDone, onError: (e) => setError(planError(e)) })}
           >
-            {del.isPending ? tp.deleting : tp.delete}
+            {tp.delete}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -268,6 +282,8 @@ interface RuleRow {
 // One plan: its name and description, and its rules, each edited with the rule editor (no dates, and a limit a tenant
 // also sets must cap).
 function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
+  const inBar = useBackInBar()
+  useBarBack(onBack)
   const update = useUpdatePlan()
   const settings = useSiteSettings()
   const prefs = useTablePrefs('plan-rules')
@@ -381,7 +397,7 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
       )}
       <RowActionsMenu
         label={tc.lists.plans.rulePick(r.key)}
-        actions={[{ label: tp.remove, icon: <Trash2 />, danger: true, onSelect: () => setRemoving(r.key) }]}
+        actions={[{ label: tp.removeAsk, icon: <Trash2 />, danger: true, onSelect: () => setRemoving(r.key) }]}
       />
     </>
   )
@@ -389,12 +405,14 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
   return (
     <div className={`grid min-w-0 ${SECTION_STACK}`} data-slot="plan-detail" data-plan={plan.slug}>
       {capability.dialog}
-      <div>
-        <Button type="button" variant="ghost" size="sm" onClick={onBack}>
-          <ArrowLeft aria-hidden="true" />
-          {tp.back}
-        </Button>
-      </div>
+      {!inBar && (
+        <div>
+          <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+            <ArrowLeft aria-hidden="true" />
+            {tp.back}
+          </Button>
+        </div>
+      )}
       <SettingsSection title={plan.name} id="plan-details-heading" description={tp.detailsTitle}>
         <FormNotice tone={message?.tone}>{message?.text}</FormNotice>
         <form onSubmit={saveDetails} className="grid items-start gap-3 @xl:grid-cols-2">
@@ -406,9 +424,15 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
             onChange={(e) => setDescription(e.target.value)}
           />
           <div className="@xl:col-span-2">
-            <Button type="submit" size="sm" disabled={update.isPending || !name.trim()}>
+            <Button
+              type="submit"
+              size="sm"
+              // Not while a rule is being written.
+              busy={update.isPending && !update.variables?.rules && tp.saving}
+              disabled={update.isPending || !name.trim()}
+            >
               <Save aria-hidden="true" />
-              {update.isPending ? tp.saving : tp.save}
+              {tp.save}
             </Button>
           </div>
         </form>
@@ -478,6 +502,7 @@ function PlanDetail({ plan, onBack }: { plan: Plan; onBack: () => void }) {
               <Button
                 type="button"
                 variant="destructive"
+                busy={update.isPending && !!update.variables?.rules && tp.remove}
                 disabled={update.isPending}
                 onClick={() => writeRule(removing, null, () => setRemoving(null))}
               >

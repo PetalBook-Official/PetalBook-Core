@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { Ban, Copy, Plus } from 'lucide-react'
+import { CopyButton } from '@/components/ui/copy-button'
+import { Ban, Plus } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, ApiError } from '@/api/client'
@@ -24,6 +25,7 @@ import { Input } from '@/components/ui/input'
 import { ListEnd, ListSearch, useLongList } from '@/components/ui/long-list'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
+import { shortcutText } from '@/components/editor/shortcuts'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/tokens'
 import { Feature } from '@/lib/features'
@@ -34,7 +36,9 @@ import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { usePrivate } from '@/lib/privateEntry'
 import { Reveal, Rows } from '@/components/ui/motion'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 const EXPIRY_CHOICES = [30, 90, 365, 0] as const
 
@@ -96,14 +100,17 @@ function TokensBlock({ off = false }: { off?: boolean }) {
             />
           )}
         </Reveal>
-        {!off && !making && !fresh && (
-          <div className="pb-fade">
-            <Button type="button" variant="outline" onClick={() => setMaking(true)}>
-              <Plus aria-hidden="true" />
-              {tk.create}
-            </Button>
-          </div>
-        )}
+        {/* One closes as the other opens. */}
+        <Reveal open={!off && !making && !fresh}>
+          {!off && !making && !fresh && (
+            <div>
+              <Button type="button" variant="outline" onClick={() => setMaking(true)}>
+                <Plus aria-hidden="true" />
+                {tk.create}
+              </Button>
+            </div>
+          )}
+        </Reveal>
       </div>
       <SettingsSection title={tk.yours}>
         {list.isPending ? (
@@ -152,7 +159,7 @@ function TokensBlock({ off = false }: { off?: boolean }) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{tk.cancel}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void revoke()}>
+            <AlertDialogAction variant="destructive" busy={busy && tk.revokeConfirm} onClick={() => void revoke()}>
               {tk.revokeConfirm}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -256,16 +263,18 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
             {spaceList.search && (
               <ListSearch value={spaceList.query} onChange={spaceList.setQuery} label={t.spaces.searchSpaces} />
             )}
-            <Rows className="grid max-h-60 min-w-0 gap-1.5 overflow-y-auto">
-              {spaceList.shown.map((s) => (
-                <li key={s.id} className="min-w-0">
-                  <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
-                    <Checkbox className={CHECK_LINE} checked={chosen.has(s.id)} onChange={() => toggle(s.id)} />
-                    <span className="min-w-0 break-words">{s.name}</span>
-                  </label>
-                </li>
-              ))}
-            </Rows>
+            <ScrollDown both className="max-h-60 min-w-0">
+              <Rows className="grid min-w-0 gap-1.5">
+                {spaceList.shown.map((s) => (
+                  <li key={s.id} className="min-w-0">
+                    <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
+                      <Checkbox className={CHECK_LINE} checked={chosen.has(s.id)} onChange={() => toggle(s.id)} />
+                      <span className="min-w-0 break-words">{s.name}</span>
+                    </label>
+                  </li>
+                ))}
+              </Rows>
+            </ScrollDown>
             <ListEnd none={spaceList.none} next={0} onMore={spaceList.showMore} />
           </>
         )}
@@ -300,9 +309,9 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
         <FormMessage focusRef={messageRef}>{error}</FormMessage>
       </Reveal>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" busy={busy && tk.creating}>
           <Plus aria-hidden="true" />
-          {busy ? tk.creating : tk.submit}
+          {tk.submit}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel}>
           {tk.cancel}
@@ -315,6 +324,7 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
 // The secret, once. It is in the response of the request that made the token
 // and nowhere else; closing this drops it.
 function FreshToken({ created, onDone }: { created: CreatedToken; onDone: () => void }) {
+  usePrivate()
   const input = useRef<HTMLInputElement>(null)
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -346,19 +356,17 @@ function FreshToken({ created, onDone }: { created: CreatedToken; onDone: () => 
           className="w-full min-w-0 flex-1 basis-56 font-mono text-xs"
           readOnly
           value={created.secret}
+          data-secret=""
           aria-label={created.token.name}
           onFocus={(e) => e.currentTarget.select()}
         />
-        <Button type="button" onClick={() => void copy()}>
-          <Copy aria-hidden="true" />
-          {copied ? tk.copied : tk.copy}
-        </Button>
+        <CopyButton copied={copied} words={tk} onClick={() => void copy()} />
         <Button type="button" variant="ghost" onClick={onDone}>
           {tk.done}
         </Button>
       </div>
       <span role="status" className="text-xs text-destructive">
-        {failed ? tk.copyFailed : ''}
+        {failed ? tk.copyFailed(shortcutText('Mod-c')) : ''}
       </span>
     </div>
   )

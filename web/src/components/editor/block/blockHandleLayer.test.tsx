@@ -2,6 +2,8 @@
 import { act } from 'react'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Editor } from '@tiptap/core'
+import { undoDepth } from '@tiptap/pm/history'
+import { installLastPointer } from '@/lib/lastPointer'
 import { cleanup, click, cursorIn, markdownOf, mount, pageEditor, settle } from '../pageTestKit'
 import { SlashMenu } from '../slash/SlashMenu'
 import { slashOf } from '../slash/slashTrigger'
@@ -62,6 +64,38 @@ async function hover(editor: Editor, text: string) {
 }
 
 describe('the handle', () => {
+  it('fades in once: from one block to the next it is the same element', async () => {
+    const { editor, view } = await page('甲\n\n乙\n')
+    await hover(editor, '甲')
+    const layer = grip()!.closest('.pb-fade')
+    expect(layer).not.toBeNull()
+    await hover(editor, '乙')
+    expect(grip()!.closest('.pb-fade')).toBe(layer)
+    await view.unmount()
+  })
+
+  it('scrolls with the text: it lies in the same box, and its place does not change', async () => {
+    const { editor, view } = await page('甲\n\n乙\n')
+    let scrolled = 0
+    const real = Element.prototype.getBoundingClientRect
+    Element.prototype.getBoundingClientRect = () => new DOMRect(100, 300 - scrolled, 500, 24)
+    try {
+      await hover(editor, '乙')
+      const layer = grip()!.closest<HTMLElement>('.pb-fade')!
+      expect(layer.parentElement!.contains(editor.view.dom)).toBe(true)
+      expect(layer.className).not.toMatch(/\bfixed\b/)
+      const { top, left } = grip()!.parentElement!.style
+      expect(top).toBe('0px')
+      scrolled = 120
+      await act(async () => void window.dispatchEvent(new Event('scroll')))
+      await frames()
+      expect([grip()!.parentElement!.style.top, grip()!.parentElement!.style.left]).toEqual([top, left])
+    } finally {
+      Element.prototype.getBoundingClientRect = real
+    }
+    await view.unmount()
+  })
+
   it('shows a + and a grip beside the block under the pointer, and goes when the pointer leaves', async () => {
     const { editor, view } = await page('甲\n\n乙\n')
     expect(grip()).toBeNull()
@@ -98,6 +132,76 @@ describe('the handle', () => {
     await view.unmount()
   })
 
+  it('comes with the mouse of a touch screen, and goes with a finger', async () => {
+    fine = false
+    const real = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      ...real(query),
+      matches: query === '(hover: none) and (any-hover: hover)',
+    })) as typeof window.matchMedia
+    const remove = installLastPointer()
+    const point = (type: string, pointerType: string) =>
+      act(async () => void document.body.dispatchEvent(new PointerEvent(type, { pointerType, bubbles: true })))
+    try {
+      const { editor, view } = await page('甲\n\n乙\n')
+      // The mousemove a browser makes of a tap.
+      await point('pointerdown', 'touch')
+      await hover(editor, '乙')
+      expect(grip()).toBeNull()
+      await point('pointermove', 'mouse')
+      await hover(editor, '乙')
+      expect(plus()).not.toBeNull()
+      expect(grip()!.getAttribute('draggable')).toBe('true')
+      // The tap area of the one would lie over the other.
+      for (const b of [plus()!, grip()!]) expect(b.hasAttribute('data-touch-free')).toBe(true)
+      // A finger on the open menu: what the menu hangs on does not move under it.
+      await click(grip()!)
+      await point('pointerdown', 'touch')
+      await frames()
+      expect(plus()).not.toBeNull()
+      await act(
+        async () =>
+          void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+      )
+      await frames()
+      await point('pointerdown', 'touch')
+      await frames()
+      expect(grip()).toBeNull()
+      await hover(editor, '甲')
+      expect(grip()).toBeNull()
+      await view.unmount()
+    } finally {
+      remove()
+      window.matchMedia = real
+    }
+  })
+
+  // The test's page has no margin: the handle would lie over the box.
+  it.each([true, false])('leaves the box of a to-do free for a mouse on a touch screen (%s)', async (touch) => {
+    fine = !touch
+    const real = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      ...real(query),
+      matches: touch ? query === '(hover: none) and (any-hover: hover)' : real(query).matches,
+    })) as typeof window.matchMedia
+    const remove = installLastPointer()
+    try {
+      const { editor, view } = await page('甲\n\n- [ ] 乙\n')
+      await act(
+        async () =>
+          void document.body.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', bubbles: true })),
+      )
+      await hover(editor, '乙')
+      expect(grip() === null).toBe(touch)
+      await hover(editor, '甲')
+      expect(grip()).not.toBeNull()
+      await view.unmount()
+    } finally {
+      remove()
+      window.matchMedia = real
+    }
+  })
+
   it('is placed by the toolbar of its own editor, not by another toolbar on the page', async () => {
     // Another toolbar, as low as the whole page: by it, every block would be hidden under it.
     const other = document.createElement('div')
@@ -128,13 +232,24 @@ describe('the handle', () => {
 })
 
 describe('the + button', () => {
-  it('writes a slash in a new paragraph below the block, which opens the menu', async () => {
+  const escape = (editor: Editor) =>
+    act(async () => {
+      editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await Promise.resolve()
+    })
+
+  it('opens the menu in a new paragraph below the block, and writes nothing in it', async () => {
     const { editor, view } = await page('甲\n\n乙\n')
     await hover(editor, '甲')
     await click(plus()!)
-    expect(markdownOf(editor)).toBe('甲\n\n/\n\n乙\n')
-    expect(editor.state.selection.$from.parent.textContent).toBe('/')
+    expect(editor.state.doc.childCount).toBe(3)
+    expect(editor.state.doc.child(1).textContent).toBe('')
+    expect(editor.state.selection.$from.index(0)).toBe(1)
     expect(slashOf(editor).trigger).toMatchObject({ origin: 'button', query: '' })
+    // Closed with nothing typed, all is as it was, and there is nothing to undo.
+    await escape(editor)
+    expect(editor.state.doc.childCount).toBe(2)
+    expect(undoDepth(editor.state)).toBe(0)
     await view.unmount()
   })
 
@@ -142,16 +257,15 @@ describe('the + button', () => {
     const { editor, view } = await page('- a\n- b\n')
     await hover(editor, 'a')
     await click(plus()!)
-    expect(markdownOf(editor)).toBe('- a\n- /\n- b\n')
+    expect(editor.state.doc.child(0).childCount).toBe(3)
     expect(slashOf(editor).trigger).toMatchObject({ origin: 'button' })
     // Closed with nothing typed, the item it added goes again.
-    editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    await act(async () => void (await Promise.resolve()))
+    await escape(editor)
     expect(markdownOf(editor)).toBe('- a\n- b\n')
     await view.unmount()
   })
 
-  it('writes the slash in an empty paragraph instead of adding another', async () => {
+  it('opens it in an empty paragraph instead of adding another, which stays when it is closed', async () => {
     const { editor, view } = await page('甲\n')
     editor.commands.insertContentAt(editor.state.doc.content.size, { type: 'paragraph' })
     await hover(editor, '甲')
@@ -160,7 +274,9 @@ describe('the + button', () => {
     await frames()
     await click(plus()!)
     expect(editor.state.doc.childCount).toBe(2)
-    expect(editor.state.doc.child(1).textContent).toBe('/')
+    expect(slashOf(editor).trigger).toMatchObject({ origin: 'button', query: '' })
+    await escape(editor)
+    expect(editor.state.doc.childCount).toBe(2)
     await view.unmount()
   })
 })

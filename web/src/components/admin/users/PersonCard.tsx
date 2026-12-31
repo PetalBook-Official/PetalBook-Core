@@ -32,7 +32,7 @@ export function PersonCard({
         </div>
         {action && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
       </header>
-      <div className="grid min-w-0 divide-y divide-border/60">{children}</div>
+      <div className="grid min-w-0 grid-cols-1 divide-y divide-border/60">{children}</div>
     </Panel>
   )
 }

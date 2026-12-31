@@ -40,8 +40,8 @@ export const rolesEn: RolesMessages = {
   },
   create: 'New role',
   open: 'Open',
-  edit: 'Edit',
-  delete: 'Delete',
+  edit: 'Edit…',
+  delete: 'Delete…',
   more: 'More actions',
   keysCount: (n: number) => (n === 1 ? '1 permission' : `${n} permissions`),
   heldBy: (people: number, groups: number) =>
@@ -53,7 +53,7 @@ export const rolesEn: RolesMessages = {
   limit: (n: number) => `At most ${n} custom roles of each type.`,
 
   editor: {
-    discardEdits: 'Discard what was entered for this role? It has not been saved.',
+    discardEdits: { title: 'Discard what was entered for this role?', text: 'It has not been saved.' },
     createTitle: 'New organization role',
     createSpaceTitle: 'New space role',
     editTitle: 'Edit role',
@@ -122,6 +122,7 @@ export const rolesEn: RolesMessages = {
 
   holders: {
     title: 'Holders',
+    menu: 'Holders…',
     help: 'The members and groups this role has been granted to directly. Every member of a group holds it as well.',
     people: 'Members',
     groups: 'Groups',
@@ -180,7 +181,7 @@ export const rolesEn: RolesMessages = {
     loadFailed: 'Could not load the roles',
     limit: (n: number) => `A member can be granted at most ${n} roles directly.`,
     openFor: (name: string) => `Roles of ${name}`,
-    manage: 'Roles',
+    manage: 'Roles…',
     close: 'Close',
     cancel: 'Cancel',
     confirm: 'Add',
@@ -191,8 +192,6 @@ export const rolesEn: RolesMessages = {
   space: {
     custom: 'Custom',
     roleOf: (name: string) => `Role of ${name}`,
-    builtInGroup: 'Built-in roles',
-    customGroup: "The organization's space roles",
     notAssignable: 'This role includes permissions the current account does not hold in this space',
     outranked:
       'The current account is not permitted to perform this action: it cannot grant permissions it does not hold in this space, or change a member who holds more permissions than it does.',

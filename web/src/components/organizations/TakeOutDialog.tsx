@@ -4,7 +4,7 @@ import { ApiError } from '@/api/client'
 import { useRemovalPlan, useTakeOut } from '@/api/organizations'
 import { usePeopleSearch, type PersonRef } from '@/api/people'
 import { FormMessage } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,7 +20,10 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { useDebounced } from '@/lib/useDebounced'
 import { torg } from '@/i18n/orgs'
+import { tps } from '@/i18n/pageSharing'
+import type { MembershipRemovalPlan } from '@/api/types'
 import { Reveal } from '@/components/ui/motion'
+import { ScrollDown } from '@/components/ui/scroll-down'
 
 // Taking a person out of an organization (docs/api.md, "Joining, leaving, and creating organizations"): the person
 // leaving it (user null), or an administrator removing a member. It reads the plan (what is recycled, handed on or
@@ -77,7 +80,7 @@ export function TakeOutDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-xl" data-slot="take-out">
+      <DialogContent sheet className="sm:max-w-xl" data-slot="take-out">
         <form
           className="flex flex-col gap-4"
           onSubmit={(e) => {
@@ -139,6 +142,7 @@ export function TakeOutDialog({
                     </ul>
                   </section>
                 )}
+                {p.openedByLink.count > 0 && <Opened plan={p} self={user === null} />}
                 <p>{torg.revoke(p.revoke.tokens, p.revoke.grants, p.revoke.groups)}</p>
                 {!user && p.onlyWayIn && (
                   <p role="alert" className="break-words text-destructive" data-slot="only-way-in">
@@ -175,18 +179,37 @@ export function TakeOutDialog({
           <Reveal open={!!error}>
             <FormMessage>{error}</FormMessage>
           </Reveal>
-          <DialogFooter className="gap-2">
+          <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {torg.cancel}
             </Button>
-            <Button type="submit" variant="destructive" disabled={!ready || act.isPending}>
-              {act.isPending && <Spinner />}
-              {act.isPending ? torg.working : user ? torg.confirmRemove : torg.confirmLeave}
+            <Button type="submit" variant="destructive" busy={act.isPending && torg.working} disabled={!ready}>
+              {user ? torg.confirmRemove : torg.confirmLeave}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+// The pages of the organization the person opened by a link: they may still have the links.
+function Opened({ plan, self }: { plan: MembershipRemovalPlan; self: boolean }) {
+  const { count, pages } = plan.openedByLink
+  const words = tps.openedByLink
+  return (
+    <section className="grid min-w-0 gap-1" data-slot="plan-opened">
+      <h4 className="font-medium">{words.title(self, count)}</h4>
+      <ScrollDown as="ul" className="grid max-h-32 gap-0.5">
+        {pages.map((x) => (
+          <li key={`${x.space}/${x.page}`} className="truncate" title={x.title}>
+            {x.title || words.hidden} <span className="text-muted-foreground">· {x.spaceName}</span>
+          </li>
+        ))}
+        {count > pages.length && <li className="text-muted-foreground">{words.more(count - pages.length)}</li>}
+      </ScrollDown>
+      <p className="text-xs text-muted-foreground">{words.text(self)}</p>
+    </section>
   )
 }
 
@@ -220,7 +243,6 @@ function HeirPicker({
       <Label className="break-words">{label}</Label>
       <Input
         type="search"
-        data-ghost-text=""
         value={term}
         onChange={(e) => setTerm(e.target.value)}
         placeholder={torg.heirSearch}

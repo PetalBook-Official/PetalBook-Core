@@ -4,7 +4,7 @@ import { ApiError } from '@/api/client'
 import { useDeleteUser, useUserDeletion } from '@/api/manage'
 import type { RecycleItem, User } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { ErrorState, Spinner } from '@/components/common'
+import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import {
@@ -66,7 +66,7 @@ export function DeletePersonDialog({ id, username, onClose }: { id: string; user
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className={`${fitScreen} sm:max-w-xl`} data-slot="delete-person">
+      <DialogContent sheet className={`${fitScreen} sm:max-w-xl`} data-slot="delete-person">
         {done ? (
           <div className="grid gap-4">
             <DialogHeader>
@@ -235,8 +235,12 @@ export function DeletePersonDialog({ id, username, onClose }: { id: string; user
               <Button type="button" variant="outline" onClick={onClose}>
                 {tg.cancel}
               </Button>
-              <Button type="submit" variant="destructive" disabled={!ok || del.isPending || plan.isPending}>
-                {del.isPending && <Spinner />}
+              <Button
+                type="submit"
+                variant="destructive"
+                busy={del.isPending && tg.del.user.confirm}
+                disabled={!ok || plan.isPending}
+              >
                 {tg.del.user.confirm}
               </Button>
             </DialogFooter>

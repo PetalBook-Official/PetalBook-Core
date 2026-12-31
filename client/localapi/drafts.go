@@ -1,12 +1,10 @@
 package localapi
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"petalbook.app/core/client/drafts"
 	"petalbook.app/core/engine/index"
@@ -117,6 +115,16 @@ type pageWithDraft struct {
 	// Committed is there when the caller has no draft because the server
 	// applied it and the file is still as that left it.
 	Committed *CommittedResp `json:"committed,omitempty"`
+	// PageAccess is what the page itself lets the caller do beyond their role in
+	// the space; left out when it is nothing more.
+	PageAccess *PageAccess `json:"pageAccess,omitempty"`
+}
+
+// PageAccess is what a page gives somebody who can read its space and not write
+// in it (docs/api.md, "Editing in the space").
+type PageAccess struct {
+	Access    string `json:"access"`
+	EditTitle bool   `json:"editTitle"`
 }
 
 // GetPage is GET …/pages/{id}: the page, with the caller's draft of it.
@@ -137,6 +145,10 @@ func (h *Handlers) GetPage(c *Call) {
 	out := pageWithDraft{PageResp: h.withPublic(c, ToPage(p)), Pinned: c.Space.Space.IsPinned(p.Folder, id)}
 	if !c.OwnDrafts {
 		WriteJSON(c.W, http.StatusOK, out)
+		return
+	}
+	if out.PageAccess, err = h.host.PageAccess(c, id); err != nil {
+		h.fail(c.W, err)
 		return
 	}
 	d, err := h.drafts.Get(c.R.Context(), c.Space.Space, c.Space.ID, id, c.UserID, p.Rev)
@@ -244,6 +256,7 @@ func (h *Handlers) DeletePage(c *Call) {
 		h.fail(c.W, err)
 		return
 	}
+	c.Deleted = []string{id}
 	c.W.WriteHeader(http.StatusNoContent)
 }
 
@@ -323,22 +336,16 @@ func (h *Handlers) answerBulk(c *Call, res space.BulkResult, err error) {
 	}{res.Pages, res.Changed})
 }
 
-// dropDrafts removes every user's drafts of pages that were just deleted. The
+// dropDrafts notes the pages that were just deleted for the host and removes
+// every user's drafts of them, also when the client has gone. The
 // pages are gone: a failure here is logged, not reported as theirs.
 func (h *Handlers) dropDrafts(c *Call, ids []string) {
+	c.Deleted = ids
 	if len(ids) == 0 {
 		return
 	}
-	// Not the request's own context: the pages are deleted whether or not the
-	// client is still there, and their drafts must not be left behind. Each
-	// page has its own time, so one slow answer does not cost the rest theirs.
-	for _, id := range ids {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(c.R.Context()), 5*time.Second)
-		err := h.drafts.DeletePage(ctx, c.Space.ID, id)
-		cancel()
-		if err != nil {
-			h.log.Warn("could not discard the drafts of a deleted page", "space", c.Space.ID, "page", id, "error", err)
-		}
+	if err := h.drafts.DeletePages(c.R.Context(), c.Space.ID, ids); err != nil {
+		h.log.Warn("could not discard the drafts of deleted pages", "space", c.Space.ID, "pages", len(ids), "error", err)
 	}
 }
 

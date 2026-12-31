@@ -25,6 +25,7 @@ import { formatBytes } from '@/lib/bytes'
 import { isIconName } from '@/lib/icons/useIcons'
 import { dropKept, useKept } from '@/lib/kept'
 import { absoluteTime } from '@/lib/time'
+import { tfl } from '@/i18n/filter'
 import { tmo } from '@/i18n/moderation'
 import { tra } from '@/i18n/reportsAdmin'
 import { useScope } from '../TenantScope'
@@ -155,12 +156,16 @@ function Body({ r, onOnly }: { r: ReportDetail; onOnly: (only: ReportsOnly) => v
               <li key={i} className={`grid min-w-0 gap-1 px-3 py-2 ${CARD_EDGE}`}>
                 <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 text-xs text-muted-foreground">
                   <span className="min-w-0 break-words">
-                    <span className="font-medium text-foreground">{e.user?.name ?? d.deletedUser}</span> ·{' '}
-                    {tmo.categories[e.category]}
+                    <span className="font-medium text-foreground">
+                      {e.filter ? tfl.words.reporter : (e.user?.name ?? d.deletedUser)}
+                    </span>{' '}
+                    · {tmo.categories[e.category]}
                   </span>
                   {time(e.created)}
                 </div>
-                <p className={`text-sm break-words whitespace-pre-wrap ${e.text ? '' : 'text-muted-foreground'}`}>
+                <p
+                  className={`text-sm break-words whitespace-pre-wrap select-text ${e.text ? '' : 'text-muted-foreground'}`}
+                >
                   {e.text || d.noText}
                 </p>
               </li>
@@ -179,7 +184,7 @@ function Body({ r, onOnly }: { r: ReportDetail; onOnly: (only: ReportsOnly) => v
             {d.withdraw}
           </Button>
         )}
-        <Button type="button" variant="outline" disabled={change.isPending} onClick={hold}>
+        <Button type="button" variant="outline" busy={change.isPending && (r.held ? d.release : d.hold)} onClick={hold}>
           {r.held ? d.release : d.hold}
         </Button>
         {r.state === 'open' && (
@@ -204,7 +209,7 @@ function Outcome({ r }: { r: ReportDetail }) {
         {o.actions.length ? o.actions.map((a) => tra.actions[a]).join(tmo.notice.acted.join) : tra.badge.noAction}
       </p>
       {o.note && (
-        <p className="text-sm break-words whitespace-pre-wrap" data-slot="report-note">
+        <p className="text-sm break-words whitespace-pre-wrap select-text" data-slot="report-note">
           {o.note}
         </p>
       )}
@@ -214,7 +219,9 @@ function Outcome({ r }: { r: ReportDetail }) {
       {o.overturned && (
         <div className="grid gap-1 border-t pt-2">
           <p className="text-sm">{d.overturnedAt(absoluteTime(o.overturned.at))}</p>
-          {o.overturned.note && <p className="text-sm break-words whitespace-pre-wrap">{o.overturned.note}</p>}
+          {o.overturned.note && (
+            <p className="text-sm break-words whitespace-pre-wrap select-text">{o.overturned.note}</p>
+          )}
         </div>
       )}
     </section>
@@ -417,8 +424,12 @@ function Withdraw({ id, onClose }: { id: string; onClose: () => void }) {
           <Button type="button" variant="ghost" disabled={change.isPending} onClick={cancel}>
             {tra.close.cancel}
           </Button>
-          <Button type="button" disabled={change.isPending || n > REPORT_NOTE_MAX} onClick={submit}>
-            {change.isPending && <Spinner />}
+          <Button
+            type="button"
+            busy={change.isPending && d.withdrawConfirm}
+            disabled={n > REPORT_NOTE_MAX}
+            onClick={submit}
+          >
             {d.withdrawConfirm}
           </Button>
         </DialogFooter>

@@ -65,6 +65,12 @@ function quotaOf(d: FixtureData, target: Tenant, adding: number): SpaceMovePlan[
     : { ok: true }
 }
 
+const attachmentsAt = (s: SpaceData) => ({
+  place: s.info.storage?.assets ?? ('space' as const),
+  files: s.apart?.files ?? 0,
+  bytes: s.apart?.bytes ?? 0,
+})
+
 export function spaceMovePlan(d: FixtureData, s: SpaceData, targetId: string, owner: string): SpaceMovePlan {
   const target = tenantNamed(d, targetId)!
   const source = tenantNamed(d, tenantOf(s))!
@@ -100,6 +106,7 @@ export function spaceMovePlan(d: FixtureData, s: SpaceData, targetId: string, ow
     storage: storageMoves
       ? { move: true, from: 'tenant', to: 'server', blocked: false, bytes: MOVED_BYTES }
       : { move: false, from: at.mode, to: at.mode, blocked: false, bytes: 0 },
+    attachments: { ...attachmentsAt(s), blocked: s.apart?.blocked !== undefined },
     quota: quotaOf(d, target, 1),
     publishing: {
       off: true,
@@ -119,6 +126,7 @@ export function mergePlan(d: FixtureData, source: Tenant, target: Tenant): Tenan
   const rules = Object.entries(d.admin.tenantRules[source.id] ?? {}).filter(
     ([, r]) => r.value !== null && r.value !== undefined,
   )
+  const stuck = spaces.filter((s) => s.apart?.blocked !== undefined)
   const quota: TenantMergePlan['quota'] =
     target.quota.spaces !== null && spacesIn(d, target.id) + spaces.length > target.quota.spaces
       ? { ok: false, quota: 'spaces', scope: 'tenant', limit: target.quota.spaces, used: spacesIn(d, target.id) }
@@ -129,10 +137,23 @@ export function mergePlan(d: FixtureData, source: Tenant, target: Tenant): Tenan
     target: { id: target.id, name: target.name },
     members: { total: mine.length, alsoInTarget: both.length, raised: raised.length },
     groups: { total: 0, renamed: 0 },
-    spaces: { total: spaces.length, bytes: 0, pages: spaces.reduce((n, s) => n + s.pages.length, 0) },
+    spaces: {
+      total: spaces.length,
+      bytes: 0,
+      pages: spaces.reduce((n, s) => n + s.pages.length, 0),
+      open: spaces.filter((s) => (s.access ?? 'none') !== 'none').length,
+    },
     invitations: d.admin.invites.filter((i) => i.tenant === source.id).length,
     requests: (d.admin.joinRequests[source.id] ?? []).filter((r) => r.state === 'pending').length,
     quota,
+    blockers: stuck.map((s) => ({
+      space: s.info.id,
+      name: s.info.name,
+      reason: s.apart!.blocked!,
+      message: 'the attachments cannot come along',
+      ...attachmentsAt(s),
+    })),
+    blockerCount: stuck.length,
     notCarried: {
       settings: rules.map(([k]) => k),
       providers: [],

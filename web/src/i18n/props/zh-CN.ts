@@ -84,8 +84,6 @@ export const propsZhCN = {
     keyTwice: '这个键重复出现',
     noOptions: '请至少写一个选项',
     dupOptions: '选项不能重复',
-    moveUp: (label: string) => `把「${label}」上移`,
-    moveDown: (label: string) => `把「${label}」下移`,
     removeField: (label: string) => `删除字段「${label}」`,
     otherHelp: '这个字段的种类不能在此处修改，页面中按原始 YAML 显示。',
     save: '保存',
@@ -126,7 +124,7 @@ export const propsZhCN = {
   bindings: {
     title: '绑定了类型的文件夹',
     help: '文件夹中的页面（包括子文件夹中的）按这个类型显示。子文件夹使用离它最近的绑定。',
-    none: '尚无文件夹绑定类型。在文件夹的右键菜单中选择「设置类型…」。',
+    none: '尚无文件夹绑定类型。在文件夹的「更多操作」菜单中选择「设置类型…」。',
     noneReadOnly: '尚无文件夹绑定类型。',
     root: '顶层',
     unbind: '解除',

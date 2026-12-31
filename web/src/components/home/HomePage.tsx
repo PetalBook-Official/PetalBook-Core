@@ -1,18 +1,19 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ShareButton, useCanShare } from '@/components/sharing/ShareButton'
 import { ShareDialog } from '@/components/sharing/ShareDialog'
 import { HOME_COLUMN } from '@/components/layout/frames'
 import { Link } from 'react-router'
-import { ArrowRight, FileText, Inbox as InboxIcon } from 'lucide-react'
+import { ArrowRight, FileText } from 'lucide-react'
 import { useActiveSpace, useSession, useSpacePermissions, useTopPages, useTree, useUrls } from '@/api/hooks'
 import type { PageSummary } from '@/api/types'
 import { ErrorState } from '@/components/common'
-import { BarPageTitle } from '@/components/layout/BarPageTitle'
+import { SpaceCapsule } from '@/components/layout/SpaceCapsule'
 import { isLost } from '@/lib/failure'
 import { BarTitle } from '@/components/layout/BarTitle'
 import { PAGE_ICONS } from '@/lib/pageIcons'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { TopBar } from '@/components/layout/TopBar'
+import { Button } from '@/components/ui/button'
 import { Rows } from '@/components/ui/motion'
 import { PageLinesSkeleton } from '@/components/skeletons'
 import { getVariety, visitKey, wroteKey } from '@/lib/homePrefs'
@@ -24,11 +25,12 @@ import { DailyBlock } from './DailyBlock'
 import { Greeting } from './Greeting'
 import { HomeFavorites } from './HomeFavorites'
 import { HomePlaces } from './HomePlaces'
+import { HomeShared } from './HomeShared'
 import { QuickNote } from './QuickNote'
 import { viewAsId } from '@/lib/viewAs'
+import { UnsentMark } from '@/components/files/UnsentMark'
 import { PageIcon } from '@/components/icons/PageIcon'
 import { usePageStyle } from '@/lib/icons/useStyles'
-import { TEXT_LINK } from '@/lib/density'
 import {
   ROW,
   ROW_DATE,
@@ -72,6 +74,16 @@ function Block({
   )
 }
 
+// The way from the first few of a list to the whole of it: a button, seen as one.
+function More({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Button variant="secondary" size="sm" nativeButton={false} render={<Link to={to} />}>
+      {children}
+      <ArrowRight data-icon="inline-end" />
+    </Button>
+  )
+}
+
 function PageIconSlot({ page }: { page: PageSummary }) {
   // The types are asked for only by a page that has one: the home stays at its few requests.
   const style = usePageStyle(!!page.effectiveType)(page)
@@ -82,7 +94,7 @@ function PageIconSlot({ page }: { page: PageSummary }) {
   )
 }
 
-function PageLines({ pages, empty }: { pages: PageSummary[]; empty: string }) {
+function PageLines({ space, pages, empty }: { space: string; pages: PageSummary[]; empty: string }) {
   const urls = useUrls()
   if (pages.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>
   return (
@@ -91,7 +103,10 @@ function PageLines({ pages, empty }: { pages: PageSummary[]; empty: string }) {
         <li key={p.id} className={`${ROW} ${ROW_ONE}`}>
           <Link to={urls.page(p.id)} className={ROW_LINK}>
             <PageIconSlot page={p} />
-            <span className={`flex-1 ${p.untitled ? ROW_UNTITLED : ROW_TITLE}`}>{p.label || th.cont.untitled}</span>
+            <span className="flex min-w-0 flex-1 items-center gap-1.5">
+              <span className={p.untitled ? ROW_UNTITLED : ROW_TITLE}>{p.label || th.cont.untitled}</span>
+              <UnsentMark space={space} page={p.id} />
+            </span>
             <span className={ROW_DATE}>{relativeTime(p.updated)}</span>
           </Link>
         </li>
@@ -119,7 +134,6 @@ export default function HomePage() {
   const user = session?.user
   const accounts = session?.mode === 'accounts'
   const phone = useIsMobile()
-  const greeting = useRef<HTMLDivElement>(null)
   const [variety] = useState(getVariety)
 
   const recent = useTopPages(RECENT, CONTINUE_COUNT)
@@ -140,36 +154,26 @@ export default function HomePage() {
   return (
     <>
       {canShare && <ShareDialog key={current.id} open={shareOpen} onOpenChange={setShareOpen} space={current} />}
-      <TopBar actions={canShare && <ShareButton onClick={() => setShareOpen(true)} />}>
-        {phone ? (
-          // No sidebar beside it to say which space this is: the line over the greeting does, and the bar once that has
-          // scrolled away.
-          <BarPageTitle of={greeting} text={current.name} />
-        ) : (
-          <BarTitle icon={PAGE_ICONS.home}>{th.title}</BarTitle>
-        )}
+      <TopBar drawer={!phone} actions={canShare && <ShareButton onClick={() => setShareOpen(true)} />}>
+        {/* No sidebar beside it to say which space this is: a capsule does, and switches from there. */}
+        {phone ? <SpaceCapsule /> : <BarTitle icon={PAGE_ICONS.home}>{th.title}</BarTitle>}
       </TopBar>
       <div className={HOME_COLUMN} data-slot="home">
         <header className="flex flex-col gap-4">
-          <div ref={greeting}>
-            {phone && (
-              <p data-slot="space-name" className="truncate text-xs text-muted-foreground">
-                {current.name}
-              </p>
-            )}
-            <Greeting
-              now={now}
-              name={accounts ? user?.name : undefined}
-              registered={accounts ? user?.created : undefined}
-              visitKey={visitKey(user?.id, space ?? '')}
-              wroteKey={wroteKey(user?.id, space ?? '')}
-              variety={variety}
-            />
-          </div>
+          <Greeting
+            now={now}
+            name={accounts ? user?.name : undefined}
+            registered={accounts ? user?.created : undefined}
+            visitKey={visitKey(user?.id, space ?? '')}
+            wroteKey={wroteKey(user?.id, space ?? '')}
+            variety={variety}
+          />
           <DailyBlock now={now} />
         </header>
 
         <HomePlaces />
+
+        <HomeShared />
 
         {write && !!inbox && (
           <Block id="home-quick" title={th.quick.title}>
@@ -177,49 +181,25 @@ export default function HomePage() {
           </Block>
         )}
 
-        <Block
-          id="home-continue"
-          title={th.cont.title}
-          action={
-            <Link
-              to={urls.recent()}
-              className={`flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground ${TEXT_LINK}`}
-            >
-              {th.cont.all}
-              <ArrowRight className="size-3" />
-            </Link>
-          }
-        >
+        <Block id="home-continue" title={th.cont.title} action={<More to={urls.recent()}>{th.cont.all}</More>}>
           {recent.isPending ? (
             <PageLinesSkeleton rows={lines.recent} />
           ) : recent.isError && (!recent.data || !isLost(recent.error)) ? (
             <ErrorState error={recent.error} message={th.loadFailed} onRetry={() => void recent.refetch()} />
           ) : (
-            <PageLines pages={recent.data.items} empty={th.cont.empty} />
+            <PageLines space={space ?? ''} pages={recent.data.items} empty={th.cont.empty} />
           )}
         </Block>
 
         {inbox !== '' && (
-          <Block
-            id="home-inbox"
-            title={th.inbox.title}
-            action={
-              <Link
-                to={urls.folder(inbox)}
-                className={`flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground ${TEXT_LINK}`}
-              >
-                <InboxIcon className="size-3" />
-                {th.inbox.tidy}
-              </Link>
-            }
-          >
+          <Block id="home-inbox" title={th.inbox.title} action={<More to={urls.folder(inbox)}>{th.inbox.tidy}</More>}>
             {inboxCount > 0 && <p className="pb-fade text-xs text-muted-foreground">{th.inbox.count(inboxCount)}</p>}
             {inboxPages.isPending ? (
               <PageLinesSkeleton rows={lines.inbox} />
             ) : inboxPages.isError && (!inboxPages.data || !isLost(inboxPages.error)) ? (
               <ErrorState error={inboxPages.error} message={th.loadFailed} onRetry={() => void inboxPages.refetch()} />
             ) : (
-              <PageLines pages={inboxPages.data.items} empty={th.inbox.empty} />
+              <PageLines space={space ?? ''} pages={inboxPages.data.items} empty={th.inbox.empty} />
             )}
           </Block>
         )}

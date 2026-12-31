@@ -1,7 +1,7 @@
 import type { PeopleMessages } from '../peopleTypes.ts'
 
 export const peopleEn: PeopleMessages = {
-  add: 'Add…',
+  add: 'Add',
   addPeople: 'Add people',
   addGroups: 'Add groups',
   addHelp: 'Pick from the people of your organization, or import a file.',
@@ -10,8 +10,13 @@ export const peopleEn: PeopleMessages = {
   tabCsv: 'Import CSV',
   tabLink: 'Invite link',
   cancel: 'Cancel',
-  discardCsv: 'The CSV entered here has not been applied. Discard it?',
-  discardLinks: 'Invitation links are shown only once: after closing they cannot be shown again. Close anyway?',
+  discardCsv: { title: 'Discard the CSV entered here?', text: 'It has not been applied.', discard: 'Discard CSV' },
+  discardLinks: {
+    title: 'The invitation links cannot be shown again after closing',
+    text: 'They are shown only once. Copy them first if you need them.',
+    discard: 'Close anyway',
+    keep: 'Back to the links',
+  },
   done: 'Done',
   role: 'Role',
   searchPeople: 'Search by name or username',
@@ -27,6 +32,13 @@ export const peopleEn: PeopleMessages = {
   selected: (n: number) => `${n} selected`,
   clearSelected: 'Clear selection',
   unpick: (name: string) => `Deselect ${name}`,
+  viewAll: (n) => `View all ${n}`,
+  showFewer: 'Show fewer',
+  searchChosen: 'Search the selected…',
+  pasted: (n) => (n === 1 ? 'Selected 1 pasted address.' : `Selected ${n} pasted addresses.`),
+  pastedInvited: (n) => ` Left out ${n} already invited.`,
+  notAdded: (n, why) => `${n} not added: ${why}`,
+  stillChosen: ' They are still selected.',
   addSelected: (n: number) => `Add ${n}`,
   adding: 'Adding…',
   addedN: (n: number) => `Added ${n}`,
@@ -68,10 +80,10 @@ export const peopleEn: PeopleMessages = {
   status: {
     ok: 'Can be added',
     already_member: 'Already a member',
+    blocked_person: 'Blocked by you',
     not_found: 'Nobody found',
     other_tenant: 'Not in this organization',
     disabled: 'Account disabled',
-    email_taken: 'Address belongs to another account',
     already_invited: 'Already has an open invitation',
     invalid: 'Invalid',
     duplicate: 'Repeated row',
@@ -83,10 +95,10 @@ export const peopleEn: PeopleMessages = {
   statusDone: {
     ok: 'Added',
     already_member: 'Already a member',
+    blocked_person: 'Blocked by you',
     not_found: 'Nobody found',
     other_tenant: 'Not in this organization',
     disabled: 'Account disabled',
-    email_taken: 'Address belongs to another account',
     already_invited: 'Already has an open invitation',
     invalid: 'Invalid',
     duplicate: 'Repeated row',
@@ -127,15 +139,14 @@ export const peopleEn: PeopleMessages = {
     save: 'Save',
     saving: 'Saving…',
     saved: 'Saved',
-    changeEmailHelp: 'A verification email goes to the new address; the old address gets a note with no link in it.',
-    emailSent: (email: string) =>
-      `A verification email was sent to ${email}. The address counts as verified once its link is opened.`,
+    changeEmailHelp:
+      'The address changes once you follow the link sent to the new one. Your current address gets a note with no link in it.',
+    emailNoMail:
+      'This server sends no mail, so the address cannot be changed here. Ask a site administrator to set it.',
     emailWithdraw: 'Cancel',
     emailWaiting: (email: string) => `Waiting for the link sent to ${email}.`,
     emailPending: (email: string) =>
-      `We sent a link to ${email}. The address changes when you follow it; until then your address stays as it is.`,
-    emailNotSent:
-      'The address was changed, but the verification email was not sent (mail is not set up, or sending is capped).',
+      `We sent a message to ${email}. The address changes when you follow the link in it; until then your address stays as it is. If it already belongs to another account, the message says so and has no link.`,
   },
   picture: {
     menu: 'Picture options',
@@ -224,7 +235,7 @@ export const peopleEn: PeopleMessages = {
     password: 'Password',
     passwordHelp: 'You never see their password. Send a reset link, or set a temporary one.',
     sendReset: 'Send reset link',
-    setTemporary: 'Set a temporary password…',
+    setTemporary: 'Set a temporary password',
     temporaryTitle: 'Set a temporary password',
     temporaryHelp:
       'They must replace it as soon as they sign in with it, and every session they have now ends. You will not see it again after it is set.',

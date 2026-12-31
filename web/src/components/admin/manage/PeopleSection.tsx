@@ -9,7 +9,7 @@ import { FilterChip } from '@/components/ui/filter-chip'
 import { ListToolbar } from '@/components/ui/list-toolbar'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
-import { useAdminPaths } from '../TenantScope'
+import { useAdminPaths, useConsoleOrganization } from '../TenantScope'
 import { RowActionsMenu } from '../RowActionsMenu'
 import { StatusDot } from '../StatusDot'
 import { useCursorPages } from '@/lib/useCursorPages'
@@ -59,6 +59,8 @@ const statusDots = (p: StoragePerson) => (
 
 export function PeopleSection() {
   const { userPath: adminUserPath } = useAdminPaths()
+  // An organization's console has no page of a person and does not act on their account: it lists what they hold.
+  const accounts = useConsoleOrganization() === null
   const prefs = useTablePrefs('storage-people')
   const [text, setText] = useState('')
   const q = useDebounced(text.trim(), 300)
@@ -181,7 +183,12 @@ export function PeopleSection() {
               label: tg.people.search,
               placeholder: tg.people.searchPlaceholder,
             }}
-            help={<p>{tg.people.help}</p>}
+            help={
+              <>
+                <p>{tg.people.help}</p>
+                {accounts && <p>{tg.people.helpOpen}</p>}
+              </>
+            }
             active={filter !== ''}
             onClear={() => setFilter('')}
           >
@@ -204,7 +211,7 @@ export function PeopleSection() {
           </ListToolbar>
         }
         card={{
-          href: (p) => adminUserPath(p.user.id, 'usage'),
+          ...(accounts ? { href: (p: StoragePerson) => adminUserPath(p.user.id, 'usage') } : {}),
           render: (p) => (
             <>
               <div className="flex min-w-0 items-center gap-3">
@@ -214,7 +221,7 @@ export function PeopleSection() {
                   <div className="truncate text-xs text-muted-foreground">{p.user.username}</div>
                 </div>
               </div>
-              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-11 text-xs text-muted-foreground">
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-[max(0px,88px-2.75rem)] text-xs text-muted-foreground">
                 <span>{formatBytes(p.heldBytes)}</span>
                 <span aria-hidden="true">·</span>
                 <span>
@@ -224,7 +231,7 @@ export function PeopleSection() {
               </div>
             </>
           ),
-          actions: menu,
+          actions: accounts ? menu : undefined,
         }}
         prefs={prefs}
         columns={columns}
@@ -246,21 +253,27 @@ export function PeopleSection() {
         }}
         sort={sort}
         onSort={(s) => isSort(s.key) && setSort({ key: s.key, order: s.order })}
-        selection={{ selected: picked, onChange: setPicked }}
+        selection={accounts ? { selected: picked, onChange: setPicked } : undefined}
         bulk={
-          <BulkBar
-            count={picked.size}
-            actions={['delete_users', 'disable_users', 'enable_users']}
-            onAction={setBulk}
-            onClear={() => setPicked(new Set())}
-          />
+          accounts ? (
+            <BulkBar
+              count={picked.size}
+              actions={['delete_users', 'disable_users', 'enable_users']}
+              onAction={setBulk}
+              onClear={() => setPicked(new Set())}
+            />
+          ) : undefined
         }
-        actions={(p) => (
-          <>
-            {view(p)}
-            {menu(p)}
-          </>
-        )}
+        actions={
+          accounts
+            ? (p) => (
+                <>
+                  {view(p)}
+                  {menu(p)}
+                </>
+              )
+            : undefined
+        }
       />
       {deleting && (
         <DeletePersonDialog id={deleting.user.id} username={deleting.user.username} onClose={() => setDeleting(null)} />

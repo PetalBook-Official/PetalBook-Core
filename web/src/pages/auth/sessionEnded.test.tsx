@@ -401,7 +401,7 @@ describe('what is kept in the browser', () => {
     await click(document.querySelector('form button[type="submit"]'))
     await settle(() => locationText() === '/', 'signed in')
     expect(lastAccount()?.username).toBe(admin.username)
-    await api.logout()
+    await api.logout(false)
     expect(lastAccount()).toBeNull()
     expect(localStorage.getItem('petalbook.lastAccount')).toBeNull()
   })

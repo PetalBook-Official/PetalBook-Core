@@ -1,12 +1,13 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { Copy, UserPlus } from 'lucide-react'
+import { focusStep } from '@/lib/focusStep'
+import { CopyButton } from '@/components/ui/copy-button'
+import { Mail, UserPlus } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/api/client'
 import { adminApi, useTenants } from '@/api/admin'
-import { keys } from '@/api/hooks'
+import { keys, useSession } from '@/api/hooks'
 import type { CreatedAccount, Role } from '@/api/types'
 import { Field, FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -19,19 +20,29 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
-import { isAdminAccount } from '@/lib/access'
+import { can, isAdminAccount } from '@/lib/access'
+import { AddMembersDialog } from './InvitesPanel'
 import { useInScope } from '@/lib/scopedClient'
 import { tc } from '@/i18n/console'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Reveal } from '@/components/ui/motion'
+import { Reveal, Steps } from '@/components/ui/motion'
 import { CARD_EDGE } from '@/lib/density'
+import { usePrivate } from '@/lib/privateEntry'
 
 const LINK_DAYS = 7
 
 // An administrator makes an account by hand (docs/api.md, "Creating an account"), which is the way in when the
 // registration mode is closed. The administrator never learns a password: the answer carries a one-time link that sets it,
-// shown here once. Across the site the tenant is chosen; inside a tenant's scope the request carries the scope.
-export function CreateAccountDialog({ across, onClose }: { across: boolean; onClose: () => void }) {
+// shown here once. Across the site the tenant is chosen; an organization's members list names its own.
+export function CreateAccountDialog({
+  across,
+  organization,
+  onClose,
+}: {
+  across: boolean
+  organization?: string
+  onClose: () => void
+}) {
   const qc = useQueryClient()
   const inScope = useInScope()
   const tenants = useTenants(across, true)
@@ -43,6 +54,11 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
   const [tenant, setTenant] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // The address is not one an organization's administrator may give: the person is invited instead.
+  const [needsInvite, setNeedsInvite] = useState(false)
+  const [inviting, setInviting] = useState(false)
+  const me = useSession().data?.user
+  const canInvite = can(me, 'tenant.invites.manage')
   const [made, setMade] = useState<CreatedAccount | null>(null)
   const list = tenants.data ?? []
   // The default tenant is the first, and is where the person lands until another is picked.
@@ -57,6 +73,7 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
     if (busy) return
     setBusy(true)
     setError('')
+    setNeedsInvite(false)
     try {
       const res = await inScope(() =>
         adminApi.createAccount({
@@ -64,13 +81,14 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
           name: name.trim() || undefined,
           email: email.trim() || undefined,
           role,
-          tenant: across && chosen ? chosen : undefined,
+          tenant: across ? chosen || undefined : organization,
           siteAdmin: asksSiteAdmin ? wholeServer : undefined,
         }),
       )
       setMade(res)
       void qc.invalidateQueries({ queryKey: keys.users })
     } catch (err) {
+      setNeedsInvite(err instanceof ApiError && err.code === 'address_needs_invite')
       setError(err instanceof ApiError ? err.message : tc.users.createDialog.failed)
     } finally {
       setBusy(false)
@@ -78,96 +96,106 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
   }
 
   const d = tc.users.createDialog
+  // The invitation dialog takes this one's place, with the address that was typed.
+  if (inviting) return <AddMembersDialog open address={email.trim()} onOpenChange={(open) => !open && onClose()} />
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent sheet className="sm:max-w-md" data-slot="create-account-dialog">
-        {made ? (
-          <Made made={made} onClose={onClose} />
-        ) : (
-          <form onSubmit={(e) => void submit(e)} className="grid min-w-0 gap-4" noValidate>
-            <DialogHeader>
-              <DialogTitle>{d.title}</DialogTitle>
-              <DialogDescription>{d.help}</DialogDescription>
-            </DialogHeader>
-            <Field label={d.name} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
-            <Field
-              label={d.email}
-              type="email"
-              inputMode="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="off"
-            />
-            <Field
-              label={d.username}
-              help={d.usernameHelp}
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              maxLength={32}
-            />
-            <div className="grid items-start grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="grid gap-1.5">
-                <Label htmlFor="create-account-role">{d.role}</Label>
-                <NativeSelect id="create-account-role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-                  <option value="member">{tc.users.roleMember}</option>
-                  <option value="viewer">{tc.users.roleViewer}</option>
-                  <option value="admin">{tc.users.roleAdmin}</option>
-                </NativeSelect>
-              </div>
-              {across && (
+        <Steps step={made ? 'made' : 'form'} depth={made ? 1 : 0} className="flex min-w-0 flex-col gap-4">
+          {made ? (
+            <Made key="made" made={made} onClose={onClose} />
+          ) : (
+            <form onSubmit={(e) => void submit(e)} className="grid min-w-0 gap-4" noValidate>
+              <DialogHeader>
+                <DialogTitle>{d.title}</DialogTitle>
+                <DialogDescription>{d.help}</DialogDescription>
+              </DialogHeader>
+              <Field label={d.name} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+              <Field
+                label={d.email}
+                type="email"
+                inputMode="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="off"
+              />
+              <Field
+                label={d.username}
+                help={d.usernameHelp}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                maxLength={32}
+              />
+              <div className="grid items-start grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="grid gap-1.5">
-                  <Label htmlFor="create-account-tenant">{d.tenant}</Label>
-                  <NativeSelect
-                    id="create-account-tenant"
-                    value={chosen}
-                    onChange={(e) => setTenant(e.target.value)}
-                    disabled={tenants.isPending}
-                  >
-                    {list.map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.default ? d.tenantDefault(x.name) : x.name}
-                      </option>
-                    ))}
+                  <Label htmlFor="create-account-role">{d.role}</Label>
+                  <NativeSelect id="create-account-role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+                    <option value="member">{tc.users.roleMember}</option>
+                    <option value="viewer">{tc.users.roleViewer}</option>
+                    <option value="admin">{tc.users.roleAdmin}</option>
                   </NativeSelect>
                 </div>
-              )}
-            </div>
-            <Reveal open={!!asksSiteAdmin}>
-              {asksSiteAdmin && (
-                <div className="grid gap-1.5" data-slot="site-admin-choice">
-                  <label className="flex items-center gap-2 text-sm">
-                    <Checkbox checked={wholeServer} onChange={(e) => setWholeServer(e.target.checked)} />
-                    {d.siteAdminLabel}
-                  </label>
-                  <Reveal open={!!wholeServer}>
-                    {wholeServer && (
-                      <p
-                        role="status"
-                        data-slot="site-admin-warning"
-                        className={`rounded-md border border-brand/40 bg-brand/5 px-3 py-2 text-sm ${CARD_EDGE}`}
-                      >
-                        {d.siteAdminWarning}
-                      </p>
-                    )}
-                  </Reveal>
-                </div>
-              )}
-            </Reveal>
-            <FormNotice>{error}</FormNotice>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={onClose}>
-                {d.cancel}
-              </Button>
-              <Button type="submit" disabled={busy}>
-                {busy ? <Spinner /> : <UserPlus aria-hidden="true" />}
-                {busy ? d.creating : d.submit}
-              </Button>
-            </DialogFooter>
-          </form>
-        )}
+                {across && (
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="create-account-tenant">{d.tenant}</Label>
+                    <NativeSelect
+                      id="create-account-tenant"
+                      value={chosen}
+                      onChange={(e) => setTenant(e.target.value)}
+                      disabled={tenants.isPending}
+                    >
+                      {list.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.default ? d.tenantDefault(x.name) : x.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                )}
+              </div>
+              <Reveal open={!!asksSiteAdmin}>
+                {asksSiteAdmin && (
+                  <div className="grid gap-1.5" data-slot="site-admin-choice">
+                    <label className="flex items-center gap-2 text-sm">
+                      <Checkbox checked={wholeServer} onChange={(e) => setWholeServer(e.target.checked)} />
+                      {d.siteAdminLabel}
+                    </label>
+                    <Reveal open={!!wholeServer}>
+                      {wholeServer && (
+                        <p
+                          role="status"
+                          data-slot="site-admin-warning"
+                          className={`rounded-md border border-brand/40 bg-brand/5 px-3 py-2 text-sm ${CARD_EDGE}`}
+                        >
+                          {d.siteAdminWarning}
+                        </p>
+                      )}
+                    </Reveal>
+                  </div>
+                )}
+              </Reveal>
+              <FormNotice>{error}</FormNotice>
+              <Reveal open={needsInvite && canInvite}>
+                <Button type="button" variant="outline" className="w-full" onClick={() => setInviting(true)}>
+                  <Mail aria-hidden="true" />
+                  {d.invite}
+                </Button>
+              </Reveal>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={onClose}>
+                  {d.cancel}
+                </Button>
+                <Button type="submit" busy={busy && d.creating}>
+                  <UserPlus aria-hidden="true" />
+                  {d.submit}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </Steps>
       </DialogContent>
     </Dialog>
   )
@@ -175,6 +203,7 @@ export function CreateAccountDialog({ across, onClose }: { across: boolean; onCl
 
 // What came of it: the link to hand over (shown only now) and whether it was mailed too.
 function Made({ made, onClose }: { made: CreatedAccount; onClose: () => void }) {
+  usePrivate(!!made.link)
   const d = tc.users.createDialog
   const input = useRef<HTMLInputElement>(null)
   const [copied, setCopied] = useState(false)
@@ -192,7 +221,7 @@ function Made({ made, onClose }: { made: CreatedAccount; onClose: () => void }) 
   }
   const mail = made.mail === 'sent' ? d.mailSent(made.user.email) : made.mail === 'limited' ? d.mailLimited : d.mailNone
   return (
-    <div className="grid min-w-0 gap-4">
+    <div data-step="made" tabIndex={-1} ref={focusStep} className="grid min-w-0 gap-4 outline-none">
       <DialogHeader>
         <DialogTitle>{d.title}</DialogTitle>
         <DialogDescription>{d.created(made.user.name || made.user.username)}</DialogDescription>
@@ -213,13 +242,11 @@ function Made({ made, onClose }: { made: CreatedAccount; onClose: () => void }) 
               className="min-w-0 flex-1 basis-48 font-mono text-xs"
               readOnly
               value={made.link}
+              data-secret=""
               aria-label={d.linkTitle}
               onFocus={(e) => e.currentTarget.select()}
             />
-            <Button type="button" onClick={() => void copy()}>
-              <Copy aria-hidden="true" />
-              {copied ? d.copied : d.copy}
-            </Button>
+            <CopyButton copied={copied} words={d} onClick={() => void copy()} />
           </div>
           <span role="status" className="text-xs text-destructive">
             {failed ? d.copyFailed : ''}

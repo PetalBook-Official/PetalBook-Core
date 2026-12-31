@@ -21,6 +21,7 @@ import {
   ShieldOff,
   Building2,
   Trash2,
+  UserRoundCheck,
   UserRoundCog,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -33,13 +34,14 @@ import {
   useResizeSpace,
   useRestoreSpace,
   useSetSpaceDisabled,
+  useTakeOverSpace,
   useTransferSpace,
   useUserSearch,
   USER_SEARCH_LIMIT,
 } from '@/api/admin'
+import { useSession } from '@/api/hooks'
 import type { AdminSpace, CacheState, ConfirmAction, SpaceSort, User } from '@/api/types'
 import { FormNotice } from '@/components/auth/Field'
-import { Spinner } from '@/components/common'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -72,6 +74,7 @@ import { Input } from '@/components/ui/input'
 import { ListToolbar } from '@/components/ui/list-toolbar'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
+import { can, memberOf } from '@/lib/access'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { tg } from '@/i18n/manage'
@@ -82,10 +85,12 @@ import { ExportDialog } from './manage/ExportDialog'
 import { MoveSpaceTenantDialog } from './manage/MoveSpaceTenantDialog'
 import { LocationBadge, useIsSite } from './manage/shared'
 import { StatusDot } from './StatusDot'
+import { useScope } from './TenantScope'
 import { actionError } from './spaceActionError'
 import { TakedownDialog } from './TakedownDialog'
 import { useLiftTakedown } from './useLiftTakedown'
 import { useFeature } from '@/lib/features'
+import { isOn, useWhileClosed } from '@/lib/known'
 import { ViewDialog } from './manage/ViewDialog'
 import { spaceUrls } from '@/lib/urls'
 import { useCursorPages } from '@/lib/useCursorPages'
@@ -101,7 +106,18 @@ import { ts } from '@/i18n/storage'
 const isSort = (v: string): v is SpaceSort => v === 'created' || v === 'name' || v === 'bytes' || v === 'lastUsed'
 
 type Action = {
-  kind: 'transfer' | 'movetenant' | 'disable' | 'delete' | 'evict' | 'archive' | 'view' | 'export' | 'takedown' | 'lift'
+  kind:
+    | 'transfer'
+    | 'takeover'
+    | 'movetenant'
+    | 'disable'
+    | 'delete'
+    | 'evict'
+    | 'archive'
+    | 'view'
+    | 'export'
+    | 'takedown'
+    | 'lift'
   space: AdminSpace
 }
 
@@ -438,6 +454,7 @@ export function SpacesPanel() {
       />
 
       {action?.kind === 'transfer' && <TransferDialog space={action.space} onClose={() => setAction(null)} />}
+      {action?.kind === 'takeover' && <TakeOverDialog space={action.space} onClose={() => setAction(null)} />}
       {action?.kind === 'movetenant' && <MoveSpaceTenantDialog space={action.space} onClose={() => setAction(null)} />}
       {action?.kind === 'disable' && <DisableDialog space={action.space} onClose={() => setAction(null)} />}
       {action?.kind === 'takedown' && <TakedownDialog space={action.space} onClose={() => setAction(null)} />}
@@ -499,7 +516,17 @@ function RowActions({
   onRestore: () => void
 }) {
   const sp = ta.spaces
-  const viewing = useFeature('features.adminView')
+  const [open, setOpen] = useState(false)
+  const viewing = useWhileClosed(open, useFeature('features.adminView'))
+  const me = useSession().data?.user
+  const scope = useScope()
+  // As the server has it: a personal space never, and inside another organization's scope only in the site's. What one
+  // owns already is left as it is.
+  const mayTakeOver =
+    can(me, 'tenant.spaces.takeover') &&
+    !s.personal &&
+    s.owner?.id !== me?.id &&
+    (scope === null || memberOf(me, scope))
   return (
     <>
       {!menuOnly && (
@@ -511,7 +538,7 @@ function RowActions({
           render={<Link to={spaceUrls(s.id).home()} />}
         />
       )}
-      <DropdownMenu>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger render={<Button variant="ghost" aria-label={sp.moreFor(s.name)} />}>
           <MoreHorizontal />
         </DropdownMenuTrigger>
@@ -520,6 +547,12 @@ function RowActions({
             <UserRoundCog />
             {sp.transfer}
           </DropdownMenuItem>
+          {mayTakeOver && (
+            <DropdownMenuItem onClick={() => onAction('takeover')}>
+              <UserRoundCheck />
+              {sp.takeover}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem disabled={s.personal} onClick={() => onAction('movetenant')}>
             <Building2 />
             {tmv.space.action}
@@ -560,7 +593,7 @@ function RowActions({
               </DropdownMenuItem>
             ))}
           {/* The audited view is the feature features.adminView; a site administrator is not bound by it. */}
-          {(site || viewing === true) && (
+          {(site || isOn(viewing)) && (
             <DropdownMenuItem onClick={() => onAction('view')}>
               <Eye />
               {tg.spaces.view}
@@ -664,6 +697,7 @@ function CacheCell({ space: s }: { space: AdminSpace }) {
       {st.assets === 'repository' && (
         <span className="text-xs text-muted-foreground">{c.assetsIn(formatBytes(st.assetCacheBytes))}</span>
       )}
+      {st.assets === 'disk' && <span className="text-xs text-muted-foreground">{c.assetsOnDisk}</span>}
       {st.remote && (
         <span className={`text-xs ${st.remote.overdue ? 'text-danger-text' : 'text-warning-text'}`}>
           {c.deadline(absoluteTime(st.remote.deadline), st.remote.overdue)}
@@ -702,8 +736,12 @@ function EvictDialog({ space, onClose }: { space: AdminSpace; onClose: () => voi
         <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
           <AlertDialogCancel>{ta.spaces.cancel}</AlertDialogCancel>
-          <Button type="button" variant="destructive" disabled={evict.isPending} onClick={() => void confirm()}>
-            {evict.isPending && <Spinner />}
+          <Button
+            type="button"
+            variant="destructive"
+            busy={evict.isPending && c.evictConfirm}
+            onClick={() => void confirm()}
+          >
             {c.evictConfirm}
           </Button>
         </AlertDialogFooter>
@@ -741,8 +779,12 @@ function ArchiveDialog({ space, onClose }: { space: AdminSpace; onClose: () => v
         <FormNotice>{error}</FormNotice>
         <AlertDialogFooter>
           <AlertDialogCancel>{ta.spaces.cancel}</AlertDialogCancel>
-          <Button type="button" variant="destructive" disabled={archive.isPending} onClick={() => void confirm()}>
-            {archive.isPending && <Spinner />}
+          <Button
+            type="button"
+            variant="destructive"
+            busy={archive.isPending && c.archiveConfirm}
+            onClick={() => void confirm()}
+          >
             {c.archiveConfirm}
           </Button>
         </AlertDialogFooter>
@@ -777,24 +819,24 @@ function SizeCell({ space: s }: { space: AdminSpace }) {
           type="button"
           variant="ghost"
           size="icon-xs"
-          disabled={resize.isPending}
+          busy={resize.isPending && sp.measure}
           onClick={() => void measure()}
           aria-label={t.fmt.labeled(sp.measure, s.name)}
           title={sp.measure}
         >
-          {resize.isPending ? <Spinner className="size-3" /> : <RefreshCw className="size-3" />}
+          <RefreshCw className="size-3" />
         </Button>
       ) : (
         <Button
           type="button"
           variant="ghost"
           size="xs"
-          disabled={resize.isPending}
+          busy={resize.isPending && sp.measuring}
           onClick={() => void measure()}
           aria-label={t.fmt.labeled(sp.measure, s.name)}
         >
           <RefreshCw aria-hidden="true" />
-          {resize.isPending ? sp.measuring : sp.measure}
+          {sp.measure}
         </Button>
       )}
     </div>
@@ -830,7 +872,7 @@ function TransferDialog({ space, onClose }: { space: AdminSpace; onClose: () => 
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent sheet className="sm:max-w-md">
         <form
           className="grid gap-4"
           onSubmit={(e) => {
@@ -847,7 +889,6 @@ function TransferDialog({ space, onClose }: { space: AdminSpace; onClose: () => 
             <Input
               id="transfer-search"
               type="search"
-              data-ghost-text=""
               value={term}
               onChange={(e) => setTerm(e.target.value)}
               placeholder={sp.transferSearchHint}
@@ -885,9 +926,69 @@ function TransferDialog({ space, onClose }: { space: AdminSpace; onClose: () => 
             <Button type="button" variant="outline" onClick={onClose}>
               {sp.cancel}
             </Button>
-            <Button type="submit" disabled={!userId || transfer.isPending}>
-              {transfer.isPending && <Spinner />}
+            <Button type="submit" busy={transfer.isPending && sp.transferConfirm} disabled={!userId}>
               {sp.transferConfirm}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// The administrator becomes the owner, with the reason the owners before are told (docs/api.md, "Taking over a space").
+function TakeOverDialog({ space, onClose }: { space: AdminSpace; onClose: () => void }) {
+  const sp = ta.spaces
+  const takeOver = useTakeOverSpace()
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState('')
+  const submit = async () => {
+    if (takeOver.isPending || reason.trim() === '') return
+    setError('')
+    try {
+      await takeOver.mutateAsync({ id: space.id, reason: reason.trim() })
+      toast.success(sp.takenOver(space.name))
+      onClose()
+    } catch (e) {
+      setError(e instanceof ApiError && e.code === 'viewer_cannot_own' ? sp.errors.viewerTakeover : actionError(e))
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent sheet className="sm:max-w-md">
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void submit()
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{sp.takeoverTitle(space.name)}</DialogTitle>
+            <DialogDescription>{sp.takeoverHelp}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-1.5">
+            <Label htmlFor="takeover-reason">{sp.takeoverReason}</Label>
+            <Input
+              id="takeover-reason"
+              value={reason}
+              required
+              maxLength={500}
+              onChange={(e) => setReason(e.target.value)}
+              aria-describedby="takeover-reason-help"
+              autoComplete="off"
+            />
+            <p id="takeover-reason-help" className="text-xs text-muted-foreground">
+              {sp.takeoverReasonHelp}
+            </p>
+          </div>
+          <FormNotice>{error}</FormNotice>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              {sp.cancel}
+            </Button>
+            <Button type="submit" busy={takeOver.isPending && sp.takeoverConfirm} disabled={reason.trim() === ''}>
+              {sp.takeoverConfirm}
             </Button>
           </DialogFooter>
         </form>
@@ -921,8 +1022,12 @@ function DisableDialog({ space, onClose }: { space: AdminSpace; onClose: () => v
         <AlertDialogFooter>
           <AlertDialogCancel>{sp.cancel}</AlertDialogCancel>
           {/* Not AlertDialogAction: the dialog stays open if the server refuses. */}
-          <Button type="button" variant="destructive" disabled={disable.isPending} onClick={() => void confirm()}>
-            {disable.isPending && <Spinner />}
+          <Button
+            type="button"
+            variant="destructive"
+            busy={disable.isPending && sp.disableConfirm}
+            onClick={() => void confirm()}
+          >
             {sp.disableConfirm}
           </Button>
         </AlertDialogFooter>

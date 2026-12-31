@@ -4,6 +4,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
 import { tt } from '@/i18n/tenants'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { answer } from '@/testing/question'
 import { saveBar } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 // The tab this goes to is loaded lazily, and the old tab stays on screen until it is. Loaded here first, so the test
@@ -47,20 +48,48 @@ describe('changing the tab of a section', () => {
     })
     await settle(() => document.querySelector('#security-limit-maxFailures') !== null, 'the security form')
     await type(document.querySelector<HTMLInputElement>('#security-limit-maxFailures')!, '12')
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await click(tab(tc.tabs.security.access))
-    expect(ask).toHaveBeenCalledWith(tt.settings.leaveUnsaved(1))
+    await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'keep')
     expect(locationText()).toBe('/admin/security')
     expect(saveBar()).not.toBeNull()
     expect(document.querySelector<HTMLInputElement>('#security-limit-maxFailures')!.value).toBe('12')
     expect(document.getElementById('security-limits')).not.toBeNull()
-    ask.mockReturnValue(true)
     await click(tab(tc.tabs.security.access))
+    await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'discard')
     await settle(() => locationText() === '/admin/security/access', 'the other tab')
     // The address moves before the old tab's form is gone: wait for its section to leave. Not by its title: a word as
     // short as that (限制, "restrict") is on the access tab too.
     await settle(() => document.getElementById('security-limits') === null, 'the old tab to go')
     expect(document.querySelector('#security-limit-maxFailures')).toBeNull()
     expect(saveBar()).toBeNull()
+  })
+})
+
+describe('a hit of the search that leads away', () => {
+  it('asks the same question while the page has changes', async () => {
+    m = await mount(null, {
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+      entries: ['/admin/security'],
+      routes: [
+        {
+          path: '/admin/*',
+          element: (
+            <SidebarProvider>
+              <AdminGate />
+            </SidebarProvider>
+          ),
+        },
+      ],
+    })
+    await settle(() => document.querySelector('#security-limit-maxFailures') !== null, 'the security form')
+    await type(document.querySelector<HTMLInputElement>('#security-limit-maxFailures')!, '12')
+    await type(document.querySelector<HTMLInputElement>('[data-slot="find-field"] input')!, tc.tabs.security.access)
+    const hit = () => document.querySelector('[data-find="security/access"]')
+    await settle(() => hit() !== null, 'the hit')
+    await click(hit())
+    await answer({ title: tt.settings.leaveUnsaved.title(1) }, 'keep')
+    expect(locationText()).toBe('/admin/security')
+    expect(document.querySelector<HTMLInputElement>('#security-limit-maxFailures')!.value).toBe('12')
   })
 })

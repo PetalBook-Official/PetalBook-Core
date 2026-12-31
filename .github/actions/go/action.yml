@@ -2,22 +2,22 @@ name: Go
 description: Install the Go version in go.mod, with the module and build caches, and fail if any other Go is on PATH.
 
 inputs:
-  cache-suffix:
-    description: Added to the cache key. A job that builds little (lint) gives its own, so it does not save a thin cache under the key of the job that builds the most (go, the race build).
-    default: ""
+  cache-name:
+    description: Names the cache. Jobs that build different things give different names, so each saves what it compiles itself.
+    required: true
 
 runs:
   using: composite
   steps:
-    # Caches the downloaded modules and the build cache (compiled packages, race
-    # builds included) under a key made of go.sum.
-    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+    # setup-go's own cache is off: its key is go.sum alone, so what is saved
+    # once is never saved again, and every job of a system shares it. The build
+    # cache then holds less of today's code with each commit.
+    - id: go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version-file: go.mod
         check-latest: true
-        cache: true
-        cache-dependency-path: go.sum
-        cache-suffix: ${{ inputs.cache-suffix }}
+        cache: false
     # setup-go installs the go line of go.mod; fail if any other Go is on PATH.
     - name: Go version matches go.mod
       shell: bash
@@ -27,3 +27,51 @@ runs:
           "go$want" | "go$want".*) ;;
           *) echo "go.mod says $want but $(go env GOVERSION) is running"; exit 1 ;;
         esac
+    # On Windows the caches go to D:, where the checkout is: C: is much slower
+    # with many small files.
+    - id: dirs
+      shell: bash
+      run: |
+        if [ "$RUNNER_OS" = Windows ]; then
+          {
+            echo "GOCACHE=D:\\go-build"
+            echo "GOMODCACHE=D:\\go-mod"
+          } >> "$GITHUB_ENV"
+          export GOCACHE='D:\go-build' GOMODCACHE='D:\go-mod'
+        fi
+        {
+          echo "build=$(go env GOCACHE)"
+          echo "modules=$(go env GOMODCACHE)"
+        } >> "$GITHUB_OUTPUT"
+    # A key per commit, restored from the newest one of the same go.sum (else
+    # any). Test results come along in the build cache, so tests run with
+    # -count=1.
+    - id: found
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        lookup-only: true
+        path: |
+          ${{ steps.dirs.outputs.build }}
+          ${{ steps.dirs.outputs.modules }}
+        key: go-${{ runner.os }}-${{ inputs.cache-name }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+        restore-keys: go-${{ runner.os }}-${{ inputs.cache-name }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+    # Main saves; a pull request only when there is nothing for its go.sum yet,
+    # so that the repository's cache space stays with main's.
+    - if: github.event_name == 'push' || steps.found.outputs.cache-matched-key == ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.dirs.outputs.build }}
+          ${{ steps.dirs.outputs.modules }}
+        key: go-${{ runner.os }}-${{ inputs.cache-name }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+        restore-keys: |
+          go-${{ runner.os }}-${{ inputs.cache-name }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+          go-${{ runner.os }}-${{ inputs.cache-name }}-
+    - if: github.event_name != 'push' && steps.found.outputs.cache-matched-key != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.dirs.outputs.build }}
+          ${{ steps.dirs.outputs.modules }}
+        key: go-${{ runner.os }}-${{ inputs.cache-name }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+        restore-keys: go-${{ runner.os }}-${{ inputs.cache-name }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-

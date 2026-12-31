@@ -3,7 +3,7 @@
 // ArrayBuffers. The browser's own converters are used when it has them, and a
 // manual one stands in when it does not.
 
-import { canUsePasskeys } from './shell'
+import { canUsePasskeys, shellHasPasskeys, shellPasskey } from './shell'
 
 type Json = Record<string, unknown>
 
@@ -84,10 +84,11 @@ export function credentialToJSON(cred: PublicKeyCredential): Json {
 }
 
 export const passkeysSupported = () =>
-  canUsePasskeys() &&
-  typeof navigator !== 'undefined' &&
-  !!navigator.credentials &&
-  typeof (globalThis as { PublicKeyCredential?: unknown }).PublicKeyCredential !== 'undefined'
+  shellHasPasskeys() ||
+  (canUsePasskeys() &&
+    typeof navigator !== 'undefined' &&
+    !!navigator.credentials &&
+    typeof (globalThis as { PublicKeyCredential?: unknown }).PublicKeyCredential !== 'undefined')
 
 export type PasskeyFailure = 'canceled' | 'unsupported' | 'failed'
 // What went wrong in the browser's part of a ceremony: the person closing the prompt is not an error.
@@ -98,18 +99,21 @@ export function passkeyFailure(e: unknown): PasskeyFailure {
 }
 
 export async function getCredential(options: Json): Promise<Json> {
-  const cred = await navigator.credentials.get({
-    publicKey: requestOptionsFromJSON((options.publicKey as Json | undefined) ?? options),
-  })
+  const json = (options.publicKey as Json | undefined) ?? options
+  if (shellHasPasskeys()) return shellPasskey('get', json)
+  const cred = await navigator.credentials.get({ publicKey: requestOptionsFromJSON(json) })
   if (!cred) throw new DOMException('no credential', 'NotAllowedError')
   return credentialToJSON(cred as PublicKeyCredential)
 }
 
 export async function createCredential(options: Json, signal?: AbortSignal): Promise<Json> {
-  const cred = await navigator.credentials.create({
-    publicKey: creationOptionsFromJSON((options.publicKey as Json | undefined) ?? options),
-    signal,
-  })
+  const json = (options.publicKey as Json | undefined) ?? options
+  if (shellHasPasskeys()) {
+    const made = await shellPasskey('create', json)
+    signal?.throwIfAborted()
+    return made
+  }
+  const cred = await navigator.credentials.create({ publicKey: creationOptionsFromJSON(json), signal })
   if (!cred) throw new DOMException('no credential', 'NotAllowedError')
   return credentialToJSON(cred as PublicKeyCredential)
 }

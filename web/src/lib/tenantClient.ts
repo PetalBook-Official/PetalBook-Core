@@ -2,6 +2,7 @@ import { MutationCache, QueryCache, QueryClient, type QueryFunctionContext } fro
 import { bindPerson, runAs } from './currentPerson'
 import { bindTenant, runInTenant } from './currentTenant'
 import { watchQueries } from './connectionWatch'
+import { followAnswers } from './lastAnswers'
 import { refreshFeaturesOnRefusal } from './features'
 
 // One QueryClient for each organization the person acts in (docs/api.md, "The current organization"): what the app has
@@ -23,6 +24,13 @@ const isSession = (key: readonly unknown[] | undefined) => key?.[0] === 'session
 // The organization a client reads in, and the person it was made for (none: not an organization's client).
 const madeFor = new WeakMap<QueryClient, { tenant: string; who: string | null }>()
 export const tenantOfClient = (qc: QueryClient): string | undefined => madeFor.get(qc)?.tenant
+
+// view is another way to hold qc (lib/readingClient): it has qc's session, organization and person.
+export function standFor(view: QueryClient, qc: QueryClient): void {
+  mainOf.set(view, mainClientOf(qc))
+  const of = madeFor.get(qc)
+  if (of) madeFor.set(view, of)
+}
 
 // Calls fn as a query of qc runs: for its organization and its person. Any other client's is fn alone.
 export function runFor<T>(qc: QueryClient, fn: () => T, signal?: AbortSignal): T {
@@ -136,6 +144,7 @@ export function tenantClient(main: QueryClient, who: string | null, tenant: stri
     mutationCache: new MutationCache({ onError: (e) => refreshFeaturesOnRefusal(client, e) }),
   })
   watchQueries(client)
+  followAnswers(client, who, tenant)
   mainOf.set(client, main)
   madeFor.set(client, { tenant, who })
   forTenant(client)

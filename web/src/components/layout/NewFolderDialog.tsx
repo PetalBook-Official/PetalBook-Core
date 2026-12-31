@@ -60,7 +60,7 @@ function NewFolderForm({ parent, spaceName, onDone }: { parent: string; spaceNam
   }
 
   return (
-    <DialogContent>
+    <DialogContent sheet>
       <form
         className="grid gap-4"
         onSubmit={(e) => {
@@ -92,7 +92,7 @@ function NewFolderForm({ parent, spaceName, onDone }: { parent: string; spaceNam
           <Button type="button" variant="outline" onClick={onDone}>
             {t.folder.cancel}
           </Button>
-          <Button type="submit" disabled={create.isPending}>
+          <Button type="submit" busy={create.isPending && t.folder.create}>
             {t.folder.create}
           </Button>
         </DialogFooter>

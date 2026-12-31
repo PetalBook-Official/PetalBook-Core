@@ -254,10 +254,10 @@ describe("a tenant's email domains", () => {
     await settle(() => rows().length === 2, 'the requests')
     // Both decisions are under the row's "⋯", never a visible button.
     expect(buttonIn(rows()[0], tdom.requests.approve)).toBeNull()
-    expect(await menuOf(rows()[0])).toEqual([tdom.requests.approve, tdom.requests.deny])
+    expect(await menuOf(rows()[0])).toEqual([tdom.requests.approve, tdom.requests.denyAsk])
     await pickFromMenu(rows()[0], tdom.requests.approve)
     await settle(() => rows().length === 1, 'approved')
-    await pickFromMenu(rows()[0], tdom.requests.deny)
+    await pickFromMenu(rows()[0], tdom.requests.denyAsk)
     await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
     await click(buttonIn(document.querySelector('[role="alertdialog"]'), tdom.requests.deny))
     await settle(() => document.querySelector('[data-slot="join-requests-empty"]') !== null, 'none waits')
