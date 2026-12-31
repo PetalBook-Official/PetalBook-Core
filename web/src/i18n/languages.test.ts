@@ -24,6 +24,7 @@ describe('the registry', () => {
     expect(offered().map((l) => [l.tag, l.name])).toEqual([
       ['en-US', 'English'],
       ['zh-CN', '简体中文'],
+      ['zh-TW', '繁體中文'],
     ])
   })
 

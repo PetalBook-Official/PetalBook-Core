@@ -11,7 +11,7 @@ import type {
   AnnouncementProblem,
 } from '../../announcementTypes.ts'
 import { compareVersions } from '../../../lib/versions.ts'
-import { contentOf, isLanguage, offered, resolveAcceptLanguage } from '../../../i18n/languages.ts'
+import { contentOf, isLanguage, nextOf, offered, resolveAcceptLanguage } from '../../../i18n/languages.ts'
 import type { NotificationItem } from '../../types.ts'
 import { clientOf } from '../clients.ts'
 import {
@@ -75,8 +75,13 @@ const deviceMeets = (w: AnnouncementConditions, d: DeviceRec | null) =>
           (!p.from || compareVersions(d.version, p.from) >= 0) &&
           (!p.below || compareVersions(d.version, p.below) < 0))),
   )
+// The languages with content that a reader of `lang` is given a text in, the first first.
+const readBy = (lang: string): string[] =>
+  isLanguage(lang) ? [contentOf(lang), nextOf(lang) ?? ''].filter(Boolean) : []
+const textIn = (a: Pick<AnnouncementRec, 'lang' | 'texts'>, lang: string) =>
+  readBy(lang).find((l) => a.texts[l]) ?? a.lang
 const personMeets = (w: AnnouncementConditions, p: { lang: string; orgAdmin: boolean }) =>
-  (w.role === '' || p.orgAdmin) && (w.langs.length === 0 || (isLanguage(p.lang) && w.langs.includes(contentOf(p.lang))))
+  (w.role === '' || p.orgAdmin) && (w.langs.length === 0 || readBy(p.lang).some((l) => w.langs.includes(l)))
 
 // The device a request comes from; null when it does not say.
 function deviceOf(c: Ctx): DeviceRec | null {
@@ -155,7 +160,7 @@ const ownShown = (c: Ctx): ShownDraft[] => {
 }
 const textFor = (c: Ctx, a: AnnouncementRec) => {
   const lang = person(c)?.lang ?? ''
-  const at = a.texts[lang] ? lang : a.lang
+  const at = textIn(a, lang)
   return { lang: at, ...a.texts[at]! }
 }
 
@@ -381,7 +386,7 @@ export function confirmAnnouncement(c: Ctx) {
         disabled: c.data.auth.users.filter(
           (u) => u.disabled && personMeets(conditions, { lang: u.lang ?? '', orgAdmin: orgAdmin(c, u.id) }),
         ).length,
-        languages: [...langs].map(([lang, n]) => ({ lang, people: n, gets: a.texts[lang] ? lang : a.lang })),
+        languages: [...langs].map(([lang, n]) => ({ lang, people: n, gets: textIn(a, lang) })),
         hosts: hostsOf(a.texts),
         minutes: 0,
       },

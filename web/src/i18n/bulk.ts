@@ -5,6 +5,7 @@ import { bulkEn } from './bulk/en-US.ts'
 import { bulkZhCN } from './bulk/zh-CN.ts'
 import type { BulkMessages } from './bulkTypes.ts'
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 
 export type { BulkMessages }
-export const tbk: BulkMessages = pick({ 'en-US': bulkEn, 'zh-CN': bulkZhCN })
+export const tbk: BulkMessages = pick({ 'en-US': bulkEn, 'zh-CN': bulkZhCN, 'zh-TW': zhTW.bulkZhTW })

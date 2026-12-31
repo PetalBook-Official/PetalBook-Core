@@ -6,6 +6,7 @@ import { en } from './en-US.ts'
 import { pick, type Content } from './current.ts'
 import type { Messages } from './types.ts'
 import { zhCN } from './zh-CN.ts'
+import { zhTW } from './zhTW.ts'
 
 export {
   DEFAULT_LANG_KEY,
@@ -25,7 +26,8 @@ export type { ByContent, Content, Lang } from './current.ts'
 export { isLanguage as isLang } from './languages.ts'
 export type { Messages }
 
-// Every language's texts, for the few places that write in a language that is not the page's.
-export const dictionaries: Record<Content, Messages> = { 'en-US': en, 'zh-CN': zhCN }
+// Every language's texts, for the few places that write in a language that is not the page's. Those of zh-TW are there
+// only on a page of theirs; on any other the Simplified ones stand in.
+export const dictionaries: Record<Content, Messages> = { 'en-US': en, 'zh-CN': zhCN, 'zh-TW': zhTW.zhTW ?? zhCN }
 
 export const t: Messages = pick(dictionaries)

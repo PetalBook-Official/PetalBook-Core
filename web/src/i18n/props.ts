@@ -6,6 +6,7 @@ import { propsEn } from './props/en-US.ts'
 import { propsZhCN } from './props/zh-CN.ts'
 import type { PropsMessages } from './propsTypes.ts'
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 
 export type { PropsMessages }
-export const tp: PropsMessages = pick({ 'en-US': propsEn, 'zh-CN': propsZhCN })
+export const tp: PropsMessages = pick({ 'en-US': propsEn, 'zh-CN': propsZhCN, 'zh-TW': zhTW.propsZhTW })

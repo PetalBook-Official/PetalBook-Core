@@ -8,6 +8,8 @@
 
 import { CALENDAR_YEARS } from './calendarTable'
 import { localDay } from './homePrefs'
+import { content } from '@/i18n/current'
+import type { Content } from '@/i18n/languages'
 import type { GreetMessages } from '@/i18n/homeTypes'
 
 export type Bucket = 'dawn' | 'earlyMorning' | 'morning' | 'afternoon' | 'evening' | 'lateNight'
@@ -36,6 +38,9 @@ const FIXED: Record<string, string> = {
   '1001': 'nationalDay',
   '1225': 'christmas',
 }
+
+// Days that are another date where the language is read: they are not named at all there.
+const ELSEWHERE: Partial<Record<Content, readonly string[]>> = { 'zh-TW': ['childrensDay', 'nationalDay'] }
 
 export const FESTIVALS = [
   'newYear',
@@ -102,9 +107,11 @@ export const hasCalendar = (year: number) => CALENDAR_YEARS[year] !== undefined
 
 // The festivals and solar terms of a day, festivals first; a festival that is also a term (Qingming, the winter
 // solstice) is named once.
-export function namesOn(d: Date): string[] {
+export function namesOn(d: Date, reader: Content = content): string[] {
   const key = String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0')
-  const names = [...(FIXED[key] ? [FIXED[key]] : []), ...(yearTable(d.getFullYear())?.get(key) ?? [])]
+  const fixed = FIXED[key]
+  const known = fixed && !ELSEWHERE[reader]?.includes(fixed)
+  const names = [...(known ? [fixed] : []), ...(yearTable(d.getFullYear())?.get(key) ?? [])]
   const fest = names.filter((n) => (FESTIVALS as readonly string[]).includes(n))
   const terms = names.filter((n) => !fest.includes(n))
   return [...fest, ...terms]

@@ -1,7 +1,7 @@
 // Chinese words people look icons up by, for a few hundred of the common Lucide icons (the names and tags of Lucide
 // are English). Keys are Lucide names; each value is words separated by spaces. Only the picker reads this, so it is
 // in the picker's chunk.
-export const ZH_ALIASES: Record<string, string> = {
+export const aliasesZhCN: Record<string, string> = {
   file: '文件 文档 页面',
   'file-text': '文档 文章 文本 笔记',
   files: '文件 多个文件 复制',

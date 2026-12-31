@@ -201,7 +201,7 @@ describe('the language in effect at load', () => {
     expect(m.adoptAccountLanguage('zh-CN', 'ann')).toBe(true)
   })
   it('names each language in its own language', () => {
-    expect(languages.map((l) => l.name)).toEqual(['English', '简体中文'])
+    expect(languages.map((l) => l.name)).toEqual(['English', '简体中文', '繁體中文'])
   })
 })
 

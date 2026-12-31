@@ -349,7 +349,7 @@ export const tenantsZhCN = {
         flag: '公开并举报',
         refuse: '拒绝公开',
       },
-      'language.default': { 'en-US': 'English', 'zh-CN': '简体中文' },
+      'language.default': { 'en-US': 'English', 'zh-CN': '简体中文', 'zh-TW': '繁體中文' },
       'registration.mode': {
         open: '开放注册',
         invite: '仅限邀请注册',

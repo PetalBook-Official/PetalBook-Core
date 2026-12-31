@@ -4,13 +4,15 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"petalbook.app/core/engine/locale"
 )
 
 // Lack is one thing an export that somebody waits for in the background could
 // not include (docs/api.md, "Why an export failed or lacks something"). The web
 // says it in the language of the page from its code; Line is the same in English
 // for whoever does not know the code, and LackList is the text for the zip, in
-// both languages.
+// English and Chinese.
 type Lack struct {
 	Code  string `json:"code"`
 	Space string `json:"space,omitempty"` // its name, in an export of several
@@ -45,16 +47,31 @@ const (
 )
 
 // lackTexts are the sentences of the codes, in the order of the list in the zip.
-var lackTexts = []struct{ code, en, zh string }{
-	{LackNoFiles, "The files of the space were no longer on the server when it was deleted, so there are none to export.", "该空间被删除时，其文件已不在服务器上，因此没有可导出的文件。"},
-	{LackRepositoryList, "The attachment repository could not be read in full, so attachments that are not listed here may be missing. Export again later.", "附件仓库未能完整读取，可能还有未在此列出的附件缺失。请稍后重新导出。"},
-	{LackBucketList, "The list of files in the attachment bucket could not be read.", "无法读取附件存储桶中的文件列表。"},
-	{LackRecycledRepository, "The attachments are in the attachment repository, which is not read for a space in the recycle bin. REMOTE.txt has its address.", "附件存放在附件仓库中；导出回收站中的空间时不会读取附件仓库。仓库地址见 REMOTE.txt。"},
-	{LackRecycledBucket, "The file is in the attachment bucket, which is not read for a space in the recycle bin.", "该文件存放在附件存储桶中；导出回收站中的空间时不会读取存储桶。"},
-	{LackBucket, "The attachment bucket could not provide the file.", "附件存储桶未能提供该文件。"},
-	{LackRepository, "The attachment repository could not provide the file.", "附件仓库未能提供该文件。"},
-	{LackName, "The name of the file cannot be used in an archive.", "该文件的名称无法用于压缩包。"},
-	{LackUnreadable, "The file could not be read.", "无法读取该文件。"},
+var lackTexts = []struct{ code, en string }{
+	{LackNoFiles, "The files of the space were no longer on the server when it was deleted, so there are none to export."},
+	{LackRepositoryList, "The attachment repository could not be read in full, so attachments that are not listed here may be missing. Export again later."},
+	{LackBucketList, "The list of files in the attachment bucket could not be read."},
+	{LackRecycledRepository, "The attachments are in the attachment repository, which is not read for a space in the recycle bin. REMOTE.txt has its address."},
+	{LackRecycledBucket, "The file is in the attachment bucket, which is not read for a space in the recycle bin."},
+	{LackBucket, "The attachment bucket could not provide the file."},
+	{LackRepository, "The attachment repository could not provide the file."},
+	{LackName, "The name of the file cannot be used in an archive."},
+	{LackUnreadable, "The file could not be read."},
+}
+
+// listTexts are the Chinese of the list in the zip: by the code of a lack, and
+// the other headings of the list.
+type listTexts struct {
+	codes                       map[string]string
+	other, unreadable, tooLarge string
+}
+
+// chineseOf is the Chinese that stands beside the English for a reader of lang.
+func chineseOf(lang string) listTexts {
+	if locale.ContentOf(lang) == locale.ZhTW {
+		return listZhTW
+	}
+	return listZhCN
 }
 
 // Line is the lack in one English line.
@@ -72,9 +89,10 @@ func (l Lack) Line() string {
 }
 
 // LackList is the text of MissingFile for the folder of one space, in English and
-// Chinese: the paths under each reason; "" when nothing is lacking.
-func LackList(lacks []Lack) string {
+// the Chinese of lang: the paths under each reason; "" when nothing is lacking.
+func LackList(lacks []Lack, lang string) string {
 	var b strings.Builder
+	zh := chineseOf(lang)
 	part := func(en, zh, code string) {
 		found := false
 		var paths []string
@@ -91,9 +109,9 @@ func LackList(lacks []Lack) string {
 		}
 	}
 	for _, t := range lackTexts {
-		part(t.en, t.zh, t.code)
+		part(t.en, zh.codes[t.code], t.code)
 	}
-	part("Not included for another reason:", "因其他原因未包含：", "")
+	part("Not included for another reason:", zh.other, "")
 	return b.String()
 }
 

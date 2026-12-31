@@ -7,6 +7,8 @@ const WORDS: [RegExp, string][] = [
   [/\bComputer(s?)\b/g, 'Device$1'],
   [/这台电脑|本机|本地电脑/g, '此设备'],
   [/电脑/g, '设备'],
+  [/這台電腦|本地電腦|本機/g, '此裝置'],
+  [/電腦/g, '裝置'],
 ]
 const said = (text: string) => WORDS.reduce((out, [word, instead]) => out.replace(word, instead), text)
 
