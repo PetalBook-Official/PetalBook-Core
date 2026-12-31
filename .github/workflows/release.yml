@@ -111,6 +111,10 @@ jobs:
           - { name: linux-amd64, runner: ubuntu-latest }
           - { name: linux-arm64, runner: ubuntu-24.04-arm }
           - { name: macos-arm64, runner: macos-latest }
+          # client/copies starts Git thousands of times, which on macOS takes most of an hour
+          # under the race detector. It has two groups there, without it: Linux looks for races.
+          - { name: macos-arm64, runner: macos-latest, group: copies-1 }
+          - { name: macos-arm64, runner: macos-latest, group: copies-2 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,8 +136,10 @@ jobs:
         run: make fmt-check tidy-check vet
       # The groups of ci.yml: in one piece the tests take longer than the limit on a busy runner.
       - name: make test
+        if: ${{ !startsWith(matrix.group, 'copies-') }}
         env:
           GROUP: ${{ matrix.group }}
+          WITHOUT: ${{ matrix.name == 'macos-arm64' && '/client/copies$' || '^$' }}
         run: |
           set -euo pipefail
           stores="./engine/filestore ./engine/gitstore ./engine/index"
@@ -141,9 +147,21 @@ jobs:
           case "$GROUP" in
             space) pkgs=./engine/space/... ;;
             stores) pkgs=$(go list $stores | tr '\n' ' ') ;;
-            rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | grep -vxF "$(go list $stores)" | tr '\n' ' ') ;;
+            rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | grep -vxF "$(go list $stores)" | grep -v "$WITHOUT" | tr '\n' ' ') ;;
           esac
           make test PKGS="$pkgs" TESTFLAGS=-count=1
+      # What go test would run, in its order, is dealt out in turn, so each test is in one group.
+      - name: client/copies
+        if: startsWith(matrix.group, 'copies-')
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          set -euo pipefail
+          list=$(go test -list . ./client/copies | grep -E '^(Test|Example|Fuzz)')
+          run=$(awk -v n="${GROUP##*-}" '(NR - 1) % 2 + 1 == n { names = names "|" $1 } END { print substr(names, 2) }' <<< "$list")
+          [ -n "$run" ] || { echo "go test lists no tests" >&2; exit 1; }
+          echo "$GROUP: $(tr '|' '\n' <<< "$run" | wc -l) of $(wc -l <<< "$list") tests"
+          go test ./client/copies -run "^($run)\$" -count=1 -timeout 40m
 
   # The web app is built twice, each a release file of its own. The first is for
   # any server, and every engine binary embeds it. The second has the official

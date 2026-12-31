@@ -666,11 +666,11 @@ func (s *Store) FlushFiles(_ context.Context, ps []string, _ bool) error {
 		return errLook
 	}
 	for _, p := range ps {
-		if err := osfile.WriteOut(s.abs(p)); err != nil && !gone(err) {
+		if err := osfile.HandOver(s.abs(p)); err != nil && !gone(err) {
 			return &gitstore.FlushError{Err: err}
 		}
 	}
-	return s.flushNames(ps)
+	return s.settled(ps)
 }
 
 // --- gitstore.Unsent ----------------------------------------------------------
@@ -831,14 +831,21 @@ func gone(err error) bool {
 // flushNames puts the names of these files on the disk: every folder on the way
 // to them, up to the space's.
 func (s *Store) flushNames(ps []string) error {
-	seen := map[string]bool{}
+	if len(ps) == 0 {
+		return nil
+	}
+	seen := map[string]bool{".": true}
 	for _, p := range ps {
 		for d := path.Dir(p); !seen[d]; d = path.Dir(d) {
 			seen[d] = true
-			if err := osfile.WriteOut(s.abs(d)); err != nil && !gone(err) {
+			if err := osfile.HandOver(s.abs(d)); err != nil && !gone(err) {
 				return &gitstore.FlushError{Err: err}
 			}
 		}
+	}
+	// The last, which has them all on the disk before what follows.
+	if err := osfile.WriteOut(s.opt.Root); err != nil && !gone(err) {
+		return &gitstore.FlushError{Err: err}
 	}
 	return nil
 }
