@@ -178,7 +178,9 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
   const [access, setAccess] = useState<TokenAccess>('read')
   // The personal space is ticked to start with: the most common wish, and a safe one.
   const [picked, setPicked] = useState<Set<string> | null>(null)
-  const chosen = picked ?? new Set(mine.filter((s) => s.personal).map((s) => s.id))
+  // A space the person may not export is shown, and cannot be chosen.
+  const open = mine.filter((s) => s.canExport !== false)
+  const chosen = new Set(open.filter((s) => picked?.has(s.id) ?? s.personal).map((s) => s.id))
   const [days, setDays] = useState<number>(90)
   const [busy, setBusy] = useState(false)
   const spaceList = useLongList(mine, (s) => s.name)
@@ -209,13 +211,21 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
         await api.createToken({
           name: name.trim(),
           access,
-          spaces: mine.filter((s) => chosen.has(s.id)).map((s) => s.id),
+          spaces: [...chosen],
           expiresInDays: days,
         }),
       )
       return
     } catch (err) {
-      setError(err instanceof ApiError ? (err.code === 'token_limit' ? tk.limit : err.message) : tk.createFailed)
+      let said = err instanceof ApiError ? (err.code === 'token_limit' ? tk.limit : err.message) : tk.createFailed
+      if (err instanceof ApiError && err.code === 'export_forbidden') {
+        // The rule changed since the list was read: name the space, and read the list again.
+        const id = (err.body as { space?: string } | undefined)?.space
+        const refused = mine.find((s) => s.id === id)
+        if (refused) said = tk.notExportable(refused.name)
+        void spaces.refetch()
+      }
+      setError(said)
       setTimeout(() => messageRef.current?.focus(), 0)
     }
     setBusy(false)
@@ -268,8 +278,18 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
                 {spaceList.shown.map((s) => (
                   <li key={s.id} className="min-w-0">
                     <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
-                      <Checkbox className={CHECK_LINE} checked={chosen.has(s.id)} onChange={() => toggle(s.id)} />
-                      <span className="min-w-0 break-words">{s.name}</span>
+                      <Checkbox
+                        className={CHECK_LINE}
+                        checked={chosen.has(s.id)}
+                        disabled={s.canExport === false}
+                        onChange={() => toggle(s.id)}
+                      />
+                      <span className="min-w-0 break-words">
+                        {s.name}
+                        {s.canExport === false && (
+                          <span className="block text-xs text-muted-foreground">{tk.noExport}</span>
+                        )}
+                      </span>
                     </label>
                   </li>
                 ))}
@@ -278,6 +298,7 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
             <ListEnd none={spaceList.none} next={0} onMore={spaceList.showMore} />
           </>
         )}
+        {mine.length > 0 && open.length === 0 && <p className="text-sm text-muted-foreground">{tk.noneExport}</p>}
         <p id="token-spaces-help" className="text-xs text-muted-foreground">
           {tk.spacesHelp}
         </p>

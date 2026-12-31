@@ -59,6 +59,7 @@ function startAuthorization(fx: FixtureServer, start: Start = {}): string {
       name: x.info.name,
       permissions: x.info.permissions,
       personal: x.info.personal,
+      canExport: x.info.canExport !== false,
     })),
     user: { id: fx.data.auth.users[0].id, name: MOCK_ADMIN.name },
   }
@@ -264,5 +265,51 @@ describe('the consent page', () => {
       expect(boxes().some((b) => b.checked)).toBe(true)
       expect(names().join()).not.toContain('Acme')
     })
+  })
+
+  it('shows a space the person may not export as not to be chosen, and says so when none is left', async () => {
+    m = await mount(routes, {
+      entries: (server) => {
+        const req = startAuthorization(server)
+        for (const s of server.data.auth.consents[req].spaces) s.canExport = false
+        return [`/oauth/consent?req=${req}`]
+      },
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+    })
+    await settle(() => boxes().length > 0, 'the page')
+    expect(boxes().every((b) => b.disabled && !b.checked)).toBe(true)
+    expect(text()).toContain(oa.consent.noExport)
+    expect(text()).toContain(oa.consent.noneExport)
+    expect(button(oa.consent.allow)!.disabled).toBe(true)
+  })
+
+  it('leaves a space that may not be exported out of what it sends, and names one refused since', async () => {
+    let kept = ''
+    let other = ''
+    m = await mount(routes, {
+      entries: (server) => {
+        const req = startAuthorization(server)
+        const spaces = server.data.auth.consents[req].spaces
+        kept = spaces[0].name
+        spaces.push({ ...spaces[0], id: 'closed', name: 'Closed', canExport: false })
+        other = spaces[0].id
+        return [`/oauth/consent?req=${req}`]
+      },
+      signIn: true,
+      fixtures: { mode: 'accounts' },
+    })
+    await settle(() => boxes().length === 2, 'the page')
+    expect(boxes().map((b) => [b.disabled, b.checked])).toEqual([
+      [false, true],
+      [true, false],
+    ])
+    expect(text()).toContain(oa.consent.noExport)
+    expect(text()).not.toContain(oa.consent.noneExport)
+    m.fx.fail('POST', '/api/oauth/consent', 403, { code: 'export_forbidden', space: other })
+    await click(button(oa.consent.allow))
+    await settle(() => text().includes(oa.consent.notExportable(kept)), 'the refusal')
+    expect(decisions()[0].spaces).toEqual([other])
+    expect(leave).not.toHaveBeenCalled()
   })
 })

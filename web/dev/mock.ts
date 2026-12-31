@@ -1208,6 +1208,7 @@ function seedAccounts(d: FixtureData) {
         name: s.info.name,
         permissions: s.info.permissions,
         personal: s.info.personal,
+        canExport: s.info.canExport !== false,
       })),
       user: { id: d.auth.users[0].id, name: d.auth.users[0].name },
     }
