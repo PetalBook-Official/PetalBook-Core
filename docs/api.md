@@ -7334,7 +7334,10 @@ repository's platform does not take for its size is left behind and can no longe
 
 The old repository's own history says what it lacks. A file that leaves it by an ordinary commit
 (the head the server knew is still in its history) was deleted there: it is not moved and not
-listed. When the history is replaced instead (the branch is gone, the repository is made again
+listed. Contents that changed under the same name are the owner's change and are not listed
+either. What the server knows the repository to hold (that head and its files) is kept with the
+space, not with the server's copy of the repository, so it survives the recycle bin, a backup and
+a restore. When the history is replaced instead (the branch is gone, the repository is made again
 empty, or the known head is no ancestor of the new one), the files it took with it are listed as
 missing from the moment the server reads the repository, whatever made it read it.
 
@@ -7345,14 +7348,26 @@ there or refuses the credential, and when its history was replaced and files are
 The same request sent again gets the same answer. While the old one is all there, `startAgain` is
 `409 conflict`. Sent again with `"startAgain": true`, the space takes the new repository with what
 the old one still has and, of the files lacking, every one the server has a copy of. The same
-holds for `POST …/remote/assets/sync`, before a repository is made, and for the same repository
-connected again after its history was replaced.
+holds for `PUT …/remote/assets` with `sync`, before a repository is made, and for the same
+repository connected again after its history was replaced. Each loss is asked about once: files
+taken with `startAgain` stay listed and no longer ask for it.
+
+A move that gave up because a copy the server has of a file cannot be read names the file. The
+next request with `"startAgain": true` takes such a file as missing, and lists it, when it still
+cannot be read.
 
 `GET /api/spaces/{space}/assets/missing?cursor=&limit=` (`manage`, not with an API token;
 `{"items": [{"path", "bytes"}], "next": ""}`, `bytes` `null` when it is not known) lists the files
 the space lacks: those a replaced history took, and those no copy was found of when the space
-left a repository. A file leaves the list when it is there again or is removed; uploading one
-again under its name puts it back. Pages that show them are not changed.
+left a repository. A file that is there again is not listed, and leaves the list; so does one
+that is removed. Uploading one again under its name puts it back. Pages that show them are not
+changed. Reading the list changes nothing.
+
+`DELETE /api/spaces/{space}/assets/missing` (`manage`, not with an API token) takes entries off
+the list and does nothing else: no file and no page is touched. The body is
+`{"paths": ["assets/…"]}`, with paths as listed, or `{"all": true}`; `400 invalid` for neither,
+both, or a path outside `assets/`. `200 {"removed": n}`; a path that is not on the list counts
+for nothing. It is recorded as `attachments_removed` with `missing: true`.
 
 #### Files that are too large
 
@@ -7681,7 +7696,7 @@ case.
 | `restoring` | 503 | an evicted space is still being restored, or a space's index rebuilt, after the request's wait; `phase` (`waiting`, `fetching`, `checkout`, `light`, `indexing`, `rebuilding`), `eta` (seconds); `Retry-After` |
 | `space_full` | 507 | an upload or import would take a local space over `localSpaces.maxBytes` |
 | `attachments_not_allowed` | 409 | a space or an organization is to go to another organization, whose `storage.assets` does not allow the place of the attachments; `place`, `files`, `bytes`, `spaces` (see "Moving spaces and organizations") |
-| `attachments_unreachable` | 409 | the same, for an attachment repository that the space could not read there. Also of `PUT …/remote/assets` and `POST …/remote/assets/sync` when the old one cannot be read, or its history was replaced and files are lacking: `files`, `bytes` (each may be `null`); sent again with `"startAgain": true` it goes on |
+| `attachments_unreachable` | 409 | the same, for an attachment repository that the space could not read there. Also of `PUT …/remote/assets`, with a URL or with `sync`, when the old one cannot be read, or its history was replaced and files are lacking: `files`, `bytes` (each may be `null`); sent again with `"startAgain": true` it goes on |
 | `attachments_too_large` | 409 | the platform would not take attachments of the space (see "Files that are too large"); `limit`, `count`, `files` |
 | `attachments_stay` | 409 | the space is to follow a repository and its attachments would stay on the server's disk; `files`, `bytes`. Sent again with `"attachments": "stay"` it goes on |
 | `unavailable` | 503 | as everywhere: the remote cannot be reached or refuses the credential; for an evicted space, it cannot be restored now (`Retry-After` while a failed restore is not tried again) |
