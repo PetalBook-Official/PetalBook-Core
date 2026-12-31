@@ -24,6 +24,10 @@ type Credential interface {
 	prepare() (env, secrets []string, cleanup func(), err error)
 }
 
+// ErrCredentialUnusable is a credential that could not be made ready on this
+// machine: the remote was not asked, so it says nothing of the remote.
+var ErrCredentialUnusable = errors.New("the credential could not be made ready")
+
 // CredentialError is what a Token's Get returns when the credential cannot be
 // had, not because Git refused it: a GitHub authorization has expired, the App
 // is gone. Code says which (a stable name the API shows); Offline says the

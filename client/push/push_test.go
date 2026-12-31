@@ -29,7 +29,8 @@ func TestEveryKindHasAGroup(t *testing.T) {
 func TestTexts(t *testing.T) {
 	// What these say is made of counts and names of limits; they keep the sentence of their group.
 	without := []string{userstate.NotifyQuotaNear, userstate.NotifyQuotaOver, userstate.NotifyPublishingWithheld,
-		userstate.NotifyFeedbackReceived, userstate.NotifyFeedbackReply, userstate.NotifyReportReceived}
+		userstate.NotifyFeedbackReceived, userstate.NotifyFeedbackReply, userstate.NotifyReportReceived,
+		userstate.NotifyStorageDue, userstate.NotifyStorageMoved}
 	for _, l := range locale.Offered() {
 		tx := byLanguage[l.Tag]
 		if len(tx.Groups) != len(Groups) {

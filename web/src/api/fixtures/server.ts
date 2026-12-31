@@ -39,6 +39,8 @@ import { avatarRoutes } from './routes/avatars.ts'
 import { blockRoutes } from './routes/blocks.ts'
 import { settleMoves } from './data/moves.ts'
 import { settleConnects } from './data/connect.ts'
+import { settleOwnMoves } from './data/ownMoves.ts'
+import { ownMoveRoutes } from './routes/ownMoves.ts'
 import { settleTenantRuns } from './data/tenantMoves.ts'
 import { settleAvatars } from './data/avatars.ts'
 import { settleRebuilds } from './data/siteStorage.ts'
@@ -136,6 +138,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...homeRoutes,
     ...localSpaceRoutes,
     ...adminRoutes,
+    ...ownMoveRoutes,
     ...hostRoutes,
     ...scimRoutes,
     ...aiRoutes,
@@ -166,6 +169,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     method = method.toUpperCase()
     settleMoves(data, now())
     settleConnects(data, now())
+    settleOwnMoves(data, now())
     settleTenantRuns(data, now())
     settleSafeguards(data, now())
     settleAvatars(data)

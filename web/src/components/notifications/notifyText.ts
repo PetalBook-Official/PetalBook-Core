@@ -2,7 +2,7 @@ import type { NotificationItem } from '@/api/types'
 import { appName } from '@/components/ai/words'
 import { ACCOUNT_DATA_PATH, CLOUD_STORAGE_PATH, MY_EXPORTS_PATH, settingsPath } from '@/components/settings/sections'
 import { formatBytes } from '@/lib/bytes'
-import { absoluteTime, shortDate } from '@/lib/time'
+import { absoluteTime, longDate, shortDate } from '@/lib/time'
 import { adminPath, ALL_SPACES_PATH, spaceUrls } from '@/lib/urls'
 import { whenText } from '@/lib/todoTime'
 import type { Notice } from '@/lib/shell'
@@ -13,6 +13,7 @@ import { tn } from '@/i18n/notify'
 import { tsg } from '@/i18n/safeguards'
 import { tp } from '@/i18n/publish'
 import { tmo } from '@/i18n/moderation'
+import { pick } from '@/i18n/current'
 
 // The sentence of a notification and where it leads, from the kind and the facts the server stored. A kind this client
 // does not know (a newer server) is a plain notice that leads nowhere.
@@ -257,6 +258,54 @@ export function describeNotification(n: NotificationItem): Described {
         body: tp.notify.leftOnGithub.body(str(p.error)),
         to: '',
       }
+    // Spaces that have to be moved to a repository of one's own by a day: to each owner, or to the enabled administrators
+    // of an organization. `about` and `spaces` are of this stage; `until` is the notes' day, `assetsUntil` the
+    // attachments', each absent without one.
+    case 'storage_due': {
+      const t = p2.storageDue
+      const stages = t.title as Record<string, (what: string, org: string) => string>
+      const stage = Object.hasOwn(stages, str(p.stage)) ? str(p.stage) : 'start'
+      const about = Array.isArray(p.about) ? p.about : []
+      const part =
+        about.includes('assets') && about.includes('notes') ? 'both' : about.includes('assets') ? 'assets' : 'notes'
+      const what = t.what[part]
+      const org = str(p.tenant)
+      const count = num(p.spaces)
+      const notes = longDate(str(p.until))
+      const assets = longDate(str(p.assetsUntil))
+      const differ = !!notes && !!assets && notes !== assets
+      // The day of what this stage is about, where one is enough.
+      const day = part === 'assets' ? assets || notes : notes || assets
+      const gap = pick({ 'en-US': ' ', 'zh-CN': '', 'zh-TW': '' })
+      // What has passed is what the stage is about; the other day may still be to come.
+      const body =
+        stage === 'overdue'
+          ? (part === 'both' && differ ? t.passedBoth(count, notes, assets, org) : t.passed(count, day, org)) +
+            gap +
+            t.after[part === 'both' ? 'apart' : part]
+          : differ
+            ? t.both(count, notes, assets, org)
+            : stage === 'extended'
+              ? t.newDay(count, what, day, org)
+              : t.by(count, what, day, org)
+      return {
+        title: stages[stage](what, org),
+        body,
+        to: org ? adminPath('storage') : CLOUD_STORAGE_PATH,
+      }
+    }
+    // The last of the spaces the person was moving to their own repositories has ended.
+    case 'storage_moved': {
+      const done = num(p.done)
+      const failed = num(p.failed)
+      return {
+        title: p2.storageMoved.title(done, failed),
+        body: [done > 0 ? p2.storageMoved.done(done) : '', failed > 0 ? p2.storageMoved.failed(failed) : '']
+          .filter(Boolean)
+          .join(pick({ 'en-US': ' ', 'zh-CN': '', 'zh-TW': '' })),
+        to: CLOUD_STORAGE_PATH,
+      }
+    }
     // A space moved to another organization (or to the personal homes); whoever lost their place can no longer open it.
     case 'space_moved_tenant': {
       const removed = p.removed === true

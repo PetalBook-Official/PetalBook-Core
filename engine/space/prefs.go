@@ -1,6 +1,7 @@
 package space
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -114,6 +115,17 @@ func (s *Space) Writable() error {
 	return nil
 }
 
+// PrefsWritable is Writable for the preferences.
+func (s *Space) PrefsWritable() error {
+	if s.evicted {
+		return unavailable(nil, "the space has no files here right now")
+	}
+	if s.prefsGate != nil {
+		return s.prefsGate()
+	}
+	return nil
+}
+
 // WritePrefs lets edit change what the file says and writes it back if edit
 // says it changed (a change of the space like any other: journaled, committed
 // by the committer's quiet period, pushed when the space follows a remote). It
@@ -123,7 +135,7 @@ func (s *Space) WritePrefs(by Author, edit func(prefs map[string]any) (changed b
 	if s.evicted {
 		return unavailable(nil, "the space has no files here right now")
 	}
-	_, err := mutate(s, by, func(tx *txn) (struct{}, error) {
+	_, err := mutateGated(context.Background(), s, s.prefsGate, by, func(tx *txn) (struct{}, error) {
 		cur, err := readPrefsFile(s.root)
 		if err != nil {
 			return struct{}{}, err

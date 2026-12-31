@@ -89,6 +89,9 @@ func classify(sub string, err error) error {
 		return &NetError{KindOffline, "the request was canceled", err}
 	case has("host key verification failed", "remote host identification has changed", "host key for"):
 		return &NetError{KindHostKey, "the host key of the remote is not the one trusted before; if the change is expected, disconnect and connect again", err}
+	case has("rate limit", "too many requests", "returned error: 429"):
+		// Refused for the moment, though a 403 says it too.
+		return &NetError{KindOffline, "the remote asks to wait before it is asked again" + detail, err}
 	case has("authentication failed", "permission denied", "could not read username", "could not read password",
 		"invalid username or password", "returned error: 401", "returned error: 403", "access denied", "bad credentials",
 		"repository not found", "support for password authentication was removed", "permission to", "publickey"):

@@ -78,6 +78,8 @@ var groupOf = map[string]Group{
 	userstate.NotifyExportFailed:           Results,
 	userstate.NotifyReportReceived:         Results,
 	userstate.NotifyReportClosed:           Results,
+	userstate.NotifyStorageDue:             Results,
+	userstate.NotifyStorageMoved:           Results,
 }
 
 // GroupOf returns the group of a kind of notice, and false for one that is never

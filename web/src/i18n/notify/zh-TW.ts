@@ -63,6 +63,8 @@ export const notifyZhTW = {
     offline_copy_removal: '移除離線副本',
     account_deletion_canceled: '帳號刪除已取消',
     app_disconnected: '應用程式中斷連線',
+    storage_due: '移轉期限',
+    storage_moved: '移轉結果',
   },
   unreadMark: '未讀',
   moreProblems: (n: number) => `還有 ${n} 個空間有問題。`,
@@ -206,6 +208,42 @@ export const notifyZhTW = {
     autoRemoved: {
       title: (space: string) => `${space} 的附件已自動清理`,
       body: (count: number, bytes: string) => `已清理 ${count} 個沒有被頁面引用的檔案（${bytes}）。30 天內可還原。`,
+    },
+    // Spaces that have to be moved to a repository of one's own by a day. `org` is the organization's name when the
+    // notice is for its administrators, '' for a person's own spaces.
+    storageDue: {
+      what: { notes: '筆記', assets: '附件', both: '筆記和附件' },
+      title: {
+        start: (what: string, org: string) =>
+          org ? `${org}：${what}需要移轉到儲存庫` : `${what}需要移轉到你自己的儲存庫`,
+        week: (what: string, org: string) => `${org ? `${org}：` : ''}還有 7 天移轉${what}`,
+        day: (what: string, org: string) => `${org ? `${org}：` : ''}還有 1 天移轉${what}`,
+        overdue: (what: string, org: string) => `${org ? `${org}：` : ''}${what}的移轉期限已過`,
+        extended: (what: string, org: string) => `${org ? `${org}：` : ''}${what}的移轉期限已延長`,
+      },
+      // One day for all of it.
+      by: (n: number, what: string, date: string, org: string) =>
+        `${org ? '組織' : '你'}有 ${n} 個空間需要在 ${date}前把${what}移轉到${org ? '組織的' : '你自己的'}儲存庫。`,
+      newDay: (n: number, what: string, date: string, org: string) =>
+        `新的期限是 ${date}。${org ? '組織' : '你'}有 ${n} 個空間需要把${what}移轉到${org ? '組織的' : '你自己的'}儲存庫。`,
+      // A day for the notes and another for the attachments.
+      both: (n: number, notes: string, assets: string, org: string) =>
+        `${org ? '組織' : '你'}有 ${n} 個空間需要移轉到${org ? '組織的' : '你自己的'}儲存庫。筆記的期限是 ${notes}，附件的期限是 ${assets}。`,
+      passed: (n: number, date: string, org: string) => `${org ? '組織' : '你'}有 ${n} 個空間已過期限（${date}）。`,
+      // Both days have passed, and they differ.
+      passedBoth: (n: number, notes: string, assets: string, org: string) =>
+        `${org ? '組織' : '你'}有 ${n} 個空間已過期限。筆記的期限是 ${notes}，附件的期限是 ${assets}。`,
+      after: {
+        notes: '這些空間現在為唯讀，移轉完成後即可還原。內容不會被刪除。',
+        assets: '這些空間現在不能新增或取代附件，可以移除。移轉完成後即可還原。內容不會被刪除。',
+        apart: '筆記過期後空間為唯讀，附件過期後不能新增或取代附件，可以移除。內容不會被刪除。',
+      },
+    },
+    storageMoved: {
+      title: (done: number, failed: number) =>
+        failed === 0 ? '空間移轉完成' : done === 0 ? '空間移轉失敗' : '空間移轉結束，部分失敗',
+      done: (n: number) => `${n} 個空間已移轉到你自己的儲存庫。`,
+      failed: (n: number) => `${n} 個空間移轉失敗，可以重試。`,
     },
     quotaWhat: { spaces: '空間數', bytes: '磁碟', pages: '頁數' } as Record<string, string>,
     joinRequested: {

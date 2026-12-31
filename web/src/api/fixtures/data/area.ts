@@ -1,6 +1,7 @@
 // What a fixture server holds for the person's own account and what is around it: passkeys, linked sign-ins, addresses,
 // tokens and connected apps. Plain records; the routes (routes/account.ts) read and write them.
 
+import { createOwnStorage, type OwnStorageState } from './ownMoves.ts'
 import type { ConnectRun } from './connect.ts'
 import type {
   AccessLevel,
@@ -22,6 +23,7 @@ import type {
   SpaceRole,
   AdminForge,
   AssetsRemote,
+  MissingAttachment,
   Remote,
   AdminGitHub,
   GitHubInstallation,
@@ -97,9 +99,12 @@ export interface AreaData {
   spaceAI: Record<string, AccessLevel>
   connections: ConnectionsData
   // The remote repository a space follows and its attachment repository, by space id.
-  remotes: Record<string, { remote: Remote | null; assets: AssetsRemote | null }>
+  // `missing`: the attachments the server has no copy of.
+  remotes: Record<string, { remote: Remote | null; assets: AssetsRemote | null; missing?: MissingAttachment[] }>
   // The connections that run or failed, by space id (data/connect.ts).
   connects: Record<string, ConnectRun>
+  // The moves of several spaces to one's own repositories, and who is not done (data/ownMoves.ts).
+  own: OwnStorageState
   account: AccountData
   daily: DailyData
   // The notifications of the signed-in person, and the preferences they keep.
@@ -138,6 +143,7 @@ export function createArea(): AreaData {
     },
     remotes: {},
     connects: {},
+    own: createOwnStorage(),
     connections: {
       providers: [],
       // Any server, so that a made-up address can be tried; a test names the hosts it is about.

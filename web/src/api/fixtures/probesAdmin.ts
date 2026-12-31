@@ -13,8 +13,17 @@ import { seedSiteReports } from './data/reports.ts'
 const NOT_YET_SAFEGUARDS =
   "not recorded until the server's own contract run has it (5.14, part 4); the shape is docs/api.md's"
 
+const NOT_YET_OWN_MOVES = "not recorded until the server's own contract run has it; the shape is docs/api.md's"
+
 // What the contract suite does not record, and why.
 export const ADMIN_UNRECORDED: Record<string, string> = {
+  'GET /api/account/storage/spaces 200': NOT_YET_OWN_MOVES,
+  'POST /api/account/storage/moves 202': NOT_YET_OWN_MOVES,
+  'GET /api/account/storage/moves 200': NOT_YET_OWN_MOVES,
+  'DELETE /api/account/storage/moves/01FPROBEW1 204': NOT_YET_OWN_MOVES,
+  'PUT /api/admin/storage/extension 200': NOT_YET_OWN_MOVES,
+  'PUT /api/admin/storage/rules 200': NOT_YET_OWN_MOVES,
+  'GET /api/admin/storage/organizations 200': NOT_YET_OWN_MOVES,
   'POST /api/admin/ip-places/update 202': 'the contract run downloads nothing (the Go API tests do)',
   'POST /api/admin/ip-places/test 200': 'the contract run asks no outside source (the Go API tests do)',
   'POST /api/admin/audit/{}/ip-details 200': 'the contract run asks no outside provider (the Go API tests do)',
@@ -380,6 +389,16 @@ export function adminProbes(fx: FixtureServer): Call[] {
   })
   // A connection that failed and can be tried again, of a space of its own: the default one is connected by a call.
   const connecting = sharedSpace(d, 'owner').info.id
+  // A move that waits for its turn, to be canceled.
+  d.area.own.moves.push({
+    space: { id: '01FPROBEW1', name: 'Waiting' },
+    what: ['notes'],
+    name: 'petalbook-waiting',
+    assetsName: 'petalbook-waiting-assets',
+    owner: 'probe',
+    since: Date.parse(at) + 100 * 365 * 86_400_000,
+    play: 'ok',
+  })
   sceneOfConnect(d, connecting, 'unreached', Date.parse(at))
   // A move of the default space that has ended, for its owners' view of it.
   d.admin.jobs.push({
@@ -681,6 +700,19 @@ export function adminProbes(fx: FixtureServer): Call[] {
     ['GET', `/api/spaces/${connecting}/remote/job`],
     ['POST', `/api/spaces/${connecting}/remote/job/retry`],
     ['PUT', '/api/_mock/pressure', { band: 'elevated' }],
+    // Moving one's own spaces together, and prolonging a last day.
+    ['GET', '/api/account/storage/spaces'],
+    [
+      'POST',
+      '/api/account/storage/moves',
+      { spaces: [{ id: 'NOPE' }], what: ['notes'], target: { provider: 'github', owner: 'probe' } },
+    ],
+    ['GET', '/api/account/storage/moves'],
+    ['DELETE', '/api/account/storage/moves/01FPROBEW1'],
+    ['GET', '/api/spaces/default/assets/missing'],
+    ['PUT', '/api/admin/storage/extension', { kind: 'user', id: '01FXDAVE01', until: '2099-01-01T00:00:00Z' }],
+    ['GET', '/api/admin/storage/organizations'],
+    ['PUT', '/api/admin/storage/rules', { remotes: { graceDays: 30 } }],
     ['GET', '/api/admin/storage/people'],
     ['GET', '/api/admin/storage/people/01FXDAVE01'],
     ['GET', '/api/admin/usage'],

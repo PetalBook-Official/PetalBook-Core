@@ -358,11 +358,15 @@ export interface AttachmentStoreStatus {
   missing: number
   missingFiles: { space: string; path: string }[]
 }
+// What a last day is asked of: the notes, the attachments, or both (docs/api.md, "Attachments on their own").
+export type MissingPart = 'notes' | 'assets'
 export interface SpaceStorage {
   cache: CacheState
   assets: StorageAssets
   // null unless the policy asks something of this space that it does not have yet.
   remote: RemoteNotice | null
+  // The same for the attachments: null when they are asked nothing or meet it. A server before them says nothing.
+  assetsRemote?: RemoteNotice | null
   // The space's measured size on the server. Only a caller with `manage` is told it, and not while the space was never
   // measured.
   bytes?: number | null
@@ -1250,8 +1254,9 @@ export interface SyncResult {
 
 // How far moving the attachments of a space into its attachment repository has come.
 export type AssetMoveState = 'copying' | 'switching' | 'done' | 'failed'
-// `in` moves them into the attachment repository, `back` out of it to the server's disk (from the bucket: into the space).
-export type AssetMoveDirection = 'in' | 'back'
+// `in` moves them into the attachment repository, `back` out of it to the server's disk (from the bucket: into the space),
+// `across` from the attachment repository to another one.
+export type AssetMoveDirection = 'in' | 'back' | 'across'
 export interface AssetMove {
   direction: AssetMoveDirection
   state: AssetMoveState
@@ -1271,7 +1276,10 @@ export interface AssetMove {
 export interface AssetsRemote extends Remote {
   move: AssetMove | null
 }
-// What `PUT .../remote/assets` takes: a Remote's body, or a repository to make or find on a provider.
+// What `PUT .../remote/assets` takes: a Remote's body, or a repository to make or find on a provider. With another
+// repository the attachments move there; 409 attachments_unreachable when the old one is gone or refuses the
+// credential, and `startAgain` then takes the new one with every file the server has a copy of (409 conflict while the
+// old one can be read; 503 while it cannot be reached).
 export type ConnectAssetsInput =
   | ConnectRemoteInput
   | {
@@ -1284,7 +1292,20 @@ export type ConnectAssetsInput =
         create?: boolean
         via?: ConnectionVia
       }
+      startAgain?: boolean
     }
+
+// The attachments the server has no copy of, after a repository that could not be read was replaced
+// (`GET .../assets/missing`). Uploading one again under its name puts it back.
+export interface MissingAttachment {
+  path: string
+  // null when it is not known.
+  bytes: number | null
+}
+export interface MissingAttachmentList {
+  items: MissingAttachment[]
+  next: string
+}
 
 export interface RemoteKey {
   publicKey: string
@@ -1771,6 +1792,7 @@ export interface ReasonCode {
 
 export type ErrorCode =
   | 'attachments_stay'
+  | 'attachments_too_large'
   | 'attachments_not_allowed'
   | 'attachments_unreachable'
   | 'ip_places_off'
@@ -3277,6 +3299,9 @@ export interface AdminSpaceStorage {
   removedBytes: number
   assets: StorageAssets
   remote: RemoteNotice | null
+  assetsRemote?: RemoteNotice | null
+  // What is not done; [] for a space that is done or not asked.
+  missing?: MissingPart[]
   // Where the space is stored (docs/api.md, "Storage modes") and, for `tenant`, the storage target it is at ('' for the
   // others).
   mode: StorageMode
@@ -3286,11 +3311,18 @@ export interface AdminSpaceStorage {
 // settings (AdminStorage puts them together).
 // `git.version` and the summary's `spaces.restoring` are the site's: a tenant administrator is not told them.
 export interface AdminStorageBody {
-  // Both absent while nothing is asked (`storage.remotes.scope` off or suggest).
-  remotes: { from?: string; since?: string }
+  // Each pair is absent while nothing is asked of the notes (`storage.remotes.scope` off or suggest) or, for the
+  // `assets` pair, of the attachments.
+  remotes: { from?: string; since?: string; assetsFrom?: string; assetsSince?: string }
   git: { version?: string; partialClone: boolean }
   // `exempt` is the site's: a tenant administrator is not told it.
-  affected: { inGrace: number; overdue: number; exempt?: number }
+  // `assets`: the same for the attachments alone. A space asked for both is in both.
+  affected: {
+    inGrace: number
+    overdue: number
+    exempt?: number
+    assets?: { inGrace: number; overdue: number; exempt?: number }
+  }
   // What the server holds (docs/api.md, "GET /api/admin/storage"); `diskFreeBytes` is for site administrators only.
   summary?: StorageSummary
 }
@@ -3298,6 +3330,8 @@ export interface AdminStorageBody {
 export interface AdminStorage {
   // require: 'any', or the id of a provider (2.7b's connections, such as 'github'); it asks nothing by itself.
   remotes: { require: string; scope: OwnLevel; graceDays: number; from?: string; since?: string }
+  // The attachments' own level and days, read only while `separate` is true.
+  assets: { separate: boolean; scope: OwnLevel; graceDays: number; from?: string; since?: string }
   // `fromFlag` is the site's: read only here.
   hosts: { allowed: string[]; fromFlag?: boolean }
   localSpaces: { maxBytes: number | null }
@@ -3412,12 +3446,47 @@ export interface StorageSummary {
   diskFreeBytes?: number
   measuredAt: string | null
 }
+// What `GET /api/admin/storage?level=` is asked: values that would be saved; one left out is taken as it is now.
+export interface StoragePreviewParams {
+  level: OwnLevel
+  require?: string
+  graceDays?: number
+  assetsSeparate?: boolean
+  assetsLevel?: OwnLevel
+  assetsGraceDays?: number
+}
+// What a change would do. Every space is in exactly one of `own`, `exempt`, `due` and `stay`; `released` are those of
+// `stay` that have a last day now; `people` and `organizations` are whom the spaces of `due` belong to.
+export interface StoragePreviewCounts {
+  stay: number
+  own: number
+  due: number
+  released: number
+  exempt: number
+  people: number
+  organizations: number
+  // The latest last day among `due`; absent without any.
+  deadline?: string
+}
+export interface StoragePreview extends StoragePreviewCounts {
+  scope: OwnLevel
+  require: string
+  graceDays: number
+  // The code a write would be refused with, '' for none.
+  refused: ErrorCode | ''
+  // The attachments alone, while their level is `new` or `all`. `inHistory`: how many of its `due` have their notes on
+  // the server and attachments in the history of those notes.
+  assets?: StoragePreviewCounts & { inHistory: number }
+}
 // What the page changes: any of the sections, each partly; each field is one setting.
 export interface PutAdminStorage {
   remotes?: Partial<Omit<AdminStorage['remotes'], 'from' | 'since'>>
+  assets?: Partial<Omit<AdminStorage['assets'], 'from' | 'since'>>
   hosts?: { allowed?: string[] }
   localSpaces?: { maxBytes?: number | null }
 }
+// What `PUT /api/admin/storage/rules` takes: written all together or not at all, and only the end state is checked.
+export type PutStorageRules = Pick<PutAdminStorage, 'remotes' | 'assets'>
 export interface StorageStatus {
   spaces: { local: number; full: number; partial: number; evicted: number; archived: number; restoring: number }
   cloneBytes: number
@@ -3448,6 +3517,7 @@ export interface AdminSpacesParams {
   owner?: string
   remote?: 'none' | 'ok' | 'offline' | 'error' | 'rescued'
   deadline?: 'grace' | 'overdue'
+  missing?: MissingFilter
   pinned?: boolean
   exempt?: boolean
   idleDays?: number
@@ -4574,7 +4644,7 @@ export interface MySetting {
 
 // --- storage management (docs/api.md, "Storage management") --------------------------------
 
-export type PeopleSort = 'held' | 'bytes' | 'lastActive' | 'created' | 'spaces'
+export type PeopleSort = 'held' | 'bytes' | 'lastActive' | 'created' | 'spaces' | 'deadline'
 export interface PeopleParams {
   tenant?: string
   q?: string
@@ -4587,9 +4657,56 @@ export interface PeopleParams {
   deadline?: 'grace' | 'overdue'
   inactiveDays?: number
   disabled?: boolean
+  // Keeps those with spaces that still have a last day; their items then have the StorageDue fields.
+  missing?: MissingFilter
 }
+// Who is not done (docs/api.md, "Who is not done").
+export type MissingFilter = MissingPart | 'any'
+// Why someone is not done, the first that applies. `no_administrator` is an organization's only.
+export type StorageDueReason = 'move_failed' | 'never_signed_in' | 'extended' | 'no_administrator' | ''
+export interface StorageDue {
+  missing: MissingPart[]
+  dueSpaces: number
+  dueAssets: number
+  // The nearest ones.
+  deadline: string | null
+  assetsDeadline: string | null
+  // The prolonged day.
+  until: string | null
+  reason: StorageDueReason
+}
+export interface StorageOrganization extends StorageDue {
+  tenant: { id: string; slug: string; name: string }
+  // The enabled ones.
+  administrators: number
+}
+export interface StorageOrganizationList {
+  items: StorageOrganization[]
+  next: string
+}
+export interface StorageOrganizationsParams {
+  missing?: MissingFilter
+  q?: string
+  sort?: 'deadline' | 'name'
+  order?: 'asc' | 'desc'
+  cursor?: string
+  limit?: number
+}
+// `PUT /api/admin/storage/extension`.
+export interface StorageExtensionInput {
+  kind: 'user' | 'tenant'
+  id: string
+  until: string
+}
+export interface StorageExtension {
+  until: string
+  // The spaces whose last day it moves, and those that can be written again at once.
+  spaces: number
+  writable: number
+}
+
 // One person and what they hold. `usageBytes` is what counts toward their quota, `heldBytes` what the server keeps for them.
-export interface StoragePerson {
+export interface StoragePerson extends Partial<StorageDue> {
   user: { id: string; username: string; name: string; disabled: boolean }
   tenant: string
   created: string
@@ -4811,6 +4928,7 @@ export type JobKind =
   | 'tenant.move'
   | 'tenant.merge'
   | 'remote.connect'
+  | 'storage.own'
 // What a `remote.connect` and a `storage.move` job are doing, in the order of the steps.
 export type ConnectStep = 'check' | 'history' | 'upload' | 'confirm' | 'switch'
 export type MoveStep = 'history' | 'create' | 'attachments' | 'upload' | 'switch' | 'verify'
@@ -5190,6 +5308,8 @@ export const NOTIFY_KINDS = [
   'offline_copy_removal',
   'account_deletion_canceled',
   'app_disconnected',
+  'storage_due',
+  'storage_moved',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 
@@ -6296,4 +6416,139 @@ export interface SpaceGrantList {
   items: SpaceGrant[]
   next: string
   total: number
+}
+
+// --- moving several spaces to one's own repositories (docs/api.md, the section of that name) ---
+
+export interface OwnSpaceName {
+  id: string
+  name: string
+}
+export interface OwnSpace {
+  space: OwnSpaceName
+  // What is not in a repository of one's own, whether it is asked or not.
+  missing: MissingPart[]
+  deadline: string | null
+  assetsDeadline: string | null
+  overdue: boolean
+  bytes: number
+  assetFiles: number
+  assetBytes: number
+  // What the repositories would be called.
+  name: string
+  assetsName: string
+}
+// Over all the spaces, however they are filtered.
+export interface OwnSpacesSummary {
+  spaces: number
+  notes: number
+  assets: number
+  due: number
+  overdue: number
+  deadline: string | null
+  assetsDeadline: string | null
+}
+export interface OwnSpaceList {
+  summary: OwnSpacesSummary
+  items: OwnSpace[]
+  // Those that match.
+  total: number
+  next: string
+}
+export interface OwnSpacesParams {
+  what?: MissingPart
+  // Keeps those with a last day.
+  due?: boolean
+  q?: string
+  cursor?: string
+  limit?: number
+}
+
+// The fields of `storage.sync` without a name.
+export interface OwnMoveTarget {
+  provider: string
+  owner: string
+  installation?: number
+  private?: boolean
+}
+// Either the spaces by id, or `all`: every space that matches `q` and `due`, also those not loaded.
+export type StartOwnMoves = { what: MissingPart[]; target: OwnMoveTarget } & (
+  | { spaces: { id: string; name?: string; assetsName?: string }[]; all?: never }
+  | { all: true; q?: string; due?: boolean; spaces?: never }
+)
+export interface TooLargeFile {
+  path: string
+  bytes: number
+  // Only old versions of the space have it: removing it now does not help.
+  inHistory?: boolean
+}
+export type SkippedMoveCode = 'attachments_too_large' | 'busy' | 'move_cooldown' | 'forbidden' | 'nothing_to_move'
+export interface SkippedMove {
+  // Of `forbidden` there is the id alone.
+  space: { id: string; name?: string }
+  code: SkippedMoveCode
+  // Of `attachments_too_large`: the platform's limit, how many files are over it, and the largest of them.
+  limit?: number
+  count?: number
+  files?: TooLargeFile[]
+}
+export interface StartedOwnMoves {
+  started: number
+  // At most 200; `skippedMore` counts the rest.
+  skipped: SkippedMove[]
+  skippedMore?: number
+}
+
+export type OwnMoveState = Extract<JobState, 'running' | 'done' | 'failed' | 'cancelled'> | 'waiting'
+export type OwnMoveStep = 'create' | 'upload' | 'attachments' | 'switch'
+export interface MoveRepository {
+  fullName: string
+  htmlUrl: string
+}
+export interface OwnMove {
+  space: OwnSpaceName
+  what: MissingPart[]
+  state: OwnMoveState
+  step?: OwnMoveStep
+  bytesDone: number
+  // Measured before the upload; null until then.
+  bytesTotal: number | null
+  repo: MoveRepository | null
+  assetsRepo: MoveRepository | null
+  // Of one that failed: why, and whether it can be tried again as it is.
+  code?: ErrorCode
+  retryable?: boolean
+  limit?: number
+  count?: number
+  files?: TooLargeFile[]
+  // Of `attachment_too_large` and `attachment_missing`: the file.
+  attachment?: { path: string; bytes: number }
+}
+export interface OwnMovesSummary {
+  // All of them, the canceled ones too.
+  total: number
+  done: number
+  failed: number
+  cancelled: number
+  running: number
+  waiting: number
+  bytesDone: number
+  // null while it is not known for all.
+  bytesTotal: number | null
+  // null until two estimates in a row agree.
+  secondsLeft: number | null
+  // The platform holds the moves back until then; they go on by themselves.
+  limitedUntil: string | null
+}
+export interface OwnMoveList {
+  // null when there are none.
+  summary: OwnMovesSummary | null
+  items: OwnMove[]
+  next: string
+}
+export interface OwnMovesParams {
+  state?: OwnMoveState
+  q?: string
+  cursor?: string
+  limit?: number
 }

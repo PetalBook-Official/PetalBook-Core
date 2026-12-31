@@ -200,6 +200,13 @@ export const apiErrorsEn: ApiErrorTexts = {
   plan_limit: 'The limit on plans is reached.',
   not_fixable: 'This kind of problem cannot be fixed here.',
   remote_required: (p) => {
+    if (p.about === 'assets') {
+      if (p.reason === 'one_way')
+        return 'The attachments are in your own repository and cannot go back to unified storage. They can go to another repository.'
+      if (p.reason === 'new_space')
+        return 'The owner of the space has to connect an attachment repository before attachments can be added.'
+      if (p.reason !== 'not_accepted') return 'Connect an attachment repository first.'
+    }
     if (p.reason === 'one_way')
       return 'This space is in its own repository and cannot go back to unified storage. It can be connected to another repository.'
     if (p.reason === 'new_space') return 'A new space needs a repository of its own: connect one when you make it.'
@@ -232,8 +239,17 @@ export const apiErrorsEn: ApiErrorTexts = {
   attachments_differ: 'Some attachments in the space and at the other location do not match.',
   attachments_not_allowed:
     'The organization does not allow the place where the attachments are kept. Move the attachments first, or change the setting of the organization.',
-  attachments_unreachable:
-    'The attachments are in a repository that the space can only read where it is now. Move the space or its attachments to the PetalBook server first.',
+  // With `count`: the old repository is gone or cannot be read.
+  attachments_unreachable: (p) =>
+    p.count
+      ? `The old attachment repository cannot be read. Attachments the server has no copy of: ${p.count}${p.size ? ` (${p.size})` : ''}. Nothing was changed.`
+      : 'The attachments are in a repository that the space can only read where it is now. Move the space or its attachments to the PetalBook server first.',
+  attachments_too_large: (p) =>
+    p.inHistory
+      ? `Old versions hold files over the platform’s ${p.limit ? `limit of ${p.limit} a file` : 'size limit for a file'}. Removing the current attachments does not help. Ask an administrator.`
+      : p.limit
+        ? `${p.count ? `Attachments over the platform’s limit of ${p.limit} a file: ${p.count}.` : `Some attachments are over the platform’s limit of ${p.limit} a file.`} Nothing was changed. Remove or replace them and try again.`
+        : 'Some attachments are larger than the platform takes. Nothing was changed. Remove or replace them and try again.',
   attachment_too_large:
     'The attachment repository refused a file because of its size. The attachments are still on the server.',
   attachment_missing:

@@ -92,6 +92,7 @@ export const consoleZhCN = {
         'audit.purge': '清除审计日志',
         'storage.move': '迁移空间的存放位置',
         'remote.connect': '将空间连接到仓库',
+        'storage.own': '把空间迁移到自己的仓库',
         'tenant.move': '把空间迁移到其他组织',
         'tenant.merge': '合并组织',
         people: '人数',

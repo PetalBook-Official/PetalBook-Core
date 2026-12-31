@@ -172,6 +172,11 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   tenant_not_empty: '这个组织中仍有用户、空间、组、邀请或回收站中的内容，不能直接移除。',
   not_fixable: '这类问题不能在此处修复。',
   remote_required: (p) => {
+    if (p.about === 'assets') {
+      if (p.reason === 'one_way') return '附件已存放在自己的仓库中，不能改回统一存放。可以改为连接另一个仓库。'
+      if (p.reason === 'new_space') return '请先由空间的所有者连接附件仓库，再添加附件。'
+      if (p.reason !== 'not_accepted') return '请先连接附件仓库。'
+    }
     if (p.reason === 'one_way') return '这个空间已存放在自己的仓库中，不能改回统一存放。可以改为连接另一个仓库。'
     if (p.reason === 'new_space') return '新空间需要使用自己的仓库，请在创建时连接。'
     if (p.reason === 'not_accepted') return '这里不接受这个仓库或连接方式。请使用管理员要求的平台上的仓库。'
@@ -192,7 +197,17 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   attachments_stay: '此空间的附件将继续保存在 PetalBook 服务器上，确认后方可继续。',
   attachments_differ: '空间与另一位置的部分附件不一致。',
   attachments_not_allowed: '目标组织不允许附件保存在当前位置。请先迁移附件，或更改该组织的设置。',
-  attachments_unreachable: '附件所在的仓库仅能在空间当前所属的组织中访问。请先将空间或其附件迁移至 PetalBook 服务器。',
+  // With `count`: the old repository is gone or cannot be read.
+  attachments_unreachable: (p) =>
+    p.count
+      ? `原附件仓库无法读取，有 ${p.count} 个附件${p.size ? `（${p.size}）` : ''}在服务器上没有副本。未做任何改动。`
+      : '附件所在的仓库仅能在空间当前所属的组织中访问。请先将空间或其附件迁移至 PetalBook 服务器。',
+  attachments_too_large: (p) =>
+    p.inHistory
+      ? `历史版本中有文件超过平台单个文件${p.limit ? ` ${p.limit} ` : '大小'}的上限，移除当前附件无法解决。请联系管理员。`
+      : p.limit
+        ? `${p.count ? `有 ${p.count} 个附件` : '部分附件'}超过平台单个文件 ${p.limit} 的上限，未做任何改动。请移除或替换后重试。`
+        : '部分附件超过平台单个文件的大小上限，未做任何改动。请移除或替换后重试。',
   attachment_too_large: '附件仓库因文件过大拒绝接收。附件仍保存在服务器上。',
   attachment_missing: '服务器上有附件缺失或损坏。请以相同名称重新上传或将其移除，然后重新开始迁移。',
   may_follow_either: '在管理员重新启动服务器之前，空间可能跟随两个仓库中的任意一个。内容没有丢失。',

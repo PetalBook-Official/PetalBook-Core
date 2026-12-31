@@ -61,6 +61,8 @@ export const notifyEn: NotifyMessages = {
     offline_copy_removal: 'Offline copy removal',
     account_deletion_canceled: 'Account deletion canceled',
     app_disconnected: 'Apps disconnected',
+    storage_due: 'Deadlines to move',
+    storage_moved: 'Moves finished',
   },
   unreadMark: 'Unread',
   moreProblems: (n: number) => (n === 1 ? 'And 1 more space has problems.' : `And ${n} more spaces have problems.`),
@@ -209,6 +211,50 @@ export const notifyEn: NotifyMessages = {
       title: (space: string) => `Attachments cleaned up in ${space}`,
       body: (count: number, bytes: string) =>
         `${count === 1 ? '1 file' : `${count} files`} (${bytes}) that no page refers to ${count === 1 ? 'was' : 'were'} removed. You can put ${count === 1 ? 'it' : 'them'} back for 30 days.`,
+    },
+    storageDue: {
+      what: { notes: 'notes', assets: 'attachments', both: 'notes and attachments' },
+      title: {
+        start: (what: string, org: string) =>
+          org ? `${org}: move its ${what} to repositories` : `Move your ${what} to your own repositories`,
+        week: (what: string, org: string) =>
+          `${org ? `${org}: ` : ''}7 days left to move ${org ? 'its' : 'your'} ${what}`,
+        day: (what: string, org: string) =>
+          `${org ? `${org}: ` : ''}1 day left to move ${org ? 'its' : 'your'} ${what}`,
+        overdue: (what: string, org: string) =>
+          `${org ? `${org}: ` : ''}The day to move ${org ? 'its' : 'your'} ${what} has passed`,
+        extended: (what: string, org: string) =>
+          org ? `${org}: longer to move its ${what}` : `You have longer to move your ${what}`,
+      },
+      by: (n: number, what: string, date: string, org: string) =>
+        `${org ? 'The organization' : 'You'} must move the ${what} of ${n} ${n === 1 ? 'space' : 'spaces'} to ${org ? 'its' : 'your own'} repositories by ${date}.`,
+      newDay: (n: number, what: string, date: string, org: string) =>
+        `The new day is ${date}. The ${what} of ${n} ${n === 1 ? 'space' : 'spaces'} must be moved to ${org ? 'the organization’s' : 'your own'} repositories.`,
+      both: (n: number, notes: string, assets: string, org: string) =>
+        `${n} ${n === 1 ? 'space' : 'spaces'} must be moved to ${org ? 'the organization’s' : 'your own'} repositories: notes by ${notes}, attachments by ${assets}.`,
+      passed: (n: number, date: string, org: string) =>
+        `The day, ${date}, has passed for ${n} ${n === 1 ? 'space' : 'spaces'}${org ? ' of the organization' : ''}.`,
+      passedBoth: (n: number, notes: string, assets: string, org: string) =>
+        `The days have passed for ${n} ${n === 1 ? 'space' : 'spaces'}${org ? ' of the organization' : ''}: notes on ${notes}, attachments on ${assets}.`,
+      after: {
+        notes: 'These spaces are now read only until they are moved. Nothing is deleted.',
+        assets:
+          'Attachments cannot be added or replaced in these spaces until they are moved; they can be removed. Nothing is deleted.',
+        apart:
+          'A space is read only once its notes are late. Once its attachments are late, none can be added or replaced; they can be removed. Nothing is deleted.',
+      },
+    },
+    storageMoved: {
+      title: (done: number, failed: number) =>
+        failed === 0
+          ? done === 1
+            ? 'Your space has moved'
+            : 'Your spaces have moved'
+          : done === 0
+            ? 'The move failed'
+            : 'The move ended with failures',
+      done: (n: number) => `${n} ${n === 1 ? 'space is' : 'spaces are'} now in your own repositories.`,
+      failed: (n: number) => `${n} ${n === 1 ? 'space' : 'spaces'} could not be moved. You can try again.`,
     },
     quotaWhat: { spaces: 'spaces', bytes: 'disk', pages: 'pages' } as Record<string, string>,
     joinRequested: {

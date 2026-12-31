@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { settingsPath } from '@/components/settings/sections'
 import { tai } from '@/i18n/aiApps'
+import { notifyEn } from '@/i18n/notify/en-US'
+import { notifyZhCN } from '@/i18n/notify/zh-CN'
+import { longDate } from '@/lib/time'
 import { formatBytes } from '@/lib/bytes'
 import { tmo } from '@/i18n/moderation'
 import { tmx } from '@/i18n/myExports'
@@ -346,5 +349,76 @@ describe('apps and tokens that somebody else disconnected', () => {
     const d = of({ by: 'space', apps: ['assistant.example.com'], tokens: 0, blocked: false, space: 'Plans' })
     expect(d.title).toBe(tn.items.appDisconnected.space('Plans'))
     expect(d.body).toContain('assistant.example.com')
+  })
+})
+
+describe('the notices of spaces that have to move', () => {
+  const until = '2027-01-29T12:00:00Z'
+  const assetsUntil = '2027-02-10T12:00:00Z'
+  const due = (over: Record<string, unknown> = {}) =>
+    describeNotification(note('storage_due', { stage: 'start', spaces: 4, about: ['notes'], until, ...over }))
+
+  it('name what is to be moved and the day, at each of the five stages', () => {
+    const titles = ['start', 'week', 'day', 'overdue', 'extended'].map((stage) => {
+      const d = due({ stage })
+      expect(d.title, stage).toContain(tn.items.storageDue.what.notes)
+      expect(d.body, stage).toContain(longDate(until))
+      expect(d.body, stage).not.toMatch(/undefined|!|！/)
+      return d.title
+    })
+    expect(new Set(titles).size).toBe(5)
+    expect(due().to).toBe('/settings/storage?part=cloud')
+    expect(due({ about: ['assets'] }).title).toContain(tn.items.storageDue.what.assets)
+    expect(due({ about: ['notes', 'assets'] }).title).toContain(tn.items.storageDue.what.both)
+    expect(due({ stage: 'overdue', about: ['assets'] }).body).toContain(tn.items.storageDue.after.assets)
+  })
+
+  it('name both days where they differ', () => {
+    const d = due({ stage: 'week', about: ['notes', 'assets'], assetsUntil })
+    expect(d.body).toBe(tn.items.storageDue.both(4, longDate(until), longDate(assetsUntil), ''))
+  })
+
+  it('speak of what the stage is about, and name the day of what is overdue', () => {
+    const t = tn.items.storageDue
+    const both = { about: ['assets'], assetsUntil }
+    expect(due({ stage: 'week', ...both }).title).toBe(t.title.week(t.what.assets, ''))
+    expect(due({ stage: 'week', ...both }).body).toBe(t.both(4, longDate(until), longDate(assetsUntil), ''))
+    expect(due({ stage: 'overdue', ...both }).body).toContain(t.passed(4, longDate(assetsUntil), ''))
+    expect(due({ stage: 'overdue', ...both }).body).not.toContain(longDate(until))
+    expect(due({ stage: 'overdue', about: ['notes', 'assets'] }).body).toContain(t.after.apart)
+    const all = due({ stage: 'overdue', about: ['notes', 'assets'], assetsUntil })
+    expect(all.body).toContain(t.passedBoth(4, longDate(until), longDate(assetsUntil), ''))
+    // Without a day for the notes, only the attachments' is named.
+    expect(due({ about: ['assets'], until: undefined, assetsUntil }).body).toBe(
+      t.by(4, t.what.assets, longDate(assetsUntil), ''),
+    )
+    expect(notifyEn.items.storageDue.title.week('notes', 'Globex')).not.toContain('your')
+    expect(notifyEn.items.storageMoved.title(1, 0)).toBe('Your space has moved')
+  })
+
+  it('speak of the organization to its administrators', () => {
+    const d = due({ tenant: 'Globex' })
+    expect(d.title).toContain('Globex')
+    expect(d.body).toBe(tn.items.storageDue.by(4, tn.items.storageDue.what.notes, longDate(until), 'Globex'))
+    expect(d.to).toBe('/admin/storage')
+  })
+
+  it('say how the moves ended', () => {
+    const d = describeNotification(note('storage_moved', { done: 3, failed: 1 }))
+    expect(d.title).toBe(tn.items.storageMoved.title(3, 1))
+    expect(d.body).toContain(tn.items.storageMoved.done(3))
+    expect(d.body).toContain(tn.items.storageMoved.failed(1))
+    expect(tn.items.storageMoved.title(3, 0)).not.toBe(tn.items.storageMoved.title(0, 3))
+  })
+
+  // Both languages have the same sentences, whichever the page is in.
+  it('are written in Chinese and in English', () => {
+    for (const t of [notifyZhCN.items.storageDue, notifyEn.items.storageDue]) {
+      for (const stage of ['start', 'week', 'day', 'overdue', 'extended'] as const)
+        for (const org of ['', 'Globex']) expect(t.title[stage](t.what.both, org)).toContain(t.what.both)
+      for (const s of [t.by(2, t.what.notes, 'D', ''), t.both(2, 'D', 'E', 'Globex'), t.passed(2, 'D', '')])
+        expect(s).not.toMatch(/undefined|!|！/)
+    }
+    expect(notifyZhCN.items.storageDue.by(2, '笔记', 'D', '')).not.toMatch(/远端|跟随/)
   })
 })

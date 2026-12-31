@@ -5,6 +5,8 @@
 
 import { confirmAnnouncement } from './announcements.ts'
 import { stayRefusal } from '../data/apart.ts'
+import { dueOfPerson, noticesOf } from '../data/ownMoves.ts'
+import { levelsOf, previewOf, refusalOf, siteAdministrator } from './ownMoves.ts'
 import { canonicalTag } from '../../../lib/langTags.ts'
 import { resolveLanguage } from '../../../i18n/languages.ts'
 import { settleAvatars } from '../data/avatars.ts'
@@ -46,6 +48,11 @@ import type {
   SettingLower,
   SiteSetting,
   StoragePerson,
+  MissingPart,
+  OwnLevel,
+  PutStorageRules,
+  RemoteNotice,
+  StoragePreview,
   SpaceDeletionPreview,
   Tenant,
   TenantDomain,
@@ -173,6 +180,14 @@ const who = (u: Pick<UserRec, 'id' | 'username' | 'name'>) => ({ id: u.id, usern
 const has = (text: string, q: string | null) => !q || text.toLowerCase().includes(q.toLowerCase())
 const page = <T>(c: Ctx, rows: T[]) => paged(rows, c.query, 50)
 
+// Whether what is not done fits the `missing` filter; without one everything does.
+function missingFits(want: string | null, missing: MissingPart[] = []): boolean {
+  if (!want) return true
+  if (want !== 'notes' && want !== 'assets' && want !== 'any')
+    throw new Refusal(400, 'invalid', 'missing is notes, assets or any')
+  return want === 'any' ? missing.length > 0 : missing.includes(want)
+}
+
 // --- people ---------------------------------------------------------------------------------------------------------
 
 function person(c: Ctx, id: string): PersonRec {
@@ -204,6 +219,8 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
   const restore = restoreNote(c.data, id, c.now())
   const owner = who(c.data.auth.users.find((u) => u.id === c.data.auth.signedIn) ?? c.data.auth.users[0] ?? DEAD)
   const extra = A(c).spaceExtra[id] ?? {}
+  const notices = noticesOf(c.data, id, c.now())
+  const storage = { ...notices, ...extra.storage }
   return {
     id: s.info.id,
     name: s.info.name,
@@ -243,8 +260,8 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
       assetCacheBytes: 0,
       removedBytes: s.removedAttachments.reduce((n, r) => n + r.bytes, 0),
       assets: spacesOf(c).find((s) => s.info.id === id)?.apart ? 'disk' : 'space',
-      remote: null,
-      ...extra.storage,
+      ...storage,
+      missing: [...(storage.remote ? ['notes' as const] : []), ...(storage.assetsRemote ? ['assets' as const] : [])],
       ...modeOfSpace(c.data, id),
       ...(restore ? { restore } : {}),
     },
@@ -1123,6 +1140,85 @@ function legalOf(c: Ctx): LegalStatus {
   return { registrationOpen, publicSpaces, notices }
 }
 
+// What GET /api/admin/storage answers without a level.
+function storageBody(c: Ctx): AdminStorageBody {
+  const levels = levelsOf(c)
+  const asked = (level: string) => level === 'new' || level === 'all'
+  const spaces = spacesOf(c).map((s) => adminSpace(c, s.info.id).storage)
+  const affected = (notices: (RemoteNotice | null | undefined)[]) => ({
+    inGrace: notices.filter((n) => n && !n.overdue).length,
+    overdue: notices.filter((n) => n?.overdue).length,
+    exempt: 0,
+  })
+  return {
+    // Each pair is told only while its level asks for repositories.
+    remotes: {
+      ...(asked(levels.notes) ? { from: now(c), since: now(c) } : {}),
+      ...(asked(levels.assets) ? { assetsFrom: now(c), assetsSince: now(c) } : {}),
+    },
+    git: { version: '2.53.0', partialClone: true },
+    affected: {
+      ...affected(spaces.map((s) => s.remote)),
+      assets: affected(spaces.map((s) => s.assetsRemote)),
+    },
+    summary: {
+      tenant: null,
+      spaces: cacheCounts(c),
+      people: c.data.auth.users.length,
+      dormant: 0,
+      heldBytes: 0,
+      usageBytes: 0,
+      assetCacheBytes: 0,
+      recycle: { items: A(c).recycle.length, bytes: 0 },
+      exports: { items: A(c).exports.length, bytes: 0 },
+      remotes: { inGrace: 0, overdue: 0 },
+      recycleDays: 30,
+      diskFreeBytes: 50 * 1024 ** 3,
+      measuredAt: now(c),
+    },
+  }
+}
+
+// The storage rules in one write: all of it, or nothing. Only where it ends is checked.
+function putStorageRules(c: Ctx): AdminStorageBody {
+  siteAdministrator(c)
+  const { remotes = {}, assets = {} } = c.body as PutStorageRules
+  const given = new Map<string, unknown>()
+  for (const [part, values] of [
+    ['remotes', remotes],
+    ['assets', assets],
+  ] as const)
+    for (const [name, value] of Object.entries(values)) given.set(`storage.${part}.${name}`, value)
+  const invalid = (key: string) => new Refusal(400, 'invalid', `${key} cannot be that`, { key })
+  for (const [key, value] of given) {
+    const s = siteOf(c, key)
+    if (s.site.fromFlag) throw new Refusal(409, 'setting_restricted', `${key} is fixed by the server`, { key })
+    if (s.choices && !s.choices.includes(value as string)) throw invalid(key)
+    if (s.kind === 'boolean' && typeof value !== 'boolean') throw invalid(key)
+    if (s.kind === 'limit' && !(Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 365))
+      throw invalid(key)
+  }
+  // A level of their own that begins takes the notes' values, unless this write names its own.
+  if (given.get('storage.assets.separate') === true && siteOf(c, 'storage.assets.separate').site.value !== true)
+    for (const name of ['scope', 'graceDays'])
+      if (!given.has(`storage.assets.${name}`))
+        given.set(
+          `storage.assets.${name}`,
+          given.get(`storage.remotes.${name}`) ?? siteOf(c, `storage.remotes.${name}`).site.value,
+        )
+  const end = <T>(key: string) => (given.has(key) ? given.get(key) : siteOf(c, key).site.value) as T
+  const separate = end<boolean>('storage.assets.separate')
+  const notes = end<OwnLevel>('storage.remotes.scope')
+  const to = { notes, separate, assets: separate ? end<OwnLevel>('storage.assets.scope') : notes }
+  if (refusalOf(c, to))
+    throw new Refusal(409, 'conflict', 'the attachments would have no place', {
+      key: 'storage.assets.scope',
+      ...(to.assets === 'off' ? { current: { setting: 'storage.bucket' } } : {}),
+    })
+  for (const [key, value] of given) siteOf(c, key).site.value = value
+  return storageBody(c)
+}
+
 export const adminRoutes: Route[] = [
   // --- an organization's members: role, suspension and removal; never the account ---
   [
@@ -1428,6 +1524,7 @@ export const adminRoutes: Route[] = [
         .filter((s) => !q.get('cache') || s.storage.cache === q.get('cache'))
         .filter((s) => !q.get('owner') || s.owner?.id === q.get('owner'))
         .filter((s) => !q.get('overdue') || s.storage.remote?.overdue)
+        .filter((s) => missingFits(q.get('missing'), s.storage.missing))
         .filter((s) => !q.get('pinned') || s.storage.pinned)
         .filter((s) => !q.get('exempt') || s.storage.exempt)
       // Sorted only when asked for, as the server does; a space never measured or never used goes last.
@@ -1650,32 +1747,15 @@ export const adminRoutes: Route[] = [
   ],
 
   // --- storage and usage ---
+  ['PUT', '/api/admin/storage/rules', putStorageRules],
   [
     'GET',
     '/api/admin/storage',
-    (c): AdminStorageBody => ({
-      // Told only while the level asks for repositories.
-      remotes: ['new', 'all'].includes(String(A(c).settings.find((s) => s.key === 'storage.remotes.scope')?.site.value))
-        ? { from: now(c), since: now(c) }
-        : {},
-      git: { version: '2.53.0', partialClone: true },
-      affected: { inGrace: 0, overdue: 0, exempt: 0 },
-      summary: {
-        tenant: null,
-        spaces: cacheCounts(c),
-        people: c.data.auth.users.length,
-        dormant: 0,
-        heldBytes: 0,
-        usageBytes: 0,
-        assetCacheBytes: 0,
-        recycle: { items: A(c).recycle.length, bytes: 0 },
-        exports: { items: A(c).exports.length, bytes: 0 },
-        remotes: { inGrace: 0, overdue: 0 },
-        recycleDays: 30,
-        diskFreeBytes: 50 * 1024 ** 3,
-        measuredAt: now(c),
-      },
-    }),
+    (c): AdminStorageBody | { preview: StoragePreview } => {
+      // With a level: what a change would do.
+      if (c.query.has('level')) return { preview: previewOf(c) }
+      return storageBody(c)
+    },
   ],
   [
     'GET',
@@ -1869,11 +1949,19 @@ export const adminRoutes: Route[] = [
     (c) => {
       if (!signedIn(c.data).siteAdmin && (c.query.get('sort') === 'lastActive' || c.query.get('inactiveDays')))
         throw new Refusal(403, 'forbidden', 'site administrators only')
+      const missing = c.query.get('missing')
+      // Who is not done is the site's to know.
+      if (missing !== null) siteAdministrator(c)
       const rows = c.data.auth.users
         .filter((u) => has(`${u.username} ${u.name}`, c.query.get('q')))
-        .map((u): StoragePerson => storagePerson(c, u))
+        // With `missing`, those who are not done, each with what is left.
+        .map((u): StoragePerson => ({ ...storagePerson(c, u), ...(missing ? dueOfPerson(c.data, u.id, c.now()) : {}) }))
+        .filter((p) => missingFits(missing, p.missing))
       // Largest held first, as the server's default; only a measured person differs from the rest.
       if (c.query.get('sort') === 'held') rows.sort((a, b) => b.heldBytes - a.heldBytes)
+      // The nearest last day first; those without one go last.
+      const day = (p: StoragePerson) => [p.deadline, p.assetsDeadline].filter(Boolean).sort()[0] ?? '9'
+      if (c.query.get('sort') === 'deadline') rows.sort((a, b) => day(a).localeCompare(day(b)))
       return page(c, rows)
     },
   ],
@@ -2206,6 +2294,12 @@ export const adminRoutes: Route[] = [
         if (!('siteLock' in b) && !('siteRule' in b)) checkTenantValue(def, aboveOf(def, own), b.value)
         own.value = b.value
       }
+      // An organization's begins with `all` when its notes have that of its own, else with nothing.
+      if (def.key === 'storage.assets.separate' && own.value === true && before !== true) {
+        if (rules['storage.remotes.scope']?.value === 'all')
+          rules['storage.assets.scope'] = { value: 'all', lower: null, inEffect: true, siteLocked: false }
+        else delete rules['storage.assets.scope']
+      }
       if ('lower' in b) own.lower = b.lower ? ruleWritten(b.lower, own.lower) : null
       if ('siteLock' in b) {
         own.siteLocked = !!b.siteLock
@@ -2443,6 +2537,10 @@ export const adminRoutes: Route[] = [
       if (s.key === WELCOME_KEY && 'value' in c.body) welcomeCheck(c, '', c.body.value)
       const before = s.site.value
       aiAppsBase(s.key, c.body, before)
+      // A level of their own begins as the notes': the switch alone changes nothing.
+      if (s.key === 'storage.assets.separate' && c.body.value === true && before !== true)
+        for (const name of ['scope', 'graceDays'])
+          siteOf(c, `storage.assets.${name}`).site.value = siteOf(c, `storage.remotes.${name}`).site.value
       if ('value' in c.body)
         s.site.value = s.key === 'storage.advanced' ? mergedAdvanced(s.site.value, c.body.value) : c.body.value
       if ('lower' in c.body) {

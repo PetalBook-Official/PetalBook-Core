@@ -396,7 +396,7 @@ excerpts and has a covering index of its own (see §5.2 of the server's database
   a new space on a provider (the layered setting `storage.assets`: site lock >
   site lock for one tenant > site default > tenant default > the space's
   owner); a space with no remote keeps its attachments on
-  the server's disk, §4.14, and a
+  the server's disk, §4.14, until an attachment repository is connected, and a
   default that cannot get a second repository falls back to the space without
   an error. See "Where attachments go" in the server's phase 3 tenants milestone document.
   Network requests are kept to one per need: bringing the table of files up

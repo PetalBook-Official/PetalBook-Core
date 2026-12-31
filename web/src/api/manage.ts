@@ -20,6 +20,10 @@ import type {
   SpaceDeletionPreview,
   SpaceMove,
   SpaceView,
+  StorageExtension,
+  StorageExtensionInput,
+  StorageOrganizationList,
+  StorageOrganizationsParams,
   StoragePeopleList,
   StoragePersonDetail,
   UserDeletionPlan,
@@ -41,13 +45,19 @@ export const manageApi = {
   // --- people and what they hold ---
   people: (p: PeopleParams = {}, signal?: AbortSignal) =>
     request<StoragePeopleList>(
-      `/admin/storage/people${query({ tenant: p.tenant, q: p.q, sort: p.sort, order: p.order, cursor: p.cursor, limit: p.limit, dormant: p.dormant, remote: p.remote, deadline: p.deadline, inactiveDays: p.inactiveDays, disabled: p.disabled === undefined ? undefined : p.disabled ? 1 : 0 })}`,
+      `/admin/storage/people${query({ tenant: p.tenant, q: p.q, sort: p.sort, order: p.order, cursor: p.cursor, limit: p.limit, dormant: p.dormant, remote: p.remote, deadline: p.deadline, missing: p.missing, inactiveDays: p.inactiveDays, disabled: p.disabled === undefined ? undefined : p.disabled ? 1 : 0 })}`,
       { signal },
     ),
   person: (id: string, signal?: AbortSignal) =>
     request<StoragePersonDetail>(`/admin/storage/people/${enc(id)}`, {
       signal,
     }),
+
+  // --- who is not done, and prolonging a last day ---
+  organizations: (p: StorageOrganizationsParams = {}, signal?: AbortSignal) =>
+    request<StorageOrganizationList>(`/admin/storage/organizations${query({ ...p })}`, { signal }),
+  prolong: (input: StorageExtensionInput) =>
+    request<StorageExtension>('/admin/storage/extension', { method: 'PUT', body: input }),
 
   // --- the recycle bin ---
   recycle: (
@@ -153,6 +163,31 @@ export function usePeoplePage(params: PeopleParams) {
     queryFn: ({ signal }) => manageApi.people(params, signal),
     staleTime: 10_000,
     placeholderData: (prev) => prev,
+  })
+}
+export const ORGANIZATIONS_KEY = ['admin', 'storage', 'organizations'] as const
+export function useStorageOrganizations(params: Omit<StorageOrganizationsParams, 'cursor' | 'limit'>, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: [...ORGANIZATIONS_KEY, JSON.stringify(params)],
+    initialPageParam: '',
+    queryFn: ({ pageParam, signal }) =>
+      manageApi.organizations({ ...params, cursor: pageParam || undefined, limit: MANAGE_PAGE_SIZE }, signal),
+    getNextPageParam: (last) => last.next || undefined,
+    enabled,
+    staleTime: 10_000,
+  })
+}
+// A later last day changes the lists of who is not done, the spaces' notices and the counts.
+export function useProlongStorage() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: StorageExtensionInput) => manageApi.prolong(input),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: keys.adminStorage }),
+        qc.invalidateQueries({ queryKey: keys.adminSpaces }),
+        qc.invalidateQueries({ queryKey: keys.spaces }),
+      ]),
   })
 }
 export function usePerson(id: string, tenant?: string) {

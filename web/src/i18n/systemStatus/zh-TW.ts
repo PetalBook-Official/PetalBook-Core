@@ -135,6 +135,7 @@ export const systemStatusZhTW = {
       'tenant.move': '將空間移轉到其他組織',
       'tenant.merge': '合併組織',
       'remote.connect': '將空間連接到儲存庫',
+      'storage.own': '移轉到自己的儲存庫',
     },
     otherKind: '其他工作',
     of: (done: string, total: string) => `${done} / ${total}`,

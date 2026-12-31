@@ -180,6 +180,12 @@ const (
 	// or "space", "apps": at most five, "tokens": how many, "blocked", "space", "tenant"};
 	// ref is the organization, or the space).
 	NotifyAppDisconnected = "app_disconnected"
+	// NotifyStorageDue: spaces have to be moved to a repository of one's own by
+	// a day (payload {"stage", "spaces", "about", "until"?, "assetsUntil"?, "tenant"?}).
+	NotifyStorageDue = "storage_due"
+	// NotifyStorageMoved: the moves of several spaces to the person's own
+	// repositories have ended (payload {"done", "failed"}).
+	NotifyStorageMoved = "storage_moved"
 )
 
 // NotifyKindNames is every kind, in the order the web app lists its filters
@@ -191,7 +197,7 @@ var NotifyKindNames = []string{
 	NotifyQuotaNear, NotifyQuotaOver, NotifyAttachmentsAutoRemoved, NotifyPublishingTakenDown, NotifyPublishingFailed, NotifyPublishingWithheld, NotifyPagesLeftOnGitHub,
 	NotifySpaceMovedTenant, NotifyTenantMerged, NotifyFeedbackReceived, NotifyFeedbackReply, NotifyExportReady, NotifyExportFailed,
 	NotifyReportReceived, NotifyReportClosed, NotifyModerationNotice, NotifyAnnouncement, NotifyPageShared, NotifyOfflineCopyRemoval,
-	NotifyDeletionCanceled, NotifyAppDisconnected,
+	NotifyDeletionCanceled, NotifyAppDisconnected, NotifyStorageDue, NotifyStorageMoved,
 }
 
 // KnownNotifyKind says whether the registry has the kind.

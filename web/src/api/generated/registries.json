@@ -708,6 +708,11 @@
           "sensitive": false
         },
         {
+          "name": "storage_deadline_extended",
+          "site": true,
+          "sensitive": false
+        },
+        {
           "name": "storage_target_changed",
           "site": false,
           "sensitive": false
@@ -1742,6 +1747,9 @@
     "storage.remotes.require",
     "storage.remotes.scope",
     "storage.remotes.graceDays",
+    "storage.assets.separate",
+    "storage.assets.scope",
+    "storage.assets.graceDays",
     "storage.localSpaces.maxBytes",
     "storage.hosts",
     "storage.siteBudget",
@@ -1848,6 +1856,9 @@
     "storage.advanced.evictDaysElevated": "lower",
     "storage.advanced.prefetch.activeDays": "lower",
     "storage.advanced.prefetch.enabled": "lower",
+    "storage.assets.graceDays": "lower",
+    "storage.assets.scope": "order",
+    "storage.assets.separate": "higher",
     "storage.hosts": "subset",
     "storage.localSpaces.maxBytes": "lower",
     "storage.partial.unsupported": "order",

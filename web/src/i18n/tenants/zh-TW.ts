@@ -309,6 +309,12 @@ export const tenantsZhTW = {
         new: '新空間使用自己的儲存庫',
         all: '所有空間使用自己的儲存庫',
       },
+      'storage.assets.scope': {
+        off: '附件統一存放',
+        suggest: '推薦附件使用自己的儲存庫',
+        new: '新空間的附件使用自己的儲存庫',
+        all: '所有空間的附件使用自己的儲存庫',
+      },
       'domains.joinRole': { member: '成員', viewer: '唯讀' },
       'storage.mode': { server: '這台伺服器', own: '本人的遠端', tenant: '組織自己的儲存', site: '網站儲存' },
       'storage.assets': {
@@ -614,6 +620,9 @@ export const tenantsZhTW = {
       'storage.remotes.require': '符合要求的儲存庫平台',
       'storage.remotes.scope': '對自己儲存庫的要求',
       'storage.remotes.graceDays': '達到要求的寬限期（天）',
+      'storage.assets.separate': '附件單獨設定',
+      'storage.assets.scope': '附件存放在哪裡',
+      'storage.assets.graceDays': '附件達到要求的寬限期（天）',
       'storage.localSpaces.maxBytes': '僅存於伺服器的空間的容量上限',
       'storage.hosts': '允許的遠端儲存庫主機',
       'storage.siteBudget': '網站儲存預算（留空為磁碟的 80%）',
@@ -659,8 +668,15 @@ export const tenantsZhTW = {
         name: '必須使用自己的儲存庫',
         help: '新空間從一開始就須使用自己的儲存庫；已使用自己儲存庫的空間不能再搬回伺服器。這不會給其他已有空間設定期限。',
       },
+      'storage.assets.scope': {
+        name: '附件必須使用自己的儲存庫',
+        help: '新空間的附件從一開始就須使用自己的儲存庫；已在自己儲存庫的附件不能再搬回伺服器。這不會給其他已有空間設定期限。沒有附件的已有空間，新增第一個附件前也需先連線附件儲存庫。',
+      },
     } as Partial<Record<string, { name: string; help: string }>>,
     helps: {
+      'storage.assets.separate': '關閉（預設）時，附件與筆記使用同一要求和期限。開啟後，附件有自己的要求和期限。',
+      'storage.assets.scope': '附件單獨設定時，對附件儲存庫的要求。',
+      'storage.assets.graceDays': '附件單獨設定時，已被要求的空間在多少天內為附件連接自己的儲存庫。',
       'attachments.types':
         '僅對此後新增的檔案生效，已有附件仍可使用。透過已連接的儲存庫進入的檔案不受檢查，中轉站不受影響。檔案類型依副檔名判斷；除非允許所有類型，內容與副檔名明顯不符的部分檔案也會被拒絕。此設定用於保持內容整齊，不能防範有害檔案。',
       'storage.moveCooldownHours':

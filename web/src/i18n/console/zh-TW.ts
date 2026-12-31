@@ -94,6 +94,7 @@ export const consoleZhTW = {
         'audit.purge': '清除稽核記錄',
         'storage.move': '移轉空間的存放位置',
         'remote.connect': '將空間連接到儲存庫',
+        'storage.own': '把空間移轉到自己的儲存庫',
         'tenant.move': '把空間移轉到其他組織',
         'tenant.merge': '合併組織',
         people: '人數',

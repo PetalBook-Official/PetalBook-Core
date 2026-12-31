@@ -158,3 +158,36 @@ func (r *Repo) BlobIDAt(ctx context.Context, commit, path string) (string, error
 	}
 	return id, nil
 }
+
+// LastBlobs gives, for each path under dir that the history of HEAD has had,
+// the content id of what was there last. One `git log`.
+func (r *Repo) LastBlobs(ctx context.Context, dir string) (map[string]string, error) {
+	if dir == "" || strings.ContainsAny(dir, "\x00\n") || strings.HasPrefix(dir, "-") {
+		return nil, fmt.Errorf("unusable folder")
+	}
+	out := map[string]string{}
+	if r.Head(ctx) == "" {
+		return out, nil
+	}
+	text, err := r.run(ctx, Cmd{Args: []string{"log", "--no-renames", "--raw", "--no-abbrev", "-z", "--no-color", "--format=", "HEAD", "--", dir}})
+	if err != nil {
+		return nil, err
+	}
+	tok := strings.Split(text, "\x00")
+	for i := 0; i+1 < len(tok); i++ {
+		// A raw record, ":<modes> <old id> <new id> <status>", then the path.
+		f := strings.Fields(strings.TrimLeft(tok[i], "\n"))
+		if len(f) != 5 || !strings.HasPrefix(f[0], ":") {
+			continue
+		}
+		id := f[3]
+		if f[4] == "D" {
+			id = f[2]
+		}
+		if _, newer := out[tok[i+1]]; !newer {
+			out[tok[i+1]] = id
+		}
+		i++
+	}
+	return out, nil
+}

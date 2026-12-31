@@ -228,7 +228,7 @@ func (r *Repo) netWith(ctx context.Context, timeout time.Duration, env []string,
 				}
 				return "", &NetError{kind, Scrub(ce.Msg), err}
 			}
-			return "", &NetError{KindAuth, "the stored credential cannot be used", err}
+			return "", &NetError{KindAuth, "the stored credential cannot be used", fmt.Errorf("%w: %w", ErrCredentialUnusable, err)}
 		}
 		defer cleanup()
 		env, secrets = append(env, e...), s

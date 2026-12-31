@@ -55,3 +55,36 @@ describe('the remote_required answer', () => {
     expect(errorParams('remote_required', { reason: 'one_way' }, undefined).reason).toBe('one_way')
   })
 })
+
+describe('an attachment repository that cannot be read', () => {
+  it('counts what has no copy, and keeps the words of a move between organizations', () => {
+    const text = (body: object) =>
+      apiErrorText('attachments_unreachable', errorParams('attachments_unreachable', body, 0))
+    const moved = apiErrorText('attachments_unreachable', {})
+    expect(text({ place: 'repository', files: 3, bytes: 2048, spaces: 1 })).toBe(moved)
+    expect(text({ files: 3, bytes: 2048 })).not.toBe(moved)
+    expect(text({ files: 3, bytes: 2048 })).toContain('3')
+    expect(text({ files: 3, bytes: null })).not.toMatch(/null|undefined/)
+  })
+})
+
+describe('files that are too large', () => {
+  it('sends the reader to an administrator when old versions have them', () => {
+    const text = (files: object[]) =>
+      apiErrorText('attachments_too_large', errorParams('attachments_too_large', { limit: 1024, count: 1, files }, 0))
+    expect(text([{ inHistory: true }])).not.toBe(text([{}]))
+    expect(text([{}, { inHistory: true }])).toBe(text([{ inHistory: true }]))
+  })
+})
+
+describe('a refusal about the attachments alone', () => {
+  const refused = (about: string, reason: string) =>
+    new ApiError(409, 'remote_required', 'raw', undefined, undefined, undefined, undefined, { about, reason })
+  it('asks for an attachment repository, and says when the way is one', () => {
+    const connect = apiErrorText('remote_required', { about: 'assets' })
+    expect(storageErrorMessage(refused('assets', 'overdue'))).toBe(connect)
+    expect(storageErrorMessage(refused('assets', 'one_way'))).not.toBe(connect)
+    expect(storageErrorMessage(refused('assets', 'new_space'))).not.toBe(connect)
+    expect(apiErrorText('attachments_too_large', { limit: '100 MB', count: '2' })).toContain('100 MB')
+  })
+})

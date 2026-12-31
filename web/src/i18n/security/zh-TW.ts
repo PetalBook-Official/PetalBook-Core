@@ -458,6 +458,7 @@ export const securityZhTW = {
       github_installation_connected: '連接 GitHub 安裝',
       github_installation_disconnected: '中斷 GitHub 安裝的連線',
       storage_target_changed: '修改儲存目標',
+      storage_deadline_extended: '延長移轉期限',
       storage_bucket_changed: '修改附件儲存貯體',
       storage_waits_high: '還原等待時間過長',
       connection_provider_changed: '修改連線提供者',
