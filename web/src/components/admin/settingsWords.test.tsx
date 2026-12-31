@@ -8,7 +8,7 @@ import { tenantsEn } from '@/i18n/tenants/en-US'
 import { tenantsZhCN } from '@/i18n/tenants/zh-CN'
 import { addTenant } from '@/testing/adminScene'
 import { installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { openGroup, pickRule, ruleModes, ruleRadios } from '@/testing/settingsPage'
+import { openGroup, pickRule, ruleModes, ruleRadios, openRows } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The words of the rule for the layers below: what the columns are called at the site's layer and at a tenant's, what
@@ -36,7 +36,6 @@ const routes = (
 const rows = (key: string) => [
   ...document.querySelectorAll<HTMLElement>(`[data-slot="setting-row"][data-key="${key}"]`),
 ]
-const heads = () => [...document.querySelectorAll<HTMLElement>('[data-slot="column-header"]')]
 
 async function open(scene?: (d: FixtureData) => unknown) {
   m = await mount(routes, {
@@ -52,6 +51,7 @@ async function open(scene?: (d: FixtureData) => unknown) {
     entries: () => ['/admin/settings/people?tenant=01TNOURSXX'],
   })
   await settle(() => rows('registration.perHour').length === 2, 'both layers')
+  await openRows()
 }
 
 describe('the columns', () => {
@@ -61,10 +61,6 @@ describe('the columns', () => {
     expect(tenantsZhCN.settings.canChange).toBe('下级能否更改')
     expect(tenantsEn.settings.defaultValue).toBe('Default')
     expect(tenantsEn.settings.canChange).toBe('Can lower levels change it')
-    const site = document.getElementById('settings-site-heading')!.closest('section')!
-    const head = site.querySelector('[data-slot="column-header"]')!
-    expect(head.textContent).toBe(`${ts.colSetting}${ts.defaultValue}${ts.canChange}`)
-    // The row's own labels, for a narrow screen, say the same.
     const labels = [...rows('registration.perHour')[0].querySelectorAll('span[aria-hidden="true"]')].map(
       (s) => s.textContent,
     )
@@ -76,12 +72,13 @@ describe('the columns', () => {
 
   it('say at a tenant that the value is its own and the rule is for spaces and people', async () => {
     await open()
-    const tenant = document.getElementById('settings-tenant-heading')!.closest('section')!
-    const head = tenant.querySelector('[data-slot="column-header"]')!
-    expect(head.textContent).toBe(`${ts.colSetting}${ts.tenantValue}${ts.tenantCanChange}`)
+    const labels = [...rows('registration.perHour')[1].querySelectorAll('span[aria-hidden="true"]')].map(
+      (s) => s.textContent,
+    )
+    expect(labels).toContain(ts.tenantValue)
+    expect(labels).toContain(ts.tenantCanChange)
     expect(tenantsZhCN.settings.tenantValue).toBe('本组织的值')
     expect(tenantsZhCN.settings.tenantCanChange).toBe('空间和个人能否更改')
-    expect(heads().length).toBeGreaterThan(1)
   })
 
   it('names the section of the site as its defaults, with the help that says what they do', async () => {
@@ -91,13 +88,6 @@ describe('the columns', () => {
     const section = document.getElementById('settings-site-heading')!.closest('section')!
     expect(section.textContent).toContain(ts.siteLayer)
     expect(section.textContent).toContain(ts.siteHelp)
-    // Below 46rem the control stands under the value, so the help names the column and not a side.
-    expect(tenantsZhCN.settings.siteHelp).toBe(
-      '此处的值是全站的默认值，适用于所有组织、空间和成员。「下级能否更改」一栏决定组织等下级能否更改该值。',
-    )
-    expect(tenantsEn.settings.siteHelp).toContain('The "Can lower levels change it" column')
-    expect(tenantsZhCN.settings.siteHelp).not.toContain('右侧')
-    expect(tenantsEn.settings.siteHelp).not.toContain('on the right')
   })
 })
 
@@ -163,13 +153,6 @@ describe('the modes', () => {
     expect(radio('lock').getAttribute('aria-checked')).toBe('true')
     await pickRule(site, 'tighten')
     expect(radio('tighten').getAttribute('aria-checked')).toBe('true')
-  })
-
-  it('keeps the switch of a boolean in a box as tall as the rule beside it', async () => {
-    await open()
-    const sw = rows('registration.approval')[0].querySelector<HTMLElement>('[role="switch"]')!
-    expect(sw.parentElement!.className).toContain('min-h-(--ctl)')
-    expect(sw.parentElement!.className).toContain('items-center')
   })
 
   it('name a number by its maximum and a boolean by what it may still do', async () => {

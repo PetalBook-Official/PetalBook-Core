@@ -8,7 +8,7 @@ import { oa } from '@/i18n/oauth'
 import { tc } from '@/i18n/console'
 import { tk } from '@/i18n/tokens'
 import { tt } from '@/i18n/tenants'
-import { pickRule, pressSave, saveBar } from '@/testing/settingsPage'
+import { pickRule, pressSave, saveBar, openRows } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The administration's "machine access" page, against the fixture server.
@@ -59,6 +59,7 @@ describe('machine access', () => {
   it('has a page in the administration, with the switch on', async () => {
     m = await open()
     await settle(() => document.querySelector('[role="switch"]') !== null, 'the switch')
+    await openRows()
     expect(document.querySelector('nav [aria-current="page"]')?.textContent).toBe(tc.sections.security)
     expect(document.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('true')
     expect(text()).toContain(tk.admin.empty)
@@ -73,6 +74,7 @@ describe('machine access', () => {
   it('switches API tokens off, forced for every organization unless the rule says otherwise', async () => {
     m = await open()
     await settle(() => document.querySelector('[role="switch"]') !== null, 'the switch')
+    await openRows()
     expect(ruleOf('features.tokens')).toBe('allow')
     await click(byLabel(tk.admin.switchLabel))
     expect(checked(tk.admin.switchLabel)).toBe('false')
@@ -95,6 +97,7 @@ describe('machine access', () => {
   it('saves both switches with one bar, and the rows have no Save of their own', async () => {
     m = await open()
     await settle(() => document.querySelector('[role="switch"]') !== null, 'the switch')
+    await openRows()
     expect(saveBar()).toBeNull()
     expect(ownSave('features.tokens')).toBeUndefined()
     await click(byLabel(tk.admin.switchLabel))
@@ -110,6 +113,7 @@ describe('machine access', () => {
   it('makes off only the default when the administrator allows the organizations to choose', async () => {
     m = await open()
     await settle(() => document.querySelector('[role="switch"]') !== null, 'the switch')
+    await openRows()
     await click(byLabel(tk.admin.switchLabel))
     await pickRule(row('features.tokens'), 'allow')
     // On and off again does not lock what the administrator chose.

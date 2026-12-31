@@ -8,7 +8,7 @@ import { tw } from '@/i18n/welcome'
 import { addPage, addSpace, addTenant, asTenantAdmin, ownRule, setSite } from '@/testing/adminScene'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { tt } from '@/i18n/tenants'
-import { pressSave, saveBar } from '@/testing/settingsPage'
+import { pressSave, saveBar, openRows } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The administration's Welcome pages (docs/api.md, "Welcome pages"): in the site's console and in an organization's, the
@@ -190,6 +190,7 @@ describe('the settings by layer', () => {
       entries: () => ['/admin/settings/people'],
     })
     await settle(() => document.querySelector('[data-slot="setting-row"]') !== null, 'the settings')
+    await openRows()
     expect(document.querySelector('[data-slot="setting-row"][data-key="registration.mode"]')).not.toBeNull()
     expect(document.querySelector('[data-key="welcome.space"]')).toBeNull()
   })

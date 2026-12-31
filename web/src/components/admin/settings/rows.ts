@@ -1,7 +1,7 @@
 // Which of the settings the server lists have a row in each layer: the page's rows, and what the search finds.
 
-// Settings with a page of their own (the welcome pages' space is picked there, not typed as an id).
-const OWN_PAGE = new Set(['welcome.space'])
+// Settings with a page of their own (the welcome pages' space is picked there, not typed as an id; the storage budget's page has its details).
+const OWN_PAGE = new Set(['welcome.space', 'storage.advanced'])
 
 export const siteRows = <S extends { key: string }>(settings: readonly S[]) =>
   settings.filter((s) => !OWN_PAGE.has(s.key))

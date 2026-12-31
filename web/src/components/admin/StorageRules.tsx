@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { absoluteTime } from '@/lib/time'
-import { SiteRow } from './SettingsPanel'
+import { OpenRowsProvider, SiteRow } from './SettingsPanel'
 import { BlockError, BlockPart, ChangedMark } from './settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from './settings/draft'
 import { t } from '@/i18n'
@@ -77,15 +77,17 @@ function OwnExemptRow() {
   if (!s) return null
   const a = ts.admin.assets
   return (
-    <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border">
-      <SiteRow
-        key={JSON.stringify(s.site)}
-        s={s}
-        title={a.ownExemptTitle}
-        help={a.ownExemptHelp}
-        label={a.ownExemptLabel}
-      />
-    </ul>
+    <OpenRowsProvider>
+      <ul className="-mx-3">
+        <SiteRow
+          key={JSON.stringify(s.site)}
+          s={s}
+          title={a.ownExemptTitle}
+          help={a.ownExemptHelp}
+          label={a.ownExemptLabel}
+        />
+      </ul>
+    </OpenRowsProvider>
   )
 }
 

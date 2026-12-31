@@ -10,7 +10,7 @@ import { tt } from '@/i18n/tenants'
 import { tu } from '@/i18n/usage'
 import { click, installDomShims, mount, settle, type, type FxMounted, openTenantPage } from '@/testing/harness'
 import { addPerson, addTenant, asTenantAdmin, measured, setting, tenancyOn } from '@/testing/adminScene'
-import { saveBar, savePage } from '@/testing/settingsPage'
+import { saveBar, savePage, openRows } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The administration's Usage page, the limits on a user, and the usage of a tenant, against the fixture server. Which people are over a limit, and what a tenant uses, are what the server
@@ -374,6 +374,7 @@ describe('the quotas on the Settings page', () => {
     // An organization is picked: the default organization (the administrator's own) has no layer of its own.
     await open('settings/limits?tenant=01TNOURSXX', (d) => void addTenant(d, 'ours', 'Ours'))
     await settle(() => rows('quota.spacesPerPerson').length === 2, 'the quota rows')
+    await openRows()
     for (const key of ['quota.spacesPerPerson', 'quota.bytesPerPerson', 'quota.pagesPerPerson']) {
       expect(rows(key)).toHaveLength(2)
       expect(rows(key)[0].textContent).toContain((tt.settings.names as Record<string, string>)[key])
@@ -396,6 +397,7 @@ describe('the quotas on the Settings page', () => {
       },
     )
     await settle(() => rows('quota.spacesPerPerson').length === 2, 'the quota rows')
+    await openRows()
     const site = rows('quota.spacesPerPerson')[0]
     expect(site.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe('7')
     expect(site.querySelector<HTMLInputElement>('input[type="number"]')!.disabled).toBe(true)

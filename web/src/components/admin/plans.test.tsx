@@ -19,7 +19,7 @@ import {
   type FxMounted,
   openTenantPage,
 } from '@/testing/harness'
-import { pickRule } from '@/testing/settingsPage'
+import { pickRule, openRows } from '@/testing/settingsPage'
 import { addPlan, addTenant, ownRule, tenancyOn } from '@/testing/adminScene'
 import { AdminGate } from './AdminGate'
 
@@ -309,6 +309,7 @@ describe('the site settings', () => {
   it('are split into tabs, and in a tab grouped by the first word of their key, one section for each', async () => {
     await open('/admin/settings/records')
     await settle(() => document.querySelector('[data-slot="setting-group"]') !== null, 'the groups')
+    await openRows()
     const groups = [...document.querySelectorAll('[data-slot="setting-group"]')].map((g) =>
       g.getAttribute('data-group'),
     )

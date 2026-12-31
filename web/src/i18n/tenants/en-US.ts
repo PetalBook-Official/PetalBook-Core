@@ -245,7 +245,26 @@ export const tenantsEn: TenantsMessages = {
     saveFailed: 'This setting could not be saved',
     siteLayer: 'Site defaults',
     siteHelp:
-      'These values are the defaults for the whole site and apply to every organization, space and member. The "Can lower levels change it" column determines whether organizations and other lower levels may change each value.',
+      'These values apply to every organization, space, and member. Open a setting to choose whether the levels below may change it.',
+    details: (name: string) => `${name}: details`,
+    notSet: 'Not set',
+    ownValue: 'Set here',
+    emptyValues: {
+      'storage.siteBudget': { none: '80% of the disk' },
+      'quota.spacesPerPerson': { zero: 'No limit' },
+      'audit.keepDays': { zero: 'Not by age' },
+      'audit.retentionDays': { zero: 'General rule' },
+      'audit.keepDays.security': { none: 'General rule', zero: 'Kept forever' },
+      'audit.keepDays.admin': { none: 'General rule', zero: 'Kept forever' },
+      'audit.keepDays.data': { none: 'General rule', zero: 'Kept forever' },
+      'audit.keepDays.system': { none: 'General rule', zero: 'Kept forever' },
+      'audit.keepDays.signins': { none: 'General rule', zero: 'Kept forever' },
+      'audit.keepDays.reads': { none: 'General rule', zero: 'Kept forever' },
+      'audit.keepDays.downloads': { none: 'General rule', zero: 'Kept forever' },
+      'audit.keepDays.api': { none: 'General rule', zero: 'Kept forever' },
+    } as Record<string, { none?: string; zero?: string } | undefined>,
+    featureParts: { everyone: 'People', organizations: 'Organizations', administrators: 'Administrators' },
+    nothingHere: 'There is nothing to change here.',
     tenantLayer: (name: string) => `Settings of organization "${name}"`,
     tenantHelp: 'A setting left unset follows the site. What the site has locked or restricted cannot be changed here.',
     tenantPick: 'Organization',
@@ -308,6 +327,7 @@ export const tenantsEn: TenantsMessages = {
     atMost: (n: string) => `At most ${n}`,
     fromFlag: 'Set by a command-line flag; read only here',
     choices: {
+      'storage.remotes.require': { any: 'Any platform' },
       'storage.remotes.scope': {
         off: 'Unified storage',
         suggest: 'Recommend your own repository',
@@ -643,7 +663,7 @@ export const tenantsEn: TenantsMessages = {
       'storage.assets.graceDays': 'Days of grace for attachments to meet the requirement',
       'storage.localSpaces.maxBytes': 'Most a space kept only on the server may hold',
       'storage.hosts': 'Hosts a remote may be on',
-      'storage.siteBudget': 'Site storage budget (empty is 80% of the disk)',
+      'storage.siteBudget': 'Site storage budget',
       'storage.advanced': 'Storage pressure controller (advanced)',
       'storage.advanced.evictDays': 'Days a space may go unopened before its clone is evicted',
       'storage.advanced.evictDaysElevated': 'The same when the server is under some pressure (days)',
@@ -674,7 +694,7 @@ export const tenantsEn: TenantsMessages = {
       'features.offline': 'Offline copies on people’s devices',
       'usage.overview': 'Usage counting',
       'todos.email': 'Email reminders for to-dos',
-      'feedback.publicUrl': 'Link to public ideas and votes (https only; empty for none)',
+      'feedback.publicUrl': 'Link for public ideas and votes',
       'welcome.space': 'Space whose pages every new person gets a copy of',
       'features.ownGithub': 'The organization’s own GitHub App',
       'storage.target.createsPerHour':
@@ -693,6 +713,8 @@ export const tenantsEn: TenantsMessages = {
       },
     } as Partial<Record<string, { name: string; help: string }>>,
     helps: {
+      'storage.siteBudget': 'Empty means 80% of the disk.',
+      'feedback.publicUrl': 'An https address; empty means none is offered.',
       'storage.assets.separate':
         'Off by default: attachments follow the requirement and the days of the notes. On: they have their own.',
       'storage.assets.scope':

@@ -11,10 +11,11 @@ import { tt } from '@/i18n/tenants'
 import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { answer, question } from '@/testing/question'
 import { addTenant, setSite, setting, tenancyOn } from '@/testing/adminScene'
-import { openGroup, openHelp, pickRule, pressSave, ruleRadios, saveBar, savePage } from '@/testing/settingsPage'
+import { openGroup, pickRule, pressSave, ruleRadios, saveBar, savePage, openRows } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
+import type { TenantSetting } from '@/api/types'
+import { nothingToChoose } from './SettingsPanel'
 import { GROUP_IDS, type SettingGroupId, groupOfCategory, groupOfKey } from './settings/categories'
-import { isLongHelp } from './SettingsPanel'
 
 // The Settings page saves as one: a changed row is marked and can be undone, one bar at the bottom counts the changes
 // and saves them all (a request for each, no batch), a row the server refuses keeps what was typed, and leaving with
@@ -88,6 +89,7 @@ async function open(
     delay,
   })
   await settle(() => document.querySelectorAll('[data-slot="setting-layer"]').length >= 2, 'both layers')
+  await openRows()
 }
 
 describe('a page that saves as one', () => {
@@ -155,6 +157,7 @@ describe('a page that saves as one', () => {
     await settle(() => document.body.textContent!.includes(ts.savedSome(1, 1)), 'the summary')
     // The first row that needs attention takes the focus.
     await settle(() => document.activeElement === row('registration.perHour'), 'the focus')
+    await openRows()
   })
 
   it('asks for the confirmation of a feature in use after the others are saved, and keeps the row when it is declined', async () => {
@@ -213,6 +216,7 @@ describe('a change kept by the page, not by the row', () => {
     await changedOnServer((d) => setSite(d, 'registration.perHour', 45))
     // The tenant's layer shows the site's new value: the page has read the settings again.
     await settle(() => row('registration.perHour', 1).textContent!.length > 0 && perHour() !== null, 'read again')
+    await openRows()
     await settle(() => m!.requests.filter((r) => r.url === '/api/admin/settings').length >= 2, 'the refetch')
     expect(perHour().value).toBe('40')
     expect(row('registration.perHour').hasAttribute('data-changed')).toBe(true)
@@ -227,6 +231,7 @@ describe('a change kept by the page, not by the row', () => {
     // Another administrator saves the same value: the row is no longer changed.
     await changedOnServer((d) => setSite(d, 'registration.perHour', 40))
     await settle(() => !row('registration.perHour').hasAttribute('data-changed'), 'the row clean')
+    await openRows()
     // Then someone saves another: the row shows it, with nothing to send.
     await changedOnServer((d) => setSite(d, 'registration.perHour', 55))
     await settle(() => perHour().value === '55', 'the new value')
@@ -272,6 +277,7 @@ describe('a change kept by the page, not by the row', () => {
           ?.getAttribute('aria-checked') === 'true',
       'the row drawn anew',
     )
+    await openRows()
     expect(dlg()).not.toBeNull()
     const cancel = [...dlg()!.querySelectorAll('button')].find((b) => b.textContent === tdom.capability.cancel)!
     await click(cancel)
@@ -302,6 +308,7 @@ describe('leaving with changes', () => {
     })
     // The site's layer alone: the default organization, the administrator's own, has none (it follows the site's).
     await settle(() => row('registration.perHour') !== undefined, "the site's layer")
+    await openRows()
   }
   const leave = () => [...document.querySelectorAll('a')].find((a) => a.textContent === 'leave')!
 
@@ -366,6 +373,7 @@ describe('the groups', () => {
     await m?.unmount()
     m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts' }, entries: () => [path] })
     await settle(() => document.querySelectorAll('[data-slot="setting-layer"]').length >= 1, "the site's layer")
+    await openRows()
   }
 
   it('is a tab for each group, named by the group, with no tab called Settings and one heading', async () => {
@@ -399,33 +407,8 @@ describe('the groups', () => {
       expect(groupOfKey(r.dataset.key!)).toBe('storage')
   })
 
-  it('puts a switch on the line of its name on a phone, and the value of another kind under it', async () => {
-    await open(undefined, undefined, '/admin/settings/features')
-    const sw = row('features.tokens')
-    expect(sw.className).toContain('phone:grid-cols-[minmax(0,1fr)_auto]')
-    const cell = sw.querySelector('[role="switch"]')!.closest('[class*="phone:h-7"]')!
-    expect(cell.querySelector('span[aria-hidden="true"]')!.className).toContain('phone:hidden')
-    expect(sw.querySelector('[role="radiogroup"]')!.closest('[class*="phone:col-span-2"]')).not.toBeNull()
-    await m?.unmount()
-    await open()
-    expect(row('registration.perHour').className).not.toContain('phone:grid-cols')
-  })
-
-  it('says what the columns are once for a section, not in each row', async () => {
-    await open()
-    const heads = document.querySelectorAll('[data-slot="column-header"]')
-    expect(heads).toHaveLength(document.querySelectorAll('[data-slot="setting-group"]').length)
-    expect(heads[0].textContent).toBe(`${ts.colSetting}${ts.defaultValue}${ts.canChange}`)
-    // The labels of a row are for the narrow screen only (hidden where the header is), and not read out twice.
-    const labels = row('registration.perHour').querySelectorAll('span[aria-hidden="true"]')
-    expect(labels.length).toBeGreaterThan(0)
-    for (const l of labels) expect(l.className).toContain('@min-[46rem]:in-data-[columns]:hidden')
-  })
-
   it("has no rule for the layers below where the value is the site's alone", async () => {
     await open(undefined, undefined, '/admin/settings/login')
-    const heads = (key: string) =>
-      row(key).closest('[data-slot="setting-group"]')!.querySelector('[data-slot="column-header"]')!.textContent
     for (const key of ['apps.minVersion.desktop', 'apps.minVersion.ios', 'apps.minVersion.android']) {
       expect(ruleRadios(row(key)), key).toHaveLength(0)
       expect(row(key).textContent, key).not.toContain(ts.canChange)
@@ -433,13 +416,13 @@ describe('the groups', () => {
       expect(row(key, 1), key).toBeUndefined()
     }
     expect(ruleRadios(row('apps.maxDays')).length).toBeGreaterThan(0)
-    expect(heads('apps.maxDays')).toContain(ts.canChange)
     await type(row('apps.minVersion.ios').querySelector('input')!, '2.0.0')
     await savePage()
     expect(JSON.parse(puts()[0].body!)).toEqual({ value: '2.0.0' })
     // A rule that was stored for one holds its value, and can be taken away.
     await changedOnServer((d) => setSite(d, 'apps.minVersion.ios', '2.0.0', { mode: 'lock' }))
     await settle(() => ruleRadios(row('apps.minVersion.ios')).length > 0, 'the rule')
+    await openRows()
   })
 
   it('opens the group of a category in the address, and the first group for the old address of the page', async () => {
@@ -514,7 +497,10 @@ describe("the settings on a tenant's own page", () => {
         },
       ],
     })
-  const ready = (key: string) => settle(() => row(key) !== undefined, key)
+  const ready = async (key: string) => {
+    await settle(() => row(key) !== undefined, key)
+    await openRows()
+  }
   const followSwitch = () =>
     row('registration.approval').querySelector<HTMLElement>(`[role="switch"][aria-label$="${ts.follow}"]`)!
 
@@ -578,6 +564,7 @@ describe("the settings on a tenant's own page", () => {
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
     m = await here('/admin/tenants/@/settings?tenantCategory=storage')
     await settle(() => row('storage.assets') !== undefined, 'the storage group')
+    await openRows()
     expect(stripLink('storage').getAttribute('aria-current')).toBe('page')
     await settle(
       () => scroll.mock.contexts.some((c) => (c as HTMLElement).dataset?.group === 'storage'),
@@ -791,25 +778,97 @@ describe('what the site above says', () => {
   })
 })
 
-describe('the words of a row', () => {
-  it('keeps a short help as the line under the name, and puts a long one behind a "?"', async () => {
-    await open(undefined, undefined, '/admin/settings/records')
-    // A short one.
-    const short = row('daily.languages')
-    expect(isLongHelp(ts.helps['daily.languages'])).toBe(false)
-    expect(short.textContent).toContain(ts.helps['daily.languages'])
-    expect(short.querySelector('[data-slot="help-popover"]')).toBeNull()
-    // A long one is not on the page until the "?" is opened.
-    await openGroup('people', () => row('registration.mode') !== undefined)
-    const long = row('registration.mode')
-    expect(isLongHelp(ts.helps['registration.mode'])).toBe(true)
-    expect(long.textContent).not.toContain(ts.helps['registration.mode'])
-    expect(long.querySelector('[data-slot="help-popover"]')!.getAttribute('aria-label')).toBe(
-      ts.helpOf(names['registration.mode']),
-    )
-    await openHelp(long, ts.helps['registration.mode'])
+describe('a line', () => {
+  const line = (key: string, layer = 0) => row(key, layer).querySelector<HTMLElement>('[data-slot="setting-line"]')!
+  const panel = (key: string) => row(key).querySelector('[data-slot="setting-panel"]')
+  // The page as it is first drawn: nothing opened.
+  const fresh = async (scene?: (d: FixtureData) => void, group = 'people') => {
+    m = await mount(routes, {
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => {
+          addTenant(d, 'ours', 'Ours')
+          scene?.(d)
+        },
+      },
+      entries: () => [`/admin/settings/${group}?tenant=${ORG}`],
+    })
+    await settle(() => document.querySelectorAll('[data-slot="setting-layer"]').length >= 2, 'both layers')
+  }
+
+  it('says what a setting is now, and has its help, its control and its rule only once it is opened', async () => {
+    await fresh()
+    const key = 'registration.perHour'
+    expect(line(key).textContent).toBe(`${names[key]}${ts.modes.restrictMax}50`)
+    expect(document.querySelector('[data-slot="setting-panel"], [role="radiogroup"]')).toBeNull()
+    await click(line(key).querySelector('[data-slot="open-row"]'))
+    expect(panel(key)!.textContent).toContain(ts.helps[key])
+    expect(perHour().value).toBe('50')
+    expect(ruleRadios(row(key)).length).toBeGreaterThan(0)
+    await click(line(key))
+    await settle(() => panel(key) === null, 'closed again')
   })
 
+  it('has the switch of a boolean on it, which opens nothing', async () => {
+    await fresh()
+    await click(line('registration.approval').querySelector('[role="switch"]'))
+    expect(panel('registration.approval')).toBeNull()
+    expect(saveBar()!.textContent).toContain(ts.unsaved(1))
+  })
+
+  it('says the rule only where it is not the usual one', async () => {
+    await fresh((d) => setSite(d, 'registration.perHour', 50, { mode: 'lock' }))
+    expect(line('registration.perHour').querySelector('[data-slot="rule-word"]')!.textContent).toBe(ts.modes.lock)
+    expect(line('registration.mode').querySelector('[data-slot="rule-word"]')).toBeNull()
+  })
+
+  it('opens by itself when the server refuses it', async () => {
+    await fresh()
+    m!.fx.fail('PUT', '/api/admin/settings/registration.perHour', 400, { code: 'setting_above_max' })
+    await click(line('registration.perHour'))
+    await type(perHour(), '80')
+    await click(line('registration.perHour'))
+    await settle(() => panel('registration.perHour') === null, 'closed')
+    await savePage()
+    await settle(() => panel('registration.perHour') !== null, 'opened')
+    expect(row('registration.perHour').textContent).toContain(ts.errors.setting_above_max)
+  })
+
+  it('does not call an empty number "no limit" where it means something else', async () => {
+    await fresh(undefined, 'records')
+    expect(line('audit.keepDays.reads').textContent).toContain(ts.emptyValues['audit.keepDays.reads']!.none)
+    expect(line('audit.keepDays.reads').textContent).not.toContain(ts.none)
+  })
+})
+
+describe('what the site holds, for an administrator of the organization alone', () => {
+  const held = (over: object) => ({
+    key: 'k',
+    kind: 'boolean',
+    layers: ['tenant'],
+    effective: false,
+    site: { value: false, lower: { mode: 'allow' } },
+    ...over,
+  })
+  const nothing = (over: object) => nothingToChoose(held(over) as unknown as TenantSetting)
+
+  it('is nothing to choose when it is locked, or when only what it is already is left', () => {
+    expect(nothing({})).toBe(false)
+    expect(nothing({ reason: { mode: 'lock' } })).toBe(true)
+    expect(nothing({ tenant: { siteLocked: true } })).toBe(true)
+    expect(nothing({ reason: { mode: 'restrict', options: [false] } })).toBe(true)
+    // It is on, and may be turned off.
+    expect(nothing({ effective: true, reason: { mode: 'restrict', options: [false] } })).toBe(false)
+    const choice = { kind: 'choice', choices: ['a', 'b', 'c'], effective: 'a' }
+    expect(nothing({ ...choice, reason: { mode: 'restrict', options: ['a'] } })).toBe(true)
+    expect(nothing({ ...choice, reason: { mode: 'restrict', options: ['a', 'b'] } })).toBe(false)
+    // A number can always be lower.
+    expect(nothing({ kind: 'limit', effective: 5, reason: { mode: 'restrict', max: 5 } })).toBe(false)
+  })
+})
+
+describe('the words of a row', () => {
   it('has one line under the heading of the layer, and its longer explanation behind a "?"', async () => {
     await open()
     const heading = document.getElementById('settings-site-heading')!

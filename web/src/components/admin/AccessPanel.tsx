@@ -27,7 +27,7 @@ import { Reveal, Rows } from '@/components/ui/motion'
 import { t } from '@/i18n'
 import { oa } from '@/i18n/oauth'
 import { tk } from '@/i18n/tokens'
-import { SiteRow } from './SettingsPanel'
+import { OpenRowsProvider, SiteRow } from './SettingsPanel'
 import { SettingsDraft } from './settings/draft'
 import { useInScope } from '@/lib/scopedClient'
 import { SECTION_STACK } from '@/lib/density'
@@ -64,9 +64,11 @@ function FeatureRow({
   const s = q.data?.settings.find((x) => x.key === settingKey)
   if (!s) return null
   return (
-    <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border">
-      <SiteRow key={JSON.stringify(s.site)} s={s} title={title} help={help} label={label} lockWhenOff />
-    </ul>
+    <OpenRowsProvider>
+      <ul className="-mx-3">
+        <SiteRow key={JSON.stringify(s.site)} s={s} title={title} help={help} label={label} lockWhenOff />
+      </ul>
+    </OpenRowsProvider>
   )
 }
 
