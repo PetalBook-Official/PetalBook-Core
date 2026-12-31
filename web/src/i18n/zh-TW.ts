@@ -3,6 +3,7 @@
 // The Chinese dictionary, and the shape every language must have: en-US.ts is
 // typed against it, so a missing or extra key does not compile.
 
+import { spaced } from './spaced.ts'
 import { tagFor } from './current.ts'
 
 export const zhTW = {
@@ -374,7 +375,9 @@ export const zhTW = {
       // The page has what was saved elsewhere meanwhile: the name of the icon, the sentence, and whose it is.
       merged: '已合併此頁面的其他修改',
       mergedText: '你編輯期間，此頁面另有修改，已合併到這裡。',
-      mergedBy: (name: string, when: string) => `${name}，${when}`,
+      mergedWith: (name: string, people: number) =>
+        spaced(people > 1 ? `已與 ${name} 等 ${people} 人的變更合併。` : `已與 ${name} 的變更合併。`),
+      mergedOwn: '已與你在別處的變更合併。',
     },
     saveVersion: '儲存版本',
     saveVersionHint: (keys: string) => `把草稿寫入頁面並在清單裡更新（${keys}）`,

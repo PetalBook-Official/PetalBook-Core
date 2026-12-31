@@ -5956,6 +5956,8 @@
   "body": "string",
   "committed?": {
    "merged?": "boolean",
+   "mergedAt?": "string",
+   "mergedSelf?": "boolean",
    "rev": "string",
    "textRev": "string",
    "version": "string"
@@ -6961,6 +6963,8 @@
   "body": "string",
   "committed?": {
    "merged?": "boolean",
+   "mergedAt?": "string",
+   "mergedSelf?": "boolean",
    "rev": "string",
    "textRev": "string",
    "version": "string"
@@ -11335,6 +11339,8 @@
    "name": "string"
   },
   "merged?": "boolean",
+  "mergedAt?": "string",
+  "mergedSelf?": "boolean",
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -12104,6 +12110,8 @@
    "name": "string"
   },
   "merged?": "boolean",
+  "mergedAt?": "string",
+  "mergedSelf?": "boolean",
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -13970,6 +13978,8 @@
    "name": "string"
   },
   "merged?": "boolean",
+  "mergedAt?": "string",
+  "mergedSelf?": "boolean",
   "meta": {
    "created": "string",
    "flag?": "boolean",
@@ -14588,6 +14598,14 @@
    "name": "string"
   },
   "merged?": "boolean",
+  "mergedAt?": "string",
+  "mergedBy?": [
+   {
+    "at": "string",
+    "name": "string"
+   }
+  ],
+  "mergedSelf?": "boolean",
   "meta": {
    "created": "string",
    "flag?": "boolean",
