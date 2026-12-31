@@ -7352,9 +7352,15 @@ holds for `PUT …/remote/assets` with `sync`, before a repository is made, and 
 repository connected again after its history was replaced. Each loss is asked about once: files
 taken with `startAgain` stay listed and no longer ask for it.
 
-A move that gave up because a copy the server has of a file cannot be read names the file. The
-next request with `"startAgain": true` takes such a file as missing, and lists it, when it still
-cannot be read.
+A move goes through all the files before it gives up because copies the server has cannot be
+read, and says how many, with up to three of their names. The next request with
+`"startAgain": true` takes every one of them as missing, and lists it, when it still cannot be
+read.
+
+Of a space from before the server recorded what an attachment repository holds, the server's
+copy of the repository says what was there. Without one, the files the space's pages name are
+taken for it: where the repository is gone or has no file, all of them; where it has files, a
+name whose contents the server never knew is no loss.
 
 `GET /api/spaces/{space}/assets/missing?cursor=&limit=` (`manage`, not with an API token;
 `{"items": [{"path", "bytes"}], "next": ""}`, `bytes` `null` when it is not known) lists the files
@@ -7363,11 +7369,13 @@ left a repository. A file that is there again is not listed, and leaves the list
 that is removed. Uploading one again under its name puts it back. Pages that show them are not
 changed. Reading the list changes nothing.
 
-`DELETE /api/spaces/{space}/assets/missing` (`manage`, not with an API token) takes entries off
-the list and does nothing else: no file and no page is touched. The body is
+`DELETE /api/spaces/{space}/assets/missing` (`manage`, not with an API token) takes off the list
+entries the server has no copy of, and does nothing else: no file and no page is touched. One
+it has a copy of stays, and the next move takes it along. `409 conflict` while the attachments
+are being moved. The body is
 `{"paths": ["assets/…"]}`, with paths as listed, or `{"all": true}`; `400 invalid` for neither,
-both, or a path outside `assets/`. `200 {"removed": n}`; a path that is not on the list counts
-for nothing. It is recorded as `attachments_removed` with `missing: true`.
+both, or a path outside `assets/`. `200 {"removed": n, "kept": m}`: `kept` counts those that
+stay because the server has a copy. A path that is not on the list counts for nothing. It is recorded as `attachments_removed` with `missing: true`.
 
 #### Files that are too large
 
