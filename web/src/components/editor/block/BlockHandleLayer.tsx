@@ -15,6 +15,7 @@ import { DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useFinePointer } from '@/hooks/use-fine-pointer'
 import { t } from '@/i18n'
 import { useMouseOnTouch } from '@/lib/lastPointer'
+import { alertKind } from '@/markdown/alerts'
 import { COMMANDS, canTurnInto, isCurrent, labelOf, turnInto } from '../slash/commands'
 import { openSlashMenu, opensSlashMenu } from '../slash/slashTrigger'
 import { shortcutText } from '../shortcuts'
@@ -407,6 +408,9 @@ function Handles({ editor, hover, touch, keys }: { editor: Editor; hover: boolea
 export function turnChoices(editor: Editor, block: Block) {
   const parent = editor.state.doc.resolve(block.pos).parent
   return COMMANDS.filter(
-    (c) => c.group === 'turn' && !isCurrent(c, block.node, parent) && canTurnInto(editor, c, block.pos),
+    (c) =>
+      (c.group === 'turn' || (c.group === 'kind' && !!alertKind(block.node.attrs.alert))) &&
+      !isCurrent(c, block.node, parent) &&
+      canTurnInto(editor, c, block.pos),
   )
 }

@@ -698,6 +698,8 @@ export const en: Messages = {
     addressRefused: 'This address cannot be used. Enter one that starts with http:// or https://.',
     linkOptional: 'Optional',
   },
+  // The name over a callout (a quote that begins with `[!NOTE]`).
+  alerts: { note: 'Note', tip: 'Tip', important: 'Important', warning: 'Warning', caution: 'Caution' },
   slash: {
     label: 'Insert',
     hint: 'Type to filter, up and down to move, Enter to choose, Esc to close',
@@ -717,6 +719,12 @@ export const en: Messages = {
       ordered: 'Numbered list',
       task: 'Task list',
       quote: 'Quote',
+      alert: 'Callout',
+      note: 'Note',
+      tip: 'Tip',
+      important: 'Important',
+      warning: 'Warning',
+      caution: 'Caution',
       code: 'Code block',
       table: 'Table',
       rule: 'Divider',

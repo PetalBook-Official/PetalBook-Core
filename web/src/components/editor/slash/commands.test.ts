@@ -34,7 +34,7 @@ describe('finding an item', () => {
   })
 
   it('lists every item for nothing typed, in the order of the menu', () => {
-    expect(ids(matchCommands(''))).toEqual(ids(COMMANDS))
+    expect(ids(matchCommands(''))).toEqual(ids(COMMANDS.filter((c) => c.group !== 'kind')))
     expect(ids(COMMANDS).slice(0, 2)).toEqual(['text', 'h1'])
   })
 

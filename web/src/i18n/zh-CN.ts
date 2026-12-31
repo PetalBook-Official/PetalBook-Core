@@ -694,6 +694,8 @@ export const zhCN = {
     linkOptional: '可不填',
   },
   // The `/` menu of the page editor: what it lists and says.
+  // The name over a callout (a quote that begins with `[!NOTE]`).
+  alerts: { note: '说明', tip: '提示', important: '重要', warning: '警告', caution: '注意' },
   slash: {
     label: '插入内容',
     hint: '输入以筛选，↑↓ 选择，回车确认，Esc 关闭',
@@ -713,6 +715,12 @@ export const zhCN = {
       ordered: '有序列表',
       task: '待办列表',
       quote: '引用',
+      alert: '提示框',
+      note: '说明',
+      tip: '提示',
+      important: '重要',
+      warning: '警告',
+      caution: '注意',
       code: '代码块',
       table: '表格',
       rule: '分割线',

@@ -497,7 +497,8 @@ const NODES: Partial<Record<CommandId, string>> = {
   quote: 'blockquote',
   code: 'codeBlock',
 }
-const isOn = (e: Editor, c: SlashCommand) => NODES[c.id] !== undefined && e.isActive(NODES[c.id]!)
+const isOn = (e: Editor, c: SlashCommand) =>
+  NODES[c.id] !== undefined && e.isActive(NODES[c.id]!, c.id === 'quote' ? { alert: null } : {})
 // Text over more than one block is turned as a whole; else the block with the cursor is.
 const spansBlocks = (e: Editor) => {
   const { $from, $to, empty } = e.state.selection

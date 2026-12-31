@@ -696,6 +696,8 @@ export const zhTW = {
     linkOptional: '可不填',
   },
   // The `/` menu of the page editor: what it lists and says.
+  // The name over a callout (a quote that begins with `[!NOTE]`).
+  alerts: { note: '說明', tip: '提示', important: '重要', warning: '警告', caution: '注意' },
   slash: {
     label: '插入內容',
     hint: '輸入以篩選，↑↓ 選擇，Enter 確認，Esc 關閉',
@@ -715,6 +717,12 @@ export const zhTW = {
       ordered: '編號清單',
       task: '待辦事項清單',
       quote: '引用',
+      alert: '提示框',
+      note: '說明',
+      tip: '提示',
+      important: '重要',
+      warning: '警告',
+      caution: '注意',
       code: '程式碼區塊',
       table: '表格',
       rule: '分隔線',
