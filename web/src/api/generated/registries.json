@@ -851,6 +851,11 @@
           "sensitive": false
         },
         {
+          "name": "grant_reduced",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "grant_revoked",
           "site": false,
           "sensitive": false
