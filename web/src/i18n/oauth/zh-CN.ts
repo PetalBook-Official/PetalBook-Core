@@ -37,6 +37,6 @@ export const oauthZhCN = {
     denying: '正在拒绝……',
     going: '正在返回应用……',
     failed: '无法提交你的决定',
-    manage: '之后可在「设置 → 应用与令牌」中查看并撤销该授权。',
+    manage: '之后可在「设置 → 第三方应用与令牌」中查看并撤销该授权。',
   },
 }

@@ -1,8 +1,8 @@
-import type { AIAppsMessages } from '../aiAppsTypes.ts'
+import type { ThirdPartyMessages } from '../thirdPartyTypes.ts'
 
 const people = (n: number) => (n === 1 ? '1 person' : `${n} people`)
 
-export const aiAppsEn: AIAppsMessages = {
+export const thirdPartyEn: ThirdPartyMessages = {
   levels: { off: 'Off', read: 'Read only', write: 'Read and write' },
   localApps: 'Apps on people’s own devices',
   unknownApp: 'Unknown app',
@@ -18,8 +18,8 @@ export const aiAppsEn: AIAppsMessages = {
   cancel: 'Cancel',
   actionsFor: (what: string) => `Actions for ${what}`,
   admin: {
-    appsTitle: 'AI apps',
-    level: 'What AI apps may do',
+    appsTitle: 'Third-party apps',
+    level: 'Third-party app permissions',
     limitedBySite: 'Limited by the site',
     setBySite: 'Set by the site',
     followSite: 'Use the site’s value',
@@ -38,6 +38,7 @@ export const aiAppsEn: AIAppsMessages = {
     listFull: 'A list holds at most 200 apps.',
     remove: (what: string) => `Remove ${what}`,
     noneAllowed: 'No app is allowed.',
+    narrow: 'Allow only some',
     narrows: 'Once added, this organization allows only the apps in this list.',
     noneBlocked: 'None',
     changedElsewhere: 'The list was changed meanwhile. Try again.',
@@ -48,6 +49,7 @@ export const aiAppsEn: AIAppsMessages = {
     connected: 'Connected apps',
     noneConnected: 'No app is connected.',
     notAllowed: 'Not allowed',
+    appRefused: 'This app is not allowed.',
     searchApps: 'Search apps',
     searchPeople: 'Search people',
     findPerson: 'Find a person',
@@ -90,9 +92,12 @@ export const aiAppsEn: AIAppsMessages = {
     revoked: 'Revoked',
   },
   space: {
-    title: 'AI apps',
-    level: 'What AI apps may do here',
-    off: { site: 'The site has turned AI apps off.', tenant: 'Your organization has turned AI apps off.' },
+    title: 'Third-party apps',
+    level: 'Third-party app permissions',
+    off: {
+      site: 'The site has turned third-party apps off.',
+      tenant: 'Your organization has turned third-party apps off.',
+    },
     read: { site: 'The site allows reading only.', tenant: 'Your organization allows reading only.' },
     apps: (n: number) => `View apps (${n})`,
     noApps: 'No app reaches this space.',
@@ -113,8 +118,8 @@ export const aiAppsEn: AIAppsMessages = {
     none: 'No app is connected.',
     off: 'New apps cannot be connected for now.',
     reasons: {
-      ai_off: 'AI apps are turned off here.',
-      ai_read: 'Only reading is allowed here.',
+      third_party_off: 'Third-party apps are turned off here.',
+      third_party_read: 'Only reading is allowed here.',
       expired: 'The connection has ended. Connect the app again.',
       sso: 'The organization asks for its single sign-on first.',
       role: 'Your role does not allow more.',
@@ -142,8 +147,8 @@ export const aiAppsEn: AIAppsMessages = {
   },
   consent: {
     reasons: {
-      ai_off: 'AI apps are turned off',
-      ai_read: 'Read only',
+      third_party_off: 'Third-party apps are turned off',
+      third_party_read: 'Read only',
       app_not_allowed: 'This app is not allowed',
       sso: 'Sign in through single sign-on first',
       export: 'You may not export this space',

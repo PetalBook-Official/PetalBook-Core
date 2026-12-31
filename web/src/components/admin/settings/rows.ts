@@ -1,8 +1,8 @@
 // Which of the settings the server lists have a row in each layer: the page's rows, and what the search finds.
 
 // Settings with a page of their own (the welcome pages' space is picked there, not typed as an id; the allowed apps are
-// a list, on the page of AI and connected apps).
-const OWN_PAGE = new Set(['welcome.space', 'ai.apps'])
+// a list, on the page of third-party apps and tokens).
+const OWN_PAGE = new Set(['welcome.space', 'thirdParty.apps'])
 
 export const siteRows = <S extends { key: string }>(settings: readonly S[]) =>
   settings.filter((s) => !OWN_PAGE.has(s.key))

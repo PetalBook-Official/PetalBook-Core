@@ -26,8 +26,8 @@ import { signinEn } from '@/i18n/signin/en-US.ts'
 import { signinZhCN } from '@/i18n/signin/zh-CN.ts'
 import { clientsEn } from '@/i18n/clients/en-US.ts'
 import { clientsZhCN } from '@/i18n/clients/zh-CN.ts'
-import { aiAppsEn } from '@/i18n/aiApps/en-US.ts'
-import { aiAppsZhCN } from '@/i18n/aiApps/zh-CN.ts'
+import { thirdPartyEn } from '@/i18n/thirdParty/en-US.ts'
+import { thirdPartyZhCN } from '@/i18n/thirdParty/zh-CN.ts'
 import { oauthEn } from '@/i18n/oauth/en-US.ts'
 import { oauthZhCN } from '@/i18n/oauth/zh-CN.ts'
 import { blockingEn } from '@/i18n/blocking/en-US.ts'
@@ -117,7 +117,7 @@ const BAGS = {
     deleteAccount: deleteAccountEn,
     signin: signinEn,
     clients: clientsEn,
-    aiApps: aiAppsEn,
+    thirdParty: thirdPartyEn,
     oauth: oauthEn,
     blocking: blockingEn,
     tokens: tokensEn,
@@ -168,7 +168,7 @@ const BAGS = {
     deleteAccount: deleteAccountZhCN,
     signin: signinZhCN,
     clients: clientsZhCN,
-    aiApps: aiAppsZhCN,
+    thirdParty: thirdPartyZhCN,
     oauth: oauthZhCN,
     blocking: blockingZhCN,
     tokens: tokensZhCN,
@@ -219,7 +219,7 @@ const BAGS = {
     deleteAccount: tw.deleteAccountZhTW,
     signin: tw.signinZhTW,
     clients: tw.clientsZhTW,
-    aiApps: tw.aiAppsZhTW,
+    thirdParty: tw.thirdPartyZhTW,
     oauth: tw.oauthZhTW,
     blocking: tw.blockingZhTW,
     tokens: tw.tokensZhTW,

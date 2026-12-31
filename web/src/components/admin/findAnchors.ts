@@ -3,9 +3,20 @@
 // an anchor that leads nowhere.
 
 import type { Anchor } from '@/components/find/types'
+import type { Shown } from './thirdParty/held'
+
+// What of a page is there for this administrator. A context that says nothing of it has all; one that does has what it
+// names, so that nothing is listed before it is known and then taken away.
+export interface AnchorContext {
+  thirdParty?: Partial<Record<keyof Shown, boolean>>
+}
+const part =
+  (...of: (keyof Shown)[]) =>
+  (c: AnchorContext) =>
+    !c.thirdParty || of.some((k) => c.thirdParty![k])
 
 // By `section/tab` (adminNav).
-export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<unknown>[]>> = {
+export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<AnchorContext>[]>> = {
   'storage/usage': [{ at: (w) => w.usage.admin.people, help: (w) => w.usage.admin.peopleHelp }],
   'storage/rules': [
     { at: (w) => w.storage.admin.remotes.title, help: (w) => w.storage.admin.remotes.help },
@@ -41,11 +52,11 @@ export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<unknown>[]>> 
     { at: (w) => w.security.limits.maxAddressFailures, help: (w) => w.security.limits.maxAddressFailuresHelp },
   ],
   'security/access': [
-    { at: (w) => w.aiApps.admin.appsTitle },
-    { at: (w) => w.aiApps.admin.level },
-    { at: (w) => w.aiApps.admin.allowed },
-    { at: (w) => w.aiApps.admin.connected },
-    { at: (w) => w.aiApps.tokens.title },
+    { at: (w) => w.thirdParty.admin.appsTitle, when: part('level', 'list', 'days') },
+    { at: (w) => w.thirdParty.admin.level, when: part('level') },
+    { at: (w) => w.thirdParty.admin.allowed, when: part('list') },
+    { at: (w) => w.thirdParty.admin.connected, when: part('apps') },
+    { at: (w) => w.thirdParty.tokens.title, when: part('tokens') },
   ],
   'daily/settings': [
     { at: (w) => w.admin.daily.allowTitle },

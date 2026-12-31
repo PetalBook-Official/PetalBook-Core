@@ -95,8 +95,8 @@ export interface ConnectionsData {
 }
 
 export interface AreaData {
-  // A space's own level for AI apps, by space id (docs/api.md, "The managers of a space").
-  spaceAI: Record<string, AccessLevel>
+  // A space's own level for third-party apps, by space id (docs/api.md, "The managers of a space").
+  spaceThirdParty: Record<string, AccessLevel>
   connections: ConnectionsData
   // The remote repository a space follows and its attachment repository, by space id.
   // `missing`: the attachments the server has no copy of.
@@ -134,7 +134,7 @@ export interface AreaData {
 
 export function createArea(): AreaData {
   return {
-    spaceAI: {},
+    spaceThirdParty: {},
     account: { passkeys: [], passkeyName: '', links: [], emails: [], tokens: [], grants: null },
     daily: {
       settings: {},
@@ -177,7 +177,7 @@ type Scene = { spaces: { info: { id: string; name: string } }[]; area: AreaData 
 // The server has an authorization server for MCP clients: connected apps are listed (none yet), and MCP is on.
 export function withAuthorizationServer(d: { features: Record<string, boolean>; area: AreaData }) {
   d.area.account.grants ??= []
-  d.features['ai.access'] = true
+  d.features['thirdParty.access'] = true
 }
 
 // A connected app the person approved earlier, on the first space (the server then has an authorization server).

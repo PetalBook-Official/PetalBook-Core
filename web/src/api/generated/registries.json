@@ -1697,10 +1697,10 @@
     "quota.spacesPerPerson",
     "quota.bytesPerPerson",
     "quota.pagesPerPerson",
-    "ai.access",
+    "thirdParty.access",
     "tokens.access",
-    "ai.apps",
-    "ai.maxDays",
+    "thirdParty.apps",
+    "thirdParty.maxDays",
     "tokens.maxDays",
     "features.scim",
     "features.feedback",
@@ -1816,8 +1816,6 @@
   "settingStrictness": {
     "admin.viewAs.approval": "higher",
     "admin.viewAs.notify": "order",
-    "ai.access": "order",
-    "ai.maxDays": "lower",
     "apps.access": "order",
     "apps.idleDays": "lower",
     "apps.maxDays": "lower",
@@ -1864,6 +1862,8 @@
     "storage.partial.unsupported": "order",
     "storage.remotes.graceDays": "lower",
     "storage.remotes.scope": "order",
+    "thirdParty.access": "order",
+    "thirdParty.maxDays": "lower",
     "tokens.access": "order",
     "tokens.maxDays": "lower"
   }

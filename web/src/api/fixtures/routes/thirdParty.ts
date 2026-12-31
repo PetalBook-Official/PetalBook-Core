@@ -1,4 +1,4 @@
-// AI apps and tokens (docs/api.md, "AI apps and tokens: who limits them, who disconnects them"): the person's connected
+// Third-party apps and tokens (docs/api.md, "Third-party apps and tokens: who limits them, who disconnects them"): the person's connected
 // apps, the administrators' lists and actions, the policy, and a space's managers'. What a connection can do now is
 // worked out from the settings the data holds. `grants` of the administration are other people's and the signed-in
 // person's are in the account, as the two lists of the API are read.
@@ -7,15 +7,15 @@ import type {
   AccessLevel,
   AdminGrant,
   AdminToken,
-  AIAppEntry,
-  AIAppsDoc,
-  AIPolicy,
-  AIPolicyKey,
-  AIPolicySetting,
-  AIReason,
+  ThirdPartyAppEntry,
+  ThirdPartyAppsDoc,
+  ThirdPartyPolicy,
+  ThirdPartyPolicyKey,
+  ThirdPartyPolicySetting,
+  ThirdPartyReason,
   Disconnected,
   Grant,
-  SpaceAI,
+  SpaceThirdParty,
   SpaceGrant,
 } from '../../types.ts'
 import { DEFAULT_TENANT } from '../data/admin.ts'
@@ -23,36 +23,48 @@ import { tenantOfId } from '../places.ts'
 import { find, paged, Refusal, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { tenantSetting } from './admin.ts'
 
-export const POLICY_KEYS: AIPolicyKey[] = ['ai.access', 'tokens.access', 'ai.apps', 'ai.maxDays', 'tokens.maxDays']
+export const POLICY_KEYS: ThirdPartyPolicyKey[] = [
+  'thirdParty.access',
+  'tokens.access',
+  'thirdParty.apps',
+  'thirdParty.maxDays',
+  'tokens.maxDays',
+]
 const LEVELS: AccessLevel[] = ['off', 'read', 'write']
 export const stricter = (a: AccessLevel, b: AccessLevel) => (LEVELS.indexOf(a) <= LEVELS.indexOf(b) ? a : b)
-const NO_APPS: AIAppsDoc = { mode: 'any', allow: [], block: [] }
+const NO_APPS: ThirdPartyAppsDoc = { mode: 'any', allow: [], block: [] }
 const DAY = 86_400_000
 
 const A = (c: Ctx) => c.data.admin
-const settingOf = (c: Ctx, key: AIPolicyKey) => find(A(c).settings, (s) => s.key === key, 'the setting')
-const ownOf = (c: Ctx, tenant: string, key: AIPolicyKey) =>
+const settingOf = (c: Ctx, key: ThirdPartyPolicyKey) => find(A(c).settings, (s) => s.key === key, 'the setting')
+const ownOf = (c: Ctx, tenant: string, key: ThirdPartyPolicyKey) =>
   tenant === DEFAULT_TENANT ? null : (A(c).tenantRules[tenant]?.[key]?.value ?? null)
 
 // What holds for an organization: its own value, never looser than the site's while the site asks for that.
-function inTenant(c: Ctx, tenant: string, key: AIPolicyKey): unknown {
+function inTenant(c: Ctx, tenant: string, key: ThirdPartyPolicyKey): unknown {
   const s = settingOf(c, key)
   const site = s.site.value
   const own = ownOf(c, tenant, key)
   if (own === null || s.site.lower.mode === 'lock') return site
   if (s.site.lower.mode !== 'tighten') return own
-  if (key === 'ai.access' || key === 'tokens.access') return stricter(own as AccessLevel, site as AccessLevel)
+  if (key === 'thirdParty.access' || key === 'tokens.access') return stricter(own as AccessLevel, site as AccessLevel)
   return site === null ? own : Math.min(own as number, site as number)
 }
-export const levelIn = (c: Ctx, tenant: string, key: 'ai.access' | 'tokens.access' = 'ai.access') =>
+export const levelIn = (c: Ctx, tenant: string, key: 'thirdParty.access' | 'tokens.access' = 'thirdParty.access') =>
   inTenant(c, tenant, key) as AccessLevel
 
 // The document above an organization: the site's rule for it where one is in effect, the site's own otherwise.
 const siteApps = (c: Ctx, tenant?: string) => {
-  const rule = tenant ? A(c).tenantRules[tenant]?.['ai.apps']?.rules?.find((r) => r.inEffect) : undefined
-  return ((rule?.value ?? settingOf(c, 'ai.apps').site.value) as AIAppsDoc | null) ?? NO_APPS
+  const rule = tenant ? A(c).tenantRules[tenant]?.['thirdParty.apps']?.rules?.find((r) => r.inEffect) : undefined
+  return ((rule?.value ?? settingOf(c, 'thirdParty.apps').site.value) as ThirdPartyAppsDoc | null) ?? NO_APPS
 }
-const tenantApps = (c: Ctx, tenant: string) => ownOf(c, tenant, 'ai.apps') as AIAppsDoc | null
+const tenantApps = (c: Ctx, tenant: string) => ownOf(c, tenant, 'thirdParty.apps') as ThirdPartyAppsDoc | null
+
+// Whether the site lets the app be connected in the organization at all.
+export function siteRefuses(c: Ctx, tenant: string, app: string): boolean {
+  const site = siteApps(c, tenant)
+  return site.block.includes(app) || (site.mode === 'listed' && !site.allow.includes(app))
+}
 
 export function blockedBy(c: Ctx, tenant: string, app: string): 'site' | 'tenant' | null {
   if (siteApps(c, tenant).block.includes(app)) return 'site'
@@ -63,13 +75,13 @@ export function appAllowed(c: Ctx, tenant: string, app: string): boolean {
   return [siteApps(c, tenant), tenantApps(c, tenant)].every((d) => d?.mode !== 'listed' || d.allow.includes(app))
 }
 
-export const maxDaysIn = (c: Ctx, tenant: string) => inTenant(c, tenant, 'ai.maxDays') as number | null
+export const maxDaysIn = (c: Ctx, tenant: string) => inTenant(c, tenant, 'thirdParty.maxDays') as number | null
 
 // The most that can be approved for an app in a place, and why it is not everything.
-export function mostFor(c: Ctx, tenant: string, app: string): { access: AccessLevel; reason?: AIReason } {
+export function mostFor(c: Ctx, tenant: string, app: string): { access: AccessLevel; reason?: ThirdPartyReason } {
   if (!appAllowed(c, tenant, app)) return { access: 'off', reason: 'app_not_allowed' }
   const access = levelIn(c, tenant)
-  return access === 'write' ? { access } : { access, reason: access === 'off' ? 'ai_off' : 'ai_read' }
+  return access === 'write' ? { access } : { access, reason: access === 'off' ? 'third_party_off' : 'third_party_read' }
 }
 // The same for one space: its own level on top, and the right to take its content out.
 export function mostInSpace(
@@ -77,12 +89,12 @@ export function mostInSpace(
   space: { id: string; canExport: boolean },
   tenant: string,
   app: string,
-): { access: AccessLevel; reason?: AIReason } {
+): { access: AccessLevel; reason?: ThirdPartyReason } {
   const place = mostFor(c, tenant, app)
   if (!space.canExport) return { access: 'off', reason: 'export' }
-  const own = c.data.area.spaceAI[space.id]
+  const own = c.data.area.spaceThirdParty[space.id]
   if (!own || stricter(own, place.access) === place.access) return place
-  return { access: own, reason: own === 'off' ? 'ai_off' : 'ai_read' }
+  return { access: own, reason: own === 'off' ? 'third_party_off' : 'third_party_read' }
 }
 
 // The grant as it is answered: `effective`, `reason` and `ends` by the policy of now.
@@ -91,7 +103,8 @@ export function grantView<T extends Grant>(c: Ctx, g: T): T {
   const days = maxDaysIn(c, g.tenant)
   const ends = days === null ? null : rfc3339(Date.parse(g.created) + days * DAY)
   let effective = stricter(g.access, level)
-  let reason: AIReason | null = effective !== g.access ? (level === 'off' ? 'ai_off' : 'ai_read') : null
+  let reason: ThirdPartyReason | null =
+    effective !== g.access ? (level === 'off' ? 'third_party_off' : 'third_party_read') : null
   if (!appAllowed(c, g.tenant, g.app)) [effective, reason] = ['off', 'app_not_allowed']
   else if (ends !== null && Date.parse(ends) <= c.now()) [effective, reason] = ['off', 'expired']
   // What the data itself says of it (sso, role, export) stands: the fixture has no rules that would work it out.
@@ -99,7 +112,7 @@ export function grantView<T extends Grant>(c: Ctx, g: T): T {
     ;[effective, reason] = [g.effective, g.reason]
   }
   const spaces = g.spaces.map((s) => {
-    const own = c.data.area.spaceAI[s.id]
+    const own = c.data.area.spaceThirdParty[s.id]
     return { ...s, effective: own ? stricter(effective, own) : effective }
   })
   return { ...g, effective, reason, ends, spaces }
@@ -185,14 +198,14 @@ function disconnect(c: Ctx): Disconnected {
 function blockApp(c: Ctx, app: string) {
   const tenant = scopeOf(c)
   if (tenant === undefined) {
-    const s = settingOf(c, 'ai.apps')
-    const doc = (s.site.value as AIAppsDoc | null) ?? NO_APPS
+    const s = settingOf(c, 'thirdParty.apps')
+    const doc = (s.site.value as ThirdPartyAppsDoc | null) ?? NO_APPS
     if (!doc.block.includes(app)) s.site.value = { ...doc, block: [...doc.block, app] }
     return
   }
   const rules = (A(c).tenantRules[tenant] ??= {})
-  const own = (rules['ai.apps'] ??= { value: null, lower: null, inEffect: true, siteLocked: false })
-  const doc = (own.value as AIAppsDoc | null) ?? NO_APPS
+  const own = (rules['thirdParty.apps'] ??= { value: null, lower: null, inEffect: true, siteLocked: false })
+  const doc = (own.value as ThirdPartyAppsDoc | null) ?? NO_APPS
   if (!doc.block.includes(app)) own.value = { ...doc, block: [...doc.block, app] }
 }
 
@@ -210,11 +223,11 @@ function revoke(c: Ctx, t: AdminToken) {
   t.revoked = rfc3339(c.now())
 }
 
-function policy(c: Ctx): AIPolicy {
+function policy(c: Ctx): ThirdPartyPolicy {
   const tenant = c.query.get('tenant') ?? undefined
-  const entries = (doc: AIAppsDoc | null, by: AIAppEntry['by']): AIAppEntry[] =>
+  const entries = (doc: ThirdPartyAppsDoc | null, by: ThirdPartyAppEntry['by']): ThirdPartyAppEntry[] =>
     (['allow', 'block'] as const).flatMap((list) => (doc?.[list] ?? []).map((app) => ({ app, list, by })))
-  const settings = POLICY_KEYS.map((key): AIPolicySetting => {
+  const settings = POLICY_KEYS.map((key): ThirdPartyPolicySetting => {
     const def = settingOf(c, key)
     const row = tenant ? tenantSetting(c, tenant, def) : null
     return {
@@ -226,7 +239,7 @@ function policy(c: Ctx): AIPolicy {
       effective: tenant ? inTenant(c, tenant, key) : def.site.value,
       ...(row?.reason ? { reason: row.reason } : {}),
       editable: tenant !== DEFAULT_TENANT && !(row?.reason?.mode === 'lock'),
-      ...(key === 'ai.apps'
+      ...(key === 'thirdParty.apps'
         ? {
             entries: [
               ...entries(siteApps(c, tenant), 'site'),
@@ -257,18 +270,19 @@ function spaceGrantsOf(c: Ctx): { grant: AdminGrant; from: 'admin' | 'mine' }[] 
   ]
 }
 
-function spaceAI(c: Ctx): SpaceAI {
+function spaceThirdParty(c: Ctx): SpaceThirdParty {
   const id = c.params.space
   const tenant = tenantOfId(c.data, id)
   const max = levelIn(c, tenant)
-  const value = c.data.area.spaceAI[id] ?? null
+  const value = c.data.area.spaceThirdParty[id] ?? null
   const rows = spaceGrantsOf(c)
   return {
     access: {
       value,
       effective: value ? stricter(value, max) : max,
       max,
-      by: ownOf(c, tenant, 'ai.access') !== null ? 'tenant' : 'site',
+      by: ownOf(c, tenant, 'thirdParty.access') !== null ? 'tenant' : 'site',
+      locked: settingOf(c, 'thirdParty.access').site.lower.mode === 'lock',
     },
     people: people(rows.map((r) => r.grant)),
     grants: rows.length,
@@ -291,7 +305,7 @@ function takeOut(c: Ctx, picked: (g: Grant) => boolean): { removed: number } {
   return { removed }
 }
 
-export const aiRoutes: Route[] = [
+export const thirdPartyRoutes: Route[] = [
   // --- the person's own ---
   ['GET', '/api/account/grants', (c) => ({ grants: mine(c).map((g) => grantView(c, g)) })],
   [
@@ -330,9 +344,9 @@ export const aiRoutes: Route[] = [
   ],
 
   // --- the administrators ---
-  ['GET', '/api/admin/ai/policy', policy],
-  ['GET', '/api/admin/ai/apps', apps],
-  ['POST', '/api/admin/ai/disconnect', disconnect],
+  ['GET', '/api/admin/third-party/policy', policy],
+  ['GET', '/api/admin/third-party/apps', apps],
+  ['POST', '/api/admin/third-party/disconnect', disconnect],
   [
     'GET',
     '/api/admin/grants',
@@ -363,22 +377,25 @@ export const aiRoutes: Route[] = [
   ],
 
   // --- a space's managers ---
-  ['GET', '/api/spaces/:space/ai', spaceAI],
+  ['GET', '/api/spaces/:space/third-party', spaceThirdParty],
   [
     'PUT',
-    '/api/spaces/:space/ai/access',
+    '/api/spaces/:space/third-party/access',
     (c) => {
       const value = c.body.value as AccessLevel | null
+      // A lock takes no value of a space's own; taking one away is accepted.
+      if (value !== null && spaceThirdParty(c).access.locked)
+        throw new Refusal(409, 'setting_locked', 'thirdParty.access is locked for spaces.')
       if (value !== null && stricter(value, levelIn(c, tenantOfId(c.data, c.params.space))) !== value)
-        throw new Refusal(409, 'setting_restricted', 'ai.access: at most what the organization allows')
-      if (value === null) delete c.data.area.spaceAI[c.params.space]
-      else c.data.area.spaceAI[c.params.space] = value
-      return spaceAI(c)
+        throw new Refusal(409, 'setting_restricted', 'thirdParty.access: at most what the organization allows')
+      if (value === null) delete c.data.area.spaceThirdParty[c.params.space]
+      else c.data.area.spaceThirdParty[c.params.space] = value
+      return spaceThirdParty(c)
     },
   ],
   [
     'GET',
-    '/api/spaces/:space/ai/grants',
+    '/api/spaces/:space/third-party/grants',
     (c) => {
       const q = c.query.get('q') ?? ''
       const app = c.query.get('app')
@@ -397,10 +414,10 @@ export const aiRoutes: Route[] = [
       return { ...paged(out, c.query), total: out.length }
     },
   ],
-  ['DELETE', '/api/spaces/:space/ai/grants/:id', (c) => takeOut(c, (g) => g.id === c.params.id)],
+  ['DELETE', '/api/spaces/:space/third-party/grants/:id', (c) => takeOut(c, (g) => g.id === c.params.id)],
   [
     'DELETE',
-    '/api/spaces/:space/ai/grants',
+    '/api/spaces/:space/third-party/grants',
     (c) => {
       const app = c.query.get('app')
       if (app === null && c.query.get('all') !== 'true') throw new Refusal(400, 'invalid', 'app or all=true')

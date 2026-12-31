@@ -1,6 +1,6 @@
 // Written from zh-CN.ts by web/dev/zhTw of PetalBook Core: change that file or words.txt there, and run it again.
 
-export const aiAppsZhTW = {
+export const thirdPartyZhTW = {
   levels: { off: '關閉', read: '唯讀', write: '讀寫' },
   localApps: '本機應用程式',
   unknownApp: '未知應用程式',
@@ -16,8 +16,8 @@ export const aiAppsZhTW = {
   cancel: '取消',
   actionsFor: (what: string) => `${what} 的操作`,
   admin: {
-    appsTitle: 'AI 應用程式',
-    level: 'AI 應用程式的權限',
+    appsTitle: '第三方應用程式',
+    level: '第三方應用程式的權限',
     limitedBySite: '全網站已限制',
     setBySite: '全網站設定',
     followSite: '沿用全網站設定',
@@ -36,6 +36,7 @@ export const aiAppsZhTW = {
     listFull: '每個清單最多 200 個應用程式。',
     remove: (what: string) => `移除 ${what}`,
     noneAllowed: '不允許任何應用程式。',
+    narrow: '只允許部分應用程式',
     narrows: '新增後，本組織只允許此清單中的應用程式。',
     noneBlocked: '無',
     changedElsewhere: '清單已被他人修改，請重試。',
@@ -46,6 +47,7 @@ export const aiAppsZhTW = {
     connected: '已連接的應用程式',
     noneConnected: '暫無已連接的應用程式。',
     notAllowed: '不允許',
+    appRefused: '不允許此應用程式。',
     searchApps: '搜尋應用程式',
     searchPeople: '搜尋成員',
     findPerson: '按成員尋找',
@@ -87,9 +89,9 @@ export const aiAppsZhTW = {
     revoked: '已撤銷',
   },
   space: {
-    title: 'AI 應用程式',
-    level: 'AI 應用程式在此空間的權限',
-    off: { site: '全網站已關閉 AI 應用程式。', tenant: '組織已關閉 AI 應用程式。' },
+    title: '第三方應用程式',
+    level: '第三方應用程式的權限',
+    off: { site: '全網站已關閉第三方應用程式。', tenant: '組織已關閉第三方應用程式。' },
     read: { site: '全網站僅允許唯讀。', tenant: '組織僅允許唯讀。' },
     apps: (n: number) => `檢視應用程式（${n}）`,
     noApps: '沒有應用程式可存取此空間。',
@@ -110,8 +112,8 @@ export const aiAppsZhTW = {
     none: '暫無已連接的應用程式。',
     off: '目前不能連線新應用程式。',
     reasons: {
-      ai_off: '此處已關閉 AI 應用程式。',
-      ai_read: '此處僅允許唯讀。',
+      third_party_off: '此處已關閉第三方應用程式。',
+      third_party_read: '此處僅允許唯讀。',
       expired: '連線已到期，請重新連線。',
       sso: '組織要求先透過單一登入驗證。',
       role: '你的角色不允許更多權限。',
@@ -139,8 +141,8 @@ export const aiAppsZhTW = {
   },
   consent: {
     reasons: {
-      ai_off: 'AI 應用程式已關閉',
-      ai_read: '僅限唯讀',
+      third_party_off: '第三方應用程式已關閉',
+      third_party_read: '僅限唯讀',
       app_not_allowed: '不允許此應用程式',
       sso: '需先透過單一登入',
       export: '你無權匯出此空間',

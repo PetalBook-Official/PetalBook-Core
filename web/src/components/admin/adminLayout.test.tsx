@@ -193,7 +193,7 @@ describe('the administration frame', () => {
     m = await open('/admin/storage', tenantAdmin)
     await settle(() => tabs().length > 0, 'the tabs')
     expect(tabs()).toEqual([tc.tabs.storage.manage, tc.tabs.storage.usage])
-    // Of sign-in and security they have the page of AI and connected apps, listed by its own name.
+    // Of sign-in and security they have the page of third-party apps and tokens, listed by its own name.
     expect(links()).toContain(tc.tabs.security.access)
     // The pages of the server's own are not theirs: the address goes to the section.
     await m.unmount()

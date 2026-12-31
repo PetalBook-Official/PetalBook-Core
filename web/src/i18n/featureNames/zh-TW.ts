@@ -4,7 +4,7 @@ import type { FeatureKey } from '@/api/types.ts'
 
 export const featureNamesZhTW: Record<FeatureKey, string> = {
   'tokens.access': '存取權杖',
-  'ai.access': 'AI 應用程式',
+  'thirdParty.access': '第三方應用程式',
   'features.tenancy': '多個組織',
   'features.passkeys': '通行密鑰',
   'features.adminView': '管理員檢視空間內容',

@@ -42,6 +42,6 @@ export const oauthEn: OAuthMessages = {
     denying: 'Denying…',
     going: 'Going back to the app…',
     failed: 'Could not send your decision',
-    manage: 'You can see it later, and disconnect it, under Settings → Apps and tokens.',
+    manage: 'You can see it later, and disconnect it, under Settings → Third-party apps and tokens.',
   },
 }

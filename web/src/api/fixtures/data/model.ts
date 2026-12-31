@@ -338,7 +338,7 @@ export const DEFAULT_FEATURES: Record<string, boolean> = {
   'features.githubConnect': true,
   'features.ownGithub': false,
   'features.idpAdmins': false,
-  'ai.access': false,
+  'thirdParty.access': false,
   'features.scim': false,
   'features.feedback': true,
   'features.offline': true,

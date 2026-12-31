@@ -4,7 +4,7 @@ import { useSession } from '@/api/hooks'
 import { readsOnly } from '@/lib/access'
 import { useSearchParams } from 'react-router'
 import { api, ApiError } from '@/api/client'
-import type { AIReason, ConsentInfo, TokenAccess } from '@/api/types'
+import type { ThirdPartyReason, ConsentInfo, TokenAccess } from '@/api/types'
 import { AuthBars } from '@/components/auth/AuthFallback'
 import { AuthLayout } from '@/components/auth/AuthLayout'
 import { FormNotice } from '@/components/auth/Field'
@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { t } from '@/i18n'
 import { oa } from '@/i18n/oauth'
-import { tai } from '@/i18n/aiApps'
+import { ttp } from '@/i18n/thirdParty'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
@@ -25,8 +25,8 @@ import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 const leaveTo = (url: string) => window.location.assign(url)
 
 // Why something cannot be chosen; a reason a request does not give is read as the plain one.
-const why = (reason: AIReason) =>
-  (tai.consent.reasons as Partial<Record<AIReason, string>>)[reason] ?? tai.consent.reasons.ai_off
+const why = (reason: ThirdPartyReason) =>
+  (ttp.consent.reasons as Partial<Record<ThirdPartyReason, string>>)[reason] ?? ttp.consent.reasons.third_party_off
 
 // The page an MCP client sends the person to. It shows who asks and where the
 // answer goes, and lets the person pick the spaces and the access; the server
@@ -104,7 +104,7 @@ function ConsentForm({
   const refused = info.tenants.length > 0 && info.tenants.every((p) => p.reason === 'app_not_allowed')
   const [picked, setPicked] = useState<Set<string> | null>(null)
   const offered = info.spaces.filter((s) => s.tenant === tenant)
-  // A space the person may not export, or that takes no AI apps, is shown and cannot be chosen.
+  // A space the person may not export, or that takes no third-party apps, is shown and cannot be chosen.
   const open = offered.filter((s) => s.canExport && s.access !== 'off')
   const chosen = new Set(open.filter((s) => picked?.has(s.id) ?? s.personal).map((s) => s.id))
   const [busy, setBusy] = useState<'allow' | 'deny' | null>(null)
@@ -117,7 +117,7 @@ function ConsentForm({
   const spaceNote = (s: ConsentInfo['spaces'][number]) => {
     if (!s.canExport) return oa.consent.noExport
     if (s.access === 'off' || (s.access === 'read' && writable && canWrite))
-      return why(s.reason ?? (s.access === 'off' ? 'ai_off' : 'ai_read'))
+      return why(s.reason ?? (s.access === 'off' ? 'third_party_off' : 'third_party_read'))
     return ''
   }
 
@@ -171,7 +171,7 @@ function ConsentForm({
 
   if (refused)
     return (
-      <AuthLayout title={tai.consent.cannot(info.client.name)} intro={tai.consent.notAllowed}>
+      <AuthLayout title={ttp.consent.cannot(info.client.name)} intro={ttp.consent.notAllowed}>
         <div className="flex min-w-0 flex-col gap-4">
           <FormNotice focusRef={messageRef} attempt={attempt} stale={stale}>
             {error}
@@ -183,7 +183,7 @@ function ConsentForm({
             disabled={busy !== null || left}
             onClick={() => void decide(false)}
           >
-            {tai.consent.back}
+            {ttp.consent.back}
           </Button>
         </div>
       </AuthLayout>
@@ -247,7 +247,7 @@ function ConsentForm({
               {info.tenants.map((p) => (
                 <option key={p.id} value={p.id} disabled={!p.enabled || p.access === 'off'}>
                   {(p.home ? oa.consent.tenantHome : p.name) +
-                    (!p.enabled || p.access === 'off' ? oa.consent.tenantOff(why(p.reason ?? 'ai_off')) : '')}
+                    (!p.enabled || p.access === 'off' ? oa.consent.tenantOff(why(p.reason ?? 'third_party_off')) : '')}
                 </option>
               ))}
             </NativeSelect>
@@ -259,7 +259,7 @@ function ConsentForm({
 
         {/* One place alone and it takes nothing: the reason stands here, as no choice of places shows it. */}
         {most === 'off' ? (
-          <p className="text-sm text-muted-foreground">{why(place?.reason ?? 'ai_off')}</p>
+          <p className="text-sm text-muted-foreground">{why(place?.reason ?? 'third_party_off')}</p>
         ) : canWrite ? (
           <div className="grid min-w-0 gap-1.5">
             <Label htmlFor="consent-access">{oa.consent.access}</Label>
@@ -275,7 +275,7 @@ function ConsentForm({
               </option>
             </NativeSelect>
             <p id="consent-access-help" className="text-xs text-muted-foreground">
-              {writable ? oa.consent.accessHelp : why(place?.reason ?? 'ai_read')}
+              {writable ? oa.consent.accessHelp : why(place?.reason ?? 'third_party_read')}
             </p>
           </div>
         ) : (
@@ -310,10 +310,10 @@ function ConsentForm({
           )}
           {offered.length > 0 && open.length === 0 && (
             <p className="text-sm text-muted-foreground">
-              {offered.every((s) => !s.canExport) ? oa.consent.noneExport : tai.consent.nothing}
+              {offered.every((s) => !s.canExport) ? oa.consent.noneExport : ttp.consent.nothing}
             </p>
           )}
-          {days != null && <p className="text-xs text-muted-foreground">{tai.consent.lasts(days)}</p>}
+          {days != null && <p className="text-xs text-muted-foreground">{ttp.consent.lasts(days)}</p>}
           <p id="consent-spaces-help" className="text-xs text-muted-foreground">
             {oa.consent.spacesHelp}
           </p>

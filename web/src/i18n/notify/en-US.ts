@@ -141,7 +141,7 @@ export const notifyEn: NotifyMessages = {
     },
     appDisconnected: {
       admin: 'An administrator disconnected your apps or tokens',
-      space: (space: string) => `AI apps can no longer use “${space}”`,
+      space: (space: string) => `Third-party apps can no longer use “${space}”`,
       organization: (name: string) => `Organization: ${name}.`,
       names: (apps: string) => `${apps}.`,
       revoked: (n: number) => (n === 1 ? '1 API token was revoked.' : `${n} API tokens were revoked.`),

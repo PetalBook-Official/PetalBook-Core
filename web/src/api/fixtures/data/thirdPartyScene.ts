@@ -1,4 +1,4 @@
-// Connected apps and API tokens to look at (the dev mock's MOCK_AI): the person's own, other people's for the
+// Connected apps and API tokens to look at (the dev mock's MOCK_THIRD_PARTY): the person's own, other people's for the
 // administrators, a consent request, and the notices somebody whose apps were disconnected gets.
 
 import type { AdminGrant, AccessLevel, Grant } from '../../types.ts'
@@ -18,7 +18,7 @@ const CLIENTS: [app: string, name: string][] = [
 
 // `flags`: `many` (more than a hundred of everything), `limited` (the site allows less), `off`, `refused` (the app of
 // the consent request is not allowed).
-export function seedAI(d: FixtureData, flags: string[]) {
+export function seedThirdParty(d: FixtureData, flags: string[]) {
   const many = flags.includes('many')
   const set = (key: string, value: unknown) => {
     d.admin.settings.find((s) => s.key === key)!.site.value = value as never
@@ -40,7 +40,7 @@ export function seedAI(d: FixtureData, flags: string[]) {
 
   // Other people's: what the administrators and the managers of a space see.
   const person = (i: number) =>
-    d.auth.users.find((u) => u.username === `ai${i}`) ?? addPerson(d, `ai${i}`, { name: `Member ${i + 1}` })
+    d.auth.users.find((u) => u.username === `member${i}`) ?? addPerson(d, `member${i}`, { name: `Member ${i + 1}` })
   const grant = (app: string, name: string, who: number) => {
     const user = person(who)
     const g: AdminGrant = {
@@ -93,27 +93,33 @@ export function seedAI(d: FixtureData, flags: string[]) {
       d.admin.grants.at(-1)!.tenant = org.id
     }
 
-  set('ai.apps', { mode: 'any', allow: [], block: ['unwanted.example'] })
+  set('thirdParty.apps', { mode: 'any', allow: [], block: ['unwanted.example'] })
   if (many)
-    set('ai.apps', {
+    set('thirdParty.apps', {
       mode: 'listed',
       allow: ['assistant.example.com', '@local', ...Array.from({ length: 118 }, (_, i) => `app${i + 1}.example.test`)],
       block: Array.from({ length: 110 }, (_, i) => `blocked${i + 1}.example`),
     })
   if (flags.includes('limited')) {
-    set('ai.access', 'read')
+    set('thirdParty.access', 'read')
     set('tokens.access', 'read')
-    set('ai.maxDays', 90)
+    set('thirdParty.maxDays', 90)
     set('tokens.maxDays', 365)
-    set('ai.apps', {
+    set('thirdParty.apps', {
       mode: 'listed',
       allow: ['assistant.example.com', 'writer.example.com', '@local', 'client.example'],
       block: ['unwanted.example'],
     })
   }
-  if (flags.includes('off')) set('ai.access', 'off')
-  if (flags.includes('refused')) set('ai.apps', { mode: 'any', allow: [], block: ['client.example'] })
-  for (const key of ['ai.access', 'tokens.access'] as const)
+  if (flags.includes('read')) {
+    set('thirdParty.access', 'read')
+    set('tokens.access', 'read')
+  }
+  if (flags.includes('listed'))
+    set('thirdParty.apps', { mode: 'listed', allow: ['assistant.example.com', 'writer.example.com'], block: [] })
+  if (flags.includes('off')) set('thirdParty.access', 'off')
+  if (flags.includes('refused')) set('thirdParty.apps', { mode: 'any', allow: [], block: ['client.example'] })
+  for (const key of ['thirdParty.access', 'tokens.access'] as const)
     d.features[key] = d.admin.settings.find((s) => s.key === key)!.site.value !== 'off'
 
   d.auth.consents.dev = {

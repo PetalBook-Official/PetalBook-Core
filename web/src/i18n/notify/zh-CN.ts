@@ -140,7 +140,7 @@ export const notifyZhCN = {
     },
     appDisconnected: {
       admin: '管理员停用了你的应用或令牌',
-      space: (space: string) => `AI 应用不能再使用空间「${space}」`,
+      space: (space: string) => `第三方应用不能再使用空间「${space}」`,
       organization: (name: string) => `组织：${name}。`,
       names: (apps: string) => `${apps}。`,
       revoked: (n: number) => `已撤销 ${n} 个 API 令牌。`,

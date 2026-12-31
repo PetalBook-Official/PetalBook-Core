@@ -894,22 +894,23 @@ function suite(target: Target) {
           expect((await call(admin, 'GET', '/api/admin/tokens?limit=0')).status).toBe(400)
         })
 
-        it('the levels of machine access are the settings ai.access and tokens.access: off, read or write, changed one at a time, and put back', async () => {
+        it('the levels of machine access are the settings thirdParty.access and tokens.access: off, read or write, changed one at a time, and put back', async () => {
           const before = {
             tokens: await siteValue(admin, 'tokens.access'),
-            ai: await siteValue(admin, 'ai.access'),
+            thirdParty: await siteValue(admin, 'thirdParty.access'),
           }
-          expect(before).toEqual({ tokens: 'write', ai: 'write' })
+          expect(before).toEqual({ tokens: 'write', thirdParty: 'write' })
           try {
             for (const level of ['off', 'read', 'write']) {
               const put = await putSite(admin, 'tokens.access', level)
               expect([put.status, put.json.site.value]).toEqual([200, level])
               expect(await siteValue(admin, 'tokens.access')).toBe(level)
-              expect(await siteValue(admin, 'ai.access')).toBe('write')
+              expect(await siteValue(admin, 'thirdParty.access')).toBe('write')
             }
-            for (const bad of [false, 'no']) expect((await putSite(admin, 'ai.access', bad)).json.error).toBe('invalid')
+            for (const bad of [false, 'no'])
+              expect((await putSite(admin, 'thirdParty.access', bad)).json.error).toBe('invalid')
           } finally {
-            await putSites(admin, { 'tokens.access': before.tokens, 'ai.access': before.ai })
+            await putSites(admin, { 'tokens.access': before.tokens, 'thirdParty.access': before.thirdParty })
           }
           expect(await siteValue(admin, 'tokens.access')).toBe('write')
         })
@@ -1639,8 +1640,8 @@ function suite(target: Target) {
       const roleOf = async (b: Browser, space: string) =>
         ((await call(b, 'GET', '/api/spaces')).json.spaces as SpaceInfo[]).find((s) => s.id === space)
 
-      // docs/api.md, "AI apps and tokens: who limits them, who disconnects them".
-      describe('AI apps and tokens', () => {
+      // docs/api.md, "Third-party apps and tokens: who limits them, who disconnects them".
+      describe('Third-party apps and tokens', () => {
         type Member_ = Awaited<ReturnType<typeof newMember>>
         const NONE = { ended: 0, people: 0, kept: 0 }
         // The address of the authorization server, "" on a server that has none: one started
@@ -1706,21 +1707,21 @@ function suite(target: Target) {
         const LOCAL_URI = 'http://127.0.0.1:53124/cb'
 
         it('the policy answer has the five settings, for the site; others are refused', async () => {
-          const r = await call(admin, 'GET', '/api/admin/ai/policy')
+          const r = await call(admin, 'GET', '/api/admin/third-party/policy')
           expect(r.status).toBe(200)
           expect(r.json.settings.map((x: { key: string }) => x.key)).toEqual([
-            'ai.access',
+            'thirdParty.access',
             'tokens.access',
-            'ai.apps',
-            'ai.maxDays',
+            'thirdParty.apps',
+            'thirdParty.maxDays',
             'tokens.maxDays',
           ])
           expect(r.json.settings[0]).toMatchObject({ kind: 'choice', tenant: null, effective: 'write', editable: true })
           expect(r.json.settings[2].entries).toEqual([])
-          const none = await call(admin, 'GET', '/api/admin/ai/policy?tenant=01ZZZZZZZZ')
+          const none = await call(admin, 'GET', '/api/admin/third-party/policy?tenant=01ZZZZZZZZ')
           expect([none.status, none.json.error]).toEqual([404, 'not_found'])
           const m = await newMember(uniq('aip'))
-          const refused = await call(m.browser, 'GET', '/api/admin/ai/policy')
+          const refused = await call(m.browser, 'GET', '/api/admin/third-party/policy')
           expect([refused.status, refused.json.error]).toEqual([403, 'forbidden'])
         })
 
@@ -1748,12 +1749,12 @@ function suite(target: Target) {
             [m.browser, 'DELETE', '/api/account/grants'],
             [m.browser, 'PATCH', '/api/account/grants/NOSUCHGRANT', { access: 'read' }],
             [admin, 'GET', '/api/admin/grants'],
-            [admin, 'GET', '/api/admin/ai/apps'],
+            [admin, 'GET', '/api/admin/third-party/apps'],
             [admin, 'DELETE', '/api/admin/grants/NOSUCHGRANT'],
-            [admin, 'POST', '/api/admin/ai/disconnect', { all: true }],
-            [m.browser, 'GET', `/api/spaces/${space}/ai`],
-            [m.browser, 'PUT', `/api/spaces/${space}/ai/access`, { value: 'read' }],
-            [m.browser, 'GET', `/api/spaces/${space}/ai/grants`],
+            [admin, 'POST', '/api/admin/third-party/disconnect', { all: true }],
+            [m.browser, 'GET', `/api/spaces/${space}/third-party`],
+            [m.browser, 'PUT', `/api/spaces/${space}/third-party/access`, { value: 'read' }],
+            [m.browser, 'GET', `/api/spaces/${space}/third-party/grants`],
           ] as [Browser, string, string, unknown?][]) {
             const r = await call(b, method, path, body)
             expect([r.status, r.json?.error], `${method} ${path}`).toEqual([404, 'not_found'])
@@ -1774,7 +1775,7 @@ function suite(target: Target) {
           const g = mine.find((x) => x.app === appHost())
           expect(g).toMatchObject({ access: 'write', effective: 'write', reason: null, ends: null, needsRemake: false })
 
-          const apps = await call(admin, 'GET', '/api/admin/ai/apps?sort=app')
+          const apps = await call(admin, 'GET', '/api/admin/third-party/apps?sort=app')
           expect(apps.status).toBe(200)
           expect(apps.json.total).toEqual({ apps: 2, people: 1, grants: 2 })
           expect(apps.json.items.find((a: { app: string }) => a.app === appHost())).toMatchObject({
@@ -1787,7 +1788,7 @@ function suite(target: Target) {
           expect(listed.status).toBe(200)
           expect(listed.json.items.map((i: { id: string }) => i.id).sort()).toEqual(mine.map((x) => x.id).sort())
           expect(listed.json.items[0].owner).toMatchObject({ id: m.user.id, username: m.user.username })
-          for (const path of ['/api/admin/ai/apps', '/api/admin/grants']) {
+          for (const path of ['/api/admin/third-party/apps', '/api/admin/grants']) {
             const refused = await call(m.browser, 'GET', path)
             expect([refused.status, refused.json.error], path).toEqual([403, 'forbidden'])
           }
@@ -1818,7 +1819,7 @@ function suite(target: Target) {
           const b = await newMember(uniq('aie'))
           const sa = await personalSpace(a)
           const sb = await personalSpace(b)
-          const disconnect = (body: unknown) => call(admin, 'POST', '/api/admin/ai/disconnect', body)
+          const disconnect = (body: unknown) => call(admin, 'POST', '/api/admin/third-party/disconnect', body)
 
           await connect(a, appURI(), [sa])
           const [g] = await myGrants(a)
@@ -1838,21 +1839,21 @@ function suite(target: Target) {
           expect((await disconnect({ all: true })).json).toEqual(NONE)
           for (const bad of [{}, { all: true, block: true }, { user: a.user.id, all: true }])
             expect((await disconnect(bad)).json.error, JSON.stringify(bad)).toBe('invalid')
-          const refused = await call(a.browser, 'POST', '/api/admin/ai/disconnect', { all: true })
+          const refused = await call(a.browser, 'POST', '/api/admin/third-party/disconnect', { all: true })
           expect([refused.status, refused.json.error]).toEqual([403, 'forbidden'])
 
-          const before = await siteValue(admin, 'ai.apps')
+          const before = await siteValue(admin, 'thirdParty.apps')
           try {
             await connect(a, appURI(), [sa])
             const blocked = await disconnect({ app: appHost(), block: true })
             expect([blocked.status, blocked.json]).toEqual([200, { ended: 1, people: 1, kept: 0 }])
-            const entries = (await call(admin, 'GET', '/api/admin/ai/policy')).json.settings[2].entries
+            const entries = (await call(admin, 'GET', '/api/admin/third-party/policy')).json.settings[2].entries
             expect(entries).toEqual([{ app: appHost(), list: 'block', by: 'site' }])
           } finally {
             // A list is written with the one it was made from.
-            const put = await call(admin, 'PUT', '/api/admin/settings/ai.apps', {
+            const put = await call(admin, 'PUT', '/api/admin/settings/thirdParty.apps', {
               value: before,
-              base: await siteValue(admin, 'ai.apps'),
+              base: await siteValue(admin, 'thirdParty.apps'),
             })
             expect(put.status, JSON.stringify(put.json)).toBe(200)
           }
@@ -1865,7 +1866,7 @@ function suite(target: Target) {
           const outsider = await newMember(uniq('aik'))
           const space = (await call(owner.browser, 'POST', '/api/spaces', { name: uniq('aiteam') })).json.id as string
           await addMember(owner, space, editor, 'editor')
-          const at = `/api/spaces/${space}/ai`
+          const at = `/api/spaces/${space}/third-party`
 
           const row = await call(owner.browser, 'GET', at)
           expect([row.status, row.json]).toEqual([
@@ -1927,16 +1928,16 @@ function suite(target: Target) {
             ['GET', '/api/account/grants'],
             ['DELETE', '/api/account/grants'],
             ['PATCH', '/api/account/grants/NOSUCHGRANT', { access: 'read' }],
-            ['GET', '/api/admin/ai/policy'],
-            ['GET', '/api/admin/ai/apps'],
+            ['GET', '/api/admin/third-party/policy'],
+            ['GET', '/api/admin/third-party/apps'],
             ['GET', '/api/admin/grants'],
             ['DELETE', '/api/admin/grants/NOSUCHGRANT'],
-            ['POST', '/api/admin/ai/disconnect', { all: true }],
+            ['POST', '/api/admin/third-party/disconnect', { all: true }],
             ['POST', '/api/admin/tokens/revoke', { all: true }],
-            ['GET', `/api/spaces/${space}/ai`],
-            ['PUT', `/api/spaces/${space}/ai/access`, { value: 'off' }],
-            ['GET', `/api/spaces/${space}/ai/grants`],
-            ['DELETE', `/api/spaces/${space}/ai/grants?all=true`],
+            ['GET', `/api/spaces/${space}/third-party`],
+            ['PUT', `/api/spaces/${space}/third-party/access`, { value: 'off' }],
+            ['GET', `/api/spaces/${space}/third-party/grants`],
+            ['DELETE', `/api/spaces/${space}/third-party/grants?all=true`],
           ] as [string, string, unknown?][]) {
             const r = await call(browser(), method, path, body, bearer)
             expect([r.status, r.json?.error], `${method} ${path}`).toEqual([403, 'token_scope'])

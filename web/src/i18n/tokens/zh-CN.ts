@@ -57,10 +57,9 @@ export const tokensZhCN = {
   revoked: '已吊销',
   mcp: {
     title: '连接 MCP 客户端',
-    help: 'MCP（模型上下文协议）让 AI 助手等兼容的客户端读取你的页面；获得读写权限时，也可以修改页面。',
+    help: 'MCP（模型上下文协议）让 Claude 等兼容的客户端读取你的页面；获得读写权限时，也可以修改页面。',
     helpBoth: '可以用下面两种方式之一连接。',
     helpOne: '连接方法如下。',
-    off: '你的组织已关闭 MCP，暂时不能连接新的客户端。',
     addressLabel: 'MCP 服务器地址',
     addressHelp: '在客户端中填入这个地址。',
     addressGuessed:

@@ -1,14 +1,14 @@
-// The five settings of AI apps and tokens, each saved at once: how much may be done, which apps, and for how long.
+// The five settings of third-party apps and tokens, each saved at once: how much may be done, which apps, and for how long.
 // What the layer above has shut cannot be chosen here.
 
 import { useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { usePutSetting } from '@/api/admin'
-import { useAIChanged } from '@/api/ai'
+import { useThirdPartyChanged } from '@/api/thirdParty'
 import { ApiError } from '@/api/client'
-import type { AccessLevel, AIAppEntry, AIAppsDoc, AIPolicySetting } from '@/api/types'
-import { useFocusAfterRemoval } from '@/components/ai/Lists'
-import { appName } from '@/components/ai/words'
+import type { AccessLevel, ThirdPartyAppEntry, ThirdPartyAppsDoc, ThirdPartyPolicySetting } from '@/api/types'
+import { useFocusAfterRemoval } from '@/components/thirdParty/Lists'
+import { appName } from '@/components/thirdParty/words'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { AddButton, FormDialog } from '@/components/people/FormDialog'
 import { SettingsRow, SettingsUnder } from '@/components/settings/SettingsParts'
@@ -20,46 +20,52 @@ import { Label } from '@/components/ui/label'
 import { ListSearch, ShowAll } from '@/components/ui/long-list'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Segmented } from '@/components/ui/segmented'
-import { tai } from '@/i18n/aiApps'
+import { ttp } from '@/i18n/thirdParty'
 import { t } from '@/i18n'
+import { isLocked, useLeavesOutHeld } from '@/lib/siteLimit'
 import { failureText } from '@/lib/failure'
 import { fold } from '@/lib/spaceList'
 import { useOwnToast } from '@/lib/ownToast'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
+import { DAYS, LEVELS, openDays, openLevels } from './held'
 
-const words = tai.admin
-const LEVELS: AccessLevel[] = ['off', 'read', 'write']
-const DAYS = [30, 90, 180, 365]
+const words = ttp.admin
 const LIST_MAX = 200
 const LOCAL = '@local'
 // A label of a host: letters, digits, "_" and "-", the last not at either end.
 const LABEL = /^(?!-)[a-z0-9_-]{1,63}(?<!-)$/
-const NO_APPS: AIAppsDoc = { mode: 'any', allow: [], block: [] }
+const NO_APPS: ThirdPartyAppsDoc = { mode: 'any', allow: [], block: [] }
 
 export interface PolicyProps {
-  setting: AIPolicySetting
+  setting: ThirdPartyPolicySetting
   // The organization the page is of; undefined across the site.
   tenant: string | undefined
   may: boolean
 }
 
 // What the layer of the page says itself; null where an organization follows the site.
-const ownValue = (s: AIPolicySetting, tenant: string | undefined) => (tenant ? (s.tenant?.value ?? null) : s.site.value)
+const ownValue = (s: ThirdPartyPolicySetting, tenant: string | undefined) =>
+  tenant ? (s.tenant?.value ?? null) : s.site.value
 
 function useSave({ setting, tenant }: PolicyProps) {
   const put = usePutSetting()
-  const changed = useAIChanged()
+  const changed = useThirdPartyChanged()
   const own = useOwnToast()
   return {
     busy: put.isPending,
-    save: async (value: unknown, base?: unknown) => {
+    // `refused` takes the answer for an app that may not be listed, in place of a note.
+    save: async (value: unknown, base?: unknown, refused?: () => void) => {
       try {
         await put.mutateAsync({ tenant, key: setting.key, value, ...(base !== undefined ? { base } : {}) })
         own.success(words.saved)
         return true
       } catch (e) {
+        if (refused && e instanceof ApiError && e.code === 'app_not_allowed') {
+          refused()
+          return false
+        }
         const stale = e instanceof ApiError && e.status === 409 && e.code === 'conflict'
-        own.error(stale ? words.changedElsewhere : t.fmt.labeled(tai.failed, failureText(e)))
+        own.error(stale ? words.changedElsewhere : t.fmt.labeled(ttp.failed, failureText(e)))
         return false
       } finally {
         await changed()
@@ -68,11 +74,13 @@ function useSave({ setting, tenant }: PolicyProps) {
   }
 }
 
-// What the layer above says of this one, with the way back to its value.
+// What the layer above says of this one, to who is told of it (lib/siteLimit), with the way back to its value.
 function Under({ props, limited }: { props: PolicyProps; limited: boolean }) {
   const { setting, tenant, may } = props
   const { save, busy } = useSave(props)
-  const note = !tenant ? '' : setting.reason?.mode === 'lock' ? words.setBySite : limited ? words.limitedBySite : ''
+  const leaveOut = useLeavesOutHeld()
+  const note =
+    !tenant || leaveOut ? '' : setting.reason?.mode === 'lock' ? words.setBySite : limited ? words.limitedBySite : ''
   const own = ownValue(setting, tenant)
   const back = !!tenant && may && setting.editable && own !== null
   if (!note && !back) return null
@@ -84,7 +92,7 @@ function Under({ props, limited }: { props: PolicyProps; limited: boolean }) {
           type="button"
           disabled={busy}
           className="underline underline-offset-4 touch-hit outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-          onClick={() => void save(null, setting.key === 'ai.apps' ? own : undefined)}
+          onClick={() => void save(null, setting.key === 'thirdParty.apps' ? own : undefined)}
         >
           {words.followSite}
         </button>
@@ -94,39 +102,43 @@ function Under({ props, limited }: { props: PolicyProps; limited: boolean }) {
 }
 
 export function LevelRow({ title, ...props }: PolicyProps & { title: string }) {
-  const { setting, may } = props
+  const { setting, tenant, may } = props
   const { save, busy } = useSave(props)
+  const leaveOut = useLeavesOutHeld()
   const value = setting.effective as AccessLevel
-  const rule = setting.reason
-  const max = rule?.mode === 'tighten' && rule.floor !== undefined ? (rule.floor as AccessLevel) : 'write'
-  const open = (l: AccessLevel) =>
-    LEVELS.indexOf(l) <= LEVELS.indexOf(max) && (!rule?.options || rule.options.includes(l))
+  // A lock says itself by shutting the whole control.
+  const open = isLocked(setting) ? LEVELS : openLevels(setting, undefined)
   return (
-    <div data-slot={setting.key === 'ai.access' ? 'ai-level' : 'token-level'}>
+    <div data-slot={setting.key === 'thirdParty.access' ? 'third-party-level' : 'token-level'}>
       <SettingsRow title={title}>
         <Segmented
           label={title}
           value={value}
           disabled={!may || !setting.editable || busy}
           onChange={(v) => v !== value && void save(v)}
-          options={LEVELS.map((l) => ({ value: l, label: tai.levels[l], disabled: !open(l) }))}
+          options={(leaveOut ? openLevels(setting, tenant) : LEVELS).map((l) => ({
+            value: l,
+            label: ttp.levels[l],
+            disabled: !open.includes(l),
+          }))}
           className="sm:min-w-72"
         />
       </SettingsRow>
-      <Under props={props} limited={!LEVELS.every(open)} />
+      <Under props={props} limited={open.length < LEVELS.length} />
     </div>
   )
 }
 
 export function DaysRow({ title, ...props }: PolicyProps & { title: string }) {
-  const { setting, may } = props
+  const { setting, tenant, may } = props
   const { save, busy } = useSave(props)
+  const leaveOut = useLeavesOutHeld()
   const value = (setting.effective ?? null) as number | null
   const rule = setting.reason
   const max = rule?.mode === 'tighten' && typeof rule.floor === 'number' ? rule.floor : null
-  const choices = [...new Set([...DAYS, ...(value === null ? [] : [value]), ...(max === null ? [] : [max])])].sort(
-    (a, b) => a - b,
-  )
+  const choices = leaveOut
+    ? openDays(setting, tenant).filter((n): n is number => n !== null)
+    : [...new Set([...DAYS, ...(value === null ? [] : [value]), ...(max === null ? [] : [max])])].sort((a, b) => a - b)
   return (
     <div>
       <SettingsRow title={title}>
@@ -136,9 +148,11 @@ export function DaysRow({ title, ...props }: PolicyProps & { title: string }) {
           disabled={!may || !setting.editable || busy}
           onChange={(e) => void save(e.target.value === '' ? null : Number(e.target.value))}
         >
-          <option value="" disabled={max !== null}>
-            {words.noLimit}
-          </option>
+          {(!leaveOut || openDays(setting, tenant).includes(null)) && (
+            <option value="" disabled={max !== null}>
+              {words.noLimit}
+            </option>
+          )}
           {choices.map((n) => (
             <option key={n} value={n} disabled={max !== null && n > max}>
               {words.days(n)}
@@ -155,31 +169,38 @@ export function DaysRow({ title, ...props }: PolicyProps & { title: string }) {
 export function AppsRows(props: PolicyProps) {
   const { setting, tenant, may } = props
   const { save, busy } = useSave(props)
-  const stored = ownValue(setting, tenant) as AIAppsDoc | null
+  const leaveOut = useLeavesOutHeld()
+  const stored = ownValue(setting, tenant) as ThirdPartyAppsDoc | null
   const own = stored ?? NO_APPS
   // Listed where either layer says so: an app has to pass both.
   // A rule of the site for one organization stands in place of its document: the answer says which mode is above.
-  const siteMode = setting.limit?.mode ?? (setting.site.value as AIAppsDoc | null)?.mode
+  const siteMode = setting.limit?.mode ?? (setting.site.value as ThirdPartyAppsDoc | null)?.mode
   const listed = own.mode === 'listed' || siteMode === 'listed'
   const entries = setting.entries ?? []
   const layer = tenant ? 'tenant' : 'site'
   const disabled = !may || !setting.editable || busy
-  const write = (next: AIAppsDoc) => save(next, stored)
+  const write = (next: ThirdPartyAppsDoc, refused?: () => void) => save(next, stored, refused)
   // An organization cannot allow more than a site that allows only its list: that stands chosen, and "all" is shut.
   const siteListed = !!tenant && siteMode === 'listed'
   const mode = siteListed ? 'listed' : own.mode
   // What the two layers come to for an app: neither blocks it, and each that has a list lists it.
-  const named = (list: 'allow' | 'block', by: AIAppEntry['by'], app: string) =>
+  const named = (list: 'allow' | 'block', by: ThirdPartyAppEntry['by'], app: string) =>
     entries.some((e) => e.list === list && e.by === by && e.app === app)
   const allows = (app: string) =>
     !named('block', 'site', app) &&
     !named('block', 'tenant', app) &&
     (siteMode !== 'listed' || named('allow', 'site', app)) &&
     (!tenant || own.mode !== 'listed' || own.allow.includes(app))
+  // Whether the site lets the app be connected at all.
+  const siteLets = (app: string) =>
+    !named('block', 'site', app) && (siteMode !== 'listed' || named('allow', 'site', app))
   // One row for an app that both layers list.
   const rowsOf = (list: 'allow' | 'block'): AppRow[] => {
     const rows = new Map<string, AppRow>()
     for (const e of entries.filter((x) => x.list === list)) {
+      // Where what the site holds is left out, so are the apps it does not allow, and a list of its own that is not in
+      // force.
+      if (leaveOut && (!siteLets(e.app) || (e.by === 'site' && list === 'allow' && siteMode !== 'listed'))) continue
       const row = rows.get(e.app) ?? { app: e.app, site: false, mine: false, refused: false }
       if (e.by === 'site') row.site = true
       if (e.by === layer) row.mine = true
@@ -190,24 +211,30 @@ export function AppsRows(props: PolicyProps) {
   }
   // An entry of the organization's counts only while its list does: adding one under a site's list turns it on. Its
   // mode stays as it is when entries are removed, so an empty list opens nothing again.
-  const writeList = (list: 'allow' | 'block', apps: string[], adding = false) =>
-    write({ ...own, ...(adding && siteListed && list === 'allow' ? { mode: 'listed' as const } : {}), [list]: apps })
+  const writeList = (list: 'allow' | 'block', apps: string[], adding = false, refused?: () => void) =>
+    write(
+      { ...own, ...(adding && siteListed && list === 'allow' ? { mode: 'listed' as const } : {}), [list]: apps },
+      refused,
+    )
   return (
-    <div className="grid min-w-0 gap-2" data-slot="ai-apps">
+    <div className="grid min-w-0 gap-2" data-slot="third-party-apps">
       <div>
-        <SettingsRow title={words.allowed}>
-          <Segmented
-            label={words.allowed}
-            value={mode}
-            disabled={disabled}
-            onChange={(next) => next !== mode && void write({ ...own, mode: next as AIAppsDoc['mode'] })}
-            options={[
-              { value: 'any', label: words.modeAll, disabled: siteListed },
-              { value: 'listed', label: words.modeListed },
-            ]}
-            className="sm:min-w-56"
-          />
-        </SettingsRow>
+        {/* Under a site that allows only its list there is one mode: no choice to show. */}
+        {!(leaveOut && siteListed) && (
+          <SettingsRow title={words.allowed}>
+            <Segmented
+              label={words.allowed}
+              value={mode}
+              disabled={disabled}
+              onChange={(next) => next !== mode && void write({ ...own, mode: next as ThirdPartyAppsDoc['mode'] })}
+              options={[
+                { value: 'any', label: words.modeAll, disabled: siteListed },
+                { value: 'listed', label: words.modeListed },
+              ]}
+              className="sm:min-w-56"
+            />
+          </SettingsRow>
+        )}
         <Under props={props} limited={siteListed} />
       </div>
       {(['allow', 'block'] as const)
@@ -216,8 +243,10 @@ export function AppsRows(props: PolicyProps) {
           <AppEntries
             key={list}
             list={list}
+            title={list === 'block' ? words.blockList : leaveOut && siteListed ? words.allowed : words.allowList}
             entries={rowsOf(list)}
-            fromSite={!!tenant}
+            fromSite={!!tenant && !leaveOut}
+            refuses={(app) => leaveOut && !siteLets(app)}
             narrows={siteListed && list === 'allow' && own.mode !== 'listed'}
             disabled={disabled}
             may={may && setting.editable}
@@ -228,7 +257,7 @@ export function AppsRows(props: PolicyProps) {
                 own[list].filter((a) => a !== app),
               )
             }
-            onAdd={(app) => writeList(list, [...own[list], app], true)}
+            onAdd={(app, refused) => writeList(list, [...own[list], app], true, refused)}
           />
         ))}
     </div>
@@ -264,9 +293,9 @@ function AllApps({
   const { box, atRef } = useFocusAfterRemoval(entries.length)
   return (
     <ResponsiveDialog open onOpenChange={(open) => !open && onClose()} title={title}>
-      <div className="flex min-w-0 flex-col gap-3 py-1" data-slot="ai-window">
+      <div className="flex min-w-0 flex-col gap-3 py-1" data-slot="third-party-window">
         <ListSearch value={q} onChange={setQ} label={words.searchApps} />
-        {shown.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{tai.noMatch}</p>}
+        {shown.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{ttp.noMatch}</p>}
         <ul
           ref={box}
           tabIndex={-1}
@@ -286,6 +315,8 @@ function AllApps({
 
 function AppEntries({
   list,
+  title,
+  refuses,
   entries,
   own,
   fromSite,
@@ -296,6 +327,9 @@ function AppEntries({
   onAdd,
 }: {
   list: 'allow' | 'block'
+  title: string
+  // An app that cannot be listed at all: the window that adds says so.
+  refuses: (app: string) => boolean
   entries: AppRow[]
   // What the layer of the page lists itself.
   own: string[]
@@ -306,17 +340,16 @@ function AppEntries({
   may: boolean
   disabled: boolean
   onRemove: (app: string) => void
-  onAdd: (app: string) => Promise<boolean>
+  onAdd: (app: string, refused: () => void) => Promise<boolean>
 }) {
   const [adding, setAdding] = useState(false)
   const [all, setAll] = useState(false)
-  const title = list === 'allow' ? words.allowList : words.blockList
-  const id = `ai-list-${list}`
+  const id = `third-party-list-${list}`
   const rows = (shown: AppRow[]) =>
     shown.map((e) => {
       const name = appName(e.app)
       return (
-        <li key={e.app} className="flex min-h-11 min-w-0 items-center gap-2" data-slot="ai-entry">
+        <li key={e.app} className="flex min-h-11 min-w-0 items-center gap-2" data-slot="third-party-entry">
           <span className="min-w-0 truncate py-1 text-sm" title={name}>
             {name}
           </span>
@@ -345,14 +378,14 @@ function AppEntries({
     })
   return (
     <div className="grid min-w-0 gap-2">
-      <div className="grid min-w-0 gap-1.5 rounded-lg border px-3 py-2" data-slot={`ai-${list}`}>
+      <div className="grid min-w-0 gap-1.5 rounded-lg border px-3 py-2" data-slot={`third-party-${list}`}>
         <div className="flex items-center justify-between gap-2">
           <h4 id={id} className="min-w-0 text-sm font-medium">
             {title}
           </h4>
           {may && (
             <AddButton size="sm" disabled={disabled || own.length >= LIST_MAX} onClick={() => setAdding(true)}>
-              {words.add}
+              {narrows ? words.narrow : words.add}
             </AddButton>
           )}
         </div>
@@ -369,13 +402,14 @@ function AppEntries({
           </ul>
         )}
       </div>
-      {entries.length > ON_PAGE && <ShowAll onClick={() => setAll(true)}>{tai.viewAll(entries.length)}</ShowAll>}
+      {entries.length > ON_PAGE && <ShowAll onClick={() => setAll(true)}>{ttp.viewAll(entries.length)}</ShowAll>}
       {all && <AllApps title={title} entries={entries} rows={rows} onClose={() => setAll(false)} />}
       {adding && (
         <AddApp
           title={list === 'allow' ? words.addAllow : words.addBlock}
           description={narrows ? words.narrows : undefined}
-          onAdd={(app) => (own.includes(app) ? Promise.resolve(true) : onAdd(app))}
+          refuses={refuses}
+          onAdd={(app, refused) => (own.includes(app) ? Promise.resolve(true) : onAdd(app, refused))}
           onClose={() => setAdding(false)}
         />
       )}
@@ -406,12 +440,14 @@ export function hostOf(typed: string): string | null {
 function AddApp({
   title,
   description,
+  refuses,
   onAdd,
   onClose,
 }: {
   title: string
   description?: string
-  onAdd: (app: string) => Promise<boolean>
+  refuses: (app: string) => boolean
+  onAdd: (app: string, refused: () => void) => Promise<boolean>
   onClose: () => void
 }) {
   const [text, setText] = useState('')
@@ -421,8 +457,9 @@ function AddApp({
   const submit = async () => {
     const app = local ? LOCAL : hostOf(text)
     if (app === null) return setError(words.badAddress)
+    if (refuses(app)) return setError(words.appRefused)
     setBusy(true)
-    const done = await onAdd(app)
+    const done = await onAdd(app, () => setError(words.appRefused))
     setBusy(false)
     if (done) onClose()
   }
@@ -432,18 +469,18 @@ function AddApp({
       onOpenChange={(open) => !open && onClose()}
       title={title}
       description={description}
-      cancel={tai.cancel}
+      cancel={ttp.cancel}
       submit={words.add}
       busy={busy}
       disabled={!local && text.trim() === ''}
       onSubmit={() => void submit()}
       error={error}
-      slot="ai-add"
+      slot="third-party-add"
     >
       <div className="grid gap-1.5">
-        <Label htmlFor="ai-add-address">{words.address}</Label>
+        <Label htmlFor="third-party-add-address">{words.address}</Label>
         <Input
-          id="ai-add-address"
+          id="third-party-add-address"
           type="text"
           inputMode="url"
           autoCapitalize="none"

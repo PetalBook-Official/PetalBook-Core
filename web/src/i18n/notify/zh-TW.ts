@@ -142,7 +142,7 @@ export const notifyZhTW = {
     },
     appDisconnected: {
       admin: '管理員停用了你的應用程式或權杖',
-      space: (space: string) => `AI 應用程式不能再使用空間「${space}」`,
+      space: (space: string) => `第三方應用程式不能再使用空間「${space}」`,
       organization: (name: string) => `組織：${name}。`,
       names: (apps: string) => `${apps}。`,
       revoked: (n: number) => `已撤銷 ${n} 個 API 權杖。`,

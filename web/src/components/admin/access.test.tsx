@@ -5,15 +5,16 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { addGrant, addPerson, addTenant, addToken, asOrgAdmin, ownRule, setSite } from '@/testing/adminScene'
 import type { FixtureData } from '@/api/fixtures/data/model'
-import type { AIAppsDoc, SettingLower } from '@/api/types'
-import { tai } from '@/i18n/aiApps'
+import type { ThirdPartyAppsDoc, SettingLower } from '@/api/types'
+import { ttp } from '@/i18n/thirdParty'
 import { tc } from '@/i18n/console'
+import { t } from '@/i18n'
 import { tk } from '@/i18n/tokens'
 import { relativeTime, shortDate } from '@/lib/time'
 import { AdminGate } from './AdminGate'
-import { hostOf } from './ai/Policy'
+import { hostOf } from './thirdParty/Policy'
 
-// The administration's "AI and connected apps" (docs/api.md, "AI apps and tokens"), against the fixture server.
+// The administration's "Third-party apps and tokens" (docs/api.md, "Third-party apps and tokens"), against the fixture server.
 
 beforeAll(installDomShims)
 beforeAll(async () => void (await import('./AccessPanel')), 30_000)
@@ -51,7 +52,7 @@ const answer = async (label: string) => {
   await click(button(label, question()!))
 }
 const menu = async (of: string, item: string, root: ParentNode = document) => {
-  await click(root.querySelector(`[aria-label="${tai.actionsFor(of)}"]`))
+  await click(root.querySelector(`[aria-label="${ttp.actionsFor(of)}"]`))
   await settle(() => all('[role="menuitem"]').some((i) => i.textContent === item), `the menu entry ${item}`)
   await click(all('[role="menuitem"]').find((i) => i.textContent === item))
 }
@@ -59,7 +60,8 @@ const writes = (method: string, start: string) =>
   m!.requests
     .filter((r) => r.method === method && r.url.startsWith(start))
     .map((r) => [r.url, r.body ? JSON.parse(r.body) : null] as const)
-const ready = () => settle(() => part('ai-level') !== undefined && part('ai-apps') !== undefined, 'the page')
+const ready = () =>
+  settle(() => part('third-party-level') !== undefined && part('third-party-apps') !== undefined, 'the page')
 
 // `n` people connected to `client`, each once.
 const connect = (d: FixtureData, client: string, names: string[], extra = {}) => {
@@ -73,39 +75,43 @@ const apps = (d: FixtureData) => {
   connect(d, 'Cursor', ['carol'])
 }
 
-describe('the page of AI and connected apps', () => {
+describe('the page of third-party apps and tokens', () => {
   it('has its name, its parts in order, and no field standing open', async () => {
     m = await open(apps)
     await ready()
-    await settle(() => slot('ai-app').length === 2, 'the apps')
-    expect(['AI and connected apps', 'AI 与应用连接']).toContain(tc.tabs.security.access)
+    await settle(() => slot('third-party-app').length === 2, 'the apps')
+    expect(['Third-party apps and tokens', '第三方应用与令牌']).toContain(tc.tabs.security.access)
     const headings = all('h2, h3').map((h) => h.textContent)
-    const order = [tai.admin.appsTitle, tai.admin.connected, tai.tokens.title]
+    const order = [ttp.admin.appsTitle, ttp.admin.connected, ttp.tokens.title]
     expect(headings.filter((h) => order.includes(h!))).toEqual(order)
-    const at = [tai.admin.level, tai.admin.allowed, tai.admin.duration].map((s) => text().indexOf(s))
+    const at = [ttp.admin.level, ttp.admin.allowed, ttp.admin.duration].map((s) => text().indexOf(s))
     expect([...at].sort((a, b) => a - b)).toEqual(at)
-    expect(all('input[type="text"], input[type="search"], textarea, input:not([type])', part('ai-access'))).toEqual([])
+    expect(
+      all('input[type="text"], input[type="search"], textarea, input:not([type])', part('third-party-access')),
+    ).toEqual([])
     expect(text()).not.toMatch(/MCP|OAuth|grant/i)
   })
 
-  it('sets what AI apps may do at once', async () => {
+  it('sets what third-party apps may do at once', async () => {
     m = await open()
     await ready()
-    expect(radio(tai.admin.level, 'write').getAttribute('aria-checked')).toBe('true')
-    await click(radio(tai.admin.level, 'read'))
-    await settle(() => radio(tai.admin.level, 'read').getAttribute('aria-checked') === 'true', 'read only')
+    expect(radio(ttp.admin.level, 'write').getAttribute('aria-checked')).toBe('true')
+    await click(radio(ttp.admin.level, 'read'))
+    await settle(() => radio(ttp.admin.level, 'read').getAttribute('aria-checked') === 'true', 'read only')
     await settle(() => writes('PUT', '/api/admin/settings/').length === 1, 'sent')
-    expect(writes('PUT', '/api/admin/settings/')).toEqual([['/api/admin/settings/ai.access', { value: 'read' }]])
+    expect(writes('PUT', '/api/admin/settings/')).toEqual([
+      ['/api/admin/settings/thirdParty.access', { value: 'read' }],
+    ])
   })
 
   it('sets how long a connection and a token last', async () => {
     m = await open()
     await ready()
-    await type(document.querySelector<HTMLSelectElement>(`select[aria-label="${tai.admin.duration}"]`)!, '90')
-    await type(document.querySelector<HTMLSelectElement>(`select[aria-label="${tai.tokens.age}"]`)!, '30')
+    await type(document.querySelector<HTMLSelectElement>(`select[aria-label="${ttp.admin.duration}"]`)!, '90')
+    await type(document.querySelector<HTMLSelectElement>(`select[aria-label="${ttp.tokens.age}"]`)!, '30')
     await settle(() => writes('PUT', '/api/admin/settings/').length === 2, 'sent')
     expect(writes('PUT', '/api/admin/settings/')).toEqual([
-      ['/api/admin/settings/ai.maxDays', { value: 90 }],
+      ['/api/admin/settings/thirdParty.maxDays', { value: 90 }],
       ['/api/admin/settings/tokens.maxDays', { value: 30 }],
     ])
   })
@@ -113,107 +119,109 @@ describe('the page of AI and connected apps', () => {
   it('adds an app that is not allowed from a dialog, taking the host out of a pasted address', async () => {
     m = await open()
     await ready()
-    await click(button(tai.admin.add, part('ai-block')))
+    await click(button(ttp.admin.add, part('third-party-block')))
     await settle(() => dialog() !== undefined, 'the dialog')
     const input = dialog().querySelector<HTMLInputElement>('input[type="text"], input:not([type])')!
     await type(input, 'https://Assistant.example.com/chat?x=1')
-    await click(button(tai.admin.add, dialog()))
-    await settle(() => slot('ai-entry', part('ai-block')).length === 1, 'listed')
-    expect(writes('PUT', '/api/admin/settings/ai.apps')[0][1]).toEqual({
+    await click(button(ttp.admin.add, dialog()))
+    await settle(() => slot('third-party-entry', part('third-party-block')).length === 1, 'listed')
+    expect(writes('PUT', '/api/admin/settings/thirdParty.apps')[0][1]).toEqual({
       value: { mode: 'any', allow: [], block: ['assistant.example.com'] },
       base: { mode: 'any', allow: [], block: [] },
     })
-    expect(part('ai-block').textContent).toContain('assistant.example.com')
+    expect(part('third-party-block').textContent).toContain('assistant.example.com')
   })
 
   it('allows only listed apps, apps on people’s own devices among them', async () => {
     m = await open()
     await ready()
-    expect(part('ai-allow')).toBeUndefined()
-    await click(radio(tai.admin.allowed, 'listed'))
-    await settle(() => part('ai-allow') !== undefined, 'the list')
-    expect(text()).toContain(tai.admin.noneAllowed)
-    await click(button(tai.admin.add, part('ai-allow')))
+    expect(part('third-party-allow')).toBeUndefined()
+    await click(radio(ttp.admin.allowed, 'listed'))
+    await settle(() => part('third-party-allow') !== undefined, 'the list')
+    expect(text()).toContain(ttp.admin.noneAllowed)
+    await click(button(ttp.admin.add, part('third-party-allow')))
     await settle(() => dialog() !== undefined, 'the dialog')
     await click(dialog().querySelector('[role="checkbox"], input[type="checkbox"]'))
-    await click(button(tai.admin.add, dialog()))
-    await settle(() => slot('ai-entry', part('ai-allow')).length === 1, 'listed')
-    expect(part('ai-allow').textContent).toContain(tai.localApps)
-    expect((writes('PUT', '/api/admin/settings/ai.apps')[1][1] as { value: AIAppsDoc }).value).toEqual({
+    await click(button(ttp.admin.add, dialog()))
+    await settle(() => slot('third-party-entry', part('third-party-allow')).length === 1, 'listed')
+    expect(part('third-party-allow').textContent).toContain(ttp.localApps)
+    expect((writes('PUT', '/api/admin/settings/thirdParty.apps')[1][1] as { value: ThirdPartyAppsDoc }).value).toEqual({
       mode: 'listed',
       allow: ['@local'],
       block: [],
     })
     // Removing it again is one press.
-    await click(byLabel(tai.admin.remove(tai.localApps)))
-    await settle(() => slot('ai-entry', part('ai-allow')).length === 0, 'removed')
+    await click(byLabel(ttp.admin.remove(ttp.localApps)))
+    await settle(() => slot('third-party-entry', part('third-party-allow')).length === 0, 'removed')
   })
 
   it('shows three of a long list of apps with no search, and all of them in a window that has one', async () => {
     m = await open((d) => {
       const block = Array.from({ length: 120 }, (_, i) => `bad${String(i).padStart(3, '0')}.example`)
-      setSite(d, 'ai.apps', { mode: 'any', allow: [], block })
+      setSite(d, 'thirdParty.apps', { mode: 'any', allow: [], block })
     })
     await ready()
-    await settle(() => slot('ai-entry', part('ai-block')).length === 3, 'three')
-    expect(all('input', part('ai-block'))).toEqual([])
-    await click(button(tai.viewAll(120)))
-    await settle(() => slot('ai-entry', dialog() ?? document).length === 120, 'all of them')
+    await settle(() => slot('third-party-entry', part('third-party-block')).length === 3, 'three')
+    expect(all('input', part('third-party-block'))).toEqual([])
+    await click(button(ttp.viewAll(120)))
+    await settle(() => slot('third-party-entry', dialog() ?? document).length === 120, 'all of them')
     await type(dialog().querySelector<HTMLInputElement>('input[type="search"]')!, 'bad11')
-    await settle(() => slot('ai-entry', dialog()).length === 10, 'what the search finds')
-    await click(byLabel(tai.admin.remove('bad110.example')))
-    await settle(() => slot('ai-entry', dialog()).length === 9, 'removed in the window')
-    expect((writes('PUT', '/api/admin/settings/ai.apps')[0][1] as { value: AIAppsDoc }).value.block).toHaveLength(119)
+    await settle(() => slot('third-party-entry', dialog()).length === 10, 'what the search finds')
+    await click(byLabel(ttp.admin.remove('bad110.example')))
+    await settle(() => slot('third-party-entry', dialog()).length === 9, 'removed in the window')
+    expect(
+      (writes('PUT', '/api/admin/settings/thirdParty.apps')[0][1] as { value: ThirdPartyAppsDoc }).value.block,
+    ).toHaveLength(119)
   })
 
   it('keeps every piece of the small text whole, a long name cut with the whole of it in its title', async () => {
     const long = 'A research assistant with a very long name that has to be cut'
     m = await open((d) => connect(d, long, ['carol']))
-    await settle(() => slot('ai-app').length === 1, 'the app')
-    const pieces = slot('piece', slot('ai-app')[0])
-    expect(pieces.map((p) => p.textContent)).toEqual([long, tai.people(1), tai.neverUsed])
+    await settle(() => slot('third-party-app').length === 1, 'the app')
+    const pieces = slot('piece', slot('third-party-app')[0])
+    expect(pieces.map((p) => p.textContent)).toEqual([long, ttp.people(1), ttp.neverUsed])
     for (const p of pieces) expect(p.querySelector('.truncate')!.getAttribute('title')).toBe(p.textContent)
   })
 
   it('has a row for each app, and disconnects everybody of one after asking with their number', async () => {
     m = await open(apps)
-    await settle(() => slot('ai-app').length === 2, 'the apps')
-    const row = slot('ai-app')[0]
+    await settle(() => slot('third-party-app').length === 2, 'the apps')
+    const row = slot('third-party-app')[0]
     expect(row.textContent).toContain('helper.example')
     expect(row.textContent).toContain('Helper')
-    expect(row.textContent).toContain(tai.people(3))
-    await menu('helper.example', tai.admin.disconnectEveryone)
+    expect(row.textContent).toContain(ttp.people(3))
+    await menu('helper.example', ttp.admin.disconnectEveryone)
     await settle(() => question() !== null, 'the question')
-    expect(question()!.textContent).toContain(tai.admin.confirmAppText(3))
-    await answer(tai.admin.disconnect)
-    await settle(() => slot('ai-app').length === 1, 'gone')
-    expect(writes('POST', '/api/admin/ai/disconnect')).toEqual([
-      ['/api/admin/ai/disconnect', { app: 'helper.example' }],
+    expect(question()!.textContent).toContain(ttp.admin.confirmAppText(3))
+    await answer(ttp.admin.disconnect)
+    await settle(() => slot('third-party-app').length === 1, 'gone')
+    expect(writes('POST', '/api/admin/third-party/disconnect')).toEqual([
+      ['/api/admin/third-party/disconnect', { app: 'helper.example' }],
     ])
   })
 
   it('does not allow an app: it is disconnected and blocked at once', async () => {
     m = await open(apps)
-    await settle(() => slot('ai-app').length === 2, 'the apps')
-    await menu('helper.example', tai.admin.block)
-    await answer(tai.admin.disconnectAndBlock)
-    await settle(() => slot('ai-app').length === 1, 'gone')
-    expect(writes('POST', '/api/admin/ai/disconnect')[0][1]).toEqual({ app: 'helper.example', block: true })
-    await settle(() => part('ai-block').textContent!.includes('helper.example'), 'in the list')
+    await settle(() => slot('third-party-app').length === 2, 'the apps')
+    await menu('helper.example', ttp.admin.block)
+    await answer(ttp.admin.disconnectAndBlock)
+    await settle(() => slot('third-party-app').length === 1, 'gone')
+    expect(writes('POST', '/api/admin/third-party/disconnect')[0][1]).toEqual({ app: 'helper.example', block: true })
+    await settle(() => part('third-party-block').textContent!.includes('helper.example'), 'in the list')
   })
 
   it('opens the people behind a row, and disconnects one of the app or all of their apps', async () => {
     m = await open(apps)
-    await settle(() => slot('ai-app').length === 2, 'the apps')
-    await click(slot('ai-app')[0].querySelector('[data-slot="ai-open"]'))
-    await settle(() => slot('ai-grant', dialog() ?? document).length === 3, 'the people')
-    await menu('名 carol', tai.admin.disconnect, dialog())
-    await answer(tai.admin.disconnect)
-    await settle(() => slot('ai-grant', dialog()).length === 2, 'one gone')
-    await menu('名 dave', tai.admin.disconnectPerson, dialog())
-    await answer(tai.admin.disconnect)
-    await settle(() => slot('ai-grant', dialog()).length === 1, 'two gone')
-    const sent = writes('POST', '/api/admin/ai/disconnect').map(([, body]) => body)
+    await settle(() => slot('third-party-app').length === 2, 'the apps')
+    await click(slot('third-party-app')[0].querySelector('[data-slot="third-party-open"]'))
+    await settle(() => slot('third-party-grant', dialog() ?? document).length === 3, 'the people')
+    await menu('名 carol', ttp.admin.disconnect, dialog())
+    await answer(ttp.admin.disconnect)
+    await settle(() => slot('third-party-grant', dialog()).length === 2, 'one gone')
+    await menu('名 dave', ttp.admin.disconnectPerson, dialog())
+    await answer(ttp.admin.disconnect)
+    await settle(() => slot('third-party-grant', dialog()).length === 1, 'two gone')
+    const sent = writes('POST', '/api/admin/third-party/disconnect').map(([, body]) => body)
     expect(sent[0]).toMatchObject({ app: 'helper.example' })
     expect(Object.keys(sent[0]!)).toEqual(['app', 'user'])
     expect(Object.keys(sent[1]!)).toEqual(['user'])
@@ -221,13 +229,13 @@ describe('the page of AI and connected apps', () => {
 
   it('disconnects everything after asking', async () => {
     m = await open(apps)
-    await settle(() => slot('ai-app').length === 2, 'the apps')
-    await menu(tai.admin.connected, tai.admin.disconnectEverything)
+    await settle(() => slot('third-party-app').length === 2, 'the apps')
+    await menu(ttp.admin.connected, ttp.admin.disconnectEverything)
     await settle(() => question() !== null, 'the question')
-    expect(question()!.textContent).toContain(tai.admin.confirmAppText(3))
-    await answer(tai.admin.disconnectAll)
-    await settle(() => text().includes(tai.admin.noneConnected), 'none left')
-    expect(writes('POST', '/api/admin/ai/disconnect')[0][1]).toEqual({ all: true })
+    expect(question()!.textContent).toContain(ttp.admin.confirmAppText(3))
+    await answer(ttp.admin.disconnectAll)
+    await settle(() => text().includes(ttp.admin.noneConnected), 'none left')
+    expect(writes('POST', '/api/admin/third-party/disconnect')[0][1]).toEqual({ all: true })
   })
 
   it('shows a few of many apps, and the rest in a window with search and pages', async () => {
@@ -235,13 +243,13 @@ describe('the page of AI and connected apps', () => {
       const who = addPerson(d, 'carol')
       for (let i = 0; i < 120; i++) addGrant(d, who, `app${String(i).padStart(3, '0')}`)
     })
-    await settle(() => slot('ai-app').length === 5, 'a few')
-    await click(button(tai.viewAll(120)))
-    await settle(() => slot('ai-app', dialog() ?? document).length === 50, 'the first page')
-    await click(button(tai.showMore, dialog()))
-    await settle(() => slot('ai-app', dialog()).length === 100, 'the second page')
+    await settle(() => slot('third-party-app').length === 5, 'a few')
+    await click(button(ttp.viewAll(120)))
+    await settle(() => slot('third-party-app', dialog() ?? document).length === 50, 'the first page')
+    await click(button(ttp.showMore, dialog()))
+    await settle(() => slot('third-party-app', dialog()).length === 100, 'the second page')
     await type(dialog().querySelector<HTMLInputElement>('input[type="search"]')!, 'app11')
-    await settle(() => slot('ai-app', dialog()).length === 10, 'what the search finds')
+    await settle(() => slot('third-party-app', dialog()).length === 10, 'what the search finds')
   })
 })
 
@@ -288,17 +296,17 @@ describe('API tokens in the administration', () => {
     addToken(d, carol, 'carol two')
     addToken(d, addPerson(d, 'dave'), 'dave one')
   }
-  const active = () => slot('ai-token').filter((r) => r.dataset.state === 'active')
+  const active = () => slot('third-party-token').filter((r) => r.dataset.state === 'active')
 
   it('revokes one, and all of a person', async () => {
     m = await open(tokens)
-    await settle(() => slot('ai-token').length === 3, 'the tokens')
-    await menu('dave one', tai.tokens.revoke)
-    await answer(tai.tokens.revoke)
+    await settle(() => slot('third-party-token').length === 3, 'the tokens')
+    await menu('dave one', ttp.tokens.revoke)
+    await answer(ttp.tokens.revoke)
     await settle(() => active().length === 2, 'one revoked')
     expect(writes('DELETE', '/api/admin/tokens/')).toHaveLength(1)
-    await menu('carol one', tai.tokens.revokePerson)
-    await answer(tai.tokens.revoke)
+    await menu('carol one', ttp.tokens.revokePerson)
+    await answer(ttp.tokens.revoke)
     await settle(() => active().length === 0, 'all of carol')
     expect(Object.keys(writes('POST', '/api/admin/tokens/revoke')[0][1]!)).toEqual(['user'])
   })
@@ -310,144 +318,406 @@ describe('API tokens in the administration', () => {
       token.expires = '2031-03-04T15:06:07Z'
       token.lastUsed = new Date(Date.now() - 3 * 86_400_000).toISOString()
     })
-    await settle(() => slot('ai-token').length === 3, 'the tokens')
-    const row = slot('ai-token').find((r) => r.textContent!.includes('dave one'))!
+    await settle(() => slot('third-party-token').length === 3, 'the tokens')
+    const row = slot('third-party-token').find((r) => r.textContent!.includes('dave one'))!
     expect(row.textContent).toContain(tk.expiresOn(shortDate(new Date('2031-03-04T15:06:07Z'))))
-    expect(row.textContent).toContain(tai.lastUsed(relativeTime(new Date(Date.now() - 3 * 86_400_000).toISOString())))
+    expect(row.textContent).toContain(ttp.lastUsed(relativeTime(new Date(Date.now() - 3 * 86_400_000).toISOString())))
     expect(row.textContent).not.toMatch(/\d:\d\d/)
   })
 
   it('revokes all after asking with the number of people', async () => {
     m = await open(tokens)
-    await settle(() => slot('ai-token').length === 3, 'the tokens')
-    await menu(tai.tokens.list, tai.tokens.revokeAll)
+    await settle(() => slot('third-party-token').length === 3, 'the tokens')
+    await menu(ttp.tokens.list, ttp.tokens.revokeAll)
     await settle(() => question() !== null, 'the question')
-    expect(question()!.textContent).toContain(tai.tokens.confirmAllText(2))
-    await answer(tai.tokens.revokeAll)
+    expect(question()!.textContent).toContain(ttp.tokens.confirmAllText(2))
+    await answer(ttp.tokens.revokeAll)
     await settle(() => active().length === 0, 'revoked')
     expect(writes('POST', '/api/admin/tokens/revoke')[0][1]).toEqual({ all: true })
   })
 })
 
-describe('an organization’s console', () => {
+const ACME = '01TNACMEXX'
+const inScope = (data: (d: FixtureData) => void) =>
+  mount(routes, {
+    entries: [`/admin/t/${ACME}/security/access`],
+    signIn: true,
+    fixtures: { mode: 'accounts', data },
+  })
+
+describe('a site administrator in an organization’s scope', () => {
   let acme = ''
   const org = (site: unknown, lower?: SettingLower) => (d: FixtureData) => {
     const t = addTenant(d, 'acme', 'Acme')
     acme = t.id
-    setSite(d, 'ai.access', site, lower ?? { mode: 'tighten' })
-    asOrgAdmin(d, t)
+    setSite(d, 'thirdParty.access', site, lower ?? { mode: 'tighten' })
   }
 
   it('has the page, where what the site shuts cannot be chosen', async () => {
-    m = await open(org('read'))
+    m = await inScope(org('read'))
     await ready()
-    expect(radio(tai.admin.level, 'write').disabled).toBe(true)
-    expect(radio(tai.admin.level, 'read').getAttribute('aria-checked')).toBe('true')
-    expect(text()).toContain(tai.admin.limitedBySite)
-    await click(radio(tai.admin.level, 'off'))
+    expect(radio(ttp.admin.level, 'write').disabled).toBe(true)
+    expect(radio(ttp.admin.level, 'read').getAttribute('aria-checked')).toBe('true')
+    expect(text()).toContain(ttp.admin.limitedBySite)
+    await click(radio(ttp.admin.level, 'off'))
     await settle(() => writes('PUT', `/api/admin/tenants/${acme}/settings/`).length === 1, 'sent')
     expect(writes('PUT', `/api/admin/tenants/${acme}/settings/`)[0][1]).toEqual({ value: 'off' })
     // Its own value can be given up again.
-    await settle(() => button(tai.admin.followSite) !== undefined, 'the way back')
-    await click(button(tai.admin.followSite))
+    await settle(() => button(ttp.admin.followSite) !== undefined, 'the way back')
+    await click(button(ttp.admin.followSite))
     await settle(() => writes('PUT', `/api/admin/tenants/${acme}/settings/`).length === 2, 'sent')
     expect(writes('PUT', `/api/admin/tenants/${acme}/settings/`)[1][1]).toEqual({ value: null })
   })
 
   it('has the listed apps chosen, and no way to allow all, while the site allows only its list', async () => {
-    m = await open((d) => {
+    m = await inScope((d) => {
       org('write')(d)
-      setSite(d, 'ai.apps', { mode: 'listed', allow: ['good.example'], block: [] })
+      setSite(d, 'thirdParty.apps', { mode: 'listed', allow: ['good.example'], block: [] })
     })
     await ready()
-    expect(radio(tai.admin.allowed, 'listed').getAttribute('aria-checked')).toBe('true')
-    expect(radio(tai.admin.allowed, 'any').disabled).toBe(true)
-    expect(part('ai-apps').textContent).toContain(tai.admin.limitedBySite)
-    await click(radio(tai.admin.allowed, 'listed'))
+    expect(radio(ttp.admin.allowed, 'listed').getAttribute('aria-checked')).toBe('true')
+    expect(radio(ttp.admin.allowed, 'any').disabled).toBe(true)
+    expect(part('third-party-apps').textContent).toContain(ttp.admin.limitedBySite)
+    await click(radio(ttp.admin.allowed, 'listed'))
     await new Promise((r) => setTimeout(r, 50))
     expect(writes('PUT', `/api/admin/tenants/${acme}/settings/`)).toEqual([])
   })
 
-  const listedSite = (own?: AIAppsDoc) => (d: FixtureData) => {
+  const listedSite = (own?: ThirdPartyAppsDoc) => (d: FixtureData) => {
     org('write')(d)
-    setSite(d, 'ai.apps', { mode: 'listed', allow: ['good.example', 'other.example'], block: [] })
-    if (own) ownRule(d, acme, 'ai.apps', { value: own })
+    setSite(d, 'thirdParty.apps', { mode: 'listed', allow: ['good.example', 'other.example'], block: [] })
+    if (own) ownRule(d, acme, 'thirdParty.apps', { value: own })
   }
-  const rowOf = (app: string) => slot('ai-entry', part('ai-allow')).find((r) => r.textContent!.includes(app))!
+  const rowOf = (app: string) =>
+    slot('third-party-entry', part('third-party-allow')).find((r) => r.textContent!.includes(app))!
 
   it('shows the real result for a site’s app that the organization’s list leaves out', async () => {
-    m = await open(listedSite({ mode: 'listed', allow: ['good.example'], block: [] }))
+    m = await inScope(listedSite({ mode: 'listed', allow: ['good.example'], block: [] }))
     await ready()
-    expect(slot('ai-entry', part('ai-allow'))).toHaveLength(2)
-    expect(rowOf('good.example').textContent).not.toContain(tai.admin.notAllowed)
-    expect(rowOf('other.example').textContent).toContain(tai.admin.notAllowed)
-    expect(rowOf('other.example').textContent).toContain(tai.admin.setBySite)
-    expect(part('ai-allow').textContent).not.toContain(tai.admin.noneAllowed)
+    expect(slot('third-party-entry', part('third-party-allow'))).toHaveLength(2)
+    expect(rowOf('good.example').textContent).not.toContain(ttp.admin.notAllowed)
+    expect(rowOf('other.example').textContent).toContain(ttp.admin.notAllowed)
+    expect(rowOf('other.example').textContent).toContain(ttp.admin.setBySite)
+    expect(part('third-party-allow').textContent).not.toContain(ttp.admin.noneAllowed)
   })
 
   it('says before the first entry that it shuts the rest, and keeps the choice when the last one goes', async () => {
-    m = await open(listedSite())
+    m = await inScope(listedSite())
     await ready()
-    const sent = () => writes('PUT', `/api/admin/tenants/${acme}/settings/ai.apps`)
-    expect(rowOf('other.example').textContent).not.toContain(tai.admin.notAllowed)
-    await click(button(tai.admin.add, part('ai-allow')))
+    const sent = () => writes('PUT', `/api/admin/tenants/${acme}/settings/thirdParty.apps`)
+    expect(rowOf('other.example').textContent).not.toContain(ttp.admin.notAllowed)
+    await click(button(ttp.admin.narrow, part('third-party-allow')))
     await settle(() => dialog() !== undefined, 'the dialog')
-    expect(dialog().textContent).toContain(tai.admin.narrows)
+    expect(dialog().textContent).toContain(ttp.admin.narrows)
     await type(dialog().querySelector<HTMLInputElement>('input[type="text"], input:not([type])')!, 'good.example')
-    await click(button(tai.admin.add, dialog()))
+    await click(button(ttp.admin.add, dialog()))
     await settle(() => sent().length === 1, 'sent')
-    expect((sent()[0][1] as { value: AIAppsDoc }).value).toEqual({
+    expect((sent()[0][1] as { value: ThirdPartyAppsDoc }).value).toEqual({
       mode: 'listed',
       allow: ['good.example'],
       block: [],
     })
-    await settle(() => byLabel(tai.admin.remove('good.example')) !== null, 'its own entry')
-    await click(byLabel(tai.admin.remove('good.example')))
+    await settle(() => byLabel(ttp.admin.remove('good.example')) !== null, 'its own entry')
+    await click(byLabel(ttp.admin.remove('good.example')))
     await settle(() => sent().length === 2, 'sent')
-    expect((sent()[1][1] as { value: AIAppsDoc }).value).toEqual({ mode: 'listed', allow: [], block: [] })
-    await settle(() => part('ai-allow').textContent!.includes(tai.admin.noneAllowed), 'none')
-    expect(rowOf('good.example').textContent).toContain(tai.admin.notAllowed)
+    expect((sent()[1][1] as { value: ThirdPartyAppsDoc }).value).toEqual({ mode: 'listed', allow: [], block: [] })
+    await settle(() => part('third-party-allow').textContent!.includes(ttp.admin.noneAllowed), 'none')
+    expect(rowOf('good.example').textContent).toContain(ttp.admin.notAllowed)
     // The way back to the site's list is the organization's to take.
-    expect(button(tai.admin.followSite)).toBeDefined()
+    expect(button(ttp.admin.followSite)).toBeDefined()
   })
 
-  const ruled = (site: AIAppsDoc['mode'], rule: AIAppsDoc['mode']) => (d: FixtureData) => {
+  const ruled = (site: ThirdPartyAppsDoc['mode'], rule: ThirdPartyAppsDoc['mode']) => (d: FixtureData) => {
     org('write')(d)
-    const doc = (mode: AIAppsDoc['mode']) => ({
+    const doc = (mode: ThirdPartyAppsDoc['mode']) => ({
       mode,
       allow: mode === 'listed' ? [`${site}-${rule}.example`] : [],
       block: [],
     })
-    setSite(d, 'ai.apps', doc(site))
-    ownRule(d, acme, 'ai.apps', {
+    setSite(d, 'thirdParty.apps', doc(site))
+    ownRule(d, acme, 'thirdParty.apps', {
       rules: [{ source: 'manual', value: doc(rule), lower: { mode: 'allow' }, inEffect: true }],
     })
   }
 
-  it('can choose all where the site’s rule for it allows all, whatever the site’s own list says', async () => {
-    m = await open(ruled('listed', 'any'))
+  it('says in the window that an app the site refuses cannot be allowed', async () => {
+    await inScope(listedSite({ mode: 'listed', allow: [], block: [] })).then((x) => (m = x))
     await ready()
-    expect(radio(tai.admin.allowed, 'any').disabled).toBe(false)
-    expect(radio(tai.admin.allowed, 'any').getAttribute('aria-checked')).toBe('true')
-    expect(part('ai-allow')).toBeUndefined()
+    await click(button(ttp.admin.add, part('third-party-allow')))
+    await settle(() => dialog() !== undefined, 'the dialog')
+    await type(dialog().querySelector<HTMLInputElement>('input[type="text"], input:not([type])')!, 'elsewhere.example')
+    await click(button(ttp.admin.add, dialog()))
+    await settle(() => dialog()?.textContent!.includes(ttp.admin.appRefused), 'the refusal')
+  })
+
+  it('can choose all where the site’s rule for it allows all, whatever the site’s own list says', async () => {
+    m = await inScope(ruled('listed', 'any'))
+    await ready()
+    expect(radio(ttp.admin.allowed, 'any').disabled).toBe(false)
+    expect(radio(ttp.admin.allowed, 'any').getAttribute('aria-checked')).toBe('true')
+    expect(part('third-party-allow')).toBeUndefined()
   })
 
   it('cannot choose all where the site’s rule for it allows only a list, whatever the site says', async () => {
-    m = await open(ruled('any', 'listed'))
+    m = await inScope(ruled('any', 'listed'))
     await ready()
-    expect(radio(tai.admin.allowed, 'any').disabled).toBe(true)
-    expect(radio(tai.admin.allowed, 'listed').getAttribute('aria-checked')).toBe('true')
-    expect(part('ai-allow').textContent).toContain('any-listed.example')
+    expect(radio(ttp.admin.allowed, 'any').disabled).toBe(true)
+    expect(radio(ttp.admin.allowed, 'listed').getAttribute('aria-checked')).toBe('true')
+    expect(part('third-party-allow').textContent).toContain('any-listed.example')
   })
 
   it('shows what the site lists and blocks, with no way to remove it', async () => {
-    m = await open((d) => {
+    m = await inScope((d) => {
       org('write')(d)
-      setSite(d, 'ai.apps', { mode: 'any', allow: [], block: ['bad.example'] })
+      setSite(d, 'thirdParty.apps', { mode: 'any', allow: [], block: ['bad.example'] })
     })
     await ready()
-    expect(part('ai-block').textContent).toContain('bad.example')
-    expect(part('ai-block').textContent).toContain(tai.admin.setBySite)
-    expect(byLabel(tai.admin.remove('bad.example'))).toBeNull()
+    expect(part('third-party-block').textContent).toContain('bad.example')
+    expect(part('third-party-block').textContent).toContain(ttp.admin.setBySite)
+    expect(byLabel(ttp.admin.remove('bad.example'))).toBeNull()
+  })
+})
+
+describe('an organization’s administrator, where the site holds a setting', () => {
+  const org =
+    (...seeds: ((d: FixtureData) => void)[]) =>
+    (d: FixtureData) => {
+      const t = addTenant(d, 'acme', 'Acme')
+      seeds.forEach((s) => s(d))
+      asOrgAdmin(d, t)
+    }
+  const site =
+    (key: string, value: unknown, mode: SettingLower['mode'] = 'tighten') =>
+    (d: FixtureData) =>
+      setSite(d, key, value, { mode })
+  const radios = (label: string) =>
+    all(`[role="radiogroup"][aria-label="${label}"] [role="radio"]`).map((r) => r.dataset.value)
+  const choices = (label: string) => {
+    const select = document.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)
+    return select && [...select.options].map((o) => [o.value, o.disabled] as const)
+  }
+  const settled = () => settle(() => part('third-party-access') !== undefined, 'the page')
+  const headings = () => all('h2, h3').map((h) => h.textContent)
+  const navItem = () => all('a').find((a) => a.textContent === tc.tabs.security.access)
+
+  it('is offered only what can still be chosen, with no word of the site', async () => {
+    m = await open(org(site('thirdParty.access', 'read'), site('tokens.access', 'read')))
+    await settled()
+    await settle(() => radios(ttp.admin.level).length > 0, 'the level')
+    expect(radios(ttp.admin.level)).toEqual(['off', 'read'])
+    expect(radios(ttp.tokens.level)).toEqual(['off', 'read'])
+    expect(all('[role="radio"]').filter((r) => (r as HTMLButtonElement).disabled)).toEqual([])
+    expect(text()).not.toContain(ttp.admin.limitedBySite)
+    expect(text()).not.toContain(ttp.admin.setBySite)
+  })
+
+  it('has no row for what the site locks', async () => {
+    m = await open(
+      org(
+        site('thirdParty.access', 'read', 'lock'),
+        site('thirdParty.maxDays', 90, 'lock'),
+        site('thirdParty.apps', { mode: 'any', allow: [], block: ['bad.example'] }, 'lock'),
+        site('tokens.access', 'write', 'lock'),
+      ),
+    )
+    await settled()
+    expect(part('third-party-level')).toBeUndefined()
+    expect(part('third-party-apps')).toBeUndefined()
+    expect(part('token-level')).toBeUndefined()
+    expect(choices(ttp.admin.duration)).toBeNull()
+    expect(choices(ttp.tokens.age)).not.toBeNull()
+    // Nothing is left under the first heading: it is not drawn. The connected apps are there.
+    expect(headings()).not.toContain(ttp.admin.appsTitle)
+    expect(headings()).toContain(ttp.admin.connected)
+    expect(headings()).toContain(ttp.tokens.title)
+  })
+
+  it('lists the days up to the site’s, and no row where one is left', async () => {
+    m = await open(org(site('thirdParty.maxDays', 90), site('tokens.maxDays', 30)))
+    await settled()
+    await settle(() => choices(ttp.admin.duration) !== null, 'the days')
+    expect(choices(ttp.admin.duration)).toEqual([
+      ['30', false],
+      ['90', false],
+    ])
+    expect(choices(ttp.tokens.age)).toBeNull()
+  })
+
+  it('has neither the apps nor their connections while the site has third-party apps off', async () => {
+    m = await open(org(apps, site('thirdParty.access', 'off')))
+    await settled()
+    expect(headings()).not.toContain(ttp.admin.appsTitle)
+    expect(headings()).not.toContain(ttp.admin.connected)
+    expect(headings()).toContain(ttp.tokens.title)
+    expect(m.requests.some((r) => r.url.startsWith('/api/admin/third-party/apps'))).toBe(false)
+  })
+
+  it('has no tokens while the site has them off', async () => {
+    m = await open(org(site('tokens.access', 'off')))
+    await settled()
+    expect(headings()).toContain(ttp.admin.appsTitle)
+    expect(headings()).not.toContain(ttp.tokens.title)
+    expect(m.requests.some((r) => r.url.startsWith('/api/admin/tokens'))).toBe(false)
+  })
+
+  const asked = () => m!.requests.some((r) => r.url.startsWith('/api/admin/third-party/policy'))
+  // (Before the session is in, the gate draws the same page: the question comes first.)
+  const nowhere = async () => {
+    await settle(() => asked() && text().includes(t.notFound), 'the page of an address that leads nowhere')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(text()).toContain(t.notFound)
+  }
+  const shut = org(site('thirdParty.access', 'off'), site('tokens.access', 'off', 'lock'))
+
+  it('has no page, no menu entry and nothing to find while both are off', async () => {
+    m = await open(shut)
+    await nowhere()
+    expect(part('third-party-access')).toBeUndefined()
+    expect(navItem()).toBeUndefined()
+  })
+
+  it('has the menu entry and the page from the first frame by the last answer', async () => {
+    m = await open(org())
+    await settled()
+    await m.unmount()
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((r) => (release = r))
+    m = await mount(routes, {
+      entries: ['/admin/users'],
+      signIn: true,
+      fixtures: { mode: 'accounts', data: org() },
+      delay: (_m, url) => (url.startsWith('/api/admin/third-party') ? gate : 0),
+    })
+    await settle(() => all('a').some((a) => a.textContent === tc.sections.users), 'the menu')
+    expect(navItem()).toBeDefined()
+    release()
+  })
+
+  it('lists no entry before it was ever known', async () => {
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((r) => (release = r))
+    m = await mount(routes, {
+      entries: ['/admin/users'],
+      signIn: true,
+      fixtures: { mode: 'accounts', data: org() },
+      delay: (_m, url) => (url.startsWith('/api/admin/third-party') ? gate : 0),
+    })
+    await settle(() => all('a').some((a) => a.textContent === tc.sections.users), 'the menu')
+    expect(navItem()).toBeUndefined()
+    release()
+    await settle(() => navItem() !== undefined, 'the entry')
+  })
+
+  it('does not list the apps the site does not allow, and refuses to add one', async () => {
+    m = await open(
+      org(
+        site(
+          'thirdParty.apps',
+          { mode: 'listed', allow: ['good.example', 'bad.example'], block: ['bad.example'] },
+          'allow',
+        ),
+      ),
+    )
+    await settled()
+    await settle(() => part('third-party-allow') !== undefined, 'the list')
+    // One mode is left: its row is not there, and the list is named for what it is.
+    expect(radios(ttp.admin.allowed)).toEqual([])
+    const listed = () => slot('third-party-entry').map((r) => r.textContent)
+    expect(listed()).toEqual(['good.example'])
+    expect(text()).not.toContain('bad.example')
+    expect(text()).not.toContain(ttp.admin.setBySite)
+    for (const [list, app] of [
+      ['third-party-allow', 'other.example'],
+      ['third-party-block', 'bad.example'],
+    ] as const) {
+      await click(button(list === 'third-party-allow' ? ttp.admin.narrow : ttp.admin.add, part(list)))
+      await settle(() => dialog() !== undefined, 'the dialog')
+      await type(dialog().querySelector<HTMLInputElement>('input[type="text"], input:not([type])')!, app)
+      await click(button(ttp.admin.add, dialog()))
+      await settle(() => dialog()?.textContent!.includes(ttp.admin.appRefused), 'the refusal')
+      await click(button(ttp.cancel, dialog()))
+      await settle(() => dialog() === undefined, 'closed')
+    }
+    expect(writes('PUT', '/api/admin/tenants/')).toEqual([])
+  })
+
+  // A second visit, with what the first one remembered. The answer about the page takes a moment.
+  const again = async (first: (d: FixtureData) => void, then: (d: FixtureData) => void) => {
+    m = await open(first)
+    await settle(() => part('third-party-access') !== undefined || (asked() && text().includes(t.notFound)), 'first')
+    await m.unmount()
+    m = await mount(routes, {
+      entries: ['/admin/security/access'],
+      signIn: true,
+      fixtures: { mode: 'accounts', data: then },
+      delay: (_m, url) => (url.startsWith('/api/admin/third-party/policy') ? 100 : 0),
+    })
+  }
+
+  it('still says page not found at the address by a remembered off', async () => {
+    await again(shut, shut)
+    await nowhere()
+  })
+
+  it('has the page at the address again once it is on, whatever is remembered', async () => {
+    await again(shut, org())
+    await settled()
+  })
+
+  it('says that the answer was lost, with a way to ask again, on a first visit', async () => {
+    let lost = true
+    m = await mount(routes, {
+      entries: ['/admin/security/access'],
+      signIn: true,
+      fixtures: { mode: 'accounts', data: org() },
+      delay: (_m, url) => {
+        if (lost && url.startsWith('/api/admin/third-party/policy')) throw new TypeError('no network')
+        return 0
+      },
+    })
+    await settle(() => text().includes(ttp.loadFailed) || button(t.list.retry) !== undefined, 'the error')
+    lost = false
+    await click(button(t.list.retry))
+    await settled()
+  })
+
+  it('keeps the way back after the fewer days of a site’s most were picked', async () => {
+    m = await open(
+      org(
+        (d) => setSite(d, 'tokens.maxDays', null, { mode: 'restrict', max: 60 }),
+        (d) => ownRule(d, d.admin.tenants.find((x) => x.slug === 'acme')!.id, 'tokens.maxDays', { value: 30 }),
+      ),
+    )
+    await settled()
+    await settle(() => choices(ttp.tokens.age) !== null, 'the days')
+    expect(choices(ttp.tokens.age)).toEqual([
+      ['30', false],
+      ['60', false],
+    ])
+  })
+
+  it('offers to refuse an app only where the list can be written', async () => {
+    const connected = (d: FixtureData) => {
+      const t = d.admin.tenants.find((x) => x.slug === 'acme')!
+      addGrant(d, addPerson(d, 'carol'), 'Helper', { tenant: t.id })
+    }
+    m = await open(org(connected, site('thirdParty.apps', { mode: 'any', allow: [], block: [] }, 'lock')))
+    await settled()
+    await settle(() => slot('third-party-app').length === 1, 'the app')
+    await click(slot('third-party-app')[0]!.querySelector('[aria-haspopup="menu"]'))
+    await settle(() => all('[role="menuitem"]').length > 0, 'the menu')
+    const items = all('[role="menuitem"]').map((i) => i.textContent)
+    expect(items).toContain(ttp.admin.disconnectEveryone)
+    expect(items).not.toContain(ttp.admin.block)
+  })
+
+  it('says that adding narrows, where the site’s list is what the organization has', async () => {
+    m = await open(org(site('thirdParty.apps', { mode: 'listed', allow: ['good.example'], block: [] }, 'allow')))
+    await settled()
+    await settle(() => part('third-party-allow') !== undefined, 'the list')
+    expect(button(ttp.admin.add, part('third-party-allow'))).toBeUndefined()
+    await click(button(ttp.admin.narrow, part('third-party-allow')))
+    await settle(() => dialog() !== undefined, 'the dialog')
+    expect(dialog().textContent).toContain(ttp.admin.narrows)
   })
 })

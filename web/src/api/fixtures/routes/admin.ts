@@ -63,11 +63,13 @@ import type {
   TenantSetting,
   User,
   UserDeletionPlan,
+  ThirdPartyAppsDoc,
 } from '../../types.ts'
 import registries from '../../generated/registries.json' with { type: 'json' }
 import { isLooser } from '../../strictness.ts'
 import { TENANT_KEYS } from '../data/settingDefs.ts'
 import { welcomeCheck, WELCOME_KEY } from './welcome.ts'
+import { siteRefuses } from './thirdParty.ts'
 import { DAILY_PROVIDERS } from '../data/dailyRegistry.ts'
 import { isBand, pressureOf } from '../data/pressure.ts'
 import { restoreNote, settleRestore, startRestore } from '../data/archive.ts'
@@ -488,11 +490,11 @@ export function tenantSetting(c: Ctx, tenant: string, def: SiteSetting): TenantS
   }
 }
 
-// A write of the allowed apps says which document of the layer it was made from (docs/api.md, "AI apps and tokens").
-function aiAppsBase(key: string, body: Record<string, unknown>, stored: unknown) {
-  if (key !== 'ai.apps' || !('value' in body)) return
+// A write of the allowed apps says which document of the layer it was made from (docs/api.md, "Third-party apps and tokens").
+function thirdPartyBase(key: string, body: Record<string, unknown>, stored: unknown) {
+  if (key !== 'thirdParty.apps' || !('value' in body)) return
   if (JSON.stringify(body.base ?? null) !== JSON.stringify(stored ?? null))
-    throw new Refusal(409, 'conflict', 'ai.apps was changed meanwhile', { current: stored ?? null })
+    throw new Refusal(409, 'conflict', 'thirdParty.apps was changed meanwhile', { current: stored ?? null })
 }
 
 // A rule as a write sends it: without a note it keeps the stored one, with one (even empty) it replaces it, and a
@@ -504,6 +506,14 @@ function ruleWritten(sent: SettingLower | null | undefined, stored: SettingLower
   const { note: _drop, ...rest } = sent
   void _drop
   return note ? { ...rest, note } : rest
+}
+
+// A write does not newly allow an app that the site refuses; what was listed before stays.
+function checkAllowedApps(c: Ctx, tenant: string, key: string, value: unknown, before: unknown) {
+  if (key !== 'thirdParty.apps' || !value) return
+  const had = (before as ThirdPartyAppsDoc | null)?.allow ?? []
+  const entry = (value as ThirdPartyAppsDoc).allow.find((app) => !had.includes(app) && siteRefuses(c, tenant, app))
+  if (entry !== undefined) throw new Refusal(409, 'app_not_allowed', 'This app is not allowed.', { entry })
 }
 
 // What the server refuses of a tenant's value under the rule above it.
@@ -2289,9 +2299,12 @@ export const adminRoutes: Route[] = [
       const own = (rules[def.key] ??= { value: null, lower: null, inEffect: true, siteLocked: false })
       const b = c.body
       const before = own.value
-      aiAppsBase(def.key, b, before)
+      thirdPartyBase(def.key, b, before)
       if ('value' in b) {
-        if (!('siteLock' in b) && !('siteRule' in b)) checkTenantValue(def, aboveOf(def, own), b.value)
+        if (!('siteLock' in b) && !('siteRule' in b)) {
+          checkTenantValue(def, aboveOf(def, own), b.value)
+          checkAllowedApps(c, c.params.id, def.key, b.value, before)
+        }
         own.value = b.value
       }
       // An organization's begins with `all` when its notes have that of its own, else with nothing.
@@ -2536,7 +2549,7 @@ export const adminRoutes: Route[] = [
       noticeRefusal(c)
       if (s.key === WELCOME_KEY && 'value' in c.body) welcomeCheck(c, '', c.body.value)
       const before = s.site.value
-      aiAppsBase(s.key, c.body, before)
+      thirdPartyBase(s.key, c.body, before)
       // A level of their own begins as the notes': the switch alone changes nothing.
       if (s.key === 'storage.assets.separate' && c.body.value === true && before !== true)
         for (const name of ['scope', 'graceDays'])
@@ -2552,7 +2565,7 @@ export const adminRoutes: Route[] = [
       }
       // A feature's switch is what GET /api/settings tells the pages.
       if (typeof s.site.value === 'boolean' && s.key in c.data.features) c.data.features[s.key] = s.site.value
-      if (s.key === 'ai.access' || s.key === 'tokens.access') c.data.features[s.key] = s.site.value !== 'off'
+      if (s.key === 'thirdParty.access' || s.key === 'tokens.access') c.data.features[s.key] = s.site.value !== 'off'
       termsNotice(c, 'site', before, s.site.value)
       return s
     },

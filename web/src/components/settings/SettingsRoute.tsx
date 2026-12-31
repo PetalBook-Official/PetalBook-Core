@@ -10,7 +10,9 @@ import { useScrollCurrentIntoView } from '@/components/ui/scroll-fade'
 import { Link, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { ArrowLeft, X } from 'lucide-react'
-import { useAccount, useActiveSpace, useSession } from '@/api/hooks'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '@/api/client'
+import { keys, useAccount, useActiveSpace, useSession } from '@/api/hooks'
 import { ErrorState } from '@/components/common'
 import { isOn, useOrgPlace, usePresence, useStillUnderPointer } from '@/lib/known'
 import { can, canWrite } from '@/lib/permissions'
@@ -244,6 +246,17 @@ export default function SettingsRoute() {
 
   const inside = useSettingsLink()
   const multipleEmails = isOn(useFeature('accounts.multipleEmails'))
+  // The list of one's tokens is there while tokens are on, and for who still has some (as the page draws it).
+  const making = useFeature('tokens.access')
+  const mine = useQuery({
+    queryKey: keys.tokens,
+    queryFn: ({ signal }) => api.tokens(signal),
+    staleTime: 15_000,
+    enabled: making === 'off',
+    retry: false,
+  })
+  const some = usePresence('tokens.kept', mine.data && mine.data.tokens.length > 0, useOrgPlace(), mine.error)
+  const tokensListed = making !== 'off' || isOn(some)
   const opened = location.state as SettingsState | null
   const { from, list: overList, section: overSection } = opened ?? {}
   const out = outOfSettings(opened)
@@ -310,6 +323,7 @@ export default function SettingsRoute() {
     () => ({
       ...visibility,
       multipleEmails,
+      tokensListed,
       listed: known,
       space: listedSpace ?? undefined,
       spaceName: current?.name,

@@ -64,7 +64,7 @@
       "Account deletion canceled"
     ],
     "app_disconnected": [
-      "AI apps can no longer use “{space}”",
+      "Third-party apps can no longer use “{space}”",
       "An administrator disconnected your apps or tokens"
     ],
     "offline_copy_removal": [

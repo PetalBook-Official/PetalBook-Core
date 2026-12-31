@@ -1,17 +1,17 @@
 // The connected apps: a row for each, the people behind it, and what ends their connections.
 
 import { useDeferredValue, useState } from 'react'
-import { aiApi, useAIApps, useAIChanged, useAIGrants } from '@/api/ai'
+import { thirdPartyApi, useThirdPartyApps, useThirdPartyChanged, useThirdPartyGrants } from '@/api/thirdParty'
 import { useInScope } from '@/lib/scopedClient'
-import type { AdminGrant, AIApp, Disconnected } from '@/api/types'
-import { Few, ListState, ListWindow, Pieces, type Entry } from '@/components/ai/Lists'
-import { useActs } from '@/components/ai/useActs'
-import { appName, usedText } from '@/components/ai/words'
+import type { AdminGrant, ThirdPartyApp, Disconnected } from '@/api/types'
+import { Few, ListState, ListWindow, Pieces, type Entry } from '@/components/thirdParty/Lists'
+import { useActs } from '@/components/thirdParty/useActs'
+import { appName, usedText } from '@/components/thirdParty/words'
 import { RowMenu } from '@/components/people/RowMenu'
 import { SettingsSection } from '@/components/settings/SettingsParts'
-import { tai } from '@/i18n/aiApps'
+import { ttp } from '@/i18n/thirdParty'
 
-const words = tai.admin
+const words = ttp.admin
 
 const done = (answer: unknown) => {
   const kept = (answer as Disconnected | undefined)?.kept ?? 0
@@ -26,16 +26,17 @@ export interface AppsProps {
 }
 
 function useAppActs({ tenant }: AppsProps) {
-  const changed = useAIChanged()
+  const changed = useThirdPartyChanged()
   const inScope = useInScope()
   const { act, question } = useActs(changed)
-  const send = (input: Parameters<typeof aiApi.disconnect>[0]) => () => inScope(() => aiApi.disconnect(input, tenant))
+  const send = (input: Parameters<typeof thirdPartyApi.disconnect>[0]) => () =>
+    inScope(() => thirdPartyApi.disconnect(input, tenant))
   return { act, question, send, inScope }
 }
 
 export function ConnectedApps(props: AppsProps) {
   const { tenant, mayEnd, mayBlock } = props
-  const list = useAIApps(tenant)
+  const list = useThirdPartyApps(tenant)
   const { act, question, send } = useAppActs(props)
   const [all, setAll] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
@@ -44,19 +45,19 @@ export function ConnectedApps(props: AppsProps) {
   const total = list.data?.pages[0]?.total
   const apps = list.data?.pages.flatMap((p) => p.items) ?? []
 
-  const entry = (a: AIApp, asks = act): Entry => {
+  const entry = (a: ThirdPartyApp, asks = act): Entry => {
     const name = appName(a.app)
     return {
       key: a.app,
-      slot: 'ai-app',
+      slot: 'third-party-app',
       name,
       title: name,
       badge: a.allowed ? undefined : words.notAllowed,
       under: (
         <Pieces
           pieces={[
-            a.names.length > 0 && { text: a.names.join(tai.mine.join), name: true },
-            tai.people(a.people),
+            a.names.length > 0 && { text: a.names.join(ttp.mine.join), name: true },
+            ttp.people(a.people),
             usedText(a.lastUsed),
           ]}
         />
@@ -106,7 +107,7 @@ export function ConnectedApps(props: AppsProps) {
       actions={
         total && total.grants > 0 ? (
           <RowMenu
-            label={tai.actionsFor(words.connected)}
+            label={ttp.actionsFor(words.connected)}
             actions={[
               { label: words.findPerson, onSelect: () => setEveryone(true) },
               ...(mayEnd
@@ -160,13 +161,13 @@ function AllApps({
   children,
 }: {
   tenant: string | undefined
-  entry: (a: AIApp, asks: ReturnType<typeof useAppActs>['act']) => Entry
+  entry: (a: ThirdPartyApp, asks: ReturnType<typeof useAppActs>['act']) => Entry
   onClose: () => void
   changed: AppsProps
   children: React.ReactNode
 }) {
   const [q, setQ] = useState('')
-  const list = useAIApps(tenant, useDeferredValue(q.trim()))
+  const list = useThirdPartyApps(tenant, useDeferredValue(q.trim()))
   // Its own question, which lies over this window.
   const { act, question } = useAppActs(changed)
   return (
@@ -187,7 +188,7 @@ function AllApps({
 // The people behind an app; without one, every connection, to find a person by.
 function People({ app, onClose, ...props }: AppsProps & { app?: string; onClose: () => void }) {
   const [q, setQ] = useState('')
-  const list = useAIGrants(props.tenant, app, useDeferredValue(q.trim()))
+  const list = useThirdPartyGrants(props.tenant, app, useDeferredValue(q.trim()))
   const { act, question, send, inScope } = useAppActs(props)
 
   const entry = (g: AdminGrant): Entry => {
@@ -195,14 +196,14 @@ function People({ app, onClose, ...props }: AppsProps & { app?: string; onClose:
     const name = appName(g.app)
     return {
       key: g.id,
-      slot: 'ai-grant',
+      slot: 'third-party-grant',
       name: person,
       title: person,
       under: (
         <Pieces
           pieces={[
             { text: app === undefined ? name : g.owner.username, name: true },
-            tai.levels[g.effective],
+            ttp.levels[g.effective],
             usedText(g.lastUsed),
           ]}
         />
@@ -216,7 +217,7 @@ function People({ app, onClose, ...props }: AppsProps & { app?: string; onClose:
                 void act(
                   { title: words.confirmOne(person, name), text: words.again, discard: words.disconnect },
                   app === undefined
-                    ? () => inScope(() => aiApi.disconnectGrant(g.id))
+                    ? () => inScope(() => thirdPartyApi.disconnectGrant(g.id))
                     : send({ app, user: g.owner.id }),
                   done,
                 ),

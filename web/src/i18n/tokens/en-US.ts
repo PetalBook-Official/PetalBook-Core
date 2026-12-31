@@ -60,10 +60,9 @@ export const tokensEn: TokensMessages = {
   revoked: 'Revoked',
   mcp: {
     title: 'Connect an MCP client',
-    help: 'MCP (the Model Context Protocol) lets an AI assistant or another compatible client read your pages, and change them when it has read and write access.',
+    help: 'MCP (the Model Context Protocol) lets a compatible client, such as Claude, read your pages, and change them when it has read and write access.',
     helpBoth: 'There are two ways to connect one.',
     helpOne: 'Here is how to connect one.',
-    off: 'MCP is turned off for your organization, so no new client can be connected for now.',
     addressLabel: 'MCP server address',
     addressHelp: 'Enter this address in the client.',
     addressGuessed:

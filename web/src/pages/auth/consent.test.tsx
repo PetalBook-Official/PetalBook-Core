@@ -8,7 +8,7 @@ import type { ConsentRec } from '@/api/fixtures/data/model'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
 import { addTenant } from '@/testing/adminScene'
 import { oa } from '@/i18n/oauth'
-import { tai } from '@/i18n/aiApps'
+import { ttp } from '@/i18n/thirdParty'
 import ConsentPage from './ConsentPage'
 
 // The page an MCP client sends the person to, against the fixture server.
@@ -329,41 +329,41 @@ describe('the consent page', () => {
   })
 
   it('shows writing as not to be chosen, with the reason, and sends reading', async () => {
-    await openUnder(policy({ 'ai.access': 'read', 'ai.maxDays': 30 }))
+    await openUnder(policy({ 'thirdParty.access': 'read', 'thirdParty.maxDays': 30 }))
     await settle(() => boxes().length > 0, 'the page')
     const write = document.querySelector<HTMLOptionElement>('#consent-access option[value="write"]')!
     expect(write.disabled).toBe(true)
-    expect(text()).toContain(tai.consent.reasons.ai_read)
-    expect(text()).toContain(tai.consent.lasts(30))
+    expect(text()).toContain(ttp.consent.reasons.third_party_read)
+    expect(text()).toContain(ttp.consent.lasts(30))
     answers(ALLOWED)
     await click(button(oa.consent.allow))
     await settle(() => leave.mock.calls.length === 1, 'the way out')
     expect(decisions()[0].access).toBe('read')
   })
 
-  it('shows a space that takes no AI apps, with the reason', async () => {
-    await openUnder((d) => void (d.area.spaceAI[d.spaces[0]!.info.id] = 'off'))
+  it('shows a space that takes no third-party apps, with the reason', async () => {
+    await openUnder((d) => void (d.area.spaceThirdParty[d.spaces[0]!.info.id] = 'off'))
     await settle(() => boxes().length > 0, 'the page')
     expect(boxes()[0]!.disabled).toBe(true)
-    expect(text()).toContain(tai.consent.reasons.ai_off)
-    expect(text()).toContain(tai.consent.nothing)
+    expect(text()).toContain(ttp.consent.reasons.third_party_off)
+    expect(text()).toContain(ttp.consent.nothing)
     expect(button(oa.consent.allow)!.disabled).toBe(true)
   })
 
   it('says in one sentence that an app is not allowed, and offers only the way back', async () => {
-    await openUnder(policy({ 'ai.apps': { mode: 'listed', allow: [], block: [] } }))
-    await settle(() => text().includes(tai.consent.notAllowed), 'the sentence')
+    await openUnder(policy({ 'thirdParty.apps': { mode: 'listed', allow: [], block: [] } }))
+    await settle(() => text().includes(ttp.consent.notAllowed), 'the sentence')
     // The heading says it too: it asks nothing.
     const name = document.querySelector('h1')!.textContent!
     expect(name).not.toContain('?')
-    expect(name).toBe(tai.consent.cannot('Notes helper'))
-    expect(document.querySelector('h1')!.nextElementSibling!.textContent).toBe(tai.consent.notAllowed)
-    expect(text().split(tai.consent.notAllowed)).toHaveLength(2)
+    expect(name).toBe(ttp.consent.cannot('Notes helper'))
+    expect(document.querySelector('h1')!.nextElementSibling!.textContent).toBe(ttp.consent.notAllowed)
+    expect(text().split(ttp.consent.notAllowed)).toHaveLength(2)
     expect(boxes()).toHaveLength(0)
     expect(document.querySelectorAll('select')).toHaveLength(0)
     expect(button(oa.consent.allow)).toBeNull()
     answers(DENIED)
-    await click(button(tai.consent.back))
+    await click(button(ttp.consent.back))
     await settle(() => leave.mock.calls.length === 1, 'the way out')
     expect(leave).toHaveBeenCalledWith(DENIED)
     expect(decisions()[0]).toMatchObject({ approve: false })

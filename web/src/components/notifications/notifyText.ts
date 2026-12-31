@@ -1,5 +1,5 @@
 import type { NotificationItem } from '@/api/types'
-import { appName } from '@/components/ai/words'
+import { appName } from '@/components/thirdParty/words'
 import { ACCOUNT_DATA_PATH, CLOUD_STORAGE_PATH, MY_EXPORTS_PATH, settingsPath } from '@/components/settings/sections'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime, longDate, shortDate } from '@/lib/time'
@@ -407,7 +407,7 @@ export function describeNotification(n: NotificationItem): Described {
       return { title: p2.passwordSet.title(str(p.by)), body: p2.passwordSet.body, to: settingsPath('profile') }
     // Apple had ended the person's only way in, and their sign-in canceled the deletion that followed.
     // An administrator ended apps or tokens of the person's, or a manager took a space out of their apps
-    // (docs/api.md, "AI apps and tokens").
+    // (docs/api.md, "Third-party apps and tokens").
     case 'app_disconnected': {
       const c = p2.appDisconnected
       const apps = (Array.isArray(p.apps) ? p.apps : []).map((a) => appName(str(a))).filter(Boolean)

@@ -1184,7 +1184,7 @@ export const zhCN = {
       notifications: '通知',
       security: '安全',
       blocked: '已屏蔽的用户',
-      tokens: '应用与令牌',
+      tokens: '第三方应用与令牌',
       connections: '已连接的账号',
       organizations: '组织',
       groups: '组',

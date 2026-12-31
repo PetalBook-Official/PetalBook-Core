@@ -298,7 +298,7 @@ export const tenantsZhCN = {
     atMost: (n: string) => `至多 ${n}`,
     fromFlag: '由命令行参数设定，此处只读',
     choices: {
-      'ai.access': { off: '关闭', read: '只读', write: '读写' },
+      'thirdParty.access': { off: '关闭', read: '只读', write: '读写' },
       'tokens.access': { off: '关闭', read: '只读', write: '读写' },
       'storage.remotes.scope': {
         off: '统一存放',
@@ -411,7 +411,7 @@ export const tenantsZhCN = {
     layers: { site: '全站', tenant: '组织', space: '空间', person: '个人' },
     groupsLabel: '分组',
     groups: {
-      ai: 'AI 应用',
+      thirdParty: '第三方应用',
       tokens: 'API 令牌',
       features: '功能开关',
       quota: '额度',
@@ -576,10 +576,10 @@ export const tenantsZhCN = {
       'limits.credentialPerMinute': '每个 API 令牌或授权每分钟的请求数',
       'rate.mailPerDay': '每天发送的邮件数',
       'rate.outboundPerMinute': '每分钟的对外调用数',
-      'ai.access': 'AI 应用的权限',
+      'thirdParty.access': '第三方应用的权限',
       'tokens.access': 'API 令牌的权限',
-      'ai.apps': '允许的 AI 应用',
-      'ai.maxDays': 'AI 应用连接的最长天数',
+      'thirdParty.apps': '允许的第三方应用',
+      'thirdParty.maxDays': '第三方应用连接的最长天数',
       'tokens.maxDays': 'API 令牌最长有效天数',
       'features.scim': '允许组织的身份提供方自动同步成员（SCIM）',
       'features.tenancy': '允许存在默认组织以外的组织',
@@ -680,9 +680,9 @@ export const tenantsZhCN = {
         '空间成功迁移后，须经过该时长方可再次迁移。笔记与附件分别计算。失败或已取消的迁移不计入。管理员代他人执行的迁移不受此限制。设为 0 表示不限制，最大值为 720。',
       'storage.target.createsPerHour':
         '新建或迁移空间时在存储目标上创建的仓库，按 GitHub App 的每个安装合并计算。达到上限后，后续迁移将等待。设为 0 表示不允许创建。',
-      'ai.access': '默认读写。组织和空间只能相同或更严，除非全站另行允许。',
+      'thirdParty.access': '默认读写。组织和空间只能相同或更严，除非全站另行允许。',
       'tokens.access': '默认读写。关闭后现有令牌失效，也不能新建。',
-      'ai.maxDays': '连接在批准后满这些天即结束。留空表示不限。',
+      'thirdParty.maxDays': '连接在批准后满这些天即结束。留空表示不限。',
       'tokens.maxDays': '令牌在创建后满这些天即结束，未设期限的也一样。留空表示不限。',
       'features.scim':
         '默认关闭。关闭后，/scim/v2/ 对这个组织的令牌返回 403 feature_off；成员和组会保留。组织可以自行开启，除非全站将其锁定。',

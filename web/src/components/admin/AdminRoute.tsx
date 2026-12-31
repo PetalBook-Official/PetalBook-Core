@@ -27,6 +27,7 @@ import { DefaultSettings } from './DefaultSettings'
 import { AdminPage } from './AdminPage'
 import { emergencyNav, HOME_KEYS, NAV, navFor, type NavSection, type NavTab } from './adminNav'
 import { useConsoleFeature } from './useConsoleFeature'
+import { useThirdPartyShown } from './thirdParty/held'
 import { useRolesAccess } from './roles/useRolesAccess'
 import { useScopesState } from './ScopeSelector'
 import { GROUP_IDS, groupOfCategory } from './settings/categories'
@@ -155,6 +156,14 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // The default organization's console: a site administrator's in its scope, or its own administrator's.
   const inDefault = !site && (scope ?? ownTenant?.id) === DEFAULT_TENANT_ID
   const org = useConsoleOrganization() !== null
+  // The page of third-party apps and tokens is not there for an organization's administrator while both are off above.
+  const thirdParty = useThirdPartyShown(
+    site ? undefined : (scope ?? ownTenant?.id),
+    !actsAsSite && can(me, 'tenant.tokens.read'),
+  )
+  const thirdPartyAsked = first === 'security' && (second === undefined || second === 'access')
+  // At its own address a remembered "off" decides nothing: the server's answer does.
+  const thirdPartyListed = isOn(thirdParty.page) || (thirdPartyAsked && isOn(thirdParty.told))
   // The audit log is the console's tenant's only while the site gives it (features.tenantAudit): a tenant's own
   // administrator's, and a site administrator's in that tenant's scope; the whole site's console always has it.
   // Until it is known to be on it is not listed (nothing is listed and then taken away); an address of it waits for the
@@ -202,7 +211,8 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
             (x) =>
               (x.needs === undefined || can(me, x.needs)) &&
               (x.needsAny === undefined || x.needsAny.some((k) => can(me, k))) &&
-              (s.key !== 'users' || x.key !== 'requests' || requestsOn),
+              (s.key !== 'users' || x.key !== 'requests' || requestsOn) &&
+              (s.key !== 'security' || x.key !== 'access' || thirdPartyListed),
           )
           // The number waiting for this administrator, on the approvals tab.
           .map((x) =>
@@ -211,7 +221,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       }))
       // A section whose pages the person holds no key for (the feedback's) is not offered.
       .filter((s) => s.tabs.length > 0)
-      // Sign-in and security with only the page of AI and connected apps left is that page, by its name.
+      // Sign-in and security with only the page of third-party apps and tokens left is that page, by its name.
       .map((s) => (s.key === 'security' && s.tabs.length === 1 ? { ...s, label: s.tabs[0]!.label } : s)),
   )
   // How many open reports are past their time, at the item of the section (the list's own count, asked with one row).
@@ -241,9 +251,15 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     (scope !== null && !tenant.isFetched) ||
     (!section && first === 'roles' && roles.pending) ||
     (!section && first === 'audit' && !isKnown(auditFeature.told)) ||
+    (thirdPartyAsked && !thirdPartyListed && !isKnown(thirdParty.told)) ||
     (site && first === 'users' && second === 'requests' && siteSettings.isPending)
   // A section that is not listed yet is named all the same.
-  const named = section ?? (reading ? NAV.find((s) => s.key === first) : undefined)
+  const unlisted = reading ? NAV.find((s) => s.key === first) : undefined
+  const named =
+    section ??
+    (unlisted && !actsAsSite && unlisted.key === 'security'
+      ? { ...unlisted, label: tc.tabs.security.access }
+      : unlisted)
   // The names for the trail of a detail page: the same queries the page itself reads, so no further request.
   const personRow = useUserRow(second ?? '', person)
   const tenantRow = useTenantOverview(second ?? '', ofTenant)
@@ -258,6 +274,8 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // A tenant that is not there (or not this person's to manage) is an address that does not exist.
   if (scope !== null && tenant.isError && tenant.error instanceof ApiError && tenant.error.status === 404)
     return <NoAdministration />
+  // As any address that leads nowhere, by the server's own answer alone.
+  if (thirdParty.gone && thirdPartyAsked && (second === 'access' || !section)) return <NoAdministration />
   // In a scope, not even the sections are known before the list of places is.
   if (scope !== null && scopes.pending)
     return <AdminPagePlaceholder shape={{ ...shapeOfPath(pathname), scoped: false }} />

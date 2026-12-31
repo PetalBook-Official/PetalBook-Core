@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ListSearch, ShowAll } from '@/components/ui/long-list'
 import { errorMessage } from '@/api/hooks'
-import { tai } from '@/i18n/aiApps'
+import { ttp } from '@/i18n/thirdParty'
 import { CARD_EDGE } from '@/lib/density'
 
 export const FEW = 5
@@ -123,7 +123,7 @@ export function EntryList({ entries, label }: { entries: Entry[]; label: string 
             {e.onOpen ? (
               <button
                 type="button"
-                data-slot="ai-open"
+                data-slot="third-party-open"
                 onClick={e.onOpen}
                 className={`${box} rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50`}
               >
@@ -132,7 +132,7 @@ export function EntryList({ entries, label }: { entries: Entry[]; label: string 
             ) : (
               <div className={box}>{words}</div>
             )}
-            {e.actions.length > 0 && <RowMenu label={tai.actionsFor(e.name)} actions={e.actions} />}
+            {e.actions.length > 0 && <RowMenu label={ttp.actionsFor(e.name)} actions={e.actions} />}
           </li>
         )
       })}
@@ -160,7 +160,7 @@ export function Few({
   return (
     <>
       <EntryList entries={entries.slice(0, FEW)} label={label} />
-      {hidden && <ShowAll onClick={onViewAll}>{total !== undefined ? tai.viewAll(total) : tai.viewAllMore}</ShowAll>}
+      {hidden && <ShowAll onClick={onViewAll}>{total !== undefined ? ttp.viewAll(total) : ttp.viewAllMore}</ShowAll>}
     </>
   )
 }
@@ -181,7 +181,7 @@ export function ListState({ query, empty, count }: { query: Pages; empty: string
     return (
       <ErrorState
         error={query.error as Error}
-        message={errorMessage(query.error, tai.loadFailed)}
+        message={errorMessage(query.error, ttp.loadFailed)}
         onRetry={() => void query.refetch()}
       />
     )
@@ -211,10 +211,10 @@ export function ListWindow({
 }) {
   return (
     <ResponsiveDialog open onOpenChange={(open) => !open && onClose()} title={title}>
-      <div className="flex min-w-0 flex-col gap-3 py-1" data-slot="ai-window">
+      <div className="flex min-w-0 flex-col gap-3 py-1" data-slot="third-party-window">
         {search && <ListSearch value={search.value} onChange={search.onChange} label={search.label} />}
         {actions}
-        <ListState query={query} empty={search?.value ? tai.noMatch : empty} count={entries.length} />
+        <ListState query={query} empty={search?.value ? ttp.noMatch : empty} count={entries.length} />
         <EntryList entries={entries} label={title} />
         {query.hasNextPage && (
           <Button
@@ -222,10 +222,10 @@ export function ListWindow({
             variant="outline"
             size="sm"
             className="self-center"
-            busy={query.isFetchingNextPage && tai.showMore}
+            busy={query.isFetchingNextPage && ttp.showMore}
             onClick={() => void query.fetchNextPage()}
           >
-            {tai.showMore}
+            {ttp.showMore}
           </Button>
         )}
       </div>

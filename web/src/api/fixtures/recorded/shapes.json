@@ -610,32 +610,6 @@
   "message": "string",
   "request?": "string"
  },
- "DELETE /api/spaces/{}/ai/grants 200": {
-  "removed": "number"
- },
- "DELETE /api/spaces/{}/ai/grants 400": {
-  "error": "string",
-  "message": "string",
-  "request": "string"
- },
- "DELETE /api/spaces/{}/ai/grants 403": {
-  "error": "string",
-  "message": "string",
-  "request": "string"
- },
- "DELETE /api/spaces/{}/ai/grants 404": {
-  "error": "string",
-  "message": "string",
-  "request": "string"
- },
- "DELETE /api/spaces/{}/ai/grants/{} 200": {
-  "removed": "number"
- },
- "DELETE /api/spaces/{}/ai/grants/{} 404": {
-  "error": "string",
-  "message": "string",
-  "request": "string"
- },
  "DELETE /api/spaces/{}/favorites 200": {
   "items": [
    {
@@ -934,6 +908,32 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "DELETE /api/spaces/{}/third-party/grants 200": {
+  "removed": "number"
+ },
+ "DELETE /api/spaces/{}/third-party/grants 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "DELETE /api/spaces/{}/third-party/grants 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "DELETE /api/spaces/{}/third-party/grants 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "DELETE /api/spaces/{}/third-party/grants/{} 200": {
+  "removed": "number"
+ },
+ "DELETE /api/spaces/{}/third-party/grants/{} 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "DELETE /api/spaces/{}/types/task 403": {
   "error": "string",
@@ -1366,96 +1366,6 @@
   "error": "string",
   "message": "string",
   "request?": "string"
- },
- "GET /api/admin/ai/apps 200": {
-  "items": [
-   {
-    "allowed": "boolean",
-    "app": "string",
-    "blockedBy": "null",
-    "grants": "number",
-    "lastUsed": "string",
-    "names": [
-     "string"
-    ],
-    "people": "number"
-   }
-  ],
-  "next": "string",
-  "total": {
-   "apps": "number",
-   "grants": "number",
-   "people": "number"
-  }
- },
- "GET /api/admin/ai/apps 403": {
-  "error": "string",
-  "message": "string",
-  "permission?": "string",
-  "request": "string"
- },
- "GET /api/admin/ai/policy 200": {
-  "settings": [
-   {
-    "choices?": [
-     "string"
-    ],
-    "editable": "boolean",
-    "effective": {
-     "$or": [
-      "null|string",
-      {
-       "allow": [],
-       "block": [
-        "string"
-       ],
-       "mode": "string"
-      }
-     ]
-    },
-    "entries?": [
-     {
-      "app": "string",
-      "by": "string",
-      "list": "string"
-     }
-    ],
-    "key": "string",
-    "kind": "string",
-    "limit?": {
-     "mode": "string"
-    },
-    "site": {
-     "lower": {
-      "mode": "string"
-     },
-     "value": {
-      "$or": [
-       "null|string",
-       {
-        "allow": [],
-        "block": [
-         "string"
-        ],
-        "mode": "string"
-       }
-      ]
-     }
-    },
-    "tenant": "null"
-   }
-  ]
- },
- "GET /api/admin/ai/policy 403": {
-  "error": "string",
-  "message": "string",
-  "permission?": "string",
-  "request": "string"
- },
- "GET /api/admin/ai/policy 404": {
-  "error": "string",
-  "message": "string",
-  "request": "string"
  },
  "GET /api/admin/announcements 200": {
   "counts": {
@@ -4606,6 +4516,96 @@
    ]
   }
  },
+ "GET /api/admin/third-party/apps 200": {
+  "items": [
+   {
+    "allowed": "boolean",
+    "app": "string",
+    "blockedBy": "null",
+    "grants": "number",
+    "lastUsed": "string",
+    "names": [
+     "string"
+    ],
+    "people": "number"
+   }
+  ],
+  "next": "string",
+  "total": {
+   "apps": "number",
+   "grants": "number",
+   "people": "number"
+  }
+ },
+ "GET /api/admin/third-party/apps 403": {
+  "error": "string",
+  "message": "string",
+  "permission?": "string",
+  "request": "string"
+ },
+ "GET /api/admin/third-party/policy 200": {
+  "settings": [
+   {
+    "choices?": [
+     "string"
+    ],
+    "editable": "boolean",
+    "effective": {
+     "$or": [
+      "null|string",
+      {
+       "allow": [],
+       "block": [
+        "string"
+       ],
+       "mode": "string"
+      }
+     ]
+    },
+    "entries?": [
+     {
+      "app": "string",
+      "by": "string",
+      "list": "string"
+     }
+    ],
+    "key": "string",
+    "kind": "string",
+    "limit?": {
+     "mode": "string"
+    },
+    "site": {
+     "lower": {
+      "mode": "string"
+     },
+     "value": {
+      "$or": [
+       "null|string",
+       {
+        "allow": [],
+        "block": [
+         "string"
+        ],
+        "mode": "string"
+       }
+      ]
+     }
+    },
+    "tenant": "null"
+   }
+  ]
+ },
+ "GET /api/admin/third-party/policy 403": {
+  "error": "string",
+  "message": "string",
+  "permission?": "string",
+  "request": "string"
+ },
+ "GET /api/admin/third-party/policy 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
  "GET /api/admin/tokens 200": {
   "items": [
    {
@@ -5578,7 +5578,6 @@
   "contact": "string",
   "features": {
    "accounts.multipleEmails": "boolean",
-   "ai.access": "boolean",
    "features.adminView": "boolean",
    "features.auditDownload": "boolean",
    "features.customRoles": "boolean",
@@ -5598,6 +5597,7 @@
    "features.tenancy": "boolean",
    "features.tenantAudit": "boolean",
    "mail.ownSender": "boolean",
+   "thirdParty.access": "boolean",
    "tokens.access": "boolean"
   },
   "links": [
@@ -6668,56 +6668,6 @@
   "error": "string",
   "message": "string",
   "request?": "string"
- },
- "GET /api/spaces/{}/ai 200": {
-  "access": {
-   "by": "string",
-   "effective": "string",
-   "max": "string",
-   "value": "null"
-  },
-  "grants": "number",
-  "people": "number"
- },
- "GET /api/spaces/{}/ai 403": {
-  "error": "string",
-  "message": "string",
-  "request": "string"
- },
- "GET /api/spaces/{}/ai 404": {
-  "error": "string",
-  "message": "string",
-  "request": "string"
- },
- "GET /api/spaces/{}/ai/grants 200": {
-  "items": [
-   {
-    "access": "string",
-    "app": "string",
-    "client": {
-     "name": "string"
-    },
-    "effective": "string",
-    "id": "string",
-    "lastUsed": "string",
-    "owner": {
-     "id": "string",
-     "name": "string"
-    }
-   }
-  ],
-  "next": "string",
-  "total": "number"
- },
- "GET /api/spaces/{}/ai/grants 403": {
-  "error": "string",
-  "message": "string",
-  "request": "string"
- },
- "GET /api/spaces/{}/ai/grants 404": {
-  "error": "string",
-  "message": "string",
-  "request": "string"
  },
  "GET /api/spaces/{}/appearance 200": {
   "folders": [
@@ -7960,6 +7910,57 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "GET /api/spaces/{}/third-party 200": {
+  "access": {
+   "by": "string",
+   "effective": "string",
+   "locked": "boolean",
+   "max": "string",
+   "value": "null"
+  },
+  "grants": "number",
+  "people": "number"
+ },
+ "GET /api/spaces/{}/third-party 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "GET /api/spaces/{}/third-party 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "GET /api/spaces/{}/third-party/grants 200": {
+  "items": [
+   {
+    "access": "string",
+    "app": "string",
+    "client": {
+     "name": "string"
+    },
+    "effective": "string",
+    "id": "string",
+    "lastUsed": "string",
+    "owner": {
+     "id": "string",
+     "name": "string"
+    }
+   }
+  ],
+  "next": "string",
+  "total": "number"
+ },
+ "GET /api/spaces/{}/third-party/grants 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "GET /api/spaces/{}/third-party/grants 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "GET /api/spaces/{}/tree 200": {
   "folders": [
@@ -9725,22 +9726,6 @@
   "message": "string",
   "request?": "string"
  },
- "POST /api/admin/ai/disconnect 200": {
-  "ended": "number",
-  "kept": "number",
-  "people": "number"
- },
- "POST /api/admin/ai/disconnect 400": {
-  "error": "string",
-  "message": "string",
-  "request": "string"
- },
- "POST /api/admin/ai/disconnect 403": {
-  "error": "string",
-  "message": "string",
-  "permission?": "string",
-  "request": "string"
- },
  "POST /api/admin/announcements 201": {
   "audience": "string",
   "bar": "boolean",
@@ -10737,6 +10722,22 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "POST /api/admin/third-party/disconnect 200": {
+  "ended": "number",
+  "kept": "number",
+  "people": "number"
+ },
+ "POST /api/admin/third-party/disconnect 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "POST /api/admin/third-party/disconnect 403": {
+  "error": "string",
+  "message": "string",
+  "permission?": "string",
+  "request": "string"
  },
  "POST /api/admin/tokens/revoke 200": {
   "ended": "number",
@@ -14828,31 +14829,6 @@
   "message": "string",
   "request?": "string"
  },
- "PUT /api/spaces/{}/ai/access 200": {
-  "access": {
-   "by": "string",
-   "effective": "string",
-   "max": "string",
-   "value": "null|string"
-  },
-  "grants": "number",
-  "people": "number"
- },
- "PUT /api/spaces/{}/ai/access 400": {
-  "error": "string",
-  "message": "string",
-  "request": "string"
- },
- "PUT /api/spaces/{}/ai/access 403": {
-  "error": "string",
-  "message": "string",
-  "request": "string"
- },
- "PUT /api/spaces/{}/ai/access 404": {
-  "error": "string",
-  "message": "string",
-  "request": "string"
- },
  "PUT /api/spaces/{}/attachments/auto-cleanup 200": {
   "days": "null|number",
   "daysBy": "string",
@@ -15841,6 +15817,32 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "PUT /api/spaces/{}/third-party/access 200": {
+  "access": {
+   "by": "string",
+   "effective": "string",
+   "locked": "boolean",
+   "max": "string",
+   "value": "null|string"
+  },
+  "grants": "number",
+  "people": "number"
+ },
+ "PUT /api/spaces/{}/third-party/access 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "PUT /api/spaces/{}/third-party/access 403": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
+ },
+ "PUT /api/spaces/{}/third-party/access 404": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "PUT /api/spaces/{}/types/task 403": {
   "error": "string",

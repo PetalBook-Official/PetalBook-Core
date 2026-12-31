@@ -28,8 +28,9 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { shortcutText } from '@/components/editor/shortcuts'
 import { t } from '@/i18n'
 import { tk } from '@/i18n/tokens'
-import { tai } from '@/i18n/aiApps'
-import { Feature } from '@/lib/features'
+import { ttp } from '@/i18n/thirdParty'
+import { Feature, useFeature } from '@/lib/features'
+import { isOn, useOrgPlace, usePresence } from '@/lib/known'
 import { readsOnly } from '@/lib/access'
 import GrantsSection from './GrantsSection'
 import { McpGuide } from './McpGuide'
@@ -50,7 +51,7 @@ export default function TokensPanel() {
   // person's own are still listed and can be revoked (those endpoints stay on).
   return (
     <div className={`flex w-full min-w-0 flex-col ${SECTION_STACK}`}>
-      <Feature name="ai.access" fallback={<GrantsSection off />}>
+      <Feature name="thirdParty.access" fallback={<GrantsSection off />}>
         <GrantsSection />
       </Feature>
       <Feature name="tokens.access" fallback={<TokensBlock off />}>
@@ -83,6 +84,12 @@ function TokensBlock({ off = false }: { off?: boolean }) {
     setRevoking(null)
     setBusy(false)
   }
+
+  // While none can be made, the section is there only for one who has a token.
+  const kept = usePresence('tokens.kept', list.data && list.data.tokens.length > 0, useOrgPlace(), list.error)
+  // With third-party apps off as well the page would be empty: it says why instead (only its address leads to it).
+  const appsOn = isOn(useFeature('thirdParty.access'))
+  if (off && !isOn(kept) && appsOn) return null
 
   return (
     <div className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`}>
@@ -225,11 +232,11 @@ function MakeForm({ onCancel, onMade }: { onCancel: () => void; onMade: (c: Crea
       let said = err instanceof ApiError ? (err.code === 'token_limit' ? tk.limit : err.message) : tk.createFailed
       const refusal = err instanceof ApiError ? (err.body as { max?: string; maxDays?: number } | undefined) : undefined
       if (refusal?.max === 'read') {
-        said = tai.mine.readOnlyTokens
+        said = ttp.mine.readOnlyTokens
         setAccess('read')
         setOnly((o) => ({ ...o, read: true }))
       } else if (refusal?.maxDays) {
-        said = tai.mine.tokenDays(refusal.maxDays)
+        said = ttp.mine.tokenDays(refusal.maxDays)
         setDays(refusal.maxDays)
         setOnly((o) => ({ ...o, days: refusal.maxDays }))
       }

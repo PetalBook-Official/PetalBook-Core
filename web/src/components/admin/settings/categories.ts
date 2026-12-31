@@ -2,7 +2,7 @@
 // for them; any other prefix follows, by name.
 export const CATEGORY_ORDER = [
   'features',
-  'ai',
+  'thirdParty',
   'tokens',
   'quota',
   'rate',
@@ -65,7 +65,17 @@ export function byCategory<T>(items: readonly T[], keyOf: (item: T) => string): 
 export const SETTING_GROUPS = [
   {
     id: 'features',
-    categories: ['features', 'ai', 'tokens', 'sharing', 'publishing', 'groups', 'feedback', 'todos', 'connections'],
+    categories: [
+      'features',
+      'thirdParty',
+      'tokens',
+      'sharing',
+      'publishing',
+      'groups',
+      'feedback',
+      'todos',
+      'connections',
+    ],
   },
   { id: 'limits', categories: ['quota', 'rate', 'limits', 'outbound', 'jobs'] },
   { id: 'login', categories: ['signin', 'sessions', 'apps', 'captcha', 'accounts'] },

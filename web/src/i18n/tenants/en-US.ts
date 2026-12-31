@@ -308,7 +308,7 @@ export const tenantsEn: TenantsMessages = {
     atMost: (n: string) => `At most ${n}`,
     fromFlag: 'Set by a command-line flag; read only here',
     choices: {
-      'ai.access': { off: 'Off', read: 'Read only', write: 'Read and write' },
+      'thirdParty.access': { off: 'Off', read: 'Read only', write: 'Read and write' },
       'tokens.access': { off: 'Off', read: 'Read only', write: 'Read and write' },
       'storage.remotes.scope': {
         off: 'Unified storage',
@@ -434,7 +434,7 @@ export const tenantsEn: TenantsMessages = {
     layers: { site: 'Site', tenant: 'Organization', space: 'Space', person: 'Personal' },
     groupsLabel: 'Groups',
     groups: {
-      ai: 'AI apps',
+      thirdParty: 'Third-party apps',
       tokens: 'API tokens',
       features: 'Features',
       quota: 'Quotas',
@@ -604,10 +604,10 @@ export const tenantsEn: TenantsMessages = {
       'limits.credentialPerMinute': 'Requests a minute from one API token or authorization',
       'rate.mailPerDay': 'Mail sent a day',
       'rate.outboundPerMinute': 'Outgoing calls a minute',
-      'ai.access': 'What AI apps may do',
+      'thirdParty.access': 'Third-party app permissions',
       'tokens.access': 'What API tokens may do',
-      'ai.apps': 'Allowed AI apps',
-      'ai.maxDays': 'Days an AI app stays connected',
+      'thirdParty.apps': 'Allowed third-party apps',
+      'thirdParty.maxDays': 'Days a third-party app stays connected',
       'tokens.maxDays': 'Days an API token lasts',
       'features.scim': "The organization's identity provider may provision its people (SCIM)",
       'features.tenancy': 'Organizations besides the default one may exist',
@@ -712,10 +712,10 @@ export const tenantsEn: TenantsMessages = {
         'The minimum time before a space may be moved again after a successful move. Notes and attachments are counted separately. Moves that failed or were canceled are not counted. Moves made by an administrator on behalf of others are not restricted. A value of 0 disables the restriction; the maximum is 720.',
       'storage.target.createsPerHour':
         'Repositories created at a storage target when spaces are created or moved are counted together for each installation of the GitHub App. When the limit is reached, further moves wait. A value of 0 allows none.',
-      'ai.access':
+      'thirdParty.access':
         'Read and write by default. An organization or a space may only be as strict or stricter, unless the site allows otherwise.',
       'tokens.access': 'Read and write by default. Off, existing tokens stop working and none can be made.',
-      'ai.maxDays': 'A connection ends this many days after it was approved. Empty for no limit.',
+      'thirdParty.maxDays': 'A connection ends this many days after it was approved. Empty for no limit.',
       'tokens.maxDays':
         'A token ends this many days after it was made, also one made without an expiry. Empty for no limit.',
       'features.scim':

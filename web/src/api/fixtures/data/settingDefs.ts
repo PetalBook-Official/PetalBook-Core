@@ -318,9 +318,9 @@ const DEFS: SiteSetting[] = [
   },
   { key: 'rate.mailPerDay', kind: 'limit', layers: ['site'], site: { value: null, lower: { mode: 'allow' } } },
   { key: 'rate.outboundPerMinute', kind: 'limit', layers: ['site'], site: { value: null, lower: { mode: 'allow' } } },
-  // AI apps and tokens (docs/api.md, "AI apps and tokens").
+  // Third-party apps and tokens (docs/api.md, "Third-party apps and tokens").
   {
-    key: 'ai.access',
+    key: 'thirdParty.access',
     kind: 'choice',
     layers: ['site', 'tenant', 'space'],
     // Loosest first, as "order" strictness counts.
@@ -336,12 +336,17 @@ const DEFS: SiteSetting[] = [
     site: { value: 'write', lower: { mode: 'tighten' } },
   },
   {
-    key: 'ai.apps',
+    key: 'thirdParty.apps',
     kind: 'doc',
     layers: ['site', 'tenant'],
     site: { value: { mode: 'any', allow: [], block: [] }, lower: { mode: 'allow' } },
   },
-  { key: 'ai.maxDays', kind: 'limit', layers: ['site', 'tenant'], site: { value: null, lower: { mode: 'tighten' } } },
+  {
+    key: 'thirdParty.maxDays',
+    kind: 'limit',
+    layers: ['site', 'tenant'],
+    site: { value: null, lower: { mode: 'tighten' } },
+  },
   {
     key: 'tokens.maxDays',
     kind: 'limit',
@@ -872,10 +877,10 @@ export const TENANT_KEYS: string[] = [
   'limits.credentialPerMinute',
   'rate.mailPerDay',
   'rate.outboundPerMinute',
-  'ai.access',
+  'thirdParty.access',
   'tokens.access',
-  'ai.apps',
-  'ai.maxDays',
+  'thirdParty.apps',
+  'thirdParty.maxDays',
   'tokens.maxDays',
   'features.scim',
   'features.feedback',

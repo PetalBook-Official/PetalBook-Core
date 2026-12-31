@@ -2327,10 +2327,11 @@ export interface ApiTokenSpace {
   // "" for a space that is gone or that the owner has left.
   name: string
 }
-// What AI apps, or API tokens, may do at a layer, strictest first (docs/api.md, "AI apps and tokens").
+// What third-party apps, or API tokens, may do at a layer, strictest first (docs/api.md, "Third-party apps and tokens").
 export type AccessLevel = 'off' | 'read' | 'write'
 // Why a connected app, or a place or space on the consent page, has less than it could.
-export type AIReason = 'ai_off' | 'ai_read' | 'app_not_allowed' | 'expired' | 'sso' | 'role' | 'export'
+export type ThirdPartyReason =
+  'third_party_off' | 'third_party_read' | 'app_not_allowed' | 'expired' | 'sso' | 'role' | 'export'
 export interface ApiToken {
   id: string
   name: string
@@ -2377,7 +2378,7 @@ export interface Grant {
   // What was chosen; `effective` is what it can do now, and `reason` why that is less.
   access: TokenAccess
   effective: AccessLevel
-  reason: AIReason | null
+  reason: ThirdPartyReason | null
   // When the longest time a connection lasts ends it; null without such a limit.
   ends: string | null
   spaces: GrantSpace[]
@@ -2416,7 +2417,7 @@ export interface ConsentInfo {
     canExport: boolean
     // The most that can be approved in this space, and why it is not all.
     access: AccessLevel
-    reason?: AIReason
+    reason?: ThirdPartyReason
   }[]
   // The places the grant may be bound to (the personal home and the organizations the person is in); `enabled` is
   // whether MCP is on there. `tenant` is the one chosen to start with.
@@ -2427,7 +2428,7 @@ export interface ConsentInfo {
     home: boolean
     enabled: boolean
     access: AccessLevel
-    reason?: AIReason
+    reason?: ThirdPartyReason
     maxDays?: number | null
   }[]
   tenant: string
@@ -4531,7 +4532,7 @@ export type TenantSettingWritten = TenantSetting & { warning?: { code: string; k
 // The features of a tenant (docs/api.md, "Features"): whole things a tenant may or may not have. A route that belongs to
 // one answers 403 feature_off while it is off; the app hides what needs it (useFeature).
 export type FeatureKey =
-  | 'ai.access'
+  | 'thirdParty.access'
   | 'tokens.access'
   | 'features.tenancy'
   | 'features.passkeys'
@@ -6336,39 +6337,40 @@ export interface DeviceStorageFreed {
   kept: number
 }
 
-// --- AI apps and tokens: who limits them, who disconnects them ---
+// --- Third-party apps and tokens: who limits them, who disconnects them ---
 
-export type AIPolicyKey = 'ai.access' | 'tokens.access' | 'ai.apps' | 'ai.maxDays' | 'tokens.maxDays'
+export type ThirdPartyPolicyKey =
+  'thirdParty.access' | 'tokens.access' | 'thirdParty.apps' | 'thirdParty.maxDays' | 'tokens.maxDays'
 // Which apps a layer lets be connected: all but the blocked, or only the listed ones. An entry is a host, or "@local".
-export interface AIAppsDoc {
+export interface ThirdPartyAppsDoc {
   mode: 'any' | 'listed'
   allow: string[]
   block: string[]
 }
-export interface AIAppEntry {
+export interface ThirdPartyAppEntry {
   app: string
   list: 'allow' | 'block'
   by: 'site' | 'tenant'
 }
-// One of the five settings as the page of the administration reads it (GET /api/admin/ai/policy): a setting as a
+// One of the five settings as the page of the administration reads it (GET /api/admin/third-party/policy): a setting as a
 // tenant's own page reads it (`site` and `tenant` are the two layers; `tenant` is null across the site), with whether
 // the person may change it.
-export interface AIPolicySetting extends Pick<
+export interface ThirdPartyPolicySetting extends Pick<
   TenantSetting,
   'kind' | 'choices' | 'site' | 'tenant' | 'effective' | 'reason'
 > {
-  key: AIPolicyKey
+  key: ThirdPartyPolicyKey
   editable: boolean
-  // ai.apps only: the entries of both layers.
-  entries?: AIAppEntry[]
-  // ai.apps of an organization only: the mode that stands above it, from the site's rule for the organization or else
+  // thirdParty.apps only: the entries of both layers.
+  entries?: ThirdPartyAppEntry[]
+  // thirdParty.apps of an organization only: the mode that stands above it, from the site's rule for the organization or else
   // the site's own document. Absent or null for the site's scope.
-  limit?: { mode: AIAppsDoc['mode'] } | null
+  limit?: { mode: ThirdPartyAppsDoc['mode'] } | null
 }
-export interface AIPolicy {
-  settings: AIPolicySetting[]
+export interface ThirdPartyPolicy {
+  settings: ThirdPartyPolicySetting[]
 }
-export interface AIApp {
+export interface ThirdPartyApp {
   app: string
   // The three most used of the names the app gave itself.
   names: string[]
@@ -6378,8 +6380,8 @@ export interface AIApp {
   allowed: boolean
   blockedBy: 'site' | 'tenant' | null
 }
-export interface AIAppList {
-  items: AIApp[]
+export interface ThirdPartyAppList {
+  items: ThirdPartyApp[]
   next: string
   total: { apps: number; people: number; grants: number }
 }
@@ -6390,8 +6392,8 @@ export interface Disconnected {
   kept: number
 }
 export type DisconnectInput = { app: string; block?: boolean; user?: string } | { user: string } | { all: true }
-// A space's level for AI apps, and how many reach it.
-export interface SpaceAI {
+// A space's level for third-party apps, and how many reach it.
+export interface SpaceThirdParty {
   access: {
     // The space's own, null for none.
     value: AccessLevel | null
@@ -6399,6 +6401,8 @@ export interface SpaceAI {
     // The most the layers above leave, and which of them.
     max: AccessLevel
     by: 'site' | 'tenant'
+    // The organization or the site keeps spaces from setting one of their own.
+    locked: boolean
   }
   people: number
   grants: number

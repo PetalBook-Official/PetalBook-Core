@@ -1,16 +1,16 @@
-// The apps the person has connected (docs/api.md, "AI apps and tokens"): what each can do now and why that is less than
+// The apps the person has connected (docs/api.md, "Third-party apps and tokens"): what each can do now and why that is less than
 // was chosen, its spaces, and when it ends; each can be made smaller or disconnected. The server answers 404 when it has
 // no authorization server: then the section is not there.
 
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { aiApi } from '@/api/ai'
+import { thirdPartyApi } from '@/api/thirdParty'
 import { api, ApiError } from '@/api/client'
 import { keys } from '@/api/hooks'
 import type { Grant } from '@/api/types'
-import { Few, ListWindow, Pieces, type Entry } from '@/components/ai/Lists'
-import { useActs } from '@/components/ai/useActs'
-import { appName, usedText } from '@/components/ai/words'
+import { Few, ListWindow, Pieces, type Entry } from '@/components/thirdParty/Lists'
+import { useActs } from '@/components/thirdParty/useActs'
+import { appName, usedText } from '@/components/thirdParty/words'
 import { FormDialog } from '@/components/people/FormDialog'
 import { RowMenu } from '@/components/people/RowMenu'
 import { SectionSkeleton } from '@/components/skeletons'
@@ -19,16 +19,17 @@ import { Label } from '@/components/ui/label'
 import { Reveal } from '@/components/ui/motion'
 import { NativeSelect } from '@/components/ui/native-select'
 import { ScrollDown } from '@/components/ui/scroll-down'
-import { tai } from '@/i18n/aiApps'
+import { ttp } from '@/i18n/thirdParty'
 import { tk } from '@/i18n/tokens'
 import { failureText } from '@/lib/failure'
+import { isOn, useOrgPlace, usePresence } from '@/lib/known'
 import { fold } from '@/lib/spaceList'
 import { useOwnToast } from '@/lib/ownToast'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { shortDate } from '@/lib/time'
 import { SettingsSection } from './SettingsParts'
 
-const words = tai.mine
+const words = ttp.mine
 
 // How many space names a row has before it counts the rest.
 const NAMED = 3
@@ -59,7 +60,7 @@ export default function GrantsSection({ off = false }: { off?: boolean }) {
     name: g.client.name,
     title: g.client.name,
     // An app that is refused by name says so in the badge alone.
-    badge: g.reason === 'app_not_allowed' ? tai.admin.notAllowed : tai.levels[g.effective],
+    badge: g.reason === 'app_not_allowed' ? ttp.admin.notAllowed : ttp.levels[g.effective],
     under: (
       <>
         {g.reason && g.reason !== 'app_not_allowed' && <span className="block">{words.reasons[g.reason]}</span>}
@@ -91,22 +92,27 @@ export default function GrantsSection({ off = false }: { off?: boolean }) {
   })
 
   const grants = list.data?.grants ?? []
-  // No authorization server here: nothing to show, and nothing to explain. With AI apps off nothing new is connected:
-  // with none to disconnect either, there is nothing to say. The room that was held closes then.
-  const none = list.isError
-    ? list.error instanceof ApiError && list.error.status === 404
-    : off && list.isSuccess && grants.length === 0
+  // No authorization server here: nothing to show, and nothing to explain. With third-party apps off nothing new is
+  // connected: the section is there only for one who has a connection, which by the last answer is known from the start.
+  const gone = list.error instanceof ApiError && list.error.status === 404
+  const kept = usePresence(
+    'grants.kept',
+    gone ? false : list.data && list.data.grants.length > 0,
+    useOrgPlace(),
+    list.error,
+  )
+  const none = gone || (off && !isOn(kept))
   const dialog = changing && <Change grant={changing} changed={changed} onClose={() => setChanging(null)} />
-  const body = list.isPending ? (
+  const body = none ? null : list.isPending ? (
     <SectionSkeleton rows={1} />
-  ) : none ? null : (
+  ) : (
     <SettingsSection
       title={words.title}
       description={off ? words.off : undefined}
       actions={
         grants.length > 1 ? (
           <RowMenu
-            label={tai.actionsFor(words.title)}
+            label={ttp.actionsFor(words.title)}
             actions={[
               {
                 label: words.disconnectAll,
@@ -114,7 +120,7 @@ export default function GrantsSection({ off = false }: { off?: boolean }) {
                 onSelect: () =>
                   void page.act(
                     { title: words.confirmAll, text: words.again, discard: words.disconnectAll },
-                    () => aiApi.disconnectMine(),
+                    () => thirdPartyApi.disconnectMine(),
                     words.disconnected,
                   ),
               },
@@ -125,7 +131,7 @@ export default function GrantsSection({ off = false }: { off?: boolean }) {
     >
       {list.isError ? (
         <p className="text-sm text-destructive" role="alert">
-          {`${tai.loadFailed}: ${list.error.message}`}
+          {`${ttp.loadFailed}: ${list.error.message}`}
         </p>
       ) : (
         <>
@@ -172,7 +178,7 @@ function AllGrants({
     <ListWindow
       title={words.title}
       onClose={onClose}
-      search={{ value: q, onChange: setQ, label: tai.admin.searchApps }}
+      search={{ value: q, onChange: setQ, label: ttp.admin.searchApps }}
       // The person's own come in one answer: there are no more pages.
       query={{
         isPending: false,
@@ -202,7 +208,7 @@ function Change({ grant, changed, onClose }: { grant: Grant; changed: () => unkn
   const less = access !== grant.access
   const save = useMutation({
     mutationFn: () =>
-      aiApi.narrowGrant(grant.id, {
+      thirdPartyApi.narrowGrant(grant.id, {
         ...(less ? { access: 'read' as const } : {}),
         ...(fewer ? { spaces: [...spaces] } : {}),
       }),
@@ -219,24 +225,24 @@ function Change({ grant, changed, onClose }: { grant: Grant; changed: () => unkn
       onOpenChange={(open) => !open && onClose()}
       title={words.changeTitle(grant.client.name)}
       description={words.changeHelp}
-      cancel={tai.cancel}
+      cancel={ttp.cancel}
       submit={words.save}
       busy={save.isPending}
       disabled={(!fewer && !less) || spaces.size === 0}
       onSubmit={() => save.mutate()}
       error={error || (spaces.size === 0 ? words.keepOne : '')}
-      slot="ai-change"
+      slot="third-party-change"
     >
       {grant.access === 'write' && (
         <div className="grid gap-1.5">
-          <Label htmlFor="ai-change-access">{words.access}</Label>
+          <Label htmlFor="third-party-change-access">{words.access}</Label>
           <NativeSelect
-            id="ai-change-access"
+            id="third-party-change-access"
             value={access}
             onChange={(e) => setAccess(e.target.value as Grant['access'])}
           >
-            <option value="write">{tai.levels.write}</option>
-            <option value="read">{tai.levels.read}</option>
+            <option value="write">{ttp.levels.write}</option>
+            <option value="read">{ttp.levels.read}</option>
           </NativeSelect>
         </div>
       )}

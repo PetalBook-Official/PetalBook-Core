@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { settingsPath } from '@/components/settings/sections'
-import { tai } from '@/i18n/aiApps'
+import { ttp } from '@/i18n/thirdParty'
 import { notifyEn } from '@/i18n/notify/en-US'
 import { notifyZhCN } from '@/i18n/notify/zh-CN'
 import { longDate } from '@/lib/time'
@@ -330,7 +330,7 @@ describe('apps and tokens that somebody else disconnected', () => {
     const d = of({ by: 'admin', apps: ['assistant.example.com', '@local'], tokens: 0, blocked: false, tenant: 'Acme' })
     expect(d.title).toBe(tn.items.appDisconnected.admin)
     expect(d.body).toContain('assistant.example.com')
-    expect(d.body).toContain(tai.localApps)
+    expect(d.body).toContain(ttp.localApps)
     expect(d.body).toContain('Acme')
     expect(d.body).not.toContain(tn.items.appDisconnected.blocked)
     expect(d.to).toBe(settingsPath('tokens'))

@@ -9,7 +9,7 @@ import { zhTW } from './zhTW.ts'
 
 const en: Record<FeatureKey, string> = {
   'tokens.access': 'API tokens',
-  'ai.access': 'AI apps',
+  'thirdParty.access': 'Third-party apps',
   'features.tenancy': 'several organizations',
   'features.passkeys': 'passkeys',
   'features.adminView': 'administrators viewing space contents',

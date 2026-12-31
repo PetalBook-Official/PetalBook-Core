@@ -1,4 +1,4 @@
-export const aiAppsZhCN = {
+export const thirdPartyZhCN = {
   levels: { off: '关闭', read: '只读', write: '读写' },
   localApps: '本机应用',
   unknownApp: '未知应用',
@@ -14,8 +14,8 @@ export const aiAppsZhCN = {
   cancel: '取消',
   actionsFor: (what: string) => `${what} 的操作`,
   admin: {
-    appsTitle: 'AI 应用',
-    level: 'AI 应用的权限',
+    appsTitle: '第三方应用',
+    level: '第三方应用的权限',
     limitedBySite: '全站已限制',
     setBySite: '全站设定',
     followSite: '沿用全站设置',
@@ -34,6 +34,7 @@ export const aiAppsZhCN = {
     listFull: '每个列表最多 200 个应用。',
     remove: (what: string) => `移除 ${what}`,
     noneAllowed: '不允许任何应用。',
+    narrow: '只允许部分应用',
     narrows: '添加后，本组织只允许此列表中的应用。',
     noneBlocked: '无',
     changedElsewhere: '列表已被他人修改，请重试。',
@@ -44,6 +45,7 @@ export const aiAppsZhCN = {
     connected: '已连接的应用',
     noneConnected: '暂无已连接的应用。',
     notAllowed: '不允许',
+    appRefused: '不允许此应用。',
     searchApps: '搜索应用',
     searchPeople: '搜索成员',
     findPerson: '按成员查找',
@@ -85,9 +87,9 @@ export const aiAppsZhCN = {
     revoked: '已吊销',
   },
   space: {
-    title: 'AI 应用',
-    level: 'AI 应用在此空间的权限',
-    off: { site: '全站已关闭 AI 应用。', tenant: '组织已关闭 AI 应用。' },
+    title: '第三方应用',
+    level: '第三方应用的权限',
+    off: { site: '全站已关闭第三方应用。', tenant: '组织已关闭第三方应用。' },
     read: { site: '全站仅允许只读。', tenant: '组织仅允许只读。' },
     apps: (n: number) => `查看应用（${n}）`,
     noApps: '没有应用可访问此空间。',
@@ -108,8 +110,8 @@ export const aiAppsZhCN = {
     none: '暂无已连接的应用。',
     off: '目前不能连接新应用。',
     reasons: {
-      ai_off: '此处已关闭 AI 应用。',
-      ai_read: '此处仅允许只读。',
+      third_party_off: '此处已关闭第三方应用。',
+      third_party_read: '此处仅允许只读。',
       expired: '连接已到期，请重新连接。',
       sso: '组织要求先通过单点登录验证。',
       role: '你的角色不允许更多权限。',
@@ -137,8 +139,8 @@ export const aiAppsZhCN = {
   },
   consent: {
     reasons: {
-      ai_off: 'AI 应用已关闭',
-      ai_read: '仅限只读',
+      third_party_off: '第三方应用已关闭',
+      third_party_read: '仅限只读',
       app_not_allowed: '不允许此应用',
       sso: '需先通过单点登录',
       export: '你无权导出此空间',

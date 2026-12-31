@@ -15,7 +15,7 @@ import { siteUsable } from '../data/siteStorage.ts'
 import { byLink, choicesOf, generalOf, inList, sharingRules } from '../data/sharing.ts'
 import { resolveAcceptLanguage } from '../../../i18n/languages.ts'
 import { refuseName } from '../data/words.ts'
-import { maxDaysIn, mostFor, mostInSpace } from './ai.ts'
+import { maxDaysIn, mostFor, mostInSpace } from './thirdParty.ts'
 
 // `lang` is the account's language, '' while it is not known (docs/api.md, "The account's language").
 export const view = ({ password: _p, passkeys: _k, ...user }: UserRec): SessionUser => (

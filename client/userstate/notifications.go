@@ -175,7 +175,7 @@ const (
 	// account that they had not asked for (payload {"cause": "apple": Apple had said
 	// that they ended Sign in with Apple, their only way in}).
 	NotifyDeletionCanceled = "account_deletion_canceled"
-	// NotifyAppDisconnected: an administrator ended connections of the person's AI apps
+	// NotifyAppDisconnected: an administrator ended connections of the person's third-party apps
 	// or their API tokens, or a manager took a space out of them (payload {"by": "admin"
 	// or "space", "apps": at most five, "tokens": how many, "blocked", "space", "tenant"};
 	// ref is the organization, or the space).

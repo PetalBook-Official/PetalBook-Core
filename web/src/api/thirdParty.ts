@@ -1,4 +1,4 @@
-// AI apps and tokens (docs/api.md, "AI apps and tokens: who limits them, who disconnects them"): the policy and the
+// Third-party apps and tokens (docs/api.md, "Third-party apps and tokens: who limits them, who disconnects them"): the policy and the
 // connections the administrators see, a space's managers', and the person's own.
 
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -7,27 +7,27 @@ import type {
   AccessLevel,
   AdminGrantList,
   AdminTokenList,
-  AIAppList,
-  AIPolicy,
+  ThirdPartyAppList,
+  ThirdPartyPolicy,
   Disconnected,
   DisconnectInput,
   Grant,
-  SpaceAI,
+  SpaceThirdParty,
   SpaceGrantList,
   TokenAccess,
 } from './types'
 
 // How many entries a window asks for at a time.
-export const AI_PAGE = 50
+export const THIRD_PARTY_PAGE = 50
 
-export const aiKeys = {
-  all: ['admin', 'ai'] as const,
-  policy: (tenant: string) => ['admin', 'ai', 'policy', tenant] as const,
-  apps: (tenant: string, q: string) => ['admin', 'ai', 'apps', tenant, q] as const,
-  grants: (tenant: string, app: string, q: string) => ['admin', 'ai', 'grants', tenant, app, q] as const,
-  tokens: (tenant: string) => ['admin', 'ai', 'tokens', tenant] as const,
-  space: (space: string) => ['space', space, 'ai'] as const,
-  spaceGrants: (space: string, q: string) => ['space', space, 'ai', 'grants', q] as const,
+export const thirdPartyKeys = {
+  all: ['admin', 'thirdParty'] as const,
+  policy: (tenant: string) => ['admin', 'thirdParty', 'policy', tenant] as const,
+  apps: (tenant: string, q: string) => ['admin', 'thirdParty', 'apps', tenant, q] as const,
+  grants: (tenant: string, app: string, q: string) => ['admin', 'thirdParty', 'grants', tenant, app, q] as const,
+  tokens: (tenant: string) => ['admin', 'thirdParty', 'tokens', tenant] as const,
+  space: (space: string) => ['space', space, 'thirdParty'] as const,
+  spaceGrants: (space: string, q: string) => ['space', space, 'thirdParty', 'grants', q] as const,
 }
 
 // An empty value is left out, but for those of `asIs`, where it says something of its own.
@@ -39,14 +39,14 @@ function query(params: Record<string, string | number | undefined>, asIs: Record
   return s ? `?${s}` : ''
 }
 
-export const aiApi = {
+export const thirdPartyApi = {
   // --- administrators ---
   policy: (tenant?: string, signal?: AbortSignal) =>
-    request<AIPolicy>(`/admin/ai/policy${query({ tenant })}`, { signal }),
+    request<ThirdPartyPolicy>(`/admin/third-party/policy${query({ tenant })}`, { signal }),
   apps: (
     params: { tenant?: string; q?: string; cursor?: string; limit?: number; sort?: 'people' | 'used' | 'app' },
     signal?: AbortSignal,
-  ) => request<AIAppList>(`/admin/ai/apps${query(params)}`, { signal }),
+  ) => request<ThirdPartyAppList>(`/admin/third-party/apps${query(params)}`, { signal }),
   adminGrants: (
     params: { tenant?: string; app?: string; q?: string; cursor?: string; limit?: number },
     signal?: AbortSignal,
@@ -54,7 +54,7 @@ export const aiApi = {
     // `app=` empty names the grants whose app is not known; no `app` names them all.
     request<AdminGrantList>(`/admin/grants${query({ ...params, app: undefined }, { app: params.app })}`, { signal }),
   disconnect: (input: DisconnectInput, tenant?: string) =>
-    request<Disconnected>(`/admin/ai/disconnect${query({ tenant })}`, { method: 'POST', body: input }),
+    request<Disconnected>(`/admin/third-party/disconnect${query({ tenant })}`, { method: 'POST', body: input }),
   disconnectGrant: (id: string) => request<void>(`/admin/grants/${enc(id)}`, { method: 'DELETE' }),
   revokeToken: (id: string) => request<void>(`/admin/tokens/${enc(id)}`, { method: 'DELETE' }),
   tokens: (params: { tenant?: string; cursor?: string; limit?: number }, signal?: AbortSignal) =>
@@ -63,16 +63,17 @@ export const aiApi = {
     request<Disconnected>(`/admin/tokens/revoke${query({ tenant })}`, { method: 'POST', body: input }),
 
   // --- a space's managers ---
-  space: (space: string, signal?: AbortSignal) => request<SpaceAI>(`/spaces/${enc(space)}/ai`, { signal }),
+  space: (space: string, signal?: AbortSignal) =>
+    request<SpaceThirdParty>(`/spaces/${enc(space)}/third-party`, { signal }),
   putSpaceAccess: (space: string, value: AccessLevel | null) =>
-    request<SpaceAI>(`/spaces/${enc(space)}/ai/access`, { method: 'PUT', body: { value } }),
+    request<SpaceThirdParty>(`/spaces/${enc(space)}/third-party/access`, { method: 'PUT', body: { value } }),
   spaceGrants: (
     space: string,
     params: { q?: string; app?: string; cursor?: string; limit?: number },
     signal?: AbortSignal,
   ) =>
     request<SpaceGrantList>(
-      `/spaces/${enc(space)}/ai/grants${query({ ...params, app: undefined }, { app: params.app })}`,
+      `/spaces/${enc(space)}/third-party/grants${query({ ...params, app: undefined }, { app: params.app })}`,
       {
         signal,
       },
@@ -80,8 +81,8 @@ export const aiApi = {
   removeFromSpace: (space: string, what: { id: string } | { app: string } | { all: true }) =>
     request<{ removed: number }>(
       'id' in what
-        ? `/spaces/${enc(space)}/ai/grants/${enc(what.id)}`
-        : `/spaces/${enc(space)}/ai/grants${'app' in what ? query({}, { app: what.app }) : query({ all: 'true' })}`,
+        ? `/spaces/${enc(space)}/third-party/grants/${enc(what.id)}`
+        : `/spaces/${enc(space)}/third-party/grants${'app' in what ? query({}, { app: what.app }) : query({ all: 'true' })}`,
       { method: 'DELETE' },
     ),
 
@@ -94,20 +95,21 @@ export const aiApi = {
 }
 
 // `tenant` is the organization the page is of, undefined across the site.
-export function useAIPolicy(tenant: string | undefined) {
+export function useThirdPartyPolicy(tenant: string | undefined, enabled = true) {
   return useQuery({
-    queryKey: aiKeys.policy(tenant ?? ''),
-    queryFn: ({ signal }) => aiApi.policy(tenant, signal),
+    queryKey: thirdPartyKeys.policy(tenant ?? ''),
+    queryFn: ({ signal }) => thirdPartyApi.policy(tenant, signal),
+    enabled,
     staleTime: 10_000,
   })
 }
 
-export function useAIApps(tenant: string | undefined, q = '', enabled = true) {
+export function useThirdPartyApps(tenant: string | undefined, q = '', enabled = true) {
   return useInfiniteQuery({
-    queryKey: aiKeys.apps(tenant ?? '', q),
+    queryKey: thirdPartyKeys.apps(tenant ?? '', q),
     initialPageParam: '',
     queryFn: ({ pageParam, signal }) =>
-      aiApi.apps({ tenant, q, cursor: pageParam || undefined, limit: AI_PAGE }, signal),
+      thirdPartyApi.apps({ tenant, q, cursor: pageParam || undefined, limit: THIRD_PARTY_PAGE }, signal),
     getNextPageParam: (last) => last.next || undefined,
     enabled,
     staleTime: 15_000,
@@ -115,38 +117,38 @@ export function useAIApps(tenant: string | undefined, q = '', enabled = true) {
 }
 
 // The people behind an app, or (with no app) everybody's connections.
-export function useAIGrants(tenant: string | undefined, app: string | undefined, q = '') {
+export function useThirdPartyGrants(tenant: string | undefined, app: string | undefined, q = '') {
   return useInfiniteQuery({
-    queryKey: aiKeys.grants(tenant ?? '', app ?? '*', q),
+    queryKey: thirdPartyKeys.grants(tenant ?? '', app ?? '*', q),
     initialPageParam: '',
     queryFn: ({ pageParam, signal }) =>
-      aiApi.adminGrants({ tenant, app, q, cursor: pageParam || undefined, limit: AI_PAGE }, signal),
+      thirdPartyApi.adminGrants({ tenant, app, q, cursor: pageParam || undefined, limit: THIRD_PARTY_PAGE }, signal),
     getNextPageParam: (last) => last.next || undefined,
     staleTime: 15_000,
   })
 }
 
-export function useAITokens(tenant: string | undefined) {
+export function useThirdPartyTokens(tenant: string | undefined) {
   return useInfiniteQuery({
-    queryKey: aiKeys.tokens(tenant ?? ''),
+    queryKey: thirdPartyKeys.tokens(tenant ?? ''),
     initialPageParam: '',
     queryFn: ({ pageParam, signal }) =>
-      aiApi.tokens({ tenant, cursor: pageParam || undefined, limit: AI_PAGE }, signal),
+      thirdPartyApi.tokens({ tenant, cursor: pageParam || undefined, limit: THIRD_PARTY_PAGE }, signal),
     getNextPageParam: (last) => last.next || undefined,
     staleTime: 15_000,
   })
 }
 
 // After anything that ends or limits connections: every list of them is read again.
-export function useAIChanged() {
+export function useThirdPartyChanged() {
   const qc = useQueryClient()
-  return () => qc.invalidateQueries({ queryKey: aiKeys.all })
+  return () => qc.invalidateQueries({ queryKey: thirdPartyKeys.all })
 }
 
-export function useSpaceAI(space: string, enabled = true) {
+export function useSpaceThirdParty(space: string, enabled = true) {
   return useQuery({
-    queryKey: aiKeys.space(space),
-    queryFn: ({ signal }) => aiApi.space(space, signal),
+    queryKey: thirdPartyKeys.space(space),
+    queryFn: ({ signal }) => thirdPartyApi.space(space, signal),
     enabled,
     staleTime: 10_000,
   })
@@ -154,10 +156,10 @@ export function useSpaceAI(space: string, enabled = true) {
 
 export function useSpaceGrants(space: string, q = '') {
   return useInfiniteQuery({
-    queryKey: aiKeys.spaceGrants(space, q),
+    queryKey: thirdPartyKeys.spaceGrants(space, q),
     initialPageParam: '',
     queryFn: ({ pageParam, signal }) =>
-      aiApi.spaceGrants(space, { q, cursor: pageParam || undefined, limit: AI_PAGE }, signal),
+      thirdPartyApi.spaceGrants(space, { q, cursor: pageParam || undefined, limit: THIRD_PARTY_PAGE }, signal),
     getNextPageParam: (last) => last.next || undefined,
     staleTime: 15_000,
   })

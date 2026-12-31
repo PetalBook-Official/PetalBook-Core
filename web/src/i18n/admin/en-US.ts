@@ -11,7 +11,7 @@ export const adminEn: AdminMessages = {
     manage: 'Storage management',
     recycle: 'Recycle bin',
     daily: 'Daily text',
-    access: 'AI and connected apps',
+    access: 'Third-party apps and tokens',
     storage: 'Storage & sync',
     security: 'Security',
     mail: 'Mail',

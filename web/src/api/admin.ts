@@ -669,7 +669,7 @@ export const adminApi = {
     key: string,
     input: {
       value?: unknown
-      // ai.apps: the document of the layer the value was made from.
+      // thirdParty.apps: the document of the layer the value was made from.
       base?: unknown
       lower?: SettingLower | null
       siteLock?: boolean

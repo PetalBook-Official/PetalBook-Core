@@ -21,7 +21,7 @@ export function useOffered(listed: readonly SectionId[], space: string | null): 
     has('tokens') &&
     features.data !== undefined &&
     features.data['tokens.access'] === false &&
-    features.data['ai.access'] === false
+    features.data['thirdParty.access'] === false
   const tokens = useQuery({
     queryKey: keys.tokens,
     queryFn: ({ signal }) => api.tokens(signal),
