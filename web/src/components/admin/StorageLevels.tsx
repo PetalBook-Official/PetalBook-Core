@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from 'react'
 import type { OwnLevel, StoragePreview, StoragePreviewCounts } from '@/api/types'
 import { Radio } from '@/components/ui/radio'
 import { Reveal } from '@/components/ui/motion'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { longDate } from '@/lib/time'
 import { tor } from '@/i18n/ownRepo'
 import { ts } from '@/i18n/storage'
@@ -43,18 +44,18 @@ export function LevelChoice({
           <label
             key={level}
             data-level={level}
-            className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-base ${chosen ? 'bg-muted/60' : 'hover:bg-muted/40'}`}
+            className={`${CHECK_LABEL} min-h-11 cursor-pointer gap-x-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-base ${chosen ? 'bg-muted/60' : 'hover:bg-muted/40'}`}
           >
             <Radio
               name={label}
-              className="mt-0.5 shrink-0"
+              className={CHECK_LINE}
               checked={chosen}
               disabled={disabled}
               onChange={() => onChange(level)}
               aria-label={r.scopeOptions[level]}
               aria-describedby={described || undefined}
             />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0">
               <span className="block font-medium">{r.scopeOptions[level]}</span>
               {said && (
                 <span id={`${id}-${level}-help`} className="block text-xs text-muted-foreground">

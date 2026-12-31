@@ -51,6 +51,8 @@ export function useMoveTarget(enabled: boolean, required: string) {
     connected: linked.length > 0,
     pending: connections.isPending || reads.some((r) => r.isPending && enabled),
     failed: connections.isError || reads.some((r) => r.isError),
+    // What was thrown, for whoever says that it failed.
+    error: connections.error ?? reads.find((r) => r.isError)?.error,
     retry: () => {
       void connections.refetch()
       for (const r of reads) void r.refetch()

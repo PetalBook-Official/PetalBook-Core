@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { cn } from 'cn'
 import { Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { ownMovesApi, useOwnSpaces } from '@/api/ownMoves'
@@ -16,6 +17,7 @@ import { ListSearch } from '@/components/ui/long-list'
 import { Reveal } from '@/components/ui/motion'
 import { NativeSelect } from '@/components/ui/native-select'
 import { formatBytes } from '@/lib/bytes'
+import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 import { useDebounced } from '@/lib/useDebounced'
 import { tor } from '@/i18n/ownRepo'
 import type { MoveTarget } from './useTarget'
@@ -178,7 +180,7 @@ export function MoveList({
     >
       <div className="grid gap-3 py-1" data-slot="move-list">
         {where.failed ? (
-          <ErrorState message={m.accountsFailed} onRetry={where.retry} />
+          <ErrorState error={where.error} message={m.accountsFailed} onRetry={where.retry} />
         ) : where.pending ? (
           <PanelSkeleton />
         ) : where.target ? (
@@ -288,15 +290,17 @@ function SpaceRow({
   const [editing, setEditing] = useState(false)
   const proposed = what.includes('notes') ? s.name : s.assetsName
   return (
-    <li className="flex items-start gap-3 py-1.5" data-slot="move-space" data-space={s.space.id}>
-      <label className="flex min-h-11 shrink-0 cursor-pointer items-start pt-0.5">
-        <Checkbox checked={chosen} onChange={onFlip} aria-label={s.space.name} />
-      </label>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-3 text-sm">
+    <li className="pb-3" data-slot="move-space" data-space={s.space.id}>
+      {/* The name is at the foot of its 44 px, next to the repository's: the space above a short one parts the rows. */}
+      <label className={cn(CHECK_LABEL, 'min-h-11 cursor-pointer content-end gap-x-3 text-sm')}>
+        <Checkbox checked={chosen} onChange={onFlip} aria-label={s.space.name} className={CHECK_LINE} />
+        <span className="flex min-w-0 items-baseline gap-3">
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{s.space.name}</span>
           {size && <span className="shrink-0 text-xs text-muted-foreground">{formatBytes(s.assetBytes)}</span>}
-        </div>
+        </span>
+      </label>
+      {/* Indented by the box and the gap, to stand under the name. */}
+      <div className="min-w-0 pl-7 pointer-coarse:pl-[1.875rem]">
         <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground" data-slot="repo-name">
           {editing && chosen ? (
             <Input

@@ -399,6 +399,17 @@ describe('moving several spaces', () => {
     expect(box.querySelector('[class*="divide-"], li[class*="border-"]')).toBeNull()
   }
 
+  it('ticks a space by a press on its name', async () => {
+    await open(3)
+    await openList()
+    const row = rows()[0]!
+    const box = row.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    const name = row.querySelector<HTMLElement>('label span')!
+    expect(box.checked).toBe(true)
+    await act(async () => name.click())
+    expect(box.checked).toBe(false)
+  })
+
   it('shows the spaces without lines, fading where there are more, over one sentence', async () => {
     await open(3)
     await openList()
