@@ -16710,7 +16710,7 @@ is not open to tokens. So:
 | `token_revoked` | revoked by its owner or an administrator |
 | `token_owner_disabled` | the owner's account is disabled; the token works again if it is enabled |
 
-`403 feature_off` (with `feature: "features.tokens"`) when the organization the
+`403 feature_off` (with `feature: "tokens.access"`) when the organization the
 token is bound to has switched tokens off (see "Machine access" under
 "Administration"; from 3.7 a token is bound to one tenant, whichever the person
 is acting in); the tokens are kept. After 10
@@ -16829,7 +16829,7 @@ current organization"). It must be the personal home or an organization the
 caller is an active member of (`404 not_found` otherwise, as for one that does
 not exist), and every space must be one of that tenant's: a space of another
 tenant is "not one the caller is a member of" for this token, though they are a
-member of both. `features.tokens` is read for the tenant the token is bound to
+member of both. `tokens.access` is read for the tenant the token is bound to
 (`403 feature_off`). The token's JSON has `tenant`, the id it is bound to.
 
 `201` with `{"token": Token, "secret": "pbk_…"}` and `Cache-Control: no-store`.
@@ -17132,13 +17132,17 @@ the same grants work again.
 | Key | Kind | Layers |
 |---|---|---|
 | `ai.access` | choice `off` < `read` < `write`, default `write`; `tighten` | S, T, Sp |
+| `tokens.access` | choice `off` < `read` < `write`, default `write`; `tighten` | S, T |
 | `ai.apps` | document (below), default everything allowed; the layers are read together | S, T |
 | `ai.maxDays` | limit, 1 to 3,650 or none (default): how long a grant lasts from the day it was made; `lower`, `tighten` | S, T |
 | `tokens.maxDays` | limit, 1 to 3,650 or none (default): how long an API token lasts from the day it was made; `lower`, `tighten` | S, T |
 
-A lower layer can only be as strict or stricter. A rule for one organization ("Rules for a
-tenant") may differ from the site's value in both directions, as for every setting. The
-personal home has the site's values.
+Under `tighten`, the default rule, a lower layer can only be as strict or stricter. The site
+may change the rule to `allow`, as for every setting, and then an organization decides for
+itself; a rule for one organization ("Rules for a tenant") may differ from the site's value in
+both directions. `--profile cn` sets `ai.access` and `tokens.access` to `off` with the rule
+`allow`: off until an organization turns them on. A space can never have more than its
+organization. The personal home has the site's values.
 
 **`ai.access`** governs `/mcp`, whichever credential is used there (a grant or an API
 token). It takes the place of a switch for MCP: `off` is the feature turned off.
@@ -17150,7 +17154,12 @@ token). It takes the place of a switch for MCP: `off` is the feature turned off.
   organization can have it on (see "Machine access").
 - In a space, `off` makes it a space that the credential does not name: it is in no list,
   search or recent page, and a tool that names it answers `token_scope`. `read` is as above, for that space.
-- What an API token does on `/api` is not touched by it: that is `features.tokens`.
+- In a space it is about `/mcp` alone, not about API tokens on `/api`.
+
+**`tokens.access`** is what API tokens may do on `/api`, and with `ai.access` on `/mcp`, where
+the stricter of the two counts. `off`: `403 feature_off` with `feature: "tokens.access"`, and
+none can be made. `read`: reading only, whatever the token allows; a write is `403 token_scope`,
+and a token made with `access: "write"` is `400 invalid` with `max: "read"`.
 
 **`ai.apps`** is `{"mode": "any", "allow": [], "block": []}`.
 
@@ -17205,6 +17214,8 @@ a new authorization gives it one. Names are shown beside the host as the app's o
 
 - `access` is the most that can be approved there; `reason` is why it is not all:
   `ai_off`, `ai_read`, `app_not_allowed`, `sso`, or for a space `export` (see "Policy: `exports.members`").
+- A space or a place where nothing can be approved is in the answer, with its reason, and the page
+  shows it so; it is never left out.
 - `maxDays`: the lowest `ai.maxDays` of the place, `null` for none (per tenant, too, as `tenants[].maxDays`).
 - `POST /api/oauth/consent` answers `403 app_not_allowed`, `403 feature_off`, or `400
   invalid` for a space whose `access` is `off`. More access than a place allows is not
@@ -17272,7 +17283,7 @@ ended by an organization's administrator; `kept` says how many were left for tha
   numbers are ended in batches; an answer that was lost is made good by
   sending the request again.
 - `POST /api/admin/tokens/revoke` `{"user": "…"}` or `{"all": true}`: the same for API tokens.
-- `GET /api/admin/ai/policy?tenant=`: the four settings in one answer, for the page: each
+- `GET /api/admin/ai/policy?tenant=`: the five settings in one answer, for the page: each
   with its value, the value in effect, `reason` and `editable` as in `GET
   /api/admin/tenants/{tenant}/settings`, and for `ai.apps` the entries of both layers, each with `by`.
   They are written with the routes of "Settings by layer". A write to `ai.apps` carries `base`, the
@@ -17286,7 +17297,7 @@ tokens.
 - `GET /api/spaces/{space}/ai`: `{"access": {"value": null, "effective": "write", "max": "write", "by": "site"}, "people": 9, "grants": 11}`.
   `value` is the space's own, `null` for none; `max` is the most the layers above leave, `by` which of them.
 - `PUT /api/spaces/{space}/ai/access` `{"value": "off" | "read" | "write" | null}`: `200` with the same.
-  `409 setting_restricted` for more than `max`. Audit `setting_changed`.
+  `409 setting_restricted` for more than `max`. Audit `setting_changed`, with the space.
 - `GET /api/spaces/{space}/ai/grants?q=&app=&cursor=&limit=`: the grants of the space's
   people that name it: `{"items": [{"id", "app", "client": {"name"}, "owner": {"id", "name"}, "access", "effective",
   "lastUsed"}], "next", "total"}`. It does not tell the grant's other spaces, or how many
@@ -17300,7 +17311,8 @@ tokens.
 |---|---|---|
 | `grant_revoked` | a grant ended; one row for each, also of many at once | `grant`, `client`, `app`, `by` (`user`, `admin`, `space`) |
 | `grant_reduced` | a grant was made smaller | `grant`, `client`, `app`, `by`, `access` and `spaces` that were taken away |
-| `token_revoked` | as before; one row for each | `token`, `name`, `by` |
+| `token_revoked` | a token ended; one row for each | `token`, `name`, `by` |
+| `setting_changed` | one of the settings above changed | `key`, `from`, `to`, `layer` (`site`, `tenant`, `space`), and `tenant` or `space` (its id) where the layer is one |
 
 Disconnected by somebody else, the person gets one notification for each action, no mail:
 
@@ -17875,7 +17887,7 @@ answers `404 not_found`). `{tenant}` is the id.
 The tenant's page in one call; who may read `GET …/tenants/{tenant}` may read it
 (another tenant's answers `404 not_found`). `{"tenant": Tenant, "createdByName":
 "…", "groups": n, "admins": [{"id", "username", "name", "siteAdmin",
-"disabled"}], "adminCount": n, "featuresOff": ["features.tokens", …],
+"disabled"}], "adminCount": n, "featuresOff": ["tokens.access", …],
 "recentAdminActivity": [{"id", "at", "kind", "category", "capacity", "actor",
 "username"}]}`. The counts of people, spaces, pages and bytes are the stored
 `tenant.usage`; `admins` are the oldest 10 (read through the memberships' partial index of administrators),
@@ -17957,7 +17969,7 @@ not have the feature, the route is `403 feature_off` before its handler runs**
 (and before a space is opened, so nothing is restored for a refused request).
 
 ```json
-{"error": "feature_off", "message": "The API tokens feature is turned off for this organization.", "feature": "features.tokens"}
+{"error": "feature_off", "message": "The API tokens feature is turned off for this organization.", "feature": "tokens.access"}
 ```
 
 - The check is one read of the settings' cache for the caller's tenant (taken
@@ -17971,7 +17983,7 @@ not have the feature, the route is `403 feature_off` before its handler runs**
   not belong to it: listing and revoking one's tokens and grants, the
   administration of the settings themselves.
 - Routes that belong to a feature: `POST /api/account/tokens`
-  (`features.tokens`, for the current tenant and for the tenant named in the body);
+  (`tokens.access`, for the current tenant and for the tenant named in the body);
   `GET`/`POST /api/oauth/consent` (`ai.access`, asked by the handler: it is that of the tenant the person
   chooses, so the route declares none);
   `POST /api/admin/tenants` (`features.tenancy`);
@@ -18166,7 +18178,7 @@ or restored.
   administrators".
 
 ```json
-{"features": {"features.tokens": true, "ai.access": false},
+{"features": {"tokens.access": true, "ai.access": false},
  "settings": [{"key": "daily.own", "effective": false, "space": {"canChange": false, "inEffect": false, "source": "tenant"}}],
  "contact": "help@example.com",
  "links": [{"id": "rules", "kind": "rules", "names": {"zh-CN": "", "en-US": ""}, "icon": "", "url": ""}]}
@@ -19264,7 +19276,7 @@ text above:
   line, and a different one stops the start with an error (a database from
   before profiles counts as `default`). `cn` is stricter where content leaves
   the organization: every setting the registry marks outward is off
-  (`features.tokens`, and `ai.access` at `off`; later public links, publishing and
+  (`tokens.access` and `ai.access` at `off`, with the rule `allow`; later public links, publishing and
   external sharing join them) and GitHub stays on, as it is reachable from
   China. The table is `profiles` in `internal/settings/profile.go`, and its test
   fails when a key it names is renamed or an outward setting is missing from `cn`.
@@ -21717,7 +21729,7 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 
 | Keys | Kind | Layers |
 |---|---|---|
-| `features.tokens`, `features.scim`, `features.feedback`, `features.offline` | boolean | S, T |
+| `features.scim`, `features.feedback`, `features.offline` | boolean | S, T |
 | `features.ownSso`, `.domains`, `.idpAdmins`, `.adminView`, `.auditDownload`, `.tenantAudit`, `.ownCaptcha`, `.ownConnections`, `.ownDaily`, `.githubConnect`, `.ownGithub`, `.customRoles`; `mail.ownSender` | boolean (features) | S + rule |
 | `features.passkeys`, `features.tenancy` | boolean | S! |
 | `feedback.publicUrl` | text: an `https` address, or empty (default) | S! |
@@ -21733,7 +21745,8 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `apps.access` | choice `allow`, `refuse`: whether the PetalBook apps may sign in to the site, or enter the organization; `order`; default rule `allow` | S, T |
 | `apps.platforms` | list of `desktop`, `ios`, `android`, or `["*"]` for all (the default); `subset`; default rule `allow` | S, T |
 | `apps.minVersion.desktop`, `.ios`, `.android` | text: the lowest version of that kind of app the site talks to (`1.2.0`), or empty (default) for no limit; see "An app that is too old" | S! |
-| `ai.access` | choice `off` < `read` < `write`, default `write`; `tighten` | S, T, Sp (see "AI apps and tokens: who limits them, who disconnects them") |
+| `tokens.access` | choice `off` < `read` < `write`, default `write`; default rule `tighten` | S, T (see "AI apps and tokens: who limits them, who disconnects them") |
+| `ai.access` | choice `off` < `read` < `write`, default `write`; default rule `tighten` | S, T, Sp (see "AI apps and tokens: who limits them, who disconnects them") |
 | `ai.apps` | document `{"mode", "allow", "block"}`; the layers are read together; default rule `allow` | S, T (as above) |
 | `ai.maxDays`, `tokens.maxDays` | limits, 1 to 3,650 or none (default); `lower`; default rule `tighten` | S, T (as above) |
 | `apps.idleDays`, `apps.maxDays` | limits: after how many days without use (1 to 90, default 90), and at the latest (1 to 3,650, default none), the sign-in of an app ends, and an organization asks for its own again; `lower`; default rule `tighten` | S, T |
@@ -24004,7 +24017,7 @@ own organization**.
 | `GET /api/admin/dashboard` (the administration's home) | their tenant's blocks, each by the key of its list | every tenant's, and the server's |
 | `/api/admin/security`, `/api/admin/providers…`, `/api/admin/mail…`, `/api/admin/daily…`, `/api/admin/providers…` (the site's providers; a tenant administrator may `GET` the list), `/api/admin/settings…`, `/api/admin/domains…`, `/api/admin/status`, `/api/admin/secrets…`, the tenant list, create, delete, `disabled`, `slug`, `GET /api/admin/storage/pressure` | `403 forbidden` | yes |
 
-Machine access is governed by the settings `features.tokens` and
+Machine access is governed by the settings `tokens.access` and
 `ai.access`: the site's layer is `/api/admin/settings`, the tenant's
 `…/tenants/{tenant}/settings`. `/api/admin/security` keeps the captcha's keys
 and what the sign-in policy means now.
@@ -24638,7 +24651,7 @@ see "Security rules per organization"), answered from the cache. `permissions` a
 - MCP's `tools/list`, `spaces_list` and search see only the bound tenant's spaces.
 - Leaving or being removed from a tenant revokes the tokens and grants bound to
   it (the person's other tokens stay).
-- While the bound tenant lacks `features.tokens` (tokens) or has `ai.access` at `off`
+- While the bound tenant has `tokens.access` (tokens) or `ai.access` at `off`
   (OAuth grants and MCP), they answer `403 feature_off` with `feature`. The
   authorization server itself is not there (`404`) only while no organization
   can have MCP on (see "Machine access").
@@ -25347,7 +25360,7 @@ suspension is lifted.
 | `tenant_sso_required` | 403 (401 for an OAuth access token) | also: an API token or an OAuth grant bound to an organization whose `signin.ssoOnly` is on, made without that organization's single sign-on; with `tenant` and `start` |
 | `no_passkey` | 409 | `POST /api/session/verify/passkey/begin` for a person who has no passkey |
 | `passkey_not_presentable` | 409 | `POST /api/session/verify/passkey/begin` or `finish` with a passkey added beside another by a session that presented none, in a session that presented none |
-| `feature_off` | 403 | a token or grant bound to an organization whose `features.tokens` is off or whose `ai.access` is `off` (the code is `feature_off`; there is no `capability_off`) |
+| `feature_off` | 403 | a token or grant bound to an organization whose `tokens.access` or `ai.access` is `off` (the code is `feature_off`; there is no `capability_off`) |
 | `heir_required`, `domain_managed`, `rate_limited` | as 3.5, 3.6 | |
 | `already_member` | 409 | accepting an invitation, or asking to join, for an organization the person is in (any state: a suspended member is not let round the suspension) |
 | `invite_other_address` | 403 | accepting an invitation sent to an address this account does not hold verified |
@@ -27118,14 +27131,14 @@ recorded in the audit log as `setting_changed` with `actor` `null` and
 
 ### Machine access
 
-#### The settings `features.tokens` and `ai.access`
+#### The settings `tokens.access` and `ai.access`
 
 Both have a site layer and a tenant layer (`PUT /api/admin/settings/{key}` for the site's,
 `PUT /api/admin/tenants/{tenant}/settings/{key}` for a tenant's, which a site
 rule or lock can force: "Settings by layer"); `ai.access` has a space layer as well. The other settings of
 AI apps are in "AI apps and tokens: who limits them, who disconnects them".
 
-`features.tokens`, a boolean, on by default: API tokens of the people of the tenant are accepted (off:
+`tokens.access`, a choice `off` < `read` < `write`, `write` by default: what API tokens of the people of the tenant may do (`off`:
 every API token bound to the tenant answers `403 feature_off`; nothing is deleted, and
 turning it on again brings them back). It is known once the token's owner is,
 so an unknown token is `401 token_invalid` whatever the settings say. OAuth
@@ -27135,7 +27148,7 @@ grants are not API tokens: they keep working on `/mcp` until `ai.access` is
 `ai.access`, a choice `off` < `read` < `write`, `write` by default: what credentials bound to the tenant may do on
 `/mcp` (`off`: `403 feature_off`, with `feature: "ai.access"`, after the credential is read; grants are kept).
 `/mcp` and the authorization server's own endpoints (`/.well-known/…`, `/oauth/…`) answer `404` only while no
-organization can have it on: the site's own value is `off`, which no organization may loosen, and no rule for an
+organization can have it on: the site's own value is `off`, which no organization may loosen (the rule `allow` lets it), and no rule for an
 organization (the site's, billing's or its plan's) gives it more; the site's lock over everyone beats every rule.
 Otherwise they are served, and an organization at `off` gets `403 feature_off` once the credential is read. Both are
 read from the settings' cache, so no request costs a query for them; a change of the site's value, of a rule or of a
