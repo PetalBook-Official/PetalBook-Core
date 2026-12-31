@@ -202,6 +202,7 @@ describe('the page editor', () => {
       t.icons.menu,
       t.cover.add,
       widthRow,
+      t.pageMenu.copy,
       t.editor.move,
       tmo.report.page,
       t.editor.delete,
