@@ -9,7 +9,7 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import { toast } from 'sonner'
 import { api, ApiError, onSignedOut } from '@/api/client'
 import { connection } from '@/api/exchange'
-import type { SharedPage } from '@/api/types'
+import type { MergeAttribution, SharedPage } from '@/api/types'
 import { AutoTextarea } from '@/components/editor/AutoTextarea'
 import { useBarPlace } from '@/components/editor/barPlace'
 import { ImagePopover, LinkPopover, SelectionBubble } from '@/components/editor/BubbleToolbar'
@@ -44,14 +44,7 @@ import { offer, offerOthers } from '@/editor/keptDrafts'
 import { LateBound } from '@/editor/lateBound'
 import { keepHere, losesText } from '@/editor/leaveRule'
 import { LiveDraft } from '@/editor/liveDraft'
-import {
-  fieldsOf,
-  SaveController,
-  storePace,
-  type ConflictInfo,
-  type Fields,
-  type Merge,
-} from '@/editor/saveController'
+import { fieldsOf, SaveController, storePace, type ConflictInfo, type Fields } from '@/editor/saveController'
 import { showInPlace } from '@/editor/showInPlace'
 import { useTouchPhone } from '@/hooks/use-mobile'
 import { useLowView } from '@/hooks/use-visual-viewport'
@@ -91,13 +84,6 @@ class Now {
   // Of the organization the page is in, not of the person's own.
   readonly maxUpload = () => this.page.maxUpload
   readonly href = (address: string, title?: string | null) => sharedHref(this.at, address, title) ?? ''
-}
-
-// Who made the changes that came into the text is not told to somebody who has the page alone.
-const NO_NAMES = {
-  history: () => Promise.resolve({ items: [] }),
-  spaces: () => Promise.reject(new Error('the space is not known here')),
-  session: () => Promise.reject(new Error('the space is not known here')),
 }
 
 const underPage: Under = (bar) => ({ box: bar.closest('[data-keyboard-scroller]'), window: true })
@@ -163,8 +149,7 @@ export default function SharedEditor({
   const [conflict, setConflict] = useState<ConflictInfo | null>(null)
   const [conflictOpen, setConflictOpen] = useState(false)
   const [reload] = useState(() => new LateBound<[ReturnType<typeof asPage>]>())
-  const [mergeShown] = useState(() => new LateBound<[Merge]>())
-  const [savedOnMerge] = useState(() => new LateBound<[from: string, rev: string]>())
+  const [mergeShown] = useState(() => new LateBound<[MergeAttribution | undefined]>())
   const [controller] = useState(
     () =>
       new SaveController({
@@ -178,7 +163,6 @@ export default function SharedEditor({
             : undefined,
         onExternalChange: reload.call,
         onMerge: mergeShown.call,
-        onSavedOn: savedOnMerge.call,
         reachable: () => connection.state() !== 'away',
         read: live.read,
         api: sharedDrafts(space, now.mayTitle),
@@ -347,19 +331,13 @@ export default function SharedEditor({
   useKeyboardShell(shellRef, scroller, shell, low)
   const { shown, retrying, trying, ask } = useAskedRetry(snapshot, controller.keptHere || !controller.hasUnsaved())
   const saidAway = useSaidAway()
-  const {
-    show: showMerge,
-    savedOn,
-    ...merged
-  } = useMergeNews(readOnly || saidAway || shown.state === 'error' || shown.state === 'conflict', space, NO_NAMES)
+  const { show: showMerge, ...merged } = useMergeNews(
+    readOnly || saidAway || shown.state === 'error' || shown.state === 'conflict',
+  )
   useEffect(() => {
     mergeShown.bind(showMerge)
-    savedOnMerge.bind(savedOn)
-    return () => {
-      mergeShown.bind(null)
-      savedOnMerge.bind(null)
-    }
-  }, [mergeShown, showMerge, savedOnMerge, savedOn])
+    return () => mergeShown.bind(null)
+  }, [mergeShown, showMerge])
   const saveState = {
     snapshot: shown,
     draftSafe: !controller.hasUnsaved(),

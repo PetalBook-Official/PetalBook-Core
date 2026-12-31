@@ -61,6 +61,10 @@ type mergeBases struct {
 
 	mu  sync.Mutex
 	mem []baseText // the one used last at the end
+	// anchors are what the texts kept as a base stand on, see anchor.
+	anchors map[string]textBase
+	// writes are the last saves made here, oldest first, see wrote.
+	writes []pageWrite
 	// turns are the pages with saves being merged, see turn.
 	turns map[string]*mergeTurns
 }
@@ -269,10 +273,11 @@ func (*needMerge) Error() string { return "the save has to be merged first" }
 type preparedMerge struct {
 	rel, rev string
 	merged   *mergedSave
+	from     *MergedFrom
 }
 
 // prepareMerge merges a save with the page's file as it is now.
-func (s *Space) prepareMerge(id, baseRev string, meta page.Meta, body string) (*preparedMerge, error) {
+func (s *Space) prepareMerge(by Author, id, baseRev string, meta page.Meta, body string) (*preparedMerge, error) {
 	rel, data, _, err := s.load(id, true)
 	if err != nil {
 		return nil, err
@@ -284,6 +289,7 @@ func (s *Space) prepareMerge(id, baseRev string, meta page.Meta, body string) (*
 	}
 	if ok {
 		p.merged = &m
+		p.from = s.mb.mergedFrom(by, id, p.rev, baseRev, page.Rev(m.sent))
 	}
 	return p, s.stepped("save merged")
 }
@@ -402,6 +408,7 @@ func (s *Space) MergeDraft(id, baseRev string, meta page.Meta, body string, show
 			s.log.Warn("could not keep the text of a merged draft; the person is asked", "page", id, "error", err)
 			return nil
 		}
+		s.mb.anchor(id, d.TextRev, textBase{base: rev})
 	}
 	return d
 }
