@@ -3,9 +3,10 @@
 // asks for all of it at once, as if the app were the first script.
 
 import path from 'node:path'
-import type { HtmlTagDescriptor, Plugin, Rollup } from 'vite'
+import { type HtmlTagDescriptor, normalizePath, type Plugin, type Rollup } from 'vite'
 
-const APP = path.resolve(import.meta.dirname, '../src/main.tsx')
+// The modules of a build are named with forward slashes on Windows too.
+const APP = normalizePath(path.resolve(import.meta.dirname, '../src/main.tsx'))
 
 export function bootPreload(): Plugin {
   let base = '/'
