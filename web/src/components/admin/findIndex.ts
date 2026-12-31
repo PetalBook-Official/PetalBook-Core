@@ -12,10 +12,10 @@ import { tp } from '@/i18n/people'
 import { tt } from '@/i18n/tenants'
 import type { AdminSection } from '@/lib/urls'
 import type { NavSection } from './adminNav'
-import { ADMIN_ANCHORS } from './findAnchors'
+import { ADMIN_ANCHORS, type AnchorContext } from './findAnchors'
 import { categoryOf, groupOfKey } from './settings/categories'
 
-export interface AdminIndexContext {
+export interface AdminIndexContext extends AnchorContext {
   sections: readonly NavSection[]
   path: (section?: AdminSection, tab?: string) => string
   // The keys of the settings that have a row in the layer of the scope; none while they are not read.
@@ -57,7 +57,8 @@ export function build(c: AdminIndexContext): Entry[] {
           words: synonyms(key),
           descriptions: [],
         })
-      ;(ADMIN_ANCHORS[key] ?? []).forEach((_, i) => {
+      ;(ADMIN_ANCHORS[key] ?? []).forEach((a, i) => {
+        if (a.when && !a.when(c)) return
         const [text, help] = texts.admin[key]![i]!
         parts.push({
           id: `${key}:${i}`,

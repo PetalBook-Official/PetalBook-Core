@@ -33,6 +33,7 @@ import type { Notice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
 import { tsh } from '@/i18n/sharing'
+import { ShowAll } from '@/components/ui/long-list'
 import { ScrollDown } from '@/components/ui/scroll-down'
 
 // Someone in the list, or a group.
@@ -382,15 +383,7 @@ export function LongList({
         </Rows>
       </ScrollDown>
       {!words && shown.length < rows.length && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          onClick={(e) => openAll(e.currentTarget)}
-        >
-          {allWords(rows.length)}
-        </Button>
+        <ShowAll onClick={(e) => openAll(e.currentTarget)}>{allWords(rows.length)}</ShowAll>
       )}
     </div>
   )

@@ -225,16 +225,22 @@ export function addToken(d: FixtureData, owner: UserRec, name: string, extra: Pa
   return t
 }
 
-export function addGrant(d: FixtureData, owner: UserRec, client: string): AdminGrant {
+export function addGrant(d: FixtureData, owner: UserRec, client: string, extra: Partial<AdminGrant> = {}): AdminGrant {
   const g: AdminGrant = {
     id: `01GR${(d.admin.grants.length + 1).toString().padStart(6, '0')}`,
     client: { name: client, id: `https://${client.replace(/\W/g, '')}.example/` },
+    app: `${client.replace(/\W/g, '').toLowerCase()}.example`,
+    tenant: '0000000000',
     needsRemake: false,
     access: 'write',
+    effective: 'write',
+    reason: null,
+    ends: null,
     spaces: [],
     created: '2026-11-20T08:00:00Z',
     lastUsed: null,
     owner: ownerOf(owner),
+    ...extra,
   }
   d.admin.grants.push(g)
   return g

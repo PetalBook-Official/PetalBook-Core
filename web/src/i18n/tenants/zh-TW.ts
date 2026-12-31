@@ -301,6 +301,8 @@ export const tenantsZhTW = {
     atMost: (n: string) => `至多 ${n}`,
     fromFlag: '由命令列參數設定，此處唯讀',
     choices: {
+      'thirdParty.access': { off: '關閉', read: '唯讀', write: '讀寫' },
+      'tokens.access': { off: '關閉', read: '唯讀', write: '讀寫' },
       'storage.remotes.scope': {
         off: '統一存放',
         suggest: '推薦使用自己的儲存庫',
@@ -412,6 +414,8 @@ export const tenantsZhTW = {
     layers: { site: '全網站', tenant: '組織', space: '空間', person: '個人' },
     groupsLabel: '分組',
     groups: {
+      thirdParty: '第三方應用程式',
+      tokens: 'API 權杖',
       features: '功能開關',
       quota: '額度',
       rate: '要求頻率',
@@ -575,8 +579,11 @@ export const tenantsZhTW = {
       'limits.credentialPerMinute': '每個 API 權杖或授權每分鐘的要求數',
       'rate.mailPerDay': '每天傳送的郵件數',
       'rate.outboundPerMinute': '每分鐘的對外呼叫數',
-      'features.tokens': '允許建立和使用 API 權杖',
-      'features.mcp': 'MCP 和供 MCP 用戶端使用的 OAuth',
+      'thirdParty.access': '第三方應用程式的權限',
+      'tokens.access': 'API 權杖的權限',
+      'thirdParty.apps': '允許的第三方應用程式',
+      'thirdParty.maxDays': '第三方應用程式連線的最長天數',
+      'tokens.maxDays': 'API 權杖最長有效天數',
       'features.scim': '允許組織的身分提供者自動同步成員（SCIM）',
       'features.tenancy': '允許存在預設組織以外的組織',
       'tenants.newAuditDefault': '新組織開放稽核記錄',
@@ -676,10 +683,10 @@ export const tenantsZhTW = {
         '空間成功移轉後，須經過該時長方可再次移轉。筆記與附件分別計算。失敗或已取消的移轉不計入。管理員代他人執行的移轉不受此限制。設為 0 表示不限制，最大值為 720。',
       'storage.target.createsPerHour':
         '新增或移轉空間時在儲存目標上建立的儲存庫，按 GitHub App 的每個安裝合併計算。達到上限後，後續移轉將等待。設為 0 表示不允許建立。',
-      'features.tokens':
-        '預設開啟。關閉後，組織內任何人都不能建立或使用 API 權杖；權杖會保留，重新開啟後即恢復。組織可以為自己關閉，全網站也可以為某個組織強制關閉。',
-      'features.mcp':
-        '預設開啟。關閉後，/mcp 和授權服務對這個組織返回 404；已連接的應用程式會保留。組織可以為自己關閉，全網站也可以為某個組織強制關閉。',
+      'thirdParty.access': '預設讀寫。組織和空間只能相同或更嚴，除非全網站另行允許。',
+      'tokens.access': '預設讀寫。關閉後現有權杖失效，也不能新增。',
+      'thirdParty.maxDays': '連線在核准後滿這些天即結束。留空表示不限。',
+      'tokens.maxDays': '權杖在建立後滿這些天即結束，未設期限的也一樣。留空表示不限。',
       'features.scim':
         '預設關閉。關閉後，/scim/v2/ 對這個組織的權杖返回 403 feature_off；成員和群組會保留。組織可以自行開啟，除非全網站將其鎖定。',
       'tenants.newAuditDefault':

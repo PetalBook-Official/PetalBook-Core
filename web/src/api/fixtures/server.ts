@@ -24,6 +24,7 @@ import type { Reply } from './kit.ts'
 import { adminRoutes } from './routes/admin.ts'
 import { hostRoutes } from './routes/hosts.ts'
 import { scimRoutes } from './routes/scim.ts'
+import { thirdPartyRoutes } from './routes/thirdParty.ts'
 import { feedbackRoutes } from './routes/feedback.ts'
 import { afterSignIn, appSignInRoutes, signInRefusal } from './routes/appSignIn.ts'
 import { reportRoutes } from './routes/reports.ts'
@@ -140,6 +141,7 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     ...ownMoveRoutes,
     ...hostRoutes,
     ...scimRoutes,
+    ...thirdPartyRoutes,
     ...feedbackRoutes,
     ...reportRoutes,
     ...wordRoutes,
