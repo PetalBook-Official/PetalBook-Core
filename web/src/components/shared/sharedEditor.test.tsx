@@ -200,7 +200,7 @@ describe('a shared page that can be edited', () => {
     // One notice at a time: the one with the copy, which says why too.
     const card = () => document.querySelector('[data-slot="lost-access-bar"]')
     await settle(() => card()?.textContent?.includes(t.permissions.newerFormat) === true, 'the notice', 750)
-    expect(document.querySelectorAll('[data-notice-card]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-notice-row]')).toHaveLength(1)
     expect(text()).toContain('Mine Agenda')
     expect(card()!.textContent).toContain(tsh.copyText)
     expect(body()).not.toContain('Mine')

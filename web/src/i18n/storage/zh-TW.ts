@@ -291,11 +291,11 @@ export const storageZhTW: StorageMessages = {
     },
   },
   notice: {
-    grace: (day) => `請在 ${day}前連接儲存庫，之後此空間將變為唯讀。`,
-    overdue: '此空間已變為唯讀，連接儲存庫後可繼續修改。',
+    grace: (day) => `${day}前連接儲存庫，否則唯讀。`,
+    overdue: '已唯讀，連接儲存庫後可修改。',
     // For who may not connect it.
-    graceAsk: (day) => `請在 ${day}前連接儲存庫，之後此空間將變為唯讀。請聯絡空間的擁有者。`,
-    overdueAsk: '此空間已變為唯讀，連接儲存庫後可繼續修改。請聯絡空間的擁有者。',
+    graceAsk: (day) => `請擁有者在 ${day}前連接儲存庫，否則唯讀。`,
+    overdueAsk: '已唯讀，請聯絡擁有者連接儲存庫。',
     connect: '連線',
     dismiss: '收合',
   },

@@ -71,7 +71,6 @@ html[data-edges][data-corner] {
 html[data-status-row] {
     --topbar-row: max(3.5rem, var(--status-h));
     --app-top: var(--status-top);
-    --side-top: var(--status-top);
     --topbar-h: max(var(--safe-top), calc(var(--status-top) + var(--topbar-row)));
     --topbar-under: calc(var(--topbar-h) - var(--status-top) - var(--topbar-row));
     --row-l: max(var(--corner), var(--safe-left), var(--tb-l, 0px));
@@ -91,128 +90,88 @@ html[data-corner]:not([data-status-row], [data-titlebar]) {
     --row-l: max(var(--corner), var(--safe-left));
 }
 /* ---- the notice at the top of the window ----
-   One rounded card (components/layout/Notice), and under it and around it the page's own ground. In a browser it begins
-   where the page's column does (--notice-l, lib/notices), and the sidebar does not move for it. Where the window's top
-   row is one with the system's (a window with no title bar, a row shared with the status) its room is that row, across
-   the whole window, and the card stands in it over the page's column. */
-html[data-notice] {
-    --app-top: var(--notice-h, 0px);
-    --over-top: var(--notice-h, 0px);
-}
-html[data-notice]:is([data-status-row], [data-titlebar]) {
-    --band-h: var(--notice-h, 0px);
-    --side-top: 0px;
-    --row-l: 0px;
-}
-html[data-notice][data-status-row] {
-    --topbar-row: 3.5rem;
-    --topbar-h: calc(3.5rem + var(--app-top));
-    --topbar-under: 0px;
-    --row-end: 0px;
-}
-html[data-notice][data-titlebar] {
-    --row-r: 0px;
-}
-.notice-host {
-    position: fixed;
-    inset: 0 0 auto var(--notice-l, 0px);
-    z-index: 50;
-    height: var(--notice-h);
-    background-color: var(--background);
-}
-html[data-notice]:is([data-status-row], [data-titlebar]) .notice-host {
-    left: 0;
-}
-/* A finger's screen: what scrolls fades as it goes under, as it does under the capsules. */
-@media (pointer: coarse) {
-    .notice-host {
-        background: linear-gradient(var(--background) calc(100% - 8px), transparent);
-    }
-}
-/* Its ends are the capsules': 16 px from 360 px wide, 12 below, or what the window's edges ask where that is more. */
-.notice-room {
-    --notice-side: 0.75rem;
+   A row above the whole app with a color of its own (components/layout/Notice). It is the window's top row, and the rows
+   under it share nothing.
+
+   HOW IT LOOKS IS SAID HERE, AND NOWHERE ELSE: the variables below, and the media queries that change them. Its ground
+   fills the window from side to side and up to the top, square and with no shadow. It is 52 px high on a phone, 48
+   elsewhere, 40 on a phone on its side, and as high as a text of two lines and --notice-air need (--notice-text, said by
+   the row). Its ends are the top bar's: 16 px from 360 px wide, 12 below. Where buttons float under it (a touch screen),
+   4 px more stay between it and the page: 10 to a capsule. */
+:root {
+    --notice-height: 3rem;
+    --notice-air: 1.25rem;
+    --notice-end: 0.75rem;
+    --notice-margin: 0px;
+    --notice-radius: 0px;
+    --notice-shadow: none;
     --notice-under: 0px;
-    --notice-at: var(--notice-l, 0px);
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: calc(var(--safe-top) + 0.5rem) max(var(--notice-side), var(--safe-right), var(--corner), var(--tb-r, 0px))
-        var(--notice-under)
-        max(
-            var(--notice-side),
-            calc(max(var(--safe-left), var(--corner)) - var(--notice-at)),
-            calc(var(--tb-l, 0px) - var(--notice-at))
-        );
 }
 @media (width >= 360px) {
-    .notice-room {
-        --notice-side: 1rem;
+    :root {
+        --notice-end: 1rem;
+    }
+}
+@media (width < 768px) {
+    :root {
+        --notice-height: 3.25rem;
+    }
+}
+@media (height < 500px) {
+    :root {
+        --notice-height: 2.5rem;
     }
 }
 @media (pointer: coarse) {
-    .notice-room {
+    :root {
         --notice-under: 4px;
     }
 }
-/* In a band across the window the card keeps to the page's column all the same. */
-html:is([data-status-row], [data-titlebar]) .notice-host .notice-room {
-    padding-left: max(
-        calc(var(--notice-l, 0px) + var(--notice-side)),
-        var(--safe-left),
-        var(--corner),
-        var(--tb-l, 0px)
+.window-banner {
+    margin: var(--notice-margin);
+    border-radius: var(--notice-radius);
+    box-shadow: var(--notice-shadow);
+}
+/* The white one's ground is the page's: a line under it. */
+.window-banner[data-tone="white"] {
+    --notice-shadow: 0 1px 0 var(--border);
+}
+
+/* The room it takes (--banner-h), and what stands in it. */
+html:root[data-notice]:not([data-titlebar]) {
+    --banner-h: calc(
+        max(var(--notice-height), var(--notice-text, 0px) + var(--notice-air)) + var(--safe-top) + 2 *
+            var(--notice-margin)
     );
+    --app-top: calc(var(--banner-h) + var(--notice-under));
 }
-html[data-titlebar] .notice-host .notice-room {
-    min-height: 3.5rem;
-    padding-block: 0.375rem;
+html:root[data-status-row][data-notice] {
+    --banner-row: max(var(--notice-height), var(--notice-text, 0px) + var(--notice-air), var(--status-h));
+    --banner-h: max(var(--safe-top), calc(var(--status-top) + var(--banner-row)));
+    --app-top: calc(var(--banner-h) + var(--notice-under));
+    --topbar-row: 3.5rem;
+    --topbar-h: calc(3.5rem + var(--app-top));
+    --topbar-under: 0px;
+    --row-l: 0px;
+    --row-end: 0px;
 }
-/* (The menu button, where the sidebar is closed, stands at the start of the row.) */
-html[data-titlebar] .notice-host .notice-room:has(> [data-titlebar-menu]) {
-    padding-left: max(var(--notice-side), var(--tb-l, 0px));
+.window-banner[data-top-row] {
+    position: fixed;
+    z-index: 50;
+    inset: 0 0 auto 0;
+    height: calc(var(--banner-h) - 2 * var(--notice-margin));
+    padding: var(--safe-top) max(var(--notice-end), var(--safe-right), var(--corner), var(--tb-r, 0px)) 0
+        max(var(--notice-end), var(--safe-left), var(--corner), var(--tb-l, 0px));
 }
-html[data-status-row] .notice-host .notice-room {
-    min-height: max(var(--safe-top), calc(var(--status-top) + var(--status-h)));
-    padding-top: calc(var(--status-top) + 0.375rem);
-    padding-bottom: 0.375rem;
-    padding-right: max(calc(var(--status-right) + var(--notice-side)), var(--tb-r, 0px));
+html[data-status-row] .window-banner[data-top-row] {
+    padding: var(--status-top) max(calc(var(--status-right) + var(--notice-end)), var(--tb-r, 0px))
+        calc(var(--banner-h) - var(--status-top) - var(--banner-row))
+        max(var(--notice-end), var(--corner), var(--safe-left), var(--tb-l, 0px));
 }
-/* At the top of a panel over the page, which has edges of its own. */
-.notice-local {
-    --notice-at: 100vw;
-    padding-top: 0.5rem;
-    padding-right: var(--notice-side);
-}
-.notice-card {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-    min-height: 2.75rem;
-    align-items: center;
-    padding: 0.375rem 0 0.375rem 0.875rem;
-    border-radius: var(--radius-2xl);
-    box-shadow: var(--bar-shadow);
-    font-size: 0.875rem;
-    line-height: 1.25rem;
-    font-weight: 500;
-    transition:
-        color var(--transition-duration-base),
-        background-color var(--transition-duration-base);
-}
-/* Without a cross a button ends where the script of the card puts it, and words alone as far as they begin. */
-.notice-card:not(:has(> button)) {
-    padding-right: 0.875rem;
-}
-@media (forced-colors: active) {
-    .notice-card {
-        outline: 1px solid;
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .notice-card {
-        transition: none;
-    }
+/* At the top of a panel over the page, which has edges of its own (and where the editor previews one). */
+.window-banner:not([data-top-row]) {
+    min-height: var(--notice-height);
+    padding: calc(var(--notice-air) / 2) var(--notice-end);
 }
 
 /* The bar's line: beside the status it would end at nothing, so there it comes only when the page goes under the bar.
@@ -258,13 +217,13 @@ html[data-edges] [data-slot="print-tools"] {
     --main-l: 0px;
     --main-r: 0px;
     --clear-l: 0px;
-    --kb-top: max(var(--layer-top), var(--over-top));
+    --kb-top: max(var(--layer-top), var(--banner-h));
 }
 [data-slot="peek"][data-peek="overlay"] {
     --clear-r: max(0px, calc(var(--corner) - var(--safe-right)));
-    padding: max(var(--layer-top), var(--over-top)) var(--safe-right) var(--safe-bottom) 0;
+    padding: max(var(--layer-top), var(--banner-h)) var(--safe-right) var(--safe-bottom) 0;
     /* What of the window's height is not its page's (the editor asks). */
-    --topbar-h: calc(3.5rem + max(var(--layer-top), var(--over-top)) + var(--safe-bottom));
+    --topbar-h: calc(3.5rem + max(var(--layer-top), var(--banner-h)) + var(--safe-bottom));
 }
 /* A bar in the page's column with a color of its own, which reaches the window's edges. */
 @utility bleed-x {
@@ -304,8 +263,8 @@ html:not([data-titlebar]) [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-
 /* Under the notice, that room is the notice's. */
 html[data-notice]:not([data-titlebar])
     [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-skeleton="topbar"]))::before {
-    height: calc(var(--app-top) + var(--fade));
-    background: linear-gradient(var(--background) var(--app-top), transparent);
+    height: calc(var(--banner-h) + var(--fade));
+    background: linear-gradient(var(--background) var(--banner-h), transparent);
 }
 /* The pages around the app. */
 :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]),

@@ -5,9 +5,9 @@ import { EASE, flow, MS, motionOk } from './motion'
 
 // The rows, whose parts move each by itself (their grounds reach the window's edge before and after).
 const ROWS =
-  '.bar-strip, .notice-host, [data-slot="sidebar-head"], [data-slot="admin-brand"], [data-slot="reader"] > header, [data-layer-head]'
+  '.bar-strip, .window-banner, [data-slot="sidebar-head"], [data-slot="admin-brand"], [data-slot="reader"] > header, [data-layer-head]'
 const FROM =
-  '[data-slot="sidebar-inset"], [data-slot="sidebar-container"], [data-slot="reader"], .notice-host, [data-layer]'
+  '[data-slot="sidebar-inset"], [data-slot="sidebar-container"], [data-slot="reader"], .window-banner, [data-layer]'
 
 // What moves in one piece: the parts of a row, and what has no row in it.
 function pieces(el: Element): Element[] {

@@ -125,6 +125,8 @@ function add(list: HTMLElement[], el: HTMLElement): () => void {
 
 // The notice at the top of the window, which is then its top row (components/layout/Notice).
 export const addTitleBanner = (el: HTMLElement) => add(banners, el)
+// The notice has another color.
+export const paintTitleBar = () => send()
 export const addTitleGround = (el: HTMLElement) => add(grounds, el)
 
 // For a row that has a color of its own and is part of the page (it scrolls or sticks with it).

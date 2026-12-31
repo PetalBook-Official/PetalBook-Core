@@ -289,11 +289,11 @@ export const storageZhCN: StorageMessages = {
     },
   },
   notice: {
-    grace: (day) => `请在 ${day}前连接仓库，之后此空间将变为只读。`,
-    overdue: '此空间已变为只读，连接仓库后可继续修改。',
+    grace: (day) => `${day}前连接仓库，否则只读。`,
+    overdue: '已只读，连接仓库后可修改。',
     // For who may not connect it.
-    graceAsk: (day) => `请在 ${day}前连接仓库，之后此空间将变为只读。请联系空间的所有者。`,
-    overdueAsk: '此空间已变为只读，连接仓库后可继续修改。请联系空间的所有者。',
+    graceAsk: (day) => `请所有者在 ${day}前连接仓库，否则只读。`,
+    overdueAsk: '已只读，请联系所有者连接仓库。',
     connect: '连接',
     dismiss: '收起',
   },

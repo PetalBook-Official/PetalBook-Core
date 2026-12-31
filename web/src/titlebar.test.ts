@@ -116,7 +116,7 @@ describe('the room a page without a top bar leaves', () => {
     document.body.innerHTML = ''
     expect(room(inset('<div data-skeleton="admin-frame"></div>'))).toEqual([])
     document.body.innerHTML = ''
-    expect(room(inset('<p>Not found</p>'))).toEqual(['max(var(--titlebar-h), var(--band-h))'])
+    expect(room(inset('<p>Not found</p>'))).toEqual(['var(--titlebar-h)'])
   })
 
   it('has a ground, so that what scrolls goes under it', () => {

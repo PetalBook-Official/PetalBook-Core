@@ -118,21 +118,3 @@ export function useNotices(notices: Notices): NoticeState {
   }, [notices])
   return state
 }
-
-// Says where the page's column begins, for the notice at the top of the window to begin there too (edges.css): beside
-// the sidebar, which does not move for it.
-export function useNoticeColumn(column: HTMLElement | null) {
-  useLayoutEffect(() => {
-    if (!column || typeof ResizeObserver === 'undefined') return
-    const root = document.documentElement
-    // (The layout's place: a page that slides is not followed.)
-    const say = () => root.style.setProperty('--notice-l', `${column.offsetLeft}px`)
-    say()
-    const sized = new ResizeObserver(say)
-    sized.observe(column)
-    return () => {
-      sized.disconnect()
-      root.style.removeProperty('--notice-l')
-    }
-  }, [column])
-}

@@ -1,5 +1,5 @@
-// The one notice at the top of a page: a rounded card with an icon, a sentence, a button or two, and a cross where it can
-// be put away. A caller says what it has to say with <Notice>, which draws nothing where it stands; <NoticeHost> in App
+// The one notice at the top of a page: a row of one color with an icon, a sentence, a button or two, and a cross where it
+// can be put away. A caller says what it has to say with <Notice>, which draws nothing where it stands; <NoticeHost> in App
 // draws the most important one (lib/notices) over the top of the page, and the page makes room for it (edges.css). A
 // panel over the page has a host of its own, at its top (<NoticeArea>).
 import {
@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   type FocusEvent,
+  type ComponentProps,
   type MouseEvent,
   type ReactNode,
   type RefObject,
@@ -30,7 +31,7 @@ import {
   type NoticeContent,
   type Shown,
 } from '@/lib/notices'
-import { useTitleBar } from '@/lib/titleBar'
+import { paintTitleBar, useTitleBar } from '@/lib/titleBar'
 import { cn } from '@/lib/utils'
 import { reheight, useTopRow } from './topRowMotion'
 
@@ -63,7 +64,13 @@ export function Notice({
 // A press leaves the focus where it is (in the text being written).
 const keep = (e: MouseEvent) => e.preventDefault()
 
-export function NoticeCard({ notice }: { notice: Shown }) {
+// The row itself. `menu`: it is the top row of a window with no title bar, and holds the menu button.
+export function NoticeRow({
+  notice,
+  menu,
+  className,
+  ...rest
+}: { notice: Shown; menu?: boolean } & ComponentProps<'div'>) {
   const tone = NOTICE_TONES[notice.tone]
   // Where the focus was before it came into the notice: the cross sends it back there.
   const from = useRef<HTMLElement | null>(null)
@@ -74,19 +81,24 @@ export function NoticeCard({ notice }: { notice: Shown }) {
   const close = notice.close
   return (
     <div
+      {...rest}
       role={notice.role ?? 'status'}
       aria-label={notice.label}
       data-slot={notice.slot}
-      data-notice-card=""
+      data-notice-row=""
       data-tone={notice.tone}
       {...notice.data}
       onFocus={entered}
-      className={cn('notice-card', tone.card, !close && !notice.actions?.length && 'pr-3.5')}
+      className={cn(
+        'window-banner flex items-center gap-2 text-sm transition-colors duration-base motion-reduce:transition-none',
+        tone.bar,
+        className,
+      )}
     >
+      {menu && <RowMenuButton className={`size-8 ${tone.menu}`} />}
       <Swap on={`${notice.id} ${notice.on ?? ''}`} className="min-w-0 flex-1">
-        {/* The buttons go under the words only where the two do not fit beside each other. */}
-        <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
-          <span className="flex min-w-0 flex-1 basis-[10.5em] items-center gap-2 in-[:lang(en)]:basis-[13em]">
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="flex min-w-0 flex-1 items-center gap-2">
             <span className={cn('flex shrink-0 [&_svg]:size-4', tone.icon)} aria-hidden="true">
               {notice.icon}
             </span>
@@ -94,42 +106,41 @@ export function NoticeCard({ notice }: { notice: Shown }) {
               data-notice-text=""
               lang={notice.lang}
               title={notice.title}
-              className="line-clamp-2 min-w-0 flex-1 text-pretty wrap-anywhere [&:lang(en)]:line-clamp-3"
+              className="line-clamp-2 min-w-0 flex-1 font-medium wrap-anywhere"
             >
               {notice.text}
             </span>
           </span>
-          {!!notice.actions?.length && (
-            <span className="ml-auto flex shrink-0 items-center gap-2">
-              {notice.actions.map((a) => (
+          {(!!notice.actions?.length || close) && (
+            <span className="flex shrink-0 items-center gap-3">
+              {notice.actions?.map((a) => (
                 <Action key={`${notice.id} ${a.slot ?? a.label}`} action={a} className={tone.button} />
               ))}
+              {close && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  data-slot={close.slot}
+                  aria-label={close.label}
+                  title={close.label}
+                  disabled={close.disabled}
+                  onMouseDown={keep}
+                  onClick={() => {
+                    const back = from.current
+                    close.onClose()
+                    if (back?.isConnected) back.focus()
+                  }}
+                  // The cross itself ends on the line the top bar's buttons end on, not its box.
+                  className={`-mr-[11px] size-8 shrink-0 pointer-coarse:size-8 touch-hit ${tone.close}`}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              )}
             </span>
           )}
         </span>
       </Swap>
-      {close && (
-        // 44 px to touch; its glyph ends as far from the card's edge as the icon begins from it.
-        <button
-          type="button"
-          data-slot={close.slot}
-          aria-label={close.label}
-          title={close.label}
-          disabled={close.disabled}
-          onMouseDown={keep}
-          onClick={() => {
-            const back = from.current
-            close.onClose()
-            if (back?.isConnected) back.focus()
-          }}
-          className={cn(
-            '-my-1.5 grid size-11 shrink-0 cursor-pointer place-items-center rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-inset disabled:opacity-50',
-            tone.close,
-          )}
-        >
-          <X className="size-4" aria-hidden="true" />
-        </button>
-      )}
     </div>
   )
 }
@@ -149,7 +160,7 @@ function Action({ action, className }: { action: NoticeAction; className: string
       focusableWhenDisabled
       onMouseDown={keep}
       onClick={action.onClick}
-      className={cn('min-h-8 shrink-0 px-3 font-medium touch-hit', className)}
+      className={cn('min-h-8 shrink-0 px-3.5 touch-hit [@media(height<500px)]:min-h-7!', className)}
     />
   )
   if (!action.popup) return cloneElement(button, undefined, action.label)
@@ -161,56 +172,37 @@ function Action({ action, className }: { action: NoticeAction; className: string
   )
 }
 
-// Says how high the card needs the host to be (--notice-h), and gives a lone button the room at its right that it has
-// above and below. Another height goes there with the page under it (reheight).
-function Measured({ host, children }: { host: RefObject<HTMLDivElement | null>; children: ReactNode }) {
-  const room = useRef<HTMLDivElement>(null)
+// Says how high the words are (--notice-text): the stylesheet makes the row's height of it (edges.css). Another height goes
+// there with the page under it (reheight). (An element after the row, so that it is measured before the row is moved in.)
+function TextHeight({ of }: { of: RefObject<HTMLDivElement | null> }) {
   useLayoutEffect(() => {
     const root = document.documentElement
-    const el = room.current!
+    const row = of.current!
     let width = window.innerWidth
     const say = () => {
-      const card = el.querySelector<HTMLElement>('[data-notice-card]')
-      const buttons = card?.querySelectorAll<HTMLElement>('[data-notice-action]')
-      const last = buttons?.[buttons.length - 1]
-      card?.style.removeProperty('padding-right')
-      if (card && last && !card.querySelector('button[title]')) {
-        const text = card.querySelector('[data-notice-text]')!
-        const beside = () => last.getBoundingClientRect().top < text.getBoundingClientRect().bottom
-        if (beside() && card.offsetHeight) {
-          card.style.paddingRight = `${(card.offsetHeight - last.getBoundingClientRect().height) / 2}px`
-          // Where that much room sends the button under the words, the card's own is kept.
-          if (!beside()) card.style.removeProperty('padding-right')
-        }
-      }
-      const px = `${el.offsetHeight}px`
-      if (root.style.getPropertyValue('--notice-h') === px) return
-      const set = () => root.style.setProperty('--notice-h', px)
+      const text = row.querySelector<HTMLElement>('[data-notice-text]')!
+      sized?.observe(text)
+      const px = `${text.offsetHeight}px`
+      if (root.style.getPropertyValue('--notice-text') === px) return
+      const set = () => root.style.setProperty('--notice-text', px)
       // (A window that is turned or pulled wider lays out everything anew.)
       const turned = width !== window.innerWidth
       width = window.innerWidth
-      if (turned || !host.current) set()
-      else reheight(host.current, set)
+      if (turned) set()
+      else reheight(row, set)
     }
-    say()
     const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(say)
-    sized?.observe(el)
-    // (The words may change with no change of size: the button's room is looked at again.)
+    say()
+    // (Other words come in an element of their own.)
     const worded = new MutationObserver(say)
-    worded.observe(el, { childList: true, subtree: true, characterData: true })
+    worded.observe(row, { childList: true, subtree: true, characterData: true })
     return () => {
       sized?.disconnect()
       worded.disconnect()
-      root.style.removeProperty('--notice-h')
+      root.style.removeProperty('--notice-text')
     }
-  }, [host])
-  const titled = useTitleBar().on
-  return (
-    <div ref={room} className="notice-room">
-      {titled && <RowMenuButton />}
-      {children}
-    </div>
-  )
+  }, [of])
+  return null
 }
 
 // The one that is shown, over the top of the window. It keeps what it said last while it leaves.
@@ -222,19 +214,23 @@ export function NoticeHost() {
   const [last, setLast] = useState(top)
   if (top && top !== last) setLast(top)
   const shown = top ?? last
+  const tone = shown?.tone
+  // A window with no title bar paints what is behind its buttons in the row's color.
+  useLayoutEffect(() => paintTitleBar(), [tone])
   if (!drawn || !shown) return null
   return (
-    <div
-      ref={el}
-      data-slot="notice-host"
-      {...(titled && { 'data-titlebar-row': '', 'data-titlebar-banner': '' })}
-      inert={!top}
-      className="notice-host print:hidden"
-    >
-      <Measured host={el}>
-        <NoticeCard notice={shown} />
-      </Measured>
-    </div>
+    <>
+      <NoticeRow
+        notice={shown}
+        ref={el}
+        menu={titled}
+        {...(titled && { 'data-titlebar-row': '', 'data-titlebar-banner': '' })}
+        data-top-row=""
+        inert={!top}
+        className="print:hidden"
+      />
+      <TextHeight of={el} />
+    </>
   )
 }
 
@@ -253,11 +249,7 @@ function Local() {
   const { top } = useNotices(useContext(NoticesContext))
   return (
     <Reveal edge open={!!top} className="shrink-0 print:hidden">
-      {top && (
-        <div className="notice-room notice-local">
-          <NoticeCard notice={top} />
-        </div>
-      )}
+      {top && <NoticeRow notice={top} />}
     </Reveal>
   )
 }

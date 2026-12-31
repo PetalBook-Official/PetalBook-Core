@@ -39,7 +39,7 @@ async function draw(ui: ReactNode) {
 const say = (kind: NoticeKind, text: string, open = true) => (
   <Notice key={kind} kind={kind} open={open} tone="quiet" icon={null} slot={`n-${kind}`} text={text} />
 )
-const cards = () => [...document.querySelectorAll<HTMLElement>('[data-notice-card]')]
+const cards = () => [...document.querySelectorAll<HTMLElement>('[data-notice-row]')]
 const shown = () => cards().map((c) => c.textContent)
 
 describe('the notices of a page', () => {
@@ -111,7 +111,7 @@ describe('the notices of a page', () => {
     vi.useFakeTimers()
     await draw(page(false))
     expect(shown()).toEqual(['not sent'])
-    expect(document.querySelector('[data-slot="notice-host"]')!.hasAttribute('inert')).toBe(true)
+    expect(document.querySelector('[data-top-row]')!.hasAttribute('inert')).toBe(true)
     expect(document.documentElement.hasAttribute('data-notice')).toBe(false)
     await act(async () => void vi.advanceTimersByTime(MS.page))
     expect(cards()).toHaveLength(0)
@@ -140,9 +140,25 @@ describe('the notices of a page', () => {
       </>,
     )
     const panel = document.querySelector('[data-testid="panel"]')!
-    expect(panel.querySelector('[data-notice-card]')!.textContent).toBe('gone')
-    expect(document.querySelector('[data-slot="notice-host"]')!.textContent).toBe('open')
+    expect(panel.querySelector('[data-notice-row]')!.textContent).toBe('gone')
+    expect(document.querySelector('[data-top-row]')!.textContent).toBe('open')
     expect(cards()).toHaveLength(2)
+  })
+
+  it('says how high its words are, for the stylesheet to size the row by', async () => {
+    const real = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 40 })
+    await draw(
+      <>
+        <NoticeHost />
+        {say('kept', 'two lines of words')}
+      </>,
+    )
+    expect(document.documentElement.style.getPropertyValue('--notice-text')).toBe('40px')
+    expect(document.querySelector('[data-top-row]')!.classList).toContain('window-banner')
+    await draw(<NoticeHost />)
+    expect(document.documentElement.style.getPropertyValue('--notice-text')).toBe('')
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', real)
   })
 
   it('sends the focus back where it was when it is put away', async () => {
