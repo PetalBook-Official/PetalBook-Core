@@ -63,6 +63,10 @@
     "account_deletion_canceled": [
       "Account deletion canceled"
     ],
+    "app_disconnected": [
+      "AI apps can no longer use “{space}”",
+      "An administrator disconnected your apps or tokens"
+    ],
     "offline_copy_removal": [
       "The offline copy of “{name}” is to be removed",
       "An offline copy is to be removed"

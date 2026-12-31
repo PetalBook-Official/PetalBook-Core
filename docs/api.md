@@ -17255,7 +17255,7 @@ a new authorization gives it one. Names are shown beside the host as the app's o
 
 ```json
 {"app": "claude.ai", "maxDays": 90,
- "tenants": [{"id": "01JDT3NANT", "name": "Acme", "enabled": false, "reason": "app_not_allowed", "access": "read"}],
+ "tenants": [{"id": "01JDT3NANT", "name": "Acme", "enabled": false, "reason": "app_not_allowed", "access": "off"}],
  "spaces": [{"id": "01JD3K8Q7Z", "name": "Plans", "tenant": "01JDT3NANT", "access": "off", "reason": "ai_off"}]}
 ```
 
@@ -17314,7 +17314,7 @@ ended by an organization's administrator; `kept` says how many were left for tha
   ```
 
   `names` are the three most used of the names they gave themselves. `allowed` is judged for the organization, or the
-  site; `blockedBy` is `site`, `tenant` or `null`. A page is one query, and the totals one
+  site; `blockedBy` is `site`, `tenant` or `null`. Grants whose app is not known are one row with the `app` `""`. A page is one query, and the totals one
   more, whatever the number of people.
 - `GET /api/admin/grants` also takes `app`, `q` (a person's name, user name or address, as the caller may see it) and
   `space`; its items are the grant above with `owner`. This is who is behind a row.
@@ -17332,9 +17332,10 @@ ended by an organization's administrator; `kept` says how many were left for tha
   numbers are ended in batches; an answer that was lost is made good by
   sending the request again.
 - `POST /api/admin/tokens/revoke` `{"user": "…"}` or `{"all": true}`: the same for API tokens.
-- `GET /api/admin/ai/policy?tenant=`: the five settings in one answer, for the page: each
-  with its value, the value in effect, `reason` and `editable` as in `GET
-  /api/admin/tenants/{tenant}/settings`, and for `ai.apps` the entries of both layers, each with `by`.
+- `GET /api/admin/ai/policy?tenant=`: the five settings in one answer, for the page
+  (`{"settings": […]}`): each with its value, the value in effect, `reason` and `editable` as in `GET
+  /api/admin/tenants/{tenant}/settings`, and for `ai.apps` the `entries` of both layers
+  (`{"app": "claude.ai", "list": "allow" | "block", "by": "site" | "tenant"}`).
   They are written with the routes of "Settings by layer" (`ai.apps` with its `base`, see above).
 
 ### The managers of a space
@@ -17351,7 +17352,7 @@ tokens.
   "lastUsed"}], "next", "total"}`. It does not tell the grant's other spaces, or how many
   there are. Somebody who no longer has access to the space is left out.
 - `DELETE /api/spaces/{space}/ai/grants/{id}`, and `DELETE /api/spaces/{space}/ai/grants?app={host}` or `?all=true`: takes this
-  space out of the grant, or of all of the app's, or of all. `200 {"removed": 3}`. A grant left with no space ends.
+  space out of the grant, or of all of the app's, or of all. `200 {"removed": 3}`, which counts as the list does. A grant left with no space ends.
 
 ### What is written down, and who is told
 
@@ -25340,14 +25341,16 @@ How the storage behaves:
   /api/users/{id}/passkeys…`, `GET`/`DELETE /api/users/{id}/sessions…`,
   `GET`/`DELETE /api/users/{id}/links…`, `DELETE /api/users/{id}` and its
   preview, the bulk actions `delete_users`, `disable_users` and `enable_users`,
-  `POST /api/admin/users/{id}/view-as`, and the people's tokens and grants
-  (`GET /api/admin/tokens`, `…/grants` and their `DELETE`s). For anyone else
+  and `POST /api/admin/users/{id}/view-as`. For anyone else
   the answer is `403 account_not_held` when the person is in their scope, and
   `404` when not. A site administrator who entered an organization's scope
   (`PetalBook-Scope`) holds no site key there and is refused the same way:
   accounts are acted on in the site's own console. Accounts an organization's
   administrators make (`POST /api/admin/users`, invitations, batches) are
-  ordinary accounts of the personal home plus a membership.
+  ordinary accounts of the personal home plus a membership. The tokens and grants
+  that are bound to an organization are no such act: its own administrators list and end
+  them, and one that is bound elsewhere is `404` to them ("AI apps and tokens: who limits
+  them, who disconnects them").
 
 ### The members of an organization
 

@@ -50,6 +50,7 @@ var groupOf = map[string]Group{
 	userstate.NotifyEmergencyUnready:   Account,
 	userstate.NotifyEmergencyAction:    Account,
 	userstate.NotifyDeletionCanceled:   Account,
+	userstate.NotifyAppDisconnected:    Account,
 	userstate.NotifyOfflineCopyRemoval: Account,
 	userstate.NotifyModerationNotice:   Account,
 

@@ -80,6 +80,8 @@ func TestDetails(t *testing.T) {
 		{"todo", p{"title": "Call", "space": "Team", "pageGone": true}, "Call", ""},
 		{"sync", p{"space": "Team", "event": "ok"}, "The sync of “Team” works again", ""},
 		{"account_deletion_canceled", p{"cause": "apple"}, "Account deletion canceled", ""},
+		{"app_disconnected", p{"by": "space", "space": "Team"}, "AI apps can no longer use “Team”", ""},
+		{"app_disconnected", p{"by": "admin", "tokens": 1.0}, "An administrator disconnected your apps or tokens", ""},
 	} {
 		title, body, ok := Details("en-US", c.kind, c.payload)
 		if !ok || title != c.title || body != c.body {

@@ -63,6 +63,10 @@
     "account_deletion_canceled": [
       "帳號刪除已取消"
     ],
+    "app_disconnected": [
+      "AI 應用程式不能再使用空間「{space}」",
+      "管理員停用了你的應用程式或權杖"
+    ],
     "offline_copy_removal": [
       "「{name}」的離線副本將被移除",
       "離線副本將被移除"
