@@ -1131,6 +1131,11 @@
           "sensitive": false
         },
         {
+          "name": "remote_connected",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "report_closed",
           "site": false,
           "sensitive": true

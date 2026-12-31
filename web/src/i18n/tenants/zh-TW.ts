@@ -301,6 +301,12 @@ export const tenantsZhTW = {
     atMost: (n: string) => `至多 ${n}`,
     fromFlag: '由命令列參數設定，此處唯讀',
     choices: {
+      'storage.remotes.scope': {
+        off: '統一存放',
+        suggest: '推薦使用自己的儲存庫',
+        new: '新空間使用自己的儲存庫',
+        all: '所有空間使用自己的儲存庫',
+      },
       'domains.joinRole': { member: '成員', viewer: '唯讀' },
       'storage.mode': { server: '這台伺服器', own: '本人的遠端', tenant: '組織自己的儲存', site: '網站儲存' },
       'storage.assets': {
@@ -598,8 +604,8 @@ export const tenantsZhTW = {
       'apps.minVersion.android': 'Android 應用程式的最低版本',
       'captcha.provider': '驗證碼提供者',
       'captcha.contexts': '需要驗證碼的場合',
-      'storage.remotes.require': '空間必須使用的遠端儲存庫',
-      'storage.remotes.scope': '要求適用的空間範圍',
+      'storage.remotes.require': '符合要求的儲存庫平台',
+      'storage.remotes.scope': '對自己儲存庫的要求',
       'storage.remotes.graceDays': '達到要求的寬限期（天）',
       'storage.localSpaces.maxBytes': '僅存於伺服器的空間的容量上限',
       'storage.hosts': '允許的遠端儲存庫主機',
@@ -640,6 +646,13 @@ export const tenantsZhTW = {
       'storage.target.createsPerHour': '每個 GitHub App 安裝每小時可新增的儲存庫數（一次最多 20 個）',
       'storage.moveCooldownHours': '空間移轉冷卻時間（小時）',
     } as Record<string, string>,
+    // What the one value an organization may set means for it.
+    onlyOwn: {
+      'storage.remotes.scope': {
+        name: '必須使用自己的儲存庫',
+        help: '新空間從一開始就須使用自己的儲存庫；已使用自己儲存庫的空間不能再搬回伺服器。這不會給其他已有空間設定期限。',
+      },
+    } as Partial<Record<string, { name: string; help: string }>>,
     helps: {
       'attachments.types':
         '僅對此後新增的檔案生效，已有附件仍可使用。透過已連接的儲存庫進入的檔案不受檢查，中轉站不受影響。檔案類型依副檔名判斷；除非允許所有類型，內容與副檔名明顯不符的部分檔案也會被拒絕。此設定用於保持內容整齊，不能防範有害檔案。',
@@ -666,7 +679,7 @@ export const tenantsZhTW = {
         '使用者自行建立的組織的初始方案（填寫方案的識別碼）；留空表示沒有方案。方案中的規則立即生效。',
       'features.tenancy':
         '預設關閉：伺服器只有預設組織。關閉不會影響已有的組織，只是不能再新增。組織之間依靠同一處理程序、同一資料庫中的查詢條件隔離。',
-      'storage.remotes.require': '留空、"any"，或某個連線的 id（如 "github"）。每個空間都必須使用的遠端類型。',
+      'storage.remotes.require': '"any"，或某個連線的 id（如 "github"）。決定哪些儲存庫符合要求；本身不提出要求。',
       'storage.hosts':
         '每行一個主機；* 表示任何主機。不支援按需取得的主機（如 git.sr.ht，* 也包括這類主機）預設不能連線，見「不支援部分同步的遠端」。伺服器使用 --remote-host 啟動時，此項唯讀。',
       'daily.languages': '標準語言標籤，例如 zh-CN 和 en-US。',

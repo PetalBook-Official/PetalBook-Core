@@ -174,7 +174,12 @@ export const apiErrorsZhTW: ApiErrorTexts = {
   plan_limit: '方案數量已達上限。',
   tenant_not_empty: '這個組織中仍有使用者、空間、群組、邀請或資源回收筒中的內容，不能直接移除。',
   not_fixable: '這類問題不能在此處修復。',
-  remote_required: '這個空間需要先連接遠端儲存庫。',
+  remote_required: (p) => {
+    if (p.reason === 'one_way') return '這個空間已存放在自己的儲存庫中，不能改回統一存放。可以改為連線另一個儲存庫。'
+    if (p.reason === 'new_space') return '新空間需要使用自己的儲存庫，請在建立時連線。'
+    if (p.reason === 'not_accepted') return '這裡不接受這個儲存庫或連線方式。請使用管理員要求的平台上的儲存庫。'
+    return '這個空間需要先連接遠端儲存庫。'
+  },
   partial_unsupported: (p) => `${p.host ?? '這個主機'}不支援按需取得檔案內容，不能用於存放空間。管理員可以允許。`,
   storage_target_error: '組織的儲存位置無法建立儲存庫，未保留任何內容。請重試，或聯絡組織管理員。',
   move_cooldown: (p) =>

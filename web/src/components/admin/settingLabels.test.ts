@@ -26,5 +26,11 @@ describe('the labels of the settings', () => {
       expect(categories.filter((c) => !groups[c]?.trim())).toEqual([])
       expect(categories.filter((c) => groups[c] === c)).toEqual([])
     })
+
+    it(`${name} names every level of the storage rule`, () => {
+      const choices = words.choices as Record<string, Record<string, string>>
+      const levels = ['off', 'suggest', 'new', 'all']
+      expect(levels.filter((v) => !choices['storage.remotes.scope']?.[v]?.trim())).toEqual([])
+    })
   }
 })

@@ -50,6 +50,7 @@ export const movesZhCN = {
     busy: '正在迁移，或有其他任务在修改其存放位置。',
     conflict: '当前无法迁移到该位置。',
     no_storage_target: '组织尚无可用的存储目标。',
+    one_way: '该空间已存放在自己的仓库中，不能改回统一存放。',
     no_site_storage: '站点尚无可用的存储组织。',
     setting_restricted: '管理员不允许这种存放位置。',
     space_full: '服务器空间不足，无法容纳该空间。',

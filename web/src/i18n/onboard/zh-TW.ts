@@ -89,7 +89,7 @@ export const onboardZhTW = {
     title: '連接你自己的儲存庫',
     whyTitle: '為什麼要連',
     whyAsked: (when: string) =>
-      `網站建議你的空間連接你自己的 Git 儲存庫，使內容在你自己手中保留一份。請在 ${when} 之前完成連線，目前不影響寫作。`,
+      `網站要求你的空間連接你自己的 Git 儲存庫，使內容在你自己手中保留一份。請在 ${when} 之前完成連線，目前不影響寫作。`,
     whyForced: '網站要求你的空間連接你自己的 Git 儲存庫。連線之前，這個空間為唯讀；連線後即可繼續寫入。',
     byProvider: (name: string) => `要求使用的平台是 ${name}。`,
     anyProvider: '可以使用網站支援的任何平台。',
@@ -121,7 +121,5 @@ export const onboardZhTW = {
     nothing:
       '目前沒有需要連接儲存庫的空間：網站沒有此要求，或你的空間均已連線。如需自行連線，可隨時在設定的「同步」中操作。',
     close: '關閉',
-    bannerLeft: (step: string) => `待完成：${step}`,
-    bannerAction: '逐步操作',
   },
 }

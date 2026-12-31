@@ -656,6 +656,7 @@ export const securityEn: SecurityMessages = {
       space_archived: 'Space archived',
       space_unarchived: 'Space restored from the archive',
       space_storage_moved: 'Space moved to another storage place',
+      remote_connected: 'Space began again in another repository',
       space_moved_tenant: 'Space moved to another organization',
       tenant_merged: 'Organization merged into another',
       attachments_removed: 'Attachments no page refers to were removed',

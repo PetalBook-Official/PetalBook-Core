@@ -47,6 +47,7 @@ export const movesEn: MovesMessages = {
   moveFailed: 'Could not start the move',
   bulkLabel: 'Move',
   blockers: {
+    one_way: 'It is kept in a repository of its own and does not go back to shared storage.',
     busy: 'It is being moved, or another job is changing where it is kept.',
     conflict: 'It cannot be moved there now.',
     no_storage_target: 'The organization has no usable storage target.',

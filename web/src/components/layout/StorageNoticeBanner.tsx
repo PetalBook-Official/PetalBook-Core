@@ -1,23 +1,18 @@
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router'
 import { Cloud, X } from 'lucide-react'
-import { useConnections, useSpaceId, useSpacePermissions, useSpaces } from '@/api/hooks'
-import { settingsPath } from '@/components/settings/sections'
-import type { SettingsState } from '@/components/settings/useSettings'
-import { absoluteTime } from '@/lib/time'
-import { ts } from '@/i18n/storage'
-import { to } from '@/i18n/onboard'
-import { requestOnboarding } from '@/lib/onboarding'
-import { useRepoGuide } from '@/components/onboarding/useRepoGuide'
-import { settingsPreload } from '@/lib/preload'
+import { useSpaceId, useSpacePermissions, useSpaces } from '@/api/hooks'
+import { LOOK } from '@/components/announcements/levels'
+import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
+import { longDate } from '@/lib/time'
+import { ts } from '@/i18n/storage'
+import { requestOnboarding } from '@/lib/onboarding'
 
-// A line above the pages of a space that the storage policy asks to follow a
-// remote repository and that does not yet (docs/api.md, "Server storage"): it
-// says by when, or that the space is read only now. Everyone in the space sees
-// it; those who manage it are shown the way to connect. A notice in its grace
-// period can be put away for the day; an overdue one stays, because it
-// explains why saving fails.
+// A line above the pages of a space that the storage policy asks to have a repository of its own and that has none yet
+// (docs/api.md, "Server storage"): by when, or that the space is read-only now. Everyone in the space sees it. Who
+// manages it has the button, which opens the guide (what is left to do is told there); the others are sent to the owner.
+// Before the day it can be put away until tomorrow; after it, it stays, because it says why saving fails. It looks as the
+// rows above the app do (components/layout/TopRow); on a phone the button stands under the sentence.
 const dayKey = (space: string) => `pb.storageNotice.${space}`
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -31,21 +26,14 @@ function readDismissed(key: string): string | null {
 
 export function StorageNoticeBanner() {
   const space = useSpaceId()
-  const location = useLocation()
   const { manage } = useSpacePermissions()
   const spaces = useSpaces()
   const key = dayKey(space)
   const [dismissed, setDismissed] = useState(() => ({ key, day: readDismissed(key) }))
   const gone = (dismissed.key === key ? dismissed.day : readDismissed(key)) === today()
   const note = spaces.data?.spaces.find((s) => s.id === space)?.storage?.remote
-  // A requirement of a provider (2.7b's connections) is shown by the platform's name.
-  const byProvider = !!note && note.required !== 'any'
-  const connections = useConnections(byProvider)
-  const guide = useRepoGuide()
-  const shown = !!note && (note.overdue || !gone)
-  const providerName = connections.data?.providers.find((p) => p.id === note?.required)?.name ?? note?.required ?? ''
-  const when = note ? absoluteTime(note.deadline) : ''
   const overdue = !!note?.overdue
+  const shown = !!note && (overdue || !gone)
   const dismiss = () => {
     try {
       localStorage.setItem(key, today())
@@ -54,9 +42,9 @@ export function StorageNoticeBanner() {
     }
     setDismissed({ key, day: today() })
   }
-  const tone = overdue
-    ? 'border-destructive/30 bg-destructive/10 text-destructive'
-    : 'border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200'
+  const look = LOOK[overdue ? 'red' : 'amber']
+  const n = ts.notice
+  const text = (day: string) => (overdue ? (manage ? n.overdue : n.overdueAsk) : (manage ? n.grace : n.graceAsk)(day))
   return (
     <Reveal edge open={shown}>
       {shown && (
@@ -64,49 +52,36 @@ export function StorageNoticeBanner() {
           role="status"
           data-slot="storage-notice"
           data-overdue={overdue}
-          className={`flex items-start gap-2 border-b px-4 py-2 text-sm ${tone}`}
+          data-ground={overdue ? 'row-red' : 'row-amber'}
+          className={`flex items-start gap-2 border-b px-4 py-2 text-sm sm:items-center ${overdue ? 'border-transparent' : 'border-amber-500/30'} ${look.bar}`}
         >
-          <Cloud className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <p className="min-w-0 flex-1 break-words">
-            <span className="font-medium">{overdue ? ts.notice.overdueTitle : ts.notice.graceTitle}.</span>{' '}
-            {overdue ? ts.notice.overdueHelp(when) : ts.notice.graceHelp(when)}
-            {note.required !== 'any' && <> {ts.notice.providerHelp(providerName)}</>}{' '}
-            {/* What remains is shown, not only that the space is blocked: the step to take now, and the way through them. */}
-            {guide.note && (
-              <span data-slot="storage-notice-step">
-                {to.repo.bannerLeft(
-                  guide.current === 'connect' ? to.repo.connect.title(guide.providerName || '…') : to.repo.repo.title,
-                )}{' '}
-                <button
-                  type="button"
-                  onClick={() => requestOnboarding({ kind: 'repo' })}
-                  className="font-medium underline underline-offset-2 max-md:inline-block max-md:py-2.5"
-                >
-                  {to.repo.bannerAction}
-                </button>{' '}
-              </span>
-            )}
+          <Cloud className="mt-0.5 size-4 shrink-0 sm:mt-0" aria-hidden="true" />
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
+            <p className="min-w-0 font-medium wrap-anywhere sm:flex-1">{text(longDate(note.deadline))}</p>
             {manage && (
-              <Link
-                to={settingsPath('sync', space)}
-                {...settingsPreload}
-                state={{ from: location.pathname + location.search + location.hash } satisfies SettingsState}
-                className="font-medium underline underline-offset-2"
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => requestOnboarding({ kind: 'repo' })}
+                className={`min-h-8 shrink-0 px-3.5 touch-hit ${look.button}`}
               >
-                {ts.notice.connect}
-              </Link>
+                {n.connect}
+              </Button>
             )}
-          </p>
+          </div>
           {!overdue && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               onClick={dismiss}
-              aria-label={ts.notice.dismiss}
-              title={ts.notice.dismiss}
-              className="-m-1 rounded p-1 outline-none hover:bg-amber-500/20 focus-visible:ring-2 focus-visible:ring-ring/50"
+              aria-label={n.dismiss}
+              title={n.dismiss}
+              className={`-mr-2 size-8 shrink-0 pointer-coarse:size-8 touch-hit max-sm:-mt-1.5 ${look.close}`}
             >
-              <X className="size-4" />
-            </button>
+              <X aria-hidden="true" />
+            </Button>
           )}
         </div>
       )}
