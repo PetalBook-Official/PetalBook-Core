@@ -17,6 +17,7 @@ import { SettingsNote, SettingsSection } from './SettingsParts'
 import { AutoCleanupSection } from './AutoCleanupSection'
 import { InboxSection } from './SyncPanel'
 import { SpaceIconSection } from './SpaceIconSection'
+import { SpaceAISection } from './SpaceAISection'
 import { SECTION_STACK_Y } from '@/lib/density'
 import { inPlace } from '@/lib/place'
 
@@ -44,6 +45,8 @@ export function GeneralPanel({ space }: { space: string }) {
       {/* The icon is the space's own, in single-user mode too: its one person manages it. */}
       <SpaceIconSection space={current} readOnly={!can(current, 'manage') || !!current.readOnly} />
       <InboxSection space={current} readOnly={readOnly} why={why} />
+      {/* What AI apps may do in the space is for those who manage it to say (docs/api.md, "AI apps and tokens"). */}
+      {!single && can(current, 'manage') && <SpaceAISection space={current.id} />}
       <CheckSection space={current.id} />
       {/* A setting of the space's own, in the server's database or the engine's file: not committed, so also while read only. */}
       <AutoCleanupSection />

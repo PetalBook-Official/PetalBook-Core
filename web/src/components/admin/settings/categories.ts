@@ -2,6 +2,8 @@
 // for them; any other prefix follows, by name.
 export const CATEGORY_ORDER = [
   'features',
+  'ai',
+  'tokens',
   'quota',
   'rate',
   'limits',
@@ -61,7 +63,10 @@ export function byCategory<T>(items: readonly T[], keyOf: (item: T) => string): 
 // for one that does not); a category that is in none (a new prefix) is shown last, in the group "records", so that no
 // setting is ever out of reach. The order of the categories inside a group is CATEGORY_ORDER's.
 export const SETTING_GROUPS = [
-  { id: 'features', categories: ['features', 'sharing', 'publishing', 'groups', 'feedback', 'todos', 'connections'] },
+  {
+    id: 'features',
+    categories: ['features', 'ai', 'tokens', 'sharing', 'publishing', 'groups', 'feedback', 'todos', 'connections'],
+  },
   { id: 'limits', categories: ['quota', 'rate', 'limits', 'outbound', 'jobs'] },
   { id: 'login', categories: ['signin', 'sessions', 'apps', 'captcha', 'accounts'] },
   { id: 'storage', categories: ['storage', 'files', 'attachments', 'drop', 'exports'] },

@@ -62,6 +62,7 @@ export const notifyZhTW = {
     page_shared: '頁面分享',
     offline_copy_removal: '移除離線副本',
     account_deletion_canceled: '帳號刪除已取消',
+    app_disconnected: '應用程式中斷連線',
   },
   unreadMark: '未讀',
   moreProblems: (n: number) => `還有 ${n} 個空間有問題。`,
@@ -136,6 +137,14 @@ export const notifyZhTW = {
     passwordSet: {
       title: (by: string) => (by ? `${by} 為你設定了臨時密碼` : '臨時密碼已設定'),
       body: '你已在所有裝置上登出。請使用該密碼登入，然後設定你自己的密碼。',
+    },
+    appDisconnected: {
+      admin: '管理員停用了你的應用程式或權杖',
+      space: (space: string) => `AI 應用程式不能再使用空間「${space}」`,
+      organization: (name: string) => `組織：${name}。`,
+      names: (apps: string) => `${apps}。`,
+      revoked: (n: number) => `已撤銷 ${n} 個 API 權杖。`,
+      blocked: '這些應用程式不能再次連線。',
     },
     deletionCanceled: {
       title: '帳號刪除已取消',

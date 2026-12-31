@@ -1201,7 +1201,7 @@ export const en: Messages = {
       notifications: 'Notifications',
       security: 'Security',
       blocked: 'Blocked people',
-      tokens: 'API tokens',
+      tokens: 'Apps and tokens',
       connections: 'Connected accounts',
       organizations: 'Organizations',
       groups: 'Groups',

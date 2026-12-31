@@ -3,6 +3,7 @@
 
 import type { ConnectRun } from './connect.ts'
 import type {
+  AccessLevel,
   AccountEmail,
   ApiToken,
   DailyOptionChoice,
@@ -92,6 +93,8 @@ export interface ConnectionsData {
 }
 
 export interface AreaData {
+  // A space's own level for AI apps, by space id (docs/api.md, "The managers of a space").
+  spaceAI: Record<string, AccessLevel>
   connections: ConnectionsData
   // The remote repository a space follows and its attachment repository, by space id.
   remotes: Record<string, { remote: Remote | null; assets: AssetsRemote | null }>
@@ -126,6 +129,7 @@ export interface AreaData {
 
 export function createArea(): AreaData {
   return {
+    spaceAI: {},
     account: { passkeys: [], passkeyName: '', links: [], emails: [], tokens: [], grants: null },
     daily: {
       settings: {},
@@ -167,7 +171,7 @@ type Scene = { spaces: { info: { id: string; name: string } }[]; area: AreaData 
 // The server has an authorization server for MCP clients: connected apps are listed (none yet), and MCP is on.
 export function withAuthorizationServer(d: { features: Record<string, boolean>; area: AreaData }) {
   d.area.account.grants ??= []
-  d.features['features.mcp'] = true
+  d.features['ai.access'] = true
 }
 
 // A connected app the person approved earlier, on the first space (the server then has an authorization server).
@@ -177,9 +181,13 @@ export function approveApp(d: Scene, name: string, access: 'read' | 'write' = 'w
   grants.push({
     id: `grant${grants.length + 1}`,
     needsRemake: false,
+    app: 'notes-helper.example',
     client: { name, id: `pbc_mock${grants.length + 1}` },
+    tenant: '0000000000',
     access,
-    spaces: [{ id: space.id, name: space.name }],
+    effective: access,
+    ends: null,
+    spaces: [{ id: space.id, name: space.name, effective: access }],
     created: SETTLED,
     lastUsed: SETTLED,
   })

@@ -91,6 +91,14 @@ AHEAD.push(/^GET \/api\/admin\/jobs 200: \$\.items\[\d+\]\.(step|started|code|re
 AHEAD.push(/^GET \/api\/admin\/audit 200: \$\.(items\[\d+\]\.place|places): a new key$/)
 // No day is told while nothing is asked (docs/api.md, "The storage policy"), where the recorded server still says null.
 AHEAD.push(/^GET \/api\/admin\/storage 200: \$\.remotes\.since: missing$/)
+// Who limits AI apps and tokens (docs/api.md, "AI apps and tokens"), until the server's own contract run records it: the
+// two keys of `features`, and the setting that holds a list of apps, which the recorded answers know no shape for.
+AHEAD.push(
+  /^GET \/api\/settings 200: \$\.features\.(ai\.access|tokens\.access): a new key$/,
+  /^GET \/api\/settings 200: \$\.features\.features\.(mcp|tokens): missing$/,
+  /^GET \/api\/admin(\/tenants\/\{\})?\/settings 200: \$\.settings\[\d+\]\.(effective|site\.value)\.(mode|allow|block): a new key$/,
+  /^GET \/api\/admin\/tenants\/\{\}\/settings 200: \$\.settings\[\d+\]\.(effective|site\.value)\.(forgot|invite|login|register|setup): missing$/,
+)
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
 
 const OPEN_ORG = '01TNOPEN01'
@@ -645,7 +653,14 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/account/tokens', { name: 'n', spaces: ['default'], access: 'read' }],
     ['DELETE', '/api/account/tokens/token1'],
     ['GET', '/api/account/grants'],
+    ['PATCH', '/api/account/grants/grant1', { access: 'read' }],
     ['DELETE', '/api/account/grants/grant1'],
+    ['DELETE', '/api/account/grants'],
+    ['GET', '/api/spaces/default/ai'],
+    ['PUT', '/api/spaces/default/ai/access', { value: 'read' }],
+    ['GET', '/api/spaces/default/ai/grants'],
+    ['DELETE', '/api/spaces/default/ai/grants/grant1'],
+    ['DELETE', '/api/spaces/default/ai/grants?all=true'],
     // notifications and preferences
     ['GET', '/api/notifications'],
     ['POST', '/api/notifications/read', { ids: ['x'] }],
@@ -830,6 +845,14 @@ const UNRECORDED: Record<string, string> = {
   'POST /api/account/emails/verify 200': 'needs mail',
   'POST /api/account/email/verify 200': 'needs mail',
   'GET /api/account/grants 200': 'needs an authorization server',
+  'PATCH /api/account/grants/{} 200': 'needs an authorization server',
+  'DELETE /api/account/grants 200': 'needs an authorization server',
+  // Who limits AI apps and tokens (docs/api.md, "AI apps and tokens"): the Go API tests cover these.
+  'GET /api/spaces/default/ai 200': "not recorded until the server's own contract run has it",
+  'PUT /api/spaces/default/ai/access 200': "not recorded until the server's own contract run has it",
+  'GET /api/spaces/default/ai/grants 200': "not recorded until the server's own contract run has it",
+  'DELETE /api/spaces/default/ai/grants/{} 200': "not recorded until the server's own contract run has it",
+  'DELETE /api/spaces/default/ai/grants 200': "not recorded until the server's own contract run has it",
   'POST /api/spaces/default/members 200': 'the contract suite adds people through the batch',
   'POST /api/spaces/default/groups 200':
     'needs a group, which the contract suite makes only through the administration',

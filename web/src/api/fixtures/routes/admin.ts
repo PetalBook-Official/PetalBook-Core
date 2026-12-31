@@ -431,7 +431,7 @@ function followsSite(tenant: string) {
     )
 }
 
-function tenantSetting(c: Ctx, tenant: string, def: SiteSetting): TenantSetting {
+export function tenantSetting(c: Ctx, tenant: string, def: SiteSetting): TenantSetting {
   if (tenant === DEFAULT_TENANT)
     return {
       key: def.key,
@@ -469,6 +469,13 @@ function tenantSetting(c: Ctx, tenant: string, def: SiteSetting): TenantSetting 
     // A rule that is not in effect leaves the site's value.
     effective: own && own.inEffect && own.value !== null && own.value !== undefined ? own.value : above.floor,
   }
+}
+
+// A write of the allowed apps says which document of the layer it was made from (docs/api.md, "AI apps and tokens").
+function aiAppsBase(key: string, body: Record<string, unknown>, stored: unknown) {
+  if (key !== 'ai.apps' || !('value' in body)) return
+  if (JSON.stringify(body.base ?? null) !== JSON.stringify(stored ?? null))
+    throw new Refusal(409, 'conflict', 'ai.apps was changed meanwhile', { current: stored ?? null })
 }
 
 // A rule as a write sends it: without a note it keeps the stored one, with one (even empty) it replaces it, and a
@@ -2194,6 +2201,7 @@ export const adminRoutes: Route[] = [
       const own = (rules[def.key] ??= { value: null, lower: null, inEffect: true, siteLocked: false })
       const b = c.body
       const before = own.value
+      aiAppsBase(def.key, b, before)
       if ('value' in b) {
         if (!('siteLock' in b) && !('siteRule' in b)) checkTenantValue(def, aboveOf(def, own), b.value)
         own.value = b.value
@@ -2434,6 +2442,7 @@ export const adminRoutes: Route[] = [
       noticeRefusal(c)
       if (s.key === WELCOME_KEY && 'value' in c.body) welcomeCheck(c, '', c.body.value)
       const before = s.site.value
+      aiAppsBase(s.key, c.body, before)
       if ('value' in c.body)
         s.site.value = s.key === 'storage.advanced' ? mergedAdvanced(s.site.value, c.body.value) : c.body.value
       if ('lower' in c.body) {
@@ -2445,6 +2454,7 @@ export const adminRoutes: Route[] = [
       }
       // A feature's switch is what GET /api/settings tells the pages.
       if (typeof s.site.value === 'boolean' && s.key in c.data.features) c.data.features[s.key] = s.site.value
+      if (s.key === 'ai.access' || s.key === 'tokens.access') c.data.features[s.key] = s.site.value !== 'off'
       termsNotice(c, 'site', before, s.site.value)
       return s
     },
@@ -3373,28 +3383,6 @@ export const adminRoutes: Route[] = [
       // The purge is a job, done at once here.
       return reply(202, { job: jobOf(c, { kind: 'audit.purge', done: count }) })
     },
-  ],
-
-  // --- machine access ---
-  ['GET', '/api/admin/tokens', (c) => page(c, A(c).tokens)],
-  [
-    'DELETE',
-    '/api/admin/tokens/:id',
-    (c) => {
-      const t = find(A(c).tokens, (x) => x.id === c.params.id, 'the token')
-      t.state = 'revoked'
-      t.revoked = now(c)
-    },
-  ],
-  ['GET', '/api/admin/grants', (c) => page(c, A(c).grants)],
-  [
-    'DELETE',
-    '/api/admin/grants/:id',
-    (c) =>
-      remove(
-        A(c).grants,
-        find(A(c).grants, (g) => g.id === c.params.id, 'the grant'),
-      ),
   ],
 
   // --- the daily text of the server ---

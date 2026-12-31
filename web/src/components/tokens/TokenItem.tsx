@@ -10,7 +10,7 @@ import { CARD_EDGE } from '@/lib/density'
 // and the action. Everything that can be long wraps (names and prefixes are
 // whatever a person typed or a random string), so nothing pushes a phone's
 // screen sideways.
-export function TokenItem({ token, owner, action }: { token: ApiToken; owner?: string; action?: ReactNode }) {
+export function TokenItem({ token, action }: { token: ApiToken; action?: ReactNode }) {
   const ended = token.state !== 'active'
   return (
     <li
@@ -33,9 +33,6 @@ export function TokenItem({ token, owner, action }: { token: ApiToken; owner?: s
         <code className="min-w-0 text-xs break-all text-muted-foreground" aria-label={tk.prefix}>
           {token.prefix}…
         </code>
-        {owner !== undefined && (
-          <p className="min-w-0 text-xs break-words text-muted-foreground">{`${tk.admin.owner}: ${owner}`}</p>
-        )}
         <SpaceNames spaces={token.spaces} gone={tk.gone} />
         <p className="min-w-0 text-xs break-words text-muted-foreground">
           {[

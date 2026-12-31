@@ -37,7 +37,7 @@ export const tokensZhCN = {
   copied: '已复制',
   copyFailed: (keys: string) => `无法复制；令牌已被选中，请按 ${keys}。`,
   done: '已保存',
-  yours: '你的令牌',
+  yours: 'API 令牌',
   none: '尚无令牌。',
   prefix: '前缀',
   states: { active: '有效', expired: '已过期', revoked: '已吊销' },
@@ -70,7 +70,7 @@ export const tokensZhCN = {
     copyAddress: '复制 MCP 服务器地址',
     oauthTitle: '通过登录授权连接（OAuth）',
     oauthBody: (apps: string) =>
-      `在客户端中添加上方的地址。客户端会打开授权页，你登录后选择可用的空间和访问级别，无需复制令牌。授权后，这个应用会出现在下方的「${apps}」中，可随时断开。`,
+      `在客户端中添加上方的地址。客户端会打开授权页，你登录后选择可用的空间和访问级别，无需复制令牌。授权后，这个应用会出现在上方的「${apps}」中，可随时断开。`,
     tokenTitle: '通过 API 令牌连接',
     tokenBody:
       '先在上方新建一个令牌，选择可用的空间，以及只读或读写权限。然后在客户端中将请求头设置为 Authorization: Bearer 加上该令牌。令牌只在创建时显示一次。',
@@ -88,20 +88,5 @@ export const tokensZhCN = {
     limits:
       '客户端不会超出你本人的权限：它只能使用令牌或授权中选定的空间，访问级别不高于令牌或授权所给的，也不高于你现在在该空间中的角色。通过 MCP 所做的修改会在页面历史中标明来源。',
     noWay: '你的组织已关闭 API 令牌，而这台服务器未开放登录授权，因此暂时无法连接 MCP 客户端。',
-  },
-  admin: {
-    title: '机器访问',
-    switchTitle: 'API 令牌',
-    switchHelp:
-      '关闭后，API 令牌会被拒绝（403 feature_off），但不会被删除；重新打开后即恢复。规则决定各组织能否自行修改：锁定会将该值强制应用于所有组织，在此处关闭时默认选择锁定；选择允许则仅作为默认值。已连接的应用（OAuth）仍可使用 MCP；如需停用，请关闭 MCP。',
-    switchLabel: '允许使用 API 令牌',
-    switchFailed: '无法更改这个开关',
-    loadFailed: '无法读取机器访问的设置',
-    all: '所有人的令牌',
-    allHelp: '包括已吊销和已过期但尚未清除的令牌。吊销会立即生效。',
-    owner: '所有者',
-    empty: '服务器上尚无令牌。',
-    loadMore: '显示更多',
-    listFailed: '无法读取令牌列表',
   },
 }

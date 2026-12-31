@@ -318,8 +318,13 @@ export interface AuthData {
   termsAgreed: Record<string, Record<string, string>>
 }
 
-export type ConsentRec = Omit<ConsentInfo, 'tenants' | 'tenant' | 'spaces'> & {
-  spaces: Omit<ConsentInfo['spaces'][number], 'tenant'>[]
+export type ConsentRec = Omit<ConsentInfo, 'tenants' | 'tenant' | 'spaces' | 'app' | 'maxDays'> & {
+  // Left out, the host of the redirect address ("@local" for the person's own device).
+  app?: string
+  spaces: (Omit<ConsentInfo['spaces'][number], 'tenant' | 'access' | 'reason'> & {
+    access?: ConsentInfo['spaces'][number]['access']
+    reason?: ConsentInfo['spaces'][number]['reason']
+  })[]
 }
 
 // The site's feature switches, as GET /api/settings says them.
@@ -333,7 +338,7 @@ export const DEFAULT_FEATURES: Record<string, boolean> = {
   'features.githubConnect': true,
   'features.ownGithub': false,
   'features.idpAdmins': false,
-  'features.mcp': false,
+  'ai.access': false,
   'features.scim': false,
   'features.feedback': true,
   'features.offline': true,
@@ -344,7 +349,7 @@ export const DEFAULT_FEATURES: Record<string, boolean> = {
   'features.ownSso': false,
   'features.passkeys': true,
   'features.tenancy': false,
-  'features.tokens': true,
+  'tokens.access': true,
   'mail.ownSender': false,
 }
 

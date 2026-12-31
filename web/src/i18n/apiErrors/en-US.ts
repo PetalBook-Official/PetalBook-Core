@@ -441,6 +441,7 @@ export const apiErrorsEn: ApiErrorTexts = {
   push_failed: 'The content could not be pushed to the repository, so the space was not created.',
   repo_not_in_installation: 'The repository is not among those the installed app reaches. Add it on the platform.',
   app_not_installed: 'The app is not installed on that account yet. Install it first.',
+  app_not_allowed: 'This app is not allowed to connect.',
   app_missing_permission: (p) =>
     `The app lacks a permission${p.permission ? ` ("${p.permission}")` : ''}. Update its permissions on the platform.`,
   app_rejected: 'The platform does not accept what was given for the app. Check it and try again.',

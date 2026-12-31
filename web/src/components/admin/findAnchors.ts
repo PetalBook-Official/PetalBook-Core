@@ -41,10 +41,11 @@ export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<unknown>[]>> 
     { at: (w) => w.security.limits.maxAddressFailures, help: (w) => w.security.limits.maxAddressFailuresHelp },
   ],
   'security/access': [
-    { at: (w) => w.tokens.admin.title },
-    { at: (w) => w.tokens.admin.all, help: (w) => w.tokens.admin.allHelp },
-    { at: (w) => w.oauth.admin.mcpTitle },
-    { at: (w) => w.oauth.admin.all, help: (w) => w.oauth.admin.allHelp },
+    { at: (w) => w.aiApps.admin.appsTitle },
+    { at: (w) => w.aiApps.admin.level },
+    { at: (w) => w.aiApps.admin.allowed },
+    { at: (w) => w.aiApps.admin.connected },
+    { at: (w) => w.aiApps.tokens.title },
   ],
   'daily/settings': [
     { at: (w) => w.admin.daily.allowTitle },

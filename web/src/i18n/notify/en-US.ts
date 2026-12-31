@@ -60,6 +60,7 @@ export const notifyEn: NotifyMessages = {
     page_shared: 'Shared pages',
     offline_copy_removal: 'Offline copy removal',
     account_deletion_canceled: 'Account deletion canceled',
+    app_disconnected: 'Apps disconnected',
   },
   unreadMark: 'Unread',
   moreProblems: (n: number) => (n === 1 ? 'And 1 more space has problems.' : `And ${n} more spaces have problems.`),
@@ -135,6 +136,14 @@ export const notifyEn: NotifyMessages = {
     passwordSet: {
       title: (by: string) => (by ? `${by} set a temporary password for you` : 'Temporary password set'),
       body: 'You were signed out everywhere. Sign in with it, then choose a password of your own.',
+    },
+    appDisconnected: {
+      admin: 'An administrator disconnected your apps or tokens',
+      space: (space: string) => `AI apps can no longer use “${space}”`,
+      organization: (name: string) => `Organization: ${name}.`,
+      names: (apps: string) => `${apps}.`,
+      revoked: (n: number) => (n === 1 ? '1 API token was revoked.' : `${n} API tokens were revoked.`),
+      blocked: 'They cannot be connected again.',
     },
     deletionCanceled: {
       title: 'Account deletion canceled',

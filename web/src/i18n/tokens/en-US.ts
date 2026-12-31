@@ -39,7 +39,7 @@ export const tokensEn: TokensMessages = {
   copied: 'Copied',
   copyFailed: (keys) => `Could not copy; it is selected, press ${keys}.`,
   done: 'I have saved it',
-  yours: 'Your tokens',
+  yours: 'API tokens',
   none: 'You have no tokens yet.',
   prefix: 'Prefix',
   states: { active: 'Active', expired: 'Expired', revoked: 'Revoked' },
@@ -73,7 +73,7 @@ export const tokensEn: TokensMessages = {
     copyAddress: 'Copy the MCP server address',
     oauthTitle: 'Connect by signing in (OAuth)',
     oauthBody: (apps: string) =>
-      `Add the address above in the client. The client opens an approval page, where you sign in and choose the spaces and the access level; no token has to be copied. Once approved, the app appears under “${apps}” below, where you can disconnect it at any time.`,
+      `Add the address above in the client. The client opens an approval page, where you sign in and choose the spaces and the access level; no token has to be copied. Once approved, the app appears under “${apps}” above, where you can disconnect it at any time.`,
     tokenTitle: 'Connect with an API token',
     tokenBody:
       'Create a token above, choosing the spaces and read only or read and write. Then set the client to send the header Authorization: Bearer followed by the token. A token is shown only once, when it is created.',
@@ -94,20 +94,5 @@ export const tokensEn: TokensMessages = {
       'A client never does more than you can: it works only in the spaces chosen for the token or the approval, at no more than the access level given there, and no more than your role in each space allows now. Changes made through MCP are marked in the page history.',
     noWay:
       'API tokens are turned off for your organization and this server offers no OAuth sign-in, so an MCP client cannot be connected for now.',
-  },
-  admin: {
-    title: 'Machine access',
-    switchTitle: 'API tokens',
-    switchHelp:
-      'Off, API tokens are refused (403 feature_off) but none is deleted; on again, they work again. The rule says whether each organization may change it: Lock forces the value on all of them, and is what switching it off here proposes; Allow makes it only the default. Connected apps (OAuth) keep working on MCP until MCP is switched off.',
-    switchLabel: 'Accept API tokens',
-    switchFailed: 'Could not change the switch',
-    loadFailed: 'Could not load the machine access settings',
-    all: 'Everyone’s tokens',
-    allHelp: 'Revoked and expired ones that are not cleared yet included. Revoking takes effect at once.',
-    owner: 'Owner',
-    empty: 'There are no tokens on the server.',
-    loadMore: 'Load more',
-    listFailed: 'Could not load the list of tokens',
   },
 }

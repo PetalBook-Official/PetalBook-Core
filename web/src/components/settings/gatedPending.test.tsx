@@ -74,8 +74,8 @@ async function openHeld(entry: string, scene: (d: FixtureData) => void, hold: (u
 
 const tokensOff = (d: FixtureData) => {
   withAuthorizationServer(d)
-  d.features['features.tokens'] = false
-  d.features['features.mcp'] = false
+  d.features['tokens.access'] = false
+  d.features['ai.access'] = false
 }
 
 describe('sections that wait for what the server offers', () => {
@@ -97,8 +97,8 @@ describe('sections that wait for what the server offers', () => {
     const h = await openHeld(
       '/settings/profile',
       (d) => {
-        d.features['features.tokens'] = false
-        d.features['features.mcp'] = false
+        d.features['tokens.access'] = false
+        d.features['ai.access'] = false
       },
       (url) => url.startsWith('/api/settings'),
     )
@@ -227,8 +227,8 @@ describe('the next opening', () => {
 
   it('takes away what is not offered any more once the server says so', async () => {
     const h = await secondVisit(all, asksWhatIsOffered)
-    m!.fx.data.features['features.tokens'] = false
-    m!.fx.data.features['features.mcp'] = false
+    m!.fx.data.features['tokens.access'] = false
+    m!.fx.data.features['ai.access'] = false
     expect(navLinks()).toContain(sec.tokens)
     h.release()
     await settle(() => !navLinks().includes(sec.tokens), 'it to go')
@@ -237,8 +237,8 @@ describe('the next opening', () => {
 
   it('nothing comes or goes at or above the row under the mouse until it leaves', async () => {
     const h = await secondVisit(all, asksWhatIsOffered)
-    m!.fx.data.features['features.tokens'] = false
-    m!.fx.data.features['features.mcp'] = false
+    m!.fx.data.features['tokens.access'] = false
+    m!.fx.data.features['ai.access'] = false
     const row = [...document.querySelectorAll('nav li')].find((x) => x.textContent?.trim() === sec.organizations)!
     const nav = row.closest('nav')!
     await act(async () => void row.dispatchEvent(new MouseEvent('pointerover', { bubbles: true })))

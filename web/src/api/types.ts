@@ -1845,6 +1845,7 @@ export type ErrorCode =
   | 'default_tenant'
   | 'default_follows_site'
   | 'setting_locked'
+  | 'app_not_allowed'
   | 'setting_restricted'
   | 'setting_above_max'
   | 'mail_not_configured'
@@ -2304,6 +2305,10 @@ export interface ApiTokenSpace {
   // "" for a space that is gone or that the owner has left.
   name: string
 }
+// What AI apps, or API tokens, may do at a layer, strictest first (docs/api.md, "AI apps and tokens").
+export type AccessLevel = 'off' | 'read' | 'write'
+// Why a connected app, or a place or space on the consent page, has less than it could.
+export type AIReason = 'ai_off' | 'ai_read' | 'app_not_allowed' | 'expired' | 'sso' | 'role' | 'export'
 export interface ApiToken {
   id: string
   name: string
@@ -2336,11 +2341,24 @@ export interface AdminTokenList {
 // An OAuth grant: one approval of one client (an MCP client, say) by one person
 // (docs/api.md, "OAuth for MCP clients"). It works like a token of that access
 // and those spaces.
+export interface GrantSpace extends ApiTokenSpace {
+  // What the app can do in this space now.
+  effective: AccessLevel
+}
 export interface Grant {
   id: string
+  // The host the grant belongs to, "@local" for an app on the person's own device, "" when it is not known.
+  app: string
   client: { name: string; id: string }
+  // The id of the tenant it is bound to.
+  tenant: string
+  // What was chosen; `effective` is what it can do now, and `reason` why that is less.
   access: TokenAccess
-  spaces: ApiTokenSpace[]
+  effective: AccessLevel
+  reason?: AIReason
+  // When the longest time a connection lasts ends it; null without such a limit.
+  ends: string | null
+  spaces: GrantSpace[]
   created: string
   // The last refresh; the creation until the first.
   lastUsed: string | null
@@ -2356,6 +2374,10 @@ export interface AdminGrantList {
 }
 // What the consent page shows of an authorization request.
 export interface ConsentInfo {
+  // As a grant names the app: a host, "@local" or "".
+  app: string
+  // The longest the connection lasts in the place chosen to start with, in days; null for no limit.
+  maxDays: number | null
   client: { name: string; id: string; host: string }
   redirectHost: string
   // The host may show as letters that look like others.
@@ -2370,10 +2392,22 @@ export interface ConsentInfo {
     personal: boolean
     tenant: string
     canExport: boolean
+    // The most that can be approved in this space, and why it is not all.
+    access: AccessLevel
+    reason?: AIReason
   }[]
   // The places the grant may be bound to (the personal home and the organizations the person is in); `enabled` is
   // whether MCP is on there. `tenant` is the one chosen to start with.
-  tenants: { id: string; slug: string; name: string; home: boolean; enabled: boolean }[]
+  tenants: {
+    id: string
+    slug: string
+    name: string
+    home: boolean
+    enabled: boolean
+    access: AccessLevel
+    reason?: AIReason
+    maxDays?: number | null
+  }[]
   tenant: string
   user: { id: string; name: string }
 }
@@ -4427,8 +4461,8 @@ export type TenantSettingWritten = TenantSetting & { warning?: { code: string; k
 // The features of a tenant (docs/api.md, "Features"): whole things a tenant may or may not have. A route that belongs to
 // one answers 403 feature_off while it is off; the app hides what needs it (useFeature).
 export type FeatureKey =
-  | 'features.tokens'
-  | 'features.mcp'
+  | 'ai.access'
+  | 'tokens.access'
   | 'features.tenancy'
   | 'features.passkeys'
   | 'features.adminView'
@@ -5155,6 +5189,7 @@ export const NOTIFY_KINDS = [
   'page_shared',
   'offline_copy_removal',
   'account_deletion_canceled',
+  'app_disconnected',
 ] as const
 export type NotifyKind = (typeof NOTIFY_KINDS)[number]
 
@@ -6179,4 +6214,83 @@ export interface DeviceStorageSpace {
 export interface DeviceStorageFreed {
   freed: number
   kept: number
+}
+
+// --- AI apps and tokens: who limits them, who disconnects them ---
+
+export type AIPolicyKey = 'ai.access' | 'tokens.access' | 'ai.apps' | 'ai.maxDays' | 'tokens.maxDays'
+// Which apps a layer lets be connected: all but the blocked, or only the listed ones. An entry is a host, or "@local".
+export interface AIAppsDoc {
+  mode: 'any' | 'listed'
+  allow: string[]
+  block: string[]
+}
+export interface AIAppEntry {
+  app: string
+  list: 'allow' | 'block'
+  by: 'site' | 'tenant'
+}
+// One of the five settings as the page of the administration reads it (GET /api/admin/ai/policy): a setting as a
+// tenant's own page reads it (`site` and `tenant` are the two layers; `tenant` is null across the site), with whether
+// the person may change it.
+export interface AIPolicySetting extends Pick<
+  TenantSetting,
+  'kind' | 'choices' | 'site' | 'tenant' | 'effective' | 'reason'
+> {
+  key: AIPolicyKey
+  editable: boolean
+  // ai.apps only: the entries of both layers.
+  entries?: AIAppEntry[]
+}
+export interface AIPolicy {
+  settings: AIPolicySetting[]
+}
+export interface AIApp {
+  app: string
+  // The three most used of the names the app gave itself.
+  names: string[]
+  people: number
+  grants: number
+  lastUsed: string | null
+  allowed: boolean
+  blockedBy: 'site' | 'tenant' | null
+}
+export interface AIAppList {
+  items: AIApp[]
+  next: string
+  total: { apps: number; people: number; grants: number }
+}
+// What an action that ends many grants or tokens did; `kept` were left for the site's administrators.
+export interface Disconnected {
+  ended: number
+  people: number
+  kept: number
+}
+export type DisconnectInput = { app: string; block?: boolean; user?: string } | { user: string } | { all: true }
+// A space's level for AI apps, and how many reach it.
+export interface SpaceAI {
+  access: {
+    // The space's own, null for none.
+    value: AccessLevel | null
+    effective: AccessLevel
+    // The most the layers above leave, and which of them.
+    max: AccessLevel
+    by: 'site' | 'tenant'
+  }
+  people: number
+  grants: number
+}
+export interface SpaceGrant {
+  id: string
+  app: string
+  client: { name: string }
+  owner: { id: string; name: string }
+  access: TokenAccess
+  effective: AccessLevel
+  lastUsed: string | null
+}
+export interface SpaceGrantList {
+  items: SpaceGrant[]
+  next: string
+  total: number
 }

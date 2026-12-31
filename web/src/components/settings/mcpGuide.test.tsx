@@ -5,7 +5,8 @@ import { Route, Routes } from 'react-router'
 import { withAuthorizationServer } from '@/api/fixtures/data/area'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { oa } from '@/i18n/oauth'
+import { tai } from '@/i18n/aiApps'
+import { t } from '@/i18n'
 import { tk } from '@/i18n/tokens'
 import { expectCompactHit } from '@/testing/touch'
 import SettingsRoute from './SettingsRoute'
@@ -49,10 +50,10 @@ async function open(
     fixtures: { mode: opts.mode ?? 'accounts', data: scene },
     delay: opts.delay,
   })
-  await settle(() => dialog() !== null && text().includes(tk.title), 'the page')
+  await settle(() => dialog() !== null && text().includes(t.settingsUi.sections.tokens), 'the page')
 }
-const onMcp = (d: FixtureData) => void (d.features['features.mcp'] = true)
-const offMcp = (d: FixtureData) => void (d.features['features.mcp'] = false)
+const onMcp = (d: FixtureData) => void (d.features['ai.access'] = true)
+const offMcp = (d: FixtureData) => void (d.features['ai.access'] = false)
 
 describe('the MCP guide', () => {
   it('shows the configured public address with a copy button, and both ways to connect', async () => {
@@ -63,7 +64,7 @@ describe('the MCP guide', () => {
     expect(address.value).toBe('https://notes.example.test/mcp')
     expect(text()).toContain(g.title)
     expect(text()).not.toContain(g.addressGuessed)
-    expect(text()).toContain(g.oauthBody(oa.yours.title))
+    expect(text()).toContain(g.oauthBody(tai.mine.title))
     expect(text()).toContain(g.tokenBody)
     expect(text()).toContain(g.canRead)
     expect(text()).toContain(g.canWrite)
@@ -106,7 +107,7 @@ describe('the MCP guide', () => {
     await settle(() => guide() !== null, 'the guide')
     expect(guide()!.querySelector<HTMLInputElement>('input[readonly]')!.value).toBe(`${window.location.origin}/mcp`)
     expect(text()).toContain(g.addressGuessed)
-    expect(text()).not.toContain(g.oauthBody(oa.yours.title))
+    expect(text()).not.toContain(g.oauthBody(tai.mine.title))
     expect(text()).toContain(g.tokenBody)
     // One way only: the help does not say two.
     expect(text()).toContain(g.helpOne)
@@ -129,7 +130,7 @@ describe('the MCP guide', () => {
       signIn: true,
       fixtures: { mode: 'accounts', data: onMcp },
     })
-    await settle(() => text().includes(tk.title), 'the page')
+    await settle(() => text().includes(t.settingsUi.sections.tokens), 'the page')
     await settle(() => m!.requests.some((r) => r.url === '/mcp'), '/mcp asked')
     await settle(() => document.querySelector('[data-slot="mcp-pending"]') === null, 'the wait to end')
     expect(guide()).toBeNull()
@@ -137,15 +138,15 @@ describe('the MCP guide', () => {
   })
 
   it('offers only the sign-in way while API tokens are off, and says so when there is no way', async () => {
-    await open((d) => (withAuthorizationServer(d), void (d.features['features.tokens'] = false)))
+    await open((d) => (withAuthorizationServer(d), void (d.features['tokens.access'] = false)))
     await settle(() => guide() !== null, 'the guide')
-    expect(text()).toContain(g.oauthBody(oa.yours.title))
+    expect(text()).toContain(g.oauthBody(tai.mine.title))
     expect(text()).not.toContain(g.tokenBody)
     expect(text()).toContain(g.helpOne)
     expect(text()).not.toContain(g.helpBoth)
     expect(guide()!.querySelector('[data-slot="mcp-snippet"]')).toBeNull()
     await m!.unmount()
-    await open((d) => (onMcp(d), void (d.features['features.tokens'] = false)))
+    await open((d) => (onMcp(d), void (d.features['tokens.access'] = false)))
     await settle(() => guide() !== null, 'the guide')
     expect(text()).toContain(g.noWay)
     expect(guide()!.querySelector('[data-slot="mcp-snippet"]')).toBeNull()

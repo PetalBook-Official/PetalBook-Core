@@ -370,6 +370,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   push_failed: '无法将内容推送到仓库，空间未创建。',
   repo_not_in_installation: '这个仓库不在已安装的应用范围内，请在平台上将它加入。',
   app_not_installed: '这个应用尚未安装到该账号上，请先安装。',
+  app_not_allowed: '不允许此应用连接。',
   app_missing_permission: (p) => `应用缺少权限${p.permission ? `「${p.permission}」` : ''}，请在平台上更新应用的权限。`,
   app_rejected: '平台不接受这个应用的信息，请检查后重试。',
   client_rejected: '平台拒绝了这次授权。',

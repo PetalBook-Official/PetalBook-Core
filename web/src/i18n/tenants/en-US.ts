@@ -308,6 +308,8 @@ export const tenantsEn: TenantsMessages = {
     atMost: (n: string) => `At most ${n}`,
     fromFlag: 'Set by a command-line flag; read only here',
     choices: {
+      'ai.access': { off: 'Off', read: 'Read only', write: 'Read and write' },
+      'tokens.access': { off: 'Off', read: 'Read only', write: 'Read and write' },
       'storage.remotes.scope': {
         off: 'Unified storage',
         suggest: 'Recommend your own repository',
@@ -426,6 +428,8 @@ export const tenantsEn: TenantsMessages = {
     layers: { site: 'Site', tenant: 'Organization', space: 'Space', person: 'Personal' },
     groupsLabel: 'Groups',
     groups: {
+      ai: 'AI apps',
+      tokens: 'API tokens',
       features: 'Features',
       quota: 'Quotas',
       rate: 'Request rates',
@@ -594,8 +598,11 @@ export const tenantsEn: TenantsMessages = {
       'limits.credentialPerMinute': 'Requests a minute from one API token or authorization',
       'rate.mailPerDay': 'Mail sent a day',
       'rate.outboundPerMinute': 'Outgoing calls a minute',
-      'features.tokens': 'API tokens may be created and used',
-      'features.mcp': 'MCP and OAuth for MCP clients',
+      'ai.access': 'What AI apps may do',
+      'tokens.access': 'What API tokens may do',
+      'ai.apps': 'Allowed AI apps',
+      'ai.maxDays': 'Days an AI app stays connected',
+      'tokens.maxDays': 'Days an API token lasts',
       'features.scim': "The organization's identity provider may provision its people (SCIM)",
       'features.tenancy': 'Organizations besides the default one may exist',
       'tenants.newAuditDefault': 'New organizations get the audit log',
@@ -686,10 +693,12 @@ export const tenantsEn: TenantsMessages = {
         'The minimum time before a space may be moved again after a successful move. Notes and attachments are counted separately. Moves that failed or were canceled are not counted. Moves made by an administrator on behalf of others are not restricted. A value of 0 disables the restriction; the maximum is 720.',
       'storage.target.createsPerHour':
         'Repositories created at a storage target when spaces are created or moved are counted together for each installation of the GitHub App. When the limit is reached, further moves wait. A value of 0 allows none.',
-      'features.tokens':
-        'On by default. Off, nobody of the organization can create or use API tokens; the tokens are kept and work again when it is on. An organization may switch it off for itself; the site may force it for one organization.',
-      'features.mcp':
-        'On by default. Off, /mcp and the authorization server answer 404 for the organization; connected apps are kept. An organization may switch it off for itself; the site may force it for one organization.',
+      'ai.access':
+        'Read and write by default. An organization or a space may only be as strict or stricter, unless the site allows otherwise.',
+      'tokens.access': 'Read and write by default. Off, existing tokens stop working and none can be made.',
+      'ai.maxDays': 'A connection ends this many days after it was approved. Empty for no limit.',
+      'tokens.maxDays':
+        'A token ends this many days after it was made, also one made without an expiry. Empty for no limit.',
       'features.scim':
         "Off by default. Off, /scim/v2/ answers 403 feature_off to the organization's tokens; its people and groups are kept. An organization may switch it on for itself unless the site locks it.",
       'tenants.newAuditDefault':

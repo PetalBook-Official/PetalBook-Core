@@ -3,7 +3,7 @@ import { CopyButton } from '@/components/ui/copy-button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { oa } from '@/i18n/oauth'
+import { tai } from '@/i18n/aiApps'
 import { tk } from '@/i18n/tokens'
 import { useFeature } from '@/lib/features'
 import { isOn, SITE_PLACE, usePresence } from '@/lib/known'
@@ -48,9 +48,9 @@ function CopyText({ text, label, onFailed }: { text: string; label: string; onFa
 // there the last time: then a placeholder holds its room.
 export function McpGuide() {
   const g = tk.mcp
-  const mcpOn = useFeature('features.mcp')
+  const mcpOn = useFeature('ai.access')
   // (Of the same answer.)
-  const tokensOn = isOn(useFeature('features.tokens'))
+  const tokensOn = isOn(useFeature('tokens.access'))
   const mcp = useMcpEndpoint(isOn(mcpOn))
   const pending = isOn(mcpOn) && mcp.pending
   const served = usePresence('mcp.served', isOn(mcpOn) && !pending ? mcp.served : undefined, SITE_PLACE)
@@ -122,7 +122,7 @@ function Guide({
         {oauth && (
           <div className="grid min-w-0 gap-1">
             <h4 className="text-sm font-medium">{g.oauthTitle}</h4>
-            <p className="text-sm break-words text-muted-foreground">{g.oauthBody(oa.yours.title)}</p>
+            <p className="text-sm break-words text-muted-foreground">{g.oauthBody(tai.mine.title)}</p>
           </div>
         )}
         {tokens && (

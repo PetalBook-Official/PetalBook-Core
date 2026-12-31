@@ -2,18 +2,18 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
-import { byLabel, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
-import { addGrant, addPerson, addToken } from '@/testing/adminScene'
-import { oa } from '@/i18n/oauth'
+import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { addGrant, addPerson, addTenant, addToken, asOrgAdmin, setSite } from '@/testing/adminScene'
+import type { FixtureData } from '@/api/fixtures/data/model'
+import type { AIAppsDoc, SettingLower } from '@/api/types'
+import { tai } from '@/i18n/aiApps'
 import { tc } from '@/i18n/console'
-import { tk } from '@/i18n/tokens'
-import { tt } from '@/i18n/tenants'
-import { pickRule, pressSave, saveBar } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
-// The administration's "machine access" page, against the fixture server.
+// The administration's "AI and connected apps" (docs/api.md, "AI apps and tokens"), against the fixture server.
 
 beforeAll(installDomShims)
+beforeAll(async () => void (await import('./AccessPanel')), 30_000)
 beforeEach(() => localStorage.clear())
 
 let m: FxMounted | undefined
@@ -30,221 +30,259 @@ const routes = (
     </Routes>
   </SidebarProvider>
 )
+const open = (data?: (d: FixtureData) => void) =>
+  mount(routes, { entries: ['/admin/security/access'], signIn: true, fixtures: { mode: 'accounts', data } })
+
 const text = () => document.body.textContent ?? ''
-const items = () => [...document.querySelectorAll<HTMLElement>('[data-slot="token-item"]')]
-const SETTING = '/api/admin/settings/'
-// The writes the page made: the key and the body (the two switches are the settings features.tokens and features.mcp).
-const puts = (m: FxMounted) =>
-  m.requests
-    .filter((r) => r.method === 'PUT' && r.url.startsWith(SETTING))
-    .map((r) => [r.url.slice(SETTING.length), JSON.parse(r.body!)])
-// A feature's row: its switch, its rule for the organizations, and its save button.
-const row = (key: string) => document.querySelector<HTMLElement>(`[data-key="${key}"]`)!
-const ruleOf = (key: string) =>
-  row(key).querySelector<HTMLElement>('[data-slot="segmented"] [role="radio"][aria-checked="true"]')!.dataset.value
-// A row has no Save of its own on this page: the page's bar saves.
-const ownSave = (key: string) =>
-  [...row(key).querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes(tt.settings.save))
-const checked = (label: string) => byLabel(label)!.getAttribute('aria-checked')
-const siteValues = (m: FxMounted) => {
-  const list = (
-    m.fx.call('GET', '/api/admin/settings').body as { settings: { key: string; site: { value: unknown } }[] }
-  ).settings
-  const of = (key: string) => list.find((x) => x.key === key)!.site.value
-  return { tokens: of('features.tokens'), mcp: of('features.mcp') }
+const all = (selector: string, root: ParentNode = document) => [...root.querySelectorAll<HTMLElement>(selector)]
+const slot = (name: string, root: ParentNode = document) => all(`[data-slot="${name}"]`, root)
+const part = (name: string) => slot(name)[0]
+const radio = (label: string, value: string) =>
+  document.querySelector<HTMLButtonElement>(`[role="radiogroup"][aria-label="${label}"] [data-value="${value}"]`)!
+const button = (label: string, root: ParentNode = document) =>
+  all('button', root).find((b) => b.textContent?.trim() === label)
+const dialog = () => all('[role="dialog"]').at(-1)!
+const question = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
+const answer = async (label: string) => {
+  await settle(() => question() !== null, 'the question')
+  await click(button(label, question()!))
 }
-const open = () => mount(routes, { entries: ['/admin/security/access'], signIn: true, fixtures: { mode: 'accounts' } })
+const menu = async (of: string, item: string, root: ParentNode = document) => {
+  await click(root.querySelector(`[aria-label="${tai.actionsFor(of)}"]`))
+  await settle(() => all('[role="menuitem"]').some((i) => i.textContent === item), `the menu entry ${item}`)
+  await click(all('[role="menuitem"]').find((i) => i.textContent === item))
+}
+const writes = (method: string, start: string) =>
+  m!.requests
+    .filter((r) => r.method === method && r.url.startsWith(start))
+    .map((r) => [r.url, r.body ? JSON.parse(r.body) : null] as const)
+const ready = () => settle(() => part('ai-level') !== undefined && part('ai-apps') !== undefined, 'the page')
 
-describe('machine access', () => {
-  it('has a page in the administration, with the switch on', async () => {
-    m = await open()
-    await settle(() => document.querySelector('[role="switch"]') !== null, 'the switch')
-    expect(document.querySelector('nav [aria-current="page"]')?.textContent).toBe(tc.sections.security)
-    expect(document.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('true')
-    expect(text()).toContain(tk.admin.empty)
+// `n` people connected to `client`, each once.
+const connect = (d: FixtureData, client: string, names: string[], extra = {}) => {
+  for (const name of names) {
+    const who = d.auth.users.find((u) => u.username === name) ?? addPerson(d, name)
+    addGrant(d, who, client, extra)
+  }
+}
+const apps = (d: FixtureData) => {
+  connect(d, 'Helper', ['carol', 'dave', 'erin'])
+  connect(d, 'Cursor', ['carol'])
+}
+
+describe('the page of AI and connected apps', () => {
+  it('has its name, its parts in order, and no field standing open', async () => {
+    m = await open(apps)
+    await ready()
+    await settle(() => slot('ai-app').length === 2, 'the apps')
+    expect(['AI and connected apps', 'AI 与应用连接']).toContain(tc.tabs.security.access)
+    const headings = all('h2, h3').map((h) => h.textContent)
+    const order = [tai.admin.appsTitle, tai.admin.connected, tai.tokens.title]
+    expect(headings.filter((h) => order.includes(h!))).toEqual(order)
+    const at = [tai.admin.level, tai.admin.allowed, tai.admin.duration].map((s) => text().indexOf(s))
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(all('input[type="text"], input[type="search"], textarea, input:not([type])', part('ai-access'))).toEqual([])
+    expect(text()).not.toMatch(/MCP|OAuth|grant/i)
   })
 
-  it('points to where members find the connection guide, beside the MCP switch', async () => {
+  it('sets what AI apps may do at once', async () => {
     m = await open()
-    await settle(() => text().includes(oa.admin.mcpWhere), 'the pointer')
-    expect(text()).toContain(tk.mcp.title)
+    await ready()
+    expect(radio(tai.admin.level, 'write').getAttribute('aria-checked')).toBe('true')
+    await click(radio(tai.admin.level, 'read'))
+    await settle(() => radio(tai.admin.level, 'read').getAttribute('aria-checked') === 'true', 'read only')
+    await settle(() => writes('PUT', '/api/admin/settings/').length === 1, 'sent')
+    expect(writes('PUT', '/api/admin/settings/')).toEqual([['/api/admin/settings/ai.access', { value: 'read' }]])
   })
 
-  it('switches API tokens off, forced for every organization unless the rule says otherwise', async () => {
+  it('sets how long a connection and a token last', async () => {
     m = await open()
-    await settle(() => document.querySelector('[role="switch"]') !== null, 'the switch')
-    expect(ruleOf('features.tokens')).toBe('allow')
-    await click(byLabel(tk.admin.switchLabel))
-    expect(checked(tk.admin.switchLabel)).toBe('false')
-    // Off proposes a lock: off for everybody, as the switch always was.
-    expect(ruleOf('features.tokens')).toBe('lock')
-    await pressSave()
-    await settle(() => puts(m!).length === 1, 'saved')
-    expect(puts(m)).toEqual([['features.tokens', { value: false, lower: { mode: 'lock' } }]])
-    expect(siteValues(m)).toEqual({ tokens: false, mcp: true })
-    // On again, and the organizations may choose for themselves again.
-    await settle(() => ruleOf('features.tokens') === 'lock' && checked(tk.admin.switchLabel) === 'false', 'read back')
-    await click(byLabel(tk.admin.switchLabel))
-    await pickRule(row('features.tokens'), 'allow')
-    await pressSave()
-    await settle(() => puts(m!).length === 2, 'saved again')
-    expect(puts(m)[1]).toEqual(['features.tokens', { value: true, lower: { mode: 'allow' } }])
-    expect(siteValues(m)).toEqual({ tokens: true, mcp: true })
+    await ready()
+    await type(document.querySelector<HTMLSelectElement>(`select[aria-label="${tai.admin.duration}"]`)!, '90')
+    await type(document.querySelector<HTMLSelectElement>(`select[aria-label="${tai.tokens.age}"]`)!, '30')
+    await settle(() => writes('PUT', '/api/admin/settings/').length === 2, 'sent')
+    expect(writes('PUT', '/api/admin/settings/')).toEqual([
+      ['/api/admin/settings/ai.maxDays', { value: 90 }],
+      ['/api/admin/settings/tokens.maxDays', { value: 30 }],
+    ])
   })
 
-  it('saves both switches with one bar, and the rows have no Save of their own', async () => {
+  it('adds an app that is not allowed from a dialog, taking the host out of a pasted address', async () => {
     m = await open()
-    await settle(() => document.querySelector('[role="switch"]') !== null, 'the switch')
-    expect(saveBar()).toBeNull()
-    expect(ownSave('features.tokens')).toBeUndefined()
-    await click(byLabel(tk.admin.switchLabel))
-    await click(byLabel(oa.admin.mcpLabel))
-    expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
-    expect(row('features.tokens').hasAttribute('data-changed')).toBe(true)
-    expect(row('features.mcp').hasAttribute('data-changed')).toBe(true)
-    await pressSave()
-    await settle(() => puts(m!).length === 2, 'both saved')
-    expect(siteValues(m)).toEqual({ tokens: false, mcp: false })
-  })
-
-  it('makes off only the default when the administrator allows the organizations to choose', async () => {
-    m = await open()
-    await settle(() => document.querySelector('[role="switch"]') !== null, 'the switch')
-    await click(byLabel(tk.admin.switchLabel))
-    await pickRule(row('features.tokens'), 'allow')
-    // On and off again does not lock what the administrator chose.
-    await click(byLabel(tk.admin.switchLabel))
-    await click(byLabel(tk.admin.switchLabel))
-    expect(ruleOf('features.tokens')).toBe('allow')
-    await pressSave()
-    await settle(() => puts(m!).length === 1, 'saved')
-    expect(puts(m)).toEqual([['features.tokens', { value: false }]])
-  })
-
-  it("lists everyone's tokens with their owners and revokes one", async () => {
-    m = await mount(routes, {
-      entries: ['/admin/security/access'],
-      signIn: true,
-      fixtures: {
-        mode: 'accounts',
-        data: (d) => {
-          addToken(d, addPerson(d, 'carol'), 'carol script')
-          addToken(d, d.auth.users[0], 'admin script', { access: 'write' })
-        },
-      },
+    await ready()
+    await click(button(tai.admin.add, part('ai-block')))
+    await settle(() => dialog() !== undefined, 'the dialog')
+    const input = dialog().querySelector<HTMLInputElement>('input[type="text"], input:not([type])')!
+    await type(input, 'https://Assistant.example.com/chat?x=1')
+    await click(button(tai.admin.add, dialog()))
+    await settle(() => slot('ai-entry', part('ai-block')).length === 1, 'listed')
+    expect(writes('PUT', '/api/admin/settings/ai.apps')[0][1]).toEqual({
+      value: { mode: 'any', allow: [], block: ['assistant.example.com'] },
+      base: { mode: 'any', allow: [], block: [] },
     })
-    await settle(() => items().length === 2, 'both tokens')
-    const carol = items().find((i) => i.textContent?.includes('carol script'))!
-    expect(carol.textContent).toContain('carol')
-    await click(byLabel(tk.revokeLabel('carol script')))
-    await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
-    await click(
-      [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(
-        (b) => b.textContent?.trim() === tk.revokeConfirm,
-      ),
-    )
-    await settle(
-      () => items().find((i) => i.textContent?.includes('carol script'))?.dataset.state === 'revoked',
-      'revoked',
-    )
-    expect(m.requests.filter((r) => r.method === 'DELETE' && r.url.startsWith('/api/admin/tokens/'))).toHaveLength(1)
+    expect(part('ai-block').textContent).toContain('assistant.example.com')
   })
 
-  it('reads the list a page at a time', async () => {
-    m = await mount(routes, {
-      entries: ['/admin/security/access'],
-      signIn: true,
-      fixtures: {
-        mode: 'accounts',
-        data: (d) => {
-          for (let i = 0; i < 50; i++) addToken(d, d.auth.users[0], `t${i}`)
-          addToken(d, addPerson(d, 'dave'), 'dave')
-        },
-      },
+  it('allows only listed apps, apps on people’s own devices among them', async () => {
+    m = await open()
+    await ready()
+    expect(part('ai-allow')).toBeUndefined()
+    await click(radio(tai.admin.allowed, 'listed'))
+    await settle(() => part('ai-allow') !== undefined, 'the list')
+    expect(text()).toContain(tai.admin.noneAllowed)
+    await click(button(tai.admin.add, part('ai-allow')))
+    await settle(() => dialog() !== undefined, 'the dialog')
+    await click(dialog().querySelector('[role="checkbox"], input[type="checkbox"]'))
+    await click(button(tai.admin.add, dialog()))
+    await settle(() => slot('ai-entry', part('ai-allow')).length === 1, 'listed')
+    expect(part('ai-allow').textContent).toContain(tai.localApps)
+    expect((writes('PUT', '/api/admin/settings/ai.apps')[1][1] as { value: AIAppsDoc }).value).toEqual({
+      mode: 'listed',
+      allow: ['@local'],
+      block: [],
     })
-    await settle(() => items().length === 50, 'the first page')
-    const more = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
-      b.textContent?.includes(tk.admin.loadMore),
-    )!
-    await click(more)
-    await settle(() => items().length === 51, 'the second page')
-    expect([...document.querySelectorAll('button')].some((b) => b.textContent?.includes(tk.admin.loadMore))).toBe(false)
+    // Removing it again is one press.
+    await click(byLabel(tai.admin.remove(tai.localApps)))
+    await settle(() => slot('ai-entry', part('ai-allow')).length === 0, 'removed')
+  })
+
+  it('has a row for each app, and disconnects everybody of one after asking with their number', async () => {
+    m = await open(apps)
+    await settle(() => slot('ai-app').length === 2, 'the apps')
+    const row = slot('ai-app')[0]
+    expect(row.textContent).toContain('helper.example')
+    expect(row.textContent).toContain('Helper')
+    expect(row.textContent).toContain(tai.people(3))
+    await menu('helper.example', tai.admin.disconnectEveryone)
+    await settle(() => question() !== null, 'the question')
+    expect(question()!.textContent).toContain(tai.admin.confirmAppText(3))
+    await answer(tai.admin.disconnect)
+    await settle(() => slot('ai-app').length === 1, 'gone')
+    expect(writes('POST', '/api/admin/ai/disconnect')).toEqual([
+      ['/api/admin/ai/disconnect', { app: 'helper.example' }],
+    ])
+  })
+
+  it('does not allow an app: it is disconnected and blocked at once', async () => {
+    m = await open(apps)
+    await settle(() => slot('ai-app').length === 2, 'the apps')
+    await menu('helper.example', tai.admin.block)
+    await answer(tai.admin.disconnectAndBlock)
+    await settle(() => slot('ai-app').length === 1, 'gone')
+    expect(writes('POST', '/api/admin/ai/disconnect')[0][1]).toEqual({ app: 'helper.example', block: true })
+    await settle(() => part('ai-block').textContent!.includes('helper.example'), 'in the list')
+  })
+
+  it('opens the people behind a row, and disconnects one of the app or all of their apps', async () => {
+    m = await open(apps)
+    await settle(() => slot('ai-app').length === 2, 'the apps')
+    await click(slot('ai-app')[0].querySelector('[data-slot="ai-open"]'))
+    await settle(() => slot('ai-grant', dialog() ?? document).length === 3, 'the people')
+    await menu('名 carol', tai.admin.disconnect, dialog())
+    await answer(tai.admin.disconnect)
+    await settle(() => slot('ai-grant', dialog()).length === 2, 'one gone')
+    await menu('名 dave', tai.admin.disconnectPerson, dialog())
+    await answer(tai.admin.disconnect)
+    await settle(() => slot('ai-grant', dialog()).length === 1, 'two gone')
+    const sent = writes('POST', '/api/admin/ai/disconnect').map(([, body]) => body)
+    expect(sent[0]).toMatchObject({ app: 'helper.example' })
+    expect(Object.keys(sent[0]!)).toEqual(['app', 'user'])
+    expect(Object.keys(sent[1]!)).toEqual(['user'])
+  })
+
+  it('disconnects everything after asking', async () => {
+    m = await open(apps)
+    await settle(() => slot('ai-app').length === 2, 'the apps')
+    await menu(tai.admin.connected, tai.admin.disconnectEverything)
+    await settle(() => question() !== null, 'the question')
+    expect(question()!.textContent).toContain(tai.admin.confirmAppText(3))
+    await answer(tai.admin.disconnectAll)
+    await settle(() => text().includes(tai.admin.noneConnected), 'none left')
+    expect(writes('POST', '/api/admin/ai/disconnect')[0][1]).toEqual({ all: true })
+  })
+
+  it('shows a few of many apps, and the rest in a window with search and pages', async () => {
+    m = await open((d) => {
+      const who = addPerson(d, 'carol')
+      for (let i = 0; i < 120; i++) addGrant(d, who, `app${String(i).padStart(3, '0')}`)
+    })
+    await settle(() => slot('ai-app').length === 5, 'a few')
+    await click(button(tai.viewAll(120)))
+    await settle(() => slot('ai-app', dialog() ?? document).length === 50, 'the first page')
+    await click(button(tai.showMore, dialog()))
+    await settle(() => slot('ai-app', dialog()).length === 100, 'the second page')
+    await type(dialog().querySelector<HTMLInputElement>('input[type="search"]')!, 'app11')
+    await settle(() => slot('ai-app', dialog()).length === 10, 'what the search finds')
   })
 })
 
-const grantItems = () => [...document.querySelectorAll<HTMLElement>('[data-slot="grant-item"]')]
-describe('MCP and OAuth in the machine access', () => {
-  it('has its own switch, and says nothing of the authorization server', async () => {
-    m = await mount(routes, {
-      entries: ['/admin/security/access'],
-      signIn: true,
-      fixtures: { mode: 'accounts' },
-    })
-    await settle(() => document.querySelector(`[aria-label="${oa.admin.mcpLabel}"]`) !== null, 'the switch')
-    expect(document.querySelector(`[aria-label="${oa.admin.mcpLabel}"]`)!.getAttribute('aria-checked')).toBe('true')
-    expect(document.querySelector('[data-slot="oauth-status"]')).toBeNull()
-    expect(document.querySelectorAll('[role="switch"]')).toHaveLength(2)
-    await click(byLabel(oa.admin.mcpLabel))
-    await pressSave()
-    await settle(() => puts(m!).length === 1, 'saved')
-    expect(puts(m)).toEqual([['features.mcp', { value: false, lower: { mode: 'lock' } }]])
-    // The tokens' switch is its own.
-    expect(siteValues(m)).toEqual({ tokens: true, mcp: false })
+describe('API tokens in the administration', () => {
+  const tokens = (d: FixtureData) => {
+    const carol = addPerson(d, 'carol')
+    addToken(d, carol, 'carol one')
+    addToken(d, carol, 'carol two')
+    addToken(d, addPerson(d, 'dave'), 'dave one')
+  }
+  const active = () => slot('ai-token').filter((r) => r.dataset.state === 'active')
+
+  it('revokes one, and all of a person', async () => {
+    m = await open(tokens)
+    await settle(() => slot('ai-token').length === 3, 'the tokens')
+    await menu('dave one', tai.tokens.revoke)
+    await answer(tai.tokens.revoke)
+    await settle(() => active().length === 2, 'one revoked')
+    expect(writes('DELETE', '/api/admin/tokens/')).toHaveLength(1)
+    await menu('carol one', tai.tokens.revokePerson)
+    await answer(tai.tokens.revoke)
+    await settle(() => active().length === 0, 'all of carol')
+    expect(Object.keys(writes('POST', '/api/admin/tokens/revoke')[0][1]!)).toEqual(['user'])
   })
 
-  it('has the two switches and no list of apps when the server has no public address', async () => {
-    m = await mount(routes, {
-      // The server has no authorization server to list the apps of: it says there is no such endpoint.
-      entries: (fx) => {
-        fx.fail('GET', '/api/admin/grants', 404, { code: 'not_found' })
-        return ['/admin/security/access']
-      },
-      signIn: true,
-      fixtures: { mode: 'accounts' },
-    })
-    await settle(() => document.querySelectorAll('[role="switch"]').length === 2, 'the two switches')
-    await new Promise((r) => setTimeout(r, 50))
-    expect(text()).not.toContain(oa.admin.all)
+  it('revokes all after asking with the number of people', async () => {
+    m = await open(tokens)
+    await settle(() => slot('ai-token').length === 3, 'the tokens')
+    await menu(tai.tokens.list, tai.tokens.revokeAll)
+    await settle(() => question() !== null, 'the question')
+    expect(question()!.textContent).toContain(tai.tokens.confirmAllText(2))
+    await answer(tai.tokens.revokeAll)
+    await settle(() => active().length === 0, 'revoked')
+    expect(writes('POST', '/api/admin/tokens/revoke')[0][1]).toEqual({ all: true })
+  })
+})
+
+describe('an organization’s console', () => {
+  let acme = ''
+  const org = (site: unknown, lower?: SettingLower) => (d: FixtureData) => {
+    const t = addTenant(d, 'acme', 'Acme')
+    acme = t.id
+    setSite(d, 'ai.access', site, lower ?? { mode: 'tighten' })
+    asOrgAdmin(d, t)
+  }
+
+  it('has the page, where what the site shuts cannot be chosen', async () => {
+    m = await open(org('read'))
+    await ready()
+    expect(radio(tai.admin.level, 'write').disabled).toBe(true)
+    expect(radio(tai.admin.level, 'read').getAttribute('aria-checked')).toBe('true')
+    expect(text()).toContain(tai.admin.limitedBySite)
+    await click(radio(tai.admin.level, 'off'))
+    await settle(() => writes('PUT', `/api/admin/tenants/${acme}/settings/`).length === 1, 'sent')
+    expect(writes('PUT', `/api/admin/tenants/${acme}/settings/`)[0][1]).toEqual({ value: 'off' })
+    // Its own value can be given up again.
+    await settle(() => button(tai.admin.followSite) !== undefined, 'the way back')
+    await click(button(tai.admin.followSite))
+    await settle(() => writes('PUT', `/api/admin/tenants/${acme}/settings/`).length === 2, 'sent')
+    expect(writes('PUT', `/api/admin/tenants/${acme}/settings/`)[1][1]).toEqual({ value: null })
   })
 
-  it("lists everyone's connected apps with their owners and disconnects one", async () => {
-    m = await mount(routes, {
-      entries: ['/admin/security/access'],
-      signIn: true,
-      fixtures: {
-        mode: 'accounts',
-        data: (d) => {
-          addGrant(d, addPerson(d, 'carol'), 'carol app')
-          addGrant(d, addPerson(d, 'dave'), 'dave app')
-        },
-      },
+  it('shows what the site lists and blocks, with no way to remove it', async () => {
+    m = await open((d) => {
+      org('write')(d)
+      setSite(d, 'ai.apps', { mode: 'any', allow: [], block: ['bad.example'] })
     })
-    await settle(() => grantItems().length === 2, 'both apps')
-    const carol = grantItems().find((i) => i.textContent?.includes('carol app'))!
-    expect(carol.textContent).toContain(`${oa.admin.owner}: `)
-    expect(carol.textContent).toContain('carol')
-    await click(byLabel(oa.yours.revokeLabel('carol app')))
-    await settle(() => document.querySelector('[role="alertdialog"]') !== null, 'the question')
-    await click(
-      [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find(
-        (b) => b.textContent?.trim() === oa.yours.revokeConfirm,
-      ),
-    )
-    await settle(() => grantItems().length === 1, 'one left')
-    expect(grantItems()[0].textContent).toContain('dave app')
-    expect(m.requests.filter((r) => r.method === 'DELETE' && r.url.startsWith('/api/admin/grants/'))).toHaveLength(1)
-  })
-
-  it('keeps listing them while MCP is off: they are kept, and may be disconnected', async () => {
-    m = await mount(routes, {
-      entries: ['/admin/security/access'],
-      signIn: true,
-      fixtures: { mode: 'accounts', data: (d) => void addGrant(d, addPerson(d, 'erin'), 'erin app') },
-    })
-    await settle(() => grantItems().length === 1, 'the app')
-    await click(byLabel(oa.admin.mcpLabel))
-    await pressSave()
-    await settle(() => puts(m!).length === 1, 'off')
-    expect(grantItems()).toHaveLength(1)
+    await ready()
+    expect(part('ai-block').textContent).toContain('bad.example')
+    expect(part('ai-block').textContent).toContain(tai.admin.setBySite)
+    expect(byLabel(tai.admin.remove('bad.example'))).toBeNull()
   })
 })

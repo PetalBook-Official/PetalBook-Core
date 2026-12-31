@@ -12,7 +12,7 @@ export const adminZhCN = {
     manage: '存储管理',
     recycle: '回收站',
     daily: '每日文案',
-    access: '机器访问',
+    access: 'AI 与应用连接',
     storage: '存储与同步',
     security: '安全',
     mail: '发信',
