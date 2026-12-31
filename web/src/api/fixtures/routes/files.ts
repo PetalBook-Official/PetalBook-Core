@@ -702,7 +702,10 @@ export const fileRoutes: Route[] = [
           assets: null,
         }
       }
-      return reply(201, memberInfo(c.data, s.info, c.now()))
+      return reply(201, {
+        ...memberInfo(c.data, s.info, c.now()),
+        storage: { assets: 'local', cache: 'local', remote: null },
+      })
     },
   ],
   [
