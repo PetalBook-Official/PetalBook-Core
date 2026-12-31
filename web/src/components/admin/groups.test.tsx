@@ -238,7 +238,8 @@ describe('the Groups page', () => {
     expect(m!.requests.find((r) => r.method === 'PATCH' && /\/members\//.test(r.url))!.body).toBe(
       JSON.stringify({ admin: true }),
     )
-    expect(dlg().textContent).toContain(ta.adminsNote(1))
+    // The people and the group itself are read again one after the other.
+    await settle(() => dlg().textContent!.includes(ta.adminsNote(1)), 'the number of administrators')
     await openMenu()
     await click(menuItem(ta.removeAdmin))
     await settle(() => !row().textContent!.includes(ta.adminBadge), 'unmarked')
