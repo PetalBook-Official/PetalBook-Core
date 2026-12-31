@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { closeEditorPage, installPageShims, openEditorPage } from '@/components/editor/editorPageKit'
 import PropertyPanel from '@/components/editor/PropertyPanel'
-import { click, mount, settle, type FxMounted } from '@/testing/harness'
+import { click, mount, settle, type, type FxMounted } from '@/testing/harness'
 
 // A page printed by the browser itself (the `@media print` block of index.css) has on paper what the page has, and no
 // hint of what could be written where it has nothing. jsdom does not print: the rules of the block are asked which
@@ -70,6 +70,16 @@ describe('a page with nothing filled in, on paper', () => {
     expect(onPaper($('[data-slot="system-fields"] button'))).toBe(false)
     expect(onPaper($('[data-slot="add-icon"]'))).toBe(false)
     expect(noHint($('.pb-prose p.is-empty')!)).toBe(true)
+  })
+})
+
+describe('a tag that is written and not taken yet, on paper', () => {
+  it('is there', async () => {
+    await openEditorPage('正文', 'owner', { title: '题' })
+    const box = document.querySelectorAll<HTMLInputElement>('input[role="combobox"]')[0]!
+    expect(onPaper(box)).toBe(false)
+    await type(box, '甲')
+    expect(onPaper(box)).toBe(true)
   })
 })
 

@@ -356,6 +356,16 @@ describe('the notices of an app whose shell shows them', () => {
     await act(async () => shell.emit('app.focus', { focused: true }))
     await settle(() => !says(), 'the sentence gone')
   })
+  it('take the answer that was asked for last, whichever comes first', async () => {
+    const waits: ((a: unknown) => void)[] = []
+    await told(() => new Promise((done) => waits.push(done)))
+    await act(async () => shell.emit('app.focus', { focused: true }))
+    expect(waits).toHaveLength(2)
+    await act(async () => waits[1]!({ state: 'on' }))
+    await act(async () => waits[0]!({ state: 'off' }))
+    expect(says()).toBe(false)
+    expect(localStorage.getItem('pb.notify.system')).toBe('on')
+  })
   it('say nothing before any notice was sent', async () => {
     await told(() => ({ state: 'unknown' }))
     await act(() => new Promise((r) => setTimeout(r, 20)))

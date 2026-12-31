@@ -226,7 +226,7 @@ function useNoticesState(): NoticesState | null {
   useEffect(() => {
     if (!tellsNoticesState()) return
     let gone = false
-    // An answer that was asked for before the shell told by itself is older than what it told.
+    // An answer is old once the shell has told by itself, or was asked again.
     let told = 0
     const took = (next: NoticesState) => {
       if (gone) return
@@ -234,7 +234,7 @@ function useNoticesState(): NoticesState | null {
       setState(next)
     }
     const ask = () => {
-      const at = told
+      const at = ++told
       void noticesState().then((next) => next && at === told && took(next))
     }
     ask()

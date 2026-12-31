@@ -60,6 +60,9 @@ function useHasSidebar() {
   return React.useContext(SidebarContext) !== null
 }
 
+/** Whether the window's width was what opened or shut the sidebar last: the page and its bar are in place at once then. */
+export const movedByWidth = () => document.querySelector('[data-slot="sidebar-wrapper"][data-by-width]') !== null
+
 function SidebarProvider({
   defaultOpen = true,
   open: openProp,
@@ -141,6 +144,7 @@ function SidebarProvider({
     <SidebarContext.Provider value={contextValue}>
       <div
         data-slot="sidebar-wrapper"
+        data-by-width={byWidth || undefined}
         style={
           {
             '--sidebar-width': SIDEBAR_WIDTH,
@@ -181,20 +185,23 @@ function Sidebar({
     drawn.current = state
     const [room, panel] = [gap.current, box.current]
     if (!room || !panel) return
-    const look = () => ({ width: room.getBoundingClientRect().width, x: panel.getBoundingClientRect().x })
-    // (The page has its new state by now, so on the way it is the motion that says where they are.)
-    const running = moving.current.some((m) => m.playState === 'running')
-    const was = running ? look() : null
-    moving.current.forEach((m) => m.cancel())
+    const run = moving.current
     moving.current = []
+    // How far a motion under way has them from where they were to end, read before it is canceled. (The page has its new
+    // state by now: the panel's place is of that one already, its translation still of the one before.)
+    const running = run.some((m) => m.playState === 'running')
+    const off = running ? parseFloat(getComputedStyle(panel).translate) || 0 : 0
+    // (Two: the room goes as well.)
+    const roomWas = running && run.length === 2 ? room.getBoundingClientRect().width : null
+    run.forEach((m) => m.cancel())
     // Across the frame's two sides (the app and the administration) it is put there: the copy of the page that was left
     // covers the change (ui/motion, Crossover).
     if (!motionOk() || document.querySelector('[data-crossing]')) return
-    const now = look()
+    const roomNow = room.getBoundingClientRect().width
     const whole = panel.getBoundingClientRect().width
     const away = side === 'left' ? -whole : whole
-    const from = was ?? (state === 'expanded' ? { width: 0, x: now.x + away } : { width: whole, x: now.x - away })
-    const translate = `${from.x - now.x}px 0`
+    // From its other place, and from where it was on the way there.
+    const translate = `${(state === 'expanded' ? away : -away) + off}px 0`
     // With the window's width the page is at its new width at once, and the panel alone slides: over the page, and
     // under its bar, which is in place already. A room that shrank in a window that is narrow by then would leave the
     // page, for a moment, narrower than it is before or after.
@@ -212,7 +219,12 @@ function Sidebar({
       ]
       return
     }
-    moving.current = [flow(room, { width: `${from.width}px` }, SIDE), flow(panel, { translate }, SIDE)]
+    const roomFrom = roomWas ?? (state === 'expanded' ? 0 : whole)
+    // (Both ends by name: a second press changes the width under it.)
+    moving.current = [
+      flow(room, [{ width: `${roomFrom}px` }, { width: `${roomNow}px` }], SIDE),
+      flow(panel, { translate }, SIDE),
+    ]
   }, [state, side, byWidth])
 
   if (collapsible === 'none') {
