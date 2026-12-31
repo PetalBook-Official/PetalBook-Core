@@ -369,7 +369,11 @@ export const en: Messages = {
       versionLost: 'Version not saved',
       merged: 'Other changes to this page were merged in',
       mergedText: 'This page was also changed while you were editing. Those changes are merged in here.',
-      mergedBy: (name, when) => `${name}, ${when}`,
+      mergedWith: (name, people) =>
+        people > 1
+          ? `Merged with changes by ${name} and ${plural(people - 1, 'other', 'others')}.`
+          : `Merged with changes by ${name}.`,
+      mergedOwn: 'Merged with your changes from another device.',
     },
     saveVersion: 'Save version',
     saveVersionHint: (keys) => `Write the draft to the page and update the list (${keys})`,

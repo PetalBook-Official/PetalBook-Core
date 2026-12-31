@@ -1,6 +1,7 @@
 // The Chinese dictionary, and the shape every language must have: en-US.ts is
 // typed against it, so a missing or extra key does not compile.
 
+import { spaced } from './announcements/zh-CN.ts'
 import { tagFor } from './current.ts'
 
 export const zhCN = {
@@ -371,7 +372,9 @@ export const zhCN = {
       // The page has what was saved elsewhere meanwhile: the name of the icon, the sentence, and whose it is.
       merged: '已合并此页面的其他修改',
       mergedText: '你编辑期间，此页面另有修改，已合并到这里。',
-      mergedBy: (name: string, when: string) => `${name}，${when}`,
+      mergedWith: (name: string, people: number) =>
+        spaced(people > 1 ? `已与 ${name} 等 ${people} 人的更改合并。` : `已与 ${name} 的更改合并。`),
+      mergedOwn: '已与你在其他设备上的更改合并。',
     },
     saveVersion: '保存版本',
     saveVersionHint: (keys: string) => `把草稿写入页面并在列表里更新（${keys}）`,

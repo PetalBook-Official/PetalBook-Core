@@ -1467,7 +1467,9 @@ function suite(target: Target) {
           const sp = await call(a.browser, 'POST', '/api/spaces', { name: 'Merged' })
           const base = `/api/spaces/${sp.json.id}`
           const added = await call(a.browser, 'POST', `${base}/members`, { username: b.user.username, role: 'editor' })
-          expect(added.status, JSON.stringify(added.json)).toBe(201)
+          // In the personal home someone is added by an invitation they accept.
+          expect([added.status, added.json]).toEqual([202, { invited: true }])
+          expect((await call(b.browser, 'POST', `/api/account/space-invites/${sp.json.id}`, {})).status).toBe(204)
           const made = await call(a.browser, 'POST', `${base}/pages`, { meta: { title: '合并' }, body: '一\n\n二\n' })
           const p = made.json as Page
           const url = `${base}/pages/${p.id}`

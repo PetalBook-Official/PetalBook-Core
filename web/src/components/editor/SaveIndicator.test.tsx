@@ -7,6 +7,7 @@ import { ApiError } from '@/api/client'
 import type { SaveSnapshot } from '@/editor/saveController'
 import { t } from '@/i18n'
 import { click, installDomShims, settle } from '@/testing/harness'
+import { NOBODY } from './mergeNews'
 import { SaveIndicator, SaveNews } from './SaveIndicator'
 
 beforeAll(installDomShims)
@@ -361,7 +362,7 @@ describe('others’ changes merged into the text', () => {
           </>,
         )
       })
-    const who = () => Promise.resolve([])
+    const who = () => Promise.resolve(NOBODY)
     const icon = () => host!.querySelector<HTMLButtonElement>('[data-slot="save-state"]')!
     await to({ state: 'saved' })
     return { to, onReading, icon, said: () => host!.querySelector('[data-slot="merge-news"]')!.firstChild }

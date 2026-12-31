@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import type { HistoryItem, SessionInfo, SpaceInfo } from '@/api/types'
+import type { HistoryItem, MergeAttribution, SessionInfo, SpaceInfo } from '@/api/types'
 import type { Merge } from '@/editor/saveController'
 
 // "Others' changes are in this text now", as the save state says it: until it has been read, or for a while in which it
@@ -13,11 +13,30 @@ export interface MergedBy {
   name: string
   at: string
 }
+// Whose changes came in: the others, newest first, how many more there are, and whether the person's own made elsewhere
+// are among them. All empty when that is not certain.
+export interface Who {
+  names: string[]
+  more: number
+  self: boolean
+}
+export const NOBODY: Who = { names: [], more: 0, self: false }
 export interface MergeNews {
   // Counts the merges since the page was opened.
   nth: number
-  // Who made the changes and when, newest first; empty when that is not certain.
-  who: () => Promise<MergedBy[]>
+  who: () => Promise<Who>
+}
+
+// Who, as the server's answers told it: each person once.
+export function toldWho(told: MergeAttribution[]): Who {
+  const people = new Map<string, string>()
+  for (const { mergedBy = [] } of told.toReversed())
+    for (const p of mergedBy) if (!people.has(p.id ?? p.name)) people.set(p.id ?? p.name, p.name)
+  return {
+    names: [...people.values()],
+    more: Math.max(0, ...told.map((t) => t.mergedMore ?? 0)),
+    self: told.some((t) => t.mergedSelf),
+  }
 }
 
 // Git leaves some signs out of a name, so two names are told apart by their letters and digits alone.
@@ -62,14 +81,17 @@ interface Reads {
 }
 // Only the server's own commits are in the order they were made and in the name of who made them: not those of a remote,
 // which come in by their dates, and under any name. On one's own computer they have the name set there.
-async function readBy(merges: Merge[], space: string, read: Reads): Promise<MergedBy[]> {
+async function readBy(merges: Merge[], space: string, read: Reads): Promise<Who> {
+  const told = merges.flatMap((m) => m.by ?? [])
+  // What the server said needs nothing more; where it did not say, the history may.
+  if (told.length === merges.length) return toldWho(told)
   const [{ items }, { spaces }, { mode, user }] = await Promise.all([
     read.history(VERSIONS),
     read.spaces(),
     read.session(),
   ])
-  if (mode !== 'accounts' || !user || spaces.find((s) => s.id === space)?.sync !== 'local') return []
-  return mergedBy(merges, items, [user.name, user.username])
+  if (mode !== 'accounts' || !user || spaces.find((s) => s.id === space)?.sync !== 'local') return NOBODY
+  return { ...NOBODY, names: mergedBy(merges, items, [user.name, user.username]).map((b) => b.name) }
 }
 
 const subscribeVisible = (fn: () => void) => {

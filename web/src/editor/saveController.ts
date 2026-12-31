@@ -71,7 +71,7 @@
 
 import { clock as steady } from '@/lib/clock'
 import { ApiError, isConflict, isUnauthenticated } from '@/api/client'
-import type { DraftInput, DraftReceipt, Page, PageDraft, PageMeta, SavePageInput } from '@/api/types'
+import type { DraftInput, DraftReceipt, MergeAttribution, Page, PageDraft, PageMeta, SavePageInput } from '@/api/types'
 import { isNewerFormat } from '@/lib/pageFormat'
 import type { DocJSON } from '@/markdown'
 import { oursOf, reconcile, sameContent, type Ours } from './reconcile'
@@ -132,6 +132,20 @@ export interface Merge {
   from: string
   upTo: string
   own: string[]
+  // Whose changes came in, as the answers said it; left out where one of them did not.
+  by?: MergeAttribution
+}
+
+const toldBy = ({ mergedBy, mergedMore, mergedSelf }: MergeAttribution): MergeAttribution | undefined =>
+  mergedBy || mergedSelf ? { mergedBy, mergedMore, mergedSelf } : undefined
+
+// What all of the answers told, the newest first; nothing where one of them told nothing, or somebody would be left out.
+function toldByAll(answers: (MergeAttribution | undefined)[]): { by?: MergeAttribution } {
+  if (!answers.length || !answers.every((a) => a !== undefined)) return {}
+  const mergedBy = answers.toReversed().flatMap((a) => a.mergedBy ?? [])
+  const mergedMore = Math.max(0, ...answers.map((a) => a.mergedMore ?? 0))
+  const mergedSelf = answers.some((a) => a.mergedSelf) || undefined
+  return { by: { mergedBy, mergedMore, mergedSelf } }
 }
 
 // What the server holds as the caller's draft, as far as this controller knows.
@@ -1277,6 +1291,12 @@ export class SaveController {
           from: unshown?.from ?? lineage,
           upTo: page.rev,
           own: [...(unshown?.own ?? []), ...(saved ? [saved.rev] : [])],
+          // (A draft shown merged says nothing of whose.)
+          ...toldByAll([
+            ...(unshown ? [unshown.by] : []),
+            ...(saved?.merged ? [toldBy(saved)] : []),
+            ...(page.draft?.merged ? [undefined] : []),
+          ]),
         })
       return
     }
@@ -2137,7 +2157,7 @@ export class SaveController {
         // answer to a commit of ours: text typed since goes out on `textRev`.
         // (Others may have saved the page since: the file is then not what we saved.)
         this.committed(
-          { ...file, textRev: d.textRev, ...(swept?.merged ? { merged: true } : {}) },
+          { ...file, textRev: d.textRev, ...(swept?.merged ? { merged: true, ...toldBy(swept) } : {}) },
           swept ? [swept.rev] : [],
         )
         return 'ok'
@@ -2352,7 +2372,8 @@ export class SaveController {
   // version we named. `own`: the versions that are known to be this save.
   private committed(page: Page, own = [page.rev]) {
     // 200 to a commit that named the version: the server checked it was that draft.
-    const { textRev: sent, merged, ...file } = page
+    const { textRev: sent, merged, mergedBy, mergedMore, mergedSelf, mergedAt: _mergedAt, ...file } = page
+    void _mergedAt
     const from = this.wentOnFrom()
     const textRev = from?.textRev ?? sent ?? page.rev
     // The server rewrote links in what we sent (a page they name moved), or merged it with
@@ -2363,7 +2384,17 @@ export class SaveController {
     // (Also when the server had nothing to merge with this save, and somebody saved after it.)
     const merge: Merge | undefined =
       merged || unshown || (own.length > 0 && !own.includes(page.rev))
-        ? { from: unshown?.from ?? lineage, upTo: page.rev, own: [...(unshown?.own ?? []), ...own] }
+        ? {
+            from: unshown?.from ?? lineage,
+            upTo: page.rev,
+            own: [...(unshown?.own ?? []), ...own],
+            ...toldByAll([
+              ...(unshown ? [unshown.by] : []),
+              // (Somebody who saved after this save is in none of the answers.)
+              ...(merged ? [toldBy({ mergedBy, mergedMore, mergedSelf })] : []),
+              ...(own.length > 0 && !own.includes(page.rev) ? [undefined] : []),
+            ]),
+          }
         : undefined
     this.unshown = typing ? merge : undefined
     this.file = file

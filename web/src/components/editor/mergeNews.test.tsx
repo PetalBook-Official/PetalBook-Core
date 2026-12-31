@@ -154,7 +154,7 @@ async function openPage() {
   versions = [version(file.rev, MOCK_ADMIN.name, ago(900))]
 }
 // Typed and saved as a version, which the server answers merged with a paragraph of `who`'s.
-async function mergeWith(who: string, rev: string, typed = '，我写的') {
+async function mergeWith(who: string, rev: string, typed = '，我写的', told: Partial<Page> = {}) {
   versions = [version(rev, MOCK_ADMIN.name, ago(0)), version(`by-${who}`, who, ago(120)), ...versions]
   m!.fx.clear()
   m!.fx.reply('GET', `${base()}/history`, { items: versions, next: '' })
@@ -165,6 +165,7 @@ async function mergeWith(who: string, rev: string, typed = '，我写的') {
     rev,
     textRev: `text-${rev}`,
     merged: true,
+    ...told,
     body: `第一段，我写的\n\n${who}加的一段\n`,
   })
   await act(async () => {
@@ -191,11 +192,11 @@ describe('a save that was merged with somebody’s change', () => {
     expect(document.activeElement).toBe(document.querySelector('.pb-prose'))
   })
 
-  it('says who and when once it is opened, and goes when it is closed', async () => {
+  it('says who once it is opened, and goes when it is closed', async () => {
     await merge()
     await click(icon())
     await settle(() => popover()?.textContent?.includes('暮雪') === true, 'the name')
-    expect(popover()!.textContent).toContain(t.editor.save.mergedText)
+    expect(popover()!.textContent).toContain(t.editor.save.mergedWith('暮雪', 1))
     expect(popover()!.textContent).not.toContain(MOCK_ADMIN.name)
     await click(icon())
     await settle(() => icon().dataset.icon !== 'merged', 'the news gone')
@@ -217,8 +218,7 @@ describe('a save that was merged with somebody’s change', () => {
     await mergeWith('周明', 'm2', '又')
     await settle(() => document.querySelector('[data-slot="merge-news"]')!.firstChild !== first, 'the second heard')
     await click(icon())
-    await settle(() => popover()?.textContent?.includes('周明') === true, 'the second name')
-    expect(popover()!.textContent).toContain('暮雪')
+    await settle(() => popover()?.textContent?.includes(t.editor.save.mergedWith('周明', 2)) === true, 'both')
   })
 
   it('does not show the names of the one before when the history cannot be read', async () => {
@@ -232,6 +232,40 @@ describe('a save that was merged with somebody’s change', () => {
     await mergeWith('周明', 'm2', '又')
     await settle(() => popover()?.textContent?.includes('暮雪') === false, 'the first name gone')
     expect(popover()?.textContent ?? t.editor.save.mergedText).toContain(t.editor.save.mergedText)
+  })
+
+  const person = (name: string) => ({ id: `id-${name}`, name, at: ago(60) })
+  const sentence = () => document.querySelector('[data-slot="merged"]')?.textContent
+  async function toldMerge(told: Partial<Page>) {
+    await openPage()
+    await mergeWith('暮雪', 'm1', undefined, told)
+    await settle(() => icon().dataset.icon === 'merged', 'the save state saying it')
+    await click(icon())
+  }
+
+  it.each([
+    ['one person', { mergedBy: [person('Li Wen')] }, () => t.editor.save.mergedWith('Li Wen', 1)],
+    [
+      'the newest of several, and how many there are',
+      { mergedBy: [person('周明'), person('暮雪')], mergedMore: 2, mergedSelf: true as const },
+      () => t.editor.save.mergedWith('周明', 4),
+    ],
+    ['the person themselves, elsewhere', { mergedSelf: true as const }, () => t.editor.save.mergedOwn],
+  ])('says in one sentence what the server told: %s', async (_, told, says) => {
+    await toldMerge(told)
+    await settle(() => sentence() === says(), 'the sentence')
+    expect(popover()!.querySelectorAll('li')).toHaveLength(0)
+    // What the server told needs no history read.
+    expect(m!.requests.some((r) => r.url.includes('/history'))).toBe(false)
+  })
+
+  it('names those of both merges once, when a second comes before the first was read', async () => {
+    await openPage()
+    await mergeWith('暮雪', 'm1', undefined, { mergedBy: [person('暮雪')] })
+    await mergeWith('周明', 'm2', '又', { mergedBy: [person('周明'), person('暮雪')] })
+    await settle(() => icon().dataset.icon === 'merged', 'the save state saying it')
+    await click(icon())
+    await settle(() => sentence() === t.editor.save.mergedWith('周明', 2), 'both')
   })
 
   it.each([

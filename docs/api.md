@@ -7548,11 +7548,15 @@ not among the last 200 commits of the space (or, for a text that was never
 committed, the server restarted since it was made). A change that is not
 committed yet counts. `GET …/pages/{id}` shows them in `committed` only, so an
 API token and a view as a person never get them there; a draft shown merged
-(`draft.merged`) has none.
+(`draft.merged`) has none. No answer under `/api/shared` has any of them, neither
+of a save nor in `committed`: a person who has one page by a link or by name is
+not told who else writes on it. An offline copy of a device and a space that is
+on one device only may say `merged` without any of them.
 
 The cost is one `git log` of at most 200 commits for a save that has to be
-merged, made while other pages can be saved, and for a space with accounts one
-read of each person's row. Nothing is added to any other save.
+merged (again for each time the file changed while it was being merged), made
+while other pages can be saved, and for a space with accounts one read of each
+person's row. Nothing is added to any other save.
 
 The rules of a save (sizes, header values) are applied to the merged page.
 A file that one person took out of the page stays out: the text of the other,
