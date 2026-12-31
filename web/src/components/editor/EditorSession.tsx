@@ -14,7 +14,7 @@ import { isSettingsHop } from '@/components/settings/useSettings'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEditor } from '@tiptap/react'
 import { toast } from 'sonner'
-import { api, isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
+import { isUnauthenticated, onSignedOut, type SpaceApi } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { rescueText } from '@/lib/rescuedText'
 import { isRestoring } from '@/lib/navPlaces'
@@ -1349,10 +1349,7 @@ export function EditorSession({
   } = useAskedRetry(snapshot, controller.keptHere || !controller.hasUnsaved())
   const saidAway = useSaidAway()
   // Not over the text while the top bar is away: it is said when the bar is back.
-  const {
-    show: showMerge,
-    ...merged
-  } = useMergeNews(
+  const { show: showMerge, ...merged } = useMergeNews(
     low || saidAway || sv.broken || shownSave.state === 'error' || shownSave.state === 'conflict',
   )
   useEffect(() => {

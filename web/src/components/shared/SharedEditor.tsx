@@ -332,10 +332,9 @@ export default function SharedEditor({
   useKeyboardShell(shellRef, scroller, shell, low)
   const { shown, retrying, trying, ask } = useAskedRetry(snapshot, controller.keptHere || !controller.hasUnsaved())
   const saidAway = useSaidAway()
-  const {
-    show: showMerge,
-    ...merged
-  } = useMergeNews(readOnly || saidAway || shown.state === 'error' || shown.state === 'conflict')
+  const { show: showMerge, ...merged } = useMergeNews(
+    readOnly || saidAway || shown.state === 'error' || shown.state === 'conflict',
+  )
   useEffect(() => {
     mergeShown.bind(showMerge)
     return () => mergeShown.bind(null)

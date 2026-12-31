@@ -110,7 +110,7 @@ func TestAMergeWithACommitFromOutsideSaysNothing(t *testing.T) {
 	}
 }
 
-// The names are of the saves made since the last start.
+// The names are of the saves made since the space was opened.
 func TestAMergeAcrossARestartSaysNothing(t *testing.T) {
 	t.Parallel()
 	s, root, p := base(t)
@@ -163,6 +163,23 @@ func TestASaveSentTwiceIsNoChangeFromElsewhere(t *testing.T) {
 	saveAs(t, s, Author{Name: "Dee", Email: "dee@example.test"}, q, edited(q.Body, "Three"))
 	if got := who(t, saveAs(t, s, cy, a, edited(a.Body, "Four"))); got != "Dee,Bo Chen" {
 		t.Fatalf("on the text it was: merged with %q", got)
+	}
+}
+
+// A merged save sent once more after somebody saved on top of it writes nothing;
+// what is typed on its text still knows it as the person's own.
+func TestAMergedSaveSentTwiceStaysThePersonsOwn(t *testing.T) {
+	t.Parallel()
+	s, _, p := base(t)
+	saveAs(t, s, bo, p, edited(p.Body, "Two"))
+	text := edited(p.Body, "One")
+	a := saveAs(t, s, ann, p, text)
+	saveAs(t, s, cy, a, edited(a.Body, "Three"))
+	saveAs(t, s, ann, p, text)
+	on := *p
+	on.Rev = a.TextRev
+	if got := who(t, saveAs(t, s, ann, &on, edited(text, "Five"))); got != "Cy Wu,Bo Chen" {
+		t.Fatalf("merged with %q", got)
 	}
 }
 

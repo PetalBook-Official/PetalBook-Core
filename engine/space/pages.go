@@ -774,7 +774,10 @@ func (s *Space) saveWith(tx *txn, id, baseRev string, mode rebaseMode, with *pre
 			}
 			// The person goes on from their own text: the next save on it is
 			// merged with what this one was merged with, too.
-			s.mb.anchor(id, textRev, textBase{base: baseRev, saved: page.Rev(newData)})
+			// (Not when it was only sent again, and writes nothing.)
+			if !bytes.Equal(newData, data) {
+				s.mb.anchor(id, textRev, textBase{base: baseRev, saved: page.Rev(newData)})
+			}
 		}
 	}
 	isMerged := merged != nil && textRev != page.Rev(newData)

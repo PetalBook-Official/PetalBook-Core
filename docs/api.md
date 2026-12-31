@@ -7544,9 +7544,10 @@ are left out when the server is not certain of all the changes. It knows the
 saves of the page's text and header it made itself since it last opened the space
 (the last 1000 or more), which it closes when nobody uses it. A change that came
 in another way (a remote, a commit made with Git, a restored or imported version,
-a rewritten link, a change of many pages at once, a device that was offline) says
-nothing of whose it is, and then nothing is said of the others either. The author a commit
-names is never used: anybody who can push can write any name there.
+a rewritten link, publishing, a change of many pages at once, a device that was
+offline) says nothing of whose it is, and then nothing is said of the others
+either. The author a commit names is never used: anybody who can push can write
+any name there.
 `GET …/pages/{id}` shows them in `committed` only, so an
 API token and a view as a person never get them there; a draft shown merged
 (`draft.merged`) has none. No answer under `/api/shared` has any of them, neither

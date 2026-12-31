@@ -76,7 +76,12 @@ async function openPage() {
   file = rest
 }
 // Typed and saved as a version, which the server answers merged with a paragraph of `who`'s.
-async function mergeWith(who: string, rev: string, typed = '，我写的', told: Partial<Page> = { mergedBy: [person(who)] }) {
+async function mergeWith(
+  who: string,
+  rev: string,
+  typed = '，我写的',
+  told: Partial<Page> = { mergedBy: [person(who)] },
+) {
   m!.fx.clear()
   // (The server here does not merge: it is told what to answer, the store included.)
   m!.fx.reply('PUT', `${base()}/draft`, { version: `v-${rev}`, baseRev: file.rev, updated: ago(0), stale: false })

@@ -71,7 +71,16 @@
 
 import { clock as steady } from '@/lib/clock'
 import { ApiError, isConflict, isUnauthenticated } from '@/api/client'
-import type { DraftInput, DraftReceipt, MergeAttribution, MergedPerson, Page, PageDraft, PageMeta, SavePageInput } from '@/api/types'
+import type {
+  DraftInput,
+  DraftReceipt,
+  MergeAttribution,
+  MergedPerson,
+  Page,
+  PageDraft,
+  PageMeta,
+  SavePageInput,
+} from '@/api/types'
 import { isNewerFormat } from '@/lib/pageFormat'
 import type { DocJSON } from '@/markdown'
 import { oursOf, reconcile, sameContent, type Ours } from './reconcile'
