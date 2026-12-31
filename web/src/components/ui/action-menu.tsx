@@ -96,6 +96,8 @@ export function ActionMenu({
     .map((g) => ({ ...g, actions: g.actions.filter((a) => matchesQuery(a, query)) }))
     .filter((g) => g.actions.length > 0)
   const enabled = shown.flatMap((g) => g.actions).filter((a) => !a.disabled)
+  // Nothing to do at all (not: nothing that matches): the panel is the footer alone, with nothing to search.
+  const bare = groups.every((g) => g.actions.length === 0)
   // While typing, the first match is the one Enter runs; before that nothing is active until an arrow says so.
   const active = enabled.find((a) => a.id === activeId) ?? (query.trim() !== '' ? enabled[0] : undefined)
 
@@ -168,95 +170,100 @@ export function ActionMenu({
   const rowHeight = phone ? 'min-h-11' : 'min-h-8 pointer-coarse:min-h-11'
   const body = (
     <div data-slot="action-menu" className="flex min-h-0 flex-1 flex-col">
-      <div
-        ref={head}
-        data-slot="action-menu-search"
-        className={cn(
-          'pb-fade-under relative z-1 bg-popover p-2 pb-1 [--fade-ground:var(--popover)]',
-          phone && 'px-(--press-side)',
-        )}
-      >
-        <input
-          ref={inputRef}
-          type="text"
-          role="combobox"
-          aria-expanded="true"
-          aria-controls={listId}
-          aria-activedescendant={active ? optionId(active.id) : undefined}
-          aria-autocomplete="list"
-          aria-label={searchLabel}
-          placeholder={placeholder}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setActiveId(null)
-          }}
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          enterKeyHint="go"
-          className={cn(
-            'w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm',
-            phone ? 'h-11' : 'h-8 pointer-coarse:h-11',
-          )}
-        />
-      </div>
-      <ScrollDown
-        id={listId}
-        role="listbox"
-        aria-label={label}
-        // In the sheet the icons stand 16 px in, the highlight of a row 8.
-        className={cn('min-h-0 flex-1 overscroll-contain pb-1', phone ? 'px-2' : 'px-1')}
-      >
-        {shown.map((g, gi) => (
-          <div key={g.id} role="group" className={cn(gi > 0 && 'mt-1 border-t pt-1')}>
-            {g.actions.map((a) => (
-              <div
-                key={a.id}
-                id={optionId(a.id)}
-                role="option"
-                aria-selected={active?.id === a.id}
-                aria-disabled={a.disabled || undefined}
-                data-active={active?.id === a.id ? '' : undefined}
-                // The field keeps the focus when a row is pressed.
-                onMouseDown={(e) => e.preventDefault()}
-                onMouseMove={() => !a.disabled && active?.id !== a.id && setActiveId(a.id)}
-                onClick={() => choose(a)}
-                className={cn(
-                  optionBase,
-                  rowHeight,
-                  'cursor-default data-active:bg-accent data-active:text-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0',
-                  // (The reason stays readable.)
-                  a.reason ? '[&>svg]:opacity-50' : 'aria-disabled:opacity-50',
-                  a.destructive && 'text-destructive data-active:bg-destructive/10 data-active:text-destructive',
-                )}
-              >
-                {a.icon}
-                <span className="min-w-0 flex-1">
-                  <span className={cn('block truncate', a.reason && 'opacity-50')}>{a.label}</span>
-                  {a.reason && <span className="block text-xs text-muted-foreground">{a.reason}</span>}
-                </span>
-                {a.hint && <span className="shrink-0 text-xs text-muted-foreground">{a.hint}</span>}
+      {!bare && (
+        <>
+          <div
+            ref={head}
+            data-slot="action-menu-search"
+            className={cn(
+              'pb-fade-under relative z-1 bg-popover p-2 pb-1 [--fade-ground:var(--popover)]',
+              phone && 'px-(--press-side)',
+            )}
+          >
+            <input
+              ref={inputRef}
+              type="text"
+              role="combobox"
+              aria-expanded="true"
+              aria-controls={listId}
+              aria-activedescendant={active ? optionId(active.id) : undefined}
+              aria-autocomplete="list"
+              aria-label={searchLabel}
+              placeholder={placeholder}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setActiveId(null)
+              }}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              enterKeyHint="go"
+              className={cn(
+                'w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm',
+                phone ? 'h-11' : 'h-8 pointer-coarse:h-11',
+              )}
+            />
+          </div>
+          <ScrollDown
+            id={listId}
+            role="listbox"
+            aria-label={label}
+            // In the sheet the icons stand 16 px in, the highlight of a row 8.
+            className={cn('min-h-0 flex-1 overscroll-contain pb-1', phone ? 'px-2' : 'px-1')}
+          >
+            {shown.map((g, gi) => (
+              <div key={g.id} role="group" className={cn(gi > 0 && 'mt-1 border-t pt-1')}>
+                {g.actions.map((a) => (
+                  <div
+                    key={a.id}
+                    id={optionId(a.id)}
+                    role="option"
+                    aria-selected={active?.id === a.id}
+                    aria-disabled={a.disabled || undefined}
+                    data-active={active?.id === a.id ? '' : undefined}
+                    // The field keeps the focus when a row is pressed.
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseMove={() => !a.disabled && active?.id !== a.id && setActiveId(a.id)}
+                    onClick={() => choose(a)}
+                    className={cn(
+                      optionBase,
+                      rowHeight,
+                      'cursor-default data-active:bg-accent data-active:text-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0',
+                      // (The reason stays readable.)
+                      a.reason ? '[&>svg]:opacity-50' : 'aria-disabled:opacity-50',
+                      a.destructive && 'text-destructive data-active:bg-destructive/10 data-active:text-destructive',
+                    )}
+                  >
+                    {a.icon}
+                    <span className="min-w-0 flex-1">
+                      <span className={cn('block truncate', a.reason && 'opacity-50')}>{a.label}</span>
+                      {a.reason && <span className="block text-xs text-muted-foreground">{a.reason}</span>}
+                    </span>
+                    {a.hint && <span className="shrink-0 text-xs text-muted-foreground">{a.hint}</span>}
+                  </div>
+                ))}
               </div>
             ))}
+          </ScrollDown>
+          {/* Present before there is anything to say, so that it is announced when there is. */}
+          <div
+            role="status"
+            className={cn(
+              shown.length === 0 ? cn('py-2 text-sm text-muted-foreground', phone ? 'px-4' : 'px-3') : 'sr-only',
+            )}
+          >
+            {shown.length === 0 ? emptyLabel : query.trim() !== '' ? resultsLabel(enabled.length) : ''}
           </div>
-        ))}
-      </ScrollDown>
-      {/* Present before there is anything to say, so that it is announced when there is. */}
-      <div
-        role="status"
-        className={cn(
-          shown.length === 0 ? cn('py-2 text-sm text-muted-foreground', phone ? 'px-4' : 'px-3') : 'sr-only',
-        )}
-      >
-        {shown.length === 0 ? emptyLabel : query.trim() !== '' ? resultsLabel(enabled.length) : ''}
-      </div>
+        </>
+      )}
       {footer && (
         <div
           data-slot="action-menu-footer"
           className={cn(
-            'border-t py-2 text-xs text-muted-foreground',
+            'py-2 text-xs text-muted-foreground',
+            !bare && 'border-t',
             phone ? 'px-(--press-side) pb-(--foot-under)' : 'px-3',
           )}
         >

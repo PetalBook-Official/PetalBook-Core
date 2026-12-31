@@ -1,4 +1,4 @@
-// The words of the desktop app's updates (lib/appUpdate).
+// The words of an app's own updates (lib/appUpdate), on a computer and on a phone: none names a window or a computer.
 
 import { pick } from './current.ts'
 import { zhTW } from './zhTW.ts'

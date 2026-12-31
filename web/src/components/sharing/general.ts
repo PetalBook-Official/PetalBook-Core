@@ -2,8 +2,9 @@
 // the people with access, narrowest first, and what may be given at each. This list is the one place a further step is
 // added: the menus, the sentences and the questions are drawn from it.
 
-import { Building2, CircleHelp, Eye, Lock, PencilLine, type LucideIcon } from 'lucide-react'
+import { Building2, CircleHelp, Eye, Link2, Lock, PencilLine, type LucideIcon } from 'lucide-react'
 import type { GeneralAccess, GeneralChoice, GeneralLevel, GeneralWho } from '@/api/types'
+import { tps } from '@/i18n/pageSharing'
 import { tsh } from '@/i18n/sharing'
 
 export interface Question {
@@ -16,7 +17,9 @@ export interface Step {
   who: GeneralWho
   icon: LucideIcon
   name: (org: string) => string
-  about: string
+  about: (org: string) => string
+  // In the list of what may be given; without one, the words of the level (LEVELS).
+  levelAbout?: (access: GeneralLevel) => string
   // What may be given at it, least first; none: there is nothing to choose.
   levels: readonly Exclude<GeneralLevel, ''>[]
   // Who and what in one sentence ("Everyone in Acme can read").
@@ -25,12 +28,16 @@ export interface Step {
   question?: (access: GeneralLevel, space: string, org: string) => Question
 }
 
+// With, in an organization, who else may open it: no space after a full stop that has its own.
+export const andEveryone = (text: string, org: string | undefined): string =>
+  org ? [text, tps.ask.everyone(org)].join(text.endsWith('。') ? '' : ' ') : text
+
 export const STEPS: readonly Step[] = [
   {
     who: 'members',
     icon: Lock,
     name: () => tsh.whoMembers,
-    about: tsh.whoMembersAbout,
+    about: () => tsh.whoMembersAbout,
     levels: [],
     sentence: () => tsh.whoMembers,
   },
@@ -38,13 +45,29 @@ export const STEPS: readonly Step[] = [
     who: 'organization',
     icon: Building2,
     name: tsh.whoOrganization,
-    about: tsh.whoOrganizationAbout,
+    about: () => tsh.whoOrganizationAbout,
     levels: ['read', 'edit'],
     sentence: (access, org) => (access === 'edit' ? tsh.edit(org) : tsh.read(org)),
     question: (access, space, org) =>
       access === 'edit'
         ? { title: tsh.editTitle(space, org), text: tsh.editText(org), confirm: tsh.allow }
         : { title: tsh.openTitle(space, org), text: tsh.openText(org), confirm: tsh.open },
+  },
+  {
+    // Who has the link of the space, with an account ('anyone' is a page's alone).
+    who: 'signedIn',
+    icon: Link2,
+    name: () => tps.who.signedIn,
+    about: (org) => (org ? tps.about.signedIn(org) : tps.about.signedInNoOrg),
+    // Who only reads by the link is not shown the history.
+    levelAbout: (access) => (access === 'edit' ? tsh.canEditLinkAbout : tsh.canReadLinkAbout),
+    levels: ['read', 'edit'],
+    sentence: (access) => (access === 'edit' ? tsh.linkEdit : tsh.linkRead),
+    question: (access, space, org) => {
+      return access === 'edit'
+        ? { title: tps.ask.signedInEdit.title, text: andEveryone(tsh.linkEditText(space), org), confirm: tsh.allow }
+        : { title: tsh.linkTitle, text: andEveryone(tsh.linkText(space), org), confirm: tps.ask.signedIn.confirm }
+    },
   },
 ]
 
@@ -61,7 +84,7 @@ const unknown = (who: GeneralWho): Step => ({
   who,
   icon: CircleHelp,
   name: () => who,
-  about: '',
+  about: () => '',
   levels: [],
   sentence: (access) => (access ? `${who} · ${access}` : who),
 })

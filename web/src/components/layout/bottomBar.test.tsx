@@ -406,7 +406,14 @@ describe('in a shell that draws the bar', () => {
     await settle(() => told().at(-1)?.canCreate === true, 'the state')
     expect(bar()).toBeNull()
     expect(document.documentElement.dataset.bottomBar).toBeUndefined()
-    expect(told().at(-1)).toEqual({ active: 'home', visible: true, unread: 0, canCreate: true, room: true })
+    expect(told().at(-1)).toEqual({
+      active: 'home',
+      visible: true,
+      unread: 0,
+      canCreate: true,
+      room: true,
+      updateReady: false,
+    })
     // Its drawer has no button: what is in it is on Home and on Me.
     expect(document.querySelector(`[data-sidebar="trigger"]`)).toBeNull()
     await act(async () => shell!.emit('nav.select', { id: 'me' }))
@@ -422,6 +429,36 @@ describe('in a shell that draws the bar', () => {
     await app.close()
     app = undefined
     expect(told().at(-1)?.visible).toBe(false)
+  })
+
+  // The shell draws the dot on "Me" that the web's own bar draws.
+  it('is told while a new version of the app is ready and not put off', async () => {
+    const ready = {
+      mode: 'self',
+      step: 'ready',
+      version: '1.0.0',
+      next: '1.1.0',
+      progress: null,
+      checkedAt: null,
+      problem: null,
+      metered: false,
+      returnedFrom: null,
+    }
+    shell = installFakeShell({
+      platform: 'android',
+      calls: ['nav.bar', 'update.state', 'update.check', 'update.download', 'update.restart'],
+      events: ['nav.select', 'update.changed'],
+      answers: { 'update.state': { ...ready, step: 'none', next: null } },
+      controls: 'none',
+    })
+    app = await openApp(home)
+    await settle(() => told().at(-1)?.updateReady === false, 'the state')
+    await act(async () => shell!.emit('update.changed', ready))
+    await settle(() => told().at(-1)?.updateReady === true, 'ready')
+    const { later } = await import('@/lib/appUpdate')
+    await act(async () => later())
+    await settle(() => told().at(-1)?.updateReady === false, 'put off')
+    sessionStorage.clear()
   })
 
   const go = (path: string) =>

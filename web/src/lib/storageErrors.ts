@@ -22,7 +22,8 @@ export function storageErrorMessage(e: unknown): string | undefined {
     case 'remote_required':
       return text.remoteRequired(body.deadline)
     case 'space_full':
-      return text.spaceFull
+      // Without a number it is said to somebody who has only a link: the error's own text says it.
+      return e.serverMessage && !/\d/.test(e.serverMessage) ? undefined : text.spaceFull
     default:
       return undefined
   }

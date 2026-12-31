@@ -52,14 +52,14 @@
 
 此事已定（所有者 2026-11-23 决定，2026-12-21 重申）。
 
-- **官方构建连接什么。** 官方构建（应用商店、安装程序、更新源）只登录官方服务器并与之同步（计划为 `https://app.petalbook.app`）。它没有任何设置、输入框、环境变量、命令行参数、深层链接或隐藏开关可以指向别处。深层链接只能打开一个路径（apps.md §11）。
+- **官方构建连接什么。** 官方构建（应用商店、安装程序、更新源）只登录官方服务器并与之同步（计划为 `https://web.petalbook.app`）。它没有任何设置、输入框、环境变量、命令行参数、深层链接或隐藏开关可以指向别处。深层链接只能打开一个路径（apps.md §11）。
 - **如何使用其他服务器。** 想用自己服务器的人，需要克隆开源客户端、修改构建配置后自行编译。官方构建不为此提供帮助。这是所有者提到的 RustDesk 的模式。
 - **官方服务器上的登录方式。** 发送到邮箱的验证码、密码、通行密钥、Google、Apple 和 GitHub。组织还可以加上自己的单点登录。验证码、密码和通行密钥在应用中进行，其他方式在浏览器中进行（§4）。
 - **本地免登录模式在官方构建中保留。** 本地空间和个人自己的仓库不需要账户，也不需要服务器（apps.md §9.2）。首次启动时显示登录，并在旁边以较小的方式提供“不使用账号”（apps.md §6.8）。登录从不是使用应用的前提。
 
 ### 2.1 一个源，其余全部由它推导
 
-服务器源是每个外壳仓库中的一个构建时常量：`build/server.json`，内容为 `{"origin": "https://app.petalbook.app"}`。它在构建时读取并编译进主进程，运行时从不从磁盘读取，任何设置、参数或链接都不能改变它。其他所有值都由它推导，不单独配置：
+服务器源是每个外壳仓库中的一个构建时常量：`build/server.json`，内容为 `{"origin": "https://web.petalbook.app"}`。它在构建时读取并编译进主进程，运行时从不从磁盘读取，任何设置、参数或链接都不能改变它。其他所有值都由它推导，不单独配置：
 
 | 推导出的值 | 形式 |
 |---|---|
@@ -646,7 +646,7 @@
 - `GET /oauth/clients/{desktop|ios|android}`：第一方客户端的客户端元数据文档，由 `--public-url` 生成：
 
   ```json
-  {"client_id": "https://app.petalbook.app/oauth/clients/desktop",
+  {"client_id": "https://web.petalbook.app/oauth/clients/desktop",
    "client_name": "PetalBook for desktop",
    "redirect_uris": ["http://127.0.0.1/callback", "http://[::1]/callback"],
    "grant_types": ["authorization_code", "refresh_token"],

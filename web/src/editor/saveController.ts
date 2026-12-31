@@ -276,6 +276,12 @@ export interface SaveControllerOptions {
 export const DEFAULT_DEBOUNCE_MS = 1500
 // The local draft is written sooner than the server draft is stored.
 export const DEFAULT_DRAFT_DEBOUNCE_MS = 700
+
+// The pace of who was told how long to wait between two stores (`storeAfter`, in seconds: docs/api.md).
+export const storePace = (storeAfter: number) => ({
+  debounceMs: storeAfter * 1000,
+  maxWaitMs: Math.max(5, storeAfter * 2) * 1000,
+})
 // The longest waits, however steadily somebody types.
 export const DEFAULT_MAX_WAIT_MS = 5000
 export const DEFAULT_DRAFT_MAX_WAIT_MS = 2000

@@ -26,7 +26,8 @@ const MEMBERS = { who: 'members', access: '' }
 const READ = { who: 'organization', access: 'read' }
 const EDIT = { who: 'organization', access: 'edit' }
 const ONLY = { who: 'members', access: [''] }
-const ALL = [ONLY, { who: 'organization', access: ['read', 'edit'] }]
+const OF_NEW = [ONLY, { who: 'organization', access: ['read', 'edit'] }]
+const ALL = [...OF_NEW, { who: 'signedIn', access: ['read', 'edit'] }]
 const site = (fx: FixtureServer, key: string) => fx.data.admin.settings.find((s) => s.key === key)!.site
 const names = (fx: FixtureServer) =>
   (fx.call('GET', '/api/spaces').body.spaces as { name: string }[]).map((s) => s.name)
@@ -90,8 +91,11 @@ describe('a space open to its organization', () => {
       general: EDIT,
       inEffect: READ,
       choices: [ONLY, { who: 'organization', access: ['read'] }],
-      reason: { key: 'sharing.maxEdit', by: 'site', mode: 'tighten', note: '' },
+      reason: { key: 'sharing.maxOpen', by: 'site', mode: 'tighten', note: '' },
+      link: null,
+      takenDown: false,
       canChange: false,
+      canLink: false,
       narrowOnly: false,
     })
   })
@@ -131,7 +135,7 @@ describe('a space open to its organization', () => {
     expect(setting).toEqual({
       key: 'sharing.spaceDefault',
       effective: READ,
-      choices: ALL,
+      choices: OF_NEW,
       locked: false,
     })
     expect(fx.call('POST', '/api/spaces', { name: 'A' }).body.openTo).toEqual(READ)
@@ -140,5 +144,83 @@ describe('a space open to its organization', () => {
     expect(fx.call('POST', '/api/spaces', { name: 'B', general: MEMBERS }).body.openTo).toBeNull()
     site(fx, 'sharing.maxOpen').value = 'members'
     expect(fx.call('POST', '/api/spaces', { name: 'C', general: READ }).body.error).toBe('setting_restricted')
+  })
+})
+
+describe('a whole space by its link', () => {
+  const BY_LINK = { who: 'signedIn', access: 'edit' }
+  const make = () => {
+    const fx = createFixtureServer({ mode: 'accounts', signedIn: true })
+    const d = fx.data
+    const s = openedSpace(fx, ORG, 'none')
+    d.admin.tenants.push({
+      ...d.admin.tenants[0],
+      id: ORG,
+      slug: 'acme',
+      name: 'Acme',
+      default: false,
+      origin: 'admin',
+    })
+    const at = `/api/spaces/${s.info.id}`
+    // The owner chooses, then somebody of no organization asks.
+    s.info.role = 'owner'
+    s.info.permissions = ['read', 'write', 'members', 'manage']
+    d.admin.members[ORG] = [
+      { userId: d.auth.signedIn!, role: 'member', via: 'created', state: 'active', emergency: false, joined: '' },
+    ]
+    const set = fx.call('PUT', `${at}/sharing`, BY_LINK)
+    const asOutsider = () => {
+      Object.assign(s.info, { role: '', directRole: '', permissions: [] })
+      d.admin.members[ORG] = []
+      d.auth.currentTenant = 'default'
+    }
+    return { fx, s, at, set, asOutsider }
+  }
+  const openUrl = (fx: FixtureServer, url: string) => {
+    const [, id, key] = /\/l\/([^#]+)#(.+)$/.exec(url)!
+    return fx.call('POST', `/api/links/${id}/open`, { key })
+  }
+
+  it('opens for somebody outside, is listed only once added, and ends when the choice does', () => {
+    const { fx, s, at, set, asOutsider } = make()
+    expect(set.body).toMatchObject({ general: BY_LINK, inEffect: BY_LINK, canLink: true, takenDown: false })
+    asOutsider()
+    expect(fx.call('GET', at).status).toBe(404)
+    const id = s.info.id
+    expect(openUrl(fx, set.body.link.url).body).toEqual({
+      kind: 'space',
+      space: id,
+      page: '',
+      access: 'edit',
+      guest: false,
+    })
+    expect(fx.call('GET', at).body.space).toMatchObject({
+      role: 'editor',
+      permissions: ['read', 'write'],
+      viaLink: true,
+      viaOrganization: false,
+      storeAfter: 6,
+    })
+    expect(names(fx)).not.toContain('手册')
+    expect(fx.call('GET', '/api/shared').body.items).toMatchObject([
+      { kind: 'space', space: id, page: '', title: '手册' },
+    ])
+    s.access = 'read'
+    expect(fx.call('GET', at).status).toBe(404)
+    s.access = 'linkRead'
+    expect(fx.call('GET', at).body.space).toMatchObject({ role: 'viewer', permissions: ['read'] })
+    expect(fx.call('DELETE', `/api/shared/${id}/me`).status).toBe(204)
+    expect(fx.call('GET', at).status).toBe(404)
+  })
+
+  it('is left out by a limit, which says so', () => {
+    const { fx, at } = make()
+    site(fx, 'sharing.maxOpen').value = 'organization'
+    expect(fx.call('GET', `${at}/sharing`).body).toMatchObject({
+      general: BY_LINK,
+      inEffect: EDIT,
+      choices: OF_NEW,
+      reason: { key: 'sharing.maxOpen' },
+    })
   })
 })

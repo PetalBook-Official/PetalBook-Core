@@ -4,6 +4,26 @@
 
 import type { Permission, SpaceInfo } from '@/api/types'
 
+type Held = Pick<SpaceInfo, 'permissions' | 'viaLink' | 'viaOrganization' | 'directRole' | 'viaGroups'>
+
+// Whether the link of the space is all the caller has of it (docs/api.md, "A whole space by its link"): most of the
+// space's routes are not open to them then, so what would ask those is not offered.
+export function byLinkOnly(space: Held | null | undefined): boolean {
+  return (
+    !!space?.viaLink &&
+    !space.viaOrganization &&
+    !space.directRole &&
+    !space.viaGroups &&
+    !space.permissions.includes('members') &&
+    !space.permissions.includes('manage')
+  )
+}
+
+// Who came by the link sees the history only to undo: with the write permission.
+export function seesHistory(space: (Held & Subject) | null | undefined): boolean {
+  return !byLinkOnly(space) || !!space?.permissions.includes('write')
+}
+
 type Subject = Pick<SpaceInfo, 'permissions' | 'disabled' | 'readOnly'> | null | undefined
 
 // A disabled space cannot be opened by anyone, whatever the permissions they

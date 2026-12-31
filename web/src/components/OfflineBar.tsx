@@ -208,7 +208,7 @@ export function OfflineBar({ onUpdate }: { onUpdate?: () => void }) {
         next.old === 'interface' ? null : next.text ? (
           <CopyKept text={next.text} low={under ? LOW : LOW_WINDOW} />
         ) : next.old || made ? (
-          // A desktop app updates itself; a phone's comes from its store, which the app opens.
+          // An app that updates itself does; else one from a store opens its page there.
           hasUpdates() && onUpdate ? (
             <RowButton
               icon={RotateCw}

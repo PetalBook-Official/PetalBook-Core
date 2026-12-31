@@ -38,6 +38,8 @@ const withDetail = pick<(own: string, detail: string) => string>({
 // What to tell a person about an error of this code, or undefined when the client has no text for it (the caller then
 // shows what the server said).
 export function apiErrorText(code: string, params: ErrorParams, serverMessage?: string): string | undefined {
+  // Who has a space by its link is told no number, by the server's own sentence too: a full space is all there is to say.
+  if (code === 'space_full' && serverMessage && !/\d/.test(serverMessage)) return apiErrorText('quota_exceeded', {})
   const text = Object.hasOwn(texts, code) ? texts[code] : undefined
   if (text === undefined) return undefined
   let own = typeof text === 'function' ? text(params) : text
