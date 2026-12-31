@@ -1713,10 +1713,10 @@ centered dialog keeps clear of it, so no close button is under the controls.
 Each row clears only the controls over its own part. The sidebar's head clears
 the left while the sidebar is open beside the page; the top bar clears the right,
 and the left by what of the controls reaches past the sidebar. A side panel
-docked beside the page sits under the top bar and clears nothing. The room of
-the notice at the top (motion.md) is that row while there is one: at least as
-tall, across the whole window, clear of the controls at both sides, and what
-drags the window. It counts while it is drawn.
+docked beside the page sits under the top bar and clears nothing. The notice at
+the top (motion.md) is that row while there is one: as tall, across the whole
+window, clear of the controls at both sides, and what drags the window; the rows
+under it clear nothing and do not drag. It counts while it is drawn.
 
 **The window's buttons.** The menu (where the shell has one), the sidebar's
 button, Back and Forward, in this order and of one size. A desktop window has no
@@ -2172,7 +2172,7 @@ sidebar's first row and foot, and the panels. The sidebar's foot stands above
 **The row.** With `row`, the top bar and the head of the sidebar stand on the
 status's own line; the bar ends 12 px before the status and starts no nearer to the
 edge than `corner`; the page begins at `top`. While there is a notice at the top
-(motion.md) its room is that row.
+(motion.md) it is that row.
 
 **The system's window buttons.** With `controls`, the page's first row is the row they
 stand in, as in a window without a title bar (§7.5): the same variables say what the
@@ -2184,7 +2184,7 @@ takes its controls from the free area alone, and `controls` is not used there.
 - The row is 56 px high about the middle of `top` and `height`, so a 44 px button
   stands on the line of the system's. It begins 8 px after `left` and ends 8 px before
   `right`.
-- That row is the notice's where there is one, and what is below then
+- That row is the notice where there is one, and what is below then
   has the whole width; else the top bar, the head of the sidebar (its button follows the
   system's, and the space switcher is on the next line), or the head of the administration.
 - What lies over the page and reaches the window's top (the settings and the search in a

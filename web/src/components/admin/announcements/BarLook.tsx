@@ -1,6 +1,6 @@
 import type { AnnouncementColor, AnnouncementKind } from '@/api/announcements'
 import { LevelIcon } from '@/components/announcements/levels'
-import { NoticeCard } from '@/components/layout/Notice'
+import { NoticeRow } from '@/components/layout/Notice'
 import { tan } from '@/i18n/announcements'
 import type { NoticeTone } from '@/lib/notices'
 
@@ -21,8 +21,8 @@ export function BarLook({
   className?: string
 }) {
   return (
-    <div inert data-slot="announcement-look" data-color={color} className={`p-2 ${className}`}>
-      <NoticeCard
+    <div inert data-slot="announcement-look" data-color={color} className={className}>
+      <NoticeRow
         notice={{
           id: 'look',
           kind: 'announcement',

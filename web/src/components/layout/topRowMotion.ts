@@ -11,7 +11,7 @@ import { typedIn } from '@/lib/typedIn'
 
 export const NOTICE_ATTR = 'data-notice'
 // More than a notice takes on a phone or a desktop with one line in it.
-const ROW_MOST = 64
+const ROW_MOST = 56
 // Kept between the line being written and what covers the top of the page.
 const LINE_ROOM = 8
 
@@ -77,7 +77,7 @@ function lineHolds({ el, top }: { el: Element; top: number }, take: boolean, roo
   return take ? top - room >= viewOf(box).top + LINE_ROOM : scrolledBy(box) >= room
 }
 // The notice that is drawn.
-const drawnNotice = () => document.querySelector<HTMLElement>('[data-slot="notice-host"]')
+const drawnNotice = () => document.querySelector<HTMLElement>('[data-top-row]')
 // Whether a notice can come or go now without moving a line under somebody's hands.
 export function lineStays(take: boolean): boolean {
   const line = lineNow()
@@ -168,6 +168,7 @@ function ways(from: Map<Element, At>, to: Map<Element, At>): [Element, At][] {
 }
 
 const HOW: KeyframeAnimationOptions = { duration: MS.page, easing: EASE.page }
+const FREE = ['height', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left'] as const
 
 // The notice that stands gets another height (`change`: a longer one takes the place of a short one): its lower edge and
 // what is under it go there together.
@@ -218,9 +219,12 @@ export function useTopRow(el: RefObject<HTMLElement | null>, want: boolean, plac
     const moves = !!bar && motionOk() && !placed
     const from = moves ? places() : null
     const held = toHold(want, bar)
-    // The one that goes keeps its height, which was the page's to say.
-    if (bar && !want) bar.style.setProperty('height', `${bar.offsetHeight}px`)
-    else if (bar) bar.style.removeProperty('height')
+    // The one that goes keeps its shape, which was the page's to say.
+    if (bar && !want) {
+      const now = getComputedStyle(bar)
+      const kept = FREE.map((name) => [name, now.getPropertyValue(name)] as const)
+      for (const [name, value] of kept) bar.style.setProperty(name, value)
+    } else if (bar) for (const name of FREE) bar.style.removeProperty(name)
     change(want, held, () => toggle(want))
     if (!bar || !from) return want ? undefined : gone()
     const away = { transform: `translateY(${-(bar.offsetHeight || ROW_MOST)}px)` }

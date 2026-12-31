@@ -141,7 +141,7 @@ describe('the bar that says that there is no connection', () => {
     await goAway()
     expect(bar()).toBeNull()
     expect(region().textContent).toBe(tcn.label.away)
-    expect(document.querySelectorAll('[data-notice-card]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-notice-row]')).toHaveLength(1)
     await show(above(false))
     expect(bar()).not.toBeNull()
     expect(region().textContent).toBe(tcn.label.away)

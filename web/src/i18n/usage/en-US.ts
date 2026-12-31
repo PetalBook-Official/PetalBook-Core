@@ -13,7 +13,7 @@ export const usageEn: UsageMessages = {
   },
   readOnly: {
     title: (quota, scope) =>
-      `This space is read-only: ${scope === 'tenant' ? 'the organization' : 'its owner'} is over the ${quota === 'bytes' ? 'disk' : 'page'} limit.`,
+      `Read-only: ${scope === 'tenant' ? 'organization' : 'owner'} over ${quota === 'bytes' ? 'disk' : 'page'} limit.`,
     body: (used, limit) =>
       `${used} used of ${limit}. You can read, and delete pages, folders and tags, but nothing can be saved or added. A draft you were editing is kept.`,
     ways: 'Options',

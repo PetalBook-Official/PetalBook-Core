@@ -156,12 +156,11 @@ html[data-pointed]
        (below). */
     --han-fonts: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC";
     /* What is above the app: the safe area (the notch, or the status bar of an installed app), or the notice at the top
-       of the window (components/layout/Notice), which sits in it and says how high it is (--notice-h). --band-h: what of
-       it lies across the whole window, over the sidebar too (edges.css). --side-top: what the sidebar keeps free. */
-    --band-h: 0px;
-    --over-top: 0px;
+       of the window (components/layout/Notice), which sits in it. --banner-h: its height (edges.css); --viewas-h is its
+       name in the columns that stand under it. */
+    --banner-h: 0px;
+    --viewas-h: var(--banner-h);
     --app-top: var(--safe-top);
-    --side-top: var(--safe-top);
     /* The top bar: 56 px, under what is above the app. */
     --topbar-h: calc(3.5rem + var(--app-top) + var(--bar-raise));
     /* The bars above the two panes of the split view (the source side's header toggle, the editor side's formatting
@@ -2795,7 +2794,7 @@ html[data-floating-bar] .pb-connection {
     }
     /* Paper has no notice at its top (components/layout/Notice.tsx), and keeps no room for one. */
     html[data-notice] {
-        --band-h: 0px !important;
+        --banner-h: 0px !important;
         --app-top: var(--safe-top) !important;
     }
     /* The changes of a page show the bar of a code block without a pointer: not on paper. */

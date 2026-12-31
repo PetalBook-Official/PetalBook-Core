@@ -92,9 +92,24 @@ export const LOOK: Record<
 // The looks of a notice at the top of a page (components/layout/Notice): the announcements' own, and beside them that a
 // space is read-only (pale red with red words, not the urgent one's), no connection (gray), connected again (green) and
 // somebody else's eyes (violet).
-const pale = (ground: string) => ({ ...ON_PALE, card: ground })
-const of = ({ bar, button, close, icon }: (typeof LOOK)[AnnouncementColor]) => ({ card: bar, button, close, icon })
-export const NOTICE_TONES: Record<NoticeTone, { card: string; button: string; close: string; icon: string }> = {
+interface Tone {
+  // The row's ground and words.
+  bar: string
+  button: string
+  close: string
+  // The menu button of a window without a title bar.
+  menu: string
+  icon: string
+}
+const pale = (bar: string): Tone => ({ ...ON_PALE, bar })
+const of = ({ bar, button, close, menu, icon }: (typeof LOOK)[AnnouncementColor]) => ({
+  bar,
+  button,
+  close,
+  menu,
+  icon,
+})
+export const NOTICE_TONES: Record<NoticeTone, Tone> = {
   general: of(LOOK.blue),
   white: of(LOOK.white),
   warning: of(LOOK.amber),

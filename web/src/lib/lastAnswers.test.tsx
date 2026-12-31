@@ -414,7 +414,7 @@ describe('a page opened before', () => {
     const id = await visited()
     net.fault(/./, { kind: 'reset' })
     await start(pageAt(id))
-    const line = () => document.querySelector('[data-slot="notice-host"] [data-slot="kept-bar"]')
+    const line = () => document.querySelector('[data-top-row][data-slot="kept-bar"]')
     const plain = () => /这是此设备上 .+ 的版本。$/.test(line()?.textContent ?? '')
     await settle(plain, 'the line', 750)
     await settle(() => editor() !== null, 'the page to write on', 750)

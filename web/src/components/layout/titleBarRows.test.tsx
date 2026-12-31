@@ -234,7 +234,7 @@ describe('a banner above the app', () => {
     await settle(() => q('[data-slot="scoped-banner"]') !== null, 'the banner')
     expect(document.documentElement.hasAttribute('data-titlebar-covered')).toBe(true)
     expect(document.querySelectorAll('[data-titlebar-menu]')).toHaveLength(1)
-    expect(q('[data-slot="notice-host"] [data-titlebar-menu]')).not.toBeNull()
+    expect(q('[data-top-row] [data-titlebar-menu]')).not.toBeNull()
     expect(q('[data-slot="grab-room"]')).toBeNull()
   })
 
@@ -243,7 +243,7 @@ describe('a banner above the app', () => {
     await ready()
     await openPrint()
     expect(document.querySelectorAll('[data-titlebar-menu]')).toHaveLength(1)
-    expect(q('[data-slot="notice-host"] [data-titlebar-menu]')).not.toBeNull()
+    expect(q('[data-top-row] [data-titlebar-menu]')).not.toBeNull()
   })
 
   it('has no menu in a browser', async () => {
@@ -314,8 +314,8 @@ describe('the administration', () => {
     await frame()
     await settle(() => q('[data-slot="scope-banner"]') !== null, 'the bar')
     // The notice is at the top of the window: its room is the window's row, and the menu is in it.
-    await settle(() => q('[data-slot="notice-host"]')?.hasAttribute('data-titlebar-banner') === true, 'the row')
-    await settle(() => q('[data-slot="notice-host"] [data-titlebar-menu]') !== null, 'the menu in it')
+    await settle(() => q('[data-top-row]')?.hasAttribute('data-titlebar-banner') === true, 'the row')
+    await settle(() => q('[data-top-row] [data-titlebar-menu]') !== null, 'the menu in it')
     expect(menus()).toHaveLength(1)
   })
 

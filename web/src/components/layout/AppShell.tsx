@@ -27,7 +27,6 @@ import { SideHost } from './sideHost'
 import { AdminAbsent } from './adminAbsent'
 import { usePagePath } from './usePagePath'
 import { useOfflineBarPlace } from '@/lib/offlineBar'
-import { useNoticeColumn } from '@/lib/notices'
 import { onMenuCommand } from '@/lib/shell'
 import { followNavOpen } from '@/lib/navOpen'
 import { rememberSidebar, sidebarOpenAt } from '@/lib/sidebarMemory'
@@ -72,7 +71,6 @@ export function AppShell() {
   // width (lib/sidebarMemory); crossing from one width class to another takes the other class's state.
   const cls = useWidthClass()
   const [main, setMain] = useState<HTMLElement | null>(null)
-  useNoticeColumn(main)
   const [open, setOpen] = useState(() => sidebarOpenAt(cls))
   // (On a touch screen it starts open from another width than the class's.)
   const at = `${cls} ${useWideTouch()}`

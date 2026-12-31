@@ -69,7 +69,7 @@ export const connectionEn: ConnectionMessages = {
   newer: {
     update: 'This page was made by a newer version of the app. It can only be viewed until you update.',
     updateBrief: 'Made by a newer version. Update to edit it.',
-    view: 'Made by a newer version. It can be viewed but not changed.',
+    view: 'Made by a newer version. View only.',
     kept: 'Made by a newer version, so it can only be viewed here. Your unsaved text is kept.',
     keptBrief: 'Made by a newer version. Your unsaved text is kept.',
     copy: 'Copy',

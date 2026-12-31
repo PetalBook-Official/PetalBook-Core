@@ -27,7 +27,6 @@ const SLOTS = [
   'scope-banner',
   'source-problem',
   'stale-source',
-  'notice-host',
 ]
 
 // A strip of its own: what is told to a screen reader, with a line under it from side to side.
@@ -49,9 +48,7 @@ describe('a notice across the top of a page', () => {
   })
   it('gives its name to the template, and puts it on no element of its own', () => {
     const own = others.flatMap(([path, source]) =>
-      SLOTS.filter((s) => s !== 'notice-host' && new RegExp(`(?<!\\[)data-slot="${s}"`).test(source)).map(
-        (s) => `${path}: ${s}`,
-      ),
+      SLOTS.filter((s) => new RegExp(`(?<!\\[)data-slot="${s}"`).test(source)).map((s) => `${path}: ${s}`),
     )
     expect(own).toEqual([])
   })

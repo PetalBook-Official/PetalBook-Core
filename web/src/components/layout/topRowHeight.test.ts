@@ -84,6 +84,8 @@ describe('the pages around the app', () => {
       'max(var(--layer-top), var(--app-top))',
     ])
     // Where the notice is, that is its height.
-    expect(css).toMatch(/html\[data-notice\] \{[^}]*--app-top: var\(--notice-h, 0px\);/)
+    expect(css).toMatch(
+      /html:root\[data-notice\][^{}]*\{[^}]*--app-top: calc\(var\(--banner-h\) \+ var\(--notice-under\)\);/,
+    )
   })
 })

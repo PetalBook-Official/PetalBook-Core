@@ -15,7 +15,7 @@ export const usageZhTW = {
   readOnly: {
     // The bar at the top of a space that is read only over a quota.
     title: (quota: string, scope: string) =>
-      `${scope === 'tenant' ? '組織' : '擁有者'}的${quota === 'bytes' ? '磁碟' : '頁數'}超出上限，此空間為唯讀。`,
+      `${scope === 'tenant' ? '組織' : '擁有者'}${quota === 'bytes' ? '磁碟' : '頁數'}超限，空間唯讀。`,
     body: (used: string, limit: string) =>
       `已用 ${used}，上限 ${limit}。可以閱讀，也可以刪除頁面、資料夾和標籤，但不能儲存或新增；正在編輯的草稿會保留。`,
     ways: '解決辦法',
