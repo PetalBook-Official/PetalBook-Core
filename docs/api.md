@@ -295,8 +295,8 @@ list (`web/src/i18n/languages.ts`) differs from that file.
 | `zh-CN` | 简体中文 | Chinese (Simplified) | — | yes |
 | `en-GB` | English (UK) | English (UK) | `en-US` | no |
 | `zh-SG` | 简体中文（新加坡） | Chinese (Singapore) | `zh-CN` | no |
-| `zh-TW` | 繁體中文（台灣） | Chinese (Taiwan) | `zh-CN` | no |
-| `zh-HK` | 繁體中文（香港） | Chinese (Hong Kong) | `zh-CN` | no |
+| `zh-TW` | 繁體中文 | Chinese (Traditional) | — (`next`: `zh-CN`) | yes |
+| `zh-HK` | 繁體中文（香港） | Chinese (Hong Kong) | `zh-TW` | no |
 
 - A tag **with content** (no `contentOf`) has its own texts: the web app's
   dictionaries, the mail templates, the server's few words (below). Only these
@@ -304,14 +304,16 @@ list (`web/src/i18n/languages.ts`) differs from that file.
   be found by someone who cannot read the current one.
 - A tag **with `contentOf`** is a language of its own (it is stored and returned
   as itself) whose texts are those of the named tag. `contentOf` is one step,
-  never a chain, and always names a tag with content. `zh-TW` and `zh-HK` read
-  the Simplified Chinese texts for now: they are more use to such a reader than
-  English. When Traditional Chinese texts are written, `zh-TW` loses its
-  `contentOf` and `zh-HK` names `zh-TW`; nothing stored changes.
+  never a chain, and always names a tag with content.
+- A tag with content may have a **`next`**: the tag with content that is read
+  where a text is missing in it. `zh-TW` has `zh-CN`, which is more use to such a
+  reader than English. The Traditional Chinese texts are written from the
+  Simplified ones by a tool ([how](design/traditional-chinese.md)).
 - **Content fallback.** Where a text is looked for by language (the
   dictionaries, mail templates, the welcome folders, the default names), the
-  order is: the tag; its `contentOf`; the **default language** in effect
-  (below) and its `contentOf`; `en-US`. The first that has the text wins.
+  order is: the tag; its `contentOf`; the `next` of that; the **default
+  language** in effect (below), its `contentOf` and `next`; `en-US`. The first
+  that has the text wins.
 - **The default language** is the setting `language.default` (S, T): one tag
   of the registry, `en-US` to begin with. It is an ordinary layered setting
   ("Settings by layer"): the site's value is everyone's default, an
@@ -322,9 +324,10 @@ list (`web/src/i18n/languages.ts`) differs from that file.
   fallback above. Single-user mode has no setting: its default is `en-US`.
 
 The server's few words of its own are in the registry, by tag with content:
-the name of a new personal space (`My notes`, `我的笔记`), its inbox (`Inbox`,
-`收件箱`), the welcome folder (`Getting started`, `开始使用`) and the built-in
-welcome space (`Welcome pages`, `欢迎页`). Everything a person reads in the web
+the name of a new personal space (`My notes`, `我的笔记`, `我的筆記`), its inbox
+(`Inbox`, `收件箱`, `收件匣`), the welcome folder (`Getting started`, `开始使用`,
+`開始使用`) and the built-in welcome space (`Welcome pages`, `欢迎页`, `歡迎頁`).
+Everything a person reads in the web
 app is in the web app's dictionaries.
 
 ### Reading a language
@@ -424,7 +427,7 @@ page's `<html lang>` is the content's tag.
   join approval makes the account), then the default in effect. `POST
   /api/spaces` with no inbox takes the request language's word for a plain new
   space, and `Inbox` for one that follows a remote or is synced.
-- Names: the welcome template's language folders (`en-US/`, `zh-CN/`); the web
+- Names: the welcome template's language folders (`en-US/`, `zh-CN/`, `zh-TW/`); the web
   app's dictionary files (`web/src/i18n/<area>/en-US.ts`, `zh-CN.ts`).
 
 **US spelling.** English text is written in US spelling everywhere in Core
@@ -473,8 +476,9 @@ read, so they keep working until they are written again.
 
 ### Adding a language
 
-One entry in `engine/locale` (its tag, names, `contentOf` or none, and the
-server's few words), the regenerated `languages.json`, and the tag in
+One entry in `engine/locale` (its tag, names, `contentOf` or none, `next` where
+another is read before the default language, and the server's
+few words), the regenerated `languages.json`, and the tag in
 `web/src/i18n/languages.ts`. The web app's types then require a dictionary
 file for the tag in every area, and the mail test a template for every kind;
 nothing else names languages. A language added with `contentOf` (a new region
@@ -2747,7 +2751,12 @@ in the list. A picker that looks for one person sends `q` and `limit`.
 
 Each user here also has `passkeys` (how many), `sso` (how many linked accounts),
 `quota` and, once they have been active, `lastActive` (the time of their last
-activity, written at most every few minutes).
+activity, written at most every few minutes). These are told to a site administrator
+acting across the whole site only (narrowing with `?tenant=` included). To anyone
+else, and to a site administrator acting in a tenant's scope, `passkeys` and `sso`
+are 0, `quota` and `lastActive` are left out, and `inactiveDays`, `activeDays` and
+`sort=lastActive` are `403 forbidden`, since the answer would tell what the rows
+leave out.
 
 ### `GET /api/users/{id}`
 
@@ -8929,7 +8938,8 @@ person, which are only the paths of the page and of the attachment.
 | `no_files` | the files of a space in the recycle bin were not on the server when it was deleted (no `path`) |
 | `more` | the last line of many: `count` is how many more there are |
 
-`NOT-INCLUDED.txt` in the archive of the administration has the paths under each reason, in English and Chinese.
+`NOT-INCLUDED.txt` in the archive of the administration has the paths under each reason, in English and Chinese
+(Traditional for who asked in it, else Simplified).
 `engine/export` has the codes, the English line (`Lack.Line`) and that text (`LackList`).
 
 #### `GET /api/exports/{id}/download`
@@ -11357,7 +11367,7 @@ Notifications API: an open tab shows a notice when the unread count goes up
 while nobody is looking. By default the notice only says how many came ("You
 have N new notifications"), so no space or person is named on a screen others
 may see; with the preference `pb.notify.details` it says what the newest event
-is (not a problem of a space that was there before). Once push is built, an account's `details` (see "Push"), on
+is (not a problem of a space that was there before). An account's `details` (see "Push"), on
 at first, takes the place of that preference; a server without accounts keeps it. An app whose shell shows notices uses
 those instead (`docs/design/apps.md` §7.2, "Notices"): on unless the preference
 `pb.notify.app` is `false`. A browser with no tab open,
@@ -11366,8 +11376,8 @@ and an app that is closed, are reached by push (see "Push").
 ## Push
 
 Notices that reach an app or a browser that is closed. Accounts mode only: in
-single-user mode every route here is `404 not_found`. **The contract is written;
-the server, the apps and the browsers' part are not built yet.** What the page and
+single-user mode every route here is `404 not_found`. The server, the browsers' part and the
+Android app are built; the iPhone and iPad app does not receive them yet. What the page and
 an app say to each other is in [apps.md §7.2](design/apps.md#72-calls-and-events-version-1), "Push".
 
 Three services carry them, and the server talks to each itself: Apple's (`apns`; `apns_sandbox`
@@ -11691,7 +11701,7 @@ every request and answer:
 |---|---|
 | `platforms` | a device on one of these: `ios`, `android`, `windows`, `macos`, `linux` or `web`, each at most once; with `from`, a version not older than it, with `below`, one older than it, with both, one in between. `web` has no versions, so neither may be set for it |
 | `role` | `org_admin`: a person whose role in an organization is administrator, by an active membership; the personal home is no organization, and a site administrator is not one by that alone |
-| `langs` | a person who reads one of these languages (of those offered): their language or its `contentOf` is in the list |
+| `langs` | a person who reads one of these languages (of those offered): their language, its `contentOf` or the `next` of that is in the list, so `zh-CN` alone reaches readers of Traditional Chinese too |
 
 **The entries of `platforms` join with OR, as do those of `langs`; the three
 kinds join with AND.** An empty list, `""`, or a key a request leaves out is no
@@ -11725,8 +11735,9 @@ something that is no version number is `400 invalid`.
 
 A title (at most 80 characters) and a body (at most 5,000) for each language.
 A person is given the text of their language, else of the language whose
-content theirs reads (`contentOf`), else of the announcement's default
-language `lang`, which must have one. In the app the language is the account's,
+content theirs reads (`contentOf`), else of the `next` of that (Simplified for
+Traditional Chinese), else of the announcement's default language `lang`, which
+must have one. In the app the language is the account's,
 else the request's.
 
 The body is a small part of Markdown: paragraphs, line breaks, headings of two
@@ -13455,8 +13466,9 @@ one of the request that starts its first session, before the job is queued).
   and nothing else of the template (pages at its top or in other folders are
   for its editors, and are counted in the status as `outside`).
 - The folder is chosen by the content fallback of "Languages": the person's
-  tag, its `contentOf`, the default language in effect for the account's
-  organization and its `contentOf`, `en-US`; the first that is a language folder
+  tag, its `contentOf` and `next`, the default language in effect for the
+  account's organization and its `contentOf` and `next`, `en-US`;
+  the first that is a language folder
   holding at least one page wins. None: **nothing is given** (`reason`
   `no_language`; the account is marked, as for an empty template).
 - The welcome folder is named in the language of the folder chosen: a person
@@ -13649,12 +13661,12 @@ not see, as `GET …/settings`. Both answer:
 Owner, 2026-12-17 ("使用自带的欢迎页"). The site's console only; needs
 `site.settings.manage`. Accounts mode only (`404` in single-user mode). No
 body. The server carries a set of **built-in welcome pages** in its binary, one
-folder per registry tag with content (`en-US/`, `zh-CN/`), written and updated
+folder per registry tag with content (`en-US/`, `zh-CN/`, `zh-TW/`), written and updated
 with the server's releases.
 
 - **What it makes.** A space of the **site's scope** (the default tenant),
   named by the registry's word for the caller's language (`Welcome pages`,
-  `欢迎页`), holding the built-in pages under their language folders, in **one
+  `欢迎页`, `歡迎頁`), holding the built-in pages under their language folders, in **one
   commit** by the service (`Add the built-in welcome pages`). The caller is
   its `owner`, so the setting's rule that the writer reads the space holds and
   the pages can be edited like any space's. It is an ordinary space from then
@@ -19100,7 +19112,9 @@ that a lock or a restriction put on the setting later forbids (see `quota` on
 none keeps all; anything else is `400 invalid`). `limit` is 1 to 200 (default
 50). The cursor is what `next` says (`400 invalid` for any other). One query a
 page over the usage table's index; the people's names are looked up for the page
-only.
+only. `measuredAt` of a person follows what they write, so it is there for a site
+administrator across the whole site only (`null` until it was measured); to anyone
+else, and to a site administrator inside one organization, it is left out.
 
 #### `quota` on `PATCH /api/users/{id}`
 
@@ -19559,6 +19573,11 @@ People and what they hold, one page at a time:
 - Filters: `dormant=1`, `remote=none|some`, `deadline=grace|overdue`,
   `inactiveDays={n}` (`lastActive` at least `n` days ago, or never),
   `disabled=0|1`, and for site administrators `missing` with `sort=deadline` (see "Who is not done"). `q` matches username or name as `GET /api/users` does.
+- When a person was active is for a site administrator across the whole site. To
+  anyone else, and to a site administrator inside one organization, `lastActive`,
+  `firstWrite` and the person's `measuredAt` are left out here and in the person's
+  item, and `sort=lastActive` and `inactiveDays` are `403 forbidden`. `dormant` is there for everyone who may
+  read the list. (`null` is never.)
 - `limit` 1 to 200 (default 50). One query over the `usage` index; names for
   the page only.
 
@@ -26080,7 +26099,9 @@ the link.
 ```
 
 - The order of `links` is the order everywhere.
-- `names`: a name for each language of the product, at most 60 characters. An own
+- `names`: a name for each language of the product, at most 60 characters:
+  `zh-CN` and `en-US`, always there, and `zh-TW`, which a request and an answer may
+  leave out; where it is missing or empty the `zh-CN` one is shown. An own
   link needs one of them, and goes by the other where one is empty. A built-in
   link with an empty name goes by its usual one in that language.
 - `icon`: a name from the app's icon set or one emoji, by the rules of a page's

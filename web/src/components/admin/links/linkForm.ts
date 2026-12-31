@@ -22,7 +22,7 @@ export const toForm = (l: AdminSiteLink): AdminSiteLink => ({ ...l, url: address
 /** The link as it is sent. */
 export const fromForm = (l: AdminSiteLink): AdminSiteLink => ({
   ...l,
-  names: { 'zh-CN': l.names['zh-CN'].trim(), 'en-US': l.names['en-US'].trim() },
+  names: { ...l.names, 'zh-CN': l.names['zh-CN'].trim(), 'en-US': l.names['en-US'].trim() },
   url: addressTyped(l.url),
 })
 

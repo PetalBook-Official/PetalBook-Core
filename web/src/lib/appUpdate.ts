@@ -1,6 +1,8 @@
-// The desktop app's own updates as the web shows them (PetalBook-Desktop, docs/updates.md; docs/design/apps.md §7.9).
+// An app's own updates as the web shows them (docs/design/apps.md §7.9; the state is fixed in PetalBook-Desktop,
+// docs/updates.md).
 // The app looks, downloads and installs; the web only says that a version is ready, asks for the restart, and keeps the
-// person's place over it. A browser, a phone's app and an older desktop app show nothing of it (lib/shell, hasUpdates).
+// person's place over it. A browser and an app without the calls (one from a store, one for iOS, an older one) show
+// nothing of it (lib/shell, hasUpdates).
 
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
@@ -24,8 +26,8 @@ export interface UpdateState {
   news: string | null
 }
 
-// Where a version is got by hand: what the app's own menu opens.
-export const MANUAL_URL = 'https://github.com/PetalBook-Official/PetalBook-Desktop'
+// Where a version is got by hand: the official download page, for every platform.
+export const MANUAL_URL = 'https://petalbook.app/download/'
 
 const STEPS = ['none', 'checking', 'available', 'downloading', 'ready'] as const
 const PROBLEMS = ['offline', 'refused', 'space', 'failed'] as const
@@ -201,7 +203,7 @@ function take(payload: unknown) {
 
 export const WAIT = { poll: 300, save: 8_000, refused: 15_000 }
 
-// Starts following the app, in a desktop app that has updates. Returns how to stop.
+// Starts following the app, in an app that updates itself. Returns how to stop.
 export function installAppUpdate(): () => void {
   if (!hasUpdates()) return () => {}
   const shell = shellNow()

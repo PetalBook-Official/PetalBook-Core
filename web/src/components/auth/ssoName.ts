@@ -7,6 +7,6 @@ export const ssoName = (sso: Pick<DiscoveredSSO, 'name' | 'organization'>): stri
   sso.organization?.name ||
   sso.name
     .replace(/(^|[^a-z\d])(SSO|single sign-on)\s*$/i, '$1')
-    .replace(/单点登录\s*$/, '')
+    .replace(/(单点登录|單一登入)\s*$/, '')
     .replace(/[\s-]+$/, '')
     .trim()

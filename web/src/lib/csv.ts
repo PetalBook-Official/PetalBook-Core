@@ -60,10 +60,27 @@ export function parseCsv(text: string): string[][] {
 type Column = 'user' | 'role' | 'name' | 'groups'
 
 const HEADS: Record<Column, string[]> = {
-  user: ['user', 'username', 'email', 'e-mail', 'mail', 'user name', '用户', '用户名', '邮箱', '邮件', '账号'],
+  user: [
+    'user',
+    'username',
+    'email',
+    'e-mail',
+    'mail',
+    'user name',
+    '用户',
+    '用户名',
+    '邮箱',
+    '邮件',
+    '账号',
+    '使用者',
+    '使用者名稱',
+    '電子郵件',
+    '郵件',
+    '帳號',
+  ],
   role: ['role', '角色'],
-  name: ['name', 'display name', 'full name', '名字', '姓名', '名称'],
-  groups: ['groups', 'group', '组', '分组', '群组'],
+  name: ['name', 'display name', 'full name', '名字', '姓名', '名称', '名稱'],
+  groups: ['groups', 'group', '组', '分组', '群组', '組', '群組'],
 }
 
 // The columns of a file by the words of its first row; a first row that names none of them is data, and the

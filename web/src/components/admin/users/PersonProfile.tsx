@@ -13,8 +13,9 @@ import { ts } from '@/i18n/storage'
 import { tp } from '@/i18n/people'
 import { tsec } from '@/i18n/security'
 import { tt } from '@/i18n/tenants'
-import { adminKindOf, isAdminAccount } from '@/lib/access'
+import { isAdminAccount } from '@/lib/access'
 import { OwnLimitsRows } from '../OwnLimits'
+import { useAccountActs } from '../TenantScope'
 import { BlockError, BlockPart } from '../settings/Changed'
 import { SettingsDraft, useDraftBlock, useFormValues, useSettingsDraft } from '../settings/draft'
 import { PersonCard, CardBody, CardRows } from './PersonCard'
@@ -62,8 +63,8 @@ function ProfileCards({
 }) {
   const [editing, setEditing] = useState(false)
   const store = useSettingsDraft()?.store
-  // A site administrator is edited by site administrators only; the server refuses anyone else.
-  const canEdit = site || adminKindOf(u) !== 'site'
+  // Whoever may not change the account reads what the server tells them of it, with no control.
+  const canEdit = useAccountActs().change
   const showSiteAdmin = isAdminAccount(u) && site && u.siteAdmin !== undefined
   const form = useFormValues<{ emailVerified: boolean; role: Role; siteAdmin: boolean; remoteExempt: boolean }>({
     emailVerified: u.emailVerified,
@@ -126,6 +127,18 @@ function ProfileCards({
             <span className="break-all">{u.email || tp.profile.noEmail}</span>
             {isManaged(u) && u.email && <Badge variant="secondary">{tp.admin.managed}</Badge>}
           </dd>
+          {!canEdit && (
+            <>
+              <dt className="text-muted-foreground">{tc.person.profile.role}</dt>
+              <dd className="min-w-0 break-words">{t.roles[u.role]}</dd>
+              {u.email && (
+                <>
+                  <dt className="text-muted-foreground">{tsec.users.emailVerified}</dt>
+                  <dd>{u.emailVerified ? tm.emails.verified : tm.emails.unverified}</dd>
+                </>
+              )}
+            </>
+          )}
         </dl>
         {u.emails && u.emails.length > 1 && (
           <CardBody>
@@ -135,74 +148,78 @@ function ProfileCards({
             </div>
           </CardBody>
         )}
-        <CardRows>
-          <ToggleRow
-            id="emailVerified"
-            title={tsec.users.emailVerified}
-            help={tsec.users.emailVerifiedHelp}
-            changed={fields.includes('emailVerified')}
-            checked={v.emailVerified}
-            disabled={off || !u.email}
-            label={tsec.users.emailVerified}
-            onChange={(on) => form.set({ emailVerified: on })}
-          />
-        </CardRows>
-      </PersonCard>
-      <PersonCard title={tc.person.profile.permissions} id="person-permissions">
-        <CardRows>
-          <BlockPart id={part('role')}>
-            <SettingsRow
-              title={tc.person.profile.role}
-              help={tc.person.profile.roleHelp}
-              controlId={`role-${u.id}`}
-              changed={fields.includes('role')}
-            >
-              <div className="grid gap-1">
-                <NativeSelect
-                  id={`role-${u.id}`}
-                  className="h-10 w-full sm:w-44 lg:h-8"
-                  aria-label={t.fmt.labeled(u.name, t.users.role)}
-                  value={v.role}
-                  disabled={off}
-                  onChange={(e) => form.set({ role: e.target.value as Role })}
-                >
-                  {ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {t.roles[r]}
-                    </option>
-                  ))}
-                </NativeSelect>
-                <BlockError id={part('role')} />
-              </div>
-            </SettingsRow>
-          </BlockPart>
-          {showSiteAdmin && (
+        {canEdit && (
+          <CardRows>
             <ToggleRow
-              id="siteAdmin"
-              title={tt.siteAdminSwitch}
-              help={tc.person.profile.siteAdminHelp}
-              changed={fields.includes('siteAdmin')}
-              checked={v.siteAdmin}
-              disabled={off}
-              label={tt.siteAdminFor(u.name)}
-              onChange={(on) => form.set({ siteAdmin: on })}
+              id="emailVerified"
+              title={tsec.users.emailVerified}
+              help={tsec.users.emailVerifiedHelp}
+              changed={fields.includes('emailVerified')}
+              checked={v.emailVerified}
+              disabled={off || !u.email}
+              label={tsec.users.emailVerified}
+              onChange={(on) => form.set({ emailVerified: on })}
             />
-          )}
-          {site && (
-            <ToggleRow
-              id="remoteExempt"
-              title={ts.users.remoteExempt}
-              help={ts.users.remoteExemptHelp}
-              changed={fields.includes('remoteExempt')}
-              checked={v.remoteExempt}
-              disabled={off}
-              label={t.fmt.labeled(ts.users.remoteExempt, u.name)}
-              onChange={(on) => form.set({ remoteExempt: on })}
-            />
-          )}
-        </CardRows>
+          </CardRows>
+        )}
       </PersonCard>
-      {u.quota && (
+      {canEdit && (
+        <PersonCard title={tc.person.profile.permissions} id="person-permissions">
+          <CardRows>
+            <BlockPart id={part('role')}>
+              <SettingsRow
+                title={tc.person.profile.role}
+                help={tc.person.profile.roleHelp}
+                controlId={`role-${u.id}`}
+                changed={fields.includes('role')}
+              >
+                <div className="grid gap-1">
+                  <NativeSelect
+                    id={`role-${u.id}`}
+                    className="h-10 w-full sm:w-44 lg:h-8"
+                    aria-label={t.fmt.labeled(u.name, t.users.role)}
+                    value={v.role}
+                    disabled={off}
+                    onChange={(e) => form.set({ role: e.target.value as Role })}
+                  >
+                    {ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {t.roles[r]}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                  <BlockError id={part('role')} />
+                </div>
+              </SettingsRow>
+            </BlockPart>
+            {showSiteAdmin && (
+              <ToggleRow
+                id="siteAdmin"
+                title={tt.siteAdminSwitch}
+                help={tc.person.profile.siteAdminHelp}
+                changed={fields.includes('siteAdmin')}
+                checked={v.siteAdmin}
+                disabled={off}
+                label={tt.siteAdminFor(u.name)}
+                onChange={(on) => form.set({ siteAdmin: on })}
+              />
+            )}
+            {site && (
+              <ToggleRow
+                id="remoteExempt"
+                title={ts.users.remoteExempt}
+                help={ts.users.remoteExemptHelp}
+                changed={fields.includes('remoteExempt')}
+                checked={v.remoteExempt}
+                disabled={off}
+                label={t.fmt.labeled(ts.users.remoteExempt, u.name)}
+                onChange={(on) => form.set({ remoteExempt: on })}
+              />
+            )}
+          </CardRows>
+        </PersonCard>
+      )}
+      {canEdit && u.quota && (
         <PersonCard title={tc.person.profile.limits} description={tu.own.help} id="person-limits">
           <OwnLimitsRows userId={u.id} own={u.quota} />
         </PersonCard>

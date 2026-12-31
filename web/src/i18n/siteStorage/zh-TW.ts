@@ -1,0 +1,83 @@
+// Written from zh-CN.ts by web/dev/zhTw of PetalBook Core: change that file or words.txt there, and run it again.
+
+// 站点存储组织（3.6）：站点提供给所有租户的存储，一个 GitHub 组织，存储模式「站点存储」。
+
+export const siteStorageZhTW = {
+  title: '網站儲存組織',
+  intro:
+    '網站管理員可以指定一個 GitHub 組織，作為提供給本網站上所有組織的儲存：每個空間在其中有獨立的私人儲存庫（儲存模式「網站儲存」）。現有空間不會自動移轉，如有需要，請在「待移轉」中移轉。',
+  tos: 'GitHub 的服務條款不鼓勵將其用作通用儲存；資料量大時，GitHub 可能限速，甚至暫停該組織。這只是可選的存放方式，不是唯一的一份副本：附件應盡量存放在伺服器或物件儲存上。',
+  loadFailed: '無法載入網站儲存組織',
+  none: '尚未設定網站儲存組織：「網站儲存」暫不可用，已選擇它的使用者也無法建立空間。',
+  installation: '網站應用程式的安裝 ID',
+  installationHelp:
+    '請填寫 PetalBook 應用程式在該 GitHub 組織上的安裝 ID（即 GitHub 上安裝設定頁地址末尾的數字）。未被本網站上任何組織或個人佔用的安裝，會在儲存時由網站認領。',
+  installationInvalid: '安裝 ID 須為正整數。',
+  save: '使用這個安裝',
+  change: '改用這個安裝',
+  saving: '儲存中…',
+  saved: '已儲存',
+  saveFailed: '無法儲存網站儲存組織',
+  checkFailed: '無法檢查網站儲存組織',
+  removeFailed: '無法移除網站儲存組織',
+  removeBody: '「網站儲存」不能再用於新空間。GitHub 上的儲存庫不會被變更。',
+  removeInUse: (n: number) =>
+    `${n} 個空間（包括資源回收筒中的空間，以及移轉後留下的儲存庫）建在該組織中：它們會保留在原處，須待其移出後才能移除。`,
+  oldHelp: '唯讀：這些組織中仍有空間（包括資源回收筒中的空間，以及移轉後留下的儲存庫），其儲存庫保留在原處。',
+  notInstalled:
+    '該應用程式已從 GitHub 組織解除安裝，或其安裝已被刪除：網站儲存暫不可用，建在其中的空間也無法存取。請重新安裝應用程式，再在此處重新設定。',
+  errors: {
+    not_site: '該安裝已被本網站上的某個組織或個人使用，或不是本網站應用程式的安裝。',
+    not_organization: '該安裝屬於個人帳號：網站儲存必須是 GitHub 組織。',
+    host_not_allowed: '伺服器不允許使用該 GitHub 主機。',
+    rate_limited: '要求過於頻繁，請稍後重試。',
+    provider_not_configured: '伺服器尚未設定 GitHub 應用程式。',
+    forbidden: '沒有權限。',
+  } as Record<string, string>,
+  rebuild: {
+    title: '從儲存庫重建空間',
+    help: '伺服器沒有資料庫或資料庫遺失時，可以根據組織中的儲存庫重建空間。',
+    button: '重建空間',
+    dialogTitle: '從網站儲存組織重建空間？',
+    dialogBody:
+      '伺服器將讀取組織中帶 petalbook 標記的儲存庫，為伺服器尚未識別的空間重建空間（包括頁面和版本記錄；有附件儲存庫的一併重建），並放入儲存庫中記錄的組織；該組織已不存在，或你不在其中時，放入預設組織。成員、角色、收藏和設定不儲存在儲存庫中：重建出的空間只有你一個擁有者，之後可逐個轉交給他人。伺服器已識別的空間不會被變更。',
+    planLine: (owner: string, installation: number) => `讀取 GitHub 組織 ${owner}（安裝 ${installation}）`,
+    checking: '正在計算將產生的影響…',
+    checkFailed: '無法計算將產生的影響',
+    typeCount: (n: number) => `輸入 ${n} 確認`,
+    typeCountHelp: (n: number) => `輸入 ${n} 後點選開始。`,
+    cancel: '取消',
+    retry: '重試',
+    start: '開始重建',
+    starting: '正在開始…',
+    stale: '確認之後網站儲存組織發生了變化。請重新檢視後再確認。',
+    lookAgain: '重新檢視',
+    expired: '此次確認已過期或已被使用，請重新操作。',
+    states: {
+      queued: '排隊中',
+      running: '正在重建…',
+      done: '重建完成',
+      interrupted: '伺服器已停止，重建未完成；已建出的空間予以保留。',
+      failed: '重建失敗',
+      cancelled: '重建已取消',
+    } as Record<string, string>,
+    progress: (done: number, total: number) => `已處理 ${done} / ${total} 個儲存庫`,
+    progressLabel: '重建進度',
+    close: '關閉',
+    madeTitle: (n: number) => `重建出 ${n} 個空間`,
+    madeNone: '沒有需要重建的空間：組織中儲存庫對應的空間，伺服器均已識別。',
+    madeHelp: '這些空間目前只有你一個擁有者：請將它們轉交給相應的使用者（使用使用者的轉交功能）。',
+    known: (n: number) => `${n} 個儲存庫對應的空間已被伺服器識別，未作變更。`,
+    space: '空間',
+    tenant: '組織',
+    wanted: (tenant: string) => `儲存庫中記錄的組織為 ${tenant}，空間已放入另一個組織（原組織已不存在，或你不在其中）`,
+    repository: '儲存庫',
+    assetsRepository: '附件儲存庫',
+    failedTitle: '未能重建的儲存庫',
+    errors: {
+      busy: '已有一個重建正在執行，請等待其結束。',
+      no_site_storage: '網站尚無可用的儲存組織。',
+      forbidden: '沒有權限。',
+    } as Record<string, string>,
+  },
+}

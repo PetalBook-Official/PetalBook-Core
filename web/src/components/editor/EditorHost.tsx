@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { ApiError, spaceApi } from '@/api/client'
 import { connection } from '@/api/exchange'
 import { usePlaceGone } from '@/lib/navPlaces'
-import type { Page } from '@/api/types'
+import type { Page, PageDraft } from '@/api/types'
 import {
   invalidateListings,
   pageReadAfter,
@@ -20,10 +20,10 @@ import {
   useUrls,
 } from '@/api/hooks'
 import { docToMarkdown } from '@/markdown'
-import { draftRef, draftRefFor, draftsToOpen, loadDraft } from '@/editor/draftStore'
+import { clearHeld, draftRef, draftRefFor, draftsToOpen, loadDraft } from '@/editor/draftStore'
 import { hold, pageOf, settled } from '@/editor/pageLock'
 import { waitForSaves } from '@/editor/saveController'
-import { recoverDraft } from '@/editor/recoverDraft'
+import { recoverDraft, serverDraftToCreateInput } from '@/editor/recoverDraft'
 import { Button } from '@/components/ui/button'
 import { ErrorState } from '@/components/common'
 import { EditorSkeleton } from '@/components/skeletons'
@@ -32,6 +32,7 @@ import { useSliding } from '@/components/ui/slide'
 import { EditorSession } from '@/components/editor/EditorSession'
 import { knownPage, useKnownDocument, useKnownHead, type KnownDocument } from '@/components/editor/PageHead'
 import { KeptBar, KeptPage, putBack, useLate, type KeptNote } from '@/components/editor/KeptPage'
+import { KeptText } from '@/components/editor/KeptText'
 import { StillBar } from '@/components/editor/StillBar'
 import { makeUnderBar, UnderBar, UnderBarContext } from '@/components/editor/UnderBar'
 import { useStillPage } from '@/components/editor/stillPage'
@@ -238,7 +239,7 @@ function PageLoader({
   if (error && !looking) {
     const missing = error instanceof ApiError && error.code === 'not_found'
     // Whatever was typed here and never saved is kept: offer it back.
-    if (missing) return <MissingPage space={space} id={id} userId={userId} frame={frame} />
+    if (missing) return <MissingPage space={space} id={id} userId={userId} frame={frame} theirs={error.draft} />
     return (
       <>
         <FrameBar frame={frame} space={space} id={id} />
@@ -450,35 +451,58 @@ function BackLink({ frame }: { frame: EditorFrame }) {
   )
 }
 
-function MissingPage({ space, id, userId, frame }: { space: string; id: string; userId: string; frame: EditorFrame }) {
+function MissingPage({
+  space,
+  id,
+  userId,
+  frame,
+  theirs,
+}: {
+  space: string
+  id: string
+  userId: string
+  frame: EditorFrame
+  // The person's own draft that the server still has of a page that is gone.
+  theirs?: PageDraft | null
+}) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const urls = useUrls()
   const { write } = useSpacePermissions()
   const [ref] = useState(() => draftRefFor(userId, space, id))
-  // Putting text back makes a page: only for someone who may.
-  const [draft] = useState(() => (write ? draftsToOpen(ref).local : null))
+  // One text is offered: what this device never sent, else the server's draft, else the copy of what was sent.
+  const [{ local, server }] = useState(() => {
+    const local = draftsToOpen(ref).local
+    return { local, server: theirs ?? null }
+  })
+  const draft = local && (local.confirmed === undefined || !server) ? local : null
+  const kept = draft ?? server
   // Come back to by the phone's bar, it gives way to Home; not with text to put back.
-  usePlaceGone(frame.kind !== 'peek' && !draft)
+  usePlaceGone(frame.kind !== 'peek' && !kept)
   const [busy, setBusy] = useState(false)
-  const preview = (() => {
-    if (draft?.bodyText !== undefined) return draft.bodyText.slice(0, 400)
-    if (!draft?.bodyJson) return draft?.under?.slice(0, 400) ?? ''
+  const title = draft ? draft.fields.title : typeof server?.meta.title === 'string' ? server.meta.title : ''
+  const body = () => {
+    if (!draft) return server?.body ?? ''
+    if (draft.bodyText !== undefined) return draft.bodyText
+    if (!draft.bodyJson) return draft.under ?? ''
     try {
-      return docToMarkdown(draft.bodyJson).slice(0, 400)
+      return docToMarkdown(draft.bodyJson)
     } catch {
       return ''
     }
-  })()
+  }
 
   const recover = async () => {
-    if (!draft) return
     setBusy(true)
     try {
-      const page = await recoverDraft(ref, draft, {
-        create: (input) => spaceApi(space).createPage(input),
-        toMarkdown: docToMarkdown,
-      })
+      const api = spaceApi(space)
+      const page = draft
+        ? await recoverDraft(ref, draft, { create: (input) => api.createPage(input), toMarkdown: docToMarkdown })
+        : await api.createPage(serverDraftToCreateInput(server!))
+      // The server's draft is given up where the new page has its text.
+      if (server && (!draft || draft.held === server.version))
+        await api.deleteDraft(id, server.version, undefined, true).catch(() => {})
+      if (!draft && local) clearHeld(ref, local.token)
       void invalidateListings(qc, space)
       toast.success(t.editor.recovered)
       if (frame.kind === 'peek') (frame.onPutBack ?? frame.onOpenPage)(page.id)
@@ -494,20 +518,15 @@ function MissingPage({ space, id, userId, frame }: { space: string; id: string; 
       <FrameBar frame={frame} space={space} id={id} />
       <div className="mx-auto flex max-w-[560px] flex-col items-center gap-4 px-5 py-20 text-center">
         <p className="text-sm text-muted-foreground">{frame.kind === 'peek' ? t.peek.notFound : t.editor.notFound}</p>
-        {draft && (
-          <section className="w-full rounded-lg border p-4 text-left">
-            <h2 className="text-sm font-medium">{t.editor.recoverTitle}</h2>
-            <p className="mt-1 text-xs text-muted-foreground">{inPlace(t.editor.recoverHelp, t.local.recoverHelp)}</p>
-            {(draft.fields.title || preview) && (
-              <div className="mt-3 rounded-md bg-muted p-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words">
-                {draft.fields.title && <div className="mb-1 font-medium">{draft.fields.title}</div>}
-                {preview}
-              </div>
-            )}
-            <Button className="mt-3" size="sm" busy={busy && t.editor.recovering} onClick={() => void recover()}>
-              {t.editor.recover}
-            </Button>
-          </section>
+        {kept && (
+          <KeptText
+            heading={draft ? t.editor.recoverTitle : t.editor.keptTitle}
+            help={draft && write ? inPlace(t.editor.recoverHelp, t.local.recoverHelp) : undefined}
+            title={title}
+            text={body}
+            onRecover={write ? () => void recover() : undefined}
+            busy={busy}
+          />
         )}
         <BackLink frame={frame} />
       </div>

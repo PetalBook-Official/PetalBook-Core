@@ -512,6 +512,8 @@ export interface NavBar {
   // Whether the page keeps the bar's height free, also while the bar is not on the screen (under a dialog). False on
   // a document page and from 768 px.
   room?: boolean
+  // A new version of the app is ready and was not put off: the dot on "Me".
+  updateReady?: boolean
 }
 export const setNavBar = (bar: NavBar) => void call('nav.bar', bar)
 
@@ -900,10 +902,10 @@ export function setShareTargets({ spaces, folders, ...rest }: ShareTargets) {
   return call('share.targets', { ...rest, spaces: told, ...(recent && { folders: recent }) })
 }
 
-// The app's own updates (PetalBook-Desktop, docs/updates.md): a desktop's app that lists every one of these keeps
-// itself up to date, and only there is anything of it shown.
+// The app's own updates (docs/design/apps.md §7.9): an app that lists every one of these keeps itself up to date,
+// whatever it runs on, and only there is anything of it shown. It may list `update.store` too, and then its own updates
+// are what the page offers.
 export const hasUpdates = () =>
-  current()?.platform === 'desktop' &&
   has('update.state') &&
   has('update.check') &&
   has('update.download') &&
@@ -923,7 +925,7 @@ export async function updateCall(name: 'update.state' | 'update.check' | 'update
     return null
   }
 }
-// A phone's app is updated by its store: the shell opens its own page there. It knows which; the page never does.
+// An app from a store is updated there: the shell opens its own page in it. It knows which; the page never does.
 export const opensStore = () => has('update.store')
 export const openStore = (): Promise<boolean> =>
   current()!

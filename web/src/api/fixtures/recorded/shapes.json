@@ -72,7 +72,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -129,7 +130,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -344,7 +346,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -2000,7 +2003,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -3591,11 +3595,11 @@
     "created": "string",
     "dormant": "boolean",
     "evictedSpaces": "number",
-    "firstWrite": "null",
+    "firstWrite?": "null|string",
     "graceSpaces": "number",
     "heldBytes": "number",
-    "lastActive": "string",
-    "measuredAt": "null|string",
+    "lastActive?": "null|string",
+    "measuredAt?": "null|string",
     "overdueSpaces": "number",
     "pinnedSpaces": "number",
     "remoteSpaces": "number",
@@ -3902,7 +3906,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -4429,7 +4434,7 @@
      "pages": "null",
      "spaces": "number"
     },
-    "measuredAt": "null|string",
+    "measuredAt?": "null|string",
     "near": [],
     "over": [],
     "own": {
@@ -12852,7 +12857,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -12917,7 +12923,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -13356,7 +13363,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }
@@ -13444,7 +13452,8 @@
        {
         "label": {
          "en-US": "string",
-         "zh-CN": "string"
+         "zh-CN": "string",
+         "zh-TW": "string"
         },
         "value": "string"
        }

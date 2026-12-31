@@ -275,7 +275,7 @@ export function describeNotification(n: NotificationItem): Described {
       const differ = !!notes && !!assets && notes !== assets
       // The day of what this stage is about, where one is enough.
       const day = part === 'assets' ? assets || notes : notes || assets
-      const gap = pick({ 'en-US': ' ', 'zh-CN': '' })
+      const gap = pick({ 'en-US': ' ', 'zh-CN': '', 'zh-TW': '' })
       // What has passed is what the stage is about; the other day may still be to come.
       const body =
         stage === 'overdue'
@@ -301,7 +301,7 @@ export function describeNotification(n: NotificationItem): Described {
         title: p2.storageMoved.title(done, failed),
         body: [done > 0 ? p2.storageMoved.done(done) : '', failed > 0 ? p2.storageMoved.failed(failed) : '']
           .filter(Boolean)
-          .join(pick({ 'en-US': ' ', 'zh-CN': '' })),
+          .join(pick({ 'en-US': ' ', 'zh-CN': '', 'zh-TW': '' })),
         to: CLOUD_STORAGE_PATH,
       }
     }

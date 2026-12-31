@@ -448,6 +448,7 @@ export const consoleZhCN = {
     noMatch: '没有符合的成员。',
     loadFailed: '无法加载成员',
     roleOf: (name: string) => `${name} 的角色`,
+    export: '导出…',
     suspend: '暂停',
     resume: '恢复',
     remove: '移出…',

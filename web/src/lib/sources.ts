@@ -1,8 +1,9 @@
 import { pick } from '@/i18n'
+import { sourcesZhCN } from '@/i18n/sources/zh-CN.ts'
+import { zhTW } from '@/i18n/zhTW.ts'
 
 // The sources a space offers when it has chosen none (space.yml `sources:`), in the language of the page.
-export const DEFAULT_SOURCES_ZH = ['原创', '互联网', '书', '电影', '音乐', '对话'] as const
-export const DEFAULT_SOURCES_EN = ['Original', 'Internet', 'Book', 'Film', 'Music', 'Conversation'] as const
+const sourcesEn = ['Original', 'Internet', 'Book', 'Film', 'Music', 'Conversation']
 export const DEFAULT_SOURCES: string[] = [
-  ...pick<readonly string[]>({ 'en-US': DEFAULT_SOURCES_EN, 'zh-CN': DEFAULT_SOURCES_ZH }),
+  ...pick<readonly string[]>({ 'en-US': sourcesEn, 'zh-CN': sourcesZhCN, 'zh-TW': zhTW.sourcesZhTW }),
 ]

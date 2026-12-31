@@ -37,7 +37,7 @@ import { inDevicePlace, inShell, opensWindows } from '@/lib/shell'
 import { absoluteTime, relativeTime } from '@/lib/time'
 import { countCharacters, countWords } from '@/lib/wordCount'
 import { t, type Messages } from '@/i18n'
-import { tp } from '@/i18n/publish'
+import { tp, type PublishMessages } from '@/i18n/publish'
 import { ttd } from '@/i18n/todos'
 import { todosEn } from '@/i18n/todos/en-US'
 import { todosZhCN } from '@/i18n/todos/zh-CN'
@@ -46,9 +46,11 @@ import { useQuickCapture } from '@/components/layout/QuickCapture'
 import { useSearchDialog } from '@/components/search/SearchDialog'
 import { tnav } from '@/i18n/nav'
 import { useShellBarPlace } from '@/lib/windowEdges'
-import { enPublish, zhPublish } from '@/i18n/publishBoth'
+import { publishEn } from '@/i18n/publish/en-US'
+import { publishZhCN } from '@/i18n/publish/zh-CN'
 import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
+import { zhTWIfRead } from '@/i18n/zhTW'
 import { tsh } from '@/i18n/sharing'
 import { sharingEn } from '@/i18n/sharing/en-US'
 import { sharingZhCN } from '@/i18n/sharing/zh-CN'
@@ -67,11 +69,15 @@ interface Facts {
   now: number
 }
 
-// The label of an action in both languages, so that either is found whichever one the interface is in.
-// The words the search finds an action by besides its label, from both dictionaries.
-const bothWords = (key: keyof typeof en.pageMenu.keywords) =>
-  `${en.pageMenu.keywords[key]} ${zhCN.pageMenu.keywords[key]}`
-const bothLabels = (pick: (m: Messages) => string) => `${pick(en)} ${pick(zhCN)}`
+// The label of an action in every language at hand, so that each is found whichever one the interface is in: English,
+// Simplified Chinese, and on its own pages Traditional Chinese.
+const inEach = <T,>(texts: readonly (T | undefined)[], words: (m: T) => string) =>
+  texts.map((m) => (m ? words(m) : '')).join(' ')
+const bothLabels = (words: (m: Messages) => string) => inEach<Messages>([en, zhCN, zhTWIfRead.zhTW], words)
+// The words the search finds an action by besides its label.
+const bothWords = (key: keyof typeof en.pageMenu.keywords) => bothLabels((m) => m.pageMenu.keywords[key])
+const bothPublish = (words: (m: PublishMessages) => string) =>
+  inEach<PublishMessages>([publishEn, publishZhCN, zhTWIfRead.publishZhTW], words)
 
 // The "…" menu of the top bar: what the bar has folded away (see topBarFold) is in it, besides what is always there,
 // and it can be searched. In a peek it also opens the page in full.
@@ -127,7 +133,8 @@ export function PageMenu({
   // The width the page names in its header, null for none (the person's default then); choosing saves the header.
   width: PageWidth | null
   onWidth: (width: PageWidth | null) => void
-  onHistory: () => void
+  // Absent where the caller does not see the history.
+  onHistory?: () => void
   // Absent in a peek, which has no backlinks panel.
   onBacklinks?: () => void
   // Opens the reminder picker; absent where a page has no to-dos (a peek, a server with no accounts, a view as a person).
@@ -216,7 +223,7 @@ export function PageMenu({
       reason: capture.available ? undefined : tnav.readOnly,
       onSelect: capture.open,
     },
-    history: {
+    history: !!onHistory && {
       id: 'history',
       label: t.history.open,
       keywords: `${bothLabels((m) => m.history.open)} ${bothWords('history')}`,
@@ -236,7 +243,7 @@ export function PageMenu({
       (phone || fold >= FOLD.extras) && {
         id: 'remind',
         label: ttd.page.action,
-        keywords: `${todosEn.page.action} ${todosZhCN.page.action} reminder to-do todo 提醒 待办`,
+        keywords: `${inEach([todosEn, todosZhCN, zhTWIfRead.todosZhTW], (m) => m.page.action)} reminder to-do todo 提醒 待办 待辦`,
         icon: <Bell />,
         onSelect: onRemind,
       },
@@ -253,7 +260,7 @@ export function PageMenu({
       id: 'share',
       label: tsh.share,
       // It is where a page is exported, printed and sent from: the words of those find it too.
-      keywords: `${sharingEn.share} ${sharingZhCN.share} share 分享 ${bothWords('export')} ${bothWords('print')} export print send copy pdf 导出 打印 发送 副本`,
+      keywords: `${inEach([sharingEn, sharingZhCN, zhTWIfRead.sharingZhTW], (m) => m.share)} share 分享 ${bothWords('export')} ${bothWords('print')} export print send copy pdf 导出 打印 发送 副本`,
       icon: <UserPlus />,
       onSelect: onShare,
     },
@@ -276,7 +283,7 @@ export function PageMenu({
     publish: canPublish && {
       id: 'publish',
       label: publicUrl ? tp.menu.unpublish : tp.menu.publish,
-      keywords: `${enPublish.menu.publish} ${zhPublish.menu.publish} ${enPublish.menu.keywords.publish} ${zhPublish.menu.keywords.publish}`,
+      keywords: bothPublish((m) => `${m.menu.publish} ${m.menu.keywords.publish}`),
       icon: publicUrl ? <GlobeLock /> : <Globe />,
       disabled: publish.isPending,
       onSelect: () =>
@@ -290,7 +297,7 @@ export function PageMenu({
       !!publicUrl && {
         id: 'copyPublic',
         label: tp.menu.copy,
-        keywords: `${enPublish.menu.copy} ${zhPublish.menu.copy} ${enPublish.menu.keywords.copy} ${zhPublish.menu.keywords.copy}`,
+        keywords: bothPublish((m) => `${m.menu.copy} ${m.menu.keywords.copy}`),
         icon: <Link2 />,
         onSelect: () =>
           void navigator.clipboard.writeText(publicUrl).then(
@@ -418,25 +425,39 @@ export function PageMenu({
                     left it a few pixels short and even a short name was cut. */}
                   <dd className="min-w-0 flex-1">
                     {/* The name is the index's, read with the page: the menu asks for nothing. The history says what changed. */}
-                    <button
-                      type="button"
-                      title={absoluteTime(editedAt)}
-                      onClick={() => {
-                        close()
-                        onHistory()
-                      }}
-                      className="-mx-1 inline-flex min-h-6 max-w-full items-center rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y"
-                    >
-                      {editor ? (
-                        <>
-                          {/* A long name is cut with an ellipsis; the time after it stays. */}
-                          <span className="min-w-0 truncate">{t.pageMenu.editedBy(editor.name)}</span>
-                          <span className="shrink-0 whitespace-pre"> · {edited}</span>
-                        </>
-                      ) : (
-                        t.pageMenu.edited(edited)
-                      )}
-                    </button>
+                    {onHistory ? (
+                      <button
+                        type="button"
+                        title={absoluteTime(editedAt)}
+                        onClick={() => {
+                          close()
+                          onHistory()
+                        }}
+                        className="-mx-1 inline-flex min-h-6 max-w-full items-center rounded px-1 underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y"
+                      >
+                        {editor ? (
+                          <>
+                            {/* A long name is cut with an ellipsis; the time after it stays. */}
+                            <span className="min-w-0 truncate">{t.pageMenu.editedBy(editor.name)}</span>
+                            <span className="shrink-0 whitespace-pre"> · {edited}</span>
+                          </>
+                        ) : (
+                          t.pageMenu.edited(edited)
+                        )}
+                      </button>
+                    ) : (
+                      <span title={absoluteTime(editedAt)} className="inline-flex min-h-6 max-w-full items-center">
+                        {editor ? (
+                          <>
+                            {/* A long name is cut with an ellipsis; the time after it stays. */}
+                            <span className="min-w-0 truncate">{t.pageMenu.editedBy(editor.name)}</span>
+                            <span className="shrink-0 whitespace-pre"> · {edited}</span>
+                          </>
+                        ) : (
+                          t.pageMenu.edited(edited)
+                        )}
+                      </span>
+                    )}
                   </dd>
                 </div>
               )}

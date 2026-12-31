@@ -65,6 +65,7 @@ import {
   fieldsOf,
   othersOf,
   SaveController,
+  storePace,
   sameData,
   waitForSaves,
   type ConflictInfo,
@@ -160,6 +161,7 @@ import { useTypeRule } from '@/lib/refusedTypes'
 import { failureText } from '@/lib/failure'
 import { readAhead } from '@/lib/staleChunk'
 import { inShell, sharesPdf } from '@/lib/shell'
+import { byLinkOnly, seesHistory } from '@/lib/permissions'
 import { pageAttachments, sendsFiles } from '@/lib/sendOut'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
 import { tp } from '@/i18n/pressure'
@@ -358,7 +360,11 @@ export function EditorSession({
   const [shareOpen, setShareOpen] = useState(false)
   const shared = useActiveSpace().spaces.find((s) => s.id === space)
   const lost = useContext(LostAccess)
-  const canShare = useCanShare() && !peek && !!shared && !lost
+  // Who only reads a space by its link is not shown what was taken out of a page before.
+  const history = !lost && seesHistory(shared)
+  // By the link alone the dialog has only the copy of the page: nothing to open where no copy may be made.
+  const sharable = !!shared && !lost && !(byLinkOnly(shared) && shared.canExport === false)
+  const canShare = useCanShare() && !peek && sharable
   // The reminder picker of the page: opened by the bell of the bar, the page's menu and the reminder line.
   const [remindOpen, setRemindOpen] = useState(false)
   const remindAvailable = useTodosAvailable() && remindsHere() && !peek
@@ -380,7 +386,7 @@ export function EditorSession({
     )
   }, [location, navigate])
   // In a peek the history is the full page's: there is no room for it in the panel.
-  const openHistory = () => (peek ? peek.onExpand({ openHistory: true }) : setHistoryOpen(true))
+  const openHistory = history ? () => (peek ? peek.onExpand({ openHistory: true }) : setHistoryOpen(true)) : undefined
   const subtitleRef = useRef<HTMLTextAreaElement>(null)
   const phone = useIsMobile()
   // What the bar of a phone watches to name the page (BarPageTitle): the big title, and the tools stuck under the bar.
@@ -420,6 +426,8 @@ export function EditorSession({
         draft: initial.draft,
         seed: restore.seed,
         draftToken: restore.kind === 'file' ? undefined : restore.token,
+        // Who writes by the space's link is told how long to wait between two stores.
+        ...(shared?.storeAfter ? storePace(shared.storeAfter) : {}),
         unread: unread && {
           error: unread.error,
           copy: unread.copy,
@@ -1496,7 +1504,7 @@ export function EditorSession({
                     onHistory={openHistory}
                     onBacklinks={peek ? undefined : toggleBacklinks}
                     onRemind={remindAvailable ? () => setRemindOpen(true) : undefined}
-                    onShare={shared && !lost ? () => setShareOpen(true) : undefined}
+                    onShare={sharable ? () => setShareOpen(true) : undefined}
                     onSave={() => void controller.commit()}
                     onMove={() => setMoveOpen(true)}
                     onDelete={() => setDeleteOpen(true)}

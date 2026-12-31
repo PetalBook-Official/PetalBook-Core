@@ -5,6 +5,7 @@ import { navEn } from './nav/en-US.ts'
 import { navZhCN } from './nav/zh-CN.ts'
 import type { NavMessages } from './navTypes.ts'
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 
 export type { NavMessages }
-export const tnav: NavMessages = pick({ 'en-US': navEn, 'zh-CN': navZhCN })
+export const tnav: NavMessages = pick({ 'en-US': navEn, 'zh-CN': navZhCN, 'zh-TW': zhTW.navZhTW })

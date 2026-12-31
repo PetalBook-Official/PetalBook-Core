@@ -6,6 +6,7 @@ import { templatesEn } from './templates/en-US.ts'
 import { templatesZhCN } from './templates/zh-CN.ts'
 import type { TemplatesMessages } from './templatesTypes.ts'
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 
 export type { TemplatesMessages }
-export const tt: TemplatesMessages = pick({ 'en-US': templatesEn, 'zh-CN': templatesZhCN })
+export const tt: TemplatesMessages = pick({ 'en-US': templatesEn, 'zh-CN': templatesZhCN, 'zh-TW': zhTW.templatesZhTW })

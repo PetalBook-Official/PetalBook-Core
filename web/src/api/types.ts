@@ -475,6 +475,16 @@ export interface PublicRef {
 // are sent back exactly as received; the server decides the key order.
 export type PageMeta = Record<string, unknown>
 
+// What the 404 of a shared page that is gone carries for the person who was editing it.
+export interface SharedGoneDraft {
+  version: string
+  baseRev: string
+  // "" unless they could change the title.
+  title: string
+  body: string
+  updated: string
+  stale: true
+}
 // The caller's draft of a page (docs/api.md, "Drafts"). `stale` means the file
 // moved on since `baseRev`, so the draft cannot be committed as it is.
 export interface PageDraft {
@@ -2466,7 +2476,8 @@ export interface SiteLink {
   // `help`, `rules`, `apps`, or the id of one the administrators added.
   id: string
   kind: SiteLinkKind
-  names: Record<Content, string>
+  // A name for each language of the site; one it has none for in Traditional Chinese goes by the Simplified one.
+  names: Record<Exclude<Content, 'zh-TW'>, string> & { 'zh-TW'?: string }
   icon: string
   url: string
   // In an answer about where links are read: only the places its reader can see.
@@ -4360,7 +4371,8 @@ export interface PersonUsage {
   over: PersonQuotaKey[]
   // The quotas the person is at 80 % of or more and not over.
   near: PersonQuotaKey[]
-  measuredAt: string | null
+  // Told to a site administrator across the whole site only; null until it was measured.
+  measuredAt?: string | null
 }
 export interface AdminUsageList {
   items: PersonUsage[]
@@ -4640,8 +4652,9 @@ export interface StoragePerson extends Partial<StorageDue> {
   user: { id: string; username: string; name: string; disabled: boolean }
   tenant: string
   created: string
-  lastActive: string | null
-  firstWrite: string | null
+  // Told to a site administrator across the whole site only, as measuredAt is; null for never.
+  lastActive?: string | null
+  firstWrite?: string | null
   dormant: boolean
   connected: boolean
   spaces: number
@@ -4652,7 +4665,7 @@ export interface StoragePerson extends Partial<StorageDue> {
   overdueSpaces: number
   usageBytes: number
   heldBytes: number
-  measuredAt: string | null
+  measuredAt?: string | null
 }
 export interface StoragePeopleList {
   items: StoragePerson[]

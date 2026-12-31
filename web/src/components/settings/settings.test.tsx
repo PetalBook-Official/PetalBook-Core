@@ -481,7 +481,7 @@ describe('the preferences', () => {
     const options = [...dialog()!.querySelectorAll<HTMLOptionElement>('#pref-language option')].map(
       (o) => o.textContent,
     )
-    expect(options).toEqual(['English', '简体中文'])
+    expect(options).toEqual(['English', '简体中文', '繁體中文'])
   })
 
   it('survives storage that refuses', async () => {

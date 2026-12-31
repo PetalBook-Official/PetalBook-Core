@@ -76,6 +76,9 @@ type Request struct {
 	// Name is the space's name: the title of a site and the name of a zip's
 	// top folder (a folder's own name is used for a folder).
 	Name string
+	// Lang is the language of whoever asked, for the list of what is not
+	// included: it is in English and Chinese, Traditional for its readers.
+	Lang string
 	// NoTop leaves the top folder of a folder's Markdown out: its pages and assets/
 	// are at the root of the zip, for an import into a folder that is chosen.
 	NoTop bool

@@ -61,7 +61,8 @@ export function PageActions({
   backlinksOpen?: boolean
   // Absent in a peek.
   onBacklinks?: () => void
-  onHistory: () => void
+  // Absent where the caller does not see the history.
+  onHistory?: () => void
   // A pointer or the focus reaches the button of the history.
   onNearHistory?: () => void
   canSave: boolean
@@ -111,18 +112,20 @@ export function PageActions({
                 <Link2 />
               </Button>
             )}
-            <Button
-              variant="ghost"
-              onClick={onHistory}
-              onPointerEnter={onNearHistory}
-              onFocus={onNearHistory}
-              title={t.history.openHint}
-              aria-label={t.history.open}
-              className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
-            >
-              <History />
-              <span className={hideFrom[FOLD.words]}>{t.history.open}</span>
-            </Button>
+            {onHistory && (
+              <Button
+                variant="ghost"
+                onClick={onHistory}
+                onPointerEnter={onNearHistory}
+                onFocus={onNearHistory}
+                title={t.history.openHint}
+                aria-label={t.history.open}
+                className={`${topBarTextButton} ${squareFrom[FOLD.words]} ${hideFrom[FOLD.extras]}`}
+              >
+                <History />
+                <span className={hideFrom[FOLD.words]}>{t.history.open}</span>
+              </Button>
+            )}
             {readOnly === false && versions && (
               <Button
                 variant="ghost"

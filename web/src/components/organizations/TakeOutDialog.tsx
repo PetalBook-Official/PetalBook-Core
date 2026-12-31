@@ -202,8 +202,9 @@ function Opened({ plan, self }: { plan: MembershipRemovalPlan; self: boolean }) 
       <h4 className="font-medium">{words.title(self, count)}</h4>
       <ScrollDown as="ul" className="grid max-h-32 gap-0.5">
         {pages.map((x) => (
-          <li key={`${x.space}/${x.page}`} className="truncate" title={x.title}>
-            {x.title || words.hidden} <span className="text-muted-foreground">· {x.spaceName}</span>
+          <li key={`${x.space}/${x.page}`} className="truncate" title={x.title || x.spaceName}>
+            {x.page ? x.title || words.hidden : words.space}{' '}
+            <span className="text-muted-foreground">· {x.spaceName}</span>
           </li>
         ))}
         {count > pages.length && <li className="text-muted-foreground">{words.more(count - pages.length)}</li>}

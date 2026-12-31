@@ -97,15 +97,16 @@ func (x *exporter) askSize(ctx context.Context, rel string) int64 {
 // writeMissing puts the list into a zip that lacks files.
 func (x *exporter) writeMissing(zo *zipOut) error {
 	var b strings.Builder
+	zh := chineseOf(x.req.Lang)
 	part := func(en, zh string, files []string) {
 		if len(files) > 0 {
 			listPart(&b, en, zh, files)
 		}
 	}
 	part("These attachments could not be included (the file could not be read, or its name cannot be used in an archive):",
-		"以下附件未能包含在内（文件无法读取，或其名称无法用于压缩包）：", x.missing)
+		zh.unreadable, x.missing)
 	part("These attachments are too large for a direct download and are not included. An export of the folder or the space generated in the background includes them:",
-		"以下附件过大，无法包含在直接下载中。在后台生成文件夹或空间的导出时会包含它们：", x.tooLarge)
+		zh.tooLarge, x.tooLarge)
 	if b.Len() == 0 {
 		return nil
 	}

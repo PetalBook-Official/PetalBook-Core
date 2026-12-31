@@ -33,6 +33,8 @@ export interface ErrorParams {
   notified?: string
   // How long to wait before asking again (Retry-After), as a phrase.
   wait?: string
+  // The most pages one change may cover (409 link_pages_limit).
+  max?: string
   // The seconds a restore is estimated to need (a restoring answer).
   eta?: string
   // The day something may be done again (409 username_change_limit).

@@ -380,7 +380,7 @@ export const tenantsEn: TenantsMessages = {
         flag: 'Publish and report',
         refuse: 'Refuse',
       },
-      'language.default': { 'en-US': 'English', 'zh-CN': '简体中文' },
+      'language.default': { 'en-US': 'English', 'zh-CN': '简体中文', 'zh-TW': '繁體中文' },
       'registration.mode': {
         open: 'Open registration',
         invite: 'Invitation only',

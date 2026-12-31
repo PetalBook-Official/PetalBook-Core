@@ -2,9 +2,14 @@
 // which loads on demand.
 
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 import { siteStorageEn } from './siteStorage/en-US.ts'
 import { siteStorageZhCN } from './siteStorage/zh-CN.ts'
 import type { SiteStorageMessages } from './siteStorageTypes.ts'
 
 export type { SiteStorageMessages }
-export const tss: SiteStorageMessages = pick({ 'en-US': siteStorageEn, 'zh-CN': siteStorageZhCN })
+export const tss: SiteStorageMessages = pick({
+  'en-US': siteStorageEn,
+  'zh-CN': siteStorageZhCN,
+  'zh-TW': zhTW.siteStorageZhTW,
+})

@@ -197,9 +197,9 @@ export const pageSharingEn: PageSharingMessages = {
     updated: (date) => `Updated ${date}`,
     noted: 'People who manage the sharing of this page can see that you opened it.',
     opening: 'Opening…',
-    signInTitle: 'Sign in to open this page',
-    signInText: 'This page is shared with people who are signed in.',
-    finishTitle: 'Finish signing in to open this page',
+    signInTitle: 'Sign in to open this link',
+    signInText: 'This link is for people who are signed in.',
+    finishTitle: 'Finish signing in to open this link',
     finishText: 'Your account has one more step to complete.',
     finish: 'Continue',
     againTitle: 'Open the link again',
@@ -211,6 +211,8 @@ export const pageSharingEn: PageSharingMessages = {
       seconds > 0 ? `Try again in ${seconds === 1 ? '1 second' : `${seconds} seconds`}.` : 'Try again.',
     retry: 'Try again',
     unreachable: 'The page could not be opened.',
+    saveToInbox: 'Save to my inbox',
+    lostPicture: (alt: string) => `(picture no longer available${alt ? `: ${alt}` : ''})`,
     goneTitle: 'This page can no longer be opened',
     goneText: 'It was deleted, its link was turned off, or its sharing was changed.',
     proofTitle: (org) => `${org} needs to verify you`,
@@ -249,18 +251,20 @@ export const pageSharingEn: PageSharingMessages = {
   // "Shared with me".
   shared: {
     title: 'Shared with me',
-    about: 'Pages people shared with you, and pages you opened by a link.',
-    empty: 'Nothing is shared with you yet. Pages people share with you and pages you open by a link appear here.',
-    failed: 'The pages shared with you could not be loaded.',
-    moreFailed: 'More pages could not be loaded.',
+    about: 'Pages people shared with you, and pages and spaces you opened by a link.',
+    empty:
+      'Nothing is shared with you yet. Pages people share with you, and pages and spaces you open by a link, appear here.',
+    failed: 'What is shared with you could not be loaded.',
+    moreFailed: 'More could not be loaded.',
     search: 'Search by title',
-    noMatch: 'No pages match.',
+    noMatch: 'Nothing matches.',
+    space: 'Space',
     opened: (date) => `Opened ${date}`,
     canRead: 'Can read',
     canEdit: 'Can edit',
     by: (name, date) => `Shared by ${name} on ${date}`,
     invitations: 'Invitations',
-    pages: 'Pages',
+    pages: 'Pages and spaces',
     invitedBy: (name) => (name ? `${name} shared a page with you` : 'New page shared with you'),
     sentTo: (email) => `Sent to ${email}`,
     accept: 'Accept',
@@ -273,6 +277,8 @@ export const pageSharingEn: PageSharingMessages = {
     removeNamed: (title) => `Remove “${title}” from my list`,
     removeTitle: 'Remove from your list?',
     removeText: (title) => `“${title}” will be removed from your list. Opening its link again brings it back.`,
+    removeSpaceText: (title) =>
+      `The space “${title}” will be removed from your list, and you will no longer be able to open it. Opening its link again brings it back.`,
     removeConfirm: 'Remove',
     removed: (title) => `“${title}” removed`,
     removeFailed: 'The page could not be removed',
@@ -280,12 +286,13 @@ export const pageSharingEn: PageSharingMessages = {
 
   // The plan of taking a person out of an organization.
   openedByLink: {
-    title: (self, n) => `${self ? 'You' : 'They'} opened ${n === 1 ? '1 page' : `${n} pages`} through a link`,
+    title: (self, n) => `${self ? 'You' : 'They'} opened ${n === 1 ? '1 item' : `${n} items`} through a link`,
     text: (self) =>
       self
-        ? 'The page addresses stop working for you at once, but you may still have the links.'
-        : 'The page addresses stop working for them at once, but they may still have the links. Replace the links where that matters.',
+        ? 'These addresses stop working for you at once, but you may still have the links.'
+        : 'These addresses stop working for them at once, but they may still have the links. Replace the links where that matters.',
     hidden: 'A page you cannot read',
-    more: (n) => (n === 1 ? '1 more page' : `${n} more pages`),
+    space: 'The whole space',
+    more: (n) => (n === 1 ? '1 more' : `${n} more`),
   },
 }
