@@ -5434,9 +5434,17 @@
   "updated?": "string"
  },
  "GET /api/shared/{}/{} 404": {
+  "draft?": {
+   "baseRev": "string",
+   "body": "string",
+   "stale": "boolean",
+   "title": "string",
+   "updated": "string",
+   "version": "string"
+  },
   "error": "string",
   "message": "string",
-  "request": "string"
+  "request?": "string"
  },
  "GET /api/shared/{}/{}/files/assets/{} 404": {
   "error": "string",

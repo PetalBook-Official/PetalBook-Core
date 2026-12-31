@@ -1857,6 +1857,29 @@ function suite(target: Target) {
                 access: 'edit',
               })
 
+              // One page by its own link, edited and deleted: their text is there, and nothing of the page.
+              const lone = await call(owner, 'POST', `${at}/pages`, { folder: '', meta: { title: 'Lone' }, body: 'z' })
+              const other = `/api/shared/${id}/${lone.json.id}`
+              const byPage = await call(owner, 'PUT', `${at}/pages/${lone.json.id}/sharing`, LINK)
+              expect((await call(admin, 'DELETE', `/api/shared/${id}/me`)).status).toBe(204)
+              expect((await open(admin, linkOf(byPage.json))).status).toBe(200)
+              const text = { baseRev: (await call(admin, 'GET', other)).json.rev, body: 'mine' }
+              const stored = await call(admin, 'PUT', `${other}/draft`, text)
+              expect(stored.status, JSON.stringify(stored.json)).toBe(200)
+              expect((await call(owner, 'DELETE', `${at}/pages/${lone.json.id}`)).status).toBe(204)
+              const kept = await call(admin, 'GET', other)
+              expect(words(kept)).toEqual([404, 'not_found'])
+              expect(kept.json.draft).toMatchObject({
+                version: stored.json.version,
+                title: '',
+                body: 'mine',
+                stale: true,
+              })
+              expect((await call(mate, 'GET', other)).json.draft).toBeUndefined()
+              expect((await call(admin, 'DELETE', `${other}/draft?version=${stored.json.version}`)).status).toBe(204)
+              expect((await call(admin, 'GET', other)).json.draft).toBeUndefined()
+              expect((await open(admin, link)).status).toBe(200)
+
               // Who opened it, a block, and leaving.
               const opened = (await call(owner, 'GET', `${at}/sharing/opened`)).json
               expect(opened).toMatchObject({ people: [{ blocked: false }], next: '' })
