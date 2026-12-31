@@ -1857,6 +1857,8 @@ export const adminRoutes: Route[] = [
     'GET',
     '/api/admin/storage/people',
     (c) => {
+      if (!signedIn(c.data).siteAdmin && (c.query.get('sort') === 'lastActive' || c.query.get('inactiveDays')))
+        throw new Refusal(403, 'forbidden', 'site administrators only')
       const rows = c.data.auth.users
         .filter((u) => has(`${u.username} ${u.name}`, c.query.get('q')))
         .map((u): StoragePerson => storagePerson(c, u))
@@ -3572,8 +3574,7 @@ function storagePerson(c: Ctx, u: UserRec): StoragePerson {
     user: { ...who(u), disabled: u.disabled },
     tenant: u.tenant?.id ?? DEFAULT_TENANT,
     created: u.created,
-    lastActive: u.created,
-    firstWrite: null,
+    ...(signedIn(c.data).siteAdmin ? { lastActive: u.created, firstWrite: null } : {}),
     dormant: false,
     connected: false,
     spaces: spacesOf(c).length,

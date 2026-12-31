@@ -4504,8 +4504,9 @@ export interface StoragePerson {
   user: { id: string; username: string; name: string; disabled: boolean }
   tenant: string
   created: string
-  lastActive: string | null
-  firstWrite: string | null
+  // Told to a site administrator across the whole site only; null for never.
+  lastActive?: string | null
+  firstWrite?: string | null
   dormant: boolean
   connected: boolean
   spaces: number

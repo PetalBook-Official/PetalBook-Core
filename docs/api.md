@@ -18917,6 +18917,11 @@ People and what they hold, one page at a time:
 - Filters: `dormant=1`, `remote=none|some`, `deadline=grace|overdue`,
   `inactiveDays={n}` (`lastActive` at least `n` days ago, or never),
   `disabled=0|1`. `q` matches username or name as `GET /api/users` does.
+- When a person was active is for a site administrator across the whole site. To
+  anyone else, and to a site administrator inside one organization, `lastActive`
+  and `firstWrite` are left out here and in the person's item, and `sort=lastActive`
+  and `inactiveDays` are `403 forbidden`. `dormant` is there for everyone who may
+  read the list. (`null` is never.)
 - `limit` 1 to 200 (default 50). One query over the `usage` index; names for
   the page only.
 

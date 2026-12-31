@@ -19,6 +19,7 @@ import { t } from '@/i18n'
 import { tc } from '@/i18n/console'
 import { tg } from '@/i18n/manage'
 import { Avatar } from '@/components/people/Avatar'
+import { useAcrossSite } from '../TenantScope'
 import { BulkBar } from './BulkBar'
 import { BulkDialog } from './BulkDialog'
 import { DeletePersonDialog } from './DeletePersonDialog'
@@ -26,6 +27,7 @@ import { DeletePersonDialog } from './DeletePersonDialog'
 type Filter = '' | 'dormant' | 'some' | 'none' | 'grace' | 'overdue' | 'inactive' | 'disabled'
 const SORTS: readonly PeopleSort[] = ['held', 'bytes', 'lastActive', 'created', 'spaces']
 const isSort = (v: string): v is PeopleSort => (SORTS as readonly string[]).includes(v)
+const BY_HELD = { key: 'held', order: 'desc' } as const
 const INACTIVE_DAYS = 90
 
 function paramsOf(filter: Filter): Partial<PeopleParams> {
@@ -57,16 +59,34 @@ const statusDots = (p: StoragePerson) => (
   </>
 )
 
+const LAST_ACTIVE: Column<StoragePerson> = {
+  id: 'lastActive',
+  header: tg.people.lastActive,
+  min: 140,
+  priority: 4,
+  sortKey: 'lastActive',
+  cell: (p) =>
+    p.lastActive ? (
+      <time dateTime={p.lastActive}>{absoluteTime(p.lastActive)}</time>
+    ) : (
+      <span className="text-muted-foreground">{tg.people.never}</span>
+    ),
+}
+
 export function PeopleSection() {
   const { userPath: adminUserPath } = useAdminPaths()
   // An organization's console has no page of a person and does not act on their account: it lists what they hold.
   const accounts = useConsoleOrganization() === null
+  // When people were last active is told across the site only (docs/api.md, "Storage management").
+  const site = useAcrossSite()
   const acts = useAccountActs()
   const prefs = useTablePrefs('storage-people')
   const [text, setText] = useState('')
   const q = useDebounced(text.trim(), 300)
-  const [filter, setFilter] = useState<Filter>('')
-  const [sort, setSort] = useState<{ key: PeopleSort; order: 'asc' | 'desc' }>({ key: 'held', order: 'desc' })
+  const [asked, setFilter] = useState<Filter>('')
+  const filter = asked === 'inactive' && !site ? '' : asked
+  const [order, setSort] = useState<{ key: PeopleSort; order: 'asc' | 'desc' }>(BY_HELD)
+  const sort = order.key === 'lastActive' && !site ? BY_HELD : order
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [bulk, setBulk] = useState<ConfirmAction | null>(null)
   const [deleting, setDeleting] = useState<StoragePerson | null>(null)
@@ -126,19 +146,7 @@ export function PeopleSection() {
         align: 'right',
         cell: (p) => formatBytes(p.heldBytes),
       },
-      {
-        id: 'lastActive',
-        header: tg.people.lastActive,
-        min: 140,
-        priority: 4,
-        sortKey: 'lastActive',
-        cell: (p) =>
-          p.lastActive ? (
-            <time dateTime={p.lastActive}>{absoluteTime(p.lastActive)}</time>
-          ) : (
-            <span className="text-muted-foreground">{tg.people.never}</span>
-          ),
-      },
+      ...(site ? [LAST_ACTIVE] : []),
       {
         id: 'created',
         header: tc.users.cols.created,
@@ -155,7 +163,7 @@ export function PeopleSection() {
         cell: statusDots,
       },
     ],
-    [],
+    [site],
   )
 
   const menu = (p: StoragePerson) => (
@@ -205,7 +213,7 @@ export function PeopleSection() {
                 { value: 'none', label: tg.people.noRemote },
                 { value: 'grace', label: tg.people.grace },
                 { value: 'overdue', label: tg.people.overdue },
-                { value: 'inactive', label: tg.people.inactive(INACTIVE_DAYS) },
+                ...(site ? [{ value: 'inactive', label: tg.people.inactive(INACTIVE_DAYS) }] : []),
                 { value: 'disabled', label: tg.people.disabled },
               ]}
             />

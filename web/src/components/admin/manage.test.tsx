@@ -153,6 +153,30 @@ describe('the summary and the list of people', () => {
     expect(document.querySelector('[data-card="held"]')).not.toBeNull()
   })
 
+  // The server tells when people were last active to a site administrator across the whole site only.
+  it('has no last activity in the list of an administrator of one organization', async () => {
+    const headers = () => [...document.querySelectorAll('thead th')].map((x) => x.textContent).join()
+    await open('storage/manage', (d) => void addPerson(d, 'tang'))
+    await settle(() => personRows().length === 2, 'two people')
+    expect(headers()).toContain(tg.people.lastActive)
+    await m!.unmount()
+    await open('storage/manage', (d) => {
+      addPerson(d, 'tang')
+      asTenantAdmin(d)
+    })
+    await settle(() => personRows().length === 2, 'two people')
+    expect(headers()).toContain(tg.people.held)
+    expect(headers()).not.toContain(tg.people.lastActive)
+    await click(document.querySelector('[data-chip="filter"] button'))
+    const choices = () => [...document.querySelectorAll('[role="menuitemradio"]')].map((i) => i.textContent)
+    await settle(() => choices().includes(tg.people.dormant), 'the filters')
+    expect(choices()).not.toContain(tg.people.inactive(90))
+    for (const q of queries('/api/admin/storage/people')) {
+      expect(q.get('sort')).not.toBe('lastActive')
+      expect(q.has('inactiveDays')).toBe(false)
+    }
+  })
+
   it('lists people with what counts and what is held, sorted and filtered by the server', async () => {
     await open('storage/manage', (d) => {
       addPerson(d, 'tang')
