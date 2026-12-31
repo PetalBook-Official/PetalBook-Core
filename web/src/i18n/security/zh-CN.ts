@@ -453,6 +453,7 @@ export const securityZhCN = {
       github_installation_connected: '连接 GitHub 安装',
       github_installation_disconnected: '断开 GitHub 安装',
       storage_target_changed: '修改存储目标',
+      storage_deadline_extended: '延长迁移期限',
       storage_bucket_changed: '修改附件存储桶',
       storage_waits_high: '恢复等待时间过长',
       connection_provider_changed: '修改连接提供方',

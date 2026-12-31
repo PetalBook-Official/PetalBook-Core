@@ -1423,14 +1423,19 @@ func mutate[T any](s *Space, by Author, op func(*txn) (T, error)) (T, error) {
 // Everything up to that point, and the push, runs under the space's own
 // context.
 func mutateIn[T any](rctx context.Context, s *Space, by Author, op func(*txn) (T, error)) (T, error) {
+	return mutateGated(rctx, s, s.gate, by, op)
+}
+
+// mutateGated is mutateIn for a change that asks gate, nil for none.
+func mutateGated[T any](rctx context.Context, s *Space, gate func() error, by Author, op func(*txn) (T, error)) (T, error) {
 	var zero T
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
 		return zero, ErrClosed
 	}
-	if s.gate != nil {
-		if err := s.gate(); err != nil {
+	if gate != nil {
+		if err := gate(); err != nil {
 			return zero, err
 		}
 	}

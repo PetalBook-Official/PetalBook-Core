@@ -3249,14 +3249,16 @@ From milestone 3.1 a space also has `storage` (see "Server storage"):
 
 ```json
 "storage": {"cache": "partial", "assets": "repository",
-            "remote": {"required": "github", "deadline": "2026-12-31T00:00:00Z", "overdue": false}}
+            "remote": {"required": "github", "deadline": "2026-12-31T00:00:00Z", "overdue": false},
+            "assetsRemote": null}
 ```
 
 `cache` is `local`, `full`, `partial`, `evicted`, `archived` or `restoring`; while it is `archived` or `restoring` the block also has `archivedAt` (RFC 3339) and, while a restore runs, `restore: {"phase", "eta"}`; `assets` is
 `space` (attachments are files of the space's repository) or `repository`
 (they are in an attachment repository), `bucket` (see "Attachments in an S3-compatible
 bucket") or `disk` (see "Attachments on the server's disk"). `remote` is `null` unless the storage
-policy requires something of this space that it does not have yet. `bytes` is
+policy requires something of this space that it does not have yet; `assetsRemote` is the same for its
+attachments (see "Attachments on their own"). `bytes` is
 the space's measured size on the server (what the administrators' list calls
 `sizeBytes`: the last stored measurement); it is there only for a caller with
 `manage` on the space, and absent otherwise, while the space was never
@@ -5108,7 +5110,7 @@ credential.
 
 **Names of repositories.** Where a request that makes a repository gives no name,
 the server names it `petalbook-<name>`: the name of the space in small letters,
-digits and dashes, the username for a personal space, and four characters of the
+digits and dashes, the username for a personal space, and the last four characters of the
 space's id for a name with other letters than Latin ones. The attachment repository
 is `<that name>-assets`. A name that is taken gets a number: `petalbook-tang-2`. A
 name the request gives is never changed: `409 name_taken`.
@@ -5234,7 +5236,9 @@ of its own: the App and the user's GitHub authorization stay as they are.
 
 From milestone 3.1: `409 remote_required` while the storage policy requires a
 remote of this space (`reason: "one_way"`, see "One way"), and `409 conflict` while the
-space has an attachment repository or keeps its attachments in the bucket. A space whose clone is partial or evicted
+space keeps its attachments in the bucket. An attachment repository stays connected, and
+the space goes on using it. `reason: "one_way"` with `about: "assets"` is for attachments in the
+space's own files (see "Attachments on their own"). A space whose clone is partial or evicted
 is made whole first (everything is fetched, as for a pinned space), because a
 local space must be the complete copy; the answer waits for it like any
 restore, and `503 unavailable` when the remote cannot be reached leaves the
@@ -6306,6 +6310,9 @@ are the storage part of "存储与同步" (Storage & sync), above the connection
 | `storage.remotes.scope` | choice | `suggest` (`off` < `suggest` < `new` < `all`) |
 | `storage.remotes.require` | text | `"any"` or the id of a provider |
 | `storage.remotes.graceDays` | limit | 30 (0–365) |
+| `storage.assets.separate` | boolean | `false` |
+| `storage.assets.scope` | choice | `suggest` (`off` < `suggest` < `new` < `all`) |
+| `storage.assets.graceDays` | limit | 30 (0–365) |
 | `storage.hosts` | list | the hosts of `--remote-host`, else `github.com`, `gitlab.com`, `codeberg.org`, `bitbucket.org` |
 | `storage.localSpaces.maxBytes` | limit or null | `null` (else at least 1 MiB) |
 | `cache.partial` | boolean | `true` where Git can |
@@ -6317,8 +6324,10 @@ are the storage part of "存储与同步" (Storage & sync), above the connection
 
 They apply to the next request, without a restart. `400 invalid` for a value
 outside its range. All are server-wide (the requirement is worked out over
-every space at once) but `storage.remotes.scope`, which an organization may make
-stricter: see "An organization's own level".
+every space at once) but `storage.remotes.scope`, `storage.assets.separate` and
+`storage.assets.scope`, which an organization may make stricter: see "An
+organization's own level". The three `storage.assets.*` keys are under
+"Attachments on their own".
 
 `GET /api/admin/storage` keeps what is not a setting:
 
@@ -6362,6 +6371,9 @@ spaces the requirement now asks something of.
   these two. `since` is the start of the days: it is `from` at first, and starts
   again when `require` changes or the level goes from `new` to `all`. The server
   sets both as part of the write, before it answers.
+- `assetsFrom` and `assetsSince` are the same two times for the attachments,
+  there only while the attachments' level is `new` or `all` (see "Attachments on
+  their own").
 - `storage.hosts`: the hosts a remote may be on, what `--remote-host` sets
   (`"*"` allows any). When the server was started with `--remote-host`, the flag
   wins: the setting's site view has `fromFlag: true` and a write answers
@@ -6384,7 +6396,8 @@ spaces the requirement now asks something of.
 - Where a new space's attachments go is not here: it is the layered setting
   `storage.assets` (see "Where attachments go").
 - `affected` counts the spaces the policy now asks something of: in their grace
-  period, past their deadline, and exempted.
+  period, past their deadline, and exempted. `affected.assets` has the same three
+  for the attachments alone. A space that is asked for both is in both.
 
 **Before saving.** `GET /api/admin/storage?level=new` (site administrators; the
 other levels too, and `&require=` and `&graceDays=` for values that would be
@@ -6405,6 +6418,15 @@ for its organization. `deadline` is the latest last day among `due`, absent
 without any. `refused` is the code a write would be refused with, `""` for none.
 `exempt` counts the spaces the change would ask if they or their owners were not
 exempt. `400 invalid` for a level that does not exist.
+
+`&assetsSeparate=true|false`, `&assetsLevel=` and `&assetsGraceDays=` are the
+values of the attachments that would be saved with it; one that is left out is
+taken as it is now. While the attachments' level is `new` or `all`, the preview
+has `assets` with `stay`, `own`, `due`, `released`, `exempt`, `people`,
+`organizations` and `deadline` for the attachments alone, and
+`assets.inHistory`: how many of the spaces in its `due` have their notes on the
+server and attachments in the history of those notes. What is in the history
+stays there and goes on taking room on the server.
 
 The audit row of a write of `storage.remotes.*` (`setting_changed`) also has
 `policy`: `from`, `since`, `inGrace`, `overdue` and `exempt`.
@@ -6463,9 +6485,11 @@ repository.
 - **Until the last day** nothing changes but the notice: `storage.remote` in the
   space (`{"required": "any", "deadline": "…", "overdue": false}`), shown to every
   member, with the way to connect offered to those with `manage`.
-- **After the last day** the space is read-only: it is listed, opened, read, and
+- **After the last day** the space is read-only (when only its attachments are
+  overdue it is not: see "Attachments on their own"): it is listed, opened, read, and
   searched as before; drafts keep being saved (they are in the state database, not
-  in the space). Every change to its files answers `409 remote_required`:
+  in the space). Every change to its files answers `409 remote_required`, except
+  removing an attachment and bringing back a removed one:
 
   ```json
   {"error": "remote_required", "message": "…", "reason": "overdue", "require": "github", "deadline": "2026-12-31T00:00:00Z"}
@@ -6473,18 +6497,19 @@ repository.
 
   Connecting it (`PUT …/remote`, `POST …/remote/key`) always works, and once it
   meets the requirement it is writable again. **Nothing is deleted** at the last
-  day or after it: not the space, not a page, not a draft, not a setting.
+  day or after it: not the space, not a page, not a draft, not a setting. The
+  preferences a person keeps in their personal space stay writable.
 
 `reason` in a `409 remote_required` is `overdue`, `one_way` (below), `new_space` (a
 space made without what is required) or `not_accepted` (a remote or a credential
-the requirement does not accept). It is absent where an attachment repository is
-refused because the space follows no remote.
+the requirement does not accept). `about` is `"assets"` when it is about the
+attachments alone, and absent otherwise.
 
 #### One way
 
 Under `new` and `all`, a space in a repository of its own (`own` or `tenant`) does
 not go back to `server` or `site`, whenever it was made and whenever it was
-connected. `DELETE …/remote`, a move to `server` or to `site`, and going to another
+connected (for its attachments see "Attachments on their own"). `DELETE …/remote`, a move to `server` or to `site`, and going to another
 organization where it would be stored in one of them answer `409 remote_required`
 with `reason: "one_way"`; a bulk move names such spaces among its `blockers`.
 Exempt spaces are free, and so is everything under `off` and `suggest`.
@@ -6505,6 +6530,180 @@ new address, when that is still one the space may use: on an allowed host, no ot
 space's, and, for a space at a storage target, in that target's account. A public
 repository that went to another account is not followed.
 
+#### Attachments on their own
+
+Attachments follow the notes: the same level, the same last day. With
+`storage.assets.separate` on, they have a level of their own.
+
+- `storage.assets.separate`: `false` (the default) takes the notes' level and days.
+- `storage.assets.scope`: the attachments' level, one of the four of
+  `storage.remotes.scope`. Read only while `separate` is `true`.
+- `storage.assets.graceDays` (the site's alone): the attachments' days. Read only
+  while the site's `separate` is `true`.
+- Each layer first works out its own attachments' level: its own when it turned
+  `separate` on itself, and its own notes' otherwise. The stricter of the site's and
+  the organization's holds.
+- Turning `separate` on by itself also writes `scope` and `graceDays` with the notes'
+  values, over what was there (an organization only `scope`: `all` when its notes have
+  that level of its own, else nothing is set). So the switch alone changes nothing for anybody.
+  The site may lock each key by itself.
+- `storage.remotes.require` says for both which platform counts.
+- `true` is the stricter value of `separate`. By itself it asks nothing.
+- A write of any of the three answers what a write of `storage.remotes.scope` does.
+- `PUT /api/admin/storage/rules` (site administrators, `site.storage.manage`) writes several of these settings of the
+  site at once: `{"remotes": {"require", "scope", "graceDays"}, "assets": {"separate", "scope", "graceDays"}}`, each
+  field optional. Only the end state is checked, and all or nothing is written, so no state on the way
+  is refused or gives anybody a last day. Fields given with `separate` hold in the place of the notes' values. A lock or
+  a fixed value of one key refuses the whole with that key's code, `key` naming it. `200` with the same
+  body as `GET /api/admin/storage`; one `setting_changed` row for each key that changed. The preview takes the same values.
+
+**Met.** A space meets the attachments' requirement when its attachments are in an
+attachment repository that is not in the site's organization, on a platform
+`require` accepts, or in its own files while the space is in mode `own` or `tenant` on
+such a platform. `disk`, the
+bucket, and the files of a space whose notes are in a unified place do not meet it.
+
+**Asked**: as for the notes, with `assetsFrom` in the place of `from`, and
+"lost" being the loss of the attachment repository. A space without attachments is
+not asked, not counted and not listed.
+
+**The last day** is `graceDays` (or `storage.assets.graceDays`) after the latest
+of: when the space was made, `assetsSince`, when it lost its attachment
+repository, and when it last went from no attachments to some while the level was one for it
+(`all`, or `new` and made since `assetsFrom`). So nobody is late with the first one. With no
+days at all (`graceDays` 0) that first one is refused instead: `409 remote_required`, `reason: "new_space"`,
+`about: "assets"`.
+
+`assetsFrom` and `assetsSince` follow the rules of `from` and `since`, for the
+attachments' level: separating with the same values keeps them, and joining again is a
+change of level like any other. When it makes the level stricter, the days start then.
+
+**Until and after the last day.** `storage.assetsRemote` of the space has the shape
+of `storage.remote` (`{"required", "deadline", "overdue"}`), and is `null` when the
+attachments are asked nothing or meet it. A space that lacks both has both fields,
+each with its own day. When only the attachments are overdue:
+
+- pages are written, made, moved and deleted as before;
+- adding and replacing attachments, also by an import or a device's change, answers
+  `409 remote_required` with `"about": "assets"`, `reason: "overdue"` and `deadline`. An
+  import that has no attachments goes through;
+- removing an attachment, and bringing back a removed one, stay allowed. They are also when
+  the notes are overdue: a file that keeps a move from ending can always be taken out;
+- the automatic cleanup waits;
+- reading, exporting and searching are as before, and nothing is deleted;
+- connecting an attachment repository always works, and ends it once the
+  attachments are there.
+
+**What a write of the settings refuses** (`409 conflict`, nothing is changed):
+
+- attachments at `new` or `all` while `storage.assets` is locked to `bucket`, and a
+  lock to `bucket` while they are;
+- attachments at `new` or `all` while `storage.assets` is locked to `space` and the
+  notes are at `off` or `suggest`, and the reverse;
+- attachments at `off`, separate, under notes at `new` or `all`, while the site has
+  no bucket: there would be no place for them. `current` is `{"setting":
+  "storage.bucket"}`.
+
+`409 provider_not_configured` is as for the notes.
+
+**Where attachments go under a level.** At `new` and `all` a space that is asked may
+use `repository`, and `space` when its notes are in a repository of its own; never
+`bucket`. `storage.assets` says which of these is the default.
+`storage.assets.ownStorageExempt` does not free an organization from the level.
+Separate at `off`, under notes at `new` or `all`, attachments go to the bucket, and the
+bucket cannot be removed meanwhile (`409 in_use`).
+
+**One way.** At `new` and `all`, attachments in a repository of one's own do not go
+to the bucket, to the server's disk, or into the files of a space whose notes are
+in a unified place, and `DELETE …/remote/assets` is refused once they have been
+used: `409 remote_required`, `reason: "one_way"`, `about: "assets"`. For attachments in the
+files of a space that is in its own repository, `DELETE …/remote`, a move to
+`server` or `site`, and taking the space to an organization that would store it in one of them
+(by itself or in a merge, where it is among the `blockers`) answer the same, also while the notes are asked nothing. Another
+repository stays possible (see "Another attachment repository"). Exempt spaces are free.
+
+**An organization's** attachments go to a repository through the organization's own
+installation, never through a member's connection (`409 remote_required`, `reason:
+"not_accepted"`, `about: "assets"`).
+
+**`missing`** says what is not done, `["notes"]`, `["assets"]` or `["notes",
+"assets"]`, `[]` for a space that is done or not asked. Each space of `GET
+/api/admin/spaces` has it in `storage`, and each person and organization in the
+lists of "Who is not done". `?missing=notes|assets|any` filters the list of spaces.
+
+#### Prolonging a last day
+
+`PUT /api/admin/storage/extension` (site administrators, `site.storage.manage`):
+
+```json
+{"kind": "user", "id": "01JD3K7A2M", "until": "2027-03-01T00:00:00Z"}
+```
+
+`kind` is `user` or `tenant` (`400 invalid` for the default organization, whose
+spaces are its people's). `200` with `{"until": "…", "spaces": 4, "writable": 1}`:
+the spaces it moves the last day of, and those that can be written again at once.
+
+- It holds for notes and attachments, and for every space the person owns or the
+  organization has. The later of the worked-out last day and `until` counts; of
+  several owners, the latest. It never makes a last day earlier.
+- `until` must be in the future and not before one that was given already (`400
+  invalid`). There is no taking back. `404` for a person or an organization that does not
+  exist. The way stays one.
+- For everybody, it is a longer `graceDays`.
+- It says so to those concerned (stage `extended` of `storage_due`), and is
+  audited as `storage_deadline_extended`. It holds also for spaces that come under
+  a last day later, until that day.
+
+#### Telling people
+
+One message covers all spaces of a person, in the notifications (`storage_due`) and
+by mail to a verified address:
+
+| `stage` | When |
+|---|---|
+| `start` | their spaces were given a last day |
+| `week` | seven days before the nearest one |
+| `day` | one day before it |
+| `overdue` | it passed |
+| `extended` | an administrator moved it |
+
+- Every owner of a space is told of a personal or shared space of the default
+  organization; an organization's enabled administrators are told of its spaces,
+  never its members.
+- When notes and attachments have different days the message names both. Each has its
+  own stages; those of one hour are one message.
+- Each stage is told once for a last day, also after a restart; a later last day
+  starts them again. A stage that is past already when the days begin is left out.
+- Under `new` a space counts only once it has a page, and there is no `start`. This holds for
+  owners and administrators alike.
+- Nobody is told who is disabled, exempt or done.
+
+The server looks once an hour.
+
+#### Who is not done
+
+`GET /api/admin/storage/people?missing=notes|assets|any` (site administrators; `403
+forbidden` for a tenant's, who have their spaces' `missing` in the list of spaces) narrows the
+list of people to those with spaces that still have a last day. Each item then has:
+
+```json
+"missing": ["notes", "assets"], "dueSpaces": 4, "dueAssets": 6,
+"deadline": "2027-01-29T00:00:00Z", "assetsDeadline": "2027-02-10T00:00:00Z",
+"until": null, "reason": "move_failed"
+```
+
+`dueSpaces` are the spaces whose notes have a last day, `dueAssets` those whose attachments
+have one; a space may be in both. `deadline` and `assetsDeadline` are the nearest ones, `null` without any; `until` is
+the prolonged day. `reason` is `move_failed`, `never_signed_in`, `extended` or `""`,
+the first that applies. `sort=deadline` puts the nearest first.
+
+`GET /api/admin/storage/organizations?missing=&q=&sort=&order=&cursor=&limit=` (site
+administrators) is the same for organizations: `{"items": [{"tenant": {"id", "slug",
+"name"}, "administrators": 2, …}], "next": ""}` with the fields above.
+`administrators` counts the enabled ones; `reason` may be `no_administrator`, which comes first.
+`sort` is `name` (the default) or `deadline`. Without `missing` every organization is
+listed; the default one never is.
+
 #### Hosts that cannot send contents on demand
 
 For a space that is asked, and for every new repository under `new` and `all`, a
@@ -6521,6 +6720,12 @@ repository from the start (`409 remote_required`), and its spaces in repositorie
 of their own do not come back (`one_way`). Its existing spaces get **no** last
 day: last days are the site's alone. The refusals of a write are those of the
 site's, read with the organization's own rule for `storage.mode`.
+
+`storage.assets.separate` and `storage.assets.scope` work the same way: `all` is the
+only level of its own an organization can choose for attachments. A space of it without
+attachments, also one that was there before, then gets none in a unified place: adding one is `409 remote_required`, `reason:
+"new_space"`, `about: "assets"`, until an attachment repository is connected. Spaces that have
+some in a unified place go on, without a last day.
 
 #### Exemptions
 
@@ -6769,6 +6974,105 @@ Drafts are not affected by any of this: they are in the state database, with
 the rev they started from, and are committed after the restore like any other
 draft.
 
+### Moving several spaces to one's own repositories
+
+For the spaces a person owns: personal ones and shared ones of the default
+organization. An organization's go with its administrators' bulk move
+(`move_storage`). `404` in single-user mode.
+
+#### `GET /api/account/storage/spaces?what=&due=1&q=&cursor=&limit=`
+
+The spaces that could move, by name, 50 at a time (at most 200):
+
+```json
+{"summary": {"spaces": 12, "notes": 9, "assets": 11, "due": 12, "overdue": 0,
+             "deadline": "2027-01-29T00:00:00Z", "assetsDeadline": "2027-01-29T00:00:00Z"},
+ "items": [{"space": {"id": "7KX2M9QD4T", "name": "旅行笔记"}, "missing": ["notes", "assets"],
+            "deadline": "2027-01-29T00:00:00Z", "assetsDeadline": "2027-01-29T00:00:00Z", "overdue": false,
+            "bytes": 5242880, "assetFiles": 420, "assetBytes": 734003200,
+            "name": "petalbook-qd4t", "assetsName": "petalbook-qd4t-assets"}],
+ "total": 12, "next": ""}
+```
+
+`missing` here is what is not in a repository of one's own, whether it is asked or not;
+`due=1` keeps what has a last day, `what=notes|assets` what lacks that. `name` and
+`assetsName` are proposals for the repositories (see "Names of repositories"), different for
+all spaces of the person. A client sends back only a name the person changed. `summary` is over all
+spaces, `total` over those that match.
+
+#### `POST /api/account/storage/moves`
+
+```json
+{"spaces": [{"id": "7KX2M9QD4T", "name": "petalbook-travel"}], "what": ["notes", "assets"],
+ "target": {"provider": "github", "owner": "tang", "private": true}}
+```
+
+`"all": true` in the place of `spaces` takes every space that lacks some of `what` and matches `q` and `due` of the
+body, not only those a client has loaded. `target` has the fields of `storage.sync`
+without a name; `name` and `assetsName` of a space are optional. `202`:
+
+```json
+{"started": 11, "skipped": [{"space": {"id": "…", "name": "影集"}, "code": "attachments_too_large",
+  "limit": 104857600, "count": 1, "files": [{"path": "assets/…/film.mp4", "bytes": 157286400}]}]}
+```
+
+- Each space is a job of its own (kind `storage.own`), so one that fails does not stop the
+  others. They take turns with other people's, at most two of one person at once together with that
+  person's connections (`remote.connect`), and go on after a restart. While one runs or waits, the space's other moves and
+  connections are `409 busy`.
+- With `["notes"]` alone, attachments on the server's disk or in the bucket stay there, and
+  attachments in the space's own files go with the notes. With both, a space without attachments also gets
+  an attachment repository, for later ones.
+- `code` of a skipped one: `attachments_too_large`, `busy` (it is being connected or moved
+  already), `move_cooldown`, `forbidden` (not theirs; `space` then has the `id` alone, the same as for one that
+  does not exist), `nothing_to_move`. At most 200
+  are named, `skippedMore` counts the rest.
+- `409 not_connected` or `403 owner_not_allowed` for the whole request when the account
+  cannot make repositories there. `400 invalid` for no space, more than 1000 in `spaces`,
+  or an empty `what`.
+- Sending a space again after a failure tries it again, with another `name` if one is given.
+  The repository that was made for it is written down before anything is pushed, and used
+  again; two are never made.
+- Private is the default. A name that is taken gets a number (`-2` to `-9`, then the last
+  four characters of the space's id) unless the request gave it: then the job fails as `name_taken`.
+- Writing goes on while a space moves; it is held only for the switch.
+
+#### `GET /api/account/storage/moves?state=&q=&cursor=&limit=`
+
+How far they are, the same on every device. Kept until 30 days after the last one ended;
+`{"summary": null, "items": [], "next": ""}` when there are none.
+
+```json
+{"summary": {"total": 12, "done": 4, "failed": 1, "cancelled": 0, "running": 2, "waiting": 5,
+             "bytesDone": 209715200, "bytesTotal": 2147483648, "secondsLeft": 180, "limitedUntil": null},
+ "items": [{"space": {"id": "7KX2M9QD4T", "name": "旅行笔记"}, "what": ["notes", "assets"],
+            "state": "running", "step": "upload", "bytesDone": 1048576, "bytesTotal": 739246080,
+            "repo": {"fullName": "tang/petalbook-travel", "htmlUrl": "…"}, "assetsRepo": null}],
+ "next": ""}
+```
+
+- Failed ones first, then running, waiting, done, cancelled. `total` counts them all. `bytesTotal` covers notes and attachments. `state` is `waiting`, `running`, `done`,
+  `failed` or `cancelled`, and filters the list.
+- `step` is `create` (the repositories), `upload`, `attachments` or `switch`.
+- A failed one has `code` and `retryable`, as a connection has, and also `name_taken`,
+  `attachments_too_large` (with `limit`, `count`, `files`), `attachment_too_large` and `attachment_missing` (with
+  `attachment`, the file's path and size, as in `move`),
+  `attachments_differ`, `not_connected` and `insufficient_storage` (the server's disk is full for the
+  moment; `retryable`). When a repository that was made for the space is gone, the code is
+  `remote_unavailable`, `repo` or `assetsRepo` names it, and sending the space again makes another.
+- `bytesTotal` is measured before the upload and never falls; `null` for a space until it is
+  measured, and for the summary while it is not known for all.
+- `secondsLeft` is `null` unless two estimates in a row were within a quarter of each other.
+  It counts the speed of the last 30 seconds, the making of repositories, the wait for a turn
+  and the limits of the platform.
+- `limitedUntil`: the platform holds the moves back until then; they go on by themselves.
+
+`DELETE /api/account/storage/moves/{space}` cancels one that waits (`204`; `409 conflict` when
+it runs or ended, `404` when there is none or the space is not theirs).
+
+When the last one has ended, one notification says so (`storage_moved`); none when all were cancelled.
+A move that failed as `history_incomplete` goes on through the space's own connection (`startAgain`, `PUT …/remote`).
+
 ### The attachment cache
 
 The server keeps copies of small attachments from attachment repositories
@@ -6836,9 +7140,9 @@ to the host.
 
 ### Attachment repository
 
-A space that follows a remote can keep its attachments in a second Git
-repository. The space's repository then holds only the text and stays small:
-fetched quickly, restored quickly, cheap to keep in a partial clone.
+A space can keep its attachments in a second Git repository, whether it follows a
+remote or is on the server's disk. The space's repository then holds only the text
+and stays small: fetched quickly, restored quickly, cheap to keep in a partial clone.
 
 **A plain Git repository, not Git LFS.** It works on every host a space can
 use, with the same kinds of credential (a `connection` too), the same
@@ -6918,14 +7222,16 @@ with the fields and rules of `storage.sync` in "Creating a space with a
 repository" (`via` as the provider chooses, unless given; a `via: "user"`
 connection syncs only spaces of its person's tenant, as for the space's own
 remote). A repository that was made and could not be connected is named in
-`repo` and is remembered as a leftover (see "Leftover repositories"). The space must follow a
-remote: `409 remote_required` otherwise. Connecting follows the rules of
+`repo` and is remembered as a leftover (see "Leftover repositories"). The space
+need not follow a remote. Connecting follows the rules of
 `PUT …/remote`: an empty repository is used as it is; one with content is
 accepted while the space has never used an attachment repository and its
 `assets/` is empty (the space takes its files); otherwise `409 conflict`. On a
-space that has one, `PUT` replaces its address and credential, the same
-repository with another credential. `200` with the Remote object. Connecting
-moves attachments that are on the server's disk by itself (see "Attachments on the server's disk"). It does
+space that has one, `PUT` with the same repository replaces the credential; with another
+one it moves there (see "Another attachment repository"). `200` with the Remote object. Connecting
+moves attachments that are on the server's disk or in the bucket by itself (see "Attachments on the server's disk"
+and "From the bucket to a repository"). A file the platform would not take is found before a repository is made
+(see "Files that are too large"). It does
 not move those in the space's own files: they stay in `assets/`
 of the space and are served from there until they are moved; new uploads go
 to the attachment repository.
@@ -6955,7 +7261,8 @@ a move of the space (see "When the mode changes").
    repository.
 3. The server replaces its clone of the space's repository by a new partial
    clone, as a restore does, while the old clone goes on serving; the disk the
-   attachments took is free when the new one is in place.
+   attachments took is free when the new one is in place. A space without a
+   remote has no such clone: its history on the server keeps the old files.
 
 The space's history still has the attachments, and so does its remote: history
 is never rewritten. A failure before the switch changes nothing in the space
@@ -6990,6 +7297,120 @@ ended well, in either direction, the next one is `409 move_cooldown` with
 the mode changes"). It is counted apart from the moves of the space, and a move by
 an administrator who does not own the space neither waits nor counts.
 
+#### From the bucket to a repository
+
+`PUT …/remote/assets` of a space whose attachments are in the site's bucket starts
+the move into that repository, and `POST …/remote/assets/move` starts it again when it
+failed. Nothing goes through the files of the space.
+
+1. **Copying.** Each object is read from the bucket, checked against the size and the
+   content id on record, and pushed in commits of at most 500 MB and 1000 files.
+   Uploads and removals go on, in the bucket.
+2. **Switching.** Uploads and removals wait, at most half a minute (`503
+   unavailable` then). What came meanwhile is pushed and what was removed is taken out.
+   The branch is fetched from the remote, and the content id of every file, which covers its
+   size and contents, is compared with the record. Only when all agree, one change says that the
+   attachments are in the repository.
+3. In the same change the objects are put in the list of what is to be deleted from the
+   bucket. No second copy is kept. Files removed in the last 30 days stay in the
+   bucket until their days are over, and one that is brought back goes to the repository.
+
+A stop at any step loses nothing: before the change the space reads the bucket, after
+it the repository, and the next run goes on from what the repository has. While the
+repository cannot be reached the move waits and tries again, as every move does. When the
+comparison does not agree, it ends as `attachments_differ`. In both cases the
+space stays on the bucket and nothing there is deleted. `move` and its codes are those of
+the move from the server's disk; `attachment_missing` is an object that is gone or
+damaged. There is no way from a repository to the bucket at `new` and `all`.
+
+#### Another attachment repository
+
+`PUT …/remote/assets` with another repository, of a space that uses one. It has to be empty
+(`409 conflict` otherwise). A job (`assets.move`, `direction: "across"`) copies every file,
+compares the content ids as above, and switches in one change. Until then the space uses the
+old one, which is never touched. The switch, the stops and the codes are those above.
+Files removed by a cleanup in the last 30 days go along, so that they can still be put back; one that the new
+repository's platform does not take for its size is left behind and can no longer be put back.
+
+The old repository's own history says what it lacks. A file that leaves it by an ordinary commit
+(the head the server knew is still in its history) was deleted there: it is not moved and not
+listed. Contents that changed under the same name are the owner's change and are not listed
+either. What the server knows the repository to hold (that head and its files) is kept with the
+space, not with the server's copy of the repository, so it survives the recycle bin, a backup and
+a restore. When the history is replaced instead (the branch is gone, the repository is made again
+empty, or the known head is no ancestor of the new one), the files it took with it are listed as
+missing from the moment the server reads the repository, whatever made it read it.
+
+When the old repository cannot be reached now, the answer is `503 unavailable`, whatever was sent, and
+nothing changes. `409 attachments_unreachable` is the answer when its platform said that it is not
+there or refuses the credential, and when its history was replaced and files are lacking: with
+`files` and `bytes` (how much the server has no copy of; each is `null` when that is not known).
+The same request sent again gets the same answer. While the old one is all there, `startAgain` is
+`409 conflict`. Sent again with `"startAgain": true`, the space takes the new repository with what
+the old one still has and, of the files lacking, every one the server has a copy of. The same
+holds for `PUT …/remote/assets` with `sync`, before a repository is made, and for the same
+repository connected again after its history was replaced. Each loss is asked about once: files
+taken with `startAgain` stay listed and no longer ask for it.
+
+The server tells a place it cannot ask from a copy it cannot read. A copy cannot be read
+when the place answers and that one file cannot be had: the disk refuses the file while its
+folder is read, its contents are not the ones recorded, or the bucket refuses that object while
+it takes others. Everything else is the place being away: a network or bucket failure, refused
+keys, the attachment disk not there or another one, the server's own disk full or failing.
+
+A move goes through all the files before it gives up because copies the server has cannot be
+read, and says how many, with up to three of their names. The next request with
+`"startAgain": true` takes every one of them as missing, and lists it, when it still cannot be
+read. A place that is away stops the move at the first file that needs it: it waits and tries
+again, and when it gives up it says which place is away (the storage bucket, the attachment
+disk or the server's own disk) and names no file. `startAgain` never takes a file as missing
+for that; a request made while the place is away is `503 unavailable`.
+
+The server's own copies of a file on the list of missing ones (in the bucket, on the
+attachment disk and in its cache) are not deleted while the file is on the list: until it is
+taken off, is there again, or the space is deleted for good: a space in the recycle bin keeps
+them and its list.
+
+Of a space from before the server recorded what an attachment repository holds, the server's
+copy of the repository says what was there. Without one, the files the space's pages name are
+taken for it: where the repository is gone or has no file, all of them; where it has files, a
+name whose contents the server never knew is no loss.
+
+`GET /api/spaces/{space}/assets/missing?cursor=&limit=` (`manage`, not with an API token;
+`{"items": [{"path", "bytes"}], "next": ""}`, `bytes` `null` when it is not known) lists the files
+the space lacks: those a replaced history took, and those no copy was found of when the space
+left a repository. A file that is there again is not listed, and leaves the list; so does one
+that is removed. Uploading one again under its name puts it back. Pages that show them are not
+changed. Reading the list changes nothing.
+
+`DELETE /api/spaces/{space}/assets/missing` (`manage`, not with an API token) takes off the list
+entries the server has no copy of, and does nothing else: no file and no page is touched. One
+it has a copy of stays, and the next move takes it along. `409 conflict` while the attachments
+are being moved. `503 unavailable`, with nothing changed, when an entry has no copy in the
+places that answer and a place that may have one cannot be asked. The body is
+`{"paths": ["assets/…"]}`, with paths as listed, or `{"all": true}`; `400 invalid` for neither,
+both, or a path outside `assets/`. `200 {"removed": n, "kept": m}`: `kept` counts those that
+stay because the server has a copy. A path that is not on the list counts for nothing. It is recorded as `attachments_removed` with `missing: true`.
+
+#### Files that are too large
+
+Some platforms take no file over a size (GitHub: 100 MB). Before a repository is made
+or anything is sent, the server looks at the attachments that would go:
+
+```json
+{"error": "attachments_too_large", "message": "…", "limit": 104857600, "count": 2,
+ "files": [{"path": "assets/6JHSN35C73/film-cb1ad211.mp4", "bytes": 157286400}]}
+```
+
+`409`, with at most 50 `files`, the largest first. Nothing is made or changed; the
+request goes through once the files are removed or replaced. Files in their 30 days are not
+counted. Where the whole history of a space is to be pushed (`PUT …/remote`, a move of
+the notes), files that are only in old versions count too, each with `"inHistory": true` in `files`; removing
+them now does not help. A site administrator may exempt such a space from the requirement
+(it then stays where it is); nothing exempts it from the platform's limit. For a platform without a known limit the
+refusal of the push decides (`attachment_too_large`), and then nothing is switched and
+nothing deleted.
+
 #### `DELETE /api/spaces/{space}/remote/assets`
 
 Needs `manage`. `204` while no attachment has gone to it (nothing was uploaded
@@ -7014,6 +7435,8 @@ failure leaves are under "Attachments on the server's disk", "The way back".
   connecting a repository, and they were never moved out) stay there and are read from there.
 - Attachments in the bucket go into `assets/` of the space's repository (see "Attachments in an S3-compatible
   bucket").
+- `409 remote_required` with `reason: "one_way"` and `about: "assets"` while the way is one (see "Attachments on
+  their own").
 
 #### With a new space
 
@@ -7062,7 +7485,7 @@ is really deleted, 30 days later, and the history stays small. The other places 
 | `bucket` | objects in the site's bucket | is deleted after 30 days |
 | `disk` | files on the server's disk | is deleted after 30 days |
 
-- **Which spaces.** Every one that is made without a remote. A space that has attachments in its own files (made
+- **Which spaces.** Every one that is made without a remote and without an attachment repository. A space that has attachments in its own files (made
   before this, or by connecting a repository) stays as it is, with its history: they are read, added, removed and
   exported there, and can be moved to an attachment repository. A space made with a repository follows `storage.assets` (see "Where
   attachments go"). The single-user mode and the engine on a device keep attachments in the
@@ -7119,7 +7542,9 @@ they stay on the server, which is never silent.
 - `move_storage` for many spaces has the same field in `POST /api/admin/confirm`. A line of its plan has
   `attachments` (`"move"` or `"stay"`), `files` and `bytes` when the space has any on the disk. Without
   `"stay"` a space whose attachments would stay is among the `blockers` (`reason: "attachments_stay"`,
-  with `files` and `bytes`) and is skipped; the others go.
+  with `files` and `bytes`) and is skipped; the others go. So is one with files over the platform's limit
+  (`reason: "attachments_too_large"`, with `limit`, `count` and `bytes`, the largest; the paths are told only
+  to a caller who can open the space).
 - `409 attachments_stay` has `files` and `bytes`, and comes before anything is made or changed.
 - `POST …/storage/move` to `server` and `DELETE …/remote` work, and attachments on the disk are there as
   before; a repository they were to go to is let go (`409 conflict` while they are moving).
@@ -7165,9 +7590,9 @@ A failed job has the same as `path` and `bytes` in its `failed`. `code` is one o
 | `code` | What happened |
 |---|---|
 | `attachment_too_large` | the repository's host refused a file for its size; `attachment` is that file. The server finds it when the host does not name it |
-| `attachment_missing` | a file is missing or damaged on the server's disk; `attachment` is that file. Upload it again under its name or remove it, and start the move again |
+| `attachment_missing` | a file is missing or damaged on the server's disk; `attachment` is that file. Adding the same file again under the same name puts it back at its path; or remove it. Then start the move again |
 | `attachments_differ` | the repository has another file under the name of one of the space's; on the way back, it kept changing while its files were copied |
-| `insufficient_storage` | on the way back: the server's disk has no room for the attachments |
+| `insufficient_storage` | the server's disk has no room for what passes through it, or on the way back for the attachments; tried again by itself |
 
 **The way back.** `POST …/remote/assets/move-back` brings the attachments of an attachment repository to
 the server's disk. Nothing is written into the space's repository, and the attachment repository is left as
@@ -7187,7 +7612,9 @@ it is, with its history.
 - A failure changes nothing for the space. What had arrived is used by the next try, for a day; on a
   full disk or over a limit it is deleted at once. Waiting, the restart of the server and the cooldown are as for
   the way in.
-- `POST …/storage/move` to `server` does the same as a part of its job, and then lets both repositories go.
+- `POST …/storage/move` to `server` does the same as a part of its job, and then lets both repositories go. With
+  `"attachments": "stay"`, which here means in their repository, and always while the way of the attachments is one,
+  only the notes move: the attachments stay in their repository, which stays connected. `DELETE …/remote` leaves them there too.
 
 **For the administration** (`site.storage.manage`). `GET /api/admin/storage/attachments`:
 
@@ -7251,13 +7678,14 @@ administrator's included, for the spaces of their tenant) add to each item:
 ```json
 "storage": {"cache": "partial", "pinned": false, "exempt": false, "lastUsed": "2026-11-22T02:10:00Z",
             "cloneBytes": 41943040, "indexBytes": 7340032, "assetCacheBytes": 15728640,
-            "assets": "repository", "remote": {"required": "github", "deadline": "2026-12-31T00:00:00Z", "overdue": false}}
+            "assets": "repository", "remote": {"required": "github", "deadline": "2026-12-31T00:00:00Z", "overdue": false},
+            "assetsRemote": null, "missing": ["notes"]}
 ```
 
 `cloneBytes` is the `sizeBytes` measured as now (the directory of the space,
 0 once evicted), `indexBytes` the index measured with it, `assetCacheBytes`
 the space's files in the attachment cache (exact). `?cache=evicted` (or any
-other `cache` value) and `?overdue=1` filter the list, in the same one query.
+other `cache` value), `?missing=` and `?overdue=1` filter the list, in the same one query.
 
 `GET /api/admin/status` (site administrators) adds:
 
@@ -7286,12 +7714,13 @@ case.
 
 | Code | Status | When |
 |---|---|---|
-| `remote_required` | 409 | the policy requires a remote this request would not have: a new space without one, removing one, a credential the policy does not accept, a change to an overdue space; an attachment repository for a space without a remote. The body has `reason`, `require` and, for an existing space, `deadline` |
+| `remote_required` | 409 | the policy requires a remote this request would not have: a new space without one, removing one, a credential the policy does not accept, a change to an overdue space, or to its attachments when these are overdue. The body has `reason`, `require`, `about: "assets"` when it is about the attachments alone and, for an existing space, `deadline` |
 | `not_cached` | 503 | an old version or an attachment is not on the server and cannot be fetched now; `fetching` says whether a fetch is still running; `Retry-After` |
 | `restoring` | 503 | an evicted space is still being restored, or a space's index rebuilt, after the request's wait; `phase` (`waiting`, `fetching`, `checkout`, `light`, `indexing`, `rebuilding`), `eta` (seconds); `Retry-After` |
 | `space_full` | 507 | an upload or import would take a local space over `localSpaces.maxBytes` |
 | `attachments_not_allowed` | 409 | a space or an organization is to go to another organization, whose `storage.assets` does not allow the place of the attachments; `place`, `files`, `bytes`, `spaces` (see "Moving spaces and organizations") |
-| `attachments_unreachable` | 409 | the same, for an attachment repository that the space could not read there |
+| `attachments_unreachable` | 409 | the same, for an attachment repository that the space could not read there. Also of `PUT …/remote/assets`, with a URL or with `sync`, when the old one cannot be read, or its history was replaced and files are lacking: `files`, `bytes` (each may be `null`); sent again with `"startAgain": true` it goes on |
+| `attachments_too_large` | 409 | the platform would not take attachments of the space (see "Files that are too large"); `limit`, `count`, `files` |
 | `attachments_stay` | 409 | the space is to follow a repository and its attachments would stay on the server's disk; `files`, `bytes`. Sent again with `"attachments": "stay"` it goes on |
 | `unavailable` | 503 | as everywhere: the remote cannot be reached or refuses the credential; for an evicted space, it cannot be restored now (`Retry-After` while a failed restore is not tried again) |
 | `busy` | 409 | an eviction asked for while the space is in use or holds what its remote does not |
@@ -10990,6 +11419,8 @@ kinds (a registry in the server's code, `store.NotifyKinds`):
 | `offline_copy_removal` | an administrator of the organization asked for the removal of an offline copy on one of the person's devices (see "The sign-in of an app, and the copies an organization sees"); `ref` is the space | `{"space", "name", "device", "unsent"}` (`space` the id, `name` as it is called, `device` the device's name, `unsent` how many changes it last said were not sent) |
 | `account_deletion_canceled` | the person's sign-in canceled a deletion of their account that they had not asked for (see "When Apple ends the only way in"); nothing is said of one they asked for themselves but by mail | `{"cause": "apple"}` |
 | `quota_near`, `quota_over` | a person's or a tenant's usage row first came to 80 % of a byte, page or space limit, or first went over one (see "Read-only over a quota"); scope `person` to the person, scope `tenant` to each of the tenant's enabled administrators; not again until the row falls below and crosses again; `ref` is the tenant | `{"quota", "scope", "limit", "used", "tenant"}` (`tenant` its name) |
+| `storage_due` | spaces have to be moved to a repository of one's own by a day (see "Telling people"); to each owner, or to the enabled administrators of the organization; `ref` is the tenant for an organization, else `""` | `{"stage", "spaces", "about", "until"?, "assetsUntil"?, "tenant"?}` (`stage` is `start`, `week`, `day`, `overdue` or `extended`; `about` is what this stage is about, `["notes"]`, `["assets"]` or both, and `spaces` how many spaces it is about; `until` and `assetsUntil` are the nearest last days of the notes and of the attachments, each absent when there is none; `tenant` the organization's name) |
+| `storage_moved` | the last of the spaces a person was moving to their own repositories has ended; `ref` is `""` | `{"done", "failed"}` |
 
 There is no catch-all kind: each event of an account or a space is a kind of its
 own, so the filter (`?kind=`) can tell them apart. Each is written by one helper
@@ -14333,8 +14764,8 @@ whole organizations, and the safeguards of administrators' views.
   or as a person who would not manage the space there. Move the attachments first (`…/remote/assets/move-back`,
   or the space to `server`), then the space. An attachment repository that
   could not be read there and has no attachments does not block: it is let go with the move (nothing on the platform
-  is touched), and later attachments are kept on the server's disk. A space that is on the server without a remote is never
-  blocked: `storage.assets` is about spaces that have one. The job looks again when it starts.
+  is touched), and later attachments are kept on the server's disk. A space that is on the server without a remote is
+  blocked only by an attachment repository that is read through the old organization: `storage.assets` is about spaces that follow one. The job looks again when it starts.
 - **Publishing is turned off** on every move to another organization (decided
   here): the section is committed to the space as a person saving it with no name
   and no target would, so what the site served stops at once and what was pushed
@@ -19203,8 +19634,9 @@ what the first does.
   decided (the one function `locationOf`) and where a `site` space's size comes
   from (the provider, a repository at a time, at most every few hours, in the
   background); nothing else here needs to change. A space that has an
-  attachment repository counts where that repository lives: with the space on
-  the server, or not at all in the person's own.
+  attachment repository counts it where that repository lives: in the site's
+  organization with the space, and not at all in the person's or the organization's own, also
+  while its notes are on the server.
 - A person is **dormant** when `first_write IS NULL`, `remote_spaces = 0` and
   `connected = false`: registered, never connected anything, never used. It is
   a stored flag (`usage.dormant`), so the filter is an index range.
@@ -19284,7 +19716,7 @@ People and what they hold, one page at a time:
   (the quota's measure), `lastActive`, `created`, `spaces`.
 - Filters: `dormant=1`, `remote=none|some`, `deadline=grace|overdue`,
   `inactiveDays={n}` (`lastActive` at least `n` days ago, or never),
-  `disabled=0|1`. `q` matches username or name as `GET /api/users` does.
+  `disabled=0|1`, and for site administrators `missing` with `sort=deadline` (see "Who is not done"). `q` matches username or name as `GET /api/users` does.
 - When a person was active is for a site administrator across the whole site. To
   anyone else, and to a site administrator inside one organization, `lastActive`,
   `firstWrite` and the person's `measuredAt` are left out here and in the person's
@@ -20178,7 +20610,7 @@ of the other kinds:
 `state` is `queued`, `running`, `done`, `failed` (it broke: `error` says how),
 `interrupted` (the server stopped and the kind does not take it up again) or
 `cancelled` (what it worked on went away, as a space that was deleted or disabled;
-no endpoint cancels a job). `subject` is what the job
+or the person cancelled it before it began, which only a `storage.own` can be). `subject` is what the job
 works on (a recycle item, a space); `action` is added to a `bulk` job. `total` and `done`
 count the items (the spaces of an export), `bytesDone` the bytes written;
 `expires` is when an export's file goes (`null` for any other job). For a job of kind
@@ -20187,11 +20619,11 @@ filled for site administrators only and `0` for anyone else, as is `updated` (th
 told to everyone (see "Exports"). A `done` export's `bytesDone` is its final size.
 
 A job may have more, each left out when there is nothing to say: `step`, where a
-`remote.connect` or `storage.move` job is; `started`, when its last run began (a
+`remote.connect`, `storage.move` or `storage.own` job is; `started`, when its last run began (a
 job that waited and went on has a later one than `created`); `notBefore`, when a
 `queued` job goes on, if the job itself was told to wait; and, when it `failed`,
-the `code` of a `remote.connect`, a `storage.move` or an `assets.move`, and the
-`retryable` of a `remote.connect`. A client shows a step it does not know as work
+the `code` of a `remote.connect`, a `storage.move`, a `storage.own` or an `assets.move`, and the
+`retryable` of a `remote.connect` or a `storage.own`. A client shows a step it does not know as work
 going on.
 
 `address` and `branch` say which repository a `remote.connect` is for. They are in
@@ -20214,7 +20646,7 @@ login name (`git@…`).
   by `tenant`; a tenant administrator their tenant's, never the site's). Which
   kinds the caller sees follows their keys: `bulk` with `tenant.bulk.run`,
   `export` with `tenant.data.export`, `recycle.*` with `tenant.recycle.read`,
-  `storage.move` with `tenant.bulk.run`, `remote.connect` with `tenant.spaces.manage` (which
+  `storage.move` with `tenant.bulk.run`, `storage.own` for site administrators only, `remote.connect` with `tenant.spaces.manage` (which
   does not admit to these routes by itself). The connection of a personal space is
   listed for site administrators only.
   `next` is the cursor of the following page. `state` is one of the states, or
@@ -21593,7 +22025,9 @@ tenant is set, see "Rules for a tenant"; "S!" is the server's alone):
 | `storage.target.createsPerHour` | limit, 0 to 100000, default 100 (a burst of 20): the repositories made in an hour through one installation at a storage target; for the site's own installation the site's value applies, and a rule for one tenant holds for that tenant's own storage target only | S + rule |
 | `storage.moveCooldownHours` | limit, 0 (off) to 720, default 24: the hours before a space may be moved again after a move that ended well | S! (what a move costs the platform is the site's to bear) |
 | `storage.remotes.scope` | choice `off` < `suggest` < `new` < `all`, default `suggest` | S, T (a tenant may only tighten, and only to `all`; the site may lock it) |
-| `storage.remotes.require`, `.graceDays`, `storage.localSpaces.maxBytes` | text, limits | S! |
+| `storage.assets.separate` | boolean, default off | S, T (a tenant may only turn it on) |
+| `storage.assets.scope` | as `storage.remotes.scope`; read only while separate | S, T (as `storage.remotes.scope`) |
+| `storage.remotes.require`, `.graceDays`, `storage.assets.graceDays`, `storage.localSpaces.maxBytes` | text, limits | S! |
 | `storage.hosts`, `cache.*` | list, limits | S! |
 | `files.maxBytes`, `registration.perHour`, `registration.domains`, `legal.*` | limit, list, text | S, T (`files.maxBytes` also P, in the person's `quota`) |
 | `daily.own`, `daily.api`, `daily.default` | boolean, boolean, document | S, T, Sp |
@@ -21704,7 +22138,8 @@ repository): an S3-compatible bucket the site's administrators set up.
   address check of outbound calls (3.6) applies. The check writes, reads and
   deletes a probe object under the prefix; `PUT` runs it and refuses a bucket
   that fails it (`422 bucket_check_failed` with `reason`). `DELETE` is
-  `409 in_use` while a space keeps attachments there. Audited
+  `409 in_use` while a space keeps attachments there, while removed files wait there for their
+  days to end or for being deleted, and while attachments are to go there (see "Attachments on their own"). Audited
   (`storage_bucket_changed`). A tenant's own bucket is reserved (`501`).
 - **Choosing it**: `storage.assets` takes `bucket` beside `space` and
   `repository`, with the same layers, locks and `lower` options; `bucket` is
@@ -21729,8 +22164,9 @@ repository): an S3-compatible bucket the site's administrators set up.
   on the site's storage (see "Measurements this adds").
 - **Moving**: `POST …/remote/assets/move` takes `{"to": "bucket"}` and
   `…/move-back` brings them back from the bucket, the same jobs, steps,
-  failure rules and `direction`; moving between a repository and the bucket
-  goes through the space (back, then in).
+  failure rules and `direction`. From the bucket to a repository is direct (see
+  "From the bucket to a repository"); from a repository to the bucket goes
+  through the space (back, then in).
 - **Deleting**: the attachment cleanup (above) and a purge of the space delete
   the objects the server has records of; the recycle
   bin keeps them until the purge, as it keeps a repository. Deletes are
@@ -21743,7 +22179,7 @@ repository): an S3-compatible bucket the site's administrators set up.
 
 Attachments are separate by default: a new space made with a repository on a
 provider also gets `<name>-assets`. A space with no remote (a `server` space)
-has nowhere to put a second repository and keeps its attachments on the server's disk,
+keeps its attachments on the server's disk until an attachment repository is connected to it,
 with no error (see "Attachments on the server's disk"). The layers apply in the owner's order, strongest first:
 
 1. **The site's lock over everyone** (`PUT /api/admin/settings/storage.assets`
@@ -21770,7 +22206,7 @@ what the rules leave out is refused as above.
 
 Where the second repository cannot be had:
 
-- **A space with no remote** (a `server` space) has no second repository to make
+- **A space with no remote** (a `server` space) is made without a second repository
   and keeps its attachments on the server's disk, with no error, whatever the setting says,
   `bucket` and a lock included: the setting is about spaces with a repository. `disk` is no
   value of it. A space that connects a repository later keeps them there, and is not
@@ -22911,8 +23347,8 @@ Option A (owner, 2026-11-23). A space is stored in one of three modes:
 - **The attachment repository.** With `storage.assets: repository` (the
   default; see "Where attachments go"), a `tenant`
   space gets a second repository at the same target (`<name>-assets`), made with
-  the first; an `own` space as 3.1; a `server` space keeps its attachments in
-  the space.
+  the first; an `own` space as 3.1; a `server` space keeps its attachments on
+  the server's disk until an attachment repository is connected.
 - **Partial caching and eviction.** A `tenant` space is a space with a remote:
   3.1's partial clone, fetching on demand, eviction, restore and pinning (within
   `storage.pinnedBytes`) apply as to an `own` space. A `server` space is never
@@ -23342,7 +23778,8 @@ removes a mode, or the tenant changes its target:
     restored first, 3.1), the repositories are made at the target, every branch
     and the attachment repository are pushed, then the space's remote is
     switched in one transaction;
-  - to `server`: the whole history and the attachments are fetched, then the
+  - to `server`: the whole history and the attachments are fetched (attachments that stay in their
+    repository are not, see "Attachments on the server's disk"), then the
     remote is disconnected; it needs room within `storage.localSpaces.maxBytes`
     and the quotas (`409 quota_exceeded`, `507 space_full`), and it is refused
     while the way is one (`409 remote_required`, "One way"), as a move to `site` is;
@@ -23824,7 +24261,8 @@ own organization**.
 |---|---|---|
 | `/api/users…`, `/api/invites…`, `DELETE /api/users/{id}`, `/api/admin/users/{id}/deletion` | their tenant | every tenant |
 | `/api/users/{id}/sessions…`, `/api/users/{id}/links…` (3.10) | `404 not_found`, as for no one | every tenant |
-| `/api/admin/spaces…` (incl. 3.1's `…/storage` `exempt`, `…/evict`; `pin` within `storage.pinnedBytes`), `/api/admin/groups…`, `/api/admin/tokens…`, `/api/admin/grants…`, `/api/admin/usage`, `/api/admin/storage/people…` | their tenant | every tenant |
+| `/api/admin/spaces…` (incl. 3.1's `…/storage` `exempt`, `…/evict`; `pin` within `storage.pinnedBytes`), `/api/admin/groups…`, `/api/admin/tokens…`, `/api/admin/grants…`, `/api/admin/usage`, `/api/admin/storage/people…` (its `missing` is the site's) | their tenant | every tenant |
+| `/api/admin/storage/extension`, `/api/admin/storage/organizations`, `/api/admin/storage/rules` | — | yes |
 | `GET /api/admin/storage` | their tenant's summary, settings read only | all, and `PUT` |
 | `/api/admin/recycle…` (list, restore), `/api/admin/confirm`, `/api/admin/bulk`, `/api/admin/jobs…` | their tenant | every tenant |
 | `DELETE /api/admin/recycle/{item}` (purge early), exports with `history` | `403` | yes |
@@ -23870,7 +24308,7 @@ no custom role may hold them.
 | `site.connections.manage` | site | — | Set up the providers people connect to |
 | `site.daily.manage` | site | — | Set up the daily text: its interfaces, providers and lines |
 | `site.status.read` | site | — | Read the server's status |
-| `site.storage.manage` | site | — | Change the server's storage budget and a space's storage, evict and pin spaces, see the disk, and exempt a person from the site's requirement of a remote |
+| `site.storage.manage` | site | — | Change the server's storage budget and a space's storage, evict and pin spaces, see the disk, exempt a person from the site's requirement of a remote, and prolong a person's or an organization's last day |
 | `site.recycle.purge` | site | — | Purge an item of the recycle bin for good |
 | `site.audit.purge` | site | — | Purge rows of the audit log by hand, whatever the retention settings say |
 | `site.admins.manage` | site | — | Change administrators of the whole server (their accounts, passwords, passkeys, sessions and tokens), delete them, and make or end one |
@@ -24243,6 +24681,7 @@ SQLite and PostgreSQL.
 | `email_released` | an unverified address moved to the account that confirmed it | `user` (the one cleared), `to` |
 | `plan_created`, `plan_changed`, `plan_deleted` | a plan | `plan`, `rules`, `affected`; `plan_changed` also `from` and `to` (each key's rule before and after, `null` for none) |
 | `tenant_plan_changed` | a tenant's plan changed | `tenant`, `from`, `to`, `cleared` (the manual rules, dated or not, each `{key, value, lower, from, until}`) |
+| `storage_deadline_extended` | the last day of a person or an organization was moved | `kind`, `id`, `from` (the day before, `null` without one), `to`, `spaces` |
 | `storage_target_changed` | a tenant's storage target made, changed or removed | `tenant`, `kind`, `owner` or `host` and `namespace`, secrets as `"changed"` |
 | `storage_repository_created` | a repository made at a tenant's target for a space | `space`, `repository` |
 | `space_storage_moved` | a space moved between modes or targets | `space`, `from`, `to`, `job` (absent when the space left the site's organization by being connected to a repository of its own), `repositoryKept` (`true` when the server keeps the repository in the site's organization, as it may hold what the space does not have) |

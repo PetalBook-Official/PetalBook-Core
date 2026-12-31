@@ -175,6 +175,11 @@ export const apiErrorsZhTW: ApiErrorTexts = {
   tenant_not_empty: '這個組織中仍有使用者、空間、群組、邀請或資源回收筒中的內容，不能直接移除。',
   not_fixable: '這類問題不能在此處修復。',
   remote_required: (p) => {
+    if (p.about === 'assets') {
+      if (p.reason === 'one_way') return '附件已存放在自己的儲存庫中，不能改回統一存放。可以改為連線另一個儲存庫。'
+      if (p.reason === 'new_space') return '請先由空間的擁有者連線附件儲存庫，再新增附件。'
+      if (p.reason !== 'not_accepted') return '請先連線附件儲存庫。'
+    }
     if (p.reason === 'one_way') return '這個空間已存放在自己的儲存庫中，不能改回統一存放。可以改為連線另一個儲存庫。'
     if (p.reason === 'new_space') return '新空間需要使用自己的儲存庫，請在建立時連線。'
     if (p.reason === 'not_accepted') return '這裡不接受這個儲存庫或連線方式。請使用管理員要求的平台上的儲存庫。'
@@ -195,8 +200,17 @@ export const apiErrorsZhTW: ApiErrorTexts = {
   attachments_stay: '此空間的附件將繼續儲存在 PetalBook 伺服器上，確認後方可繼續。',
   attachments_differ: '空間與另一位置的部分附件不一致。',
   attachments_not_allowed: '目標組織不允許附件儲存在目前位置。請先移轉附件，或變更該組織的設定。',
-  attachments_unreachable:
-    '附件所在的儲存庫僅能在空間目前所屬的組織中存取。請先將空間或其附件移轉至 PetalBook 伺服器。',
+  // With `count`: the old repository is gone or cannot be read.
+  attachments_unreachable: (p) =>
+    p.count
+      ? `原附件儲存庫無法讀取，有 ${p.count} 個附件${p.size ? `（${p.size}）` : ''}在伺服器上沒有副本。未做任何變更。`
+      : '附件所在的儲存庫僅能在空間目前所屬的組織中存取。請先將空間或其附件移轉至 PetalBook 伺服器。',
+  attachments_too_large: (p) =>
+    p.inHistory
+      ? `版本記錄中有檔案超過平台單一檔案${p.limit ? ` ${p.limit} ` : '大小'}的上限，移除目前附件無法解決。請聯絡管理員。`
+      : p.limit
+        ? `${p.count ? `有 ${p.count} 個附件` : '部分附件'}超過平台單一檔案 ${p.limit} 的上限，未做任何變更。請移除或取代後重試。`
+        : '部分附件超過平台單一檔案的大小上限，未做任何變更。請移除或取代後重試。',
   attachment_too_large: '附件儲存庫因檔案過大拒絕接收。附件仍儲存在伺服器上。',
   attachment_missing: '伺服器上有附件遺漏或損壞。請以相同名稱重新上傳或將其移除，然後重新開始移轉。',
   may_follow_either: '在管理員重新啟動伺服器之前，空間可能跟隨兩個儲存庫中的任意一個。內容沒有遺失。',

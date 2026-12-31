@@ -13,6 +13,7 @@ import type {
   DailyDefault,
   OwnLevel,
   PutAdminStorage,
+  PutStorageRules,
   Role,
   SecurityBody,
   SecuritySettings,
@@ -43,6 +44,9 @@ export const K = {
   remotesRequire: 'storage.remotes.require',
   remotesScope: 'storage.remotes.scope',
   remotesGraceDays: 'storage.remotes.graceDays',
+  assetsSeparate: 'storage.assets.separate',
+  assetsScope: 'storage.assets.scope',
+  assetsGraceDays: 'storage.assets.graceDays',
   localMaxBytes: 'storage.localSpaces.maxBytes',
   hosts: 'storage.hosts',
   siteBudget: 'storage.siteBudget',
@@ -142,6 +146,13 @@ export function storageOf(list: readonly SiteSetting[], b: AdminStorageBody): Ad
       from: b.remotes.from,
       since: b.remotes.since,
     },
+    assets: {
+      separate: l.value(K.assetsSeparate) === true,
+      scope: (l.value(K.assetsScope) as OwnLevel | undefined) ?? 'suggest',
+      graceDays: asNumber(l.value(K.assetsGraceDays), 30),
+      from: b.remotes.assetsFrom,
+      since: b.remotes.assetsSince,
+    },
     hosts: {
       allowed: Array.isArray(l.value(K.hosts)) ? (l.value(K.hosts) as string[]) : [],
       ...(l.flag(K.hosts) ? { fromFlag: true } : {}),
@@ -155,20 +166,19 @@ export function storageOf(list: readonly SiteSetting[], b: AdminStorageBody): Ad
 // Whether this level asks spaces for repositories of their own.
 export const asksForRepositories = (level: OwnLevel | undefined) => level === 'new' || level === 'all'
 
-// The writes a change of the storage policy makes, in the order the server should see them: the platform and the days
-// before a level that asks, so that it begins with them; a level that asks nothing first.
-export function storageWrites(p: PutAdminStorage): SettingStep[] {
-  const out: SettingStep[] = []
-  const put = (key: string, value: unknown) => out.push({ key, value })
-  if (p.remotes) {
-    const asks = asksForRepositories(p.remotes.scope)
-    if ('scope' in p.remotes && !asks) put(K.remotesScope, p.remotes.scope)
-    if ('require' in p.remotes) put(K.remotesRequire, p.remotes.require)
-    if ('graceDays' in p.remotes) put(K.remotesGraceDays, p.remotes.graceDays)
-    if ('scope' in p.remotes && asks) put(K.remotesScope, p.remotes.scope)
-  }
-  if (p.hosts && 'allowed' in p.hosts) put(K.hosts, p.hosts.allowed)
-  if (p.localSpaces && 'maxBytes' in p.localSpaces) put(K.localMaxBytes, p.localSpaces.maxBytes)
+// One write of the storage rules, which the server takes whole.
+export type StorageStep = SettingStep | { rules: PutStorageRules }
+
+// The writes a change of the storage policy makes: the rules of both levels in one, so that no state on the way is
+// refused or gives anybody a last day; the other settings one each.
+export function storageWrites(p: PutAdminStorage): StorageStep[] {
+  const out: StorageStep[] = []
+  const rules: PutStorageRules = {}
+  if (p.remotes && Object.keys(p.remotes).length) rules.remotes = p.remotes
+  if (p.assets && Object.keys(p.assets).length) rules.assets = p.assets
+  if (rules.remotes || rules.assets) out.push({ rules })
+  if (p.hosts && 'allowed' in p.hosts) out.push({ key: K.hosts, value: p.hosts.allowed })
+  if (p.localSpaces && 'maxBytes' in p.localSpaces) out.push({ key: K.localMaxBytes, value: p.localSpaces.maxBytes })
   return out
 }
 

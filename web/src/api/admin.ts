@@ -27,9 +27,9 @@ import {
   securityOf,
   storageOf,
   storageWrites,
+  type StorageStep,
   pressureSettingsOf,
   pressureWrites,
-  type SettingStep,
 } from './settingsFold'
 import type {
   ReportChange,
@@ -58,6 +58,9 @@ import type {
   AdminSpace,
   CacheState,
   PutAdminStorage,
+  PutStorageRules,
+  StoragePreview,
+  StoragePreviewParams,
   StoragePressure,
   TenantStorageUsage,
   TermsCounts,
@@ -323,6 +326,7 @@ export const adminApi = {
     if (params.owner) q.set('owner', params.owner)
     if (params.remote) q.set('remote', params.remote)
     if (params.deadline) q.set('deadline', params.deadline)
+    if (params.missing) q.set('missing', params.missing)
     if (params.pinned) q.set('pinned', '1')
     if (params.exempt) q.set('exempt', '1')
     if (params.idleDays) q.set('idleDays', String(params.idleDays))
@@ -331,6 +335,19 @@ export const adminApi = {
   },
   // The site's storage policy (docs/api.md, "Server storage").
   adminStorage: (signal?: AbortSignal) => request<AdminStorageBody>('/admin/storage', { signal }),
+  // The levels and days of notes and attachments, all or nothing; a refusal names its `key`.
+  putStorageRules: (input: PutStorageRules) =>
+    request<AdminStorageBody>('/admin/storage/rules', { method: 'PUT', body: input }),
+  // What a change of the policy would do, without making it (site administrators).
+  storagePreview: (p: StoragePreviewParams, signal?: AbortSignal) => {
+    const q = new URLSearchParams({ level: p.level })
+    if (p.require) q.set('require', p.require)
+    if (p.graceDays !== undefined) q.set('graceDays', String(p.graceDays))
+    if (p.assetsSeparate !== undefined) q.set('assetsSeparate', String(p.assetsSeparate))
+    if (p.assetsLevel) q.set('assetsLevel', p.assetsLevel)
+    if (p.assetsGraceDays !== undefined) q.set('assetsGraceDays', String(p.assetsGraceDays))
+    return request<{ preview: StoragePreview }>(`/admin/storage?${q}`, { signal })
+  },
   // The pressure controller's state: site administrators only, computed once a minute by the server.
   storagePressure: (signal?: AbortSignal) => request<StoragePressure>('/admin/storage/pressure', { signal }),
   // A tenant's own storage usage and waits (docs/api.md, "Waits people see"): its administrators and site administrators.
@@ -1806,9 +1823,15 @@ export const CREDENTIALS = 'captcha.credentials'
 export const failedKey = (e: unknown): string | undefined =>
   typeof e === 'object' && e !== null ? failedAt.get(e) : undefined
 
-// One step of a write: a setting, or (on the security page) the captcha's credentials.
-export type SecurityStep = SettingStep | { credentials: CaptchaCredentials }
+// One step of a write: a setting, the storage rules, or (on the security page) the captcha's credentials.
+export type SecurityStep = StorageStep | { credentials: CaptchaCredentials }
 const isCredentials = (s: SecurityStep): s is { credentials: CaptchaCredentials } => 'credentials' in s
+
+// The key a refusal of the storage rules names.
+const refusedKey = (e: unknown): string | undefined => {
+  const key = e instanceof ApiError ? (e.body as { key?: unknown } | undefined)?.key : undefined
+  return typeof key === 'string' ? key : undefined
+}
 
 // The steps, one after the other: the first one the server refuses stops the rest, and its error is the answer. What
 // was written before it stays written. Whatever happens, the pages read again.
@@ -1818,9 +1841,11 @@ export async function writeSettingSteps(steps: SecurityStep[]): Promise<void> {
   for (const step of steps) {
     try {
       if (isCredentials(step)) await madeFor(() => adminApi.putSecurity(step.credentials))
+      else if ('rules' in step) await madeFor(() => adminApi.putStorageRules(step.rules))
       else await madeFor(() => adminApi.putSiteSetting(step.key, { value: step.value }))
     } catch (e) {
-      if (typeof e === 'object' && e !== null) failedAt.set(e, isCredentials(step) ? CREDENTIALS : step.key)
+      const key = isCredentials(step) ? CREDENTIALS : 'rules' in step ? refusedKey(e) : step.key
+      if (typeof e === 'object' && e !== null && key) failedAt.set(e, key)
       throw e
     }
   }
@@ -2538,6 +2563,17 @@ export function useOrgGitHubProviders(enabled = true) {
 }
 
 // --- server storage (docs/api.md, "Server storage") ---
+
+// Asked only while there is something to show (`params`), and afresh each time: what a change does is only true now.
+export function useStoragePreview(params: StoragePreviewParams | null) {
+  return useQuery({
+    queryKey: [...keys.adminStorage, 'preview', JSON.stringify(params)],
+    queryFn: async ({ signal }) => (await adminApi.storagePreview(params!, signal)).preview,
+    enabled: params !== null,
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
 
 // What is measured and derived (the summary, what the requirement asks of spaces); a tenant administrator reads it too.
 export function useAdminStorage(enabled = true) {

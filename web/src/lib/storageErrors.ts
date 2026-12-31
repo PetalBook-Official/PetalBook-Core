@@ -9,7 +9,13 @@ import { ts } from '@/i18n/storage'
 // keeps the server's own message.
 export function storageErrorMessage(e: unknown): string | undefined {
   if (!(e instanceof ApiError)) return undefined
-  const body = (e.body ?? {}) as { fetching?: boolean; phase?: string; deadline?: string; reason?: string }
+  const body = (e.body ?? {}) as {
+    fetching?: boolean
+    phase?: string
+    deadline?: string
+    reason?: string
+    about?: string
+  }
   const text = ts.errors
   switch (e.code as string) {
     case 'not_cached':
@@ -21,6 +27,8 @@ export function storageErrorMessage(e: unknown): string | undefined {
       return text.restoring(phases[body.phase ?? ''] ?? body.phase ?? '')
     }
     case 'remote_required':
+      // About the attachments alone: the space itself is written as before.
+      if (body.about === 'assets') return apiErrorText('remote_required', { about: body.about, reason: body.reason })
       // Past its day, or no reason given: the space's last day is what there is to say.
       return body.reason && body.reason !== 'overdue'
         ? apiErrorText('remote_required', { reason: body.reason })

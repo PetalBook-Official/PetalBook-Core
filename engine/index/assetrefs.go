@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"path"
+	"regexp"
 	"strings"
 
 	"petalbook.app/core/engine/page"
@@ -61,6 +62,115 @@ func allAssetRefs(body, cover, folder string) []string {
 		add(rel)
 	}
 	return out
+}
+
+// WrittenAssetRefs are the files under assets/ (paths from the root of the
+// space) a page shows or names, spelled as the page writes them: for a list of
+// files to show a person. Unlike AssetRefs it does not guess: code blocks are
+// left out, and a mention in running text counts only up to the first word that
+// ends as a file name does.
+func WrittenAssetRefs(body, cover, folder string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(rel string) {
+		if rel != "" && !seen[RefKey(rel)] {
+			seen[RefKey(rel)] = true
+			out = append(out, rel)
+		}
+	}
+	for _, r := range assetRefsMax(body, folder, -1) {
+		add(r.rel)
+	}
+	if cover != "" {
+		if rel, ok := resolveAsset(cover, folder); ok {
+			add(rel)
+		}
+	}
+	var fence byte
+	for _, line := range strings.Split(body, "\n") {
+		if t := strings.TrimSpace(line); len(t) >= 3 && (t[0] == '`' || t[0] == '~') && strings.Count(t[:3], string(t[0])) == 3 {
+			if fence == 0 {
+				fence = t[0]
+			} else if fence == t[0] {
+				fence = 0
+			}
+			continue
+		}
+		if fence != 0 {
+			continue
+		}
+		for from := 0; ; {
+			i := strings.Index(line[from:], "assets/")
+			if i < 0 {
+				break
+			}
+			i += from
+			from = i + len("assets/")
+			if partOfAnother(line[:i]) {
+				continue
+			}
+			run := line[i:]
+			if j := strings.IndexAny(run, ")>(<\"'`[]\r"); j >= 0 {
+				run = run[:j]
+			}
+			before := strings.TrimRight(line[:i], "./")
+			add(namedFile(run, strings.HasSuffix(before, `"`) || strings.HasSuffix(before, "'") || strings.HasSuffix(before, "<")))
+		}
+	}
+	return out
+}
+
+// partOfAnother reports whether an "assets/" after before is inside a longer
+// name or an address of another site.
+func partOfAnother(before string) bool {
+	if before == "" {
+		return false
+	}
+	if c := before[len(before)-1]; c == '-' || c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' {
+		return true
+	}
+	if j := strings.LastIndexAny(before, " \t(<\"'`[="); j >= 0 {
+		before = before[j+1:]
+	}
+	return strings.Contains(before, ":")
+}
+
+var fileExtension = regexp.MustCompile(`\.[A-Za-z0-9]{0,9}[A-Za-z][A-Za-z0-9]{0,9}$`)
+
+// namedFile is the file a run of text that starts with "assets/" names, "" for
+// none. A run between quotes or angle brackets is the name; of any other it is
+// the shortest beginning, up to a space, that ends as a file name does.
+func namedFile(run string, delimited bool) string {
+	for end := 0; end <= len(run); end++ {
+		if end < len(run) && (delimited || run[end] != ' ' && run[end] != '\t') {
+			continue
+		}
+		rel, ok := resolveAsset(strings.TrimRight(run[:end], ".,;:!?*_ \t"), "")
+		if ok && fileExtension.MatchString(rel) {
+			return rel
+		}
+	}
+	return ""
+}
+
+// ReferringPages are the paths of the pages that refer to a file under assets/.
+func (x *Index) ReferringPages() (paths []string, err error) {
+	err = x.one(func(db querier) error {
+		rows, err := db.Query(`SELECT path FROM pages WHERE rowid IN (SELECT page FROM asset_refs) ORDER BY path`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var p string
+			if err := rows.Scan(&p); err != nil {
+				return err
+			}
+			paths = append(paths, p)
+		}
+		return rows.Err()
+	})
+	return paths, err
 }
 
 // maxMentionBytes is the longest run of text after "assets/" read as a path.

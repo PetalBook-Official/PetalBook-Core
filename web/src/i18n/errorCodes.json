@@ -28,6 +28,7 @@
   "attachments_differ",
   "attachments_not_allowed",
   "attachments_stay",
+  "attachments_too_large",
   "attachments_unreachable",
   "bad_language",
   "base_unknown",

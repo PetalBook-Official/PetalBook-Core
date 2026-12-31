@@ -268,6 +268,11 @@ describe('the source of the web app has no British spelling', () => {
       why: "a table that is read by the state of a join request or a job (its tone, its label) has the server's `cancelled` as a key",
     },
     {
+      file: /^src\/api\/(types|ownMoves|ownMoves\.test|fixtures\/data\/ownMoves)\.tsx?$/,
+      text: /\bcancelled(?=:)|(?<=\bs\.)cancelled\b/g,
+      why: "the count of the canceled moves is the server's field `cancelled`",
+    },
+    {
       file: /^src\/(api|components\/people|lib|components\/settings)\//,
       line: /initials|\.colour\b/,
       text: /\bcolour\b/g,

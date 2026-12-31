@@ -142,6 +142,7 @@ export const systemStatusEn: SystemStatusMessages = {
       'tenant.move': 'Move a space to another organization',
       'tenant.merge': 'Merge organizations',
       'remote.connect': 'Connect a space to a repository',
+      'storage.own': 'Move a space to one’s own repository',
     },
     otherKind: 'Other job',
     of: (done, total) => `${done} / ${total}`,
