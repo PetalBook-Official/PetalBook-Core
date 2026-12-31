@@ -17182,6 +17182,10 @@ both directions. `--profile cn` sets `ai.access` and `tokens.access` to `off` wi
 `allow`: off until an organization turns them on. A space can never have more than its
 organization. The personal home has the site's values.
 
+The value of a space (`ai.access`) is kept with the settings, not in the space's files, so no
+write to its repository changes it. A space has the stricter of its own value and its
+organization's; while the organization's is locked, a manager can only take the space's own away.
+
 **`ai.access`** governs `/mcp`, whichever credential is used there (a grant or an API
 token). It takes the place of a switch for MCP: `off` is the feature turned off.
 
@@ -17211,7 +17215,11 @@ and a token made with `access: "write"` is `400 invalid` with `max: "read"`.
 - **The layers are read together**: an app is allowed when neither the site nor the
   organization blocks it and each of the two that has `listed` lists it. So neither can
   open what the other has shut, and a change of the site's never puts an organization's
-  own list out of effect. `lower` is `allow` or `lock`.
+  own list out of effect. `lower` is `allow` or `lock`. A rule that the site sets for one
+  organization stands for that organization in place of the site's document.
+- A write of the value carries `base`: the document of that layer it was made from, `null` where
+  the layer has none (an organization that follows the site). Another one stored meanwhile is
+  `409 conflict` with `current`.
 - An app that is not allowed: `/mcp` answers `403 app_not_allowed` with `app`; the consent
   page says so and cannot be approved. The grant stays and can still be refreshed.
 - An API token names no app. While `listed` holds for its organization, a token is not
@@ -17222,7 +17230,8 @@ invalid_grant` at a refresh, so that the client sends the person to the consent 
 **`tokens.maxDays`**: a token ends at the earlier of its own `expires` and this many days
 after it was made, also one that never expires (`401 token_expired`). `POST /api/account/tokens`
 answers `400 invalid` with `maxDays` for `expiresInDays: 0` or more than that, and the
-default is the lower of 90 and it. `expires` in every answer is the day that counts now.
+default is the lower of 90 and it. A token that has passed the limit does not count toward the
+most a person may have. `expires` in every answer is the day that counts now.
 A grant or token that has only passed such a limit works again when the limit is
 loosened, within the 90 days that ended ones are kept.
 
@@ -17252,6 +17261,8 @@ a new authorization gives it one. Names are shown beside the host as the app's o
 
 - `access` is the most that can be approved there; `reason` is why it is not all:
   `ai_off`, `ai_read`, `app_not_allowed`, `sso`, or for a space `export` (see "Policy: `exports.members`").
+- A space with the reason `export` has `canExport: false`, and choosing it is `403 export_forbidden`.
+  An organization that asks for its own sign-in first is in `tenants` with `sso`, and its spaces are not listed.
 - A space or a place where nothing can be approved is in the answer, with its reason, and the page
   shows it so; it is never left out.
 - `maxDays`: the lowest `ai.maxDays` of the place, `null` for none (per tenant, too, as `tenants[].maxDays`).
@@ -17324,8 +17335,7 @@ ended by an organization's administrator; `kept` says how many were left for tha
 - `GET /api/admin/ai/policy?tenant=`: the five settings in one answer, for the page: each
   with its value, the value in effect, `reason` and `editable` as in `GET
   /api/admin/tenants/{tenant}/settings`, and for `ai.apps` the entries of both layers, each with `by`.
-  They are written with the routes of "Settings by layer". A write to `ai.apps` carries `base`, the
-  document it was made from; `409 conflict` with `current` when another was stored meanwhile.
+  They are written with the routes of "Settings by layer" (`ai.apps` with its `base`, see above).
 
 ### The managers of a space
 
