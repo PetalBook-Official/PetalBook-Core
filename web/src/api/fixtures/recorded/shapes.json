@@ -3268,12 +3268,14 @@
      "archivedAt": "null|string",
      "assetCacheBytes": "number",
      "assets": "string",
+     "assetsRemote": "null",
      "cache": "string",
      "cloneBytes": "number",
      "exempt": "boolean",
      "indexBytes": "number",
      "kept": "boolean",
      "lastUsed": "string",
+     "missing": [],
      "mode": "string",
      "pinned": "boolean",
      "remote": "null",
@@ -3358,12 +3360,14 @@
    "archivedAt": "null|string",
    "assetCacheBytes": "number",
    "assets": "string",
+   "assetsRemote": "null",
    "cache": "string",
    "cloneBytes": "number",
    "exempt": "boolean",
    "indexBytes": "number",
    "kept": "boolean",
    "lastUsed": "string",
+   "missing": [],
    "mode": "string",
    "pinned": "boolean",
    "remote": "null",
@@ -3532,6 +3536,11 @@
  },
  "GET /api/admin/storage 200": {
   "affected": {
+   "assets": {
+    "exempt": "number",
+    "inGrace": "number",
+    "overdue": "number"
+   },
    "exempt": "number",
    "inGrace": "number",
    "overdue": "number"
@@ -3678,12 +3687,14 @@
      "archivedAt": "null|string",
      "assetCacheBytes": "number",
      "assets": "string",
+     "assetsRemote": "null",
      "cache": "string",
      "cloneBytes": "number",
      "exempt": "boolean",
      "indexBytes": "number",
      "kept": "boolean",
      "lastUsed": "string",
+     "missing": [],
      "mode": "string",
      "pinned": "boolean",
      "remote": "null",
@@ -4948,6 +4959,7 @@
     "role": "string",
     "storage?": {
      "assets": "string",
+     "assetsRemote": "null",
      "bytes?": "number",
      "cache": "string",
      "remote": "null"
@@ -5511,6 +5523,7 @@
     "roleName?": "string",
     "storage?": {
      "assets": "string",
+     "assetsRemote": "null",
      "bytes?": "number",
      "cache": "string",
      "remote": "null"
@@ -6379,6 +6392,7 @@
    "roleName?": "string",
    "storage?": {
     "assets": "string",
+    "assetsRemote": "null",
     "bytes?": "number",
     "cache": "string",
     "remote": "null"
@@ -6415,6 +6429,10 @@
     ]
    ]
   }
+ },
+ "GET /api/spaces/{}/assets/missing 200": {
+  "items": [],
+  "next": "string"
  },
  "GET /api/spaces/{}/attachments/auto-cleanup 200": {
   "days": "null|number",
@@ -8618,6 +8636,7 @@
   "role": "string",
   "storage": {
    "assets": "string",
+   "assetsRemote": "null",
    "bytes?": "number",
    "cache": "string",
    "remote": "null"
@@ -10928,6 +10947,7 @@
   "role": "string",
   "storage": {
    "assets": "string",
+   "assetsRemote": "null",
    "cache": "string",
    "remote": "null"
   },
@@ -13247,12 +13267,14 @@
    "archivedAt": "null|string",
    "assetCacheBytes": "number",
    "assets": "string",
+   "assetsRemote": "null",
    "cache": "string",
    "cloneBytes": "number",
    "exempt": "boolean",
    "indexBytes": "number",
    "kept": "boolean",
    "lastUsed": "string",
+   "missing": [],
    "mode": "string",
    "pinned": "boolean",
    "remote": "null",
@@ -15148,6 +15170,11 @@
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "PUT /api/spaces/{}/remote/assets 400": {
+  "error": "string",
+  "message": "string",
+  "request": "string"
  },
  "PUT /api/spaces/{}/remote/assets 409": {
   "error": "string",

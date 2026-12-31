@@ -5171,15 +5171,17 @@ function suite(target: Target) {
           }
         })
 
-        it('has an attachment repository only for a space that follows a remote', async () => {
+        it('has no attachment repository until one is chosen', async () => {
           const sp = await ownedSpace({ browser: admin }, 'Plain')
           const base = `/api/spaces/${sp.id}/remote/assets`
           expect((await call(admin, 'GET', base)).status).toBe(404)
+          const missing = await call(admin, 'GET', `/api/spaces/${sp.id}/assets/missing`)
+          expect([missing.status, missing.json]).toEqual([200, { items: [], next: '' }])
           const put = await call(admin, 'PUT', base, {
-            url: 'https://github.com/a/b-assets.git',
+            url: 'not an address',
             credential: { type: 'token', token: 'x' },
           })
-          expect([put.status, put.json.error]).toEqual([409, 'remote_required'])
+          expect([put.status, put.json.error]).toEqual([400, 'invalid'])
           expect((await call(admin, 'POST', base + '/move')).status).toBe(404)
           expect((await call(admin, 'DELETE', base)).status).toBe(404)
           // The administrator's spaces count against their quota (3.3), which the later tests need.
