@@ -46,8 +46,6 @@ export const tokensZhTW = {
   createdOn: (when: string) => `建立於 ${when}`,
   expiresOn: (when: string) => `${when} 到期`,
   neverExpires: '永不過期',
-  lastUsed: (when: string) => `最後使用 ${when}`,
-  neverUsed: '尚未使用',
   gone: '（空間已不存在，或你已不在其中）',
   needsRemake: '需要重新建立',
   needsRemakeHelp:

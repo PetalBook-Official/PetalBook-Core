@@ -1,25 +1,28 @@
 // The five settings of AI apps and tokens, each saved at once: how much may be done, which apps, and for how long.
 // What the layer above has shut cannot be chosen here.
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { usePutSetting } from '@/api/admin'
 import { useAIChanged } from '@/api/ai'
 import { ApiError } from '@/api/client'
 import type { AccessLevel, AIAppEntry, AIAppsDoc, AIPolicySetting } from '@/api/types'
+import { useFocusAfterRemoval, ViewAll } from '@/components/ai/Lists'
 import { appName } from '@/components/ai/words'
+import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { AddButton, FormDialog } from '@/components/people/FormDialog'
 import { SettingsRow } from '@/components/settings/SettingsParts'
-import { LongList, useListView } from '@/components/sharing/People'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ListSearch } from '@/components/ui/long-list'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Segmented } from '@/components/ui/segmented'
 import { tai } from '@/i18n/aiApps'
 import { t } from '@/i18n'
 import { failureText } from '@/lib/failure'
+import { fold } from '@/lib/spaceList'
 import { useOwnToast } from '@/lib/ownToast'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
 
@@ -157,24 +160,33 @@ export function AppsRows(props: PolicyProps) {
   const layer = tenant ? 'tenant' : 'site'
   const disabled = !may || !setting.editable || busy
   const write = (next: AIAppsDoc) => save(next, stored)
-  const siteListed = !!tenant && listed && own.mode !== 'listed'
+  // Under a site that allows only its list, an organization's own list counts while it has entries: the two are read
+  // together, so its mode goes with the list.
+  const writeList = (list: 'allow' | 'block', apps: string[]) =>
+    write({
+      ...own,
+      ...(siteListed && list === 'allow' ? { mode: apps.length > 0 ? 'listed' : 'any' } : {}),
+      [list]: apps,
+    })
+  // An organization cannot allow more than a site that allows only its list: that stands chosen, and "all" is shut.
+  const siteListed = !!tenant && siteMode === 'listed'
+  const mode = siteListed ? 'listed' : own.mode
   return (
     <div className="grid min-w-0 gap-2" data-slot="ai-apps">
       <SettingsRow title={words.allowed}>
         <Segmented
           label={words.allowed}
-          value={own.mode}
+          value={mode}
           disabled={disabled}
-          onChange={(mode) => mode !== own.mode && void write({ ...own, mode: mode as AIAppsDoc['mode'] })}
+          onChange={(next) => next !== mode && void write({ ...own, mode: next as AIAppsDoc['mode'] })}
           options={[
-            { value: 'any', label: words.modeAll },
+            { value: 'any', label: words.modeAll, disabled: siteListed },
             { value: 'listed', label: words.modeListed },
           ]}
           className="sm:min-w-56"
         />
       </SettingsRow>
-      {siteListed && <p className="text-xs text-muted-foreground">{words.siteListed}</p>}
-      <Under props={props} limited={false} />
+      <Under props={props} limited={siteListed} />
       {(['allow', 'block'] as const)
         .filter((list) => list === 'block' || listed)
         .map((list) => (
@@ -186,11 +198,57 @@ export function AppsRows(props: PolicyProps) {
             disabled={disabled}
             may={may && setting.editable}
             own={own[list]}
-            onRemove={(app) => void write({ ...own, [list]: own[list].filter((a) => a !== app) })}
-            onAdd={(app) => write({ ...own, [list]: [...own[list], app] })}
+            onRemove={(app) =>
+              void writeList(
+                list,
+                own[list].filter((a) => a !== app),
+              )
+            }
+            onAdd={(app) => writeList(list, [...own[list], app])}
           />
         ))}
     </div>
+  )
+}
+
+// How many of a list's apps stand on the page.
+const ON_PAGE = 3
+
+// The whole list, with the search. It comes in one answer with the setting.
+function AllApps({
+  title,
+  entries,
+  rows,
+  onClose,
+}: {
+  title: string
+  entries: AIAppEntry[]
+  rows: (shown: AIAppEntry[]) => ReactNode
+  onClose: () => void
+}) {
+  const [q, setQ] = useState('')
+  const found = fold(q.trim())
+  const shown = entries.filter((e) => [appName(e.app), e.app].some((x) => fold(x).includes(found)))
+  const { box, atRef } = useFocusAfterRemoval(entries.length)
+  return (
+    <ResponsiveDialog open onOpenChange={(open) => !open && onClose()} title={title}>
+      <div className="flex min-w-0 flex-col gap-3 py-1" data-slot="ai-window">
+        <ListSearch value={q} onChange={setQ} label={words.searchApps} />
+        {shown.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{tai.noMatch}</p>}
+        <ul
+          ref={box}
+          tabIndex={-1}
+          aria-label={title}
+          className="min-w-0 divide-y divide-border/60 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          onFocus={(e) => {
+            const row = (e.target as HTMLElement).closest('li')
+            if (row) atRef.current = [...e.currentTarget.children].indexOf(row)
+          }}
+        >
+          {rows(shown)}
+        </ul>
+      </div>
+    </ResponsiveDialog>
   )
 }
 
@@ -215,17 +273,15 @@ function AppEntries({
   onAdd: (app: string) => Promise<boolean>
 }) {
   const [adding, setAdding] = useState(false)
-  const view = useListView()
+  const [all, setAll] = useState(false)
   const title = list === 'allow' ? words.allowList : words.blockList
   const id = `ai-list-${list}`
-  const rows = entries.map((e) => {
-    const name = appName(e.app)
-    const mine = e.by === layer
-    return {
-      key: `${e.by}:${e.app}`,
-      words: [name, e.app],
-      node: (
-        <span className="flex min-w-0 flex-1 items-center gap-2" data-slot="ai-entry">
+  const rows = (shown: AIAppEntry[]) =>
+    shown.map((e) => {
+      const name = appName(e.app)
+      const mine = e.by === layer
+      return (
+        <li key={`${e.by}:${e.app}`} className="flex min-h-11 min-w-0 items-center gap-2" data-slot="ai-entry">
           <span className="min-w-0 flex-1 py-1 text-sm break-words">{name}</span>
           {!mine && <span className="shrink-0 text-xs text-muted-foreground">{words.setBySite}</span>}
           {mine && may && (
@@ -241,34 +297,32 @@ function AppEntries({
               <X aria-hidden="true" />
             </Button>
           )}
-        </span>
-      ),
-    }
-  })
+        </li>
+      )
+    })
   return (
-    <div className="grid min-w-0 gap-1.5 rounded-lg border px-3 py-2" data-slot={`ai-${list}`}>
-      <div className="flex items-center justify-between gap-2">
-        <h4 id={id} className="min-w-0 text-sm font-medium">
-          {title}
-        </h4>
-        {may && (
-          <AddButton size="sm" disabled={disabled || own.length >= LIST_MAX} onClick={() => setAdding(true)}>
-            {words.add}
-          </AddButton>
+    <div className="grid min-w-0 gap-2">
+      <div className="grid min-w-0 gap-1.5 rounded-lg border px-3 py-2" data-slot={`ai-${list}`}>
+        <div className="flex items-center justify-between gap-2">
+          <h4 id={id} className="min-w-0 text-sm font-medium">
+            {title}
+          </h4>
+          {may && (
+            <AddButton size="sm" disabled={disabled || own.length >= LIST_MAX} onClick={() => setAdding(true)}>
+              {words.add}
+            </AddButton>
+          )}
+        </div>
+        {entries.length === 0 ? (
+          <p className="text-xs text-muted-foreground">{list === 'allow' ? words.noneAllowed : words.noneBlocked}</p>
+        ) : (
+          <ul aria-labelledby={id} className="min-w-0">
+            {rows(entries.slice(0, ON_PAGE))}
+          </ul>
         )}
       </div>
-      {rows.length === 0 ? (
-        <p className="text-xs text-muted-foreground">{list === 'allow' ? words.noneAllowed : words.noneBlocked}</p>
-      ) : (
-        <LongList
-          rows={rows}
-          view={view}
-          search={words.searchApps}
-          none={tai.noMatch}
-          all={tai.viewAll}
-          labelledBy={id}
-        />
-      )}
+      {entries.length > ON_PAGE && <ViewAll total={entries.length} onClick={() => setAll(true)} />}
+      {all && <AllApps title={title} entries={entries} rows={rows} onClose={() => setAll(false)} />}
       {adding && (
         <AddApp
           title={list === 'allow' ? words.addAllow : words.addBlock}

@@ -29,26 +29,32 @@ export interface Entry {
   actions: RowAction[]
 }
 
-// Rows with their menus. When a row goes away with the focus in it, the focus goes to the row that took its place, or
-// to the list when none did.
-export function EntryList({ entries, label }: { entries: Entry[]; label: string }) {
+// When a row of a list goes away with the focus in it, the focus goes to the row that took its place, or to the list
+// when none did. Each row says its place as the focus comes into it.
+export function useFocusAfterRemoval(length: number) {
   const box = useRef<HTMLUListElement>(null)
-  const at = useRef<number | null>(null)
-  const count = useRef(entries.length)
+  const atRef = useRef<number | null>(null)
+  const count = useRef(length)
   useEffect(() => {
-    const fewer = entries.length < count.current
-    count.current = entries.length
-    if (!fewer || at.current === null) return
+    const fewer = length < count.current
+    count.current = length
+    if (!fewer || atRef.current === null) return
     // After the question has given the focus back.
     const later = setTimeout(() => {
       const now = document.activeElement
       if (now && now !== document.body && now.isConnected) return
       const rows = box.current?.querySelectorAll(':scope > li')
-      const row = rows?.[Math.min(at.current ?? 0, rows.length - 1)]
+      const row = rows?.[Math.min(atRef.current ?? 0, rows.length - 1)]
       ;(row?.querySelector<HTMLElement>('button') ?? box.current)?.focus()
     }, 100)
     return () => clearTimeout(later)
-  }, [entries.length])
+  }, [length])
+  return { box, atRef }
+}
+
+// Rows with their menus.
+export function EntryList({ entries, label }: { entries: Entry[]; label: string }) {
+  const { box, atRef } = useFocusAfterRemoval(entries.length)
   return (
     <ul
       ref={box}
@@ -72,7 +78,7 @@ export function EntryList({ entries, label }: { entries: Entry[]; label: string 
             key={e.key}
             data-slot={e.slot}
             data-state={e.state}
-            onFocus={() => (at.current = i)}
+            onFocus={() => (atRef.current = i)}
             className={`flex min-w-0 items-center gap-2 pr-2 pl-3 ${CARD_EDGE}`}
           >
             {e.onOpen ? (
@@ -92,6 +98,16 @@ export function EntryList({ entries, label }: { entries: Entry[]; label: string 
         )
       })}
     </ul>
+  )
+}
+
+// The way to the rest of a list, under it: its words begin where the words of the rows do (the list's border and the
+// rows' padding), in a column or in a grid.
+export function ViewAll({ total, onClick }: { total?: number; onClick: () => void }) {
+  return (
+    <Button type="button" variant="ghost" size="sm" className="self-start justify-self-start px-3" onClick={onClick}>
+      {total !== undefined ? tai.viewAll(total) : tai.viewAllMore}
+    </Button>
   )
 }
 
@@ -115,11 +131,7 @@ export function Few({
   return (
     <>
       <EntryList entries={entries.slice(0, FEW)} label={label} />
-      {hidden && (
-        <Button type="button" variant="ghost" size="sm" className="self-start" onClick={onViewAll}>
-          {total !== undefined ? tai.viewAll(total) : tai.viewAllMore}
-        </Button>
-      )}
+      {hidden && <ViewAll total={total} onClick={onViewAll} />}
     </>
   )
 }

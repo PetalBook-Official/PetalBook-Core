@@ -44,8 +44,6 @@ export const tokensZhCN = {
   createdOn: (when: string) => `创建于 ${when}`,
   expiresOn: (when: string) => `${when} 到期`,
   neverExpires: '永不过期',
-  lastUsed: (when: string) => `最后使用 ${when}`,
-  neverUsed: '尚未使用',
   gone: '（空间已不存在，或你已不在其中）',
   needsRemake: '需要重新创建',
   needsRemakeHelp:

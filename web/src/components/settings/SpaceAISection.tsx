@@ -51,7 +51,13 @@ export function SpaceAISection({ space }: { space: string }) {
         </SettingsRow>
         {access.max !== 'write' && <p className="text-xs text-muted-foreground">{words[access.max][access.by]}</p>}
         {grants > 0 ? (
-          <Button type="button" variant="ghost" size="sm" className="self-start" onClick={() => setOpen(true)}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-ml-[11px] self-start"
+            onClick={() => setOpen(true)}
+          >
             {words.apps(grants)}
           </Button>
         ) : (

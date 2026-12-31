@@ -353,6 +353,12 @@ describe('the consent page', () => {
   it('says in one sentence that an app is not allowed, and offers only the way back', async () => {
     await openUnder(policy({ 'ai.apps': { mode: 'listed', allow: [], block: [] } }))
     await settle(() => text().includes(tai.consent.notAllowed), 'the sentence')
+    // The heading says it too: it asks nothing.
+    const name = document.querySelector('h1')!.textContent!
+    expect(name).not.toContain('?')
+    expect(name).toBe(tai.consent.cannot('Notes helper'))
+    expect(document.querySelector('h1')!.nextElementSibling!.textContent).toBe(tai.consent.notAllowed)
+    expect(text().split(tai.consent.notAllowed)).toHaveLength(2)
     expect(boxes()).toHaveLength(0)
     expect(document.querySelectorAll('select')).toHaveLength(0)
     expect(button(oa.consent.allow)).toBeNull()

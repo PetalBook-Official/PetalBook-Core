@@ -171,9 +171,8 @@ function ConsentForm({
 
   if (refused)
     return (
-      <AuthLayout title={oa.consent.titleFor(info.client.name)}>
-        <div className="flex min-w-0 flex-col items-start gap-4">
-          <FormNotice tone="info">{tai.consent.notAllowed}</FormNotice>
+      <AuthLayout title={tai.consent.cannot(info.client.name)} intro={tai.consent.notAllowed}>
+        <div className="flex min-w-0 flex-col gap-4">
           <FormNotice focusRef={messageRef} attempt={attempt} stale={stale}>
             {error}
           </FormNotice>

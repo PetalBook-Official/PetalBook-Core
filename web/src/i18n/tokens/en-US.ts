@@ -46,8 +46,6 @@ export const tokensEn: TokensMessages = {
   createdOn: (when: string) => `Created ${when}`,
   expiresOn: (when: string) => `Expires ${when}`,
   neverExpires: 'Never expires',
-  lastUsed: (when: string) => `Last used ${when}`,
-  neverUsed: 'Not used yet',
   gone: '(the space is gone, or you have left it)',
   needsRemake: 'Needs to be created again',
   needsRemakeHelp:

@@ -18,13 +18,14 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Reveal } from '@/components/ui/motion'
 import { NativeSelect } from '@/components/ui/native-select'
+import { ScrollDown } from '@/components/ui/scroll-down'
 import { tai } from '@/i18n/aiApps'
 import { tk } from '@/i18n/tokens'
 import { failureText } from '@/lib/failure'
 import { fold } from '@/lib/spaceList'
 import { useOwnToast } from '@/lib/ownToast'
 import { CHECK_LABEL, CHECK_LINE } from '@/lib/listRow'
-import { absoluteTime } from '@/lib/time'
+import { shortDate } from '@/lib/time'
 import { SettingsSection } from './SettingsParts'
 
 const words = tai.mine
@@ -34,7 +35,9 @@ const NAMED = 3
 
 const spaceText = (g: Grant) => {
   const names = g.spaces.map((s) => s.name || tk.gone)
-  return names.length > NAMED + 1 ? `${names.slice(0, NAMED).join(', ')} +${names.length - NAMED}` : names.join(', ')
+  const shown = names.length > NAMED + 1 ? names.slice(0, NAMED) : names
+  const rest = names.length - shown.length
+  return rest > 0 ? `${shown.join(words.join)} +${rest}` : shown.join(words.join)
 }
 
 export default function GrantsSection({ off = false }: { off?: boolean }) {
@@ -55,14 +58,15 @@ export default function GrantsSection({ off = false }: { off?: boolean }) {
     slot: 'grant-item',
     name: g.client.name,
     title: g.client.name,
-    badge: tai.levels[g.effective],
+    // An app that is refused by name says so in the badge alone.
+    badge: g.reason === 'app_not_allowed' ? tai.admin.notAllowed : tai.levels[g.effective],
     under: (
       <>
-        {g.reason && <span className="block">{words.reasons[g.reason]}</span>}
+        {g.reason && g.reason !== 'app_not_allowed' && <span className="block">{words.reasons[g.reason]}</span>}
         {g.needsRemake && <span className="block">{tk.needsRemakeHelp}</span>}
         <span className="block">{spaceText(g)}</span>
         <span className="block">
-          {[appName(g.app), usedText(g.lastUsed), g.ends && words.ends(absoluteTime(g.ends))]
+          {[appName(g.app), usedText(g.lastUsed), g.ends && words.ends(shortDate(new Date(g.ends)))]
             .filter(Boolean)
             .join(' · ')}
         </span>
@@ -236,7 +240,7 @@ function Change({ grant, changed, onClose }: { grant: Grant; changed: () => unkn
       )}
       <fieldset className="grid gap-1.5">
         <legend className="mb-1.5 text-sm font-medium">{words.spaces}</legend>
-        <ul className="grid max-h-56 gap-0.5 overflow-y-auto">
+        <ScrollDown as="ul" className="grid max-h-56 gap-0.5">
           {grant.spaces.map((s) => (
             <li key={s.id}>
               <label className={`${CHECK_LABEL} gap-2 text-sm`}>
@@ -254,7 +258,7 @@ function Change({ grant, changed, onClose }: { grant: Grant; changed: () => unkn
               </label>
             </li>
           ))}
-        </ul>
+        </ScrollDown>
       </fieldset>
     </FormDialog>
   )

@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 import type { ApiToken } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { SpaceNames } from './SpaceNames'
-import { absoluteTime } from '@/lib/time'
+import { shortDate } from '@/lib/time'
+import { usedText } from '@/components/ai/words'
 import { tk } from '@/i18n/tokens'
 import { CARD_EDGE } from '@/lib/density'
 
@@ -36,9 +37,9 @@ export function TokenItem({ token, action }: { token: ApiToken; action?: ReactNo
         <SpaceNames spaces={token.spaces} gone={tk.gone} />
         <p className="min-w-0 text-xs break-words text-muted-foreground">
           {[
-            tk.createdOn(absoluteTime(token.created)),
-            token.expires ? tk.expiresOn(absoluteTime(token.expires)) : tk.neverExpires,
-            token.lastUsed ? tk.lastUsed(absoluteTime(token.lastUsed)) : tk.neverUsed,
+            tk.createdOn(shortDate(new Date(token.created))),
+            token.expires ? tk.expiresOn(shortDate(new Date(token.expires))) : tk.neverExpires,
+            usedText(token.lastUsed),
           ].join(' · ')}
         </p>
       </div>

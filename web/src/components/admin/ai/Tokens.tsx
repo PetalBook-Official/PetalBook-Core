@@ -5,11 +5,12 @@ import { aiApi, useAIChanged, useAITokens } from '@/api/ai'
 import type { AdminToken } from '@/api/types'
 import { Few, ListState, ListWindow, type Entry } from '@/components/ai/Lists'
 import { useActs } from '@/components/ai/useActs'
+import { usedText } from '@/components/ai/words'
 import { RowMenu } from '@/components/people/RowMenu'
 import { useInScope } from '@/lib/scopedClient'
 import { tai } from '@/i18n/aiApps'
 import { tk } from '@/i18n/tokens'
-import { absoluteTime } from '@/lib/time'
+import { shortDate } from '@/lib/time'
 
 const words = tai.tokens
 
@@ -45,8 +46,8 @@ export function TokenList({ tenant, may }: { tenant: string | undefined; may: bo
       under: [
         person,
         tk.accessNames[x.access],
-        x.expires ? tk.expiresOn(absoluteTime(x.expires)) : tk.neverExpires,
-        x.lastUsed ? tk.lastUsed(absoluteTime(x.lastUsed)) : tk.neverUsed,
+        x.expires ? tk.expiresOn(shortDate(new Date(x.expires))) : tk.neverExpires,
+        usedText(x.lastUsed),
       ].join(' · '),
       actions:
         may && x.state === 'active'

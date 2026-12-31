@@ -8,6 +8,8 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import type { AIAppsDoc, SettingLower } from '@/api/types'
 import { tai } from '@/i18n/aiApps'
 import { tc } from '@/i18n/console'
+import { tk } from '@/i18n/tokens'
+import { relativeTime, shortDate } from '@/lib/time'
 import { AdminGate } from './AdminGate'
 
 // The administration's "AI and connected apps" (docs/api.md, "AI apps and tokens"), against the fixture server.
@@ -146,6 +148,23 @@ describe('the page of AI and connected apps', () => {
     await settle(() => slot('ai-entry', part('ai-allow')).length === 0, 'removed')
   })
 
+  it('shows three of a long list of apps with no search, and all of them in a window that has one', async () => {
+    m = await open((d) => {
+      const block = Array.from({ length: 120 }, (_, i) => `bad${String(i).padStart(3, '0')}.example`)
+      setSite(d, 'ai.apps', { mode: 'any', allow: [], block })
+    })
+    await ready()
+    await settle(() => slot('ai-entry', part('ai-block')).length === 3, 'three')
+    expect(all('input', part('ai-block'))).toEqual([])
+    await click(button(tai.viewAll(120)))
+    await settle(() => slot('ai-entry', dialog() ?? document).length === 120, 'all of them')
+    await type(dialog().querySelector<HTMLInputElement>('input[type="search"]')!, 'bad11')
+    await settle(() => slot('ai-entry', dialog()).length === 10, 'what the search finds')
+    await click(byLabel(tai.admin.remove('bad110.example')))
+    await settle(() => slot('ai-entry', dialog()).length === 9, 'removed in the window')
+    expect((writes('PUT', '/api/admin/settings/ai.apps')[0][1] as { value: AIAppsDoc }).value.block).toHaveLength(119)
+  })
+
   it('has a row for each app, and disconnects everybody of one after asking with their number', async () => {
     m = await open(apps)
     await settle(() => slot('ai-app').length === 2, 'the apps')
@@ -238,6 +257,20 @@ describe('API tokens in the administration', () => {
     expect(Object.keys(writes('POST', '/api/admin/tokens/revoke')[0][1]!)).toEqual(['user'])
   })
 
+  it('has dates without a time of day, and says when a token was last used as the apps do', async () => {
+    m = await open((d) => {
+      tokens(d)
+      const token = d.admin.tokens.at(-1)!
+      token.expires = '2031-03-04T15:06:07Z'
+      token.lastUsed = new Date(Date.now() - 3 * 86_400_000).toISOString()
+    })
+    await settle(() => slot('ai-token').length === 3, 'the tokens')
+    const row = slot('ai-token').find((r) => r.textContent!.includes('dave one'))!
+    expect(row.textContent).toContain(tk.expiresOn(shortDate(new Date('2031-03-04T15:06:07Z'))))
+    expect(row.textContent).toContain(tai.lastUsed(relativeTime(new Date(Date.now() - 3 * 86_400_000).toISOString())))
+    expect(row.textContent).not.toMatch(/\d:\d\d/)
+  })
+
   it('revokes all after asking with the number of people', async () => {
     m = await open(tokens)
     await settle(() => slot('ai-token').length === 3, 'the tokens')
@@ -273,6 +306,43 @@ describe('an organization’s console', () => {
     await click(button(tai.admin.followSite))
     await settle(() => writes('PUT', `/api/admin/tenants/${acme}/settings/`).length === 2, 'sent')
     expect(writes('PUT', `/api/admin/tenants/${acme}/settings/`)[1][1]).toEqual({ value: null })
+  })
+
+  it('has the listed apps chosen, and no way to allow all, while the site allows only its list', async () => {
+    m = await open((d) => {
+      org('write')(d)
+      setSite(d, 'ai.apps', { mode: 'listed', allow: ['good.example'], block: [] })
+    })
+    await ready()
+    expect(radio(tai.admin.allowed, 'listed').getAttribute('aria-checked')).toBe('true')
+    expect(radio(tai.admin.allowed, 'any').disabled).toBe(true)
+    expect(part('ai-apps').textContent).toContain(tai.admin.limitedBySite)
+    await click(radio(tai.admin.allowed, 'listed'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(writes('PUT', `/api/admin/tenants/${acme}/settings/`)).toEqual([])
+  })
+
+  it('narrows the site’s list by its own, and follows it again with an empty one', async () => {
+    m = await open((d) => {
+      org('write')(d)
+      setSite(d, 'ai.apps', { mode: 'listed', allow: ['good.example'], block: [] })
+    })
+    await ready()
+    const sent = () => writes('PUT', `/api/admin/tenants/${acme}/settings/ai.apps`)
+    await click(button(tai.admin.add, part('ai-allow')))
+    await settle(() => dialog() !== undefined, 'the dialog')
+    await type(dialog().querySelector<HTMLInputElement>('input[type="text"], input:not([type])')!, 'good.example')
+    await click(button(tai.admin.add, dialog()))
+    await settle(() => sent().length === 1, 'sent')
+    expect((sent()[0][1] as { value: AIAppsDoc }).value).toEqual({
+      mode: 'listed',
+      allow: ['good.example'],
+      block: [],
+    })
+    await settle(() => byLabel(tai.admin.remove('good.example')) !== null, 'its own entry')
+    await click(byLabel(tai.admin.remove('good.example')))
+    await settle(() => sent().length === 2, 'sent')
+    expect((sent()[1][1] as { value: AIAppsDoc }).value).toEqual({ mode: 'any', allow: [], block: [] })
   })
 
   it('shows what the site lists and blocks, with no way to remove it', async () => {

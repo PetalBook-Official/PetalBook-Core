@@ -113,6 +113,27 @@ describe('connected apps in the account settings', () => {
     expect(items()[0].textContent).toContain(tai.mine.ends('').trim())
   })
 
+  it('mark an app that is refused by name, in one badge and no sentence', async () => {
+    await open(true, (d) => {
+      app('Helper')(d)
+      d.admin.settings.find((s) => s.key === 'ai.apps')!.site.value = {
+        mode: 'any',
+        allow: [],
+        block: ['helper.example'],
+      }
+    })
+    await settle(() => items().length === 1, 'the app')
+    expect(items()[0].querySelector('[data-slot="badge"]')!.textContent).toBe(tai.admin.notAllowed)
+    expect(items()[0].textContent).not.toContain(tai.levels.off)
+    expect(items()[0].textContent!.split(tai.admin.notAllowed)).toHaveLength(2)
+  })
+
+  it('join the names of its spaces as the language does', async () => {
+    await open(true, app('Helper'))
+    await settle(() => items().length === 1, 'the app')
+    expect(items()[0].textContent).toContain(`${tai.mine.join}Plans`)
+  })
+
   it('can be made smaller: fewer spaces, or reading only', async () => {
     await open(true, app('Helper'))
     await settle(() => items().length === 1, 'the app')
