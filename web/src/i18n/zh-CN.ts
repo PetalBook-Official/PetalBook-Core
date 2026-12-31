@@ -592,6 +592,8 @@ export const zhCN = {
   pageMenu: {
     label: '页面操作',
     search: '搜索操作',
+    copy: '创建副本',
+    copyTitle: (title: string) => `${title} 副本`,
     openSearch: '搜索…',
     goToFolder: '前往所在文件夹',
     placeholder: '搜索操作…',
@@ -607,6 +609,7 @@ export const zhCN = {
     created: (when: string) => `创建于${when}`,
     // 标签之外还能搜到的词；英文的在另一本词典里，菜单两本都搜。
     keywords: {
+      copy: 'copy duplicate 复制 副本 拷贝',
       openFull: '展开 全屏 完整页面',
       newTab: '新标签页 新窗口',
       goToFolder: '文件夹 目录 上级 位置 路径',

@@ -597,6 +597,8 @@ export const en: Messages = {
   pageMenu: {
     label: 'Page actions',
     search: 'Search actions',
+    copy: 'Duplicate',
+    copyTitle: (title: string) => `${title} (copy)`,
     // The line of the menu that opens the search window.
     openSearch: 'Search…',
     goToFolder: 'Go to folder',
@@ -613,6 +615,7 @@ export const en: Messages = {
     created: (when: string) => `Created ${when}`,
     // Found besides the label; the Chinese ones are in the other dictionary, and the menu searches both.
     keywords: {
+      copy: 'copy duplicate',
       openFull: 'expand maximize fullscreen full page',
       newTab: 'window tab external',
       goToFolder: 'folder directory parent location path',

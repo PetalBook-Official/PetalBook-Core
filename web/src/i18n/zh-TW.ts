@@ -594,6 +594,8 @@ export const zhTW = {
   pageMenu: {
     label: '頁面操作',
     search: '搜尋操作',
+    copy: '建立副本',
+    copyTitle: (title: string) => `${title} 副本`,
     openSearch: '搜尋…',
     goToFolder: '前往所在資料夾',
     placeholder: '搜尋操作…',
@@ -609,6 +611,7 @@ export const zhTW = {
     created: (when: string) => `建立於${when}`,
     // 标签之外还能搜到的词；英文的在另一本词典里，菜单两本都搜。
     keywords: {
+      copy: 'copy duplicate 複製 副本 拷貝',
       openFull: '展開 全螢幕 完整頁面',
       newTab: '新分頁 新視窗',
       goToFolder: '資料夾 目錄 上級 位置 路徑',

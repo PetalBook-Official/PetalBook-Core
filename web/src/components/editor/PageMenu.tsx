@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import {
-  Flag,
+  Bell,
+  Copy,
   ExternalLink,
+  FilePlus2,
+  Flag,
   Folder,
   FolderInput,
   Globe,
@@ -10,15 +13,13 @@ import {
   ImageMinus,
   ImagePlus,
   Link2,
+  Maximize2,
   MoreHorizontal,
-  Palette,
   MoveHorizontal,
-  Bell,
+  Palette,
+  PenLine,
   Pin,
   PinOff,
-  FilePlus2,
-  PenLine,
-  Maximize2,
   Save,
   Search,
   Trash2,
@@ -104,6 +105,7 @@ export function PageMenu({
   onRemind,
   onShare,
   onSave,
+  onCopy,
   onMove,
   onDelete,
 }: {
@@ -142,6 +144,8 @@ export function PageMenu({
   // Opens the Share dialog; absent where the access to the space went away.
   onShare?: () => void
   onSave: () => void
+  // Makes a second page of it and opens that.
+  onCopy: () => void
   onMove: () => void
   onDelete: () => void
 }) {
@@ -336,6 +340,15 @@ export function PageMenu({
       hint: widthName(width ?? fallback),
       onSelect: () => setWidthOpen(true),
     },
+    copy: !readOnly &&
+      mayCreate &&
+      !!ops && {
+        id: 'copy',
+        label: t.pageMenu.copy,
+        keywords: `${bothLabels((m) => m.pageMenu.copy)} ${bothWords('copy')}`,
+        icon: <Copy />,
+        onSelect: onCopy,
+      },
     move: canMove && {
       id: 'move',
       label: t.editor.move,
@@ -381,6 +394,7 @@ export function PageMenu({
         'removeCover',
         'width',
         'export',
+        'copy',
         'move',
         'report',
       ),
