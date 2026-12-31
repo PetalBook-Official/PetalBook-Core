@@ -44,5 +44,8 @@ export const isFolderPath = (pathname: string) => /^\/s\/[^/]+\/f(\/.*)?$/.test(
 export const isHomePath = (pathname: string) => pathname === '/' || /^\/s\/[^/]+\/?$/.test(pathname)
 // Where a phone's places begin: the gesture back leads to no page before them.
 export const isFirstPath = (pathname: string) => isHomePath(pathname) || /^\/(notifications|me)\/?$/.test(pathname)
+// A page with a way back in its bar on a phone: every one that no button of the bar at the bottom leads to.
+export const isInnerPath = (pathname: string) =>
+  !isFirstPath(pathname) && !/^(\/s\/[^/]+)?\/search\/?$/.test(pathname) && !/^\/admin(\/|$)/.test(pathname)
 // These and the list of the settings: where Android's own back leads is said, whatever was pressed before.
 export const isRootPath = (pathname: string) => isFirstPath(pathname) || /^\/settings\/?$/.test(pathname)
