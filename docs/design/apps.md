@@ -948,6 +948,10 @@ the local place, and what becomes of it when another version of the app opens it
 | `copy.db` | No page or change: made of the files, `.unsent` and the server's side. It alone has the texts the server replaced in the last 7 days, on which a save is merged | Made anew. A save on such a text is then refused as a conflict, and the text stays with the person | The same |
 | `index.db` | No: made of the pages | Made anew | Made anew |
 
+A refused `local.db` keeps its form and everything in it. If a `-wal` file lies beside it,
+SQLite may write that file's contents into `local.db` when it is closed; the newer app then
+finds the same data.
+
 - A database is converted by steps, one for each version, all in one transaction
   (`internal/convert`). A stop leaves it as it was or converted. When a step fails or there is
   no room, the file stays as it was (SQLite takes in the log that a stop left beside it), and
@@ -3287,7 +3291,9 @@ the ways to sign in) is drawn in the first frame, and the answer of `GET
 The defaults are in one file, `web/src/lib/officialDefaults.ts`, and are
 compiled in **only when the interface is built with
 `VITE_PETALBOOK_OFFICIAL=1`** (off otherwise: a build for another server has
-none). The official builds of the shells set it for `npm run build`, and whoever
+none). A Core release has such a build as a file of its own,
+`petalbook-web-official-<tag>.tar.gz` (§12); a shell that builds the interface itself
+sets it for `npm run build`, and whoever
 builds an interface update for the official apps sets it for
 `go run ./scripts/interface build`, which passes it on. A change of the file
 needs no release to reach people whose app has heard from the server.
@@ -3369,7 +3375,9 @@ needs no release to reach people whose app has heard from the server.
 
 **A Core release** is a tag `vX.Y.Z` with: the engine with the web embedded
 (`CGO_ENABLED=0`; Windows, macOS, Linux; amd64 and arm64); the web bundle on
-its own; and a checksums file (`SHA256SUMS`, the SHA-256 of each artifact). The tag
+its own, twice: `petalbook-web-<tag>.tar.gz` for any server, which is also the one in the
+engine, and `petalbook-web-official-<tag>.tar.gz` with the official server's defaults
+(§10), which the official apps take for the pages of the account; and a checksums file (`SHA256SUMS`, the SHA-256 of each artifact). The tag
 is also the Go module version. Planned, each a file of the release once it exists:
 
 - the bridge contract (its major version and the TypeScript declaration of calls and

@@ -73,6 +73,7 @@ export function MoveSpaceTenantDialog({ space, onClose }: { space: AdminSpace; o
     (data.ownerRequired && !owner) ||
     !data.quota.ok ||
     data.storage.blocked ||
+    !!data.attachments?.blocked ||
     start.isPending
 
   const running = jobId !== null
@@ -263,6 +264,20 @@ function Plan({ plan, owner, from }: { plan: SpaceMovePlan; owner: User | null; 
         <p className="text-xs text-muted-foreground" data-slot="move-storage">
           {t.storageStay}
         </p>
+      )}
+      {plan.attachments?.blocked ? (
+        <p role="alert" className="font-medium text-destructive" data-slot="move-attachments">
+          {t.attachmentsBlocked}
+        </p>
+      ) : (
+        // Those in the space's own files are part of it, and those that move with its storage are told of there.
+        !!plan.attachments?.files &&
+        plan.attachments.place !== 'space' &&
+        !plan.storage.move && (
+          <p className="text-xs text-muted-foreground" data-slot="move-attachments">
+            {t.attachments(plan.attachments.files, formatBytes(plan.attachments.bytes ?? 0))}
+          </p>
+        )
       )}
       <QuotaLine quota={plan.quota} slot="move-quota" />
       {plan.general && plan.general.who !== 'members' && from && (

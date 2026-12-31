@@ -128,8 +128,10 @@ jobs:
           esac
       - run: make check-go
 
-  # The web app is built once: it is a release file of its own, and every
-  # engine binary embeds this build.
+  # The web app is built twice, each a release file of its own. The first is for
+  # any server, and every engine binary embeds it. The second has the official
+  # server's defaults compiled in (docs/design/apps.md §10, "Before the first
+  # answer"), for the official apps alone.
   web:
     name: web
     needs: gate
@@ -159,18 +161,32 @@ jobs:
             *) echo "go.mod says $want but $(go env GOVERSION) is running"; exit 1 ;;
           esac
       - run: make web
-      # version.txt and navEntries.json: this build as an app's interface.
+      - name: The same with the official server's defaults
+        env:
+          VITE_PETALBOOK_OFFICIAL: "1"
+        run: |
+          set -euo pipefail
+          npm --prefix web run build -- --outDir dist-official
+          # A mix-up would show the official server's terms on somebody else's.
+          mark='https://petalbook.app/docs/content-rules/'
+          grep -rqF "$mark" web/dist-official || { echo "the official build lacks the official defaults" >&2; exit 1; }
+          if grep -rqF "$mark" web/dist; then echo "the build for any server has the official defaults" >&2; exit 1; fi
+      # version.txt and navEntries.json: these builds as an app's interface.
       - run: go run ./scripts/interface stamp web/dist
+      - run: go run ./scripts/interface stamp web/dist-official
       - name: Pack
         env:
           VERSION: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          dir="petalbook-web-${VERSION}"
-          mkdir -p "pack/$dir"
-          cp -R web/dist/. "pack/$dir/"
-          cp LICENSE NOTICE "pack/$dir/"
-          tar -C pack -czf "pack/$dir.tar.gz" "$dir"
+          pack() {
+            mkdir -p "pack/$2"
+            cp -R "$1/." "pack/$2/"
+            cp LICENSE NOTICE "pack/$2/"
+            tar -C pack -czf "pack/$2.tar.gz" "$2"
+          }
+          pack web/dist "petalbook-web-${VERSION}"
+          pack web/dist-official "petalbook-web-official-${VERSION}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-dist

@@ -453,6 +453,7 @@ export const consoleEn: ConsoleMessages = {
     noMatch: 'No member matches.',
     loadFailed: 'Could not load the members',
     roleOf: (name: string) => `Role of ${name}`,
+    export: 'Export…',
     suspend: 'Suspend',
     resume: 'Lift the suspension',
     remove: 'Remove…',
@@ -528,7 +529,6 @@ export const consoleEn: ConsoleMessages = {
     more: 'More actions',
     tabs: {
       profile: 'Profile',
-      roles: 'Roles',
       security: 'Security & sign-in',
       sessions: 'Sessions',
       spaces: 'Spaces & groups',

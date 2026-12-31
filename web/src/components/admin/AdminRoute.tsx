@@ -41,7 +41,7 @@ const OVERDUE_MAX = 100
 
 // The tenant made with the server: its people are no organization's (their spaces are their own).
 const DEFAULT_TENANT_ID = '0000000000'
-import { bannerExpected, ScopeBanner, TenantScope, useAdminPaths } from './TenantScope'
+import { bannerExpected, ScopeBanner, TenantScope, useAdminPaths, useConsoleOrganization } from './TenantScope'
 import { useBackToList, useListEntries } from './listBack'
 import { TenantPage } from './TenantPage'
 import { PersonPage } from './users/PersonPage'
@@ -154,9 +154,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // default tenant's, which is no organization.
   // The default organization's console: a site administrator's in its scope, or its own administrator's.
   const inDefault = !site && (scope ?? ownTenant?.id) === DEFAULT_TENANT_ID
-  const org =
-    !site &&
-    (scope !== null ? scope !== DEFAULT_TENANT_ID : ownTenant !== undefined && ownTenant.id !== DEFAULT_TENANT_ID)
+  const org = useConsoleOrganization() !== null
   // The audit log is the console's tenant's only while the site gives it (features.tenantAudit): a tenant's own
   // administrator's, and a site administrator's in that tenant's scope; the whole site's console always has it.
   // Until it is known to be on it is not listed (nothing is listed and then taken away); an address of it waits for the
@@ -286,7 +284,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     if (!section) return <Redirect to={path(sections[0]?.key)} replace />
     // A person's page is their account's, which only the site's administrators act on: an organization's console lists
     // its members and has no page of a person (3.7).
-    if (person && scope !== null) return <Redirect to={path('users')} replace />
+    if (person && (scope !== null || org)) return <Redirect to={path('users')} replace />
     if (!person && !ofTenant && !ofAnnouncement && second !== undefined && tab?.key !== second)
       return <Redirect to={path(section.key)} replace />
     if (!person && !ofTenant && third !== undefined) return <Redirect to={path(section.key, tab?.key)} replace />

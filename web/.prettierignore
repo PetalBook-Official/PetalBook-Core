@@ -1,5 +1,6 @@
 # Build output, dependencies, coverage.
 dist
+dist-official
 node_modules
 coverage
 *.tsbuildinfo

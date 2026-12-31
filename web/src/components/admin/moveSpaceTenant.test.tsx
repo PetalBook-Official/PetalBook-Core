@@ -121,6 +121,21 @@ async function choose(tenant: string) {
 }
 
 describe('Move to another organization', () => {
+  it('says of attachments that stay where they are, and does not start with those the target cannot have', async () => {
+    await open()
+    const at = { place: 'repository' as const, files: 3, bytes: 2048 }
+    m!.fx.reply('POST', '/api/admin/spaces/:id/move-tenant', basePlan({ attachments: { ...at, blocked: false } }))
+    await openDialog()
+    await choose(globex)
+    await settle(() => plan() !== null, 'the plan')
+    expect(plan()!.textContent).toContain(tmv.space.attachments(3, '2 KB'))
+    expect(confirm().disabled).toBe(false)
+    m!.fx.reply('POST', '/api/admin/spaces/:id/move-tenant', basePlan({ attachments: { ...at, blocked: true } }))
+    await choose('personal')
+    await settle(() => plan()?.textContent?.includes(tmv.space.attachmentsBlocked) === true, 'why not')
+    expect(confirm().disabled).toBe(true)
+  })
+
   it('offers the other organizations and the personal spaces, never the space’s own organization', async () => {
     await open()
     await openDialog()

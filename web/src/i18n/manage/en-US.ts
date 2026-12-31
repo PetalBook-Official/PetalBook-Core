@@ -47,7 +47,7 @@ export const manageEn = {
     notCountedHelp:
       "This data is stored in the user's or the organization's own storage, which costs the server nothing, so it does not count toward quotas. The copy the server keeps for it is counted separately, under “Held on the server”.",
     explain:
-      "Only data stored on this server counts toward quotas: spaces kept only on the server, and spaces in the site's storage. Spaces on a user's or an organization's own remote are measured and shown, but not counted.",
+      "Only data stored on this server counts toward quotas: spaces kept only on the server, and spaces in the site's storage. Pages on a user's or an organization's own remote are measured and shown, but not counted. Attachments kept on this server count wherever the pages are.",
   },
   summary: {
     title: 'Stored data',
@@ -104,7 +104,8 @@ export const manageEn = {
   },
   people: {
     title: 'Users and what they hold',
-    help: "Each user's spaces, what counts toward their quota, and the copies the server keeps for them. Open a user to see their spaces.",
+    help: "Each user's spaces, what counts toward their quota, and the copies the server keeps for them.",
+    helpOpen: 'Open a user to see their spaces.',
     search: 'Search by username or name',
     searchPlaceholder: 'Search users',
     sort: 'Sort by',
@@ -415,6 +416,7 @@ export const manageEn = {
     dialogHelpPerson:
       'A zip with their personal space and the spaces they own is generated in the background. Download it from the Exports page when it is ready.',
     otherDrafts: 'Other people’s unsaved drafts are not included.',
+    noneToExport: 'This person has no spaces to export, or more than 500. Spaces shared with others are not included.',
     history2: 'Include the full history (a git bundle)',
     history2Help: 'Only site administrators can include the history.',
     start: 'Start the export',

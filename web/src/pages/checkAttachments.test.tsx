@@ -260,3 +260,29 @@ describe('the list of what was removed', () => {
     await settle(() => text().includes(ct.attachments.removed.exists), 'the message')
   })
 })
+
+describe('removing files that are kept on the server', () => {
+  const at = (assets: 'space' | 'disk') => (d: FixtureData) => {
+    scene()(d)
+    d.spaces[0].info.storage = { cache: 'local', assets, remote: null }
+  }
+  async function ask(assets: 'space' | 'disk') {
+    await open(at(assets))
+    await click(buttonIn(document, ct.attachments.review))
+    await settle(() => boxFor('assets/p1/photo.png') !== null, 'the files')
+    await click(boxFor('assets/p1/photo.png'))
+    await click(buttonIn(dialog('cleanup-dialog'), ct.attachments.dialog.preview))
+    await settle(() => dialog('cleanup-preview') !== null, 'the preview')
+    await click(buttonIn(dialog('cleanup-dialog'), ct.attachments.dialog.remove(1)))
+    await settle(() => confirmDialog() !== null, 'the question')
+    return confirmDialog()!.textContent!
+  }
+
+  it('says that they are deleted for good after 30 days, from old versions too', async () => {
+    expect(await ask('disk')).toContain(ct.attachments.confirm.helpGone(1, '2 KB'))
+  })
+
+  it('says of files of the space only what it said before', async () => {
+    expect(await ask('space')).toContain(ct.attachments.confirm.help(1, '2 KB'))
+  })
+})

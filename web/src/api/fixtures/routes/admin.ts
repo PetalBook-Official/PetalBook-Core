@@ -4,6 +4,7 @@
 // server's refusal says it with `fx.fail`.
 
 import { confirmAnnouncement } from './announcements.ts'
+import { stayRefusal } from '../data/apart.ts'
 import { canonicalTag } from '../../../lib/langTags.ts'
 import { resolveLanguage } from '../../../i18n/languages.ts'
 import { settleAvatars } from '../data/avatars.ts'
@@ -240,7 +241,8 @@ function adminSpace(c: Ctx, id: string): AdminSpace {
       cloneBytes: 0,
       indexBytes: 0,
       assetCacheBytes: 0,
-      assets: 'space',
+      removedBytes: s.removedAttachments.reduce((n, r) => n + r.bytes, 0),
+      assets: spacesOf(c).find((s) => s.info.id === id)?.apart ? 'disk' : 'space',
       remote: null,
       ...extra.storage,
       ...modeOfSpace(c.data, id),
@@ -887,13 +889,29 @@ function confirmPlan(c: Ctx): ConfirmResult {
     }
   }
   const mode = (c.body as { mode?: StorageMode }).mode
-  A(c).confirms[token] = { action: b.action, spaces: b.spaces ?? [], users: b.users ?? [], items: b.items ?? [], mode }
+  const attachments = (c.body as { attachments?: 'stay' }).attachments
+  A(c).confirms[token] = {
+    action: b.action,
+    spaces: b.spaces ?? [],
+    users: b.users ?? [],
+    items: b.items ?? [],
+    mode,
+    attachments,
+  }
   const spaces = (b.spaces ?? []).map((id) => {
     const s = spacesOf(c).find((x) => x.info.id === id)
     if (s && b.action === 'delete_spaces') return spacePreview(c, s)
     if (s && b.action === 'move_storage') {
       const at = modeOfSpace(c.data, id)
-      return { space: { id, name: s.info.name }, action: b.action, from: at.mode, target: at.target, to: mode }
+      const held = mode === 'server' ? undefined : s.apart
+      return {
+        space: { id, name: s.info.name },
+        action: b.action,
+        from: at.mode,
+        target: at.target,
+        to: mode,
+        ...(held && { files: held.files, bytes: held.bytes, attachments: held.attachments ?? 'stay' }),
+      }
     }
     return { space: { id, name: s?.info.name ?? id }, action: b.action }
   })
@@ -943,7 +961,14 @@ function confirmPlan(c: Ctx): ConfirmResult {
 // What a confirmed action does to the things it named: the job is done at once, and the records show the result.
 function applyBulk(
   c: Ctx,
-  plan: { action: string; spaces: string[]; users: string[]; items: string[]; mode?: StorageMode },
+  plan: {
+    action: string
+    spaces: string[]
+    users: string[]
+    items: string[]
+    mode?: StorageMode
+    attachments?: 'stay'
+  },
 ): Job['failed'] {
   const failed: Job['failed'] = []
   for (const id of plan.spaces) {
@@ -951,7 +976,10 @@ function applyBulk(
     if (!s) continue
     if (plan.action === 'move_storage') {
       // Each space that can be moved gets a move of its own, which then runs as one started alone does.
-      const why = moveRefusal(c, id, plan.mode) ?? cooldownRefusal(c, id)
+      const why =
+        moveRefusal(c, id, plan.mode) ??
+        (plan.mode === 'server' ? null : stayRefusal(s, plan)) ??
+        cooldownRefusal(c, id)
       if (why) failed.push({ id, error: why.message, code: why.code })
       else if (plan.mode) startMove(c, id, plan.mode)
       continue
@@ -1719,6 +1747,8 @@ export const adminRoutes: Route[] = [
           by: 'owner',
           connect: `/api/spaces/${s.info.id}/remote`,
         }
+      const staying = to === 'server' ? null : stayRefusal(s, c.body)
+      if (staying) throw staying
       const cooling = cooldownRefusal(c, s.info.id)
       if (cooling) throw new Refusal(409, 'move_cooldown', cooling.message, { retryAt: cooling.retryAt })
       return reply(202, { job: startMove(c, s.info.id, to!) })
@@ -1827,6 +1857,8 @@ export const adminRoutes: Route[] = [
     'GET',
     '/api/admin/storage/people',
     (c) => {
+      if (!signedIn(c.data).siteAdmin && (c.query.get('sort') === 'lastActive' || c.query.get('inactiveDays')))
+        throw new Refusal(403, 'forbidden', 'site administrators only')
       const rows = c.data.auth.users
         .filter((u) => has(`${u.username} ${u.name}`, c.query.get('q')))
         .map((u): StoragePerson => storagePerson(c, u))
@@ -1873,8 +1905,8 @@ export const adminRoutes: Route[] = [
             ownInEffect: { spaces: true, bytes: true, pages: true, fileBytes: true },
             over: [],
             near: [],
-            measuredAt: null,
             ...rec.usage,
+            measuredAt: signedIn(c.data).siteAdmin ? (rec.usage?.measuredAt ?? null) : undefined,
           }
         })
         .filter((r) => !c.query.get('over') || r.over.length > 0)
@@ -3542,8 +3574,7 @@ function storagePerson(c: Ctx, u: UserRec): StoragePerson {
     user: { ...who(u), disabled: u.disabled },
     tenant: u.tenant?.id ?? DEFAULT_TENANT,
     created: u.created,
-    lastActive: u.created,
-    firstWrite: null,
+    ...(signedIn(c.data).siteAdmin ? { lastActive: u.created, firstWrite: null, measuredAt: null } : {}),
     dormant: false,
     connected: false,
     spaces: spacesOf(c).length,
@@ -3554,6 +3585,5 @@ function storagePerson(c: Ctx, u: UserRec): StoragePerson {
     overdueSpaces: 0,
     usageBytes: 0,
     heldBytes: person(c, u.id).held ?? 0,
-    measuredAt: null,
   }
 }

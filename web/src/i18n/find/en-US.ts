@@ -75,7 +75,7 @@ export const findEn: FindMessages = {
     'mail/mail': 'email SMTP server test email',
     'daily/settings': 'Settings quote of the day',
     'daily/sources': 'quote sources API',
-    'links/links': 'Links help center content rules external links icons footer sidebar',
+    'links/links': 'Links help center content rules download apps external links icons footer sidebar',
     'audit/audit': 'Audit log log activity history',
     'audit/places': 'IP locations IP location geolocation',
     'reports/reports': 'Reports complaints abuse',

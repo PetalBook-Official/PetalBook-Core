@@ -1251,6 +1251,8 @@ export const en: Messages = {
       title: 'Clean up attachments automatically',
       description:
         'Once a day, remove the attachments that no page or draft refers to and that are old enough. A cleanup is one commit, and can be undone for 30 days on the problems page.',
+      descriptionGone:
+        'Once a day, remove the attachments that no page or draft refers to and that are old enough. For 30 days they can be restored on the problems page; after that they are deleted permanently and are missing from old versions of pages too.',
       enabled: 'Clean up every day',
       enabledHelp:
         'Off, nothing is removed on its own. A space over a quota, archived, disabled or with a remote that needs attention is skipped.',

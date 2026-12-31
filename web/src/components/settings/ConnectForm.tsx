@@ -39,7 +39,10 @@ import { Segmented } from '@/components/ui/segmented'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/github'
 import { tgs } from '@/i18n/gitServices'
+import { tm } from '@/i18n/moves'
 import { tsg } from '@/i18n/setup'
+import { attachmentsStay, type StayingFiles } from '@/lib/attachmentPlace'
+import { formatBytes } from '@/lib/bytes'
 import { CARD_EDGE } from '@/lib/density'
 import { allowsHost, hostOfAddress, keptInFull } from '@/lib/gitHosts'
 import { dropKept, keep, useKept } from '@/lib/kept'
@@ -216,6 +219,8 @@ export function ConnectForm({
   const [keyError, setKeyError, told] = useRefusal()
   const [rotateOpen, setRotateOpen] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  // The server has asked for the person's word: what they send from now on has it.
+  const [stay, setStay] = useState<StayingFiles | null>(null)
   const [fieldError, setFieldError] = useState<{ url?: string; token?: string; key?: string }>({})
 
   const plain = existing !== null || way[0] === 'form'
@@ -227,13 +232,15 @@ export function ConnectForm({
   const formRef = useRef<HTMLFormElement>(null)
   // The button stays in view and what went wrong may not: it is brought there, once it has opened.
   useEffect(() => {
-    if (!error && !Object.values(fieldError).some(Boolean)) return
+    if (!error && !stay && !Object.values(fieldError).some(Boolean)) return
     const at = window.setTimeout(() => {
-      const said = formRef.current?.querySelector('[aria-invalid="true"], [role="alert"]')
+      const said = formRef.current?.querySelector(
+        '[aria-invalid="true"], [role="alert"], [data-slot="attachments-stay"]',
+      )
       said?.scrollIntoView?.({ block: 'nearest' })
     }, 250)
     return () => window.clearTimeout(at)
-  }, [error, fieldError])
+  }, [error, stay, fieldError])
 
   const hadToken = existing?.credential.type === 'token' && !tokenNeeded
   const pickByAddress = (next: string) => {
@@ -278,6 +285,7 @@ export function ConnectForm({
     if (Object.keys(errs).length > 0) return
     const input: ConnectRemoteInput = {
       url: address,
+      ...(stay ? { attachments: 'stay' as const } : {}),
       ...(branch.trim() ? { branch: branch.trim() } : {}),
       credential:
         kind === 'ssh'
@@ -317,6 +325,9 @@ export function ConnectForm({
         if (!jobActive(now)) return onDone()
       }
       if (told(err)) return
+      // Nothing was made: it is a question, not a failure.
+      const asked = attachmentsStay(err)
+      if (asked) return setStay(asked)
       onRefused()
       setError(err)
     } finally {
@@ -325,6 +336,15 @@ export function ConnectForm({
     }
   }
 
+  const staying = (
+    <Reveal open={!!stay}>
+      {stay && (
+        <div data-slot="attachments-stay">
+          <FormMessage tone="info">{tm.stay.connect(stay.files, formatBytes(stay.bytes))}</FormMessage>
+        </div>
+      )}
+    </Reveal>
+  )
   const refused = refusal(url)
   const typedHost = hostOfAddress(url)
   // What the space is connected to already may be changed on its host; only a new connection is refused.
@@ -505,7 +525,7 @@ export function ConnectForm({
   const send = (
     <Button type="submit" form={formId} busy={connecting && t.remote.connecting}>
       {foot === undefined && <Save aria-hidden="true" />}
-      {existing ? t.remote.saveChanges : t.remote.connect}
+      {stay ? tm.stay.connectConfirm : existing ? t.remote.saveChanges : t.remote.connect}
     </Button>
   )
   const form = (
@@ -514,6 +534,7 @@ export function ConnectForm({
       {branchField}
       {credentialPicker}
       {credentialBody}
+      {staying}
       <Reveal open={!!error}>
         <Problem error={error} />
       </Reveal>
@@ -612,6 +633,7 @@ export function ConnectForm({
                 ))}
             </div>
           </Reveal>
+          {staying}
           <Reveal open={!!error}>
             <Problem error={error} />
           </Reveal>
@@ -630,7 +652,11 @@ export function ConnectForm({
           title={g.title}
           place={place}
           steps={steps}
-          finish={{ label: g.connect.action, onClick: () => void submit(), pending: connecting }}
+          finish={{
+            label: stay ? tm.stay.connectConfirm : g.connect.action,
+            onClick: () => void submit(),
+            pending: connecting,
+          }}
         />
       }
       form={form}

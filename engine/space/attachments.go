@@ -1,12 +1,13 @@
 package space
 
-// The attachment repository (milestone 3.1, docs/api.md "Attachment
-// repository") from the space's side: where the files of assets/ come from and
-// go to when the space keeps them in a second repository. The repository
-// itself is internal/assetrepo; the space only knows this interface, which the
-// spaces manager gives it.
+// Attachments kept apart from the space's own files (docs/api.md, "Attachment
+// repository" and "Attachments on the server's disk"), from the space's side:
+// where the files of assets/ come from and go to then, be it a second
+// repository, a bucket or the server's disk. The space only knows this
+// interface, which the spaces manager gives it.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -20,40 +21,46 @@ import (
 	"petalbook.app/core/engine/gitstore"
 )
 
-// AssetInfo is what is known of a file of the attachment repository: the id of
+// AssetInfo is what is known of an attachment that is kept apart: the id of
 // its contents (Git's) and its size, -1 when that is not known.
 type AssetInfo struct {
 	ID   string
 	Size int64
 }
 
-// AssetFile is a file to put in the attachment repository.
+// AssetFile is a file to put where the attachments are kept.
 type AssetFile struct {
 	Rel  string // below assets/: <page id>/<name>
 	Data []byte
 	// Path, when Data is nil, is a file that holds the contents, Size bytes:
-	// an upload too large to hold in memory. Put reads it and does not keep
-	// or remove it; the space removes it once the change is done. ID is the
-	// id of its contents (Git's) and Size their length.
+	// an upload too large to hold in memory. Put reads it, or links it to
+	// where it goes: nobody writes to it again. Put does not remove it; who
+	// gave it removes this name once the change is done. ID is the id of its
+	// contents (Git's) and Size their length.
 	Path string
 	ID   string
 	Size int64
+	// SHA256 is that of the contents, in hexadecimal digits, "" where the space
+	// does not have it (Data): who needs it makes it then.
+	SHA256 string
 }
 
-// AssetBackend is a space's attachment repository.
+// AssetBackend is where a space's attachments are kept, apart from its files.
 type AssetBackend interface {
-	// Lookup finds a file in the table of the repository's current files, in
+	// Lookup finds a file in the table of the current files, in
 	// memory. rel is below assets/.
 	Lookup(rel string) (AssetInfo, bool)
 	// Open opens the cached contents, fetching them first when they are not
 	// there; *NotCachedError when they cannot be had now.
 	Open(ctx context.Context, rel string) (*os.File, AssetInfo, error)
-	// Direct reports whether new uploads go to the repository (they do not
-	// while the attachments of the space are being copied into it).
+	// Direct reports whether new uploads go there (they do not while the
+	// attachments of the space are being copied into it).
 	Direct() bool
-	// Put commits and pushes the files in one commit before returning;
-	// *UnavailableError when the repository cannot be reached, ErrExists when a
-	// path has other contents already.
+	// Put stores the files, all or none, before returning: a page that names
+	// them is written after it (a repository has them committed and pushed).
+	// *UnavailableError when they cannot be stored now, ErrExists when a
+	// path has other contents already. Calls can come at the same
+	// time: StoreAssets does not hold the space.
 	Put(ctx context.Context, files []AssetFile, author, committer gitstore.Identity) error
 }
 
@@ -64,6 +71,15 @@ type AssetUnknowner interface {
 	// Unknown reports whether the backend cannot say that rel does not exist.
 	// Such a file is not listed as missing.
 	Unknown(rel string) bool
+}
+
+// AssetLoser is what an AssetBackend also is when it can know a file whose
+// contents are gone (a file missing on the disk).
+type AssetLoser interface {
+	// Lost reports whether the contents of rel, which Lookup finds, are not
+	// there. The same contents uploaded again are then given to Put, which
+	// puts them back; without this they count as stored already.
+	Lost(rel string) bool
 }
 
 // AssetPasser is what an AssetBackend also is when it can pass a file through
@@ -172,7 +188,8 @@ type AssetRangeError struct {
 
 func (e *AssetRangeError) Error() string { return "the range is outside the file" }
 
-// SetAssets gives the space its attachment repository (nil takes it away).
+// SetAssets gives the space the place of its attachments (nil takes it away).
+// One that is known when the space is opened is given as Options.Assets.
 // The files already in assets/ stay where they are and are read from there
 // until a move takes them out.
 func (s *Space) SetAssets(b AssetBackend) {
@@ -220,22 +237,32 @@ func (s *Space) AssetsAppeared(rels []string) {
 	}
 }
 
-// pendingAsset is an upload that goes to the attachment repository when the
-// change that made it is about to be committed.
+// pendingAsset is an upload that goes to where the attachments are kept
+// (pushAssets).
 type pendingAsset struct {
 	rel  string
 	data []byte
 	file string // the contents, when they are in a file (data is nil)
 	id   string // their id, then
+	sha  string // and their SHA-256
 	size int64
 }
 
-// pushAssets puts the attachments a change made into the attachment
-// repository, before the change's own commit is made: a page committed after
-// it never refers to an attachment that is not on its remote.
+// errAssetAfterWrite is a fault of the program: see pushAssets.
+var errAssetAfterWrite = errors.New("a change that has written to the space cannot store attachments after that")
+
+// pushAssets puts the attachments of a change where they are kept, before
+// anything that names them counts. In a space that follows a remote that is
+// before the change's own commit: a page committed after it never refers to an
+// attachment that is not on its remote. Without a remote a change is in the
+// journal as it is made, and the next start commits what is there: the files go
+// before the first write, and a change that has written already is refused.
 func (s *Space) pushAssets(ctx context.Context, tx *txn) error {
 	if len(tx.assets) == 0 {
 		return nil
+	}
+	if !tx.remote && tx.wrote {
+		return errAssetAfterWrite
 	}
 	b := s.Assets()
 	if b == nil {
@@ -244,7 +271,7 @@ func (s *Space) pushAssets(ctx context.Context, tx *txn) error {
 	files := make([]AssetFile, len(tx.assets))
 	rels := make([]string, len(tx.assets))
 	for i, a := range tx.assets {
-		files[i] = AssetFile{Rel: a.rel, Data: a.data, Path: a.file, ID: a.id, Size: a.size}
+		files[i] = AssetFile{Rel: a.rel, Data: a.data, Path: a.file, ID: a.id, Size: a.size, SHA256: a.sha}
 		rels[i] = a.rel
 	}
 	if err := s.putInRepo(ctx, b, tx.by, files); err != nil {
@@ -253,6 +280,24 @@ func (s *Space) pushAssets(ctx context.Context, tx *txn) error {
 	tx.assets = nil
 	s.AssetsAppeared(rels)
 	return nil
+}
+
+// storeNow ends the putting of one file: without a remote it is stored at once
+// (pushAssets), with one before the change is committed.
+func (s *Space) storeNow(tx *txn, a Asset, err error) (Asset, error) {
+	if err == nil && !tx.remote {
+		err = s.pushAssets(s.ctx, tx)
+	}
+	if err != nil {
+		return Asset{}, err
+	}
+	return a, nil
+}
+
+// lost reports whether b has the file at rel but not its contents.
+func lost(b AssetBackend, rel string) bool {
+	l, ok := b.(AssetLoser)
+	return ok && l.Lost(rel)
 }
 
 func (s *Space) putInRepo(ctx context.Context, b AssetBackend, by Author, files []AssetFile) error {
@@ -309,35 +354,40 @@ func (s *Space) StoreAssets(ctx context.Context, by Author, files []AssetFile) e
 	return nil
 }
 
-// putAssetRepo is putAssetLocked for a space whose uploads go to the
-// attachment repository: nothing is written in the work tree.
-func (s *Space) putAssetRepo(tx *txn, b AssetBackend, id, name string, data []byte) (Asset, bool, error) {
+// putAssetRepo is putAssetLocked for a space whose uploads go to a backend:
+// nothing is written in the work tree, and pushAssets stores the file.
+func (s *Space) putAssetRepo(tx *txn, b AssetBackend, id, name string, data []byte) (Asset, error) {
 	rel := path.Join(id, name)
 	full := path.Join(AssetsDir, rel)
 	out := Asset{Rel: full, Name: name, Size: int64(len(data))}
 	if info, ok := b.Lookup(rel); ok {
 		if info.ID != gitstore.BlobID(data) {
-			return Asset{}, true, ErrExists
+			return Asset{}, ErrExists
 		}
-		return out, true, nil
-	}
-	// A file of the same name in the space's own assets/ (from before the
-	// attachments moved, or while they are being moved).
-	if fi, err := os.Lstat(filepath.Join(s.root, filepath.FromSlash(full))); err == nil {
+		if !lost(b, rel) {
+			return out, nil
+		}
+	} else if fi, err := os.Lstat(filepath.Join(s.root, filepath.FromSlash(full))); err == nil {
+		// A file of the same name in the space's own assets/ (from before the
+		// attachments moved, or while they are being moved). Without a remote
+		// nothing was moved: Git leaves such a file out, so it is stored too.
 		if same, err := sameAsset(filepath.Join(s.root, filepath.FromSlash(full)), data); err != nil {
-			return Asset{}, true, err
-		} else if same && fi.Mode().IsRegular() {
-			return out, true, nil
+			return Asset{}, err
+		} else if same && fi.Mode().IsRegular() && tx.remote {
+			return out, nil
 		}
 	}
 	for _, p := range tx.assets {
 		if p.rel == rel {
-			return out, true, nil
+			if !bytes.Equal(p.data, data) {
+				return Asset{}, ErrExists
+			}
+			return out, nil
 		}
 	}
 	tx.assets = append(tx.assets, pendingAsset{rel: rel, data: data})
 	out.Created = true
-	return out, true, nil
+	return out, nil
 }
 
 // repoAsset finds the file at rel (a path of the space) in the attachment

@@ -137,6 +137,28 @@ func (s *Space) importPages(by Author, folder string, items []ImportPage, messag
 				linked[k] = v
 			}
 		}
+		// The stored name of a file depends on its content alone, so the
+		// addresses can be written before the files are.
+		names := make([][]string, len(items))
+		for k, it := range items {
+			names[k] = make([]string, len(it.Assets))
+			for i, a := range it.Assets {
+				names[k][i] = a.Name
+				if !a.Stored {
+					names[k][i] = AssetName(a.Name, a.Data)
+				}
+			}
+		}
+		// Attachments kept apart in a space without a remote are stored before the
+		// first page is made (pushAssets), all at once. They are not taken back
+		// when the import fails: no page names them, and the cleanup lists them.
+		b := s.Assets()
+		apart := b != nil && b.Direct() && !tx.remote
+		if apart {
+			if m.files, err = s.importAssetsLocked(tx, b, ids, names, items); err != nil {
+				return m, err
+			}
+		}
 		for k, it := range items {
 			in := CreateInput{Folder: path.Join(folder, it.Folder), id: ids[k]}
 			var meta page.Meta
@@ -154,15 +176,6 @@ func (s *Space) importPages(by Author, folder string, items []ImportPage, messag
 					meta = append(meta, f)
 				}
 			}
-			// The stored name of a file depends on its content alone, so the
-			// addresses can be written before the files are.
-			names := make([]string, len(it.Assets))
-			for i, a := range it.Assets {
-				names[i] = a.Name
-				if !a.Stored {
-					names[i] = AssetName(a.Name, a.Data)
-				}
-			}
 			body := it.Body
 			if len(linked) > 0 {
 				// A page of the import whose id was taken has a new one: the
@@ -176,7 +189,7 @@ func (s *Space) importPages(by Author, folder string, items []ImportPage, messag
 					if a.Token == "" {
 						continue
 					}
-					out = strings.ReplaceAll(out, a.Token, "/"+path.Join(AssetsDir, id, names[i]))
+					out = strings.ReplaceAll(out, a.Token, "/"+path.Join(AssetsDir, id, names[k][i]))
 				}
 				return out
 			}
@@ -186,8 +199,12 @@ func (s *Space) importPages(by Author, folder string, items []ImportPage, messag
 			}
 			madePages = append(madePages, p.ID)
 			m.pages++
-			for i, a := range it.Assets {
-				stored, err := s.putAssetLocked(tx, p.ID, names[i], a.Data)
+			left := it.Assets
+			if apart {
+				left = nil // stored already
+			}
+			for i, a := range left {
+				stored, err := s.putAssetLocked(tx, p.ID, names[k][i], a.Data)
 				if err != nil {
 					return m, err
 				}
@@ -229,6 +246,26 @@ func (s *Space) importPages(by Author, folder string, items []ImportPage, messag
 		return m, nil
 	})
 	return m.pages, m.files, err
+}
+
+// importAssetsLocked stores the files of an import under the ids its pages will
+// have, in one call of the backend, and returns how many are new.
+func (s *Space) importAssetsLocked(tx *txn, b AssetBackend, ids []string, names [][]string, items []ImportPage) (files int, err error) {
+	for k, it := range items {
+		for i, a := range it.Assets {
+			if !s.assetsDirIsOurs() {
+				return 0, invalidf("A folder whose name differs from %q only in case is in the way; attachments cannot be stored.", AssetsDir)
+			}
+			stored, err := s.putAssetRepo(tx, b, ids[k], names[k][i], a.Data)
+			if err != nil {
+				return 0, err
+			}
+			if stored.Created {
+				files++
+			}
+		}
+	}
+	return files, s.pushAssets(s.ctx, tx)
 }
 
 // importIDsLocked gives each item the id its page will have: the one it names

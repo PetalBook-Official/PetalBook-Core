@@ -85,6 +85,12 @@ export function useJobView(job: Job | null | undefined): JobView {
 export const moveReason = (code: string | undefined): string =>
   Object.hasOwn(tm.failures, code ?? '') ? (tm.failures as Record<string, string>)[code!] : tm.failures.internal
 
+// The attachment a move failed for, after the reason: its name without the folder, and its size when that is known.
+export function withFile(reason: string, file: { path?: string; bytes?: number } | undefined): string {
+  if (!file?.path) return reason
+  return tm.withFile(reason, file.path.slice(file.path.lastIndexOf('/') + 1), file.bytes ? formatBytes(file.bytes) : '')
+}
+
 // After these two the space is not where it was, and only an administrator can go on.
 export const moveStuck = (job: Job): boolean =>
   job.state === 'failed' && (job.code === 'may_follow_either' || job.code === 'saved_here_only')
@@ -95,5 +101,8 @@ export function whyMoveEnded(job: Job): string {
   if (job.state === 'cancelled') return tm.ended.canceled
   if (job.code === 'may_follow_either') return tm.ended.unsettled
   if (job.code === 'saved_here_only') return tm.ended.unsent
-  return moveReason(job.code)
+  return withFile(
+    moveReason(job.code),
+    job.failed.find((f) => f.path),
+  )
 }

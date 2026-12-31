@@ -25,6 +25,7 @@ import { ProgressBar } from '@/components/ui/progress-bar'
 import { t } from '@/i18n'
 import { tm } from '@/i18n/moves'
 import { can as may } from '@/lib/access'
+import { attachmentsStay, type StayingFiles } from '@/lib/attachmentPlace'
 import { dayText } from '@/lib/dayText'
 import { CARD_EDGE } from '@/lib/density'
 import { dropKept } from '@/lib/kept'
@@ -121,6 +122,7 @@ function Stored({ current, remote }: { current: SpaceInfo; remote: Remote | null
   const openDialog = (which: 'change' | 'manage', by: HTMLButtonElement) => {
     opener.current = by
     setError('')
+    setStay(null)
     if (which === 'change' && stage !== 'own') setStage('list')
     setDialog(which)
   }
@@ -161,14 +163,26 @@ function Stored({ current, remote }: { current: SpaceInfo; remote: Remote | null
   const [error, setError] = useRefusal()
   // What was refused is told by what is under way, and is no longer true once that has ended.
   if (error && active) setError('')
+  // A move that waits for the person's word about the attachments that stay on the server.
+  const [stay, setStay] = useState<(StayingFiles & { to: StorageMode }) | null>(null)
   const go = (to: StorageMode) => {
     setError('')
-    start.mutate(to, {
-      onSuccess: (r) => {
-        if ('job' in r) rememberMove(space, r.job.id, to)
+    start.mutate(
+      { mode: to, ...(stay?.to === to ? { attachments: 'stay' as const } : {}) },
+      {
+        onSuccess: (r) => {
+          if ('job' in r) rememberMove(space, r.job.id, to)
+        },
+        onError: (e) => {
+          const asked = attachmentsStay(e)
+          if (!asked) return setError(moveError(e))
+          // Also one that was tried again from the card: the question is in the dialog.
+          setStay({ ...asked, to })
+          setStage(to)
+          setDialog('change')
+        },
       },
-      onError: (e) => setError(moveError(e)),
-    })
+    )
   }
 
   // What the card tells: the later one of the two, when both ended.
@@ -304,7 +318,15 @@ function Stored({ current, remote }: { current: SpaceInfo; remote: Remote | null
                 job={failed}
                 busy={start.isPending}
                 error={error}
-                onRetry={moveStuck(failed) || !mayMove ? undefined : (by) => (to ? go(to) : openDialog('change', by))}
+                onRetry={
+                  moveStuck(failed) || !mayMove
+                    ? undefined
+                    : (by) => {
+                        if (!to) return openDialog('change', by)
+                        opener.current = by
+                        go(to)
+                      }
+                }
                 onClose={() => {
                   dismissMove(failed)
                   setError('')
@@ -346,11 +368,13 @@ function Stored({ current, remote }: { current: SpaceInfo; remote: Remote | null
         stage={stage}
         setStage={(next) => {
           setError('')
+          setStay(null)
           setStage(next)
         }}
         cooldownHours={current.role === 'owner' ? (effective?.cooldownHours ?? 0) : 0}
         moving={start.isPending}
         error={error}
+        stay={stay && stay.to === stage ? stay : null}
         onMove={go}
         tokenFor={tokenFor}
         typed={typed}

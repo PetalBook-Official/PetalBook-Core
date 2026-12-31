@@ -5,7 +5,8 @@ import { LogOut, UserCog } from 'lucide-react'
 import { consoleScopesQuery } from '@/api/admin'
 import { keys, useSession } from '@/api/hooks'
 import type { ConsoleScope, SessionInfo } from '@/api/types'
-import { acrossSite } from '@/lib/access'
+import { can, acrossSite, ownTenantOf } from '@/lib/access'
+import { HOME_TENANT } from '@/lib/currentTenant'
 import { scopedClient } from '@/lib/scopedClient'
 import { goUp } from '@/lib/pageMotion'
 import { adminPath, adminTenantPath, adminUserPath, type AdminSection } from '@/lib/urls'
@@ -56,6 +57,29 @@ export function useAdminPaths() {
 export function useAcrossSite(): boolean {
   const scope = useScope()
   return acrossSite(useSession().data?.user) && scope === null
+}
+
+// What the caller may do to a person's account. The server asks for the key held across the whole site, so an
+// administrator of one organization, the default one too, and a site administrator inside a tenant's scope have none.
+// The session lists the keys without where each is held, so it is asked with the site's own key (useAcrossSite).
+export function useAccountActs(): { change: boolean; remove: boolean; viewAs: boolean } {
+  const me = useSession().data?.user
+  const site = useAcrossSite()
+  return {
+    change: site && can(me, 'tenant.users.manage'),
+    remove: site && can(me, 'tenant.users.delete'),
+    viewAs: site && can(me, 'tenant.users.viewAs'),
+  }
+}
+
+// The organization whose console this is: the one whose scope the page is in, else the administrator's own (an address
+// without a scope). Null across the site, and in the default organization, which has no memberships. An organization
+// manages its memberships only: the accounts are the persons', and the site's administrators act on them.
+export function useConsoleOrganization(): string | null {
+  const scope = useScope()
+  const me = useSession().data?.user
+  const tenant = scope ?? (acrossSite(me) ? undefined : ownTenantOf(me)?.id)
+  return tenant === undefined || tenant === HOME_TENANT ? null : tenant
 }
 
 // Shows its children in a tenant's scope (or, with null, the whole site's): under the tenant's QueryClient, one for

@@ -26,7 +26,6 @@ export function RouteWaiting({
   kind,
   title,
   icon,
-  back,
   below,
   counted,
   above,
@@ -34,8 +33,6 @@ export function RouteWaiting({
   kind: RouteKind
   title?: () => string
   icon?: LucideIcon
-  // The page has a way back in its bar on a phone.
-  back?: boolean
   // On a phone the bar at the bottom has its name, and it has no bar of its own.
   below?: boolean
   // On a phone a count stands under its name (PageHeading).
@@ -51,7 +48,7 @@ export function RouteWaiting({
   const bar =
     below && named ? null : (
       // (A phone's bar over a space's home has the capsule where others have the button of the drawer.)
-      <TopBar ownBack={back} drawer={!(phone && kind === 'home')}>
+      <TopBar drawer={!(phone && kind === 'home')}>
         {name && icon && !over && <BarTitle icon={icon}>{name}</BarTitle>}
       </TopBar>
     )

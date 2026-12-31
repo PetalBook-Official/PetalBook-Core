@@ -23,9 +23,13 @@ const start = () => {
 }
 
 describe('the links of the site', () => {
-  it('begin with the built-in two; the menu has the rules alone until there is an address for help', () => {
+  it('begin with the built-in three; the menu has the rules alone until there is an address for help', () => {
     const { fx, read, put } = start()
-    expect(read()).toMatchObject({ rev: 1, max: 20, links: [{ kind: 'help' }, { kind: 'rules' }] })
+    expect(read()).toMatchObject({
+      rev: 1,
+      max: 20,
+      links: [{ kind: 'help' }, { kind: 'rules' }, { kind: 'apps', url: '' }],
+    })
     const kinds = () => fx.call('GET', '/api/settings').body.links.map((l: { kind: string }) => l.kind)
     expect(kinds()).toEqual(['rules'])
     expect(put(read().links.map((l) => (l.kind === 'help' ? { ...l, url: 'mailto:it@example.test' } : l))).status).toBe(
@@ -54,12 +58,35 @@ describe('the links of the site', () => {
     expect(Object.keys(of('/api/auth/providers')[0]).sort()).toEqual(['icon', 'id', 'kind', 'names', 'places', 'url'])
   })
 
-  it('keep the built-in two, whatever is sent', () => {
+  it('tell of the apps only with an address, and to a visitor only where it is on a page', () => {
+    const { fx, read, put } = start()
+    const kinds = (path: string) => fx.call('GET', path).body.links.map((l: { kind: string }) => l.kind)
+    const set = (part: Partial<AdminSiteLink>) =>
+      expect(put(read().links.map((l) => (l.kind === 'apps' ? { ...l, ...part } : l))).status).toBe(200)
+    set({ url: 'https://example.test/download/' })
+    expect(kinds('/api/settings')).toContain('apps')
+    expect(kinds('/api/auth/providers')).toContain('apps')
+    set({ places: { menu: 'label' } })
+    expect(kinds('/api/auth/providers')).not.toContain('apps')
+    set({ places: {} })
+    expect(kinds('/api/settings')).not.toContain('apps')
+  })
+
+  it('take an https page alone for the apps', () => {
     const { read, put } = start()
-    const [help, rules] = read().links
-    expect(put([help]).status).toBe(400)
-    expect(put([rules, rules]).status).toBe(400)
-    const r = put([{ ...rules, on: false, places: {} }, help])
+    for (const url of ['mailto:it@example.test', 'http://example.test/']) {
+      const r = put(read().links.map((l) => (l.kind === 'apps' ? { ...l, url } : l)))
+      expect(JSON.stringify(r.body)).toContain('links[2].url')
+    }
+  })
+
+  it('keep the built-in three, whatever is sent', () => {
+    const { read, put } = start()
+    const [help, rules, apps] = read().links
+    expect(put([help, apps]).status).toBe(400)
+    expect(put([help, rules]).status).toBe(400)
+    expect(put([rules, rules, apps]).status).toBe(400)
+    const r = put([{ ...rules, on: false, places: {} }, help, apps])
     expect(r.status).toBe(200)
     expect(r.body.links[0]).toMatchObject({ kind: 'rules', on: true, places: {} })
   })
@@ -68,8 +95,8 @@ describe('the links of the site', () => {
     const { read, put } = start()
     const places = { shared: 'icon', signIn: 'label', about: 'label', sidebar: 'icon', menu: 'label' } as const
     const r = put([...read().links, own({ places })])
-    expect(Object.keys(r.body.links[2].places)).toEqual(['menu', 'sidebar', 'about', 'signIn', 'shared'])
-    expect(r.body.links[2].places).toEqual(places)
+    expect(Object.keys(r.body.links[3].places)).toEqual(['menu', 'sidebar', 'about', 'signIn', 'shared'])
+    expect(r.body.links[3].places).toEqual(places)
   })
 
   it.each([
@@ -88,7 +115,7 @@ describe('the links of the site', () => {
     const { read, put } = start()
     const r = put([...read().links, link])
     expect(r.status).toBe(400)
-    expect(JSON.stringify(r.body)).toContain(`links[2].${field}`)
+    expect(JSON.stringify(r.body)).toContain(`links[3].${field}`)
   })
 
   it('take twenty of their own and no more', () => {
