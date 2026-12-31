@@ -4271,7 +4271,8 @@ export interface PersonUsage {
   over: PersonQuotaKey[]
   // The quotas the person is at 80 % of or more and not over.
   near: PersonQuotaKey[]
-  measuredAt: string | null
+  // Told to a site administrator across the whole site only; null until it was measured.
+  measuredAt?: string | null
 }
 export interface AdminUsageList {
   items: PersonUsage[]
@@ -4504,8 +4505,9 @@ export interface StoragePerson {
   user: { id: string; username: string; name: string; disabled: boolean }
   tenant: string
   created: string
-  lastActive: string | null
-  firstWrite: string | null
+  // Told to a site administrator across the whole site only, as measuredAt is; null for never.
+  lastActive?: string | null
+  firstWrite?: string | null
   dormant: boolean
   connected: boolean
   spaces: number
@@ -4516,7 +4518,7 @@ export interface StoragePerson {
   overdueSpaces: number
   usageBytes: number
   heldBytes: number
-  measuredAt: string | null
+  measuredAt?: string | null
 }
 export interface StoragePeopleList {
   items: StoragePerson[]
