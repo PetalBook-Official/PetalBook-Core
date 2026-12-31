@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { EASE, flow, motionOk, SHIFT, SIDE } from '@/lib/motion'
+import { movedByWidth } from '@/components/ui/sidebar'
 import { sliding } from '@/components/ui/slide'
 import { underPicture } from '@/lib/pageBack'
 
@@ -85,11 +86,14 @@ export function useBarMove(bar: RefObject<HTMLElement | null>, state: string, on
     if (stood.current) latest.current(stood.current)
   }, [state])
 
-  // The sidebar's button comes into the bar and goes without the bar being drawn anew: with the sidebar.
+  // The sidebar's button comes into the bar and goes without the bar being drawn anew: with the sidebar, or at once
+  // where the window's width moved that.
   useEffect(() => {
     const el = bar.current
     if (!el || typeof MutationObserver === 'undefined') return
-    const seen = new MutationObserver(() => stood.current && latest.current(stood.current, SIDE))
+    const seen = new MutationObserver(() => {
+      if (stood.current) latest.current(movedByWidth() ? read(el) : stood.current, SIDE)
+    })
     seen.observe(el, { childList: true })
     return () => seen.disconnect()
   }, [bar])

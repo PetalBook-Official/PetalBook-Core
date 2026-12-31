@@ -327,6 +327,66 @@ describe('the notices of an app whose shell shows them', () => {
     await click(document.getElementById('pref-app-notify'))
     expect(watched()).toEqual({ on: true, unread: 0 })
   })
+  // The settings of a desktop app whose shell says what became of its last notice.
+  const told = async (answers: () => unknown, calls = ['notify.show', 'notify.watch', 'notices.state']) => {
+    shell = installFakeShell({
+      calls,
+      events: ['notices.stateChanged', 'app.focus'],
+      answers: { 'notices.state': answers },
+    })
+    m = await mount(<NotificationSettings />, { signIn: true, fixtures: { mode: 'accounts' } })
+    await settle(() => !!document.getElementById('pref-app-notify'), 'the switch')
+  }
+  const says = () => document.body.textContent!.includes(tn.push.refused)
+  const asked = () => shell.calls.filter((c) => c.name === 'notices.state').length
+
+  it('say so where the system has them off, and follow what the shell tells', async () => {
+    let state = 'off'
+    await told(() => ({ state }))
+    await settle(says, 'the sentence')
+    await act(async () => shell.emit('notices.stateChanged', { state: 'on' }))
+    expect(says()).toBe(false)
+    await act(async () => shell.emit('notices.stateChanged', { state: 'off' }))
+    expect(says()).toBe(true)
+    // It comes to the front again, and asks.
+    state = 'on'
+    const before = asked()
+    await act(async () => shell.emit('app.focus', { focused: false }))
+    expect(asked()).toBe(before)
+    await act(async () => shell.emit('app.focus', { focused: true }))
+    await settle(() => !says(), 'the sentence gone')
+  })
+  it('take the answer that was asked for last, whichever comes first', async () => {
+    const waits: ((a: unknown) => void)[] = []
+    await told(() => new Promise((done) => waits.push(done)))
+    await act(async () => shell.emit('app.focus', { focused: true }))
+    expect(waits).toHaveLength(2)
+    await act(async () => waits[1]!({ state: 'on' }))
+    await act(async () => waits[0]!({ state: 'off' }))
+    expect(says()).toBe(false)
+    expect(localStorage.getItem('pb.notify.system')).toBe('on')
+  })
+  it('say nothing before any notice was sent', async () => {
+    await told(() => ({ state: 'unknown' }))
+    await act(() => new Promise((r) => setTimeout(r, 20)))
+    expect(says()).toBe(false)
+  })
+  it('say it at once from what was said last', async () => {
+    localStorage.setItem('pb.notify.system', 'off')
+    await told(() => new Promise(() => {}))
+    expect(says()).toBe(true)
+  })
+  it('keep what was said for the next time', async () => {
+    await told(() => ({ state: 'off' }))
+    await settle(says, 'the sentence')
+    expect(localStorage.getItem('pb.notify.system')).toBe('off')
+  })
+  it('are as before with a shell that does not say', async () => {
+    localStorage.setItem('pb.notify.system', 'off')
+    await told(() => ({ state: 'off' }), ['notify.show', 'notify.watch'])
+    expect(says()).toBe(false)
+    expect(asked()).toBe(0)
+  })
   it('have a switch in the settings', async () => {
     shell = installFakeShell({ calls: ['notify.show', 'notify.watch'] })
     const routes = (

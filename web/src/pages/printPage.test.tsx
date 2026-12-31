@@ -161,6 +161,22 @@ describe('the print view', () => {
     expect(document.title).toBe('打印的页面')
   })
 
+  it('puts no stand-in for a title on paper where the page has none', async () => {
+    gate.ready = () => new Promise(() => {})
+    vi.spyOn(window, 'print').mockImplementation(() => {})
+    await openPrint({
+      scene: (s) => {
+        const page = s.pages.find((p) => p.meta.title === '打印的页面')!
+        page.meta = { ...page.meta, title: '', subtitle: '', tags: [] }
+      },
+    })
+    const sheet = q('[data-slot="print-sheet"]')!
+    expect(sheet.querySelector('h1')).toBeNull()
+    expect(sheet.textContent).not.toContain(t.editor.untitled)
+    // The file a "Save as PDF" proposes still has a name.
+    expect(document.title).toBe(t.editor.untitled)
+  })
+
   it('prints once, after the page is ready, and not before', async () => {
     let done!: () => void
     gate.ready = () => new Promise<void>((r) => void (done = r))

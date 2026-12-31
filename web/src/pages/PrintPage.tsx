@@ -250,7 +250,7 @@ function Sheet({ space, page, savedOnly }: { space: string; page: Page; savedOnl
           {cover && <Cover src={addressToUrl(space, page.folder, cover)} />}
           <header className="pb-print-head">
             <HeadIcon page={page} />
-            <h1 className="pb-title mt-1 [overflow-wrap:anywhere]">{title || t.editor.untitled}</h1>
+            {title !== '' && <h1 className="pb-title mt-1 [overflow-wrap:anywhere]">{title}</h1>}
             {subtitle !== '' && <p className="pb-subtitle mt-1">{subtitle}</p>}
             <Properties page={page} />
           </header>

@@ -34,6 +34,8 @@ type SidebarContextProps = {
   setOpenMobile: (open: boolean) => void
   isMobile: boolean
   toggleSidebar: () => void
+  // The state it is in came with the window's width, not from a press.
+  byWidth: boolean
 }
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null)
@@ -58,10 +60,14 @@ function useHasSidebar() {
   return React.useContext(SidebarContext) !== null
 }
 
+/** Whether the window's width was what opened or shut the sidebar last: the page and its bar are in place at once then. */
+export const movedByWidth = () => document.querySelector('[data-slot="sidebar-wrapper"][data-by-width]') !== null
+
 function SidebarProvider({
   defaultOpen = true,
   open: openProp,
   onOpenChange: setOpenProp,
+  byWidth = false,
   className,
   style,
   children,
@@ -70,6 +76,7 @@ function SidebarProvider({
   defaultOpen?: boolean
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  byWidth?: boolean
 }) {
   const isMobile = useIsMobile()
   const [openMobile, setOpenMobile] = React.useState(false)
@@ -128,14 +135,16 @@ function SidebarProvider({
       openMobile,
       setOpenMobile,
       toggleSidebar,
+      byWidth,
     }),
-    [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar],
+    [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar, byWidth],
   )
 
   return (
     <SidebarContext.Provider value={contextValue}>
       <div
         data-slot="sidebar-wrapper"
+        data-by-width={byWidth || undefined}
         style={
           {
             '--sidebar-width': SIDEBAR_WIDTH,
@@ -165,7 +174,7 @@ function Sidebar({
   variant?: 'sidebar' | 'floating' | 'inset'
   collapsible?: 'offcanvas' | 'icon' | 'none'
 }) {
-  const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const { isMobile, state, openMobile, setOpenMobile, byWidth } = useSidebar()
   const gap = React.useRef<HTMLDivElement>(null)
   const box = React.useRef<HTMLDivElement>(null)
   // Where the two stood, which a second press on the way starts from.
@@ -176,24 +185,47 @@ function Sidebar({
     drawn.current = state
     const [room, panel] = [gap.current, box.current]
     if (!room || !panel) return
-    const look = () => ({ width: room.getBoundingClientRect().width, x: panel.getBoundingClientRect().x })
-    // (The page has its new state by now, so on the way it is the motion that says where they are.)
-    const running = moving.current.some((m) => m.playState === 'running')
-    const was = running ? look() : null
-    moving.current.forEach((m) => m.cancel())
+    const run = moving.current
     moving.current = []
+    // How far a motion under way has them from where they were to end, read before it is canceled. (The page has its new
+    // state by now: the panel's place is of that one already, its translation still of the one before.)
+    const running = run.some((m) => m.playState === 'running')
+    const off = running ? parseFloat(getComputedStyle(panel).translate) || 0 : 0
+    // (Two: the room goes as well.)
+    const roomWas = running && run.length === 2 ? room.getBoundingClientRect().width : null
+    run.forEach((m) => m.cancel())
     // Across the frame's two sides (the app and the administration) it is put there: the copy of the page that was left
     // covers the change (ui/motion, Crossover).
     if (!motionOk() || document.querySelector('[data-crossing]')) return
-    const now = look()
+    const roomNow = room.getBoundingClientRect().width
     const whole = panel.getBoundingClientRect().width
     const away = side === 'left' ? -whole : whole
-    const from = was ?? (state === 'expanded' ? { width: 0, x: now.x + away } : { width: whole, x: now.x - away })
+    // From its other place, and from where it was on the way there.
+    const translate = `${(state === 'expanded' ? away : -away) + off}px 0`
+    // With the window's width the page is at its new width at once, and the panel alone slides: over the page, and
+    // under its bar, which is in place already. A room that shrank in a window that is narrow by then would leave the
+    // page, for a moment, narrower than it is before or after.
+    if (byWidth) {
+      const over = { zIndex: 25 }
+      moving.current = [
+        flow(
+          panel,
+          [
+            { translate, ...over },
+            { translate: '0px 0', ...over },
+          ],
+          SIDE,
+        ),
+      ]
+      return
+    }
+    const roomFrom = roomWas ?? (state === 'expanded' ? 0 : whole)
+    // (Both ends by name: a second press changes the width under it.)
     moving.current = [
-      flow(room, { width: `${from.width}px` }, SIDE),
-      flow(panel, { translate: `${from.x - now.x}px 0` }, SIDE),
+      flow(room, [{ width: `${roomFrom}px` }, { width: `${roomNow}px` }], SIDE),
+      flow(panel, { translate }, SIDE),
     ]
-  }, [state, side])
+  }, [state, side, byWidth])
 
   if (collapsible === 'none') {
     return (
@@ -250,7 +282,9 @@ function Sidebar({
         ref={gap}
         data-slot="sidebar-gap"
         className={cn(
-          'relative w-(--sidebar-width) bg-transparent',
+          // (No transition of the stylesheet: with less motion every one takes a moment, index.css, and the page
+          // would stand a frame at the old width.)
+          'relative w-(--sidebar-width) bg-transparent transition-none',
           'group-data-[collapsible=offcanvas]:w-0',
           'group-data-[side=right]:rotate-180',
           variant === 'floating' || variant === 'inset'
@@ -263,7 +297,7 @@ function Sidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          'fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex',
+          'fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-none data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex',
           // Adjust the padding for floating and inset variants.
           variant === 'floating' || variant === 'inset'
             ? 'p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]'
