@@ -45,6 +45,11 @@ export const sharingZhTW = {
   what: '可以做什麼',
   canReadAbout: '閱讀全部頁面、附件和版本記錄。',
   canEditAbout: '還可以新增、變更、移動和刪除頁面。',
+  // The step of the space's link: what each level gives, and who and what in one sentence.
+  canReadLinkAbout: '閱讀全部頁面和附件。',
+  canEditLinkAbout: '還可以新增、變更、移動和刪除頁面，並檢視版本記錄。',
+  linkRead: '持有連結的已登入使用者可以閱讀',
+  linkEdit: '持有連結的已登入使用者可以編輯',
   read: (org: string) => withName('', org, '的所有成員可以閱讀'),
   edit: (org: string) => withName('', org, '的所有成員可以編輯'),
   canRead: '可以閱讀',
@@ -73,6 +78,14 @@ export const sharingZhTW = {
   editTitle: (space: string, org: string) => `${withName('允許', org, '的所有成員編輯')}「${space}」？`,
   editText: (org: string) => withName('', org, '的所有成員可以閱讀、變更、移動和刪除其中的全部頁面。'),
   allow: '允許',
+  linkTitle: '分享整個空間？',
+  linkText: (space: string) =>
+    `本站任何帳號只要持有連結，即可閱讀「${space}」的全部頁面和附件，包括以後新增的頁面。連結可能會被轉傳。`,
+  linkEditText: (space: string) =>
+    `本站任何帳號只要持有連結，即可閱讀、變更、移動和刪除「${space}」的全部頁面（包括以後新增的頁面），並檢視附件和版本記錄。連結可能會被轉傳。`,
+  // The question before somebody who opened the link of the space is blocked.
+  blockText: '對方將無法再透過此空間的任何連結開啟它。以成員身分擁有的存取權限不受影響。',
+  openedNote: '管理此空間分享設定的人可以看到你開啟過它。',
   back: '返回',
   cancel: '取消',
   saved: '已變更一般存取權',
@@ -85,6 +98,9 @@ export const sharingZhTW = {
   // Where the organization's name is not known (a view as a person).
   readNameless: '組織的所有成員可以閱讀',
   editNameless: '組織的所有成員可以編輯',
+  // Over the pages of a space the person has by its link.
+  byLinkRead: '透過連結閱讀',
+  byLinkEdit: '透過連結編輯',
 
   // "All spaces": the tabs, and the list of the spaces that are open.
   mine: '我的空間',

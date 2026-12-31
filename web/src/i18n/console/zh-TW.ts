@@ -449,6 +449,7 @@ export const consoleZhTW = {
     noMatch: '沒有符合的成員。',
     loadFailed: '無法載入成員',
     roleOf: (name: string) => `${name} 的角色`,
+    export: '匯出…',
     suspend: '暫停',
     resume: '還原',
     remove: '移出…',

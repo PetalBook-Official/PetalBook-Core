@@ -187,9 +187,9 @@ export const pageSharingZhTW = {
     updated: (date: string) => `更新於 ${date}`,
     noted: '管理此頁面分享設定的人可以看到你開啟過它。',
     opening: '正在開啟…',
-    signInTitle: '登入後即可開啟此頁面',
-    signInText: '此頁面僅向已登入的使用者開放。',
-    finishTitle: '完成登入後即可開啟此頁面',
+    signInTitle: '登入後即可開啟此連結',
+    signInText: '此連結僅向已登入的使用者開放。',
+    finishTitle: '完成登入後即可開啟此連結',
     finishText: '你的帳號還有一步需要完成。',
     finish: '繼續',
     againTitle: '請重新開啟連結',
@@ -200,6 +200,8 @@ export const pageSharingZhTW = {
     busyText: (seconds: number) => (seconds > 0 ? `請在 ${seconds} 秒後重試。` : '請重試。'),
     retry: '重試',
     unreachable: '無法開啟頁面。',
+    saveToInbox: '儲存到我的收件匣',
+    lostPicture: (alt: string) => `（圖片已無法載入${alt ? `：${alt}` : ''}）`,
     goneTitle: '此頁面現在無法開啟',
     goneText: '頁面已刪除、連結已停用，或分享設定已變更。',
     proofTitle: (org: string) => `需要透過 ${org} 的驗證`,
@@ -236,18 +238,19 @@ export const pageSharingZhTW = {
   // "Shared with me".
   shared: {
     title: '與我共用',
-    about: '他人與你分享的頁面，以及你透過連結開啟過的頁面。',
-    empty: '還沒有與你共用的頁面。他人與你分享或你透過連結開啟的頁面會顯示在這裡。',
-    failed: '無法載入與你共用的頁面。',
-    moreFailed: '無法載入更多頁面。',
+    about: '他人與你分享的頁面，以及你透過連結開啟過的頁面和空間。',
+    empty: '還沒有與你共用的內容。他人與你分享的頁面，以及你透過連結開啟的頁面和空間會顯示在這裡。',
+    failed: '無法載入與你共用的內容。',
+    moreFailed: '無法載入更多內容。',
     search: '依標題搜尋',
-    noMatch: '沒有相符的頁面。',
+    noMatch: '沒有相符的內容。',
+    space: '空間',
     opened: (date: string) => `${date} 開啟`,
     canRead: '可以閱讀',
     canEdit: '可以編輯',
     by: (name: string, date: string) => `${name} 於 ${date} 分享`,
     invitations: '邀請',
-    pages: '頁面',
+    pages: '頁面和空間',
     invitedBy: (name: string) => (name ? `${name} 與你分享了一個頁面` : '收到新的頁面分享'),
     sentTo: (email: string) => `傳送至 ${email}`,
     accept: '接受',
@@ -259,6 +262,7 @@ export const pageSharingZhTW = {
     removeNamed: (title: string) => `從清單中移除「${title}」`,
     removeTitle: '從清單中移除？',
     removeText: (title: string) => `「${title}」將從清單中移除。再次開啟連結即可還原。`,
+    removeSpaceText: (title: string) => `空間「${title}」將從清單中移除，你將無法再開啟它。再次開啟連結即可還原。`,
     removeConfirm: '移除',
     removed: (title: string) => `已移除「${title}」`,
     removeFailed: '移除失敗',
@@ -266,12 +270,13 @@ export const pageSharingZhTW = {
 
   // The plan of taking a person out of an organization.
   openedByLink: {
-    title: (self: boolean, n: number) => (self ? `你曾透過連結開啟過 ${n} 個頁面` : `對方曾透過連結開啟過 ${n} 個頁面`),
+    title: (self: boolean, n: number) => (self ? `你曾透過連結開啟過 ${n} 項內容` : `對方曾透過連結開啟過 ${n} 項內容`),
     text: (self: boolean) =>
       self
-        ? '離開後，頁面網址將立即失效，但你仍可能持有連結。'
-        : '移除後，頁面網址將立即失效，但對方仍可能持有連結。請視需要更換連結。',
+        ? '離開後，這些地址將立即失效，但你仍可能持有連結。'
+        : '移除後，這些地址將立即失效，但對方仍可能持有連結。請視需要更換連結。',
     hidden: '你無法閱讀的頁面',
-    more: (n: number) => `另有 ${n} 個頁面`,
+    space: '整個空間',
+    more: (n: number) => `另有 ${n} 項`,
   },
 }

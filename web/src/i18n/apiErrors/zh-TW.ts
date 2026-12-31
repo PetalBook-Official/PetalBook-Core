@@ -135,7 +135,10 @@ export const apiErrorsZhTW: ApiErrorTexts = {
       ? `空間數量已達上限（最多 ${p.limit} 個${p.used ? `，已有 ${p.used} 個` : ''}）。`
       : p.quota === 'bytes' || p.quota === 'pages'
         ? `${p.scope === 'tenant' ? '組織' : '空間的擁有者'}的${p.quota === 'bytes' ? '磁碟' : '頁數'}超出了上限${p.limit ? `（${p.used ? `${p.used}，` : ''}上限 ${p.limit}）` : ''}，這個空間現在是唯讀的：可以閱讀和刪除，不能儲存或新增。`
-        : '已達到上限，不能再建立了。',
+        : p.quota
+          ? '已達到上限，不能再建立了。'
+          : // Who has only a link or one page is told neither which quota nor any number.
+            '此空間已滿，暫時無法儲存。',
   group_not_found: '沒有這個群組。',
   group_in_use: (p) => `這個群組仍在使用中${p.spaces ? `（${p.spaces} 個空間）` : ''}，請先移除對它的引用。`,
   group_limit: '群組的數量已達上限。',
@@ -160,6 +163,10 @@ export const apiErrorsZhTW: ApiErrorTexts = {
   page_people_limit: '此頁面分享的人數已達上限，請先移除部分使用者。',
   share_reference: '文字引用了此頁面以外的內容，無法儲存。',
   link_limit: '短時間內變更過多。文字已保留，稍後將自動儲存。',
+  link_pages_limit: (p) =>
+    p.max
+      ? `透過連結編輯時，一次最多處理 ${p.max} 個頁面，請減少頁面數量。`
+      : '透過連結編輯時，一次不能處理這麼多頁面，請減少頁面數量。',
   tenant_limit: '組織數量已達上限。',
   feature_off: (p) => (p.feature ? `你的組織關閉了「${p.feature}」功能。` : '你的組織沒有這項功能。'),
   takeover_required: '只有空間的成員才能修改它的擁有者或遠端儲存庫。管理員需要先接管這個空間。',

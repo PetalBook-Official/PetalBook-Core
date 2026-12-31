@@ -10,7 +10,7 @@ export const updateZhTW = {
   cancel: '取消',
   waiting: (what: string) => `正在等待${what}完成，之後自動重新啟動。`,
   work: { upload: '上傳', import: '匯入', export: '匯出', save: '儲存' },
-  front: '請將此視窗置於最前，之後自動重新啟動。',
+  front: '回到 PetalBook 後將自動重新啟動。',
   unsent: '輸入框中可能還有未傳送的內容，重新啟動後將遺失。',
   anyway: '仍然重新啟動',
   back: '返回',
@@ -33,7 +33,7 @@ export const updateZhTW = {
   problems: {
     offline: '無法連線至更新伺服器。請檢查網路連線後重試。',
     refused: '更新未通過驗證，未予安裝。請手動取得新版本。',
-    space: '磁碟空間不足。請釋放空間後重試。',
+    space: '儲存空間不足。請釋放空間後重試。',
     failed: '更新失敗。請稍後重試，或手動取得新版本。',
   },
   returned: (v: string) => `版本 ${v} 無法啟動，已還原為目前版本。`,

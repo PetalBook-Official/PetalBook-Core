@@ -170,7 +170,7 @@ export const storageZhTW: StorageMessages = {
     moving: '正在移轉',
     unread: '無法讀取',
     progressLabel: '附件移轉進度',
-    onServer: '空間存放在本伺服器時，附件隨筆記存放。連接自己的儲存庫後，可以將附件單獨存放。',
+    onServer: '將空間連接到自己的儲存庫後，可以將附件存放在單獨的儲存庫中。',
     introDisk:
       '此空間的附件儲存在 PetalBook 伺服器上。連線第二個 Git 儲存庫後，附件將自動移轉至該儲存庫。移轉期間空間可正常使用，頁面中的連結不變。',
     intro:
