@@ -323,12 +323,10 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       // Acting beyond one's own rights says so, and leads out to the organization's page: a site administrator's entry from
       // the list or the search, or a scope where something is held across the site only. Whoever administers the
       // organization by its own roles (capacity tenant_admin) is in their console, not acting, and has none.
-      banner={
-        scope !== null && bannerExpected(scopes.data, scope, actsAsSite) ? (
-          <ScopeBanner tenantId={scope} name={tenant.data?.name} />
-        ) : undefined
-      }
     >
+      {scope !== null && bannerExpected(scopes.data, scope, actsAsSite) && (
+        <ScopeBanner tenantId={scope} name={tenant.data?.name} />
+      )}
       {/* Keyed: nothing typed or asked for one person or organization stays on another's page. */}
       <Arriving of={person || ofTenant || ofAnnouncement ? (second ?? '') : ''}>
         {!reading && person ? (

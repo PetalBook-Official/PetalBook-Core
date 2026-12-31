@@ -13,10 +13,10 @@ export const usageZhCN = {
   readOnly: {
     // The bar at the top of a space that is read only over a quota.
     title: (quota: string, scope: string) =>
-      `此空间当前为只读：${scope === 'tenant' ? '你所在的组织' : '其所属用户（第一位所有者）'}的${quota === 'bytes' ? '磁盘' : '页数'}已超出上限`,
+      `${scope === 'tenant' ? '组织' : '所有者'}${quota === 'bytes' ? '磁盘' : '页数'}超限，空间只读。`,
     body: (used: string, limit: string) =>
       `已用 ${used}，上限 ${limit}。可以阅读，也可以删除页面、文件夹和标签，但不能保存或添加；正在编辑的草稿会保留。`,
-    ways: '可采取的措施',
+    ways: '解决办法',
     free: (quota: string) =>
       quota === 'bytes'
         ? '删除不再需要的空间：其占用的磁盘立即释放。删除页面不会减少磁盘占用（历史记录保留）；附件和页面的数字将在下一次测量后更新。'

@@ -6,7 +6,7 @@ import { keys } from '@/api/hooks'
 import { api } from '@/api/client'
 import type { SearchGroup } from '@/api/types'
 import { SpaceMark } from '@/components/spaces/SpaceMark'
-import { Segmented } from '@/components/ui/segmented'
+import { Segmented, SegmentedIndicator } from '@/components/ui/segmented'
 import { Button } from '@/components/ui/button'
 import { spaceUrls } from '@/lib/urls'
 import { t } from '@/i18n'
@@ -59,9 +59,9 @@ export function useAllSpacesSearch(text: string, enabled: boolean) {
 }
 export type AllSpacesSearch = ReturnType<typeof useAllSpacesSearch>
 
-// On a phone the chosen one has the dialog's ground, or the page's darker one. With the system's own colors it has the system's color for it: its ground would not be seen.
+// With the system's own colors the chosen one has the system's color for it: the highlight's ground would not be seen.
 const CHOSEN =
-  'bg-popover dark:bg-background forced-colors:focus-visible:-outline-offset-4 forced-colors:focus-visible:outline-[HighlightText] forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]'
+  'forced-colors:focus-visible:-outline-offset-4 forced-colors:focus-visible:outline-[HighlightText] forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]'
 
 // "In this space" / "In all spaces".
 export function ScopeSwitch({
@@ -97,8 +97,8 @@ export function ScopeSwitch({
       type="button"
       aria-pressed={value === v}
       onClick={() => onChange(v)}
-      className={`min-h-7.5 min-w-0 flex-1 rounded-full px-3 py-0.5 text-[0.8rem] leading-tight font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${FORCED_FOCUS} ${
-        value === v ? `text-foreground shadow-sm ${CHOSEN}` : `${QUIET} hover:text-foreground`
+      className={`relative min-h-7.5 min-w-0 flex-1 rounded-full px-3 py-0.5 text-[0.8rem] leading-tight font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 touch-hit-y ${FORCED_FOCUS} ${
+        value === v ? `text-foreground ${CHOSEN}` : `${QUIET} hover:text-foreground`
       }`}
     >
       {label}
@@ -109,8 +109,10 @@ export function ScopeSwitch({
       role="group"
       aria-label={words.label}
       data-slot="search-scope"
-      className={`inline-flex rounded-full bg-(--dialog-capsule) p-0.5 max-sm:w-full ${FORCED_EDGE} ${className}`}
+      className={`relative inline-flex gap-0.5 rounded-full bg-(--dialog-capsule) p-0.5 max-sm:w-full ${FORCED_EDGE} ${className}`}
     >
+      {/* It has the dialog's ground, or the page's darker one. */}
+      <SegmentedIndicator at={value === 'here' ? 0 : 1} count={2} ground="bg-popover dark:bg-background" />
       {choice('here', words.here)}
       {choice('all', words.all)}
     </div>

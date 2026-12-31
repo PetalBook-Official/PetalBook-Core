@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { useLocation } from 'react-router'
-import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
+import { movedByWidth, SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
 import { has } from '@/lib/shell'
 import { UpdateDot } from '@/components/update/UpdateDot'
 import { useUpdateWaits } from '@/lib/appUpdate'
@@ -44,7 +44,8 @@ const SIZE: Record<Where, string> = {
 // there, with its colors and from its place.
 let left: { where: Where; at: number; x: number; look: Keyframe } | null = null
 const LOOKS = ['color', 'backgroundColor', 'borderColor', 'boxShadow'] as const
-const moves = () => motionOk() && window.matchMedia('(pointer: coarse)').matches
+// (Not where the window's width moved the sidebar: the button is in its place at once then.)
+const moves = () => motionOk() && !movedByWidth() && window.matchMedia('(pointer: coarse)').matches
 
 function goOn(el: HTMLButtonElement, where: Where) {
   const from = left

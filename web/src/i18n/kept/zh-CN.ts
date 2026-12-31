@@ -43,7 +43,7 @@ export const keptZhCN = {
     notKept: (space: string, reason: string) => `「${space}」未能保存在此设备上：${reason}`,
     notCurrent: (space: string, reason: string) => `此设备上的「${space}」不是最新内容：${reason}`,
     aside: (n: number, space: string, days: number) =>
-      `「${space}」有 ${n} 份文字或文件仅保留在此设备上，已不在空间中。关闭此提示或保存为文件 ${days} 天后，这些内容将被删除。`,
+      `「${space}」有 ${n} 份内容只在此设备上，关闭此提示或保存为文件 ${days} 天后删除。`,
     saveFailed: '文件未能保存，请稍后重试。',
     view: '查看更改',
     dismiss: '关闭',

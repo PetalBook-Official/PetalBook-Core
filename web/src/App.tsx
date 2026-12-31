@@ -111,6 +111,7 @@ import { ttd } from '@/i18n/todos'
 import { navLabel } from '@/lib/navEntries'
 import { useAdoptAccountLanguage } from '@/lib/useAccountLanguage'
 import { ViewAsBanner, ViewAsEnded } from '@/components/viewas/Banner'
+import { NoticeHost } from '@/components/layout/Notice'
 import { ViewRequestPrompt } from '@/components/viewas/ViewRequestPrompt'
 import { Announcements } from '@/components/announcements/Announcements'
 import { ScopedBanner } from '@/components/organizations/ScopedBanner'
@@ -274,7 +275,7 @@ function AuthGate() {
     if (pageData()) return <Navigate to={signedOutUrl(browserAddress())} replace />
     return <PageFallback />
   }
-  // A tab that views the app as a person shows the person's app under the view's banner, or that the view is over.
+  // A tab that views the app as a person shows the person's app under the view's notice, or that the view is over.
   if (viewAsId() !== null) {
     const view = session.data?.viewAs
     const person = session.data?.user
@@ -636,6 +637,7 @@ export default function App() {
           <UnsentTexts />
           <SignOutQuestion />
           <OfflineBar onUpdate={() => void router.navigate(settingsPath('about'))} />
+          <NoticeHost />
           <ConnectionLabel />
           <Toaster />
           <UpdateHost />

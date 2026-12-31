@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Eye, LogOut } from 'lucide-react'
+import { Eye } from 'lucide-react'
 import { forgetUser } from '@/api/client'
 import { manageApi } from '@/api/manage'
 import type { ViewAsInfo } from '@/api/types'
-import { RowMenuButton, onBanner } from '@/components/layout/AppMenuButton'
+import { Notice } from '@/components/layout/Notice'
 import { Button } from '@/components/ui/button'
 import { forgetViewAs, leaveView, minutesLeft, viewAsReturn } from '@/lib/viewAs'
-import { useTitleBanner } from '@/lib/titleBar'
 import { t } from '@/i18n'
 
 // Leaves the view: the server forgets it (asked without the view's header, as the administrator), and the tab goes back
@@ -24,8 +23,7 @@ export async function exitViewAs(user: string, leave: (back: string) => void = l
   leave(back)
 }
 
-// The bar of a tab that views the app as a person: above everything, in the safe area at the top, and it cannot be
-// dismissed. Its height is --banner-h (index.css), which the top bar and the sidebar leave room for.
+// The notice of a tab that views the app as a person: it comes before every other and cannot be put away.
 export function ViewAsBanner({
   view,
   user,
@@ -43,39 +41,27 @@ export function ViewAsBanner({
     const id = window.setInterval(() => setNow(Date.now()), 30_000)
     return () => window.clearInterval(id)
   }, [])
-  const titleRow = useTitleBanner()
-  const left = t.viewAs.left(minutesLeft(view.until, now))
   return (
-    <div
-      {...titleRow}
+    <Notice
+      kind="view-as"
+      tone="view"
       role="region"
-      aria-label={t.viewAs.region}
-      data-slot="view-as-banner"
-      className="pb-fade window-banner fixed inset-x-0 top-0 z-50 flex h-(--banner-h) items-center gap-2 bg-violet-700 text-sm text-white shadow-sm dark:bg-violet-900"
-    >
-      {'data-titlebar-row' in titleRow && <RowMenuButton className={onBanner} />}
-      <Eye className="size-4 shrink-0" aria-hidden="true" />
-      <p className="min-w-0 flex-1 truncate">
-        <span className="font-medium">{t.viewAs.viewing(name)}</span>
-        <span aria-hidden="true"> · </span>
-        <span>{t.viewAs.readOnly}</span>
-        <span className="max-sm:sr-only">
+      label={t.viewAs.region}
+      slot="view-as-banner"
+      icon={<Eye />}
+      text={
+        <>
+          {t.viewAs.viewing(name)}
           <span aria-hidden="true"> · </span>
-          {left}
-        </span>
-      </p>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => void exitViewAs(user, leave)}
-        aria-label={t.viewAs.exitLabel}
-        className="shrink-0 border-white/40 bg-transparent text-white hover:bg-white/15 hover:text-white max-sm:size-8 max-sm:px-0 dark:border-white/30 dark:bg-transparent dark:hover:bg-white/15"
-      >
-        <LogOut aria-hidden="true" />
-        <span className="max-sm:sr-only">{t.viewAs.exit}</span>
-      </Button>
-    </div>
+          {t.viewAs.readOnly}
+          <span className="max-sm:sr-only">
+            <span aria-hidden="true"> · </span>
+            {t.viewAs.left(minutesLeft(view.until, now))}
+          </span>
+        </>
+      }
+      actions={[{ label: t.viewAs.exit, name: t.viewAs.exitLabel, onClick: () => void exitViewAs(user, leave) }]}
+    />
   )
 }
 

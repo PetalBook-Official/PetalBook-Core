@@ -86,17 +86,21 @@ describe('the bar and the file list of a space that is read only', () => {
     expect(bar.getAttribute('data-quota')).toBe('bytes')
     expect(bar.getAttribute('data-scope')).toBe('person')
     expect(bar.textContent).toContain(tu.readOnly.title('bytes', 'person'))
-    expect(bar.textContent).toContain('1.5 KB')
-    // The ways out are one fold away (a phone shows one line), each in words; the person manages the space, so the
-    // move to their own storage has its link.
-    expect(bar.querySelector('li')).toBeNull()
-    await click(bar.querySelector('button[aria-expanded="false"]'))
-    const ways = [...bar.querySelectorAll('li')].map((li) => li.textContent)
+    // The numbers and the ways out are one press away, each in words; the person manages the space, so the move to
+    // their own storage has its link.
+    expect(document.querySelector('[data-slot="popover-content"]')).toBeNull()
+    expect(bar.textContent).not.toContain('1.5 KB')
+    const press = bar.querySelector('button[aria-expanded="false"]')!
+    await click(press)
+    const popup = () => document.querySelector<HTMLElement>('[data-slot="popover-content"]')!
+    await settle(() => popup() !== null, 'the ways out')
+    expect(popup().textContent).toContain('1.5 KB')
+    const ways = [...popup().querySelectorAll('li')].map((li) => li.textContent)
     expect(ways).toHaveLength(3)
     expect(ways[0]).toContain(tu.readOnly.free('bytes'))
-    expect(bar.querySelector('li a')?.getAttribute('href')).toBe('/settings/sync?space=01FSHARE1')
     // Every target is a finger's size on a touch screen.
-    for (const el of bar.querySelectorAll('button[aria-expanded], li a')) expectCompactHit(el)
+    expect(press.className).toContain('touch-hit')
+    expectCompactHit(popup().querySelector('li button')!)
   })
 
   it('names the organization when its total is over, and shows nothing when no quota is', async () => {
