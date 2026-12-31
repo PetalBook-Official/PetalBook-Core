@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   ShieldOff,
   TriangleAlert,
+  Download,
   UserMinus,
   UserPlus,
   UserRoundPlus,
@@ -21,6 +22,7 @@ import { keys, useSession } from '@/api/hooks'
 import type { MemberState, OrgMember, OrgMembersParams, Role } from '@/api/types'
 import { useTenant as usePlace } from '@/components/layout/TenantProvider'
 import { FormNotice } from '@/components/auth/Field'
+import { ExportDialog } from '@/components/admin/manage/ExportDialog'
 import { TakeOutDialog } from '@/components/organizations/TakeOutDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -83,6 +85,9 @@ export function MembersList({ tenant }: { tenant: string }) {
   const holding = usePlace().emergency !== null
   const canCreate = canManage && !ofSite && !holding
   const [creating, setCreating] = useState(false)
+  // What a member owns in this organization, as a file. An emergency proof reaches no export.
+  const canExport = can(me, 'tenant.data.export') && !holding
+  const [exporting, setExporting] = useState<OrgMember | null>(null)
   // Designating an emergency account changes how the organization is entered: its settings' key.
   const canSettings = can(me, 'tenant.settings.write')
   const { path: adminPath } = useAdminPaths()
@@ -244,8 +249,9 @@ export function MembersList({ tenant }: { tenant: string }) {
       : void change(m, { state: 'suspended' }, tm.suspended(m.name))
 
   // A row's menu under "⋯". In a table the role is a column; on a phone's card (`onCard`) it is not, so the menu holds it.
+  const hasMenu = canManage || canSettings || rolesOn || canExport
   const memberMenu = (m: OrgMember, onCard: boolean) =>
-    canManage || canSettings || rolesOn ? (
+    hasMenu ? (
       <DropdownMenu>
         <DropdownMenuTrigger aria-label={t.fmt.labeled(tm.more, m.name)} className={rowMenuTrigger}>
           <Ellipsis className="size-4" aria-hidden="true" />
@@ -278,7 +284,7 @@ export function MembersList({ tenant }: { tenant: string }) {
                 <BadgeCheck />
                 {tr.subject.manage}
               </DropdownMenuItem>
-              {(canManage || canSettings) && <DropdownMenuSeparator />}
+              {(canManage || canSettings || canExport) && <DropdownMenuSeparator />}
             </>
           )}
           {canSettings && isAdminAccount(m) && m.state === 'active' && (
@@ -296,8 +302,14 @@ export function MembersList({ tenant }: { tenant: string }) {
                   )}
                 </span>
               </DropdownMenuItem>
-              {canManage && <DropdownMenuSeparator />}
+              {(canManage || canExport) && <DropdownMenuSeparator />}
             </>
+          )}
+          {canExport && (
+            <DropdownMenuItem className="min-h-10" onClick={() => setExporting(m)}>
+              <Download />
+              {tm.export}
+            </DropdownMenuItem>
           )}
           {canManage && (
             <>
@@ -459,7 +471,7 @@ export function MembersList({ tenant }: { tenant: string }) {
               </div>
             </>
           ),
-          actions: canManage || canSettings || rolesOn ? (m) => memberMenu(m, true) : undefined,
+          actions: hasMenu ? (m) => memberMenu(m, true) : undefined,
         }}
         prefs={prefs}
         columns={columns}
@@ -504,6 +516,9 @@ export function MembersList({ tenant }: { tenant: string }) {
           on={designating.on}
           onClose={() => setDesignating(null)}
         />
+      )}
+      {exporting && (
+        <ExportDialog request={{ user: exporting.userId }} name={exporting.name} onClose={() => setExporting(null)} />
       )}
       {removing && (
         <TakeOutDialog

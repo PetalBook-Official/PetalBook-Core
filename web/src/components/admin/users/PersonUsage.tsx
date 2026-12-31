@@ -27,9 +27,12 @@ export function PersonUsage({ u }: { u: User }) {
     [tc.person.usage.spaces, String(p.spaces)],
     [tc.person.usage.held, formatBytes(p.heldBytes)],
     [tc.person.usage.counted, formatBytes(p.usageBytes)],
-    [tc.person.usage.lastActive, p.lastActive ? absoluteTime(p.lastActive) : tc.users.never],
-    [tc.person.usage.measured, p.measuredAt ? absoluteTime(p.measuredAt) : tc.person.usage.none],
   ]
+  // Told across the site only.
+  if (p.lastActive !== undefined)
+    numbers.push([tc.person.usage.lastActive, p.lastActive ? absoluteTime(p.lastActive) : tc.users.never])
+  if (p.measuredAt !== undefined)
+    numbers.push([tc.person.usage.measured, p.measuredAt ? absoluteTime(p.measuredAt) : tc.person.usage.none])
   return (
     <div className="grid min-w-0 gap-6" data-slot="person-usage">
       <PersonCard title={tc.person.usage.title} id="person-usage-numbers" description={tc.person.usage.help}>
@@ -45,7 +48,9 @@ export function PersonUsage({ u }: { u: User }) {
           <p className="text-xs text-muted-foreground">
             {tg.people.spacesLine(p.spaces, p.remoteSpaces, p.evictedSpaces, p.pinnedSpaces)} ·{' '}
             {p.connected ? tg.people.connected : tg.people.notConnected} ·{' '}
-            {p.firstWrite ? tg.people.firstWrite(absoluteTime(p.firstWrite)) : tg.people.neverWrote} ·{' '}
+            {p.firstWrite !== undefined && (
+              <>{p.firstWrite ? tg.people.firstWrite(absoluteTime(p.firstWrite)) : tg.people.neverWrote} · </>
+            )}
             {tg.people.deadlines(p.graceSpaces, p.overdueSpaces)}
           </p>
         </CardBody>

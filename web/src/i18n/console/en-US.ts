@@ -453,6 +453,7 @@ export const consoleEn: ConsoleMessages = {
     noMatch: 'No member matches.',
     loadFailed: 'Could not load the members',
     roleOf: (name: string) => `Role of ${name}`,
+    export: 'Export…',
     suspend: 'Suspend',
     resume: 'Lift the suspension',
     remove: 'Remove…',

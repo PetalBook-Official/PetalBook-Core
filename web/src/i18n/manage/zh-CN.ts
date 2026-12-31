@@ -398,6 +398,7 @@ export const manageZhCN: ManageMessages = {
       '将在后台生成一个 zip，包含此用户在此组织内独自拥有的空间，生成完成后可在「导出」页下载。不包含其个人空间。',
     dialogHelpPerson: '将在后台生成一个 zip，包含此用户的个人空间和其拥有的空间，生成完成后可在「导出」页下载。',
     otherDrafts: '其他人未提交的草稿不包含在内。',
+    noneToExport: '此用户没有可导出的空间，或空间超过 500 个。与他人共用的空间不包含在内。',
     history2: '带上完整历史（git bundle）',
     history2Help: '只有站点管理员可包含历史。',
     start: '开始导出',
