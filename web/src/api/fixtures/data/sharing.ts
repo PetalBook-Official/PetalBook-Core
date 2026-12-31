@@ -263,7 +263,7 @@ export function withSharing(d: FixtureData, s: SpaceData, info: SpaceInfo): Spac
       permissions,
       // Where the space is kept is not theirs to know.
       sync: 'local',
-      storage: info.storage && { cache: info.storage.cache, assets: 'space', remote: null },
+      storage: info.storage && { cache: info.storage.cache, assets: 'space', remote: null, assetsRemote: null },
     }
   }
   if (!via || member) return out

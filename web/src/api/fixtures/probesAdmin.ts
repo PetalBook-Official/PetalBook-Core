@@ -18,7 +18,6 @@ const NOT_YET_OWN_MOVES = "not recorded until the server's own contract run has 
 // What the contract suite does not record, and why.
 export const ADMIN_UNRECORDED: Record<string, string> = {
   'GET /api/account/storage/spaces 200': NOT_YET_OWN_MOVES,
-  'GET /api/spaces/default/assets/missing 200': NOT_YET_OWN_MOVES,
   'POST /api/account/storage/moves 202': NOT_YET_OWN_MOVES,
   'GET /api/account/storage/moves 200': NOT_YET_OWN_MOVES,
   'DELETE /api/account/storage/moves/01FPROBEW1 204': NOT_YET_OWN_MOVES,

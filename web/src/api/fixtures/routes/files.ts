@@ -707,7 +707,7 @@ export const fileRoutes: Route[] = [
       }
       return reply(201, {
         ...memberInfo(c.data, s.info, c.now()),
-        storage: { assets: 'local', cache: 'local', remote: null },
+        storage: { assets: 'local', cache: 'local', remote: null, assetsRemote: null },
       })
     },
   ],
@@ -719,7 +719,10 @@ export const fileRoutes: Route[] = [
       const s = spaceOf(c)
       if (!s.info.personal && c.body.name !== s.info.name) refuseName(c.data, tenantOfSpace(s), 'name', c.body.name)
       Object.assign(s.info, c.body)
-      return { ...memberInfo(c.data, s.info, c.now()), storage: { assets: 'local', cache: 'local', remote: null } }
+      return {
+        ...memberInfo(c.data, s.info, c.now()),
+        storage: { assets: 'local', cache: 'local', remote: null, assetsRemote: null },
+      }
     },
   ],
 
