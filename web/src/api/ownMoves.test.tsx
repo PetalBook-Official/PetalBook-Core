@@ -84,10 +84,11 @@ describe('the example server: moving several spaces', () => {
     const list = fx.call('GET', '/api/account/storage/spaces?due=1').body
     expect(list.items).toHaveLength(50)
     expect(list.total).toBe(100)
-    expect(list.summary).toMatchObject({ due: 100, overdue: 11, assets: 80 })
+    // One without an attachment lacks their repository too.
+    expect(list.summary).toMatchObject({ due: 100, overdue: 11, assets: 101 })
     const names = list.items.map((s: { space: { name: string } }) => s.space.name)
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)))
-    expect(fx.call('GET', '/api/account/storage/spaces?what=assets&due=1').body.total).toBe(80)
+    expect(fx.call('GET', '/api/account/storage/spaces?what=assets&due=1').body.total).toBe(100)
   })
 
   it('moves two at a time, from waiting through running to done, and tells the end once', () => {
@@ -169,7 +170,7 @@ describe('the example server: moving several spaces', () => {
 
   it('takes by `all` what lacks some of what is asked, and gives attachments a repository with both', () => {
     const out = fx.call('POST', '/api/account/storage/moves', { all: true, due: true, what: ['assets'], target })
-    expect(out.body).toEqual({ started: 80, skipped: [] })
+    expect(out.body).toEqual({ started: 100, skipped: [] })
     fx.data.area.own.moves = []
     start([{ id: id(5) }])
     expect(moves().items[0]).toMatchObject({ what: ['notes', 'assets'], bytesTotal: null })
@@ -224,10 +225,19 @@ describe('the example server: prolonging and who is not done', () => {
     expect(connect('history').body.files[0].inHistory).toBe(true)
     expect(connect('one').body.move).toBeNull()
     expect(connect('gone').body.move.direction).toBe('across')
+    // A job: nothing else is connected while it runs.
+    const ends = () => {
+      fx.data.area.remotes.default!.assets!.move!.state = 'done'
+      fx.call('GET', '/api/spaces/default/remote/assets')
+    }
+    expect(connect('two').body.error).toBe('conflict')
+    ends()
     expect(connect('two').body).toMatchObject({ error: 'attachments_unreachable', files: 1 })
     expect(connect('two', { startAgain: true }).status).toBe(200)
+    ends()
     expect(connect('three', { startAgain: true }).body.error).toBe('conflict')
     connect('unreached')
+    ends()
     expect(connect('four', { startAgain: true }).status).toBe(503)
     expect(fx.call('GET', '/api/spaces/default/assets/missing').body.items).toHaveLength(1)
   })
@@ -342,7 +352,7 @@ describe('the storage rules', () => {
     lockToSpace()
     const refused = rules({ remotes: { graceDays: 3 }, assets: { separate: true, scope: 'all' } })
     expect(refused.status).toBe(409)
-    expect(refused.body).toMatchObject({ error: 'conflict', key: 'storage.assets.scope' })
+    expect(refused.body).toEqual({ error: 'conflict', message: expect.any(String) })
     expect([site('remotes.graceDays').value, ...now()]).toEqual([30, 'suggest', false, 'suggest'])
     expect(rules({ remotes: { scope: 'new' }, assets: { graceDays: 400 } }).status).toBe(400)
     expect(site('remotes.scope').value).toBe('suggest')

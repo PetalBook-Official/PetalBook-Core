@@ -46,6 +46,7 @@ export const findZhCN = {
     'storage/waits': '用量与等待 占用 容量 排队',
     'storage/moves': '待迁移 迁移 搬迁',
     'storage/rules': '远程仓库 附件仓库 缓存 规则',
+    'storage/pending': '尚未完成 延长期限 移动 最后一天',
     'storage/budget': '预算 上限 配额 磁盘',
     'storage/site': '站点存储组织 GitHub 组织 站点存储',
     'storage/bucket': '附件存储桶 S3 对象存储 附件',

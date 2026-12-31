@@ -1203,11 +1203,7 @@ function putStorageRules(c: Ctx): AdminStorageBody {
   const separate = end<boolean>('storage.assets.separate')
   const notes = end<OwnLevel>('storage.remotes.scope')
   const to = { notes, separate, assets: separate ? end<OwnLevel>('storage.assets.scope') : notes }
-  if (refusalOf(c, to))
-    throw new Refusal(409, 'conflict', 'the attachments would have no place', {
-      key: 'storage.assets.scope',
-      ...(to.assets === 'off' ? { current: { setting: 'storage.bucket' } } : {}),
-    })
+  if (refusalOf(c, to)) throw new Refusal(409, 'conflict', 'the attachments would have no place')
   for (const [key, value] of given) siteOf(c, key).site.value = value
   return storageBody(c)
 }

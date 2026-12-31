@@ -1,0 +1,278 @@
+// What can be done about an attachment repository besides moving in and out (docs/api.md, "Another attachment
+// repository" and GET/DELETE .../assets/missing): moving to another one, and the files the server has no copy of.
+
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { toast } from 'sonner'
+import { ApiError } from '@/api/client'
+import { useConnectAssets, useMissingAssets, useRemoveMissingAssets } from '@/api/hooks'
+import type { AssetsRemote, ConnectRemoteInput } from '@/api/types'
+import { Field, FormMessage } from '@/components/auth/Field'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { Reveal } from '@/components/ui/motion'
+import { formatBytes } from '@/lib/bytes'
+import { CARD_EDGE } from '@/lib/density'
+import { tor } from '@/i18n/ownRepo'
+
+// What is asked before the new repository is taken without the files nothing has a copy of.
+interface Ask {
+  input: ConnectRemoteInput
+  words: string
+}
+
+// The server says no more of a refusal of this kind than its sentence does: the ones this page can meet are told in
+// its own words, any other as the server wrote it.
+const REFUSALS = [
+  ['has files', 'notEmpty'],
+  ['being moved', 'beingMoved'],
+  ['has not ended', 'notEnded'],
+] as const
+const saidBy = (e: unknown) => (e instanceof ApiError ? `${e.serverMessage ?? ''} ${e.message}` : '')
+function reason(e: unknown): string {
+  const known = e instanceof ApiError && e.code === 'conflict' && REFUSALS.find(([words]) => saidBy(e).includes(words))
+  return known ? tor.assets[known[1]] : `${tor.assets.changeFailed}: ${e instanceof Error ? e.message : ''}`
+}
+
+// The way to another repository, in one row with whatever else can be done with this one (`leading`). `last` is what
+// was sent before: a move that stopped is tried again with it, for the server does not say where it was to go.
+export function AnotherRepository({
+  space,
+  v,
+  last,
+  onSent,
+  leading,
+}: {
+  space: string
+  v: AssetsRemote
+  last: ConnectRemoteInput | null
+  onSent: (input: ConnectRemoteInput) => void
+  leading: ReactNode
+}) {
+  const a = tor.assets
+  const connect = useConnectAssets(space)
+  const [open, setOpen] = useState(false)
+  const [url, setUrl] = useState('')
+  const [token, setToken] = useState('')
+  const [error, setError] = useState('')
+  const [files, setFiles] = useState<string[]>([])
+  const [ask, setAsk] = useState<Ask | null>(null)
+  const stopped = v.move?.direction === 'across' && v.move.state === 'failed'
+
+  // `startAgain` is only ever sent from the question below, right after the person said yes to it.
+  const send = async (input: ConnectRemoteInput) => {
+    setError('')
+    setFiles([])
+    try {
+      const now = await connect.mutateAsync(input)
+      setAsk(null)
+      setOpen(false)
+      setUrl('')
+      setToken('')
+      toast.success(now.move ? a.changed : a.switched)
+    } catch (e) {
+      const body = (e instanceof ApiError ? e.body : undefined) as
+        { files?: unknown; bytes?: number | null } | undefined
+      if (e instanceof ApiError && e.code === 'attachments_unreachable' && !input.startAgain) {
+        const count = typeof body?.files === 'number' ? body.files : null
+        return setAsk({
+          input: { ...input, startAgain: true },
+          words: a.againBody(count, typeof body?.bytes === 'number' ? formatBytes(body.bytes) : ''),
+        })
+      }
+      setAsk(null)
+      // The old one can be read after all, the server says: nothing is left out, so it is sent plainly, once.
+      if (
+        e instanceof ApiError &&
+        e.code === 'conflict' &&
+        input.startAgain &&
+        saidBy(e).includes('without startAgain')
+      ) {
+        const plain = { ...input }
+        delete plain.startAgain
+        return send(plain)
+      }
+      setOpen(true)
+      if (Array.isArray(body?.files)) setFiles((body.files as { path: string }[]).map((f) => f.path))
+      setError(reason(e))
+    }
+  }
+  const start = (input: ConnectRemoteInput) => {
+    onSent(input)
+    void send(input)
+  }
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (connect.isPending || url.trim() === '') return
+    start({ url: url.trim(), credential: { type: 'token', ...(token ? { token } : {}) } })
+  }
+  return (
+    <div data-slot="assets-another">
+      <Reveal open={!open}>
+        {!open && (
+          <div className="flex flex-wrap justify-end gap-2">
+            {leading}
+            <Button type="button" variant="outline" onClick={() => setOpen(true)}>
+              {a.another}
+            </Button>
+            {stopped && (
+              <Button
+                type="button"
+                busy={connect.isPending && a.changing}
+                onClick={() => (last ? start(last) : setOpen(true))}
+              >
+                {tor.move.retry}
+              </Button>
+            )}
+          </div>
+        )}
+      </Reveal>
+      <Reveal open={open}>
+        {open && (
+          <form className={`grid gap-3 rounded-lg border p-3 ${CARD_EDGE}`} onSubmit={submit} noValidate>
+            <div>
+              <h3 className="text-sm font-medium">{a.another}</h3>
+              <p className="text-xs text-muted-foreground">{a.anotherHelp}</p>
+            </div>
+            <Field
+              label={tor.assets.address}
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://github.com/owner/notes-assets.git"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <Field
+              label={tor.assets.token}
+              type="password"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              autoComplete="off"
+            />
+            <Reveal open={!!error}>
+              <FormMessage>{error}</FormMessage>
+              <FileNames paths={files} />
+            </Reveal>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => (setOpen(false), setError(''), setFiles([]))}>
+                {a.cancel}
+              </Button>
+              <Button type="submit" disabled={url.trim() === ''} busy={connect.isPending && a.changing}>
+                {a.change}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Reveal>
+      <AlertDialog open={ask !== null} onOpenChange={(o) => !o && setAsk(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{a.againTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{ask?.words}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <p className="text-sm text-muted-foreground">{a.againKeeps}</p>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{a.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              busy={connect.isPending && a.changing}
+              onClick={(e) => {
+                e.preventDefault()
+                if (ask) void send(ask.input)
+              }}
+            >
+              {a.again}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}
+
+function FileNames({ paths }: { paths: string[] }) {
+  if (paths.length === 0) return null
+  return (
+    <ul className="mt-1 max-h-32 overflow-y-auto text-xs break-all text-muted-foreground">
+      {paths.map((p) => (
+        <li key={p}>{p}</li>
+      ))}
+    </ul>
+  )
+}
+
+export function MissingFiles({ space }: { space: string }) {
+  const a = tor.assets
+  const list = useMissingAssets(space)
+  const remove = useRemoveMissingAssets(space)
+  const [ask, setAsk] = useState(false)
+  const items = list.data?.pages.flatMap((p) => p.items) ?? []
+  const take = async () => {
+    try {
+      const done = await remove.mutateAsync()
+      toast.success(a.takenOff(done.removed, done.kept))
+    } catch (e) {
+      toast.error(`${a.takeOffFailed}: ${e instanceof Error ? e.message : ''}`)
+    }
+    setAsk(false)
+  }
+  return (
+    <Reveal open={items.length > 0}>
+      {items.length > 0 && (
+        <div className={`grid gap-2 rounded-lg border p-3 ${CARD_EDGE}`} data-slot="assets-missing">
+          <div>
+            <h3 className="text-sm font-medium">{a.missing(items.length, !!list.hasNextPage)}</h3>
+            <p className="text-xs text-muted-foreground">{a.missingHelp}</p>
+          </div>
+          <ul className="max-h-40 divide-y divide-border/60 overflow-y-auto overscroll-contain text-xs">
+            {items.map((f) => (
+              <li key={f.path} className="flex items-baseline gap-3 py-1.5">
+                <span className="min-w-0 flex-1 break-all">{f.path.replace(/^assets\//, '')}</span>
+                <span className="shrink-0 text-muted-foreground">
+                  {f.bytes === null ? a.unknownSize : formatBytes(f.bytes)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex justify-end gap-2">
+            {list.hasNextPage && (
+              <Button variant="ghost" busy={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+                {a.more}
+              </Button>
+            )}
+            <Button variant="ghost" className="-mr-2.5 text-muted-foreground" onClick={() => setAsk(true)}>
+              {a.takeOff}
+            </Button>
+          </div>
+        </div>
+      )}
+      <AlertDialog open={ask} onOpenChange={setAsk}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{a.takeOffTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{a.takeOffBody}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{a.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              busy={remove.isPending}
+              onClick={(e) => {
+                e.preventDefault()
+                void take()
+              }}
+            >
+              {a.takeOffConfirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Reveal>
+  )
+}

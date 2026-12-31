@@ -25,7 +25,7 @@ import {
   useRemovedAttachments,
 } from '@/api/hooks'
 import { useBucketAllowed } from '@/api/siteBucket'
-import type { AssetMove, AssetsRemote, RemoteState } from '@/api/types'
+import type { AssetMove, AssetsRemote, RemoteState, ConnectRemoteInput } from '@/api/types'
 import { Field, FormMessage } from '@/components/auth/Field'
 import { ErrorState } from '@/components/common'
 import { PanelSkeleton } from '@/components/skeletons'
@@ -46,6 +46,8 @@ import { formatBytes } from '@/lib/bytes'
 import { momentText } from '@/lib/time'
 import { t } from '@/i18n'
 import { ts } from '@/i18n/storage'
+import { tor } from '@/i18n/ownRepo'
+import { AnotherRepository, MissingFiles } from './AssetsOtherRepository'
 import { RemovedDialog } from '@/components/checks/AttachmentCleanup'
 import { placeOf } from '@/lib/attachmentPlace'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
@@ -98,6 +100,8 @@ export function AssetsRow({ space, held }: { space: string; held: string }) {
   const [open, setOpen] = useState(false)
   // Held here, so that it is there again when the dialog was closed by accident; gone with the page.
   const [token, setToken] = useState('')
+  // What was last sent towards another repository, held in the same way.
+  const [sent, setSent] = useState<ConnectRemoteInput | null>(null)
   const row = useRef<HTMLButtonElement>(null)
   const inBucket = v?.provider === 'bucket'
   const size = storage?.bytes ?? 0
@@ -205,6 +209,8 @@ export function AssetsRow({ space, held }: { space: string; held: string }) {
                 large={large ? size : null}
                 token={token}
                 setToken={setToken}
+                sent={sent}
+                setSent={setSent}
               />
             )}
           </fieldset>
@@ -261,6 +267,8 @@ function AssetsBody({
   large,
   token,
   setToken,
+  sent,
+  setSent,
 }: {
   space: string
   v: AssetsRemote | null
@@ -270,6 +278,8 @@ function AssetsBody({
   large: number | null
   token: string
   setToken: (token: string) => void
+  sent: ConnectRemoteInput | null
+  setSent: (input: ConnectRemoteInput) => void
 }) {
   const a = ts.assets
   const inBucket = v?.provider === 'bucket'
@@ -282,6 +292,8 @@ function AssetsBody({
           <p className="text-sm text-muted-foreground">{onDisk ? a.introDisk : a.intro}</p>
           <ConnectAssets space={space} token={token} setToken={setToken} />
           {offered && <BucketOffer space={space} />}
+          {/* What was missed by a move stays listed after the repository is let go. */}
+          <MissingFiles space={space} />
         </>
       ) : inBucket ? (
         <InBucket space={space} v={v} />
@@ -289,6 +301,19 @@ function AssetsBody({
         <>
           {large !== null && <LargeNotice size={large} how="toRepository" />}
           <Connected space={space} v={v} onDisk={onDisk} />
+          <MissingFiles space={space} />
+          {!underWay(v) && (
+            <AnotherRepository
+              space={space}
+              v={v}
+              last={sent}
+              onSent={setSent}
+              // Only while nothing has been moved into it, or all has come back.
+              leading={
+                (!v.move || (v.move.direction === 'back' && v.move.state === 'done')) && <Disconnect space={space} />
+              }
+            />
+          )}
         </>
       )}
     </div>
@@ -425,24 +450,15 @@ function ConnectAssets({
 
 function Connected({ space, v, onDisk }: { space: string; v: AssetsRemote; onDisk: boolean }) {
   const a = ts.assets
-  const disconnect = useDisconnectAssets(space)
-  const [confirm, setConfirm] = useState(false)
   const Icon = STATE_ICON[v.state]
   const moving = v.move?.state === 'copying' || v.move?.state === 'switching'
   const back = v.move?.direction === 'back'
+  // A move to another repository, under way or stopped: the files are in this one until it ends.
+  const across = v.move?.direction === 'across' && v.move.state !== 'done' ? v.move : null
   // The attachments are in the attachment repository for good once a move in is done; after a move back the space
   // keeps them itself and the repository can be let go.
-  const movedIn = v.move?.direction === 'in' && v.move.state === 'done'
+  const movedIn = (v.move?.direction === 'in' || v.move?.direction === 'across') && v.move.state === 'done'
   const movedBack = back && v.move?.state === 'done'
-  const doDisconnect = async () => {
-    try {
-      await disconnect.mutateAsync()
-      toast.success(a.disconnected)
-    } catch (e) {
-      toast.error(t.fmt.labeled(a.disconnectFailed, e instanceof Error ? e.message : ''))
-    }
-    setConfirm(false)
-  }
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -459,39 +475,72 @@ function Connected({ space, v, onDisk }: { space: string; v: AssetsRemote; onDis
         <p className="text-xs text-muted-foreground">{a.offlineBody}</p>
       </Reveal>
 
-      <div className={`flex flex-col gap-2 rounded-lg border p-3 ${CARD_EDGE}`}>
-        <h3 className="text-sm font-medium">{movedIn || back ? a.moveBack : a.move}</h3>
-        <p className="text-xs text-muted-foreground">
-          {movedBack
-            ? a.moveBackDone
-            : movedIn || back
-              ? a.moveBackHelp
-              : v.move?.state === 'done'
-                ? a.states.done
-                : onDisk
-                  ? a.moveHelpDisk
-                  : a.moveHelp}
-        </p>
-        {!v.move && !onDisk && <p className="text-xs text-muted-foreground">{a.keepsOld}</p>}
-        {v.move && v.move.state !== 'done' && <Progress move={v.move} />}
-        <Reveal open={v.move?.state === 'failed'}>{v.move?.state === 'failed' && <MoveFailed move={v.move} />}</Reveal>
-        {!v.move && <MoveButton space={space} running={false} failed={false} />}
-        {v.move?.direction === 'in' && v.move.state !== 'done' && (
-          <MoveButton space={space} running={moving} failed={v.move.state === 'failed'} />
-        )}
-        {(movedIn || (back && !movedBack)) && (
-          <MoveBackButton space={space} running={moving} failed={v.move?.state === 'failed'} />
-        )}
-      </div>
-
-      {(!v.move || movedBack) && (
-        <div className="pb-fade">
-          <Button variant="outline" onClick={() => setConfirm(true)}>
-            <Unlink aria-hidden="true" />
-            {a.disconnect}
-          </Button>
+      {across ? (
+        <div className={`flex flex-col gap-2 rounded-lg border p-3 ${CARD_EDGE}`} data-slot="assets-across">
+          <h3 className="text-sm font-medium">
+            {across.state === 'failed' ? tor.assets.another : tor.assets.changingTitle}
+          </h3>
+          {across.state === 'failed' ? (
+            <>
+              <p className="text-xs text-muted-foreground">{tor.assets.stopped}</p>
+              <MoveFailed move={across} />
+            </>
+          ) : (
+            <Progress move={across} />
+          )}
+        </div>
+      ) : (
+        <div className={`flex flex-col gap-2 rounded-lg border p-3 ${CARD_EDGE}`}>
+          <h3 className="text-sm font-medium">{movedIn || back ? a.moveBack : a.move}</h3>
+          <p className="text-xs text-muted-foreground">
+            {movedBack
+              ? a.moveBackDone
+              : movedIn || back
+                ? a.moveBackHelp
+                : v.move?.state === 'done'
+                  ? a.states.done
+                  : onDisk
+                    ? a.moveHelpDisk
+                    : a.moveHelp}
+          </p>
+          {!v.move && !onDisk && <p className="text-xs text-muted-foreground">{a.keepsOld}</p>}
+          {v.move && v.move.state !== 'done' && <Progress move={v.move} />}
+          <Reveal open={v.move?.state === 'failed'}>
+            {v.move?.state === 'failed' && <MoveFailed move={v.move} />}
+          </Reveal>
+          {!v.move && <MoveButton space={space} running={false} failed={false} />}
+          {v.move?.direction === 'in' && v.move.state !== 'done' && (
+            <MoveButton space={space} running={moving} failed={v.move.state === 'failed'} />
+          )}
+          {(movedIn || (back && !movedBack)) && (
+            <MoveBackButton space={space} running={moving} failed={v.move?.state === 'failed'} />
+          )}
         </div>
       )}
+    </div>
+  )
+}
+
+// Letting the repository go, with its question.
+function Disconnect({ space }: { space: string }) {
+  const a = ts.assets
+  const disconnect = useDisconnectAssets(space)
+  const [confirm, setConfirm] = useState(false)
+  const doDisconnect = async () => {
+    try {
+      await disconnect.mutateAsync()
+      toast.success(a.disconnected)
+    } catch (e) {
+      toast.error(t.fmt.labeled(a.disconnectFailed, e instanceof Error ? e.message : ''))
+    }
+    setConfirm(false)
+  }
+  return (
+    <>
+      <Button variant="outline" onClick={() => setConfirm(true)}>
+        <Unlink aria-hidden="true" />
+        {a.disconnect}
+      </Button>
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -510,7 +559,7 @@ function Connected({ space, v, onDisk }: { space: string; v: AssetsRemote; onDis
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   )
 }
 

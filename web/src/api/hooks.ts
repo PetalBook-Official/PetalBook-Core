@@ -1873,8 +1873,11 @@ export function useAssetsRemote(space: string, enabled = true) {
       try {
         const before = qc.getQueryData<AssetsRemote | null>(keys.assetsRemote(space))?.move
         const v = await spaceApi(space).getAssetsRemote(signal)
-        if (before && before.state !== 'done' && v.move?.state === 'done')
+        if (before && before.state !== 'done' && v.move?.state === 'done') {
           void qc.invalidateQueries({ queryKey: keys.spaces })
+          // A move to another repository lists, at its switch, what it went without.
+          void qc.invalidateQueries({ queryKey: keys.missingAssets(space) })
+        }
         return v
       } catch (e) {
         if (e instanceof ApiError && e.code === 'not_found') return null
@@ -1922,6 +1925,14 @@ export function useMissingAssets(space: string, enabled = true) {
       spaceApi(space).missingAssets({ cursor: pageParam || undefined, limit: 100 }, signal),
     getNextPageParam: (last) => last.next || undefined,
     enabled,
+  })
+}
+
+export function useRemoveMissingAssets(space: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => spaceApi(space).removeMissingAssets(),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.missingAssets(space) }),
   })
 }
 

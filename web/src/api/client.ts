@@ -1915,6 +1915,9 @@ export function spaceApi(space: string, tenant?: string) {
       const qs = q.toString()
       return request<MissingAttachmentList>(base(`/assets/missing${qs ? `?${qs}` : ''}`), { signal })
     },
+    // Takes off the list what the server has no copy of; no file and no page is touched.
+    removeMissingAssets: () =>
+      request<{ removed: number; kept: number }>(base('/assets/missing'), { method: 'DELETE', body: { all: true } }),
     moveAssets: (to?: AssetsPlace) =>
       request<AssetsRemote>(base('/remote/assets/move'), { method: 'POST', ...(to ? { body: { to } } : {}) }),
     // 409 `conflict` without an attachment repository, while a move runs, or when the settings lock attachments to one.

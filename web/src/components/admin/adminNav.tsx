@@ -63,6 +63,7 @@ const UsageOverviewPanel = named(() => import('./UsageOverviewPanel'), 'UsageOve
 const TrafficPanel = named(() => import('./TrafficPanel'), 'TrafficPanel')
 const AccessPanel = named(() => import('./AccessPanel'), 'AccessPanel')
 const StorageRules = named(() => import('./StorageRules'), 'StorageRules')
+const StoragePending = named(() => import('./StoragePending'), 'StoragePending')
 const StorageBudget = named(() => import('./StorageBudget'), 'StorageBudget')
 const ConnectionsSection = named(() => import('./ConnectionsSection'), 'ConnectionsSection')
 const OrgGitHub = named(() => import('./OrgGitHub'), 'OrgGitHub')
@@ -316,6 +317,13 @@ export const NAV: readonly NavSection[] = [
         siteOnly: true,
         render: () => later(StorageRules),
         preload: StorageRules.ahead,
+      },
+      {
+        key: 'pending',
+        label: tc.tabs.storage.pending,
+        siteOnly: true,
+        render: () => later(StoragePending),
+        preload: StoragePending.ahead,
       },
       {
         key: 'budget',
