@@ -7368,7 +7368,8 @@ for that; a request made while the place is away is `503 unavailable`.
 
 The server's own copies of a file on the list of missing ones (in the bucket, on the
 attachment disk and in its cache) are not deleted while the file is on the list: until it is
-taken off, is there again, or the space is deleted.
+taken off, is there again, or the space is deleted for good: a space in the recycle bin keeps
+them and its list.
 
 Of a space from before the server recorded what an attachment repository holds, the server's
 copy of the repository says what was there. Without one, the files the space's pages name are
