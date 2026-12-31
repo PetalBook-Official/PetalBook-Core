@@ -7328,6 +7328,8 @@ damaged. There is no way from a repository to the bucket at `new` and `all`.
 (`409 conflict` otherwise). A job (`assets.move`, `direction: "across"`) copies every file,
 compares the content ids as above, and switches in one change. Until then the space uses the
 old one, which is never touched. The switch, the stops and the codes are those above.
+Files removed by a cleanup in the last 30 days go along, so that they can still be put back; one that the new
+repository's platform does not take for its size is left behind and can no longer be put back.
 
 When the old repository cannot be reached now, the answer is `503 unavailable`, whatever was sent, and
 nothing changes. When its platform answered that it is not there or refuses the credential, it is `409
