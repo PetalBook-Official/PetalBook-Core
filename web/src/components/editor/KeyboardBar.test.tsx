@@ -614,6 +614,7 @@ describe("the block's actions", () => {
       '有序列表',
       '待办列表',
       '引用',
+      '提示框',
       '代码块',
     ])
     for (const b of list()!.querySelectorAll('button')) expect(b.className).toMatch(/min-h-(11|16)|size-11/)
