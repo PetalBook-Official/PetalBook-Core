@@ -515,6 +515,7 @@ export const securityZhTW = {
       offline_copy_allowed: '重新允許離線副本',
       grant_created: '授權應用程式',
       grant_revoked: '中斷應用程式授權',
+      grant_reduced: '縮小應用程式授權',
       group_created: '建立群組',
       group_changed: '修改群組',
       group_deleted: '刪除群組',

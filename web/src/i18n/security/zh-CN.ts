@@ -510,6 +510,7 @@ export const securityZhCN = {
       offline_copy_allowed: '重新允许离线副本',
       grant_created: '授权应用',
       grant_revoked: '断开应用授权',
+      grant_reduced: '缩小应用授权',
       group_created: '创建组',
       group_changed: '修改组',
       group_deleted: '删除组',
