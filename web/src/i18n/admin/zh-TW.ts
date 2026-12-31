@@ -14,7 +14,7 @@ export const adminZhTW = {
     manage: '儲存管理',
     recycle: '資源回收筒',
     daily: '每日文字',
-    access: '機器存取',
+    access: '第三方應用程式與權杖',
     storage: '儲存與同步',
     security: '安全',
     mail: '寄信',

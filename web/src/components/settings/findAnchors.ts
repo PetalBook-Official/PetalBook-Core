@@ -9,6 +9,8 @@ import { CLOUD, hasSpaceParts, hasStorageParts, STORAGE_PART, type SectionId, ty
 export interface SettingsContext extends Visibility {
   // The account's page lists several addresses (features `accounts.multipleEmails`).
   multipleEmails: boolean
+  // The person's tokens are listed: tokens can be made, or some are left. Absent is so.
+  tokensListed?: boolean
 }
 
 const account = (c: SettingsContext) => c.mode === 'accounts' && c.signedIn
@@ -50,7 +52,7 @@ export const SETTINGS_ANCHORS: Record<SectionId, readonly Anchor<SettingsContext
     { at: (w) => w.clients.devices.title },
   ],
   blocked: [{ at: (w) => w.blocking.section.title }],
-  tokens: [{ at: (w) => w.tokens.yours }],
+  tokens: [{ at: (w) => w.tokens.yours, when: (c) => c.tokensListed !== false }],
   connections: [],
   organizations: [{ at: (w) => w.orgs.mine }, { at: (w) => w.orgs.joinHeading, help: (w) => w.orgs.joinHelp }],
   groups: [{ at: (w) => w.groups.mine.title, help: (w) => w.groups.mine.help }],

@@ -1,4 +1,5 @@
 import type { NotificationItem } from '@/api/types'
+import { appName } from '@/components/thirdParty/words'
 import { ACCOUNT_DATA_PATH, CLOUD_STORAGE_PATH, MY_EXPORTS_PATH, settingsPath } from '@/components/settings/sections'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime, longDate, shortDate } from '@/lib/time'
@@ -405,6 +406,25 @@ export function describeNotification(n: NotificationItem): Described {
     case 'password_set':
       return { title: p2.passwordSet.title(str(p.by)), body: p2.passwordSet.body, to: settingsPath('profile') }
     // Apple had ended the person's only way in, and their sign-in canceled the deletion that followed.
+    // An administrator ended apps or tokens of the person's, or a manager took a space out of their apps
+    // (docs/api.md, "Third-party apps and tokens").
+    case 'app_disconnected': {
+      const c = p2.appDisconnected
+      const apps = (Array.isArray(p.apps) ? p.apps : []).map((a) => appName(str(a))).filter(Boolean)
+      return {
+        // Only a manager's removal names a space.
+        title: str(p.space) ? c.space(str(p.space)) : c.admin,
+        body: [
+          apps.length ? c.names(apps.join(tn.items.problems.join)) : '',
+          num(p.tokens) ? c.revoked(num(p.tokens)) : '',
+          p.blocked === true ? c.blocked : '',
+          str(p.tenant) ? c.organization(str(p.tenant)) : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+        to: settingsPath('tokens'),
+      }
+    }
     case 'account_deletion_canceled':
       return { title: p2.deletionCanceled.title, body: p2.deletionCanceled.body, to: settingsPath('security') }
     // Somebody shared a page with the person by name, or invited an address of theirs: then it names no title, and leads

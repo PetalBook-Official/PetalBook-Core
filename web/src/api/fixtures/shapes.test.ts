@@ -650,7 +650,14 @@ function probes(fx: FixtureServer): Call[] {
     ['POST', '/api/account/tokens', { name: 'n', spaces: ['default'], access: 'read' }],
     ['DELETE', '/api/account/tokens/token1'],
     ['GET', '/api/account/grants'],
+    ['PATCH', '/api/account/grants/grant1', { access: 'read' }],
     ['DELETE', '/api/account/grants/grant1'],
+    ['DELETE', '/api/account/grants'],
+    ['GET', '/api/spaces/default/third-party'],
+    ['PUT', '/api/spaces/default/third-party/access', { value: 'read' }],
+    ['GET', '/api/spaces/default/third-party/grants'],
+    ['DELETE', '/api/spaces/default/third-party/grants/grant1'],
+    ['DELETE', '/api/spaces/default/third-party/grants?all=true'],
     // notifications and preferences
     ['GET', '/api/notifications'],
     ['POST', '/api/notifications/read', { ids: ['x'] }],
@@ -820,8 +827,6 @@ const UNRECORDED: Record<string, string> = {
   'POST /api/auth/email/finish 200': 'needs mail',
   'POST /api/auth/email/signup 201': 'needs mail',
   'POST /api/password/reset/check 200': 'needs mail',
-  'GET /api/oauth/consent 200': 'needs an authorization client',
-  'POST /api/oauth/consent 200': 'needs an authorization client',
   'POST /api/setup 200': 'needs a server with no account',
   'POST /api/app/signin 200': 'needs a server with a public address',
   'POST /api/account/deletion 200':
@@ -834,7 +839,6 @@ const UNRECORDED: Record<string, string> = {
   'POST /api/account/emails 202': 'needs mail',
   'POST /api/account/emails/verify 200': 'needs mail',
   'POST /api/account/email/verify 200': 'needs mail',
-  'GET /api/account/grants 200': 'needs an authorization server',
   'POST /api/spaces/default/members 200': 'the contract suite adds people through the batch',
   'POST /api/spaces/default/groups 200':
     'needs a group, which the contract suite makes only through the administration',

@@ -637,6 +637,8 @@ describe('administrators and tenants in the Users page and the navigation', () =
       tc.sections.storage,
       tc.sections.exports,
       tc.sections.settings,
+      // What third-party apps and API tokens may do in the organization, which is all its section of that name holds.
+      tc.tabs.security.access,
       tc.sections.audit,
       // For the words of the organization's word filter.
       tc.sections.reports,

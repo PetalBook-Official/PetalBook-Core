@@ -23,7 +23,6 @@ import { HOME_TENANT, keepMadeFor, runInTenant } from '@/lib/currentTenant'
 import {
   dailyOf,
   K,
-  machineOf,
   securityOf,
   storageOf,
   storageWrites,
@@ -156,8 +155,6 @@ import type {
   ProviderTestResult,
   PersonMemberships,
   PersonSession,
-  AdminGrantList,
-  AdminTokenList,
   AdminGitHub,
   ClearedRule,
   Plan,
@@ -661,7 +658,7 @@ export const adminApi = {
   // `notify`: for legal.version only, mails everyone the layer applies to a link-free notice once.
   putSiteSetting: (
     key: string,
-    input: { value?: unknown; lower?: SettingLower | null; confirm?: string; notify?: boolean },
+    input: { value?: unknown; base?: unknown; lower?: SettingLower | null; confirm?: string; notify?: boolean },
   ) => request<SiteSetting>(`/admin/settings/${enc(key)}`, { method: 'PUT', body: input }),
   // How many of the layer the request acts in have agreed to its terms version (docs/api.md, "Agreeing again to
   // changed terms"): the site's layer for the console across the site, the organization's in an organization's.
@@ -673,6 +670,8 @@ export const adminApi = {
     key: string,
     input: {
       value?: unknown
+      // thirdParty.apps: the document of the layer the value was made from.
+      base?: unknown
       lower?: SettingLower | null
       siteLock?: boolean
       siteRule?: RuleWrite | null
@@ -836,24 +835,6 @@ export const adminApi = {
     const q = new URLSearchParams({ from: range.from, to: range.to, format: range.format })
     return `${API_BASE}/admin/tenants/${enc(tenant)}/usage/export?${q.toString()}`
   },
-
-  // --- machine access: API tokens ---
-  adminTokens: (params: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) => {
-    const q = new URLSearchParams()
-    if (params.cursor) q.set('cursor', params.cursor)
-    if (params.limit) q.set('limit', String(params.limit))
-    const qs = q.toString()
-    return request<AdminTokenList>(`/admin/tokens${qs ? `?${qs}` : ''}`, { signal })
-  },
-  adminRevokeToken: (id: string) => request<void>(`/admin/tokens/${enc(id)}`, { method: 'DELETE' }),
-  adminGrants: (params: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) => {
-    const q = new URLSearchParams()
-    if (params.cursor) q.set('cursor', params.cursor)
-    if (params.limit) q.set('limit', String(params.limit))
-    const qs = q.toString()
-    return request<AdminGrantList>(`/admin/grants${qs ? `?${qs}` : ''}`, { signal })
-  },
-  adminRevokeGrant: (id: string) => request<void>(`/admin/grants/${enc(id)}`, { method: 'DELETE' }),
 
   // --- the daily text of the whole server ---
   daily: (signal?: AbortSignal) => request<AdminDailyBody>('/admin/daily', { signal }),
@@ -1406,6 +1387,7 @@ export function usePutSetting() {
       tenant?: string
       key: string
       value?: unknown
+      base?: unknown
       lower?: SettingLower | null
       siteLock?: boolean
       siteRule?: RuleWrite | null
@@ -2374,47 +2356,6 @@ export function auditQuery(f: Partial<AuditFilters>): URLSearchParams {
   for (const k of ['kind', 'user', 'actor', 'capacity', 'from', 'to', 'tenant'] as const) if (f[k]) q.set(k, f[k])
   if (f.sensitive) q.set('sensitive', '1')
   return q
-}
-
-// --- machine access ------------------------------------------------------------------
-
-// Whether API tokens and MCP are on for the site (features.tokens, features.mcp); a tenant may switch them off for itself.
-export function useMachineAccess(enabled = true) {
-  return useQuery({
-    queryKey: keys.siteSettings,
-    queryFn: ({ signal }) => adminApi.siteSettings(signal),
-    enabled,
-    staleTime: 10_000,
-    select: (d) => machineOf(d.settings),
-  })
-}
-
-export const ADMIN_TOKENS_PAGE = 50
-
-// Every person's tokens, a cursor page at a time.
-export function useAdminTokens(enabled = true) {
-  return useInfiniteQuery({
-    queryKey: keys.adminTokens,
-    initialPageParam: '',
-    queryFn: ({ pageParam, signal }) =>
-      adminApi.adminTokens({ cursor: pageParam || undefined, limit: ADMIN_TOKENS_PAGE }, signal),
-    getNextPageParam: (last) => last.next || undefined,
-    enabled,
-    staleTime: 15_000,
-  })
-}
-
-// Every person's OAuth grants, a cursor page at a time.
-export function useAdminGrants(enabled = true) {
-  return useInfiniteQuery({
-    queryKey: keys.adminGrants,
-    initialPageParam: '',
-    queryFn: ({ pageParam, signal }) =>
-      adminApi.adminGrants({ cursor: pageParam || undefined, limit: ADMIN_TOKENS_PAGE }, signal),
-    getNextPageParam: (last) => last.next || undefined,
-    enabled,
-    staleTime: 15_000,
-  })
 }
 
 // --- the hosts of GitLab and Gitea ---------------------------------------------------

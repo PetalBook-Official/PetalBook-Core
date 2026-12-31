@@ -195,6 +195,19 @@ export function SettingsRow({
   )
 }
 
+// What is said of a row's control under it (who limits it, the way back): 8 px below the control, whose row has 12 px
+// under it and 10 on a phone, and further from what comes next.
+export function SettingsUnder({ children }: { children: ReactNode }) {
+  return (
+    <p
+      data-slot="settings-under"
+      className="-mt-1 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground phone:-mt-0.5"
+    >
+      {children}
+    </p>
+  )
+}
+
 const ICONS: Record<Exclude<SectionId, 'profile'>, typeof User> = {
   preferences: SlidersHorizontal,
   notifications: Bell,

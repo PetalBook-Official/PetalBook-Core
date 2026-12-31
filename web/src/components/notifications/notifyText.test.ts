@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { settingsPath } from '@/components/settings/sections'
+import { ttp } from '@/i18n/thirdParty'
 import { notifyEn } from '@/i18n/notify/en-US'
 import { notifyZhCN } from '@/i18n/notify/zh-CN'
 import { longDate } from '@/lib/time'
@@ -318,6 +320,35 @@ describe('the notices of reports', () => {
     const d = describeNotification(note('moderation_notice', { title: 'Plans', overturned: true, note: 'Sorry.' }))
     expect(d.title).toBe(n.overturned.title('Plans'))
     expect(d.body).toBe('Sorry.')
+  })
+})
+
+describe('apps and tokens that somebody else disconnected', () => {
+  const of = (payload: Record<string, unknown>) => describeNotification(note('app_disconnected', payload))
+
+  it('says who did it and which apps, and leads to the person’s own list', () => {
+    const d = of({ by: 'admin', apps: ['assistant.example.com', '@local'], tokens: 0, blocked: false, tenant: 'Acme' })
+    expect(d.title).toBe(tn.items.appDisconnected.admin)
+    expect(d.body).toContain('assistant.example.com')
+    expect(d.body).toContain(ttp.localApps)
+    expect(d.body).toContain('Acme')
+    expect(d.body).not.toContain(tn.items.appDisconnected.blocked)
+    expect(d.to).toBe(settingsPath('tokens'))
+  })
+
+  it('says of an app that may no longer connect, and of tokens', () => {
+    expect(of({ by: 'admin', apps: ['assistant.example.com'], tokens: 0, blocked: true }).body).toContain(
+      tn.items.appDisconnected.blocked,
+    )
+    const d = of({ by: 'admin', apps: [], tokens: 2, blocked: false })
+    expect(d.title).toBe(tn.items.appDisconnected.admin)
+    expect(d.body).toContain(tn.items.appDisconnected.revoked(2))
+  })
+
+  it('names the space a manager took the apps out of', () => {
+    const d = of({ by: 'space', apps: ['assistant.example.com'], tokens: 0, blocked: false, space: 'Plans' })
+    expect(d.title).toBe(tn.items.appDisconnected.space('Plans'))
+    expect(d.body).toContain('assistant.example.com')
   })
 })
 
