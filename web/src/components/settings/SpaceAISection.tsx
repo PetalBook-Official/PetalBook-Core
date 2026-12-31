@@ -14,7 +14,7 @@ import { Segmented } from '@/components/ui/segmented'
 import { tai } from '@/i18n/aiApps'
 import { failureText } from '@/lib/failure'
 import { useOwnToast } from '@/lib/ownToast'
-import { SettingsRow, SettingsSection } from './SettingsParts'
+import { SettingsRow, SettingsSection, SettingsUnder } from './SettingsParts'
 
 const words = tai.space
 const LEVELS: AccessLevel[] = ['off', 'read', 'write']
@@ -51,9 +51,7 @@ export function SpaceAISection({ space }: { space: string }) {
               className="sm:min-w-72"
             />
           </SettingsRow>
-          {access.max !== 'write' && (
-            <p className="-mt-2 text-xs text-muted-foreground">{words[access.max][access.by]}</p>
-          )}
+          {access.max !== 'write' && <SettingsUnder>{words[access.max][access.by]}</SettingsUnder>}
         </div>
         {grants > 0 ? (
           <div>

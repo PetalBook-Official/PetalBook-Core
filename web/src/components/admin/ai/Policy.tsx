@@ -11,7 +11,7 @@ import { useFocusAfterRemoval } from '@/components/ai/Lists'
 import { appName } from '@/components/ai/words'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { AddButton, FormDialog } from '@/components/people/FormDialog'
-import { SettingsRow } from '@/components/settings/SettingsParts'
+import { SettingsRow, SettingsUnder } from '@/components/settings/SettingsParts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -77,8 +77,7 @@ function Under({ props, limited }: { props: PolicyProps; limited: boolean }) {
   const back = !!tenant && may && setting.editable && own !== null
   if (!note && !back) return null
   return (
-    // Close under its control, and apart from what comes next.
-    <p className="-mt-2 mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+    <SettingsUnder>
       {note}
       {back && (
         <button
@@ -90,7 +89,7 @@ function Under({ props, limited }: { props: PolicyProps; limited: boolean }) {
           {words.followSite}
         </button>
       )}
-    </p>
+    </SettingsUnder>
   )
 }
 
