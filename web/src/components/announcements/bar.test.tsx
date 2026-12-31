@@ -100,7 +100,7 @@ describe('the announcement bar', () => {
     await settle(() => bar() !== null, 'the bar')
     expect(bar()!.textContent).toContain('请更新设备')
     expect(bar()!.textContent).toContain('1/2')
-    expect(document.documentElement.hasAttribute('data-announcing')).toBe(true)
+    expect(document.documentElement.hasAttribute('data-notice')).toBe(true)
   })
 
   it('never comes while a field has the focus, and comes when the focus leaves it', async () => {
@@ -231,7 +231,7 @@ describe('the announcement bar', () => {
     const { animate, getAnimations, getBoundingClientRect } = Element.prototype
     // The foot stays, and all else is 48 px lower with the row.
     Element.prototype.getBoundingClientRect = function (this: Element) {
-      const lower = document.documentElement.hasAttribute('data-announcing') && !this.matches('footer')
+      const lower = document.documentElement.hasAttribute('data-notice') && !this.matches('footer')
       return new DOMRect(0, lower ? 48 : 0, 100, 20)
     }
     Element.prototype.getAnimations = () => []

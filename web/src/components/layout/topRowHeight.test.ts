@@ -6,7 +6,7 @@ import { exitGhostSwitch } from '@/components/ui/exitGhost'
 import { MS } from '@/lib/motion'
 import { below, reheight } from './topRowMotion'
 
-// The row above the app, and what stands under it. jsdom lays nothing out: the heights are given.
+// The room of the notice at the top, and what stands under it. jsdom lays nothing out: the heights are given.
 
 let played: { el: Element; frames: Keyframe[]; ms: number }[] = []
 let height = 52
@@ -83,9 +83,9 @@ describe('the pages around the app', () => {
       'max(var(--safe-top), var(--app-top))',
       'max(var(--layer-top), var(--app-top))',
     ])
-    // Where the row is, that is its height (--banner-h, and the second row's).
+    // Where the notice is, that is its height.
     expect(css).toMatch(
-      /\[data-announcing\][^{}]*\{[^{}]*--app-top: calc\(var\(--viewas-h\) \+ var\(--under-banner\)\)/,
+      /html:root\[data-notice\][^{}]*\{[^}]*--app-top: calc\(var\(--banner-h\) \+ var\(--notice-under\)\);/,
     )
   })
 })

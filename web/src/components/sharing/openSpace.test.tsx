@@ -141,7 +141,8 @@ describe('a question about the space that fails', () => {
     onTestFinished(() => void (globalThis.fetch = real))
     return () => void (down = false)
   }
-  const failure = () => document.querySelector('[data-slot="error-state"]')
+  // As the whole page where nothing of the space is kept, else the notice at the top.
+  const failure = () => document.querySelector('[data-slot="error-state"], [data-slot="unsure-notice"]')
 
   it('is said with a way to ask again, and is no missing space', async () => {
     await open(() => '/')

@@ -132,11 +132,11 @@ describe('settings notices in the settings', () => {
 })
 
 describe('the line above the pages of a space', () => {
-  it('shows for a manager while a file cannot be read, links to the details, and once dismissed stays away', async () => {
+  it('shows for a manager while a file cannot be read, leads to the details, and once dismissed stays away', async () => {
     await openSingle('/s/default/f/Work', [UNREADABLE])
     await settle(() => banner() !== null, 'the line')
     expect(banner()!.textContent).toContain(t.settingsNotice.unreadable)
-    expect(banner()!.querySelector('a')!.getAttribute('href')).toBe('/settings/types?space=default')
+    expect(banner()!.querySelector('[data-notice-action]')).not.toBeNull()
     await click(byLabel(t.settingsNotice.dismiss))
     expect(banner()).toBeNull()
     await m!.unmount()
@@ -161,14 +161,14 @@ describe('the line above the pages of a space', () => {
   it('opens the details in the settings', async () => {
     await openSingle('/s/default/f/Work', [UNREADABLE])
     await settle(() => banner() !== null, 'the line')
-    await click(banner()!.querySelector('a'))
+    await click(banner()!.querySelector('[data-notice-action]'))
     await settle(() => locationText().startsWith('/settings/types') && noticeItems().length === 1, 'the details')
   })
 
   it('closing the settings opened from the line goes back to the page it was opened on', async () => {
     await openSingle('/s/default/f/Work', [UNREADABLE])
     await settle(() => banner() !== null, 'the line')
-    await click(banner()!.querySelector('a'))
+    await click(banner()!.querySelector('[data-notice-action]'))
     await settle(() => locationText().startsWith('/settings/types'), 'the details')
     expect(locationState()).toMatchObject({ from: '/s/default/f/Work' })
   })

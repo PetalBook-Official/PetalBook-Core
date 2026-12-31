@@ -861,7 +861,7 @@ export function AppSidebar({ app = true, children }: { app?: boolean; children?:
   // How far down the app's contents were when the administration took their place: they come back there. Of one space.
   const left = useRef({ space: '', y: 0 })
   return (
-    // Below the banner of a view as a person, in its tab (0 otherwise).
+    // Below the notice at the top of the window (0 without one).
     <Sidebar collapsible={app ? 'offcanvas' : 'icon'} className="top-(--viewas-h) h-[calc(100svh-var(--viewas-h))]">
       {app && (
         <PageBehind>

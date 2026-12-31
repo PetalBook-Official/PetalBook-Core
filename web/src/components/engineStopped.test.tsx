@@ -10,6 +10,7 @@ import { barPace, useOfflineBarPlace } from '@/lib/offlineBar'
 import { tryPace } from '@/lib/tryAgain'
 import { installFakeShell, type FakeShell } from '@/testing/fakeShell'
 import { ConnectionLabel } from './ConnectionLabel'
+import { NoticeHost } from './layout/Notice'
 import { OfflineBar } from './OfflineBar'
 
 // The engine of an account that stays stopped (docs/api.md, "Kept spaces on a device"): the row above the app says so in
@@ -24,7 +25,7 @@ let answer: () => Response
 let starts: () => unknown
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
 const bar = () => host.querySelector<HTMLElement>('[data-slot="offline-bar"]')
-const words = () => bar()?.querySelector('[data-top-row-text]')?.textContent
+const words = () => bar()?.querySelector('[data-notice-text]')?.textContent
 const region = () => host.querySelector<HTMLElement>('.pb-connection')!.textContent
 const asks = () =>
   act(async () => void (await toDevice({ method: 'GET', path: '/copies', headers: {} }).catch(() => 0)))
@@ -36,6 +37,7 @@ function App() {
   return (
     <>
       <OfflineBar />
+      <NoticeHost />
       <ConnectionLabel />
     </>
   )

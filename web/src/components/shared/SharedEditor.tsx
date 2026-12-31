@@ -30,7 +30,6 @@ import { editorStrip, editorToolbarColumn } from '@/components/layout/frames'
 import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
 import { isSettingsHop } from '@/components/settings/useSettings'
 import { LostBar } from '@/components/sharing/LostBar'
-import { Reveal } from '@/components/ui/motion'
 import { planRestore, type Content } from '@/editor/draftRestore'
 import {
   draftRefFor,
@@ -268,7 +267,8 @@ export default function SharedEditor({
     if (editor) setEditableQuietly(editor, !readOnly)
   }, [editor, readOnly])
   const pending = snapshot.state === 'error' || controller.hasUnsaved()
-  // That a newer version made it is said at the top of the window (SharedView); text to be copied is said here.
+  // That a newer version made it is said at the top of the window (SharedView). With text to be copied it is said here,
+  // with why: this notice comes before that one, and one is shown at a time.
   const toldAbove = data.newerFormat && !pending
   useEffect(() => {
     unsavedRef.current = () =>
@@ -401,20 +401,19 @@ export default function SharedEditor({
             data-keyboard-scroller
             className="flex min-w-0 flex-1 flex-col group-data-[keyboard-shell]/shell:min-h-0 group-data-[keyboard-shell]/shell:overflow-y-auto group-data-[keyboard-shell]/shell:overscroll-contain"
           >
-            <Reveal edge open={readOnly && !toldAbove} className="shrink-0">
-              {readOnly && !toldAbove && (
-                <LostBar
-                  says={
-                    data.readOnly === 'quota'
-                      ? tps.editing.quota
-                      : pending
-                        ? tps.editing.toReadText
-                        : tps.editing.toRead
-                  }
-                  text={pending ? () => words.current() : null}
-                />
-              )}
-            </Reveal>
+            <LostBar
+              open={readOnly && !toldAbove}
+              says={
+                data.newerFormat
+                  ? t.permissions.newerFormat
+                  : data.readOnly === 'quota'
+                    ? tps.editing.quota
+                    : pending
+                      ? tps.editing.toReadText
+                      : tps.editing.toRead
+              }
+              text={pending ? () => words.current() : null}
+            />
             {editor && !readOnly && !touchPhone && (
               <BarStrip
                 under={underPage}

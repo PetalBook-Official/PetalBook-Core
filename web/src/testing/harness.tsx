@@ -22,6 +22,7 @@ import type { FixtureOptions } from '@/api/fixtures/data/model'
 import { fixtureFetch } from '@/api/fixtures/fetch'
 import { installFakeXhr } from '@/testing/fakeXhr'
 import { createFixtureServer, type FixtureServer } from '@/api/fixtures/server'
+import { NoticeHost } from '@/components/layout/Notice'
 import { ReverifyHost } from '@/components/auth/ReverifyDialog'
 import { activeTenantClient } from '@/lib/tenantClient'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -176,6 +177,7 @@ export async function mount(ui: ReactNode, options: MountOptions): Promise<Mount
               </MemoryRouter>
             )}
             <ReverifyHost />
+            <NoticeHost />
             <Toaster />
           </TooltipProvider>
         </ThemeProvider>

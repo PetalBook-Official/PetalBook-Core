@@ -1,18 +1,15 @@
-// The row above the app for an announcement (docs/api.md, "Announcements"): one at a time, the first of those that run.
-// It takes its room as the view-as bar does (--banner-h, edges.css), comes and goes by itself only while nothing is
-// being typed or laid over the page (useCalm), and at the person's own press at once.
-import { useEffect, useRef, useState, type FocusEvent, type MouseEvent } from 'react'
-import { Eye, X } from 'lucide-react'
+// The notice for an announcement (docs/api.md, "Announcements"): one at a time, the first of those that run. It comes and
+// goes by itself only while nothing is being typed or laid over the page (useCalm), and at the person's own press at once.
+import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useCloseBar, useReadAhead, type AnnouncementBar as Bar } from '@/api/announcements'
 import { keys, useBars, useUnreadCount } from '@/api/hooks'
-import { RowButton, TopRow } from '@/components/layout/TopRow'
-import { useTopRow } from '@/components/layout/topRowMotion'
-import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/layout/Notice'
 import { tan } from '@/i18n/announcements'
 import { versionToCome } from '@/lib/clientInfo'
-import { LevelIcon, LOOK } from './levels'
+import type { NoticeTone } from '@/lib/notices'
+import { LevelIcon } from './levels'
 import { openAnnouncement } from './open'
 import { useCalm } from './useQuiet'
 
@@ -33,6 +30,8 @@ function useAskAgainWithVersion() {
   }, [qc])
 }
 
+const TONE: Record<Bar['color'], NoticeTone> = { blue: 'general', white: 'white', amber: 'warning', red: 'urgent' }
+
 export function AnnouncementBar({ enabled }: { enabled: boolean }) {
   useUnreadCount(enabled)
   useAskAgainWithVersion()
@@ -46,12 +45,6 @@ export function AnnouncementBar({ enabled }: { enabled: boolean }) {
   const shown = held.filter((b) => !closed.has(b.id))
   const want = shown.length > 0 && calm !== 'keyboard'
 
-  // The bar stays drawn while it leaves.
-  const [last, setLast] = useState<Bar[]>([])
-  if (shown.length > 0 && !sameBars(shown, last)) setLast(shown)
-  const el = useRef<HTMLDivElement>(null)
-  const drawn = useTopRow('data-announcing', el, want, calm === 'keyboard')
-
   // Its text is read ahead while the page is quiet, so that opening it waits for nothing.
   const readAhead = useReadAhead()
   const ahead = want && calm === 'quiet' ? shown[0]?.id : undefined
@@ -59,121 +52,64 @@ export function AnnouncementBar({ enabled }: { enabled: boolean }) {
     if (ahead) readAhead(ahead)
   }, [ahead, readAhead])
 
-  const bar = (want ? shown : last)[0]
-  if (!drawn || !bar) return null
-  return (
-    <BarRow
-      bar={bar}
-      count={(want ? shown : last).length}
-      elRef={el}
-      leaving={!want}
-      onClose={(id) => setClosed((c) => new Set(c).add(id))}
-      onFailed={(id) =>
+  const close = useCloseBar()
+  const dismiss = (id: string) => {
+    setClosed((c) => new Set(c).add(id))
+    close.mutate(id, {
+      onError: () => {
         setClosed((c) => {
           const n = new Set(c)
           n.delete(id)
           return n
         })
+        toast.error(tan.bar.closeFailed)
+      },
+    })
+  }
+
+  // It keeps saying what it said while it goes.
+  const [last, setLast] = useState<Bar[]>([])
+  if (shown.length > 0 && !sameBars(shown, last)) setLast(shown)
+  const now = shown.length > 0 ? shown : last
+  const bar = now[0]
+  if (!bar) return null
+  return (
+    <Notice
+      open={want}
+      // It comes from the server, and not with a page.
+      placed={false}
+      atOnce={calm === 'keyboard'}
+      kind={bar.level === 'urgent' ? 'urgent' : 'announcement'}
+      tone={TONE[bar.color]}
+      on={bar.id}
+      role="region"
+      label={tan.bar.region}
+      slot="announcement-bar"
+      data={{ 'data-level': bar.level, 'data-color': bar.color }}
+      lang={bar.lang}
+      title={bar.title}
+      icon={<LevelIcon kind={bar.level} />}
+      text={
+        <>
+          <span className="sr-only">{tan.kinds[bar.level]} </span>
+          {now.length > 1 && (
+            <span data-slot="announcement-position" className="mr-1.5 tabular-nums">
+              {tan.bar.position(1, now.length)}
+            </span>
+          )}
+          {/* A draft shown to its writer alone. */}
+          {bar.test && (
+            <span data-slot="announcement-only-you" className="mr-1.5 opacity-80">
+              {tan.bar.onlyYou}
+            </span>
+          )}
+          {bar.title}
+        </>
       }
+      actions={[{ label: tan.bar.view, slot: 'announcement-view', onClick: () => openAnnouncement(bar) }]}
+      close={{ label: tan.bar.close, slot: 'announcement-close', onClose: () => dismiss(bar.id) }}
     />
   )
 }
 
 const sameBars = (a: Bar[], b: Bar[]) => a.length === b.length && a.every((x, i) => x === b[i])
-
-function BarRow({
-  bar,
-  count,
-  elRef,
-  leaving,
-  onClose,
-  onFailed,
-}: {
-  bar: Bar
-  count: number
-  elRef: React.RefObject<HTMLDivElement | null>
-  leaving: boolean
-  onClose: (id: string) => void
-  onFailed: (id: string) => void
-}) {
-  const close = useCloseBar()
-  const look = LOOK[bar.color]
-  // Where the focus was before it came into the bar: it goes back there.
-  const from = useRef<HTMLElement | null>(null)
-  const entered = (e: FocusEvent) => {
-    const was = e.relatedTarget
-    if (was instanceof HTMLElement && !e.currentTarget.contains(was)) from.current = was
-  }
-  // A press leaves the focus where it is (in the text being written).
-  const keep = (e: MouseEvent) => e.preventDefault()
-  const dismiss = () => {
-    const back = from.current
-    onClose(bar.id)
-    close.mutate(bar.id, {
-      onError: () => {
-        onFailed(bar.id)
-        toast.error(tan.bar.closeFailed)
-      },
-    })
-    if (back?.isConnected) back.focus()
-  }
-  return (
-    <TopRow
-      elRef={elRef}
-      look={look}
-      height="--announce-h"
-      on={bar.id}
-      leaving={leaving}
-      aria-label={tan.bar.region}
-      data-slot="announcement-bar"
-      data-level={bar.level}
-      data-color={bar.color}
-      onFocus={entered}
-      lang={bar.lang}
-      title={bar.title}
-      text={bar.title}
-      lead={
-        <>
-          <LevelIcon kind={bar.level} className={look.icon} />
-          <span className="sr-only">{tan.kinds[bar.level]}</span>
-          {count > 1 && (
-            <span data-slot="announcement-position" className="shrink-0 tabular-nums max-[374px]:hidden">
-              {tan.bar.position(1, count)}
-            </span>
-          )}
-          {/* A draft shown to its writer alone. */}
-          {bar.test && (
-            <span data-slot="announcement-only-you" className="shrink-0 opacity-80">
-              {tan.bar.onlyYou}
-            </span>
-          )}
-        </>
-      }
-      actions={
-        <>
-          <RowButton
-            icon={Eye}
-            label={tan.bar.view}
-            data-slot="announcement-view"
-            onClick={() => openAnnouncement(bar)}
-            className={look.button}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            data-slot="announcement-close"
-            aria-label={tan.bar.close}
-            title={tan.bar.close}
-            onMouseDown={keep}
-            onClick={dismiss}
-            // The cross itself ends on the line the top bar's buttons end on, not its box.
-            className={`-mr-[11px] size-8 shrink-0 pointer-coarse:size-8 touch-hit ${look.close}`}
-          >
-            <X aria-hidden="true" />
-          </Button>
-        </>
-      }
-    />
-  )
-}

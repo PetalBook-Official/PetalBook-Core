@@ -63,6 +63,15 @@ Fades use `ease-out`. Arriving content travels 8 px, no more; a whole page on a 
 
 A message about a failed try stays while the next try runs, at 60%, and fades in again even when its words are the same (`useNotice`, `FormNotice`).
 
+### The notice at the top
+
+Everything that is said across the top of a page is one row, drawn by one template (`<Notice>`, `components/layout/Notice`): an icon, a sentence of at most two lines, a button or two beside it, and a cross where it can be put away. A caller draws nothing where it stands; `<NoticeHost>` draws one row at a time over the top of the window, the most important by the order in `lib/notices`. A panel over the page has a host of its own at its top (`<NoticeArea>`), for what its page says.
+
+- The row's color fills the window from side to side and up to its very top, behind the status too, above the sidebar and the page; it is square and has no shadow (the white one has a line under it). It is 52 px high on a phone, 48 elsewhere, 40 in a window less than 500 px high, and as high as a text of two lines and 20 px where that is more. Its ends are 16 px, 12 under 360 px. On a touch screen 10 px stay between it and the capsules below. In a window with no title bar it is that window's row. In a panel it is as wide as the panel and flush with its top.
+- How it looks is said by a few variables in one place of `edges.css`; the host, the order, the contents and the motion do not depend on them.
+- One that came with the page is there in its first frame, with no motion. One that comes or goes later moves the page and its bars with it, in one motion with a page's time and curve (400 ms); where the page is scrolled only the bars go, and the line being written stays where it is. One that takes another's place fades its words over, and the height goes where it has to.
+- `notices.test` fails on a strip drawn by hand.
+
 ### What was waited for
 
 - **By itself.** A component that starts with `if (query.isPending) return <SectionSkeleton />` needs nothing more. A placeholder says that it is one (`usePlaceholder`), and when it leaves the page, what stands in its place fades in over 200 ms, without travel. The content is not wrapped and not made anew: focus, values and scrolling are its own.
@@ -309,7 +318,7 @@ The star of a page fills with its color, and empties, in 200 ms; with less motio
 
 ## Into the administration
 
-The app and the administration have one frame (`layout/AppShell`). The sidebar's surface, the header's height and line, the phone's header button, the bottom bar and the banners above the app keep their places; only the contents cross over. Narrower than 768 px there is no crossing: the administration comes and goes [as every page does](#from-page-to-page), and so do the pages in it. The table and the cover are for wider windows.
+The app and the administration have one frame (`layout/AppShell`). The sidebar's surface, the header's height and line, the phone's header button, the bottom bar and the notice at the top keep their places; only the contents cross over. Narrower than 768 px there is no crossing: the administration comes and goes [as every page does](#from-page-to-page), and so do the pages in it. The table and the cover are for wider windows.
 
 | Change | The page left (a copy) | The new page |
 | --- | --- | --- |

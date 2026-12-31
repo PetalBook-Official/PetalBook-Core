@@ -289,12 +289,12 @@ export const storageZhCN: StorageMessages = {
     },
   },
   notice: {
-    grace: (day) => `此空间须在 ${day}前连接你自己的仓库，之后将变为只读。`,
-    overdue: '此空间已变为只读。连接你自己的仓库后即可继续修改。',
+    grace: (day) => `${day}前连接仓库，否则只读。`,
+    overdue: '已只读，连接仓库后可修改。',
     // For who may not connect it.
-    graceAsk: (day) => `此空间须在 ${day}前连接自己的仓库，之后将变为只读。请联系空间的所有者。`,
-    overdueAsk: '此空间已变为只读。连接自己的仓库后即可继续修改，请联系空间的所有者。',
-    connect: '连接仓库',
+    graceAsk: (day) => `请所有者在 ${day}前连接仓库，否则只读。`,
+    overdueAsk: '已只读，请联系所有者连接仓库。',
+    connect: '连接',
     dismiss: '收起',
   },
   // The space a member opens while it is archived or being restored.

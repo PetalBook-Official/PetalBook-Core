@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -27,14 +26,12 @@ import { recoverDraft, serverDraftToCreateInput } from '@/editor/recoverDraft'
 import { Button } from '@/components/ui/button'
 import { ErrorState } from '@/components/common'
 import { EditorSkeleton } from '@/components/skeletons'
-import { Reveal } from '@/components/ui/motion'
 import { useSliding } from '@/components/ui/slide'
 import { EditorSession } from '@/components/editor/EditorSession'
 import { knownPage, useKnownDocument, useKnownHead, type KnownDocument } from '@/components/editor/PageHead'
 import { KeptBar, KeptPage, putBack, useLate, type KeptNote } from '@/components/editor/KeptPage'
 import { KeptText } from '@/components/editor/KeptText'
 import { StillBar } from '@/components/editor/StillBar'
-import { makeUnderBar, UnderBar, UnderBarContext } from '@/components/editor/UnderBar'
 import { useStillPage } from '@/components/editor/stillPage'
 import { StillTap } from '@/components/editor/stillTap'
 import { openedPage, unreadPage, type UnreadPage } from '@/components/editor/unreadPage'
@@ -68,19 +65,13 @@ const isPassing = (e: Error) =>
   isLost(e) || (e instanceof ApiError && (e.status >= 500 || e.status === 429 || e.status === 426))
 
 export function EditorHost({ space, id, frame = PAGE_FRAME }: { space: string; id: string; frame?: EditorFrame }) {
-  // The line of a page that is shown as it was kept comes and goes under whichever bar the page has by then.
+  // (Said from here: the loader gives way to the editor, and the notice stays.)
   const [note, setNote] = useState<KeptNote | null>(null)
-  const [under] = useState(makeUnderBar)
   return (
-    <UnderBarContext value={under}>
-      {createPortal(
-        <Reveal edge open={!!note}>
-          {note && <KeptBar note={note} />}
-        </Reveal>,
-        under,
-      )}
+    <>
+      <KeptBar note={note} />
       <PageLoader space={space} id={id} frame={frame} onKept={setNote} />
-    </UnderBarContext>
+    </>
   )
 }
 
@@ -430,7 +421,6 @@ function FrameBar({
           <PeekControls frame={frame} id={id} />
         </TopBar>
       )}
-      <UnderBar />
     </>
   )
 }

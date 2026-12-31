@@ -410,22 +410,20 @@ describe('a page opened before', () => {
     globalThis.fetch = wire
   }, 40_000)
 
-  it('its line stands under the bar of the page, and stays there with the editor', async () => {
+  it('its line is the notice at the top, and stays there with the editor', async () => {
     const id = await visited()
     net.fault(/./, { kind: 'reset' })
     await start(pageAt(id))
-    const line = () => document.querySelector('[data-slot="under-bar"]')
+    const line = () => document.querySelector('[data-top-row][data-slot="kept-bar"]')
     const plain = () => /这是此设备上 .+ 的版本。$/.test(line()?.textContent ?? '')
     await settle(plain, 'the line', 750)
     await settle(() => editor() !== null, 'the page to write on', 750)
-    const bar = () => document.querySelector('header')!
-    expect(bar().compareDocumentPosition(line()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const before = line()
+    // Still there with the editor in place.
+    expect(plain()).toBe(true)
     net.clear()
     const { connection } = await import('@/api/exchange')
     await act(async () => connection.check(true))
-    expect(line()).toBe(before)
-    await settle(() => !line()?.textContent, 'the line gone', 200)
+    await settle(() => line() === null, 'the line gone', 200)
   }, 40_000)
 
   it('one never opened says that it is not on this device', async () => {

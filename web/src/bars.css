@@ -115,10 +115,6 @@ html[data-palette="gruvbox"].dark {
         background: linear-gradient(var(--background) var(--safe-top), transparent);
         pointer-events: none;
     }
-    /* The bar of an organization's scope hangs under the console's: that one has a ground of its own. */
-    .bar-strip:has(~ [data-slot="scope-banner"])::after {
-        content: none;
-    }
 
     /* Typing on a phone held sideways: the bars slide out of the top as the keyboard comes, and back in as it goes, in its
        time and curve (--keyboard-ms, lib/windowEdges). Nothing in them can be reached meanwhile. The scroller has the
