@@ -49,6 +49,8 @@ export const DEVICE_KEYS: readonly string[] = [
   ...['pb.update.later', 'pb.update.news', 'pb.update.seen', 'pb.upload.original'],
   // Whose the browser's push subscription is: the browser keeps that through a sign-out until it is ended.
   'pb.push.owner',
+  // What this device's system did with the last notice (lib/browserNotify).
+  'pb.notify.system',
   // A hash of the address that signed in last (lib/lastAccount), for the page a sign-out leads to.
   'petalbook.signinWay',
 ]

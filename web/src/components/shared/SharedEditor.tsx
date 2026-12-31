@@ -444,7 +444,8 @@ export default function SharedEditor({
                     />
                   ) : (
                     <span
-                      className="pb-title block [overflow-wrap:anywhere]"
+                      // (What stands for a missing title is not printed.)
+                      className={`pb-title block [overflow-wrap:anywhere] ${fields.title.trim() ? '' : 'print:hidden'}`}
                       title={readOnly ? undefined : tps.editing.titleFixed}
                     >
                       {name}
