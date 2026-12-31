@@ -353,7 +353,7 @@ describe('others’ changes merged into the text', () => {
     const onReading = vi.fn()
     const to = (snapshot: SaveSnapshot, nth = 1) =>
       act(async () => {
-        const state = { snapshot, draftSafe: true, kept: true, savedAt: at, merge: { nth, who } }
+        const state = { snapshot, draftSafe: true, kept: true, savedAt: at, merge: { nth } }
         root!.render(
           <>
             <SaveNews {...state} />
@@ -361,7 +361,6 @@ describe('others’ changes merged into the text', () => {
           </>,
         )
       })
-    const who = () => Promise.resolve([])
     const icon = () => host!.querySelector<HTMLButtonElement>('[data-slot="save-state"]')!
     await to({ state: 'saved' })
     return { to, onReading, icon, said: () => host!.querySelector('[data-slot="merge-news"]')!.firstChild }

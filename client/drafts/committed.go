@@ -3,6 +3,8 @@ package drafts
 import (
 	"sync"
 	"time"
+
+	"petalbook.app/core/engine/space"
 )
 
 // Committed says that the server applied a person's draft to the page file
@@ -17,6 +19,8 @@ type Committed struct {
 	TextRev string
 	// Merged: the file has what others saved since the draft's base as well.
 	Merged bool
+	// MergedFrom says whose changes that merge brought in (space.Page).
+	MergedFrom *space.MergedFrom
 }
 
 const (
