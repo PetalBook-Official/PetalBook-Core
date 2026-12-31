@@ -222,10 +222,11 @@ describe('Merge into…', () => {
 
   it('names the settings as the settings page does, under its categories and in their order', async () => {
     const { names, groups } = tt.settings
-    const keys = ['audit.signins', 'features.mcp', 'features.scim', 'signin.lockout.scope']
+    const keys = ['audit.signins', 'thirdParty.access', 'features.scim', 'signin.lockout.scope']
     await planWith(keys)
     expect(settings()).toEqual([
-      [groups.features, [names['features.mcp'], names['features.scim']]],
+      [groups.features, [names['features.scim']]],
+      [groups.thirdParty, [names['thirdParty.access']]],
       [groups.signin, [names['signin.lockout.scope']]],
       [groups.audit, [names['audit.signins']]],
     ])

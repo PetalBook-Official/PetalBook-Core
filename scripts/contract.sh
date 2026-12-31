@@ -123,7 +123,8 @@ password="pw-$RANDOM-$RANDOM-$$-$RANDOM"
 printf '%s\n' "$password" | "$bin" user add --data "$work/data" --username "$user" --admin >"$work/user-add.log" 2>&1 \
   || { echo "could not make the contract user:" >&2; cat "$work/user-add.log" >&2; exit 1; }
 log="$work/accounts.log"
-"$bin" serve --data "$work/data" --listen "127.0.0.1:$port" >"$log" 2>&1 &
+# With an address of its own it has the authorization server, which the apps' tests connect through.
+"$bin" serve --data "$work/data" --listen "127.0.0.1:$port" --public-url "http://127.0.0.1:$port" >"$log" 2>&1 &
 pid=$!
 # Signing in as the user made above proves this is the server on our data directory.
 wait_ready "$log" sh -c "curl -fsS -X POST -H 'Content-Type: application/json' -d '{\"identifier\":\"$user\",\"password\":\"$password\"}' 'http://127.0.0.1:$port/api/login' | grep -q '\"$user\"'"

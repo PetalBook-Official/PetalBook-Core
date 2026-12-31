@@ -627,7 +627,8 @@ describe('administrators and tenants in the Users page and the navigation', () =
       addPerson(d, 'second', { role: 'admin', siteAdmin: true })
       asTenantAdmin(d)
     })
-    await settle(() => navLabels().length > 0, 'the navigation')
+    // The entry of third-party apps and tokens comes once the server says there is something to decide.
+    await settle(() => navLabels().includes(tc.tabs.security.access), 'the navigation')
     expect(navLabels()).toEqual([
       tc.sections.home,
       tc.sections.statistics,
@@ -637,6 +638,8 @@ describe('administrators and tenants in the Users page and the navigation', () =
       tc.sections.storage,
       tc.sections.exports,
       tc.sections.settings,
+      // What third-party apps and API tokens may do in the organization, which is all its section of that name holds.
+      tc.tabs.security.access,
       tc.sections.audit,
       // For the words of the organization's word filter.
       tc.sections.reports,

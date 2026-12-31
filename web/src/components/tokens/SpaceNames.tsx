@@ -12,12 +12,13 @@ export function SpaceNames({ spaces, gone }: { spaces: { id: string; name: strin
   const [open, setOpen] = useState(false)
   const folds = spaces.length > FIRST + 1
   const shown = folds && !open ? spaces.slice(0, FIRST) : spaces
-  const chip = 'max-w-full min-w-0 rounded-md bg-muted px-1.5 py-0.5 text-xs break-all'
+  // A name is not broken: one too long for a line is cut, the whole of it in its title.
+  const chip = 'max-w-full min-w-0 truncate rounded-md bg-muted px-1.5 py-0.5 text-xs'
   return (
     <ScrollDown both className="max-h-40 min-w-0">
       <Rows className="flex min-w-0 flex-wrap gap-1" aria-label={tk.spaces}>
         {shown.map((s) => (
-          <li key={s.id} className={chip} title={s.name === '' ? gone : undefined}>
+          <li key={s.id} className={chip} title={s.name === '' ? gone : s.name}>
             {s.name === '' ? `${s.id} ${gone}` : s.name}
           </li>
         ))}

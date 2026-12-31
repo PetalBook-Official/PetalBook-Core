@@ -856,6 +856,11 @@
           "sensitive": false
         },
         {
+          "name": "grant_reduced",
+          "site": false,
+          "sensitive": false
+        },
+        {
           "name": "grant_revoked",
           "site": false,
           "sensitive": false
@@ -1692,8 +1697,11 @@
     "quota.spacesPerPerson",
     "quota.bytesPerPerson",
     "quota.pagesPerPerson",
-    "features.tokens",
-    "features.mcp",
+    "thirdParty.access",
+    "tokens.access",
+    "thirdParty.apps",
+    "thirdParty.maxDays",
+    "tokens.maxDays",
     "features.scim",
     "features.feedback",
     "features.offline",
@@ -1853,6 +1861,10 @@
     "storage.localSpaces.maxBytes": "lower",
     "storage.partial.unsupported": "order",
     "storage.remotes.graceDays": "lower",
-    "storage.remotes.scope": "order"
+    "storage.remotes.scope": "order",
+    "thirdParty.access": "order",
+    "thirdParty.maxDays": "lower",
+    "tokens.access": "order",
+    "tokens.maxDays": "lower"
   }
 }

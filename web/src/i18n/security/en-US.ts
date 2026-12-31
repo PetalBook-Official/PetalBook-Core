@@ -548,6 +548,7 @@ export const securityEn: SecurityMessages = {
       offline_copy_allowed: 'Offline copy allowed again',
       grant_created: 'OAuth grant created',
       grant_revoked: 'OAuth grant revoked',
+      grant_reduced: 'OAuth grant narrowed',
       group_created: 'Group created',
       group_changed: 'Group changed',
       group_deleted: 'Group deleted',

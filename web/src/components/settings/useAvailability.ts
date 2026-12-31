@@ -20,8 +20,8 @@ export function useOffered(listed: readonly SectionId[], space: string | null): 
   const tokensOff =
     has('tokens') &&
     features.data !== undefined &&
-    features.data['features.tokens'] === false &&
-    features.data['features.mcp'] === false
+    features.data['tokens.access'] === false &&
+    features.data['thirdParty.access'] === false
   const tokens = useQuery({
     queryKey: keys.tokens,
     queryFn: ({ signal }) => api.tokens(signal),

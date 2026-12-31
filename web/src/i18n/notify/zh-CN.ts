@@ -60,6 +60,7 @@ export const notifyZhCN = {
     page_shared: '页面分享',
     offline_copy_removal: '移除离线副本',
     account_deletion_canceled: '账号删除已取消',
+    app_disconnected: '应用断开连接',
     storage_due: '迁移期限',
     storage_moved: '迁移结果',
   },
@@ -136,6 +137,14 @@ export const notifyZhCN = {
     passwordSet: {
       title: (by: string) => (by ? `${by} 为你设置了临时密码` : '临时密码已设置'),
       body: '你已在所有设备上退出登录。请使用该密码登录，然后设置你自己的密码。',
+    },
+    appDisconnected: {
+      admin: '管理员停用了你的应用或令牌',
+      space: (space: string) => `第三方应用不能再使用空间「${space}」`,
+      organization: (name: string) => `组织：${name}。`,
+      names: (apps: string) => `${apps}。`,
+      revoked: (n: number) => `已撤销 ${n} 个 API 令牌。`,
+      blocked: '这些应用不能再次连接。',
     },
     deletionCanceled: {
       title: '账号删除已取消',

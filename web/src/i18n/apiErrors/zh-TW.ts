@@ -388,6 +388,7 @@ export const apiErrorsZhTW: ApiErrorTexts = {
   push_failed: '無法將內容推送到儲存庫，空間未建立。',
   repo_not_in_installation: '這個儲存庫不在已安裝的應用程式範圍內，請在平台上將它加入。',
   app_not_installed: '這個應用程式尚未安裝到該帳號上，請先安裝。',
+  app_not_allowed: '不允許此應用程式連線。',
   app_missing_permission: (p) =>
     `應用程式缺少權限${p.permission ? `「${p.permission}」` : ''}，請在平台上更新應用程式的權限。`,
   app_rejected: '平台不接受這個應用程式的資訊，請檢查後重試。',

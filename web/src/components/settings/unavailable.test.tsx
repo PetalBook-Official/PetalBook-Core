@@ -73,7 +73,7 @@ describe('API tokens', () => {
   it('are not listed when tokens and connected apps are off and nothing is left to revoke', async () => {
     await open(
       '/settings/profile',
-      (d) => (withAuthorizationServer(d), off('features.tokens', 'features.mcp')(d)),
+      (d) => (withAuthorizationServer(d), off('tokens.access', 'thirdParty.access')(d)),
       () => true,
     )
     await settle(
@@ -83,7 +83,7 @@ describe('API tokens', () => {
     await m!.unmount()
     await open(
       '/settings/tokens',
-      (d) => (withAuthorizationServer(d), off('features.tokens', 'features.mcp')(d)),
+      (d) => (withAuthorizationServer(d), off('tokens.access', 'thirdParty.access')(d)),
       () => text().includes(tk.off),
     )
     expect(text()).toContain(tk.off)
@@ -92,7 +92,7 @@ describe('API tokens', () => {
   it('stay listed while one is left to revoke', async () => {
     await open(
       '/settings/profile',
-      (d) => (withAuthorizationServer(d), addToken(d, 'mine'), off('features.tokens', 'features.mcp')(d)),
+      (d) => (withAuthorizationServer(d), addToken(d, 'mine'), off('tokens.access', 'thirdParty.access')(d)),
       () => true,
     )
     // Wait until what decides it has been read, then look.
