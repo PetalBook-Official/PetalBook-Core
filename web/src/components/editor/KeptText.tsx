@@ -8,6 +8,7 @@ export function KeptText({
   help,
   title,
   text,
+  action,
   onRecover,
   busy,
 }: {
@@ -16,6 +17,8 @@ export function KeptText({
   title?: string
   // The body as Markdown.
   text: () => string
+  // What the button says where the new page goes somewhere else than beside the old one.
+  action?: string
   onRecover?: () => void
   busy?: boolean
 }) {
@@ -33,7 +36,7 @@ export function KeptText({
       <div className="mt-3">
         {onRecover ? (
           <Button size="sm" busy={busy && t.editor.recovering} onClick={onRecover}>
-            {t.editor.recover}
+            {action ?? t.editor.recover}
           </Button>
         ) : (
           <CopyText text={() => [title, text()].filter(Boolean).join('\n\n')} size="sm" />

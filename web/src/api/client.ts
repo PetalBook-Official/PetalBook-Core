@@ -2579,8 +2579,9 @@ export const api = {
       quiet: true,
       tenant: null,
     }),
-  deleteSharedDraft: (space: string, page: string, version: string, rev: string) =>
-    request<void>(`${sharedPath(space, page)}/draft?version=${enc(version)}&rev=${enc(rev)}`, {
+  // Without `rev` for a page that is gone.
+  deleteSharedDraft: (space: string, page: string, version: string, rev?: string) =>
+    request<void>(`${sharedPath(space, page)}/draft?version=${enc(version)}${rev ? `&rev=${enc(rev)}` : ''}`, {
       method: 'DELETE',
       quiet: true,
       tenant: null,

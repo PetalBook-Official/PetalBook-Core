@@ -346,6 +346,7 @@ export const en: Messages = {
       signInAgain: 'Sign in again. The latest changes are not saved.',
       failed: 'Could not save. The latest changes are not saved.',
       failedDrafted: 'Could not save the version. The draft is on the server.',
+      fullKept: (refusal: string) => `${refusal} Your text is kept on this device.`,
       faultKept:
         'Could not save. The latest changes are still on this device and are sent again when you type on, or with “Try again”.',
       newerKept: 'Could not save. The latest changes are still on this device.',

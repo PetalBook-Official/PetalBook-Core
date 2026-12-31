@@ -471,6 +471,16 @@ export interface PublicRef {
 // are sent back exactly as received; the server decides the key order.
 export type PageMeta = Record<string, unknown>
 
+// What the 404 of a shared page that is gone carries for the person who was editing it.
+export interface SharedGoneDraft {
+  version: string
+  baseRev: string
+  // "" unless they could change the title.
+  title: string
+  body: string
+  updated: string
+  stale: true
+}
 // The caller's draft of a page (docs/api.md, "Drafts"). `stale` means the file
 // moved on since `baseRev`, so the draft cannot be committed as it is.
 export interface PageDraft {

@@ -198,6 +198,8 @@ export const pageSharingZhCN = {
     busyText: (seconds: number) => (seconds > 0 ? `请在 ${seconds} 秒后重试。` : '请重试。'),
     retry: '重试',
     unreachable: '无法打开页面。',
+    saveToInbox: '保存到我的收件箱',
+    lostPicture: (alt: string) => `（图片已无法加载${alt ? `：${alt}` : ''}）`,
     goneTitle: '此页面现在无法打开',
     goneText: '页面已删除、链接已停用，或分享设置已更改。',
     proofTitle: (org: string) => `需要通过 ${org} 的验证`,

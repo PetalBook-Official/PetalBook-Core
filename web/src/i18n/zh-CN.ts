@@ -348,6 +348,7 @@ export const zhCN = {
       signInAgain: '需要重新登录，最新的更改尚未保存。',
       failed: '保存失败，最新的更改尚未保存。',
       failedDrafted: '版本保存失败，草稿已在服务器上。',
+      fullKept: (refusal: string) => `${refusal}你的内容已保留在此设备上。`,
       faultKept: '保存失败。最新的更改仍保留在此设备上，继续输入时会再次发送，也可以点「重试」。',
       newerKept: '保存失败。最新的更改仍保留在此设备上。',
       conflicted: '有冲突，你的更改尚未保存。',

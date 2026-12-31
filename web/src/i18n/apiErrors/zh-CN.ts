@@ -132,7 +132,10 @@ export const apiErrorsZhCN: ApiErrorTexts = {
       ? `空间数量已达上限（最多 ${p.limit} 个${p.used ? `，已有 ${p.used} 个` : ''}）。`
       : p.quota === 'bytes' || p.quota === 'pages'
         ? `${p.scope === 'tenant' ? '组织' : '空间的所有者'}的${p.quota === 'bytes' ? '磁盘' : '页数'}超出了上限${p.limit ? `（${p.used ? `${p.used}，` : ''}上限 ${p.limit}）` : ''}，这个空间现在是只读的：可以阅读和删除，不能保存或添加。`
-        : '已达到上限，不能再创建了。',
+        : p.quota
+          ? '已达到上限，不能再创建了。'
+          : // Who has only a link or one page is told neither which quota nor any number.
+            '此空间已满，暂时无法保存。',
   group_not_found: '没有这个组。',
   group_in_use: (p) => `这个组仍在使用中${p.spaces ? `（${p.spaces} 个空间）` : ''}，请先移除对它的引用。`,
   group_limit: '组的数量已达上限。',

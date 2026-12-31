@@ -37,6 +37,13 @@ export function textLost(snapshot: SaveSnapshot, draftSafe: boolean, kept: boole
   return !kept && !draftSafe && snapshot.state === 'error'
 }
 
+// The refusal of a full space as somebody with only a link or a page gets it: with no quota and no number.
+function fullForOutsider(e: ApiError): boolean {
+  const code = e.code as string
+  if (code === 'space_full') return !!e.serverMessage && !/\d/.test(e.serverMessage)
+  return code === 'quota_exceeded' && !!e.body && !(e.body as { quota?: string }).quota
+}
+
 export function saveLook({
   snapshot,
   draftSafe,
@@ -159,6 +166,9 @@ export function saveLook({
         return failed('warning', e.serverMessage ? t.fmt.note(hint, e.serverMessage) : hint, 'retry')
       }
       if (e instanceof ApiError && e.status === 401) return failed('destructive', s.signInAgain, 'retry')
+      // Full, to somebody who has only a link or one page.
+      if (e instanceof ApiError && fullForOutsider(e))
+        return failed('warning', kept ? t.editor.save.fullKept(e.message) : e.message)
       // The space is read only over a quota: a version is refused, the text stays as a draft.
       if (code === 'quota_exceeded') return failed('warning', draftSafe ? tu.readOnly.refused : tu.readOnly.draftKept)
       // On a page that is shared: what cannot be stored from outside.

@@ -306,9 +306,21 @@ function seedSpaceLink(d: FixtureData, tenant: string, own: SpaceData, how: stri
       updated: now - (i + 4) * hour,
     })
   }
+  // A page edited by its own link and then deleted, with links into the space and a picture in the unsaved text.
+  edited.orphans = {
+    '01FDEMOSHAREDGONE': {
+      version: 'v-shared',
+      baseRev: 'gone',
+      meta: {},
+      body: '周四上午核对[交付清单](hidden:a1)，下午确认负责人。\n\n![场地平面图](/assets/plan.png)\n\n- 场地和设备\n- 参加的人\n',
+      updated: now - 2 * hour,
+      first: now - 3 * hour,
+    },
+  }
   for (const id of ['01FDEMOLINKR', '01FDEMOLINKE']) {
     const s = d.spaces.find((x) => x.info.id === id)!
     s.orphans = {
+      ...s.orphans,
       [`${id}GONE`]: {
         version: 'v-gone',
         baseRev: 'gone',

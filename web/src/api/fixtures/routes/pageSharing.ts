@@ -518,6 +518,20 @@ export const pageSharingRoutes: Route[] = [
     '/api/shared/:space/:id',
     (c) => {
       const s = everySpace(c).find((x) => x.info.id === c.params.space)
+      const left = s?.orphans?.[c.params.id]
+      if (left && signedIn(c) && !s.pages.some((p) => p.id === c.params.id)) {
+        const { version, baseRev, meta, body } = left
+        throw new Refusal(404, 'not_found', 'No such page.', {
+          draft: {
+            version,
+            baseRev,
+            title: typeof meta.title === 'string' ? meta.title : '',
+            body,
+            updated: rfc3339(left.updated),
+            stale: true,
+          },
+        })
+      }
       const x = s && !readingOf(c.data, s, c.params.id, c.now()) && inviteOf(c.data, s, c.params.id, c.now())
       return x
         ? { invited: { by: nameOf(c, x.by), byId: idOf(c, x.by), email: x.email, access: x.access } }
@@ -585,6 +599,13 @@ export const pageSharingRoutes: Route[] = [
     'DELETE',
     '/api/shared/:space/:id/draft',
     (c) => {
+      const gone = everySpace(c).find((x) => x.info.id === c.params.space)
+      const left = gone?.orphans?.[c.params.id]
+      if (left && signedIn(c)) {
+        if (c.query.get('version') !== left.version) throw new Refusal(404, 'not_found', 'No such draft.')
+        delete gone.orphans![c.params.id]
+        return reply(204)
+      }
       const e = editable(c)
       const { s, p } = e
       const [version, rev] = [c.query.get('version'), c.query.get('rev')]

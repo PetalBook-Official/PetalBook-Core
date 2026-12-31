@@ -211,6 +211,8 @@ export const pageSharingEn: PageSharingMessages = {
       seconds > 0 ? `Try again in ${seconds === 1 ? '1 second' : `${seconds} seconds`}.` : 'Try again.',
     retry: 'Try again',
     unreachable: 'The page could not be opened.',
+    saveToInbox: 'Save to my inbox',
+    lostPicture: (alt: string) => `(picture no longer available${alt ? `: ${alt}` : ''})`,
     goneTitle: 'This page can no longer be opened',
     goneText: 'It was deleted, its link was turned off, or its sharing was changed.',
     proofTitle: (org) => `${org} needs to verify you`,
