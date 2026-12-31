@@ -47,7 +47,7 @@ export const manageEn = {
     notCountedHelp:
       "This data is stored in the user's or the organization's own storage, which costs the server nothing, so it does not count toward quotas. The copy the server keeps for it is counted separately, under “Held on the server”.",
     explain:
-      "Only data stored on this server counts toward quotas: spaces kept only on the server, and spaces in the site's storage. Spaces on a user's or an organization's own remote are measured and shown, but not counted.",
+      "Only data stored on this server counts toward quotas: spaces kept only on the server, and spaces in the site's storage. Pages on a user's or an organization's own remote are measured and shown, but not counted. Attachments kept on this server count wherever the pages are.",
   },
   summary: {
     title: 'Stored data',
