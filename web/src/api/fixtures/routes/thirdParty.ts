@@ -43,7 +43,8 @@ const ownOf = (c: Ctx, tenant: string, key: ThirdPartyPolicyKey) =>
 // What holds for an organization: its own value, never looser than the site's while the site asks for that.
 function inTenant(c: Ctx, tenant: string, key: ThirdPartyPolicyKey): unknown {
   const s = settingOf(c, key)
-  const site = s.site.value
+  // The value of the site's rule for the organization stands in place of the site's.
+  const site = A(c).tenantRules[tenant]?.[key]?.rules?.find((r) => r.inEffect)?.value ?? s.site.value
   const own = ownOf(c, tenant, key)
   if (own === null || s.site.lower.mode === 'lock') return site
   if (s.site.lower.mode !== 'tighten') return own

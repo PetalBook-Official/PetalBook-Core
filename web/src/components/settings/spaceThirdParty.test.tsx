@@ -212,6 +212,17 @@ describe('the same row for who has no rights on the site', () => {
     expect(writes()[0]![2]).toEqual({ value: null })
   })
 
+  it('keeps the section and its row for this visit when the last choice is taken', async () => {
+    await drawn(locked('thirdParty.access', 'write'), (d) => {
+      d.area.spaceThirdParty.default = 'off'
+    })
+    await click(radio(ttp.levels.write))
+    await settle(() => writes().length === 1, 'sent')
+    await settle(() => radios().join() === ttp.levels.write, 'the answer')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(radio(ttp.levels.write).getAttribute('aria-checked')).toBe('true')
+  })
+
   it('keeps the window and the section when the last app is taken out', async () => {
     await drawn(set('thirdParty.access', 'off'), reaching('Helper'))
     await settle(() => !!button(words.apps(1), section()!), 'the way to the apps')

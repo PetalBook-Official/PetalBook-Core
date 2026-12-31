@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { act } from 'react'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
@@ -466,6 +467,62 @@ describe('a site administrator in an organization’s scope', () => {
     expect(part('third-party-allow').textContent).toContain('any-listed.example')
   })
 
+  // Its mode is any, so its allow list is not in force: left from when it was "only listed".
+  const leftover = { mode: 'any' as const, allow: ['good.example'], block: [] }
+  const addAllowed = async (app: string) => {
+    await click(button(ttp.admin.narrow, part('third-party-allow')))
+    await settle(() => dialog() !== undefined, 'the dialog')
+    await type(dialog().querySelector<HTMLInputElement>('input[type="text"], input:not([type])')!, app)
+    await click(button(ttp.admin.add, dialog()))
+    await settle(() => writes('PUT', `/api/admin/tenants/${acme}/settings/`).length === 1, 'sent')
+    return writes('PUT', `/api/admin/tenants/${acme}/settings/`)[0][1]
+  }
+
+  it('saves an app of a list that is not in force, which then is', async () => {
+    m = await inScope(listedSite(leftover))
+    await ready()
+    expect(rowOf('good.example').querySelector('button')).toBeNull()
+    expect(await addAllowed('good.example')).toMatchObject({
+      value: { mode: 'listed', allow: ['good.example'], block: [] },
+    })
+  })
+
+  it('does not bring back the apps of a list that is not in force with the first one added', async () => {
+    m = await inScope(listedSite(leftover))
+    await ready()
+    expect(await addAllowed('other.example')).toMatchObject({
+      value: { mode: 'listed', allow: ['other.example'], block: [] },
+    })
+  })
+
+  it('offers only the days a restriction of the site leaves, and no "no limit" but to follow it', async () => {
+    m = await inScope((d) => {
+      org('write')(d)
+      setSite(d, 'thirdParty.maxDays', 60, { mode: 'restrict', max: 60 })
+    })
+    await ready()
+    const select = document.querySelector<HTMLSelectElement>(`select[aria-label="${ttp.admin.duration}"]`)!
+    expect([...select.options].map((o) => [o.value, o.disabled])).toEqual([
+      ['', true],
+      ['30', false],
+      ['60', false],
+      ['90', true],
+      ['180', true],
+      ['365', true],
+    ])
+    expect(part('third-party-access').textContent).toContain(ttp.admin.limitedBySite)
+  })
+
+  it('has "no limit" shut where the site has a number of days', async () => {
+    m = await inScope((d) => {
+      org('write')(d)
+      setSite(d, 'thirdParty.maxDays', 90, { mode: 'allow' })
+    })
+    await ready()
+    const select = document.querySelector<HTMLSelectElement>(`select[aria-label="${ttp.admin.duration}"]`)!
+    expect([...select.options].filter((o) => o.disabled).map((o) => o.value)).toEqual([''])
+  })
+
   it('shows what the site lists and blocks, with no way to remove it', async () => {
     m = await inScope((d) => {
       org('write')(d)
@@ -541,6 +598,26 @@ describe('an organization’s administrator, where the site holds a setting', ()
       ['90', false],
     ])
     expect(choices(ttp.tokens.age)).toBeNull()
+  })
+
+  it('has no "no limit" where following the site gives a number of days', async () => {
+    m = await open(org(site('thirdParty.maxDays', 90, 'allow')))
+    await settled()
+    await settle(() => choices(ttp.admin.duration) !== null, 'the days')
+    expect(choices(ttp.admin.duration)!.map(([v]) => v)).toEqual(['30', '90', '180', '365'])
+    // The token's age has nothing above it.
+    expect(choices(ttp.tokens.age)!.map(([v]) => v)).toContain('')
+  })
+
+  it('goes by the value of a rule for the organization that stands above', async () => {
+    const rule = (key: string, value: number) => (d: FixtureData) =>
+      ownRule(d, '01TNACMEXX', key, {
+        rules: [{ source: 'manual', value, lower: null, inEffect: true }],
+      })
+    m = await open(org(site('thirdParty.maxDays', null, 'allow'), rule('thirdParty.maxDays', 45)))
+    await settled()
+    await settle(() => choices(ttp.admin.duration) !== null, 'the days')
+    expect(choices(ttp.admin.duration)!.map(([v]) => v)).toEqual(['30', '45', '90', '180', '365'])
   })
 
   it('has neither the apps nor their connections while the site has third-party apps off', async () => {
@@ -661,6 +738,29 @@ describe('an organization’s administrator, where the site holds a setting', ()
 
   it('has the page at the address again once it is on, whatever is remembered', async () => {
     await again(shut, org())
+    await settled()
+  })
+
+  it('does not say page not found while an old off is asked about again', async () => {
+    let data: FixtureData
+    let gate: Promise<void> | null = null
+    let release: () => void = () => undefined
+    m = await mount(routes, {
+      entries: ['/admin/security/access'],
+      signIn: true,
+      fixtures: { mode: 'accounts', data: (d) => shut((data = d)) },
+      delay: (_m, url) => (url.startsWith('/api/admin/third-party/policy') && gate) || 0,
+    })
+    await nowhere()
+    setSite(data!, 'thirdParty.access', 'write', { mode: 'tighten' })
+    setSite(data!, 'tokens.access', 'write', { mode: 'tighten' })
+    gate = new Promise<void>((r) => (release = r))
+    await act(async () => {
+      void m!.qc.invalidateQueries({ queryKey: ['admin', 'thirdParty', 'policy'] })
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    expect(text()).not.toContain(t.notFound)
+    await act(async () => release())
     await settled()
   })
 

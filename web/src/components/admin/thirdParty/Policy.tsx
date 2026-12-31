@@ -23,6 +23,7 @@ import { Segmented } from '@/components/ui/segmented'
 import { ttp } from '@/i18n/thirdParty'
 import { t } from '@/i18n'
 import { isLocked, useLeavesOutHeld } from '@/lib/siteLimit'
+import { HOME_TENANT } from '@/lib/currentTenant'
 import { failureText } from '@/lib/failure'
 import { fold } from '@/lib/spaceList'
 import { useOwnToast } from '@/lib/ownToast'
@@ -135,10 +136,13 @@ export function DaysRow({ title, ...props }: PolicyProps & { title: string }) {
   const leaveOut = useLeavesOutHeld()
   const value = (setting.effective ?? null) as number | null
   const rule = setting.reason
-  const max = rule?.mode === 'tighten' && typeof rule.floor === 'number' ? rule.floor : null
-  const choices = leaveOut
-    ? openDays(setting, tenant).filter((n): n is number => n !== null)
-    : [...new Set([...DAYS, ...(value === null ? [] : [value]), ...(max === null ? [] : [max])])].sort((a, b) => a - b)
+  const max = rule?.mode === 'tighten' && typeof rule.floor === 'number' ? rule.floor : (rule?.max ?? null)
+  const all = [...new Set([...DAYS, ...(value === null ? [] : [value]), ...(max === null ? [] : [max])])].sort(
+    (a, b) => a - b,
+  )
+  // Under a lock the whole control is shut; the default organization has no layer of its own.
+  const open = isLocked(setting) || tenant === HOME_TENANT ? [null, ...all] : openDays(setting, tenant)
+  const choices = leaveOut ? openDays(setting, tenant).filter((n): n is number => n !== null) : all
   return (
     <div>
       <SettingsRow title={title}>
@@ -149,12 +153,12 @@ export function DaysRow({ title, ...props }: PolicyProps & { title: string }) {
           onChange={(e) => void save(e.target.value === '' ? null : Number(e.target.value))}
         >
           {(!leaveOut || openDays(setting, tenant).includes(null)) && (
-            <option value="" disabled={max !== null}>
+            <option value="" disabled={!open.includes(null)}>
               {words.noLimit}
             </option>
           )}
           {choices.map((n) => (
-            <option key={n} value={n} disabled={max !== null && n > max}>
+            <option key={n} value={n} disabled={!open.includes(n)}>
               {words.days(n)}
             </option>
           ))}
@@ -183,6 +187,10 @@ export function AppsRows(props: PolicyProps) {
   // An organization cannot allow more than a site that allows only its list: that stands chosen, and "all" is shut.
   const siteListed = !!tenant && siteMode === 'listed'
   const mode = siteListed ? 'listed' : own.mode
+  // Under a site's list, an allow list of an organization that is not "only listed" counts for nothing: it reads as
+  // empty, and the first app added takes its place.
+  const ownList = (list: 'allow' | 'block') =>
+    list === 'allow' && siteListed && own.mode !== 'listed' ? [] : own[list]
   // What the two layers come to for an app: neither blocks it, and each that has a list lists it.
   const named = (list: 'allow' | 'block', by: ThirdPartyAppEntry['by'], app: string) =>
     entries.some((e) => e.list === list && e.by === by && e.app === app)
@@ -203,7 +211,7 @@ export function AppsRows(props: PolicyProps) {
       if (leaveOut && (!siteLets(e.app) || (e.by === 'site' && list === 'allow' && siteMode !== 'listed'))) continue
       const row = rows.get(e.app) ?? { app: e.app, site: false, mine: false, refused: false }
       if (e.by === 'site') row.site = true
-      if (e.by === layer) row.mine = true
+      if (e.by === layer) row.mine = ownList(list).includes(e.app)
       row.refused = list === 'allow' && !allows(e.app)
       rows.set(e.app, row)
     }
@@ -250,14 +258,14 @@ export function AppsRows(props: PolicyProps) {
             narrows={siteListed && list === 'allow' && own.mode !== 'listed'}
             disabled={disabled}
             may={may && setting.editable}
-            own={own[list]}
+            own={ownList(list)}
             onRemove={(app) =>
               void writeList(
                 list,
-                own[list].filter((a) => a !== app),
+                ownList(list).filter((a) => a !== app),
               )
             }
-            onAdd={(app, refused) => writeList(list, [...own[list], app], true, refused)}
+            onAdd={(app, refused) => writeList(list, [...ownList(list), app], true, refused)}
           />
         ))}
     </div>

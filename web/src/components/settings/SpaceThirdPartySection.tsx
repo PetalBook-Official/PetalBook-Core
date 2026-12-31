@@ -31,8 +31,11 @@ export function SpaceThirdPartySection({ space }: { space: string }) {
   // window with it.
   const [seen, setSeen] = useState(false)
   const none = useRef<HTMLParagraphElement>(null)
+  // Likewise once something was chosen here: the choice that leaves one must not take the row from under the finger.
+  const [saved, setSaved] = useState(false)
   const save = useMutation({
     mutationFn: (value: AccessLevel | null) => thirdPartyApi.putSpaceAccess(space, value),
+    onMutate: () => setSaved(true),
     onSuccess: (next) => qc.setQueryData(thirdPartyKeys.space(space), next),
     onError: (e) => {
       own.error(failureText(e))
@@ -61,13 +64,13 @@ export function SpaceThirdPartySection({ space }: { space: string }) {
   }
   // A server that has no such thing, or does not answer: the row is not there. Its room is kept where it was the last time.
   if (!query.data) return query.isPending && isOn(known) ? <SectionSkeleton rows={1} /> : null
-  if (!there(query.data) && !seen) return null
+  if (!there(query.data) && !seen && !saved) return null
   const { access, grants } = query.data
   const choices = open(access)
   return (
     <div data-slot="space-third-party">
       <SettingsSection title={words.title} id="space-third-party-title">
-        {row(access) && (
+        {(row(access) || saved) && (
           <div>
             <SettingsRow title={words.level}>
               <Segmented

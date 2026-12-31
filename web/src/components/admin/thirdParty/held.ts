@@ -17,14 +17,22 @@ export const held = (s: ThirdPartyPolicySetting, tenant: string | undefined) =>
 export const openLevels = (s: ThirdPartyPolicySetting, tenant: string | undefined): AccessLevel[] =>
   openChoices(LEVELS, held(s, tenant), (v, floor) => LEVELS.indexOf(v) <= LEVELS.indexOf(floor))
 
-// The days to list, null for no limit: the common ones, the one in effect and the most there may be.
+// What an organization's own empty value gives: the value of the site's rule for it, where one stands, or the site's.
+const above = (s: ThirdPartyPolicySetting) => s.tenant?.rules?.find((r) => r.inEffect)?.value ?? s.site.value ?? null
+
+// The days to list, null for no limit: the common ones, the one in effect and the most there may be. An organization
+// writes "no limit" as its empty value, which follows the layer above: it is a choice only where that has no limit.
 export function openDays(s: ThirdPartyPolicySetting, tenant: string | undefined): (number | null)[] {
   const value = (s.effective ?? null) as number | null
   // What the rule above names is a choice too: the floor, and the most there may be.
   const floor = s.reason?.mode === 'tighten' ? s.reason.floor : undefined
   const named = [floor, s.reason?.max].filter((n): n is number => typeof n === 'number')
   const all = [...new Set([...DAYS, value, ...named])].filter((n): n is number => n !== null).sort((a, b) => a - b)
-  return openChoices<number | null>([null, ...all], held(s, tenant), (v, most) => v !== null && v <= (most as number))
+  return openChoices<number | null>(
+    !tenant || above(s) === null ? [null, ...all] : all,
+    held(s, tenant),
+    (v, most) => v !== null && v <= (most as number),
+  )
 }
 
 export interface Shown {
@@ -78,12 +86,14 @@ export function useThirdPartyShown(
     place,
   )
   if (!asked) return { page: 'on', told: 'on', gone: false, parts: ALL }
+  // An old "there is none" that is being asked about again says nothing yet: the address waits for the answer.
+  const doubted = !!told && !told.apps && !told.tokens && q.isStale && q.isFetching
   // By the count of failures: asking again clears the error, and the page that asks must stay while it does.
   const lost = !q.data && q.errorUpdateCount > 0
   return {
     page,
-    told: told ? known(told.apps || told.tokens) : lost ? 'on' : 'unknown',
-    gone: !!told && !told.apps && !told.tokens,
+    told: doubted ? 'unknown' : told ? known(told.apps || told.tokens) : lost ? 'on' : 'unknown',
+    gone: !doubted && !!told && !told.apps && !told.tokens,
     parts: Object.fromEntries(
       Object.entries(last)
         .filter(([, v]) => isKnown(v))
