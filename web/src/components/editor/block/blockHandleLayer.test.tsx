@@ -341,6 +341,25 @@ describe('the block menu', () => {
     await view.unmount()
   })
 
+  it('turns a callout into another kind or a quote', async () => {
+    const { editor, view } = await page('> [!NOTE]\n> 甲\n')
+    await hover(editor, '甲')
+    await click(grip()!)
+    const sub = item('转换为')
+    await act(async () => {
+      sub.focus()
+      sub.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    await expect.poll(() => all('[role^="menuitem"]').some((el) => el.textContent === '警告')).toBe(true)
+    const labels = all('[role^="menuitem"]').map((el) => el.textContent)
+    expect(labels).toContain('引用')
+    expect(labels).not.toContain('说明')
+    expect(labels).not.toContain('标题 1')
+    await click(item('警告'))
+    expect(markdownOf(editor)).toBe('> [!WARNING]\n> 甲\n')
+    await view.unmount()
+  })
+
   it('has no "turn into" for a table, and none of the moves a table cannot make', async () => {
     const { editor, view } = await page('| 甲 | 乙 |\n| - | - |\n| 1 | 2 |\n')
     await hover(editor, '1')

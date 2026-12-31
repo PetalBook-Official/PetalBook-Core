@@ -584,6 +584,17 @@ describe('the bubble over a selection', () => {
 })
 
 describe("the block's actions", () => {
+  it('offer the kinds of a callout in one, with its own on', async () => {
+    await up('> [!TIP]\n> 甲\n\n乙\n')
+    await selectIn(0)
+    await tick()
+    await click(byLabel('这一块的操作'))
+    expect(sheetButton('提示').getAttribute('aria-pressed')).toBe('true')
+    expect(sheetButton('警告').getAttribute('aria-pressed')).not.toBe('true')
+    await click(sheetButton('警告'))
+    expect(editorOf().getJSON().content![0]).toMatchObject({ type: 'blockquote', attrs: { alert: 'WARNING' } })
+  })
+
   it('come up as a sheet over the bar from …, with the block outlined; its close button and a tap outside put it away', async () => {
     await up('甲\n\n乙\n\n丙\n')
     await selectIn(1)

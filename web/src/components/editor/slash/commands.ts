@@ -75,10 +75,20 @@ function quoteAround({ $from }: Selection): { node: PMNode; pos: number } | null
   return null
 }
 
+// Pressed again where it is on, as a quote is: a callout becomes a quote.
+const toggleAlert = (c: ChainedCommands) =>
+  c.command(({ tr, commands, dispatch }) => {
+    const quote = quoteAround(tr.selection)
+    const on = alertKind(quote?.node.attrs.alert)
+    if (!quote) return commands.wrapIn('blockquote', { alert: 'NOTE' })
+    if (dispatch) tr.setNodeAttribute(quote.pos, 'alert', on ? null : 'NOTE')
+    return true
+  })
+
 // A quote becomes a callout, a callout another one, and any other text one with it inside.
-const setAlert = (kind: AlertKind | null) => (c: ChainedCommands) =>
+const setAlert = (kind: AlertKind) => (c: ChainedCommands) =>
   c.command(({ tr, dispatch, commands }) => {
-    const alert = kind?.toUpperCase() ?? null
+    const alert = kind.toUpperCase()
     const quote = quoteAround(tr.selection)
     if (!quote) return commands.wrapIn('blockquote', { alert })
     if (dispatch) tr.setNodeAttribute(quote.pos, 'alert', alert)
@@ -166,7 +176,7 @@ export const COMMANDS: SlashCommand[] = [
     group: 'turn',
     inline: false,
     keywords: ['tishikuang', 'tsk', 'callout', 'alert', 'admonition', 'note', 'info', '[!'],
-    chain: setAlert('note'),
+    chain: toggleAlert,
   },
   ...ALERT_KINDS.map((kind): SlashCommand => ({
     id: kind,
@@ -428,3 +438,9 @@ export function matchCommands(
 }
 
 export const isInAlert = (editor: Editor): boolean => !!alertKind(quoteAround(editor.state.selection)?.node.attrs.alert)
+
+// Whether the cursor is in a callout, for the item that makes one, or in one of the item's kind.
+export const isAlertHere = (editor: Editor, c: SlashCommand): boolean => {
+  const kind = alertKind(quoteAround(editor.state.selection)?.node.attrs.alert)
+  return kind !== null && (c.id === 'alert' || c.id === kind)
+}

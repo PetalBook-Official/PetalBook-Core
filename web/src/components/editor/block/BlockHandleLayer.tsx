@@ -271,7 +271,7 @@ function Handles({ editor, hover, touch, keys }: { editor: Editor; hover: boolea
   }
 
   const block = current()
-  const turnable = block && canTurn(block) ? turnChoices(editor, block) : []
+  const turnable = !block ? [] : canTurn(block) ? turnChoices(editor, block) : quoteChoices(block)
 
   return (
     <HandleLayer editor={editor} onMouseEnter={() => clearTimeout(hideTimer.current)}>
@@ -404,13 +404,20 @@ function Handles({ editor, hover, touch, keys }: { editor: Editor; hover: boolea
   )
 }
 
+// A quote as a whole becomes a callout, a callout one of another kind or a quote. (One that begins with a quote is left
+// out: the cursor would be put into that.)
+function quoteChoices({ node }: Block) {
+  if (node.type.name !== 'blockquote' || node.firstChild?.type.name === 'blockquote') return []
+  const callout = !!alertKind(node.attrs.alert)
+  return COMMANDS.filter((c) => c.id === 'quote' || (callout ? c.group === 'kind' : c.id === 'alert')).filter(
+    (c) => !isCurrent(c, node, null),
+  )
+}
+
 // What the block can be turned into: the items that apply, without the one it already is.
 export function turnChoices(editor: Editor, block: Block) {
   const parent = editor.state.doc.resolve(block.pos).parent
   return COMMANDS.filter(
-    (c) =>
-      (c.group === 'turn' || (c.group === 'kind' && !!alertKind(block.node.attrs.alert))) &&
-      !isCurrent(c, block.node, parent) &&
-      canTurnInto(editor, c, block.pos),
+    (c) => c.group === 'turn' && !isCurrent(c, block.node, parent) && canTurnInto(editor, c, block.pos),
   )
 }
