@@ -73,8 +73,15 @@ export const draftRoutes: Route[] = [
     '/api/spaces/:space/pages/:id/draft',
     (c) => {
       const s = spaceOf(c)
-      const p = pageOf(s, c.params.id)
       const version = c.query.get('version')
+      const left = s.orphans?.[c.params.id]
+      if (left) {
+        if (version && left.version !== version)
+          throw new Refusal(409, 'conflict', 'the draft on the server is not that one')
+        delete s.orphans![c.params.id]
+        return
+      }
+      const p = pageOf(s, c.params.id)
       const rev = c.query.get('rev')
       if (version && rev && revOf(p) !== rev) throw conflict(s, p)
       if (version && s.drafts[p.id]?.version !== version) throw conflict(s, p)

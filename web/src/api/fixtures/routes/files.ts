@@ -817,6 +817,13 @@ export const fileRoutes: Route[] = [
     '/api/spaces/:space/pages/:id',
     (c) => {
       const s = spaceOf(c)
+      const left = s.orphans?.[c.params.id]
+      if (left && !s.pages.some((x) => x.id === c.params.id)) {
+        const { version, baseRev, meta, body } = left
+        throw new Refusal(404, 'not_found', 'No such page.', {
+          draft: { version, baseRev, meta, body, updated: rfc3339(left.updated), stale: true },
+        })
+      }
       const p = pageOf(s, c.params.id)
       const draft = draftView(s, p)
       const committed = draft ? null : committedView(s, p)

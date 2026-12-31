@@ -388,6 +388,7 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     quota: str(b.quota),
     scope: str(b.scope),
     feature: featureName(str(b.feature)),
+    max: count((b.current as Record<string, unknown> | undefined)?.max),
     spaces: count(b.spaces),
     accounts: count(b.accounts),
     action: str(b.action),

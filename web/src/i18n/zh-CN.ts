@@ -383,6 +383,7 @@ export const zhCN = {
     notFound: '找不到此页面，可能已被删除。',
     backToList: '回到列表',
     recoverTitle: '此设备上保留有此页面未保存的文字',
+    keptTitle: '你在此页面有未保存的文字',
     recoverHelp: '页面已不在服务器上，但你上次输入的内容仍保留在此设备上。可将其恢复为一个新页面。',
     recover: '恢复到新页面',
     recovering: '正在恢复…',

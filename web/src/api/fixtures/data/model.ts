@@ -118,6 +118,8 @@ export interface SpaceData {
   settingsNotices: SettingsNotice[]
   // One signed-in person, so one draft per page.
   drafts: Record<string, DraftRec>
+  // The person's drafts of pages that are gone, by page: what GET of such a page answers with its 404.
+  orphans?: Record<string, DraftRec>
   // The draft the server applied on its own (the sweeper), by page: its version and the rev the file got. Kept until a
   // draft is stored or deleted again; read only while the file is still at that rev.
   swept: Record<string, { version: string; rev: string }>

@@ -215,7 +215,7 @@ const BY_LINK_EDIT: [string[], RegExp][] = [
 const HISTORY = new RegExp(`^${PAGE}/(history|versions/[^/]+)$`)
 
 // What a request of a space answers a person who has only its link; null: the route answers it.
-export function linkRefusal(d: FixtureData, method: string, path: string) {
+export function linkRefusal(d: FixtureData, method: string, path: string, body?: string) {
   const [, id, rest = ''] = /^\/api\/spaces\/([^/]+)(\/.*)?$/.exec(path) ?? []
   const s = id && [...d.spaces, ...d.admin.otherSpaces].find((x) => x.info.id === id)
   if (!s) return null
@@ -226,6 +226,13 @@ export function linkRefusal(d: FixtureData, method: string, path: string) {
   if (!onlyByLink(d, s)) return null
   const edit = linkGives(d, s) === 'edit'
   const open = (list: [string[], RegExp][]) => list.some(([m, re]) => m.includes(method) && re.test(rest))
+  // More pages in one change than somebody with only the link may ever make.
+  if (edit && method === 'POST' && rest === '/pages/batch') {
+    const { ids, op } = JSON.parse(body || '{}') as { ids?: unknown[]; op?: string }
+    const max = op === 'set' || op === 'tags' ? 60 : 12
+    if ((ids?.length ?? 0) > max)
+      return { status: 409, code: 'link_pages_limit' as const, message: 'Too many pages.', extra: { current: { max } } }
+  }
   if (open(BY_LINK) || (edit && open(BY_LINK_EDIT))) return null
   if (method === 'GET' && HISTORY.test(rest))
     return edit ? null : { status: 403, code: 'no_permission' as const, message: 'You need the write permission.' }
@@ -250,7 +257,14 @@ export function withSharing(d: FixtureData, s: SpaceData, info: SpaceInfo): Spac
     const permissions = [...new Set([...info.permissions, ...permissionsOf(linked)])]
     if (linked === 'edit' && !info.permissions.includes('write')) out.storeAfter = 6
     if (member || info.permissions.includes('members')) return { ...out, permissions }
-    return { ...out, role: linked === 'edit' ? 'editor' : 'viewer', permissions }
+    return {
+      ...out,
+      role: linked === 'edit' ? 'editor' : 'viewer',
+      permissions,
+      // Where the space is kept is not theirs to know.
+      sync: 'local',
+      storage: info.storage && { cache: info.storage.cache, assets: 'space', remote: null },
+    }
   }
   if (!via || member) return out
   // An administrator who is no member keeps the role '' and their own permissions beside the organization's.

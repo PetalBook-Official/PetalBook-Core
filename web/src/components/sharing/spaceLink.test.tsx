@@ -3,11 +3,13 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act, useContext, useState } from 'react'
 import { Route, Routes } from 'react-router'
 import { refreshSpaceAccess, useCanExport, useChecks, useDaily, useSeesHistory, useSpaces } from '@/api/hooks'
+import { spaceApi, type ApiError } from '@/api/client'
 import { MOCK_ADMIN } from '@/api/fixtures/data/people'
 import { foreignSpace } from '@/api/fixtures/data/scenes'
 import type { SharingAccess } from '@/api/fixtures/data/sharing'
 import type { FixtureServer } from '@/api/fixtures/server'
 import type { SpaceInfo } from '@/api/types'
+import { apiErrorText } from '@/i18n/apiErrors'
 import { storePace } from '@/editor/saveController'
 import { FileOpsProvider } from '@/components/files/FileOps'
 import HomePage from '@/components/home/HomePage'
@@ -238,6 +240,21 @@ describe('a space the person has by its link', () => {
     const space = m!.fx.call('GET', `/api/spaces/${id}`).body as { space: SpaceInfo }
     expect(space.space.storeAfter).toBe(6)
     expect(storePace(6)).toEqual({ debounceMs: 6000, maxWaitMs: 12000 })
+  })
+
+  it('is told the most one change may cover, with nothing about trying later', async () => {
+    await visit('linkEdit')
+    const ids = Array.from({ length: 13 }, (_, i) => `page${i}`)
+    const refused = await spaceApi(id)
+      .batchPages({ op: 'delete', ids })
+      .then(
+        () => null,
+        (e: ApiError) => e,
+      )
+    expect(refused!.code).toBe('link_pages_limit')
+    expect(refused!.message).toBe(apiErrorText('link_pages_limit', { max: '12' }))
+    expect(refused!.message).toContain('12')
+    expect(refused!.message).not.toMatch(/later|稍后/)
   })
 
   it('keeps the page that is open when the link is replaced', async () => {

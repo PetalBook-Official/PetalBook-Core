@@ -293,6 +293,32 @@ function seedSpaceLink(d: FixtureData, tenant: string, own: SpaceData, how: stri
   }
   other('01FDEMOLINKR', '海港改造项目', 'linkRead', SPACE_LINKS.read, '⚓')
   other('01FDEMOLINKE', '联合发布筹备', 'linkEdit', SPACE_LINKS.edit, '🚀')
+  // More pages than one change through a link may cover, and in each space a page that is gone with unsaved text in it.
+  const edited = d.spaces.find((s) => s.info.id === '01FDEMOLINKE')!
+  for (let i = 1; i <= 13; i++) {
+    const id = `01FDEMOLINKEL${i}`
+    edited.pages.push({
+      id,
+      folder: '清单',
+      file: `清单-${i}.md`,
+      meta: { id, title: `发布清单 ${i}`, created: '2026-11-20' },
+      body: '',
+      updated: now - (i + 4) * hour,
+    })
+  }
+  for (const id of ['01FDEMOLINKR', '01FDEMOLINKE']) {
+    const s = d.spaces.find((x) => x.info.id === id)!
+    s.orphans = {
+      [`${id}GONE`]: {
+        version: 'v-gone',
+        baseRev: 'gone',
+        meta: { id: `${id}GONE`, title: '验收安排', tags: ['项目'] },
+        body: '## 验收安排\n\n周四上午在现场核对交付清单，下午整理问题并确认负责人。\n\n- 场地和设备\n- 参加的人\n',
+        updated: now - 2 * hour,
+        first: now - 3 * hour,
+      },
+    }
+  }
 }
 
 // MOCK_SHARING (see above).

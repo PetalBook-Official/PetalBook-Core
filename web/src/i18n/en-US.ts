@@ -384,6 +384,7 @@ export const en: Messages = {
     notFound: 'This page was not found. It may have been deleted.',
     backToList: 'Back to the list',
     recoverTitle: 'Unsaved text from this page is still on this device',
+    keptTitle: 'This page has unsaved text of yours',
     recoverHelp:
       'The page is no longer on the server, but what you last typed here is still kept on this device. You can restore it as a new page.',
     recover: 'Restore as a new page',

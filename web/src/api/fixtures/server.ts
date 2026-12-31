@@ -194,8 +194,8 @@ export function createFixtureServer(options: FixtureOptions = {}): FixtureServer
     const terms = termsRefusal(data, method, path, headers?.get('x-petalbook-tenant'))
     if (terms) return fail(terms.status, terms.code, terms.message, terms.extra)
     // A person who has a space by its link only reaches some of its routes (routes/sharing.ts).
-    const closed = linkRefusal(data, method, path)
-    if (closed) return fail(closed.status, closed.code, closed.message)
+    const closed = linkRefusal(data, method, path, body)
+    if (closed) return fail(closed.status, closed.code, closed.message, 'extra' in closed ? closed.extra : undefined)
     // A space that is archived is restored when someone asks for it, and answers restoring until it is back.
     const away = restoreGate(data, path, now())
     if (away) return { status: away.status, body: away.body, headers: away.headers }
