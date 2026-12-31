@@ -44,7 +44,14 @@ const PAGE = '01FPLAN001'
 const OTHER = '01FPLAN002'
 let space: SpaceData
 
-async function show(access: 'read' | 'edit' = 'edit', byLink = false, maxUpload?: number, more = '', format?: number) {
+async function show(
+  access: 'read' | 'edit' = 'edit',
+  byLink = false,
+  maxUpload?: number,
+  more = '',
+  format?: number,
+  title = 'Plan',
+) {
   m = await mount(null, {
     signIn: true,
     routes: [
@@ -75,7 +82,7 @@ async function show(access: 'read' | 'edit' = 'edit', byLink = false, maxUpload?
         ...page,
         id: PAGE,
         file: 'Plan.md',
-        meta: { title: 'Plan', ...(format && { petalbook_format: format }) },
+        meta: { title, ...(format && { petalbook_format: format }) },
         body: `Agenda [x](/p/${OTHER})${more}`,
       })
       space.pages.push({ ...page, id: OTHER, file: 'Other.md', meta: { title: 'Other' }, body: 'words' })
@@ -119,6 +126,15 @@ describe('what Markdown shows nothing of', () => {
     expect(page()).toMatch(/hidden\.example.*internal note/)
     await act(async () => setEditableQuietly(editor(), false))
     expect(page()).not.toMatch(/internal note|hidden\.example/)
+  })
+})
+
+describe('a shared page without a title', () => {
+  it('has nothing in its place on paper', async () => {
+    await show('read', false, undefined, '', undefined, '')
+    const heading = document.querySelector('[data-slot="shared-page"] h1')!
+    expect(heading.textContent).toBe(tps.reader.untitled)
+    expect(heading.classList).toContain('print:hidden')
   })
 })
 

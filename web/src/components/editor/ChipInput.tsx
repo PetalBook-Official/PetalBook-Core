@@ -136,7 +136,8 @@ export function ChipInput({
   }
 
   return (
-    <div className="relative">
+    // (Marked while it has no chip: print leaves it out.)
+    <div data-chips data-empty={values.length === 0 || undefined} className="relative">
       <Rows as="div" className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
         {icon}
         {values.map((v) => (

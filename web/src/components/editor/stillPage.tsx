@@ -122,7 +122,7 @@ export function useStillPage({
           on={subtitleKey(page)}
           className="pb-subtitle mt-1 break-words whitespace-pre-wrap pointer-coarse:min-h-9"
         >
-          {fields.subtitle || <span className="opacity-50">{t.editor.subtitlePlaceholder}</span>}
+          {fields.subtitle || <span className="opacity-50 print:hidden">{t.editor.subtitlePlaceholder}</span>}
         </Stays>
       ) : null,
     fields: <StillFields page={page} write={write} />,
@@ -134,7 +134,7 @@ export function useStillPage({
             // What an empty page is for, as the editor says it.
             <div className="pb-prose">
               <p>
-                <span className="pointer-events-none float-left h-0 text-muted-foreground opacity-65">
+                <span className="pointer-events-none float-left h-0 text-muted-foreground opacity-65 print:hidden">
                   {t.editor.bodyPlaceholder}
                 </span>
                 <br />

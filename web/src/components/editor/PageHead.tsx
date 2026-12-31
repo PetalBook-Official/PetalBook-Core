@@ -261,7 +261,7 @@ function KnownTitle({
     <div className="flex items-start gap-2" {...useStays(headKey(title, icon))}>
       {icon && <HeadIcon icon={icon} color={color} onClick={onIcon} />}
       <div className="pb-title min-w-0 flex-1 break-words whitespace-pre-wrap">
-        {title || <span className="text-muted-foreground opacity-50">{t.editor.titlePlaceholder}</span>}
+        {title || <span className="text-muted-foreground opacity-50 print:hidden">{t.editor.titlePlaceholder}</span>}
       </div>
     </div>
   )

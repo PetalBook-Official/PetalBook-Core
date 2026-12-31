@@ -243,6 +243,28 @@ export const noticesByShell = () => has('notify.show')
 export const showNotice = (notice: Notice) => call('notify.show', notice)
 // Whether the person wants notices, and what the bell says: while no window of the place is open, the shell looks itself.
 export const watchNotices = (on: boolean, unread: number) => call('notify.watch', { on, unread })
+// What became of the last notice the system was given: `on` it was shown, `off` it was not, `unknown` none was given
+// yet. Only of a shell that lists `notices.state`; null: it does not, or it failed, and nothing is known.
+const NOTICES_STATES = ['on', 'off', 'unknown'] as const
+export type NoticesState = (typeof NOTICES_STATES)[number]
+const noticesStateOf = (a: unknown) =>
+  NOTICES_STATES.find((s) => s === (a as { state?: unknown } | null)?.state) ?? null
+export const tellsNoticesState = () => has('notices.state')
+export async function noticesState(): Promise<NoticesState | null> {
+  if (!tellsNoticesState()) return null
+  try {
+    return noticesStateOf(await current()!.call('notices.state'))
+  } catch {
+    return null
+  }
+}
+export function onNoticesState(handler: (state: NoticesState) => void): (() => void) | null {
+  if (!tellsNoticesState() || !hasEvent('notices.stateChanged')) return null
+  return current()!.on('notices.stateChanged', (payload) => {
+    const state = noticesStateOf(payload)
+    if (state) handler(state)
+  })
+}
 
 // --- notices to a closed app (apps.md §7.2, "Push") ---
 //

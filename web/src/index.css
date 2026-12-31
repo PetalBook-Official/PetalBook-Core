@@ -2857,6 +2857,25 @@ html[data-floating-bar] .pb-connection {
     .pb-upload-placeholder {
         display: none !important;
     }
+    /* Nor where the person was typing. */
+    * {
+        caret-color: transparent !important;
+    }
+    /* What says that something could be written where nothing is: not on paper. */
+    textarea.pb-title:placeholder-shown,
+    textarea.pb-subtitle:placeholder-shown,
+    [data-chips][data-empty],
+    [data-slot="edit-presets"],
+    [data-slot="add-icon"],
+    [data-slot="system-fields"]:has(> button[aria-expanded="false"]),
+    [data-slot="property-panel"] [data-field][data-empty],
+    [data-slot="property-panel"]:not(:has([data-field]:not([data-empty]), [data-slot="not-in-type"])) {
+        display: none !important;
+    }
+    .pb-prose p.is-editor-empty:first-child::before,
+    .pb-prose p.is-empty.pb-placeholder::before {
+        content: none;
+    }
     [data-slot="sidebar-wrapper"] {
         display: block !important;
         min-height: 0 !important;
