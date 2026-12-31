@@ -44,7 +44,7 @@ import { signOutTo } from '@/lib/auth'
 import { finishesSignIn } from '@/lib/shell'
 import { levelOf } from '@/lib/ownLevel'
 import { parseTagColor } from '../lib/tagColors.ts'
-import { can, permissionsOf, type SpacePermissions } from '../lib/permissions.ts'
+import { byLinkOnly, can, permissionsOf, seesHistory, type SpacePermissions } from '../lib/permissions.ts'
 import { can as holds } from '../lib/access.ts'
 import { propsOfMeta } from '../lib/pageTypes.ts'
 import type {
@@ -643,7 +643,19 @@ export const useCan = (permission: Permission): boolean => useSpacePermissions()
 export function useCanExport(): boolean {
   const { id, spaces } = useActiveSpace()
   const space = spaces.find((s) => s.id === id)
-  return can(space, 'read') && space?.canExport !== false
+  // No route hands a file of the space's pages to who has only its link.
+  return can(space, 'read') && space?.canExport !== false && !byLinkOnly(space)
+}
+
+// Whether the space being shown is the person's by its link alone (lib/permissions).
+export function useByLinkOnly(): boolean {
+  const { id, spaces } = useActiveSpace()
+  return byLinkOnly(spaces.find((s) => s.id === id))
+}
+
+export function useSeesHistory(): boolean {
+  const { id, spaces } = useActiveSpace()
+  return seesHistory(spaces.find((s) => s.id === id))
 }
 export { can }
 
@@ -2624,10 +2636,11 @@ export function dayOf(now: Date): { date: string; tz: number } {
 export function useDaily(date: string, tz: number, skip: number, lang: string, enabled = true) {
   const space = useSpaceId()
   const { read } = useSpacePermissions()
+  const linked = useByLinkOnly()
   return useQuery({
     queryKey: keys.daily(space, date, skip, lang),
     queryFn: ({ signal }) => spaceApi(space).daily({ date, skip, lang, tz }, signal),
-    enabled: enabled && space !== '' && read,
+    enabled: enabled && space !== '' && read && !linked,
     staleTime: 5 * 60_000,
     placeholderData: keepPreviousData,
     // Nothing here is worth asking twice over a failure: the block just is not there.
@@ -2704,6 +2717,7 @@ export function useTopPages(params: Omit<ListParams, 'cursor' | 'limit'>, limit:
 export function useChecks(kind: ProblemKind | '') {
   const space = useSpaceId()
   const { read } = useSpacePermissions()
+  const linked = useByLinkOnly()
   return useInfiniteQuery({
     queryKey: keys.checks(space, kind),
     queryFn: ({ pageParam, signal }): Promise<ChecksResponse> =>
@@ -2711,7 +2725,7 @@ export function useChecks(kind: ProblemKind | '') {
     initialPageParam: '',
     getNextPageParam: (last) => last.next || undefined,
     staleTime: 0,
-    enabled: space !== '' && read,
+    enabled: space !== '' && read && !linked,
   })
 }
 
@@ -2720,6 +2734,7 @@ export function useChecks(kind: ProblemKind | '') {
 export function useProblemCount() {
   const id = useSpaceId()
   const { read } = useSpacePermissions()
+  const linked = useByLinkOnly()
   return useQuery({
     queryKey: ['space', id, 'checks', 'count'] as const,
     queryFn: async ({ signal }) => {
@@ -2731,7 +2746,7 @@ export function useProblemCount() {
       )
     },
     staleTime: 60_000,
-    enabled: id !== '' && read,
+    enabled: id !== '' && read && !linked,
   })
 }
 
@@ -3010,6 +3025,48 @@ export function useSetSharing(space: string) {
       const current = e instanceof ApiError ? (e.body as { current?: SpaceSharing } | undefined)?.current : undefined
       if (current) qc.setQueryData(keys.sharing(space), current)
       else void qc.invalidateQueries({ queryKey: keys.sharing(space) })
+    },
+  })
+}
+
+// The link of a whole space: its end date, replacing it, and who opened it (as a page's, api/pageSharing).
+const spaceOpenersKey = (space: string) => ['space', space, 'openers'] as const
+
+function useSpaceLinkChange<V>(space: string, call: (v: V) => Promise<SpaceSharing>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: call,
+    onSuccess: (v) => qc.setQueryData(keys.sharing(space), v),
+    onError: () => void qc.invalidateQueries({ queryKey: keys.sharing(space) }),
+  })
+}
+export const useSetSpaceLinkEnds = (space: string) =>
+  useSpaceLinkChange(space, (ends: string | null) => api.setSpaceLinkEnds(space, ends))
+export function useRenewSpaceLink(space: string) {
+  const qc = useQueryClient()
+  return useSpaceLinkChange(space, async () => {
+    const v = await api.renewSpaceLink(space)
+    // Who came by the old link is out of the list.
+    void qc.invalidateQueries({ queryKey: spaceOpenersKey(space) })
+    return v
+  })
+}
+export function useSpaceOpeners(space: string) {
+  return useInfiniteQuery({
+    queryKey: spaceOpenersKey(space),
+    initialPageParam: '',
+    queryFn: ({ pageParam, signal }) => api.spaceOpeners(space, pageParam, signal),
+    getNextPageParam: (last) => last.next || undefined,
+  })
+}
+export function useBlockSpaceOpener(space: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ user, block }: { user: string; block: boolean }) =>
+      block ? api.blockSpaceOpener(space, user) : api.unblockSpaceOpener(space, user),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: spaceOpenersKey(space) })
+      void qc.invalidateQueries({ queryKey: keys.sharing(space) })
     },
   })
 }

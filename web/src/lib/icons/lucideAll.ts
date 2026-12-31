@@ -4,7 +4,7 @@
 import { icons } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import tags from './iconTags.json'
-import { ZH_ALIASES } from './zhAliases'
+import { aliasesZhCN } from './zhAliases/zh-CN'
 import { kebab } from './check'
 
 export const ALL_ICONS: Record<string, LucideIcon> = Object.fromEntries(
@@ -15,6 +15,11 @@ export const ALL_NAMES: string[] = Object.keys(ALL_ICONS).sort()
 export const SEARCH_TEXT: Record<string, string> = Object.fromEntries(
   ALL_NAMES.map((n) => [
     n,
-    `${n.replace(/-/g, ' ')} ${(tags as Record<string, string>)[n] ?? ''} ${ZH_ALIASES[n] ?? ''}`.toLowerCase(),
+    `${n.replace(/-/g, ' ')} ${(tags as Record<string, string>)[n] ?? ''} ${aliasesZhCN[n] ?? ''}`.toLowerCase(),
   ]),
 )
+
+// The words of another language, for those who read it (useIcons).
+export function addAliases(aliases: Record<string, string>) {
+  for (const n of ALL_NAMES) if (aliases[n]) SEARCH_TEXT[n] += ` ${aliases[n]}`
+}

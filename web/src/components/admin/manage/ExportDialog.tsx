@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { ApiError } from '@/api/client'
 import { useCreateExport } from '@/api/manage'
 import { approvalOf } from '@/api/safeguards'
 import type { ExportRequest, Job } from '@/api/types'
@@ -53,7 +54,9 @@ export function ExportDialog({
         },
         onError: (e) => {
           setHeld(approvalOf(e) !== null)
-          setError(approvalOf(e) !== null ? '' : manageError(e))
+          // Asked for a person alone, a request with no space, or with more than one export takes, is refused as an invalid one.
+          const none = request.user !== undefined && e instanceof ApiError && e.code === 'invalid'
+          setError(approvalOf(e) !== null ? '' : none ? tg.exports.noneToExport : manageError(e))
         },
       },
     )

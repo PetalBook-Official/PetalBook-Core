@@ -43,7 +43,7 @@ function Link({ href, children }: { href: string; children: string }) {
   )
 }
 
-// Settings, About, in a desktop app that updates itself.
+// Settings, About, in an app that updates itself.
 export function UpdateAbout() {
   const { state, looking } = useUpdate()
   if (!state) return null

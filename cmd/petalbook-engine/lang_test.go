@@ -50,7 +50,8 @@ func TestDataFirstSpaceIsNamedByLang(t *testing.T) {
 		{"en-US", "My notes", "Inbox", nil},
 		{"zh-CN", "我的笔记", "收件箱", nil},
 		{"zh_CN.UTF-8", "我的笔记", "收件箱", nil},
-		{"zh-TW", "我的笔记", "收件箱", nil},
+		{"zh-TW", "我的筆記", "收件匣", nil},
+		{"zh_HK.UTF-8", "我的筆記", "收件匣", nil},
 		{"en-GB", "My notes", "Inbox", nil},
 		{"zh-CN", "我的笔记", "Quick", func(c *serveConfig) { c.inbox = "Quick" }},
 	} {

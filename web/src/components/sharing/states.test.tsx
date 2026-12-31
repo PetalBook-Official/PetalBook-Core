@@ -151,7 +151,9 @@ describe('a limited space', () => {
     await settle(() => document.querySelector('[data-slot="general-who"]') !== null, 'the access')
     await click(document.querySelector('[data-slot="general-who"]'))
     await settle(() => document.querySelector('[role="menuitemradio"]') !== null, 'the choices')
-    const org = [...document.querySelectorAll('[role="menuitemradio"]')].at(-1)!
+    const org = [...document.querySelectorAll('[role="menuitemradio"]')].find((e) =>
+      e.textContent?.startsWith(tsh.whoOrganization('Acme')),
+    )!
     expect(org.textContent).toBe(tsh.whoOrganization('Acme') + tsh.notAllowedByOrganization)
     expect(org.getAttribute('aria-disabled')).toBe('true')
   })

@@ -1860,6 +1860,8 @@ export const adminRoutes: Route[] = [
     'GET',
     '/api/admin/storage/people',
     (c) => {
+      if (!signedIn(c.data).siteAdmin && (c.query.get('sort') === 'lastActive' || c.query.get('inactiveDays')))
+        throw new Refusal(403, 'forbidden', 'site administrators only')
       const rows = c.data.auth.users
         .filter((u) => has(`${u.username} ${u.name}`, c.query.get('q')))
         .map((u): StoragePerson => storagePerson(c, u))
@@ -1906,8 +1908,8 @@ export const adminRoutes: Route[] = [
             ownInEffect: { spaces: true, bytes: true, pages: true, fileBytes: true },
             over: [],
             near: [],
-            measuredAt: null,
             ...rec.usage,
+            measuredAt: signedIn(c.data).siteAdmin ? (rec.usage?.measuredAt ?? null) : undefined,
           }
         })
         .filter((r) => !c.query.get('over') || r.over.length > 0)
@@ -3575,8 +3577,7 @@ function storagePerson(c: Ctx, u: UserRec): StoragePerson {
     user: { ...who(u), disabled: u.disabled },
     tenant: u.tenant?.id ?? DEFAULT_TENANT,
     created: u.created,
-    lastActive: u.created,
-    firstWrite: null,
+    ...(signedIn(c.data).siteAdmin ? { lastActive: u.created, firstWrite: null, measuredAt: null } : {}),
     dormant: false,
     connected: false,
     spaces: spacesOf(c).length,
@@ -3587,6 +3588,5 @@ function storagePerson(c: Ctx, u: UserRec): StoragePerson {
     overdueSpaces: 0,
     usageBytes: 0,
     heldBytes: person(c, u.id).held ?? 0,
-    measuredAt: null,
   }
 }

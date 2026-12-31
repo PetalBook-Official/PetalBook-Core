@@ -26,7 +26,7 @@ import { add, find, hash, newId, paged, Refusal, remove, reply, rfc3339, type Ct
 import { createLocalSpace, patchLocalSpace } from './localSpaces.ts'
 import { publicOf } from './publish.ts'
 import { memberInfo } from '../data/archive.ts'
-import { accessOfGeneral, inList, openToOf, sharingRules } from '../data/sharing.ts'
+import { accessOfGeneral, byLink, inList, sharingRules } from '../data/sharing.ts'
 import { siteUsable } from '../data/siteStorage.ts'
 import { pausedByStorage } from './pressure.ts'
 import { addToList } from './sharing.ts'
@@ -591,7 +591,8 @@ const MAX_PINNED = 20
 function setPin(c: Ctx, pinned: boolean) {
   if (c.data.auth.mode === 'single' && !c.data.auth.local) throw new Refusal(404, 'not_found', 'No such endpoint.')
   const s = spaceOf(c)
-  if (s.info.role === '' && !openToOf(c.data, s)) throw new Refusal(404, 'not_found', 'No such space.')
+  if (s.info.role === '' && !withSharing(c.data, s, s.info).permissions.length)
+    throw new Refusal(404, 'not_found', 'No such space.')
   if (pinned && !s.info.pinned && c.data.spaces.filter((x) => x.info.pinned).length >= MAX_PINNED)
     throw new Refusal(409, 'pin_limit', 'As many spaces are pinned as may be.', { current: { max: MAX_PINNED } })
   if (pinned === !!s.info.pinned) return reply(204, undefined)
@@ -659,7 +660,8 @@ export const fileRoutes: Route[] = [
       const rules = sharingRules(c.data, tenantOfSpace(s))
       const asked = (c.body as { general?: GeneralAccess | null }).general
       const access = asked === undefined ? undefined : accessOfGeneral(asked)
-      if (asked !== undefined && !access) throw new Refusal(400, 'invalid', 'general is not a general access.')
+      if (asked !== undefined && (!access || byLink(access)))
+        throw new Refusal(400, 'invalid', 'general is not a general access.')
       if (access && !rules.allowed.includes(access)) {
         if (rules.home) throw new Refusal(409, 'no_organization', 'The space belongs to no organization.')
         throw new Refusal(
@@ -818,6 +820,13 @@ export const fileRoutes: Route[] = [
     '/api/spaces/:space/pages/:id',
     (c) => {
       const s = spaceOf(c)
+      const left = s.orphans?.[c.params.id]
+      if (left && !s.pages.some((x) => x.id === c.params.id)) {
+        const { version, baseRev, meta, body } = left
+        throw new Refusal(404, 'not_found', 'No such page.', {
+          draft: { version, baseRev, meta, body, updated: rfc3339(left.updated), stale: true },
+        })
+      }
       const p = pageOf(s, c.params.id)
       const draft = draftView(s, p)
       const committed = draft ? null : committedView(s, p)

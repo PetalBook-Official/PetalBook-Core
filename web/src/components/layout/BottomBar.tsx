@@ -45,6 +45,7 @@ export function BottomBar() {
   const { active, searching, unread, canCreate, creating, setCreating, press, roots } = useBar(mobile)
   const keyboard = useKeyboardOpen()
   const doc = useOnDocument(mobile)
+  const updateReady = useUpdateWaits()
   const choices = <NewMenu open={creating} onOpenChange={setCreating} />
   if (byShell)
     return (
@@ -54,6 +55,7 @@ export function BottomBar() {
           searching={searching}
           unread={unread}
           canCreate={canCreate}
+          updateReady={updateReady}
           press={press}
           mobile={mobile}
           editing={keyboard}
@@ -374,6 +376,7 @@ function ShellBar({
   searching,
   unread,
   canCreate,
+  updateReady,
   press,
   mobile,
   editing,
@@ -383,6 +386,7 @@ function ShellBar({
   searching: boolean
   unread: number
   canCreate: boolean
+  updateReady: boolean
   press: (id: NavId) => void
   mobile: boolean
   // The keyboard is up, or the editor's own bar is at the bottom without one.
@@ -405,9 +409,16 @@ function ShellBar({
   // (Before the page is put back where it was, which useNavPlaces does in the component around this one.)
   useLayoutEffect(() => keepBarRoom(room), [room])
   useLayoutEffect(() => () => keepBarRoom(false), [])
-  useEffect(() => setNavBar({ active, visible, unread, canCreate, room }), [active, visible, unread, canCreate, room])
+  useEffect(
+    () => setNavBar({ active, visible, unread, canCreate, room, updateReady }),
+    [active, visible, unread, canCreate, room, updateReady],
+  )
   // The pages around signing in have no bar.
-  useEffect(() => () => setNavBar({ active: 'home', visible: false, unread: 0, canCreate: false, room: false }), [])
+  useEffect(
+    () => () =>
+      setNavBar({ active: 'home', visible: false, unread: 0, canCreate: false, room: false, updateReady: false }),
+    [],
+  )
   const latest = useRef(press)
   useEffect(() => {
     latest.current = press

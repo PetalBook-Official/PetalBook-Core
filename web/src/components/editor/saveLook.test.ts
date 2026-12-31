@@ -324,3 +324,26 @@ describe('a page of a space kept on the device', () => {
     },
   )
 })
+
+// Somebody with only a link or one page is told neither which quota is full nor any number (docs/api.md).
+describe.each([
+  ['zh-CN', '此空间已满，暂时无法保存。', '你的内容已保留在此设备上。'],
+  ['en-US', 'This space is full, so changes can’t be saved for now.', ' Your text is kept on this device.'],
+] as const)('a full space to somebody from outside (%s)', (lang, full, here) => {
+  it('is said as that, with the text kept only where it is', async () => {
+    await load(lang)
+    const { saveLook } = await import('./saveLook')
+    const { apiErrorText } = await import('@/i18n/apiErrors')
+    const { ApiError } = await import('@/api/client')
+    expect(apiErrorText('quota_exceeded', {})).toBe(full)
+    expect(apiErrorText('space_full', {}, 'this space has no more room for files')).toBe(full)
+    expect(apiErrorText('space_full', {}, 'over the limit of 5 bytes')).not.toBe(full)
+    const error = new ApiError(507, 'quota_exceeded', full, undefined, undefined, undefined, undefined, {
+      error: 'quota_exceeded',
+    })
+    const look = (kept: boolean) =>
+      saveLook({ snapshot: { state: 'error', error }, draftSafe: true, kept, savedAt: '', local: false }).text
+    expect(look(true)).toBe(full + here)
+    expect(look(false)).toBe(full)
+  })
+})

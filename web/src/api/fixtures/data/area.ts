@@ -223,10 +223,10 @@ export function addHitokoto(d: { area: AreaData }) {
         param: 'c',
         kind: 'multi',
         values: [
-          ['a', '动画', 'Anime'],
-          ['i', '诗词', 'Poetry'],
-          ['k', '哲学', 'Philosophy'],
-        ].map(([value, zh, en]) => ({ value, label: { 'zh-CN': zh, 'en-US': en } })),
+          ['a', '动画', '動畫', 'Anime'],
+          ['i', '诗词', '詩詞', 'Poetry'],
+          ['k', '哲学', '哲學', 'Philosophy'],
+        ].map(([value, zh, tw, en]) => ({ value, label: { 'zh-CN': zh, 'zh-TW': tw, 'en-US': en } })),
       },
     ],
   })
@@ -246,10 +246,10 @@ export function addJinrishici(d: { area: AreaData }) {
         kind: 'path',
         default: 'all',
         values: [
-          ['all', '全部', 'All'],
-          ['shuqing', '抒情', 'Lyrical'],
-          ['shuqing/libie', '抒情-离别', '抒情-离别'],
-        ].map(([value, zh, en]) => ({ value, label: { 'zh-CN': zh, 'en-US': en } })),
+          ['all', '全部', '全部', 'All'],
+          ['shuqing', '抒情', '抒情', 'Lyrical'],
+          ['shuqing/libie', '抒情-离别', '抒情-離別', '抒情-离别'],
+        ].map(([value, zh, tw, en]) => ({ value, label: { 'zh-CN': zh, 'zh-TW': tw, 'en-US': en } })),
       },
     ],
   })

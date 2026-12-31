@@ -132,7 +132,10 @@ export const apiErrorsZhCN: ApiErrorTexts = {
       ? `空间数量已达上限（最多 ${p.limit} 个${p.used ? `，已有 ${p.used} 个` : ''}）。`
       : p.quota === 'bytes' || p.quota === 'pages'
         ? `${p.scope === 'tenant' ? '组织' : '空间的所有者'}的${p.quota === 'bytes' ? '磁盘' : '页数'}超出了上限${p.limit ? `（${p.used ? `${p.used}，` : ''}上限 ${p.limit}）` : ''}，这个空间现在是只读的：可以阅读和删除，不能保存或添加。`
-        : '已达到上限，不能再创建了。',
+        : p.quota
+          ? '已达到上限，不能再创建了。'
+          : // Who has only a link or one page is told neither which quota nor any number.
+            '此空间已满，暂时无法保存。',
   group_not_found: '没有这个组。',
   group_in_use: (p) => `这个组仍在使用中${p.spaces ? `（${p.spaces} 个空间）` : ''}，请先移除对它的引用。`,
   group_limit: '组的数量已达上限。',
@@ -157,6 +160,10 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   page_people_limit: '此页面分享的人数已达上限，请先移除部分用户。',
   share_reference: '文本引用了此页面以外的内容，无法保存。',
   link_limit: '短时间内更改过多。文本已保留，稍后将自动保存。',
+  link_pages_limit: (p) =>
+    p.max
+      ? `通过链接编辑时，一次最多处理 ${p.max} 个页面，请减少页面数量。`
+      : '通过链接编辑时，一次不能处理这么多页面，请减少页面数量。',
   tenant_limit: '组织数量已达上限。',
   feature_off: (p) => (p.feature ? `你的组织关闭了「${p.feature}」功能。` : '你的组织没有这项功能。'),
   takeover_required: '只有空间的成员才能修改它的所有者或远程仓库。管理员需要先接管这个空间。',

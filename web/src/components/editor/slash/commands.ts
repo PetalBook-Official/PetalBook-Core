@@ -9,6 +9,7 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 import { Selection, type Transaction } from '@tiptap/pm/state'
 import { en } from '@/i18n/en-US'
 import { zhCN } from '@/i18n/zh-CN'
+import { zhTWIfRead } from '@/i18n/zhTW'
 import { t } from '@/i18n'
 import { closeGroup } from '../closeGroup'
 import { canInsertFootnote, insertFootnote } from '../footnote'
@@ -332,11 +333,13 @@ export const canTurnInto = (editor: Editor, c: SlashCommand, pos: number): boole
 export const turnInto = (editor: Editor, c: SlashCommand, pos: number): boolean =>
   !!c.chain && c.chain(editor.chain().focus().command(closeGroup).command(inside(pos))).run()
 
-// What is searched for an item: its label in both languages and its keywords, lower-cased.
+// What is searched for an item: its label in the languages at hand and its keywords, lower-cased.
 const fields = new Map<CommandId, string[]>(
   COMMANDS.map((c) => [
     c.id,
-    [zhCN.slash.items[c.id], en.slash.items[c.id], ...c.keywords].map((s) => s.toLowerCase()),
+    [zhCN.slash.items[c.id], zhTWIfRead.zhTW?.slash.items[c.id] ?? '', en.slash.items[c.id], ...c.keywords]
+      .filter(Boolean)
+      .map((s) => s.toLowerCase()),
   ]),
 )
 

@@ -2,9 +2,14 @@
 // which loads on demand.
 
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 import { reportsAdminEn } from './reportsAdmin/en-US.ts'
 import { reportsAdminZhCN } from './reportsAdmin/zh-CN.ts'
 import type { ReportsAdminMessages } from './reportsAdminTypes.ts'
 
 export type { ReportsAdminMessages }
-export const tra: ReportsAdminMessages = pick({ 'en-US': reportsAdminEn, 'zh-CN': reportsAdminZhCN })
+export const tra: ReportsAdminMessages = pick({
+  'en-US': reportsAdminEn,
+  'zh-CN': reportsAdminZhCN,
+  'zh-TW': zhTW.reportsAdminZhTW,
+})

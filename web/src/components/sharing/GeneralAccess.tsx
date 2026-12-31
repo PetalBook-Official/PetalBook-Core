@@ -16,7 +16,19 @@ import { useLastingNotice } from '@/lib/useNotice'
 import { t } from '@/i18n'
 import { tr } from '@/i18n/roles'
 import { tsh } from '@/i18n/sharing'
-import { allows, generalLabel, isKnown, MEMBERS_ONLY, sameGeneral, stepOf, widens, type Question } from './general'
+import { tps } from '@/i18n/pageSharing'
+import { isLinkStep } from '@/lib/pageAddress'
+import {
+  allows,
+  generalLabel,
+  isKnown,
+  MEMBERS_ONLY,
+  sameGeneral,
+  stepOf,
+  widens,
+  STEPS,
+  type Question,
+} from './general'
 import { GeneralSelect } from './GeneralSelect'
 
 export function useGeneralControl(space: SpaceInfo, enabled = true) {
@@ -95,27 +107,36 @@ export function GeneralAccessField({ control, label }: { control: GeneralControl
       </div>
     )
   const v = query.data
-  const org = v.organization
-  if (!org) return <Note>{control.space.personal ? tsh.personalSpace : tsh.noOrganization}</Note>
+  const org = v.organization?.name ?? ''
+  // The link of a space is there on every server that says who may choose it; a space without an organization has
+  // nothing else to give.
+  const links = v.canLink !== undefined && !control.space.personal
+  if (!v.organization && !links) return <Note>{control.space.personal ? tsh.personalSpace : tsh.noOrganization}</Note>
   const forced = v.reason?.mode === 'lock'
-  const lines = noteLines(v, org.name)
+  const lines = noteLines(v, org)
+  // Leaving the link's step takes what choosing it does; an administrator who is not a member may narrow from it.
+  const editable = v.canChange && isKnown(v.general) && (!isLinkStep(v.general.who) || v.canLink || v.narrowOnly)
+  const steps = STEPS.filter((s) => (s.who === 'organization' ? !!v.organization : s.who === 'signedIn' ? links : true))
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      {forced || !v.canChange || !isKnown(v.general) ? (
-        <FixedAccess general={forced ? v.inEffect : v.general} org={org.name} />
+      {forced || !editable ? (
+        <FixedAccess general={forced ? v.inEffect : v.general} org={org} />
       ) : (
         <GeneralSelect
           value={sent ?? v.general}
-          org={org.name}
+          org={org}
+          steps={steps}
           label={label}
           busy={sent !== null}
           describedBy={lines.length ? notes : undefined}
           why={(g) =>
             v.narrowOnly && widens(v.general, g)
               ? tsh.narrowOnlyShort
-              : allows(v.choices, g)
-                ? undefined
-                : notAllowed(v.reason)
+              : !allows(v.choices, g)
+                ? notAllowed(v.reason)
+                : isLinkStep(g.who) && !v.canLink && !v.narrowOnly && !sameGeneral(g, v.general)
+                  ? tps.linkSteps
+                  : undefined
           }
           onChange={control.choose}
         />
@@ -139,7 +160,8 @@ function noteLines(v: SpaceSharing, org: string): string[] {
   const lines: string[] = []
   if (forced) lines.push(tsh.forced)
   else {
-    if (!sameGeneral(v.inEffect, v.general)) {
+    if (v.takenDown) lines.push(tps.takenDown)
+    else if (!sameGeneral(v.inEffect, v.general)) {
       const limited = bySite(v.reason) ? tsh.limitedBySite : tsh.limitedByOrganization
       lines.push(limited(generalLabel(v.inEffect, org)))
     }

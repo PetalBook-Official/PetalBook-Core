@@ -151,7 +151,10 @@ export const apiErrorsEn: ApiErrorTexts = {
       ? `The limit on spaces is reached (at most ${p.limit}${p.used ? `, ${p.used} used` : ''}).`
       : p.quota === 'bytes' || p.quota === 'pages'
         ? `${p.scope === 'tenant' ? 'The organization is' : 'The space’s owner is'} over the ${p.quota === 'bytes' ? 'disk' : 'page'} limit${p.limit ? ` (${p.used ? `${p.used} of ` : ''}${p.limit})` : ''}, so this space is read-only: you can read and delete, but not save or add.`
-        : 'A limit is reached, so no more can be created.',
+        : p.quota
+          ? 'A limit is reached, so no more can be created.'
+          : // Who has only a link or one page is told neither which quota nor any number.
+            'This space is full, so changes can’t be saved for now.',
   group_not_found: 'There is no such group.',
   group_in_use: (p) =>
     `This group is still in use${p.spaces ? ` (${p.spaces} spaces)` : ''}. Remove where it is used first.`,
@@ -180,6 +183,10 @@ export const apiErrorsEn: ApiErrorTexts = {
   page_people_limit: 'A page can be shared with no more people. Remove someone first.',
   share_reference: 'The text refers to something that is not in this page and cannot be saved.',
   link_limit: 'Too many changes in a short time. The text is kept and will be saved later.',
+  link_pages_limit: (p) =>
+    p.max
+      ? `Through a link you can change at most ${p.max} pages at once. Choose fewer pages.`
+      : 'That is too many pages at once for someone who edits through a link. Choose fewer pages.',
   tenant_limit: 'The limit on organizations is reached.',
   feature_off: (p) =>
     p.feature

@@ -163,6 +163,7 @@
   "last_method",
   "last_owner",
   "link_limit",
+  "link_pages_limit",
   "link_uses_header",
   "list_limit",
   "local_admin_required",

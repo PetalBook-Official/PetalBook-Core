@@ -9,7 +9,7 @@ import { FileX } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { api, ApiError } from '@/api/client'
 import { useSession } from '@/api/hooks'
-import type { SharedInvited, SharedPage, SharedRedirect } from '@/api/types'
+import type { SharedGoneDraft, SharedInvited, SharedPage, SharedRedirect } from '@/api/types'
 import { ErrorState } from '@/components/common'
 import { NoCopies } from '@/components/layout/NoCopies'
 import { CopyText } from '@/components/sharing/LostBar'
@@ -25,6 +25,7 @@ import { SharedBody } from './SharedBody'
 import type { SharedAt } from './sharedDoc'
 
 const SharedEditor = chunk(() => import('./SharedEditor'))
+const GoneDraft = chunk(() => import('./GoneDraft'))
 
 // The page in the app, and nothing else the answer could name.
 const inApp = (r: SharedRedirect) => (/^\/s\/[^/\\]+\/p\/[^/\\]+$/.test(r.redirect) ? r.redirect : '/')
@@ -166,7 +167,12 @@ export function SharedView({
         {after?.(data)}
       </>,
     )
-  if (notThere(query.error)) return missing
+  if (notThere(query.error)) {
+    // Somebody who was editing a page that is gone is given their own text with the refusal.
+    const left = (query.error as ApiError).draft as unknown as SharedGoneDraft | undefined
+    if (!left) return missing
+    return frame(null, user ? <GoneDraft space={space} page={page} userId={user} server={left} /> : WAITING)
+  }
   if (query.isError)
     return frame(
       null,

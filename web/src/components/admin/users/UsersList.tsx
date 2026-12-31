@@ -23,7 +23,14 @@ import { BulkBar } from '@/components/admin/manage/BulkBar'
 import { BulkDialog } from '@/components/admin/manage/BulkDialog'
 import { DeletePersonDialog } from '@/components/admin/manage/DeletePersonDialog'
 import { absoluteTime, relativeTime, shortDate } from '@/lib/time'
-import { useAcrossSite, useAdminPaths, useConsoleOrganization, useIsSiteAdministrator, useScope } from '../TenantScope'
+import {
+  useAcrossSite,
+  useAccountActs,
+  useAdminPaths,
+  useConsoleOrganization,
+  useIsSiteAdministrator,
+  useScope,
+} from '../TenantScope'
 import { adminUserPath as userPathIn } from '@/lib/urls'
 import { adminKindOf, can, isAdminAccount } from '@/lib/access'
 import { useTablePrefs } from '@/lib/tablePrefs'
@@ -41,6 +48,9 @@ import { useUserChange } from './useUserChange'
 
 const INACTIVE_DAYS = 90
 const ACTIVE_DAYS = 30
+// Across the whole site only: the organization is one value inside one, and the server tells an organization's console
+// neither when a person was last active nor how they sign in.
+const SITE_COLUMNS = ['tenant', 'lastActive', 'signIn']
 const SORTS: readonly UserSort[] = ['created', 'name', 'lastActive']
 const isSort = (v: string): v is UserSort => (SORTS as readonly string[]).includes(v)
 const ROLES = ['member', 'viewer', 'admin', 'site'] as const satisfies readonly NonNullable<UsersParams['role']>[]
@@ -71,8 +81,10 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
   const siteAdministrator = useIsSiteAdministrator()
   const linked = !inDefault || siteAdministrator
   // What the person holds in the scope the console is in (a tenant's, inside it): who may only read is not offered the
-  // writes. An account is acted on from the whole site only, so the default organization's scope offers none.
-  const canManage = !inDefault && can(me, 'tenant.users.manage')
+  // writes. The administrators of the default organization alone may make an account in it, and act on none.
+  const canCreate = !inDefault && can(me, 'tenant.users.manage')
+  const acts = useAccountActs()
+  const canAct = acts.change || acts.remove
   const canInvite = can(me, 'tenant.invites.manage')
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -83,9 +95,10 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
   const { text, setText, q } = useListWords(address)
   const role = address.oneOf('role', site ? ROLES : ROLES.filter((r) => r !== 'site'))
   const state = address.oneOf('state', STATES)
-  const active = address.oneOf('active', ['recent', 'inactive'])
+  // When people were last active is told across the site only, so nothing here asks by it, an old address included.
+  const active = address.oneOf('active', site ? ['recent', 'inactive'] : [])
   const sort = {
-    key: address.oneOf('sort', SORTS) || 'created',
+    key: address.oneOf('sort', site ? SORTS : SORTS.filter((s) => s !== 'lastActive')) || 'created',
     order: address.oneOf('order', ['asc', 'desc']) || 'asc',
   } as const
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -227,8 +240,10 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
     ],
     [me?.id, adminUserPath, linked],
   )
-  // The tenant is the same for everyone in a single-tenant server: a column of one value is left to those who ask.
-  const shownColumns = useMemo(() => (site ? columns : columns.filter((c) => c.id !== 'tenant')), [columns, site])
+  const shownColumns = useMemo(
+    () => (site ? columns : columns.filter((c) => !SITE_COLUMNS.includes(c.id))),
+    [columns, site],
+  )
 
   const toggle = async (u: User) => {
     const done = await change(u, { disabled: !u.disabled })
@@ -246,11 +261,13 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
           <Eye />
           {tc.table.view}
         </DropdownMenuItem>
-        <DropdownMenuItem className="min-h-10" disabled={busy === u.id} onClick={() => void toggle(u)}>
-          {u.disabled ? <CircleCheck /> : <Ban />}
-          {u.disabled ? tc.users.enable : tc.users.disable}
-        </DropdownMenuItem>
-        {u.id !== me?.id && (
+        {acts.change && (
+          <DropdownMenuItem className="min-h-10" disabled={busy === u.id} onClick={() => void toggle(u)}>
+            {u.disabled ? <CircleCheck /> : <Ban />}
+            {u.disabled ? tc.users.enable : tc.users.disable}
+          </DropdownMenuItem>
+        )}
+        {acts.remove && u.id !== me?.id && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="min-h-10 text-danger-text" onClick={() => setDeleting(u)}>
@@ -265,9 +282,9 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {(canInvite || canManage) && (
+      {(canInvite || canCreate) && (
         <AdminPageActions>
-          {canManage && (
+          {canCreate && (
             <Button variant="outline" onClick={() => setCreating(true)}>
               <UserRoundPlus aria-hidden="true" />
               {tc.users.create}
@@ -318,17 +335,19 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
                 { value: 'disabled', label: tc.users.stateDisabled },
               ]}
             />
-            <FilterChip
-              name="active"
-              label={tc.users.active}
-              allLabel={tc.users.activeAll}
-              value={active}
-              onChange={(v) => address.set({ active: v })}
-              options={[
-                { value: 'recent', label: tc.users.activeWithin(ACTIVE_DAYS) },
-                { value: 'inactive', label: tc.users.inactive(INACTIVE_DAYS) },
-              ]}
-            />
+            {site && (
+              <FilterChip
+                name="active"
+                label={tc.users.active}
+                allLabel={tc.users.activeAll}
+                value={active}
+                onChange={(v) => address.set({ active: v })}
+                options={[
+                  { value: 'recent', label: tc.users.activeWithin(ACTIVE_DAYS) },
+                  { value: 'inactive', label: tc.users.inactive(INACTIVE_DAYS) },
+                ]}
+              />
+            )}
           </ListToolbar>
         }
         card={{
@@ -353,12 +372,16 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
                 <DeletionDueMark due={u.deletionDue} cause={u.deletionCause} />
                 <span aria-hidden="true">·</span>
                 <span className="min-w-0 [overflow-wrap:anywhere]">{t.roles[u.role]}</span>
-                <span aria-hidden="true">·</span>
-                <span>{u.lastActive ? relativeTime(u.lastActive) : tc.users.never}</span>
+                {site && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{u.lastActive ? relativeTime(u.lastActive) : tc.users.never}</span>
+                  </>
+                )}
               </div>
             </>
           ),
-          actions: canManage ? (u) => userMenu(u) : undefined,
+          actions: canAct ? (u) => userMenu(u) : undefined,
         }}
         prefs={prefs}
         columns={shownColumns}
@@ -380,12 +403,12 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
         }}
         sort={sort}
         onSort={(s) => isSort(s.key) && address.set({ sort: s.key, order: s.order })}
-        selection={canManage ? { selected: picked, onChange: setPicked } : undefined}
+        selection={acts.change ? { selected: picked, onChange: setPicked } : undefined}
         bulk={
-          canManage ? (
+          acts.change ? (
             <BulkBar
               count={picked.size}
-              actions={['delete_users', 'disable_users', 'enable_users']}
+              actions={[...(acts.remove ? (['delete_users'] as const) : []), 'disable_users', 'enable_users']}
               onAction={setBulk}
               onClear={() => setPicked(new Set())}
             />
@@ -402,7 +425,7 @@ function AccountsList({ inDefault }: { inDefault: boolean }) {
                 render={<Link to={adminUserPath(u.id)} />}
               />
             )}
-            {canManage && userMenu(u)}
+            {canAct && userMenu(u)}
           </>
         )}
       />
