@@ -1,12 +1,8 @@
 // Written from zh-CN.ts by web/dev/zhTw of PetalBook Core: change that file or words.txt there, and run it again.
 
+import { spaced } from '../spaced.ts'
+
 const num = (n: number) => n.toLocaleString('en-US')
-// A space stands between Chinese and Latin text or numbers, and nowhere else.
-export const spaced = (s: string) =>
-  s
-    .replace(/(?<=\P{ASCII}) (?=\P{ASCII})/gu, '')
-    .replace(/([A-Za-z0-9])或/g, '$1 或')
-    .replace(/或([A-Za-z0-9])/g, '或 $1')
 
 export const announcementsZhTW = {
   bar: {

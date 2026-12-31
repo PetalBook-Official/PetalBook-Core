@@ -3,7 +3,7 @@
 // The Chinese dictionary, and the shape every language must have: en-US.ts is
 // typed against it, so a missing or extra key does not compile.
 
-import { spaced } from './announcements/zh-TW.ts'
+import { spaced } from './spaced.ts'
 import { tagFor } from './current.ts'
 
 export const zhTW = {
