@@ -515,6 +515,12 @@ describe('the new-space dialog', () => {
     expect(checkbox(tg.newSpace.whereTenant).checked).toBe(true)
   })
 
+  it('calls no place recommended where a repository of one’s own is the only one', async () => {
+    await openNewSpace('connected', undefined, () => {}, { effective: 'own', allowed: ['own'] }, undefined, 'new')
+    await settle(() => text().includes(tg.newSpace.whereSync('GitHub')), 'the platform')
+    expect(text()).not.toContain(tm.change.recommended)
+  })
+
   it('says the mode when the person picks one other than the default', async () => {
     const created = await openNewSpace('off', undefined, () => {}, {
       effective: 'tenant',

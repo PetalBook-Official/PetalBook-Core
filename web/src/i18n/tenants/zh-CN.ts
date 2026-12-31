@@ -643,6 +643,11 @@ export const tenantsZhCN = {
       'storage.target.createsPerHour': '每个 GitHub App 安装每小时可新建的仓库数（一次最多 20 个）',
       'storage.moveCooldownHours': '空间迁移冷却时间（小时）',
     } as Record<string, string>,
+    // What the one value an organization may set means for it.
+    onlyOwn: {
+      'storage.remotes.scope':
+        '新空间从一开始就须使用自己的仓库；已使用自己仓库的空间不能再搬回服务器。这不会给其他已有空间设定期限。',
+    } as Partial<Record<string, string>>,
     helps: {
       'attachments.types':
         '仅对此后添加的文件生效，已有附件仍可使用。通过已连接的仓库进入的文件不受检查，中转站不受影响。文件类型按扩展名判断；除非允许所有类型，内容与扩展名明显不符的部分文件也会被拒绝。此设置用于保持内容整齐，不能防范有害文件。',
