@@ -7,16 +7,17 @@ import { usePutSetting } from '@/api/admin'
 import { useAIChanged } from '@/api/ai'
 import { ApiError } from '@/api/client'
 import type { AccessLevel, AIAppEntry, AIAppsDoc, AIPolicySetting } from '@/api/types'
-import { useFocusAfterRemoval, ViewAll } from '@/components/ai/Lists'
+import { useFocusAfterRemoval } from '@/components/ai/Lists'
 import { appName } from '@/components/ai/words'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { AddButton, FormDialog } from '@/components/people/FormDialog'
 import { SettingsRow } from '@/components/settings/SettingsParts'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { ListSearch } from '@/components/ui/long-list'
+import { ListSearch, ShowAll } from '@/components/ui/long-list'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Segmented } from '@/components/ui/segmented'
 import { tai } from '@/i18n/aiApps'
@@ -30,6 +31,9 @@ const words = tai.admin
 const LEVELS: AccessLevel[] = ['off', 'read', 'write']
 const DAYS = [30, 90, 180, 365]
 const LIST_MAX = 200
+const LOCAL = '@local'
+// A label of a host: letters, digits, "_" and "-", the last not at either end.
+const LABEL = /^(?!-)[a-z0-9_-]{1,63}(?<!-)$/
 const NO_APPS: AIAppsDoc = { mode: 'any', allow: [], block: [] }
 
 export interface PolicyProps {
@@ -73,7 +77,8 @@ function Under({ props, limited }: { props: PolicyProps; limited: boolean }) {
   const back = !!tenant && may && setting.editable && own !== null
   if (!note && !back) return null
   return (
-    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+    // Close under its control, and apart from what comes next.
+    <p className="-mt-2 mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       {note}
       {back && (
         <button
@@ -154,47 +159,67 @@ export function AppsRows(props: PolicyProps) {
   const stored = ownValue(setting, tenant) as AIAppsDoc | null
   const own = stored ?? NO_APPS
   // Listed where either layer says so: an app has to pass both.
-  const siteMode = (setting.site.value as AIAppsDoc | null)?.mode
+  // A rule of the site for one organization stands in place of its document: the answer says which mode is above.
+  const siteMode = setting.limit?.mode ?? (setting.site.value as AIAppsDoc | null)?.mode
   const listed = own.mode === 'listed' || siteMode === 'listed'
   const entries = setting.entries ?? []
   const layer = tenant ? 'tenant' : 'site'
   const disabled = !may || !setting.editable || busy
   const write = (next: AIAppsDoc) => save(next, stored)
-  // Under a site that allows only its list, an organization's own list counts while it has entries: the two are read
-  // together, so its mode goes with the list.
-  const writeList = (list: 'allow' | 'block', apps: string[]) =>
-    write({
-      ...own,
-      ...(siteListed && list === 'allow' ? { mode: apps.length > 0 ? 'listed' : 'any' } : {}),
-      [list]: apps,
-    })
   // An organization cannot allow more than a site that allows only its list: that stands chosen, and "all" is shut.
   const siteListed = !!tenant && siteMode === 'listed'
   const mode = siteListed ? 'listed' : own.mode
+  // What the two layers come to for an app: neither blocks it, and each that has a list lists it.
+  const named = (list: 'allow' | 'block', by: AIAppEntry['by'], app: string) =>
+    entries.some((e) => e.list === list && e.by === by && e.app === app)
+  const allows = (app: string) =>
+    !named('block', 'site', app) &&
+    !named('block', 'tenant', app) &&
+    (siteMode !== 'listed' || named('allow', 'site', app)) &&
+    (!tenant || own.mode !== 'listed' || own.allow.includes(app))
+  // One row for an app that both layers list.
+  const rowsOf = (list: 'allow' | 'block'): AppRow[] => {
+    const rows = new Map<string, AppRow>()
+    for (const e of entries.filter((x) => x.list === list)) {
+      const row = rows.get(e.app) ?? { app: e.app, site: false, mine: false, refused: false }
+      if (e.by === 'site') row.site = true
+      if (e.by === layer) row.mine = true
+      row.refused = list === 'allow' && !allows(e.app)
+      rows.set(e.app, row)
+    }
+    return [...rows.values()]
+  }
+  // An entry of the organization's counts only while its list does: adding one under a site's list turns it on. Its
+  // mode stays as it is when entries are removed, so an empty list opens nothing again.
+  const writeList = (list: 'allow' | 'block', apps: string[], adding = false) =>
+    write({ ...own, ...(adding && siteListed && list === 'allow' ? { mode: 'listed' as const } : {}), [list]: apps })
   return (
     <div className="grid min-w-0 gap-2" data-slot="ai-apps">
-      <SettingsRow title={words.allowed}>
-        <Segmented
-          label={words.allowed}
-          value={mode}
-          disabled={disabled}
-          onChange={(next) => next !== mode && void write({ ...own, mode: next as AIAppsDoc['mode'] })}
-          options={[
-            { value: 'any', label: words.modeAll, disabled: siteListed },
-            { value: 'listed', label: words.modeListed },
-          ]}
-          className="sm:min-w-56"
-        />
-      </SettingsRow>
-      <Under props={props} limited={siteListed} />
+      <div>
+        <SettingsRow title={words.allowed}>
+          <Segmented
+            label={words.allowed}
+            value={mode}
+            disabled={disabled}
+            onChange={(next) => next !== mode && void write({ ...own, mode: next as AIAppsDoc['mode'] })}
+            options={[
+              { value: 'any', label: words.modeAll, disabled: siteListed },
+              { value: 'listed', label: words.modeListed },
+            ]}
+            className="sm:min-w-56"
+          />
+        </SettingsRow>
+        <Under props={props} limited={siteListed} />
+      </div>
       {(['allow', 'block'] as const)
         .filter((list) => list === 'block' || listed)
         .map((list) => (
           <AppEntries
             key={list}
             list={list}
-            entries={entries.filter((e) => e.list === list)}
-            layer={layer}
+            entries={rowsOf(list)}
+            fromSite={!!tenant}
+            narrows={siteListed && list === 'allow' && own.mode !== 'listed'}
             disabled={disabled}
             may={may && setting.editable}
             own={own[list]}
@@ -204,11 +229,19 @@ export function AppsRows(props: PolicyProps) {
                 own[list].filter((a) => a !== app),
               )
             }
-            onAdd={(app) => writeList(list, [...own[list], app])}
+            onAdd={(app) => writeList(list, [...own[list], app], true)}
           />
         ))}
     </div>
   )
+}
+
+// An app of a list: whether the site lists it, whether the page's own layer does, and whether it is refused all the same.
+interface AppRow {
+  app: string
+  site: boolean
+  mine: boolean
+  refused: boolean
 }
 
 // How many of a list's apps stand on the page.
@@ -222,8 +255,8 @@ function AllApps({
   onClose,
 }: {
   title: string
-  entries: AIAppEntry[]
-  rows: (shown: AIAppEntry[]) => ReactNode
+  entries: AppRow[]
+  rows: (shown: AppRow[]) => ReactNode
   onClose: () => void
 }) {
   const [q, setQ] = useState('')
@@ -239,7 +272,7 @@ function AllApps({
           ref={box}
           tabIndex={-1}
           aria-label={title}
-          className="min-w-0 divide-y divide-border/60 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="grid min-w-0 auto-rows-fr grid-cols-[minmax(0,1fr)] rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           onFocus={(e) => {
             const row = (e.target as HTMLElement).closest('li')
             if (row) atRef.current = [...e.currentTarget.children].indexOf(row)
@@ -256,17 +289,21 @@ function AppEntries({
   list,
   entries,
   own,
-  layer,
+  fromSite,
+  narrows,
   may,
   disabled,
   onRemove,
   onAdd,
 }: {
   list: 'allow' | 'block'
-  entries: AIAppEntry[]
+  entries: AppRow[]
   // What the layer of the page lists itself.
   own: string[]
-  layer: 'site' | 'tenant'
+  // The page is an organization's: the site's entries say whose they are.
+  fromSite: boolean
+  // Adding the first entry shuts the other apps the site lists: the window that adds says so.
+  narrows: boolean
   may: boolean
   disabled: boolean
   onRemove: (app: string) => void
@@ -276,15 +313,22 @@ function AppEntries({
   const [all, setAll] = useState(false)
   const title = list === 'allow' ? words.allowList : words.blockList
   const id = `ai-list-${list}`
-  const rows = (shown: AIAppEntry[]) =>
+  const rows = (shown: AppRow[]) =>
     shown.map((e) => {
       const name = appName(e.app)
-      const mine = e.by === layer
       return (
-        <li key={`${e.by}:${e.app}`} className="flex min-h-11 min-w-0 items-center gap-2" data-slot="ai-entry">
-          <span className="min-w-0 flex-1 py-1 text-sm break-words">{name}</span>
-          {!mine && <span className="shrink-0 text-xs text-muted-foreground">{words.setBySite}</span>}
-          {mine && may && (
+        <li key={e.app} className="flex min-h-11 min-w-0 items-center gap-2" data-slot="ai-entry">
+          <span className="min-w-0 truncate py-1 text-sm" title={name}>
+            {name}
+          </span>
+          {e.refused && (
+            <Badge variant="secondary" className="shrink-0">
+              {words.notAllowed}
+            </Badge>
+          )}
+          <span className="flex-1" />
+          {fromSite && e.site && <span className="shrink-0 text-xs text-muted-foreground">{words.setBySite}</span>}
+          {e.mine && may && (
             <Button
               type="button"
               variant="ghost"
@@ -313,19 +357,25 @@ function AppEntries({
             </AddButton>
           )}
         </div>
-        {entries.length === 0 ? (
-          <p className="text-xs text-muted-foreground">{list === 'allow' ? words.noneAllowed : words.noneBlocked}</p>
-        ) : (
-          <ul aria-labelledby={id} className="min-w-0">
+        {/* A list that lets nothing through says so, whatever rows it has. */}
+        {list === 'allow' && entries.every((e) => e.refused) && (
+          <p className="text-xs text-muted-foreground">{words.noneAllowed}</p>
+        )}
+        {list === 'block' && entries.length === 0 && (
+          <p className="text-xs text-muted-foreground">{words.noneBlocked}</p>
+        )}
+        {entries.length > 0 && (
+          <ul aria-labelledby={id} className="grid min-w-0 auto-rows-fr grid-cols-[minmax(0,1fr)]">
             {rows(entries.slice(0, ON_PAGE))}
           </ul>
         )}
       </div>
-      {entries.length > ON_PAGE && <ViewAll total={entries.length} onClick={() => setAll(true)} />}
+      {entries.length > ON_PAGE && <ShowAll onClick={() => setAll(true)}>{tai.viewAll(entries.length)}</ShowAll>}
       {all && <AllApps title={title} entries={entries} rows={rows} onClose={() => setAll(false)} />}
       {adding && (
         <AddApp
           title={list === 'allow' ? words.addAllow : words.addBlock}
+          description={narrows ? words.narrows : undefined}
           onAdd={(app) => (own.includes(app) ? Promise.resolve(true) : onAdd(app))}
           onClose={() => setAdding(false)}
         />
@@ -334,14 +384,21 @@ function AppEntries({
   )
 }
 
-// The host of what was typed or pasted, as the list keeps it; null for what is no address.
+// The host of what was typed or pasted, by the names the server takes (NormalizeApp): a whole address gives its host,
+// every name of the person's own device is "@local", and null is what names no host.
 export function hostOf(typed: string): string | null {
   const text = typed.trim()
-  if (!text || /\s/.test(text)) return null
+  if (text === LOCAL) return LOCAL
+  if (!text || text.startsWith('@') || /\s/.test(text)) return null
   try {
     const url = new URL(text.includes('://') ? text : `https://${text}`)
-    if (url.username || url.password || !/^(\[[0-9a-f:]+\]|[a-z0-9-]+(\.[a-z0-9-]+)+)$/.test(url.hostname)) return null
-    return url.host
+    if (url.username || url.password || url.port === '0') return null
+    const name = url.hostname.replace(/\.$/, '')
+    if (name.startsWith('['))
+      return /^\[(::1?|::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}|::ffff:0:0)\]$/.test(name) ? LOCAL : url.host
+    if (name.length > 253 || !name.split('.').every((label) => LABEL.test(label))) return null
+    if (/(^|\.)localhost$/.test(name) || /^127(\.\d+){3}$/.test(name) || name === '0.0.0.0') return LOCAL
+    return url.port ? `${name}:${url.port}` : name
   } catch {
     return null
   }
@@ -349,10 +406,12 @@ export function hostOf(typed: string): string | null {
 
 function AddApp({
   title,
+  description,
   onAdd,
   onClose,
 }: {
   title: string
+  description?: string
   onAdd: (app: string) => Promise<boolean>
   onClose: () => void
 }) {
@@ -361,7 +420,7 @@ function AddApp({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const submit = async () => {
-    const app = local ? '@local' : hostOf(text)
+    const app = local ? LOCAL : hostOf(text)
     if (app === null) return setError(words.badAddress)
     setBusy(true)
     const done = await onAdd(app)
@@ -373,6 +432,7 @@ function AddApp({
       open
       onOpenChange={(open) => !open && onClose()}
       title={title}
+      description={description}
       cancel={tai.cancel}
       submit={words.add}
       busy={busy}

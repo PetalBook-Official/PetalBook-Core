@@ -1422,6 +1422,9 @@
     ],
     "key": "string",
     "kind": "string",
+    "limit?": {
+     "mode": "string"
+    },
     "site": {
      "lower": {
       "mode": "string"

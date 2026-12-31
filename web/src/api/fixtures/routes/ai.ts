@@ -47,16 +47,20 @@ function inTenant(c: Ctx, tenant: string, key: AIPolicyKey): unknown {
 export const levelIn = (c: Ctx, tenant: string, key: 'ai.access' | 'tokens.access' = 'ai.access') =>
   inTenant(c, tenant, key) as AccessLevel
 
-const siteApps = (c: Ctx) => (settingOf(c, 'ai.apps').site.value as AIAppsDoc | null) ?? NO_APPS
+// The document above an organization: the site's rule for it where one is in effect, the site's own otherwise.
+const siteApps = (c: Ctx, tenant?: string) => {
+  const rule = tenant ? A(c).tenantRules[tenant]?.['ai.apps']?.rules?.find((r) => r.inEffect) : undefined
+  return ((rule?.value ?? settingOf(c, 'ai.apps').site.value) as AIAppsDoc | null) ?? NO_APPS
+}
 const tenantApps = (c: Ctx, tenant: string) => ownOf(c, tenant, 'ai.apps') as AIAppsDoc | null
 
 export function blockedBy(c: Ctx, tenant: string, app: string): 'site' | 'tenant' | null {
-  if (siteApps(c).block.includes(app)) return 'site'
+  if (siteApps(c, tenant).block.includes(app)) return 'site'
   return tenantApps(c, tenant)?.block.includes(app) ? 'tenant' : null
 }
 export function appAllowed(c: Ctx, tenant: string, app: string): boolean {
   if (blockedBy(c, tenant, app)) return false
-  return [siteApps(c), tenantApps(c, tenant)].every((d) => d?.mode !== 'listed' || d.allow.includes(app))
+  return [siteApps(c, tenant), tenantApps(c, tenant)].every((d) => d?.mode !== 'listed' || d.allow.includes(app))
 }
 
 export const maxDaysIn = (c: Ctx, tenant: string) => inTenant(c, tenant, 'ai.maxDays') as number | null
@@ -223,7 +227,13 @@ function policy(c: Ctx): AIPolicy {
       ...(row?.reason ? { reason: row.reason } : {}),
       editable: tenant !== DEFAULT_TENANT && !(row?.reason?.mode === 'lock'),
       ...(key === 'ai.apps'
-        ? { entries: [...entries(siteApps(c), 'site'), ...entries(tenant ? tenantApps(c, tenant) : null, 'tenant')] }
+        ? {
+            entries: [
+              ...entries(siteApps(c, tenant), 'site'),
+              ...entries(tenant ? tenantApps(c, tenant) : null, 'tenant'),
+            ],
+            ...(tenant ? { limit: { mode: siteApps(c, tenant).mode } } : {}),
+          }
         : {}),
     }
   })

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { aiApi, useAIChanged, useAITokens } from '@/api/ai'
 import type { AdminToken } from '@/api/types'
-import { Few, ListState, ListWindow, type Entry } from '@/components/ai/Lists'
+import { Few, ListState, ListWindow, Pieces, type Entry } from '@/components/ai/Lists'
 import { useActs } from '@/components/ai/useActs'
 import { usedText } from '@/components/ai/words'
 import { RowMenu } from '@/components/people/RowMenu'
@@ -43,12 +43,16 @@ export function TokenList({ tenant, may }: { tenant: string | undefined; may: bo
       name: x.name,
       title: x.name,
       badge: x.state === 'active' ? undefined : tk.states[x.state],
-      under: [
-        person,
-        tk.accessNames[x.access],
-        x.expires ? tk.expiresOn(shortDate(new Date(x.expires))) : tk.neverExpires,
-        usedText(x.lastUsed),
-      ].join(' · '),
+      under: (
+        <Pieces
+          pieces={[
+            { text: person, name: true },
+            tk.accessNames[x.access],
+            x.expires ? tk.expiresOn(shortDate(new Date(x.expires))) : tk.neverExpires,
+            usedText(x.lastUsed),
+          ]}
+        />
+      ),
       actions:
         may && x.state === 'active'
           ? [

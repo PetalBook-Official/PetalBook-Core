@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
-import { addGrant, addPerson, addTenant, addToken, asOrgAdmin, setSite } from '@/testing/adminScene'
+import { addGrant, addPerson, addTenant, addToken, asOrgAdmin, ownRule, setSite } from '@/testing/adminScene'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import type { AIAppsDoc, SettingLower } from '@/api/types'
 import { tai } from '@/i18n/aiApps'
@@ -11,6 +11,7 @@ import { tc } from '@/i18n/console'
 import { tk } from '@/i18n/tokens'
 import { relativeTime, shortDate } from '@/lib/time'
 import { AdminGate } from './AdminGate'
+import { hostOf } from './ai/Policy'
 
 // The administration's "AI and connected apps" (docs/api.md, "AI apps and tokens"), against the fixture server.
 
@@ -165,6 +166,15 @@ describe('the page of AI and connected apps', () => {
     expect((writes('PUT', '/api/admin/settings/ai.apps')[0][1] as { value: AIAppsDoc }).value.block).toHaveLength(119)
   })
 
+  it('keeps every piece of the small text whole, a long name cut with the whole of it in its title', async () => {
+    const long = 'A research assistant with a very long name that has to be cut'
+    m = await open((d) => connect(d, long, ['carol']))
+    await settle(() => slot('ai-app').length === 1, 'the app')
+    const pieces = slot('piece', slot('ai-app')[0])
+    expect(pieces.map((p) => p.textContent)).toEqual([long, tai.people(1), tai.neverUsed])
+    for (const p of pieces) expect(p.querySelector('.truncate')!.getAttribute('title')).toBe(p.textContent)
+  })
+
   it('has a row for each app, and disconnects everybody of one after asking with their number', async () => {
     m = await open(apps)
     await settle(() => slot('ai-app').length === 2, 'the apps')
@@ -232,6 +242,42 @@ describe('the page of AI and connected apps', () => {
     await settle(() => slot('ai-app', dialog()).length === 100, 'the second page')
     await type(dialog().querySelector<HTMLInputElement>('input[type="search"]')!, 'app11')
     await settle(() => slot('ai-app', dialog()).length === 10, 'what the search finds')
+  })
+})
+
+describe('an app’s host as typed or pasted', () => {
+  it('takes the names the server takes', () => {
+    for (const [typed, host] of [
+      ['App.Example.COM', 'app.example.com'],
+      ['https://app.example.com:443/chat?x=1', 'app.example.com'],
+      ['app.example.com:8443', 'app.example.com:8443'],
+      ['app.example.com.', 'app.example.com'],
+      ['my_app.example.com', 'my_app.example.com'],
+      ['bücher.example', 'xn--bcher-kva.example'],
+      ['intranet', 'intranet'],
+      ['[2001:db8::1]:443', '[2001:db8::1]'],
+      ['192.0.2.7', '192.0.2.7'],
+      ['10.1:8443', '10.0.0.1:8443'],
+      ['@local', '@local'],
+      ['localhost:7777', '@local'],
+      ['127.0.0.1', '@local'],
+      ['[::1]:8080', '@local'],
+    ])
+      expect(hostOf(typed!), typed).toBe(host)
+    for (const typed of [
+      '',
+      'a@b.example',
+      '*.example.com',
+      'a b.example',
+      'app.example.com:0',
+      'app.example.com:99999',
+      '@Local2',
+      '2001:db8::1',
+      '-a.example',
+      'a-.example',
+      'a..example',
+    ])
+      expect(hostOf(typed), typed).toBeNull()
   })
 })
 
@@ -322,15 +368,31 @@ describe('an organization’s console', () => {
     expect(writes('PUT', `/api/admin/tenants/${acme}/settings/`)).toEqual([])
   })
 
-  it('narrows the site’s list by its own, and follows it again with an empty one', async () => {
-    m = await open((d) => {
-      org('write')(d)
-      setSite(d, 'ai.apps', { mode: 'listed', allow: ['good.example'], block: [] })
-    })
+  const listedSite = (own?: AIAppsDoc) => (d: FixtureData) => {
+    org('write')(d)
+    setSite(d, 'ai.apps', { mode: 'listed', allow: ['good.example', 'other.example'], block: [] })
+    if (own) ownRule(d, acme, 'ai.apps', { value: own })
+  }
+  const rowOf = (app: string) => slot('ai-entry', part('ai-allow')).find((r) => r.textContent!.includes(app))!
+
+  it('shows the real result for a site’s app that the organization’s list leaves out', async () => {
+    m = await open(listedSite({ mode: 'listed', allow: ['good.example'], block: [] }))
+    await ready()
+    expect(slot('ai-entry', part('ai-allow'))).toHaveLength(2)
+    expect(rowOf('good.example').textContent).not.toContain(tai.admin.notAllowed)
+    expect(rowOf('other.example').textContent).toContain(tai.admin.notAllowed)
+    expect(rowOf('other.example').textContent).toContain(tai.admin.setBySite)
+    expect(part('ai-allow').textContent).not.toContain(tai.admin.noneAllowed)
+  })
+
+  it('says before the first entry that it shuts the rest, and keeps the choice when the last one goes', async () => {
+    m = await open(listedSite())
     await ready()
     const sent = () => writes('PUT', `/api/admin/tenants/${acme}/settings/ai.apps`)
+    expect(rowOf('other.example').textContent).not.toContain(tai.admin.notAllowed)
     await click(button(tai.admin.add, part('ai-allow')))
     await settle(() => dialog() !== undefined, 'the dialog')
+    expect(dialog().textContent).toContain(tai.admin.narrows)
     await type(dialog().querySelector<HTMLInputElement>('input[type="text"], input:not([type])')!, 'good.example')
     await click(button(tai.admin.add, dialog()))
     await settle(() => sent().length === 1, 'sent')
@@ -342,7 +404,40 @@ describe('an organization’s console', () => {
     await settle(() => byLabel(tai.admin.remove('good.example')) !== null, 'its own entry')
     await click(byLabel(tai.admin.remove('good.example')))
     await settle(() => sent().length === 2, 'sent')
-    expect((sent()[1][1] as { value: AIAppsDoc }).value).toEqual({ mode: 'any', allow: [], block: [] })
+    expect((sent()[1][1] as { value: AIAppsDoc }).value).toEqual({ mode: 'listed', allow: [], block: [] })
+    await settle(() => part('ai-allow').textContent!.includes(tai.admin.noneAllowed), 'none')
+    expect(rowOf('good.example').textContent).toContain(tai.admin.notAllowed)
+    // The way back to the site's list is the organization's to take.
+    expect(button(tai.admin.followSite)).toBeDefined()
+  })
+
+  const ruled = (site: AIAppsDoc['mode'], rule: AIAppsDoc['mode']) => (d: FixtureData) => {
+    org('write')(d)
+    const doc = (mode: AIAppsDoc['mode']) => ({
+      mode,
+      allow: mode === 'listed' ? [`${site}-${rule}.example`] : [],
+      block: [],
+    })
+    setSite(d, 'ai.apps', doc(site))
+    ownRule(d, acme, 'ai.apps', {
+      rules: [{ source: 'manual', value: doc(rule), lower: { mode: 'allow' }, inEffect: true }],
+    })
+  }
+
+  it('can choose all where the site’s rule for it allows all, whatever the site’s own list says', async () => {
+    m = await open(ruled('listed', 'any'))
+    await ready()
+    expect(radio(tai.admin.allowed, 'any').disabled).toBe(false)
+    expect(radio(tai.admin.allowed, 'any').getAttribute('aria-checked')).toBe('true')
+    expect(part('ai-allow')).toBeUndefined()
+  })
+
+  it('cannot choose all where the site’s rule for it allows only a list, whatever the site says', async () => {
+    m = await open(ruled('any', 'listed'))
+    await ready()
+    expect(radio(tai.admin.allowed, 'any').disabled).toBe(true)
+    expect(radio(tai.admin.allowed, 'listed').getAttribute('aria-checked')).toBe('true')
+    expect(part('ai-allow').textContent).toContain('any-listed.example')
   })
 
   it('shows what the site lists and blocks, with no way to remove it', async () => {

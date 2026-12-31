@@ -6241,6 +6241,9 @@ export interface AIPolicySetting extends Pick<
   editable: boolean
   // ai.apps only: the entries of both layers.
   entries?: AIAppEntry[]
+  // ai.apps of an organization only: the mode that stands above it, from the site's rule for the organization or else
+  // the site's own document. Absent or null for the site's scope.
+  limit?: { mode: AIAppsDoc['mode'] } | null
 }
 export interface AIPolicy {
   settings: AIPolicySetting[]

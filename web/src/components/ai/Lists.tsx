@@ -8,7 +8,7 @@ import { RowMenu, type RowAction } from '@/components/people/RowMenu'
 import { SectionSkeleton } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ListSearch } from '@/components/ui/long-list'
+import { ListSearch, ShowAll } from '@/components/ui/long-list'
 import { errorMessage } from '@/api/hooks'
 import { tai } from '@/i18n/aiApps'
 import { CARD_EDGE } from '@/lib/density'
@@ -52,6 +52,38 @@ export function useFocusAfterRemoval(length: number) {
   return { box, atRef }
 }
 
+// One piece of the small text under a name. A `name` (of an app, a space, a person) gives way to the others.
+export interface Piece {
+  text: string
+  name?: boolean
+}
+
+// The small text of a row. No piece is broken inside: it goes onto the next line as a whole, and one too long for a line
+// is cut, the whole of it in its title. The dot before a piece is cut off where the piece begins a line. With `join`,
+// the pieces are a list of names that it joins.
+export function Pieces({ pieces, join }: { pieces: (Piece | string | false | null | undefined)[]; join?: string }) {
+  const list = pieces.filter((p): p is Piece | string => !!p).map((p) => (typeof p === 'string' ? { text: p } : p))
+  const dotted = join === undefined
+  return (
+    <span className="block min-w-0 overflow-hidden" data-slot="pieces">
+      <span className={`flex min-w-0 flex-wrap ${dotted ? '-ml-3' : ''}`}>
+        {list.map((p, i) => (
+          <span
+            key={i}
+            data-slot="piece"
+            className={`flex min-w-0 ${p.name ? 'max-w-max flex-[1_1_6rem]' : 'max-w-full'} ${dotted ? "relative pl-3 before:absolute before:left-1 before:content-['·']" : ''}`}
+          >
+            <span className="min-w-0 truncate" title={p.text}>
+              {p.text}
+            </span>
+            {!dotted && list[i + 1]?.name && <span className="shrink-0 whitespace-pre">{join}</span>}
+          </span>
+        ))}
+      </span>
+    </span>
+  )
+}
+
 // Rows with their menus.
 export function EntryList({ entries, label }: { entries: Entry[]; label: string }) {
   const { box, atRef } = useFocusAfterRemoval(entries.length)
@@ -60,19 +92,26 @@ export function EntryList({ entries, label }: { entries: Entry[]; label: string 
       ref={box}
       tabIndex={-1}
       aria-label={label}
-      className={`w-full min-w-0 divide-y divide-border/60 rounded-lg border outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${entries.length ? '' : 'hidden'}`}
+      // No lines between the rows: space parts them, and every row is as tall as the tallest.
+      className={`w-full min-w-0 auto-rows-fr grid-cols-[minmax(0,1fr)] rounded-lg border outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${entries.length ? 'grid' : 'hidden'}`}
     >
       {entries.map((e, i) => {
         const words = (
           <>
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="min-w-0 text-sm font-medium break-words">{e.title}</span>
-              {e.badge && <Badge variant="secondary">{e.badge}</Badge>}
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="min-w-0 truncate text-sm font-medium" title={e.title}>
+                {e.title}
+              </span>
+              {e.badge && (
+                <Badge variant="secondary" className="shrink-0">
+                  {e.badge}
+                </Badge>
+              )}
             </span>
             <span className="block min-w-0 text-xs break-words text-muted-foreground">{e.under}</span>
           </>
         )
-        const box = 'grid min-w-0 flex-1 gap-0.5 py-2.5 text-left'
+        const box = 'grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5 py-2.5 text-left max-md:py-1'
         return (
           <li
             key={e.key}
@@ -101,16 +140,6 @@ export function EntryList({ entries, label }: { entries: Entry[]; label: string 
   )
 }
 
-// The way to the rest of a list, under it: its words begin where the words of the rows do (the list's border and the
-// rows' padding), in a column or in a grid.
-export function ViewAll({ total, onClick }: { total?: number; onClick: () => void }) {
-  return (
-    <Button type="button" variant="ghost" size="sm" className="self-start justify-self-start px-3" onClick={onClick}>
-      {total !== undefined ? tai.viewAll(total) : tai.viewAllMore}
-    </Button>
-  )
-}
-
 // The first rows of a list, and the way to the rest.
 export function Few({
   entries,
@@ -131,7 +160,7 @@ export function Few({
   return (
     <>
       <EntryList entries={entries.slice(0, FEW)} label={label} />
-      {hidden && <ViewAll total={total} onClick={onViewAll} />}
+      {hidden && <ShowAll onClick={onViewAll}>{total !== undefined ? tai.viewAll(total) : tai.viewAllMore}</ShowAll>}
     </>
   )
 }

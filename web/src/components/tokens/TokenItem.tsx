@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { SpaceNames } from './SpaceNames'
 import { shortDate } from '@/lib/time'
 import { usedText } from '@/components/ai/words'
+import { Pieces } from '@/components/ai/Lists'
 import { tk } from '@/i18n/tokens'
 import { CARD_EDGE } from '@/lib/density'
 
@@ -35,12 +36,14 @@ export function TokenItem({ token, action }: { token: ApiToken; action?: ReactNo
           {token.prefix}…
         </code>
         <SpaceNames spaces={token.spaces} gone={tk.gone} />
-        <p className="min-w-0 text-xs break-words text-muted-foreground">
-          {[
-            tk.createdOn(shortDate(new Date(token.created))),
-            token.expires ? tk.expiresOn(shortDate(new Date(token.expires))) : tk.neverExpires,
-            usedText(token.lastUsed),
-          ].join(' · ')}
+        <p className="min-w-0 text-xs text-muted-foreground">
+          <Pieces
+            pieces={[
+              tk.createdOn(shortDate(new Date(token.created))),
+              token.expires ? tk.expiresOn(shortDate(new Date(token.expires))) : tk.neverExpires,
+              usedText(token.lastUsed),
+            ]}
+          />
         </p>
       </div>
       {action && <div className="@xl:justify-self-end">{action}</div>}

@@ -124,7 +124,7 @@ function TokensBlock({ off = false }: { off?: boolean }) {
         ) : (
           <>
             {list.data.tokens.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{tk.none}</p>}
-            <Rows className="w-full min-w-0 divide-y divide-border/60 rounded-lg border empty:hidden">
+            <Rows className="grid w-full min-w-0 auto-rows-fr grid-cols-[minmax(0,1fr)] rounded-lg border empty:hidden">
               {list.data.tokens.map((token) => (
                 <TokenItem
                   key={token.id}

@@ -4,7 +4,7 @@ import { useDeferredValue, useState } from 'react'
 import { aiApi, useAIApps, useAIChanged, useAIGrants } from '@/api/ai'
 import { useInScope } from '@/lib/scopedClient'
 import type { AdminGrant, AIApp, Disconnected } from '@/api/types'
-import { Few, ListState, ListWindow, type Entry } from '@/components/ai/Lists'
+import { Few, ListState, ListWindow, Pieces, type Entry } from '@/components/ai/Lists'
 import { useActs } from '@/components/ai/useActs'
 import { appName, usedText } from '@/components/ai/words'
 import { RowMenu } from '@/components/people/RowMenu'
@@ -52,7 +52,15 @@ export function ConnectedApps(props: AppsProps) {
       name,
       title: name,
       badge: a.allowed ? undefined : words.notAllowed,
-      under: [a.names.join(', '), tai.people(a.people), usedText(a.lastUsed)].filter(Boolean).join(' · '),
+      under: (
+        <Pieces
+          pieces={[
+            a.names.length > 0 && { text: a.names.join(tai.mine.join), name: true },
+            tai.people(a.people),
+            usedText(a.lastUsed),
+          ]}
+        />
+      ),
       onOpen: () => setOpen(a.app),
       actions: [
         { label: words.seePeople, onSelect: () => setOpen(a.app) },
@@ -190,9 +198,15 @@ function People({ app, onClose, ...props }: AppsProps & { app?: string; onClose:
       slot: 'ai-grant',
       name: person,
       title: person,
-      under: [app === undefined ? name : g.owner.username, tai.levels[g.effective], usedText(g.lastUsed)]
-        .filter(Boolean)
-        .join(' · '),
+      under: (
+        <Pieces
+          pieces={[
+            { text: app === undefined ? name : g.owner.username, name: true },
+            tai.levels[g.effective],
+            usedText(g.lastUsed),
+          ]}
+        />
+      ),
       actions: props.mayEnd
         ? [
             {

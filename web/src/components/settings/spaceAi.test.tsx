@@ -72,6 +72,8 @@ describe('AI apps in the settings of a space', () => {
     await open()
     expect(radio(tai.levels.write).getAttribute('aria-checked')).toBe('true')
     expect(section()!.textContent).toContain(words.noApps)
+    // With none there is nothing to open.
+    expect(button(words.apps(0), section()!)).toBeUndefined()
     await click(radio(tai.levels.read))
     await settle(() => radio(tai.levels.read).getAttribute('aria-checked') === 'true', 'read only')
     expect(writes()).toEqual([['PUT', '/api/spaces/default/ai/access', { value: 'read' }]])
@@ -105,6 +107,8 @@ describe('AI apps in the settings of a space', () => {
   it('lists the apps that reach the space and takes one connection out of it', async () => {
     await open(reaching('Helper'), reaching('Other'))
     await settle(() => !!button(words.apps(2), section()!), 'the way to the apps')
+    // A button that looks like one, as the other ways on this page do.
+    expect(button(words.apps(2), section()!)!.className).toContain('border-border')
     await click(button(words.apps(2), section()!))
     await settle(() => rows().length === 2, 'both')
     expect(rows()[0]!.textContent).toContain('名 p0helper')

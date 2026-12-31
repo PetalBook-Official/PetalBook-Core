@@ -35,12 +35,11 @@ function Access({ tenant }: { tenant: string | undefined }) {
       <ErrorState error={q.error} message={errorMessage(q.error, tai.loadFailed)} onRetry={() => void q.refetch()} />
     )
   const of = (key: AIPolicyKey) => ({ setting: q.data.settings.find((s) => s.key === key)!, tenant, may })
-  // An organization's console has no tabs over this page: its first heading stands as far under the page's words as
-  // the sections stand from each other.
+  // An organization's console has no tabs over this page: the first heading is set apart from the page's words.
   return (
     <div
       data-slot="ai-access"
-      className={`grid w-full max-w-3xl min-w-0 grid-cols-1 ${SECTION_STACK} ${tenant ? 'md:pt-3' : ''}`}
+      className={`grid w-full max-w-3xl min-w-0 grid-cols-1 ${SECTION_STACK} ${tenant ? 'pt-5' : ''}`}
     >
       <SettingsSection title={tai.admin.appsTitle}>
         <LevelRow title={tai.admin.level} {...of('ai.access')} />

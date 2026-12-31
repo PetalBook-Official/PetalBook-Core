@@ -3,9 +3,10 @@
 
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Plug } from 'lucide-react'
 import { AI_PAGE, aiApi, aiKeys, useSpaceAI, useSpaceGrants } from '@/api/ai'
 import type { AccessLevel, SpaceGrant } from '@/api/types'
-import { ListWindow, type Entry } from '@/components/ai/Lists'
+import { ListWindow, Pieces, type Entry } from '@/components/ai/Lists'
 import { useActs } from '@/components/ai/useActs'
 import { appName, usedText } from '@/components/ai/words'
 import { Button } from '@/components/ui/button'
@@ -38,28 +39,29 @@ export function SpaceAISection({ space }: { space: string }) {
   return (
     <div data-slot="space-ai">
       <SettingsSection title={words.title} id="space-ai-title">
-        <SettingsRow title={words.level}>
-          <Segmented
-            label={words.level}
-            value={access.effective}
-            disabled={save.isPending}
-            // The most there is limits nothing of the space's own.
-            onChange={(v) => v !== access.effective && save.mutate(v === 'write' ? null : (v as AccessLevel))}
-            options={LEVELS.map((l, i) => ({ value: l, label: tai.levels[l], disabled: i > most }))}
-            className="sm:min-w-72"
-          />
-        </SettingsRow>
-        {access.max !== 'write' && <p className="text-xs text-muted-foreground">{words[access.max][access.by]}</p>}
+        <div>
+          <SettingsRow title={words.level}>
+            <Segmented
+              label={words.level}
+              value={access.effective}
+              disabled={save.isPending}
+              // The most there is limits nothing of the space's own.
+              onChange={(v) => v !== access.effective && save.mutate(v === 'write' ? null : (v as AccessLevel))}
+              options={LEVELS.map((l, i) => ({ value: l, label: tai.levels[l], disabled: i > most }))}
+              className="sm:min-w-72"
+            />
+          </SettingsRow>
+          {access.max !== 'write' && (
+            <p className="-mt-2 text-xs text-muted-foreground">{words[access.max][access.by]}</p>
+          )}
+        </div>
         {grants > 0 ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="-ml-[11px] self-start"
-            onClick={() => setOpen(true)}
-          >
-            {words.apps(grants)}
-          </Button>
+          <div>
+            <Button type="button" variant="outline" onClick={() => setOpen(true)}>
+              <Plug aria-hidden="true" />
+              {words.apps(grants)}
+            </Button>
+          </div>
         ) : (
           <p className="text-sm text-muted-foreground">{words.noApps}</p>
         )}
@@ -110,7 +112,15 @@ function Reaching({ space, people, onClose }: { space: string; people: number; o
     name: `${g.client.name} · ${g.owner.name}`,
     title: g.client.name,
     badge: tai.levels[g.effective],
-    under: [g.owner.name, appName(g.app), usedText(g.lastUsed)].filter(Boolean).join(' · '),
+    under: (
+      <Pieces
+        pieces={[
+          !!g.owner.name && { text: g.owner.name, name: true },
+          { text: appName(g.app), name: true },
+          usedText(g.lastUsed),
+        ]}
+      />
+    ),
     actions: [
       {
         label: words.remove,

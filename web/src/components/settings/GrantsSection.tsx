@@ -8,7 +8,7 @@ import { aiApi } from '@/api/ai'
 import { api, ApiError } from '@/api/client'
 import { keys } from '@/api/hooks'
 import type { Grant } from '@/api/types'
-import { Few, ListWindow, type Entry } from '@/components/ai/Lists'
+import { Few, ListWindow, Pieces, type Entry } from '@/components/ai/Lists'
 import { useActs } from '@/components/ai/useActs'
 import { appName, usedText } from '@/components/ai/words'
 import { FormDialog } from '@/components/people/FormDialog'
@@ -33,11 +33,11 @@ const words = tai.mine
 // How many space names a row has before it counts the rest.
 const NAMED = 3
 
-const spaceText = (g: Grant) => {
-  const names = g.spaces.map((s) => s.name || tk.gone)
+const spacePieces = (g: Grant) => {
+  const names = g.spaces.map((s) => ({ text: s.name || tk.gone, name: true }))
   const shown = names.length > NAMED + 1 ? names.slice(0, NAMED) : names
   const rest = names.length - shown.length
-  return rest > 0 ? `${shown.join(words.join)} +${rest}` : shown.join(words.join)
+  return rest > 0 ? [...shown, ` +${rest}`] : shown
 }
 
 export default function GrantsSection({ off = false }: { off?: boolean }) {
@@ -64,12 +64,14 @@ export default function GrantsSection({ off = false }: { off?: boolean }) {
       <>
         {g.reason && g.reason !== 'app_not_allowed' && <span className="block">{words.reasons[g.reason]}</span>}
         {g.needsRemake && <span className="block">{tk.needsRemakeHelp}</span>}
-        <span className="block">{spaceText(g)}</span>
-        <span className="block">
-          {[appName(g.app), usedText(g.lastUsed), g.ends && words.ends(shortDate(new Date(g.ends)))]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
+        <Pieces pieces={spacePieces(g)} join={words.join} />
+        <Pieces
+          pieces={[
+            { text: appName(g.app), name: true },
+            usedText(g.lastUsed),
+            g.ends && words.ends(shortDate(new Date(g.ends))),
+          ]}
+        />
       </>
     ),
     actions: [
