@@ -6,6 +6,7 @@ import { longDate } from '@/lib/time'
 import { sceneOfOwnSpaces } from '@/api/fixtures/data/ownMoves'
 import type { StorageDue } from '@/api/types'
 import { byLabel, click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { scrollFadeDownClass } from '@/components/ui/scroll-fade'
 import { tor } from '@/i18n/ownRepo'
 import { StoragePending } from './StoragePending'
 
@@ -55,6 +56,13 @@ describe('who is not done', () => {
     expect(asked()[0]).toContain('missing=any')
     await click(button(tor.pending.assets))
     await settle(() => asked().some((u) => u.includes('missing=assets')), 'the filtered list')
+  })
+
+  it('lists them without lines, in a box that fades where there are more', async () => {
+    await open()
+    const list = rows()[0]!.closest('ul')!
+    expect(list.closest('[class*="divide-"]')).toBeNull()
+    expect(list.parentElement!.className).toContain(scrollFadeDownClass)
   })
 
   it('prolongs the last day of one person', async () => {

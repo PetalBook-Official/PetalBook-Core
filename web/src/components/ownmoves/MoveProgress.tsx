@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { ListSearch } from '@/components/ui/long-list'
 import { Reveal } from '@/components/ui/motion'
 import { ProgressBar } from '@/components/ui/progress-bar'
+import { ScrollDown } from '@/components/ui/scroll-down'
 import { formatBytes } from '@/lib/bytes'
 import { momentText } from '@/lib/time'
 import { useDebounced } from '@/lib/useDebounced'
@@ -54,6 +55,8 @@ export function MoveProgress({
   const summary = list.data?.pages[0]?.summary
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
   const active = !!summary && summary.running + summary.waiting > 0
+  // Once something has moved, what not to do with what was made.
+  const moved = !active && !!summary && summary.done > 0
   return (
     <ResponsiveDialog
       open
@@ -93,7 +96,7 @@ export function MoveProgress({
         ) : list.isError ? (
           <ErrorState error={list.error} message={m.loadFailed} onRetry={() => void list.refetch()} />
         ) : (
-          <ul className="max-h-72 divide-y divide-border/60 overflow-y-auto overscroll-contain" data-slot="moves">
+          <ScrollDown as="ul" className="-mx-1 max-h-72 overscroll-contain px-1" data-slot="moves">
             {items.map((item) => (
               <Row
                 key={item.space.id}
@@ -118,9 +121,13 @@ export function MoveProgress({
                 </Button>
               </li>
             )}
-          </ul>
+          </ScrollDown>
         )}
-        <Reveal open={active}>{active && <p className="text-xs text-muted-foreground">{m.canClose}</p>}</Reveal>
+        <Reveal open={active || moved}>
+          {(active || moved) && (
+            <p className="text-xs text-muted-foreground">{active ? m.canClose : m.keepRepos(where.platform)}</p>
+          )}
+        </Reveal>
       </div>
     </ResponsiveDialog>
   )
@@ -132,7 +139,7 @@ function Skipped({ result }: { result: StartedOwnMoves | null }) {
   return (
     <div className="grid gap-1 rounded-lg border p-3 text-sm" role="alert" data-slot="move-skipped">
       <p className="font-medium">{m.skipped(result.skipped.length + (result.skippedMore ?? 0))}</p>
-      <ul className="max-h-32 overflow-y-auto text-xs text-muted-foreground">
+      <ScrollDown as="ul" className="max-h-32 text-xs text-muted-foreground">
         {result.skipped.map((s) => (
           <li key={s.space.id} className="py-0.5 [overflow-wrap:anywhere]">
             {s.space.name ?? s.space.id}: {m.codes[s.code] ?? m.codes.other}
@@ -143,7 +150,7 @@ function Skipped({ result }: { result: StartedOwnMoves | null }) {
             ))}
           </li>
         ))}
-      </ul>
+      </ScrollDown>
     </div>
   )
 }

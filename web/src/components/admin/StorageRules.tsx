@@ -335,7 +335,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
             )}
           </Reveal>
           <PreviewBox preview={levelsChanged ? preview : undefined} separate={separate} />
-          <SettingsRows>
+          <SettingsRows plain>
             <SettingsRow title={a.remotes.graceDays} help={a.remotes.graceHelp} changed={isChanged('grace')}>
               <Input
                 aria-label={a.remotes.graceDays}

@@ -6,6 +6,7 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { githubProvider } from '@/api/fixtures/data/connections'
 import { githubInstallations, githubProviderMore } from '@/api/fixtures/data/connections'
 import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { scrollFadeDownClass } from '@/components/ui/scroll-fade'
 import { tor } from '@/i18n/ownRepo'
 import { longDate } from '@/lib/time'
 import { OwnMovesCard } from './OwnMovesCard'
@@ -119,7 +120,6 @@ describe('moving several spaces', () => {
     })
     expect(card()!.textContent).toContain(tor.move.home.title(3, true))
     await openList()
-    expect(list()!.textContent).toContain(tor.move.notesStay)
     await settle(() => !!startButton(3, true) && !startButton(3, true).disabled, 'an account')
     await click(startButton(3, true))
     await settle(() => started().length === 1, 'the start')
@@ -254,7 +254,7 @@ describe('moving several spaces', () => {
     })
     await openList()
     await ready(2)
-    expect(list()!.textContent).toContain(tor.move.oneWay('Corp GitHub'))
+    expect(list()!.textContent).toContain(tor.move.oneWay)
     expect((await posted(2))[0].target).toMatchObject({ provider: 'corp' })
   })
 
@@ -390,6 +390,37 @@ describe('moving several spaces', () => {
     await click(button(tor.move.retry, moves()[0]!)!)
     await settle(() => started().length === 1, 'the retry sent')
     expect(started()[0].target.owner).toBe('group/team')
+  })
+
+  // A list that scrolls fades at its end, has no lines between its rows, and leaves the sentence under it in sight.
+  const isQuietList = (box: Element) => {
+    expect(box.className).toContain(scrollFadeDownClass)
+    expect(box.closest('[class*="divide-"]')).toBeNull()
+    expect(box.querySelector('[class*="divide-"], li[class*="border-"]')).toBeNull()
+  }
+
+  it('shows the spaces without lines, fading where there are more, over one sentence', async () => {
+    await open(3)
+    await openList()
+    const box = document.querySelector('[data-slot="move-spaces"]')!
+    isQuietList(box)
+    const small = [...list()!.querySelectorAll('p')].filter((p) => !box.contains(p))
+    expect(small.map((p) => p.textContent)).toEqual([tor.move.oneWay])
+  })
+
+  it('says it may be closed while it moves, and what not to delete once it has moved', async () => {
+    await open(1)
+    await openList()
+    await ready(1)
+    await click(startButton(1))
+    await settle(() => moves().length === 1, 'the progress')
+    const box = () => document.querySelector('[data-slot="move-progress"]')!
+    isQuietList(document.querySelector('[data-slot="moves"]')!)
+    expect(box().textContent).toContain(tor.move.canClose)
+    expect(box().textContent).not.toContain(tor.move.keepRepos('GitHub'))
+    await later()
+    await settle(() => box().textContent!.includes(tor.move.keepRepos('GitHub')), 'the warning')
+    await settle(() => !box().textContent!.includes(tor.move.canClose), 'in its place')
   })
 
   it('takes back a move that waits', async () => {

@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/motion'
+import { ScrollDown } from '@/components/ui/scroll-down'
 import { formatBytes } from '@/lib/bytes'
 import { CARD_EDGE } from '@/lib/density'
 import { tor } from '@/i18n/ownRepo'
@@ -211,11 +212,11 @@ export function AnotherRepository({
 function FileNames({ paths }: { paths: string[] }) {
   if (paths.length === 0) return null
   return (
-    <ul className="mt-1 max-h-32 overflow-y-auto text-xs break-all text-muted-foreground">
+    <ScrollDown as="ul" className="mt-1 max-h-32 text-xs break-all text-muted-foreground">
       {paths.map((p) => (
         <li key={p}>{p}</li>
       ))}
-    </ul>
+    </ScrollDown>
   )
 }
 
@@ -242,7 +243,7 @@ export function MissingFiles({ space }: { space: string }) {
             <h3 className="text-sm font-medium">{a.missing(items.length, !!list.hasNextPage)}</h3>
             <p className="text-xs text-muted-foreground">{a.missingHelp}</p>
           </div>
-          <ul className="max-h-40 divide-y divide-border/60 overflow-y-auto overscroll-contain text-xs">
+          <ScrollDown as="ul" className="max-h-40 overscroll-contain text-xs">
             {items.map((f) => (
               <li key={f.path} className="flex items-baseline gap-3 py-1.5">
                 <span className="min-w-0 flex-1 break-all">{f.path.replace(/^assets\//, '')}</span>
@@ -251,7 +252,7 @@ export function MissingFiles({ space }: { space: string }) {
                 </span>
               </li>
             ))}
-          </ul>
+          </ScrollDown>
           <div className="flex justify-end gap-2">
             {list.hasNextPage && (
               <Button variant="ghost" busy={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>

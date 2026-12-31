@@ -105,9 +105,10 @@ export function SettingsNote({ children }: { children: ReactNode }) {
 
 // Rows are divided by a hairline; a section's own form sits below its heading
 // without that.
-export function SettingsRows({ children }: { children: ReactNode }) {
+// `plain`: the rows stand apart by their spacing alone.
+export function SettingsRows({ children, plain = false }: { children: ReactNode; plain?: boolean }) {
   return (
-    <Rows as="div" className="divide-y divide-border/60 empty:hidden">
+    <Rows as="div" className={plain ? 'empty:hidden' : 'divide-y divide-border/60 empty:hidden'}>
       {children}
     </Rows>
   )

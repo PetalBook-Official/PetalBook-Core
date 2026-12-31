@@ -11,6 +11,7 @@ import { PanelSkeleton } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { ScrollDown } from '@/components/ui/scroll-down'
 import { ListSearch } from '@/components/ui/long-list'
 import { Reveal } from '@/components/ui/motion'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -222,7 +223,7 @@ export function MoveList({
               <span className="flex-1 font-medium">{m.all}</span>
               <span className="text-xs text-muted-foreground">{m.chosen(chosen, due)}</span>
             </label>
-            <ul className="max-h-64 overflow-y-auto overscroll-contain" data-slot="move-spaces">
+            <ScrollDown as="ul" className="-mx-1 max-h-64 overscroll-contain px-1" data-slot="move-spaces">
               {items.map((s) => (
                 <SpaceRow
                   key={s.space.id}
@@ -251,14 +252,10 @@ export function MoveList({
                   </Button>
                 </li>
               )}
-            </ul>
+            </ScrollDown>
           </div>
         )}
-        <div className="grid gap-1 text-xs text-muted-foreground">
-          {assetsOnly && <p>{m.notesStay}</p>}
-          {kinds.size === 1 && kinds.has('notes,assets') && <p>{m.eachBoth}</p>}
-          <p>{m.oneWay(where.platform)}</p>
-        </div>
+        <p className="text-xs text-muted-foreground">{m.oneWay}</p>
         <Reveal open={!!error}>
           <FormMessage>{error}</FormMessage>
         </Reveal>

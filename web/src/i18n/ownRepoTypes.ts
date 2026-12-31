@@ -83,7 +83,6 @@ export type OwnRepoMessages = {
     connect: (platform: string) => string
     noOwner: string
     accountsFailed: string
-    eachBoth: string
     onlyNotes: string
     onlyAssets: string
     cancel: string
@@ -93,8 +92,7 @@ export type OwnRepoMessages = {
     chosen: (n: number, total: number) => string
     repoName: (space: string) => string
     andAssets: string
-    notesStay: string
-    oneWay: (platform: string) => string
+    oneWay: string
     later: string
     start: (n: number, assetsOnly: boolean) => string
     startFailed: string
@@ -106,6 +104,7 @@ export type OwnRepoMessages = {
     seconds: (s: number) => string
     limited: (when: string, platform: string) => string
     canClose: string
+    keepRepos: (platform: string) => string
     close: string
     waiting: string
     done: string

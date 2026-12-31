@@ -10,6 +10,7 @@ import { click, installDomShims, mount, settle, type, type FxMounted } from '@/t
 import { apiErrorText } from '@/i18n/apiErrors'
 import { tm } from '@/i18n/moves'
 import { ts } from '@/i18n/storage'
+import { scrollFadeDownClass } from '@/components/ui/scroll-fade'
 import { tor } from '@/i18n/ownRepo'
 import { momentText } from '@/lib/time'
 import { formatBytes } from '@/lib/bytes'
@@ -448,6 +449,9 @@ describe('another attachment repository', () => {
     m!.fx.data.area.remotes[space].missing = [{ path: 'assets/6JHSN35C73/scan-0f3a92c1.pdf', bytes: 3 }]
     await m!.qc.invalidateQueries()
     await settle(() => missing() !== null, 'the list of missing files')
+    const box = missing()!.querySelector('ul')!
+    expect(box.className).toContain(scrollFadeDownClass)
+    expect(missing()!.querySelector('[class*="divide-"]')).toBeNull()
   })
 
   it('asks in other words when the server has a copy of every file', async () => {
@@ -536,6 +540,8 @@ describe('another attachment repository', () => {
     await settle(() => !!button(tor.assets.another), 'the offer')
     await change('https://github.com/kazuhahub/large-assets.git')
     await settle(() => text().includes('film-cb1ad211.mp4'), 'the files')
+    const files = [...panel()!.querySelectorAll('ul')].find((u) => u.textContent!.includes('film-cb1ad211.mp4'))!
+    expect(files.className).toContain(scrollFadeDownClass)
     expect(text()).toContain(tor.assets.changeFailed)
     expect(document.querySelector('[role="alertdialog"]')).toBeNull()
   })

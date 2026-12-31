@@ -10,6 +10,7 @@ import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { PanelSkeleton } from '@/components/skeletons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ScrollDown } from '@/components/ui/scroll-down'
 import { Input } from '@/components/ui/input'
 import { ListSearch } from '@/components/ui/long-list'
 import { Reveal } from '@/components/ui/motion'
@@ -80,8 +81,8 @@ export function StoragePending() {
           {filtered ? tor.move.noMatch : p.none}
         </p>
       ) : (
-        <div className="max-h-[28rem] overflow-y-auto overscroll-contain">
-          <ul className="divide-y divide-border/60">
+        <ScrollDown className="max-h-[28rem] overscroll-contain">
+          <ul>
             {items.map((e) => (
               <li key={e.id} className="flex min-h-11 items-center gap-3 py-2 text-sm" data-slot="pending-row">
                 <div className="min-w-0 flex-1">
@@ -115,7 +116,7 @@ export function StoragePending() {
               </Button>
             </div>
           )}
-        </div>
+        </ScrollDown>
       )}
       {prolong && <Prolong kind={kind} entry={prolong} onClose={() => setProlong(null)} />}
     </div>

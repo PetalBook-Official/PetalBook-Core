@@ -486,6 +486,12 @@ describe('the attachments set apart and back', () => {
     await settle(() => refused() === null, 'the refusal gone')
   })
 
+  it('draws no line between the days and the platform', async () => {
+    m = await storagePage()
+    await settle(() => choice() !== undefined, 'the form')
+    expect(byLabel(ts.admin.remotes.require)!.closest('[class*="divide-"]')).toBeNull()
+  })
+
   it('names the two groups of what saving would do, with no prefix on a line', async () => {
     m = await storagePage()
     await settle(() => choice() !== undefined, 'the form')
