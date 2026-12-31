@@ -171,6 +171,9 @@ export const ownRepoZhTW: OwnRepoMessages = {
     changeFailed: '無法更換儲存庫',
     cancel: '取消',
     againTitle: '不帶缺少的檔案，改用新儲存庫？',
+    saved: '已儲存',
+    againNoneTitle: '改用新儲存庫？',
+    againNone: '原儲存庫無法讀取。伺服器有全部檔案的副本；讀不出的會列為缺少檔案。',
     againBody: (count, size) =>
       count === null
         ? '原儲存庫無法讀取。部分檔案在伺服器上沒有副本，數量未知。'

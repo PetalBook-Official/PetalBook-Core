@@ -72,6 +72,8 @@ function Card({ user, space }: { user: string; space: string }) {
   const failures = `${failed}/${summary?.total ?? 0}`
   const failedShown = failed > 0 && putAway !== failures
   const overdue = (own?.overdue ?? 0) > 0
+  // Past its day, a space is read only when that day was the notes'; while theirs is ahead, only attachments stop.
+  const notesStay = overdue ? !!own && !(own.deadline && Date.parse(own.deadline) <= now) : !ofNotes
   const kind = active ? 'moving' : due > 0 && !(hidden && !overdue) ? 'due' : failedShown ? 'failed' : ''
   const shown = kind !== '' && (noticed || open !== '')
   const total = summary ? summary.total - summary.cancelled : 0
@@ -105,7 +107,7 @@ function Card({ user, space }: { user: string; space: string }) {
                 {kind === 'due' && (
                   <p className="text-xs text-muted-foreground">
                     {overdue || !day
-                      ? h.overdue(!ofNotes)
+                      ? h.overdue(notesStay)
                       : h.left(Math.max(1, Math.ceil((Date.parse(day) - now) / 86_400_000)), longDate(day), !ofNotes)}
                   </p>
                 )}

@@ -26,11 +26,14 @@ import { tor } from '@/i18n/ownRepo'
 // What is asked before the new repository is taken without the files nothing has a copy of.
 interface Ask {
   input: ConnectRemoteInput
+  title: string
   words: string
+  // What becomes of the files; not said when the server has a copy of every one.
+  keeps: string
 }
 
 // The server says no more of a refusal of this kind than its sentence does: the ones this page can meet are told in
-// its own words, any other as the server wrote it.
+// its own words, any other as the server wrote it, without the words the client has for every conflict.
 const REFUSALS = [
   ['has files', 'notEmpty'],
   ['being moved', 'beingMoved'],
@@ -39,23 +42,28 @@ const REFUSALS = [
 const saidBy = (e: unknown) => (e instanceof ApiError ? `${e.serverMessage ?? ''} ${e.message}` : '')
 function reason(e: unknown): string {
   const known = e instanceof ApiError && e.code === 'conflict' && REFUSALS.find(([words]) => saidBy(e).includes(words))
-  return known ? tor.assets[known[1]] : `${tor.assets.changeFailed}: ${e instanceof Error ? e.message : ''}`
+  if (known) return tor.assets[known[1]]
+  const said = e instanceof ApiError && e.code === 'conflict' ? (e.serverMessage ?? e.message) : undefined
+  return `${tor.assets.changeFailed}: ${said ?? (e instanceof Error ? e.message : '')}`
 }
 
 // The way to another repository, in one row with whatever else can be done with this one (`leading`). `last` is what
-// was sent before: a move that stopped is tried again with it, for the server does not say where it was to go.
+// was sent before: a move that stopped is tried again with it, for the server does not say where it was to go. A space
+// made at a storage target (`bound`) keeps the repository it has, and is offered no other.
 export function AnotherRepository({
   space,
   v,
   last,
   onSent,
   leading,
+  bound,
 }: {
   space: string
   v: AssetsRemote
   last: ConnectRemoteInput | null
   onSent: (input: ConnectRemoteInput) => void
   leading: ReactNode
+  bound: boolean
 }) {
   const a = tor.assets
   const connect = useConnectAssets(space)
@@ -77,16 +85,17 @@ export function AnotherRepository({
       setOpen(false)
       setUrl('')
       setToken('')
-      toast.success(now.move ? a.changed : a.switched)
+      const moving = now.move?.direction === 'across' && ['copying', 'switching'].includes(now.move.state)
+      toast.success(moving ? a.changed : input.url === v.url ? a.saved : a.switched)
     } catch (e) {
       const body = (e instanceof ApiError ? e.body : undefined) as
         { files?: unknown; bytes?: number | null } | undefined
       if (e instanceof ApiError && e.code === 'attachments_unreachable' && !input.startAgain) {
         const count = typeof body?.files === 'number' ? body.files : null
-        return setAsk({
-          input: { ...input, startAgain: true },
-          words: a.againBody(count, typeof body?.bytes === 'number' ? formatBytes(body.bytes) : ''),
-        })
+        const again = { ...input, startAgain: true }
+        if (count === 0) return setAsk({ input: again, title: a.againNoneTitle, words: a.againNone, keeps: '' })
+        const size = typeof body?.bytes === 'number' ? formatBytes(body.bytes) : ''
+        return setAsk({ input: again, title: a.againTitle, words: a.againBody(count, size), keeps: a.againKeeps })
       }
       setAsk(null)
       // The old one can be read after all, the server says: nothing is left out, so it is sent plainly, once.
@@ -120,10 +129,12 @@ export function AnotherRepository({
         {!open && (
           <div className="flex flex-wrap justify-end gap-2">
             {leading}
-            <Button type="button" variant="outline" onClick={() => setOpen(true)}>
-              {a.another}
-            </Button>
-            {stopped && (
+            {!bound && (
+              <Button type="button" variant="outline" onClick={() => setOpen(true)}>
+                {a.another}
+              </Button>
+            )}
+            {stopped && !bound && (
               <Button
                 type="button"
                 busy={connect.isPending && a.changing}
@@ -175,10 +186,10 @@ export function AnotherRepository({
       <AlertDialog open={ask !== null} onOpenChange={(o) => !o && setAsk(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{a.againTitle}</AlertDialogTitle>
+            <AlertDialogTitle>{ask?.title}</AlertDialogTitle>
             <AlertDialogDescription>{ask?.words}</AlertDialogDescription>
           </AlertDialogHeader>
-          <p className="text-sm text-muted-foreground">{a.againKeeps}</p>
+          {ask?.keeps && <p className="text-sm text-muted-foreground">{ask.keeps}</p>}
           <AlertDialogFooter>
             <AlertDialogCancel>{a.cancel}</AlertDialogCancel>
             <AlertDialogAction

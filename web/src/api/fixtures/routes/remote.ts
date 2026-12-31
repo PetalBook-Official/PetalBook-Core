@@ -187,6 +187,10 @@ function connectAssets(c: Ctx): AssetsRemote {
   if (old?.move && (old.move.state === 'copying' || old.move.state === 'switching'))
     throw new Refusal(409, 'conflict', 'The attachments are being moved.')
   const another = !!old && old.provider !== 'bucket' && old.url !== url
+  // A space made at a storage target keeps the attachment repository it has.
+  const credential = rec.remote?.credential
+  if (another && credential?.type === 'connection' && (credential.via === 'tenant' || credential.via === 'site'))
+    throw new Refusal(409, 'conflict', "the space was made at the organization's storage target and stays at it")
   const followed = !!old && old.provider !== 'bucket'
   if (another && /unreached/.test(old.url))
     throw new Refusal(503, 'unavailable', 'could not reach the old attachment repository')
@@ -197,11 +201,12 @@ function connectAssets(c: Ctx): AssetsRemote {
       'conflict',
       'The attachment repository the space has can be read; move to the new one without startAgain.',
     )
-  const lost = [{ path: 'assets/6JHSN35C73/scan-0f3a92c1.pdf', bytes: 2097152 }]
+  // With "copied" in its address the server has a copy of every file the old one holds: it asks all the same.
+  const lost = gone && /copied/.test(old.url) ? [] : [{ path: 'assets/6JHSN35C73/scan-0f3a92c1.pdf', bytes: 2097152 }]
   if (gone && !body.startAgain)
     throw new Refusal(409, 'attachments_unreachable', 'the old attachment repository cannot be read', {
       files: lost.length,
-      bytes: lost[0].bytes,
+      bytes: lost.reduce((n, f) => n + f.bytes, 0),
     })
   if (another && /full/.test(name))
     throw new Refusal(409, 'conflict', 'That repository has files. The attachments can only be moved to an empty one.')
@@ -213,7 +218,9 @@ function connectAssets(c: Ctx): AssetsRemote {
     rec.assets = { ...old, move: { ...movingIn(space), direction: 'across' } }
     return rec.assets
   }
-  const move: AssetsRemote['move'] = space.apart?.files || old?.provider === 'bucket' ? movingIn(space) : null
+  // The same repository again (a new token): the move it had is answered as it was.
+  const move: AssetsRemote['move'] =
+    old && old.url === url ? old.move : space.apart?.files || old?.provider === 'bucket' ? movingIn(space) : null
   rec.assets = { ...made, move }
   return rec.assets
 }

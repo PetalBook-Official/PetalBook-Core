@@ -164,10 +164,8 @@ import { inShell, sharesPdf } from '@/lib/shell'
 import { byLinkOnly, seesHistory } from '@/lib/permissions'
 import { pageAttachments, sendsFiles } from '@/lib/sendOut'
 import { isStorageCause, STORAGE_BUDGET_PATH } from '@/lib/storageCause'
-import { attachmentsRefused } from '@/lib/storageErrors'
+import { attachmentsRefused, sayAttachmentsRefused } from '@/lib/storageErrors'
 import { useOpenSettings } from '@/components/settings/useSettings'
-import { apiErrorText } from '@/i18n/apiErrors'
-import { tor } from '@/i18n/ownRepo'
 import { useReachable } from '@/components/admin/useConsolePath'
 import { tp } from '@/i18n/pressure'
 import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
@@ -602,13 +600,12 @@ export function EditorSession({
         notify: (message, error) => {
           // Attachments past their day, the text is not: one sentence, and the way to connect.
           const connect = manage && attachmentsRefused(error)
+          if (connect) return sayAttachmentsRefused(() => void openSettings('sync', space))
           void toast.error(
-            connect ? apiErrorText('remote_required', { about: 'assets' }) : message,
-            connect
-              ? { action: { label: tor.assets.connect, onClick: () => void openSettings('sync', space) } }
-              : isStorageCause(error) && storagePage
-                ? { action: { label: tp.refused.storageLink, onClick: () => void navigate(storagePage) } }
-                : undefined,
+            message,
+            isStorageCause(error) && storagePage
+              ? { action: { label: tp.refused.storageLink, onClick: () => void navigate(storagePage) } }
+              : undefined,
           )
         },
         beforeInsert: settleRich.call,

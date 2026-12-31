@@ -281,6 +281,9 @@ function AssetsBody({
   sent: ConnectRemoteInput | null
   setSent: (input: ConnectRemoteInput) => void
 }) {
+  // The space was made at a storage target: it stays at what it has there.
+  const credential = useRemote(space).data?.credential
+  const bound = credential?.type === 'connection' && (credential.via === 'tenant' || credential.via === 'site')
   const a = ts.assets
   const inBucket = v?.provider === 'bucket'
   const body = useOpening<HTMLDivElement>(v === null ? 'none' : inBucket ? 'bucket' : 'connected')
@@ -306,6 +309,7 @@ function AssetsBody({
             <AnotherRepository
               space={space}
               v={v}
+              bound={bound}
               last={sent}
               onSent={setSent}
               // Only while nothing has been moved into it, or all has come back.

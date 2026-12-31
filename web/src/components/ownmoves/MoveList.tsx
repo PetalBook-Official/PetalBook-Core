@@ -85,9 +85,11 @@ export function MoveList({
   const start = useStartOwnMoves()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const typed = (s: OwnSpace) => names[s.space.id]?.trim()
+  // A name typed as the proposed one is none typed: the server then picks, and may add a number.
+  const proposedOf = (s: OwnSpace, what: MissingPart[]) => (what.includes('notes') ? s.name : s.assetsName)
   const named = (s: OwnSpace, what: MissingPart[]) => {
-    const name = typed(s)
+    const typed = names[s.space.id]?.trim()
+    const name = typed === proposedOf(s, what) ? '' : typed
     return { id: s.space.id, ...(name ? (what.includes('notes') ? { name } : { assetsName: name }) : {}) }
   }
   // Every space with a day, also those the list has not loaded.
@@ -103,7 +105,13 @@ export function MoveList({
   }
   // One request where one says it all; else one for each thing that is asked.
   const requests = async (target: OwnMoveTarget): Promise<StartOwnMoves[]> => {
-    const whole = all && flipped.size === 0 && Object.values(names).every((n) => !n.trim())
+    const whole =
+      all &&
+      flipped.size === 0 &&
+      Object.entries(names).every(([id, n]) => {
+        const s = items.find((x) => x.space.id === id)
+        return !n.trim() || (!!s && n.trim() === proposedOf(s, whatOf(s, days)))
+      })
     const one: MissingPart[] = days.notes ? ['notes'] : ['assets']
     if (whole && !(days.notes && days.assets)) return [{ what: one, target, all: true, due: true }]
     const groups = new Map<string, { what: MissingPart[]; spaces: ReturnType<typeof named>[] }>()

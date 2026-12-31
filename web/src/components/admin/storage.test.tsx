@@ -463,6 +463,29 @@ describe('the attachments set apart and back', () => {
     expect(choice()!.textContent).not.toContain(tor.rules.refused.noBucket)
   })
 
+  const refusedOnSave = async () => {
+    m = await storagePage()
+    await settle(() => choice() !== undefined, 'the form')
+    await choose('new')
+    m.fx.fail('PUT', RULES, 409, { code: 'conflict', message: 'raw words' }, { times: 1 })
+    await savePage()
+    await settle(() => document.querySelector('[data-slot="level-refused"]') !== null, 'the refusal')
+  }
+  const refused = () => document.querySelector('[data-slot="level-refused"]')
+
+  it('takes the refusal of a save away with Discard', async () => {
+    await refusedOnSave()
+    await click(saveBar()!.querySelector('[data-slot="save-bar-discard"]'))
+    await settle(() => refused() === null, 'the refusal gone')
+  })
+
+  it('takes the refusal of a save away once it is saved', async () => {
+    await refusedOnSave()
+    await savePage()
+    await settle(() => saveBar() === null, 'saved')
+    await settle(() => refused() === null, 'the refusal gone')
+  })
+
   it('names the two groups of what saving would do, with no prefix on a line', async () => {
     m = await storagePage()
     await settle(() => choice() !== undefined, 'the form')

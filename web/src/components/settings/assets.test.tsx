@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { Route, Routes } from 'react-router'
 import { keys } from '@/api/hooks'
 import { sceneOfMove } from '@/api/fixtures/data/moves'
@@ -447,6 +448,87 @@ describe('another attachment repository', () => {
     m!.fx.data.area.remotes[space].missing = [{ path: 'assets/6JHSN35C73/scan-0f3a92c1.pdf', bytes: 3 }]
     await m!.qc.invalidateQueries()
     await settle(() => missing() !== null, 'the list of missing files')
+  })
+
+  it('asks in other words when the server has a copy of every file', async () => {
+    await open(true, { repository: old('gone-copied') })
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    await change(old('new-assets'))
+    await settle(() => asked() !== null, 'the question')
+    expect(asked()!.textContent).toContain(tor.assets.againNoneTitle)
+    expect(asked()!.textContent).toContain(tor.assets.againNone)
+    expect(asked()!.textContent).not.toContain(tor.assets.againKeeps)
+    expect(sent().map((b) => b.startAgain)).toEqual([undefined])
+  })
+
+  it('shows the server sentence for a conflict it has no words of its own for', async () => {
+    await open(true, { repository: old('old-assets') })
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    m!.fx.fail(
+      'PUT',
+      '/api/spaces/:space/remote/assets',
+      409,
+      { code: 'conflict', message: 'Something else stands.' },
+      { times: 1 },
+    )
+    await change(old('new-assets'))
+    await settle(() => text().includes('Something else stands.'), 'the sentence')
+    expect(text()).not.toContain(apiErrorText('conflict', {}))
+  })
+
+  it('offers no other repository to a space made at a storage target', async () => {
+    await open(true, { repository: old('old-assets') })
+    const space = localStorage.getItem('pb.space')!
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    m!.fx.data.area.remotes[space].remote!.credential = {
+      type: 'connection',
+      provider: 'github',
+      via: 'tenant',
+      target: '01FTARGET0',
+      installationId: 1,
+      account: 'acme',
+      repoId: 1,
+    }
+    await m!.qc.invalidateQueries()
+    await settle(() => !button(tor.assets.another), 'the offer gone')
+    const put = { url: old('new-assets'), credential: { type: 'token' } }
+    expect(m!.fx.call('PUT', `/api/spaces/${space}/remote/assets`, put).status).toBe(409)
+  })
+
+  it('does not say a move began when the same repository is connected again', async () => {
+    const said = vi.spyOn(toast, 'success')
+    await open(true, { repository: old('wiki-assets') })
+    const space = localStorage.getItem('pb.space')!
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    m!.fx.data.area.remotes[space].assets!.move = {
+      direction: 'across',
+      state: 'done',
+      files: 1,
+      filesDone: 1,
+      bytes: 3,
+      bytesDone: 3,
+      error: '',
+    }
+    await change(old('wiki-assets'))
+    await settle(() => said.mock.calls.length > 0, 'what is said')
+    expect(said.mock.calls.map((c) => c[0])).toEqual([tor.assets.saved])
+    said.mockRestore()
+  })
+
+  it('reads the missing files again after a move that stopped and after a refusal', async () => {
+    const reads = () => m!.requests.filter((r) => r.method === 'GET' && r.url.includes('/assets/missing')).length
+    await open(true, { repository: old('old-assets') })
+    await settle(() => !!button(tor.assets.another), 'the offer')
+    m!.fx.fail('PUT', '/api/spaces/:space/remote/assets', 409, { code: 'conflict', message: 'no' }, { times: 1 })
+    await settle(() => reads() > 0, 'the first read')
+    let before = reads()
+    await change(old('new-assets'))
+    await settle(() => reads() > before, 'read after the refusal')
+    await click(button(tor.assets.change)!)
+    await settle(() => panel()!.querySelector('[data-slot="assets-progress"]') !== null, 'the move')
+    before = reads()
+    await ends('failed')
+    await settle(() => reads() > before, 'read after the failure')
   })
 
   it('says which files the platform would not take, and changes nothing', async () => {

@@ -141,6 +141,9 @@ export type OwnRepoMessages = {
     againTitle: string
     againBody: (count: number | null, size: string) => string
     againKeeps: string
+    againNoneTitle: string
+    againNone: string
+    saved: string
     again: string
     missing: (n: number, more: boolean) => string
     missingHelp: string

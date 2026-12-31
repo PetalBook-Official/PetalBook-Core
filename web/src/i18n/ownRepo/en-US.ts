@@ -189,6 +189,10 @@ export const ownRepoEn: OwnRepoMessages = {
     changeFailed: 'The repository could not be changed',
     cancel: 'Cancel',
     againTitle: 'Change repository without the missing files?',
+    saved: 'Saved',
+    againNoneTitle: 'Change repository?',
+    againNone:
+      'The old repository cannot be read. The server has a copy of every file; any that cannot be read will be listed as missing.',
     againBody: (count, size) =>
       count === null
         ? 'The old repository cannot be read. The server has no copy of some files; how many is not known.'

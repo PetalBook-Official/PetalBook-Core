@@ -169,6 +169,9 @@ export const ownRepoZhCN: OwnRepoMessages = {
     changeFailed: '无法更换仓库',
     cancel: '取消',
     againTitle: '不带缺失的文件，改用新仓库？',
+    saved: '已保存',
+    againNoneTitle: '改用新仓库？',
+    againNone: '原仓库无法读取。服务器有全部文件的副本；读不出的会列为缺失文件。',
     againBody: (count, size) =>
       count === null
         ? '原仓库无法读取。部分文件在服务器上没有副本，数量未知。'

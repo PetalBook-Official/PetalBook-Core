@@ -310,6 +310,31 @@ describe('moving several spaces', () => {
     await settle(() => card() === null, 'the card put away')
   })
 
+  it('says notes are read only when their day passed, also after the attachments’ day did', async () => {
+    const past = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+    await open(1, (d) => {
+      for (const rec of Object.values(d.area.own.spaces)) {
+        rec.deadline = past(1)
+        rec.assetsDeadline = past(5)
+      }
+    })
+    await settle(() => card()!.textContent!.includes(tor.move.home.overdue(false)), 'the notes sentence')
+  })
+
+  it('takes a typed name that is the proposed one for none', async () => {
+    await open(2)
+    await openList()
+    await ready(2)
+    const row = rows()[0]!
+    const proposed = row.querySelector('[data-slot="repo-name"] span')!.textContent!.split(' · ')[0]!
+    // Typed, and typed back.
+    await rename(row, `${proposed}-x`)
+    await type(row.querySelector<HTMLInputElement>('input:not([type="checkbox"])')!, proposed)
+    await click(startButton(2))
+    await settle(() => started().length > 0, 'the request')
+    expect(started()).toEqual([expect.objectContaining({ all: true })])
+  })
+
   it('tries again with the name that was chosen', async () => {
     await open(2)
     await openList()

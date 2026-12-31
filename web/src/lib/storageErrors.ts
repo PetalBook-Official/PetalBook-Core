@@ -1,5 +1,7 @@
+import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { apiErrorText } from '@/i18n/apiErrors'
+import { tor } from '@/i18n/ownRepo'
 import { ts } from '@/i18n/storage'
 
 // The refusals of server storage (docs/api.md, "Server storage") in the page's
@@ -51,3 +53,11 @@ export const attachmentsRefused = (e: unknown): boolean => {
 // The text of an error, the storage kind in the page's language and any other as the server wrote it.
 export const errorText = (e: unknown, fallback = ''): string =>
   storageErrorMessage(e) ?? (e instanceof Error ? e.message : fallback)
+
+// What an editor says of a file refused so: one sentence and the way to connect, once however many files were.
+export function sayAttachmentsRefused(connect: () => void) {
+  toast.error(apiErrorText('remote_required', { about: 'assets' }), {
+    id: 'attachments-refused',
+    action: { label: tor.assets.connect, onClick: connect },
+  })
+}

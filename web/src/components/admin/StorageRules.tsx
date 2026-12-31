@@ -254,6 +254,7 @@ function StorageForm({ data }: { data: AdminStorage }) {
       }
       return async () => {
         for (const p of ['remotes', 'hosts', 'local'] as const) store?.setMessage(partId(p), null)
+        setRefusedSave(null)
         if (problems.length > 0) {
           for (const [p, text] of problems) store?.setMessage(partId(p), { tone: 'error', text })
           return false
@@ -277,7 +278,10 @@ function StorageForm({ data }: { data: AdminStorage }) {
         return true
       }
     },
-    form.reset,
+    () => {
+      setRefusedSave(null)
+      form.reset()
+    },
   )
 
   const aff = data.affected

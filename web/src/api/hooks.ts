@@ -1873,11 +1873,10 @@ export function useAssetsRemote(space: string, enabled = true) {
       try {
         const before = qc.getQueryData<AssetsRemote | null>(keys.assetsRemote(space))?.move
         const v = await spaceApi(space).getAssetsRemote(signal)
-        if (before && before.state !== 'done' && v.move?.state === 'done') {
-          void qc.invalidateQueries({ queryKey: keys.spaces })
-          // A move to another repository lists, at its switch, what it went without.
-          void qc.invalidateQueries({ queryKey: keys.missingAssets(space) })
-        }
+        const ended = before && before.state !== 'done' && before.state !== 'failed' ? v.move?.state : undefined
+        if (ended === 'done') void qc.invalidateQueries({ queryKey: keys.spaces })
+        // A move lists what it went without, at its switch or before it stops.
+        if (ended === 'done' || ended === 'failed') void qc.invalidateQueries({ queryKey: keys.missingAssets(space) })
         return v
       } catch (e) {
         if (e instanceof ApiError && e.code === 'not_found') return null
@@ -1946,7 +1945,10 @@ export function useConnectAssets(space: string) {
       put(v)
       void qc.invalidateQueries({ queryKey: keys.missingAssets(space) })
     },
-    onError: (e) => lookAgainAtAssets(qc, space, e),
+    onError: (e) => {
+      void qc.invalidateQueries({ queryKey: keys.missingAssets(space) })
+      return lookAgainAtAssets(qc, space, e)
+    },
   })
 }
 export function useDisconnectAssets(space: string) {
