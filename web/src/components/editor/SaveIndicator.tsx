@@ -32,8 +32,7 @@ import { awayNotice } from '@/lib/awayNotice'
 import { connectionLabel } from '@/lib/connectionWatch'
 import { inPlace } from '@/lib/place'
 import { inShell } from '@/lib/shell'
-import { relativeTime } from '@/lib/time'
-import type { MergedBy, MergeNews } from './mergeNews'
+import type { MergeNews } from './mergeNews'
 import { saveLook, textLost, type SaveIcon, type SaveLook } from './saveLook'
 
 const ICONS: Record<SaveIcon, typeof CloudCheck> = {
@@ -226,7 +225,7 @@ export function SaveIndicator({
         {...keep}
         className="max-h-(--available-height) w-auto max-w-[min(18rem,var(--available-width),calc(100vw-84px))] overflow-y-auto max-[360px]:w-[calc(100vw-24px)] max-[360px]:max-w-none"
       >
-        {merge && <Merged key={merge.nth} who={merge.who} />}
+        {merge && <Merged key={merge.nth} by={merge.by} />}
         <Sentence
           {...state}
           onStorage={() => setOpen(false)}
@@ -241,30 +240,15 @@ export function SaveIndicator({
   )
 }
 
-// Whose changes came into the text, and when; without a name where none is known.
-function Merged({ who }: Pick<MergeNews, 'who'>) {
-  const [by, setBy] = useState<MergedBy[]>([])
-  useEffect(() => {
-    let over = false
-    who().then(
-      (list) => !over && setBy(list),
-      () => !over && setBy([]),
-    )
-    return () => void (over = true)
-  }, [who])
+// Whose changes came into the text, in one sentence; without a name where none is known.
+function Merged({ by }: Pick<MergeNews, 'by'>) {
+  const { mergedBy = [], mergedMore = 0, mergedSelf } = by ?? {}
+  const [first] = mergedBy
+  const { mergedWith, mergedOwn, mergedText } = t.editor.save
   return (
-    <div data-slot="merged" className="border-b pb-2">
-      <p className="break-words">{t.editor.save.mergedText}</p>
-      {by.length > 0 && (
-        <ul className="mt-1 text-muted-foreground">
-          {by.map(({ name, at }) => (
-            <li key={name} className="break-words">
-              {t.editor.save.mergedBy(name, relativeTime(at))}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <p data-slot="merged" className="border-b pb-2 break-words">
+      {first ? mergedWith(first.name, mergedBy.length + mergedMore) : mergedSelf ? mergedOwn : mergedText}
+    </p>
   )
 }
 

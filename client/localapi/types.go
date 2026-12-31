@@ -36,6 +36,7 @@ type PageResp struct {
 	// Merged is in the same answers, when the page has what others saved since
 	// the base as well (docs/api.md, "Merging on save").
 	Merged bool `json:"merged,omitempty"`
+	MergeAttribution
 	// NewerFormat: the page is of a format this server or engine does not know, so
 	// it is read only (docs/api.md, "Pages of a newer format").
 	NewerFormat bool `json:"newerFormat,omitempty"`
@@ -45,6 +46,21 @@ type PageResp struct {
 	// Public is where the page is read by anyone (docs/api.md, "Public pages"),
 	// null when it is not public or the host serves no public pages.
 	Public *PublicResp `json:"public"`
+}
+
+// MergeAttribution says whose changes a merge brought in (docs/api.md, "Who
+// made the merged changes"). Only an answer that says merged has any of it.
+type MergeAttribution struct {
+	MergedBy   []MergedPerson `json:"mergedBy,omitempty"`
+	MergedMore int            `json:"mergedMore,omitempty"`
+	MergedSelf bool           `json:"mergedSelf,omitempty"`
+	MergedAt   string         `json:"mergedAt,omitempty"`
+}
+
+// MergedPerson is one of them: by name alone.
+type MergedPerson struct {
+	Name string `json:"name"`
+	At   string `json:"at"`
 }
 
 // PublicResp is the public address of a public page.
@@ -160,6 +176,7 @@ type CommittedResp struct {
 	Rev     string `json:"rev"`
 	TextRev string `json:"textRev"`
 	Merged  bool   `json:"merged,omitempty"`
+	MergeAttribution
 }
 
 // DraftConflictBody is the 409 of the draft endpoints: the draft there is (or
