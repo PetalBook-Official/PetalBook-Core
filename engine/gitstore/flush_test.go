@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"petalbook.app/core/internal/osfile"
 )
 
 // realTemp is a folder with the name git gives it: on Windows the temporary
@@ -78,6 +80,43 @@ func TestFlushFiles(t *testing.T) {
 		}
 		if slices.Contains(got, ".") {
 			t.Error("it went on")
+		}
+	}
+}
+
+// The last is a full flush of the Git directory, and where that may be on a disk
+// of its own, one of the space's folder too: all else is only handed over. Not
+// parallel: there is one watcher.
+func TestFlushFilesEndsInAFullFlush(t *testing.T) {
+	for _, apart := range []bool{false, true} {
+		r, dir := flushRepo(t)
+		gd, want := filepath.Join(dir, ".git"), []string{}
+		if apart {
+			gd = filepath.Join(filepath.Dir(dir), "git")
+			sh(t, dir, "init", "-q", "--separate-git-dir", gd)
+			r = New(Options{Dir: dir, Flush: true})
+			want = []string{dir}
+		}
+		var mu sync.Mutex
+		var full []string
+		last := ""
+		osfile.Watch(func(name string, how osfile.Flush) {
+			mu.Lock()
+			defer mu.Unlock()
+			if rel, err := filepath.Rel(filepath.Dir(dir), name); err != nil || !filepath.IsLocal(rel) {
+				return
+			}
+			if last = name; how == osfile.Full {
+				full = append(full, name)
+			}
+		})
+		err := r.FlushFiles(t.Context(), []string{"a.md", "d/e/b.md"}, false)
+		osfile.Watch(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want = append(want, gd); !slices.Equal(full, want) || last != gd {
+			t.Errorf("apart %v: fully flushed %q, last %q, not %q", apart, full, last, want)
 		}
 	}
 }
