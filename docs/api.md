@@ -17342,7 +17342,9 @@ ended by an organization's administrator; `kept` says how many were left for tha
 - `GET /api/admin/ai/policy?tenant=`: the five settings in one answer, for the page
   (`{"settings": […]}`): each with its value, the value in effect, `reason` and `editable` as in `GET
   /api/admin/tenants/{tenant}/settings`, and for `ai.apps` the `entries` of both layers
-  (`{"app": "claude.ai", "list": "allow" | "block", "by": "site" | "tenant"}`).
+  (`{"app": "claude.ai", "list": "allow" | "block", "by": "site" | "tenant"}`). For an organization, `ai.apps` also has
+  `"limit": {"mode": "any" | "listed"}`: the mode that stands above it, of the site or of the site's rule for this
+  organization, whose entries are the ones `by` the `site`. An app is allowed where both layers allow it.
   They are written with the routes of "Settings by layer" (`ai.apps` with its `base`, see above).
 
 ### The managers of a space
