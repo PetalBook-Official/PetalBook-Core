@@ -144,6 +144,7 @@ once:
 - After a write that succeeded, a request with its id gets the same answer
   again, for 10 minutes. Nothing is done a second time.
 - A write that failed is not remembered: the same id tries again.
+- Nor is a write of an API token below `/api/app/copies`: sending one again does nothing twice, and is judged afresh.
 - Such a write runs on when the caller's connection is lost. It ends early only
   when the server stops.
 
@@ -8505,6 +8506,34 @@ not manage the space (see "`GET /api/shared/{space}/{id}`"). While that is false
 sentence saying so, and a change shows on a page that is open. The files that such a page shows are still served, as
 those of a space are to its readers.
 
+**API tokens and OAuth grants.** A token or a grant reaches a space only where its person may export it. Where they may
+not (`off`, or `managers` and they do not manage the space, as above), no copy of the space leaves by the credential:
+for every request made with it, reading and writing alike, the space is as one the credential does not name. It is in no
+list, search or recent page, `GET /api/session` and `spaces_list` do not name it, every route of the space and every MCP
+tool answers as for any space outside the credential (`403 token_scope`; a route of a device as its section says), and a
+copy of it kept by a token is `unshared` with the reason `space`.
+
+- The value is that of the organization the credential is bound to, with the site's over it, and applies to a person's
+  own space like any other: at `managers` they manage it, at `off` nobody exports it.
+- It is asked each time the credential is presented, of the settings and memberships in memory. A change of the
+  setting or of the person's role counts from the next request on the server that made it, and on the others as every
+  setting's change does (within a minute). A value that cannot be read refuses the request.
+- A JSON body may be long on its way, so it is asked again when the body is here: of a write with a token, of a change
+  that a device sends, and of a call of `/mcp`. A file that is uploaded is judged as its request arrived, and a request
+  being answered finishes.
+- A person who is suspended is judged by what they were in the space: one who did not manage it has a route of a device
+  answer as for a space the token does not name, at `managers` as at `off`, and one who did is answered
+  `403 space_disabled` there at `managers`.
+- Answers kept for a repeat follow it. The same `requestId` of `page_create` for another space is another request, and a
+  repeat for a space the credential does not reach is refused. The routes of a device below `/api/app/copies` keep no
+  answer for a token's `PetalBook-Request`: a repeat is judged afresh.
+- The credential itself is not changed: it keeps the spaces it was given, the lists of tokens and connected apps show
+  them, and it reaches a space again as soon as its person may export it.
+- A new token or grant cannot be given such a space: `POST /api/account/tokens` and `POST /api/oauth/consent` answer
+  `403 export_forbidden`, with `space`, the id of one that was refused, and the consent page shows the space as one
+  that cannot be chosen (`canExport: false`).
+- The person's own sessions and the single-user mode are not narrowed.
+
 #### Audit
 
 - A page downloaded: `page_downloaded`, category `downloads` (`audit.downloads`, off by default), with the page id, the
@@ -16689,9 +16718,13 @@ the spaces its owner is a member of: the administrator's way into other spaces
 is not open to tokens. So:
 
 - a space the token does not name: `403 token_scope`;
+- a space it names that the owner may not export: the same, and it is in no
+  list or search of the token's ("Policy: `exports.members`");
 - a space it names but whose member the owner no longer is (or that no longer
   exists): `404 not_found`, the same as for a session, from the owner's very
-  next request after the removal;
+  next request after the removal. Where `exports.members` is `off` for the
+  token's organization it is `403 token_scope`, as every space the token names
+  is then;
 - a write with a `read` token: `403 token_scope`. Any request that is not
   `GET` or `HEAD` is a write here, whatever permission the route asks: a
   `read` token cannot delete a draft, add or remove a favorite or reorder
@@ -16821,7 +16854,8 @@ the caller's tokens, including revoked and expired ones still kept.
 never. Every space must be one the caller is a member of now
 (`404 not_found` naming the first that is not); `write` is accepted for a
 space where the caller is only a viewer, since what counts is the role when the
-token is used.
+token is used. A space the caller may not export is `403 export_forbidden`
+("Policy: `exports.members`").
 
 **The token is bound to one tenant** (3.7): `tenant` (an id or a slug, optional)
 names it, by default the current organization (`X-PetalBook-Tenant`, see "The
@@ -17012,7 +17046,7 @@ The consent page reads `GET /api/oauth/consent?req=…`:
 {"client": {"name": "Notes helper", "id": "https://app.example/client.json", "host": "app.example"},
  "redirectHost": "localhost", "punycode": false, "scopes": ["read", "write"],
  "spaces": [{"id": "01JD3K8Q7Z", "name": "My notes", "permissions": ["read", "write", "members", "manage"], "personal": true,
-             "tenant": "0000000000"}],
+             "tenant": "0000000000", "canExport": true}],
  "tenants": [{"id": "0000000000", "slug": "default", "name": "Default", "home": true, "enabled": true},
              {"id": "01JDT3NANT", "slug": "acme", "name": "Acme", "home": false, "enabled": true}],
  "tenant": "01JDT3NANT",
@@ -17023,7 +17057,10 @@ The page shows who asks (the name is the client's own claim; the host is what
 can be trusted, and `punycode` warns of a host that may look like another), where
 the answer goes, which organization the grant is bound to, and that
 organization's spaces to choose from (none chosen at first except the personal
-one), and offers read or read-and-write when `write` was asked for.
+one), and offers read or read-and-write when `write` was asked for. A space with
+`canExport: false` is one the person may not export ("Policy: `exports.members`"):
+it is shown with that reason and cannot be chosen, and when no space of the
+chosen organization can be, the page says so and offers no approval.
 
 **The grant is bound to one tenant** (3.7), chosen here: `tenants` are the
 places the person may choose (their personal home and the organizations they
@@ -17046,7 +17083,8 @@ tenant the person is not an active member of is `404 not_found`; one where
 `error=access_denied` when `approve` is false), to which the page sends the
 browser. `404 not_found` when the request has expired, was decided already or
 is someone else's; `400 invalid` for no space, a space the person is not a
-member of, or `write` when only `read` was asked for. The code is good once,
+member of, or `write` when only `read` was asked for; `403 export_forbidden` for
+a space the person may not export. The code is good once,
 for 60 seconds. These two are ordinary API routes: they need a session, never
 take a token, and follow the cross-site rules.
 
@@ -17126,6 +17164,12 @@ It is on in both modes unless switched off (`404` then): `serve --mcp=false` in
 single-user mode, the administrators' setting in accounts mode (see
 "Machine access").
 
+An API token and an OAuth access token reach a space only where their person may
+export it ("Policy: `exports.members`"): elsewhere `spaces_list`,
+`pages_search_all` and `resources/list` leave the space out, a tool or a resource
+that names it answers as for one the credential does not name, and the tools
+that write are listed only while the credential can write somewhere.
+
 **Authentication.** Every request needs `Authorization: Bearer` with an API
 token or (accounts mode) an OAuth access token; a session cookie is not
 accepted. Without one: `401` and the `WWW-Authenticate` challenge of
@@ -17146,7 +17190,9 @@ with the codes of this API: `not_found`, `invalid`, `conflict`,
 `no_permission`, `token_scope`, `space_disabled`, `unavailable`,
 `rate_limited`, `internal`, and three of its own, `too_large`,
 `edit_no_match` and `edit_ambiguous` (below). A space the credential does not
-name is `token_scope`; one whose member the owner no longer is, `not_found`.
+name, or one its person may not export ("Policy: `exports.members`"), is
+`token_scope`; one whose member the owner no longer is, `not_found` (`token_scope`
+where `exports.members` is `off`).
 Malformed arguments (a missing or unknown argument, one of the wrong type)
 are JSON-RPC errors (`-32602`); an argument of the right type that is refused
 (a `limit` out of range, a bad `cursor`, an unknown `sort`) is `invalid`.
@@ -17312,7 +17358,7 @@ image, one line: a path of the space (as an image in the body is written) or a
 web address. `props` are header fields that are not built in (so not `cover`),
 with the value rules of `PATCH …/props`. `requestId` (at most 100
 characters): a second call with the same `requestId` by the same credential
-within an hour returns the first result instead of making another page
+for the same `space` within an hour returns the first result instead of making another page
 (remembered in memory, at most 10 000, not across a restart). Returns
 `{"page": Page item, "replayed": false}`. Needs `write`.
 
