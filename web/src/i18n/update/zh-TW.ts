@@ -31,7 +31,7 @@ export const updateZhTW = {
   manual: '手動下載新版本',
   news: '檢視新內容',
   problems: {
-    offline: '無法連線更新伺服器。請檢查網路連線後重試。',
+    offline: '無法連線至更新伺服器。請檢查網路連線後重試。',
     refused: '更新未通過驗證，未予安裝。請手動取得新版本。',
     space: '磁碟空間不足。請釋放空間後重試。',
     failed: '更新失敗。請稍後重試，或手動取得新版本。',

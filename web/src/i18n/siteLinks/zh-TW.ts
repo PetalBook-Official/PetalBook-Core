@@ -36,7 +36,7 @@ export const siteLinksZhTW = {
     icon: '圖示',
     chooseIcon: '選擇圖示',
     iconTitle: '選擇圖示',
-    iconText: '選擇圖示，或輸入一個表情符號符號。',
+    iconText: '選擇圖示，或輸入一個表情符號。',
     address: '地址',
     addressHelp: 'https 網址或電子郵件地址。',
     helpAddressHelp: 'https 網址或電子郵件地址。留空則不顯示幫助中心。',

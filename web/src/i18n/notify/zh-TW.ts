@@ -96,8 +96,8 @@ export const notifyZhTW = {
     },
     sync: {
       failedTitle: (space: string) => `「${space}」的同步出現問題`,
-      okTitle: (space: string) => `「${space}」的同步已還原`,
-      okBody: '連線已還原，積壓的修改將繼續推送。',
+      okTitle: (space: string) => `「${space}」的同步已恢復`,
+      okBody: '連線已恢復，積壓的修改將繼續推送。',
       failedBody: {
         auth: '遠端未接受目前的授權，需要重新連線。',
         hostkey: '遠端伺服器的主機金鑰已變更，需要你確認。',

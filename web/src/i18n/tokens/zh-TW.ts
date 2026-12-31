@@ -92,7 +92,7 @@ export const tokensZhTW = {
     title: '機器存取',
     switchTitle: 'API 權杖',
     switchHelp:
-      '關閉後，API 權杖會被拒絕（403 feature_off），但不會被刪除；重新開啟後即還原。規則決定各組織能否自行修改：鎖定會將該值強制套用至所有組織，在此處關閉時預設選擇鎖定；選擇允許則僅作為預設值。已連接的應用程式（OAuth）仍可使用 MCP；如需停用，請關閉 MCP。',
+      '關閉後，API 權杖會被拒絕（403 feature_off），但不會被刪除；重新開啟後即恢復。規則決定各組織能否自行修改：鎖定會將該值強制套用至所有組織，在此處關閉時預設選擇鎖定；選擇允許則僅作為預設值。已連接的應用程式（OAuth）仍可使用 MCP；如需停用，請關閉 MCP。',
     switchLabel: '允許使用 API 權杖',
     switchFailed: '無法變更這個開關',
     loadFailed: '無法讀取機器存取的設定',

@@ -194,7 +194,7 @@ export const publishZhTW = {
     confirm: '下架',
     cancel: '取消',
     failed: '無法下架公開頁面',
-    liftFailed: '無法復原公開頁面',
+    liftFailed: '無法還原公開頁面',
   },
   // The administration's page of what public sites send.
   traffic: {

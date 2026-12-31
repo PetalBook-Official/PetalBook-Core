@@ -45,6 +45,6 @@ export const pushAdminZhTW = {
   testFailed: '無法傳送測試通知',
   noDevices: '你還沒有可接收通知的裝置',
   sent: '已送達推播服務',
-  unreached: '無法連線推播服務',
+  unreached: '無法連線至推播服務',
   refused: (reason: string, status: number) => `推播服務拒絕：${reason || status}`,
 }

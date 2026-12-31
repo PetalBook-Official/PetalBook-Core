@@ -2022,7 +2022,7 @@ export const zhTW = {
       file_too_large: (limit: string) => (limit ? `檔案超過 ${limit}` : '檔案過大'),
       file_empty: '檔案為空',
       not_utf8: '文字編碼不是 UTF-8',
-      folder_not_valid: '資料夾名稱稱不能使用',
+      folder_not_valid: '資料夾名稱不能使用',
       path_twice: '壓縮檔中有相同路徑的檔案，僅使用第一個',
       not_a_file: '不是一般檔案',
       newer_format: '由較新版本的 PetalBook 建立',

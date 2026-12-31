@@ -2,8 +2,12 @@
 import { execFileSync } from 'node:child_process'
 import { globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import * as OpenCC from 'opencc-js/cn2t'
 import ts from 'typescript'
 import { describe, expect, it, vi } from 'vitest'
+import { toTaiwan } from './convert.ts'
+import { doubled } from './doubled.ts'
+import { transform } from './formats.ts'
 
 // The tool is started as a program, and the whole source is read: slow on a busy machine.
 vi.setConfig({ testTimeout: 60_000 })
@@ -20,6 +24,32 @@ describe('the Traditional Chinese texts of this repository', () => {
     // Fails with the files to write again: npm run zh-tw -- src src/lib/navEntries.json ../client/push/texts
     expect(run).not.toThrow()
   }, 60_000)
+
+  it('have no word twice and no Simplified character', () => {
+    const toTraditional = OpenCC.Converter({ from: 'cn', to: 'tw' })
+    // Characters that Taiwan writes too, and the name of Simplified Chinese in itself.
+    const simplified = (text: string) =>
+      [...text.replaceAll('简体中文', '')].filter((c) => !'台里干准'.includes(c) && toTraditional(c) !== c)
+    const wrong: string[] = []
+    const files = [...globSync('src/**/zh-CN.{ts,json}', { cwd: web }), ...SOURCES.slice(1, 2)]
+    for (const file of [...files, '../client/push/texts/zh-CN.json'])
+      transform(file, read(file), (text, key) => {
+        const taiwan = toTaiwan(text, key)
+        const found = [...doubled(text, taiwan), ...simplified(taiwan)]
+        if (found.length > 0) wrong.push(`${file}: ${found.join(', ')} in ${taiwan}`)
+        return taiwan
+      })
+    expect(files.length).toBeGreaterThan(50)
+    expect(wrong).toEqual([])
+  })
+
+  it('would be found with a word twice', () => {
+    expect(doubled('全屏幕', '全螢幕幕')).toEqual(['幕'])
+    expect(doubled('连接已断开', '連線已中斷連線')).toEqual(['連線'])
+    expect(doubled('用户断开了连接', '使用者中斷連線了連線')).toEqual(['連線'])
+    expect(doubled('刚刚保存', '剛剛儲存')).toEqual([])
+    expect(doubled('默认设置', '預設設定')).toEqual([])
+  })
 
   it('are all in the file their readers download', () => {
     const twins = globSync('src/i18n/**/zh-TW.ts', { cwd: web }).map((f) => `./${path.relative('src/i18n', f)}`)

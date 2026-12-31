@@ -66,7 +66,7 @@ export const deviceStorageZhTW = {
   spaceUnsent: '部分變更僅儲存在此裝置上。傳送完成後才能移除此空間。',
   spaceUnreadable: '部分變更無法在此裝置上讀取，因此無法傳送。',
   // A newer version of the app wrote some of them, which this one cannot send.
-  spaceNewer: '部分變更僅儲存在此裝置上，由更新版本的應用程式儲存。更新應用程式後才能移除。',
+  spaceNewer: '部分變更僅儲存在此裝置上，由較新版本的應用程式儲存。更新應用程式後才能移除。',
   lastCopy: '伺服器已不再提供此空間，這可能是最後一份副本。',
   unshared: (day: string) => `此空間已不再與你分享。此裝置上的副本將保留至 ${day}，之後自動移除。`,
   unsharedGoes: '此空間已不再與你分享。此裝置上的副本將自動移除。',

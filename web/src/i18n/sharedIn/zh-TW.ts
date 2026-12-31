@@ -38,7 +38,7 @@ export const sharedInZhTW = {
     keep: '取消',
   },
   signIn: '分享的內容已保留在此裝置上。登入後即可儲存。',
-  offline: '已儲存在此裝置上，連線還原後將自動傳送。',
+  offline: '已儲存在此裝置上，連線恢復後將自動傳送。',
   serverFiles: '目前無法新增檔案。內容已儲存在此裝置上，稍後將自動傳送。',
   saving: '正在儲存分享的內容…',
   added: '已放入中轉站',

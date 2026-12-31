@@ -31,9 +31,9 @@ export const forgeZhTW: ForgeMessages = {
     adminTitle: '這個帳號是管理員',
     adminBody: (name: string) =>
       `你的帳號是 ${name} 的管理員，因此這台伺服器為你保管的權杖在該平台上帶有管理員權限，而不只是一般帳號的權限。能夠使用這台伺服器所存權杖的人，也能使用這些權限。建議改用一般帳號連線。`,
-    disconnectTitle: (name: string) => `中斷連線 ${name}？`,
+    disconnectTitle: (name: string) => `中斷連線：${name}？`,
     disconnectNone: (name: string) => `沒有空間透過這個連線同步。如果 ${name} 允許撤銷，伺服器還會要求它撤銷授權。`,
-    disconnected: (name: string) => `已中斷連線 ${name}`,
+    disconnected: (name: string) => `已中斷連線：${name}`,
     leftoverHelp: (name: string) =>
       `這些空間的建立中途失敗，但它們在 ${name} 上的位置已建立，目前為空，未刪除任何內容。請將空間同步到其中一個位置並重試，或標記為你已將其刪除。`,
   },
@@ -97,7 +97,7 @@ export const forgeZhTW: ForgeMessages = {
       reasons: {
         host_invalid: '主機應為主機名稱，有連接埠時一併填寫，不能包含路徑和使用者名稱。',
         host_not_public: '這台主機不在公用網路位址上，這台伺服器不會連線它。',
-        host_unreachable: '無法連線這台主機，未儲存任何內容。',
+        host_unreachable: '無法連線至這台主機，未儲存任何內容。',
         not_this_platform: '這台主機的回應與所選類型不符。',
         unsupported_version: '這個版本過舊，不支援帶 PKCE 的授權。',
         client_rejected: '主機不接受這個 client id 和 secret。',

@@ -9,7 +9,7 @@ export const storageZhTW: StorageMessages = {
     intro:
       '伺服器磁碟的使用規則：空間是否必須跟隨遠端儲存庫、沒有遠端的空間的大小上限、閒置空間的副本何時清除。不在遠端的內容永遠不會被刪除。',
     loadFailed: '無法讀取儲存設定',
-    save: '儲存儲存規則',
+    save: '儲存規則',
     saveFailed: '無法儲存',
     git: (version, partial) =>
       `Git ${version}。${partial ? '支援部分複製。' : '版本低於 2.44，不支援部分複製；閒置空間的副本仍可清除。'}`,
@@ -180,14 +180,14 @@ export const storageZhTW: StorageMessages = {
     connect: '連線',
     connecting: '正在連線…',
     connected: '附件儲存庫已連線。',
-    connectFailed: '無法連線附件儲存庫',
+    connectFailed: '無法連線至附件儲存庫',
     disconnect: '中斷連線',
     disconnectTitle: '中斷連線附件儲存庫？',
     disconnectHelp: '僅在附件儲存庫中尚無附件，或附件均已遷回時，才能中斷連線。中斷連線後，附件仍儲存在目前位置。',
     disconnected: '已中斷連線。',
     disconnectFailed: '無法中斷連線',
     state: { ok: '可連線', offline: '無法連線', rewritten: '歷史記錄被改寫', error: '需要處理' },
-    offlineBody: '文字可正常讀寫，快取中的附件正常顯示；其他附件顯示預留位置，上傳須等連線還原後進行。',
+    offlineBody: '文字可正常讀寫，快取中的附件正常顯示；其他附件顯示預留位置，上傳須等連線恢復後進行。',
     keepsOld: '空間中原有的附件保留在空間的儲存庫中，直到你將它們移轉過去。',
     move: '移轉現有附件',
     moveHelp:
@@ -275,7 +275,7 @@ export const storageZhTW: StorageMessages = {
         '將儲存貯體中的檔案複製到空間儲存庫的 assets/ 中，之後空間從該處讀取附件。儲存貯體內容保持不變。移轉期間空間可正常使用。',
       backConfirmHelp: '空間的儲存庫將增大相當於附件的大小，與移出之前一樣。儲存貯體中不會刪除任何內容。',
       backDone: '附件已遷回空間。可以再移轉到儲存貯體。',
-      offline: '儲存貯體沒有回應：不在快取中的附件顯示預留位置，上傳須等其還原後進行。',
+      offline: '儲存貯體沒有回應：不在快取中的附件顯示預留位置，上傳須等其恢復後進行。',
     },
   },
   notice: {

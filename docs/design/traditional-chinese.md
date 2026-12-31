@@ -28,6 +28,8 @@ Chinese in a Go file lives in a `texts_zh_cn.go`, under names that end in `ZhCN`
 
 Never change a `zh-TW` text: the next run would take it back. Add a line to `web/dev/zhTw/words.txt`. The longest entry wins, so an exception is a longer piece of the sentence, or the whole of it; `key: ` before it keeps it to the texts of that key.
 
+One thing has one word: 復原 is Undo, 還原 brings a text or a file back, 恢復 is what goes on again by itself (a connection, the sync). An app is ended (結束); a page, a space or an organization is left (離開). A shorter entry inside a longer word can leave a word twice (全螢幕幕); `current.test.ts` looks for that, and for Simplified characters.
+
 ## A new file of texts
 
 1. Write `i18n/<name>/zh-CN.ts` with `export const <name>ZhCN`, as the others are, and run the tool.

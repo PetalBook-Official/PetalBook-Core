@@ -56,7 +56,7 @@ export const orgsZhTW = {
   revoke: (tokens: number, grants: number, groups: number) =>
     `${tokens} 個權杖、${grants} 個授權和 ${groups} 個群組的成員身分將終止。`,
   onlyWayIn: (org: string) =>
-    `你目前只能透過 ${org} 的單一登入登入。離開後將無法再用它登入：請先在設定的「安全」中設定密碼或通行密鑰。`,
+    `你目前只能透過 ${org} 的單一登入來登入。離開後將無法再用它登入：請先在設定的「安全」中設定密碼或通行密鑰。`,
   needsHeir: (leaving: boolean, n: number) =>
     leaving
       ? `有 ${n} 個空間只有你一位擁有者，且空間中還有其他成員。離開之前，請為${n === 1 ? '該空間' : '每個空間'}選擇一位接手人：`

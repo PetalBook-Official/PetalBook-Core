@@ -52,6 +52,22 @@ describe('the wording of Taiwan', () => {
     ['排列和列表', '排列和清單'],
     ['退出登录', '登出'],
     ['邮箱地址和仓库地址', '電子郵件地址和儲存庫網址'],
+    // A longer word than the one listed.
+    ['全屏幕', '全螢幕'],
+    ['连接已断开', '連線已中斷'],
+    ['用户断开了连接', '使用者中斷了連線'],
+    ['粘贴并匹配样式', '貼上並符合樣式'],
+    ['文件夹名称不能使用', '資料夾名稱不能使用'],
+    ['无法连接更新服务器', '無法連線至更新伺服器'],
+    ['由更新版本的应用保存', '由較新版本的應用程式儲存'],
+    // An app is ended, a page or a space is left.
+    ['退出 PetalBook', '結束 PetalBook'],
+    ['退出应用', '結束應用程式'],
+    ['退出空间', '離開空間'],
+    // What is brought back, and what goes on again by itself.
+    ['恢复为一个新页面', '還原為一個新頁面'],
+    ['同步已恢复', '同步已恢復'],
+    ['连接已恢复', '連線已恢復'],
   ])('%s: %s', (simplified, taiwan) => expect(toTaiwan(simplified)).toBe(taiwan))
 
   it('chooses the right one of the characters that Simplified Chinese has merged', () => {

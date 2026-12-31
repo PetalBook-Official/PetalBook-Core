@@ -334,7 +334,7 @@ export const manageZhTW: ManageMessages = {
     reason: (r) => `原因：${r}`,
     with: (n) => `含 ${n} 個空間`,
     personal: '個人',
-    notRestorable: '目前無法復原',
+    notRestorable: '目前無法還原',
     tenantNote: '該組織已合併到另一個組織，不能還原；保留期滿後將被清除。',
     restore: '還原',
     restoreFor: (name) => `還原 ${name}`,
@@ -357,7 +357,7 @@ export const manageZhTW: ManageMessages = {
     skippedUser: (name) => `${name || '一位使用者'}：已不存在，未重新加入`,
     skippedGroup: (name) => `${name || '一個群組'}：已不存在，未重新加入`,
     skippedSpace: (name, reason) =>
-      `${name || '一個空間'}：${({ busy: '正被另一個操作佔用，仍留在資源回收筒', owner_required: '沒有擁有者，仍留在資源回收筒：請單獨還原並選擇一位擁有者', conflict: '已出現同編號的空間，仍留在資源回收筒' } as Record<string, string>)[reason] ?? '無法復原，仍留在資源回收筒'}`,
+      `${name || '一個空間'}：${({ busy: '正被另一個操作佔用，仍留在資源回收筒', owner_required: '沒有擁有者，仍留在資源回收筒：請單獨還原並選擇一位擁有者', conflict: '已出現同編號的空間，仍留在資源回收筒' } as Record<string, string>)[reason] ?? '無法還原，仍留在資源回收筒'}`,
     restoreTransfers: '刪除時已轉交的空間（轉交不會撤銷，如有需要請手動處理）',
     restoreLeft: '刪除時該使用者已離開的空間（不會撤銷）',
     restoreSpaces: (n) => `已一同還原 ${n} 個空間。`,

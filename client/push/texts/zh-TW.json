@@ -80,7 +80,7 @@
       "「{space}」的同步出現問題"
     ],
     "sync:event=ok": [
-      "「{space}」的同步已還原"
+      "「{space}」的同步已恢復"
     ],
     "space_taken_over": [
       "{by} 接管了「{space}」"

@@ -80,7 +80,7 @@ export const ipPlacesZhTW = {
     local: '此伺服器沒有公開網址，只在你要求時更新。',
     lastFailed: (when: string) => `上次更新失敗（${when}）`,
     errors: {
-      unreachable: '無法連線來源。',
+      unreachable: '無法連線至來源。',
       refused: '來源未接受帳號、金鑰或權杖。',
       limited: '來源限制了下載次數，請稍後再試。',
       not_found: '來源沒有這個檔案。',

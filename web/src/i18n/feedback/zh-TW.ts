@@ -55,7 +55,7 @@ export const feedbackZhTW = {
     off: '意見回饋功能已關閉。',
     invalid: '伺服器未接受這則意見回饋，請檢查後重試。',
     imageType: '只能附上 PNG 或 JPEG 圖片。',
-    network: '無法連線伺服器，請重試。',
+    network: '無法連線至伺服器，請重試。',
     failed: '無法傳送意見回饋。',
   },
 }

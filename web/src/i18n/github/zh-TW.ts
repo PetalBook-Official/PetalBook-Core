@@ -121,13 +121,13 @@ export const githubZhTW: GitHubMessages = {
     expiredBody:
       'GitHub 不再接受該連線（已過期或已被撤銷）。透過它同步的空間仍可閱讀；修改將暫時排隊，草稿均保留，重新連線後繼續同步。',
     disconnect: '中斷連線',
-    disconnectTitle: '中斷連線 GitHub？',
+    disconnectTitle: '中斷與 GitHub 的連線？',
     disconnectWarn: (n: number) =>
       `有 ${n} 個空間透過這個連線同步。中斷連線後它們會停止同步並顯示錯誤，直到換成別的認證或你重新連線。空間中的內容不會遺失。`,
     disconnectNone: '沒有空間透過這個連線同步。伺服器還會要求 GitHub 撤銷授權。',
     cancel: '取消',
     disconnectConfirm: '中斷連線',
-    disconnected: '已中斷連線 GitHub',
+    disconnected: '已中斷與 GitHub 的連線',
     leftoverTitle: '同步出了問題的空間',
     leftoverHelp:
       '這些空間的建立中途失敗，但它們在 GitHub 上的位置已建立，目前為空，未刪除任何內容。請將空間同步到其中一個位置並重試，或標記為你已將其刪除。',
@@ -167,7 +167,7 @@ export const githubZhTW: GitHubMessages = {
       connection_missing: {
         title: '沒有可用來同步的 GitHub 連線',
         body: (who: string) =>
-          `${who || '用於同步此空間的使用者'}已中斷連線 GitHub、無法再登入，或不再能管理此空間。請你自行連線並更換認證，或改用 App。`,
+          `${who || '用於同步此空間的使用者'}已中斷與 GitHub 的連線、無法再登入，或不再能管理此空間。請你自行連線並更換認證，或改用 App。`,
       },
       installation_gone: {
         title: 'App 無法再存取這個同步位置',
@@ -181,7 +181,7 @@ export const githubZhTW: GitHubMessages = {
       access_lost: {
         title: '這個空間失去了對儲存庫的存取',
         body: () =>
-          '同步所用的連線已不存在：使用該帳號的使用者中斷連線了連線，或授權已過期，或所用的安裝已與空間擁有者中斷連線。筆記均保留。請重新連線帳號，或將空間連接到其他儲存庫。',
+          '同步所用的連線已不存在：使用該帳號的使用者中斷了連線，或授權已過期，或所用的安裝已與空間擁有者中斷連線。筆記均保留。請重新連線帳號，或將空間連接到其他儲存庫。',
       },
       provider_not_configured: {
         title: '伺服器的 GitHub App 不可用',
@@ -311,8 +311,8 @@ export const githubZhTW: GitHubMessages = {
     moreRepos: '更多儲存庫',
     private: '私人',
     disconnect: '中斷連線',
-    disconnectFor: (account: string) => `中斷連線 ${account}`,
-    disconnectTitle: (account: string) => `中斷連線 ${account}？`,
+    disconnectFor: (account: string) => `中斷連線：${account}`,
+    disconnectTitle: (account: string) => `中斷連線：${account}？`,
     disconnectBody:
       '它仍安裝在 GitHub 上（解除安裝請在 GitHub 上操作）。下列空間將失去 GitHub 存取：筆記均保留，但會停止同步，直到重新連接 GitHub，或將它們連接到其他儲存庫。之後若要重新連線組織的安裝，請先在 GitHub 上解除安裝 App，再從此處重新安裝。',
     disconnectGrace:
@@ -326,7 +326,7 @@ export const githubZhTW: GitHubMessages = {
     spacesFailed: '無法查到透過它同步的空間',
     cancel: '取消',
     disconnectConfirm: '中斷連線',
-    disconnected: (account: string) => `已中斷連線 ${account}`,
+    disconnected: (account: string) => `已中斷連線：${account}`,
     disconnectFailed: '無法中斷連線',
     startFailed: '無法開始安裝',
     returned: {
@@ -359,7 +359,7 @@ export const githubZhTW: GitHubMessages = {
     missing: (list: readonly string[]) =>
       `App 缺少這些權限：${[...list].join('、')}。仍可儲存，但缺少 Repository creation 時只能將空間連接到已有的儲存庫；同步需要 Contents。在 GitHub 上修改後請點選「重新檢查」。`,
     userAuthOff:
-      '使用者暫時無法連線自己的 GitHub 帳號：需要下方的 client id 和 secret，以及伺服器的公開網址（--public-url）。',
+      '使用者暫時無法連接自己的 GitHub 帳號：需要下方的 client id 和 secret，以及伺服器的公開網址（--public-url）。',
     recheck: '重新檢查',
     rechecking: '正在檢查…',
     rechecked: '已向 GitHub 重新檢查',
@@ -413,7 +413,7 @@ export const githubZhTW: GitHubMessages = {
     callbackHelp: '把它填到 GitHub 上 App 的回呼網址（Callback URL）：',
     webhookSecret: 'Webhook secret',
     webhookSecretKept: '已儲存一個 webhook secret。僅在需要取代時才輸入。',
-    webhookSecretHelp: 'GitHub 上 App 的 webhook secret。GitHub 用它為事件簽署；沒有它，組織無法連線自己的安裝。',
+    webhookSecretHelp: 'GitHub 上 App 的 webhook secret。GitHub 用它為事件簽署；沒有它，組織無法連接自己的安裝。',
     webhookHelp: '把它填到 GitHub 上 App 的 Webhook URL（並啟用 webhook）：',
     signinCallbackHelp: '還需新增下面這個地址，用於「使用 GitHub 登入」（在「登入提供者」中啟用）：',
     noPublicUrl: '伺服器沒有公開網址（--public-url）。',
