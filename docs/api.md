@@ -17216,7 +17216,10 @@ and a token made with `access: "write"` is `400 invalid` with `max: "read"`.
   organization blocks it and each of the two that has `listed` lists it. So neither can
   open what the other has shut, and a change of the site's never puts an organization's
   own list out of effect. `lower` is `allow` or `lock`. A rule that the site sets for one
-  organization stands for that organization in place of the site's document.
+  organization stands for that organization in place of the site's document, so an app
+  blocked for the site later is blocked there only when that rule blocks it too. A lock of
+  the organization's own document (`siteLock`) makes the two that hold then into one rule;
+  `400 invalid` when they come to more than 200 entries in a list.
 - A write of the value carries `base`: the document of that layer it was made from, `null` where
   the layer has none (an organization that follows the site). Another one stored meanwhile is
   `409 conflict` with `current`.
@@ -17234,6 +17237,9 @@ default is the lower of 90 and it. A token that has passed the limit does not co
 most a person may have. `expires` in every answer is the day that counts now.
 A grant or token that has only passed such a limit works again when the limit is
 loosened, within the 90 days that ended ones are kept.
+
+On another server of the same site, ending or narrowing a connection, taking a space out of
+it, revoking a token, and a space's own value hold within a minute, as every setting does.
 
 ### Which app a grant is of
 
@@ -17353,6 +17359,9 @@ tokens.
   there are. Somebody who no longer has access to the space is left out.
 - `DELETE /api/spaces/{space}/ai/grants/{id}`, and `DELETE /api/spaces/{space}/ai/grants?app={host}` or `?all=true`: takes this
   space out of the grant, or of all of the app's, or of all. `200 {"removed": 3}`, which counts as the list does. A grant left with no space ends.
+
+A consent that has been given and whose code has not been redeemed yet is ended and narrowed
+like a grant by each of these; it is in no list and in no count.
 
 ### What is written down, and who is told
 
