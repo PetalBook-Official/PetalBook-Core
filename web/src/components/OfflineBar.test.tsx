@@ -322,6 +322,7 @@ describe('an app that is too old for the server', () => {
         root.render(
           <>
             <Frame />
+            <NoticeHost />
             <OfflineBar onUpdate={updates} />
           </>,
         ),
