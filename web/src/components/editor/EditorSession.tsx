@@ -168,6 +168,7 @@ import { attachmentsRefused } from '@/lib/storageErrors'
 import { useOpenSettings } from '@/components/settings/useSettings'
 import { apiErrorText } from '@/i18n/apiErrors'
 import { tor } from '@/i18n/ownRepo'
+import { useReachable } from '@/components/admin/useConsolePath'
 import { tp } from '@/i18n/pressure'
 import { addressToUrl, resolveAddress } from '@/lib/fileAddress'
 import { noteWrote, wroteKey } from '@/lib/homePrefs'
@@ -298,6 +299,7 @@ export function EditorSession({
   const qc = useQueryClient()
   const navigate = useNavigate()
   const openSettings = useOpenSettings()
+  const storagePage = useReachable()(STORAGE_BUDGET_PATH)
   const location = useLocation()
   const urls = useUrls()
   const client: SpaceApi = useSpaceApiOf(space)
@@ -604,8 +606,8 @@ export function EditorSession({
             connect ? apiErrorText('remote_required', { about: 'assets' }) : message,
             connect
               ? { action: { label: tor.assets.connect, onClick: () => void openSettings('sync', space) } }
-              : isStorageCause(error)
-                ? { action: { label: tp.refused.storageLink, onClick: () => void navigate(STORAGE_BUDGET_PATH) } }
+              : isStorageCause(error) && storagePage
+                ? { action: { label: tp.refused.storageLink, onClick: () => void navigate(storagePage) } }
                 : undefined,
           )
         },

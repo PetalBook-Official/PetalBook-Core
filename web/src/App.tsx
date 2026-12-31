@@ -44,6 +44,7 @@ import {
   useSession,
   useSpaces,
 } from '@/api/hooks'
+import { noConsoleIn } from '@/api/admin'
 import { AdminGate } from '@/components/admin/AdminGate'
 import { SpaceCrossing } from '@/components/layout/SpaceCrossing'
 import { SpaceGate } from '@/components/layout/SpaceGate'
@@ -473,7 +474,8 @@ const pages: RouteObject[] = [
 const coded: RouteObject[] = [{ path: 's/:space/p/:id/print', element: <PrintPage /> }, ...pages]
 function codeAt(pathname: string): ReadCode | null {
   if (isSettingsPath(pathname)) return SettingsRoute
-  if (isAdminPath(pathname)) return AdminRoute
+  // (Where there is no console, its address draws the page that leads nowhere: there is no code to wait for.)
+  if (isAdminPath(pathname)) return noConsoleIn(queryClient.getQueryData(keys.session)) ? null : AdminRoute
   const part = (matchRoutes(coded, pathname)?.at(-1)?.route.element as ReactElement | undefined)?.type
   return typeof part === 'function' && 'quietly' in part ? (part as unknown as ReadCode) : null
 }
