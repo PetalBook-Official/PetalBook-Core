@@ -954,7 +954,7 @@ func (s *Space) RemoveUnreferencedAttachments(ctx context.Context, by Author, in
 		return toResult(pl), nil
 	}
 	var last *txn
-	res, err := mutateIn(ctx, s, by, func(tx *txn) (CleanupResult, error) {
+	res, err := mutateGated(ctx, s, s.removalGate, by, func(tx *txn) (CleanupResult, error) {
 		last = tx
 		pl, err := s.plan(ctx, in)
 		if err != nil {
@@ -1210,7 +1210,7 @@ func (s *Space) RestoreAttachments(ctx context.Context, by Author, paths []strin
 		}
 	}
 	var out []AttachmentFile
-	_, err := mutateIn(ctx, s, by, func(tx *txn) (struct{}, error) {
+	_, err := mutateGated(ctx, s, s.removalGate, by, func(tx *txn) (struct{}, error) {
 		defer s.forgetUnreferenced()
 		if s.evicted {
 			return struct{}{}, invalidf("The space is not on this server; its attachments cannot be restored")

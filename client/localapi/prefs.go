@@ -425,7 +425,7 @@ func (h *Handlers) PatchPrefs(c *Call) {
 		h.fail(c.W, err)
 		return
 	}
-	if err := sp.Writable(); err != nil {
+	if err := sp.PrefsWritable(); err != nil {
 		release()
 		WriteJSON(c.W, http.StatusOK, struct {
 			Personal bool `json:"personal"`

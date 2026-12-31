@@ -89,6 +89,8 @@ type SpaceStorage struct {
 	Cache  string      `json:"cache"`
 	Assets string      `json:"assets"`
 	Remote *RemoteNote `json:"remote"`
+	// AssetsRemote is Remote for the attachments.
+	AssetsRemote *RemoteNote `json:"assetsRemote"`
 	// Bytes is the space's measured size on the server, left out when it was
 	// never measured; only a caller with manage is told it. The local engine leaves
 	// it unset.

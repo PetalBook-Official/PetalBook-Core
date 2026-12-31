@@ -84,6 +84,12 @@ type Options struct {
 	// its own (space.yml, the repair of links); it only finishes what an
 	// earlier run was making.
 	WriteGate func() error
+	// RemovalGate, when set, is asked in WriteGate's place by a change that only
+	// takes attachments out or brings removed ones back.
+	RemovalGate func() error
+	// PrefsGate, when set, is asked in WriteGate's place by a change of the
+	// preferences.
+	PrefsGate func() error
 	// NoServiceWrites: Open and Join write and commit nothing of the
 	// service's own (space.yml, the repair of links), only what a person
 	// changed. For a copy of a space whose own commits go nowhere
@@ -140,6 +146,8 @@ type Space struct {
 
 	// gate is Options.WriteGate.
 	gate func() error
+	// removalGate and prefsGate are Options.RemovalGate and PrefsGate, or gate.
+	removalGate, prefsGate func() error
 	// noServiceWrites is Options.NoServiceWrites.
 	noServiceWrites bool
 	// serverKeeps is Options.ServerKeeps.
@@ -570,6 +578,12 @@ func Open(opt Options) (_ *Space, rerr error) {
 	}
 	idx.SetLog(log)
 	s := &Space{root: root, stateDir: stateDir, name: name, idx: idx, log: log, now: time.Now, ops: osOps(), src: dirSource{root: root}, syncEvery: opt.ResyncInterval, heal: heal, rb: openRebaseLog(rebaseLogPath(stateDir)), mb: openMergeBases(stateDir), gate: opt.WriteGate, noServiceWrites: opt.NoServiceWrites, serverKeeps: opt.ServerKeeps, moving: moving, stuck: stuck, unflushed: true}
+	if s.removalGate = opt.RemovalGate; s.removalGate == nil {
+		s.removalGate = s.gate
+	}
+	if s.prefsGate = opt.PrefsGate; s.prefsGate == nil {
+		s.prefsGate = s.gate
+	}
 	s.SetAssets(opt.Assets)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	// A panic from here on leaves nothing open: the caller may recover it and
