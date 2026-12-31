@@ -184,8 +184,7 @@ describe("the console in a tenant's scope", () => {
     )
     const banner = document.querySelector<HTMLElement>('[data-slot="scope-banner"]')!
     expect(banner.textContent).toContain(tt.scope.managing('Acme'))
-    const exit = banner.querySelector<HTMLAnchorElement>('a')!
-    expect(exit.getAttribute('href')).toBe(`/admin/tenants/${tenant}`)
+    const exit = banner.querySelector<HTMLButtonElement>('[data-notice-action]')!
     // The sidebar: no site-only page.
     const links = sidebarLinks()
     expect(links).toContain(tc.sections.users)

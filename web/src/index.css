@@ -155,12 +155,11 @@ html[data-pointed]
     /* The same character is drawn in another form in Taiwan, so a page in Traditional Chinese asks for those fonts first
        (below). */
     --han-fonts: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC";
-    /* What is above the app: the safe area (the notch, or the status bar of an installed app), and in a tab that views
-       the app as a person the banner of the view, which sits in it (components/viewas/Banner.tsx). Under a banner may
-       stand a second row, that there is no connection (components/OfflineBar.tsx). */
+    /* What is above the app: the safe area (the notch, or the status bar of an installed app), or the notice at the top
+       of the window (components/layout/Notice), which sits in it. --banner-h: its height (edges.css); --viewas-h is its
+       name in the columns that stand under it. */
     --banner-h: 0px;
-    --offline-h: 0px;
-    --viewas-h: calc(var(--banner-h) + var(--offline-h));
+    --viewas-h: var(--banner-h);
     --app-top: var(--safe-top);
     /* The top bar: 56 px, under what is above the app. */
     --topbar-h: calc(3.5rem + var(--app-top) + var(--bar-raise));
@@ -2440,19 +2439,6 @@ html[data-palette="rose-pine"].dark {
     --icon-pink: #f472b6;
 }
 
-/* A tab that views the app as a person: its banner, 44 px under the safe area, is above the app (lib/viewAs.ts). */
-html[data-view-as] {
-    --banner-h: calc(2.75rem + var(--safe-top));
-    --app-top: var(--viewas-h);
-}
-
-/* A session for one organization only: its bar (organizations/ScopedBanner.tsx) takes the same room as the one above. */
-html[data-scoped],
-html[data-announcing],
-html[data-offline] {
-    --banner-h: calc(2.75rem + var(--safe-top));
-    --app-top: var(--viewas-h);
-}
 /* The format bar while its tools are above the keyboard, or of no use: out of sight, and its room is kept, or the text under
    it would jump. */
 [data-editor-shell] > header,
@@ -2806,10 +2792,9 @@ html[data-floating-bar] .pb-connection {
     @page {
         margin: 18mm;
     }
-    /* Paper has no such row above the app (components/layout/TopRow.tsx), and keeps no room for one. */
-    html:is([data-announcing], [data-offline]) {
+    /* Paper has no notice at its top (components/layout/Notice.tsx), and keeps no room for one. */
+    html[data-notice] {
         --banner-h: 0px !important;
-        --offline-h: 0px !important;
         --app-top: var(--safe-top) !important;
     }
     /* The changes of a page show the bar of a code block without a pointer: not on paper. */
@@ -2870,6 +2855,25 @@ html[data-floating-bar] .pb-connection {
     .pb-drop-line,
     .pb-upload-placeholder {
         display: none !important;
+    }
+    /* Nor where the person was typing. */
+    * {
+        caret-color: transparent !important;
+    }
+    /* What says that something could be written where nothing is: not on paper. */
+    textarea.pb-title:placeholder-shown,
+    textarea.pb-subtitle:placeholder-shown,
+    [data-chips][data-empty],
+    [data-slot="edit-presets"],
+    [data-slot="add-icon"],
+    [data-slot="system-fields"]:has(> button[aria-expanded="false"]),
+    [data-slot="property-panel"] [data-field][data-empty],
+    [data-slot="property-panel"]:not(:has([data-field]:not([data-empty]), [data-slot="not-in-type"])) {
+        display: none !important;
+    }
+    .pb-prose p.is-editor-empty:first-child::before,
+    .pb-prose p.is-empty.pb-placeholder::before {
+        content: none;
     }
     [data-slot="sidebar-wrapper"] {
         display: block !important;

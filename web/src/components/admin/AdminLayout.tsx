@@ -65,7 +65,6 @@ const FOOT_ITEM =
 export function AdminLayout({
   sections,
   active,
-  banner,
   tab,
   detail,
   onBack,
@@ -79,9 +78,6 @@ export function AdminLayout({
   detail?: string
   // Leaves that page for its list.
   onBack?: () => void
-  // The bar that says the console is in a tenant's scope (ScopeBanner): under the header, in the page's column, so the
-  // sidebar and the header never move for it.
-  banner?: ReactNode
   children: ReactNode
 }) {
   // Open or folded is the app's own choice, one for each width class (lib/sidebarMemory).
@@ -247,7 +243,6 @@ export function AdminLayout({
           >
             {bar.on && !phone && !lead && <AdminWindowButtons menu={wide && collapsed} />}
           </Crumbs>
-          {banner}
           <div data-slot="admin-main" className={`@container/admin ${ADMIN_MAIN} ${ADMIN_MAX}`}>
             <BarBackContext.Provider value={tell}>{children}</BarBackContext.Provider>
           </div>

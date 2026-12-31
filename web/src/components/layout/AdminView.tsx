@@ -6,8 +6,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { keys, useSession } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
 import { ViewForm } from '@/components/admin/manage/ViewForm'
+import { Notice } from '@/components/layout/Notice'
 import { TopBar } from '@/components/layout/TopBar'
-import { Button } from '@/components/ui/button'
 import { openView } from '@/lib/adminView'
 import { acrossSite } from '@/lib/access'
 import { useFeature } from '@/lib/features'
@@ -50,7 +50,7 @@ export function AdminViewGate({ space }: { space: SpaceInfo }) {
 }
 
 // While a view is open, on every page of the space: it is read only and it is recorded.
-export function AdminViewBanner({ space }: { space: SpaceInfo }) {
+export function AdminViewBanner({ space, open }: { space: SpaceInfo; open: boolean }) {
   const qc = useQueryClient()
   const until = openView(space.view)?.until
   const end = async () => {
@@ -61,18 +61,19 @@ export function AdminViewBanner({ space }: { space: SpaceInfo }) {
     }
   }
   return (
-    <div
-      role="status"
-      data-slot="admin-view-banner"
-      data-ground="amber"
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-900 dark:text-amber-200"
-    >
-      <Eye aria-hidden className="size-4 shrink-0" />
-      <span className="font-medium">{tg.view.banner}</span>
-      {until && <span className="text-xs">{tg.view.until(clockTime(new Date(until)))}</span>}
-      <Button type="button" variant="ghost" size="xs" className="ml-auto" onClick={() => void end()}>
-        {tg.view.end}
-      </Button>
-    </div>
+    <Notice
+      open={open}
+      kind="admin-view"
+      tone="warning"
+      slot="admin-view-banner"
+      icon={<Eye />}
+      text={
+        <>
+          {tg.view.banner}
+          {until && <> · {tg.view.until(clockTime(new Date(until)))}</>}
+        </>
+      }
+      actions={[{ label: tg.view.end, onClick: () => void end() }]}
+    />
   )
 }

@@ -40,10 +40,9 @@ export const connectionZhCN = {
       network: '此网络可能需要先登录',
       server: 'PetalBook 暂时不可用',
     },
-    // 仅当此设备上的内容都会自动发送时使用；brief 用于窄窗口，short 用于上方另有提示条时的一行。
+    // 仅当此设备上的内容都会自动发送时使用；brief 用于窄窗口。
     kept: '已写的内容保存在此设备上，恢复连接后会自动发送。',
     keptBrief: '已写的内容保存在此设备上，恢复连接后会自动发送。',
-    keptShort: '内容保存在此设备上',
     // 替换“未连接”，后面的话不变。
     trying: '正在重试',
     still: '仍未连接',
@@ -66,7 +65,6 @@ export const connectionZhCN = {
     kept: '已写的内容保存在此设备上，更新后会自动发送。',
     // With the title and a button it has two lines of 320 px.
     keptBrief: '内容保存在此设备上，更新后发送。',
-    keptShort: '内容保存在此设备上',
     later: '更新应用后可以编辑。',
     // Opens the app's page in its store.
     update: '更新',
@@ -74,16 +72,14 @@ export const connectionZhCN = {
     // Only the interface in the app is too old: the app gets it by itself, and uses it from its next start.
     interface: { title: '当前版本过旧，请重启应用以更新', later: '重启应用后可以编辑。' },
   },
-  // A newer version made the page that is open (lib/newerPage). With a button it has two lines of 320 px, `short` one.
+  // A newer version made the page that is open (lib/newerPage). With a button it has two lines of 320 px.
   newer: {
     update: '此页面由较新版本的应用创建，当前版本只能查看。请更新应用后编辑。',
     updateBrief: '由较新版本创建，更新后可编辑。',
-    view: '此页面由较新版本的 PetalBook 创建，当前版本只能查看，不能修改。',
-    short: '此页面只能查看',
+    view: '由较新版本创建，只能查看。',
     // 其上有尚未保存的文字，可以复制。
     kept: '此页面由较新版本创建，当前版本只能查看。你尚未保存的文字已保留。',
     keptBrief: '由较新版本创建，文字已保留。',
-    keptShort: '未保存的文字已保留',
     copy: '复制',
     copied: '已复制',
     copyFailed: '无法复制。',
@@ -117,7 +113,6 @@ export const connectionZhCN = {
   engine: {
     kept: '已写的内容保存在此设备上，PetalBook 恢复响应后会自动保存到页面。',
     keptBrief: '内容保留在此设备上，稍后自动保存。',
-    keptShort: '内容保留在此设备上',
   },
   // 这台电脑上的页面（lib/place）没有网络连接可言：没有响应的是应用本身。这里写出的部分整段替换上面的同名部分。
   local: {
@@ -140,7 +135,6 @@ export const connectionZhCN = {
       reason: { offline: '', network: '', server: '' },
       kept: '已写的内容保存在这台电脑上，PetalBook 恢复响应后会自动保存到页面。',
       keptBrief: '已写的内容保存在这台电脑上，稍后会自动保存到页面。',
-      keptShort: '内容保存在这台电脑上',
       trying: '正在重试',
       still: '仍没有响应',
       back: 'PetalBook 已恢复响应',

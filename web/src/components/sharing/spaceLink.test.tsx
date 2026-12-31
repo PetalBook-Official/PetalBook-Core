@@ -186,6 +186,7 @@ const seen = () => {
   return { history: at.history === 'true', copies: at.copies === 'true' }
 }
 const notice = () => document.querySelector('[data-slot="open-space-notice"]')
+const readOnly = () => document.querySelector('[data-slot="readonly-bar"]')
 
 async function visit(access: SharingAccess, path = '', change: (info: SpaceInfo) => void = () => {}) {
   m = await mount(
@@ -206,7 +207,8 @@ async function visit(access: SharingAccess, path = '', change: (info: SpaceInfo)
       },
     },
   )
-  await settle(() => inside() === 'here' && notice() !== null, 'the space')
+  // (One notice at a time: that it is read-only comes before how the person is in it.)
+  await settle(() => inside() === 'here' && (notice() ?? readOnly()) !== null, 'the space')
 }
 
 describe('a space the person has by its link', () => {
@@ -217,16 +219,13 @@ describe('a space the person has by its link', () => {
     expect(m!.requests.filter((r) => /\/(checks|daily)\b/.test(r.url))).toEqual([])
   })
 
-  it('says it is over a quota in one line, with no numbers and no second line', async () => {
+  it('says it is over a quota in one sentence, with no numbers and nothing to press', async () => {
     await visit('linkEdit', '', (info) => {
       info.readOnly = { quota: 'bytes', scope: 'tenant', limit: 0, used: 0 }
     })
-    await settle(() => document.querySelector('[data-slot="readonly-bar"]') !== null, 'the bar')
-    const bar = document.querySelector('[data-slot="readonly-bar"]')!
-    expect(bar.textContent).toBe(tu.readOnly.title('bytes', 'tenant'))
-    // The mark, and the words' box with the title alone.
-    expect(bar.children).toHaveLength(2)
-    expect(bar.lastElementChild!.children).toHaveLength(1)
+    expect(readOnly()!.textContent).toBe(tu.readOnly.title('bytes', 'tenant'))
+    // Nothing to press: neither the numbers nor a way out are theirs.
+    expect(readOnly()!.querySelector('button')).toBeNull()
   })
 
   it('lets an editor see the history', async () => {

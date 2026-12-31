@@ -5,9 +5,10 @@
 // these. Whether a notice names who and what is the account's `details` (components/notifications/usePushPrefs); without
 // an account it is DETAILS_KEY, off unless the person asks.
 
+import { lastingStorage } from './lastingStorage'
 import { prefsStore } from './prefsStore'
 import { canPush, ownerOfPush } from './pushSubscription'
-import { noticesByShell } from './shell'
+import { noticesByShell, type NoticesState } from './shell'
 
 const KEY = 'pb.notify.browser'
 const DETAILS_KEY = 'pb.notify.details'
@@ -74,6 +75,24 @@ export const appNotifyOn = (): boolean => noticesByShell() && prefsStore().read(
 export function setAppNotify(on: boolean): void {
   if (on) prefsStore().remove(APP_KEY)
   else prefsStore().write(APP_KEY, false)
+}
+
+// What the shell said last of the system's notices (lib/shell, `noticesState`), so that the settings say it at once the
+// next time. Of this device, whoever is signed in.
+const SYSTEM_KEY = 'pb.notify.system'
+export function lastNoticesState(): NoticesState | null {
+  try {
+    return (lastingStorage()?.getItem(SYSTEM_KEY) as NoticesState | null) ?? null
+  } catch {
+    return null
+  }
+}
+export function rememberNoticesState(state: NoticesState): void {
+  try {
+    lastingStorage()?.setItem(SYSTEM_KEY, state)
+  } catch {
+    // No room: it is asked again the next time.
+  }
 }
 
 // `tag`: the notification's id where one is named, which the service worker's notice of it has as well (public/push-worker.js).

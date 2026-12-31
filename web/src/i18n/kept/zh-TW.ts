@@ -45,7 +45,7 @@ export const keptZhTW = {
     notKept: (space: string, reason: string) => `「${space}」未能儲存在此裝置上：${reason}`,
     notCurrent: (space: string, reason: string) => `此裝置上的「${space}」不是最新內容：${reason}`,
     aside: (n: number, space: string, days: number) =>
-      `「${space}」有 ${n} 份文字或檔案僅保留在此裝置上，已不在空間中。關閉此提示或儲存為檔案 ${days} 天後，這些內容將被刪除。`,
+      `「${space}」有 ${n} 份內容只在此裝置上，關閉此提示或儲存為檔案 ${days} 天後刪除。`,
     saveFailed: '檔案未能儲存，請稍後重試。',
     view: '檢視變更',
     dismiss: '關閉',

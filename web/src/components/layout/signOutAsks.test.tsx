@@ -8,7 +8,6 @@ import type { Page } from '@/api/types'
 import { draftRef, loadDraft, saveDraft, type DraftContent } from '@/editor/draftStore'
 import { t } from '@/i18n'
 import { th } from '@/i18n/home'
-import { torg } from '@/i18n/orgs'
 import { tr as trv } from '@/i18n/reverify'
 import { ts } from '@/i18n/signin'
 import { tcl } from '@/i18n/clients'
@@ -626,8 +625,7 @@ describe('every way out', () => {
       (d) => void (org = member(d, 'acme', 'Acme', 'Acme space').id),
       (d) => void (d.auth.scoped = org),
     )
-    const full = () =>
-      document.querySelector(`[data-slot="scoped-banner"] button[aria-label="${torg.scoped.signInFully}"]`)
+    const full = () => document.querySelector('[data-slot="scoped-banner"] [data-notice-action]')
     await settle(() => full() !== null, 'the bar')
     await click(full())
     await answerSignOut('keep')

@@ -309,13 +309,12 @@ export const storageEn = {
   },
   // What the people who use a space see.
   notice: {
-    grace: (day: string) => `Connect this space to your own repository by ${day}. After that it becomes read-only.`,
-    overdue: 'This space is read-only. Connect it to your own repository to make changes again.',
+    grace: (day: string) => `No repository: read-only after ${day}.`,
+    overdue: 'Read-only until a repository is connected.',
     // For who may not connect it.
-    graceAsk: (day: string) =>
-      `This space has to be connected to its own repository by ${day}. After that it becomes read-only. Contact the owner of the space.`,
-    overdueAsk: 'This space is read-only until it is connected to its own repository. Contact the owner of the space.',
-    connect: 'Connect repository',
+    graceAsk: (day: string) => `Read-only after ${day} unless the owner connects a repository.`,
+    overdueAsk: 'Read-only until the owner connects a repository.',
+    connect: 'Connect',
     dismiss: 'Dismiss',
   },
   // The space a member opens while it is archived or being restored.

@@ -26,7 +26,8 @@ import { RestoreGate } from './RestoreGate'
 import { AdminViewBanner, AdminViewGate } from './AdminView'
 import { useTenant } from './TenantProvider'
 import { useOtherTenantOfSpace } from './useSpaceTenant'
-import { Reveal } from '@/components/ui/motion'
+import { CloudOff } from 'lucide-react'
+import { Notice } from '@/components/layout/Notice'
 import { useIsMobile } from '@/hooks/use-mobile'
 
 // A page shared on its own, for who does not have its space: it carries the editor, which the app's first load does not.
@@ -122,22 +123,25 @@ export function SpaceGate({ bare = false }: { bare?: boolean }) {
   return (
     <>
       {noCopies(shown) && <NoCopies />}
-      <div className="space-banners">
-        <Reveal key={`view:${space}`} edge open={inOpenView(shown)}>
-          {inOpenView(shown) && <AdminViewBanner space={shown} />}
-        </Reveal>
-        <Reveal key={`open:${space}`} edge open={viaSharingOnly(current)}>
-          {current && viaSharingOnly(current) && <OpenSpaceNotice space={current} />}
-        </Reveal>
-        <Reveal key={`unsure:${space}`} edge open={!!kept && !!failed}>
-          {kept && failed && <ErrorState error={failed.error} message={failed.message} onRetry={failed.retry} />}
-        </Reveal>
-        <ReadOnlyBar key={`readonly:${space}`} />
-        {/* (Its button opens a guide of the app around the page.) */}
-        {!bare && <StorageNoticeBanner key={`storage:${space}`} />}
-        <DeviceNotice key={`device:${space}`} space={shown} />
-        <SettingsNoticeBanner key={`notice:${space}`} />
-      </div>
+      {/* What the space says at the top of the window, one at a time (lib/notices). */}
+      <AdminViewBanner key={`view:${space}`} space={shown} open={inOpenView(shown)} />
+      {current && viaSharingOnly(current) && <OpenSpaceNotice key={`open:${space}`} space={current} open />}
+      <Notice
+        key={`unsure:${space}`}
+        open={!!kept && !!failed}
+        kind="unsure"
+        tone="quiet"
+        role="alert"
+        slot="unsure-notice"
+        icon={<CloudOff />}
+        text={failed?.message}
+        actions={failed ? [{ label: t.list.retry, onClick: failed.retry }] : []}
+      />
+      <ReadOnlyBar key={`readonly:${space}`} />
+      {/* (Its button opens a guide of the app around the page.) */}
+      {!bare && <StorageNoticeBanner key={`storage:${space}`} />}
+      <DeviceNotice key={`device:${space}`} space={shown} />
+      <SettingsNoticeBanner key={`notice:${space}`} />
       {/* The tags' colors once for every chip of the space's pages (a list of hundreds of them among them). */}
       <TagColorsScope key={`tags:${space}`}>
         {/* A space that is archived or being restored waits here for its restore (RestoreGate). */}

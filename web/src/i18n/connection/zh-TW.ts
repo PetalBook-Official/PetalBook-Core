@@ -42,10 +42,9 @@ export const connectionZhTW = {
       network: '此網路可能需要先登入',
       server: 'PetalBook 暫時不可用',
     },
-    // 仅当此设备上的内容都会自动发送时使用；brief 用于窄窗口，short 用于上方另有提示条时的一行。
+    // 仅当此设备上的内容都会自动发送时使用；brief 用于窄窗口。
     kept: '已寫的內容儲存在此裝置上，恢復連線後會自動傳送。',
     keptBrief: '已寫的內容儲存在此裝置上，恢復連線後會自動傳送。',
-    keptShort: '內容儲存在此裝置上',
     // 替换“未连接”，后面的话不变。
     trying: '正在重試',
     still: '仍未連線',
@@ -68,7 +67,6 @@ export const connectionZhTW = {
     kept: '已寫的內容儲存在此裝置上，更新後會自動傳送。',
     // With the title and a button it has two lines of 320 px.
     keptBrief: '內容儲存在此裝置上，更新後傳送。',
-    keptShort: '內容儲存在此裝置上',
     later: '更新應用程式後可以編輯。',
     // Opens the app's page in its store.
     update: '更新',
@@ -76,16 +74,14 @@ export const connectionZhTW = {
     // Only the interface in the app is too old: the app gets it by itself, and uses it from its next start.
     interface: { title: '目前版本過舊，請重新啟動應用程式以更新', later: '重新啟動應用程式後可以編輯。' },
   },
-  // A newer version made the page that is open (lib/newerPage). With a button it has two lines of 320 px, `short` one.
+  // A newer version made the page that is open (lib/newerPage). With a button it has two lines of 320 px.
   newer: {
     update: '此頁面由較新版本的應用程式建立，目前版本只能檢視。請更新應用程式後編輯。',
     updateBrief: '由較新版本建立，更新後可編輯。',
-    view: '此頁面由較新版本的 PetalBook 建立，目前版本只能檢視，不能修改。',
-    short: '此頁面只能檢視',
+    view: '由較新版本建立，只能檢視。',
     // 其上有尚未保存的文字，可以复制。
     kept: '此頁面由較新版本建立，目前版本只能檢視。你尚未儲存的文字已保留。',
     keptBrief: '由較新版本建立，文字已保留。',
-    keptShort: '未儲存的文字已保留',
     copy: '複製',
     copied: '已複製',
     copyFailed: '無法複製。',
@@ -119,7 +115,6 @@ export const connectionZhTW = {
   engine: {
     kept: '已寫的內容儲存在此裝置上，PetalBook 恢復回應後會自動儲存到頁面。',
     keptBrief: '內容保留在此裝置上，稍後自動儲存。',
-    keptShort: '內容保留在此裝置上',
   },
   // 这台电脑上的页面（lib/place）没有网络连接可言：没有响应的是应用本身。这里写出的部分整段替换上面的同名部分。
   local: {
@@ -142,7 +137,6 @@ export const connectionZhTW = {
       reason: { offline: '', network: '', server: '' },
       kept: '已寫的內容儲存在這台電腦上，PetalBook 恢復回應後會自動儲存到頁面。',
       keptBrief: '已寫的內容儲存在這台電腦上，稍後會自動儲存到頁面。',
-      keptShort: '內容儲存在這台電腦上',
       trying: '正在重試',
       still: '仍沒有回應',
       back: 'PetalBook 已恢復回應',

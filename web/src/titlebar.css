@@ -33,18 +33,16 @@ html[data-titlebar-end] {
     --tb-r: max(0px, calc(100vw - var(--wco-x) - var(--wco-w)));
 }
 
-/* A banner above the app is the row, and as tall; the rows under it clear nothing and do not drag. It counts while it is
-   drawn: a view that has ended has none. */
-html[data-titlebar]:is([data-view-as], [data-scoped], [data-announcing], [data-offline]):not([data-titlebar-covered]) {
-    --banner-h: 0px;
-    --offline-h: 0px;
-    --app-top: 0px;
-}
+/* The notice above the app is the row, and as tall; the rows under it clear nothing and do not drag. */
 html[data-titlebar][data-titlebar-covered] {
     --banner-h: 3.5rem;
-    --app-top: var(--viewas-h);
+    --app-top: var(--banner-h);
     --row-l: 0px;
     --row-r: 0px;
+}
+/* (The color behind the window's buttons is read as the row changes: it has the new one at once.) */
+html[data-titlebar] .window-banner {
+    transition: none;
 }
 
 /* ---- what drags the window ---- */
@@ -232,8 +230,7 @@ html[data-titlebar][data-titlebar-bare]
     top: 0;
     z-index: 25;
     flex: none;
-    /* (A second row above the app stands under the window's.) */
-    height: calc(var(--titlebar-h) + var(--offline-h));
+    height: var(--titlebar-h);
     background: var(--background);
 }
 html[data-titlebar] :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]),

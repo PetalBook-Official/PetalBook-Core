@@ -14,7 +14,7 @@ import { WindowButtons } from './WindowButtons'
 import { useTitleBar, useTitleRow } from '@/lib/titleBar'
 import { BarRecount, countGroups, FOLD_MAX, pickFold } from './topBarFold'
 import { refold, standing, widthBeside } from './topBarRefold'
-import { useSidebarState } from '@/components/ui/sidebar'
+import { movedByWidth, useSidebarState } from '@/components/ui/sidebar'
 import { motionOk, SIDE } from '@/lib/motion'
 import { arrive, leaveName } from '@/components/ui/arrive'
 import { drawnStep } from '@/lib/swiped'
@@ -224,11 +224,13 @@ export function TopBar({
     stood.current = sidebar
     const [el, actions] = [bar.current, end.current]
     if (!was || !sidebar || was === sidebar || !el || !actions || panel || !motionOk()) return
-    from.current = standing(actions)
+    // Moved by the window's width: the bar has its new width already, and its buttons are in place at once.
+    const byWidth = movedByWidth()
+    from.current = byWidth ? null : standing(actions)
     going.current?.running.forEach((m) => m.cancel())
     window.clearTimeout(going.current?.timer)
     going.current = null
-    folded.current = fitNow.current(widthBeside(el, sidebar === 'expanded'))
+    folded.current = fitNow.current(byWidth ? undefined : widthBeside(el, sidebar === 'expanded'))
     // (Once what the step changes is drawn.)
     setTurn((n) => n + 1)
   }, [sidebar, panel])

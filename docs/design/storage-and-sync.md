@@ -226,7 +226,7 @@ copy is unsent, are shown to copy or to discard.
 
 **Leaving a page.** Text that is on this device holds nobody back: a page left
 inside the app asks nothing, whether its save failed, waits for the server or met
-a conflict, and a message says where the text is. (In an app the row above it says
+a conflict, and a message says where the text is. (In an app the notice at the top says
 that there is no connection, and the lists mark the page: no message then.) It asks only when the browser
 could not keep the text, from a save that failed until the text is stored or while
 the server cannot be reached, and for source text whose header does not read when

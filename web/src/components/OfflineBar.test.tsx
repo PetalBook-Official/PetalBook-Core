@@ -17,6 +17,7 @@ import { tryPace } from '@/lib/tryAgain'
 import { installFakeShell } from '@/testing/fakeShell'
 import { ErrorState } from './common'
 import { ConnectionLabel } from './ConnectionLabel'
+import { Notice, NoticeHost } from './layout/Notice'
 import { OfflineBar } from './OfflineBar'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -33,7 +34,7 @@ const html = document.documentElement
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
 const bar = () => host.querySelector<HTMLElement>('[data-slot="offline-bar"]')
 const region = () => host.querySelector<HTMLElement>('.pb-connection')!
-const words = () => bar()?.querySelector('[data-top-row-text]')?.textContent
+const words = () => bar()?.querySelector('[data-notice-text]')?.textContent
 
 function Frame({ children }: { children?: ReactNode }) {
   useOfflineBarPlace()
@@ -45,6 +46,7 @@ const show = (page: ReactNode) =>
       <>
         {page}
         <OfflineBar />
+        <NoticeHost />
         <ConnectionLabel />
       </>,
     ),
@@ -85,7 +87,7 @@ describe('the bar that says that there is no connection', () => {
     expect(bar()).toBeNull()
     await pass(4_000)
     expect(words()).toContain(tcn.label.away)
-    expect(html.hasAttribute('data-offline')).toBe(true)
+    expect(html.hasAttribute('data-notice')).toBe(true)
     // Heard once, from the one region, and not seen at the bottom.
     expect(region().textContent).toBe(tcn.label.away)
     expect(region().querySelector('[data-connection]')).toBeNull()
@@ -94,12 +96,12 @@ describe('the bar that says that there is no connection', () => {
     await act(async () => connection.heard('one', 10))
     await pass(3_100)
     expect(words()).toBe(tcn.bar.back)
-    expect(bar()!.className).toContain('bg-[#d8f0de]')
+    expect(bar()!.dataset.tone).toBe('back')
     expect(region().textContent).toBe(tcn.bar.back)
     expect(bar()!.querySelector('button')).toBeNull()
     await pass(2_100)
     expect(bar()).toBeNull()
-    expect(html.hasAttribute('data-offline')).toBe(false)
+    expect(html.hasAttribute('data-notice')).toBe(false)
     expect(region().textContent).toBe('')
   })
 
@@ -129,13 +131,20 @@ describe('the bar that says that there is no connection', () => {
     expect(region().querySelector('[data-connection="away"]')).not.toBeNull()
   })
 
-  it('stands under another row above the app', async () => {
-    html.setAttribute('data-announcing', '')
-    await show(<Frame />)
+  it('gives way to a notice that matters more, and comes back without another word to a screen reader', async () => {
+    const above = (open: boolean) => (
+      <Frame>
+        <Notice open={open} kind="announcement" tone="general" icon={null} slot="news" text="news" />
+      </Frame>
+    )
+    await show(above(true))
     await goAway()
-    expect(bar()!.dataset.topRow).toBe('under')
-    await act(async () => html.removeAttribute('data-announcing'))
-    expect(bar()!.dataset.topRow).toBe('')
+    expect(bar()).toBeNull()
+    expect(region().textContent).toBe(tcn.label.away)
+    expect(document.querySelectorAll('[data-notice-row]')).toHaveLength(1)
+    await show(above(false))
+    expect(bar()).not.toBeNull()
+    expect(region().textContent).toBe(tcn.label.away)
   })
 
   it('makes way for a keyboard on the screen, and says nothing of a return that nobody was waiting for', async () => {
@@ -313,6 +322,7 @@ describe('an app that is too old for the server', () => {
         root.render(
           <>
             <Frame />
+            <NoticeHost />
             <OfflineBar onUpdate={updates} />
           </>,
         ),
@@ -354,7 +364,7 @@ describe('a page that a newer version made', () => {
     await at(<Page id="a" newer />)
     // Nothing was waited for: the page has its place from the start.
     expect(told()).toBe('newer')
-    expect(html.hasAttribute('data-offline')).toBe(true)
+    expect(html.hasAttribute('data-notice')).toBe(true)
     expect(words()).toContain(t.permissions.newerFormat)
     expect(region().textContent).toBe(t.permissions.newerFormat)
     // Nothing here can update an app.
@@ -362,7 +372,7 @@ describe('a page that a newer version made', () => {
     await at(<p>home</p>)
     await pass(newerPace.between + 100)
     expect(bar()).toBeNull()
-    expect(html.hasAttribute('data-offline')).toBe(false)
+    expect(html.hasAttribute('data-notice')).toBe(false)
     expect(region().textContent).toBe('')
   })
 
@@ -394,8 +404,8 @@ describe('a page that a newer version made', () => {
     await at(<Page key="a" id="a" newer />)
     const row = bar()
     const seen: boolean[] = []
-    const watch = new MutationObserver(() => seen.push(html.hasAttribute('data-offline')))
-    watch.observe(html, { attributes: true, attributeFilter: ['data-offline'] })
+    const watch = new MutationObserver(() => seen.push(html.hasAttribute('data-notice')))
+    watch.observe(html, { attributes: true, attributeFilter: ['data-notice'] })
     await at(<Page key="b" id="b" />)
     await pass(newerPace.between + 600)
     await at(<Page key="b" id="b" newer />)
@@ -406,7 +416,7 @@ describe('a page that a newer version made', () => {
     expect(seen).toEqual([])
     watch.disconnect()
     await at(<Page key="d" id="d" newer={false} />)
-    expect(html.hasAttribute('data-offline')).toBe(false)
+    expect(html.hasAttribute('data-notice')).toBe(false)
   })
 
   it('does not wait for ever for a page that does not come', async () => {
@@ -476,6 +486,7 @@ describe('a page that a newer version made', () => {
               <Page id="a" newer />
             </Frame>
             <OfflineBar onUpdate={updates} />
+            <NoticeHost />
           </>,
         ),
       )

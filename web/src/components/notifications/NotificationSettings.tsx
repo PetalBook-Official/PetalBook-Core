@@ -10,6 +10,8 @@ import { Reveal } from '@/components/ui/motion'
 import { Switch } from '@/components/ui/switch'
 import {
   appNotifyOn,
+  lastNoticesState,
+  rememberNoticesState,
   browserNoticeDetails,
   browserNotifyState,
   disableBrowserNotify,
@@ -38,6 +40,11 @@ import {
   pushState,
   remindsByShell,
   watchNotices,
+  noticesState,
+  onAppFocus,
+  onNoticesState,
+  tellsNoticesState,
+  type NoticesState,
   type PushState,
 } from '@/lib/shell'
 import { SECTION_STACK_Y } from '@/lib/density'
@@ -212,12 +219,57 @@ function PageNotices({
   )
 }
 
+// What the system does with the app's notices, where the shell says: what it said last until it has answered, then
+// asked again each time the app comes to the front, and as it tells by itself.
+function useNoticesState(): NoticesState | null {
+  const [state, setState] = useState(() => (tellsNoticesState() ? lastNoticesState() : null))
+  useEffect(() => {
+    if (!tellsNoticesState()) return
+    let gone = false
+    // An answer is old once the shell has told by itself, or was asked again.
+    let told = 0
+    const took = (next: NoticesState) => {
+      if (gone) return
+      rememberNoticesState(next)
+      setState(next)
+    }
+    const ask = () => {
+      const at = ++told
+      void noticesState().then((next) => next && at === told && took(next))
+    }
+    ask()
+    const off = [
+      onNoticesState((next) => {
+        told++
+        took(next)
+      }),
+      onAppFocus((focused) => focused && ask()),
+      onAppState((active) => active && ask()),
+    ]
+    // A shell that sends neither leaves it to the window's own focus.
+    const own = !off[1] && !off[2]
+    if (own) window.addEventListener('focus', ask)
+    return () => {
+      gone = true
+      off.forEach((stop) => stop?.())
+      if (own) window.removeEventListener('focus', ask)
+    }
+  }, [])
+  return state
+}
+
 // A desktop app, whose shell shows notices while it runs: nothing is asked first.
 function AppNotices({ onChange }: { onChange: (on: boolean) => void }) {
   const [on, setOn] = useState(appNotifyOn)
   const qc = useQueryClient()
+  const system = useNoticesState()
   return (
-    <SettingsRow inline title={tn.app.heading} controlId="pref-app-notify">
+    <SettingsRow
+      inline
+      title={tn.app.heading}
+      help={system === 'off' ? tn.push.refused : undefined}
+      controlId="pref-app-notify"
+    >
       <Switch
         id="pref-app-notify"
         checked={on}

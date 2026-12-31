@@ -89,103 +89,97 @@ html[data-window-controls] {
 html[data-corner]:not([data-status-row], [data-titlebar]) {
     --row-l: max(var(--corner), var(--safe-left));
 }
-/* A banner above the app is that row, and the rows under it share nothing. */
-html[data-status-row]:is([data-view-as], [data-scoped], [data-announcing], [data-offline]) {
-    --banner-row: max(2.75rem, var(--status-h));
+/* ---- the notice at the top of the window ----
+   A row above the whole app with a color of its own (components/layout/Notice). It is the window's top row, and the rows
+   under it share nothing.
+
+   HOW IT LOOKS IS SAID HERE, AND NOWHERE ELSE: the variables below, and the media queries that change them. Its ground
+   fills the window from side to side and up to the top, square and with no shadow. It is 52 px high on a phone, 48
+   elsewhere, 40 on a phone on its side, and as high as a text of two lines and --notice-air need (--notice-text, said by
+   the row). Its ends are the top bar's: 16 px from 360 px wide, 12 below. Where buttons float under it (a touch screen),
+   4 px more stay between it and the page: 10 to a capsule. */
+:root {
+    --notice-height: 3rem;
+    --notice-air: 1.25rem;
+    --notice-end: 0.75rem;
+    --notice-margin: 0px;
+    --notice-radius: 0px;
+    --notice-shadow: none;
+    --notice-under: 0px;
+}
+@media (width >= 360px) {
+    :root {
+        --notice-end: 1rem;
+    }
+}
+@media (width < 768px) {
+    :root {
+        --notice-height: 3.25rem;
+    }
+}
+@media (height < 500px) {
+    :root {
+        --notice-height: 2.5rem;
+    }
+}
+@media (pointer: coarse) {
+    :root {
+        --notice-under: 4px;
+    }
+}
+.window-banner {
+    margin: var(--notice-margin);
+    border-radius: var(--notice-radius);
+    box-shadow: var(--notice-shadow);
+}
+/* The white one's ground is the page's: a line under it. */
+.window-banner[data-tone="white"] {
+    --notice-shadow: 0 1px 0 var(--border);
+}
+
+/* The room it takes (--banner-h), and what stands in it. */
+html:root[data-notice]:not([data-titlebar]) {
+    --banner-h: calc(
+        max(var(--notice-height), var(--notice-text, 0px) + var(--notice-air)) + var(--safe-top) + 2 *
+            var(--notice-margin)
+    );
+    --app-top: calc(var(--banner-h) + var(--notice-under));
+}
+html:root[data-status-row][data-notice] {
+    --banner-row: max(var(--notice-height), var(--notice-text, 0px) + var(--notice-air), var(--status-h));
     --banner-h: max(var(--safe-top), calc(var(--status-top) + var(--banner-row)));
-    --app-top: var(--viewas-h);
+    --app-top: calc(var(--banner-h) + var(--notice-under));
     --topbar-row: 3.5rem;
     --topbar-h: calc(3.5rem + var(--app-top));
     --topbar-under: 0px;
     --row-l: 0px;
     --row-end: 0px;
 }
-.window-banner {
-    padding: var(--safe-top) max(0.5rem, var(--safe-right), var(--corner), var(--tb-r, 0px)) 0
-        max(0.75rem, var(--safe-left), var(--corner), var(--tb-l, 0px));
-}
-html[data-status-row] .window-banner {
-    padding: var(--status-top) max(calc(var(--status-right) + 0.75rem), var(--tb-r, 0px))
-        calc(var(--banner-h) - var(--status-top) - var(--banner-row))
-        max(0.75rem, var(--corner), var(--safe-left), var(--tb-l, 0px));
-}
-/* A row that says something above the app (components/layout/TopRow): an announcement, or that there is no connection. It
-   is 52 px high on a phone, 48 elsewhere, and as high as a text of two lines needs (--announce-h and --offline-text, said
-   by the row). Where buttons float under it (a touch screen), 4 px more stay between it and the page: 10 to a capsule. */
-html:root:is([data-announcing], [data-offline]) {
-    --row-base: 3rem;
-    --row-text: var(--offline-text, 0px);
-    --under-banner: 0px;
-}
-html:root[data-announcing] {
-    --row-text: var(--announce-h, 0px);
-}
-@media (width < 768px) {
-    html:root:is([data-announcing], [data-offline]) {
-        --row-base: 3.25rem;
-    }
-}
-@media (pointer: coarse) {
-    html:root:is([data-announcing], [data-offline]) {
-        --under-banner: 4px;
-    }
-}
-html:root:is([data-announcing], [data-offline]):not([data-status-row], [data-titlebar], [data-view-as], [data-scoped]) {
-    --banner-h: calc(max(var(--row-base), var(--row-text)) + var(--safe-top));
-}
-html:root[data-status-row]:is([data-announcing], [data-offline]):not([data-view-as], [data-scoped]) {
-    --banner-row: max(var(--row-base), var(--row-text), var(--status-h));
-}
-html:root:is([data-announcing], [data-offline]):not([data-titlebar]) {
-    --app-top: calc(var(--viewas-h) + var(--under-banner));
-}
-/* That there is no connection stands under any other row, which has the window's top: one line, and lower. */
-html[data-offline]:is([data-view-as], [data-scoped], [data-announcing]) {
-    --offline-h: 2.75rem;
-}
-/* A phone on its side has little height: that row is lower there, alone too. */
-@media (height < 500px) {
-    html:root[data-offline]:not([data-announcing]) {
-        --row-base: 2.5rem;
-    }
-    html[data-offline]:is([data-view-as], [data-scoped], [data-announcing]) {
-        --offline-h: 2.25rem;
-    }
-}
 .window-banner[data-top-row] {
-    top: 0;
-    height: var(--banner-h);
-}
-.window-banner[data-top-row="under"] {
-    top: var(--banner-h);
-    height: var(--offline-h);
-}
-/* Its ends are the top bar's: 16 px from 360 px wide, 12 below, or what the window's edges ask where that is more. */
-.window-banner[data-top-row] {
-    --bar-end: 0.75rem;
-    padding-left: max(var(--bar-end), var(--safe-left), var(--corner), var(--tb-l, 0px));
-    padding-right: max(var(--bar-end), var(--safe-right), var(--corner), var(--tb-r, 0px));
+    position: fixed;
+    z-index: 50;
+    inset: 0 0 auto 0;
+    height: calc(var(--banner-h) - 2 * var(--notice-margin));
+    padding: var(--safe-top) max(var(--notice-end), var(--safe-right), var(--corner), var(--tb-r, 0px)) 0
+        max(var(--notice-end), var(--safe-left), var(--corner), var(--tb-l, 0px));
 }
 html[data-status-row] .window-banner[data-top-row] {
-    padding-left: max(var(--bar-end), var(--corner), var(--safe-left), var(--tb-l, 0px));
-    padding-right: max(calc(var(--status-right) + var(--bar-end)), var(--tb-r, 0px));
+    padding: var(--status-top) max(calc(var(--status-right) + var(--notice-end)), var(--tb-r, 0px))
+        calc(var(--banner-h) - var(--status-top) - var(--banner-row))
+        max(var(--notice-end), var(--corner), var(--safe-left), var(--tb-l, 0px));
 }
-html:root .window-banner[data-top-row="under"] {
-    padding-block: 0;
-    padding-left: max(var(--bar-end), var(--safe-left));
-    padding-right: max(var(--bar-end), var(--safe-right));
+/* At the top of a panel over the page, which has edges of its own (and where the editor previews one). */
+.window-banner:not([data-top-row]) {
+    min-height: var(--notice-height);
+    padding: calc(var(--notice-air) / 2) var(--notice-end);
 }
-@media (width >= 360px) {
-    .window-banner[data-top-row] {
-        --bar-end: 1rem;
-    }
-}
+
 /* The bar's line: beside the status it would end at nothing, so there it comes only when the page goes under the bar.
    Everywhere else the bar has a row of its own, and the line stays. */
 html[data-status-row] .bar-line {
     transition: border-color var(--transition-duration-base) ease-out;
 }
-html[data-status-row]:not([data-scrolled], [data-view-as], [data-scoped], [data-announcing], [data-offline])
+html[data-status-row]:not([data-scrolled], [data-notice])
     [data-slot="sidebar-inset"]:not(:has([data-full-height]))
     .bar-line {
     border-bottom-color: transparent;
@@ -223,13 +217,13 @@ html[data-edges] [data-slot="print-tools"] {
     --main-l: 0px;
     --main-r: 0px;
     --clear-l: 0px;
-    --kb-top: max(var(--layer-top), var(--viewas-h));
+    --kb-top: max(var(--layer-top), var(--banner-h));
 }
 [data-slot="peek"][data-peek="overlay"] {
     --clear-r: max(0px, calc(var(--corner) - var(--safe-right)));
-    padding: max(var(--layer-top), var(--viewas-h)) var(--safe-right) var(--safe-bottom) 0;
+    padding: max(var(--layer-top), var(--banner-h)) var(--safe-right) var(--safe-bottom) 0;
     /* What of the window's height is not its page's (the editor asks). */
-    --topbar-h: calc(3.5rem + max(var(--layer-top), var(--viewas-h)) + var(--safe-bottom));
+    --topbar-h: calc(3.5rem + max(var(--layer-top), var(--banner-h)) + var(--safe-bottom));
 }
 /* A bar in the page's column with a color of its own, which reaches the window's edges. */
 @utility bleed-x {
@@ -253,65 +247,6 @@ html[data-corner]:not([data-status-row]) [data-slot="sidebar-container"] [data-s
     padding-left: var(--side-l);
 }
 
-/* What a space says above its pages begins under what the window keeps free at its top, and the top bar, which leaves the
-   same room above itself, follows without a gap: over that room of the bar's stands the end of the last line. (A page with
-   no top bar has that room already, below.) */
-[data-slot="sidebar-inset"]:has(.bar-line, [data-skeleton="topbar"]) .space-banners {
-    position: relative;
-    z-index: 31;
-    flex: none;
-    padding-top: var(--app-top);
-    margin-bottom: calc(-1 * var(--app-top));
-    pointer-events: none;
-}
-/* What the window keeps free above the first of them has its color, and goes with it. */
-.space-banners {
-    --banner-ground: transparent;
-    --banner-from: calc(-1 * var(--app-top));
-    position: relative;
-    z-index: 31;
-}
-[data-slot="sidebar-inset"]:has(.bar-line, [data-skeleton="topbar"]) .space-banners {
-    --banner-from: 0px;
-}
-.space-banners::before {
-    content: "";
-    position: absolute;
-    inset: var(--banner-from) 0 auto 0;
-    height: var(--app-top);
-    background: linear-gradient(var(--banner-ground), var(--banner-ground)) var(--background);
-    opacity: 0;
-    transition: opacity var(--transition-duration-base) ease-out;
-    pointer-events: none;
-}
-.space-banners:has(> :first-child:not([inert]) [data-ground])::before {
-    opacity: 1;
-}
-.space-banners:has(> :first-child [data-ground="amber"]) {
-    --banner-ground: color-mix(in oklab, var(--color-amber-500) 10%, transparent);
-}
-.space-banners:has(> :first-child [data-ground="red"]) {
-    --banner-ground: color-mix(in oklab, var(--destructive) 10%, transparent);
-}
-/* (The grounds of the rows above the app: announcements/levels.) */
-.space-banners:has(> :first-child [data-ground="row-amber"]) {
-    --banner-ground: #fdeec8;
-}
-.dark .space-banners:has(> :first-child [data-ground="row-amber"]) {
-    --banner-ground: #3d2e10;
-}
-.space-banners:has(> :first-child [data-ground="row-red"]) {
-    --banner-ground: var(--color-red-700);
-}
-.dark .space-banners:has(> :first-child [data-ground="row-red"]) {
-    --banner-ground: var(--color-red-900);
-}
-.space-banners:has(> :first-child [data-ground="gray"]) {
-    --banner-ground: color-mix(in oklab, var(--muted) 50%, transparent);
-}
-.space-banners > * {
-    pointer-events: auto;
-}
 /* A page with no top bar: the top stays free, on a ground that what scrolls goes under, and fades into. */
 html:not([data-titlebar]) [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-skeleton="topbar"]))::before {
     content: "";
@@ -325,11 +260,11 @@ html:not([data-titlebar]) [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-
     background: linear-gradient(to top, transparent, var(--background) var(--fade));
     pointer-events: none;
 }
-/* Under a row above the app (view-as, one organization, an announcement, no connection), that room is the row's. */
-html:is([data-view-as], [data-scoped], [data-announcing], [data-offline]):not([data-titlebar])
+/* Under the notice, that room is the notice's. */
+html[data-notice]:not([data-titlebar])
     [data-slot="sidebar-inset"]:not(:has(.bar-line, [data-skeleton="topbar"]))::before {
-    height: calc(var(--viewas-h) + var(--fade));
-    background: linear-gradient(var(--background) var(--viewas-h), transparent);
+    height: calc(var(--banner-h) + var(--fade));
+    background: linear-gradient(var(--background) var(--banner-h), transparent);
 }
 /* The pages around the app. */
 :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]),
@@ -338,7 +273,7 @@ html:is([data-view-as], [data-scoped], [data-announcing], [data-offline]):not([d
     border-width: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
     background-origin: border-box;
 }
-/* Where a row above the app is (an announcement, no connection), they start under that. */
+/* Where the notice is, they start under it. */
 :is([data-slot="auth-shell"], [data-slot="view-as-ended"], [data-slot="tenant-verify"]) {
     border-top-width: max(var(--safe-top), var(--app-top));
 }

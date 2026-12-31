@@ -88,6 +88,7 @@ export default function PropertyPanel({
                     key={f.key}
                     data-field={f.key}
                     data-kind={f.kind}
+                    data-empty={showValue(values[f.key]) === '' || undefined}
                     className="contents @max-xl:flex @max-xl:min-w-0 @max-xl:flex-col @max-xl:gap-1"
                   >
                     <div className="group/key flex min-w-0 items-start gap-1 @max-xl:items-center">
