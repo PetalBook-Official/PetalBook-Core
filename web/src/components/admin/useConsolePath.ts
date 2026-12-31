@@ -1,5 +1,6 @@
-import { useConsoleAccess } from '@/api/admin'
+import { useConsoleAccess, useNoConsole } from '@/api/admin'
 import { isOn, useOrgPlace, usePresence, type Known } from '@/lib/known'
+import { isAdminPath } from '@/lib/realm'
 import { adminPath } from '@/lib/urls'
 import { useOrgConsole } from './useOrgConsole'
 
@@ -16,4 +17,11 @@ export function useConsolePath(): string | null {
   const offered = isOn(useConsoleOffered())
   const org = useOrgConsole()
   return offered ? (org ?? adminPath()) : null
+}
+
+// Where a link may lead: nowhere ('') for an address of the administration where there is none (noConsoleIn). What
+// would have been the link shows its words alone, or is left out.
+export function useReachable(): (to: string) => string {
+  const none = useNoConsole()
+  return (to) => (none && isAdminPath(to) ? '' : to)
 }

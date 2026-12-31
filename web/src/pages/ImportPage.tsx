@@ -11,6 +11,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, FileText, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, currentUserId } from '@/api/client'
+import { useNoConsole } from '@/api/admin'
 import { invalidateListings, useActiveSpace, useSession, useSpaceApiOf, useSpaces } from '@/api/hooks'
 import { byLinkOnly, canWrite } from '@/lib/permissions'
 import { can } from '@/lib/access'
@@ -46,6 +47,7 @@ export default function ImportPage() {
   const qc = useQueryClient()
   const client = useSpaceApiOf(space)
   const session = useSession().data
+  const noConsole = useNoConsole()
   const spaces = useSpaces()
   // The space in use, which for an administrator may be one they are not a member of.
   const { spaces: usable, resolving } = useActiveSpace()
@@ -326,7 +328,7 @@ export default function ImportPage() {
                   <LeftOut
                     names={leftOut}
                     rule={current.attachmentTypes!}
-                    mayChange={can(session.user, 'tenant.settings.write')}
+                    mayChange={!noConsole && can(session.user, 'tenant.settings.write')}
                   />
                 )}
               </Reveal>

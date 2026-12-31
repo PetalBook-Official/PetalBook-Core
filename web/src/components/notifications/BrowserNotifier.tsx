@@ -19,6 +19,7 @@ import { remindersChanged } from '@/lib/reminders'
 import { browserPushState, syncBrowserPush } from '@/lib/webPush'
 import { usePushPrefs } from './usePushPrefs'
 import { tn } from '@/i18n/notify'
+import { useReachable } from '@/components/admin/useConsolePath'
 import { describeNotification, noticesOf } from './notifyText'
 
 const MOST_READ = 20
@@ -35,6 +36,7 @@ export function BrowserNotifier() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const push = usePushPrefs()
+  const reach = useReachable()
   // A browser that could be pushed to has its subscription brought up to date.
   const pushed = canPush() === 'yes' && push.offered.webpush === 'on'
   const details = push.details ?? browserNoticeDetails()
@@ -66,7 +68,8 @@ export function BrowserNotifier() {
           const events = r.items.filter((i) => i.at !== null).slice(0, n)
           // (A shell that is handed the reminders shows those itself.)
           const own = remindsByShell() ? events.filter((i) => i.kind !== 'todo') : events
-          for (const notice of noticesOf(own, n - (events.length - own.length), count, details)) void showNotice(notice)
+          for (const notice of noticesOf(own, n - (events.length - own.length), count, details))
+            void showNotice(reach(notice.path) === notice.path ? notice : { ...notice, path: '/notifications' })
         })
         .catch(() => undefined)
       return
@@ -80,7 +83,7 @@ export function BrowserNotifier() {
       .then((r) => {
         const newest = r.items.find((i) => i.at !== null) ?? r.items[0]
         const d = newest ? describeNotification(newest) : null
-        const go = () => navigate(d?.to || '/notifications')
+        const go = () => navigate(reach(d?.to ?? '') || '/notifications')
         showBrowserNotice(d?.title ?? tn.browser.count(n), d?.body ?? '', go, newest?.id)
       })
       .catch(() => undefined)
