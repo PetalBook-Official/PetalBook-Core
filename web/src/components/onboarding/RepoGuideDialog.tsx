@@ -4,7 +4,7 @@ import { to } from '@/i18n/onboard'
 import { useFadeUnder } from '@/lib/scrolledUnder'
 import { RepoSteps } from './RepoSteps'
 
-// The same steps, alone: from "Help", and from "step by step" in the notice that says the space has to be connected.
+// The same steps, alone: from "Help", and from the notice that says the space has to be connected.
 export function RepoGuideDialog({ onClose }: { onClose: () => void }) {
   const head = useFadeUnder()
   return (

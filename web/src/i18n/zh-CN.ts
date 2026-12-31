@@ -1844,6 +1844,11 @@ export const zhCN = {
     forbiddenTitle: '管理员不允许连接此主机',
     failed: '连接失败',
     state: { ok: '正常', offline: '无法连接', rewritten: '已暂停', error: '有问题' },
+    startAgain: '从当前版本重新开始',
+    startAgainTitle: '从当前版本重新开始？',
+    startAgainBody:
+      '原仓库无法提供这个空间的历史版本。重新开始后，以前的版本会丢失；当前的所有页面和附件都会保留。此操作无法撤销。',
+    startAgainConfirm: '重新开始',
     address: '地址',
     credentialLabel: '连接方式',
     sshKeyOf: '部署密钥',

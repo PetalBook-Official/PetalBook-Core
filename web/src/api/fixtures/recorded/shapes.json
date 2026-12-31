@@ -1644,6 +1644,13 @@
      "path?": "string",
      "people?": "number",
      "plan?": "string",
+     "policy?": {
+      "exempt": "number",
+      "from": "null|string",
+      "inGrace": "number",
+      "overdue": "number",
+      "since": "null|string"
+     },
      "previous?": [
       "string"
      ],
@@ -3533,9 +3540,7 @@
    "partialClone": "boolean",
    "version": "string"
   },
-  "remotes": {
-   "since": "null"
-  },
+  "remotes": {},
   "summary": {
    "assetCacheBytes": "number",
    "diskFreeBytes": "number",
@@ -10921,6 +10926,11 @@
   "pinnedAt": "null|string",
   "readOnly": "null",
   "role": "string",
+  "storage": {
+   "assets": "string",
+   "cache": "string",
+   "remote": "null"
+  },
   "sync": "string",
   "viaGroups": "boolean",
   "viaLink": "boolean",

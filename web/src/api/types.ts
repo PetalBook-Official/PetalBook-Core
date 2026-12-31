@@ -1295,6 +1295,9 @@ export interface ConnectRemoteInput {
   attachments?: AttachmentsChoice
   url: string
   branch?: string
+  // The old repository is gone: begin again in this one with the current version, losing the earlier ones. Sent only
+  // after the person was told so.
+  startAgain?: boolean
   // A token left out while the space already has one keeps it.
   credential:
     | { type: 'ssh' }
@@ -1936,6 +1939,7 @@ export type ErrorCode =
   | 'space_changed'
   | 'space_gone'
   | 'remote_required'
+  | 'history_incomplete'
   | 'partial_unsupported'
   | 'no_storage_target'
   | 'no_site_storage'
@@ -3240,7 +3244,8 @@ export interface AdminSpaceStorage {
 // settings (AdminStorage puts them together).
 // `git.version` and the summary's `spaces.restoring` are the site's: a tenant administrator is not told them.
 export interface AdminStorageBody {
-  remotes: { since: string | null }
+  // Both absent while nothing is asked (`storage.remotes.scope` off or suggest).
+  remotes: { from?: string; since?: string }
   git: { version?: string; partialClone: boolean }
   // `exempt` is the site's: a tenant administrator is not told it.
   affected: { inGrace: number; overdue: number; exempt?: number }
@@ -3249,8 +3254,8 @@ export interface AdminStorageBody {
 }
 // The storage policy as the page shows it: the settings read from /api/admin/settings, with what is derived.
 export interface AdminStorage {
-  // require: null, 'any', or the id of a provider (2.7b's connections, such as 'github'); the setting's "" is null here.
-  remotes: { require: string | null; scope: 'new' | 'all'; graceDays: number; since: string | null }
+  // require: 'any', or the id of a provider (2.7b's connections, such as 'github'); it asks nothing by itself.
+  remotes: { require: string; scope: OwnLevel; graceDays: number; from?: string; since?: string }
   // `fromFlag` is the site's: read only here.
   hosts: { allowed: string[]; fromFlag?: boolean }
   localSpaces: { maxBytes: number | null }
@@ -3367,7 +3372,7 @@ export interface StorageSummary {
 }
 // What the page changes: any of the sections, each partly; each field is one setting.
 export interface PutAdminStorage {
-  remotes?: Partial<Omit<AdminStorage['remotes'], 'since'>>
+  remotes?: Partial<Omit<AdminStorage['remotes'], 'from' | 'since'>>
   hosts?: { allowed?: string[] }
   localSpaces?: { maxBytes?: number | null }
 }
@@ -4794,6 +4799,8 @@ export interface Job {
   // Of a connection or a move that failed: why. Of a connection, whether it can be tried again as it is.
   code?: ErrorCode
   retryable?: boolean
+  // Of a connection that failed: it can be tried again without the earlier versions.
+  startAgain?: boolean
   // Of a connection, for those who manage the space's remote: the repository it is for. Never with a password or token.
   address?: string
   branch?: string
@@ -5555,7 +5562,7 @@ export interface TenantMergePlan {
   invitations: number
   requests: number
   quota: { ok: true } | { ok: false; quota: string; scope: string; limit: number; used: number }
-  // The first 200 spaces whose attachments keep the merge from being made, and how many there are. Absent from a server
+  // The first 200 spaces that keep the merge from being made, and how many there are. Absent from a server
   // that does not say.
   blockers?: (AttachmentsAt & { space: string; name: string; reason: string; message: string })[]
   blockerCount?: number

@@ -13,20 +13,29 @@ export const storageEn = {
     remotes: {
       title: 'Remote repositories',
       help: 'A space that follows a remote repository is never the only copy of its pages, so the server may drop its own copy.',
-      require: 'Require a remote',
+      require: 'Platform',
       requireOptions: {
-        none: 'Do not require one',
         any: 'Any allowed host',
         provider: (name: string) => `${name} only`,
       },
       requireHelp:
-        'Under a platform only, a space must sync to that platform through a connection. The platform has to be set up under Connections below.',
-      scope: 'Applies to',
-      scopeOptions: { new: 'Spaces made from now on', all: 'Every space' },
-      scopeHelp: 'Existing spaces get a grace period before the requirement applies to them.',
+        'Which repositories count. Under one platform only, a space must sync to it through a connection, and the platform has to be set up under Connections below.',
+      scope: 'Requirement',
+      scopeOptions: {
+        off: 'Unified storage',
+        suggest: 'Recommend your own repository',
+        new: 'New spaces use their own repository',
+        all: 'All spaces use their own repository',
+      },
+      scopeHelp: {
+        off: 'The server stores every space. A repository can still be connected by anyone who wants one.',
+        suggest: 'Connecting a repository of one’s own is offered first, and can be skipped.',
+        new: 'Spaces made from now on need their own repository. Existing spaces stay as they are.',
+        all: 'Existing spaces also need their own repository, within the grace period.',
+      },
       graceDays: 'Grace period (days)',
       graceHelp:
-        'How long an existing space has to follow a remote after the requirement began. After it the space is read only; nothing is deleted.',
+        'How long a space that is asked has to connect a repository. After it the space is read only; nothing is deleted.',
       since: (when: string) => `The requirement took its present form on ${when}.`,
       affected: (inGrace: number, overdue: number, exempt: number) =>
         `${inGrace} in their grace period, ${overdue} past their deadline, ${exempt} exempt.`,
@@ -66,8 +75,9 @@ export const storageEn = {
       failed: 'Could not save the settings.',
       codes: {
         provider_not_configured:
-          'That platform is not set up on this server, so it cannot be required. Set it up under Connections first.',
-        conflict: 'This setting cannot be changed now.',
+          'No platform is set up yet, or the chosen one is not, so repositories cannot be required. Set it up under Connections first.',
+        conflict:
+          'The storage mode setting leaves no place for repositories of one’s own, so they cannot be required. Allow one under Settings first.',
       },
     },
   },
@@ -299,16 +309,14 @@ export const storageEn = {
   },
   // What the people who use a space see.
   notice: {
-    graceTitle: 'This space needs a remote repository',
-    graceHelp: (when: string) =>
-      `This server asks every space to follow a remote repository. This one has until ${when}; after that it is read only (nothing is deleted).`,
-    overdueTitle: 'This space is read only',
-    overdueHelp: (when: string) =>
-      `It was due to follow a remote repository by ${when}. You can read and search it, and drafts are kept; connect a remote repository and it can be changed again.`,
-    providerHelp: (name: string) => `It must sync to ${name}.`,
-    connect: 'Connect a remote',
+    grace: (day: string) => `Connect this space to your own repository by ${day}. After that it becomes read-only.`,
+    overdue: 'This space is read-only. Connect it to your own repository to make changes again.',
+    // For who may not connect it.
+    graceAsk: (day: string) =>
+      `This space has to be connected to its own repository by ${day}. After that it becomes read-only. Contact the owner of the space.`,
+    overdueAsk: 'This space is read-only until it is connected to its own repository. Contact the owner of the space.',
+    connect: 'Connect repository',
     dismiss: 'Dismiss',
-    personalConnect: 'Connect your account, then create a private location for your notes.',
   },
   // The space a member opens while it is archived or being restored.
   restoring: {

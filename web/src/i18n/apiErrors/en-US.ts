@@ -199,7 +199,14 @@ export const apiErrorsEn: ApiErrorTexts = {
   plan_in_use: 'Organizations still use this plan. Give them another first.',
   plan_limit: 'The limit on plans is reached.',
   not_fixable: 'This kind of problem cannot be fixed here.',
-  remote_required: 'This space needs a remote repository first.',
+  remote_required: (p) => {
+    if (p.reason === 'one_way')
+      return 'This space is in its own repository and cannot go back to unified storage. It can be connected to another repository.'
+    if (p.reason === 'new_space') return 'A new space needs a repository of its own: connect one when you make it.'
+    if (p.reason === 'not_accepted')
+      return 'This repository or way of signing in is not accepted here. Use one on the platform the administrators ask for.'
+    return 'This space needs a remote repository first.'
+  },
   partial_unsupported: (p) =>
     `${p.host ?? 'This host'} cannot send file contents on demand, so it cannot be used for a space. An administrator can allow it.`,
   no_storage_target:

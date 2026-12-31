@@ -1847,6 +1847,11 @@ export const zhTW = {
     forbiddenTitle: '管理員不允許連線至此主機',
     failed: '連線失敗',
     state: { ok: '正常', offline: '無法連線', rewritten: '已暫停', error: '有問題' },
+    startAgain: '從目前版本重新開始',
+    startAgainTitle: '從目前版本重新開始？',
+    startAgainBody:
+      '原儲存庫無法提供這個空間的版本記錄。重新開始後，以前的版本會遺失；目前的所有頁面和附件都會保留。此操作無法復原。',
+    startAgainConfirm: '重新開始',
     address: '地址',
     credentialLabel: '連線方式',
     sshKeyOf: '部署金鑰',

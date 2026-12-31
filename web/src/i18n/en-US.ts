@@ -1901,6 +1901,11 @@ export const en: Messages = {
     forbiddenTitle: 'The administrator does not allow connecting to this host',
     failed: 'Could not connect',
     state: { ok: 'OK', offline: 'Unreachable', rewritten: 'Paused', error: 'Problem' },
+    startAgain: 'Start again from the current version',
+    startAgainTitle: 'Start again from the current version?',
+    startAgainBody:
+      'The old repository cannot provide the earlier versions of this space. Starting again loses them; all current pages and attachments stay. This cannot be undone.',
+    startAgainConfirm: 'Start again',
     address: 'Address',
     credentialLabel: 'Connected with',
     sshKeyOf: 'Deploy key',

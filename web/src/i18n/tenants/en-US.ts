@@ -308,6 +308,12 @@ export const tenantsEn: TenantsMessages = {
     atMost: (n: string) => `At most ${n}`,
     fromFlag: 'Set by a command-line flag; read only here',
     choices: {
+      'storage.remotes.scope': {
+        off: 'Unified storage',
+        suggest: 'Recommend your own repository',
+        new: 'New spaces use their own repository',
+        all: 'All spaces use their own repository',
+      },
       'domains.joinRole': { member: 'Member', viewer: 'Viewer' },
       'storage.mode': {
         server: 'This server',
@@ -623,8 +629,8 @@ export const tenantsEn: TenantsMessages = {
       'apps.minVersion.android': 'Lowest version of the Android app',
       'captcha.provider': 'Captcha provider',
       'captcha.contexts': 'Where the captcha is asked',
-      'storage.remotes.require': 'Remote repository required for spaces',
-      'storage.remotes.scope': 'Which spaces the requirement covers',
+      'storage.remotes.require': 'Platform whose repositories count',
+      'storage.remotes.scope': 'Requirement for repositories of one’s own',
       'storage.remotes.graceDays': 'Days of grace to meet the requirement',
       'storage.localSpaces.maxBytes': 'Most a space kept only on the server may hold',
       'storage.hosts': 'Hosts a remote may be on',
@@ -666,6 +672,13 @@ export const tenantsEn: TenantsMessages = {
         'Repositories that may be created per hour through one installation of the GitHub App (at most 20 at once)',
       'storage.moveCooldownHours': 'Cooldown between moves of a space (hours)',
     },
+    // What the one value an organization may set means for it.
+    onlyOwn: {
+      'storage.remotes.scope': {
+        name: 'Own repository required',
+        help: 'New spaces need their own repository from the start, and spaces that have one do not go back to the server. This sets no deadline for other existing spaces.',
+      },
+    } as Partial<Record<string, { name: string; help: string }>>,
     helps: {
       'attachments.types':
         'Applies to files added from now on. Existing attachments stay usable. Files that arrive through a connected repository are not checked. The drop area is not affected. A file’s type is told by its extension. Unless all types are allowed, some files whose content clearly does not match their extension are refused as well. This keeps pages orderly. It is not a protection against harmful files.',
@@ -694,7 +707,7 @@ export const tenantsEn: TenantsMessages = {
       'features.tenancy':
         'Off by default: the server has only the default organization. Switching it off leaves the organizations that exist as they are; it only stops new ones. Organizations are kept apart by query conditions in one process and one database.',
       'storage.remotes.require':
-        'Empty, "any", or the id of a connection such as "github". The sort of remote every space must follow.',
+        '"any", or the id of a connection such as "github". Which repositories count; it asks for nothing by itself.',
       'storage.hosts':
         'One host per line; * allows any. A host that cannot send contents on demand (such as git.sr.ht; * allows such hosts too) is refused by default; see “Remotes that cannot sync partially”. Read only when the server was started with --remote-host.',
       'daily.languages': 'Full language tags, such as zh-CN and en-US.',

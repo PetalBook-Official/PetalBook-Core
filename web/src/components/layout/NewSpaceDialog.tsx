@@ -413,6 +413,8 @@ function NewSpaceForm({
 
   // A repository of one's own comes first, unless the administrators keep everything in one place.
   const ownIsFirst = ownFirst(rule?.level)
+  // Where it is the only kind of place there is, it is not a recommendation.
+  const ownIsAdvised = ownIsFirst && (canServer || places.includes(TENANT) || places.includes(SITE))
   const ownPlaces = (
     <>
       {shownProviders.map((p) => (
@@ -427,7 +429,7 @@ function NewSpaceForm({
             <span className="flex flex-wrap items-center gap-1.5 font-medium">
               <BrandIcon type={p.type} className="size-4" />
               {tg.newSpace.whereSync(p.name)}
-              {ownIsFirst && <Badge variant="secondary">{tm.change.recommended}</Badge>}
+              {ownIsAdvised && <Badge variant="secondary">{tm.change.recommended}</Badge>}
             </span>
             <span className="block text-xs text-muted-foreground">{tg.newSpace.optionHelp}</span>
           </span>

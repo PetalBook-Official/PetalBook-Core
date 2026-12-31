@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { lang } from '@/i18n'
-import { absoluteTime, shortDate } from './time'
+import { absoluteTime, longDate, shortDate } from './time'
 
 // The formats are made once; what they write must be what toLocaleString writes with the same options.
 describe('the kept date formats', () => {
@@ -8,6 +8,11 @@ describe('the kept date formats', () => {
   it('write the date and time as toLocaleString does', () => {
     for (const iso of days) expect(absoluteTime(iso)).toBe(new Date(iso).toLocaleString(lang, { hourCycle: 'h23' }))
     expect(absoluteTime('not a date')).toBe('')
+  })
+  it('write a long date with the year always, and no time', () => {
+    const written = { 'zh-CN': '2027年1月11日', 'en-US': 'January 11, 2027' }
+    expect(longDate('2027-01-11T12:00:00Z')).toBe(written[lang as keyof typeof written])
+    expect(longDate('not a date')).toBe('')
   })
   it('write a short date with the year only in another year', () => {
     const now = new Date('2026-06-01T00:00:00Z')

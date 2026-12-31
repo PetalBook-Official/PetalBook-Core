@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { scrollFadeUpDownClass, useScrollFadeDown } from '@/components/ui/scroll-fade'
 import { formatBytes } from '@/lib/bytes'
+import { tm } from '@/i18n/moves'
 import { tmv } from '@/i18n/tenantMoves'
 import { tt } from '@/i18n/tenants'
 import { nameOf } from '../RuleDialog'
@@ -216,7 +217,7 @@ function Plan({ plan }: { plan: TenantMergePlan }) {
   )
 }
 
-// The spaces whose attachments cannot come along: the merge cannot start before they are dealt with.
+// The spaces that cannot come along: the merge cannot start before they are dealt with.
 function Blockers({ list, count }: { list: NonNullable<TenantMergePlan['blockers']>; count: number }) {
   const t = tmv.merge
   const more = count - list.length
@@ -230,14 +231,15 @@ function Blockers({ list, count }: { list: NonNullable<TenantMergePlan['blockers
           <li key={b.space} className="min-w-0 [overflow-wrap:anywhere]">
             {t.blocker(
               b.name,
-              moveReason(b.reason),
+              b.reason === 'one_way' ? tm.blockers.one_way : moveReason(b.reason),
               b.files === null ? '' : t.blockerFiles(b.files, formatBytes(b.bytes ?? 0)),
             )}
           </li>
         ))}
         {more > 0 && <li className="text-muted-foreground">{t.blockersMore(more)}</li>}
       </ul>
-      <p className="text-xs text-muted-foreground">{t.blockersHelp}</p>
+      {list.some((b) => b.reason !== 'one_way') && <p className="text-xs text-muted-foreground">{t.blockersHelp}</p>}
+      {list.some((b) => b.reason === 'one_way') && <p className="text-xs text-muted-foreground">{t.blockersOwn}</p>}
     </section>
   )
 }

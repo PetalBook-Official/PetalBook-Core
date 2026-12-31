@@ -35,6 +35,12 @@ const dateAndTime = new Intl.DateTimeFormat(lang, {
 export const shortDate = (d: Date, now: Date = new Date()) =>
   (d.getFullYear() === now.getFullYear() ? thisYear : otherYear).format(d)
 
+// "2027年1月11日" / "January 11, 2027", always with the year. Empty for what is not a date.
+export const longDate = (iso: string) => {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : otherYear.format(d)
+}
+
 // 24-hour clock in both languages ("h23": plain `hour12: false` shows 24:05 in some English locales).
 export const clockTime = (d: Date) =>
   d.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })

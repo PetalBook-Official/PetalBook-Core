@@ -154,6 +154,10 @@ function AboveRule({
   )
 }
 
+// The keys an organization may set to one value only (docs/api.md, "An organization's own level"): there is nothing to
+// choose, so not following the site is that value, said in words.
+const ONLY_OWN: Partial<Record<string, string>> = { 'storage.remotes.scope': 'all' }
+
 // The longest terms version the server takes.
 const VERSION_MAX = 40
 const TERMS_VERSION = 'legal.version'
@@ -989,7 +993,9 @@ function TenantRow({
     notify?: boolean
   }>(rowId)
   const follow = edit.follow ?? base.follow
-  const value = 'value' in edit ? edit.value : base.value
+  // Set for itself, a key with one value is that value.
+  const only = ONLY_OWN[s.key]
+  const value = 'value' in edit ? edit.value : only !== undefined && edit.follow === false ? only : base.value
   const lower = edit.lower ?? base.lower
   const siteLock = edit.siteLock ?? base.siteLock
   const notify = edit.notify === true
@@ -1073,6 +1079,11 @@ function TenantRow({
   const tightened = reason?.mode === 'tighten'
   const floor = s.reason?.floor
   const looser = tightened ? (v: unknown) => isLooser(s.strictness, s.kind, s.choices, v, floor) : undefined
+  // What following gives: while a value of its own is in effect, what the site asks instead.
+  const ruled = mine?.rules?.find((r) => r.inEffect)?.value
+  const followed = base.follow || forcing ? s.effective : (floor ?? ruled ?? s.site.value)
+  const own = !follow && value === only ? ts.onlyOwn[s.key] : undefined
+  const onlyRefused = only !== undefined && reason?.mode === 'restrict' && !(reason.options ?? []).includes(only)
   // Where the site fixes the value, the controls are not there to be tried: a line says what it is and who holds it.
   const fixed = locked || frozen
   const lockLine = fixed ? (
@@ -1143,7 +1154,7 @@ function TenantRow({
                   >
                     <Switch
                       checked={follow}
-                      disabled={busy}
+                      disabled={busy || (base.follow && follow && onlyRefused)}
                       aria-label={`${name}: ${ts.follow}`}
                       onCheckedChange={(v) => write({ follow: v })}
                     />
@@ -1155,22 +1166,30 @@ function TenantRow({
                     data-inherited={follow ? '' : undefined}
                     data-inline={s.kind === 'boolean' ? '' : undefined}
                   >
-                    <ValueEditor
-                      kind={valueKind(s)}
-                      value={follow ? s.effective : value}
-                      disabled={busy || follow}
-                      label={name}
-                      choices={choices}
-                      words={ts.choices[s.key]}
-                      entries={LIST_ENTRIES[s.key]}
-                      looser={looser}
-                      floor={floor}
-                      strictness={s.strictness}
-                      maxLength={s.key === TERMS_VERSION ? VERSION_MAX : undefined}
-                      range={RANGES[s.key]}
-                      size={isSizeKey(s.key)}
-                      onChange={(v) => write({ value: v })}
-                    />
+                    {only !== undefined ? (
+                      <OnlyValue
+                        name={own?.name ?? ts.choices[s.key]?.[String(follow ? followed : value)]}
+                        help={own?.help}
+                        muted={follow}
+                      />
+                    ) : (
+                      <ValueEditor
+                        kind={valueKind(s)}
+                        value={follow ? s.effective : value}
+                        disabled={busy || follow}
+                        label={name}
+                        choices={choices}
+                        words={ts.choices[s.key]}
+                        entries={LIST_ENTRIES[s.key]}
+                        looser={looser}
+                        floor={floor}
+                        strictness={s.strictness}
+                        maxLength={s.key === TERMS_VERSION ? VERSION_MAX : undefined}
+                        range={RANGES[s.key]}
+                        size={isSizeKey(s.key)}
+                        onChange={(v) => write({ value: v })}
+                      />
+                    )}
                   </div>
                 </>
               )}
@@ -1184,6 +1203,7 @@ function TenantRow({
                 />
               )}
               {tightened &&
+                only === undefined &&
                 floor !== undefined &&
                 s.kind !== 'doc' &&
                 !(Array.isArray(floor) && floor.length === 0) && (
@@ -1219,6 +1239,16 @@ function TenantRow({
         {!managed && !frozen && <OwnSave busy={busy} dirty={dirty} onSave={() => void saveAlone()} />}
       </>
     </li>
+  )
+}
+
+// The value of a key of ONLY_OWN, in the place of a control: its name, and what it means for the organization.
+function OnlyValue({ name, help, muted }: { name?: string; help?: string; muted: boolean }) {
+  return (
+    <div className="grid gap-0.5" data-slot="only-value">
+      <p className={`text-sm [overflow-wrap:anywhere] ${muted ? 'text-muted-foreground' : ''}`}>{name}</p>
+      {help && <p className="text-xs text-muted-foreground">{help}</p>}
+    </div>
   )
 }
 
