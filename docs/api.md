@@ -10715,7 +10715,7 @@ Notifications API: an open tab shows a notice when the unread count goes up
 while nobody is looking. By default the notice only says how many came ("You
 have N new notifications"), so no space or person is named on a screen others
 may see; with the preference `pb.notify.details` it says what the newest event
-is (not a problem of a space that was there before). Once push is built, an account's `details` (see "Push"), on
+is (not a problem of a space that was there before). An account's `details` (see "Push"), on
 at first, takes the place of that preference; a server without accounts keeps it. An app whose shell shows notices uses
 those instead (`docs/design/apps.md` §7.2, "Notices"): on unless the preference
 `pb.notify.app` is `false`. A browser with no tab open,
@@ -10724,8 +10724,8 @@ and an app that is closed, are reached by push (see "Push").
 ## Push
 
 Notices that reach an app or a browser that is closed. Accounts mode only: in
-single-user mode every route here is `404 not_found`. **The contract is written;
-the server, the apps and the browsers' part are not built yet.** What the page and
+single-user mode every route here is `404 not_found`. The server, the browsers' part and the
+Android app are built; the iPhone and iPad app does not receive them yet. What the page and
 an app say to each other is in [apps.md §7.2](design/apps.md#72-calls-and-events-version-1), "Push".
 
 Three services carry them, and the server talks to each itself: Apple's (`apns`; `apns_sandbox`

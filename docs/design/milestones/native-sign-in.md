@@ -78,7 +78,7 @@ This is settled (owner, 2026-11-23; restated 2026-12-21).
 
 - **What an official build connects to.** An official build (store,
   installer, update feed) signs in to and syncs with the official server only
-  (planned: `https://app.petalbook.app`). It has no setting, field,
+  (planned: `https://web.petalbook.app`). It has no setting, field,
   environment variable, command-line flag, deep link or hidden switch that
   points it elsewhere. A deep link can only open a path (apps.md §11).
 - **How to use another server.** Anyone who wants their own server clones the
@@ -97,7 +97,7 @@ This is settled (owner, 2026-11-23; restated 2026-12-21).
 ### 2.1 One origin, everything derived from it
 
 The server origin is one build-time constant in each shell repository:
-`build/server.json`, `{"origin": "https://app.petalbook.app"}`. It is read at
+`build/server.json`, `{"origin": "https://web.petalbook.app"}`. It is read at
 build time and compiled into the main process, never read from disk at run
 time. No setting, flag or link changes it. Everything else is derived from it,
 never configured on its own:
@@ -1267,7 +1267,7 @@ clients" section, renamed "OAuth: MCP clients and apps", and a new section,
   of the first-party client, made from `--public-url`:
 
   ```json
-  {"client_id": "https://app.petalbook.app/oauth/clients/desktop",
+  {"client_id": "https://web.petalbook.app/oauth/clients/desktop",
    "client_name": "PetalBook for desktop",
    "redirect_uris": ["http://127.0.0.1/callback", "http://[::1]/callback"],
    "grant_types": ["authorization_code", "refresh_token"],

@@ -182,7 +182,7 @@ export const storageEn = {
     unread: 'Could not be read',
     progressLabel: 'Progress of the attachments',
     onServer:
-      'While the space is stored on this server, attachments are stored with the notes. After you connect your own repository, they can be stored separately.',
+      'After you connect your own repository to this space, its attachments can be kept in a separate repository.',
     introDisk:
       'The attachments of this space are on the PetalBook server. Once a second Git repository is connected, they move there automatically. The space stays usable throughout, and links in pages do not change.',
     intro:
