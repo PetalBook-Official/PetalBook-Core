@@ -243,8 +243,9 @@ export const noticesByShell = () => has('notify.show')
 export const showNotice = (notice: Notice) => call('notify.show', notice)
 // Whether the person wants notices, and what the bell says: while no window of the place is open, the shell looks itself.
 export const watchNotices = (on: boolean, unread: number) => call('notify.watch', { on, unread })
-// What became of the last notice the system was given: `on` it was shown, `off` it was not, `unknown` none was given
-// yet. Only of a shell that lists `notices.state`; null: it does not, or it failed, and nothing is known.
+// What the system does with notices, by its own setting, or by what became of the last one where that cannot be read
+// (docs/design/apps.md, "Notices"); `unknown`: nothing tells. Only of a shell that lists `notices.state`; null: it
+// does not, or it failed, and nothing is known.
 const NOTICES_STATES = ['on', 'off', 'unknown'] as const
 export type NoticesState = (typeof NOTICES_STATES)[number]
 const noticesStateOf = (a: unknown) =>

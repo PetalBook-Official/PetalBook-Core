@@ -1263,8 +1263,7 @@ user-agent sniffing.
 - Planned on both sides, as described: `push.state`, `push.enable`, `notices.keep`, `notices.changed`, `badge.set`, `app.quitting`,
   `app.readyToQuit`, `keyboard.accessory` and `net.changed`.
 - The web uses these, and no shell lists them yet: `passkey.get`, `passkey.create`,
-  `page.print`, `menu.command`, `engine.restart`, `notices.state` (with
-  `notices.stateChanged`), `account.signOut.cancel`,
+  `page.print`, `menu.command`, `engine.restart`, `account.signOut.cancel`,
   `account.signOut.everything`, `account.signOut.leave` and `keyboard.frame`.
 - A shell has these, and the web does not call them: `link.openExternal` (a shell sends a link to
   another site to the browser by itself), `nav.changed`, and `copies.list` (the web asks the engine).
@@ -1367,11 +1366,14 @@ grown and nobody looks at the window, it reads what came and calls `notify.show`
 - **The setting** is the person's preference `pb.notify.app`, on unless it is `false`; the
   system's own setting applies as well, and the shell asks for nothing.
 - **What the system does with them.** A shell may list `notices.state`, with the event
-  `notices.stateChanged`: `on`, the last notice given to the system was shown; `off`, it was
-  not; `unknown`, none was given yet. Where the switch is, the page asks as it appears and
-  each time the app comes to the front, and on `off` says that they are turned off in the
-  system's settings; `unknown` looks as `on`. What was said last is kept on the device
-  (`pb.notify.system`, not a person's) for the first frame.
+  `notices.stateChanged`. One that can read the system's own setting answers by it: `on` or
+  `off`. One that cannot answers by the last notice it gave to the system: `on`, it was shown;
+  `off`, it was not; `unknown`, none was given yet. Its `off` holds until the app comes to the
+  front again, where the person may have changed the setting: from then on it answers
+  `unknown`, and sends the event, until the next notice has an outcome. Where the switch is,
+  the page asks as it appears and each time the app comes to the front, and on `off` says that
+  they are turned off in the system's settings; `unknown` looks as `on`. What was said last is
+  kept on the device (`pb.notify.system`, not a person's) for the first frame.
 - **No to-do comes twice.** A shell that lists `reminders.set` shows the to-dos from that
   list, and the page leaves them out of its notices. A desktop lists no `reminders.set`:
   there they come from the bell, up to a minute after their time.
