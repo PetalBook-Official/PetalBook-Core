@@ -86,17 +86,24 @@ func (r *Repo) FlushFiles(ctx context.Context, paths []string, again bool) error
 		folders = append(folders, filepath.Dir(ref))
 	}
 	held := time.Now().Add(heldLimit)
-	one := osfile.WriteOut
+	one := osfile.HandOver
 	if again {
-		one = func(name string) error { return errors.Join(rewrite(name), osfile.WriteOut(name)) }
+		one = func(name string) error { return errors.Join(rewrite(name), osfile.HandOver(name)) }
 	}
 	if err := flushAll(ctx, r.opt.Dir, files, one, held); err != nil {
 		return err
 	}
-	if err := flushAll(ctx, r.opt.Dir, folders, osfile.WriteOut, held); err != nil {
+	if err := flushAll(ctx, r.opt.Dir, folders, osfile.HandOver, held); err != nil {
 		return err
 	}
-	if err := flushOne(r.opt.Dir, gd, osfile.SyncDir); err != nil { // the last, see osfile.WriteOut
+	// A Git directory that is elsewhere may be on another disk, whose flush does
+	// nothing for this one.
+	if rel, err := filepath.Rel(r.opt.Dir, gd); err != nil || !filepath.IsLocal(rel) {
+		if err := flushOne(r.opt.Dir, r.opt.Dir, osfile.SyncDir); err != nil {
+			return &FlushError{err}
+		}
+	}
+	if err := flushOne(r.opt.Dir, gd, osfile.SyncDir); err != nil { // the last, see osfile.HandOver
 		return &FlushError{err}
 	}
 	return nil
@@ -116,7 +123,7 @@ func (r *Repo) flushSetup(ctx context.Context, files ...string) error {
 		files[i] = filepath.Join(gd, f)
 	}
 	held := time.Now().Add(heldLimit)
-	if err := flushAll(ctx, r.opt.Dir, files, osfile.WriteOut, held); err != nil {
+	if err := flushAll(ctx, r.opt.Dir, files, osfile.HandOver, held); err != nil {
 		return err
 	}
 	return flushAll(ctx, r.opt.Dir, []string{gd}, osfile.SyncDir, held)
