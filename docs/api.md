@@ -17208,7 +17208,8 @@ and a token made with `access: "write"` is `400 invalid` with `max: "read"`.
 - `mode`: `any`, or `listed`: only the apps in `allow`. `allow` is kept while the mode is
   `any`.
 - `allow` and `block`: at most 200 entries each, every one a host (`claude.ai`; a port is
-  part of it unless it is 443) or `@local`, the apps on people's own devices. A host is
+  part of it unless it is 443) or `@local`, the apps on people's own devices, which
+  is also what `localhost`, a name under it or a loopback address is stored as. A host is
   exactly that host, not those below it. Entries are stored in lower case and in
   ASCII form; `400 invalid` with `entry` for anything else, an address with a path included
   (a client takes the host out of an address that was pasted).
@@ -17361,7 +17362,7 @@ tokens.
   space out of the grant, or of all of the app's, or of all. `200 {"removed": 3}`, which counts as the list does. A grant left with no space ends.
 
 A consent that has been given and whose code has not been redeemed yet is ended and narrowed
-like a grant by each of these; it is in no list and in no count.
+like a grant by each of these; it is in no list and in no count, and its end is written down as a grant's.
 
 ### What is written down, and who is told
 
