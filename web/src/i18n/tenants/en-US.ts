@@ -769,7 +769,7 @@ export const tenantsEn: TenantsMessages = {
       'sharing.spaceDefault':
         'The general access that a new space starts with. Changing it does not open or close existing spaces. When it is locked, every space of the organization has this access, including existing ones. Personal spaces are not affected.',
       'exports.members':
-        'Everyone: anyone who can read a space may download its pages, folders and the whole space as Markdown, HTML or a static site. Managers: only those who manage the space. No one: nobody. Whoever may not download also cannot print a page, save it as a PDF, or send its text or attachments to another app. An organization can only tighten what the site sets.',
+        'Everyone: anyone who can read a space may download its pages, folders and the whole space as Markdown, HTML or a static site. Managers: only those who manage the space. No one: nobody. Whoever may not download also cannot print a page, save it as a PDF, or send its text or attachments to another app. API tokens and connected apps do not reach such spaces either. An organization can only tighten what the site sets.',
       'exports.queueMax':
         'How many exports may wait for their turn on the whole server (50 by default). Past it, a new export is refused until some have run. Site administrators only.',
       'exports.diskShare':

@@ -205,4 +205,48 @@ describe('API tokens in the settings', () => {
     expect(refused.textContent).toContain(tk.needsRemakeHelp)
     expect(fine.textContent).not.toContain(tk.needsRemake)
   })
+
+  it('shows a space that may not be exported as not to be chosen, sends the others, and names one refused', async () => {
+    m = await mount(routes, {
+      entries: ['/settings/tokens'],
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => {
+          const [first] = d.spaces
+          d.spaces.push({ ...first, info: { ...first.info, id: 'closed', name: 'Closed', canExport: false } })
+        },
+      },
+    })
+    await settle(() => button(tk.create) !== null, 'the button')
+    await click(button(tk.create))
+    const boxes = () => [...dialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+    await settle(() => boxes().length === 2, 'the spaces')
+    const closed = boxes().find((b) => b.closest('label')!.textContent?.includes('Closed'))!
+    expect(closed.disabled).toBe(true)
+    expect(closed.checked).toBe(false)
+    expect(closed.closest('label')!.textContent).toContain(tk.noExport)
+    expect(text()).not.toContain(tk.noneExport)
+    await type(name(), 'Script')
+    m.fx.fail('POST', '/api/account/tokens', 403, { code: 'export_forbidden', space: spaceId() })
+    await click(button(tk.submit))
+    await settle(() => text().includes(tk.notExportable(m!.fx.data.spaces[0].info.name)), 'the refusal')
+    expect(JSON.parse(apiCalls('POST')[0].body!).spaces).toEqual([spaceId()])
+  })
+
+  it('says so when no space may be given to a token', async () => {
+    m = await mount(routes, {
+      entries: ['/settings/tokens'],
+      signIn: true,
+      fixtures: {
+        mode: 'accounts',
+        data: (d) => {
+          for (const s of d.spaces) s.info.canExport = false
+        },
+      },
+    })
+    await settle(() => button(tk.create) !== null, 'the button')
+    await click(button(tk.create))
+    await settle(() => text().includes(tk.noneExport), 'the reason')
+  })
 })

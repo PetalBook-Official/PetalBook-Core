@@ -1203,7 +1203,7 @@ func (s *Store) flushSome(ctx context.Context, pl *placing) (done bool, err erro
 		wg.Go(func() {
 			for p := range todo {
 				if errs[w] == nil {
-					if err := osfile.WriteOut(s.abs(p)); !gone(err) {
+					if err := osfile.HandOver(s.abs(p)); !gone(err) {
 						errs[w] = err
 					}
 				}

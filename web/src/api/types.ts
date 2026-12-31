@@ -2384,7 +2384,15 @@ export interface ConsentInfo {
   punycode: boolean
   scopes: TokenAccess[]
   // Each space with the tenant it is in: a grant bound to a tenant reaches only that tenant's spaces.
-  spaces: { id: string; name: string; permissions: Permission[]; personal: boolean; tenant: string }[]
+  // One with `canExport` false cannot be chosen: the person may not export it.
+  spaces: {
+    id: string
+    name: string
+    permissions: Permission[]
+    personal: boolean
+    tenant: string
+    canExport: boolean
+  }[]
   // The places the grant may be bound to (the personal home and the organizations the person is in); `enabled` is
   // whether MCP is on there. `tenant` is the one chosen to start with.
   tenants: { id: string; slug: string; name: string; home: boolean; enabled: boolean }[]

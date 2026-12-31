@@ -10,13 +10,18 @@ import (
 // flushes a folder's entries alone. NTFS journals its metadata itself, and
 // SQLite, Go's own tools and other storage engines skip the folder sync on
 // Windows for the same reason.
-func SyncDir(dir string) error { return flushed(dir, nil) }
+func SyncDir(dir string) error { return flushed(dir, Full, nil) }
 
 // WriteOut puts on the disk what the system holds of a file, and does nothing
 // for a folder (SyncDir). The call for it (FlushFileBuffers) wants a handle that
 // may write, so a file that somebody has open and does not let others write, or
 // a read-only one, cannot be flushed: InUse says so of the error.
-func WriteOut(name string) error {
+func WriteOut(name string) error { return out(name, Ordered) }
+
+// HandOver is WriteOut here.
+func HandOver(name string) error { return out(name, Handed) }
+
+func out(name string, how Flush) error {
 	fi, err := os.Lstat(name)
 	if err != nil || !fi.Mode().IsRegular() {
 		return err
@@ -26,5 +31,5 @@ func WriteOut(name string) error {
 		return err
 	}
 	defer f.Close()
-	return flushed(name, f.Sync())
+	return flushed(name, how, f.Sync())
 }

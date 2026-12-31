@@ -26,10 +26,14 @@ import (
 // SQLite's own flushes are not seen. Its files are always taken as they are,
 // and what a cut may do to them is imitated apart (cuts).
 type disk struct {
-	dir string
-	mu  sync.Mutex
-	all []*node
-	top *node
+	dir  string
+	real string // dir without links: what a space flushes has its name there
+	mu   sync.Mutex
+	all  []*node
+	top  *node
+	// handed are the flushes that promise nothing before the next that does
+	// (osfile.HandOver): the disk may write what comes later first.
+	handed []func()
 	// told is called after each flush, without the lock.
 	told func(name string)
 }
@@ -39,6 +43,9 @@ type node struct {
 	open  *os.File         // keeps the file's number from being given to another
 	names map[string]*node // of a folder, as last flushed
 	data  []byte           // of a file, as last flushed; nil when never
+	// cached: no flush that is full came since. A cut may take what was flushed,
+	// with all that came later, so nobody is to be answered yet.
+	cached bool
 }
 
 var disks = struct {
@@ -49,24 +56,34 @@ var disks = struct {
 // watch has everything that is in dir now on the disk, and follows what is
 // flushed from then on. Windows does not remove a file that is open here.
 func watch(t testing.TB, dir string, told func(name string)) *disk {
-	d := &disk{dir: dir}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &disk{dir: dir, real: real}
 	d.top = d.node(dir)
 	d.settle(d.top, dir)
 	d.told = told
 	disks.Lock()
 	defer disks.Unlock()
 	disks.of[d] = true
-	osfile.Watch(func(name string) {
+	osfile.Watch(func(name string, how osfile.Flush) {
 		disks.Lock()
 		var to *disk
 		for d := range disks.of {
-			if name == d.dir || strings.HasPrefix(name, d.dir+string(filepath.Separator)) {
-				to = d
+			for _, dir := range []string{d.dir, d.real} {
+				if rel, err := filepath.Rel(dir, name); err == nil && filepath.IsLocal(rel) {
+					to, name = d, filepath.Join(d.dir, rel)
+					break
+				}
+			}
+			if to != nil {
+				break
 			}
 		}
 		disks.Unlock()
 		if to != nil {
-			to.flushed(name)
+			to.flushed(name, how)
 		}
 	})
 	t.Cleanup(d.end)
@@ -119,14 +136,17 @@ func (d *disk) settle(n *node, name string) {
 	}
 }
 
-func (d *disk) list(n *node, name string) {
-	n.names = map[string]*node{}
+func (d *disk) list(n *node, name string) { n.names = d.entries(name) }
+
+func (d *disk) entries(name string) map[string]*node {
+	names := map[string]*node{}
 	es, _ := os.ReadDir(name)
 	for _, e := range es {
 		if c := d.node(filepath.Join(name, e.Name())); c != nil {
-			n.names[e.Name()] = c
+			names[e.Name()] = c
 		}
 	}
+	return names
 }
 
 func (n *node) now() []byte {
@@ -137,15 +157,28 @@ func (n *node) now() []byte {
 	return data
 }
 
-func (d *disk) flushed(name string) {
+func (d *disk) flushed(name string, how osfile.Flush) {
 	d.mu.Lock()
 	n := d.node(name)
 	switch {
 	case n == nil:
 	case n.fi.IsDir():
-		d.list(n, name)
+		names := d.entries(name)
+		d.handed = append(d.handed, func() { n.names, n.cached = names, true })
 	default:
-		n.data = n.now()
+		data := n.now()
+		d.handed = append(d.handed, func() { n.data, n.cached = data, true })
+	}
+	if how >= osfile.Ordered {
+		for _, there := range d.handed {
+			there()
+		}
+		d.handed = nil
+	}
+	if how == osfile.Full {
+		for _, n := range d.all {
+			n.cached = false
+		}
 	}
 	d.mu.Unlock()
 	if n != nil {
@@ -158,6 +191,7 @@ func (d *disk) flushed(name string) {
 type file struct {
 	now, safe []byte
 	is        *node
+	cached    bool
 }
 
 // stopped is a device's folder at the moment of a stop, by the names the files
@@ -173,11 +207,11 @@ func (d *disk) stop() stopped {
 	var now func(n *node, name, rel string)
 	now = func(n *node, name, rel string) {
 		if !n.fi.IsDir() {
-			st.names[rel] = file{n.now(), n.data, n}
+			st.names[rel] = file{n.now(), n.data, n, n.cached}
 			return
 		}
 		if rel != "" {
-			st.names[rel+"/"] = file{}
+			st.names[rel+"/"] = file{cached: n.cached}
 		}
 		es, _ := os.ReadDir(name)
 		for _, e := range es {
@@ -189,7 +223,7 @@ func (d *disk) stop() stopped {
 	var safe func(n *node, rel string)
 	safe = func(n *node, rel string) {
 		if !n.fi.IsDir() {
-			st.safe[rel] = file{n.now(), n.data, n}
+			st.safe[rel] = file{n.now(), n.data, n, n.cached}
 			return
 		}
 		if rel != "" {
@@ -261,6 +295,8 @@ func (st stopped) unflushed() (out []string) {
 			out = append(out, rel+" (its name)")
 		} else if !strings.HasSuffix(rel, "/") && !synced(rel) && (was.safe == nil || string(was.safe) != string(f.now)) {
 			out = append(out, rel)
+		} else if f.cached {
+			out = append(out, rel+" (only written out)")
 		}
 	}
 	for rel := range st.safe {
@@ -460,6 +496,65 @@ func TestTheFoldersOfAStoreAreOnTheDisk(t *testing.T) {
 				t.Errorf("%s, and not on the disk: %s", s.name, p)
 			}
 		}
+	}
+}
+
+// What a space flushes is seen where the way to its folder leads over a link, as
+// that to every temporary folder of macOS does: a space resolves it.
+func TestADiskBehindALink(t *testing.T) {
+	t.Parallel()
+	skipWithoutADisk(t)
+	d := newDevice(t)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(d.dir, link); err != nil {
+		t.Fatal(err)
+	}
+	d.dir = link
+	d.open()
+	r := d.record()
+	if err := made("", "Mine")(d); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, s := range r.end() {
+		names = append(names, s.name)
+	}
+	if want := "flushed state/pending.journal"; !slices.Contains(names, want) {
+		t.Errorf("%q is not in %q", want, names)
+	}
+}
+
+// A file that was only written out is not on the disk for good before a full
+// flush, of whatever.
+func TestADiskKnowsWhatIsOnlyWrittenOut(t *testing.T) {
+	t.Parallel()
+	skipWithoutADisk(t)
+	dir := t.TempDir()
+	d := watch(t, dir, func(string) {})
+	file := filepath.Join(dir, "a")
+	if err := errors.Join(os.WriteFile(file, []byte("a"), 0o644), osfile.HandOver(file)); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.stop().unflushed(); !slices.Equal(got, []string{"a (its name)"}) {
+		t.Errorf("after HandOver: %q", got)
+	}
+	if got := d.stop().left(nil, "empty")["a"]; len(got) > 0 {
+		t.Errorf("a cut after HandOver leaves %q", got)
+	}
+	if err := osfile.WriteOut(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.stop().left(nil, "empty")["a"]; string(got) != "a" {
+		t.Errorf("a cut after WriteOut leaves %q", got)
+	}
+	if got := d.stop().unflushed(); !slices.Equal(got, []string{"a (only written out)"}) {
+		t.Errorf("after WriteOut: %q", got)
+	}
+	if err := osfile.SyncDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.stop().unflushed(); len(got) > 0 {
+		t.Errorf("after SyncDir: %q", got)
 	}
 }
 

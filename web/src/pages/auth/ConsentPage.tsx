@@ -64,10 +64,20 @@ export default function ConsentPage({ leave = leaveTo }: { leave?: (url: string)
       </AuthLayout>
     )
   }
-  return <ConsentForm req={req} info={info.data} leave={leave} />
+  return <ConsentForm req={req} info={info.data} leave={leave} reread={() => void info.refetch()} />
 }
 
-function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; leave: (url: string) => void }) {
+function ConsentForm({
+  req,
+  info,
+  leave,
+  reread,
+}: {
+  req: string
+  info: ConsentInfo
+  leave: (url: string) => void
+  reread: () => void
+}) {
   const viewer = readsOnly(useSession().data?.user)
   const canWrite = info.scopes.includes('write') && !viewer
   const [access, setAccess] = useState<TokenAccess>('read')
@@ -77,7 +87,9 @@ function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; lea
   const [tenant, setTenant] = useState(info.tenant)
   const [picked, setPicked] = useState<Set<string> | null>(null)
   const offered = info.spaces.filter((s) => s.tenant === tenant)
-  const chosen = picked ?? new Set(offered.filter((s) => s.personal).map((s) => s.id))
+  // A space the person may not export is shown, and cannot be chosen.
+  const open = offered.filter((s) => s.canExport)
+  const chosen = new Set(open.filter((s) => picked?.has(s.id) ?? s.personal).map((s) => s.id))
   const [busy, setBusy] = useState<'allow' | 'deny' | null>(null)
   const [left, setLeft] = useState(false)
   const { text: error, attempt, stale, say: setError, hold, settle } = useNotice()
@@ -107,7 +119,7 @@ function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; lea
           ? {
               req,
               approve: true,
-              spaces: offered.filter((s) => chosen.has(s.id)).map((s) => s.id),
+              spaces: [...chosen],
               access: canWrite ? access : 'read',
               tenant,
             }
@@ -118,7 +130,15 @@ function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; lea
       leave(redirect)
       return
     } catch (e) {
-      setError(e instanceof ApiError ? (e.code === 'not_found' ? oa.consent.expired : e.message) : oa.consent.failed)
+      let said = e instanceof ApiError ? (e.code === 'not_found' ? oa.consent.expired : e.message) : oa.consent.failed
+      if (e instanceof ApiError && e.code === 'export_forbidden') {
+        // The rule changed since the request was read: name the space, and read the request again.
+        const id = (e.body as { space?: string } | undefined)?.space
+        const refused = info.spaces.find((s) => s.id === id)
+        if (refused) said = oa.consent.notExportable(refused.name)
+        reread()
+      }
+      setError(said)
       setTimeout(() => messageRef.current?.focus(), 0)
     }
     setBusy(null)
@@ -222,12 +242,25 @@ function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; lea
               {offered.map((s) => (
                 <li key={s.id} className="min-w-0">
                   <label className={`${CHECK_LABEL} min-w-0 gap-x-2 text-sm`}>
-                    <Checkbox className={CHECK_LINE} checked={chosen.has(s.id)} onChange={() => toggle(s.id)} />
-                    <span className="min-w-0 break-words">{s.name}</span>
+                    <Checkbox
+                      className={CHECK_LINE}
+                      checked={chosen.has(s.id)}
+                      disabled={!s.canExport}
+                      onChange={() => toggle(s.id)}
+                    />
+                    <span className="min-w-0 break-words">
+                      {s.name}
+                      {!s.canExport && (
+                        <span className="block text-xs text-muted-foreground">{oa.consent.noExport}</span>
+                      )}
+                    </span>
                   </label>
                 </li>
               ))}
             </ul>
+          )}
+          {offered.length > 0 && open.length === 0 && (
+            <p className="text-sm text-muted-foreground">{oa.consent.noneExport}</p>
           )}
           <p id="consent-spaces-help" className="text-xs text-muted-foreground">
             {oa.consent.spacesHelp}
@@ -247,7 +280,7 @@ function ConsentForm({ req, info, leave }: { req: string; info: ConsentInfo; lea
           <Button
             type="submit"
             busy={busy === 'allow' && oa.consent.allowing}
-            disabled={busy !== null || left || offered.length === 0}
+            disabled={busy !== null || left || open.length === 0}
           >
             {oa.consent.allow}
           </Button>
