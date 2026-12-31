@@ -96,15 +96,17 @@ jobs:
   # case-insensitive APFS that the compat job in ci.yml imitates on Linux.
   # Windows is not here: the cross-compile check keeps the engine building there.
   verify:
-    name: verify ${{ matrix.name }}
+    name: verify ${{ matrix.name }} (${{ matrix.group }})
     needs: gate
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
+        name: [linux-amd64, linux-arm64, macos-arm64]
+        group: [space, stores, rest]
         include:
           - { name: linux-amd64, runner: ubuntu-latest }
           - { name: linux-arm64, runner: ubuntu-24.04-arm }
@@ -126,7 +128,22 @@ jobs:
             "go$want" | "go$want".*) ;;
             *) echo "go.mod says $want but $(go env GOVERSION) is running"; exit 1 ;;
           esac
-      - run: make check-go
+      - if: matrix.group == 'rest'
+        run: make fmt-check tidy-check vet
+      # The groups of ci.yml: in one piece the tests take longer than the limit on a busy runner.
+      - name: make test
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          set -euo pipefail
+          stores="./engine/filestore ./engine/gitstore ./engine/index"
+          # shellcheck disable=SC2086 # the package list is split on purpose
+          case "$GROUP" in
+            space) pkgs=./engine/space/... ;;
+            stores) pkgs=$(go list $stores | tr '\n' ' ') ;;
+            rest) pkgs=$(go list ./... | grep -vE '/engine/space(/|$)' | grep -vxF "$(go list $stores)" | tr '\n' ' ') ;;
+          esac
+          make test PKGS="$pkgs" TESTFLAGS=-count=1
 
   # The web app is built twice, each a release file of its own. The first is for
   # any server, and every engine binary embeds it. The second has the official
