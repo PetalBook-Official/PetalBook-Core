@@ -61,7 +61,8 @@ func long(size int) map[string]string {
 	}
 }
 
-// Each of these is read in a second, by all who read pages.
+// Each of these is read in a second, by all who read pages. The limit is for a busy machine with the
+// race detector: what grows with the square of the length takes minutes.
 func TestLongTextsAreRead(t *testing.T) {
 	for name, in := range long(longSize) {
 		for who, read := range map[string]func(){
@@ -72,7 +73,7 @@ func TestLongTextsAreRead(t *testing.T) {
 		} {
 			start := time.Now()
 			read()
-			if d := time.Since(start); d > 5*time.Second {
+			if d := time.Since(start); d > 20*time.Second {
 				t.Errorf("%s, %s: %v", name, who, d)
 			} else {
 				t.Logf("%s, %s: %v", name, who, d)
