@@ -269,9 +269,12 @@ function PersonRow({ person: p, onEdit }: { person: PersonUsage; onEdit?: () => 
           )
         })}
       </dl>
-      <span className="text-xs text-muted-foreground phone:order-2">
-        {p.measuredAt ? absoluteTime(p.measuredAt) : tu.neverMeasured}
-      </span>
+      {/* Told across the site only. */}
+      {p.measuredAt !== undefined && (
+        <span className="text-xs text-muted-foreground phone:order-2" data-slot="person-measured">
+          {p.measuredAt ? absoluteTime(p.measuredAt) : tu.neverMeasured}
+        </span>
+      )}
       {onEdit && (
         <Button
           type="button"

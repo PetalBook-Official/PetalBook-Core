@@ -27,11 +27,12 @@ export function PersonUsage({ u }: { u: User }) {
     [tc.person.usage.spaces, String(p.spaces)],
     [tc.person.usage.held, formatBytes(p.heldBytes)],
     [tc.person.usage.counted, formatBytes(p.usageBytes)],
-    [tc.person.usage.measured, p.measuredAt ? absoluteTime(p.measuredAt) : tc.person.usage.none],
   ]
   // Told across the site only.
   if (p.lastActive !== undefined)
-    numbers.splice(3, 0, [tc.person.usage.lastActive, p.lastActive ? absoluteTime(p.lastActive) : tc.users.never])
+    numbers.push([tc.person.usage.lastActive, p.lastActive ? absoluteTime(p.lastActive) : tc.users.never])
+  if (p.measuredAt !== undefined)
+    numbers.push([tc.person.usage.measured, p.measuredAt ? absoluteTime(p.measuredAt) : tc.person.usage.none])
   return (
     <div className="grid min-w-0 gap-6" data-slot="person-usage">
       <PersonCard title={tc.person.usage.title} id="person-usage-numbers" description={tc.person.usage.help}>

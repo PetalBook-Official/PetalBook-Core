@@ -18459,7 +18459,9 @@ that a lock or a restriction put on the setting later forbids (see `quota` on
 none keeps all; anything else is `400 invalid`). `limit` is 1 to 200 (default
 50). The cursor is what `next` says (`400 invalid` for any other). One query a
 page over the usage table's index; the people's names are looked up for the page
-only.
+only. `measuredAt` of a person follows what they write, so it is there for a site
+administrator across the whole site only (`null` until it was measured); to anyone
+else, and to a site administrator inside one organization, it is left out.
 
 #### `quota` on `PATCH /api/users/{id}`
 
@@ -18918,9 +18920,9 @@ People and what they hold, one page at a time:
   `inactiveDays={n}` (`lastActive` at least `n` days ago, or never),
   `disabled=0|1`. `q` matches username or name as `GET /api/users` does.
 - When a person was active is for a site administrator across the whole site. To
-  anyone else, and to a site administrator inside one organization, `lastActive`
-  and `firstWrite` are left out here and in the person's item, and `sort=lastActive`
-  and `inactiveDays` are `403 forbidden`. `dormant` is there for everyone who may
+  anyone else, and to a site administrator inside one organization, `lastActive`,
+  `firstWrite` and the person's `measuredAt` are left out here and in the person's
+  item, and `sort=lastActive` and `inactiveDays` are `403 forbidden`. `dormant` is there for everyone who may
   read the list. (`null` is never.)
 - `limit` 1 to 200 (default 50). One query over the `usage` index; names for
   the page only.

@@ -82,6 +82,7 @@ describe('the Usage page', () => {
     expect(people()[1].textContent).toContain('名 amy')
     expect(personRow('名 cat').textContent).toContain(tu.neverMeasured)
     expect(personRow('名 bob').textContent).not.toContain(tu.neverMeasured)
+    expect(personRow('名 bob').querySelector('[data-slot="person-measured"]')).not.toBeNull()
     // The default limit on spaces is shown against each count; disk and pages have none.
     expect(personRow('名 bob').querySelector('[data-quota="spaces"]')!.textContent).toContain('1 / 3')
     expect(personRow('名 bob').querySelector('[data-quota="bytes"]')!.textContent).not.toContain('/')
@@ -241,6 +242,9 @@ describe('the Usage page', () => {
     expect(document.querySelectorAll('[data-slot="people-usage"] button')).toHaveLength(0)
     expect(text()).toContain(tu.admin.peopleHelp)
     expect(text()).not.toContain(tu.admin.peopleHelpEdit)
+    // Nor when each was measured: the server leaves it out.
+    expect(document.querySelector('[data-slot="person-measured"]')).toBeNull()
+    expect(text()).not.toContain(tu.neverMeasured)
   })
 })
 

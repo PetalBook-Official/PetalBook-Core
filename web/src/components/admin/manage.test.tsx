@@ -238,6 +238,8 @@ describe('the summary and the list of people', () => {
     const page = document.querySelector<HTMLElement>('[data-slot="person-usage"]')!
     expect(page.textContent).toContain('团队')
     expect(page.textContent).toContain(tg.people.tenantNote)
+    // When the person was measured is told across the site only.
+    expect(page.textContent).not.toContain(tc.person.usage.measured)
   })
 })
 
