@@ -105,7 +105,8 @@ import { useTodosAvailable } from '@/components/todos/useTodosAvailable'
 import { remindersChanged, remindsHere } from '@/lib/reminders'
 import { BarGroup, BarStrip } from '@/components/layout/BarStrip'
 import { LeaveQuestion } from '@/components/layout/LeaveQuestion'
-import { UnderBar } from '@/components/editor/UnderBar'
+import { Notice } from '@/components/layout/Notice'
+import { History, TriangleAlert } from 'lucide-react'
 import { TopBar } from '@/components/layout/TopBar'
 import { BarPageTitle } from '@/components/layout/BarPageTitle'
 import { FOLD, hideFrom } from '@/components/layout/topBarFold'
@@ -1535,10 +1536,7 @@ export function EditorSession({
             </>
           )}
         </TopBar>
-        <UnderBar />
-        <Reveal edge open={lost} className="shrink-0">
-          {lost && <LostBar text={controller.hasUnsaved() || snapshot.state === 'error' ? readBodyText : null} />}
-        </Reveal>
+        <LostBar open={lost} text={controller.hasUnsaved() || snapshot.state === 'error' ? readBodyText : null} />
 
         {/* On a wide screen the backlinks stand to the right of the page and make room for themselves. */}
         <div
@@ -1581,42 +1579,43 @@ export function EditorSession({
             data-full-height={!peek && !historyOpen && mode !== 'rich' ? '' : undefined}
             inert={historyOpen}
           >
-            <Reveal edge open={mode !== 'rich' && !!sv.problem} className="shrink-0">
-              {sv.problem && (
-                <div role="alert" className="border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm">
-                  <span className="font-medium text-destructive">
-                    {t.fmt.labeled(t.modes.problemAt(sv.problem.line), t.modes.problem[sv.problem.code])}
-                  </span>
-                  {sv.problem.code === 'bad_yaml' && (
-                    <span className="ml-2 font-mono text-xs text-muted-foreground">{sv.problem.message}</span>
-                  )}
-                  <span className="ml-2 text-muted-foreground">{t.modes.problemHelp}</span>
-                  <button type="button" className="ml-2 underline underline-offset-4" onClick={sv.discardBroken}>
-                    {t.modes.discardBroken}
-                  </button>
-                </div>
-              )}
-            </Reveal>
-            <Reveal edge open={staleRaw} className="shrink-0">
-              <div role="status" className="border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm">
-                <span>{t.modes.staleRaw}</span>
-                {/* Source text is finished in the source view, which only the full page has. */}
-                {peek ? (
-                  <button type="button" className="ml-2 underline underline-offset-4" onClick={() => peek.onExpand()}>
-                    {t.peek.openFull}
-                  </button>
-                ) : (
+            <Notice
+              open={mode !== 'rich' && !!sv.problem && !historyOpen}
+              placed={false}
+              kind="source-problem"
+              tone="readonly"
+              role="alert"
+              slot="source-problem"
+              icon={<TriangleAlert />}
+              title={sv.problem?.code === 'bad_yaml' ? sv.problem.message : undefined}
+              text={
+                sv.problem && (
                   <>
-                    <button type="button" className="ml-2 underline underline-offset-4" onClick={resumeRaw}>
-                      {t.modes.staleRawResume}
-                    </button>
-                    <button type="button" className="ml-2 underline underline-offset-4" onClick={dropRaw}>
-                      {t.modes.staleRawDrop}
-                    </button>
+                    {t.fmt.labeled(t.modes.problemAt(sv.problem.line), t.modes.problem[sv.problem.code])}{' '}
+                    {t.modes.problemHelp}
                   </>
-                )}
-              </div>
-            </Reveal>
+                )
+              }
+              actions={[{ label: t.modes.discardBroken, onClick: sv.discardBroken }]}
+            />
+            <Notice
+              open={staleRaw && !historyOpen}
+              placed={false}
+              kind="stale-source"
+              tone="warning"
+              slot="stale-source"
+              icon={<History />}
+              text={t.modes.staleRaw}
+              // Source text is finished in the source view, which only the full page has.
+              actions={
+                peek
+                  ? [{ label: t.peek.openFull, onClick: () => peek.onExpand() }]
+                  : [
+                      { label: t.modes.staleRawResume, onClick: resumeRaw },
+                      { label: t.modes.staleRawDrop, onClick: dropRaw },
+                    ]
+              }
+            />
             <div
               ref={splitGrid}
               style={mode === 'split' ? ({ '--split': splitRatio } as CSSProperties) : undefined}

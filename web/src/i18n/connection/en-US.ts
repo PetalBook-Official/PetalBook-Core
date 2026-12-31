@@ -36,7 +36,6 @@ export const connectionEn: ConnectionMessages = {
     },
     kept: 'What you wrote is kept on this device and will be sent when the connection is back.',
     keptBrief: 'Your text is kept on this device and sent later.',
-    keptShort: 'Your text is kept',
     trying: 'Trying again',
     still: 'Still not connected',
     back: 'Connected again',
@@ -56,7 +55,6 @@ export const connectionEn: ConnectionMessages = {
     kept: 'What you wrote is kept on this device and is sent after the update.',
     // With the title and a button it has two lines of 320 px.
     keptBrief: 'Your text is kept and sent later.',
-    keptShort: 'Your text is kept on this device',
     later: 'You can edit it after you update the app.',
     // Opens the app's page in its store.
     update: 'Update',
@@ -67,15 +65,13 @@ export const connectionEn: ConnectionMessages = {
       later: 'You can edit it after restarting the app.',
     },
   },
-  // A newer version made the page that is open (lib/newerPage). With a button it has two lines of 320 px, `short` one.
+  // A newer version made the page that is open (lib/newerPage). With a button it has two lines of 320 px.
   newer: {
     update: 'This page was made by a newer version of the app. It can only be viewed until you update.',
     updateBrief: 'Made by a newer version. Update to edit it.',
     view: 'Made by a newer version. It can be viewed but not changed.',
-    short: 'This page can only be viewed',
     kept: 'Made by a newer version, so it can only be viewed here. Your unsaved text is kept.',
     keptBrief: 'Made by a newer version. Your unsaved text is kept.',
-    keptShort: 'Your unsaved text is kept',
     copy: 'Copy',
     copied: 'Copied',
     copyFailed: 'It could not be copied.',
@@ -108,7 +104,6 @@ export const connectionEn: ConnectionMessages = {
   engine: {
     kept: 'What you wrote is kept on this device and will be saved when PetalBook responds again.',
     keptBrief: 'Your text is kept on this device.',
-    keptShort: 'Your text is kept',
   },
   local: {
     reach: {
@@ -130,7 +125,6 @@ export const connectionEn: ConnectionMessages = {
       reason: { offline: '', network: '', server: '' },
       kept: 'What you wrote is kept on this computer and will be saved when PetalBook responds again.',
       keptBrief: 'Your text is kept on this computer and saved later.',
-      keptShort: 'Your text is kept',
       trying: 'Trying again',
       still: 'Still not responding',
       back: 'PetalBook is responding again',

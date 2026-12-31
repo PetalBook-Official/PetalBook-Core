@@ -1032,8 +1032,6 @@ export const zhTW = {
   emergency: {
     region: '緊急存取',
     notice: (org: string, until: string) => `${until} 前可緊急存取 ${org}。`,
-    // A phone's bar: the hour it ends at alone.
-    short: (time: string) => `緊急存取至 ${time}`,
     more: '只開放它的管理功能。',
     leave: '結束緊急存取',
   },
@@ -1119,8 +1117,8 @@ export const zhTW = {
   },
   // The folder quick notes go to. A space made from the app gets this name.
   settingsNotice: {
-    unreadable: '此空間的設定檔案無法讀取，伺服器正在使用從版本記錄還原的設定。',
-    lost: '此空間的設定檔案中有些項目無法讀取，它們僅存在於檔案和副本中。',
+    unreadable: '設定檔案無法讀取，正在使用版本記錄中的設定。',
+    lost: '此空間的部分設定無法讀取。',
     details: '檢視詳細資料',
     dismiss: '不再提示',
   },
@@ -1926,11 +1924,10 @@ export const zhTW = {
     split: '左右對照',
     sourceLabel: '頁面檔案的原文',
     problemAt: (line: number) => `屬性區第 ${line} 行有問題`,
-    problemHelp: '修正之前，屬性區的變更不會儲存，也不能切回所見即所得；內文照常儲存。',
+    problemHelp: '修正前屬性區不會儲存。',
     cannotLeave: '屬性區有問題，請先修正再切換',
-    discardBroken: '放棄這些變更',
-    staleRaw:
-      '本頁有一份未完成的原文（當時屬性區有問題，未儲存）。繼續編輯將以該原文為準，頁面在此之後的變更會被覆蓋。',
+    discardBroken: '放棄變更',
+    staleRaw: '有未完成的原文，繼續編輯會覆蓋之後的變更。',
     staleRawResume: '繼續編輯',
     staleRawDrop: '丟棄',
     changedUnderBroken:
@@ -2099,7 +2096,7 @@ export const zhTW = {
     badResponse: '收到了無法識別的內容',
     refreshHint: '重新讀取版本清單。剛儲存的版本可能不會立即出現。',
     viewsUnknown: '回應逾時，無法確定檢視畫面是否已儲存。將重新讀取檢視畫面，請確認其內容符合預期。',
-    settingsUnreadable: '此空間的設定檔案無法讀取，目前使用從版本記錄還原的設定。',
+    settingsUnreadable: '設定檔案無法讀取，正在使用版本記錄中的設定。',
     settingsNotices: '可讀取的部分已經讀取，其餘內容均保留，沒有遺失。無需任何操作：下一次修改設定時會重新寫入該檔案。',
     internal: '發生錯誤，請稍後再試。',
     attachmentAway: '目前無法取得該附件。',

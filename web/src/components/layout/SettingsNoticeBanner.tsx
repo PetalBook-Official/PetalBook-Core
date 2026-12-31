@@ -1,16 +1,15 @@
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router'
-import { TriangleAlert, X } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router'
+import { TriangleAlert } from 'lucide-react'
 import { useSpaceId, useSpacePermissions, useTypes } from '@/api/hooks'
 import type { SettingsNotice } from '@/api/types'
 import { settingsPath } from '@/components/settings/sections'
 import type { SettingsState } from '@/components/settings/useSettings'
 import { t } from '@/i18n'
-import { settingsPreload } from '@/lib/preload'
 import { inPlace } from '@/lib/place'
-import { Reveal } from '@/components/ui/motion'
+import { Notice } from '@/components/layout/Notice'
 
-// A line above the pages of a space, for those who manage it, while a settings file of the space cannot be read or
+// The notice for those who manage a space while a settings file of the space cannot be read or
 // lost entries: the details are in the settings (Types). It can be put away; a notice that says something new shows it
 // again. Others never see it (the server tells only those who manage the space).
 
@@ -52,40 +51,31 @@ export function SettingsNoticeBanner() {
     }
     setDismissed({ key, sig })
   }
+  const navigate = useNavigate()
+  const [last, setLast] = useState(list)
+  if (shown && sig !== noticeSig(last)) setLast(list)
   return (
-    <Reveal edge open={shown}>
-      {shown && (
-        <div
-          role="status"
-          data-slot="settings-notice"
-          data-ground="amber"
-          className="flex items-start gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-900 dark:text-amber-200"
-        >
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <p className="min-w-0 flex-1">
-            {list.some((n) => n.unreadable)
-              ? inPlace(t.settingsNotice.unreadable, t.local.settingsUnreadable)
-              : t.settingsNotice.lost}{' '}
-            <Link
-              to={settingsPath('types', space)}
-              {...settingsPreload}
-              state={{ from: location.pathname + location.search + location.hash } satisfies SettingsState}
-              className="font-medium underline underline-offset-2"
-            >
-              {t.settingsNotice.details}
-            </Link>
-          </p>
-          <button
-            type="button"
-            onClick={dismiss}
-            aria-label={t.settingsNotice.dismiss}
-            title={t.settingsNotice.dismiss}
-            className="-m-1 rounded p-1 outline-none hover:bg-amber-500/20 focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-      )}
-    </Reveal>
+    <Notice
+      open={shown}
+      kind="settings"
+      tone="warning"
+      slot="settings-notice"
+      icon={<TriangleAlert />}
+      text={
+        last.some((n) => n.unreadable)
+          ? inPlace(t.settingsNotice.unreadable, t.local.settingsUnreadable)
+          : t.settingsNotice.lost
+      }
+      actions={[
+        {
+          label: t.settingsNotice.details,
+          onClick: () =>
+            void navigate(settingsPath('types', space), {
+              state: { from: location.pathname + location.search + location.hash } satisfies SettingsState,
+            }),
+        },
+      ]}
+      close={{ label: t.settingsNotice.dismiss, onClose: dismiss }}
+    />
   )
 }

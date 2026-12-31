@@ -10,7 +10,7 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { SpaceGate } from '@/components/layout/SpaceGate'
 import { ta } from '@/i18n/admin'
 import { tc } from '@/i18n/console'
-import { longDate } from '@/lib/time'
+import { dayToCome } from '@/lib/time'
 import { ts } from '@/i18n/storage'
 import { tt } from '@/i18n/tenants'
 import {
@@ -468,8 +468,8 @@ describe('the notice of a space that needs a remote', () => {
     const note = document.querySelector<HTMLElement>('[data-slot="storage-notice"]')!
     expect(note.dataset.overdue).toBe('false')
     // One sentence with the day (no time), and one button.
-    const day = longDate(m.fx.data.spaces[0].info.storage!.remote!.deadline)
-    expect(note.querySelector('p')!.textContent).toBe(ts.notice.grace(day))
+    const day = dayToCome(m.fx.data.spaces[0].info.storage!.remote!.deadline)
+    expect(note.querySelector('[data-notice-text]')!.textContent).toBe(ts.notice.grace(day))
     expect(note.querySelector('a')).toBeNull()
     expect([...note.querySelectorAll('button')].map((b) => b.textContent)).toEqual([ts.notice.connect, ''])
     await click(note.querySelector(`button[aria-label="${ts.notice.dismiss}"]`))
@@ -500,7 +500,7 @@ describe('the notice of a space that needs a remote', () => {
     await settle(() => document.querySelector('[data-slot="storage-notice"]') !== null, 'the notice')
     const note = document.querySelector<HTMLElement>('[data-slot="storage-notice"]')!
     const { deadline } = m.fx.data.spaces.find((s) => s.info.id === '01FSHARE1')!.info.storage!.remote!
-    expect(note.textContent).toBe(ts.notice.graceAsk(longDate(deadline)))
+    expect(note.textContent).toBe(ts.notice.graceAsk(dayToCome(deadline)))
     expect([...note.querySelectorAll('button')].map((b) => b.title)).toEqual([ts.notice.dismiss])
   })
 

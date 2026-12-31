@@ -4,12 +4,11 @@
 
 import { useEffect } from 'react'
 import { useLocation } from 'react-router'
-import { BookmarkMinus, BookmarkPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAddSpace } from '@/api/hooks'
 import type { SpaceInfo } from '@/api/types'
 import { useTenant } from '@/components/layout/TenantProvider'
-import { Button } from '@/components/ui/button'
+import { Notice } from '@/components/layout/Notice'
 import { failureText } from '@/lib/failure'
 import { byLinkOnly } from '@/lib/permissions'
 import { t } from '@/i18n'
@@ -24,7 +23,7 @@ export const viaOrganizationOnly = (s: SpaceInfo | undefined): boolean =>
 // Whether the person is in the space without standing in it: by the organization, or by its link.
 export const viaSharingOnly = (s: SpaceInfo | undefined): boolean => viaOrganizationOnly(s) || byLinkOnly(s)
 
-export function OpenSpaceNotice({ space }: { space: SpaceInfo }) {
+export function OpenSpaceNotice({ space, open }: { space: SpaceInfo; open: boolean }) {
   const { current, places } = useTenant()
   const org = places.find((p) => p.id === current)?.name ?? ''
   const toggle = useAddSpace()
@@ -51,7 +50,6 @@ export function OpenSpaceNotice({ space }: { space: SpaceInfo }) {
         ? tsh.editNameless
         : tsh.readNameless
       : tsh[access](org)
-  const Mark = add ? BookmarkPlus : BookmarkMinus
   const run = () =>
     toggle.mutate(
       { id: space.id, add },
@@ -61,32 +59,20 @@ export function OpenSpaceNotice({ space }: { space: SpaceInfo }) {
       },
     )
   return (
-    <div
-      data-slot="open-space-notice"
-      data-ground="gray"
-      className="flex min-w-0 items-center gap-x-3 border-b bg-muted/50 px-4 py-2 text-sm max-sm:py-1"
-    >
-      <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-      <p className="min-w-0 flex-1 break-words max-sm:truncate" title={who}>
-        <span className="font-medium">{who}</span>
-        <span className="text-muted-foreground max-sm:hidden"> · {tsh.notMember}</span>
-      </p>
-      {offered && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          busy={toggle.isPending}
-          focusableWhenDisabled
-          title={add ? tsh.add : tsh.remove}
-          onClick={run}
-          // An icon alone on a phone, on one line with the words; touch-hit (of this size) gives it its 44 px.
-          className="max-sm:w-9 max-sm:px-0"
-        >
-          <Mark key={String(add)} aria-hidden="true" className="pb-fade" />
-          <span className="max-sm:sr-only">{add ? tsh.add : tsh.remove}</span>
-        </Button>
-      )}
-    </div>
+    <Notice
+      open={open}
+      kind="open-space"
+      tone="quiet"
+      slot="open-space-notice"
+      icon={<Icon />}
+      title={who}
+      text={
+        <>
+          {who}
+          <span className="max-sm:hidden"> · {tsh.notMember}</span>
+        </>
+      }
+      actions={offered ? [{ label: add ? tsh.add : tsh.remove, busy: toggle.isPending, onClick: run }] : []}
+    />
   )
 }

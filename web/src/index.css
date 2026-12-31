@@ -155,13 +155,13 @@ html[data-pointed]
     /* The same character is drawn in another form in Taiwan, so a page in Traditional Chinese asks for those fonts first
        (below). */
     --han-fonts: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC";
-    /* What is above the app: the safe area (the notch, or the status bar of an installed app), and in a tab that views
-       the app as a person the banner of the view, which sits in it (components/viewas/Banner.tsx). Under a banner may
-       stand a second row, that there is no connection (components/OfflineBar.tsx). */
-    --banner-h: 0px;
-    --offline-h: 0px;
-    --viewas-h: calc(var(--banner-h) + var(--offline-h));
+    /* What is above the app: the safe area (the notch, or the status bar of an installed app), or the notice at the top
+       of the window (components/layout/Notice), which sits in it and says how high it is (--notice-h). --band-h: what of
+       it lies across the whole window, over the sidebar too (edges.css). --side-top: what the sidebar keeps free. */
+    --band-h: 0px;
+    --over-top: 0px;
     --app-top: var(--safe-top);
+    --side-top: var(--safe-top);
     /* The top bar: 56 px, under what is above the app. */
     --topbar-h: calc(3.5rem + var(--app-top) + var(--bar-raise));
     /* The bars above the two panes of the split view (the source side's header toggle, the editor side's formatting
@@ -2440,19 +2440,6 @@ html[data-palette="rose-pine"].dark {
     --icon-pink: #f472b6;
 }
 
-/* A tab that views the app as a person: its banner, 44 px under the safe area, is above the app (lib/viewAs.ts). */
-html[data-view-as] {
-    --banner-h: calc(2.75rem + var(--safe-top));
-    --app-top: var(--viewas-h);
-}
-
-/* A session for one organization only: its bar (organizations/ScopedBanner.tsx) takes the same room as the one above. */
-html[data-scoped],
-html[data-announcing],
-html[data-offline] {
-    --banner-h: calc(2.75rem + var(--safe-top));
-    --app-top: var(--viewas-h);
-}
 /* The format bar while its tools are above the keyboard, or of no use: out of sight, and its room is kept, or the text under
    it would jump. */
 [data-editor-shell] > header,
@@ -2806,10 +2793,9 @@ html[data-floating-bar] .pb-connection {
     @page {
         margin: 18mm;
     }
-    /* Paper has no such row above the app (components/layout/TopRow.tsx), and keeps no room for one. */
-    html:is([data-announcing], [data-offline]) {
-        --banner-h: 0px !important;
-        --offline-h: 0px !important;
+    /* Paper has no notice at its top (components/layout/Notice.tsx), and keeps no room for one. */
+    html[data-notice] {
+        --band-h: 0px !important;
         --app-top: var(--safe-top) !important;
     }
     /* The changes of a page show the bar of a code block without a pointer: not on paper. */

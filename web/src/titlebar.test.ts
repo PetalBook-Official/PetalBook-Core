@@ -46,7 +46,7 @@ const app = () => put('<div id="root"></div>')
 
 describe('what drags the window', () => {
   it('is the banner while there is one, and the bar under it says nothing of dragging', () => {
-    root.setAttribute('data-scoped', '')
+    root.setAttribute('data-notice', '')
     root.setAttribute('data-titlebar-covered', '')
     const at = app()
     const banner = put('<div data-titlebar-row data-titlebar-banner></div>', at)
@@ -116,7 +116,7 @@ describe('the room a page without a top bar leaves', () => {
     document.body.innerHTML = ''
     expect(room(inset('<div data-skeleton="admin-frame"></div>'))).toEqual([])
     document.body.innerHTML = ''
-    expect(room(inset('<p>Not found</p>'))).toEqual(['calc(var(--titlebar-h) + var(--offline-h))'])
+    expect(room(inset('<p>Not found</p>'))).toEqual(['max(var(--titlebar-h), var(--band-h))'])
   })
 
   it('has a ground, so that what scrolls goes under it', () => {

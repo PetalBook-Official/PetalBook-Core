@@ -1702,20 +1702,21 @@ less motion. The web learns of it from the area alone, so the motion begins when
 the area changes.
 
 **The row.** The window's top 56 px belong to one row, and only these reach it:
-the docked sidebar's head, the top bar, a banner above the app, or, on a page
+the docked sidebar's head, the top bar, the notice at the top, or, on a page
 with none of them (sign-in, errors, loading), a bare strip
 in the page's own color, which what scrolls goes under. In the administration
 its own sidebar's head and the trail beside it are the row, on a narrow window
-its header, and in an organization's scope the bar that says so. Everything that floats (the phone's drawer, sheets,
+its header. Everything that floats (the phone's drawer, sheets,
 the peek over the page, settings on a narrow window) starts below it, and a
 centered dialog keeps clear of it, so no close button is under the controls.
 
 Each row clears only the controls over its own part. The sidebar's head clears
 the left while the sidebar is open beside the page; the top bar clears the right,
 and the left by what of the controls reaches past the sidebar. A side panel
-docked beside the page sits under the top bar and clears nothing. A banner is as
-tall as the row, clears both sides, and the rows under it clear nothing and do
-not drag. It counts while it is drawn, not while the session could have one.
+docked beside the page sits under the top bar and clears nothing. The room of
+the notice at the top (motion.md) is that row while there is one: at least as
+tall, across the whole window, clear of the controls at both sides, and what
+drags the window. It counts while it is drawn.
 
 **The window's buttons.** The menu (where the shell has one), the sidebar's
 button, Back and Forward, in this order and of one size. A desktop window has no
@@ -1742,9 +1743,9 @@ under 768 px, where its sidebar's button stays on every page.
   sidebar folds from its foot. With controls at the left the buttons stay at
   their place while it folds, and the trail then starts at the window's edge,
   above the narrow sidebar. On a narrow window the button of its sections stands
-  where the sidebar's button does. Under a banner, or the bar of an organization's
-  scope, Back and Forward start the trail.
-- The sidebar's head is as tall as the top bar, under a banner and in a browser
+  where the sidebar's button does. Under the notice, Back and Forward start the
+  trail.
+- The sidebar's head is as tall as the top bar, under the notice and in a browser
   too, so that what is in both stands level.
 
 In the top bar the names of the trail give way last: a short one is shown whole
@@ -1773,8 +1774,8 @@ is zoomed, so the shell multiplies the height by the window's zoom factor, and
 the web calls again after a zoom. The call applies to the calling window.
 
 **Colors.** The web sends the color behind the controls (the page's ground, or a
-banner's) and the color of the controls' symbols, again when the theme, the
-palette or a banner changes. The symbols are muted while the window is not the
+colored row's) and the color of the controls' symbols, again when the theme, the
+palette or such a row changes. The symbols are muted while the window is not the
 one in use (`app.focus`, or the page's own focus where the shell does not send
 it). A shell that draws a ground behind the controls draws it transparent, so
 that the row shows through. `theme.set` tells the shell the chosen mode, for
@@ -1782,7 +1783,7 @@ what it draws itself.
 
 **The menu.** Where the system shows no menu bar (Windows, Linux) the shell lists
 `menu.popup` and the web puts one menu button at the start of the row (after the
-controls, where they are at the left), a banner's row included; a press of Alt alone opens it too. The shell owns the
+controls, where they are at the left), the notice's row included; a press of Alt alone opens it too. The shell owns the
 menu and opens it at the given point (times the zoom factor), and the call
 answers when it closes. The call is `denied` for a window that is not in front,
 and while the window's menu is open. macOS keeps its menu bar, and its shell does
@@ -2170,8 +2171,8 @@ sidebar's first row and foot, and the panels. The sidebar's foot stands above
 
 **The row.** With `row`, the top bar and the head of the sidebar stand on the
 status's own line; the bar ends 12 px before the status and starts no nearer to the
-edge than `corner`; the page begins at `top`. Under a banner over the app (view as,
-an organization's scope) the banner is that row.
+edge than `corner`; the page begins at `top`. While there is a notice at the top
+(motion.md) its room is that row.
 
 **The system's window buttons.** With `controls`, the page's first row is the row they
 stand in, as in a window without a title bar (§7.5): the same variables say what the
@@ -2183,7 +2184,7 @@ takes its controls from the free area alone, and `controls` is not used there.
 - The row is 56 px high about the middle of `top` and `height`, so a 44 px button
   stands on the line of the system's. It begins 8 px after `left` and ends 8 px before
   `right`.
-- That row is a banner or a row above the app where there is one, and what is below then
+- That row is the notice's where there is one, and what is below then
   has the whole width; else the top bar, the head of the sidebar (its button follows the
   system's, and the space switcher is on the next line), or the head of the administration.
 - What lies over the page and reaches the window's top (the settings and the search in a
@@ -2792,7 +2793,7 @@ whatever the limits.
 
 - A page or list seen before **is shown at once** while the server is asked.
 - **Telling it apart.** For the first second there is no mark, to avoid flicker.
-  Then a page says in the row above it "This is the version from 14:20 on this
+  Then a page says in the notice at the top "This is the version from 14:20 on this
   device. Updating…". Lists have no mark: the row of §9.6 says when there is no
   connection.
 - **Nobody edits old text unknowingly.** The page can be read but not edited until

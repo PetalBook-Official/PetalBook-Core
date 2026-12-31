@@ -1029,8 +1029,6 @@ export const zhCN = {
   emergency: {
     region: '应急进入',
     notice: (org: string, until: string) => `${until} 前可应急进入 ${org}。`,
-    // A phone's bar: the hour it ends at alone.
-    short: (time: string) => `应急进入至 ${time}`,
     more: '只开放它的管理功能。',
     leave: '退出应急进入',
   },
@@ -1116,8 +1114,8 @@ export const zhCN = {
   },
   // The folder quick notes go to. A space made from the app gets this name.
   settingsNotice: {
-    unreadable: '此空间的设置文件无法读取，服务器正在使用从历史恢复的设置。',
-    lost: '此空间的设置文件中有些条目无法读取，它们仅存在于文件和副本中。',
+    unreadable: '设置文件无法读取，正在使用历史中的设置。',
+    lost: '此空间的部分设置无法读取。',
     details: '查看详情',
     dismiss: '不再提示',
   },
@@ -1923,10 +1921,10 @@ export const zhCN = {
     split: '左右对照',
     sourceLabel: '页面文件的原文',
     problemAt: (line: number) => `头部第 ${line} 行有问题`,
-    problemHelp: '修正之前，头部的改动不会保存，也不能切回所见即所得；正文照常保存。',
+    problemHelp: '修正前头部不会保存。',
     cannotLeave: '头部有问题，请先修正再切换',
-    discardBroken: '放弃这些改动',
-    staleRaw: '本页有一份未完成的原文（当时头部有问题，未保存）。继续编辑将以该原文为准，页面在此之后的改动会被覆盖。',
+    discardBroken: '放弃改动',
+    staleRaw: '有未完成的原文，继续编辑会覆盖之后的改动。',
     staleRawResume: '继续编辑',
     staleRawDrop: '丢弃',
     changedUnderBroken:
@@ -2095,7 +2093,7 @@ export const zhCN = {
     badResponse: '收到了无法识别的内容',
     refreshHint: '重新读取版本列表。刚保存的版本可能不会立即出现。',
     viewsUnknown: '响应超时，无法确定视图是否已保存。将重新读取视图，请确认其内容符合预期。',
-    settingsUnreadable: '此空间的设置文件无法读取，目前使用从历史恢复的设置。',
+    settingsUnreadable: '设置文件无法读取，正在使用历史中的设置。',
     settingsNotices: '可读取的部分已经读取，其余内容均保留，没有丢失。无需任何操作：下一次修改设置时会重新写入该文件。',
     internal: '发生错误，请稍后再试。',
     attachmentAway: '当前无法获取该附件。',

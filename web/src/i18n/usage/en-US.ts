@@ -13,10 +13,10 @@ export const usageEn: UsageMessages = {
   },
   readOnly: {
     title: (quota, scope) =>
-      `This space is read only: ${scope === 'tenant' ? 'your organization is' : 'the user it counts for (its first owner) is'} over the ${quota === 'bytes' ? 'disk' : 'page'} limit`,
+      `This space is read-only: ${scope === 'tenant' ? 'the organization' : 'its owner'} is over the ${quota === 'bytes' ? 'disk' : 'page'} limit.`,
     body: (used, limit) =>
       `${used} used of ${limit}. You can read, and delete pages, folders and tags, but nothing can be saved or added. A draft you were editing is kept.`,
-    ways: 'What you can do',
+    ways: 'Options',
     free: (quota) =>
       quota === 'bytes'
         ? 'Delete a space you no longer need: its disk is given back at once. Deleting pages does not lower the disk (their history is kept); the numbers of attachments and pages follow the next measurement.'

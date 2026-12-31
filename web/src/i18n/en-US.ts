@@ -1041,7 +1041,6 @@ export const en: Messages = {
     region: 'Emergency access',
     // The end comes first: a long name is cut off at the bar's edge, and the time must not be.
     notice: (org, until) => `Emergency access until ${until}, to ${org}.`,
-    short: (time) => `Emergency access until ${time}`,
     more: 'Only its administration is open.',
     leave: 'Leave emergency access',
   },
@@ -1131,8 +1130,8 @@ export const en: Messages = {
     customSort: (key: string) => `By "${key}"`,
   },
   settingsNotice: {
-    unreadable: 'A settings file of this space cannot be read; the server is using settings restored from the history.',
-    lost: 'Some entries of a settings file of this space could not be read; they are only in the file and its copy.',
+    unreadable: 'A settings file cannot be read; settings from the history are in use.',
+    lost: 'Some settings of this space could not be read.',
     details: 'Details',
     dismiss: 'Dismiss',
   },
@@ -1986,14 +1985,12 @@ export const en: Messages = {
     split: 'Side by side',
     sourceLabel: 'Source of the page file',
     problemAt: (line) => `Problem on line ${line} of the header`,
-    problemHelp:
-      'Until it is fixed, changes to the header are not saved and you cannot switch back to the visual editor; the body is saved as usual.',
+    problemHelp: 'The header is not saved until then.',
     cannotLeave: 'The header has a problem. Fix it before switching',
-    discardBroken: 'Discard these changes',
-    staleRaw:
-      'There is unfinished source for this page (the header had a problem and it was not saved). If you continue, that source is used, and changes made to the page since then are overwritten by it.',
-    staleRawResume: 'Continue editing it',
-    staleRawDrop: 'Discard it',
+    discardBroken: 'Discard changes',
+    staleRaw: 'There is unfinished source text. Continuing it replaces later changes.',
+    staleRawResume: 'Continue',
+    staleRawDrop: 'Discard',
     changedUnderBroken:
       'This page was just updated elsewhere. Your unfinished source is still here (this device has no room to set it aside). Once the header is fixed, it is used and overwrites the changes made there.',
     leaveBroken: {
@@ -2162,7 +2159,7 @@ export const en: Messages = {
     refreshHint: 'Read the list of versions again. A version just saved may not appear immediately.',
     viewsUnknown:
       'There was no answer in time, so it is not known whether the views were saved. The views here are read again: check that they are what you wanted.',
-    settingsUnreadable: 'A settings file of this space cannot be read; settings restored from the history are in use.',
+    settingsUnreadable: 'A settings file cannot be read; settings from the history are in use.',
     settingsNotices:
       'What could be read was kept, and nothing was lost. Nothing needs to be done; the next change to the settings writes the file again.',
     internal: 'Something went wrong. Try again in a moment.',

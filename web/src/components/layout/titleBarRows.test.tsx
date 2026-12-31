@@ -234,7 +234,7 @@ describe('a banner above the app', () => {
     await settle(() => q('[data-slot="scoped-banner"]') !== null, 'the banner')
     expect(document.documentElement.hasAttribute('data-titlebar-covered')).toBe(true)
     expect(document.querySelectorAll('[data-titlebar-menu]')).toHaveLength(1)
-    expect(q('[data-slot="scoped-banner"] [data-titlebar-menu]')).not.toBeNull()
+    expect(q('[data-slot="notice-host"] [data-titlebar-menu]')).not.toBeNull()
     expect(q('[data-slot="grab-room"]')).toBeNull()
   })
 
@@ -243,7 +243,7 @@ describe('a banner above the app', () => {
     await ready()
     await openPrint()
     expect(document.querySelectorAll('[data-titlebar-menu]')).toHaveLength(1)
-    expect(q('[data-slot="scoped-banner"] [data-titlebar-menu]')).not.toBeNull()
+    expect(q('[data-slot="notice-host"] [data-titlebar-menu]')).not.toBeNull()
   })
 
   it('has no menu in a browser', async () => {
@@ -304,7 +304,7 @@ describe('the administration', () => {
     expect(document.documentElement.hasAttribute('data-titlebar-bare')).toBe(false)
   })
 
-  it.each([false, true])('keeps the header as the row in an organization’s scope (phone: %s)', async (phone) => {
+  it.each([false, true])('has the notice as the row in an organization’s scope (phone: %s)', async (phone) => {
     app = await bootApp({
       shell: {},
       path: '/admin/t/01TNACMEXX/users',
@@ -313,10 +313,9 @@ describe('the administration', () => {
     })
     await frame()
     await settle(() => q('[data-slot="scope-banner"]') !== null, 'the bar')
-    // The bar stands under the header, so it is never the window's top row.
-    expect(q('[data-slot="scope-banner"]')!.hasAttribute('data-titlebar-row')).toBe(false)
-    const row = phone ? '[data-slot="admin-layout"] header[data-titlebar-row]' : '[data-slot="admin-topbar"]'
-    await settle(() => q(row)?.hasAttribute('data-titlebar-row') === true, 'the row')
+    // The notice is at the top of the window: its room is the window's row, and the menu is in it.
+    await settle(() => q('[data-slot="notice-host"]')?.hasAttribute('data-titlebar-banner') === true, 'the row')
+    await settle(() => q('[data-slot="notice-host"] [data-titlebar-menu]') !== null, 'the menu in it')
     expect(menus()).toHaveLength(1)
   })
 

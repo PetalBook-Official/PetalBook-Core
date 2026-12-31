@@ -181,10 +181,12 @@ describe('a shared page that can be edited', () => {
     space.pages.find((p) => p.id === PAGE)!.meta.petalbook_format = 2
     await add('Mine ')
     await save()
-    await settle(() => document.querySelector('[data-told="newer"]') !== null, 'the row', 750)
+    // One notice at a time: the one with the copy, which says why too.
+    const card = () => document.querySelector('[data-slot="lost-access-bar"]')
+    await settle(() => card()?.textContent?.includes(t.permissions.newerFormat) === true, 'the notice', 750)
+    expect(document.querySelectorAll('[data-notice-card]')).toHaveLength(1)
     expect(text()).toContain('Mine Agenda')
-    expect(text()).toContain(tps.editing.toReadText)
-    expect(text()).toContain(tsh.copyText)
+    expect(card()!.textContent).toContain(tsh.copyText)
     expect(body()).not.toContain('Mine')
   })
 

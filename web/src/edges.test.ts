@@ -73,7 +73,7 @@ describe('the bars', () => {
     expect(panel).toMatch(/--clear-r: max\(0px, calc\(var\(--corner\) - var\(--safe-right\)\)\)/)
   })
   it('have a panel laid out over a keyboard begin under the top of the window, and be that much less high', () => {
-    expect(said(put('<div data-slot="peek"></div>'))).toContain('--kb-top: max(var(--layer-top), var(--viewas-h))')
+    expect(said(put('<div data-slot="peek"></div>'))).toContain('--kb-top: max(var(--layer-top), var(--over-top))')
     const shell = sources['/src/components/editor/EditorSession.tsx']!
     expect(shell).toContain('data-[keyboard-shell]:top-(--kb-top)')
     expect(shell).toContain('data-[keyboard-shell]:h-[calc(var(--vvh)-var(--kb-top)+var(--kb-more,0px))]')
@@ -208,16 +208,15 @@ describe("the system's window buttons in the first row", () => {
     expect(css).toMatch(/:root \{[^]*?--layer-top: var\(--safe-top\);/)
     expect(html).toContain('--layer-top: var(--status-top)')
   })
-  it('are cleared by the one variable of both kinds of title row, by the bar, and by a banner in its place', () => {
+  it('are cleared by the one variable of both kinds of title row, by the bar, and by the notice in its place', () => {
     const row = /\nhtml\[data-status-row\] \{([^}]*)\}/.exec(css)![1]!
     expect(row).toMatch(/--row-l: max\([^;]*var\(--tb-l, 0px\)\)/)
     expect(row).toMatch(/--row-end: max\([^;]*var\(--tb-r, 0px\)\)/)
-    const banner = (attrs: string) => said(put(`<div class="window-banner" ${attrs}></div>`))
     root.setAttribute('data-status-row', '')
-    for (const attrs of ['', 'data-top-row=""'])
-      expect(banner(attrs), attrs).toMatch(/--tb-l[^]*--tb-r|--tb-r[^]*--tb-l/)
-    // The rows under a banner have the whole width again.
-    expect(css).toMatch(/html\[data-status-row\]:is\([^)]*\[data-announcing\][^{]*\{[^}]*--row-l: 0px;/)
+    const room = said(put('<div class="notice-host"><div class="notice-room"></div></div>').firstElementChild!)
+    expect(room).toMatch(/--tb-l[^]*--tb-r|--tb-r[^]*--tb-l/)
+    // The rows under the notice have the whole width again.
+    expect(css).toMatch(/html\[data-notice\]:is\(\[data-status-row\], \[data-titlebar\]\) \{[^}]*--row-l: 0px;/)
   })
   it('are cleared by the first line of every layer that reaches them', () => {
     expect(css).toMatch(/> \[data-slot="sheet-header"\] \{[^}]*padding-left: max\([^;]*var\(--tb-l/)
@@ -243,12 +242,12 @@ describe("the row shared with the system's status", () => {
     root.setAttribute('data-scrolled', '')
     expect(hidden(el)).toBe(false)
   })
-  it('keeps the line where the page scrolls inside itself, and under a banner', () => {
+  it('keeps the line where the page scrolls inside itself, and under the notice', () => {
     root.setAttribute('data-status-row', '')
     const el = bar()
-    root.setAttribute('data-scoped', '')
+    root.setAttribute('data-notice', '')
     expect(hidden(el)).toBe(false)
-    root.removeAttribute('data-scoped')
+    root.removeAttribute('data-notice')
     el.insertAdjacentHTML('afterend', '<div data-full-height></div>')
     expect(hidden(el)).toBe(false)
   })
@@ -291,7 +290,7 @@ const FREE: Record<string, string> = {
 }
 // Settled in edges.css by what they are, or by variables of it.
 const SETTLED =
-  /var\(--(safe|app-top|topbar-h|bottom-inset|float-under|row-l)|-\(--(safe|app-top|topbar-h|bottom-inset|float-under)|window-banner/
+  /var\(--(safe|app-top|topbar-h|bottom-inset|float-under|row-l)|-\(--(safe|app-top|topbar-h|bottom-inset|float-under)|notice-host/
 
 describe('the sources', () => {
   it('ask env() for the insets in edges.css alone', () => {

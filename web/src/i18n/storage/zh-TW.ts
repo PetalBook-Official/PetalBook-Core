@@ -291,12 +291,12 @@ export const storageZhTW: StorageMessages = {
     },
   },
   notice: {
-    grace: (day) => `此空間須在 ${day}前連接你自己的儲存庫，之後將變為唯讀。`,
-    overdue: '此空間已變為唯讀。連接你自己的儲存庫後即可繼續修改。',
+    grace: (day) => `請在 ${day}前連接儲存庫，之後此空間將變為唯讀。`,
+    overdue: '此空間已變為唯讀，連接儲存庫後可繼續修改。',
     // For who may not connect it.
-    graceAsk: (day) => `此空間須在 ${day}前連接自己的儲存庫，之後將變為唯讀。請聯絡空間的擁有者。`,
-    overdueAsk: '此空間已變為唯讀。連接自己的儲存庫後即可繼續修改，請聯絡空間的擁有者。',
-    connect: '連接儲存庫',
+    graceAsk: (day) => `請在 ${day}前連接儲存庫，之後此空間將變為唯讀。請聯絡空間的擁有者。`,
+    overdueAsk: '此空間已變為唯讀，連接儲存庫後可繼續修改。請聯絡空間的擁有者。',
+    connect: '連線',
     dismiss: '收合',
   },
   // The space a member opens while it is archived or being restored.

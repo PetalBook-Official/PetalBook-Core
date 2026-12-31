@@ -65,7 +65,6 @@ const FOOT_ITEM =
 export function AdminLayout({
   sections,
   active,
-  banner,
   tab,
   detail,
   onBack,
@@ -79,9 +78,6 @@ export function AdminLayout({
   detail?: string
   // Leaves that page for its list.
   onBack?: () => void
-  // The bar that says the console is in a tenant's scope (ScopeBanner): under the header, in the page's column, so the
-  // sidebar and the header never move for it.
-  banner?: ReactNode
   children: ReactNode
 }) {
   // Open or folded is the app's own choice, one for each width class (lib/sidebarMemory).
@@ -138,7 +134,7 @@ export function AdminLayout({
       data-collapsed={collapsed || undefined}
       className={
         host === undefined
-          ? `sticky top-(--viewas-h) hidden h-[calc(100dvh-var(--viewas-h))] shrink-0 flex-col border-r bg-sidebar pt-[calc(var(--app-top)-var(--viewas-h))] text-sidebar-foreground md:flex ${collapsed ? 'w-16' : 'w-64'}`
+          ? `sticky top-(--band-h) hidden h-[calc(100dvh-var(--band-h))] shrink-0 flex-col border-r bg-sidebar pt-(--side-top) text-sidebar-foreground md:flex ${collapsed ? 'w-16' : 'w-64'}`
           : 'flex min-h-0 w-full flex-1 flex-col'
       }
     >
@@ -247,7 +243,6 @@ export function AdminLayout({
           >
             {bar.on && !phone && !lead && <AdminWindowButtons menu={wide && collapsed} />}
           </Crumbs>
-          {banner}
           <div data-slot="admin-main" className={`@container/admin ${ADMIN_MAIN} ${ADMIN_MAX}`}>
             <BarBackContext.Provider value={tell}>{children}</BarBackContext.Provider>
           </div>
