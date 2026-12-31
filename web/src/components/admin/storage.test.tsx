@@ -24,7 +24,7 @@ import {
   type,
   type FxMounted,
 } from '@/testing/harness'
-import { closeHelp, openHelp, pressSave, saveBar, savePage } from '@/testing/settingsPage'
+import { pressSave, saveBar, savePage, openRows } from '@/testing/settingsPage'
 import { AdminGate } from './AdminGate'
 
 // The administrators' page for the storage policy, what the spaces list shows of each space's copy
@@ -314,8 +314,8 @@ describe('the storage page', () => {
     const sw = byLabel(ts.admin.assets.ownExemptLabel) as HTMLElement
     expect(sw.getAttribute('aria-checked')).toBe('true')
     const row = sw.closest('li[data-key]') as HTMLElement
-    await openHelp(row, ts.admin.assets.ownExemptHelp)
-    await closeHelp()
+    await openRows(row)
+    expect(row.textContent).toContain(ts.admin.assets.ownExemptHelp)
     await click(sw)
     expect(row.dataset.key).toBe('storage.assets.ownStorageExempt')
     expect(buttonIn(row, tt.settings.save)).toBeUndefined()

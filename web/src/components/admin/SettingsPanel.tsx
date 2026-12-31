@@ -643,7 +643,8 @@ function SettingLine({
         data-slot="setting-line"
         className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-1.5 transition-colors ${folds ? 'cursor-pointer hover:bg-muted/50' : ''}`}
         onClick={(e) => {
-          if (folds && !(e.target as HTMLElement).closest('button, a, label, input, [role="switch"]')) setOpen(!open)
+          if (folds && !(e.target as HTMLElement).closest('button, a, label, input, [data-slot="switch"]'))
+            setOpen(!open)
         }}
       >
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -1343,7 +1344,7 @@ function Grouped<T extends { key: string }>({
   }, [target])
   return (
     <OpenRowsProvider>
-      <div ref={root} data-slot="setting-layer" className="@container grid min-w-0 gap-8">
+      <div ref={root} data-slot="setting-layer" className={`@container grid min-w-0 ${SECTION_STACK}`}>
         {groups.map(([id, rows]) => {
           const changed = rows.filter((it) => draft?.changed.has(rowId(it))).length
           return (

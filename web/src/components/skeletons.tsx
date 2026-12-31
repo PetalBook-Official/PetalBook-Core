@@ -298,7 +298,7 @@ export function SettingsTableSkeleton({ groups = [6, 3] }: { groups?: number[] }
   return (
     <Busy slot="settings-table" className="grid w-full grid-cols-1 gap-3">
       <SectionHead help />
-      <div className="@container grid min-w-0 gap-8">
+      <div className={`@container grid min-w-0 ${SECTION_STACK}`}>
         {groups.map((rows, g) => (
           <div key={g} data-skeleton="setting-group" className="grid min-w-0 gap-1">
             <Line line="h-5" bar="h-4" w="w-16" />
