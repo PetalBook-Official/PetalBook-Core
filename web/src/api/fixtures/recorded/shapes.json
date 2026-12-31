@@ -4944,6 +4944,7 @@
     },
     "sync": "string",
     "viaGroups": "boolean",
+    "viaLink": "boolean",
     "viaOrganization": "boolean",
     "visitedAt": "null|string"
    }
@@ -5433,9 +5434,17 @@
   "updated?": "string"
  },
  "GET /api/shared/{}/{} 404": {
+  "draft?": {
+   "baseRev": "string",
+   "body": "string",
+   "stale": "boolean",
+   "title": "string",
+   "updated": "string",
+   "version": "string"
+  },
   "error": "string",
   "message": "string",
-  "request": "string"
+  "request?": "string"
  },
  "GET /api/shared/{}/{}/files/assets/{} 404": {
   "error": "string",
@@ -5498,6 +5507,7 @@
     },
     "sync": "string",
     "viaGroups": "boolean",
+    "viaLink": "boolean",
     "viaOrganization": "boolean",
     "visitedAt": "null|string"
    }
@@ -6361,8 +6371,10 @@
     "cache": "string",
     "remote": "null"
    },
+   "storeAfter?": "number",
    "sync": "string",
    "viaGroups": "boolean",
+   "viaLink": "boolean",
    "viaOrganization": "boolean",
    "visitedAt": "null|string"
   }
@@ -7034,6 +7046,18 @@
   "request?": "string"
  },
  "GET /api/spaces/{}/pages/{} 404": {
+  "draft?": {
+   "baseRev": "string",
+   "body": "string",
+   "meta": {
+    "created?": "string",
+    "id?": "string",
+    "title": "string"
+   },
+   "stale": "boolean",
+   "updated": "string",
+   "version": "string"
+  },
   "error": "string",
   "message": "string",
   "request?": "string"
@@ -7459,6 +7483,7 @@
  },
  "GET /api/spaces/{}/sharing 200": {
   "canChange": "boolean",
+  "canLink": "boolean",
   "choices": [
    {
     "access": [
@@ -7474,6 +7499,16 @@
   "inEffect": {
    "access": "string",
    "who": "string"
+  },
+  "link": {
+   "$or": [
+    "null",
+    {
+     "ends": "null|string",
+     "opened": "number",
+     "url": "string"
+    }
+   ]
   },
   "narrowOnly": "boolean",
   "organization": {
@@ -7495,12 +7530,25 @@
      "note": "string"
     }
    ]
-  }
+  },
+  "takenDown": "boolean"
  },
  "GET /api/spaces/{}/sharing 404": {
   "error": "string",
   "message": "string",
   "request?": "string"
+ },
+ "GET /api/spaces/{}/sharing/opened 200": {
+  "next": "string",
+  "people": [
+   {
+    "at": "string",
+    "blocked": "boolean",
+    "id": "string",
+    "name": "string",
+    "username": "string"
+   }
+  ]
  },
  "GET /api/spaces/{}/sources 200": {
   "sources": [
@@ -8562,6 +8610,7 @@
   },
   "sync": "string",
   "viaGroups": "boolean",
+  "viaLink": "boolean",
   "viaOrganization": "boolean",
   "visitedAt": "null|string"
  },
@@ -8928,6 +8977,58 @@
   "error": "string",
   "message": "string",
   "request": "string"
+ },
+ "PATCH /api/spaces/{}/sharing/link 200": {
+  "canChange": "boolean",
+  "canLink": "boolean",
+  "choices": [
+   {
+    "access": [
+     "string"
+    ],
+    "who": "string"
+   }
+  ],
+  "general": {
+   "access": "string",
+   "who": "string"
+  },
+  "inEffect": {
+   "access": "string",
+   "who": "string"
+  },
+  "link": {
+   "$or": [
+    "null",
+    {
+     "ends": "null|string",
+     "opened": "number",
+     "url": "string"
+    }
+   ]
+  },
+  "narrowOnly": "boolean",
+  "organization": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
+  },
+  "reason": {
+   "$or": [
+    "null",
+    {
+     "by": "string",
+     "key": "string",
+     "mode": "string",
+     "note": "string"
+    }
+   ]
+  },
+  "takenDown": "boolean"
  },
  "PATCH /api/todos/{} 200": {
   "access": "string",
@@ -10813,6 +10914,7 @@
   "role": "string",
   "sync": "string",
   "viaGroups": "boolean",
+  "viaLink": "boolean",
   "viaOrganization": "boolean",
   "visitedAt": "null|string"
  },
@@ -11920,6 +12022,14 @@
   "message": "string",
   "request?": "string"
  },
+ "POST /api/spaces/{}/pages/batch 409": {
+  "current": {
+   "max": "number"
+  },
+  "error": "string",
+  "message": "string",
+  "request?": "string"
+ },
  "POST /api/spaces/{}/pages/batch 422": {
   "error": "string",
   "message": "string",
@@ -12301,6 +12411,58 @@
  "POST /api/spaces/{}/remote/key 200": {
   "fingerprint": "string",
   "publicKey": "string"
+ },
+ "POST /api/spaces/{}/sharing/link/renew 200": {
+  "canChange": "boolean",
+  "canLink": "boolean",
+  "choices": [
+   {
+    "access": [
+     "string"
+    ],
+    "who": "string"
+   }
+  ],
+  "general": {
+   "access": "string",
+   "who": "string"
+  },
+  "inEffect": {
+   "access": "string",
+   "who": "string"
+  },
+  "link": {
+   "$or": [
+    "null",
+    {
+     "ends": "null|string",
+     "opened": "number",
+     "url": "string"
+    }
+   ]
+  },
+  "narrowOnly": "boolean",
+  "organization": {
+   "$or": [
+    "null",
+    {
+     "id": "string",
+     "name": "string"
+    }
+   ]
+  },
+  "reason": {
+   "$or": [
+    "null",
+    {
+     "by": "string",
+     "key": "string",
+     "mode": "string",
+     "note": "string"
+    }
+   ]
+  },
+  "takenDown": "boolean"
  },
  "POST /api/spaces/{}/storage/move 400": {
   "error": "string",
@@ -14958,6 +15120,7 @@
  },
  "PUT /api/spaces/{}/sharing 200": {
   "canChange": "boolean",
+  "canLink": "boolean",
   "choices": [
    {
     "access": [
@@ -14973,6 +15136,16 @@
   "inEffect": {
    "access": "string",
    "who": "string"
+  },
+  "link": {
+   "$or": [
+    "null",
+    {
+     "ends": "null|string",
+     "opened": "number",
+     "url": "string"
+    }
+   ]
   },
   "narrowOnly": "boolean",
   "organization": {
@@ -14994,7 +15167,8 @@
      "note": "string"
     }
    ]
-  }
+  },
+  "takenDown": "boolean"
  },
  "PUT /api/spaces/{}/sharing 400": {
   "error": "string",
@@ -15009,6 +15183,7 @@
  "PUT /api/spaces/{}/sharing 409": {
   "current?": {
    "canChange": "boolean",
+   "canLink": "boolean",
    "choices": [
     {
      "access": [
@@ -15025,6 +15200,16 @@
     "access": "string",
     "who": "string"
    },
+   "link": {
+    "$or": [
+     "null",
+     {
+      "ends": "null|string",
+      "opened": "number",
+      "url": "string"
+     }
+    ]
+   },
    "narrowOnly": "boolean",
    "organization": {
     "id": "string",
@@ -15035,7 +15220,8 @@
     "key": "string",
     "mode": "string",
     "note": "string"
-   }
+   },
+   "takenDown": "boolean"
   },
   "error": "string",
   "message": "string",

@@ -316,6 +316,30 @@ function probes(fx: FixtureServer): Call[] {
     ['GET', `/api/spaces/${SHARED_SPACE}/pages/${SHARED_PAGE}/sharing/opened`, sharedPageScene(fx)],
     ['PUT', `/api/spaces/${SHARED_SPACE}/pages/${SHARED_PAGE}/sharing/blocked/${olive.id}`],
     ['DELETE', `/api/spaces/${SHARED_SPACE}/pages/${SHARED_PAGE}/sharing/blocked/${olive.id}`],
+    // The whole space by its link, as its owner has it.
+    [
+      'PATCH',
+      `/api/spaces/${SHARED_SPACE}/sharing/link`,
+      () => {
+        const shared = fx.data.spaces.find((s) => s.info.id === SHARED_SPACE)!
+        const link = { id: '01FLSHARE2', key: 'k', ends: null }
+        shared.access = 'linkRead'
+        shared.sharing = { link, openers: [{ user: olive.id, at: 0, link: link.id, blocked: false }] }
+        return { ends: '2030-01-01T00:00:00Z' }
+      },
+    ],
+    ['GET', `/api/spaces/${SHARED_SPACE}/sharing/opened`],
+    ['PUT', `/api/spaces/${SHARED_SPACE}/sharing/blocked/${olive.id}`],
+    ['DELETE', `/api/spaces/${SHARED_SPACE}/sharing/blocked/${olive.id}`],
+    ['POST', `/api/spaces/${SHARED_SPACE}/sharing/link/renew`],
+    [
+      'DELETE',
+      `/api/shared/${SHARED_SPACE}/me`,
+      () => {
+        const { sharing } = fx.data.spaces.find((s) => s.info.id === SHARED_SPACE)!
+        sharing!.openers = [{ user: fx.data.auth.signedIn!, at: 0, link: '01FLSHARE2', blocked: false }]
+      },
+    ],
     [
       'POST',
       '/api/links/01FLSHARE1/open',

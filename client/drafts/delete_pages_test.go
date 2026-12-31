@@ -48,7 +48,7 @@ func addDrafts(t *testing.T, st DB, space string, n int) (ids []string) {
 	for i := range n {
 		id := fmt.Sprintf("PAGE%06d", i)
 		ids = append(ids, id)
-		if _, err := st.Q().Exec(ctx, `INSERT INTO drafts (space_id, page_id, user_id, base_rev, created, updated, due, meta, body) VALUES (?, ?, ?, '', 0, 0, 0, '{}', '')`, space, id, fmt.Sprint("user", i%3)); err != nil {
+		if _, err := st.Q().Exec(ctx, `INSERT INTO drafts (space_id, page_id, user_id, base_rev, created, updated, due, meta, body) VALUES (?, ?, ?, '', 0, 0, 0, '{}', '')`, space, id, "u"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -65,7 +65,7 @@ func TestTheDraftsOfManyPagesGoTogether(t *testing.T) {
 		addDrafts(t, st, "ANOTHER", 5)
 		stays := ids[1234]
 		gone := append(append([]string{}, ids[:1234]...), ids[1235:]...)
-		if err := f.svc.DeletePages(ctx, "S", append(gone, gone[0], "NODRAFT")); err != nil {
+		if err := f.svc.DeletePages(ctx, "S", "u", append(gone, gone[0], "NODRAFT")); err != nil {
 			t.Fatal(err)
 		}
 		if n := f.count(); n != 6 {
@@ -77,7 +77,7 @@ func TestTheDraftsOfManyPagesGoTogether(t *testing.T) {
 		if c.n > len(f.svc.locks) {
 			t.Errorf("%d statements", c.n)
 		}
-		if err := f.svc.DeletePages(ctx, "S", nil); err != nil {
+		if err := f.svc.DeletePages(ctx, "S", "u", nil); err != nil {
 			t.Error(err)
 		}
 	})
@@ -104,7 +104,7 @@ func TestTheDraftsOfManyPagesWaitForAFileThatIsWritten(t *testing.T) {
 		}()
 		<-writing
 		done := make(chan error, 1)
-		go func() { done <- f.svc.DeletePages(ctx, userstate.LocalSpaceID, []string{p.ID}) }()
+		go func() { done <- f.svc.DeletePages(ctx, userstate.LocalSpaceID, "u", []string{p.ID}) }()
 		select {
 		case <-done:
 			t.Fatal("it did not wait")
@@ -137,7 +137,7 @@ func TestTheDraftsOfManyPagesGoWithoutWhoAsked(t *testing.T) {
 		}
 		left, cancel := context.WithCancel(ctx)
 		cancel()
-		if err := f.svc.DeletePages(left, "S", ids); !errors.Is(err, full) {
+		if err := f.svc.DeletePages(left, "S", "u", ids); !errors.Is(err, full) {
 			t.Errorf("%v", err)
 		}
 		if n := f.count(); n == 0 || n > 20 {

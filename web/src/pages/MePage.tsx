@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   Upload,
 } from 'lucide-react'
-import { syncOf, useActiveSpace, useSession } from '@/api/hooks'
+import { syncOf, useActiveSpace, useByLinkOnly, useSession } from '@/api/hooks'
 import { useConsolePath } from '@/components/admin/useConsolePath'
 import { ErrorState } from '@/components/common'
 import { UpdateCard } from '@/components/update/UpdateCard'
@@ -107,6 +107,7 @@ function Me() {
   const user = session?.mode === 'accounts' ? session.user : null
   const viewing = viewAsId() !== null
   const { space, rights } = useSpaceRights()
+  const linked = useByLinkOnly()
   const openSettings = useOpenSettings()
   const consolePath = useConsolePath()
   // The row is a finger's press away, with no hover before it: the code is read while the page rests.
@@ -115,7 +116,8 @@ function Me() {
   const help = useHelpItems()
   // Whether "Import" is there waits for the list of spaces; until then it keeps the room it had the last time.
   const listed = useActiveSpace().spaces.length > 0
-  const importable = space && isOn(rights.write) ? space : null
+  // (The import route is not open to who has a space by its link alone.)
+  const importable = space && isOn(rights.write) && !linked ? space : null
   const importComes = isOn(usePresence('me.import', listed ? !!importable : undefined, useOrgPlace())) && !listed
   const feedback = useFeedbackAvailable()
   const [feedbackOpen, setFeedbackOpen] = useState(false)

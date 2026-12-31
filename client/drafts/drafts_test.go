@@ -298,8 +298,8 @@ func TestADraftIsNeverDeletedBecauseItsPageIsMissing(t *testing.T) {
 		if d, err := userstate.GetDraft(ctx, st.Q(), userstate.LocalSpaceID, p.ID, userstate.LocalUserID); err != nil || !d.Held || d.Body != "my only copy of this text\n" {
 			t.Fatalf("%v %v", d, err)
 		}
-		// Only deleting the page through the service removes drafts.
-		if err := f.svc.DeletePage(ctx, userstate.LocalSpaceID, p.ID); err != nil || f.count() != 0 {
+		// Only its author removes it.
+		if err := f.svc.Delete(ctx, f.sp, userstate.LocalSpaceID, p.ID, userstate.LocalUserID, "", ""); err != nil || f.count() != 0 {
 			t.Fatalf("%v %d", err, f.count())
 		}
 	})
@@ -542,7 +542,9 @@ func TestAStoreRacingAPageDeleteLeavesNoDraftBehind(t *testing.T) {
 	})
 }
 
-func TestDeletingAPageRemovesEveryUsersDrafts(t *testing.T) {
+// Whoever deletes a page gives up their own draft of it. What others had not saved
+// is theirs: it stays, for them alone.
+func TestDeletingAPageKeepsWhatOthersHadNotSaved(t *testing.T) {
 	t.Parallel()
 	eachState(t, func(t *testing.T, st DB) {
 		f := newFixture(t, st, Config{})
@@ -554,7 +556,18 @@ func TestDeletingAPageRemovesEveryUsersDrafts(t *testing.T) {
 		if f.count() != 2 {
 			t.Fatal(f.count())
 		}
-		if err := f.svc.DeletePageFile(ctx, f.sp, userstate.LocalSpaceID, userstate.LocalUserID, p.ID); err != nil || f.count() != 0 {
+		if err := f.svc.DeletePageFile(ctx, f.sp, userstate.LocalSpaceID, userstate.LocalUserID, p.ID); err != nil || f.count() != 1 {
+			t.Fatalf("%v %d", err, f.count())
+		}
+		if d, err := userstate.GetDraft(ctx, st.Q(), userstate.LocalSpaceID, p.ID, "other"); err != nil || d.Body != "theirs" {
+			t.Fatalf("%v %v", d, err)
+		}
+		q := f.page("Many", "one\n")
+		if _, err := userstate.PutDraft(ctx, st.Q(), userstate.Draft{SpaceID: userstate.LocalSpaceID, PageID: q.ID, UserID: "other", BaseRev: q.Rev, Meta: "{}", Body: "theirs", Updated: f.clk.t}, "", time.Minute, time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		f.put(q, q.Rev, "mine\n")
+		if err := f.svc.DeletePages(ctx, userstate.LocalSpaceID, userstate.LocalUserID, []string{q.ID}); err != nil || f.count() != 2 {
 			t.Fatalf("%v %d", err, f.count())
 		}
 		if err := f.svc.DeletePageFile(ctx, f.sp, userstate.LocalSpaceID, userstate.LocalUserID, p.ID); !errors.Is(err, space.ErrNotFound) {

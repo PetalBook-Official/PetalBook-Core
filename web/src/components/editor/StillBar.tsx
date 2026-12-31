@@ -1,7 +1,7 @@
 import { useContext } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import { useLocation } from 'react-router'
-import { useActiveSpace } from '@/api/hooks'
+import { useActiveSpace, useSeesHistory } from '@/api/hooks'
 import { TopBar } from '@/components/layout/TopBar'
 import type { Up } from '@/components/layout/BackButton'
 import { BarPageTitle } from '@/components/layout/BarPageTitle'
@@ -40,6 +40,7 @@ export function StillBar({
   const phone = useIsMobile()
   const shared = useActiveSpace().spaces.some((s) => s.id === space)
   const lost = useContext(LostAccess)
+  const history = useSeesHistory()
   const canShare = useCanShare() && shared && !lost
   const { state } = useLocation()
   // (With its history open from the start the bar has other buttons.)
@@ -65,7 +66,7 @@ export function StillBar({
           modes={press(t.modes.label)}
           onMode={(m) => onPress(named(t.modes[m]))}
           onBacklinks={press(t.pageLinks.backlinksOpen)}
-          onHistory={press(t.history.open)}
+          onHistory={history ? press(t.history.open) : undefined}
           canSave={known.saved === 'drafted'}
           onSave={press(t.editor.saveVersion)}
           onShare={canShare ? () => onPress('[data-slot="share-button"]') : undefined}

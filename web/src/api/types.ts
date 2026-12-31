@@ -71,6 +71,11 @@ export interface SpaceInfo {
   viaOrganization?: boolean
   added?: boolean
   openTo?: OpenTo
+  // The link of the space is part of what the caller may do (docs/api.md, "A whole space by its link"); absent from a
+  // server that does not say: no. `storeAfter` is for who writes by it only: how many seconds to wait at least between
+  // two stores of a draft.
+  viaLink?: boolean
+  storeAfter?: number
   // Set while a byte or page quota the space counts toward is over: everyone who writes in it is refused (docs/api.md,
   // "Read-only over a quota"). null (or absent, from a server that does not say) when it is not.
   readOnly?: SpaceReadOnly | null
@@ -79,7 +84,7 @@ export interface SpaceInfo {
 // --- sharing (docs/api.md, "Sharing: a space open to its organization") -------------------------------------------------
 
 // Who may open a space beside the people with a role in it, and what they may do there: '' with `members` (nobody
-// else), 'read' or 'edit' with every other. The last two steps are those of a page only, for people who have its link.
+// else), 'read' or 'edit' with every other. The last two steps are for people who have the link; 'anyone' is a page's only.
 export type GeneralWho = 'members' | 'organization' | 'signedIn' | 'anyone'
 export type GeneralLevel = '' | 'read' | 'edit'
 export interface GeneralAccess {
@@ -102,7 +107,8 @@ export interface SharingReason {
 }
 // GET and PUT /api/spaces/{space}/sharing.
 export interface SpaceSharing {
-  // null for a personal space and for any space of the personal home: it cannot be open.
+  // null for a personal space, which cannot be open, and for any space of the personal home: it has no step
+  // `organization`.
   organization: { id: string; name: string } | null
   // The choice stored for the space, and what counts now.
   general: GeneralAccess
@@ -110,7 +116,13 @@ export interface SpaceSharing {
   // The choices the settings leave, narrowest first; only `inEffect` while the access is forced.
   choices: GeneralChoice[]
   reason: SharingReason | null
+  // The link of the whole space ("A whole space by its link"), and whether an administrator took the space's publishing
+  // down: no link opens until it is lifted. Absent from a server that has no such links.
+  link?: SharingLink | null
+  takenDown?: boolean
   canChange: boolean
+  // May choose and leave `signedIn`, and use the routes of the link.
+  canLink?: boolean
   // An administrator who is not a member: only what is narrower than `general` can be saved.
   narrowOnly: boolean
 }
@@ -207,9 +219,9 @@ export interface PageOpeners {
   people: PageOpener[]
   next: string
 }
-// POST /api/links/{link}/open. `guest`: read without an account, by a pass the browser keeps.
+// POST /api/links/{link}/open. `guest`: read without an account, by a pass the browser keeps. A whole space has `page` ''.
 export interface OpenedLink {
-  kind: 'page'
+  kind: 'page' | 'space'
   space: string
   page: string
   access: PageLevel
@@ -275,9 +287,10 @@ export interface SharedPageState {
 export interface SharedRedirect {
   redirect: string
 }
-// GET /api/shared: the pages the person opened by a link and can read now.
+// GET /api/shared: the pages and spaces the person opened by a link and can read now. A space has `page` '' and its name
+// as `title`.
 export interface SharedItem {
-  kind: 'page'
+  kind: 'page' | 'space'
   space: string
   page: string
   title: string
@@ -458,6 +471,16 @@ export interface PublicRef {
 // are sent back exactly as received; the server decides the key order.
 export type PageMeta = Record<string, unknown>
 
+// What the 404 of a shared page that is gone carries for the person who was editing it.
+export interface SharedGoneDraft {
+  version: string
+  baseRev: string
+  // "" unless they could change the title.
+  title: string
+  body: string
+  updated: string
+  stale: true
+}
 // The caller's draft of a page (docs/api.md, "Drafts"). `stale` means the file
 // moved on since `baseRev`, so the draft cannot be committed as it is.
 export interface PageDraft {
@@ -1748,6 +1771,7 @@ export type ErrorCode =
   | 'page_people_limit'
   | 'share_reference'
   | 'link_limit'
+  | 'link_pages_limit'
   | 'list_limit'
   | 'no_organization'
   | 'too_large'

@@ -34,6 +34,7 @@ import {
   useFolderPreview,
   useSession,
   useSpaceId,
+  useByLinkOnly,
   useSpacePermissions,
   useTagColors,
   useTags,
@@ -881,6 +882,7 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
   const { id, spaces, resolving } = useActiveSpace()
   const ops = useFileOps()
   const { write } = useSpacePermissions()
+  const linked = useByLinkOnly()
   const openSettings = useOpenSettingsFront()
   const accounts = session?.mode === 'accounts'
   const dropAvailable = useDropAvailable()
@@ -1030,14 +1032,16 @@ function AppSidebarContent({ left }: { left: RefObject<{ space: string; y: numbe
                 <FolderPlus />
               </SidebarGroupAction>
               {/* Next to "new folder"; brings files into the folder being viewed. */}
-              <SidebarGroupAction
-                title={onButton(t.nav.import)}
-                aria-label={onButton(t.nav.import)}
-                className="right-9"
-                render={<NavLink to={urls.import(activeFolder ?? '')} />}
-              >
-                <Upload />
-              </SidebarGroupAction>
+              {!linked && (
+                <SidebarGroupAction
+                  title={onButton(t.nav.import)}
+                  aria-label={onButton(t.nav.import)}
+                  className="right-9"
+                  render={<NavLink to={urls.import(activeFolder ?? '')} />}
+                >
+                  <Upload />
+                </SidebarGroupAction>
+              )}
             </>
           )}
           {/* No scroll of its own: the sidebar has one, and the list here is bounded. */}
