@@ -2,6 +2,7 @@ node_modules/
 # Build output. The embedded copy under internal/webdist/dist is filled by
 # "make release-engine"; only its placeholder is tracked, so a fresh clone builds.
 /web/dist/
+/web/dist-official/
 /internal/webdist/dist/*
 !/internal/webdist/dist/placeholder.txt
 .DS_Store
