@@ -51,18 +51,24 @@ type Space struct {
 	// of the caller's permissions. Added: the caller is no member and put the
 	// open space in their list. OpenTo is what the organization has now,
 	// null when the space is not open (see "Sharing: a space open to its
-	// organization"). A local space has no organization: false, false, null.
+	// organization"). ViaLink: the link of the space is part of them (see "A whole
+	// space by its link"). A local space has neither: false, false, false, null.
 	ViaOrganization bool         `json:"viaOrganization"`
+	ViaLink         bool         `json:"viaLink"`
 	Added           bool         `json:"added"`
 	OpenTo          *SpaceOpenTo `json:"openTo"`
+	// StoreAfter is how many seconds a client waits at least between two stores of
+	// a draft; only for who writes by the link.
+	StoreAfter int `json:"storeAfter,omitempty"`
 	// ReadOnly is null, or the byte or page quota that makes the space read
 	// only for everyone who writes in it (see "Read-only over a quota"). The
 	// engine of one local space has no quotas: always null.
 	ReadOnly *ReadOnly `json:"readOnly"`
 }
 
-// SpaceOpenTo is who may open a space beside its members, and what they may do
-// there: Access is "read" or "edit".
+// SpaceOpenTo is who may open a space beside its members, "organization" or
+// "signedIn" (also who has its link), and what they may do there: Access is
+// "read" or "edit".
 type SpaceOpenTo struct {
 	Who    string `json:"who"`
 	Access string `json:"access"`

@@ -157,6 +157,7 @@ export const apiErrorsZhCN: ApiErrorTexts = {
   page_people_limit: '此页面分享的人数已达上限，请先移除部分用户。',
   share_reference: '文本引用了此页面以外的内容，无法保存。',
   link_limit: '短时间内更改过多。文本已保留，稍后将自动保存。',
+  link_pages_limit: '通过链接编辑时，一次不能处理这么多页面，请减少页面数量。',
   tenant_limit: '组织数量已达上限。',
   feature_off: (p) => (p.feature ? `你的组织关闭了「${p.feature}」功能。` : '你的组织没有这项功能。'),
   takeover_required: '只有空间的成员才能修改它的所有者或远程仓库。管理员需要先接管这个空间。',
