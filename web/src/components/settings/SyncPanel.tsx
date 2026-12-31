@@ -35,7 +35,7 @@ export function SyncPanel({ space }: { space: string }) {
 // A way into the import page; the import itself has a page of its own.
 export function ImportSection({ space }: { space: string }) {
   return (
-    <SettingsField inline title={t.import.settingsTitle} id="import-title" more={t.import.settingsHelp}>
+    <SettingsField inline title={t.import.settingsTitle} id="import-title">
       <Button variant="outline" render={<Link to={spaceUrls(space).import()} />}>
         <ExternalLink aria-hidden="true" />
         {t.import.settingsLink}
@@ -59,9 +59,11 @@ export function InboxSection({ space, readOnly = false, why }: { space: SpaceInf
       return setError(checked.error === t.folderRules.empty ? t.inboxSetting.invalid : checked.error)
     setError('')
     if (checked.path === space.inbox) return setValue(checked.path)
+    const typed = value
     try {
       const saved = await update.mutateAsync({ id: space.id, inbox: checked.path })
-      setValue(saved.inbox)
+      // What was typed meanwhile stays.
+      setValue((now) => (now === typed ? saved.inbox : now))
       toast.success(t.inboxSetting.saved)
     } catch (err) {
       setError(
@@ -75,12 +77,14 @@ export function InboxSection({ space, readOnly = false, why }: { space: SpaceInf
   const field = useRef<HTMLInputElement>(null)
   const back = useCallback(() => field.current, [])
   const errorId = useId()
+  const whyId = useId()
   return (
     <form onSubmit={(e) => void submit(e)} noValidate>
       <SettingsField
         title={t.inboxSetting.title}
         id="inbox-title"
         controlId="inbox-folder"
+        helpId={whyId}
         more={readOnly ? undefined : t.inboxSetting.help}
         // Why it cannot be changed here is how things stand: it stays in view.
         help={readOnly ? (why ?? inPlace(t.inboxSetting.readOnly, t.local.inboxReadOnly)) : undefined}
@@ -110,7 +114,7 @@ export function InboxSection({ space, readOnly = false, why }: { space: SpaceInf
           onChange={(e) => setValue(e.target.value)}
           readOnly={readOnly}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={[readOnly && whyId, error && errorId].filter(Boolean).join(' ') || undefined}
           autoComplete="off"
           spellCheck={false}
         />

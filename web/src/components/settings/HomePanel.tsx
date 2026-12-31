@@ -39,11 +39,11 @@ import { Radio } from '@/components/ui/radio'
 import { useRefusal } from '@/components/layout/useSpaceState'
 import { Reveal, Rows, Swap, useOpening } from '@/components/ui/motion'
 
-// The "Home" section: where the text of the day at the top of the space's home page comes from, one page per
+// The home page's part of General: where the text of the day at the top of the space's home page comes from, one page per
 // language (the first is "all languages", which every language without a page of its own falls back to). For each:
 // pages of this space (a folder, a tag or a type, with filters), an interface the administrators set up, or nothing,
 // in which case the server's default is used when the space is set to take it. For those who manage the space; it is
-// a chunk of its own, loaded when the section is opened.
+// a chunk of its own, loaded when General is opened.
 // The languages with a tab when the server gives none (single-user mode): canonical language tags.
 const DEFAULT_LANGUAGES = ['zh-CN', 'en-US']
 
@@ -181,9 +181,10 @@ function Editor({
     .filter(([, why]) => why === 'gone')
     .map(([id]) => id)
   return (
-    <div ref={root} className={`flex flex-col ${SECTION_STACK}`}>
+    <div ref={root} data-slot="home-text" className={`flex flex-col ${SECTION_STACK}`}>
       <SettingsSection
         title={th.title}
+        id="home-heading"
         help={
           <div className="grid gap-2">
             <p>{th.settings.help}</p>
@@ -193,7 +194,12 @@ function Editor({
           </div>
         }
       >
-        <Rows as="div" role="tablist" aria-label={th.settings.tabs} className="flex flex-wrap gap-1">
+        <Rows
+          as="div"
+          role="tablist"
+          aria-label={th.settings.tabs}
+          className="flex flex-wrap gap-1 pointer-coarse:mt-2"
+        >
           {tabs.map((code) => (
             <button
               key={code || 'all'}
@@ -218,7 +224,7 @@ function Editor({
           </div>
         </Reveal>
         <div ref={panel} role="tabpanel" aria-label={tabName(tab)} className="grid gap-4">
-          <div role="radiogroup" aria-label={th.settings.sourceLabel} className="grid gap-2">
+          <div role="radiogroup" aria-label={th.settings.sourceLabel} className="grid gap-2 pointer-coarse:gap-0">
             {modes.map((m) => (
               <label key={m} className="flex items-center gap-2 text-sm">
                 <Radio
@@ -233,7 +239,7 @@ function Editor({
             ))}
           </div>
           {/* The fields under the choice are another set with each. */}
-          <Swap on={draft.mode} className="space-y-4">
+          <Swap on={draft.mode} className="space-y-4 empty:hidden">
             {draft.mode === 'own' && (
               <SourceFields draft={draft} onChange={(d) => set(d)} choices={choices} disabled={busy} />
             )}

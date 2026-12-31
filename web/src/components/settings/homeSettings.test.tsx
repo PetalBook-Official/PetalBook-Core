@@ -9,9 +9,8 @@ import { shareSpace } from '@/api/fixtures/data/scenes'
 import type { FixtureServer } from '@/api/fixtures/server'
 import { keys } from '@/api/hooks'
 import type { DailyPrefs } from '@/api/types'
-import { t } from '@/i18n'
 import { th } from '@/i18n/home'
-import { click, installDomShims, locationText, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, locationText, mount, settle, type, type FxMounted, openHelp } from '@/testing/harness'
 import { sender } from '@/testing/listKit'
 import SettingsRoute from './SettingsRoute'
 
@@ -30,6 +29,8 @@ const routes = (
   </Routes>
 )
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="settings-dialog"]')
+// The part of General that is the home page's: the rest of the page has its own buttons and switches.
+const home = () => dialog()!.querySelector<HTMLElement>('[data-slot="home-text"]')!
 const navLinks = () => [...(dialog()?.querySelectorAll('nav a') ?? [])].map((a) => a.textContent)
 const panel = () => dialog()?.querySelector<HTMLElement>('[role="tabpanel"]') ?? null
 const tab = (lang: string) => dialog()!.querySelector<HTMLElement>(`[role="tab"][data-lang="${lang}"]`)!
@@ -41,14 +42,14 @@ const select = (label: string) =>
   [...dialog()!.querySelectorAll<HTMLSelectElement>('select')].find(
     (s) => s.parentElement?.parentElement?.querySelector('label')?.textContent?.replace(/\*$/, '') === label,
   )!
-const save = () => [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === th.settings.save)!
+const save = () => [...home().querySelectorAll('button')].find((b) => b.textContent === th.settings.save)!
 const writes = () =>
   m!.requests
     .filter((r) => r.method === 'PUT' && r.url.includes('/daily/'))
     .map((r) => ({ url: r.url.replace(/^\/api\/spaces\/[^/]+/, ''), body: JSON.parse(r.body!) }))
 const loaded = () => settle(() => panel() !== null, 'the home settings')
 
-describe('the Home section, single-user mode', () => {
+describe('the home page part of General, single-user mode', () => {
   const open = async (scene?: (s: ReturnType<typeof sender>) => void) => {
     m = await mount(routes, {
       entries: (server) => {
@@ -60,9 +61,9 @@ describe('the Home section, single-user mode', () => {
     await loaded()
   }
 
-  it('is a section of the space, with a tab for all languages and one for each language of the list', async () => {
+  it('is a part of General, with a tab for all languages and one for each language of the list', async () => {
     await open()
-    expect(navLinks()).toContain(t.settingsUi.sections.home)
+    expect(document.getElementById('home-heading')).not.toBeNull()
     expect([...dialog()!.querySelectorAll('[role="tab"]')].map((x) => x.textContent)).toEqual([
       th.settings.all,
       'zh-CN',
@@ -159,7 +160,7 @@ describe('the Home section, single-user mode', () => {
   })
 })
 
-describe('the Home section, accounts mode', () => {
+describe('the home page part of General, accounts mode', () => {
   const asOwner = async (scene?: (fx: FixtureServer, space: string) => void) => {
     let space = ''
     m = await mount(routes, {
@@ -287,7 +288,7 @@ describe('the Home section, accounts mode', () => {
     expect(row.getAttribute('data-unavailable')).toBe('disabled')
     expect(row.querySelector('[data-slot="source-off"]')!.textContent).toContain(th.settings.srcOff.slice(1, 8))
     // Another change is saved, and it goes back with it.
-    await click(dialog()!.querySelector<HTMLElement>('[role="switch"]')!)
+    await click(home().querySelector<HTMLElement>('[role="switch"]')!)
     await click(save())
     await settle(() => writes().some((w) => w.url === '/daily/prefs'), 'saved')
     expect(writes().find((w) => w.url === '/daily/prefs')!.body).toMatchObject({ inherit: false, apis: ['hitokoto'] })
@@ -325,7 +326,7 @@ describe('the Home section, accounts mode', () => {
     await click(mode(th.settings.modes.own))
     await settle(() => select(th.settings.valueLabel.folder) !== undefined, 'the folder box')
     await type(select(th.settings.valueLabel.folder), '文案')
-    await click(dialog()!.querySelector<HTMLElement>('[role="switch"]'))
+    await click(home().querySelector<HTMLElement>('[role="switch"]'))
     const real = globalThis.fetch
     globalThis.fetch = async (input, init) => {
       if (init?.method === 'PUT' && String(input instanceof Request ? input.url : input).includes('/daily/prefs')) {
@@ -345,13 +346,16 @@ describe('the Home section, accounts mode', () => {
     expect(writes().map((w) => w.url)).toEqual(['/daily/settings'])
     expect(tab('en-US').getAttribute('aria-selected')).toBe('true')
     expect((mode(th.settings.modes.own) as HTMLInputElement).checked).toBe(true)
-    expect(dialog()!.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('false')
+    expect(home().querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('false')
   })
 
   it("the server's default is the last resort, a switch the owner may turn off", async () => {
     await asOwner(({ data }) => void (data.area.daily.site.default = { kind: 'list' }))
     expect(dialog()!.textContent).toContain(th.settings.inherit)
-    const toggle = dialog()!.querySelector<HTMLElement>('[role="switch"]')!
+    expect(await openHelp(home().querySelector('[role="switch"]')!.closest('[data-slot="settings-row"]')!)).toContain(
+      th.settings.inheritHelp,
+    )
+    const toggle = home().querySelector<HTMLElement>('[role="switch"]')!
     expect(toggle.getAttribute('aria-checked')).toBe('true')
     await click(toggle)
     await click(save())
@@ -379,7 +383,7 @@ describe('the Home section, accounts mode', () => {
   })
 
   describe('who sees it', () => {
-    it('an editor does not have the section, and the address falls to the first one', async () => {
+    it('an editor does not have the part, and its old address leads to General without it', async () => {
       m = await mount(routes, {
         signIn: true,
         fixtures: { mode: 'accounts' },
@@ -388,9 +392,8 @@ describe('the Home section, accounts mode', () => {
           return ['/settings/home']
         },
       })
-      await settle(() => navLinks().length > 0 && locationText() !== '/settings/home', 'redirected')
-      expect(navLinks()).not.toContain(t.settingsUi.sections.home)
-      expect(locationText()).not.toBe('/settings/home')
+      await settle(() => navLinks().length > 0 && locationText().startsWith('/settings/general'), 'redirected')
+      expect(document.getElementById('home-heading')).toBeNull()
     })
 
     it('an owner does', async () => {
@@ -403,7 +406,7 @@ describe('the Home section, accounts mode', () => {
         },
       })
       await loaded()
-      expect(navLinks()).toContain(t.settingsUi.sections.home)
+      expect(document.getElementById('home-heading')).not.toBeNull()
     })
   })
 })

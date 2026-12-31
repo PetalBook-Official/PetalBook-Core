@@ -43,7 +43,7 @@ export function build(c: PersonalIndexContext): Entry[] {
         to: a.query ? `${path}${path.includes('?') ? '&' : '?'}${a.query}` : path,
         spot: { text },
         titles: [text],
-        words: [],
+        words: a.words ? synonyms(a.words) : [],
         descriptions: help ? [help] : [],
       })
     })

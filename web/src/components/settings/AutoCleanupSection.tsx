@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useId, useRef, useState, type FormEvent } from 'react'
 import { Save } from 'lucide-react'
 import { errorMessage, useAutoCleanup, usePutAutoCleanup, useSpacePermissions, useSpaceStorage } from '@/api/hooks'
 import type { AutoCleanup, AutoCleanupInput } from '@/api/types'
@@ -33,7 +33,7 @@ export function AutoCleanupSection() {
       ) : q.isError ? (
         <ErrorState error={q.error} message={errorMessage(q.error, a.failed)} onRetry={() => void q.refetch()} />
       ) : (
-        <Rows key={`${q.data.days}`} v={q.data} manage={manage} />
+        <Rows v={q.data} manage={manage} />
       )}
     </SettingsSection>
   )
@@ -42,7 +42,14 @@ export function AutoCleanupSection() {
 function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
   const toast = useOwnToast()
   const put = usePutAutoCleanup()
-  const [days, setDays] = useState(String(v.days ?? v.effective.days))
+  const from = String(v.days ?? v.effective.days)
+  const [days, setDays] = useState(from)
+  // The value changed on the server: the field follows, unless something else is typed in it.
+  const [read, setRead] = useState(from)
+  if (from !== read) {
+    setRead(from)
+    if (days === read) setDays(from)
+  }
   const [error, setError] = useRefusal()
   const save = (input: AutoCleanupInput, done?: () => void) =>
     void put.mutateAsync(input).then(
@@ -59,28 +66,27 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
     e.preventDefault()
     if (put.isPending) return
     if (!valid) return setError(a.invalid(v.daysMin, v.daysMax))
-    save({ days: n })
+    const typed = days
+    // As the server writes it, unless the field was changed while the save was under way.
+    save({ days: n }, () => setDays((now) => (now === typed ? String(n) : now)))
   }
   const lockText = (locked: boolean, by: string) => (locked ? a.lockedBy(by) : undefined)
   // Why the switch cannot be used is how things stand: under its name. What it does is in the "?".
   const enabledWhy =
     lockText(v.enabledLocked, v.enabledBy) ?? (!manage ? a.noManage : v.enabledOnlyOff ? a.onlyOff : undefined)
   const daysWhy = lockText(v.daysLocked, v.daysBy)
+  const enabledWhyId = useId()
+  const daysWhyId = useId()
   const daysLocked = v.daysLocked || !manage
   const field = useRef<HTMLInputElement>(null)
   const back = useCallback(() => field.current, [])
   return (
     <SettingsRows>
-      <SettingsRow
-        inline
-        title={a.enabled}
-        help={enabledWhy}
-        more={enabledWhy ? undefined : a.enabledHelp}
-        controlId="auto-cleanup-on"
-      >
+      <SettingsRow inline title={a.enabled} help={enabledWhy} helpId={enabledWhyId} controlId="auto-cleanup-on">
         <div className="flex flex-wrap items-center gap-3">
           <Switch
             id="auto-cleanup-on"
+            aria-describedby={enabledWhy ? enabledWhyId : undefined}
             checked={v.effective.enabled}
             disabled={!manage || v.enabledLocked || put.isPending || (v.enabledOnlyOff && !v.effective.enabled)}
             onCheckedChange={(on) => save({ enabled: on })}
@@ -104,7 +110,13 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
         <SettingsRow
           title={a.days}
           help={daysWhy}
-          more={daysWhy ? undefined : a.daysHelp(v.daysMin, v.daysMax)}
+          helpId={daysWhyId}
+          more={
+            <div className="grid gap-2">
+              {!daysWhy && <p>{a.daysHelp(v.daysMin, v.daysMax)}</p>}
+              <p>{a.skipped}</p>
+            </div>
+          }
           controlId="auto-cleanup-days"
         >
           <Input
@@ -118,6 +130,7 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
             value={days}
             disabled={daysLocked}
             aria-invalid={error !== ''}
+            aria-describedby={daysWhy ? daysWhyId : undefined}
             onChange={(e) => {
               setDays(e.target.value)
               setError('')
@@ -131,7 +144,7 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
             </p>
           </Reveal>
           {!daysLocked && (
-            <SettingsSave dirty={days !== String(v.effective.days)} back={back}>
+            <SettingsSave dirty={days !== from} back={back}>
               <Button
                 type="submit"
                 variant="outline"

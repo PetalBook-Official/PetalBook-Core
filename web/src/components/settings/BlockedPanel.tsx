@@ -1,7 +1,7 @@
 // The people one has blocked (docs/api.md, "Blocking, and invitations to a space"): one button that opens a dialog, and
 // the list, which holds a thousand. Unblocking restores nothing, so it asks nothing.
 
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useBlocks, useUnblock, type Block } from '@/api/blocks'
 import { ErrorState } from '@/components/common'
@@ -24,7 +24,7 @@ export default function BlockedPanel() {
   const unblock = useUnblock()
   const view = useListView()
   const [adding, setAdding] = useState(false)
-  const title = useId()
+  const title = 'blocked-heading'
   const { places } = useTenant()
 
   const lift = async ({ user }: Block) => {
@@ -72,7 +72,7 @@ export default function BlockedPanel() {
         {blocks.isError && !blocks.data ? (
           <ErrorState error={blocks.error} message={words.loadFailed} onRetry={() => void blocks.refetch()} />
         ) : rows.length === 0 ? (
-          <p className="pb-fade py-8 text-center text-sm text-muted-foreground">{words.empty}</p>
+          <p className="pb-fade text-sm text-muted-foreground">{words.empty}</p>
         ) : (
           <LongList
             rows={rows}

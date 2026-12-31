@@ -2,11 +2,11 @@
 
 export const blockingZhTW = {
   section: {
+    empty: '你尚未封鎖任何使用者。',
     title: '已封鎖的使用者',
     about: '被封鎖的使用者無法找到你、邀請你加入空間，也無法與你分享頁面。對方不會收到通知。',
     aboutOrganizations: '在你們共同所屬的組織中，封鎖僅會停止與對方操作相關的通知。',
     add: '封鎖使用者',
-    empty: '你尚未封鎖任何使用者。',
     loadFailed: '無法載入已封鎖的使用者',
     search: '搜尋已封鎖的使用者',
     viewAll: (n: number) => `檢視全部 ${n} 位`,

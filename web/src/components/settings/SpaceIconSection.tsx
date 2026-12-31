@@ -64,7 +64,7 @@ export function SpaceIconSection({ space, readOnly }: { space: SpaceInfo; readOn
   }
 
   return (
-    <SettingsSection title={w.title} id="space-icon-title" help={w.help}>
+    <SettingsSection title={w.title} id="space-icon-title">
       <div className="flex flex-wrap items-center gap-3">
         {/* The mark says what the icon is; in words only to a screen reader. */}
         <div data-slot="space-icon-state">

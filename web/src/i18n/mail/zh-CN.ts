@@ -105,8 +105,7 @@ export const mailZhCN = {
     toApp: '返回首页',
   },
   account: {
-    title: '邮箱',
-    none: '尚未填写邮箱',
+    help: '已验证的邮箱可用于找回密码，也能让单点登录识别你的账号。',
     verified: '已验证',
     unverified: '未验证',
     verify: '发送验证邮件',
@@ -115,12 +114,12 @@ export const mailZhCN = {
     notConfigured: '服务器尚未开通发信，因此当前无法验证邮箱。',
     rateLimited: '请稍后再试。',
     failed: '无法发送验证邮件',
-    help: '已验证的邮箱可用于找回密码，也能让单点登录识别你的账号。',
   },
   // More than one address per account (accounts.multipleEmails).
   emails: {
     title: '邮箱地址',
-    help: '主邮箱是你账号的标识，通知发送到该邮箱。任何已验证的邮箱都可以用于登录和找回密码。新添加的邮箱须点击发送给它的链接后才生效。',
+    help: '任何已验证的邮箱都可以用于登录和找回密码。',
+    addVerified: '验证后可用于登录和找回密码。',
     helpNoMail: '主邮箱是你账号的标识。服务器尚未开通发信，无法在此添加或更换邮箱。请联系站点管理员。',
     none: '尚未添加邮箱地址',
     noneNoMail: '服务器尚未开通发信，无法在此添加邮箱。请联系站点管理员设置。',

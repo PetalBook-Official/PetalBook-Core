@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { Copy, ExternalLink, EyeOff, Globe, RefreshCw, Save, Upload } from 'lucide-react'
 import { Link } from 'react-router'
 import { useSettingsLink } from '@/components/settings/useSettings'
@@ -61,7 +61,7 @@ function why(e: unknown, fallback: string): string {
 export default function PublishingPanel() {
   const q = usePublishing()
   return (
-    <SettingsSection title={a.title} id="publishing-title" help={a.description} icon={<Globe className="size-4" />}>
+    <SettingsSection title={a.title} id="publishing-title" icon={<Globe className="size-4" />}>
       {q.isPending ? (
         <PanelSkeleton />
       ) : q.isError ? (
@@ -77,6 +77,9 @@ function Body({ v }: { v: Publishing }) {
   const { manage } = useSpacePermissions()
   // Whether the form has a way of publishing switched on: off, the switches are all there is to see.
   const [on, setOn] = useState(v.publish.site || !!v.publish.githubPages)
+  // A save draws the form anew: the version that was left, so that the keyboard that was in it is given a place.
+  const leftRef = useRef('')
+  const version = JSON.stringify(v.publish)
   return (
     <div className="flex flex-col gap-6">
       <Reveal open={!!v.takenDown}>
@@ -98,10 +101,13 @@ function Body({ v }: { v: Publishing }) {
         <SettingsNote>{a.targetOff}</SettingsNote>
       )}
       {!manage && <p className="text-xs text-muted-foreground">{a.noManage}</p>}
-      <Form key={JSON.stringify(v.publish)} v={v} manage={manage} onToggle={setOn} />
+      <Form key={version} v={v} manage={manage} onToggle={setOn} leftRef={leftRef} />
       <Reveal open={!!v.githubPages}>{v.githubPages && <GithubStatus g={v.githubPages} manage={manage} />}</Reveal>
       <Reveal open={v.withheld.length > 0}>{v.withheld.length > 0 && <WithheldPages v={v} manage={manage} />}</Reveal>
-      <Reveal open={on}>{on && <PublicPages v={v} manage={manage} />}</Reveal>
+      {/* Who only reads has no switch to turn: the pages marked for publishing are listed for them either way. */}
+      <Reveal open={on || (!manage && v.pages.length > 0)}>
+        {(on || (!manage && v.pages.length > 0)) && <PublicPages v={v} manage={manage} />}
+      </Reveal>
       {manage && v.publish.site && v.publish.slug && <PublicTraffic />}
     </div>
   )
@@ -123,7 +129,17 @@ function useNameSay(name: string, saved: string, ask: boolean): NameSay {
   return q.data.available ? 'available' : q.data.reason
 }
 
-function Form({ v, manage, onToggle }: { v: Publishing; manage: boolean; onToggle: (on: boolean) => void }) {
+function Form({
+  v,
+  manage,
+  onToggle,
+  leftRef,
+}: {
+  v: Publishing
+  manage: boolean
+  onToggle: (on: boolean) => void
+  leftRef: RefObject<string>
+}) {
   const toast = useOwnToast()
   const put = usePutPublishing()
   const s = v.publish
@@ -156,6 +172,8 @@ function Form({ v, manage, onToggle }: { v: Publishing; manage: boolean; onToggl
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
     if (locked) return
+    // With both ways off the fields are put away: nothing of them is checked, and what is saved of them stays.
+    if (!site && !gh) return send({ ...s, site, githubPages: null })
     if (site && name === '') return setError(a.slugRequired)
     if (name !== '' && !SLUG.test(name)) return setError(a.slugInvalid)
     if (site && say === 'taken') return setError(a.errors.slug_taken)
@@ -183,8 +201,12 @@ function Form({ v, manage, onToggle }: { v: Publishing; manage: boolean; onToggl
       index,
       theme: 'default',
     }
+    send(input)
+  }
+  const send = (input: PublishSection) => {
     setError('')
     setRefusedField('')
+    leftRef.current = JSON.stringify(v.publish)
     void put.mutateAsync(input).then(
       () => toast.success(a.saved),
       (e) => {
@@ -223,22 +245,34 @@ function Form({ v, manage, onToggle }: { v: Publishing; manage: boolean; onToggl
   }
   const anyOn = site || gh
   useEffect(() => onToggle(anyOn), [anyOn, onToggle])
+  // What is put away (both ways off) is no change.
   const dirty =
     site !== s.site ||
-    slug !== s.slug ||
-    title !== s.title ||
-    home !== (s.home ?? '') ||
-    fields !== s.fields.join(', ') ||
-    showFolders !== s.showFolders ||
-    index !== s.index ||
     gh !== (g0 !== null) ||
+    (anyOn &&
+      (slug !== s.slug ||
+        title !== s.title ||
+        home !== (s.home ?? '') ||
+        fields !== s.fields.join(', ') ||
+        showFolders !== s.showFolders ||
+        index !== s.index)) ||
     (gh &&
       (ghVia !== (g0?.via ?? 'app') ||
         ghRepo !== (g0?.repository ?? '') ||
         ghBranch !== (g0?.branch ?? 'gh-pages') ||
         ghDomain !== (g0?.domain ?? '')))
   const form = useRef<HTMLFormElement>(null)
-  const back = useCallback(() => form.current?.querySelector<HTMLElement>('#publishing-site') ?? null, [])
+  const back = useCallback(() => form.current?.querySelector<HTMLElement>('[data-slot="switch"]') ?? null, [])
+  useEffect(() => {
+    if (!leftRef.current || leftRef.current === JSON.stringify(v.publish)) return
+    leftRef.current = ''
+    // Only where the keyboard was left nowhere: on the page, or on the dialog itself.
+    const at = document.activeElement
+    if (at && at !== document.body && at.getAttribute('role') !== 'dialog') return
+    form.current
+      ?.querySelector<HTMLElement>('[data-slot="switch"]:not([data-disabled])')
+      ?.focus({ preventScroll: true })
+  }, [leftRef, v.publish])
   return (
     <form ref={form} onSubmit={submit} noValidate className="flex flex-col gap-3">
       <SettingsRows>
@@ -247,9 +281,18 @@ function Form({ v, manage, onToggle }: { v: Publishing; manage: boolean; onToggl
           title={a.site}
           // Turning it off takes the pages from those who read them: said where there is something to turn off.
           help={siteOff ? a.targetOff : s.site ? a.siteHelp : undefined}
+          more={a.description}
           controlId="publishing-site"
         >
-          <Switch id="publishing-site" checked={site} disabled={locked || siteOff} onCheckedChange={setSite} />
+          <Switch
+            id="publishing-site"
+            checked={site}
+            disabled={locked || siteOff}
+            onCheckedChange={(x) => {
+              setSite(x)
+              setError('')
+            }}
+          />
         </SettingsRow>
         <SettingsRow
           inline
@@ -258,7 +301,15 @@ function Form({ v, manage, onToggle }: { v: Publishing; manage: boolean; onToggl
           more={ghOff ? undefined : a.github.onHelp}
           controlId="publishing-github"
         >
-          <Switch id="publishing-github" checked={gh} disabled={locked || ghOff} onCheckedChange={setGh} />
+          <Switch
+            id="publishing-github"
+            checked={gh}
+            disabled={locked || ghOff}
+            onCheckedChange={(x) => {
+              setGh(x)
+              setError('')
+            }}
+          />
         </SettingsRow>
       </SettingsRows>
       <Reveal open={gh}>

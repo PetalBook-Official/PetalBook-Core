@@ -29,7 +29,7 @@ import { useDebounced } from '@/lib/useDebounced'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
-import { SettingsNote, SettingsSection } from './SettingsParts'
+import { SettingsSection } from './SettingsParts'
 import { CARD_EDGE } from '@/lib/density'
 import { Reveal, Rows, useOpening } from '@/components/ui/motion'
 
@@ -68,16 +68,16 @@ export function MyGroupsPanel() {
   const q = find.trim().toLocaleLowerCase()
   const offered = mine.filter((g) => g.id === id || g.name.toLocaleLowerCase().includes(q))
   return (
-    <SettingsSection title={tm.title} id="my-admin-groups-heading" help={tm.help}>
+    <SettingsSection title={tm.title} id="my-admin-groups-heading">
       {account.isPending ? (
         <PanelSkeleton />
-      ) : mine.length === 0 ? (
-        <SettingsNote>{tm.none}</SettingsNote>
-      ) : (
+      ) : mine.length === 0 ? null : (
         <>
           {mine.length > 1 && (
             <div className="grid max-w-sm gap-1.5">
-              <Label htmlFor="my-group-pick">{tm.pick}</Label>
+              <Label htmlFor="my-group-pick" className="sr-only">
+                {tm.pick}
+              </Label>
               {mine.length >= 10 && (
                 <Input
                   type="search"
@@ -293,7 +293,8 @@ function Spaces({ group }: { group: MyGroup }) {
         <h4 id="my-group-spaces-heading" className="text-sm font-semibold">
           {ta.spacesTitle} <span className="font-normal text-muted-foreground tabular-nums">({group.spaces})</span>
         </h4>
-        <div className="-my-1.5 pointer-coarse:-my-2">
+        {/* Why nothing here can be changed. */}
+        <div className="relative z-10 -my-1.5 pointer-coarse:-my-2">
           <HelpPopover label={t.settingsUi.about(ta.spacesTitle)}>{tm.readOnlySpaces}</HelpPopover>
         </div>
       </div>

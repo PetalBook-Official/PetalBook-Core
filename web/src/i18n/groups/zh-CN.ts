@@ -206,9 +206,8 @@ export const groupsZhCN = {
   // 账号设置里的「我的组」
   mine: {
     title: '你管理的组',
-    help: '你可以向这些组添加和移除成员，也能查看它们所在的空间。你不具有组织的其他管理权限。',
     pick: '组',
-    none: '你未管理任何组。',
+    readOnlySpaces: '只能查看；空间的成员由空间自行管理。',
     appointOff: '只有组织管理员能将用户设为组管理员。',
     syncedNote: '这个组的成员来自登录同步：你可以查看，但不能修改。',
     loadFailed: '无法加载这个组',
@@ -217,12 +216,10 @@ export const groupsZhCN = {
     steppedDown: '你已不再管理这个组',
     removeSelf: '退出这个组',
     left: '你已退出这个组',
-    readOnlySpaces: '这个组所在的空间以及它在每个空间中的角色。你只能查看；空间的成员由空间自行管理。',
   },
   account: {
     title: '我的组',
     adminOf: '你是这个组的管理员',
-    help: '你所在的组。组被加入空间后，你将按组的角色访问这些空间。',
     none: '你不属于任何组。',
     all: (n: number) => `查看全部 ${n} 个组`,
     search: '搜索组',

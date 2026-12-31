@@ -1,10 +1,10 @@
 export const blockingZhCN = {
   section: {
+    empty: '你尚未屏蔽任何用户。',
     title: '已屏蔽的用户',
     about: '被屏蔽的用户无法找到你、邀请你加入空间，也无法与你分享页面。对方不会收到通知。',
     aboutOrganizations: '在你们共同所属的组织中，屏蔽仅会停止与对方操作相关的通知。',
     add: '屏蔽用户',
-    empty: '你尚未屏蔽任何用户。',
     loadFailed: '无法加载已屏蔽的用户',
     search: '搜索已屏蔽的用户',
     viewAll: (n: number) => `查看全部 ${n} 位`,

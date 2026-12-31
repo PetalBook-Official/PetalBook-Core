@@ -11,15 +11,12 @@ export type SectionId =
   | 'preferences'
   | 'notifications'
   | 'security'
-  | 'blocked'
   | 'tokens'
   | 'connections'
   | 'organizations'
-  | 'groups'
   | 'general'
   | 'types'
   | 'templates'
-  | 'home'
   | 'members'
   | 'sync'
   | 'publishing'
@@ -39,15 +36,12 @@ export const SECTIONS: readonly SectionDef[] = [
   { id: 'preferences', group: 'account' },
   { id: 'notifications', group: 'account' },
   { id: 'security', group: 'account' },
-  { id: 'blocked', group: 'account' },
   { id: 'tokens', group: 'account' },
   { id: 'connections', group: 'account' },
   { id: 'organizations', group: 'account' },
-  { id: 'groups', group: 'account' },
   { id: 'general', group: 'space' },
   { id: 'types', group: 'space' },
   { id: 'templates', group: 'space' },
-  { id: 'home', group: 'space' },
   { id: 'members', group: 'space' },
   { id: 'sync', group: 'space' },
   { id: 'publishing', group: 'space' },
@@ -84,6 +78,26 @@ export interface Visibility {
   // The spaces are still being read, so it is not yet known where Import & export belongs.
   spacesPending?: boolean
 }
+
+// Parts of a page that had a section of their own: its address (`/settings/blocked`) still leads to the part. Who may
+// not have the part is led to the page without it.
+export const MOVED = {
+  blocked: { section: 'security', hash: '#blocked-heading', has: () => true },
+  groups: {
+    section: 'organizations',
+    hash: '#my-admin-groups-heading',
+    has: (v: Visibility) => hasGroupsPart(v),
+  },
+  home: { section: 'general', hash: '#home-heading', has: (v: Visibility) => hasHomePart(v) },
+} as const satisfies Record<string, { section: SectionId; hash: string; has: (v: Visibility) => boolean }>
+export type MovedId = keyof typeof MOVED
+export const movedFrom = (v: string | undefined) =>
+  v !== undefined && Object.hasOwn(MOVED, v) ? MOVED[v as MovedId] : undefined
+
+// Under Organizations: the groups the person administers, whose people are theirs to change.
+export const hasGroupsPart = (v: Visibility) => v.mode === 'accounts' && v.signedIn && v.administersGroup === true
+// Under General: where the text on the space's home page comes from, for those who manage it to say.
+export const hasHomePart = (v: Visibility) => v.hasSpace && v.canRead && v.canManage === true
 
 // What Storage has: this device in an app, the cloud with an account.
 export const hasStorageParts = (v: Pick<Visibility, 'mode' | 'signedIn'>): { device: boolean; cloud: boolean } => ({
@@ -123,12 +137,9 @@ export function visibleSections(v: Visibility): SectionDef[] {
       case 'tokens':
       case 'profile':
       case 'security':
-      case 'blocked':
       case 'connections':
       case 'organizations':
         return v.mode === 'accounts' && v.signedIn
-      case 'groups':
-        return v.mode === 'accounts' && v.signedIn && v.administersGroup === true
       case 'preferences':
       case 'about':
         return true
@@ -143,8 +154,6 @@ export function visibleSections(v: Visibility): SectionDef[] {
       case 'templates':
         // Reading the types is reading the space; changing them is for those who manage it.
         return v.hasSpace && v.canRead
-      case 'home':
-        return v.hasSpace && v.canRead && v.canManage === true
       // Importing writes pages; exporting the space only reads them: the section is for whoever may do either. It also
       // holds the person's exports from every space, so a signed-in person always has it.
       case 'import':

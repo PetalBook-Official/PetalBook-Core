@@ -6,7 +6,6 @@ export const deleteAccountZhTW = {
   title: '刪除帳號',
   intro: '刪除帳號後，你的個人空間、只有你一人的空間以及帳號資料都將永久刪除，無法復原。',
   grace: (days: number) => `你可以選擇 ${days} 天後刪除，在此期間重新登入即可取消；也可以立即刪除。`,
-  exportHelp: '刪除前，建議先下載你的帳號資料和空間匯出。',
   exportFirst: '先匯出我的資料',
   open: '刪除帳號',
   loadFailed: '無法載入刪除帳號的資訊',

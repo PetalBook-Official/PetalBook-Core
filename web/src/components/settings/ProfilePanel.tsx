@@ -10,6 +10,7 @@ import { SettingsSection } from './SettingsParts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { HelpPopover } from '@/components/ui/list-toolbar'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { EditProfileDialog, PendingEmail } from '@/components/people/ProfileDialogs'
 import { lang, t } from '@/i18n'
@@ -89,7 +90,7 @@ function MyGroups({ account }: { account: AccountInfo }) {
     return () => watch.disconnect()
   }, [account.groups])
   return (
-    <SettingsSection title={tg.account.title} id="my-groups-heading" help={tg.account.help}>
+    <SettingsSection title={tg.account.title} id="my-groups-heading">
       {groups.length === 0 ? (
         <p className="text-sm text-muted-foreground">{tg.account.none}</p>
       ) : (
@@ -262,6 +263,12 @@ function EmailVerification({ user, undeliverable }: { user: AccountInfo['user'];
         {user.emailVerified ? tm.account.verified : tm.account.unverified}
       </Badge>
       {undeliverable && <Badge variant="outline">{tm.emails.undeliverable}</Badge>}
+      {/* What a verified address is for; without mail there is no resetting a password. */}
+      {mailOn && (
+        <div className="relative z-10 -my-1.5 pointer-coarse:-my-2">
+          <HelpPopover label={t.settingsUi.about(tm.emails.title)}>{tm.account.help}</HelpPopover>
+        </div>
+      )}
       {!user.emailVerified && mailOn && (
         <Button type="button" size="sm" variant="outline" busy={busy && tm.account.sending} onClick={() => void ask()}>
           <MailCheck aria-hidden="true" />

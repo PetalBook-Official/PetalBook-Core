@@ -1,12 +1,10 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import {
   ArrowDownUp,
-  Ban,
   Bell,
   Building2,
   Globe,
   HardDrive,
-  House,
   Info,
   KeyRound,
   LayoutTemplate,
@@ -47,8 +45,14 @@ export function SettingsSection({
   icon,
   help,
   actions,
+  count,
+  countWords,
 }: {
   title: string
+  // How many the section lists, beside the heading.
+  count?: number
+  // The count alone, in words: under a page's own name this takes the heading's place.
+  countWords?: string
   children: ReactNode
   id?: string
   description?: ReactNode
@@ -60,8 +64,9 @@ export function SettingsSection({
 }) {
   const auto = useId()
   const headingId = id ?? auto
-  const said = useContext(PageName) === title
-  const line = !said || !!help || !!actions
+  // With a count, the page's name stands for the heading only where the count has words of its own.
+  const said = useContext(PageName) === title && (count === undefined || countWords !== undefined)
+  const line = !said || !!help || !!actions || countWords !== undefined
   return (
     <section
       id={said ? headingId : undefined}
@@ -73,6 +78,9 @@ export function SettingsSection({
         <div className={`grid grid-cols-1 ${said && actions ? 'gap-2' : 'gap-0.5'}`}>
           {line && (
             <div className="flex items-center gap-1">
+              {said && countWords !== undefined && (
+                <p className="min-w-0 text-sm text-muted-foreground tabular-nums">{countWords}</p>
+              )}
               {!said && (
                 <h3
                   id={headingId}
@@ -80,6 +88,9 @@ export function SettingsSection({
                 >
                   {icon}
                   {title}
+                  {count !== undefined && (
+                    <span className="font-normal text-muted-foreground tabular-nums">({count})</span>
+                  )}
                 </h3>
               )}
               {help && (
@@ -87,7 +98,7 @@ export function SettingsSection({
                 // the end of the line, and its picture ends where the rows' controls do: the button's room round it
                 // (8 px; 10 on a touch screen) hangs out.
                 <div
-                  className={`-my-1.5 shrink-0 pointer-coarse:-my-2 ${said ? `ml-auto ${actions ? '' : '-mr-2 pointer-coarse:-mr-2.5'}` : ''}`}
+                  className={`relative z-10 -my-1.5 shrink-0 pointer-coarse:-my-2 ${said ? `ml-auto ${actions ? '' : '-mr-2 pointer-coarse:-mr-2.5'}` : ''}`}
                 >
                   <HelpPopover label={t.settingsUi.about(title)}>{help}</HelpPopover>
                 </div>
@@ -132,9 +143,10 @@ export function SettingsRow({
   inline = false,
   more,
   headingId,
+  helpId: given,
 }: {
   title: string
-  help?: string
+  help?: ReactNode
   children: ReactNode
   controlId?: string
   required?: boolean
@@ -146,13 +158,16 @@ export function SettingsRow({
   more?: ReactNode
   // The row is a section of its own (SettingsField): its name is the section's heading.
   headingId?: string
+  // The id of the line under the name, for a control that names it as its description.
+  helpId?: string
 }) {
-  const helpId = useId()
+  const own = useId()
+  const helpId = given ?? own
   const Name = headingId ? 'h3' : 'div'
   const named = `text-sm ${headingId ? 'font-semibold [overflow-wrap:anywhere]' : 'font-medium'}`
   return (
     <div
-      className={`flex items-center justify-between gap-6 py-3 ${SETTING_ROW} ${inline ? `${SETTING_ROW_INLINE} @max-[14rem]:has-[[data-slot=button]]:flex-col @max-[14rem]:has-[[data-slot=button]]:items-stretch @max-[14rem]:has-[[data-slot=button]]:gap-2.5 pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5` : `${SETTING_ROW_STACKED} @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5`} ${changed ? "relative before:absolute before:inset-y-1 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
+      className={`flex items-center justify-between gap-6 py-3 pointer-coarse:min-h-11 ${SETTING_ROW} ${inline ? `${SETTING_ROW_INLINE} @max-[14rem]:has-[[data-slot=button]]:flex-col @max-[14rem]:has-[[data-slot=button]]:items-stretch @max-[14rem]:has-[[data-slot=button]]:gap-2.5 pointer-fine:@max-xl:flex-col pointer-fine:@max-xl:items-stretch pointer-fine:@max-xl:gap-2.5` : `${SETTING_ROW_STACKED} @max-xl:flex-col @max-xl:items-stretch @max-xl:gap-2.5`} ${changed ? "relative before:absolute before:inset-y-1 before:-left-3 before:w-1 before:rounded-full before:bg-primary before:content-['']" : ''}`}
       data-slot="settings-row"
       data-changed={changed ? '' : undefined}
     >
@@ -173,7 +188,7 @@ export function SettingsRow({
             </Name>
           )}
           {more && (
-            <div className="-my-1.5 -ml-1 shrink-0 pointer-coarse:-my-2">
+            <div className="relative z-10 -my-1.5 -ml-1 shrink-0 pointer-coarse:-my-2">
               <HelpPopover label={t.settingsUi.about(title)}>{more}</HelpPopover>
             </div>
           )}
@@ -212,15 +227,12 @@ const ICONS: Record<Exclude<SectionId, 'profile'>, typeof User> = {
   preferences: SlidersHorizontal,
   notifications: Bell,
   security: ShieldCheck,
-  blocked: Ban,
   tokens: KeyRound,
   connections: Link2,
   organizations: Building2,
-  groups: Users,
   general: Settings,
   types: Shapes,
   templates: LayoutTemplate,
-  home: House,
   sync: RepositoryIcon,
   publishing: Globe,
   import: ArrowDownUp,

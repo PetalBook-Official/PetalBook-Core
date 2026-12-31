@@ -95,13 +95,11 @@ describe('the settings dialog, accounts mode, administrator', () => {
       t.settingsUi.sections.preferences,
       t.settingsUi.sections.notifications,
       t.settingsUi.sections.security,
-      t.settingsUi.sections.blocked,
       t.settingsUi.sections.tokens,
       t.settingsUi.sections.organizations,
       t.settingsUi.sections.general,
       t.settingsUi.sections.types,
       t.settingsUi.sections.templates,
-      t.settingsUi.sections.home,
       t.settingsUi.sections.members,
       t.settingsUi.sections.sync,
       t.settingsUi.sections.publishing,
@@ -191,11 +189,11 @@ describe('the settings dialog, accounts mode, administrator', () => {
     await open('/settings/profile')
     // Entries that depend on what the server offers come and go with their answers: wait for all of them.
     await settle(
-      () => navLinks().length === 17 && !navLinks().includes(t.settingsUi.sections.connections),
+      () => navLinks().length === 15 && !navLinks().includes(t.settingsUi.sections.connections),
       'the sections',
     )
     const items = [...dialog()!.querySelectorAll('nav a')]
-    expect(items).toHaveLength(17)
+    expect(items).toHaveLength(15)
     for (const a of items) expect(a.querySelector('[data-slot="section-icon"]'), a.textContent ?? '').not.toBeNull()
   })
 
@@ -393,7 +391,6 @@ describe('the settings dialog, single-user mode', () => {
       t.settingsUi.sections.general,
       t.settingsUi.sections.types,
       t.settingsUi.sections.templates,
-      t.settingsUi.sections.home,
       t.settingsUi.sections.import,
       t.settingsUi.sections.about,
     ])
@@ -419,7 +416,7 @@ describe('the settings dialog, single-user mode', () => {
     await settle(() => panelText().includes(t.inboxSetting.title), 'general')
     // (the automatic cleanup's switch and days are the space's own settings and are editable here too)
     const inputs = [...page().querySelectorAll<HTMLInputElement>('input:not([type="file"])')].filter(
-      (i) => !i.closest('[aria-labelledby="auto-cleanup-title"]'),
+      (i) => !i.closest('[aria-labelledby="auto-cleanup-title"], [data-slot="home-text"]'),
     )
     expect(inputs).toHaveLength(2)
     expect(inputs.every((i) => i.readOnly)).toBe(true)

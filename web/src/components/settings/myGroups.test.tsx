@@ -5,11 +5,11 @@ import type { FixtureData } from '@/api/fixtures/data/model'
 import { t } from '@/i18n'
 import { tg } from '@/i18n/groups'
 import { tp } from '@/i18n/people'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, settle, type, type FxMounted, openHelp } from '@/testing/harness'
 import { addGroup, addPerson } from '@/testing/adminScene'
 import SettingsRoute from './SettingsRoute'
 
-// The Groups section of the settings: a person who administers a group changes its people and sees its spaces.
+// The groups one administers, under Organizations in the settings: a person who administers a group changes its people and sees its spaces.
 
 beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
@@ -57,7 +57,7 @@ function scene(extra: Partial<Parameters<typeof addGroup>[3]> = {}, appoint = fa
 }
 
 async function open(data: (d: FixtureData) => void) {
-  m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts', data }, entries: ['/settings/groups'] })
+  m = await mount(routes, { signIn: true, fixtures: { mode: 'accounts', data }, entries: ['/settings/organizations'] })
   await settle(() => text().includes(tm.title) && people().length > 0, 'the groups section')
 }
 
@@ -77,7 +77,10 @@ describe('the groups a person administers', () => {
     // They are marked, and the group's spaces are listed, read only.
     expect(people().filter((li) => li.textContent?.includes(ta.adminBadge))).toHaveLength(1)
     expect(text()).toContain('Handbook')
-    expect(text()).not.toContain(tm.readOnlySpaces)
+    // Why nothing here can be changed is in the "?" of the spaces.
+    expect(await openHelp(document.getElementById('my-group-spaces-heading')!.parentElement!)).toContain(
+      tm.readOnlySpaces,
+    )
     expect(text()).toContain(tm.appointOff)
     expect(button(tp.add)).toBeDefined()
   })
@@ -92,7 +95,7 @@ describe('the groups a person administers', () => {
           addGroup(d, 'Product', 'local', { members: [me.id] })
         },
       },
-      entries: ['/settings/groups'],
+      entries: ['/settings/organizations'],
     })
     await settle(() => document.querySelector('nav') !== null, 'the settings')
     expect(text()).not.toContain(tm.title)
@@ -181,11 +184,11 @@ describe('a person in a hundred groups with long names', () => {
     expect([...rows()].map((li) => li.querySelector('[title]')!.getAttribute('title'))).toEqual([name(42)])
   })
 
-  it('searches the groups one administers on the Groups page, from ten on', async () => {
+  it('searches the groups one administers on the Organizations page, from ten on', async () => {
     m = await mount(routes, {
       signIn: true,
       fixtures: { mode: 'accounts', data: hundred },
-      entries: ['/settings/groups'],
+      entries: ['/settings/organizations'],
     })
     await settle(() => document.querySelector('#my-group-pick') !== null, 'the choice')
     const options = () => document.querySelectorAll('#my-group-pick option')

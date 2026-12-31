@@ -39,6 +39,7 @@ import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
 import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { DeviceConnectButton } from './DeviceConnect'
+import { useGitHubInstallations } from '@/api/githubInstalls'
 import { GitHubInstallations } from './GitHubInstallations'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
 import { CARD_EDGE, SECTION_STACK } from '@/lib/density'
@@ -124,6 +125,7 @@ export function labelsFor(p: Provider): Labels {
 export function ConnectionsPanel() {
   const session = useSession()
   const info = useConnections(session.data?.mode === 'accounts' && !!session.data.user)
+  const outside = useOutside('connections')
   if (info.isPending || !session.data) return <SectionSkeleton />
   if (info.isError)
     return (
@@ -136,22 +138,37 @@ export function ConnectionsPanel() {
   const admin = administers(session.data.user)
   // Only the platforms a person can connect an account to, and that the server has set up.
   const rows = info.data.providers.filter((p) => p.capabilities.connectAccount && p.configured)
+  // The providers one installs an App of the site at. Each installation stands in its provider's block; one of a
+  // provider that has no block here, in the first such block, else in the first block.
+  const installers = rows.filter((p) => p.capabilities.installations && p.owner === 'site').map((p) => p.id)
+  const rest = installers[0] ?? rows[0]?.id
   return (
     <div className={`flex flex-col ${SECTION_STACK}`}>
       <Failure providers={info.data.providers} />
       {rows.length === 0 ? (
-        <SettingsNote>
-          {tg.account.notConfigured}
-          {admin ? ` ${tg.account.notConfiguredAdmin}` : ''}
-        </SettingsNote>
+        <>
+          <SettingsNote>
+            {tg.account.notConfigured}
+            {admin ? ` ${tg.account.notConfiguredAdmin}` : ''}
+          </SettingsNote>
+          {/* No block to stand in: what is installed already is still within reach. */}
+          <GitHubInstallations of="mine" returnTo={outside.back} quiet />
+        </>
       ) : (
         rows.map((p) => (
           <ProviderRow
             key={p.id}
             provider={p}
             admin={admin}
-            // The installations of every provider are one list, under the first that has them.
-            installs={p.id === rows.find((r) => r.capabilities.installations)?.id}
+            installer={installers.includes(p.id)}
+            takes={
+              installers.includes(p.id) || p.id === rest
+                ? (id) =>
+                    installers.includes(p.id)
+                      ? id === p.id || (p.id === rest && !installers.includes(id))
+                      : !installers.includes(id)
+                : undefined
+            }
           />
         ))
       )}
@@ -160,7 +177,19 @@ export function ConnectionsPanel() {
 }
 
 // One platform: its reminders of places that did not finish syncing, then the account.
-function ProviderRow({ provider, admin, installs }: { provider: Provider; admin: boolean; installs: boolean }) {
+function ProviderRow({
+  provider,
+  admin,
+  installer,
+  takes,
+}: {
+  provider: Provider
+  admin: boolean
+  // Whether an App of the site is installed at this provider.
+  installer: boolean
+  // The installations that stand in this block; none where nothing is installed for this provider.
+  takes?: (provider: string) => boolean
+}) {
   const { app, userAuthorization, connection, leftovers } = provider
   const labels = labelsFor(provider)
   // Connected and not take each other's place.
@@ -171,6 +200,8 @@ function ProviderRow({ provider, admin, installs }: { provider: Provider; admin:
   const starts = connection === null && userAuthorization
   // Connected meanwhile: the dialog is done with, also for after a later disconnect.
   if (asking && !starts) setAsking(false)
+  const installs = useGitHubInstallations('mine', !!takes).data
+  const installed = !!takes && [...(installs?.items ?? []), ...(installs?.pending ?? [])].some((i) => takes(i.provider))
   const appLink = app && (
     <p className="text-xs text-muted-foreground">
       <a
@@ -194,12 +225,12 @@ function ProviderRow({ provider, admin, installs }: { provider: Provider; admin:
         id={`connection-${provider.id}-title`}
         icon={<BrandIcon type={provider.type} className="size-4" />}
         help={
-          starts ? undefined : (
+          !starts || installed ? (
             <div className="grid gap-2">
-              <p>{labels.intro}</p>
-              {installs && <p>{tg.installs.introMine}</p>}
+              {!starts && <p>{labels.intro}</p>}
+              {(installer || installed) && <p>{tg.installs.introMine}</p>}
             </div>
-          )
+          ) : undefined
         }
         actions={
           starts && (
@@ -226,8 +257,10 @@ function ProviderRow({ provider, admin, installs }: { provider: Provider; admin:
           </div>
         )}
         {!starts && appLink}
+        {takes && (
+          <GitHubInstallations of="mine" returnTo={outside.back} takes={takes} own={provider.id} quiet={starts} />
+        )}
       </SettingsSection>
-      {installs && <GitHubInstallations of="mine" returnTo={outside.back} quiet={starts} said={!starts} />}
       {starts && (
         <ResponsiveDialog open={asking} onOpenChange={setAsking} title={labels.connect} description={labels.intro}>
           <div className="flex min-w-0 flex-col gap-4 py-1" data-connecting={provider.id}>
@@ -246,7 +279,9 @@ function ProviderRow({ provider, admin, installs }: { provider: Provider; admin:
               }
             />
             {appLink}
-            {installs && <GitHubInstallations of="mine" returnTo={outside.back} />}
+            {takes && (
+              <GitHubInstallations of="mine" returnTo={outside.back} takes={takes} own={provider.id} inDialog />
+            )}
           </div>
         </ResponsiveDialog>
       )}

@@ -152,7 +152,9 @@ describe('the templates section: someone who manages the space', () => {
   it('says so when there are no templates', async () => {
     await openSingle(() => {})
     expect(panelText()).toContain(tt.settings.none)
-    expect(panelText()).toContain(tt.defaults.noFolders)
+    // With none there is no folder default to set, and nothing is said of one.
+    expect(panelText()).not.toContain(tt.defaults.noFolders)
+    expect(button(tt.defaults.addFolder)).toBeUndefined()
   })
 
   it('makes a template: the name is checked first, and what is sent is the header and the body', async () => {
@@ -568,6 +570,8 @@ describe('the templates section: someone who manages the space', () => {
 
   it('sets the default template of a folder from the list, takes it away, and sets the one of quick notes', async () => {
     await openSingle()
+    await click(button(tt.defaults.addFolder))
+    await settle(() => button(tt.defaults.setFolder) !== undefined, 'the row')
     expect(button(tt.defaults.setFolder)!.disabled).toBe(true)
     await settle(
       () => dialog().querySelector(`select[aria-label="${tt.defaults.folder}"] option[value="Work"]`) !== null,
@@ -586,7 +590,9 @@ describe('the templates section: someone who manages the space', () => {
     expect(defaultsPuts().at(-1)).toEqual({ quickNote: '日记' })
     await type(field('template-quick'), '')
     await settle(() => listed().defaults.quickNote === '', 'the quick note default gone')
-    // Only folders can have one: the root is not offered.
+    // The row goes away once a default is set. Only folders can have one: the root is not offered.
+    await click(button(tt.defaults.addFolder))
+    await settle(() => dialog().querySelector(`select[aria-label="${tt.defaults.folder}"]`) !== null, 'the row again')
     const folders = [
       ...dialog().querySelectorAll<HTMLOptionElement>(`select[aria-label="${tt.defaults.folder}"] option`),
     ].map((o) => o.value)
@@ -648,6 +654,7 @@ describe('the templates section: someone who cannot manage the space', () => {
       expect(button(tt.settings.delete)).toBeUndefined()
       expect(button(tt.defaults.removeOf('Work'))).toBeUndefined()
       expect(button(tt.defaults.setFolder)).toBeUndefined()
+      expect(button(tt.defaults.addFolder)).toBeUndefined()
       expect(field('template-quick').disabled).toBe(true)
       // The default is shown all the same.
       expect(dialog().querySelector('li[data-default="Work"]')).not.toBeNull()

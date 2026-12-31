@@ -139,9 +139,9 @@ export function EmailsSection({ account }: { account: AccountInfo }) {
     <SettingsSection
       title={tm.emails.title}
       id="emails-heading"
+      help={isOn(mail) ? tm.emails.help : undefined}
       // Without mail nothing is sent: a line says so. With no address either, the line below says it all.
       description={noMail && emails.length ? tm.emails.helpNoMail : undefined}
-      help={mailOn ? tm.emails.help : undefined}
     >
       {emails.length === 0 && (
         <p className="text-sm text-muted-foreground">
@@ -379,6 +379,7 @@ function AddEmailInner({
           maxLength={254}
           disabled={sent !== ''}
         />
+        <p className="-mt-2 text-xs text-muted-foreground">{tm.emails.addVerified}</p>
         <Reveal open={!!error}>
           <FormMessage>{error}</FormMessage>
         </Reveal>

@@ -9,7 +9,7 @@ import { tmx } from '@/i18n/myExports'
 import { myExportsEn } from '@/i18n/myExports/en-US'
 import { myExportsZhCN } from '@/i18n/myExports/zh-CN'
 import { tr } from '@/i18n/reverify'
-import { click, installDomShims, mount, settle, type, type FxMounted } from '@/testing/harness'
+import { click, installDomShims, mount, settle, type, type FxMounted, openHelp } from '@/testing/harness'
 import { expectTapArea } from '@/testing/touch'
 import SettingsRoute from './SettingsRoute'
 
@@ -98,6 +98,7 @@ describe('the section', () => {
     expect(box()).toBeNull()
     expect(posts()).toHaveLength(0)
     expect(status()).toBeNull()
+    expect(await openHelp(section()!)).toContain(a.copyHelp)
   })
 
   it('says in its dialog what is included and what is not, and that the person is asked to verify again', async () => {

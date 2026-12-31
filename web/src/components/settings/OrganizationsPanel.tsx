@@ -15,7 +15,7 @@ import { absoluteTime } from '@/lib/time'
 import { t } from '@/i18n'
 import { torg } from '@/i18n/orgs'
 import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
-import { SECTION_STACK_Y } from '@/lib/density'
+import { SECTION_STACK } from '@/lib/density'
 import { Reveal } from '@/components/ui/motion'
 import { refusalOf } from '@/components/moderation/refusal'
 
@@ -40,11 +40,10 @@ export function OrganizationsPanel() {
     )
   const mine = session.data?.user?.tenants ?? []
   return (
-    <div className={SECTION_STACK_Y} data-slot="organizations">
+    <div className={`flex flex-col ${SECTION_STACK}`} data-slot="organizations">
       <SettingsSection
         title={torg.mine}
         id="my-organizations-heading"
-        help={torg.intro}
         actions={joinable.data.canCreate && <CreateOrganization />}
       >
         {mine.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{torg.none}</p>}
@@ -61,7 +60,7 @@ export function OrganizationsPanel() {
           ))}
         </SettingsRows>
       </SettingsSection>
-      <SettingsSection title={torg.joinHeading} id="join-organizations-heading" help={torg.joinHelp}>
+      <SettingsSection title={torg.joinHeading} id="join-organizations-heading">
         {joinable.data.organizations.length === 0 && (
           <p className="pb-fade text-sm text-muted-foreground">{torg.joinNone}</p>
         )}
