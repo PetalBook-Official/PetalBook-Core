@@ -129,6 +129,7 @@ import type {
   ConnectAnswer,
   ConnectAssetsInput,
   ConnectRemoteInput,
+  MissingAttachmentList,
   AuthProviders,
   DiscoveredSSO,
   Link,
@@ -369,13 +370,16 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
       ? b.reason === 'pixels'
         ? undefined
         : bytes(b.limit)
-      : size || quotaBytes
+      : size || quotaBytes || code === 'attachments_too_large'
         ? bytes(b.limit)
         : count(b.limit)
+  // The old attachment repository is gone (`files` and `bytes`, what the server has no copy of); the refusal of a
+  // move between organizations names `spaces` too.
+  const gone = code === 'attachments_unreachable' && b.spaces === undefined && typeof b.files === 'number'
   return {
     limit,
     used: quotaBytes ? bytes(b.used) : count(b.used),
-    size: bytes(b.size),
+    size: bytes(gone ? b.bytes : b.size),
     name: str(b.name),
     type: typeof b.type === 'string' ? b.type : undefined,
     types: Array.isArray(b.allowed) ? typeWords(b.allowed.filter((x) => typeof x === 'string')) : undefined,
@@ -397,6 +401,12 @@ export function errorParams(code: string, body: unknown, retryAfter: number | un
     date: str(b.nextAt) ? shortDate(new Date(str(b.nextAt)!)) : undefined,
     when: str(b.retryAt) ? momentText(str(b.retryAt)!) : undefined,
     reason: str(b.reason),
+    about: str(b.about),
+    count: count(gone ? b.files : b.count),
+    inHistory:
+      Array.isArray(b.files) && b.files.some((f) => (f as { inHistory?: unknown } | null)?.inHistory === true)
+        ? '1'
+        : undefined,
   }
 }
 
@@ -1894,6 +1904,14 @@ export function spaceApi(space: string, tenant?: string) {
     connectAssets: (input: ConnectAssetsInput) =>
       request<AssetsRemote>(base('/remote/assets'), { method: 'PUT', body: input }),
     disconnectAssets: () => request<void>(base('/remote/assets'), { method: 'DELETE' }),
+    // The attachments the server has no copy of.
+    missingAssets: (p: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) => {
+      const q = new URLSearchParams()
+      if (p.cursor) q.set('cursor', p.cursor)
+      if (p.limit) q.set('limit', String(p.limit))
+      const qs = q.toString()
+      return request<MissingAttachmentList>(base(`/assets/missing${qs ? `?${qs}` : ''}`), { signal })
+    },
     moveAssets: (to?: AssetsPlace) =>
       request<AssetsRemote>(base('/remote/assets/move'), { method: 'POST', ...(to ? { body: { to } } : {}) }),
     // 409 `conflict` without an attachment repository, while a move runs, or when the settings lock attachments to one.

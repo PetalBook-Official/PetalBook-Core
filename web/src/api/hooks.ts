@@ -232,6 +232,7 @@ export const keys = {
   connectJob: (space: string) => ['space', space, 'connect-job'] as const,
   spaceMove: (space: string) => ['space', space, 'storage-move'] as const,
   assetsRemote: (space: string) => ['space', space, 'remote', 'assets'] as const,
+  missingAssets: (space: string) => ['space', space, 'assets', 'missing'] as const,
   members: (space: string) => ['space', space, 'members'] as const,
   spaceRoles: (space: string) => ['space', space, 'roles'] as const,
   effectiveMembers: (space: string, q: string) => ['space', space, 'members', 'effective', q] as const,
@@ -1900,13 +1901,28 @@ function lookAgainAtAssets(qc: QueryClient, space: string, e: unknown) {
   return lookAgain(qc, space, e)
 }
 
+// The attachments the server has no copy of, 100 at a time.
+export function useMissingAssets(space: string, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: keys.missingAssets(space),
+    initialPageParam: '',
+    queryFn: ({ pageParam, signal }) =>
+      spaceApi(space).missingAssets({ cursor: pageParam || undefined, limit: 100 }, signal),
+    getNextPageParam: (last) => last.next || undefined,
+    enabled,
+  })
+}
+
 export function useConnectAssets(space: string) {
   const put = useAssetsCache(space)
   const qc = useQueryClient()
   return useMutation({
     ...secretMutation,
     mutationFn: (input: ConnectAssetsInput) => spaceApi(space).connectAssets(input),
-    onSuccess: put,
+    onSuccess: (v) => {
+      put(v)
+      void qc.invalidateQueries({ queryKey: keys.missingAssets(space) })
+    },
     onError: (e) => lookAgainAtAssets(qc, space, e),
   })
 }

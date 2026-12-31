@@ -29,6 +29,7 @@ import { memberInfo } from '../data/archive.ts'
 import { accessOfGeneral, byLink, inList, sharingRules } from '../data/sharing.ts'
 import { siteUsable } from '../data/siteStorage.ts'
 import { pausedByStorage } from './pressure.ts'
+import { noticesOf } from '../data/ownMoves.ts'
 import { addToList } from './sharing.ts'
 import { actingTenant, HOME_ID, inOrganizations, membershipsOf, tenantOfSpace } from '../places.ts'
 import { matches, sortValue } from './query.ts'
@@ -902,8 +903,19 @@ export const fileRoutes: Route[] = [
           type: extOf(given),
           allowed: types,
         })
+      // Past its attachments' last day the space takes none; removing and restoring go on.
+      const late = s.info.storage?.assetsRemote ?? noticesOf(c.data, s.info.id, c.now()).assetsRemote
+      if (late?.overdue)
+        throw new Refusal(409, 'remote_required', 'the attachments have to be moved first', {
+          reason: 'overdue',
+          about: 'assets',
+          deadline: late.deadline,
+        })
       const name = assetName(given, bytes)
       const path = `/assets/${p.id}/${name}`
+      // One the server had no copy of is back.
+      const rec = c.data.area.remotes[s.info.id]
+      if (rec?.missing) rec.missing = rec.missing.filter((m) => `/${m.path}` !== path)
       // The same bytes under the same name again: stored already.
       const stored = (uploaded.get(s) ?? uploaded.set(s, new Set()).get(s)!).has(path)
       uploaded.get(s)!.add(path)

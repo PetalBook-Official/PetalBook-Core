@@ -91,6 +91,11 @@ AHEAD.push(/^GET \/api\/admin\/jobs 200: \$\.items\[\d+\]\.(step|started|code|re
 AHEAD.push(/^GET \/api\/admin\/audit 200: \$\.(items\[\d+\]\.place|places): a new key$/)
 // No day is told while nothing is asked (docs/api.md, "The storage policy"), where the recorded server still says null.
 AHEAD.push(/^GET \/api\/admin\/storage 200: \$\.remotes\.since: missing$/)
+// What is asked of the attachments alone and what is not done (docs/api.md, "Attachments on their own").
+AHEAD.push(
+  /^(GET|PUT|POST) \/api\/admin\/(spaces|storage\/people)[\w/{}-]* 200: \$[.\w[\]]*\.storage\.(missing|assetsRemote): a new key$/,
+  /^GET \/api\/admin\/storage 200: \$\.affected\.assets: a new key$/,
+)
 const isAhead = (line: string) => AHEAD.some((re) => re.test(line))
 
 const OPEN_ORG = '01TNOPEN01'

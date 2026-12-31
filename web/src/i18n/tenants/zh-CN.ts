@@ -304,6 +304,12 @@ export const tenantsZhCN = {
         new: '新空间使用自己的仓库',
         all: '所有空间使用自己的仓库',
       },
+      'storage.assets.scope': {
+        off: '附件统一存放',
+        suggest: '推荐附件使用自己的仓库',
+        new: '新空间的附件使用自己的仓库',
+        all: '所有空间的附件使用自己的仓库',
+      },
       'domains.joinRole': { member: '成员', viewer: '只读' },
       'storage.mode': { server: '这台服务器', own: '本人的远端', tenant: '组织自己的存储', site: '站点存储' },
       'storage.assets': {
@@ -604,6 +610,9 @@ export const tenantsZhCN = {
       'storage.remotes.require': '符合要求的仓库平台',
       'storage.remotes.scope': '对自己仓库的要求',
       'storage.remotes.graceDays': '达到要求的宽限期（天）',
+      'storage.assets.separate': '附件单独设置',
+      'storage.assets.scope': '附件存放在哪里',
+      'storage.assets.graceDays': '附件达到要求的宽限期（天）',
       'storage.localSpaces.maxBytes': '仅存于服务器的空间的容量上限',
       'storage.hosts': '允许的远端仓库主机',
       'storage.siteBudget': '站点存储预算（留空为磁盘的 80%）',
@@ -649,8 +658,15 @@ export const tenantsZhCN = {
         name: '必须使用自己的仓库',
         help: '新空间从一开始就须使用自己的仓库；已使用自己仓库的空间不能再搬回服务器。这不会给其他已有空间设定期限。',
       },
+      'storage.assets.scope': {
+        name: '附件必须使用自己的仓库',
+        help: '新空间的附件从一开始就须使用自己的仓库；已在自己仓库的附件不能再搬回服务器。这不会给其他已有空间设定期限。没有附件的已有空间，添加第一个附件前也需先连接附件仓库。',
+      },
     } as Partial<Record<string, { name: string; help: string }>>,
     helps: {
+      'storage.assets.separate': '关闭（默认）时，附件与笔记使用同一要求和期限。开启后，附件有自己的要求和期限。',
+      'storage.assets.scope': '附件单独设置时，对附件仓库的要求。',
+      'storage.assets.graceDays': '附件单独设置时，已被要求的空间在多少天内为附件连接自己的仓库。',
       'attachments.types':
         '仅对此后添加的文件生效，已有附件仍可使用。通过已连接的仓库进入的文件不受检查，中转站不受影响。文件类型按扩展名判断；除非允许所有类型，内容与扩展名明显不符的部分文件也会被拒绝。此设置用于保持内容整齐，不能防范有害文件。',
       'storage.moveCooldownHours':

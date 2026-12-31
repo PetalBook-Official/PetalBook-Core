@@ -60,6 +60,8 @@ export const notifyZhCN = {
     page_shared: '页面分享',
     offline_copy_removal: '移除离线副本',
     account_deletion_canceled: '账号删除已取消',
+    storage_due: '迁移期限',
+    storage_moved: '迁移结果',
   },
   unreadMark: '未读',
   moreProblems: (n: number) => `还有 ${n} 个空间有问题。`,
@@ -195,6 +197,41 @@ export const notifyZhCN = {
     autoRemoved: {
       title: (space: string) => `${space} 的附件已自动清理`,
       body: (count: number, bytes: string) => `已清理 ${count} 个没有被页面引用的文件（${bytes}）。30 天内可恢复。`,
+    },
+    // Spaces that have to be moved to a repository of one's own by a day. `org` is the organization's name when the
+    // notice is for its administrators, '' for a person's own spaces.
+    storageDue: {
+      what: { notes: '笔记', assets: '附件', both: '笔记和附件' },
+      title: {
+        start: (what: string, org: string) => (org ? `${org}：${what}需要迁移到仓库` : `${what}需要迁移到你自己的仓库`),
+        week: (what: string, org: string) => `${org ? `${org}：` : ''}还有 7 天迁移${what}`,
+        day: (what: string, org: string) => `${org ? `${org}：` : ''}还有 1 天迁移${what}`,
+        overdue: (what: string, org: string) => `${org ? `${org}：` : ''}${what}的迁移期限已过`,
+        extended: (what: string, org: string) => `${org ? `${org}：` : ''}${what}的迁移期限已延长`,
+      },
+      // One day for all of it.
+      by: (n: number, what: string, date: string, org: string) =>
+        `${org ? '组织' : '你'}有 ${n} 个空间需要在 ${date}前把${what}迁移到${org ? '组织的' : '你自己的'}仓库。`,
+      newDay: (n: number, what: string, date: string, org: string) =>
+        `新的期限是 ${date}。${org ? '组织' : '你'}有 ${n} 个空间需要把${what}迁移到${org ? '组织的' : '你自己的'}仓库。`,
+      // A day for the notes and another for the attachments.
+      both: (n: number, notes: string, assets: string, org: string) =>
+        `${org ? '组织' : '你'}有 ${n} 个空间需要迁移到${org ? '组织的' : '你自己的'}仓库。笔记的期限是 ${notes}，附件的期限是 ${assets}。`,
+      passed: (n: number, date: string, org: string) => `${org ? '组织' : '你'}有 ${n} 个空间已过期限（${date}）。`,
+      // Both days have passed, and they differ.
+      passedBoth: (n: number, notes: string, assets: string, org: string) =>
+        `${org ? '组织' : '你'}有 ${n} 个空间已过期限。笔记的期限是 ${notes}，附件的期限是 ${assets}。`,
+      after: {
+        notes: '这些空间现在为只读，迁移完成后即可恢复。内容不会被删除。',
+        assets: '这些空间现在不能添加或替换附件，可以移除。迁移完成后即可恢复。内容不会被删除。',
+        apart: '笔记过期后空间为只读，附件过期后不能添加或替换附件，可以移除。内容不会被删除。',
+      },
+    },
+    storageMoved: {
+      title: (done: number, failed: number) =>
+        failed === 0 ? '空间迁移完成' : done === 0 ? '空间迁移失败' : '空间迁移结束，部分失败',
+      done: (n: number) => `${n} 个空间已迁移到你自己的仓库。`,
+      failed: (n: number) => `${n} 个空间迁移失败，可以重试。`,
     },
     quotaWhat: { spaces: '空间数', bytes: '磁盘', pages: '页数' } as Record<string, string>,
     joinRequested: {

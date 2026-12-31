@@ -41,6 +41,12 @@ export interface ErrorParams {
   when?: string
   // Why the server said no, where a code has several cases (409 remote_required).
   reason?: string
+  // What a refusal is about where it is not the whole space: "assets" (409 remote_required).
+  about?: string
+  // How many files are over the limit (409 attachments_too_large).
+  count?: string
+  // Some of those files are only in old versions ("1").
+  inHistory?: string
 }
 
 export type ErrorText = string | ((p: ErrorParams) => string)

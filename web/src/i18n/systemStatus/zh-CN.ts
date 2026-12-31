@@ -133,6 +133,7 @@ export const systemStatusZhCN = {
       'tenant.move': '将空间迁移到其他组织',
       'tenant.merge': '合并组织',
       'remote.connect': '将空间连接到仓库',
+      'storage.own': '迁移到自己的仓库',
     },
     otherKind: '其他任务',
     of: (done: string, total: string) => `${done} / ${total}`,

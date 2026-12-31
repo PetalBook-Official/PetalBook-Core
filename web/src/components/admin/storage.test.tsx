@@ -58,12 +58,15 @@ const menuItem = (label: string) =>
 const buttonIn = (root: ParentNode | null | undefined, label: string) =>
   [...(root?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === label) as
     HTMLButtonElement | undefined
-// The writes of the policy: one setting each, its key and its value.
+// The writes of the policy: the rules in one request, the other settings one each with its key and its value.
 const SETTING = '/api/admin/settings/'
+const RULES = '/api/admin/storage/rules'
 const puts = () =>
   m!.requests
-    .filter((r) => r.method === 'PUT' && r.url.startsWith(SETTING))
-    .map((r) => [r.url.slice(SETTING.length), JSON.parse(r.body!).value])
+    .filter((r) => r.method === 'PUT' && (r.url.startsWith(SETTING) || r.url === RULES))
+    .map((r) =>
+      r.url === RULES ? ['rules', JSON.parse(r.body!)] : [r.url.slice(SETTING.length), JSON.parse(r.body!).value],
+    )
 // The platforms people can connect an account to (their own page of connections lists them).
 const platforms = (fx: FixtureServer) =>
   fx.reply('GET', '/api/account/links', {
@@ -159,7 +162,7 @@ describe('the storage page', () => {
     expect(values(ts.admin.remotes.scope)).toContain('all')
   })
 
-  it('writes the platform and the days before a level that asks, and shows how many spaces it touches', async () => {
+  it('writes the level, the platform and the days in one request, and shows how many spaces it touches', async () => {
     m = await mount(routes, {
       entries: (fx) => {
         platforms(fx)
@@ -180,31 +183,26 @@ describe('the storage page', () => {
     // Two parts of the policy are changed (the remote's rules, the limit of local spaces).
     expect(saveBar()!.textContent).toContain(tt.settings.unsaved(2))
     await savePage()
-    await settle(() => puts().length === 4, 'the save')
+    await settle(() => puts().length === 2, 'the save')
     expect(puts()).toEqual([
-      ['storage.remotes.require', 'github'],
-      ['storage.remotes.graceDays', 10],
-      ['storage.remotes.scope', 'new'],
+      ['rules', { remotes: { require: 'github', graceDays: 10, scope: 'new' } }],
       ['storage.localSpaces.maxBytes', 5 * 1024 ** 2],
     ])
     await settle(() => text().includes(ts.admin.remotes.affected(1, 0, 0)), 'the count of spaces in their grace period')
     expect((byLabel(ts.admin.local.maxBytes) as HTMLInputElement).value).toBe('5')
     // Saved: nothing is changed any more, so there is no bar and nothing more is sent.
     await settle(() => saveBar() === null, 'the bar gone')
-    expect(puts()).toHaveLength(4)
+    expect(puts()).toHaveLength(2)
   })
 
-  it('writes the level first when it stops asking', async () => {
+  it('writes the level and the days together when it stops asking', async () => {
     m = await storedLevel('new')
     await settle(() => byLabel(ts.admin.remotes.scope) !== null, 'the form')
     await type(byLabel(ts.admin.remotes.graceDays) as HTMLInputElement, '10')
     await type(select(ts.admin.remotes.scope), 'suggest')
     await savePage()
-    await settle(() => puts().length === 2, 'the save')
-    expect(puts()).toEqual([
-      ['storage.remotes.scope', 'suggest'],
-      ['storage.remotes.graceDays', 10],
-    ])
+    await settle(() => puts().length === 1, 'the save')
+    expect(puts()).toEqual([['rules', { remotes: { scope: 'suggest', graceDays: 10 } }]])
   })
 
   it('drops what was typed for a level that was only tried', async () => {
@@ -252,7 +250,7 @@ describe('the storage page', () => {
     m = await mount(routes, {
       entries: (fx) => {
         platforms(fx)
-        fx.fail('PUT', '/api/admin/settings/storage.remotes.require', 409, { code: 'provider_not_configured' })
+        fx.fail('PUT', RULES, 409, { code: 'provider_not_configured' })
         return ['/admin/storage/rules']
       },
       signIn: true,
@@ -264,8 +262,8 @@ describe('the storage page', () => {
     await type(select(ts.admin.remotes.require), 'github')
     await savePage()
     await settle(() => text().includes(ts.admin.errors.codes.provider_not_configured), 'the refusal')
-    // The first write was refused, so the level was not written, and the form still has what was typed.
-    expect(puts()).toEqual([['storage.remotes.require', 'github']])
+    // The rules were refused whole, and the form still has what was typed.
+    expect(puts()).toEqual([['rules', { remotes: { require: 'github', scope: 'new' } }]])
     expect(select(ts.admin.remotes.scope).value).toBe('new')
     expect(select(ts.admin.remotes.require).value).toBe('github')
   })
@@ -344,7 +342,7 @@ describe('the storage page', () => {
   it.each(['provider_not_configured', 'conflict'] as const)('says why the level is refused: %s', async (code) => {
     m = await mount(routes, {
       entries: (fx) => {
-        fx.fail('PUT', '/api/admin/settings/storage.remotes.scope', 409, { code, message: 'raw words' })
+        fx.fail('PUT', RULES, 409, { code, message: 'raw words' })
         return ['/admin/storage/rules']
       },
       signIn: true,

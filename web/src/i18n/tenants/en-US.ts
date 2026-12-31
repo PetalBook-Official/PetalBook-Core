@@ -314,6 +314,12 @@ export const tenantsEn: TenantsMessages = {
         new: 'New spaces use their own repository',
         all: 'All spaces use their own repository',
       },
+      'storage.assets.scope': {
+        off: 'Unified storage for attachments',
+        suggest: 'Recommend your own repository for attachments',
+        new: 'Attachments of new spaces use their own repository',
+        all: 'Attachments of all spaces use their own repository',
+      },
       'domains.joinRole': { member: 'Member', viewer: 'Viewer' },
       'storage.mode': {
         server: 'This server',
@@ -632,6 +638,9 @@ export const tenantsEn: TenantsMessages = {
       'storage.remotes.require': 'Platform whose repositories count',
       'storage.remotes.scope': 'Requirement for repositories of one’s own',
       'storage.remotes.graceDays': 'Days of grace to meet the requirement',
+      'storage.assets.separate': 'Set attachments on their own',
+      'storage.assets.scope': 'Where attachments are kept',
+      'storage.assets.graceDays': 'Days of grace for attachments to meet the requirement',
       'storage.localSpaces.maxBytes': 'Most a space kept only on the server may hold',
       'storage.hosts': 'Hosts a remote may be on',
       'storage.siteBudget': 'Site storage budget (empty is 80% of the disk)',
@@ -678,8 +687,18 @@ export const tenantsEn: TenantsMessages = {
         name: 'Own repository required',
         help: 'New spaces need their own repository from the start, and spaces that have one do not go back to the server. This sets no deadline for other existing spaces.',
       },
+      'storage.assets.scope': {
+        name: 'Own repository required for attachments',
+        help: 'Attachments of new spaces need their own repository from the start, and those in one do not go back to the server. This sets no deadline for other existing spaces. An existing space without attachments also has to connect an attachment repository before its first one.',
+      },
     } as Partial<Record<string, { name: string; help: string }>>,
     helps: {
+      'storage.assets.separate':
+        'Off by default: attachments follow the requirement and the days of the notes. On: they have their own.',
+      'storage.assets.scope':
+        'How far repositories of one’s own are asked for attachments, while they are set on their own.',
+      'storage.assets.graceDays':
+        'While attachments are set on their own: how long a space that is asked has to connect a repository for them.',
       'attachments.types':
         'Applies to files added from now on. Existing attachments stay usable. Files that arrive through a connected repository are not checked. The drop area is not affected. A file’s type is told by its extension. Unless all types are allowed, some files whose content clearly does not match their extension are refused as well. This keeps pages orderly. It is not a protection against harmful files.',
       'storage.moveCooldownHours':
