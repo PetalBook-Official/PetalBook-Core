@@ -5,6 +5,7 @@ import { setupEn } from './setup/en-US.ts'
 import { setupZhCN } from './setup/zh-CN.ts'
 import type { SetupMessages } from './setupTypes.ts'
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 
 export type { SetupMessages }
-export const tsg: SetupMessages = pick({ 'en-US': setupEn, 'zh-CN': setupZhCN })
+export const tsg: SetupMessages = pick({ 'en-US': setupEn, 'zh-CN': setupZhCN, 'zh-TW': zhTW.setupZhTW })

@@ -38,7 +38,7 @@ import {
   hasOrganization,
 } from '../data/pageSharing.ts'
 import { blockedBy } from '../data/blocks.ts'
-import { isMember, numberOf, withSharing } from '../data/sharing.ts'
+import { isMember, linkGives, numberOf, withSharing } from '../data/sharing.ts'
 import type { DraftRec, SpaceData, StoredPage } from '../data/model.ts'
 import { find, paged, Refusal, reply, rfc3339, type Ctx, type Route } from '../kit.ts'
 import { membershipsOf, tenantOfSpace } from '../places.ts'
@@ -461,6 +461,11 @@ export const pageSharingRoutes: Route[] = [
       const o = openByLink(c.data, c.params.link, c.body.key, c.now())
       if (o === 'sign_in') throw new Refusal(401, 'sign_in_required', 'This page is for people with an account.')
       if (!o) throw new Refusal(404, 'not_found', NOTHING)
+      if (!o.page) {
+        const s = everySpace(c).find((x) => x.info.id === o.space)!
+        const write = withSharing(c.data, s, s.info).permissions.includes('write')
+        return { kind: 'space', space: o.space, page: '', access: write ? 'edit' : 'read', guest: false }
+      }
       return { kind: 'page', space: o.space, page: o.page, access: accessBy(c, o.space, o.page), guest: o.guest }
     },
   ],
@@ -469,6 +474,11 @@ export const pageSharingRoutes: Route[] = [
     '/api/shared',
     (c): SharedList => {
       const who = signedIn(c)
+      const whole = everySpace(c).flatMap((s) => {
+        const access = linkGives(c.data, s, c.now())
+        const at = s.sharing?.openers.find((o) => o.user === who)?.at ?? 0
+        return access === 'none' ? [] : [{ s, page: '', title: s.info.name, at, by: '' }]
+      })
       const rows = everySpace(c)
         .flatMap((s) =>
           Object.entries(s.pageSharing ?? {}).flatMap(([page, rec]) => {
@@ -481,16 +491,21 @@ export const pageSharingRoutes: Route[] = [
             return [{ s, page, title: typeof title === 'string' ? title : '', at: (named ?? o)!.at, by }]
           }),
         )
+        .concat(whole)
         .sort((a, b) => b.at - a.at)
       const { items, next } = paged(rows, c.query)
       return {
         items: items.map((x) => ({
-          kind: 'page',
+          kind: x.page ? 'page' : 'space',
           space: x.s.info.id,
           page: x.page,
           title: x.title,
           at: rfc3339(x.at),
-          access: accessBy(c, x.s.info.id, x.page),
+          access: x.page
+            ? accessBy(c, x.s.info.id, x.page)
+            : linkGives(c.data, x.s, c.now()) === 'edit'
+              ? 'edit'
+              : 'read',
           by: x.by,
         })),
         next,
@@ -503,6 +518,20 @@ export const pageSharingRoutes: Route[] = [
     '/api/shared/:space/:id',
     (c) => {
       const s = everySpace(c).find((x) => x.info.id === c.params.space)
+      const left = s?.orphans?.[c.params.id]
+      if (left && signedIn(c) && !s.pages.some((p) => p.id === c.params.id)) {
+        const { version, baseRev, meta, body } = left
+        throw new Refusal(404, 'not_found', 'No such page.', {
+          draft: {
+            version,
+            baseRev,
+            title: typeof meta.title === 'string' ? meta.title : '',
+            body,
+            updated: rfc3339(left.updated),
+            stale: true,
+          },
+        })
+      }
       const x = s && !readingOf(c.data, s, c.params.id, c.now()) && inviteOf(c.data, s, c.params.id, c.now())
       return x
         ? { invited: { by: nameOf(c, x.by), byId: idOf(c, x.by), email: x.email, access: x.access } }
@@ -570,6 +599,13 @@ export const pageSharingRoutes: Route[] = [
     'DELETE',
     '/api/shared/:space/:id/draft',
     (c) => {
+      const gone = everySpace(c).find((x) => x.info.id === c.params.space)
+      const left = gone?.orphans?.[c.params.id]
+      if (left && signedIn(c)) {
+        if (c.query.get('version') !== left.version) throw new Refusal(404, 'not_found', 'No such draft.')
+        delete gone.orphans![c.params.id]
+        return reply(204)
+      }
       const e = editable(c)
       const { s, p } = e
       const [version, rev] = [c.query.get('version'), c.query.get('rev')]

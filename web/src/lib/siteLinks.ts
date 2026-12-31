@@ -2,7 +2,8 @@
 // the device remembers of them until the server has answered.
 
 import type { SiteLink, SiteLinkPlaces } from '@/api/types'
-import { content } from '@/i18n/current'
+import { lang } from '@/i18n/current'
+import { contentOf, nextOf } from '@/i18n/languages'
 import { tmo } from '@/i18n/moderation'
 import { to } from '@/i18n/onboard'
 import { lastingStorage } from './lastingStorage'
@@ -24,9 +25,13 @@ export const isKnownKind = (kind: string): boolean => KINDS.includes(kind)
 export const builtInName = (kind: SiteLink['kind']): string =>
   ({ help: to.help.center, rules: tmo.rules.title, apps: to.help.apps, own: '' })[kind]
 
+// The name written for this language, or for the one a reader of it reads next (zh-CN for zh-TW).
+const written = (names: Named['names']) =>
+  [contentOf(lang), nextOf(lang)].map((tag) => tag && names[tag]).find((name) => name)
+
 /** Its name in the language of the page; one of the administrators' own that has none there goes by its other name. */
 export const linkName = ({ kind, names, id }: Named): string =>
-  names[content] || builtInName(kind) || Object.values(names).find((n) => n !== '') || id || ''
+  written(names) || builtInName(kind) || Object.values(names).find((n) => n) || id || ''
 
 /** Where it leads. The content rules without an address are the page the app brings, for the organization `tenant`. */
 export const linkHref = ({ kind, url }: Pick<SiteLink, 'kind' | 'url'>, tenant?: string): string =>
@@ -47,7 +52,12 @@ export function readLinks(kept: unknown): SiteLink[] | null {
   for (const l of kept as Partial<SiteLink>[]) {
     if (typeof l?.kind === 'string' && !isKnownKind(l.kind)) continue
     if (typeof l?.id !== 'string' || typeof l.url !== 'string' || typeof l.icon !== 'string') return null
-    const names = { 'zh-CN': l.names?.['zh-CN'], 'en-US': l.names?.['en-US'] }
+    const taiwan = l.names?.['zh-TW']
+    const names = {
+      'zh-CN': l.names?.['zh-CN'],
+      'en-US': l.names?.['en-US'],
+      ...(typeof taiwan === 'string' && { 'zh-TW': taiwan }),
+    }
     if (typeof names['zh-CN'] !== 'string' || typeof names['en-US'] !== 'string') return null
     const { id, kind, icon, url } = l
     if (typeof kind !== 'string') return null

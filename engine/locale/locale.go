@@ -18,6 +18,7 @@ import (
 const (
 	EnUS = "en-US"
 	ZhCN = "zh-CN"
+	ZhTW = "zh-TW"
 )
 
 // Default is the default language until a setting says otherwise, and the last
@@ -79,6 +80,9 @@ type Language struct {
 	// ContentOf is the tag with content whose texts this language reads; empty
 	// for a tag with content. It is one step, never a chain.
 	ContentOf string `json:"contentOf,omitempty"`
+	// Next is the tag with content that is read where a text is missing in this
+	// one: what a reader of it understands better than the default language.
+	Next string `json:"next,omitempty"`
 	// Offered says whether a language picker lists it: the tags with content.
 	Offered bool `json:"offered"`
 }
@@ -102,13 +106,14 @@ var registry = []Language{
 	{Tag: ZhCN, Name: "简体中文", English: "Chinese (Simplified)", Offered: true},
 	{Tag: "en-GB", Name: "English (UK)", English: "English (UK)", ContentOf: EnUS},
 	{Tag: "zh-SG", Name: "简体中文（新加坡）", English: "Chinese (Singapore)", ContentOf: ZhCN},
-	{Tag: "zh-TW", Name: "繁體中文（台灣）", English: "Chinese (Taiwan)", ContentOf: ZhCN},
-	{Tag: "zh-HK", Name: "繁體中文（香港）", English: "Chinese (Hong Kong)", ContentOf: ZhCN},
+	{Tag: ZhTW, Name: "繁體中文", English: "Chinese (Traditional)", Next: ZhCN, Offered: true},
+	{Tag: "zh-HK", Name: "繁體中文（香港）", English: "Chinese (Hong Kong)", ContentOf: ZhTW},
 }
 
 var words = map[string]Words{
 	EnUS: {PersonalSpace: "My notes", Inbox: "Inbox", WelcomeFolder: "Getting started", WelcomeSpace: "Welcome pages"},
 	ZhCN: {PersonalSpace: "我的笔记", Inbox: "收件箱", WelcomeFolder: "开始使用", WelcomeSpace: "欢迎页"},
+	ZhTW: {PersonalSpace: "我的筆記", Inbox: "收件匣", WelcomeFolder: "開始使用", WelcomeSpace: "歡迎頁"},
 }
 
 // entry is a registry tag with the parts Resolve compares.
@@ -170,13 +175,16 @@ func ContentOf(tag string) string {
 	return l.Tag
 }
 
+func next(tag string) string { return byTag[ContentOf(tag)].Next }
+
 // Fallback returns the tags a text is looked for in, first to last: tag, its
-// content, the default language def and its content, and en-US. What is not a
+// content and what is read next to it (zh-CN for zh-TW), the same of the default
+// language def, and en-US. What is not a
 // registry tag is left out, and no tag is listed twice. The first that has the
 // text wins.
 func Fallback(tag, def string) []string {
 	var out []string
-	for _, t := range []string{tag, ContentOf(tag), def, ContentOf(def), Default} {
+	for _, t := range []string{tag, ContentOf(tag), next(tag), def, ContentOf(def), next(def), Default} {
 		if !Known(t) {
 			continue
 		}

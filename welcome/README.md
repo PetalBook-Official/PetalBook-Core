@@ -3,11 +3,13 @@
 The default welcome pages: ten short pages that teach PetalBook by doing, in
 Chinese and in English. Each page opens with one line on what it teaches, has a
 few short sections and a "Try it" checklist, and ends with a link to the next
-page.
+page. `zh-TW/` is written from `zh-CN/`: change the Simplified page and run
+`node welcome/zh-tw.mjs`.
 
 ```
 welcome/
   zh-CN/   ten pages, Chinese (zh-CN)
+  zh-TW/   the same ten pages, Traditional Chinese (generated)
   en-US/   the same ten pages, English (en-US, US spelling)
 ```
 
@@ -17,8 +19,8 @@ then the Markdown body. The file name is the title. Links between the pages are
 ordinary relative Markdown links with the target's id in the title position,
 for example `[Writing basics](Writing%20basics.md "6HFGWVYBWF")`, so they keep
 working however the pages are moved or renamed. The pages carry no attachments
-and are far below the template caps (200 pages, 50 MiB). The two languages use
-different ids, so both can sit in one space without clashing.
+and are far below the template caps (200 pages, 50 MiB). Each language uses
+ids of its own, so they can sit in one space without clashing.
 
 ## Loading them as a template
 

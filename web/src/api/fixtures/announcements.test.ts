@@ -68,7 +68,7 @@ describe('the conditions of an announcement', () => {
     const { fx } = scene(announcement({ id: 'an_01D', conditions, texts }))
     const save = (more: object) => fx.call('PUT', `${A}/an_01D`, { kind: 'warning', lang: 'en-US', texts, ...more })
     expect(save({ rev: 1 }).body.conditions).toEqual(conditions)
-    for (const bad of [null, { plan: 'x' }, { platforms: [{ platform: 'web', below: '1' }] }, { langs: ['zh-TW'] }])
+    for (const bad of [null, { plan: 'x' }, { platforms: [{ platform: 'web', below: '1' }] }, { langs: ['zh-HK'] }])
       expect(save({ rev: 2, conditions: bad }).status, JSON.stringify(bad)).toBe(400)
     const never = { platforms: [{ platform: 'ios', from: '1.10', below: '1.9' }] }
     expect(save({ rev: 2, conditions: never }).status).toBe(200)

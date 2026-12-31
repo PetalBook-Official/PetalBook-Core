@@ -708,14 +708,14 @@ const DEFS: SiteSetting[] = [
     key: 'language.default',
     kind: 'choice',
     layers: ['site', 'tenant'],
-    choices: ['en-US', 'zh-CN'],
+    choices: ['en-US', 'zh-CN', 'zh-TW'],
     site: { value: 'en-US', lower: { mode: 'allow' } },
   },
   {
     key: 'language.default',
     kind: 'choice',
     layers: ['site', 'tenant'],
-    choices: ['en-US', 'zh-CN'],
+    choices: ['en-US', 'zh-CN', 'zh-TW'],
     site: { value: 'en-US', lower: { mode: 'allow' } },
   },
   // Whether the usage overview counts anything (docs/api.md, "Usage overview").

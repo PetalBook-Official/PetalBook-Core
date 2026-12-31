@@ -325,22 +325,16 @@ func DeleteDraftVersion(ctx context.Context, q Q, spaceID, pageID, userID, versi
 	return n == 1, nil
 }
 
-// DeletePageDrafts removes every user's draft of a page (the page was deleted).
-func DeletePageDrafts(ctx context.Context, q Q, spaceID, pageID string) error {
-	_, err := q.Exec(ctx, `DELETE FROM drafts WHERE space_id = ? AND page_id = ?`, spaceID, pageID)
-	return err
-}
-
-// DeletePagesDrafts is DeletePageDrafts of several pages, with a statement for
-// each draftHeadIDs of them. After an error those of some may be gone.
-func DeletePagesDrafts(ctx context.Context, q Q, spaceID string, pageIDs []string) error {
+// DeletePagesDrafts removes one person's drafts of pages, with a statement for
+// each draftHeadIDs of them. After an error some of them may be gone.
+func DeletePagesDrafts(ctx context.Context, q Q, spaceID, userID string, pageIDs []string) error {
 	for ids := range slices.Chunk(pageIDs, draftHeadIDs) {
-		args := make([]any, 0, len(ids)+1)
-		args = append(args, spaceID)
+		args := make([]any, 0, len(ids)+2)
+		args = append(args, spaceID, userID)
 		for _, id := range ids {
 			args = append(args, id)
 		}
-		if _, err := q.Exec(ctx, `DELETE FROM drafts WHERE space_id = ? AND page_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`, args...); err != nil {
+		if _, err := q.Exec(ctx, `DELETE FROM drafts WHERE space_id = ? AND user_id = ? AND page_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`, args...); err != nil {
 			return err
 		}
 	}

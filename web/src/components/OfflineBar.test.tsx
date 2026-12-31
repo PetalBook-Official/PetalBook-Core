@@ -301,6 +301,35 @@ describe('an app that is too old for the server', () => {
     expect(failed).not.toHaveBeenCalled()
   })
 
+  it('has one button, of its own updates, where the app has them and a store call too', async () => {
+    const shell = installFakeShell({
+      platform: 'android',
+      calls: ['update.store', 'update.state', 'update.check', 'update.download', 'update.restart'],
+      events: ['update.changed'],
+    })
+    const updates = vi.fn()
+    try {
+      await act(async () =>
+        root.render(
+          <>
+            <Frame />
+            <OfflineBar onUpdate={updates} />
+          </>,
+        ),
+      )
+      await act(async () => noteAnswer('/spaces', performance.now(), 'client_too_old'))
+      await pass(200)
+      const buttons = bar()!.querySelectorAll('button')
+      expect([...buttons].map((b) => b.textContent)).toEqual([tup.check])
+      await act(async () => buttons[0].click())
+      await pass(100)
+      expect(updates).toHaveBeenCalledOnce()
+      expect(shell.calls.map((c) => c.name)).toEqual(['update.check'])
+    } finally {
+      shell.remove()
+    }
+  })
+
   it('has no button where the shell cannot', async () => {
     expect((await pressed({ platform: 'ios', calls: ['theme.set'] })).says).toBeUndefined()
   })

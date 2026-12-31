@@ -5,6 +5,7 @@ import { rolesEn } from './roles/en-US.ts'
 import { rolesZhCN } from './roles/zh-CN.ts'
 import type { RolesMessages } from './rolesTypes.ts'
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 
 export type { RolesMessages }
-export const tr: RolesMessages = pick({ 'en-US': rolesEn, 'zh-CN': rolesZhCN })
+export const tr: RolesMessages = pick({ 'en-US': rolesEn, 'zh-CN': rolesZhCN, 'zh-TW': zhTW.rolesZhTW })

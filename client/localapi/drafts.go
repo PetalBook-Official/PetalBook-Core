@@ -115,7 +115,9 @@ func (h *Handlers) GetPage(c *Call) {
 	h.host.Opened(c, Read{Kind: ViewPage, Subject: id})
 	p, err := c.Space.Space.Get(id)
 	if err != nil {
-		h.fail(c.W, err)
+		if !errors.Is(err, space.ErrNotFound) || !h.draftOfGone(c, id) {
+			h.fail(c.W, err)
+		}
 		return
 	}
 	h.host.Opened(c, Read{Kind: ReadPage, Subject: id})
@@ -139,6 +141,27 @@ func (h *Handlers) GetPage(c *Call) {
 		out.Committed = committedResp(h.drafts.Committed(c.Space.ID, id, c.UserID))
 	}
 	WriteJSON(c.W, http.StatusOK, out)
+}
+
+// draftOfGone answers the 404 of a page that is gone with the draft its reader has of
+// it, and says whether there was one: the text exists nowhere else.
+func (h *Handlers) draftOfGone(c *Call, id string) bool {
+	if !c.OwnDrafts || h.drafts == nil || c.UserID == "" {
+		return false
+	}
+	d, err := h.drafts.Get(c.R.Context(), nil, c.Space.ID, id, c.UserID, "")
+	if err != nil {
+		h.log.Warn("could not read the draft of a page that is gone", "space", c.Space.ID, "page", id, "error", err)
+		return false
+	}
+	if d == nil {
+		return false
+	}
+	WriteJSON(c.W, http.StatusNotFound, struct {
+		ErrorBody
+		Draft *DraftResp `json:"draft"`
+	}{ErrorBody{Error: "not_found", Message: "The page is gone; the text you had not saved is kept."}, ToDraftResp(d)})
+	return true
 }
 
 // saveRequest is the body of a save and of a draft.
@@ -314,14 +337,14 @@ func (h *Handlers) answerBulk(c *Call, res space.BulkResult, err error) {
 }
 
 // dropDrafts notes the pages that were just deleted for the host and removes
-// every user's drafts of them, also when the client has gone. The
+// the drafts of them that who deleted them had, also when the client has gone. The
 // pages are gone: a failure here is logged, not reported as theirs.
 func (h *Handlers) dropDrafts(c *Call, ids []string) {
 	c.Deleted = ids
 	if len(ids) == 0 {
 		return
 	}
-	if err := h.drafts.DeletePages(c.R.Context(), c.Space.ID, ids); err != nil {
+	if err := h.drafts.DeletePages(c.R.Context(), c.Space.ID, c.UserID, ids); err != nil {
 		h.log.Warn("could not discard the drafts of deleted pages", "space", c.Space.ID, "pages", len(ids), "error", err)
 	}
 }

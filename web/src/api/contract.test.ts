@@ -1685,8 +1685,9 @@ function suite(target: Target) {
         const EDIT = { who: 'organization', access: 'edit' }
         // The choices: members only, those that a limit on editing leaves, and all of them.
         const ONLY = { who: 'members', access: [''] }
-        const UNDER_LIMIT = [ONLY, { who: 'organization', access: ['read'] }]
-        const ALL = [ONLY, { who: 'organization', access: ['read', 'edit'] }]
+        const UNDER_LIMIT = [ONLY, { who: 'organization', access: ['read'] }, { who: 'signedIn', access: ['read'] }]
+        const OF_NEW = [ONLY, { who: 'organization', access: ['read', 'edit'] }]
+        const ALL = [...OF_NEW, { who: 'signedIn', access: ['read', 'edit'] }]
 
         it(
           'is read, added to a list, edited and closed again by its settings and its members',
@@ -1707,7 +1708,10 @@ function suite(target: Target) {
                 inEffect: MEMBERS,
                 choices: ALL,
                 reason: null,
+                link: null,
+                takenDown: false,
                 canChange: true,
+                canLink: true,
                 narrowOnly: false,
               })
               expect((await call(owner, 'GET', `${at}/members`)).json.general).toBeNull()
@@ -1795,20 +1799,137 @@ function suite(target: Target) {
               const rule = (await call(owner, 'GET', '/api/settings')).json.settings.find(
                 (s: { key: string }) => s.key === 'sharing.spaceDefault',
               )
-              expect(rule).toMatchObject({ effective: MEMBERS, choices: ALL, locked: false })
+              expect(rule).toMatchObject({ effective: MEMBERS, choices: OF_NEW, locked: false })
               // The administrator of this run is in the personal home.
               const at = `/api/spaces/${(await ownedSpace({ browser: admin }, 'At home')).id}`
               try {
                 expect((await call(admin, 'GET', `${at}/sharing`)).json).toMatchObject({
                   organization: null,
-                  choices: [ONLY],
+                  choices: [ONLY, { who: 'signedIn', access: ['read', 'edit'] }],
                   reason: null,
-                  canChange: false,
+                  canChange: true,
                 })
                 expect(words(await call(admin, 'PUT', `${at}/sharing`, READ))).toEqual([409, 'no_organization'])
               } finally {
                 expect((await call(admin, 'DELETE', at.replace('/api/', '/api/admin/'))).status).toBe(200)
               }
+            }),
+          60_000,
+        )
+
+        // docs/api.md, "A whole space by its link". The administrator of this run stands in no organization.
+        it(
+          'is opened as a whole by its link, by somebody outside the organization',
+          () =>
+            withOrg(async ({ owner, mate }) => {
+              const { id } = await ownedSpace({ browser: owner }, 'Linked')
+              const at = `/api/spaces/${id}`
+              const page = await call(owner, 'POST', `${at}/pages`, { folder: '', meta: { title: 'One' }, body: 'x' })
+              const LINK = { who: 'signedIn', access: 'edit' }
+              const linkOf = (json: any) => {
+                const m = /\/l\/([0-9A-Z]{10})#([\w-]{22})$/.exec(json.link.url)
+                expect(m, 'the address of a link').not.toBeNull()
+                return { path: `/api/links/${m![1]}/open`, key: m![2] }
+              }
+              const open = (b: Browser, l: { path: string; key: string }) => call(b, 'POST', l.path, { key: l.key })
+              const reads = async () => (await call(admin, 'GET', `${at}/pages/${page.json.id}`)).status
+
+              expect(words(await call(owner, 'PUT', `${at}/sharing`, { who: 'anyone', access: 'read' }))).toEqual([
+                400,
+                'invalid',
+              ])
+              const set = await call(owner, 'PUT', `${at}/sharing`, LINK)
+              expect(set.json).toMatchObject({ general: LINK, inEffect: LINK, link: { ends: null, opened: 0 } })
+              const link = linkOf(set.json)
+              expect(await reads()).not.toBe(200)
+              expect(words(await open(browser(), link))).toEqual([401, 'sign_in_required'])
+              expect(words(await open(admin, { ...link, key: 'A'.repeat(22) }))).toEqual([404, 'not_found'])
+              expect((await open(admin, link)).json).toEqual({
+                kind: 'space',
+                space: id,
+                page: '',
+                access: 'edit',
+                guest: false,
+              })
+              expect(await reads()).toBe(200)
+              const seen = (await call(admin, 'GET', at)).json.space as SpaceInfo
+              expect(seen).toMatchObject({ viaLink: true, viaOrganization: false, openTo: LINK, storeAfter: 6 })
+              const made = await call(admin, 'POST', `${at}/pages`, { folder: '', meta: { title: 'Two' }, body: 'y' })
+              expect(made.status, JSON.stringify(made.json)).toBe(201)
+
+              // Where it is kept is not told, and what never fits the budget is not for later.
+              expect(seen.sync).toBe('local')
+              const ids = Array.from({ length: 61 }, (_, i) => `ZZZZZZZZ${10 + i}`)
+              const never = await call(admin, 'POST', `${at}/pages/batch`, { op: 'set', ids, key: 'a', value: 'b' })
+              expect(words(never)).toEqual([409, 'link_pages_limit'])
+              expect(never.json.current).toEqual({ max: 60 })
+              // Somebody else deletes a page: its author has what they had not saved, and who deletes is told nothing.
+              const two = `${at}/pages/${made.json.id}`
+              const typed = { baseRev: made.json.rev, meta: { title: 'Two' }, body: 'not saved' }
+              expect((await call(admin, 'PUT', `${two}/draft`, typed)).status).toBe(200)
+              expect((await call(owner, 'DELETE', two)).status).toBe(204)
+              const gone = await call(admin, 'GET', two)
+              expect(words(gone)).toEqual([404, 'not_found'])
+              expect(gone.json.draft).toMatchObject({ body: 'not saved', stale: true })
+              expect((await call(owner, 'GET', two)).json.draft).toBeUndefined()
+              expect((await call(admin, 'DELETE', `${two}/draft?version=${gone.json.draft.version}`)).status).toBe(204)
+              expect((await call(admin, 'GET', two)).json.draft).toBeUndefined()
+
+              // In nobody's list; the organization's people open it by its address.
+              expect((await call(mate, 'GET', '/api/spaces/open')).json.spaces).toEqual([])
+              expect((await call(mate, 'GET', at)).json.space).toMatchObject({ viaOrganization: true, viaLink: false })
+              const items = async () => (await call(admin, 'GET', '/api/shared')).json.items as { space: string }[]
+              expect((await items()).find((x) => x.space === id)).toMatchObject({
+                kind: 'space',
+                page: '',
+                title: 'Linked',
+                access: 'edit',
+              })
+
+              // One page by its own link, edited and deleted: their text is there, and nothing of the page.
+              const lone = await call(owner, 'POST', `${at}/pages`, { folder: '', meta: { title: 'Lone' }, body: 'z' })
+              const other = `/api/shared/${id}/${lone.json.id}`
+              const byPage = await call(owner, 'PUT', `${at}/pages/${lone.json.id}/sharing`, LINK)
+              expect((await call(admin, 'DELETE', `/api/shared/${id}/me`)).status).toBe(204)
+              expect((await open(admin, linkOf(byPage.json))).status).toBe(200)
+              const text = { baseRev: (await call(admin, 'GET', other)).json.rev, body: 'mine' }
+              const stored = await call(admin, 'PUT', `${other}/draft`, text)
+              expect(stored.status, JSON.stringify(stored.json)).toBe(200)
+              expect((await call(owner, 'DELETE', `${at}/pages/${lone.json.id}`)).status).toBe(204)
+              const kept = await call(admin, 'GET', other)
+              expect(words(kept)).toEqual([404, 'not_found'])
+              expect(kept.json.draft).toMatchObject({
+                version: stored.json.version,
+                title: '',
+                body: 'mine',
+                stale: true,
+              })
+              expect((await call(mate, 'GET', other)).json.draft).toBeUndefined()
+              expect((await call(admin, 'DELETE', `${other}/draft?version=${stored.json.version}`)).status).toBe(204)
+              expect((await call(admin, 'GET', other)).json.draft).toBeUndefined()
+              expect((await open(admin, link)).status).toBe(200)
+
+              // Who opened it, a block, and leaving.
+              const opened = (await call(owner, 'GET', `${at}/sharing/opened`)).json
+              expect(opened).toMatchObject({ people: [{ blocked: false }], next: '' })
+              const blocked = `${at}/sharing/blocked/${opened.people[0].id}`
+              expect((await call(owner, 'PUT', blocked)).status).toBe(204)
+              expect(await reads()).not.toBe(200)
+              expect(words(await open(admin, link))).toEqual([404, 'not_found'])
+              expect((await call(owner, 'DELETE', blocked)).status).toBe(204)
+              expect((await open(admin, link)).status).toBe(200)
+              expect((await call(admin, 'DELETE', `/api/shared/${id}/me`)).status).toBe(204)
+              expect(await reads()).not.toBe(200)
+
+              // An end, a new link, and none.
+              const ends = '2030-01-01T00:00:00Z'
+              expect((await call(owner, 'PATCH', `${at}/sharing/link`, { ends })).json.link.ends).toBe(ends)
+              const renewed = (await call(owner, 'POST', `${at}/sharing/link/renew`)).json
+              expect(renewed.link.ends).toBe(ends)
+              expect(words(await open(admin, link))).toEqual([404, 'not_found'])
+              expect((await open(admin, linkOf(renewed))).status).toBe(200)
+              expect((await call(owner, 'PUT', `${at}/sharing`, MEMBERS)).json.link).toBeNull()
+              expect(await reads()).not.toBe(200)
             }),
           60_000,
         )

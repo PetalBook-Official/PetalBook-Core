@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router'
 import { Lock } from 'lucide-react'
-import { useSpaceId, useSpacePermissions } from '@/api/hooks'
+import { useByLinkOnly, useSpaceId, useSpacePermissions } from '@/api/hooks'
 import { settingsPath } from '@/components/settings/sections'
 import type { SettingsState } from '@/components/settings/useSettings'
 import { settingsPreload } from '@/lib/preload'
@@ -31,6 +31,8 @@ function Bar({
 }) {
   const location = useLocation()
   const space = useSpaceId()
+  // Who has the space by its link is told no numbers (the answer has none for them), and has no way out to take.
+  const linked = useByLinkOnly()
   const r = tu.readOnly
   const used = formatUsed(quota.quota, quota.used)
   const limit = formatUsed(quota.quota, quota.limit)
@@ -47,32 +49,34 @@ function Bar({
       <div className="min-w-0 flex-1">
         <p className="font-medium break-words">{r.title(quota.quota, quota.scope)}</p>
         {/* On a phone the numbers go with the ways out, so the bar is a title and one line. */}
-        <p className="break-words max-md:hidden">{r.body(used, limit)}</p>
-        <Disclosure
-          className="mt-1"
-          label={r.ways}
-          mark={false}
-          buttonClassName="py-1 font-medium underline underline-offset-2"
-        >
-          <p className="mt-1 break-words md:hidden">{r.body(used, limit)}</p>
-          <ul className="mt-1 list-disc space-y-1 pl-5 break-words">
-            <li>{r.free(quota.quota)}</li>
-            {manage && (
-              <li>
-                {r.own}{' '}
-                <Link
-                  to={settingsPath('sync', space)}
-                  state={{ from: location.pathname + location.search + location.hash } satisfies SettingsState}
-                  {...settingsPreload}
-                  className="inline-flex items-center font-medium underline underline-offset-2 touch-hit-y"
-                >
-                  {r.ownLink}
-                </Link>
-              </li>
-            )}
-            <li>{r.ask}</li>
-          </ul>
-        </Disclosure>
+        {!linked && <p className="break-words max-md:hidden">{r.body(used, limit)}</p>}
+        {!linked && (
+          <Disclosure
+            className="mt-1"
+            label={r.ways}
+            mark={false}
+            buttonClassName="py-1 font-medium underline underline-offset-2"
+          >
+            <p className="mt-1 break-words md:hidden">{r.body(used, limit)}</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5 break-words">
+              <li>{r.free(quota.quota)}</li>
+              {manage && (
+                <li>
+                  {r.own}{' '}
+                  <Link
+                    to={settingsPath('sync', space)}
+                    state={{ from: location.pathname + location.search + location.hash } satisfies SettingsState}
+                    {...settingsPreload}
+                    className="inline-flex items-center font-medium underline underline-offset-2 touch-hit-y"
+                  >
+                    {r.ownLink}
+                  </Link>
+                </li>
+              )}
+              <li>{r.ask}</li>
+            </ul>
+          </Disclosure>
+        )}
       </div>
     </div>
   )

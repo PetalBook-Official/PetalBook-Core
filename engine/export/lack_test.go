@@ -30,10 +30,15 @@ Not included for another reason:
 
 assets/d
 `
-	if got := LackList(lacks); got != want {
+	if got := LackList(lacks, ""); got != want {
 		t.Errorf("got\n%s", got)
 	}
-	if got := LackList(nil); got != "" {
+	for _, lang := range []string{"zh-TW", "zh-HK"} {
+		if got := LackList(lacks, lang); !strings.Contains(got, "該檔案的名稱無法用於壓縮檔。") || strings.Contains(got, "该") {
+			t.Errorf("%s: got\n%s", lang, got)
+		}
+	}
+	if got := LackList(nil, ""); got != "" {
 		t.Errorf("nothing lacking: %q", got)
 	}
 	for want, l := range map[string]Lack{
@@ -49,7 +54,7 @@ assets/d
 
 // The web has the same codes and the same sentences.
 func TestTheWebHasATextForEachCode(t *testing.T) {
-	for _, lang := range []string{"en-US", "zh-CN"} {
+	for _, lang := range []string{"en-US", "zh-CN", "zh-TW"} {
 		b, err := os.ReadFile("../../web/src/i18n/myExports/" + lang + ".ts")
 		if err != nil {
 			t.Fatal(err)
@@ -57,8 +62,8 @@ func TestTheWebHasATextForEachCode(t *testing.T) {
 		words := string(b)
 		for _, l := range lackTexts {
 			text := l.en
-			if lang == "zh-CN" {
-				text = l.zh
+			if lang != "en-US" {
+				text = chineseOf(lang).codes[l.code]
 			}
 			if !strings.Contains(words, "    "+l.code+":") || !strings.Contains(words, "'"+text+"'") {
 				t.Errorf("%s: %s differs or is missing", lang, l.code)

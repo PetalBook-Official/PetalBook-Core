@@ -8,7 +8,17 @@ import { attachmentTypesOf } from './attachmentTypes.ts'
 import { HOME_ID, membershipsOf, tenantOfSpace } from '../places.ts'
 import type { FixtureData, PageSharingRec, SpaceData, StoredPage } from './model.ts'
 import { blockedBy } from './blocks.ts'
-import { accessOf, generalOf, isMember, maxEditOf, maxOpenOf, numberOf } from './sharing.ts'
+import {
+  accessOf,
+  effectOf,
+  byLink,
+  generalOf,
+  isMember,
+  linkGives,
+  maxEditOf,
+  maxOpenOf,
+  numberOf,
+} from './sharing.ts'
 import { pageTexts, refusedIn } from './words.ts'
 
 export const STEPS: GeneralWho[] = ['members', 'organization', 'signedIn', 'anyone']
@@ -142,7 +152,7 @@ export function pageSharingOf(
     },
     // The words that keep the public version from being served.
     site: { ...site, withheld: site.on ? (refusedIn(d, tenantOfSpace(s), pageTexts(s, p))?.words ?? []) : [] },
-    space: { members: Math.max(1, d.area.members[s.info.id]?.length ?? 1), general: generalOf(accessOf(d, s)) },
+    space: { members: Math.max(1, d.area.members[s.info.id]?.length ?? 1), general: generalOf(effectOf(d, s)) },
     can: { people: may('members'), link },
     narrowOnly: !isMember(s) && may('members'),
   }
@@ -159,7 +169,8 @@ export function standsIn(d: FixtureData, s: SpaceData): 'active' | 'suspended' |
   return !m ? null : m.state === 'active' ? 'active' : 'suspended'
 }
 export const readsSpace = (d: FixtureData, s: SpaceData) =>
-  !!d.auth.signedIn && (isMember(s) || (standsIn(d, s) === 'active' && accessOf(d, s) !== 'none'))
+  !!d.auth.signedIn &&
+  (isMember(s) || (standsIn(d, s) === 'active' && accessOf(d, s) !== 'none') || linkGives(d, s) !== 'none')
 
 // What lets the one who asks read the page, if anything does.
 export function readingOf(d: FixtureData, s: SpaceData, page: string, now: number): Reading {
@@ -209,7 +220,8 @@ export const inviteOf = (d: FixtureData, s: SpaceData, page: string, now: number
 
 // What opening the link by its key does: how the page is read then, that an account is needed, or nothing.
 export function openByLink(d: FixtureData, link: string, key: string, now: number) {
-  for (const s of [...d.spaces, ...d.admin.otherSpaces])
+  for (const s of [...d.spaces, ...d.admin.otherSpaces]) {
+    if (s.sharing?.link?.id === link) return openSpaceByLink(d, s, key, now)
     for (const [page, rec] of Object.entries(s.pageSharing ?? {})) {
       if (rec.link?.id !== link) continue
       const step = inEffect(d, s, rec)
@@ -228,7 +240,25 @@ export function openByLink(d: FixtureData, link: string, key: string, now: numbe
       else rec.openers.unshift({ user: who, at: now, link, blocked: false })
       return { space: s.info.id, page, guest: false }
     }
+  }
   return null
+}
+
+// The same for the link of a whole space, which is never read without an account.
+function openSpaceByLink(d: FixtureData, s: SpaceData, key: string, now: number) {
+  const { link, openers } = s.sharing!
+  const who = d.auth.signedIn
+  if (link!.key !== key || !(link!.ends === null || link!.ends > now) || !byLink(effectOf(d, s)) || s.info.disabled)
+    return null
+  if (!who) return 'sign_in' as const
+  const stands = standsIn(d, s)
+  const was = openers.find((o) => o.user === who)
+  if (stands === 'suspended' || (!stands && was?.blocked && !isMember(s))) return null
+  if (!stands && !was?.blocked) {
+    if (was) Object.assign(was, { link: link!.id, at: now })
+    else openers.unshift({ user: who, at: now, link: link!.id, blocked: false })
+  }
+  return { space: s.info.id, page: '', guest: false }
 }
 
 const codeOf = (s: SpaceData, dest: string) => `hidden:${hash(`${s.info.id} ${dest}`).slice(0, 22)}`

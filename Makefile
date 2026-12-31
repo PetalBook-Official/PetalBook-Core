@@ -19,7 +19,7 @@ export VITEST_MAX_WORKERS := $(SHARE)
 endif
 
 .PHONY: engine web embed-web release-engine test test-fullsize test-casefold vet run clean \
-	contract fmt-check names-check tidy-check actionlint vuln secrets lint check-go check-web check \
+	contract fmt-check names-check tidy-check actionlint vuln secrets lint check-go check-web check zh-tw-check \
 	cross-compile web-typecheck web-lint web-format-check web-test
 
 # The engine (cmd/petalbook-engine), which serves one local space and has no
@@ -145,7 +145,7 @@ secrets:
 	go run $(GITLEAKS) git --no-banner --redact=100 --log-opts="$$range -- ." .
 
 # Everything that only reads the code.
-lint: fmt-check names-check tidy-check vet web-typecheck web-lint web-format-check actionlint vuln secrets
+lint: fmt-check names-check tidy-check vet web-typecheck web-lint web-format-check zh-tw-check actionlint vuln secrets
 
 # The Go checks and tests that need nothing but a Go toolchain.
 check-go: fmt-check tidy-check vet test
@@ -165,12 +165,19 @@ WEB_TEST_ARGS ?=
 web-test: web/node_modules/.package-lock.json
 	npm --prefix web test -- $(WEB_TEST_ARGS)
 
+# The Traditional Chinese texts outside web/ (which has a test of its own) are
+# what the Simplified ones give now: the Go texts and the welcome pages
+# (docs/design/traditional-chinese.md).
+zh-tw-check: web/node_modules/.package-lock.json
+	node web/dev/zhTw/cli.ts --check engine
+	node welcome/zh-tw.mjs --check
+
 check-web: web-typecheck web-lint web-format-check web-test
 
 # What a change to Core must pass: the Go checks and tests and the web checks,
 # side by side (scripts/lanes.sh), then the contract tests against the engine.
 check:
-	@MAKE="$(MAKE)" bash scripts/lanes.sh go:$(HALF)='fmt-check tidy-check vet test' web:$(HALF)='web-typecheck web-lint web-format-check web-test' static='vuln' \
+	@MAKE="$(MAKE)" bash scripts/lanes.sh go:$(HALF)='fmt-check tidy-check vet test' web:$(HALF)='web-typecheck web-lint web-format-check zh-tw-check web-test' static='vuln' \
 	  -- contract=contract
 
 # The engine builds without cgo for every release platform; the web app is not

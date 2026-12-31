@@ -42,6 +42,12 @@ function planOf(c: Ctx, tenant: string, user: string): MembershipRemovalPlan {
     onlyWayIn: user === c.data.auth.signedIn && !target.password && !target.passkeys,
   }
   for (const s of mine) {
+    // Whole spaces the person opened by their links: no page and no title.
+    if (s.sharing?.link && s.sharing.openers.some((o) => o.user === user && o.link === s.sharing!.link!.id)) {
+      plan.openedByLink.count++
+      if (plan.openedByLink.pages.length < 50)
+        plan.openedByLink.pages.push({ space: s.info.id, spaceName: s.info.name, page: '', title: '' })
+    }
     for (const [page, x] of Object.entries(s.pageSharing ?? {}))
       if (x.link && x.openers.some((o) => o.user === user && o.link === x.link!.id)) {
         const title = s.pages.find((p) => p.id === page)?.meta.title

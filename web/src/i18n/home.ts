@@ -5,6 +5,7 @@ import { homeEn } from './home/en-US.ts'
 import { homeZhCN } from './home/zh-CN.ts'
 import type { HomeMessages } from './homeTypes.ts'
 import { pick } from './current.ts'
+import { zhTW } from './zhTW.ts'
 
 export type { HomeMessages }
-export const th: HomeMessages = pick({ 'en-US': homeEn, 'zh-CN': homeZhCN })
+export const th: HomeMessages = pick({ 'en-US': homeEn, 'zh-CN': homeZhCN, 'zh-TW': zhTW.homeZhTW })
