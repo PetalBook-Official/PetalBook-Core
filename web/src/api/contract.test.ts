@@ -5088,39 +5088,30 @@ function suite(target: Target) {
           })
         })
 
-        it('gives a new space a last day, or refuses it before anything is made, and relaxing it takes that away', async () => {
+        // What a space that is asked for a repository answers needs a platform that is set up: it is tested in Go.
+        it('asks for a repository of their own only when people could connect one', async () => {
+          await reset()
+          for (const level of ['new', 'all']) {
+            const r = await putSite(admin, 'storage.remotes.scope', level)
+            expect([r.status, r.json.error], level).toEqual([409, 'provider_not_configured'])
+          }
+          expect(await siteValue(admin, 'storage.remotes.scope')).toBe('suggest')
           const owner = await newMember(uniq('strq'))
-          const count = async () => (await call(owner.browser, 'GET', '/api/spaces')).json.spaces.length
-          await putSites(admin, { 'storage.remotes.graceDays': 30, 'storage.remotes.scope': 'new' })
-          const made = await call(owner.browser, 'POST', '/api/spaces', { name: `Has days ${run}` })
-          expect(made.status).toBe(201)
-          expect(made.json.storage.remote.deadline).toEqual(expect.any(String))
-          await putSite(admin, 'storage.remotes.graceDays', 0)
-          const before = await count()
-          const refused = await call(owner.browser, 'POST', '/api/spaces', { name: `Needs a remote ${run}` })
-          expect([refused.status, refused.json.error, refused.json.reason]).toEqual([
-            409,
-            'remote_required',
-            'new_space',
-          ])
-          expect(await count()).toBe(before)
-          const lifted = await putSite(admin, 'storage.remotes.scope', 'off')
+          expect((await call(owner.browser, 'POST', '/api/spaces', { name: `Free ${run}` })).status).toBe(201)
+          const off = await putSite(admin, 'storage.remotes.scope', 'off')
+          expect(off.status).toBe(200)
           // The answer says how many spaces the requirement asks something of.
-          expect(lifted.json.remotes).toEqual({
+          expect(off.json.remotes).toEqual({
             inGrace: expect.any(Number),
             overdue: expect.any(Number),
             exempt: expect.any(Number),
           })
-          expect((await call(owner.browser, 'POST', '/api/spaces', { name: `Free ${run}` })).status).toBe(201)
         })
 
-        it('exempts a user: the spaces they own are not asked for a remote', async () => {
+        it('exempts a user, and takes that back', async () => {
           const owner = await newMember(uniq('stex'))
           const r = await call(admin, 'PATCH', `/api/users/${owner.user.id}`, { remoteExempt: true })
           expect(r.json.user.remoteExempt).toBe(true)
-          await putSites(admin, { 'storage.remotes.graceDays': 0, 'storage.remotes.scope': 'new' })
-          expect((await call(owner.browser, 'POST', '/api/spaces', { name: `Exempt ${run}` })).status).toBe(201)
-          await putSite(admin, 'storage.remotes.scope', 'off')
           const back = await call(admin, 'PATCH', `/api/users/${owner.user.id}`, { remoteExempt: false })
           expect(back.json.user.remoteExempt).toBeUndefined()
         })
