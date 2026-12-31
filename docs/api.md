@@ -7352,10 +7352,23 @@ holds for `PUT …/remote/assets` with `sync`, before a repository is made, and 
 repository connected again after its history was replaced. Each loss is asked about once: files
 taken with `startAgain` stay listed and no longer ask for it.
 
+The server tells a place it cannot ask from a copy it cannot read. A copy cannot be read
+when the place answers and that one file cannot be had: the disk refuses the file while its
+folder is read, its contents are not the ones recorded, or the bucket refuses that object while
+it takes others. Everything else is the place being away: a network or bucket failure, refused
+keys, the attachment disk not there or another one, the server's own disk full or failing.
+
 A move goes through all the files before it gives up because copies the server has cannot be
 read, and says how many, with up to three of their names. The next request with
 `"startAgain": true` takes every one of them as missing, and lists it, when it still cannot be
-read.
+read. A place that is away stops the move at the first file that needs it: it waits and tries
+again, and when it gives up it says which place is away (the storage bucket, the attachment
+disk or the server's own disk) and names no file. `startAgain` never takes a file as missing
+for that; a request made while the place is away is `503 unavailable`.
+
+The server's own copies of a file on the list of missing ones (in the bucket, on the
+attachment disk and in its cache) are not deleted while the file is on the list: until it is
+taken off, is there again, or the space is deleted.
 
 Of a space from before the server recorded what an attachment repository holds, the server's
 copy of the repository says what was there. Without one, the files the space's pages name are
@@ -7372,7 +7385,8 @@ changed. Reading the list changes nothing.
 `DELETE /api/spaces/{space}/assets/missing` (`manage`, not with an API token) takes off the list
 entries the server has no copy of, and does nothing else: no file and no page is touched. One
 it has a copy of stays, and the next move takes it along. `409 conflict` while the attachments
-are being moved. The body is
+are being moved. `503 unavailable`, with nothing changed, when an entry has no copy in the
+places that answer and a place that may have one cannot be asked. The body is
 `{"paths": ["assets/…"]}`, with paths as listed, or `{"all": true}`; `400 invalid` for neither,
 both, or a path outside `assets/`. `200 {"removed": n, "kept": m}`: `kept` counts those that
 stay because the server has a copy. A path that is not on the list counts for nothing. It is recorded as `attachments_removed` with `missing: true`.
