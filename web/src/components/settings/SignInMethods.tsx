@@ -103,7 +103,7 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
         key: 'password',
         type: m.type,
         title: ts.methods.password,
-        detail: ts.methods.passwordHelp,
+        detail: '',
         icon: <KeyRound aria-hidden="true" className="size-4" />,
         added: m.added,
         addedLabel: ts.methods.changed,
@@ -192,7 +192,6 @@ export function SignInMethods({ account, onPassword }: { account: AccountInfo; o
     <SettingsSection
       title={ts.methods.title}
       id="methods-heading"
-      description={ts.methods.help}
       actions={
         <AddButton data-opens="add" onClick={add}>
           {ts.methods.addTitle}

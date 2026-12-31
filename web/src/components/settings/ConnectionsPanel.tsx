@@ -37,6 +37,7 @@ import { tg } from '@/i18n/github'
 import { tf } from '@/i18n/forge'
 import { tsg } from '@/i18n/setup'
 import { Guide, GuideSwitch, type GuideStepDef } from '@/components/guide/Guide'
+import { ResponsiveDialog } from '@/components/people/ResponsiveDialog'
 import { DeviceConnectButton } from './DeviceConnect'
 import { GitHubInstallations } from './GitHubInstallations'
 import { SettingsNote, SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
@@ -56,7 +57,6 @@ interface Labels {
   userAuthOff: string
   userAuthOffAdmin: string
   startFailed: string
-  accountHelp: string
   usedByHelp: string
   expiredBody: string
   disconnectTitle: string
@@ -79,7 +79,6 @@ export function labelsFor(p: Provider): Labels {
       userAuthOff: a.userAuthOff,
       userAuthOffAdmin: a.userAuthOffAdmin,
       startFailed: a.startFailed,
-      accountHelp: a.accountHelp,
       usedByHelp: a.usedByHelp,
       expiredBody: a.expiredBody,
       disconnectTitle: a.disconnectTitle,
@@ -101,7 +100,6 @@ export function labelsFor(p: Provider): Labels {
     userAuthOff: f.userAuthOff(n),
     userAuthOffAdmin: f.userAuthOffAdmin,
     startFailed: f.startFailed(n),
-    accountHelp: f.accountHelp(n),
     usedByHelp: f.usedByHelp,
     expiredBody: f.expiredBody(n),
     disconnectTitle: f.disconnectTitle(n),
@@ -168,6 +166,24 @@ function ProviderRow({ provider, admin, installs }: { provider: Provider; admin:
   // Connected and not take each other's place.
   const account = useOpening<HTMLDivElement>(connection === null ? 'none' : 'connected')
   const outside = useOutside('connections')
+  // Not connected, the name and one button: what connecting takes is in the dialog it opens.
+  const [asking, setAsking] = useState(false)
+  const starts = connection === null && userAuthorization
+  // Connected meanwhile: the dialog is done with, also for after a later disconnect.
+  if (asking && !starts) setAsking(false)
+  const appLink = app && (
+    <p className="text-xs text-muted-foreground">
+      <a
+        className="inline-flex items-center gap-1 underline underline-offset-4"
+        href={app.installUrl}
+        target="_blank"
+        rel="noreferrer noopener"
+      >
+        {tg.account.install(app.name)}
+        <ExternalLink className="size-3 shrink-0" />
+      </a>
+    </p>
+  )
   return (
     <div className="flex flex-col gap-6" data-provider={provider.id}>
       <Reveal open={leftovers.length > 0}>
@@ -176,27 +192,26 @@ function ProviderRow({ provider, admin, installs }: { provider: Provider; admin:
       <SettingsSection
         title={provider.name}
         id={`connection-${provider.id}-title`}
-        description={labels.intro}
         icon={<BrandIcon type={provider.type} className="size-4" />}
+        help={
+          starts ? undefined : (
+            <div className="grid gap-2">
+              <p>{labels.intro}</p>
+              {installs && <p>{tg.installs.introMine}</p>}
+            </div>
+          )
+        }
+        actions={
+          starts && (
+            <Button type="button" variant="outline" data-connect onClick={() => setAsking(true)}>
+              {labels.connect}
+            </Button>
+          )
+        }
       >
-        <div ref={account}>
-          {connection === null ? (
-            userAuthorization ? (
-              <GuideSwitch
-                initial="guide"
-                guide={<ConnectGuide p={provider} labels={labels} />}
-                form={
-                  <Connect
-                    provider={provider.id}
-                    enabled
-                    admin={admin}
-                    label={labels.connect}
-                    labels={labels}
-                    install={provider.capabilities.installations}
-                  />
-                }
-              />
-            ) : (
+        {!starts && (
+          <div ref={account}>
+            {connection === null ? (
               <Connect
                 provider={provider.id}
                 enabled={false}
@@ -205,26 +220,36 @@ function ProviderRow({ provider, admin, installs }: { provider: Provider; admin:
                 labels={labels}
                 install={provider.capabilities.installations}
               />
-            )
-          ) : (
-            <Connected provider={provider.id} labels={labels} installs={provider.capabilities.installations} />
-          )}
-        </div>
-        {app && (
-          <p className="text-xs text-muted-foreground">
-            <a
-              className="inline-flex items-center gap-1 underline underline-offset-4"
-              href={app.installUrl}
-              target="_blank"
-              rel="noreferrer noopener"
-            >
-              {tg.account.install(app.name)}
-              <ExternalLink className="size-3 shrink-0" />
-            </a>
-          </p>
+            ) : (
+              <Connected provider={provider.id} labels={labels} installs={provider.capabilities.installations} />
+            )}
+          </div>
         )}
+        {!starts && appLink}
       </SettingsSection>
-      {installs && <GitHubInstallations of="mine" returnTo={outside.back} />}
+      {installs && <GitHubInstallations of="mine" returnTo={outside.back} quiet={starts} said={!starts} />}
+      {starts && (
+        <ResponsiveDialog open={asking} onOpenChange={setAsking} title={labels.connect} description={labels.intro}>
+          <div className="flex min-w-0 flex-col gap-4 py-1" data-connecting={provider.id}>
+            <GuideSwitch
+              initial="guide"
+              guide={<ConnectGuide p={provider} labels={labels} />}
+              form={
+                <Connect
+                  provider={provider.id}
+                  enabled
+                  admin={admin}
+                  label={labels.connect}
+                  labels={labels}
+                  install={provider.capabilities.installations}
+                />
+              }
+            />
+            {appLink}
+            {installs && <GitHubInstallations of="mine" returnTo={outside.back} />}
+          </div>
+        </ResponsiveDialog>
+      )}
     </div>
   )
 }
@@ -337,6 +362,7 @@ function ConnectGuide({ p, labels }: { p: Provider; labels: Labels }) {
     <Guide
       title={g.title(p.name)}
       intro={g.intro}
+      bare
       steps={steps}
       finish={{ label: labels.connect, onClick: () => void go(install), pending: busy }}
     />
@@ -420,7 +446,7 @@ function Connected({ provider, labels, installs }: { provider: string; labels: L
   return (
     <div className="flex flex-col gap-3">
       <SettingsRows>
-        <SettingsRow key="account" inline title={tg.account.account} help={labels.accountHelp}>
+        <SettingsRow key="account" inline title={tg.account.account}>
           <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium break-all">
             {a.login}
             <Badge variant={expired ? 'destructive' : 'secondary'}>
@@ -434,13 +460,13 @@ function Connected({ provider, labels, installs }: { provider: string; labels: L
           </span>
         </SettingsRow>
         {a.refreshExpires && !expired && (
-          <SettingsRow key="renews" inline title={tg.account.renews} help={tg.account.renewsHelp}>
+          <SettingsRow key="renews" inline title={tg.account.renews} more={tg.account.renewsHelp}>
             <span className="text-sm" title={absoluteTime(a.refreshExpires)}>
               {absoluteTime(a.refreshExpires)}
             </span>
           </SettingsRow>
         )}
-        <SettingsRow key="used" inline title={tg.account.usedBy} help={labels.usedByHelp}>
+        <SettingsRow key="used" inline title={tg.account.usedBy} more={labels.usedByHelp}>
           <span className="text-sm tabular-nums">{tg.account.spaces(a.spaces)}</span>
         </SettingsRow>
       </SettingsRows>

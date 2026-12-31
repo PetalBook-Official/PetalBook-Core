@@ -77,7 +77,7 @@ describe('the groups a person administers', () => {
     // They are marked, and the group's spaces are listed, read only.
     expect(people().filter((li) => li.textContent?.includes(ta.adminBadge))).toHaveLength(1)
     expect(text()).toContain('Handbook')
-    expect(text()).toContain(tm.readOnlySpaces)
+    expect(text()).not.toContain(tm.readOnlySpaces)
     expect(text()).toContain(tm.appointOff)
     expect(button(tp.add)).toBeDefined()
   })
@@ -132,7 +132,7 @@ describe('the groups a person administers', () => {
     m = undefined
 
     await open(scene({}, true))
-    expect(text()).toContain(tm.appointOn)
+    expect(text()).not.toContain(tm.appointOff)
     await menuOf('名 tang')
     await click(menuItem(ta.makeAdmin))
     await settle(() => personRow('名 tang').textContent!.includes(ta.adminBadge), 'tang is an administrator')

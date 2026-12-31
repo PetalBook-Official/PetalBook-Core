@@ -281,6 +281,13 @@ describe('the connected accounts of the account page', () => {
     })
     await settle(() => panel() !== null, 'the settings')
   }
+  // What connecting takes is in the dialog that "Connect" opens.
+  const asking = () => document.querySelector<HTMLElement>('[data-connecting]')!
+  const askToConnect = async () => {
+    await settle(() => panel()!.querySelector('[data-connect]') !== null, 'the button')
+    await click(panel()!.querySelector<HTMLElement>('[data-connect]'))
+    await settle(() => asking() !== null, 'the dialog')
+  }
   const connect = async (extra: Parameters<typeof connectForge>[3] = {}) => {
     connectForge(m!.fx.data, 'gitlab-acme', 'tang-fg', extra)
     await m!.qc.invalidateQueries()
@@ -289,21 +296,25 @@ describe('the connected accounts of the account page', () => {
   it('has a row for the host, in its own name, with one button to connect and no installation words', async () => {
     await open()
     await settle(() => panel()!.textContent!.includes('Acme GitLab'), 'the row')
+    // Not connected, the row is the name and one button.
+    expect(panel()!.textContent).not.toContain(tsg.connect.title('Acme GitLab'))
+    await askToConnect()
     // The first connection is a guide; the plain button is under "Advanced".
-    expect(panel()!.textContent).toContain(tsg.connect.title('Acme GitLab'))
-    await click(button(tgd.advanced, panel()!))
-    expect(panel()!.textContent).toContain(tf.account.notConnected('Acme GitLab'))
-    expect(button(tf.account.connect('Acme GitLab'), panel()!)).toBeTruthy()
-    expect(button(tg.account.authorizeOnly, panel()!)).toBeUndefined()
-    expect(panel()!.textContent).not.toContain('GitHub')
-    expect(panel()!.textContent).not.toContain('App')
+    expect(asking().textContent).toContain(tsg.connect.ready.title('Acme GitLab'))
+    await click(button(tgd.advanced, asking()))
+    expect(asking().textContent).toContain(tf.account.notConnected('Acme GitLab'))
+    expect(button(tf.account.connect('Acme GitLab'), asking())).toBeTruthy()
+    expect(button(tg.account.authorizeOnly, asking())).toBeUndefined()
+    expect(asking().textContent).not.toContain('GitHub')
+    expect(asking().textContent).not.toContain('App')
   })
 
   it('starts connecting without the installation flag, and says where to come back to', async () => {
     await open()
-    await settle(() => button(tgd.advanced, panel()!) !== undefined, 'the guide')
-    await click(button(tgd.advanced, panel()!))
-    await click(button(tf.account.connect('Acme GitLab'), panel()!))
+    await askToConnect()
+    await settle(() => button(tgd.advanced, asking()) !== undefined, 'the guide')
+    await click(button(tgd.advanced, asking()))
+    await click(button(tf.account.connect('Acme GitLab'), asking()))
     await settle(() => m!.requests.some((r) => r.url === '/api/account/links/gitlab-acme/start'), 'the request')
     const req = m!.requests.find((r) => r.url === '/api/account/links/gitlab-acme/start')!
     // No installation page to go through: the flag is left out.
@@ -312,13 +323,14 @@ describe('the connected accounts of the account page', () => {
 
   it('guides the first connection: sign in on the host, then allow, with the button on the last step', async () => {
     await open()
-    await settle(() => panel()!.textContent!.includes(tsg.connect.title('Acme GitLab')), 'the guide')
-    const step = () => panel()!.querySelector('li[aria-current="step"]')!
+    await askToConnect()
+    await settle(() => asking().querySelector('li[aria-current="step"]') !== null, 'the guide')
+    const step = () => asking().querySelector('li[aria-current="step"]')!
     expect(step().textContent).toContain(tsg.connect.ready.title('Acme GitLab'))
-    expect(button(tf.account.connect('Acme GitLab'), panel()!)).toBeUndefined()
-    await click(button(tgd.next, panel()!))
+    expect(button(tf.account.connect('Acme GitLab'), asking())).toBeUndefined()
+    await click(button(tgd.next, asking()))
     expect(step().textContent).toContain(tsg.connect.allow.title('Acme GitLab'))
-    await click(button(tf.account.connect('Acme GitLab'), panel()!))
+    await click(button(tf.account.connect('Acme GitLab'), asking()))
     await settle(() => m!.requests.some((r) => r.url === '/api/account/links/gitlab-acme/start'), 'the request')
     expect(JSON.parse(m!.requests.find((r) => r.url === '/api/account/links/gitlab-acme/start')!.body!)).toEqual({
       purpose: 'repos',
@@ -330,7 +342,6 @@ describe('the connected accounts of the account page', () => {
     await open()
     await connect()
     await settle(() => panel()!.textContent!.includes('tang-fg'), 'the connection')
-    expect(panel()!.textContent).toContain(tf.account.accountHelp('Acme GitLab'))
     expect(panel()!.textContent).not.toContain(tg.account.needsInstallBody)
     await click(button(tg.account.disconnect, panel()!))
     await settle(() => dialog() !== null, 'the confirmation')

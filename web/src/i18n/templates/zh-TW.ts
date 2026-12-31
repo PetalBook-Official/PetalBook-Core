@@ -82,7 +82,6 @@ export const templatesZhTW = {
     title: '預設範本',
     help: '在某個資料夾中新增頁面時，會先選取它的預設範本；快速記錄（存入收件匣）直接使用快速記錄的預設範本，不再詢問。',
     quick: '快速記錄',
-    quickHelp: '存入收件匣的快速記錄使用它。',
     none: '不使用範本',
     noFolders: '尚未為任何資料夾設定預設範本。',
     folder: '資料夾',

@@ -41,10 +41,10 @@ export function OrganizationsPanel() {
   const mine = session.data?.user?.tenants ?? []
   return (
     <div className={SECTION_STACK_Y} data-slot="organizations">
-      <p className="text-sm text-muted-foreground">{torg.intro}</p>
       <SettingsSection
         title={torg.mine}
         id="my-organizations-heading"
+        help={torg.intro}
         actions={joinable.data.canCreate && <CreateOrganization />}
       >
         {mine.length === 0 && <p className="pb-fade text-sm text-muted-foreground">{torg.none}</p>}
@@ -61,7 +61,7 @@ export function OrganizationsPanel() {
           ))}
         </SettingsRows>
       </SettingsSection>
-      <SettingsSection title={torg.joinHeading} id="join-organizations-heading" description={torg.joinHelp}>
+      <SettingsSection title={torg.joinHeading} id="join-organizations-heading" help={torg.joinHelp}>
         {joinable.data.organizations.length === 0 && (
           <p className="pb-fade text-sm text-muted-foreground">{torg.joinNone}</p>
         )}

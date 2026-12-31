@@ -140,9 +140,13 @@ describe('the templates section: someone who manages the space', () => {
     })
     expect(row('日记')!.textContent).toContain(tt.settings.folderBadge(1))
     expect(row('会议')!.textContent).toContain(tt.settings.quickBadge)
-    for (const v of ['{{date}}', '{{time}}', '{{datetime}}']) expect(panelText()).toContain(v)
     expect(dialog().querySelector('li[data-default="Work"]')!.textContent).toContain('日记')
     expect(field('template-quick').value).toBe('会议')
+    // The variables are in the "?" of the heading.
+    await click(dialog().querySelector<HTMLElement>('[data-slot="help-popover"]'))
+    await settle(() => document.querySelector('[data-slot="popover-content"]') !== null, 'the help')
+    for (const v of ['{{date}}', '{{time}}', '{{datetime}}'])
+      expect(document.querySelector('[data-slot="popover-content"]')!.textContent).toContain(v)
   })
 
   it('says so when there are no templates', async () => {

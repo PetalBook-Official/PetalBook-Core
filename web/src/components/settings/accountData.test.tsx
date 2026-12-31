@@ -87,10 +87,11 @@ const posts = () => m!.requests.filter((r) => r.method === 'POST' && r.url === '
 const dialog = () => document.querySelector<HTMLElement>('[data-testid="reverify-dialog"]')
 
 describe('the section', () => {
-  it('is one quiet row until asked: a title, a sentence and an outline button, no list', async () => {
+  it('is one quiet row until asked: a title, a "?" and an outline button, no list', async () => {
     await open()
     expect(section()!.textContent).toContain(a.copyTitle)
-    expect(section()!.textContent).toContain(a.copyHelp)
+    expect(section()!.textContent).not.toContain(a.copyHelp)
+    expect(section()!.querySelector('[data-slot="help-popover"]')).not.toBeNull()
     expect(opener().textContent).toContain(a.open)
     expect(opener().className).not.toContain('bg-primary')
     expect(section()!.textContent).not.toContain(a.includes[0])

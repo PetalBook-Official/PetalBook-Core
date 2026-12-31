@@ -70,7 +70,7 @@ export function SignedInDevices() {
     <SettingsSection
       title={words.title}
       id="devices-title"
-      description={words.help}
+      help={words.help}
       icon={<MonitorSmartphone className="size-4" />}
     >
       {list.isPending ? (

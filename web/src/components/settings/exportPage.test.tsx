@@ -349,11 +349,11 @@ describe('the export of the space', () => {
   it('is one line and one ordinary button: nothing is picked or asked for on the page', async () => {
     await start()
     const section = q('#space-export-title')!.closest('section')!
-    expect(section.textContent).toContain(t.exporting.spaceHelp)
+    expect(section.querySelector('[data-slot="help-popover"]')).not.toBeNull()
     expect(opener().textContent).toContain(t.exporting.spaceOpen)
     expect(opener().className).not.toContain('bg-primary')
     expectTapArea(opener())
-    expect(section.querySelectorAll('button')).toHaveLength(1)
+    expect(section.querySelectorAll('button:not([data-slot="help-popover"])')).toHaveLength(1)
     expect(q('[data-choice]')).toBeNull()
     expect(box()).toBeNull()
     expect(plans()).toEqual([])

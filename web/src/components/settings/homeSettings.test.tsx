@@ -70,7 +70,7 @@ describe('the Home section, single-user mode', () => {
     ])
     // Nothing of an interface or the server's default in a server with one user.
     expect(dialog()!.querySelector('input[name="daily-mode"][type="radio"]:nth-of-type(3)')).toBeNull()
-    expect(dialog()!.textContent).not.toContain(th.settings.inheritTitle)
+    expect(dialog()!.textContent).not.toContain(th.settings.inherit)
   })
 
   it('picks a folder for all languages with a filter, and saves the one source', async () => {
@@ -350,7 +350,7 @@ describe('the Home section, accounts mode', () => {
 
   it("the server's default is the last resort, a switch the owner may turn off", async () => {
     await asOwner(({ data }) => void (data.area.daily.site.default = { kind: 'list' }))
-    expect(dialog()!.textContent).toContain(th.settings.inheritHelp)
+    expect(dialog()!.textContent).toContain(th.settings.inherit)
     const toggle = dialog()!.querySelector<HTMLElement>('[role="switch"]')!
     expect(toggle.getAttribute('aria-checked')).toBe('true')
     await click(toggle)

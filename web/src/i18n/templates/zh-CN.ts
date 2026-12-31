@@ -80,7 +80,6 @@ export const templatesZhCN = {
     title: '默认模板',
     help: '在某个文件夹中新建页面时，会先选中它的默认模板；快速记录（存入收件箱）直接使用快速记录的默认模板，不再询问。',
     quick: '快速记录',
-    quickHelp: '存入收件箱的快速记录使用它。',
     none: '不使用模板',
     noFolders: '尚未为任何文件夹设置默认模板。',
     folder: '文件夹',

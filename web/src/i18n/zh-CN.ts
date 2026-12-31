@@ -1174,6 +1174,8 @@ export const zhCN = {
     notSaved: (space: string) => `「${space}」的更改未保存`,
     close: '关闭设置',
     back: '返回',
+    about: (name: string) => `「${name}」的说明`,
+    unsaved: '有未保存的修改',
     nav: '设置导航',
     groups: { account: '账号', space: '空间', app: 'PetalBook' },
     sections: {
@@ -1206,7 +1208,6 @@ export const zhCN = {
     palette: '配色',
     paletteHelp: '更换整套颜色；每套都有浅色和深色两种。',
     paletteDefault: '默认',
-    languageTitle: '语言',
     language: '界面语言',
     languageHelp: '切换后页面将重新载入。',
     editorTitle: '编辑器',

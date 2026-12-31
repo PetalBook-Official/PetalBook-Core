@@ -213,7 +213,6 @@ export const groupsEn: GroupsMessages = {
     help: "You add and remove the people of these groups and see the spaces they are in. Nothing else of the organization's administration is yours.",
     pick: 'Group',
     none: 'You do not administer any group.',
-    appointOn: 'You may also make other people administrators of this group.',
     appointOff: "Only the organization's administrators make people administrators of a group.",
     syncedNote: "This group's people come from sign-in: you can see them, not change them.",
     loadFailed: 'Could not load the group',

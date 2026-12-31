@@ -53,7 +53,19 @@ import { ScrollDown } from '@/components/ui/scroll-down'
 // "Installations"): the person's own, in their settings, and the organization's, in its console. Both offer "Install
 // on GitHub", show each installation with its owner, the spaces on it and its repositories, and disconnect it after
 // saying which spaces lose GitHub access. The server decides who may: this only shows what it allows.
-export function GitHubInstallations({ of, returnTo }: { of: GitHubInstallationsOf; returnTo: string }) {
+export function GitHubInstallations({
+  of,
+  returnTo,
+  quiet = false,
+  said = false,
+}: {
+  of: GitHubInstallationsOf
+  returnTo: string
+  // Only where there is something to list, or somebody is back from GitHub with a claim.
+  quiet?: boolean
+  // What an installation of one's own is for is said in the "?" of the section above.
+  said?: boolean
+}) {
   const c = tg.installs
   const connections = useConnections()
   // The providers an installation can be made at: set up ones with an App, the organization's own for the
@@ -65,11 +77,15 @@ export function GitHubInstallations({ of, returnTo }: { of: GitHubInstallationsO
   // Back from GitHub with a claim that waits for its event: the list is read again a few times (see List).
   const [params] = useSearchParams()
   const [justBack] = useState(() => params.has('connection_pending'))
+  const list = useGitHubInstallations(of, quiet)
+  const some = !!list.data && list.data.items.length + list.data.pending.length > 0
+  if (quiet && !justBack && !list.isError && !some) return null
   return (
     <SettingsSection
       title={of === 'mine' ? c.titleMine : c.titleOrg}
       id={`github-installs-${of}-title`}
-      description={of === 'mine' ? c.introMine : c.introOrg}
+      description={of === 'org' ? c.introOrg : undefined}
+      help={of === 'mine' && !said ? c.introMine : undefined}
       icon={<BrandIcon type="github" className="size-4" />}
     >
       {of === 'org' && <Returned />}

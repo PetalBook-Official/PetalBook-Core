@@ -106,7 +106,6 @@ export const githubZhCN: GitHubMessages = {
       unknown: '发生错误。',
     },
     account: '账号',
-    accountHelp: '连接到你名下的 GitHub 账号。',
     stateOk: '已连接',
     stateExpired: '已过期',
     connectedAt: '连接时间',

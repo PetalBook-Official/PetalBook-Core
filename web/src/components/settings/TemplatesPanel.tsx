@@ -76,8 +76,19 @@ export default function TemplatesPanel({ canManage }: { canManage: boolean }) {
 
   return (
     <div className={`flex flex-col ${SECTION_STACK}`}>
-      <SettingsSection title={tt.settings.title} description={canManage ? tt.settings.help : tt.settings.helpReadOnly}>
-        {canManage && <p className="text-xs text-muted-foreground">{tt.settings.variablesHelp}</p>}
+      <SettingsSection
+        title={tt.settings.title}
+        // Who may only look is told why in view.
+        description={canManage ? undefined : tt.settings.helpReadOnly}
+        help={
+          canManage ? (
+            <div className="grid gap-2">
+              <p>{tt.settings.help}</p>
+              <p>{tt.settings.variablesHelp}</p>
+            </div>
+          ) : undefined
+        }
+      >
         <Reveal open={list.length === 0 && open !== 'new'}>
           <SettingsNote>{tt.settings.none}</SettingsNote>
         </Reveal>
@@ -674,7 +685,7 @@ function DefaultsSection({
   const fail = (e: unknown) => toast.error(templateMessage(e, errorMessage(e, tt.defaults.failed)))
 
   return (
-    <SettingsSection title={tt.defaults.title} description={tt.defaults.help}>
+    <SettingsSection title={tt.defaults.title} help={tt.defaults.help}>
       <div className="grid gap-1.5">
         <Label htmlFor="template-quick">{tt.defaults.quick}</Label>
         <NativeSelect
@@ -695,7 +706,6 @@ function DefaultsSection({
             </option>
           ))}
         </NativeSelect>
-        <p className="text-xs text-muted-foreground">{tt.defaults.quickHelp}</p>
       </div>
       {folders.length === 0 ? (
         <SettingsNote>{tt.defaults.noFolders}</SettingsNote>

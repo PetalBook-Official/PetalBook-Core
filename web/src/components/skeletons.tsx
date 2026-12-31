@@ -110,16 +110,16 @@ function Line({
   )
 }
 
-// The heading of a section of settings (SettingsSection): its title and, under it, one line of help, over a rule. The two
+// The heading of a section of settings (SettingsSection): its title and, under it, one line of help. The two
 // lines have the text's own heights (20 and 16 px), so the bars stand where the words will.
 function SectionHead({ description = true, help }: { description?: boolean; help?: boolean }) {
   return (
-    <div className="grid grid-cols-1 gap-0.5 border-b pb-2">
+    <div className="grid grid-cols-1 gap-0.5">
       {/* With a "?" beside it the title's row is the button's own height (40 px). */}
       {help ? (
-        <div className="flex h-10 items-center justify-between gap-2">
+        <div className="flex h-5 items-center gap-3">
           <Skeleton className="h-4 w-40 min-w-0" />
-          <Skeleton className="mr-3 size-4 shrink-0 rounded-full" />
+          <Skeleton className="size-4 shrink-0 rounded-full" />
         </div>
       ) : (
         <Line line="h-5" bar="h-4" w="w-40" />
@@ -149,10 +149,10 @@ function SettingRow({ toggle, help = true }: { toggle?: boolean; help?: boolean 
   )
 }
 
-// The rows of a section of settings, divided by hairlines (SettingsRows). Every third row is a switch.
+// The rows of a section of settings (SettingsRows). Every third row is a switch.
 export function SettingsRowsSkeleton({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="relative divide-y divide-border/60 empty:hidden">
+    <div className="relative empty:hidden">
       {Array.from({ length: rows }, (_, i) => (
         <SettingRow key={i} toggle={i % 3 === 1} />
       ))}
@@ -245,7 +245,7 @@ export function PanelSkeleton({ rows = 3, quiet }: { rows?: number; quiet?: bool
 }
 
 // A page or a section of the settings or of the console loading as a whole: for each section its heading, its line of
-// help and its rule, then its rows (SettingsSection and SettingsRows), as many sections as the page has, 32 px apart
+// help, then its rows (SettingsSection and SettingsRows), as many sections as the page has, 32 px apart
 // as in the real form.
 export function SectionSkeleton({
   rows = 3,

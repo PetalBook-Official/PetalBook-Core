@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { Save } from 'lucide-react'
 import { errorMessage, useAutoCleanup, usePutAutoCleanup, useSpacePermissions, useSpaceStorage } from '@/api/hooks'
 import type { AutoCleanup, AutoCleanupInput } from '@/api/types'
@@ -11,7 +11,7 @@ import { useRefusal } from '@/components/layout/useSpaceState'
 import { useOwnToast } from '@/lib/ownToast'
 import { t } from '@/i18n'
 import { keptInHistory } from '@/lib/attachmentPlace'
-import { SettingsRow, SettingsRows, SettingsSection } from './SettingsParts'
+import { SettingsRow, SettingsRows, SettingsSave, SettingsSection } from './SettingsParts'
 import { Reveal } from '@/components/ui/motion'
 
 const a = t.general.auto
@@ -62,12 +62,22 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
     save({ days: n })
   }
   const lockText = (locked: boolean, by: string) => (locked ? a.lockedBy(by) : undefined)
-  const enabledHelp =
-    lockText(v.enabledLocked, v.enabledBy) ?? (!manage ? a.noManage : v.enabledOnlyOff ? a.onlyOff : a.enabledHelp)
+  // Why the switch cannot be used is how things stand: under its name. What it does is in the "?".
+  const enabledWhy =
+    lockText(v.enabledLocked, v.enabledBy) ?? (!manage ? a.noManage : v.enabledOnlyOff ? a.onlyOff : undefined)
+  const daysWhy = lockText(v.daysLocked, v.daysBy)
   const daysLocked = v.daysLocked || !manage
+  const field = useRef<HTMLInputElement>(null)
+  const back = useCallback(() => field.current, [])
   return (
     <SettingsRows>
-      <SettingsRow inline title={a.enabled} help={enabledHelp} controlId="auto-cleanup-on">
+      <SettingsRow
+        inline
+        title={a.enabled}
+        help={enabledWhy}
+        more={enabledWhy ? undefined : a.enabledHelp}
+        controlId="auto-cleanup-on"
+      >
         <div className="flex flex-wrap items-center gap-3">
           <Switch
             id="auto-cleanup-on"
@@ -90,13 +100,15 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
           )}
         </div>
       </SettingsRow>
-      <SettingsRow
-        title={a.days}
-        help={lockText(v.daysLocked, v.daysBy) ?? a.daysHelp(v.daysMin, v.daysMax)}
-        controlId="auto-cleanup-days"
-      >
-        <form className="flex flex-wrap items-center gap-2" onSubmit={submit} noValidate>
+      <form onSubmit={submit} noValidate>
+        <SettingsRow
+          title={a.days}
+          help={daysWhy}
+          more={daysWhy ? undefined : a.daysHelp(v.daysMin, v.daysMax)}
+          controlId="auto-cleanup-days"
+        >
           <Input
+            ref={field}
             id="auto-cleanup-days"
             type="number"
             inputMode="numeric"
@@ -111,25 +123,28 @@ function Rows({ v, manage }: { v: AutoCleanup; manage: boolean }) {
               setError('')
             }}
           />
-          {!daysLocked && (
-            <Button
-              type="submit"
-              variant="outline"
-
-              busy={put.isPending && put.variables?.days !== undefined && a.save}
-              disabled={put.isPending || n === v.effective.days}
-            >
-              <Save aria-hidden="true" />
-              {a.save}
-            </Button>
-          )}
-          <Reveal open={!!error} className="w-full">
+        </SettingsRow>
+        <div className="flex flex-col gap-2 empty:hidden">
+          <Reveal open={!!error}>
             <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
           </Reveal>
-        </form>
-      </SettingsRow>
+          {!daysLocked && (
+            <SettingsSave dirty={days !== String(v.effective.days)} back={back}>
+              <Button
+                type="submit"
+                variant="outline"
+                busy={put.isPending && put.variables?.days !== undefined && a.save}
+                disabled={put.isPending}
+              >
+                <Save aria-hidden="true" />
+                {a.save}
+              </Button>
+            </SettingsSave>
+          )}
+        </div>
+      </form>
     </SettingsRows>
   )
 }

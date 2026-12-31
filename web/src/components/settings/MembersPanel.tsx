@@ -274,7 +274,7 @@ function MemberList({
   }))
 
   return (
-    <SettingsSection title={t.members.title} id="members-heading" description={t.members.intro}>
+    <SettingsSection title={t.members.title} id="members-heading">
       {(adds || invited.length > 0) && (
         <Toolbar
           sides={

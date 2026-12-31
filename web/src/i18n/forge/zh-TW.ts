@@ -24,7 +24,6 @@ export const forgeZhTW: ForgeMessages = {
         `你使用關聯的 ${name} 帳號登入，且它是你唯一的登入方式。請先設定密碼或關聯另一種登入方式，或使用同一個帳號授權。`,
       unknown: () => '發生錯誤。',
     },
-    accountHelp: (name: string) => `連接到你名下的 ${name} 帳號。`,
     usedByHelp: '透過你的這個連線同步的空間。',
     expiredBody: (name: string) =>
       `${name} 不再接受該連線（已過期或已被撤銷）。透過它同步的空間仍可閱讀；修改將暫時排隊，草稿均保留，重新連線後繼續同步。`,

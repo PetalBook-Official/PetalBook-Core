@@ -209,7 +209,6 @@ export const groupsZhCN = {
     help: '你可以向这些组添加和移除成员，也能查看它们所在的空间。你不具有组织的其他管理权限。',
     pick: '组',
     none: '你未管理任何组。',
-    appointOn: '你也可以将其他用户设为这个组的管理员。',
     appointOff: '只有组织管理员能将用户设为组管理员。',
     syncedNote: '这个组的成员来自登录同步：你可以查看，但不能修改。',
     loadFailed: '无法加载这个组',

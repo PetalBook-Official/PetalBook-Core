@@ -256,6 +256,16 @@ here). The UI supports Chinese and English from the first phase.
 - **Middle**: folder view or the editor.
 - **Right column** (expanded on demand): properties, outline, backlinks, version
   history.
+- **A page of settings** (`components/settings/SettingsParts`) is headings and
+  rows of "name, then the control", grouped by the room between them: no rule
+  under a heading and none between rows. A section of one field has no heading
+  of its own. A line in view under a name or a heading is for what can lose data,
+  touch other people or cannot be undone, and for how things stand now (why a
+  control is locked); what else the name and the value do not say is in a "?"
+  beside the name, and what they do say is not written. What is off shows its
+  switch and nothing of what it would set. The Save of a field or a form is there
+  only with a change (motion.md). An account that is not connected is its name
+  and "Connect"; what connecting takes is in the dialog that opens.
 - **What depends on a switch, a role or an ability** (a feature of the site or an
   organization, a permission, what the server or the shell can do, the state of the
   account) has three states: unknown, on, off (`lib/known.ts`, `lib/features.tsx`).

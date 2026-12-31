@@ -109,6 +109,8 @@ A change of theme or palette touches every element. A transition on each of them
 - Nothing is measured unless the keys or `on` change. Rows that follow typing stay still by themselves; `still` is for a list under a hand that drags.
 - In a table the rows move, and what is gone goes at once: a table has no place for a copy.
 
+- **The Save of a field or a form** is there only while something differs from what is kept (`SettingsSave`): it opens under what was typed (`Reveal`), so nothing above it moves, and it is announced to a screen reader. A switch or a choice that is saved as it is made has none.
+
 ### Picked up
 
 Every list that is put in order by hand (`useSortable` in `components/ui/sortable`), every page or folder that is moved by dragging (`components/files/dnd`) and the cards of a board go through one gesture, `lib/pickUp`. It goes by the pointer, never by the platform.

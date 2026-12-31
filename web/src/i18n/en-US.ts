@@ -1191,6 +1191,8 @@ export const en: Messages = {
     notSaved: (space: string) => `Changes to “${space}” were not saved`,
     close: 'Close settings',
     back: 'Back',
+    about: (name: string) => `About “${name}”`,
+    unsaved: 'You have unsaved changes',
     nav: 'Settings sections',
     groups: { account: 'Account', space: 'Space', app: 'PetalBook' },
     sections: {
@@ -1223,7 +1225,6 @@ export const en: Messages = {
     palette: 'Color theme',
     paletteHelp: 'Pick a set of colors; each has a light and a dark form.',
     paletteDefault: 'Default',
-    languageTitle: 'Language',
     language: 'Interface language',
     languageHelp: 'The page reloads after you switch.',
     editorTitle: 'Editor',

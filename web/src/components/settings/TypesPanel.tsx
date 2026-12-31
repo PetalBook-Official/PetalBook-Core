@@ -62,7 +62,12 @@ export default function TypesPanel({ canManage }: { canManage: boolean }) {
       <Reveal open={notices.length > 0}>
         <NoticesSection notices={notices} />
       </Reveal>
-      <SettingsSection title={tp.types.title} description={canManage ? tp.types.help : tp.types.helpReadOnly}>
+      <SettingsSection
+        title={tp.types.title}
+        // Who may only look is told why in view.
+        description={canManage ? undefined : tp.types.helpReadOnly}
+        help={canManage ? tp.types.help : undefined}
+      >
         <Reveal open={list.length === 0 && open !== 'new'}>
           <SettingsNote>
             <span data-slot="types-empty" className="grid gap-2">
@@ -206,7 +211,7 @@ function BindingsSection({
   const bind = useBindFolder()
   const title = (name: string) => types.find((x) => x.name === name)?.title || name
   return (
-    <SettingsSection title={tp.bindings.title} description={tp.bindings.help}>
+    <SettingsSection title={tp.bindings.title} help={tp.bindings.help}>
       {bindings.length === 0 && (
         <div className="pb-fade">
           <SettingsNote>{canManage ? tp.bindings.none : tp.bindings.noneReadOnly}</SettingsNote>

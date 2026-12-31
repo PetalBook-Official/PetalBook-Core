@@ -89,7 +89,6 @@ export const templatesEn: TemplatesMessages = {
     title: 'Default templates',
     help: 'Creating a page in a folder starts with its default template selected. A quick note (saved to the inbox) uses the quick note default without asking.',
     quick: 'Quick notes',
-    quickHelp: 'Used by quick notes saved to the inbox.',
     none: 'No template',
     noFolders: 'No folder has a default template yet.',
     folder: 'Folder',

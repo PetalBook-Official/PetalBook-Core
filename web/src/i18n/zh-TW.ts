@@ -1177,6 +1177,8 @@ export const zhTW = {
     notSaved: (space: string) => `「${space}」的變更未儲存`,
     close: '關閉設定',
     back: '返回',
+    about: (name: string) => `「${name}」的說明`,
+    unsaved: '有未儲存的修改',
     nav: '設定導覽',
     groups: { account: '帳號', space: '空間', app: 'PetalBook' },
     sections: {
@@ -1209,7 +1211,6 @@ export const zhTW = {
     palette: '配色',
     paletteHelp: '更換整套顏色；每套都有淺色和深色兩種。',
     paletteDefault: '預設',
-    languageTitle: '語言',
     language: '介面語言',
     languageHelp: '切換後頁面將重新載入。',
     editorTitle: '編輯器',
