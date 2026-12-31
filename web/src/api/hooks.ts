@@ -141,8 +141,6 @@ export const keys = {
   invites: ['invites'] as const,
   tokens: ['tokens'] as const,
   grants: ['grants'] as const,
-  adminGrants: ['admin', 'grants'] as const,
-  adminTokens: ['admin', 'tokens'] as const,
   adminSpaces: ['admin', 'spaces'] as const,
   adminSpaceList: (q: string, filter = '') => ['admin', 'spaces', 'list', q, filter] as const,
   adminStorage: ['admin', 'storage'] as const,

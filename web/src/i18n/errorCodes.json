@@ -15,6 +15,7 @@
   "answer_reveals_secret",
   "api_not_found",
   "app_missing_permission",
+  "app_not_allowed",
   "app_not_installed",
   "app_refused",
   "app_rejected",

@@ -3,6 +3,8 @@ import { act } from 'react'
 import { QueryClient, useQuery } from '@tanstack/react-query'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Route, Routes } from 'react-router'
+import { withAuthorizationServer } from '@/api/fixtures/data/area'
+import type { FixtureData } from '@/api/fixtures/data/model'
 import { SectionSkeleton } from '@/components/skeletons'
 import { PageGate } from '@/components/ui/page-gate'
 import { t } from '@/i18n'
@@ -30,12 +32,16 @@ const routes = (
     <Route path="*" element={<div>elsewhere</div>} />
   </Routes>
 )
-const open = async (section: string, delay?: (method: string, url: string) => number | Promise<unknown>) => {
+const open = async (
+  section: string,
+  delay?: (method: string, url: string) => number | Promise<unknown>,
+  data?: (d: FixtureData) => void,
+) => {
   m = await mount(routes, {
     entries: [`/settings/${section}`],
     signIn: true,
     delay,
-    fixtures: { mode: 'accounts' },
+    fixtures: { mode: 'accounts', data },
   })
 }
 const gate = () => document.querySelector<HTMLElement>('[data-slot="page-gate"]')
@@ -114,17 +120,22 @@ describe('a page of the settings', () => {
   })
 
   it('counts a part that failed as there', async () => {
-    await open('tokens', (_m, url) => {
-      if (url.startsWith('/api/account/grants')) throw new TypeError('no network')
-      return 0
-    })
+    await open(
+      'tokens',
+      (_m, url) => {
+        if (url.startsWith('/api/account/grants')) throw new TypeError('no network')
+        return 0
+      },
+      withAuthorizationServer,
+    )
     await settle(shownPage, 'the page')
     expect(byText('button', tk.create)).not.toBeNull()
     expect(gate()!.querySelector('[role="alert"]')).not.toBeNull()
   })
 
   it('shows what is there after three seconds, and only the late part keeps a placeholder', async () => {
-    await open('tokens', (_m, url) => (url.startsWith('/api/account/grants') ? Infinity : 0))
+    // With third-party apps on: while they are off the part is there only for one who has a connection.
+    await open('tokens', (_m, url) => (url.startsWith('/api/account/grants') ? Infinity : 0), withAuthorizationServer)
     await wait(2500)
     expect(state()).toBe('waiting')
     await settle(shownPage, 'giving up')

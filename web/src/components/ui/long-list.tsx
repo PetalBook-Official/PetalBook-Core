@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { t } from '@/i18n'
@@ -65,6 +65,11 @@ export function ListSearch({
 }
 
 // Under a list drawn in steps: nothing found, or the next step.
+// The button under a list that shows all of it, where its words stand under every such list.
+export function ShowAll(props: Omit<ComponentProps<typeof Button>, 'type' | 'variant' | 'size' | 'className'>) {
+  return <Button type="button" variant="ghost" size="sm" className="self-start justify-self-start" {...props} />
+}
+
 export function ListEnd({ none, next, onMore }: { none: boolean; next: number; onMore: () => void }) {
   return (
     <>

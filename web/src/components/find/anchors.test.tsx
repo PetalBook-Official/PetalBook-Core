@@ -7,6 +7,7 @@ import { boot, closeApp, member } from '@/testing/appScene'
 import { click, installDomShims, settle } from '@/testing/harness'
 import { findEn } from '@/i18n/find/en-US.ts'
 import { findZhCN } from '@/i18n/find/zh-CN.ts'
+import { tc } from '@/i18n/console'
 
 beforeEach(installDomShims)
 afterEach(closeApp)
@@ -60,7 +61,13 @@ async function open(to: string) {
   await settle(() => !!link(section), section)
   await click(link(section))
   if (window.location.pathname.endsWith(path!)) return
-  await settle(() => !!link(to), to)
+  // A section with one page for this person has no tabs: the section is that page.
+  const alone = () =>
+    window.location.pathname.endsWith(section) &&
+    !!document.querySelector('[data-slot="admin-page-content"]') &&
+    !document.querySelector(`nav[aria-label="${tc.tabsLabel}"]`)
+  await settle(() => !!link(to) || alone(), to)
+  if (!link(to)) return
   await click(link(to))
 }
 

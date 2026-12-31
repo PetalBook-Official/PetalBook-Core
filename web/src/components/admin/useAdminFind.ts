@@ -10,6 +10,7 @@ import { HOME_TENANT } from '@/lib/currentTenant'
 import { useState } from 'react'
 import type { NavSection } from './adminNav'
 import { siteRows, tenantRows } from './settings/rows'
+import { useThirdPartyShown } from './thirdParty/held'
 import { useAdminPaths, useScope } from './TenantScope'
 
 export function useAdminFind(sections: NavSection[]) {
@@ -33,11 +34,18 @@ export function useAdminFind(sections: NavSection[]) {
     : organization
       ? tenantRows(tenantSettings.data?.settings ?? [])
       : []
+  // What is left out of a page for this administrator is not found either.
+  // (The default organization has no layer, but its administrator's page is drawn by the same rule.)
+  const thirdParty = useThirdPartyShown(
+    tenant || undefined,
+    sections.some((s) => s.tabs.some((x) => x.key === 'access')),
+  ).parts
   const find = useFind(
     () => import('./findIndex'),
     () => ({
       sections,
       path,
+      thirdParty,
       keys: rows.map((s) => s.key),
       organization: organization ? { name: named } : undefined,
     }),

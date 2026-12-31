@@ -11,6 +11,7 @@ import { CLOUD_SCENES, cloudStorage, type CloudScene } from '../src/api/fixtures
 import { mockDeviceEngine } from '../src/api/fixtures/deviceStorage.ts'
 import { announcement, seedCrowd, sentAnnouncement } from '../src/api/fixtures/data/announcements.ts'
 import { seedAdminDemo } from '../src/api/fixtures/data/adminDemo.ts'
+import { seedThirdParty } from '../src/api/fixtures/data/thirdPartyScene.ts'
 import { seedDrop } from '../src/api/fixtures/data/drop.ts'
 import { seedSiteLinks } from '../src/api/fixtures/siteLinks.ts'
 import { sceneOfOwnSpaces } from '../src/api/fixtures/data/ownMoves.ts'
@@ -467,6 +468,12 @@ function seedSharing(d: FixtureData, tenant: string, own: SpaceData, how: string
 //                    a page, so blocking her lists them; `many`: a hundred blocked people and twelve invitations
 //   MOCK_GITHUB=connected  the administrator has connected their GitHub account (Settings, Profile offers its picture)
 //   MOCK_OAUTH=1     the server has an authorization server: a consent page to look at, and a connected app
+//   MOCK_THIRD_PARTY=1        Third-party apps and tokens (accounts): connected apps of the administrator and of others, tokens, the
+//                    consent page at /oauth/consent?req=dev and the notices of a disconnection. Flags, separated by
+//                    commas, instead of `1`: `many` (more than a hundred of everything), `limited` (the site allows
+//                    reading only, listed apps and 90 days; with MOCK_ORGS, an organization sees that), `read` (the site
+//                    allows reading only), `listed` (the site allows two listed apps), `off` (third-party apps
+//                    off), `refused` (the app of the consent page is not allowed)
 //   MOCK_EMAILS=1    mail is on, an account may have several addresses, and the administrator has two
 //   MOCK_HOSTS=1|on-host  with MOCK_ORGS: organizations' own addresses (5.14). The site serves organizations under
 //                    notes.example.test and its server is app.notes.example.test; Acme has three of its own hosts (one verified,
@@ -1470,6 +1477,8 @@ function seedAccounts(d: FixtureData) {
       }
     }
   }
+  // After the organizations, which have connections of their own.
+  if (process.env.MOCK_THIRD_PARTY) seedThirdParty(d, process.env.MOCK_THIRD_PARTY.split(','))
   if (process.env.MOCK_APPROVAL === '1') {
     const waiting = (id: string, names: string[], domain: string) =>
       names.map((username, i) => ({
@@ -1789,7 +1798,8 @@ export function mockApi(): Plugin {
           if (process.env.MOCK_SPACE_LINK)
             for (const [who, link] of Object.entries(SPACE_LINKS))
               console.log(`[mock] a space's link (${who}): ${origin}/l/${link.id}#${link.key}`)
-          if (process.env.MOCK_OAUTH === '1') console.log(`[mock] consent page: ${origin}/oauth/consent?req=dev`)
+          if (process.env.MOCK_OAUTH === '1' || process.env.MOCK_THIRD_PARTY)
+            console.log(`[mock] consent page: ${origin}/oauth/consent?req=dev`)
           if (process.env.MOCK_ORGS === '1')
             console.log(
               `[mock] a plain link to a space of another organization: ${origin}/s/${deepLinks.acme} (Acme), ${origin}/s/${deepLinks.northwind} (Northwind, which asks for a verification); an address of one: ${origin}/o/acme/, one that is not theirs: ${origin}/o/nowhere/`,

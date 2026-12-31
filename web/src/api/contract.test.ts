@@ -894,25 +894,25 @@ function suite(target: Target) {
           expect((await call(admin, 'GET', '/api/admin/tokens?limit=0')).status).toBe(400)
         })
 
-        it('the machine access switches are the settings features.tokens and features.mcp: on, changed one at a time, and put back', async () => {
+        it('the levels of machine access are the settings thirdParty.access and tokens.access: off, read or write, changed one at a time, and put back', async () => {
           const before = {
-            tokens: await siteValue(admin, 'features.tokens'),
-            mcp: await siteValue(admin, 'features.mcp'),
+            tokens: await siteValue(admin, 'tokens.access'),
+            thirdParty: await siteValue(admin, 'thirdParty.access'),
           }
-          expect(before).toEqual({ tokens: true, mcp: true })
-          // The endpoints they once had are gone.
-          expect((await call(admin, 'GET', '/api/admin/access')).status).toBe(404)
+          expect(before).toEqual({ tokens: 'write', thirdParty: 'write' })
           try {
-            const off = await putSite(admin, 'features.tokens', false)
-            expect(off.status).toBe(200)
-            expect(off.json.site.value).toBe(false)
-            expect(await siteValue(admin, 'features.tokens')).toBe(false)
-            expect(await siteValue(admin, 'features.mcp')).toBe(true)
-            expect((await putSite(admin, 'features.tokens', 'no')).json.error).toBe('invalid')
+            for (const level of ['off', 'read', 'write']) {
+              const put = await putSite(admin, 'tokens.access', level)
+              expect([put.status, put.json.site.value]).toEqual([200, level])
+              expect(await siteValue(admin, 'tokens.access')).toBe(level)
+              expect(await siteValue(admin, 'thirdParty.access')).toBe('write')
+            }
+            for (const bad of [false, 'no'])
+              expect((await putSite(admin, 'thirdParty.access', bad)).json.error).toBe('invalid')
           } finally {
-            await putSites(admin, { 'features.tokens': before.tokens, 'features.mcp': before.mcp })
+            await putSites(admin, { 'tokens.access': before.tokens, 'thirdParty.access': before.thirdParty })
           }
-          expect(await siteValue(admin, 'features.tokens')).toBe(true)
+          expect(await siteValue(admin, 'tokens.access')).toBe('write')
         })
       })
 
@@ -1639,6 +1639,315 @@ function suite(target: Target) {
       }
       const roleOf = async (b: Browser, space: string) =>
         ((await call(b, 'GET', '/api/spaces')).json.spaces as SpaceInfo[]).find((s) => s.id === space)
+
+      // docs/api.md, "Third-party apps and tokens: who limits them, who disconnects them".
+      describe('Third-party apps and tokens', () => {
+        type Member_ = Awaited<ReturnType<typeof newMember>>
+        const NONE = { ended: 0, people: 0, kept: 0 }
+        // The address of the authorization server, "" on a server that has none: one started
+        // without --public-url, which has no apps to connect.
+        let issuer = ''
+        beforeAll(async () => {
+          // Asked without recording the answer: it only says which of the cases below apply.
+          const r = await realFetch(`${REAL}/.well-known/oauth-authorization-server`)
+          issuer = /json/.test(r.headers.get('Content-Type') ?? '') ? ((await r.json()).issuer ?? '') : ''
+        })
+
+        const personalSpace = async (m: Member_): Promise<string> =>
+          (await call(m.browser, 'GET', '/api/spaces')).json.spaces[0].id
+
+        // An app connected as a client does it: it registers itself, its person approves it
+        // on the consent page, and it redeems the code.
+        const connect = async (m: Member_, redirect: string, spaces: string[], access = 'write') => {
+          const reg = await call(browser(), 'POST', '/oauth/register', {
+            client_name: 'Contract app',
+            redirect_uris: [redirect],
+            token_endpoint_auth_method: 'none',
+          })
+          expect([200, 201], JSON.stringify(reg.json)).toContain(reg.status)
+          const verifier = `${run}-verifier-`.padEnd(64, 'v')
+          const query = new URLSearchParams({
+            response_type: 'code',
+            client_id: reg.json.client_id,
+            redirect_uri: redirect,
+            code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+            code_challenge_method: 'S256',
+            resource: `${issuer}/mcp`,
+            scope: 'read write',
+            state: 's',
+          })
+          const asked = await call(m.browser, 'GET', `/oauth/authorize?${query}`)
+          expect(asked.status).toBe(302)
+          const req = new URL(asked.headers.get('Location')!, issuer).searchParams.get('req')!
+          const consent = await call(m.browser, 'GET', `/api/oauth/consent?req=${encodeURIComponent(req)}`)
+          expect(consent.status, JSON.stringify(consent.json)).toBe(200)
+          const decided = await call(m.browser, 'POST', '/api/oauth/consent', { req, approve: true, spaces, access })
+          expect(decided.status, JSON.stringify(decided.json)).toBe(200)
+          const redeemed = await call(
+            browser(),
+            'POST',
+            '/oauth/token',
+            new URLSearchParams({
+              grant_type: 'authorization_code',
+              client_id: reg.json.client_id,
+              code: new URL(decided.json.redirect).searchParams.get('code')!,
+              redirect_uri: redirect,
+              code_verifier: verifier,
+              resource: `${issuer}/mcp`,
+            }).toString(),
+            { 'Content-Type': 'application/x-www-form-urlencoded' },
+          )
+          expect(redeemed.status, JSON.stringify(redeemed.json)).toBe(200)
+          return { consent: consent.json, token: redeemed.json.access_token as string }
+        }
+        const myGrants = async (m: Member_): Promise<any[]> =>
+          (await call(m.browser, 'GET', '/api/account/grants')).json.grants
+        const appHost = () => `a${run}.example.test`
+        const appURI = () => `https://${appHost()}/cb`
+        const LOCAL_URI = 'http://127.0.0.1:53124/cb'
+
+        it('the policy answer has the five settings, for the site; others are refused', async () => {
+          const r = await call(admin, 'GET', '/api/admin/third-party/policy')
+          expect(r.status).toBe(200)
+          expect(r.json.settings.map((x: { key: string }) => x.key)).toEqual([
+            'thirdParty.access',
+            'tokens.access',
+            'thirdParty.apps',
+            'thirdParty.maxDays',
+            'tokens.maxDays',
+          ])
+          expect(r.json.settings[0]).toMatchObject({ kind: 'choice', tenant: null, effective: 'write', editable: true })
+          expect(r.json.settings[2].entries).toEqual([])
+          const none = await call(admin, 'GET', '/api/admin/third-party/policy?tenant=01ZZZZZZZZ')
+          expect([none.status, none.json.error]).toEqual([404, 'not_found'])
+          const m = await newMember(uniq('aip'))
+          const refused = await call(m.browser, 'GET', '/api/admin/third-party/policy')
+          expect([refused.status, refused.json.error]).toEqual([403, 'forbidden'])
+        })
+
+        it("an administrator ends one person's tokens, or all; others are refused", async () => {
+          const m = await newMember(uniq('air'))
+          const space = await personalSpace(m)
+          for (const name of ['one', 'two'])
+            expect((await call(m.browser, 'POST', '/api/account/tokens', { name, spaces: [space] })).status).toBe(201)
+          const one = await call(admin, 'POST', '/api/admin/tokens/revoke', { user: m.user.id })
+          expect([one.status, one.json]).toEqual([200, { ended: 2, people: 1, kept: 0 }])
+          expect((await call(admin, 'POST', '/api/admin/tokens/revoke', { user: m.user.id })).json).toEqual(NONE)
+          expect((await call(admin, 'POST', '/api/admin/tokens/revoke', { all: true })).status).toBe(200)
+          const both = await call(admin, 'POST', '/api/admin/tokens/revoke', { user: m.user.id, all: true })
+          expect([both.status, both.json.error]).toEqual([400, 'invalid'])
+          const refused = await call(m.browser, 'POST', '/api/admin/tokens/revoke', { all: true })
+          expect([refused.status, refused.json.error]).toEqual([403, 'forbidden'])
+        })
+
+        it('a server with no authorization server has no apps: their routes are 404', async (ctx) => {
+          if (issuer) ctx.skip()
+          const m = await newMember(uniq('ain'))
+          const space = await personalSpace(m)
+          for (const [b, method, path, body] of [
+            [m.browser, 'GET', '/api/account/grants'],
+            [m.browser, 'DELETE', '/api/account/grants'],
+            [m.browser, 'PATCH', '/api/account/grants/NOSUCHGRANT', { access: 'read' }],
+            [admin, 'GET', '/api/admin/grants'],
+            [admin, 'GET', '/api/admin/third-party/apps'],
+            [admin, 'DELETE', '/api/admin/grants/NOSUCHGRANT'],
+            [admin, 'POST', '/api/admin/third-party/disconnect', { all: true }],
+            [m.browser, 'GET', `/api/spaces/${space}/third-party`],
+            [m.browser, 'PUT', `/api/spaces/${space}/third-party/access`, { value: 'read' }],
+            [m.browser, 'GET', `/api/spaces/${space}/third-party/grants`],
+          ] as [Browser, string, string, unknown?][]) {
+            const r = await call(b, method, path, body)
+            expect([r.status, r.json?.error], `${method} ${path}`).toEqual([404, 'not_found'])
+          }
+        })
+
+        it('a connected app is in its lists, is narrowed and ended by its person', async (ctx) => {
+          if (!issuer) ctx.skip()
+          const m = await newMember(uniq('aig'))
+          const space = await personalSpace(m)
+          const other = (await call(m.browser, 'POST', '/api/spaces', { name: uniq('aisp') })).json.id as string
+          const { consent } = await connect(m, appURI(), [space, other])
+          expect(consent).toMatchObject({ app: appHost(), maxDays: null })
+          await connect(m, LOCAL_URI, [space])
+
+          const mine = await myGrants(m)
+          expect(mine.map((g) => g.app).sort()).toEqual(['@local', appHost()])
+          const g = mine.find((x) => x.app === appHost())
+          expect(g).toMatchObject({ access: 'write', effective: 'write', reason: null, ends: null, needsRemake: false })
+
+          const apps = await call(admin, 'GET', '/api/admin/third-party/apps?sort=app')
+          expect(apps.status).toBe(200)
+          expect(apps.json.total).toEqual({ apps: 2, people: 1, grants: 2 })
+          expect(apps.json.items.find((a: { app: string }) => a.app === appHost())).toMatchObject({
+            people: 1,
+            grants: 1,
+            allowed: true,
+            blockedBy: null,
+          })
+          const listed = await call(admin, 'GET', `/api/admin/grants?user=${m.user.id}`)
+          expect(listed.status).toBe(200)
+          expect(listed.json.items.map((i: { id: string }) => i.id).sort()).toEqual(mine.map((x) => x.id).sort())
+          expect(listed.json.items[0].owner).toMatchObject({ id: m.user.id, username: m.user.username })
+          for (const path of ['/api/admin/third-party/apps', '/api/admin/grants']) {
+            const refused = await call(m.browser, 'GET', path)
+            expect([refused.status, refused.json.error], path).toEqual([403, 'forbidden'])
+          }
+
+          const narrowed = await call(m.browser, 'PATCH', `/api/account/grants/${g.id}`, {
+            access: 'read',
+            spaces: [space],
+          })
+          expect([narrowed.status, narrowed.json.access]).toEqual([200, 'read'])
+          expect(narrowed.json.spaces.map((s: { id: string }) => s.id)).toEqual([space])
+          const wider = await call(m.browser, 'PATCH', `/api/account/grants/${g.id}`, { access: 'write' })
+          expect([wider.status, wider.json.error]).toEqual([400, 'invalid'])
+          const stranger = await newMember(uniq('aih'))
+          const notTheirs = await call(stranger.browser, 'PATCH', `/api/account/grants/${g.id}`, { access: 'read' })
+          expect([notTheirs.status, notTheirs.json.error]).toEqual([404, 'not_found'])
+
+          expect((await call(m.browser, 'DELETE', `/api/account/grants/${g.id}`)).status).toBe(204)
+          const rest = await call(m.browser, 'DELETE', '/api/account/grants?app=@local')
+          expect([rest.status, rest.json]).toEqual([200, { ended: 1 }])
+          await connect(m, appURI(), [space])
+          expect((await call(m.browser, 'DELETE', '/api/account/grants')).json).toEqual({ ended: 1 })
+          expect(await myGrants(m)).toEqual([])
+        })
+
+        it('an administrator disconnects a grant, a person, an app, all, and can block an app', async (ctx) => {
+          if (!issuer) ctx.skip()
+          const a = await newMember(uniq('aid'))
+          const b = await newMember(uniq('aie'))
+          const sa = await personalSpace(a)
+          const sb = await personalSpace(b)
+          const disconnect = (body: unknown) => call(admin, 'POST', '/api/admin/third-party/disconnect', body)
+
+          await connect(a, appURI(), [sa])
+          const [g] = await myGrants(a)
+          expect((await call(admin, 'DELETE', `/api/admin/grants/${g.id}`)).status).toBe(204)
+          const gone = await call(admin, 'DELETE', '/api/admin/grants/NOSUCHGRANT')
+          expect([gone.status, gone.json.error]).toEqual([404, 'not_found'])
+
+          await connect(a, appURI(), [sa])
+          expect((await disconnect({ user: a.user.id })).json).toEqual({ ended: 1, people: 1, kept: 0 })
+          await connect(a, appURI(), [sa])
+          expect((await disconnect({ app: appHost(), user: a.user.id })).json).toEqual({ ended: 1, people: 1, kept: 0 })
+          await connect(a, appURI(), [sa])
+          await connect(b, appURI(), [sb])
+          await connect(b, LOCAL_URI, [sb])
+          expect((await disconnect({ app: appHost() })).json).toEqual({ ended: 2, people: 2, kept: 0 })
+          expect((await disconnect({ all: true })).json).toEqual({ ended: 1, people: 1, kept: 0 })
+          expect((await disconnect({ all: true })).json).toEqual(NONE)
+          for (const bad of [{}, { all: true, block: true }, { user: a.user.id, all: true }])
+            expect((await disconnect(bad)).json.error, JSON.stringify(bad)).toBe('invalid')
+          const refused = await call(a.browser, 'POST', '/api/admin/third-party/disconnect', { all: true })
+          expect([refused.status, refused.json.error]).toEqual([403, 'forbidden'])
+
+          const before = await siteValue(admin, 'thirdParty.apps')
+          try {
+            await connect(a, appURI(), [sa])
+            const blocked = await disconnect({ app: appHost(), block: true })
+            expect([blocked.status, blocked.json]).toEqual([200, { ended: 1, people: 1, kept: 0 }])
+            const entries = (await call(admin, 'GET', '/api/admin/third-party/policy')).json.settings[2].entries
+            expect(entries).toEqual([{ app: appHost(), list: 'block', by: 'site' }])
+          } finally {
+            // A list is written with the one it was made from.
+            const put = await call(admin, 'PUT', '/api/admin/settings/thirdParty.apps', {
+              value: before,
+              base: await siteValue(admin, 'thirdParty.apps'),
+            })
+            expect(put.status, JSON.stringify(put.json)).toBe(200)
+          }
+        })
+
+        it("a space's manager sets its level and takes it out of grants; others get 403 or 404", async (ctx) => {
+          if (!issuer) ctx.skip()
+          const owner = await newMember(uniq('aio'))
+          const editor = await newMember(uniq('aij'))
+          const outsider = await newMember(uniq('aik'))
+          const space = (await call(owner.browser, 'POST', '/api/spaces', { name: uniq('aiteam') })).json.id as string
+          await addMember(owner, space, editor, 'editor')
+          const at = `/api/spaces/${space}/third-party`
+
+          const row = await call(owner.browser, 'GET', at)
+          expect([row.status, row.json]).toEqual([
+            200,
+            {
+              access: { value: null, effective: 'write', max: 'write', by: expect.any(String), locked: false },
+              people: 0,
+              grants: 0,
+            },
+          ])
+          const read = await call(owner.browser, 'PUT', `${at}/access`, { value: 'read' })
+          expect([read.status, read.json.access.value, read.json.access.effective]).toEqual([200, 'read', 'read'])
+          const unset = await call(owner.browser, 'PUT', `${at}/access`, { value: null })
+          expect(unset.json.access).toMatchObject({ value: null, effective: 'write' })
+          expect((await call(owner.browser, 'PUT', `${at}/access`, { value: 'all' })).json.error).toBe('invalid')
+
+          await connect(editor, appURI(), [space])
+          expect((await call(owner.browser, 'GET', at)).json).toMatchObject({ people: 1, grants: 1 })
+          const list = await call(owner.browser, 'GET', `${at}/grants`)
+          expect(list.status).toBe(200)
+          expect(list.json).toMatchObject({ next: '', total: 1 })
+          expect(list.json.items[0]).toMatchObject({
+            app: appHost(),
+            access: 'write',
+            effective: 'write',
+            owner: { id: editor.user.id },
+          })
+          for (const [method, path, body] of [
+            ['GET', at],
+            ['PUT', `${at}/access`, { value: 'off' }],
+            ['GET', `${at}/grants`],
+            ['DELETE', `${at}/grants?all=true`],
+          ] as [string, string, unknown?][]) {
+            const r = await call(editor.browser, method, path, body)
+            expect([r.status, r.json.error], `${method} ${path}`).toEqual([403, 'no_permission'])
+            const o = await call(outsider.browser, method, path, body)
+            expect([o.status, o.json.error], `${method} ${path}`).toEqual([404, 'not_found'])
+          }
+
+          const one = await call(owner.browser, 'DELETE', `${at}/grants/${list.json.items[0].id}`)
+          expect([one.status, one.json]).toEqual([200, { removed: 1 }])
+          const none = await call(owner.browser, 'DELETE', `${at}/grants/${list.json.items[0].id}`)
+          expect([none.status, none.json.error]).toEqual([404, 'not_found'])
+          await connect(editor, appURI(), [space])
+          expect((await call(owner.browser, 'DELETE', `${at}/grants?app=${appHost()}`)).json).toEqual({ removed: 1 })
+          await connect(editor, LOCAL_URI, [space])
+          expect((await call(owner.browser, 'DELETE', `${at}/grants?all=true`)).json).toEqual({ removed: 1 })
+          expect((await call(owner.browser, 'DELETE', `${at}/grants`)).json.error).toBe('invalid')
+        })
+
+        it('no API token reaches these routes', async () => {
+          const m = await newMember(uniq('ait'))
+          const space = await personalSpace(m)
+          const secret = (
+            await call(admin, 'POST', '/api/account/tokens', {
+              name: uniq('ait'),
+              access: 'write',
+              spaces: [(await call(admin, 'GET', '/api/spaces')).json.spaces[0].id],
+            })
+          ).json.secret as string
+          const bearer = { ...JSON_HEADERS, Authorization: `Bearer ${secret}` }
+          for (const [method, path, body] of [
+            ['GET', '/api/account/grants'],
+            ['DELETE', '/api/account/grants'],
+            ['PATCH', '/api/account/grants/NOSUCHGRANT', { access: 'read' }],
+            ['GET', '/api/admin/third-party/policy'],
+            ['GET', '/api/admin/third-party/apps'],
+            ['GET', '/api/admin/grants'],
+            ['DELETE', '/api/admin/grants/NOSUCHGRANT'],
+            ['POST', '/api/admin/third-party/disconnect', { all: true }],
+            ['POST', '/api/admin/tokens/revoke', { all: true }],
+            ['GET', `/api/spaces/${space}/third-party`],
+            ['PUT', `/api/spaces/${space}/third-party/access`, { value: 'off' }],
+            ['GET', `/api/spaces/${space}/third-party/grants`],
+            ['DELETE', `/api/spaces/${space}/third-party/grants?all=true`],
+          ] as [string, string, unknown?][]) {
+            const r = await call(browser(), method, path, body, bearer)
+            expect([r.status, r.json?.error], `${method} ${path}`).toEqual([403, 'token_scope'])
+          }
+        })
+      })
 
       // docs/api.md, "Sharing: a space open to its organization".
       describe('a space open to its organization', () => {
@@ -2943,9 +3252,11 @@ function suite(target: Target) {
               hasSecret: false,
               ready: false,
             })
-            // A third party is checked against the public address, which this server has none of; the image has no keys.
+            // A third party is checked against the public address, which a server started without one refuses
+            // before the keys are asked for; the image has no keys.
+            const told = (await call(admin, 'GET', '/api/meta')).json.publicUrl
             expect((await call(admin, 'PUT', path, { provider: 'turnstile', enabled: true })).json.error).toBe(
-              'captcha_needs_public_url',
+              told === undefined ? 'captcha_needs_public_url' : 'captcha_site_key_required',
             )
             expect((await call(admin, 'PUT', path, { provider: 'image', siteKey: 'k' })).json.error).toBe('invalid')
             const put = await call(admin, 'PUT', path, { provider: 'turnstile', siteKey: '1x00', secret })
