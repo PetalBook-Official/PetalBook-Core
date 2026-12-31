@@ -803,8 +803,25 @@ export function applySession(qc: QueryClient, user: User | null) {
   main.setQueryData<SessionInfo>(keys.session, { ...(prev ?? { mode: 'accounts' as const }), user, setup: false })
 }
 
+// What a sign-in answers, and a session while it is held, do not say all that GET /api/session does (the user's
+// `storageDue`): it is read again behind the page, which keeps what it has meanwhile. A session still held, restricted
+// or of an unfinished sign-in in an app would be told no more.
+function readSessionAgain(main: QueryClient) {
+  const s = main.getQueryData<SessionInfo>(keys.session)
+  if (s?.hold || s?.restricted || s?.client === 'signin') return
+  void main.invalidateQueries({ queryKey: keys.session })
+}
+
+// The hold is over: the session is the person's whole one.
+export function applyHoldLifted(qc: QueryClient) {
+  const main = mainClientOf(qc)
+  main.setQueryData<SessionInfo>(keys.session, (prev) => prev && { ...prev, hold: null })
+  readSessionAgain(main)
+}
+
 // After a sign-in: the cache starts over for the new person, and the session is the server's answer to the sign-in
-// (the user with their permissions, and whether it is held until a passkey is registered): no second request. Every
+// (the user with their permissions, and whether it is held until a passkey is registered): the page goes on without
+// waiting for more, and the session is read once more behind it (readSessionAgain). Every
 // sign-in that comes here happened on this page, not on a provider's: a provider's page that was left half way is not
 // how it happened.
 export function applySignIn(qc: QueryClient, answer: SignInAnswer) {
@@ -825,6 +842,7 @@ export function applySignIn(qc: QueryClient, answer: SignInAnswer) {
     // In an app it is the session of a sign-in, which is finished next (components/auth/FinishSignIn).
     client: finishesSignIn() ? 'signin' : undefined,
   })
+  readSessionAgain(main)
 }
 
 // After a sign-in in an app's sheet: what was noted of the provider on the way there stays, as when a browser comes back

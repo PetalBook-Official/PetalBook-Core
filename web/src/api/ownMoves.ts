@@ -9,6 +9,8 @@ import {
   type InfiniteData,
   type QueryClient,
 } from '@tanstack/react-query'
+import { HOME_TENANT, runInTenant } from '@/lib/currentTenant'
+import { mainClientOf } from '@/lib/tenantClient'
 import { ApiError, enc, request } from './client'
 import { keys } from './hooks'
 import type {
@@ -56,7 +58,9 @@ const query = (o: Record<string, string | number | boolean | undefined>) => {
 export const ownMovesApi = {
   spaces: (p: OwnSpacesParams = {}, signal?: AbortSignal) =>
     request<OwnSpaceList>(`${spacesPath}${query({ ...p })}`, { signal }),
-  start: (input: StartOwnMoves) => request<StartedOwnMoves>(movesPath, { method: 'POST', body: input }),
+  // As the personal home, whose spaces and accounts these are.
+  start: (input: StartOwnMoves) =>
+    runInTenant(HOME_TENANT, () => request<StartedOwnMoves>(movesPath, { method: 'POST', body: input })),
   moves: (p: OwnMovesParams = {}, signal?: AbortSignal) =>
     request<OwnMoveList>(`${movesPath}${query({ ...p })}`, { signal }),
   // Only one that waits (409 conflict when it runs or ended).
@@ -90,12 +94,13 @@ const refused = (e: unknown) => e instanceof ApiError && e.status >= 400 && e.st
 
 const activeKey = [...ownMovesKey, 'active'] as const
 
-// When the last move ends, what could move and the spaces are read again.
+// When the last move ends, what could move, the spaces and the session (its `storageDue`) are read again.
 function noteMoves(qc: QueryClient, summary: OwnMovesSummary | null) {
   const active = ownMovesActive(summary)
   if (qc.getQueryData(activeKey) === true && !active) {
     void qc.invalidateQueries({ queryKey: ownSpacesKey })
     void qc.invalidateQueries({ queryKey: keys.spaces })
+    void mainClientOf(qc).invalidateQueries({ queryKey: keys.session })
   }
   qc.setQueryData(activeKey, active)
 }

@@ -5279,6 +5279,12 @@ function suite(target: Target) {
           })
         })
 
+        it('says nothing of a last day in the session while nothing is asked', async () => {
+          await reset()
+          const owner = await newMember(uniq('stdu'))
+          expect((await call(owner.browser, 'GET', '/api/session')).json.user.storageDue).toBeUndefined()
+        })
+
         it('exempts a user, and takes that back', async () => {
           const owner = await newMember(uniq('stex'))
           const r = await call(admin, 'PATCH', `/api/users/${owner.user.id}`, { remoteExempt: true })

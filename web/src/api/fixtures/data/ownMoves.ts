@@ -111,13 +111,25 @@ export function lastDaysOf(d: FixtureData, s: SpaceData) {
   }
 }
 
+const requiredOf = (d: FixtureData) =>
+  (d.admin.settings.find((x) => x.key === 'storage.remotes.require')?.site.value as string | undefined) || 'any'
+
+// The session's `storageDue`: there while a space of the person's own has a last day.
+export function storageDueOf(d: FixtureData) {
+  const due = ownedSpaces(d).some((s) => {
+    const days = lastDaysOf(d, s)
+    return days.deadline || days.assetsDeadline
+  })
+  return due ? { required: requiredOf(d) } : undefined
+}
+
 // The notices of a space's storage, for the list of spaces.
 export function noticesOf(d: FixtureData, id: string, at: number) {
   const s = d.spaces.find((x) => x.info.id === id)
   const days = s ? lastDaysOf(d, s) : { deadline: null, assetsDeadline: null }
-  const required = d.admin.settings.find((x) => x.key === 'storage.remotes.require')?.site.value as string | undefined
+  const required = requiredOf(d)
   const notice = (deadline: string | null): RemoteNotice | null =>
-    deadline ? { required: required || 'any', deadline, overdue: Date.parse(deadline) < at } : null
+    deadline ? { required, deadline, overdue: Date.parse(deadline) < at } : null
   return { remote: notice(days.deadline), assetsRemote: notice(days.assetsDeadline) }
 }
 
