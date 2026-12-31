@@ -39,6 +39,7 @@ import type {
   ReportList,
   ReportsClose,
   ReportState,
+  SessionInfo,
   SessionUser,
   FeedbackDetail,
   FeedbackList,
@@ -2722,20 +2723,27 @@ export const consoleScopesQuery = {
 const isElsewhere = (user: SessionUser | null | undefined): boolean =>
   user?.tenants?.some((x) => x.id !== user.current && x.state === 'active') ?? true
 
-// Whether the person has a console: they administer something in their own tenant (known from the session), or the
-// server lists a place they administer, which it is asked only of who is in another tenant as well (a member of one may
-// administer another through a role; it refuses who administers nothing, and nobody holds a role where they are no
-// member). `pending` while that is asked; `retry` and `error` where it could not be read (asked for
-// again, the failure stays until there is an answer).
+// In a session of an app nothing leads to the administration (docs/design/apps.md §6.5), and none is known of while
+// there is no session yet. The session alone says it.
+export const noConsoleIn = (session: SessionInfo | undefined): boolean => !session || session.client === 'app'
+export const useNoConsole = (): boolean => noConsoleIn(useSession().data)
+
+// Whether the person has a console: never where there is none (noConsoleIn). Else they administer something in their
+// own tenant (known from the session), or the server lists a place they administer, which it is asked only of who is in
+// another tenant as well (a member of one may administer another through a role; it refuses who administers nothing, and
+// nobody holds a role where they are no member). `pending` while that is asked; `retry` and `error` where it could not be
+// read (asked for again, the failure stays until there is an answer).
 export function useConsoleAccess(): { open: boolean; pending: boolean; retry?: () => void; error?: unknown } {
   const session = useSession().data
+  const none = noConsoleIn(session)
   const own = administers(session?.user)
   const elsewhere = isElsewhere(session?.user)
   const q = useQuery({
     ...consoleScopesQuery,
-    enabled: session?.mode === 'accounts' && !!session.user && !own && elsewhere,
+    enabled: !none && session?.mode === 'accounts' && !!session.user && !own && elsewhere,
   })
   const failed = !own && q.data === undefined && q.errorUpdateCount > 0
+  if (none) return { open: false, pending: false }
   return {
     open: own || (q.data?.length ?? 0) > 0,
     pending: !own && !failed && q.isPending && q.fetchStatus !== 'idle',

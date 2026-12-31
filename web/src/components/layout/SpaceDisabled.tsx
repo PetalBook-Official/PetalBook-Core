@@ -1,4 +1,5 @@
 import { adminPreload } from '@/lib/preload'
+import { useReachable } from '@/components/admin/useConsolePath'
 import { Link } from 'react-router'
 import { Ban } from 'lucide-react'
 import { useActiveSpace, useSession } from '@/api/hooks'
@@ -16,6 +17,7 @@ export function SpaceDisabled({ space }: { space: SpaceInfo }) {
   const capsule = useHomeCapsule()
   const { spaces } = useActiveSpace()
   const admin = session?.mode === 'accounts' && can(session.user, 'tenant.spaces.manage')
+  const manage = useReachable()(adminPath('spaces'))
   const other = spaces.find((s) => s.id !== space.id && !s.disabled)
   return (
     <>
@@ -25,12 +27,8 @@ export function SpaceDisabled({ space }: { space: SpaceInfo }) {
         <h2 className="text-base font-medium">{t.spaces.disabledTitle}</h2>
         <p className="text-sm text-muted-foreground">{admin ? t.spaces.disabledAdminHelp : t.spaces.disabledHelp}</p>
         <div className="flex flex-wrap justify-center gap-x-4 gap-y-1">
-          {admin && (
-            <Link
-              to={adminPath('spaces')}
-              {...adminPreload}
-              className="text-sm text-brand underline underline-offset-4"
-            >
+          {admin && manage && (
+            <Link to={manage} {...adminPreload} className="text-sm text-brand underline underline-offset-4">
               {t.spaces.disabledAdminLink}
             </Link>
           )}

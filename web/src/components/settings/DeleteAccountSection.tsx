@@ -32,6 +32,7 @@ import { Label } from '@/components/ui/label'
 import { formatBytes } from '@/lib/bytes'
 import { absoluteTime } from '@/lib/time'
 import { adminPath } from '@/lib/urls'
+import { useReachable } from '@/components/admin/useConsolePath'
 import { t } from '@/i18n'
 import { tda } from '@/i18n/deleteAccount'
 import { SettingsSection } from './SettingsParts'
@@ -107,6 +108,7 @@ export function DeleteAccountSection({ username }: { username: string }) {
 
 // What keeps the deletion from being done now, each with the place where the person fixes it.
 function Blockers({ blockers }: { blockers: DeletionBlocker[] }) {
+  const reach = useReachable()
   return (
     <div
       role="alert"
@@ -119,14 +121,18 @@ function Blockers({ blockers }: { blockers: DeletionBlocker[] }) {
           <li key={b.reason} className="grid gap-1" data-blocker={b.reason}>
             <p>{tda.blockers[b.reason] ?? b.message}</p>
             <ul className="flex flex-wrap gap-x-3 gap-y-1">
-              {b.reason === 'last_admin' && (
+              {b.reason === 'last_admin' && reach(adminPath('users')) && (
                 <li>
                   <BlockerLink to={adminPath('users')}>{tda.toUsers}</BlockerLink>
                 </li>
               )}
               {(b.tenants ?? []).map((o) => (
                 <li key={o.id}>
-                  <BlockerLink to={adminPath('users', undefined, o.id)}>{tda.orgMembers(o.name)}</BlockerLink>
+                  {reach(adminPath('users', undefined, o.id)) ? (
+                    <BlockerLink to={adminPath('users', undefined, o.id)}>{tda.orgMembers(o.name)}</BlockerLink>
+                  ) : (
+                    o.name
+                  )}
                 </li>
               ))}
               {(b.spaces ?? []).map((s) => (

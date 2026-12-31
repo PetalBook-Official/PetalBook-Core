@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { consoleScopesQuery } from '@/api/admin'
+import { consoleScopesQuery, useNoConsole } from '@/api/admin'
 import { useSession } from '@/api/hooks'
 import { acrossSite, administers, ownTenantOf } from '@/lib/access'
 import { isOn, usePresence } from '@/lib/known'
@@ -16,7 +16,8 @@ export function useOrgConsole(): string | null {
   const user = session?.user
   const { current, places } = usePlace()
   const here = places.find((p) => p.id === current)
-  const active = session?.mode === 'accounts' && !!user && !!here && !here.home
+  const none = useNoConsole()
+  const active = !none && session?.mode === 'accounts' && !!user && !!here && !here.home
   const site = acrossSite(user)
   const listed = useQuery({ ...consoleScopesQuery, enabled: active && !site }, useMainClient()).data
   const offered = usePresence(
