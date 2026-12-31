@@ -3586,11 +3586,11 @@
     "created": "string",
     "dormant": "boolean",
     "evictedSpaces": "number",
-    "firstWrite": "null",
+    "firstWrite?": "null|string",
     "graceSpaces": "number",
     "heldBytes": "number",
-    "lastActive": "string",
-    "measuredAt": "null|string",
+    "lastActive?": "null|string",
+    "measuredAt?": "null|string",
     "overdueSpaces": "number",
     "pinnedSpaces": "number",
     "remoteSpaces": "number",
@@ -4424,7 +4424,7 @@
      "pages": "null",
      "spaces": "number"
     },
-    "measuredAt": "null|string",
+    "measuredAt?": "null|string",
     "near": [],
     "over": [],
     "own": {

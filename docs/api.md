@@ -2747,7 +2747,12 @@ in the list. A picker that looks for one person sends `q` and `limit`.
 
 Each user here also has `passkeys` (how many), `sso` (how many linked accounts),
 `quota` and, once they have been active, `lastActive` (the time of their last
-activity, written at most every few minutes).
+activity, written at most every few minutes). These are told to a site administrator
+acting across the whole site only (narrowing with `?tenant=` included). To anyone
+else, and to a site administrator acting in a tenant's scope, `passkeys` and `sso`
+are 0, `quota` and `lastActive` are left out, and `inactiveDays`, `activeDays` and
+`sort=lastActive` are `403 forbidden`, since the answer would tell what the rows
+leave out.
 
 ### `GET /api/users/{id}`
 
@@ -10826,7 +10831,7 @@ Notifications API: an open tab shows a notice when the unread count goes up
 while nobody is looking. By default the notice only says how many came ("You
 have N new notifications"), so no space or person is named on a screen others
 may see; with the preference `pb.notify.details` it says what the newest event
-is (not a problem of a space that was there before). Once push is built, an account's `details` (see "Push"), on
+is (not a problem of a space that was there before). An account's `details` (see "Push"), on
 at first, takes the place of that preference; a server without accounts keeps it. An app whose shell shows notices uses
 those instead (`docs/design/apps.md` §7.2, "Notices"): on unless the preference
 `pb.notify.app` is `false`. A browser with no tab open,
@@ -10835,8 +10840,8 @@ and an app that is closed, are reached by push (see "Push").
 ## Push
 
 Notices that reach an app or a browser that is closed. Accounts mode only: in
-single-user mode every route here is `404 not_found`. **The contract is written;
-the server, the apps and the browsers' part are not built yet.** What the page and
+single-user mode every route here is `404 not_found`. The server, the browsers' part and the
+Android app are built; the iPhone and iPad app does not receive them yet. What the page and
 an app say to each other is in [apps.md §7.2](design/apps.md#72-calls-and-events-version-1), "Push".
 
 Three services carry them, and the server talks to each itself: Apple's (`apns`; `apns_sandbox`
@@ -18565,7 +18570,9 @@ that a lock or a restriction put on the setting later forbids (see `quota` on
 none keeps all; anything else is `400 invalid`). `limit` is 1 to 200 (default
 50). The cursor is what `next` says (`400 invalid` for any other). One query a
 page over the usage table's index; the people's names are looked up for the page
-only.
+only. `measuredAt` of a person follows what they write, so it is there for a site
+administrator across the whole site only (`null` until it was measured); to anyone
+else, and to a site administrator inside one organization, it is left out.
 
 #### `quota` on `PATCH /api/users/{id}`
 
@@ -19023,6 +19030,11 @@ People and what they hold, one page at a time:
 - Filters: `dormant=1`, `remote=none|some`, `deadline=grace|overdue`,
   `inactiveDays={n}` (`lastActive` at least `n` days ago, or never),
   `disabled=0|1`. `q` matches username or name as `GET /api/users` does.
+- When a person was active is for a site administrator across the whole site. To
+  anyone else, and to a site administrator inside one organization, `lastActive`,
+  `firstWrite` and the person's `measuredAt` are left out here and in the person's
+  item, and `sort=lastActive` and `inactiveDays` are `403 forbidden`. `dormant` is there for everyone who may
+  read the list. (`null` is never.)
 - `limit` 1 to 200 (default 50). One query over the `usage` index; names for
   the page only.
 

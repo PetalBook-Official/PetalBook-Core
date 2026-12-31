@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Route, Routes } from 'react-router'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { tc } from '@/i18n/console'
+import { tg } from '@/i18n/manage'
 import { click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
 import { addPerson, addTenant, tenancyOn } from '@/testing/adminScene'
 import type { FixtureData } from '@/api/fixtures/data/model'
@@ -185,5 +186,47 @@ describe('the members of an organization', () => {
     await open()
     await settle(() => row() !== null, 'the member')
     expect(document.querySelector('[data-slot="emergency-warning"]')).toBeNull()
+  })
+
+  it('exports what a member owns here, from the menu before the suspension', async () => {
+    await open()
+    await settle(() => row() !== null, 'the member')
+    await click(row()!.querySelector(`button[aria-label*="${tc.members.more}"]`))
+    await settle(() => items().length > 0, 'the menu')
+    const texts = items().map((i) => i.textContent)
+    expect(texts.indexOf(tc.members.export)).toBe(texts.indexOf(tc.members.suspend) - 1)
+    await click(items().find((i) => i.textContent === tc.members.export))
+    const dialog = () => document.querySelector('[data-slot="export-dialog"]')
+    await settle(() => dialog() !== null, 'the dialog')
+    expect(dialog()!.textContent).toContain(tg.exports.dialogHelpPersonOrg)
+    await click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === tg.exports.start))
+    const sent = () => m!.requests.find((r) => r.method === 'POST' && r.url === '/api/admin/exports')
+    await settle(() => sent() !== undefined, 'the request')
+    expect(JSON.parse(sent()!.body ?? '{}')).toEqual({ user: person, history: false })
+  })
+
+  it('says so when the member owns nothing to export', async () => {
+    await open()
+    m!.fx.fail('POST', '/api/admin/exports', 400, { code: 'invalid', message: 'Name from 1 to 500 spaces.' })
+    await settle(() => row() !== null, 'the member')
+    await click(row()!.querySelector(`button[aria-label*="${tc.members.more}"]`))
+    await settle(() => items().length > 0, 'the menu')
+    await click(items().find((i) => i.textContent === tc.members.export))
+    const dialog = () => document.querySelector('[data-slot="export-dialog"]')
+    await settle(() => dialog() !== null, 'the dialog')
+    await click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === tg.exports.start))
+    await settle(() => dialog()!.textContent!.includes(tg.exports.noneToExport), 'the reason')
+  })
+
+  it('offers no export to whoever may not export', async () => {
+    await open((d) => {
+      const me = d.auth.users[0]
+      me.permissions = (me.permissions ?? []).filter((k) => k !== 'tenant.data.export')
+    })
+    await settle(() => row() !== null, 'the member')
+    await click(row()!.querySelector(`button[aria-label*="${tc.members.more}"]`))
+    await settle(() => items().length > 0, 'the menu')
+    expect(items().map((i) => i.textContent)).toContain(tc.members.suspend)
+    expect(items().map((i) => i.textContent)).not.toContain(tc.members.export)
   })
 })
