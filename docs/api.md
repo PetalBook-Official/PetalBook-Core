@@ -3729,7 +3729,7 @@ of the `kind` `space`.
 minute, 60 changes an hour and 100 MB a day for one account in one space; the two other lines as they are, together with the pages.
 A change is one written page, folder or setting; deleting or moving a page counts as 5, also inside a folder or a batch, and a tag that is renamed or removed as many as it has pages.
 Past it: `429 link_limit` with `Retry-After`. A change that would never fit, because it is of more pages than an hour allows (12 to delete or move, 60 to change a field, the tags or a tag of),
-is `409 link_pages_limit` with `current: {"max": 12}`, the most that is possible in one request of that kind: waiting does not help, fewer pages do. They stop at 90 % of a quota (`507 quota_exceeded`), may write files up to the size and of the types of the space's organization, and
+is `409 link_pages_limit` with `current: {"max": 12}`, the most that is possible in one request of that kind: waiting does not help, fewer pages do. They stop at 90 % of a quota (`507 quota_exceeded`, with `error` and `message` only: for who has the space by the link only it has no `quota`, `limit`, `used` or `scope`, and like `507 space_full` no number in its message), may write files up to the size and of the types of the space's organization, and
 every change asks again, once its body has arrived, whether the link still lets them. Who writes as a member or through the organization has no budget.
 
 | Route, under `/api/spaces/{space}` (all need `manage` and a session) | Does |
@@ -4055,6 +4055,24 @@ The page, for a person or a pass that may read it; everything else is `404 not_f
   A `code` is the same for the same target in every answer of the space, and tells nothing of it.
 - A person who can read the space gets `{"redirect": "/s/{space}/p/{id}"}` and nothing else.
 
+**A shared page that is gone** is `404 not_found` for everybody. Somebody who was editing it, and whose draft had not been written into the page, gets
+their text with it, with a full session of their own:
+
+```json
+{"error": "not_found", "message": "…",
+ "draft": {"version": "…", "baseRev": "…", "title": "", "body": "…", "updated": "2026-12-30T09:12:44Z", "stale": true}}
+```
+
+- It is the person's own text and nothing else of the page: not who deleted it or when, and `title` is `""` unless they could change the title. What
+  the body names of the space is replaced as in the page, every link to a page without its id. The files of the page are gone for them, those they uploaded too.
+- `DELETE /api/shared/{space}/{id}/draft?version=` (without `rev`) ends it: `204`, and `404 not_found` for another version or when there is none. A client
+  shows the text, offers to keep it as a page of a space of theirs, and then gives the draft up.
+- It is for whom the page let in when it was deleted. Who was shut out before gets the plain `404` with their text as well: the link was withdrawn or
+  renewed, they were blocked, gave the page up, or their name was taken off. This is the rule of the link of a space, where the text is given only while they may read the space.
+- Afterwards it ends for a person who had the page through the organization and leaves it, for one who is suspended there, when the space moves to
+  another organization, and when the page comes back. While the space is disabled or in the recycle bin there is nothing; then it is there again.
+- `state`, `files` and every other route of the page answer the plain `404`. A page that a pull took away keeps its sharing (above), and answers the same way meanwhile.
+
 | Route | Answer |
 |---|---|
 | `GET /api/shared/{space}/{id}/state` | `{"rev", "access", "pollAfter", "canExport"}`: whether the page changed, or what the caller may do with it, for a client that shows it; ask again after `pollAfter` seconds. Or `redirect`, as above |
@@ -4103,6 +4121,7 @@ person, no pass. Everybody else gets `403 no_permission` when they can read the 
   turn. Nobody added by name and nobody of the organization has a budget.
 - Everybody from outside the organization stops at 90 % of a quota of the space or its organization: `507
   quota_exceeded`. So nobody from outside can fill what makes the space read only for its members.
+- To somebody who has a page and not its space, `507 quota_exceeded` has `error` and `message` only: no `quota`, `limit`, `used` or `scope`, and no number in the message.
 - When the right ends while a draft waits, the draft is kept and not written, until the right is back.
 
 ### Editing in the space
@@ -18691,7 +18710,7 @@ not fill the log).
 | `terms_required` | 400 | `acceptTerms` missing at sign-up |
 | `email_verified` | 409 | asking to verify an address that is verified |
 | `email_unverified` | 409 | an administrator sending a reset to an unverified address |
-| `quota_exceeded` | 403 (spaces); 507 (bytes, pages: a new space, or a write into a read-only space) | over a quota that is refused (with `quota`, `limit`, `used`, and `scope` for bytes and pages) |
+| `quota_exceeded` | 403 (spaces); 507 (bytes, pages: a new space, or a write into a read-only space) | over a quota that is refused (with `quota`, `limit`, `used`, and `scope` for bytes and pages; without them for somebody who has only a link or one page) |
 | `captcha_failed` | 400 | as in "Signing in", for the `register` and `forgot` contexts |
 | `rate_limited` | 429 | the allowances and caps of "Abuse basics", with `Retry-After` |
 | `not_found` | 404 | a token unknown, used or expired; a tenant slug unknown or disabled; another tenant's id |
