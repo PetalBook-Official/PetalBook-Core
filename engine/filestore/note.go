@@ -1021,9 +1021,15 @@ func noted(ctx context.Context, q asker) (map[string]string, error) {
 }
 
 // settled has the names of files on the disk, and all that was given to it
-// before (osfile.WriteOut).
+// before (osfile.HandOver).
 func (s *Store) settled(ps []string) error {
-	return errors.Join(s.flushNames(ps), osfile.SyncDir(s.opt.Root))
+	if err := s.flushNames(ps); err != nil {
+		return err
+	}
+	if err := osfile.SyncDir(s.opt.Root); err != nil {
+		return &gitstore.FlushError{Err: err}
+	}
+	return nil
 }
 
 // asNoted says whether a file is what it is to be. Its content is read when
