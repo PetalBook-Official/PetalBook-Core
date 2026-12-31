@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"syscall"
@@ -734,6 +735,8 @@ func TestVersionsBeginWithoutMuchMemory(t *testing.T) {
 	}
 	st := NewOwn(d.options())
 	defer st.Close()
+	// Collected often, so that what is measured is what is held, not what waits to be collected.
+	defer debug.SetGCPercent(debug.SetGCPercent(10))
 	runtime.GC()
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
@@ -758,6 +761,7 @@ func TestVersionsBeginWithoutMuchMemory(t *testing.T) {
 	close(stop)
 	<-done
 	mustAll(t, err)
+	t.Logf("it took %d MB", (int64(most)-int64(before))>>20)
 	if most > before+pages*size/3 {
 		t.Errorf("it took %d MB, the pages are %d", (most-before)>>20, pages*size>>20)
 	}
