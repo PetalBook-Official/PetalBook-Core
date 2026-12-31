@@ -7003,7 +7003,7 @@ spaces, `total` over those that match.
 
 ```json
 {"spaces": [{"id": "7KX2M9QD4T", "name": "petalbook-travel"}], "what": ["notes", "assets"],
- "target": {"provider": "github", "owner": "tang", "installation": 51234567, "private": true}}
+ "target": {"provider": "github", "owner": "tang", "private": true}}
 ```
 
 `"all": true` in the place of `spaces` takes every space that lacks some of `what` and matches `q` and `due` of the
@@ -7056,7 +7056,9 @@ How far they are, the same on every device. Kept until 30 days after the last on
 - A failed one has `code` and `retryable`, as a connection has, and also `name_taken`,
   `attachments_too_large` (with `limit`, `count`, `files`), `attachment_too_large` and `attachment_missing` (with
   `attachment`, the file's path and size, as in `move`),
-  `attachments_differ` and `not_connected`.
+  `attachments_differ`, `not_connected` and `insufficient_storage` (the server's disk is full for the
+  moment; `retryable`). When a repository that was made for the space is gone, the code is
+  `remote_unavailable`, `repo` or `assetsRepo` names it, and sending the space again makes another.
 - `bytesTotal` is measured before the upload and never falls; `null` for a space until it is
   measured, and for the summary while it is not known for all.
 - `secondsLeft` is `null` unless two estimates in a row were within a quarter of each other.
@@ -7532,9 +7534,9 @@ A failed job has the same as `path` and `bytes` in its `failed`. `code` is one o
 | `code` | What happened |
 |---|---|
 | `attachment_too_large` | the repository's host refused a file for its size; `attachment` is that file. The server finds it when the host does not name it |
-| `attachment_missing` | a file is missing or damaged on the server's disk; `attachment` is that file. Upload it again under its name or remove it, and start the move again |
+| `attachment_missing` | a file is missing or damaged on the server's disk; `attachment` is that file. Adding the same file again under the same name puts it back at its path; or remove it. Then start the move again |
 | `attachments_differ` | the repository has another file under the name of one of the space's; on the way back, it kept changing while its files were copied |
-| `insufficient_storage` | on the way back: the server's disk has no room for the attachments |
+| `insufficient_storage` | the server's disk has no room for what passes through it, or on the way back for the attachments; tried again by itself |
 
 **The way back.** `POST …/remote/assets/move-back` brings the attachments of an attachment repository to
 the server's disk. Nothing is written into the space's repository, and the attachment repository is left as
