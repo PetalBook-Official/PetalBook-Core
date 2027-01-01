@@ -325,8 +325,15 @@ export default function SettingsRoute() {
   }
   const fold =
     session?.mode === 'accounts' && session.user ? { open: unfolded, turn: () => setUnfolded(!unfolded) } : undefined
+  // The settings may be closed while the page behind them still asks about what signing out would lose.
   const signOut = useSignOut()
-  const onSignOut = session?.mode === 'accounts' && session.user && !viewAsId() ? () => void signOut() : undefined
+  const leavingAccount = useRef<AbortController | null>(null)
+  useEffect(() => () => leavingAccount.current?.abort(), [])
+  const leaveAccount = () => {
+    leavingAccount.current = new AbortController()
+    void signOut({ signal: leavingAccount.current.signal })
+  }
+  const canLeave = session?.mode === 'accounts' && !!session.user && !viewAsId()
   const listed = still.map((id) => known.find((s) => s.id === id) ?? SECTIONS.find((s) => s.id === id)!)
   const back = () => {
     ownRef.current = true
@@ -497,7 +504,7 @@ export default function SettingsRoute() {
                 onBack={close}
                 near={near}
                 fold={fold}
-                onSignOut={onSignOut}
+                onSignOut={canLeave ? leaveAccount : undefined}
                 search={<FindField find={find} onChoose={choose} />}
                 found={find.searching && find.ready ? <FindHits find={find} onChoose={choose} /> : null}
               />
@@ -595,12 +602,12 @@ export default function SettingsRoute() {
                           </Reveal>
                         </div>
                       ))}
-                      {onSignOut && (
+                      {canLeave && (
                         <button
                           key="sign-out"
                           type="button"
                           data-slot="sign-out"
-                          onClick={onSignOut}
+                          onClick={leaveAccount}
                           className="flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-md px-2.5 text-left text-sm text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                         >
                           <LogOut aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />

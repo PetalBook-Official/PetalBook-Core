@@ -334,12 +334,28 @@ describe('unsaved values on the page behind', () => {
   it('are no longer asked about for signing out once the settings that began it are closed', async () => {
     const fx = await typed({})
     // This device is the first of the list.
-    const end = () => [...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === tcl.devices.end)
+    const end = () =>
+      [...(dialog()?.querySelectorAll('[data-slot="settings-page"] button') ?? [])].find(
+        (b) => b.textContent === tcl.devices.end,
+      )
     await settle(() => !!end(), 'the devices')
     await click(end()!)
     const sure = () => document.querySelector('[data-slot="alert-dialog-action"]:not([data-answer])')
     await settle(() => !!sure(), 'whether to end this device')
     await click(sure()!)
+    await asked({ title: tt.settings.leaveUnsaved.title(1) })
+    await go('back')
+    expect(dialog()).toBeNull()
+    expect(question()).toBeNull()
+    expect(field()!.value).toBe('12')
+    expect(fx.requests.filter((r) => r.url === '/api/logout')).toEqual([])
+  })
+
+  it('are no longer asked about for signing out from the list once the settings are closed', async () => {
+    const fx = await typed({})
+    const out = () => dialog()?.querySelector<HTMLElement>('[data-slot="sign-out"]')
+    await settle(() => !!out(), 'the way out')
+    await click(out()!)
     await asked({ title: tt.settings.leaveUnsaved.title(1) })
     await go('back')
     expect(dialog()).toBeNull()
