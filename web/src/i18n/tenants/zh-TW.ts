@@ -341,6 +341,8 @@ export const tenantsZhTW = {
       },
       'domains.joinRole': { member: '成員', viewer: '唯讀' },
       'storage.mode': { server: '這台伺服器', own: '本人的遠端', tenant: '組織自己的儲存', site: '網站儲存' },
+      'signin.lockout.scope': { ip_account: 'IP 加使用者名稱', ip: 'IP', account: '使用者名稱' },
+      'audit.keepMode': { or: '兩個條件都超過才刪除', and: '超過任一則件就刪除' },
       'storage.assets': {
         space: '放在空間自己的儲存庫中',
         repository: '放在單獨的附件儲存庫中',
@@ -888,7 +890,7 @@ export const tenantsZhTW = {
         '記錄的存續時間短於該天數時保留，具體取決於下方的組合方式。0 表示不依天數刪除。每個類別還可以在下方單獨設定天數；沒有任何保底。只有網站管理員可設定：稽核記錄是所有組織共用的一張表。',
       'audit.keepRows': '記錄處於最新的這些筆數之內時保留，具體取決於下方的組合方式。只有網站管理員可設定。',
       'audit.keepMode':
-        '「或」：既超過天數、又不在最新的筆數之內時才刪除。「且」：滿足其一即刪除。只有網站管理員可設定。',
+        '兩個條件都超過才刪除：記錄既超過保留天數、又不在最新的保留筆數之內時才刪除。超過任一則件就刪除：兩者有一項超過即刪除。只有網站管理員可設定。',
       'audit.optionalKeepDays':
         '可選類別（登入成功、閱讀、下載、API 呼叫）的記錄早於該天數時也會刪除（1 到 3650 天）。單獨設定了天數的類別依其自己的天數。只有網站管理員可設定。',
       'audit.keepDays.security':

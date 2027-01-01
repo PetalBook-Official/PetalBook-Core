@@ -766,7 +766,7 @@ export function SettingLine({
               >
                 {held && <Lock className="size-3.5 shrink-0" aria-hidden="true" />}
                 {valueIcon}
-                <span className="line-clamp-2 min-w-0">{value}</span>
+                <span className="line-clamp-3 min-w-0">{value}</span>
               </span>
             )}
             {arrow}

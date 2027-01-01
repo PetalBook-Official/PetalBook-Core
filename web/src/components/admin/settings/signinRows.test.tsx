@@ -248,3 +248,11 @@ describe('the roles a passkey is required of', () => {
     expect(JSON.parse(put.body!)).toEqual({ value: ['member'] })
   })
 })
+
+describe('what a lockout stops', () => {
+  it('is said in words on its line', async () => {
+    await open()
+    await openOne('signin.lockout.enabled')
+    expect(document.body.textContent).not.toContain('ip_account')
+  })
+})

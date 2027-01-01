@@ -338,6 +338,8 @@ export const tenantsZhCN = {
       },
       'domains.joinRole': { member: '成员', viewer: '只读' },
       'storage.mode': { server: '这台服务器', own: '本人的远端', tenant: '组织自己的存储', site: '站点存储' },
+      'signin.lockout.scope': { ip_account: 'IP 加用户名', ip: 'IP', account: '用户名' },
+      'audit.keepMode': { or: '两个条件都超过才删除', and: '超过任一条件就删除' },
       'storage.assets': {
         space: '放在空间自己的仓库中',
         repository: '放在单独的附件仓库中',
@@ -882,7 +884,7 @@ export const tenantsZhCN = {
         '记录的存续时间短于该天数时保留，具体取决于下方的组合方式。0 表示不按天数删除。每个类别还可以在下方单独设置天数；没有任何保底。只有站点管理员可设置：审计日志是所有组织共用的一张表。',
       'audit.keepRows': '记录处于最新的这些条数之内时保留，具体取决于下方的组合方式。只有站点管理员可设置。',
       'audit.keepMode':
-        '「或」：既超过天数、又不在最新的条数之内时才删除。「且」：满足其一即删除。只有站点管理员可设置。',
+        '两个条件都超过才删除：记录既超过保留天数、又不在最新的保留条数之内时才删除。超过任一条件就删除：两者有一项超过即删除。只有站点管理员可设置。',
       'audit.optionalKeepDays':
         '可选类别（登录成功、阅读、下载、API 调用）的记录早于该天数时也会删除（1 到 3650 天）。单独设置了天数的类别按其自己的天数。只有站点管理员可设置。',
       'audit.keepDays.security':

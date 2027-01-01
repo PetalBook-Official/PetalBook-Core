@@ -356,9 +356,11 @@ export const tenantsEn: TenantsMessages = {
         tenant: "The organization's own storage",
         site: 'Site storage',
       },
+      'signin.lockout.scope': { ip_account: 'Address and username', ip: 'Address', account: 'Username' },
+      'audit.keepMode': { or: 'Only when past both', and: 'When past either' },
       'storage.assets': {
         space: "In the space's own repository",
-        repository: 'In a separate attachments repository',
+        repository: 'In a separate repository',
         bucket: "In the site's bucket",
       },
       'storage.partial.unsupported': {
@@ -933,7 +935,7 @@ export const tenantsEn: TenantsMessages = {
       'audit.keepRows':
         'A row is kept while it is among this many newest rows, subject to the mode below. Site administrators only.',
       'audit.keepMode':
-        'or: a row goes only when it is both older than the days and outside the newest rows. and: a row goes when it is either. Site administrators only.',
+        'Only when past both: a record goes when it is older than the days and also outside the newest rows. When past either: it goes as soon as one of the two is passed. Site administrators only.',
       'audit.optionalKeepDays':
         'Rows of the optional categories (sign-ins, reads, downloads, API calls) also go after this many days (1 to 3650). A category with days of its own follows those instead. Site administrators only.',
       'audit.keepDays.security':
