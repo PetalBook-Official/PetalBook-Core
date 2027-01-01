@@ -10,7 +10,10 @@ export const spaceGuestsKey = (space: string) => ['space', space, 'guests'] as c
 export const pageGuestsKey = (space: string, page: string) => ['space', space, 'guests', page] as const
 export const adminGuestsKey = ['admin', 'guests', 'held'] as const
 
-export function useGuestsKnown(): boolean {
+export const useGuestsKnown = (): boolean => useGuestsTold() === true
+
+// Undefined until the server has said.
+function useGuestsTold(): boolean | undefined {
   const accounts = useSession().data?.mode === 'accounts'
   const meta = useQuery({
     queryKey: ['meta'],
@@ -19,7 +22,7 @@ export function useGuestsKnown(): boolean {
     staleTime: 5 * 60_000,
     enabled: accounts,
   })
-  return accounts && meta.data?.guests === true
+  return accounts ? meta.data && meta.data.guests === true : false
 }
 
 // The pages of the space with such texts. `enabled`: whether the person can edit the space.
@@ -55,8 +58,16 @@ export const useDeleteGuestText = (space: string, page: string) =>
 export const useAllowMoreGuests = (space: string, page: string) =>
   useGuestsChange<void>(space, () => api.allowMoreGuests(space, page))
 
-export const useAdminGuestTexts = () =>
-  useQuery({ queryKey: adminGuestsKey, queryFn: ({ signal }) => api.adminGuestTexts(signal) })
+export const useAdminGuestTexts = (enabled = true) =>
+  useQuery({ queryKey: adminGuestsKey, queryFn: ({ signal }) => api.adminGuestTexts(signal), enabled })
+
+// Whether any space holds such texts; undefined until it is known.
+export function useAnyGuestTexts(enabled: boolean): boolean | undefined {
+  const told = useGuestsTold()
+  const list = useAdminGuestTexts(enabled && told === true).data
+  if (!enabled) return undefined
+  return told === true ? list && (list.items.length > 0 || list.full) : told
+}
 
 export function useClearGuestTexts() {
   const qc = useQueryClient()

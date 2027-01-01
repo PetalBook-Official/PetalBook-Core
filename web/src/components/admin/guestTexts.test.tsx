@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
+import { act } from 'react'
+import { Route, Routes } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import type { FixtureData } from '@/api/fixtures/data/model'
 import type { GuestTextsOfSpace } from '@/api/types'
+import { SidebarProvider } from '@/components/ui/sidebar'
 import { t } from '@/i18n'
 import { tgu } from '@/i18n/guests'
 import { formatBytes } from '@/lib/bytes'
 import { longDate } from '@/lib/time'
 import { byLabel, byText, click, installDomShims, mount, settle, type FxMounted } from '@/testing/harness'
+import { AdminGate } from './AdminGate'
 import { GuestTextsPanel } from './GuestTextsPanel'
 import { navFor } from './adminNav'
 
@@ -17,9 +21,11 @@ beforeAll(installDomShims)
 beforeEach(() => localStorage.clear())
 
 let m: FxMounted | undefined
+let restore: (() => void) | undefined
 afterEach(async () => {
   await m?.unmount()
-  m = undefined
+  restore?.()
+  m = restore = undefined
   toast.dismiss()
 })
 
@@ -129,12 +135,83 @@ describe("guests' texts for the site's administrators", () => {
     expect(notice.textContent).toBe(tgu.admin.full)
   })
 
-  it("is a tab of the site's storage alone", () => {
+  it("is a tab of the site's spaces alone", () => {
     const tab = (site: boolean) =>
       navFor(site)
-        .find((s) => s.key === 'storage')!
+        .find((s) => s.key === 'spaces')!
         .tabs.find((t) => t.key === 'guests')
     expect(tab(true)).toMatchObject({ label: tgu.admin.tab, needs: 'site.storage.manage' })
     expect(tab(false)).toBeUndefined()
+  })
+})
+
+describe('the page in the console', () => {
+  // `held` undefined: the server says that there can be none. `wait`: the list is answered after that.
+  async function console(path: string, held?: GuestTextsOfSpace[], wait?: Promise<void>) {
+    const asked: string[] = []
+    m = await mount(
+      <SidebarProvider>
+        <Routes>
+          <Route path="/admin/*" element={<AdminGate />} />
+        </Routes>
+      </SidebarProvider>,
+      {
+        signIn: true,
+        fixtures: { mode: 'accounts' },
+        entries: () => {
+          const inner = globalThis.fetch
+          restore = () => void (globalThis.fetch = inner)
+          globalThis.fetch = async (input, init) => {
+            const url = String(input instanceof Request ? input.url : input)
+            if (url.endsWith(HELD)) {
+              asked.push(url)
+              await wait
+              return json({ items: held, full: false, at: AT })
+            }
+            const answer = await inner(input, init)
+            return held && url.endsWith('/api/meta') ? json({ ...(await answer.json()), guests: true }) : answer
+          }
+          return [path]
+        },
+      },
+    )
+    await settle(() => document.querySelector('a[href="/admin/spaces/deleted"]') !== null, 'the tabs')
+    return asked
+  }
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json', 'petalbook-api': '1' } })
+  const tab = () => document.querySelector('a[href="/admin/spaces/guests"]')
+  const leave = async () => {
+    await m!.unmount()
+    m = undefined
+    restore!()
+  }
+
+  it('is listed while a space holds any, and at once the next time', async () => {
+    await console('/admin/spaces', [item('S1')])
+    await settle(() => tab() !== null, 'the tab')
+    await leave()
+    await console('/admin/spaces', [item('S1')], new Promise(() => {}))
+    expect(tab()).not.toBeNull()
+  })
+
+  it('is not listed while there are none, nor before that is known', async () => {
+    const asked = await console('/admin/spaces', [])
+    await settle(() => asked.length > 0, 'the question')
+    await act(async () => void (await new Promise((r) => setTimeout(r, 100))))
+    expect(tab()).toBeNull()
+    await leave()
+    await console('/admin/spaces', [item('S1')], new Promise(() => {}))
+    expect(tab()).toBeNull()
+    await leave()
+    // Nothing is asked of a server that has never had any.
+    expect(await console('/admin/spaces')).toEqual([])
+    expect(tab()).toBeNull()
+  })
+
+  it('stays at its own address when there are none', async () => {
+    await console('/admin/spaces/guests', [])
+    await settle(() => document.querySelector('[data-slot="guest-texts-none"]') !== null, 'the page')
+    expect(tab()).not.toBeNull()
   })
 })

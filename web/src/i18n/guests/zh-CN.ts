@@ -38,7 +38,6 @@ export const guestsZhCN = {
       content: '内容无法保存',
     },
     until: (date: string) => `${date} 删除`,
-    look: '查看文本',
     lookAt: (date: string) => `查看 ${date} 的文本`,
     back: '返回访客文本',
     copy: '复制文本',

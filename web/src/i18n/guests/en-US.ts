@@ -40,7 +40,6 @@ export const guestsEn: GuestsMessages = {
       content: 'The content cannot be saved',
     },
     until: (date: string) => `Deleted on ${date}`,
-    look: 'View text',
     lookAt: (date: string) => `View the text of ${date}`,
     back: 'Back to the texts from guests',
     copy: 'Copy text',

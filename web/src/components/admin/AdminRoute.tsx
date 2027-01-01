@@ -10,6 +10,7 @@ import { TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { useReportsOverdue, useSiteSettings, useTenant, useTenantOverview, useUserRow } from '@/api/admin'
 import { useSession } from '@/api/hooks'
+import { useAnyGuestTexts } from '@/api/guests'
 import { useApprovals } from '@/api/safeguards'
 import { useTenant as usePlace } from '@/components/layout/TenantProvider'
 import { AdminContentSkeleton, AdminPagePlaceholder } from '@/components/skeletons'
@@ -186,6 +187,13 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
       SITE_PLACE,
     ),
   )
+  // The texts of guests are a page while a space holds any; its own address stays open when the last one goes.
+  const guestTexts = usePresence(
+    'guests.held',
+    useAnyGuestTexts(site && can(me, 'site.storage.manage')),
+    site ? SITE_PLACE : null,
+  )
+  const guestTextsOn = isOn(guestTexts) || (first === 'spaces' && second === 'guests')
   // The requests that wait for this administrator, counted while the users pages are open.
   const approvals = useApprovals(first === 'users' && (can(me, 'tenant.users.viewAs') || can(me, 'tenant.data.export')))
   const waiting = approvals.data?.approvals.length ?? 0
@@ -212,6 +220,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
               (x.needs === undefined || can(me, x.needs)) &&
               (x.needsAny === undefined || x.needsAny.some((k) => can(me, k))) &&
               (s.key !== 'users' || x.key !== 'requests' || requestsOn) &&
+              (s.key !== 'spaces' || x.key !== 'guests' || guestTextsOn) &&
               (s.key !== 'security' || x.key !== 'access' || thirdPartyListed),
           )
           // The number waiting for this administrator, on the approvals tab.

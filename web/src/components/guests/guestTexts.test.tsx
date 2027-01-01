@@ -149,7 +149,9 @@ describe('the texts of guests of a page', () => {
     await says(words.why.conflict)
     expect(text()).toContain(words.at(date()))
     expect(text()).toContain(words.until(dayToCome(held().held[0].until)))
-    expect(look()).toBeTruthy()
+    // The whole row opens the text; the bin is the only button beside it.
+    expect(look().textContent).toContain(words.why.conflict)
+    expect(look().closest('li')!.querySelectorAll('button')).toHaveLength(2)
   })
 
   it('shows the text, and goes back to the list', async () => {

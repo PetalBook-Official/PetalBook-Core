@@ -28,7 +28,7 @@ import { tgu } from '@/i18n/guests'
 import { chunk } from '@/lib/chunk'
 import { failureText } from '@/lib/failure'
 import { useLayer } from '@/lib/layers'
-import { ROW_LIST, ROW_TWO } from '@/lib/listRow'
+import { ROW, ROW_LIST, ROW_LIST_OUT, ROW_TWO } from '@/lib/listRow'
 import { absoluteTime, dayToCome } from '@/lib/time'
 import { touchHit } from '@/lib/touch'
 import { cn } from '@/lib/utils'
@@ -187,42 +187,38 @@ function Parts({ space, page, onBusy }: { space: SpaceInfo; page: string; onBusy
               {q.data.held.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{words.none}</p>
               ) : (
-                <Rows as="ul" className={ROW_LIST}>
+                <Rows as="ul" className={cn(ROW_LIST, ROW_LIST_OUT)}>
                   {q.data.held.map((text) => {
                     const date = absoluteTime(text.at)
                     return (
-                      <li key={text.id} className={cn('flex min-w-0 flex-wrap items-center gap-x-2 py-1.5', ROW_TWO)}>
-                        <div className="min-w-0 flex-1 basis-40 break-words">
-                          <p className="text-sm/5 font-medium">{words.at(date)}</p>
-                          <p className="text-xs/4 text-muted-foreground">{words.why[text.why]}</p>
-                          <p className="text-xs/4 text-muted-foreground">{words.until(dayToCome(text.until))}</p>
-                        </div>
-                        <div className="ml-auto flex shrink-0 items-center gap-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className={touchHit}
-                            aria-label={words.lookAt(date)}
-                            onClick={(e) => {
-                              lookedFrom.current = e.currentTarget
-                              setLooked(text)
-                            }}
-                          >
-                            {words.look}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            className={cn('text-muted-foreground', touchHit)}
-                            aria-label={words.removeAt(date)}
-                            title={words.remove}
-                            onClick={(e) => ask(text, e.currentTarget)}
-                          >
-                            <Trash2 aria-hidden="true" />
-                          </Button>
-                        </div>
+                      <li key={text.id} className={cn(ROW, ROW_TWO, 'py-1.5')}>
+                        {/* The whole row opens the text. */}
+                        <button
+                          type="button"
+                          aria-label={words.lookAt(date)}
+                          className="min-w-0 flex-1 text-left break-words outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring/50"
+                          onClick={(e) => {
+                            lookedFrom.current = e.currentTarget
+                            setLooked(text)
+                          }}
+                        >
+                          <span className="block text-sm/5 font-medium">{words.at(date)}</span>
+                          <span className="block text-xs/4 text-muted-foreground">{words.why[text.why]}</span>
+                          <span className="block text-xs/4 text-muted-foreground">
+                            {words.until(dayToCome(text.until))}
+                          </span>
+                        </button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className={cn('z-10 shrink-0 text-muted-foreground', touchHit)}
+                          aria-label={words.removeAt(date)}
+                          title={words.remove}
+                          onClick={(e) => ask(text, e.currentTarget)}
+                        >
+                          <Trash2 aria-hidden="true" />
+                        </Button>
                       </li>
                     )
                   })}

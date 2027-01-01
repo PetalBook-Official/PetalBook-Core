@@ -283,6 +283,16 @@ export const NAV: readonly NavSection[] = [
         render: () => later(DeletedSpaces),
         preload: DeletedSpaces.ahead,
       },
+      // What guests typed that could not be written into a page: how much each space holds, never what it says.
+      // Listed while there are any (AdminRoute).
+      {
+        key: 'guests',
+        label: tgu.admin.tab,
+        siteOnly: true,
+        needs: 'site.storage.manage',
+        render: () => later(GuestTextsPanel),
+        preload: GuestTextsPanel.ahead,
+      },
     ],
   },
   {
@@ -326,15 +336,6 @@ export const NAV: readonly NavSection[] = [
         siteOnly: true,
         render: () => later(StoragePending),
         preload: StoragePending.ahead,
-      },
-      // What guests typed that could not be written into a page: how much each space holds, never what it says.
-      {
-        key: 'guests',
-        label: tgu.admin.tab,
-        siteOnly: true,
-        needs: 'site.storage.manage',
-        render: () => later(GuestTextsPanel),
-        preload: GuestTextsPanel.ahead,
       },
       {
         key: 'budget',

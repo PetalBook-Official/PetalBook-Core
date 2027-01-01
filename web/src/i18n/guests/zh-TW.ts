@@ -40,7 +40,6 @@ export const guestsZhTW = {
       content: '內容無法儲存',
     },
     until: (date: string) => `${date} 刪除`,
-    look: '檢視文字',
     lookAt: (date: string) => `檢視 ${date} 的文字`,
     back: '返回訪客文字',
     copy: '複製文字',
