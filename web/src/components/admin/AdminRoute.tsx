@@ -173,12 +173,20 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     org && can(me, 'tenant.settings.read') ? (scope ?? ownTenant?.id) : undefined,
     holding,
   )
-  const settingsAsked = org && hasOrgSettingsTab(first) && (second === undefined || second === 'settings')
+  // A former address (settings/oldAddress.ts) is on its way to where its settings stand now: what is listed there is
+  // asked for in its place. (A person's page and an organization's are never former addresses.)
+  const moved =
+    first === 'user' || (first === 'tenants' && second !== undefined && !TENANTS_TABS.includes(second))
+      ? null
+      : newAddress(first, second, search, { site, asDefault: inDefault })
+  const wanted = moved && !moved.tenant ? { section: moved.section, tab: moved.tab } : { section: first, tab: second }
+  const settingsAsked =
+    org && hasOrgSettingsTab(wanted.section) && (wanted.tab === undefined || wanted.tab === 'settings')
   const settingsListed = (section: string) => {
     if (!org || !hasOrgSettingsTab(section)) return true
     const shown = settingsShown(section)
     // At its own address a remembered "off" decides nothing: the server's answer does.
-    return isOn(shown.page) || (settingsAsked && section === first && isOn(shown.told))
+    return isOn(shown.page) || (settingsAsked && section === wanted.section && isOn(shown.told))
   }
   // The audit log is the console's tenant's only while the site gives it (features.tenantAudit): a tenant's own
   // administrator's, and a site administrator's in that tenant's scope; the whole site's console always has it.
@@ -270,9 +278,9 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
     (thirdPartyAsked && !thirdPartyListed && !isKnown(thirdParty.told)) ||
     (settingsAsked &&
       can(me, 'tenant.settings.read') &&
-      (second === 'settings' || !section) &&
-      !section?.tabs.some((x) => x.key === 'settings') &&
-      !isKnown(settingsShown(first).told)) ||
+      (wanted.tab === 'settings' || !sections.some((s) => s.key === wanted.section)) &&
+      !sections.some((s) => s.key === wanted.section && s.tabs.some((x) => x.key === 'settings')) &&
+      !isKnown(settingsShown(wanted.section).told)) ||
     (site && first === 'users' && second === 'requests' && siteSettings.isPending)
   // A section that is not listed yet is named all the same.
   const unlisted = reading ? NAV.find((s) => s.key === first) : undefined
@@ -300,29 +308,39 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
   // In a scope, not even the sections are known before the list of places is.
   if (scope !== null && scopes.pending)
     return <AdminPagePlaceholder shape={{ ...shapeOfPath(pathname), scoped: false }} />
-  // A former address (settings/oldAddress.ts) leads to where its settings stand now. One organization's page at the
-  // site had its strip by the former groups.
-  if (!reading && !person && !ofTenant) {
-    const moved = newAddress(first, second, search, { site, asDefault: inDefault })
-    if (moved)
-      return (
-        <Redirect
-          to={`${moved.tenant ? adminTenantPath(moved.tenant, moved.tab) : path(moved.section, moved.tab)}${moved.search}`}
-          replace
-        />
-      )
+  // Where a redirect may lead: a tab listed for this person; else the first of its section, else the first page they
+  // have. Never to an address that leads on again, so nobody is sent twice or back and forth.
+  const listed = (key: string | undefined, tabKey?: string) => {
+    const s = sections.find((x) => x.key === key) ?? sections[0]
+    const to = s?.tabs.find((x) => x.key === tabKey) ?? s?.tabs[0]
+    if (!s || !to) return path()
+    // A section's own address is its first tab's, unless that address is a former one.
+    const short = to === s.tabs[0] && !newAddress(s.key, undefined, '', { site, asDefault: inDefault })
+    return short ? path(s.key) : path(s.key, to.key)
   }
+  if (!reading && sections.length === 0) return <NoAdministration />
+  // A former address leads to where its settings stand now, where that is listed for this person.
+  if (!reading && moved) {
+    const there = sections.some((s) => s.key === moved.section && s.tabs.some((x) => x.key === moved.tab))
+    const to = moved.tenant
+      ? `${adminTenantPath(moved.tenant, moved.tab)}${moved.search}`
+      : there
+        ? `${path(moved.section, moved.tab)}${moved.search}`
+        : listed(moved.section)
+    return <Redirect to={to} replace />
+  }
+  // One organization's page at the site had its strip by the former groups.
   const oldGroup = !reading && ofTenant && third === 'settings' ? newTenantSearch(search) : null
   if (oldGroup !== null) return <Redirect to={`${pathname}${oldGroup}`} replace />
   if (!reading) {
     // /admin/home is the home's own address, /admin.
     if (first === 'home' && section) return <Redirect to={path('home')} replace />
-    if (!section) return <Redirect to={path(sections[0]?.key)} replace />
+    if (!section) return <Redirect to={listed(sections[0]?.key)} replace />
     // A person's page is their account's, which only the site's administrators act on: an organization's console lists
     // its members and has no page of a person (3.7).
-    if (person && (scope !== null || org)) return <Redirect to={path('users')} replace />
+    if (person && (scope !== null || org)) return <Redirect to={listed('users')} replace />
     if (!person && !ofTenant && !ofAnnouncement && second !== undefined && tab?.key !== second)
-      return <Redirect to={path(section.key)} replace />
+      return <Redirect to={listed(section.key)} replace />
     if (!person && !ofTenant && third !== undefined) return <Redirect to={path(section.key, tab?.key)} replace />
   }
 
