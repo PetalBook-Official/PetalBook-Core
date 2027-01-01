@@ -102,6 +102,11 @@ function Budget() {
             </div>
           </Fold>
         </ul>
+        {/* The attachment cache, the advanced settings and the rules for organizations come from the settings' read:
+            one that failed says so, and can be asked for again. */}
+        {settings.isError && !settings.data && (
+          <ErrorState error={settings.error} message={tp.loadFailed} onRetry={() => void settings.refetch()} />
+        )}
         {adv && <AttachmentCache p={p} doc={adv} />}
         {adv && (
           <ul className={BLOCK} data-slot="storage-advanced">

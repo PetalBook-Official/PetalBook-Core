@@ -4,6 +4,7 @@
 import { useEffect } from 'react'
 import { useSiteSettings } from '@/api/admin'
 import type { SettingLower, SiteSetting } from '@/api/types'
+import { ErrorState } from '@/components/common'
 import { SettingsSection } from '@/components/settings/SettingsParts'
 import { widening } from '@/components/sharing/widening'
 import { tt } from '@/i18n/tenants'
@@ -23,6 +24,9 @@ const same = (a: SettingLower, b: SettingLower) =>
 // `after` names the entry of the page that has to be sent first for a key: its value, where the form has that changed.
 export function LayerRules({ keys, after }: { keys: readonly string[]; after?: (key: string) => string | undefined }) {
   const q = useSiteSettings()
+  // The rules are not to go without a word: a read that failed says so, and can be asked for again.
+  if (q.isError && !q.data)
+    return <ErrorState error={q.error} message={ts.loadFailed} onRetry={() => void q.refetch()} />
   const held = keys.flatMap((key) => q.data?.settings.find((s) => s.key === key && s.layers.includes('tenant')) ?? [])
   if (held.length === 0) return null
   return (
