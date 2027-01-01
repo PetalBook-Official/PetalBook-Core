@@ -50,7 +50,8 @@ const errorText = (e: unknown) =>
       ? e.message
       : t.auth.failed
 
-// The site's storage organization (docs/api.md, "The site's storage organization"), in the site console under Storage:
+// The site's storage organization (docs/api.md, "The site's storage organization"), under its line of the site's
+// connections:
 // the GitHub organization that is the storage the site provides to every tenant, whether it works, the earlier ones that
 // spaces are still on, and the rebuild of spaces from its repositories. Site administrators only.
 export function SiteStorageTarget() {
@@ -71,11 +72,11 @@ function Part() {
     )
   const { target, old } = targets.data
   return (
-    <div className={`grid w-full max-w-3xl min-w-0 grid-cols-1 ${SECTION_STACK}`} data-slot="site-storage-target">
-      <SettingsSection title={tss.title} description={tss.intro}>
+    <div className={`grid w-full min-w-0 grid-cols-1 ${SECTION_STACK}`} data-slot="site-storage-target">
+      <div className="grid min-w-0 gap-3">
         {target ? <Current target={target} /> : <p className="text-sm text-muted-foreground">{tss.none}</p>}
         <Choose target={target} />
-      </SettingsSection>
+      </div>
       {target && target.state !== 'broken' && <SiteStorageRebuild target={target} />}
       {old.length > 0 && (
         <SettingsSection title={tst.old} description={tss.oldHelp}>

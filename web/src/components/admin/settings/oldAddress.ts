@@ -94,6 +94,8 @@ same(['users', 'welcome'], 'welcome')
 const STORAGE: Record<string, readonly [tab: string, name: string, value: string]> = {
   rules: ['settings', 'setting', 'storage.remotes.scope'],
   budget: ['usage', 'open', 'budget'],
+  site: ['connections', 'open', 'site'],
+  bucket: ['connections', 'open', 'bucket'],
 }
 
 const UNKNOWN: readonly [To, To] = [

@@ -47,9 +47,8 @@ export const findEn: FindMessages = {
     'storage/waits': 'Usage and waits usage capacity queue',
     'storage/moves': 'To move move migrate',
     'storage/pending': 'not done prolong last day move deadline',
-    'storage/site': 'Site storage organization GitHub organization site storage',
-    'storage/bucket': 'Attachment bucket S3 object storage attachments',
-    'storage/connections': 'Connections GitHub app connection webhook',
+    'storage/connections':
+      'Connections GitHub app connection webhook Site storage organization site Attachment bucket S3 object attachments',
     'storage/github': 'GitHub organization',
     'storage/target': 'GitHub organization storage target',
     'exports/exports': 'Exports download backup',

@@ -60,10 +60,8 @@ const TrafficPanel = named(() => import('./TrafficPanel'), 'TrafficPanel')
 const AccessPanel = named(() => import('./AccessPanel'), 'AccessPanel')
 const StoragePending = named(() => import('./StoragePending'), 'StoragePending')
 const StorageBudget = named(() => import('./StorageBudget'), 'StorageBudget')
-const ConnectionsSection = named(() => import('./ConnectionsSection'), 'ConnectionsSection')
+const StorageConnections = named(() => import('./StorageConnections'), 'StorageConnections')
 const OrgGitHub = named(() => import('./OrgGitHub'), 'OrgGitHub')
-const SiteBucket = named(() => import('./SiteBucket'), 'SiteBucket')
-const SiteStorageTarget = named(() => import('./SiteStorageTarget'), 'SiteStorageTarget')
 const OrgStorageTarget = named(() => import('./OrgStorageTarget'), 'OrgStorageTarget')
 const MailPanel = named(() => import('./MailPanel'), 'MailPanel')
 const PushPanel = named(() => import('./PushPanel'), 'PushPanel')
@@ -354,28 +352,13 @@ export const NAV: readonly NavSection[] = [
         render: () => later(StoragePending),
         preload: StoragePending.ahead,
       },
-      // The GitHub organization that is the storage the site provides to every tenant (mode `site`).
-      {
-        key: 'site',
-        label: tc.tabs.storage.siteTarget,
-        siteOnly: true,
-        render: () => later(SiteStorageTarget),
-        preload: SiteStorageTarget.ahead,
-      },
-      // The S3-compatible bucket where spaces may keep their attachments.
-      {
-        key: 'bucket',
-        label: tc.tabs.storage.bucket,
-        siteOnly: true,
-        render: () => later(SiteBucket),
-        preload: SiteBucket.ahead,
-      },
+      // The storage the site provides, its bucket for attachments and the platforms spaces connect to.
       {
         key: 'connections',
         label: tc.tabs.storage.connections,
         siteOnly: true,
-        render: () => later(ConnectionsSection),
-        preload: ConnectionsSection.ahead,
+        render: () => later(StorageConnections),
+        preload: StorageConnections.ahead,
       },
       {
         key: 'github',

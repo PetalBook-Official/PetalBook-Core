@@ -25,8 +25,10 @@ export const ADMIN_ANCHORS: Partial<Record<string, readonly Anchor<AnchorContext
     { at: (w) => w.pressure.title, help: (w) => w.pressure.intro, when: (c) => c.site !== false },
     { at: (w) => w.pressure.budget.title, help: (w) => w.pressure.budget.help, when: (c) => c.site !== false },
   ],
-  'storage/site': [{ at: (w) => w.siteStorage.title, help: (w) => w.siteStorage.intro }],
-  'storage/bucket': [{ at: (w) => w.bucket.title, help: (w) => w.bucket.intro }],
+  'storage/connections': [
+    { at: (w) => w.siteStorage.title, help: (w) => w.siteStorage.intro },
+    { at: (w) => w.bucket.title, help: (w) => w.bucket.intro },
+  ],
   'storage/target': [{ at: (w) => w.storageTarget.title, help: (w) => w.storageTarget.intro }],
   // The site's tab is the service and its keys, an organization's its own service; the settings of sign-in are lines,
   // found by their names.

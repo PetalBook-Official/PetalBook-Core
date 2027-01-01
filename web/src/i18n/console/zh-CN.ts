@@ -252,8 +252,6 @@ export const consoleZhCN = {
     'tenants/domains': '各组织认领的邮箱域名，以及域名在组织之间的转移。',
     'storage/waits': '本组织的用量，以及在等待处理的空间。',
     'storage/moves': '不在本组织默认存储位置的空间，以及它们的迁移。',
-    'storage/site': '全站提供给各组织使用的存储。',
-    'storage/bucket': '空间保存附件的对象存储桶。',
     'storage/github': '本组织连接的 GitHub 组织与安装。',
     'storage/target': '本组织新空间默认保存在哪里。',
     'settings/hosts': '本组织的访问地址：全站分配的地址与自己的域名。',
@@ -320,8 +318,6 @@ export const consoleZhCN = {
       connections: '连接',
       github: 'GitHub',
       target: '存储目标',
-      siteTarget: '站点存储组织',
-      bucket: '附件存储桶',
     },
     audit: { log: '日志', places: 'IP 归属地' },
     security: {

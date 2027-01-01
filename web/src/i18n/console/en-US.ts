@@ -254,8 +254,6 @@ export const consoleEn: ConsoleMessages = {
     'tenants/domains': 'The email domains that organizations have claimed, and their transfer between organizations.',
     'storage/waits': "This organization's usage, and the spaces that are waiting.",
     'storage/moves': "The spaces that are not where this organization's new ones go, and their move.",
-    'storage/site': 'The storage that the site provides to every organization.',
-    'storage/bucket': 'The object storage bucket where spaces keep their attachments.',
     'storage/github': 'The GitHub organization and installations this organization connects.',
     'storage/target': "Where this organization's new spaces are kept by default.",
     'settings/hosts': "This organization's addresses: the one the site gives it and its own domains.",
@@ -323,8 +321,6 @@ export const consoleEn: ConsoleMessages = {
       connections: 'Connections',
       github: 'GitHub',
       target: 'Storage target',
-      siteTarget: 'Site storage organization',
-      bucket: 'Attachment bucket',
     },
     audit: { log: 'Log', places: 'IP locations' },
     security: {

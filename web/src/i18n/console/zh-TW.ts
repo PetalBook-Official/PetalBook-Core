@@ -254,8 +254,6 @@ export const consoleZhTW = {
     'tenants/domains': '各組織認領的電子郵件網域，以及網域在組織之間的轉移。',
     'storage/waits': '本組織的用量，以及在等待處理的空間。',
     'storage/moves': '不在本組織預設儲存位置的空間，以及它們的移轉。',
-    'storage/site': '全網站提供給各組織使用的儲存。',
-    'storage/bucket': '空間儲存附件的物件儲存貯體。',
     'storage/github': '本組織連線的 GitHub 組織與安裝。',
     'storage/target': '本組織新空間預設儲存在哪裡。',
     'settings/hosts': '本組織的網址：全網站分配的地址與自己的網域。',
@@ -322,8 +320,6 @@ export const consoleZhTW = {
       connections: '連線',
       github: 'GitHub',
       target: '儲存目標',
-      siteTarget: '網站儲存組織',
-      bucket: '附件儲存貯體',
     },
     audit: { log: '日誌', places: 'IP 所在地' },
     security: {
