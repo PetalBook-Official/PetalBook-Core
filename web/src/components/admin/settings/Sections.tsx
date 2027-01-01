@@ -16,7 +16,16 @@ import { TenantLogo } from '../TenantLogo'
 import { Arranged, useAskedSetting, type FoldForm } from './Arranged'
 import { SettingsDraft, useRowEdit } from './draft'
 import { ruleId } from './LayerRule'
-import { orgPlace, SITE_FORM, SITE_OWN, sitePlace, type FoldId, type Group, type SettingPlace } from './places'
+import {
+  ORG_FORM,
+  orgPlace,
+  SITE_FORM,
+  SITE_OWN,
+  sitePlace,
+  type FoldId,
+  type Group,
+  type SettingPlace,
+} from './places'
 import { siteRows, tenantRows } from './rows'
 import { SigninNotices, useSigninRows } from './signinRows'
 import { thirdPartyNothing, thirdPartyRow } from './thirdPartyRows'
@@ -120,11 +129,14 @@ export function OrgLines({
   name,
   isSite,
   where,
+  beside = false,
 }: {
   tenant: string
   name: string
   isSite: boolean
   where: (key: string) => Group | undefined | false
+  // The page holds more than these lines: without any it says nothing.
+  beside?: boolean
 }) {
   const q = useTenantSettings(tenant)
   const leavesOut = useLeavesOutHeld()
@@ -135,7 +147,7 @@ export function OrgLines({
     (s: TenantSetting) =>
       where(s.key) !== false && !(leavesOut && (nothingToChoose(s) || thirdPartyNothing(s, q.data.settings))),
   )
-  if (items.length === 0) return leavesOut ? <SettingsNote>{ts.nothingHere}</SettingsNote> : null
+  if (items.length === 0) return leavesOut && !beside ? <SettingsNote>{ts.nothingHere}</SettingsNote> : null
   const forced = tenantForced(q.data.settings)
   return (
     <Arranged
@@ -163,6 +175,7 @@ export function OrgLines({
 export const onOrgPage =
   (section: AdminSection, tab: string, { emergency = false } = {}) =>
   (key: string): Group | undefined | false => {
+    if (!emergency && ORG_FORM.has(key)) return false
     const place: SettingPlace | undefined = orgPlace(key, { emergency })
     // A key no place names is with the system status's at the site; an organization has no such page: with its general.
     if (!place) return section === 'settings' && tab === 'general' ? undefined : false

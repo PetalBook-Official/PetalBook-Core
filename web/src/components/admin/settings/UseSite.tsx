@@ -55,6 +55,7 @@ export function UseSite({
         className="grid gap-2"
         data-slot={slot}
         data-setting-id={id}
+        data-edits={setting.key}
         data-changed={dirty ? '' : undefined}
         tabIndex={-1}
       >

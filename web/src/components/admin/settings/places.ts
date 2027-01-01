@@ -283,6 +283,10 @@ const ORG_MOVES: Readonly<Record<string, SettingPlace>> = {
   'daily.useSiteApis': at('settings', 'daily'),
 }
 
+// Where an organization's page has a control of its own for the key, in place of a line. (An emergency session does not
+// reach those pages, and has the line.)
+export const ORG_FORM: ReadonlySet<string> = new Set(['mail.useSite', 'daily.useSiteApis'])
+
 // An emergency session does not reach the pages below, so their keys are plain rows on a page it does reach.
 const EMERGENCY_MOVES: Readonly<Record<string, SettingPlace>> = {
   'features.scim': at('security', 'settings', 'first'),

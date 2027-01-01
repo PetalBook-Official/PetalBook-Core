@@ -32,7 +32,7 @@ export function JoinRole({ tenant, setting }: { tenant: string; setting: TenantS
   }
   return (
     <SettingsSection title={tdom.joinRole.title} description={tdom.joinRole.help} id={`join-role-${tenant}`}>
-      <div className="grid min-w-0 gap-1.5" data-slot="join-role">
+      <div className="grid min-w-0 gap-1.5" data-slot="join-role" data-edits={JOIN_ROLE_KEY}>
         <Label htmlFor={id}>{tdom.joinRole.label}</Label>
         <NativeSelect
           id={id}

@@ -35,7 +35,13 @@ export function OrgPage({ section, tab, children }: { section: AdminSection; tab
   return (
     <SettingsDraft key={id} className={`grid min-w-0 grid-cols-1 ${SECTION_STACK}`} organization={id}>
       {children}
-      <OrgLines tenant={id} name={name} isSite={site} where={onOrgPage(section, tab, { emergency })} />
+      <OrgLines
+        tenant={id}
+        name={name}
+        isSite={site}
+        where={onOrgPage(section, tab, { emergency })}
+        beside={children !== undefined}
+      />
     </SettingsDraft>
   )
 }
