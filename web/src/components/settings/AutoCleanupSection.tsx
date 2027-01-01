@@ -23,15 +23,11 @@ export function AutoCleanupSection() {
   const { manage } = useSpacePermissions()
   const inHistory = keptInHistory(useSpaceStorage())
   return (
-    <SettingsBlock>
+    <SettingsBlock className={q.isSuccess ? '' : 'px-3'}>
       {q.isPending ? (
-        <div className="px-3 py-2">
-          <PanelSkeleton />
-        </div>
+        <PanelSkeleton />
       ) : q.isError ? (
-        <div className="px-3 py-2">
-          <ErrorState error={q.error} message={errorMessage(q.error, a.failed)} onRetry={() => void q.refetch()} />
-        </div>
+        <ErrorState error={q.error} message={errorMessage(q.error, a.failed)} onRetry={() => void q.refetch()} />
       ) : (
         <Rows v={q.data} manage={manage} inHistory={inHistory} />
       )}

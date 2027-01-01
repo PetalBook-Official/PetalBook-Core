@@ -317,7 +317,7 @@ export function SettingsBlock({ children, className = '', ...props }: ComponentP
 }
 
 const LINE_PRESS =
-  'flex min-w-0 cursor-pointer items-center justify-end gap-1.5 rounded-lg py-2 text-right outline-none pointer-coarse:min-h-11 after:absolute after:inset-0 after:rounded-xl after:transition-colors after:duration-fast hover:after:bg-foreground/[0.03] keys:focus-visible:after:ring-2 keys:focus-visible:after:ring-ring/50 disabled:cursor-default disabled:hover:after:bg-transparent'
+  'flex min-w-0 cursor-pointer items-center justify-end gap-1.5 rounded-lg py-2 text-right outline-none after:absolute after:inset-0 after:rounded-xl after:transition-colors after:duration-fast hover:after:bg-foreground/[0.03] keys:focus-visible:after:ring-2 keys:focus-visible:after:ring-ring/50 disabled:cursor-default disabled:hover:after:bg-transparent'
 
 // One row of a block: the name (with its "?"), what is set now in gray, and a chevron where a press does something.
 // `panel` is what the press opens under the row (the row stays, and closes it again); `onPress` or `to` leads somewhere
