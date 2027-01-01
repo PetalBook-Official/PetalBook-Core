@@ -228,6 +228,7 @@ function Console({ scope, segments, siteUser }: { scope: string | null; segments
         )
           .filter(
             (x) =>
+              !(inDefault && x.ownLayer) &&
               (x.needs === undefined || can(me, x.needs)) &&
               (x.needsAny === undefined || x.needsAny.some((k) => can(me, k))) &&
               (s.key !== 'users' || x.key !== 'requests' || requestsOn) &&

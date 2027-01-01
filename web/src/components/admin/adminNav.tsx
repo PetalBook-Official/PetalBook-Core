@@ -97,6 +97,9 @@ export interface NavTab {
   siteOnly?: boolean
   // Only in an organization's console (a tenant's own, or a site administrator in a tenant's scope).
   orgOnly?: boolean
+  // It writes what an organization keeps of its own, of which the default organization has nothing: not in its console,
+  // where every save would be refused (409 default_follows_site).
+  ownLayer?: boolean
   // Only for someone who holds this key (checked where the person is known: AdminRoute).
   needs?: PermissionKey
   // Only for someone who holds any one of these keys.
@@ -173,6 +176,7 @@ const settingsTab = (section: AdminSection, orgNeed = true): NavTab[] => [
 
 const WELCOME: NavTab = {
   key: 'welcome',
+  ownLayer: true,
   label: tc.tabs.users.welcome,
   render: () => later(WelcomePanel),
   preload: WelcomePanel.ahead,
@@ -628,6 +632,7 @@ export const NAV: readonly NavSection[] = [
         key: 'words',
         label: tfl.words.tab,
         needs: 'tenant.settings.read',
+        ownLayer: true,
         render: () => later(WordsPanel),
         preload: WordsPanel.ahead,
       },
